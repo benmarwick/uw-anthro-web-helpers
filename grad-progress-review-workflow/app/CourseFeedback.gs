@@ -49,8 +49,13 @@ function remindersPassed_(w, today) {
 }
 
 function activeStudentsForRequest_(req) {
+  const seen = {};
   return readTable_(C_().SHEETS.ENROLLMENTS).filter(function(e) {
-    return e.Request_Key === req.Request_Key && e.Quarter === req.Quarter && !e.Exclusion_Reason;
+    if (e.Request_Key !== req.Request_Key || e.Quarter !== req.Quarter || e.Exclusion_Reason) return false;
+    const email = normEmail_(e.Student_Email);
+    if (seen[email]) return false;
+    seen[email] = true;
+    return true;
   });
 }
 
@@ -107,7 +112,7 @@ function loadRequestForEditing_(token) {
   return a;
 }
 
-function pageClosed_(r) { return r.Status === 'CLOSED' || r.Status === 'NOT_MY_COURSE' || (r.Due_Date && daysBetween_(r.Due_Date, todayIso_()) > 0); }
+function pageClosed_(r) { return r.Status === 'CLOSED' || r.Status === 'NOT_MY_COURSE' || r.Status === 'REISSUED' || (r.Due_Date && daysBetween_(r.Due_Date, todayIso_()) > 0); }
 
 function commentsForRequest_(requestId) {
   return findRows_(C_().SHEETS.COMMENTS, 'Request_ID', requestId);
@@ -172,8 +177,12 @@ function saveFeedbackPage(token, data, final) {
   lockSvc.waitLock(20000);
   try {
     const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') {
+      invalidateTable_(S.REQUESTS);
+      invalidateTable_(S.COMMENTS);
+    }
     const r = findOne_(S.REQUESTS, 'Request_ID', a.request.Request_ID);
-    if (['NOT_MY_COURSE', 'REISSUED'].indexOf(r.Status) !== -1) throw new Error('This page has been passed to another instructor and can no longer be changed.');
+    if (!r || ['NOT_MY_COURSE', 'REISSUED'].indexOf(r.Status) !== -1) throw new Error('This page has been passed to another instructor and can no longer be changed.');
     const shared = splitList_(r.Instructor_Emails).length > 1;
     const lock = lockDecision_(r.Lock_Owner, r.Lock_Until ? new Date(r.Lock_Until).getTime() : 0, a.email, Date.now(), C_().CF_LOCK_MINUTES);
     if (shared && !lock.allowed) throw new Error('A co-instructor (' + lock.owner + ') is editing this page. It will open for you when they finish.');
@@ -200,19 +209,25 @@ function saveFeedbackPage(token, data, final) {
       if (!final && alreadySubmitted) { skipped++; return; }
       const msg = validateFeedbackEntry_(f, final);
       if (msg) { problems.push((findOne_(S.STUDENTS, 'Email', email) || {}).Name + ': ' + msg); return; }
+      const isEnough = f.contact === 'enough';
+      const hasFollowup = isEnough && !!f.followup;
       let status = 'DRAFT';
       if (final) {
-        if (returnedOpen) status = c.Status === 'RETURNED' ? nextCommentStatus_('RETURNED', 'revise') : nextCommentStatus_('STUDENT_ONLY', 'revise');
-        else status = initialCommentStatus_(f.contact);
+        if (returnedOpen) {
+          status = !isEnough ? 'NO_CONTACT'
+            : (c.Status === 'RETURNED' ? nextCommentStatus_('RETURNED', 'revise') : nextCommentStatus_('STUDENT_ONLY', 'revise'));
+        } else {
+          status = initialCommentStatus_(f.contact);
+        }
       }
       const fields = {
-        Contact: f.contact || '', Rating_Written: f.contact === 'enough' ? f.written : '', Rating_Discussion: f.contact === 'enough' ? f.discussion : '',
-        Rating_Literature: f.contact === 'enough' ? f.literature : '', Strength: f.contact === 'enough' ? sanitizeText_(f.strength, 500) : '',
-        Next_Step: f.contact === 'enough' ? sanitizeText_(f.nextStep, 500) : '', Followup_Flag: !!f.followup,
-        Followup_Note: f.followup ? sanitizeText_(f.followupNote, 1000) : '', Status: status
+        Contact: f.contact || '', Rating_Written: isEnough ? f.written : '', Rating_Discussion: isEnough ? f.discussion : '',
+        Rating_Literature: isEnough ? f.literature : '', Strength: isEnough ? sanitizeText_(f.strength, 500) : '',
+        Next_Step: isEnough ? sanitizeText_(f.nextStep, 500) : '', Followup_Flag: hasFollowup,
+        Followup_Note: hasFollowup ? sanitizeText_(f.followupNote, 1000) : '', Status: status
       };
       if (final) { fields.Submitted_By = a.email; fields.Submitted_At = nowIso_(); }
-      planned.push({ email: email, enr: enr, existing: c, fields: fields, followup: final && !!f.followup });
+      planned.push({ email: email, enr: enr, existing: c, fields: fields, followup: final && hasFollowup });
     });
     if (problems.length) throw new Error('Please ' + problems.join('; ') + '.');
     if (final && !String((data && data.signature) || '').trim()) throw new Error('Please type your name to sign.');
@@ -246,46 +261,62 @@ function saveFeedbackPage(token, data, final) {
    Only from SENT or DRAFT. */
 function notMyCourse(token, suggested) {
   const a = loadRequestForEditing_(token);
-  const r = a.request;
-  if (['SENT', 'DRAFT'].indexOf(r.Status) === -1) {
-    throw new Error('This page can no longer be marked "Not my course". If it is not your course, reply to the invitation email and we will sort it out.');
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.REQUESTS);
+    const r = findOne_(S.REQUESTS, 'Request_ID', a.request.Request_ID);
+    if (!r || ['SENT', 'DRAFT'].indexOf(r.Status) === -1) {
+      throw new Error('This page can no longer be marked "Not my course". If it is not your course, reply to the invitation email and we will sort it out.');
+    }
+    const cleanSuggested = sanitizeText_(suggested, 200, false);
+    updateRow_(S.REQUESTS, r._row, { Status: 'NOT_MY_COURSE', Not_Mine_By: a.email, Not_Mine_Suggested: cleanSuggested });
+    sendTemplate_('CF-4', a.email, firstNameFor_(a.email), { course: r.Offering, quarter: quarterLabel_(r.Quarter) }, r.Request_ID);
+    if (C_().ADMIN_EMAIL) {
+      sendTemplate_('CF-5', C_().ADMIN_EMAIL, '', { course: r.Offering, section: '', quarter: quarterLabel_(r.Quarter), instructorName: a.email,
+        suggested: cleanSuggested, rosterUrl: appUrl_({ view: 'roster' }), dueLong: r.Due_Date ? dateLong_(r.Due_Date) : '' }, r.Request_ID);
+    }
+    logEvent_({ action: C_().ACTIONS.CF_NOT_MY_COURSE, evaluationId: r.Request_ID, actorEmail: a.email });
+    return true;
+  } finally {
+    lockSvc.releaseLock();
   }
-  updateRow_(C_().SHEETS.REQUESTS, r._row, { Status: 'NOT_MY_COURSE', Not_Mine_By: a.email, Not_Mine_Suggested: sanitizeText_(suggested, 200, false) });
-  sendTemplate_('CF-4', a.email, firstNameFor_(a.email), { course: r.Offering, quarter: quarterLabel_(r.Quarter) }, r.Request_ID);
-  if (C_().ADMIN_EMAIL) {
-    sendTemplate_('CF-5', C_().ADMIN_EMAIL, '', { course: r.Offering, section: '', quarter: quarterLabel_(r.Quarter), instructorName: a.email,
-      suggested: sanitizeText_(suggested, 200, false), rosterUrl: appUrl_({ view: 'roster' }), dueLong: r.Due_Date ? dateLong_(r.Due_Date) : '' }, r.Request_ID);
-  }
-  logEvent_({ action: C_().ACTIONS.CF_NOT_MY_COURSE, evaluationId: r.Request_ID, actorEmail: a.email });
-  return true;
 }
 
 /* The administrator sends a corrected page to the right instructor(s), with the same due date. */
 function reissueRequest(requestId, instructorEmails) {
   const actor = assertAdminOrGpc_();
-  const S = C_().SHEETS;
-  const r = findOne_(S.REQUESTS, 'Request_ID', requestId);
-  if (!r || r.Status !== 'NOT_MY_COURSE') throw new Error('Only a page marked "Not my course" can be re-sent.');
   const emails = splitList_(instructorEmails).filter(function(e) { return /^[^@\s]+@uw\.edu$/.test(e); });
   if (!emails.length) throw new Error('Enter at least one @uw.edu address.');
-  const t = newToken_();
-  const id = newId_('CF');
-  const names = emails.map(instructorNameForEmail_);
-  let reminderCount = 0;
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
   try {
-    reminderCount = remindersPassed_(courseFeedbackWindow_(r.Quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES), todayIso_());
-  } catch (err) { reminderCount = 0; }
-  appendObjects_(S.REQUESTS, [{ Request_ID: id, Request_Key: r.Request_Key, Quarter: r.Quarter, Offering: r.Offering, Instructor_Names: names.join(' / '),
-    Instructor_Emails: emails.join(', '), Status: 'SENT', Secure_Token: t.token, Token_Expiry: r.Token_Expiry || t.expiry, Due_Date: r.Due_Date,
-    Reminder_Count: reminderCount, Created_At: nowIso_() }]);
-  updateRow_(S.REQUESTS, r._row, { Status: 'REISSUED' });   // the new row carries the same Request_Key
-  const n = activeStudentsForRequest_(r).length;
-  emails.forEach(function(em) {
-    sendTemplate_('CF-1', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), n: n, url: appUrl_({ f: t.token }),
-      notMineUrl: appUrl_({ f: t.token, nmc: 1 }), dueLong: dateLong_(r.Due_Date), dueShort: dateShort_(r.Due_Date) }, id);
-  });
-  logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: id, details: { reissuedFrom: requestId }, actorEmail: actor });
-  return id;
+    const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.REQUESTS);
+    const r = findOne_(S.REQUESTS, 'Request_ID', requestId);
+    if (!r || r.Status !== 'NOT_MY_COURSE') throw new Error('Only a page marked "Not my course" can be re-sent.');
+    const t = newToken_();
+    const id = newId_('CF');
+    const names = emails.map(instructorNameForEmail_);
+    let reminderCount = 0;
+    try {
+      reminderCount = remindersPassed_(courseFeedbackWindow_(r.Quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES), todayIso_());
+    } catch (err) { reminderCount = 0; }
+    appendObjects_(S.REQUESTS, [{ Request_ID: id, Request_Key: r.Request_Key, Quarter: r.Quarter, Offering: r.Offering, Instructor_Names: names.join(' / '),
+      Instructor_Emails: emails.join(', '), Status: 'SENT', Secure_Token: t.token, Token_Expiry: r.Token_Expiry || t.expiry, Due_Date: r.Due_Date,
+      Reminder_Count: reminderCount, Created_At: nowIso_() }]);
+    updateRow_(S.REQUESTS, r._row, { Status: 'REISSUED' });   // the new row carries the same Request_Key
+    const n = activeStudentsForRequest_(r).length;
+    emails.forEach(function(em) {
+      sendTemplate_('CF-1', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), n: n, url: appUrl_({ f: t.token }),
+        notMineUrl: appUrl_({ f: t.token, nmc: 1 }), dueLong: dateLong_(r.Due_Date), dueShort: dateShort_(r.Due_Date) }, id);
+    });
+    logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: id, details: { reissuedFrom: requestId }, actorEmail: actor });
+    return id;
+  } finally {
+    lockSvc.releaseLock();
+  }
 }
 
 /* The Time Schedule name the Instructors sheet holds for an address (e.g. 'Marwick,B'), or the address itself. */
@@ -394,10 +425,12 @@ function resolveComment(feedbackId) {
 function releaseQuarter(quarter) {
   const email = activeEmail_();
   const mine = reviewableStudents_(email);
+  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the GPC or alternate reviewer can release course feedback.');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);
   try {
     const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.COMMENTS);
     const comments = readTable_(S.COMMENTS).filter(function(c) { return c.Quarter === quarter && mine.indexOf(normEmail_(c.Student_Email)) !== -1 && !c.Released_At; });
     const unchecked = comments.filter(function(c) { return c.Status === 'SUBMITTED' || c.Status === 'REVISED'; });
     if (unchecked.length) throw new Error(unchecked.length + ' comment(s) still need your check before release.');
@@ -435,18 +468,26 @@ function releaseQuarter(quarter) {
 /* Records a follow-up conversation. createInterim: the GPC confirms an interim check-in. */
 function closeFollowup(followupId, outcome, contactDate, createInterim) {
   const email = activeEmail_();
-  const S = C_().SHEETS;
-  const f = findOne_(S.FOLLOWUPS, 'Followup_ID', followupId);
-  if (!f) throw new Error('Follow-up not found.');
-  const s = findOne_(S.STUDENTS, 'Email', normEmail_(f.Student_Email)) || {};
-  if (!canReviewStudent_(email, s) && splitList_(s.Advisor_Emails).indexOf(email) === -1) throw new Error('You cannot close this follow-up.');
   const msg = validateFollowupOutcome_(outcome, contactDate);
   if (msg) throw new Error(msg);
-  let interimId = '';
-  if (outcome === 'Raised as an interim check-in' && createInterim && canReviewStudent_(email, s)) interimId = createInterimReview_(s, '', 3, false, email);
-  updateRow_(S.FOLLOWUPS, f._row, { Status: 'CLOSED', Outcome: outcome, Contact_Date: contactDate, Interim_Review_ID: interimId });
-  logEvent_({ action: C_().ACTIONS.FOLLOWUP_CLOSED, evaluationId: followupId, details: { outcome: outcome }, actorEmail: email });
-  return interimId;
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.FOLLOWUPS);
+    const f = findOne_(S.FOLLOWUPS, 'Followup_ID', followupId);
+    if (!f) throw new Error('Follow-up not found.');
+    const s = findOne_(S.STUDENTS, 'Email', normEmail_(f.Student_Email)) || {};
+    if (!canReviewStudent_(email, s) && splitList_(s.Advisor_Emails).indexOf(email) === -1) throw new Error('You cannot close this follow-up.');
+    if (f.Status === 'CLOSED') throw new Error('This follow-up has already been recorded.');
+    let interimId = '';
+    if (outcome === 'Raised as an interim check-in' && createInterim && canReviewStudent_(email, s)) interimId = createInterimReview_(s, '', 3, false, email);
+    updateRow_(S.FOLLOWUPS, f._row, { Status: 'CLOSED', Outcome: outcome, Contact_Date: contactDate, Interim_Review_ID: interimId });
+    logEvent_({ action: C_().ACTIONS.FOLLOWUP_CLOSED, evaluationId: followupId, details: { outcome: outcome }, actorEmail: email });
+    return interimId;
+  } finally {
+    lockSvc.releaseLock();
+  }
 }
 
 /* ---------- Yearly Course Feedback Record ---------- */
@@ -460,8 +501,13 @@ function recordWindow_(year) {
 function recordFor_(studentEmail, quarters, viewer) {
   const S = C_().SHEETS;
   const reqs = readTable_(S.REQUESTS);
+  const seenOfferings = {};
   const offerings = readTable_(S.ENROLLMENTS).filter(function(e) {
-    return normEmail_(e.Student_Email) === studentEmail && quarters.indexOf(e.Quarter) !== -1 && !e.Exclusion_Reason;
+    if (normEmail_(e.Student_Email) !== studentEmail || quarters.indexOf(e.Quarter) === -1 || e.Exclusion_Reason) return false;
+    const key = e.Quarter + '|' + (e.Request_Key || (e.Curric + ' ' + e.Course_Number));
+    if (seenOfferings[key]) return false;
+    seenOfferings[key] = true;
+    return true;
   }).map(function(e) {
     const req = reqs.filter(function(r) { return r.Request_Key === e.Request_Key && r.Quarter === e.Quarter && ['NOT_MY_COURSE', 'REISSUED'].indexOf(r.Status) === -1; })[0];
     const submitted = !!readTable_(S.COMMENTS).filter(function(c) { return req && c.Request_ID === req.Request_ID && normEmail_(c.Student_Email) === studentEmail && c.Status !== 'DRAFT'; })[0];
@@ -518,21 +564,43 @@ function saveSynthesis(recordId, text) {
   return true;
 }
 
-/* Releases the year's records the caller reviews; each appears in the student's annual review form. */
+function normFeedbackYear_(s) {
+  return String(s || '').trim().replace(/[\u2013\u2014-]/g, '–');
+}
+
+/* Releases the year's records the caller reviews; builds and shares each PDF and links it in Feedback_Records. */
 function releaseRecords(feedbackYear) {
   const email = activeEmail_();
   const mine = reviewableStudents_(email);
-  const S = C_().SHEETS, now = nowIso_();
-  let n = 0;
-  readTable_(S.RECORDS).forEach(function(r) {
-    if (r.Feedback_Year !== feedbackYear || r.Released_At || mine.indexOf(normEmail_(r.Student_Email)) === -1) return;
-    updateRow_(S.RECORDS, r._row, { Released_At: now, Released_By: email });
-    const s = findOne_(S.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
-    sendTemplate_('CF-11', normEmail_(r.Student_Email), s.Preferred_First || 'there', { feedbackYear: feedbackYear.replace('–', ' to '), url: appUrl_({ view: 'student' }) }, r.Record_ID);
-    n++;
-  });
-  logEvent_({ action: C_().ACTIONS.RECORD_RELEASED, evaluationId: feedbackYear, details: { records: n }, actorEmail: email });
-  return n;
+  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the GPC or alternate reviewer can release Course Feedback Records.');
+  const wantedYear = normFeedbackYear_(feedbackYear);
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    const S = C_().SHEETS, now = nowIso_();
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.RECORDS);
+    let n = 0;
+    readTable_(S.RECORDS).forEach(function(r) {
+      if (normFeedbackYear_(r.Feedback_Year) !== wantedYear || r.Released_At || mine.indexOf(normEmail_(r.Student_Email)) === -1) return;
+      const upd = { Released_At: now, Released_By: email };
+      if (typeof generateFeedbackRecordPdf_ === 'function') {
+        try {
+          const pdf = generateFeedbackRecordPdf_(r);
+          if (pdf && pdf.id) upd.PDF_File_ID = pdf.id;
+        } catch (err) {
+          logWarn_('CourseFeedback.releaseRecords', 'Could not build Course Feedback Record PDF', { recordId: r.Record_ID, error: err.message });
+        }
+      }
+      updateRow_(S.RECORDS, r._row, upd);
+      const s = findOne_(S.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
+      sendTemplate_('CF-11', normEmail_(r.Student_Email), s.Preferred_First || 'there', { feedbackYear: wantedYear.replace('–', ' to '), url: appUrl_({ view: 'student' }) }, r.Record_ID);
+      n++;
+    });
+    logEvent_({ action: C_().ACTIONS.RECORD_RELEASED, evaluationId: wantedYear, details: { records: n }, actorEmail: email });
+    return n;
+  } finally {
+    lockSvc.releaseLock();
+  }
 }
 
 /* ---------- Student and advisor views ---------- */
@@ -550,7 +618,11 @@ function myCourseFeedback() {
     const yr = Number(String(r.Feedback_Year).slice(-4));
     const rec = recordFor_(email, recordWindow_(yr).quarters, 'student').built;
     rec.synthesis = r.GPC_Synthesis || '';
-    return { year: r.Feedback_Year, record: rec };
+    let pdfUrl = '';
+    if (r.PDF_File_ID && typeof DriveApp !== 'undefined') {
+      try { pdfUrl = DriveApp.getFileById(r.PDF_File_ID).getUrl(); } catch (err) { pdfUrl = ''; }
+    }
+    return { year: r.Feedback_Year, record: rec, pdfUrl: pdfUrl };
   });
   return { email: email, quarters: byQuarter, records: records };
 }

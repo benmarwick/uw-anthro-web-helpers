@@ -29,6 +29,11 @@ function sendEmailSafely_(dlqPayload, params) {
     GmailApp.sendEmail(params.to, params.subject, params.body || '', mailOptions_(params));
     return { success: true };
   } catch (err) {
+    logError_('EmailEngine.sendEmailSafely', 'Failed to send email: ' + (err.message || String(err)), {
+      to: params.to,
+      subject: params.subject,
+      error: err.message || String(err)
+    }, { evaluationId: dlqPayload && dlqPayload.evaluationId });
     enqueueDeadLetter_(DLQ_ACTIONS.SEND_EMAIL, dlqPayload, err);
     return { success: false };
   }
@@ -265,6 +270,11 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
     GmailApp.sendEmail([profEmail, taEmail].join(','), subject, mail.body, options);
     return { success: true };
   } catch (err) {
+    logError_('EmailEngine.sendCompletionEmail', 'Failed to send completion email: ' + (err.message || String(err)), {
+      to: [profEmail, taEmail].join(','),
+      subject: subject,
+      error: err.message || String(err)
+    }, { evaluationId: row.evaluationId });
     // Blob cannot be JSON-serialized into the DLQ; store the Drive file ID and re-fetch on retry.
     enqueueDeadLetter_(DLQ_ACTIONS.SEND_COMPLETION, {
       evaluationId: row.evaluationId,
@@ -364,8 +374,18 @@ function sendAdminAlert_(params) {
   const emailParams = {
     to: C_().ADMIN_EMAIL,
     subject: '[TA Evaluation] [ALERT] ' + subject,
+    body: String(body || ''),
     htmlBody: '<pre style="font-family:monospace;white-space:pre-wrap;">' + body + '</pre>',
     name: EMAIL_SENDER_NAME_
   };
-  return sendEmailSafely_({ emailParams }, emailParams);
+  try {
+    rawSendEmail_(emailParams);
+    return { success: true };
+  } catch (err) {
+    logError_('EmailEngine.sendAdminAlert', 'Failed to send admin alert email: ' + (err.message || String(err)), {
+      subject: emailParams.subject,
+      error: err.message || String(err)
+    });
+    return { success: false, error: err.message || String(err) };
+  }
 }

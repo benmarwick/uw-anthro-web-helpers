@@ -47,20 +47,23 @@ function runScheduleChecks() {
 
     for (let i = 1; i < data.length; i++) {
       let row = data[i];
+      let prefix = String(row[colIdx.prefix] == null ? "" : row[colIdx.prefix]).replace(/\s+/g, " ").trim();
+      let quarter = String(row[colIdx.quarter] == null ? "" : row[colIdx.quarter]).trim().toUpperCase();
+      let year = String(row[colIdx.year] == null ? "" : row[colIdx.year]).trim();
       let courseNum = parseInt(row[colIdx.course], 10);
       
       // Skip empty rows or rows without a valid course number/start time
-      if (!row[colIdx.prefix] || isNaN(courseNum) || !row[colIdx.start]) continue; 
+      if (!prefix || isNaN(courseNum) || !row[colIdx.start]) continue; 
 
       allCourses.push({
-        department: row[colIdx.prefix],
+        department: prefix,
         courseNum: courseNum,
         level: Math.floor(courseNum / 100) * 100, // e.g., 203 becomes 200
-        quarterYear: row[colIdx.quarter] + " " + row[colIdx.year],
+        quarterYear: quarter + " " + year,
         days: [row[colIdx.mon], row[colIdx.tue], row[colIdx.wed], row[colIdx.thu], row[colIdx.fri]],
         startTime: getMinutesFromMidnight(row[colIdx.start]),
         endTime: getMinutesFromMidnight(row[colIdx.end]),
-        fullName: `${row[colIdx.prefix]} ${courseNum}`,
+        fullName: `${prefix} ${courseNum}`,
         joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : ""
       });
     }
@@ -75,9 +78,7 @@ function runScheduleChecks() {
       
       // Policy applies to classes starting BEFORE 2:30 PM (870 minutes from midnight)
       if (c.startTime < 870) {
-        let startHour = Math.floor(c.startTime / 60);
-        let startMin = c.startTime % 60;
-        let timeStr = startHour + ":" + (startMin === 0 ? "00" : startMin);
+        let timeStr = formatMinutes_(c.startTime);
 
         let isValid = true;
         let expectedStarts =[];
@@ -89,7 +90,7 @@ function runScheduleChecks() {
         } 
         // 80-minute class rules (T/Th usually)
         else if (duration >= 75 && duration <= 85) {
-          expectedStarts =["8:30", "10:0", "10:00", "11:30", "13:0", "13:00"];
+          expectedStarts =["8:30", "10:00", "11:30", "13:00"];
           if (!expectedStarts.includes(timeStr)) isValid = false;
         }
         // 110-minute class rules
@@ -190,13 +191,19 @@ function getMinutesFromMidnight(dateObj) {
   return (dateObj.getHours() * 60) + dateObj.getMinutes();
 }
 
+function formatMinutes_(mins) {
+  let h = Math.floor(mins / 60);
+  let m = mins % 60;
+  return h + ":" + String(m).padStart(2, "0");
+}
+
 /**
  * Checks if two courses share at least one day (looks for "X" or "x").
  */
 function daysOverlap(days1, days2) {
   for (let i = 0; i < 5; i++) {
-    let d1 = String(days1[i]).toUpperCase();
-    let d2 = String(days2[i]).toUpperCase();
+    let d1 = String(days1[i] == null ? "" : days1[i]).trim().toUpperCase();
+    let d2 = String(days2[i] == null ? "" : days2[i]).trim().toUpperCase();
     if (d1 === "X" && d2 === "X") return true;
   }
   return false;
@@ -226,17 +233,37 @@ function onOpen() {
     .addToUi();
 }
 
+/* Canonical course key with prefix spaces removed so "BIO A 482" and "BIOA 482" match. */
+function courseKey_(s) {
+  const m = String(s || "").toUpperCase().trim().match(/^([A-Z][A-Z&\s]*?)\s*(\d{3})(?!\d)/);
+  return m ? m[1].replace(/\s+/g, "") + " " + m[2] : String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+}
+
+/* Course keys mentioned in a Joint/Withered cell, matched on whole prefixes (so "A 301" does not match inside "BIO A 301"). */
+function jointCourseKeys_(joint) {
+  const keys = {};
+  const parts = String(joint || "").toUpperCase()
+    .split(/\b(?:JOINTLY|JOINT|WITHERED|CROSS-?LISTED|LISTED|OFFERED|WITH|AND|OR|ALSO|SEE|SAME|AS|MEETS|SECTION|SEC)\b|\bW\/|[,;\/():+]|\s&\s/);
+  const re = /([A-Z][A-Z& ]*?)\s*(\d{3})(?!\d)/g;
+  parts.forEach(function(part) {
+    let m;
+    re.lastIndex = 0;
+    while ((m = re.exec(part)) !== null) {
+      const pre = m[1].replace(/\s+/g, "");
+      if (pre) keys[pre + " " + m[2]] = true;
+    }
+  });
+  return keys;
+}
+
 /* True when two rows are meant to meet at the same time: two sections of the same course
    (ANTH 203 A and ANTH 203 B), or a joint/withered pair where either row names the other in
    its Joint/Withered column (for example ANTH 203 with LING 203). */
 function meetTogether_(c1, c2) {
-  const norm = function(s) { return String(s || "").toUpperCase().replace(/\s+/g, " ").trim(); };
-  const name1 = norm(c1.fullName);
-  const name2 = norm(c2.fullName);
-  if (name1 === name2) return true;
-  const joint1 = norm(c1.joint);
-  const joint2 = norm(c2.joint);
-  if (joint1 && joint1.indexOf(name2) > -1) return true;
-  if (joint2 && joint2.indexOf(name1) > -1) return true;
+  const key1 = courseKey_(c1.fullName);
+  const key2 = courseKey_(c2.fullName);
+  if (key1 === key2) return true;
+  if (c1.joint && jointCourseKeys_(c1.joint)[key2]) return true;
+  if (c2.joint && jointCourseKeys_(c2.joint)[key1]) return true;
   return false;
 }

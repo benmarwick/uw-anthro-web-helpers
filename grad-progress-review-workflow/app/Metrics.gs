@@ -47,6 +47,8 @@ function computeMetrics_() {
   const resp = {}, contact = {}, minutes = {}, returned = {}, flags = {};
   reqs.forEach(function(r) {
     if (['SENT', 'DRAFT', 'SUBMITTED', 'CLOSED'].indexOf(r.Status) === -1) return;
+    /* Pre-launch CLOSED rows (e.g., all students dropped before Launch) were never sent. */
+    if (r.Status === 'CLOSED' && !r.Secure_Token && !r.Submitted_At) return;
     const k = quarterLabel_(r.Quarter);
     resp[k + ': pages sent'] = (resp[k + ': pages sent'] || 0) + 1;
     if (r.Submitted_At) resp[k + ': pages submitted'] = (resp[k + ': pages submitted'] || 0) + 1;

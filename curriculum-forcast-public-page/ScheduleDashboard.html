@@ -149,54 +149,80 @@
       let earliestHour = 8;
       let latestHour = 17;
 
+      const validEntries = [];
       filteredData.forEach(course => {
         let startData = parseTimeData(course.start);
         let endData = parseTimeData(course.end);
         if (!startData || !endData) { unreadable.push(course.fullCode); return; }
-        let durationMs = endData.jsDate.getTime() - startData.jsDate.getTime();
+        let startMs = startData.jsDate.getTime();
+        let endMs = endData.jsDate.getTime();
+        let durationMs = endMs - startMs;
+        if (durationMs <= 0) { unreadable.push(course.fullCode); return; }
 
         // Widen the time axis to fit early and evening classes.
         earliestHour = Math.min(earliestHour, startData.jsDate.getHours());
         latestHour = Math.max(latestHour, endData.jsDate.getHours() + (endData.jsDate.getMinutes() > 0 ? 1 : 0));
 
-        let levelStr = course.level + '-level';
-        
-        if (!traces[levelStr]) {
-          traces[levelStr] = {
-            name: levelStr, 
-            type: 'bar', 
-            orientation: 'h',
-            y:[], base: [], x: [], 
-            
-            // NEW TEXT FORMATTING:
-            text:[], // For the text ON the bar
-            textposition: 'inside', // Lock text inside the block
-            insidetextanchor: 'middle',
-            textfont: { size: 14, color: '#ffffff' }, // Large, white font
-            
-            hovertext:[], // For the Tooltip
-            hoverinfo: 'hovertext', // Tell Plotly to only show the tooltip formatting on hover
-            
-            marker: { color: colorPalette[course.level] || '#333333' }
-          };
-        }
+        validEntries.push({ course, startData, startMs, endMs, durationMs });
+      });
+
+      // Sort by start time so greedy interval packing assigns overlapping same-level courses to separate sub-lanes.
+      validEntries.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.course.fullCode.localeCompare(b.course.fullCode));
+
+      const laneEndsByLevelDay = {};
+      validEntries.forEach(entry => {
+        const course = entry.course;
+        const levelStr = course.level + '-level';
+        if (!laneEndsByLevelDay[levelStr]) laneEndsByLevelDay[levelStr] = {};
 
         course.days.forEach(day => {
-          traces[levelStr].y.push(day);
-          traces[levelStr].base.push(startData.plotStr);
-          traces[levelStr].x.push(durationMs);
-          
+          const dayLanes = laneEndsByLevelDay[levelStr][day] || (laneEndsByLevelDay[levelStr][day] = []);
+          let lane = dayLanes.findIndex(endMs => endMs <= entry.startMs);
+          if (lane === -1) {
+            lane = dayLanes.length;
+            dayLanes.push(entry.endMs);
+          } else {
+            dayLanes[lane] = entry.endMs;
+          }
+
+          const traceKey = levelStr + '#' + lane;
+          if (!traces[traceKey]) {
+            traces[traceKey] = {
+              name: levelStr,
+              legendgroup: levelStr,
+              showlegend: lane === 0,
+              type: 'bar',
+              orientation: 'h',
+              y: [], base: [], x: [],
+
+              // NEW TEXT FORMATTING:
+              text: [], // For the text ON the bar
+              textposition: 'inside', // Lock text inside the block
+              insidetextanchor: 'middle',
+              textfont: { size: 14, color: '#ffffff' }, // Large, white font
+
+              hovertext: [], // For the Tooltip
+              hoverinfo: 'hovertext', // Tell Plotly to only show the tooltip formatting on hover
+
+              marker: { color: colorPalette[course.level] || '#333333' }
+            };
+          }
+
+          traces[traceKey].y.push(day);
+          traces[traceKey].base.push(entry.startData.plotStr);
+          traces[traceKey].x.push(entry.durationMs);
+
           // Show ONLY the bolded course code on the physical bar
-          traces[levelStr].text.push(`<b>${esc(course.fullCode)}</b>`);
+          traces[traceKey].text.push(`<b>${esc(course.fullCode)}</b>`);
 
           // Keep all the rich details in the tooltip
           let hoverHTML = `<b>${esc(course.fullCode)}</b><br>${esc(course.title)}<br>Instructor: ${esc(course.instructor)}<br>Time: ${esc(course.start)} - ${esc(course.end)}`;
-          traces[levelStr].hovertext.push(hoverHTML);
+          traces[traceKey].hovertext.push(hoverHTML);
         });
       });
 
-      let plotData = Object.values(traces);
-      const hourText = h => '1970-01-01 ' + String(h).padStart(2, '0') + ':00:00';
+      let plotData = Object.keys(traces).sort().map(k => traces[k]);
+      const hourText = h => h >= 24 ? '1970-01-02 00:00:00' : '1970-01-01 ' + String(h).padStart(2, '0') + ':00:00';
 
       // Courses whose times could not be read are named under the title instead of drawn at midnight.
       let chartTitle = pathwayCourses.length > 0 ? `Degree Pathway Schedule Check (${selectedQuarter})` : `${selectedQuarter} Schedule`;
@@ -217,7 +243,7 @@
           type: 'date', 
           tickformat: '%I:%M %p', 
           title: 'Time of Day', 
-          range: [hourText(earliestHour), hourText(Math.min(latestHour, 23))]
+          range: [hourText(earliestHour), hourText(Math.min(latestHour, 24))]
         },
         margin: { l: 60, r: 20, t: 50, b: 50 }, 
         hovermode: 'closest',

@@ -162,19 +162,36 @@ function checkDeadLetterBacklog_() {
   return alerts;
 }
 
-/* Reviews that have sat in a pending stage for more than 14 days without any update. */
+/* Reviews that are past their due date and have sat in a pending stage for more than 14 days without
+   any update (or stuck in PDF_GENERATING). Respects summer quiet for annual reviews and a 24-hour
+   cooldown so normal annual windows or prolonged delays do not trigger hourly alert storms. */
 function checkStaleEvaluations_() {
   const alerts = [];
   const rows = readTable_(C_().SHEETS.REVIEWS);
   const pending = ['STUDENT_PENDING', 'ADVISOR_PENDING', 'PROGRAM_PENDING', 'STUDENT_ACK_PENDING', 'PDF_GENERATING'];
   const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+  const today = typeof todayIso_ === 'function' ? todayIso_() : new Date().toISOString().slice(0, 10);
+  const quiet = typeof inSummerQuiet_ === 'function' && inSummerQuiet_(today);
   let staleCount = 0;
   rows.forEach(function(r) {
     if (pending.indexOf(r.Status) === -1 || !r.Updated_At) return;
+    if (quiet && r.Type === 'ANNUAL') return;
+    if (r.Status !== 'PDF_GENERATING') {
+      const due = String(r.Due_Date || '').slice(0, 10);
+      if (!due || due >= today) return;
+    }
     if (new Date(r.Updated_At).getTime() < cutoff) staleCount++;
   });
   if (staleCount > 20) {
-    alerts.push({ type: 'STALE_REVIEWS', severity: 'WARNING', message: staleCount + ' reviews stale (>14 days no activity)', count: staleCount });
+    const cooldownMs = 24 * 60 * 60 * 1000;
+    let props = null;
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      try { props = PropertiesService.getScriptProperties(); } catch (e) { props = null; }
+    }
+    const lastAlertMs = props ? Number(props.getProperty('LAST_STALE_REVIEWS_ALERT_MS') || 0) : 0;
+    if (lastAlertMs && Date.now() - lastAlertMs < cooldownMs) return alerts;
+    if (props) { try { props.setProperty('LAST_STALE_REVIEWS_ALERT_MS', String(Date.now())); } catch (e) {} }
+    alerts.push({ type: 'STALE_REVIEWS', severity: 'WARNING', message: staleCount + ' overdue reviews stale (>14 days no activity)', count: staleCount });
     logWarn_('Alerting.checkStaleEvaluations', 'Stale reviews threshold exceeded', { count: staleCount });
   }
   return alerts;

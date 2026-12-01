@@ -11,6 +11,7 @@ function dailyRun(e) {
     try { fn(today); } catch (err) { logError_('Automation.dailyRun', fn.name + ' failed', { error: err.message }); }
   });
   try { pruneOldLogs_(C_().LOG_RETENTION_DAYS); } catch (err) { logWarn_('Automation.dailyRun', 'Log pruning failed', { error: err.message }); }
+  try { pruneDeadLetters_(C_().LOG_RETENTION_DAYS); } catch (err) { logWarn_('Automation.dailyRun', 'DLQ pruning failed', { error: err.message }); }
 }
 
 /* Between the end of spring finals and the start of autumn, only check-ins get reminders. */

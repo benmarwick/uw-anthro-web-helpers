@@ -53,7 +53,7 @@ var EMAIL_SYSTEMS_ = {
 
 function emailSystemForTemplate_(id) {
   if (String(id).indexOf('CF-') === 0) return EMAIL_SYSTEMS_.cf;
-  if (id === 'AR-10' || id === 'AR-13') return EMAIL_SYSTEMS_.checkin;
+  if (id === 'AR-10' || id === 'AR-13' || id === 'AR-14') return EMAIL_SYSTEMS_.checkin;
   return EMAIL_SYSTEMS_.annual;
 }
 
@@ -407,6 +407,24 @@ var EMAIL_TEMPLATES_ = {
       ],
       cta: { label: p.isInterim ? 'Open Advisor Interim Check-In' : 'Open Advisor MA Check-In', url: p.url },
       signoff: ['With thanks,', p.gpcName]
+    };
+  },
+  'AR-14': function(p) {
+    var prefix = p.isInterim ? '[Grad Student Interim Check-In]' : '[Grad Student MA Check-In]';
+    var kindTitle = p.isInterim ? 'GRADUATE STUDENT PHD INTERIM CHECK-IN (POLICY 3.7)' : 'GRADUATE STUDENT MA QUARTERLY CHECK-IN (POLICY 3.7)';
+    var kindLabel = p.isInterim ? 'PhD interim progress check-in' : 'MA quarterly progress check-in';
+    var qPrefix = p.quarter ? p.quarter + ' ' : '';
+    return {
+      subject: prefix + ' Your ' + qPrefix + (p.isInterim ? 'interim check-in summary is ready' : 'quarterly check-in summary is ready'),
+      bannerTitle: kindTitle,
+      role: 'Graduate Student',
+      scope: (p.quarter ? p.quarter + ' · ' : '') + kindLabel + ' summary',
+      body: [
+        'Your advisor has completed your ' + qPrefix + kindLabel + ' (UW Graduate School Policy 3.7). You can read the summary, including any milestone determinations and action items, in the app.',
+        'This academic progress check-in is separate from TA/ASE employment evaluations and separate from single-course instructor feedback. If you have questions or would like to talk anything over, reply to this email or contact your advisor.'
+      ],
+      cta: { label: p.isInterim ? 'Read Your Interim Check-In Summary' : 'Read Your MA Check-In Summary', url: p.url },
+      signoff: ['Warmly,', p.gpcName]
     };
   },
   'AR-12': function(p) {

@@ -58,7 +58,7 @@ function buildFeedbackRecord_(offerings, comments, followups, viewer, synthesis)
 var PDF_FIELDS_ = {
   student: ['status', 'milestones', 'behindSchedule', 'coursework', 'courseFeedbackResponse', 'research', 'publications',
             'presentations', 'grants', 'appointments', 'service', 'lastGoals', 'nextPlan', 'funding', 'actionItemsProgress',
-            'compactCheck', 'challenges', 'advising', 'asks', 'signatureName'],
+            'compactCheck', 'challenges', 'actualMeetings', 'advising', 'asks', 'signatureName'],
   advisor: ['meetingDate', 'milestoneDeterminations', 'mentorChecklist', 'actionItems', 'compactCheck', 'planToCompletion',
             'agreement', 'accomplishments', 'developmentAreas', 'timelineComments', 'goalsAdded', 'recommendedRating',
             'concerns', 'letterParagraph', 'discussedCourseFeedback', 'benchmarkProgress', 'verdict', 'signatureName'],

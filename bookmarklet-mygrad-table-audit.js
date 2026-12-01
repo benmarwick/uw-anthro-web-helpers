@@ -89,10 +89,10 @@ const CACHE_KEY = 'uw-milestones-v2';   /* bump to invalidate */
 const CONCURRENCY = 4;
 const DISSERTATION_CREDITS = 27;        /* ANTH 800 requirement */
 
-/* A cross is the complement of the check, so "no" reads as a
-   definite answer rather than as absent information. "?" remains the
-   unknown state, and "…" the not-yet-fetched one. */
-const YES = '✓', NO = '✗', FAILED = '?', PENDING = '…';
+/* An en-dash is the complement of the check, matching the header
+   legend ("✓ yes   – no   ? failed"). "?" remains the unknown state,
+   and "…" the not-yet-fetched one. */
+const YES = '✓', NO = '–', FAILED = '?', PENDING = '…';
 
 const CLS = { [YES]:'uwy', [NO]:'uwn', [FAILED]:'uwf', [PENDING]:'uwp' };
 const TIP = { [YES]:'yes', [NO]:'no', [FAILED]:'fetch failed', [PENDING]:'not fetched yet' };
@@ -114,11 +114,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function grid(){
     return (window.$ && $('#grid').length) ? $('#grid').data('kendoGrid') : null;
 }
-function gridReady(){
+async function gridReady(){
     for(let i = 0; i < 40; i++){
         const g = grid();
         if(g && g.dataSource && g.dataSource.data().length) return g;
-        if(i) sleep(250);
+        if(i < 39) await sleep(250);
     }
     return grid();
 }
@@ -312,14 +312,15 @@ async function mastersSignal(d){
         gradTip: granted
             ? 'Degree Granted on the master\'s request' + (date ? ' on ' + date : '')
             : (none ? 'No master\'s requests on record' : 'No degree granted on the master\'s request page'),
-        gradDate: date
+        gradDate: date,
+        error: null
     };
 }
 
 async function requestsSignal(d){
     const r = await fetchVerified(requestsUrl(d.SystemKey), RE_REQ_NAME, d.StudentName, {tries:4});
     if(r.login) return {login:true};
-    if(r.error) return {candidacy:FAILED, error:r.error};
+    if(r.error) return {candidacy:FAILED, grad:FAILED, error:r.error};
 
     /* The declared headers do not line up with the body cells. The
        rows actually read:
@@ -371,9 +372,10 @@ async function requestsSignal(d){
         grad: finalPassed,
         gradSource: 'requests',
         gradDate: finalDate,
-        gradTip: finalPassed
+        gradTip: finalPassed === YES
             ? 'Final defence passed and conveyed' + (finalDate ? ', exam of ' + finalDate : '')
-            : 'No "Dept Conveyed / Exam Passed" on the doctoral exam requests page'
+            : 'No "Dept Conveyed / Exam Passed" on the doctoral exam requests page',
+        error: null
     };
 }
 
@@ -415,7 +417,8 @@ async function transcriptSignal(d){
               (rows.length === 1 ? 'y' : 'ies') +
               ' (grades: ' + grades.join(', ') + '). Requirement is ' +
               DISSERTATION_CREDITS + ' credits.'
-            : 'No ANTH 800 on the transcript'
+            : 'No ANTH 800 on the transcript',
+        error: null
     };
 }
 
@@ -466,8 +469,24 @@ async function fetchAll(g, force){
     fetching = true;
     cancelled = false;
 
-    const record = (id, patch) => {
-        results[id] = Object.assign({}, results[id], patch);
+    /* Reset prior per-phase error map on todo rows so a clean retry clears stale errors */
+    todo.forEach(d => {
+        if(results[d.SystemKey]){
+            results[d.SystemKey]._errors = {};
+        }
+    });
+
+    const record = (id, patch, phase) => {
+        const prev = results[id] || {};
+        const next = Object.assign({}, prev, patch);
+        if(phase){
+            const errs = Object.assign({}, prev._errors || {});
+            errs[phase] = patch.error || null;
+            next._errors = errs;
+            const activeErrs = Object.keys(errs).map(k => errs[k]).filter(Boolean);
+            next.error = activeErrs.length ? activeErrs.join('; ') : null;
+        }
+        results[id] = next;
     };
     const step = label => done => {
         setProgress(label + ' ' + done + ' / ' + todo.length);
@@ -483,10 +502,10 @@ async function fetchAll(g, force){
         const id = d.SystemKey;
         try{
             const tr = await transcriptSignal(d);
-            if(tr.login){ cancelled = true; record(id, {credits:null, error:'session expired'}); }
-            else record(id, tr.error ? {credits:null, error:tr.error} : tr);
+            if(tr.login){ cancelled = true; record(id, {credits:null, error:'session expired'}, 'transcript'); }
+            else record(id, tr.error ? {credits:null, error:tr.error} : tr, 'transcript');
         }catch(e){
-            record(id, {credits:null, error:e.message});
+            record(id, {credits:null, error:e.message}, 'transcript');
         }
         done++;
         step('Transcripts')(done);
@@ -502,27 +521,44 @@ async function fetchAll(g, force){
             const id = d.SystemKey;
             try{
                 const ms = await mastersSignal(d);
-                if(ms.login){ cancelled = true; record(id, {grad:FAILED, error:'session expired'}); }
-                else record(id, ms.error ? {grad:FAILED, error:ms.error} : ms);
+                if(ms.login){ cancelled = true; record(id, {grad:FAILED, error:'session expired'}, 'masters'); }
+                else record(id, ms.error ? {grad:FAILED, error:ms.error} : ms, 'masters');
             }catch(e){
-                record(id, {grad:FAILED, error:e.message});
+                record(id, {grad:FAILED, error:e.message}, 'masters');
             }
             done++;
             step('Master\'s')(done);
         });
     }
 
-    /* Phase 2: requests, one student at a time. See the header. */
+    /* Phase 2: requests, one student at a time. See the header.
+       For Master's students, never overwrite grad/gradSource/gradDate/gradTip from Phase 1b. */
     if(!cancelled){
         done = 0;
         for(const d of todo){
             const id = d.SystemKey;
+            const isMasters = fromModel(d).isMasters;
             try{
                 const r = await requestsSignal(d);
-                if(r.login){ cancelled = true; record(id, {candidacy:FAILED, error:'session expired'}); }
-                else record(id, r.error ? {candidacy:FAILED, error:r.error} : r);
+                if(r.login){
+                    cancelled = true;
+                    const patch = {candidacy:FAILED, error:'session expired'};
+                    if(!isMasters) patch.grad = FAILED;
+                    record(id, patch, 'requests');
+                } else if(r.error){
+                    const patch = {candidacy:FAILED, error:r.error};
+                    if(!isMasters) patch.grad = FAILED;
+                    record(id, patch, 'requests');
+                } else {
+                    const patch = isMasters
+                        ? {candidacy:r.candidacy, candDate:r.candDate, candTip:r.candTip, error:null}
+                        : r;
+                    record(id, patch, 'requests');
+                }
             }catch(e){
-                record(id, {candidacy:FAILED, error:e.message});
+                const patch = {candidacy:FAILED, error:e.message};
+                if(!isMasters) patch.grad = FAILED;
+                record(id, patch, 'requests');
             }
             done++;
             step('Requests')(done);
@@ -608,10 +644,13 @@ function glyphCell(d, m, model, k){
     let v, tip;
     if(k === 'ma')        { v = model.ma;   tip = model.maTip; }
     else if(k === 'comm') { v = model.comm; tip = model.commTip; }
-    else if(k === 'cand') { v = m ? m.candidacy : PENDING; tip = m && (m.candTip || m.error) || 'Not fetched yet'; }
+    else if(k === 'cand') {
+        v = (m && m.candidacy !== undefined) ? m.candidacy : PENDING;
+        tip = (m && m.candidacy !== undefined && (m.candTip || m.error)) || 'Not fetched yet';
+    }
     else {
-        v = m ? m.grad : PENDING;
-        tip = m && (m.gradTip || m.error) || 'Not fetched yet';
+        v = (m && m.grad !== undefined) ? m.grad : PENDING;
+        tip = (m && m.grad !== undefined && (m.gradTip || m.error)) || 'Not fetched yet';
     }
     const link = COLS.find(c => c.key === k).link(d);
     return '<a class="uw-flag ' + (CLS[v] || 'uwp') + '" href="' + esc(link) +
@@ -672,6 +711,29 @@ function hasNoAdvisor(d){
     return a == null || norm(String(a)).length === 0;
 }
 
+function matchesFilter(d, filter){
+    if(!filter || filter === 'all') return true;
+    const yrs = yearsAgo(d);
+    const noAdv = hasNoAdvisor(d);
+    const model = fromModel(d);
+    const m = results[d.SystemKey];
+    const cand = (m && m.candidacy !== undefined) ? m.candidacy : PENDING;
+    const cred = (m && m.credits !== undefined) ? m.credits : null;
+    const grad = (m && m.grad !== undefined) ? m.grad : PENDING;
+
+    if(filter === '6')      return yrs !== null && yrs >= 6;
+    if(filter === '8')      return yrs !== null && yrs >= 8;
+    if(filter === '10')     return yrs !== null && yrs >= 10;
+    if(filter === 'noadv')  return noAdv;
+    if(filter === 'noma')   return model.ma !== YES;
+    if(filter === 'nocomm') return model.comm !== YES;
+    if(filter === 'nocand') return cand === NO;
+    if(filter === 'nocred') return cred != null && cred < DISSERTATION_CREDITS;
+    if(filter === 'nograd') return grad === NO;
+    if(filter === 'macomm') return model.mastersNoComm;
+    return true;
+}
+
 /* Stable reference, so grid.unbind can actually detach it. */
 function formatRows(){
     const g = grid();
@@ -692,21 +754,8 @@ function formatRows(){
         const yrs = yearsAgo(d);
         const noAdv = hasNoAdvisor(d);
         const model = fromModel(d);
-        const m = results[d.SystemKey];
-        const cand = m ? m.candidacy : PENDING;
-        const cred = m ? m.credits : null;
-        const grad = m ? m.grad : PENDING;
 
-        if(filter === '6'  && (yrs === null || yrs < 6))  { row.hide(); return; }
-        if(filter === '8'  && (yrs === null || yrs < 8))  { row.hide(); return; }
-        if(filter === '10' && (yrs === null || yrs < 10)) { row.hide(); return; }
-        if(filter === 'noadv'  && !noAdv)                  { row.hide(); return; }
-        if(filter === 'noma'   && model.ma === YES)        { row.hide(); return; }
-        if(filter === 'nocomm' && model.comm === YES)      { row.hide(); return; }
-        if(filter === 'nocand' && cand === YES)            { row.hide(); return; }
-        if(filter === 'nocred' && cred != null && cred >= DISSERTATION_CREDITS) { row.hide(); return; }
-        if(filter === 'nograd' && grad === YES)            { row.hide(); return; }
-        if(filter === 'macomm' && !model.mastersNoComm)    { row.hide(); return; }
+        if(!matchesFilter(d, filter)) { row.hide(); return; }
 
         let bg = '';
         let isTen = false;
@@ -842,21 +891,23 @@ function injectStyle(){
 }
 
 function buildPanel(){
-    if($id('uw-controls')) return;
-    const panel = document.createElement('div');
-    panel.id = 'uw-controls';
-    panel.innerHTML =
-        '<div class="title" id="uw-toggle">Audit <span class="hint">click to collapse</span></div>' +
-        '<div class="uw-body">' +
-          '<div class="title">Filter</div>' +
-          FILTERS.map(x => '<button data-filter="' + x.f + '" data-label="' + esc(x.label) + '">' + esc(x.label) + '</button>').join('') +
-          '<div class="sep"></div>' +
-          '<div class="title">Milestones</div>' +
-          '<button id="uw-fetch">Fetch milestones</button>' +
-          '<div class="progress" id="uw-progress"></div>' +
-        '</div>';
+    let panel = $id('uw-controls');
+    if(!panel){
+        panel = document.createElement('div');
+        panel.id = 'uw-controls';
+        panel.innerHTML =
+            '<div class="title" id="uw-toggle">Audit <span class="hint">click to collapse</span></div>' +
+            '<div class="uw-body">' +
+              '<div class="title">Filter</div>' +
+              FILTERS.map(x => '<button data-filter="' + x.f + '" data-label="' + esc(x.label) + '">' + esc(x.label) + '</button>').join('') +
+              '<div class="sep"></div>' +
+              '<div class="title">Milestones</div>' +
+              '<button id="uw-fetch">Fetch milestones</button>' +
+              '<div class="progress" id="uw-progress"></div>' +
+            '</div>';
 
-    document.body.appendChild(panel);
+        document.body.appendChild(panel);
+    }
 
     panel.querySelectorAll('button[data-filter]').forEach(btn => {
         btn.onclick = () => {
@@ -865,15 +916,21 @@ function buildPanel(){
         };
     });
 
-    $id('uw-toggle').onclick = () => {
-        const now = panel.classList.toggle('collapsed');
-        $('#uw-toggle .hint').textContent = now ? 'click to expand' : 'click to collapse';
-    };
+    const toggleEl = $id('uw-toggle');
+    if(toggleEl){
+        toggleEl.onclick = () => {
+            const now = panel.classList.toggle('collapsed');
+            $('#uw-toggle .hint').text(now ? 'click to expand' : 'click to collapse');
+        };
+    }
 
-    $id('uw-fetch').onclick = () => {
-        const g = grid();
-        if(g) fetchAll(g, true);
-    };
+    const fetchEl = $id('uw-fetch');
+    if(fetchEl){
+        fetchEl.onclick = () => {
+            const g = grid();
+            if(g) fetchAll(g, true);
+        };
+    }
 }
 
 function setProgress(text){
@@ -883,28 +940,13 @@ function setProgress(text){
 
 function updateCounts(g){
     const data = Array.prototype.slice.call(g.dataSource.data());
-    const c = {all:data.length, 6:0, 8:0, 10:0, noadv:0, noma:0, nocomm:0, nocand:0, nocred:0, nograd:0, macomm:0};
+    const c = {};
+    FILTERS.forEach(x => { c[x.f] = 0; });
 
     data.forEach(d => {
-        const yrs = yearsAgo(d);
-        if(yrs !== null){
-            if(yrs >= 6)  c[6]++;
-            if(yrs >= 8)  c[8]++;
-            if(yrs >= 10) c[10]++;
-        }
-        if(hasNoAdvisor(d)) c.noadv++;
-
-        const model = fromModel(d);
-        if(model.ma !== YES)   c.noma++;
-        if(model.comm !== YES) c.nocomm++;
-        if(model.mastersNoComm) c.macomm++;
-
-        const m = results[d.SystemKey];
-        if(m){
-            if(m.candidacy !== YES) c.nocand++;
-            if(m.credits == null || m.credits < DISSERTATION_CREDITS) c.nocred++;
-        }
-        if(!m || m.grad !== YES) c.nograd++;
+        FILTERS.forEach(x => {
+            if(matchesFilter(d, x.f)) c[x.f]++;
+        });
     });
 
     const active = localStorage.getItem('uw-filter') || 'all';
@@ -1047,17 +1089,21 @@ function studentFields(d){
 
 /* Builds the data the app asked for. */
 async function collectForApp(config, onProgress){
+    cancelled = false;
     const g = grid();
     const data = Array.prototype.slice.call(g.dataSource.data());
     const out = {type:'mygrad-data', mode:config.mode, quarter:config.quarter || '', students:[], registrations:[], failures:[]};
+    const byKey = new Map();
     let done = 0, login = false;
     await pool(data, CONCURRENCY, async d => {
         if(login) return;
         const s = studentFields(d);
         const tr = await transcriptCourses(d);
         if(tr.login){ login = true; return; }
-        if(tr.error){ out.failures.push({email:s.email, step:'transcript', error:tr.error}); }
-        else if(config.mode === 'registrations'){
+        if(tr.error){
+            /* Leave courses and anth800Credits omitted (undefined) so import preserves existing saved values */
+            out.failures.push({email:s.email, step:'transcript', error:tr.error});
+        } else if(config.mode === 'registrations'){
             tr.rows.filter(r => r.quarter === config.quarter).forEach(r => {
                 const c = splitCourse(r.course);
                 if(c) out.registrations.push({quarter:r.quarter, studentEmail:s.email, curric:c.curric, number:c.number,
@@ -1072,17 +1118,22 @@ async function collectForApp(config, onProgress){
                 .reduce((sum, r) => sum + (parseFloat(r.credits) || 0), 0);
         }
         out.students.push(s);
+        byKey.set(d.SystemKey, s);
         onProgress(++done, data.length);
     });
     if(login) return {login:true};
     if(config.mode === 'prefill'){
         /* The requests page keeps the student in server session state, so it is fetched one at a time. */
         for(const d of data){
-            const s = out.students.find(x => x.email === norm(d.EmailUCS).toLowerCase());
+            const s = byKey.get(d.SystemKey);
             if(!s) continue;
             const rq = await requestsSignal(d);
             if(rq.login) return {login:true};
-            if(rq.error){ out.failures.push({email:s.email, step:'requests', error:rq.error}); continue; }
+            if(rq.error){
+                /* Leave candidacyDate omitted (undefined) so import preserves existing saved value */
+                out.failures.push({email:s.email, step:'requests', error:rq.error});
+                continue;
+            }
             s.candidacyDate = rq.candidacy === YES ? (rq.candDate || 'yes') : '';
         }
     }
@@ -1109,46 +1160,63 @@ function bridgeStatus(text){
 }
 
 function buildBridgePanel(){
-    if($id('uw-bridge')) return;
-    const body = document.querySelector('#uw-controls .uw-body');
-    if(!body) return;
-    const box = document.createElement('div');
-    box.id = 'uw-bridge';
-    box.innerHTML = '<div class="sep"></div><div class="title">Graduate review app</div>' +
-        (window.opener
-            ? '<div class="progress" id="uw-bridge-status">Waiting for the app\'s request…</div>'
-            : '<button id="uw-csv-reg">Download registrations CSV</button><button id="uw-csv-pre">Download prefill CSV</button>' +
-              '<div class="progress" id="uw-bridge-status"></div>');
-    body.appendChild(box);
+    let box = $id('uw-bridge');
+    if(!box){
+        const body = document.querySelector('#uw-controls .uw-body');
+        if(!body) return;
+        box = document.createElement('div');
+        box.id = 'uw-bridge';
+        box.innerHTML = '<div class="sep"></div><div class="title">Graduate review app</div>' +
+            (window.opener
+                ? '<div class="progress" id="uw-bridge-status">Waiting for the app\'s request…</div>'
+                : '<button id="uw-csv-reg">Download registrations CSV</button><button id="uw-csv-pre">Download prefill CSV</button>' +
+                  '<div class="progress" id="uw-bridge-status"></div>');
+        body.appendChild(box);
+    }
     if(!window.opener){
-        $id('uw-csv-reg').onclick = async () => {
-            const q = (prompt('Quarter to export (for example AUT2026):') || '').trim().toUpperCase();
-            if(!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) return;
-            const res = await collectForApp({mode:'registrations', quarter:q}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
-            if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
-            downloadCsv('mygrad-registrations-' + q + '.csv', ['quarter', 'studentEmail', 'curric', 'number', 'section', 'withdrawn'], res.registrations);
-            bridgeStatus(res.registrations.length + ' registrations exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
-        };
-        $id('uw-csv-pre').onclick = async () => {
-            const qs = (prompt('Quarters for coursework, comma separated (for example SUM2026,AUT2026,WIN2027,SPR2027):') || '')
-                .toUpperCase().split(',').map(x => x.trim()).filter(x => /^(AUT|WIN|SPR|SUM)\d{4}$/.test(x));
-            const res = await collectForApp({mode:'prefill', quarters:qs}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
-            if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
-            const rows = res.students.map(s => Object.assign({}, s, {courses:JSON.stringify(s.courses || [])}));
-            downloadCsv('mygrad-prefill.csv', ['email', 'name', 'preferredFirst', 'program', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
-                         'hasDocComm', 'hasMastersComm', 'hasReadingComm', 'uwDegrees', 'candidacyDate', 'anth800Credits', 'courses'], rows);
-            bridgeStatus(rows.length + ' students exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
-        };
+        const regBtn = $id('uw-csv-reg');
+        if(regBtn){
+            regBtn.onclick = async () => {
+                const raw = prompt('Quarter to export (for example AUT2026):');
+                if(raw === null) return;
+                const q = raw.trim().toUpperCase();
+                if(!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) return;
+                const res = await collectForApp({mode:'registrations', quarter:q}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
+                if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
+                downloadCsv('mygrad-registrations-' + q + '.csv', ['quarter', 'studentEmail', 'curric', 'number', 'section', 'withdrawn'], res.registrations);
+                bridgeStatus(res.registrations.length + ' registrations exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
+            };
+        }
+        const preBtn = $id('uw-csv-pre');
+        if(preBtn){
+            preBtn.onclick = async () => {
+                const raw = prompt('Quarters for coursework, comma separated (for example SUM2026,AUT2026,WIN2027,SPR2027):');
+                if(raw === null) return;
+                const qs = raw.toUpperCase().split(',').map(x => x.trim()).filter(x => /^(AUT|WIN|SPR|SUM)\d{4}$/.test(x));
+                const res = await collectForApp({mode:'prefill', quarters:qs}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
+                if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
+                const rows = res.students.map(s => Object.assign({}, s, {courses: s.courses !== undefined ? JSON.stringify(s.courses) : ''}));
+                downloadCsv('mygrad-prefill.csv', ['email', 'name', 'preferredFirst', 'program', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
+                             'hasDocComm', 'hasMastersComm', 'hasReadingComm', 'uwDegrees', 'candidacyDate', 'anth800Credits', 'courses'], rows);
+                bridgeStatus(rows.length + ' students exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
+            };
+        }
     }
 }
 
 function startAppBridge(){
     buildBridgePanel();
     if(!window.opener) return;
-    let busy = false;
+    const state = window.__uwMygradAudit = window.__uwMygradAudit || {};
+    if(state.onMessage && typeof window.removeEventListener === 'function'){
+        window.removeEventListener('message', state.onMessage);
+    }
+    const gen = state.generation = (state.generation || 0) + 1;
     let refused = false;
-    window.addEventListener('message', async e => {
-        if(!e.data || e.data.type !== 'mygrad-config' || busy || refused) return;
+
+    const onMessage = async e => {
+        if(state.generation !== gen) return;
+        if(!e.data || e.data.type !== 'mygrad-config' || state.busy || refused) return;
         const config = e.data;
         if(['registrations', 'prefill'].indexOf(config.mode) === -1) return;
         const approved = approvedOrigin();
@@ -1164,10 +1232,19 @@ function startAppBridge(){
             }
             rememberOrigin(e.origin);
         }
-        busy = true;
+        state.busy = true;
         bridgeStatus('Reading transcripts for the app…');
-        const res = await collectForApp(config, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
-        busy = false;
+        let res;
+        try {
+            res = await collectForApp(config, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
+        } catch(err) {
+            const msg = (err && err.message) ? err.message : String(err);
+            e.source.postMessage({type:'mygrad-error', error:'Bookmarklet error: ' + msg}, e.origin);
+            bridgeStatus('Error reading MyGrad data: ' + msg);
+            return;
+        } finally {
+            state.busy = false;
+        }
         if(res.login){
             e.source.postMessage({type:'mygrad-error', error:'MyGrad session expired. Sign in to MyGrad and click the bookmark again.'}, e.origin);
             bridgeStatus('Your MyGrad session has expired. Sign in again.');
@@ -1177,7 +1254,10 @@ function startAppBridge(){
         bridgeStatus('Sent to the app: ' + res.students.length + ' students' +
             (config.mode === 'registrations' ? ', ' + res.registrations.length + ' registrations' : '') +
             (res.failures.length ? '; ' + res.failures.length + ' failed (listed in the app)' : '') + '. You can close this tab.');
-    });
+    };
+
+    state.onMessage = onMessage;
+    window.addEventListener('message', onMessage);
     window.opener.postMessage({type:'mygrad-ready', version:1}, '*');
 }
 
@@ -1190,13 +1270,15 @@ buildPanel();
 loadCache();
 startAppBridge();
 
-(function init(){
-    const g = gridReady();
+(async function init(){
+    const g = await gridReady();
     if(!g){
         alert('Could not find the student table. Wait for the grid to load, then click the bookmark again.');
         return;
     }
-    g.unbind('dataBound', formatRows);
+    const state = window.__uwMygradAudit = window.__uwMygradAudit || {};
+    if(state.onDataBound) g.unbind('dataBound', state.onDataBound);
+    state.onDataBound = formatRows;
     g.bind('dataBound', formatRows);
     hideBaseColumns(g);
     formatRows();

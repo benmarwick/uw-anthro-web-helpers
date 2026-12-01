@@ -81,7 +81,16 @@
     main.addEventListener('change', function (e) {
       var card = e.target.closest('[data-student]');
       if (!card) return;
-      if (e.target.getAttribute('data-f') === 'contact') card.querySelector('[data-details]').style.display = e.target.value === 'enough' ? '' : 'none';
+      if (e.target.getAttribute('data-f') === 'contact') {
+        var isEnough = e.target.value === 'enough';
+        card.querySelector('[data-details]').style.display = isEnough ? '' : 'none';
+        if (!isEnough) {
+          var fu = card.querySelector('[data-f="followup"]');
+          if (fu) fu.checked = false;
+          var fuBox = card.querySelector('[data-fu]');
+          if (fuBox) fuBox.style.display = 'none';
+        }
+      }
       if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
     });
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
@@ -105,6 +114,7 @@
         else if (el.type === 'checkbox') o[k] = el.checked;
         else o[k] = el.value;
       });
+      if (o.contact !== 'enough') { o.followup = false; o.followupNote = ''; }
       students[card.getAttribute('data-student')] = o;
     });
     return { students: students, signature: document.getElementById('sig').value, minutes: document.getElementById('mins').value };

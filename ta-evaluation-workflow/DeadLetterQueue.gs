@@ -129,6 +129,10 @@ function processDeadLetterQueue_() {
           throw new Error('Unknown DLQ action: ' + action);
       }
 
+      if (result && result.success === false) {
+        throw new Error(result.error || 'Retry returned failure');
+      }
+
       updateDeadLetterStatus_(r + 1, col, 'SUCCESS', now, '');
       sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
       succeeded++;
@@ -200,7 +204,7 @@ function executeCompletionRetry_(payload) {
   if (pdfBlob) {
     GmailApp.sendEmail([profEmail, taEmail].join(','), subject, body || '', mailOptions_({ htmlBody: htmlBody, attachments: [pdfBlob], cc: cc }));
   } else {
-    generateAndDistributePdf_({ evaluationId: evaluationId }, { enqueue: false });
+    return generateAndDistributePdf_({ evaluationId: evaluationId }, { enqueue: false });
   }
 }
 

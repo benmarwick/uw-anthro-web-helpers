@@ -234,9 +234,11 @@ javascript:(function(){
             /* ============================================================
                DARS EXTRACTION LOGIC
                ============================================================ */
-            const audits = {};
+            const audits = { majors: [], minor: null };
             const rows = document.querySelectorAll('tr');
-            const targetLinks =[];
+            const targetLinks = [];
+            const seenPrograms = new Set();
+            let hasMinorLink = false;
 
             rows.forEach(row => {
                 const links = row.querySelectorAll('a');
@@ -244,13 +246,25 @@ javascript:(function(){
                     if (a.textContent.trim() === 'Detail') {
                         const programName = row.cells[0] ? row.cells[0].textContent.trim() : 'Unknown_Program';
                         const pNameLower = programName.toLowerCase();
+                        const isMinorRow = pNameLower.includes('minor');
                         
                         /* Filter: Skip any minor that is NOT the Data Science Minor */
-                        if (pNameLower.includes('minor') && !pNameLower.includes('data science')) {
+                        if (isMinorRow && !pNameLower.includes('data science')) {
                             break; 
                         }
+
+                        /* Deduplicate resubmitted audits: keep first (most recent) row per program,
+                           and only the first (most recent) Data Science Minor audit */
+                        if (isMinorRow) {
+                            if (hasMinorLink) break;
+                            hasMinorLink = true;
+                        } else {
+                            const normProg = pNameLower.replace(/\s+/g, ' ').trim();
+                            if (seenPrograms.has(normProg)) break;
+                            seenPrograms.add(normProg);
+                        }
                         
-                        targetLinks.push({ name: programName, url: a.href });
+                        targetLinks.push({ name: programName, url: a.href, isMinor: isMinorRow });
                         break;
                     }
                 }
@@ -273,7 +287,7 @@ javascript:(function(){
             try { 
                 document.body.appendChild(iframe);
 
-                const majorTargets =[
+                const majorTargets = [
                     { search: "UNIVERSITY REQUIREMENTS", key: "university_requirements" },
                     { search: "GENERAL EDUCATION REQUIREMENTS PROFICIENCY", key: "general_education_requirements" },
                     { search: "AREAS OF INQUIRY", key: "areas_of_inquiry" },
@@ -282,7 +296,7 @@ javascript:(function(){
                     { search: "OTHER COURSES", key: "other_courses" }
                 ];
 
-                const minorTargets =[
+                const minorTargets = [
                     { search: "Data Studies (Group A)", key: "data_studies_group_a" },
                     { search: "Data Skills (Group B)", key: "data_skills_group_b" }, 
                     { search: "Additional credits from list A, B or C, or Synthesis courses", key: "additional_credits" },
@@ -290,15 +304,31 @@ javascript:(function(){
                 ];
 
                 const courseRegex = /^((?:AU|WI|SP|SU)\d{2})\s+([A-Z\s&]+?)\s+([0-9X]{3}[A-Z]?)\s+(.*?)\s+(\d+(?:\.\d+)?)\s+(.+)$/i;
+                const loginPageRegex = /UW NetID sign-in|Stale Request|weblogin\.washington\.edu|idp\.u\.washington\.edu|name=["']j_username["']/i;
+                const loginUrlRegex = /weblogin\.washington\.edu|idp\.u\.washington\.edu|shibboleth/i;
                 let processedCount = 0;
                 let needsCredits = 0; // Tracking minor credits deficit
+                let hasCsss490 = false;
+                const failedAudits = [];
 
                 for (const item of targetLinks) {
                     const currentProgress = 5 + (processedCount / targetLinks.length) * 85;
                     updateDialog(`Fetching audit ${processedCount + 1} of ${targetLinks.length}...\n${item.name}`, null, false, currentProgress, 'loading');
 
-                    const response = await fetch(item.url);
+                    const response = await fetch(item.url, { credentials: 'same-origin' });
                     const html = await response.text();
+
+                    if (loginUrlRegex.test(response.url || '') || loginPageRegex.test(html)) {
+                        document.body.style.cursor = 'default';
+                        updateDialog('❌ Your UW NetID session has expired (login page returned).\n\nPlease sign in again and re-run the bookmarklet.', '#b71c1c', true, 100, 'error');
+                        return;
+                    }
+
+                    if (!response.ok) {
+                        failedAudits.push({ name: item.name, reason: `HTTP ${response.status}` });
+                        processedCount++;
+                        continue;
+                    }
                     
                     const parser = new DOMParser();
                     const cleanDoc = parser.parseFromString(html, 'text/html');
@@ -322,21 +352,28 @@ javascript:(function(){
 
                     const textDump = idoc.body.innerText.replace(/\t/g, ' ');
                     
-                    const isMinor = item.name.toLowerCase().includes('minor');
-                    const roleKey = isMinor ? 'minor' : 'major';
+                    const isMinor = item.isMinor;
                     
-                    /* Check for Data Science Minor credits deficit */
+                    /* Check for Data Science Minor credits deficit and CSSS 490 status */
                     if (isMinor) {
-                        const cleanTextDump = textDump.replace(/\s+/g, ' ').toLowerCase();
-                        const searchSnippet = "minimum of 25 credits earned in the minor";
-                        const reqIdx = cleanTextDump.indexOf(searchSnippet);
-                        
-                        if (reqIdx !== -1) {
-                            /* Scan the immediate section following the requirement text */
-                            const section = cleanTextDump.substring(reqIdx, reqIdx + 1000);
-                            const needsRegex = /needs:\s*(\d+(?:\.\d+)?)\s*credits/i;
+                        needsCredits = 0;
+                        hasCsss490 = textDump.split('\n').some(rawLine => {
+                            const line = rawLine.replace(/\s+/g, ' ').trim();
+                            const cm = line.match(courseRegex);
+                            return cm && cm[2].trim().toUpperCase() === 'CSSS' && cm[3].toUpperCase() === '490';
+                        });
+
+                        const reqMatch = textDump.match(/minimum\s+of\s+25\s+credits\s+earned\s+in\s+the\s+minor/i);
+                        if (reqMatch) {
+                            /* Bound scan window so it stops before the next requirement or sub-requirement heading */
+                            let section = textDump.substring(reqMatch.index + reqMatch[0].length, reqMatch.index + reqMatch[0].length + 1000);
+                            const nextHeadingBoundary = /(?:\r?\n\s*(?:(?:OK|NO|IP|PL)\s+(?!Not\s+completed\b)(?!Earned\b)(?!Needs\b)(?!In[\s-]?progress\b)[A-Za-z]|\d+\)\s|(?:Data Studies|Data Skills|Additional credits|A different course|FEDERAL LAW PROHIBITS|END OF ANALYSIS|Minimum of\s+\d+|At least\s+\d+|Select from|CSSS\s*490|Upper[- ]division)))|(?:Data Studies\s*\(Group A\)|Data Skills\s*\(Group B\)|Additional credits from list|A different course was used|FEDERAL LAW PROHIBITS|END OF ANALYSIS|Minimum of\s+\d+|At least\s+\d+|Select from|\b\d+\)\s)/i;
+                            const boundaryMatch = section.match(nextHeadingBoundary);
+                            if (boundaryMatch) {
+                                section = section.substring(0, boundaryMatch.index);
+                            }
+                            const needsRegex = /needs:\s*(\d+(?:\.\d+)?)\s*credits?\b/i;
                             const match = section.match(needsRegex);
-                            
                             if (match) {
                                 needsCredits = parseFloat(match[1]);
                             }
@@ -344,12 +381,9 @@ javascript:(function(){
                     }
 
                     const targets = isMinor ? minorTargets : majorTargets;
-                    
-                    if (!audits[roleKey]) {
-                        audits[roleKey] = { program_name: item.name, requirements: {} };
-                    }
+                    const auditEntry = { program_name: item.name, requirements: {} };
 
-                    let foundTargets =[];
+                    let foundTargets = [];
                     targets.forEach(target => {
                         let idx = textDump.indexOf(target.search);
                         if (idx !== -1) foundTargets.push({ key: target.key, search: target.search, index: idx });
@@ -366,6 +400,7 @@ javascript:(function(){
                         let endIdx = (i + 1 < foundTargets.length) ? foundTargets[i+1].index : eofIndex;
                         
                         if (endIdx > eofIndex && startIdx < eofIndex) endIdx = eofIndex;
+                        if (endIdx < startIdx) endIdx = textDump.length;
                         
                         let content = textDump.substring(startIdx, endIdx).trim();
                         let linesArray = content.split('\n')
@@ -376,8 +411,8 @@ javascript:(function(){
                             /* Filter out "NO Not completed" and variations */
                             .filter(line => !/(?:NO\s+Not\s+completed|Not\s+completed\s+NO)/i.test(line));
 
-                        let courses =[];
-                        let description =[];
+                        let courses = [];
+                        let description = [];
 
                         linesArray.forEach(line => {
                             const match = line.match(courseRegex);
@@ -397,9 +432,28 @@ javascript:(function(){
                             }
                         });
 
-                        audits[roleKey].requirements[foundTargets[i].key] = { description, courses };
+                        auditEntry.requirements[foundTargets[i].key] = { description, courses };
+                    }
+
+                    if (isMinor) {
+                        audits.minor = auditEntry;
+                    } else {
+                        audits.majors.push(auditEntry);
                     }
                     processedCount++;
+                }
+
+                /* Validate that both minor and at least one major audit loaded without failures */
+                const missingParts = [];
+                if (!audits.minor) missingParts.push('Data Science Minor audit');
+                if (audits.majors.length === 0) missingParts.push('Major audit');
+                if (failedAudits.length > 0 || missingParts.length > 0) {
+                    const details = [];
+                    if (missingParts.length > 0) details.push(`Missing: ${missingParts.join(' and ')}`);
+                    if (failedAudits.length > 0) details.push(`Failed to load: ${failedAudits.map(f => `${f.name} (${f.reason})`).join(', ')}`);
+                    document.body.style.cursor = 'default';
+                    updateDialog(`❌ Cannot verify overlap.\n${details.join('\n')}`, '#b71c1c', true, 100, 'error');
+                    return;
                 }
 
                 /* ============================================================
@@ -407,48 +461,66 @@ javascript:(function(){
                    ============================================================ */
                 updateDialog('Calculating overlap restriction...', null, false, 95, 'loading');
 
-                let minorCourses =[];
-                let majorCourses =[];
+                let minorCourses = [];
                 let overlapCredits = 0;
-                let overlappingCourseDetails =[];
+                let overlappingCourseDetails = [];
 
-                if (audits.minor && audits.major) {
-                    /* Extract Minor Courses (Data Studies, Data Skills, Additional Credits) */['data_studies_group_a', 'data_skills_group_b', 'additional_credits'].forEach(key => {
-                        if (audits.minor.requirements[key] && audits.minor.requirements[key].courses) {
-                            minorCourses.push(...audits.minor.requirements[key].courses);
-                        }
-                    });
+                const courseKey = c => c.quarter ? `${c.subject} ${c.number} ${c.quarter}` : `${c.subject} ${c.number}`;
 
-                    /* Extract Major Courses (Departmental & Admissions ONLY as per policy) */['departmental_requirements', 'admissions_requirements'].forEach(key => {
-                        if (audits.major.requirements[key] && audits.major.requirements[key].courses) {
-                            majorCourses.push(...audits.major.requirements[key].courses);
-                        }
-                    });
+                /* Extract Minor Courses (Data Studies, Data Skills, Additional Credits) */
+                ['data_studies_group_a', 'data_skills_group_b', 'additional_credits'].forEach(key => {
+                    if (audits.minor.requirements[key] && audits.minor.requirements[key].courses) {
+                        minorCourses.push(...audits.minor.requirements[key].courses);
+                    }
+                });
 
-                    /* Filter out CSSS 490 (Mandatory course, not subject to standard overlap) */
-                    minorCourses = minorCourses.filter(c => !(c.subject === 'CSSS' && c.number === '490'));
-                    majorCourses = majorCourses.filter(c => !(c.subject === 'CSSS' && c.number === '490'));
-
-                    /* Calculate Intersection (Using a Set prevents double counting if listed multiple times) */
-                    let majorCourseCodes = new Set(majorCourses.map(c => `${c.subject} ${c.number}`));
-
-                    minorCourses.forEach(mc => {
-                        let code = `${mc.subject} ${mc.number}`;
-                        if (majorCourseCodes.has(code)) {
-                            overlapCredits += mc.credits;
-                            overlappingCourseDetails.push(mc);
-                            majorCourseCodes.delete(code); 
-                        }
-                    });
+                if (!hasCsss490) {
+                    hasCsss490 = minorCourses.some(c => c.subject === 'CSSS' && c.number === '490');
                 }
+
+                /* Filter out CSSS 490 (Mandatory course, not subject to standard overlap) */
+                minorCourses = minorCourses.filter(c => !(c.subject === 'CSSS' && c.number === '490'));
+
+                /* Extract Major Courses across ALL majors (Departmental & Admissions ONLY as per policy).
+                   Count max multiplicity per requirement list so a single course listed in both
+                   Admissions and Departmental isn't double-counted, while two genuine takes in the
+                   same quarter are both preserved. */
+                const majorKeyCounts = new Map();
+                audits.majors.forEach(majorAudit => {
+                    ['departmental_requirements', 'admissions_requirements'].forEach(key => {
+                        const reqCourses = (majorAudit.requirements[key] && majorAudit.requirements[key].courses) || [];
+                        const reqCounts = new Map();
+                        reqCourses
+                            .filter(c => !(c.subject === 'CSSS' && c.number === '490'))
+                            .forEach(c => {
+                                const k = courseKey(c);
+                                reqCounts.set(k, (reqCounts.get(k) || 0) + 1);
+                            });
+                        reqCounts.forEach((cnt, k) => {
+                            majorKeyCounts.set(k, Math.max(majorKeyCounts.get(k) || 0, cnt));
+                        });
+                    });
+                });
+
+                minorCourses.forEach(mc => {
+                    const key = courseKey(mc);
+                    const remaining = majorKeyCounts.get(key) || 0;
+                    if (remaining > 0) {
+                        overlapCredits += mc.credits;
+                        overlappingCourseDetails.push(mc);
+                        majorKeyCounts.set(key, remaining - 1);
+                    }
+                });
 
                 /* DATA MINIMIZATION: Strip out unnecessary major sections to save LLM tokens */
-                if (audits.major && audits.major.requirements) {
-                    delete audits.major.requirements.university_requirements;
-                    delete audits.major.requirements.general_education_requirements;
-                    delete audits.major.requirements.areas_of_inquiry;
-                    delete audits.major.requirements.other_courses;
-                }
+                audits.majors.forEach(majorAudit => {
+                    if (majorAudit && majorAudit.requirements) {
+                        delete majorAudit.requirements.university_requirements;
+                        delete majorAudit.requirements.general_education_requirements;
+                        delete majorAudit.requirements.areas_of_inquiry;
+                        delete majorAudit.requirements.other_courses;
+                    }
+                });
 
                 /* ============================================================
                    LLM PAYLOAD COMPILATION
@@ -486,9 +558,10 @@ CRITICAL: This task involves two constraints that must be resolved SIMULTANEOUSL
 pool of courses from 'alternative_courses'. Do not solve them sequentially or independently.
 
 Constraint 1 — Overlap: Courses counted toward the minor must not overlap with the student's major
-  audit (departmental and admissions requirements) by more than 10 credits.
-Constraint 2 — Minimum credits: The student must accumulate at least 25 credits toward the minor,
-  counting CSSS 490 DATA SCI COMMUN SEM as 1 mandatory credit that is always applied.
+  audit(s) (departmental and admissions requirements) by more than 10 credits.
+Constraint 2 — Minimum credits: The student must accumulate at least 25 credits toward the minor.
+  CSSS 490 DATA SCI COMMUN SEM (1 mandatory credit) counts toward the 25-credit total ONLY if it is
+  actually counted (completed or in progress) on the student's minor audit.
 
 Any course allocated from 'alternative_courses' must serve both constraints at once. The goal is
 to find the minimal set of 'alternative_courses' that brings overlap to ≤10 credits AND total minor
@@ -499,17 +572,19 @@ state this explicitly and explain why.
 <definitions>
 overlapCredits: ${overlapCredits}
   — The number of credits that appear in both the student's minor audit courses and the student's
-    major audit (departmental_requirements + admissions_requirements). Computed by the extraction
+    major audit(s) (departmental_requirements + admissions_requirements). Computed by the extraction
     script. You must verify this value against student_data before proceeding.
 
 needsCredits: ${needsCredits}
-  — Defined as: 25 − (credits currently counted toward the minor, excluding CSSS 490) − 1.
+  — Credits still needed to reach the 25-credit minor minimum, as reported by DARS.
+    Defined as: max(0, 25 − (credits currently counted toward the minor, excluding CSSS 490) − (1 if CSSS 490 is counted on the minor audit, else 0)).
+    CSSS 490 counted on minor audit: ${hasCsss490 ? 'Yes (1 credit)' : 'No (0 credits)'}.
     If ≤ 0, the student already meets the minimum credit requirement.
     If > 0, additional courses must be allocated from 'alternative_courses' to close the gap.
     You must verify this value against student_data before proceeding.
 
 overlappingCourseDetails: ${overlappingCourseDetails.length > 0
-  ? overlappingCourseDetails.map(c => `${c.subject} ${c.number} (${c.credits} cr)`).join(', ')
+  ? overlappingCourseDetails.map(c => `${c.subject} ${c.number} (${c.quarter}, ${c.credits} cr)`).join(', ')
   : 'None'}
   — The specific courses identified as overlapping. You must verify these against student_data.
 </definitions>
@@ -517,33 +592,35 @@ overlappingCourseDetails: ${overlappingCourseDetails.length > 0
 <task_instructions>
 
 <step_1_identify_major>
-From student_data, extract all courses listed under 'departmental_requirements' and
-'admissions_requirements'. These form the major audit. Record each course's subject, number,
-title, and credit value.
+From student_data.majors, extract all courses listed under 'departmental_requirements' and
+'admissions_requirements' across every major audit. These form the major audit pool. Record each
+course's quarter, subject, number, title, and credit value.
 </step_1_identify_major>
 
 <step_2_identify_minor>
-From student_data, extract all courses listed under 'data_studies_group_a', 'data_skills_group_b',
-and 'additional_credits'. These form the minor audit. Record each course's subject, number, title,
-and credit value.
+From student_data.minor, extract all courses listed under 'data_studies_group_a', 'data_skills_group_b',
+and 'additional_credits'. These form the minor audit. Record each course's quarter, subject, number,
+title, and credit value.
 </step_2_identify_minor>
 
 <step_3_exclude>
-Remove 'CSSS 490 DATA SCI COMMUN SEM' from all overlap and credit calculations. It is mandatory,
-counts as exactly 1 credit toward the minimum, and is never subject to overlap rules.
+Exclude 'CSSS 490 DATA SCI COMMUN SEM' from overlap calculations (it is mandatory and never subject
+to overlap rules). For the 25-credit minimum, count CSSS 490 as 1 credit ONLY if it is actually
+counted (completed or in progress) on the student's minor audit; do not subtract 1 credit if CSSS 490
+is absent.
 </step_3_exclude>
 
 <step_4_verify_script_values>
 Independently verify the script-provided values for overlapCredits and needsCredits using the
 student_data you extracted in Steps 1–3:
 
-  a. Overlap check: Identify every course that appears in both the minor audit and the major audit.
-     Sum their credits. This must equal overlapCredits. If it does not, use your calculated value
-     and flag the discrepancy.
+  a. Overlap check: Identify every course instance (matching subject, number, and quarter) that appears
+     in both the minor audit and the major audit(s). Sum their credits. This must equal overlapCredits.
+     If it does not, use your calculated value and flag the discrepancy.
 
-  b. Credit check: Sum all minor audit credits (excluding CSSS 490). Subtract from 24 (i.e., 25 − 1
-     for CSSS 490). This must equal needsCredits. If it does not, use your calculated value and flag
-     the discrepancy.
+  b. Credit check: Sum all minor audit credits (excluding CSSS 490), then add 1 credit ONLY if
+     CSSS 490 is actually counted on the minor audit. Subtract that total from 25 (floored at 0).
+     This must equal needsCredits. If it does not, use your calculated value and flag the discrepancy.
 
   c. Confirm the list of overlapping courses matches overlappingCourseDetails. Flag any discrepancy.
 </step_4_verify_script_values>
@@ -671,8 +748,10 @@ ${JSON.stringify(audits)}
                 const finalPayload = {
                     meta: {
                         extraction_timestamp: new Date().toISOString(),
-                        script_version: "4.1-metrics-dashboard",
+                        script_version: "4.2-metrics-dashboard",
                         calculated_overlap: overlapCredits,
+                        needs_credits: needsCredits,
+                        csss490_counted: hasCsss490,
                         source: "UW DARS Bookmarklet"
                     },
                     student_data: audits

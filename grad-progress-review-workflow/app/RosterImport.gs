@@ -109,16 +109,22 @@ function importMyGradPrefill(data) {
   data.students.forEach(function(s) {
     const email = normEmail_(s.email);
     if (!/^[^@\s]+@uw\.edu$/.test(email)) return;
+    const row = existing[email];
     const fields = {
       Name: sanitizeText_(s.name, 200, false), Preferred_First: sanitizeText_(s.preferredFirst, 60, false),
       Program: s.program === 'MA' ? 'MA' : 'PHD', Entry_Quarter: sanitizeText_(s.entryQuarter, 10, false),
       GPA: sanitizeText_(s.gpa, 10, false), Leave_Ends: sanitizeText_(s.leaveEnds, 10, false),
       Has_Advisor: sanitizeText_(s.hasAdvisor, 10, false), Has_Doc_Comm: sanitizeText_(s.hasDocComm, 10, false),
       Has_Masters_Comm: sanitizeText_(s.hasMastersComm, 10, false), Has_Reading_Comm: sanitizeText_(s.hasReadingComm, 10, false),
-      UW_Degrees: sanitizeText_(s.uwDegrees, 500, false), Candidacy_Date: sanitizeText_(s.candidacyDate, 40, false),
-      ANTH800_Credits: Number(s.anth800Credits) || 0, Courses_JSON: jsonCell_(sanitizeDeep_(s.courses || [])), Updated_At: nowIso_()
+      UW_Degrees: sanitizeText_(s.uwDegrees, 500, false), Updated_At: nowIso_()
     };
-    const row = existing[email];
+    /* Preserve existing milestones and coursework when a transient MyGrad fetch error leaves them undefined. */
+    if (s.candidacyDate !== undefined) fields.Candidacy_Date = sanitizeText_(s.candidacyDate, 40, false);
+    else if (!row) fields.Candidacy_Date = '';
+    if (s.anth800Credits !== undefined) fields.ANTH800_Credits = Number(s.anth800Credits) || 0;
+    else if (!row) fields.ANTH800_Credits = 0;
+    if (s.courses !== undefined) fields.Courses_JSON = jsonCell_(sanitizeDeep_(s.courses || []));
+    else if (!row) fields.Courses_JSON = '[]';
     if (row) { updateRow_(sheetName, row._row, fields); updated.push(email); }
     else {
       fields.Email = email;
@@ -297,8 +303,11 @@ function importCourseFeedback(quarter, mygrad, tsData) {
             added.push(address);
           });
         }
-        updateRow_(S.REQUESTS, ex._row, { Offering: r.offering, Instructor_Emails: emails.join(', ') });
-        invited += sendLateInvitations_(Object.assign({}, ex, { Instructor_Emails: emails.join(', ') }), added);
+        const reqUpd = { Offering: r.offering, Instructor_Emails: emails.join(', ') };
+        /* A course closed before launch (no token sent) reopens if active enrollments return. */
+        if (ex.Status === 'CLOSED' && !ex.Secure_Token) reqUpd.Status = 'NOT_STARTED';
+        updateRow_(S.REQUESTS, ex._row, reqUpd);
+        invited += sendLateInvitations_(Object.assign({}, ex, reqUpd), added);
         delete reqs[r.requestKey];
       } else {
         created.push({ Request_ID: newId_('CF'), Request_Key: r.requestKey, Quarter: quarter, Offering: r.offering,
@@ -348,17 +357,19 @@ function saveInstructor(tsName, email, appointment) {
   const actor = assertAdminOrGpc_();
   email = normEmail_(email);
   if (appointment && ['faculty', 'graduate student', 'other'].indexOf(appointment) === -1) throw new Error('Unknown appointment.');
-  const row = readTable_(C_().SHEETS.INSTRUCTORS).filter(function(r) { return normalizeInstructorName_(r.TS_Name) === normalizeInstructorName_(tsName); })[0];
-  const effectiveAppointment = appointment || (row ? row.Appointment : '');
-  const gradStudent = isGradStudentAppointment_(effectiveAppointment);
-  if (!gradStudent && !/^[^@\s]+@uw\.edu$/.test(email)) throw new Error('Enter a @uw.edu address.');
-  if (email && !/^[^@\s]+@uw\.edu$/.test(email)) throw new Error('Enter a @uw.edu address, or leave it blank for a graduate student.');
-  const fields = { Checked_By: actor, Checked_At: nowIso_() };
-  if (email) fields.Email = email;
-  if (appointment) { fields.Appointment = appointment; fields.Appointment_Source = 'administrator'; }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    invalidateTable_(C_().SHEETS.INSTRUCTORS);
+    invalidateTable_(C_().SHEETS.REQUESTS);
+    const row = readTable_(C_().SHEETS.INSTRUCTORS).filter(function(r) { return normalizeInstructorName_(r.TS_Name) === normalizeInstructorName_(tsName); })[0];
+    const effectiveAppointment = appointment || (row ? row.Appointment : '');
+    const gradStudent = isGradStudentAppointment_(effectiveAppointment);
+    if (!gradStudent && !/^[^@\s]+@uw\.edu$/.test(email)) throw new Error('Enter a @uw.edu address.');
+    if (email && !/^[^@\s]+@uw\.edu$/.test(email)) throw new Error('Enter a @uw.edu address, or leave it blank for a graduate student.');
+    const fields = { Checked_By: actor, Checked_At: nowIso_() };
+    if (email) fields.Email = email;
+    if (appointment) { fields.Appointment = appointment; fields.Appointment_Source = 'administrator'; }
     if (row) updateRow_(C_().SHEETS.INSTRUCTORS, row._row, fields);
     else appendObjects_(C_().SHEETS.INSTRUCTORS, [Object.assign({ TS_Name: tsName, Email: '' }, fields)]);
     /* Pages not yet sent that name this instructor get the address now, so Launch does not need a second Import.

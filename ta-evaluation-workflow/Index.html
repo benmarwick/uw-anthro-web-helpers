@@ -535,35 +535,38 @@
         if (evalBasis) data.evalBasis = evalBasis.value;
 
         var visitationDate = form.querySelector('[name="visitationDate"]');
-        if (visitationDate && visitationDate.value) data.visitationDate = visitationDate.value;
+        if (visitationDate) data.visitationDate = visitationDate.value.trim();
 
         var visitationDesc = form.querySelector('[name="visitationDescription"]');
-        if (visitationDesc && visitationDesc.value.trim()) data.visitationDescription = visitationDesc.value.trim();
+        if (visitationDesc) data.visitationDescription = visitationDesc.value.trim();
 
         var strengths = form.querySelector('[name="strengths"]');
-        if (strengths && strengths.value.trim()) data.strengths = strengths.value.trim();
+        if (strengths) data.strengths = strengths.value.trim();
 
         var concerns = form.querySelector('[name="concerns"]');
-        if (concerns && concerns.value.trim()) data.concerns = concerns.value.trim();
+        if (concerns) data.concerns = concerns.value.trim();
 
         var otherDuties = form.querySelector('[name="otherDuties"]');
-        if (otherDuties && otherDuties.value.trim()) data.otherDuties = otherDuties.value.trim();
+        if (otherDuties) data.otherDuties = otherDuties.value.trim();
 
         var feedback = form.querySelector('[name="feedback"]');
-        if (feedback && feedback.value.trim()) data.feedback = feedback.value.trim();
+        if (feedback) data.feedback = feedback.value.trim();
 
-        form.querySelectorAll('[name^="response_"]').forEach(function(el) {
-          if (el.value.trim()) responses[el.name.replace('response_', '')] = el.value.trim();
-        });
-        if (Object.keys(responses).length) data.responses = responses;
+        var responseEls = form.querySelectorAll('[name^="response_"]');
+        if (responseEls.length) {
+          responseEls.forEach(function(el) {
+            responses[el.name.replace('response_', '')] = el.value.trim();
+          });
+          data.responses = responses;
+        }
 
         var sigName = form.querySelector('[name="signatureName"]');
         var sigCheck = form.querySelector('[name="signatureAck"]');
-        if (sigName && sigName.value.trim()) data.signatureName = sigName.value.trim();
+        if (sigName) data.signatureName = sigName.value.trim();
         if (sigCheck && sigCheck.checked) {
           data.signatureTimestamp = new Date().toISOString();
-          if (action === 'ta_respond') { data.taSignatureName = data.signatureName; data.taSignatureTimestamp = data.signatureTimestamp; }
-          if (action === 'prof_sign') { data.profSignatureName = data.signatureName; data.profSignatureTimestamp = data.signatureTimestamp; }
+          if (action === 'ta_respond') { data.taSignatureName = data.signatureName || ''; data.taSignatureTimestamp = data.signatureTimestamp; }
+          if (action === 'prof_sign') { data.profSignatureName = data.signatureName || ''; data.profSignatureTimestamp = data.signatureTimestamp; }
         }
 
         return data;
@@ -610,12 +613,14 @@
         loadDraftFromServer();
 
         var saveTimer;
-        form.addEventListener('input', function() {
+        function scheduleDraftSave() {
           clearTimeout(saveTimer);
           saveTimer = setTimeout(function() {
             saveDraftToServer(collectFormData(form));
           }, 1000);
-        });
+        }
+        form.addEventListener('input', scheduleDraftSave);
+        form.addEventListener('change', scheduleDraftSave);
       }
 
       function loadDraftFromServer() {
@@ -649,29 +654,66 @@
         } catch (e) {}
       }
 
+      function decodeKeyEntities(s) {
+        return String(s)
+          .replace(/&apos;|&#39;/g, "'")
+          .replace(/&#x2F;/g, '/')
+          .replace(/&amp;/g, '&')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"');
+      }
+
       function populateForm(data) {
-        if (data.ratings) {
-          Object.keys(data.ratings).forEach(function(key) {
-            var val = data.ratings[key];
-            var el = form.querySelector('[name="rating_' + key + '"][value="' + val + '"]');
-            if (el) el.checked = true;
+        if (!data || typeof data !== 'object') return;
+
+        if (data.evalBasis) {
+          form.querySelectorAll('input[name="evalBasis"]').forEach(function(el) {
+            if (el.value === String(data.evalBasis)) el.checked = true;
           });
         }
-        if (data.feedback) {
-          var el = form.querySelector('[name="feedback"]');
-          if (el) el.value = data.feedback;
+
+        if (data.taskStatus && typeof data.taskStatus === 'object') {
+          var normalizedTasks = {};
+          Object.keys(data.taskStatus).forEach(function(key) {
+            normalizedTasks[decodeKeyEntities(key)] = String(data.taskStatus[key]);
+          });
+          form.querySelectorAll('[name^="task_"]').forEach(function(el) {
+            if (!Object.prototype.hasOwnProperty.call(normalizedTasks, el.name)) return;
+            var val = normalizedTasks[el.name];
+            if (el.type === 'radio' || el.type === 'checkbox') {
+              if (el.value === val) el.checked = true;
+            } else {
+              el.value = val;
+            }
+          });
         }
-        if (data.responses) {
+
+        if (data.ratings && typeof data.ratings === 'object') {
+          form.querySelectorAll('[name^="rating_"]').forEach(function(el) {
+            var key = el.name.replace('rating_', '');
+            if (Object.prototype.hasOwnProperty.call(data.ratings, key) && el.value === String(data.ratings[key])) {
+              el.checked = true;
+            }
+          });
+        }
+
+        ['visitationDate', 'visitationDescription', 'otherDuties', 'strengths', 'concerns', 'feedback', 'taResponse', 'taComments', 'signatureName'].forEach(function(field) {
+          if (data[field] !== undefined && data[field] !== null) {
+            var el = form.querySelector('[name="' + field + '"]');
+            if (el) el.value = data[field];
+          }
+        });
+
+        if (data.responses && typeof data.responses === 'object') {
           Object.keys(data.responses).forEach(function(key) {
             var val = data.responses[key];
+            if (val === undefined || val === null) return;
             var el = form.querySelector('[name="response_' + key + '"]');
             if (el) el.value = val;
           });
         }
-        if (data.signatureName) {
-          var el = form.querySelector('[name="signatureName"]');
-          if (el) el.value = data.signatureName;
-        }
+
         updateCharCounters();
       }
 

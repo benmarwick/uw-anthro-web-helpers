@@ -92,8 +92,8 @@ function generateAndDistributePdf_(row, opts) {
   }
 
   // A PDF was already saved for this row (an earlier run stopped after saving it).
-  // Finish that run with the saved file. If the file is gone, build a new PDF below.
-  if (row.finalPdfLink && row.finalPdfFileId) {
+  // Finish that run with the saved file, unless forceRebuild was requested. If the file is gone, build a new PDF below.
+  if (!opts.forceRebuild && row.finalPdfLink && row.finalPdfFileId) {
     var savedBlob = savedPdfBlob_(row.finalPdfFileId);
     if (savedBlob) return finishSavedPdf_(row, savedBlob);
     logWarn_('PdfEngine.generateAndDistributePdf', 'Saved PDF not found; building a new one', {
@@ -144,28 +144,31 @@ function savedPdfBlob_(fileId) {
    so in rare cases the instructor and TA get it twice; that is better than never. */
 function finishSavedPdf_(row, pdfBlob) {
   var evaluationId = row.evaluationId;
-  sendCompletionEmail_(row.profEmail, row.taEmail, pdfBlob, row);
+  var mailRes = sendCompletionEmail_(row.profEmail, row.taEmail, pdfBlob, row);
+  var emailSent = !!(mailRes && mailRes.success);
 
   updateRowStatusAndDate_(evaluationId, C_().STATUSES.COMPLETED, new Date().toISOString());
-  const current = findRowByEvaluationId_(evaluationId);
-  if (current) updateRow_(current.rowNum, { secureToken: '', tokenExpiry: '' });
 
   logEvent_({
     action: C_().ACTIONS.PDF_GENERATED, evaluationId: evaluationId,
-    oldStatus: C_().STATUSES.PDF_GENERATING, newStatus: C_().STATUSES.COMPLETED,
-    details: { idempotent: true, fileId: row.finalPdfFileId, emailSent: true },
+    oldStatus: row.status || C_().STATUSES.PDF_GENERATING, newStatus: C_().STATUSES.COMPLETED,
+    details: { idempotent: true, fileId: row.finalPdfFileId, emailSent: emailSent },
     actorEmail: 'SYSTEM'
   });
 
-  return { success: true, idempotent: true, fileId: row.finalPdfFileId, fileUrl: row.finalPdfLink };
+  return { success: true, idempotent: true, fileId: row.finalPdfFileId, fileUrl: row.finalPdfLink, emailSent: emailSent };
 }
 
 function handlePdfFailure_(row, err, attempts, isRetryable, opts) {
   var oldStatus = row.status || C_().STATUSES.PDF_GENERATING;
-  var newStatus = C_().STATUSES.PROF_SIGN_PENDING;
+  var newStatus = oldStatus === C_().STATUSES.COMPLETED
+    ? C_().STATUSES.COMPLETED
+    : C_().STATUSES.PROF_SIGN_PENDING;
   var evaluationId = row.evaluationId;
 
-  updateRowStatus_(evaluationId, newStatus);
+  if (newStatus !== oldStatus) {
+    updateRowStatus_(evaluationId, newStatus);
+  }
 
   logEvent_({
     action: C_().ACTIONS.PDF_FAILED, evaluationId: evaluationId,
@@ -179,9 +182,13 @@ function handlePdfFailure_(row, err, attempts, isRetryable, opts) {
     attempts: attempts, retryable: isRetryable, revertedTo: newStatus
   });
 
+  var statusNote = newStatus === oldStatus
+    ? 'Status kept as ' + newStatus + '.'
+    : 'Status reverted to ' + newStatus + ' for manual retry.';
+
   sendAdminAlert_({
     subject: 'PDF generation failed for evaluation ' + evaluationId,
-    body: 'Evaluation ID: ' + evaluationId + '\nCourse: ' + (row.courseCode || 'N/A') + ' (' + (row.term || 'N/A') + ')\nError: ' + err.message + '\nStack: ' + (err.stack || '') + '\nAttempts: ' + attempts + '\nRetryable: ' + isRetryable + '\nStatus reverted to ' + newStatus + ' for manual retry.'
+    body: 'Evaluation ID: ' + evaluationId + '\nCourse: ' + (row.courseCode || 'N/A') + ' (' + (row.term || 'N/A') + ')\nError: ' + err.message + '\nStack: ' + (err.stack || '') + '\nAttempts: ' + attempts + '\nRetryable: ' + isRetryable + '\n' + statusNote
   });
 
   if (isRetryable && opts.enqueue !== false) {
@@ -238,20 +245,19 @@ function finishPdf_(row, attemptNumber, archiveFolder, tempDoc, tempFile) {
 
   updateRowPdfInfo_(row.evaluationId, fileUrl, fileId);
 
-  sendCompletionEmail_(row.profEmail, row.taEmail, pdfBlob, row);
+  var mailRes = sendCompletionEmail_(row.profEmail, row.taEmail, pdfBlob, row);
+  var emailSent = !!(mailRes && mailRes.success);
 
   updateRowStatusAndDate_(evaluationId, C_().STATUSES.COMPLETED, new Date().toISOString());
-  const current = findRowByEvaluationId_(evaluationId);
-  if (current) updateRow_(current.rowNum, { secureToken: '', tokenExpiry: '' });
 
   logEvent_({
     action: C_().ACTIONS.PDF_GENERATED, evaluationId: evaluationId,
-    oldStatus: C_().STATUSES.PDF_GENERATING, newStatus: C_().STATUSES.COMPLETED,
-    details: { fileId: fileId, fileUrl: fileUrl, emailSent: true, fileSizeMB: fileSizeMB.toFixed(2), attempts: attemptNumber + 1 },
+    oldStatus: row.status || C_().STATUSES.PDF_GENERATING, newStatus: C_().STATUSES.COMPLETED,
+    details: { fileId: fileId, fileUrl: fileUrl, emailSent: emailSent, fileSizeMB: fileSizeMB.toFixed(2), attempts: attemptNumber + 1 },
     actorEmail: 'SYSTEM'
   });
 
-  return { success: true, fileId: fileId, fileUrl: fileUrl, fileSizeMB: fileSizeMB, attempts: attemptNumber + 1 };
+  return { success: true, fileId: fileId, fileUrl: fileUrl, fileSizeMB: fileSizeMB, attempts: attemptNumber + 1, emailSent: emailSent };
 }
 
 /* The evaluation ID in small grey text at the bottom right of every page.

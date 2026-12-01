@@ -27,9 +27,10 @@ function updateReferenceTabs_(allowShrink) {
   const genEdProblem = updateReferenceTab_(genEdSheet, ["Course ID", "Gen Ed", "W", "Description"], genEd.rows, genEd.failures, allowShrink);
   if (genEdProblem) problems.push(genEdProblem);
 
+  const hasOptionUrls = settings_().options.some(function(o) { return String(o.url || '').trim(); });
   const options = scrapeMasterOptions_();
   const optionsSheet = getOrCreateSheet_(ss, "Ref_Options");
-  const optionsProblem = updateReferenceTab_(optionsSheet, ["Course ID", "Option", "Core", "Reqd", "Aprvd"], options.rows, options.failures, allowShrink);
+  const optionsProblem = updateReferenceTab_(optionsSheet, ["Course ID", "Option", "Core", "Reqd", "Aprvd"], options.rows, options.failures, allowShrink, !hasOptionUrls);
   if (optionsProblem) problems.push(optionsProblem);
 
   problems.forEach(function(p) { console.error(p); });
@@ -79,7 +80,7 @@ function parseCatalogPage_(html, prefixes, genEdList) {
     // 3. Extract Description (everything after </b> until next course or end)
     let bodyHtml = block.split(/<\/b>/i)[1] || "";
     let bodyText = bodyHtml.split(/View course details/i)[0] // Stop at MyPlan link
-                           .replace(/<br>/gi, '\n')
+                           .replace(/<br\s*\/?>/gi, '\n')
                            .replace(/<[^>]*>/g, '') // Remove remaining tags
                            .replace(/\s+/g, ' ').trim();
 
@@ -133,29 +134,27 @@ function scrapeMasterOptions_() {
   optionsMap.forEach(opt => {
     if (!opt.url) { console.warn('Option ' + opt.name + ' has no page address on the Settings tab; skipped.'); return; }
     try {
-      // Only the page body counts: a phrase or course in the site menu or footer must not decide the tags.
-      const html = mainContent_(UrlFetchApp.fetch(opt.url).getContentText());
-      let courseStatusMap = {}; 
-      const coreStart = html.search(coreKeywords);
-      const reqdStart = html.search(reqdKeywords);
-      const aprvdStart = html.search(aprvdKeywords);
-      
+      // Only visible text in the page body counts: menus, footers, and HTML attributes must not decide the tags.
+      const text = stripHtmlToText_(mainContent_(UrlFetchApp.fetch(opt.url).getContentText()));
+      let courseStatusMap = {};
+      const headings = [
+        { type: 'Core', pos: text.search(coreKeywords) },
+        { type: 'Reqd', pos: text.search(reqdKeywords) },
+        { type: 'Aprvd', pos: text.search(aprvdKeywords) }
+      ].filter(function(h) { return h.pos !== -1; }).sort(function(a, b) { return a.pos - b.pos; });
+      const firstHeading = headings.length ? headings[0].pos : -1;
+
+      courseRegex.lastIndex = 0;
       let match;
-      while ((match = courseRegex.exec(html)) !== null) {
+      while ((match = courseRegex.exec(text)) !== null) {
         let prefix = canonicalPrefix_(match[1].toUpperCase().replace(/\s+/g, ' ').trim(), s.prefixes);
         let courseID = `${prefix} ${match[2]}`;
         let pos = match.index;
-        if (coreStart !== -1 && pos < coreStart - 200) continue; 
-       let type = "Aprvd";
-if (coreStart !== -1 && pos >= coreStart) {
-  if (aprvdStart !== -1 && pos >= aprvdStart) {
-    type = "Aprvd";
-  } else if (reqdStart !== -1 && pos >= reqdStart) {
-    type = "Reqd";
-  } else {
-    type = "Core";
-  }
-}
+        if (firstHeading !== -1 && pos < firstHeading - 200) continue;
+        let type = "Aprvd";
+        for (let h = 0; h < headings.length; h++) {
+          if (pos >= headings[h].pos) type = headings[h].type;
+        }
         if (!courseStatusMap[courseID]) courseStatusMap[courseID] = { Core: false, Reqd: false, Aprvd: false };
         courseStatusMap[courseID][type] = true;
       }
@@ -178,14 +177,22 @@ function getOrCreateSheet_(ss, name) {
   return sheet;
 }
 
-/* Rewrites a reference tab, unless that would lose data: when any page failed, when nothing was found, or when the new
-   list is under half the old one. Returns '' when written, or the reason it was left as it was. To accept a real large
-   drop, clear the tab and run the update again. */
-function updateReferenceTab_(sheet, headers, data, failures, allowShrink) {
+/* Rewrites a reference tab, unless that would lose data: when any page failed, when nothing was found (unless allowEmpty),
+   or when the new list is under half the old one. Returns '' when written, or the reason it was left as it was.
+   To accept a real large drop, clear the tab and run the update again. */
+function updateReferenceTab_(sheet, headers, data, failures, allowShrink, allowEmpty) {
   const name = sheet.getName();
   const oldRows = Math.max(0, sheet.getLastRow() - 1);
   if (failures.length) return name + ' left as it was: ' + failures.join('; ');
-  if (!data.length) return name + ' left as it was: no courses found.';
+  if (!data.length) {
+    if (allowEmpty) {
+      sheet.clear();
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+      SpreadsheetApp.flush();
+      return '';
+    }
+    return name + ' left as it was: no courses found.';
+  }
   if (!allowShrink && data.length < oldRows / 2) return name + ' left as it was: ' + data.length + ' rows found, under half the ' + oldRows + ' already there.';
 
   sheet.clear();
@@ -194,6 +201,16 @@ function updateReferenceTab_(sheet, headers, data, failures, allowShrink) {
   sheet.getRange(2, 1, data.length, data[0].length).setValues(data);
   SpreadsheetApp.flush();
   return '';
+}
+
+/* Strips scripts, styles, and HTML tags (keeping block boundaries as newlines) so scraping sees only visible text. */
+function stripHtmlToText_(html) {
+  return decodeEntities_(
+    String(html || '')
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<\/?(?:p|div|br|li|ul|ol|tr|td|th|table|h[1-6]|section|article|aside|blockquote|dl|dt|dd|hr)\b[^>]*>/gi, '\n')
+      .replace(/<[^>]*>/g, ' ')
+  ).replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 }
 
 /* The part of a web page that holds its own content: the <main> element (or role="main") when there is one,

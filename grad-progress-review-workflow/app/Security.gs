@@ -146,6 +146,10 @@ function pickStageFields_(stage, payload) {
 function checkReviewAccess_(review) {
   const email = activeEmail_();
   if (!email) return { ok: false, error: 'Sign in with your UW Google account to open this review.' };
+  if (review.Type === 'INTERIM' && review.Status === 'COMPLETED') {
+    if (email !== normEmail_(review.Student_Email)) return { ok: false, error: 'This link is for the student. You are signed in as ' + email + '.' };
+    return { ok: true, email: email, stage: 'summary', readOnly: true };
+  }
   const stage = STAGE_OF_STATUS_[review.Status];
   if (!stage || stage === 'program') return { ok: false, error: 'This step is not open for input.' };
   if (stage === 'student' || stage === 'ack') {

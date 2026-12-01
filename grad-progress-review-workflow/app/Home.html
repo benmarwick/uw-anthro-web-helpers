@@ -22,7 +22,10 @@
       var h = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes from your class instructors. Each note names one thing you did well and one suggestion for what to work on next.</p></div>' +
         '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA/ASE evaluations, and separate from your annual progress review form.</p></div></div></div>';
-      if (d.records.length) h += d.records.map(function (r) { return '<h2>Course Feedback Record ' + esc(r.year) + '</h2>' + recordHtml(r.record); }).join('');
+      if (d.records.length) h += d.records.map(function (r) {
+        var pdfLink = r.pdfUrl ? '<p><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open Course Feedback Record PDF</a> (shared with your UW account)</p>' : '';
+        return '<h2>Course Feedback Record ' + esc(r.year) + '</h2>' + pdfLink + recordHtml(r.record);
+      }).join('');
       h += d.quarters.length ? d.quarters.map(function (q) { return '<h2>' + esc(q.quarter) + '</h2>' + recordHtml(q.record); }).join('') : '<p class="muted">No course feedback has been released to you yet.</p>';
       main.innerHTML = h;
     }).catch(fail);

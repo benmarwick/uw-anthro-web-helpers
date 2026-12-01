@@ -79,15 +79,18 @@ function checkPlanningRows_(rows, ctx) {
     const add = function(level, type, value) {
       out.push({ level: level, type: type, sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, course: courseLabel_(v), value: value === undefined ? '' : String(value), url: r.url || '' });
     };
-    const q = txt(1).trim();
-    if (!(q in QUARTER_KEYS)) add('Fix', 'Quarter is not AU, WI or SP', txt(1));
+    const rawQ = txt(1);
+    const q = rawQ.trim();
+    if (!(q in QUARTER_KEYS)) add('Fix', 'Quarter is not AU, WI or SP', rawQ);
     else {
+      if (rawQ !== q) add('Fix', 'Quarter has extra spaces', JSON.stringify(rawQ));
       const want = q === 'AU' ? ctx.y0 : ctx.y0 + 1;
       if (Number(txt(2)) !== want) add('Fix', 'Year does not match the quarter', txt(2) + ' (expected ' + want + ')');
     }
     const pre = txt(3);
-    if (pre !== pre.trim() || /\s{2,}/.test(pre)) add('Fix', 'Prefix has extra spaces', JSON.stringify(pre));
-    else if (ctx.prefixes && pre && ctx.prefixes.indexOf(pre) === -1) add('Fix', 'Prefix is not one of ' + ctx.prefixes.join(', '), pre);
+    if (!pre.trim()) add('Fix', 'No prefix', '');
+    else if (pre !== pre.trim() || /\s{2,}/.test(pre)) add('Fix', 'Prefix has extra spaces', JSON.stringify(pre));
+    else if (ctx.prefixes && ctx.prefixes.indexOf(pre) === -1) add('Fix', 'Prefix is not one of ' + ctx.prefixes.join(', '), pre);
     const num = txt(4).trim().replace(/\.0$/, '');
     if (num && !/^\d{3}$/.test(num)) add('Fix', 'Course number is not three digits', num);
     if (blank(7)) add('Check', 'No title', '');
@@ -95,7 +98,7 @@ function checkPlanningRows_(rows, ctx) {
     const cr = txt(6).trim();
     if (cr && !/^(\d+(\.\d)?(-\d+)?|CR\/NC)$/.test(cr)) add('Check', 'Credits are not a number, a range or CR/NC', cr);
     const jt = txt(9).trim();
-    if (jt && !/[A-Za-z]{2,} ?[A-Za-z]? ?\d{3}/.test(jt)) add('Check', 'Joint/withered does not name a course with its prefix', jt);
+    if (jt && !/(?:[A-Za-z][A-Za-z&]+|[A-Za-z] [A-Za-z&]+)(?: [A-Za-z&]+)?\s*\d{3}/.test(jt)) add('Check', 'Joint/withered does not name a course with its prefix', jt);
     if (!blank(10) && !(typeof v[10] === 'number' && v[10] >= 0 && v[10] === Math.floor(v[10]))) add('Fix', '# TAs is not a whole number', txt(10));
     if (!blank(11) && !(typeof v[11] === 'number' && v[11] >= 0 && v[11] <= 2000 && v[11] === Math.floor(v[11]))) {
       if (v[11] && typeof v[11].getFullYear === 'function') add('Check', 'Enrollment became a date (format the cell as plain text and retype the split)', monthDay_(v[11]));
@@ -104,6 +107,10 @@ function checkPlanningRows_(rows, ctx) {
     const days = [12, 13, 14, 15, 16].map(txt);
     const badDay = days.filter(function(d) { return d !== '' && ['X', 'Q'].indexOf(d.trim().toUpperCase()) === -1; });
     if (badDay.length) add('Fix', 'Day cell is not X or Q', JSON.stringify(badDay[0]));
+    else {
+      const spaceDay = days.filter(function(d) { return d !== '' && d !== d.trim(); });
+      if (spaceDay.length) add('Fix', 'Day cell has extra spaces', JSON.stringify(spaceDay[0]));
+    }
     const meets = days.some(function(d) { return d.trim().toUpperCase() === 'X'; });
     const anyDay = days.some(function(d) { return d.trim() !== ''; });
     const s = cellMinutes_(v[17]), e = cellMinutes_(v[18]);
@@ -115,6 +122,7 @@ function checkPlanningRows_(rows, ctx) {
     if (s !== null && e !== null && e <= s) add('Fix', 'End time is not after the start time', hhmm(s) + ' to ' + hhmm(e));
     if ((s !== null || !blank(17) || !blank(18)) && !anyDay) add('Fix', 'Times but no days marked', '');
     if (meets && blank(17)) add('Fix', 'Days marked but no start time', '');
+    if ((meets || !blank(17)) && blank(18)) add('Fix', 'Missing end time', '');
     if (num && q) {
       const key = q + '|' + pre.trim() + '|' + num + '|' + txt(5).trim();
       if (seen[key]) add('Fix', 'Same quarter, course and section as another row', 'row ' + seen[key]);
@@ -133,7 +141,9 @@ function checkPlanningRows_(rows, ctx) {
 function checkPartners_(tabs, prefixes) {
   const out = [];
   if (!prefixes || !prefixes.length) return out;
-  const pat = new RegExp('\\b(' + prefixes.map(function(p) { return p.replace(/ /g, '\\s*'); }).join('|') + ')\\s*(\\d{3})', 'gi');
+  const pat = new RegExp('\\b(' + prefixes.map(function(p) {
+    return String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  }).join('|') + ')\\s*(\\d{3})(?!\\d)\\b', 'gi');
   const compact = prefixMap_(prefixes);
   // One index per academic year, across every planning sheet, so a partner in another prefix's sheet is found.
   const byYear = {};
@@ -158,8 +168,13 @@ function checkPartners_(tabs, prefixes) {
         const base = { sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, course: courseLabel_(v), url: r.url || '' };
         if (!hits) out.push(Object.assign({ level: 'Check', type: 'Linked course not planned in this quarter', value: partner }, base));
         else {
-          const s = cellMinutes_(v[17]), ps = cellMinutes_(hits[0].values[17]);
-          if (s !== null && ps !== null && s !== ps) out.push(Object.assign({ level: 'Check', type: 'Linked course starts at a different time', value: partner }, base));
+          const s = cellMinutes_(v[17]);
+          if (s !== null) {
+            const partnerStarts = hits.map(function(h) { return cellMinutes_(h.values[17]); }).filter(function(m) { return m !== null; });
+            if (partnerStarts.length && partnerStarts.indexOf(s) === -1) {
+              out.push(Object.assign({ level: 'Check', type: 'Linked course starts at a different time', value: partner }, base));
+            }
+          }
         }
       }
     });
@@ -188,11 +203,18 @@ function writeDataCheck_(ss, problems, notes) {
   sh.getRange(3, 1, Math.max(1, top.length - 2), 1).setHorizontalAlignment('right');
   const head = ['Level', 'Problem', 'Planning sheet', 'Tab', 'Row', 'Course', 'Value', 'Open'];
   const start = top.length + 1;
+  const textVal = function(v) {
+    const s = String(v == null ? '' : v);
+    return /^[=+\-@]/.test(s) ? "'" + s : s;
+  };
   const body = problems.map(function(p) {
-    return [p.level, p.type, p.sheet, p.tab, p.rowNum, p.course, p.value, p.url ? '=HYPERLINK("' + p.url + '","Open")' : ''];
+    return [p.level, p.type, p.sheet, p.tab, p.rowNum, p.course, textVal(p.value), p.url ? '=HYPERLINK("' + p.url + '","Open")' : ''];
   });
   sh.getRange(start, 1, 1, head.length).setValues([head]).setFontWeight('bold');
-  if (body.length) sh.getRange(start + 1, 1, body.length, head.length).setValues(body);
+  if (body.length) {
+    sh.getRange(start + 1, 7, body.length, 1).setNumberFormat('@');
+    sh.getRange(start + 1, 1, body.length, head.length).setValues(body);
+  }
   sh.autoResizeColumns(2, head.length - 1);
   sh.setColumnWidth(1, 60);
   ss.setActiveSheet(sh);

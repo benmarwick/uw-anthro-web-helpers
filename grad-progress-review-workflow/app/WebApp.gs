@@ -47,9 +47,13 @@ function include_(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
-/* CV upload: the page passes its <form>, so the file arrives as a Blob.
+/* CV upload: google.script.run allows a <form> only as the sole argument, so the token travels in
+   a hidden input inside the form (legacy two-argument calls are also accepted for tests).
    PDF only, at most 10 MB. */
-function uploadCv(token, form) {
+function uploadCv(formOrToken, legacyForm) {
+  const isFormOnly = formOrToken && typeof formOrToken === 'object';
+  const form = isFormOnly ? formOrToken : legacyForm;
+  const token = isFormOnly ? formOrToken.token : formOrToken;
   const x = reviewByToken_(token);
   if (x.error) throw new Error(x.error);
   if (x.access.stage !== 'student') throw new Error('Only the student can upload a CV.');

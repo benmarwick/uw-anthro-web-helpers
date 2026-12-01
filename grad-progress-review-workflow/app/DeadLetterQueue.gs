@@ -73,92 +73,97 @@ function processDeadLetterQueue(e) {
 }
 
 function processDeadLetterQueue_() {
-  const sheet = ensureDeadLetterSheet_();
-  const data = sheet.getDataRange().getValues();
-  if (data.length <= 1) return { processed: 0, succeeded: 0, failed: 0 };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { processed: 0, succeeded: 0, failed: 0 };
+  try {
+    const sheet = ensureDeadLetterSheet_();
+    const data = sheet.getDataRange().getValues();
+    if (data.length <= 1) return { processed: 0, succeeded: 0, failed: 0 };
 
-  const headers = data[0];
-  const col = {};
-  headers.forEach((h, i) => { col[h] = i; });
+    const headers = data[0];
+    const col = {};
+    headers.forEach((h, i) => { col[h] = i; });
 
-  const now = new Date();
-  let processed = 0, succeeded = 0, failed = 0;
+    const now = new Date();
+    let processed = 0, succeeded = 0, failed = 0;
 
-  for (let r = 1; r < data.length; r++) {
-    const row = data[r];
-    const status = row[col.Status];
-    const retryCount = row[col.Retry_Count];
-    const maxRetries = row[col.Max_Retries];
-    const nextRetryStr = row[col.Next_Retry_Timestamp];
+    for (let r = 1; r < data.length; r++) {
+      const row = data[r];
+      const status = row[col.Status];
+      const retryCount = row[col.Retry_Count];
+      const maxRetries = row[col.Max_Retries];
+      const nextRetryStr = row[col.Next_Retry_Timestamp];
 
-    if (status !== 'PENDING') continue;
-    if (retryCount >= maxRetries) {
-      updateDeadLetterStatus_(r + 1, col, 'MAX_RETRIES_EXCEEDED', now, 'Max retries exceeded');
-      sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
-      failed++;
-      continue;
-    }
-
-    const nextRetry = new Date(nextRetryStr);
-    if (nextRetry > now) continue;
-
-    processed++;
-    const action = row[col.Action];
-    const payload = JSON.parse(row[col.Payload_JSON] || '{}');
-
-    try {
-      let result;
-      switch (action) {
-        case DLQ_ACTIONS.SEND_EMAIL:
-          result = executeEmailRetry_(payload);
-          break;
-        case DLQ_ACTIONS.GENERATE_PDF:
-          result = executePdfRetry_(payload);
-          break;
-        case DLQ_ACTIONS.SEND_REMINDER:
-          result = executeReminderRetry_(payload);
-          break;
-        case DLQ_ACTIONS.SEND_ESCALATION:
-          result = executeEscalationRetry_(payload);
-          break;
-        case DLQ_ACTIONS.SEND_COMPLETION:
-          result = executeCompletionRetry_(payload);
-          break;
-        default:
-          throw new Error('Unknown DLQ action: ' + action);
+      if (status !== 'PENDING') continue;
+      if (retryCount >= maxRetries) {
+        updateDeadLetterStatus_(r + 1, col, 'MAX_RETRIES_EXCEEDED', now, 'Max retries exceeded');
+        failed++;
+        continue;
       }
 
-      updateDeadLetterStatus_(r + 1, col, 'SUCCESS', now, '');
-      sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
-      succeeded++;
-      logInfo_('DeadLetterQueue.processDeadLetterQueue', `Retry succeeded for ${action}`, { id: row[col.ID], action }, { evaluationId: payload.evaluationId });
-    } catch (err) {
-      const newRetryCount = retryCount + 1;
-      const nextRetry = new Date(now.getTime() + C_().DEAD_LETTER_BASE_DELAY_MS * Math.pow(2, newRetryCount));
-      const newStatus = newRetryCount >= maxRetries ? 'MAX_RETRIES_EXCEEDED' : 'PENDING';
+      const nextRetry = new Date(nextRetryStr);
+      if (nextRetry > now) continue;
 
-      sheet.getRange(r + 1, col.Retry_Count + 1).setValue(newRetryCount);
-      sheet.getRange(r + 1, col.Next_Retry_Timestamp + 1).setValue(nextRetry.toISOString());
-      sheet.getRange(r + 1, col.Last_Attempt_Timestamp + 1).setValue(now.toISOString());
-      sheet.getRange(r + 1, col.Last_Attempt_Error + 1).setValue(err.message);
-      sheet.getRange(r + 1, col.Status + 1).setValue(newStatus);
-      if (newStatus === 'MAX_RETRIES_EXCEEDED') sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
+      processed++;
+      const action = row[col.Action];
+      let payload = {};
 
-      failed++;
-      logError_('DeadLetterQueue.processDeadLetterQueue', `Retry failed for ${action}`, { id: row[col.ID], action, error: err.message, retryCount: newRetryCount, nextRetry: nextRetry.toISOString() }, { evaluationId: payload.evaluationId });
+      try {
+        payload = JSON.parse(row[col.Payload_JSON] || '{}');
+        let result;
+        switch (action) {
+          case DLQ_ACTIONS.SEND_EMAIL:
+            result = executeEmailRetry_(payload);
+            break;
+          case DLQ_ACTIONS.GENERATE_PDF:
+            result = executePdfRetry_(payload);
+            break;
+          case DLQ_ACTIONS.SEND_REMINDER:
+            result = executeReminderRetry_(payload);
+            break;
+          case DLQ_ACTIONS.SEND_ESCALATION:
+            result = executeEscalationRetry_(payload);
+            break;
+          case DLQ_ACTIONS.SEND_COMPLETION:
+            result = executeCompletionRetry_(payload);
+            break;
+          default:
+            throw new Error('Unknown DLQ action: ' + action);
+        }
 
-      if (newStatus === 'MAX_RETRIES_EXCEEDED') {
-        sendAdminAlert_({
-          subject: 'Dead Letter Queue: Max Retries Exceeded',
-          body: `Action: ${action}\nID: ${row[col.ID]}\nEvaluation: ${payload.evaluationId || 'N/A'}\nError: ${err.message}\nStack: ${err.stack}\nRetries: ${newRetryCount}`
-        });
+        updateDeadLetterStatus_(r + 1, col, 'SUCCESS', now, '');
+        sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
+        succeeded++;
+        logInfo_('DeadLetterQueue.processDeadLetterQueue', `Retry succeeded for ${action}`, { id: row[col.ID], action }, { evaluationId: payload.evaluationId });
+      } catch (err) {
+        const newRetryCount = retryCount + 1;
+        const nextRetry = new Date(now.getTime() + C_().DEAD_LETTER_BASE_DELAY_MS * Math.pow(2, newRetryCount));
+        const newStatus = newRetryCount >= maxRetries ? 'MAX_RETRIES_EXCEEDED' : 'PENDING';
+
+        sheet.getRange(r + 1, col.Retry_Count + 1).setValue(newRetryCount);
+        sheet.getRange(r + 1, col.Next_Retry_Timestamp + 1).setValue(nextRetry.toISOString());
+        sheet.getRange(r + 1, col.Last_Attempt_Timestamp + 1).setValue(now.toISOString());
+        sheet.getRange(r + 1, col.Last_Attempt_Error + 1).setValue(err.message);
+        sheet.getRange(r + 1, col.Status + 1).setValue(newStatus);
+
+        failed++;
+        logError_('DeadLetterQueue.processDeadLetterQueue', `Retry failed for ${action}`, { id: row[col.ID], action, error: err.message, retryCount: newRetryCount, nextRetry: nextRetry.toISOString() }, { evaluationId: payload.evaluationId });
+
+        if (newStatus === 'MAX_RETRIES_EXCEEDED') {
+          sendAdminAlert_({
+            subject: 'Dead Letter Queue: Max Retries Exceeded',
+            body: `Action: ${action}\nID: ${row[col.ID]}\nEvaluation: ${payload.evaluationId || 'N/A'}\nError: ${err.message}\nStack: ${err.stack}\nRetries: ${newRetryCount}`
+          });
+        }
       }
     }
+
+    SpreadsheetApp.flush();
+    logInfo_('DeadLetterQueue.processDeadLetterQueue', 'DLQ processing complete', { processed, succeeded, failed });
+    return { processed, succeeded, failed };
+  } finally {
+    lock.releaseLock();
   }
-
-  SpreadsheetApp.flush();
-  logInfo_('DeadLetterQueue.processDeadLetterQueue', 'DLQ processing complete', { processed, succeeded, failed });
-  return { processed, succeeded, failed };
 }
 
 function updateDeadLetterStatus_(rowNum, col, status, timestamp, error) {

@@ -146,6 +146,13 @@ function appendObjects_(name, objs) {
   const headers = headersOf_(name);
   const rows = objs.map(function(o) { return headers.map(function(h) { return o[h] === undefined ? '' : o[h]; }); });
   const start = sheet.getLastRow() + 1;
+  if (typeof sheet.getMaxRows === 'function' && typeof sheet.insertRowsAfter === 'function') {
+    const maxRows = sheet.getMaxRows();
+    if (typeof maxRows === 'number') {
+      const needed = start + rows.length - 1 - maxRows;
+      if (needed > 0) sheet.insertRowsAfter(Math.max(1, maxRows), needed);
+    }
+  }
   const textCells = [];
   const formulaLike = [];
   rows.forEach(function(row, r) {

@@ -89,8 +89,8 @@ assert.strictEqual(S('canonicalPrefix_')('BIOA', anthro.prefixes), 'BIO A');
 assert.strictEqual(S('canonicalPrefix_')('ANTH', anthro.prefixes), 'ANTH');
 assert.strictEqual(S('canonicalPrefix_')('LING', anthro.prefixes), 'LING', 'a prefix not on the list is left as read');
 assert.strictEqual(S('adminTabName_')('BIO A'), 'forAdminBIOA');
-// The generated patterns are the same as the fixed ones they replaced in Scraper.gs.
-assert.strictEqual(S('prefixCoursePattern_')(anthro.prefixes).source, /(ANTH|ARCHY|BIO\s?A)\s*(\d{3})/gi.source);
+// The generated patterns match the configured prefixes with word boundaries and exact 3-digit numbers.
+assert.strictEqual(S('prefixCoursePattern_')(anthro.prefixes).source, /\b(ANTH|ARCHY|BIO\s?A)\s*(\d{3})(?!\d)\b/gi.source);
 assert.strictEqual(S('phrasePattern_')(defaults.phrases.core).source, /Core Coursework|Core Requirements|Required Coursework|Required Core|ASc core list/i.source);
 assert.strictEqual(S('phrasePattern_')(defaults.phrases.reqd).source, /Specific Courses Required|Choose one|Select from|one of the following|Choose from|Students are required to take two of the courses/i.source);
 assert.strictEqual(S('phrasePattern_')(defaults.phrases.aprvd).source, /Approved Electives|Elective Courses|approved elective list|department-approved list|15 credits from the department approved elective list|15 credits from the following|credits from approved IA core list|credits from the department approved list/i.source);
@@ -135,8 +135,14 @@ for (const p of ['ANTH', 'ARCHY', 'BIO A']) {
 }
 const headings = plain(S('ADMIN_HEADINGS_'));
 headings.forEach((h, i) => assert.strictEqual(h, live.forAdmin_row1[S('colLetter_')(2 + i) + '1'], 'forAdmin heading ' + (2 + i)));
-// Summaries: the live sheet has two intended differences, R7 (reads $C3, skipping a row) and the BIO A label (BIOA).
+// Summaries: intended differences from the 19 Nov 2026 live snapshot: R7 (reads $C2, not $C3),
+// P3 (BIO A, not BIOA), and row 10 percentage cells (wrapped in IFERROR(...,0) against #DIV/0!).
 const expected = Object.assign({}, live.summaries, { R7: live.summaries.R7.replace('$C3:$F', '$C2:$F'), P3: 'BIO A' });
+Object.keys(expected).forEach(a1 => {
+  if (/^[A-Z]+10$/.test(a1) && expected[a1].startsWith('=round(')) {
+    expected[a1] = '=IFERROR(' + expected[a1].slice(1) + ',0)';
+  }
+});
 const built = {};
 ['ANTH', 'ARCHY', 'BIO A'].forEach((p, i) => Object.assign(built, plain(S('summariesBlock_')({ prefix: p }, i))));
 Object.keys(built).forEach(a1 => { built[a1] = String(built[a1]); });
@@ -351,3 +357,265 @@ vals['#courseSelect'] = ['ANTH 301'];
 dashCtx.drawChart();
 assert.strictEqual(plotted.data[0].base.length, 1, 'the pathway check shows only the chosen quarter');
 console.log('Schedule dashboard: 7 checks pass');
+
+// ---------- Audit MUSTFIX regression checks (Nov 2026) ----------
+// MUSTFIX #1: Empty options (or options without URLs) clears Ref_Options to headers only and succeeds.
+{
+  const mkRefSheet = (name, oldRows) => {
+    const sh = { name, cleared: false, ops: [], getName: () => name, getLastRow: () => oldRows + 1, clear: () => { sh.cleared = true; sh.ops = []; } };
+    sh.getRange = (r, c, nr, nc) => ({
+      setValues: v => { sh.ops.push({ r, c, nr, nc, v }); return { setFontWeight: () => {} }; }
+    });
+    return sh;
+  };
+  const noOptSettings = Object.assign(JSON.parse(JSON.stringify(anthro)), { options: [] });
+  const noOptTabRows = S('settingsRows_')(noOptSettings);
+  const genEdSh = mkRefSheet('Ref_GenEd', 3);
+  const optSh = mkRefSheet('Ref_Options', 12);
+  ctx.SpreadsheetApp = {
+    flush: () => {},
+    getActiveSpreadsheet: () => ({
+      getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => noOptTabRows }) }
+        : n === 'Ref_GenEd' ? genEdSh : n === 'Ref_Options' ? optSh : null
+    })
+  };
+  ctx.UrlFetchApp = { fetch: () => ({ getContentText: () => catalogHtml }) };
+  vm.runInContext('settingsCache_ = null', ctx);
+  ctx.console = quiet;
+  const probs = plain(S('updateReferenceTabs_')());
+  ctx.console = console;
+  assert.deepStrictEqual(probs, [], 'no options configured: updateReferenceTabs_ succeeds with no problems');
+  assert(optSh.cleared && optSh.ops.length === 1 && optSh.ops[0].v[0][0] === 'Course ID', 'Ref_Options is cleared to headers only');
+
+  const urlLessSettings = Object.assign(JSON.parse(JSON.stringify(anthro)), { options: [{ code: 'MAGH', url: '' }] });
+  const urlLessRows = S('settingsRows_')(urlLessSettings);
+  const optSh2 = mkRefSheet('Ref_Options', 5);
+  ctx.SpreadsheetApp = {
+    flush: () => {},
+    getActiveSpreadsheet: () => ({
+      getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => urlLessRows }) }
+        : n === 'Ref_GenEd' ? mkRefSheet('Ref_GenEd', 3) : n === 'Ref_Options' ? optSh2 : null
+    })
+  };
+  vm.runInContext('settingsCache_ = null', ctx);
+  ctx.console = quiet;
+  assert.deepStrictEqual(plain(S('updateReferenceTabs_')()), [], 'options without URLs also clear Ref_Options cleanly');
+  ctx.console = console;
+  assert(optSh2.cleared && optSh2.ops.length === 1, 'url-less options clear Ref_Options to headers only');
+}
+
+// MUSTFIX #3: prefixCoursePattern_ boundaries & empty guard; scrapeMasterOptions_ HTML stripping & heading order.
+{
+  const emptyPat = S('prefixCoursePattern_')([]);
+  assert.strictEqual('ANTH 203'.match(emptyPat), null, 'empty prefixes never match');
+  const pat = S('prefixCoursePattern_')([{ prefix: 'ANTH' }, { prefix: 'ART' }]);
+  assert.strictEqual('href="/files/anth2026-flyer.pdf" and part 101'.match(pat), null, 'URLs and word substrings do not match');
+  assert.deepStrictEqual(plain('Take ANTH 203 and ART 101.'.match(pat)), ['ANTH 203', 'ART 101'], 'real courses still match');
+
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => tabRows }) } : null }) };
+  vm.runInContext('settingsCache_ = null', ctx);
+  const reorderedPage = '<main><a href="/files/anth2026-flyer.pdf">Flyer</a><a href="/anth202">Link</a>' +
+    '<h2>Choose one</h2><p>ANTH 201</p>' +
+    '<h2>Core Coursework</h2><p>ARCHY 205</p>' +
+    '<h2>Approved Electives</h2><p>BIO A 201</p></main>';
+  const noCorePage = '<main><h2>Choose one</h2><p>ANTH 301</p><h2>Approved Electives</h2><p>ARCHY 302</p></main>';
+  ctx.console = quiet;
+  ctx.UrlFetchApp = {
+    fetch: url => ({
+      getContentText: () => /MAGH/.test(url) ? reorderedPage : /GLOB/.test(url) ? noCorePage : 'none'
+    })
+  };
+  const out = plain(S('scrapeMasterOptions_')());
+  ctx.console = console;
+  const byOpt = code => Object.fromEntries(out.rows.filter(r => r[1] === code).map(r => [r[0], { Core: r[2], Reqd: r[3], Aprvd: r[4] }]));
+  const maghMap = byOpt('MAGH');
+  assert(!maghMap['ANTH 202'], 'href="/files/anth2026-flyer.pdf" and href="/anth202" do not create phantom courses');
+  assert.deepStrictEqual(maghMap['ANTH 201'], { Core: false, Reqd: true, Aprvd: false }, 'Reqd before Core is classified as Reqd');
+  assert.deepStrictEqual(maghMap['ARCHY 205'], { Core: true, Reqd: false, Aprvd: false }, 'Core after Reqd is classified as Core');
+  assert.deepStrictEqual(maghMap['BIO A 201'], { Core: false, Reqd: false, Aprvd: true }, 'Approved after Core is classified as Aprvd');
+  const globMap = byOpt('GLOB');
+  assert.deepStrictEqual(globMap['ANTH 301'], { Core: false, Reqd: true, Aprvd: false }, 'Reqd without Core heading is classified as Reqd');
+  assert.deepStrictEqual(globMap['ARCHY 302'], { Core: false, Reqd: false, Aprvd: true }, 'Aprvd without Core heading is classified as Aprvd');
+}
+
+// MUSTFIX #4 & #5: Whitespace trimming, blank prefix, zero-padded minutes, clean expectedStarts.
+{
+  const blankPreProbs = run([row(2, Object.assign({}, ok, { D: '' }))]);
+  assert(blankPreProbs.some(p => p.level === 'Fix' && p.type === 'No prefix'), 'blank prefix on populated row is Fix');
+  const spaceQProbs = run([row(2, Object.assign({}, ok, { B: 'AU ' }))]);
+  assert(spaceQProbs.some(p => p.level === 'Fix' && p.type === 'Quarter has extra spaces'), 'trailing space on quarter is Fix');
+  const spaceDayProbs = run([row(2, Object.assign({}, ok, { M: 'X ' }))]);
+  assert(spaceDayProbs.some(p => p.level === 'Fix' && p.type === 'Day cell has extra spaces'), 'trailing space on day cell is Fix');
+
+  assert(S('daysOverlap')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap trims whitespace');
+  assert.strictEqual(S('formatMinutes_')(8 * 60 + 5), '8:05', 'single-digit minutes are zero-padded');
+  assert.strictEqual(S('formatMinutes_')(10 * 60), '10:00', 'zero minutes are zero-padded');
+
+  // End-to-end runScheduleChecks with trailing spaces and 8:05 start time.
+  asUser('owner@uw.edu', 'owner@uw.edu');
+  let conflictOut = null;
+  const adminHeaders = ['Sort', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor',
+    'Joint/Withered', '# TAs', 'Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time start', 'Time end'];
+  const anthRows = [
+    adminHeaders,
+    [1, 'AU ', '2026 ', 'ANTH ', 203, 'A', 5, 'T1', 'I1', '', 1, 50, 'X ', '', 'X', '', '', t(8, 5), t(9, 25)],
+    [1, 'AU', '2026', 'ANTH', 210, 'A', 5, 'T2', 'I2', '', 1, 50, '', 'X', '', 'X', '', t(10, 0), t(11, 20)]
+  ];
+  const archyRows = [
+    adminHeaders,
+    [1, 'AU', '2026', 'ARCHY', 205, 'A', 5, 'T3', 'I3', '', 1, 50, 'X', '', 'X', '', '', t(8, 5), t(9, 25)]
+  ];
+  const reportSh = {
+    clear() {},
+    getRange: () => ({
+      setValues: v => { conflictOut = v; },
+      setValue: v => { conflictOut = [[v]]; },
+      setFontWeight: () => ({ setBackground: () => {} })
+    }),
+    autoResizeColumns() {}
+  };
+  ctx.SpreadsheetApp = {
+    getActiveSpreadsheet: () => ({
+      getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => tabRows }) }
+        : n === 'forAdminANTH' ? { getDataRange: () => ({ getValues: () => anthRows }) }
+        : n === 'forAdminARCHY' ? { getDataRange: () => ({ getValues: () => archyRows }) }
+        : n === 'Conflict Report' ? reportSh : null
+    })
+  };
+  ctx.Logger = { log() {} };
+  vm.runInContext('settingsCache_ = null', ctx);
+  S('runScheduleChecks')();
+  assert(conflictOut.some(r => r[0] === '200-Level Conflict' && r[1] === 'AU 2026' && /ANTH 203 & ARCHY 205/.test(r[2])), 'trimmed AU / ANTH / X still detect 200-level conflict');
+  const blockRow = conflictOut.find(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 203');
+  assert(blockRow && /starts at 8:05\./.test(blockRow[3]) && /Expected: 8:30, 10:00, 11:30, 13:00$/.test(blockRow[3]), 'block report formats 8:05 and clean expectedStarts');
+  assert(!conflictOut.some(r => r[2] === 'ANTH 210'), '80-minute class at 10:00 has no block violation');
+}
+
+// MUSTFIX #6: Joint-listing prefixes, meetTogether_ boundaries/spaces, checkPartners_ multi-section, missing end time, Data Check Value text format.
+{
+  for (const goodJoint of ['G H 101', 'B H 311', 'E E 215', 'A A 210', 'M E 230', 'CS&SS 523']) {
+    assert.deepStrictEqual(run([row(2, Object.assign({}, ok, { J: goodJoint }))]), [], 'DataCheck accepts joint prefix ' + goodJoint);
+  }
+  assert(types(run([row(2, Object.assign({}, ok, { J: 'A 524' }))])).includes('Joint/withered does not name a course with its prefix'), 'single letter without second token still flagged');
+  const rulesSrc = fs.readFileSync(path.join(DIR, 'PlanningRules.gs'), 'utf8');
+  const jRuleMatch = rulesSrc.match(/REGEXMATCH\(TO_TEXT\(J2\),"([^"]+)"\)/);
+  assert(jRuleMatch, 'PlanningRules J regex found');
+  const jRe = new RegExp(jRuleMatch[1].replace(/\\\\/g, '\\'));
+  for (const goodJoint of ['G H 101', 'B H 311', 'E E 215', 'CS&SS 523']) assert(jRe.test(goodJoint), 'PlanningRules accepts ' + goodJoint);
+  assert(!jRe.test('524'), 'PlanningRules rejects bare number');
+
+  assert(together({ fullName: 'BIO A 482', joint: '' }, { fullName: 'BIOA 482', joint: '' }), 'BIO A and BIOA same course match');
+  assert(together({ fullName: 'ANTH 482', joint: 'BIOA 482' }, { fullName: 'BIO A 482', joint: '' }), 'joint BIOA matches BIO A');
+  assert(together({ fullName: 'ANTH 482', joint: 'BIO A 482' }, { fullName: 'BIOA 482', joint: '' }), 'joint BIO A matches BIOA');
+  assert(!together({ fullName: 'ANTH 301', joint: 'BIO A 301' }, { fullName: 'A 301', joint: '' }), 'A 301 does not false-match inside BIO A 301');
+  assert(!together({ fullName: 'ANTH 101', joint: 'G H 101' }, { fullName: 'H 101', joint: '' }), 'H 101 does not false-match inside G H 101');
+  assert(together({ fullName: 'ANTH 523', joint: 'Joint with CS&SS 523' }, { fullName: 'CS&SS 523', joint: '' }), 'CS&SS joint listing matches');
+
+  const multiSec = plain(S('checkPartners_')([{ y0: 2026, rows: [
+    row(2, Object.assign({}, ok, { D: 'ANTH', E: 203, J: 'ARCHY 203', R: t(10, 30), S: t(11, 20) })),
+    row(3, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'A', J: '', R: t(9, 30), S: t(10, 20) })),
+    row(4, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'B', J: '', R: t(10, 30), S: t(11, 20) })),
+    row(5, Object.assign({}, ok, { D: 'ANTH', E: 204, J: 'ARCHY 203', R: t(13, 30), S: t(14, 20) }))
+  ] }], ['ANTH', 'ARCHY', 'BIO A']));
+  assert.deepStrictEqual(multiSec.map(p => p.rowNum + ' ' + p.type), ['5 Linked course starts at a different time'], 'checkPartners_ checks all partner sections, not only hits[0]');
+
+  const noEndProbs = run([row(2, Object.assign({}, ok, { S: '' }))]);
+  assert(noEndProbs.some(p => p.level === 'Fix' && p.type === 'Missing end time'), 'missing end time is flagged as Fix');
+
+  // writeDataCheck_ sets plain-text @ format on column 7 before writing values and neutralizes formula-like values.
+  const dcEvents = [];
+  const dcSheet = {
+    clear() {},
+    getRange: (r, c, nr, nc) => ({
+      setNumberFormat: fmt => { dcEvents.push({ op: 'fmt', r, c, nr, nc, fmt }); return { setValues: () => {} }; },
+      setValues: v => { dcEvents.push({ op: 'vals', r, c, nr, nc, v }); return { setFontWeight: () => {} }; },
+      setFontWeight() {},
+      setWrapStrategy() {},
+      setHorizontalAlignment() {}
+    }),
+    autoResizeColumns() {},
+    setColumnWidth() {}
+  };
+  ctx.Utilities = { formatDate: () => '2026-11-30 12:00' };
+  ctx.Session = { getScriptTimeZone: () => 'America/Los_Angeles' };
+  ctx.SpreadsheetApp = { WrapStrategy: { OVERFLOW: 'OVERFLOW' } };
+  S('writeDataCheck_')({ getSheetByName: () => dcSheet, setActiveSheet() {} }, [
+    { level: 'Check', type: 'Enrollment became a date', sheet: 'ANTH', tab: '2026-27', rowNum: 2, course: 'AU ANTH 203', value: '10/10', url: 'https://example/1' },
+    { level: 'Fix', type: 'Start time is text, not a time', sheet: 'ANTH', tab: '2026-27', rowNum: 3, course: 'AU ANTH 204', value: '=1+1', url: '' }
+  ], []);
+  const fmtIdx = dcEvents.findIndex(e => e.op === 'fmt' && e.c === 7 && e.fmt === '@');
+  const bodyIdx = dcEvents.findIndex(e => e.op === 'vals' && e.nc === 8 && e.nr === 2);
+  assert(fmtIdx !== -1 && bodyIdx !== -1 && fmtIdx < bodyIdx, 'Value column gets @ number format before setValues');
+  const writtenBody = dcEvents[bodyIdx].v;
+  assert.strictEqual(writtenBody[0][6], "'=1+1", 'formula-like Value is escaped as text');
+  assert.strictEqual(writtenBody[1][6], '10/10', 'date-like Value 10/10 is written to @ formatted column');
+  assert.strictEqual(writtenBody[1][7], '=HYPERLINK("https://example/1","Open")', 'Open hyperlink formula is preserved');
+}
+
+// MUSTFIX #7: checkSetup HTTP error handling & mainContent_, needsAllowAccess_ distinguishes #REF! from #N/A.
+{
+  assert(S('needsAllowAccess_')('#REF!'), '#REF! needs Allow access');
+  assert(!S('needsAllowAccess_')('#N/A'), '#N/A from empty QUERY does not need Allow access');
+  assert(!S('needsAllowAccess_')('1'), 'loaded data does not need Allow access');
+
+  asUser('owner@uw.edu', 'owner@uw.edu');
+  const fakeDash = { getRange: a => ({ getDisplayValue: () => a === 'B4' ? '2026-27' : '' }) };
+  ctx.SpreadsheetApp = {
+    getActiveSpreadsheet: () => ({
+      getOwner: () => ({ getEmail: () => 'owner@uw.edu' }),
+      getSheetByName: n => n === 'Dashboard' ? fakeDash : null
+    }),
+    openById: () => ({ getName: () => 'Tpl' })
+  };
+  ctx.UrlFetchApp = {
+    fetch: url => {
+      if (/crscat\/$/.test(url)) return { getResponseCode: () => 200, getContentText: () => '<a href="anthro.html">Anthropology (ANTH)</a>' };
+      if (/missing/.test(url)) return { getResponseCode: () => 404, getContentText: () => 'Not found ANTH 203' };
+      if (/menu-only/.test(url)) return { getResponseCode: () => 200, getContentText: () => '<nav>ANTH 203</nav><main><a href="/anth2026.pdf">PDF</a></main>' };
+      return { getResponseCode: () => 200, getContentText: () => '<main>Core Coursework ANTH 203</main>' };
+    }
+  };
+  const checkRes = plain(S('checkSetup')({
+    department: 'Anthropology',
+    prefixes: [{ prefix: 'ANTH', mode: 'make' }],
+    options: [
+      { code: 'BAD', url: 'https://example.edu/missing' },
+      { code: 'MENU', url: 'https://example.edu/menu-only' },
+      { code: 'GOOD', url: 'https://example.edu/good' }
+    ]
+  }));
+  assert(checkRes.items.some(i => i.level === 'error' && /Option BAD.*HTTP 404/.test(i.text)), '404 option page is reported as error');
+  assert(checkRes.items.some(i => i.level === 'warn' && /Option MENU.*no course numbers/.test(i.text)), 'checkSetup ignores nav and href attributes');
+  assert(checkRes.items.some(i => i.level === 'ok' && /Option GOOD.*1 course numbers/.test(i.text)), 'valid option page reports ok');
+}
+
+// MUSTFIX #8: ScheduleDashboard overlapping same-level lanes, swapped AM/PM rejection, post-11 PM axis cap.
+{
+  vals['#quarterFilter'] = 'AU';
+  vals['#prefixFilter'] = 'ALL';
+  vals['#courseSelect'] = [];
+  dashCtx.rawData = [
+    course('ANTH 301', 'AU', '10:30 AM', '12:20 PM'),
+    course('ANTH 302', 'AU', '10:30 AM', '11:20 AM'),
+    course('ANTH 303', 'AU', '11:30 AM', '12:20 PM'),
+    course('ANTH 304', 'AU', '1:30 PM', '10:20 AM'), // swapped AM/PM -> negative duration
+    course('ANTH 305', 'AU', '10:30 PM', '11:30 PM')  // post-11 PM
+  ];
+  vm.runInContext('rawData = this.rawData', dashCtx);
+  dashCtx.drawChart();
+  const level300 = plain(plotted.data).filter(tr => tr.name === '300-level');
+  assert.strictEqual(level300.length, 2, 'overlapping 300-level courses split into 2 lanes and pack non-overlapping course into lane 1');
+  assert.strictEqual(level300[0].showlegend, true, 'first lane shows in legend');
+  assert.strictEqual(level300[1].showlegend, false, 'overflow lane hides duplicate legend entry');
+  assert.strictEqual(level300[0].legendgroup, level300[1].legendgroup, 'lanes share legendgroup');
+  assert(/ANTH 304/.test(plotted.layout.title), 'swapped AM/PM course is reported as unreadable');
+  assert(!JSON.stringify(plotted.data).includes('ANTH 304'), 'swapped AM/PM course is not drawn as a backwards bar');
+  assert.deepStrictEqual(plain(plotted.layout.xaxis.range), ['1970-01-01 08:00:00', '1970-01-02 00:00:00'], 'axis extends to 24:00 so post-11 PM classes are not clipped');
+}
+
+// MUSTFIX #9: SetupForm references README Part 4, not nonexistent Part 5.
+{
+  const setupHtml = fs.readFileSync(path.join(DIR, 'SetupForm.html'), 'utf8');
+  assert(setupHtml.includes('(README, Part 4)') && !setupHtml.includes('Part 5'), 'SetupForm cites README Part 4');
+}
+console.log('Audit MUSTFIX regressions: all checks pass');

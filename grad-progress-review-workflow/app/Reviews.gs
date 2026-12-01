@@ -15,16 +15,32 @@ function createReviewRow_(f) {
   return row;
 }
 
-/* Last year's goals and action items, and the MyGrad data, for the student's form. */
+/* Sort key for finding the most recent completed review across ANNUAL and INTERIM rows. */
+function reviewRecencyKey_(r) {
+  if (r.Updated_At) return String(r.Updated_At);
+  if (r.Created_At) return String(r.Created_At);
+  if (r.Type === 'ANNUAL' && r.Cycle) return String(r.Cycle) + '-06-01T00:00:00Z';
+  return String(r.Cycle || '');
+}
+
+/* Last year's goals, the most recent completed review's action items (ANNUAL or INTERIM), and MyGrad data. */
 function prefillStudent_(student) {
-  const last = readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
-    return normEmail_(r.Student_Email) === normEmail_(student.Email) && r.Type === 'ANNUAL' && r.Status === 'COMPLETED';
-  }).sort(function(a, b) { return Number(b.Cycle) - Number(a.Cycle); })[0];
-  const lastStudent = last ? parseJson_(last.Student_Payload) : {};
-  const lastAdvisor = last ? parseJson_(last.Advisor_Payload) : {};
+  const completed = readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
+    return normEmail_(r.Student_Email) === normEmail_(student.Email) && r.Status === 'COMPLETED';
+  });
+  const lastAnnual = completed.filter(function(r) { return r.Type === 'ANNUAL'; })
+    .sort(function(a, b) { return Number(b.Cycle) - Number(a.Cycle); })[0];
+  const lastStudent = lastAnnual ? parseJson_(lastAnnual.Student_Payload) : {};
+  /* Carry forward action items from the most recent completed ANNUAL or INTERIM check-in that recorded any. */
+  let lastActionItems = [];
+  const byRecency = completed.slice().sort(function(a, b) { return reviewRecencyKey_(b).localeCompare(reviewRecencyKey_(a)); });
+  for (let i = 0; i < byRecency.length; i++) {
+    const items = parseJson_(byRecency[i].Advisor_Payload).actionItems;
+    if (Array.isArray(items) && items.length) { lastActionItems = items; break; }
+  }
   return {
     lastGoals: (lastStudent.nextPlan || []).map(function(g) { return { goal: g.goal || g, category: g.category || '', status: '', comment: '' }; }),
-    actionItemsProgress: (lastAdvisor.actionItems || []).map(function(a) { return { action: a.action, owner: a.owner, due: a.due, status: '', note: '' }; }),
+    actionItemsProgress: lastActionItems.map(function(a) { return { action: a.action, owner: a.owner, due: a.due, status: '', note: '' }; }),
     coursework: parseJson_(student.Courses_JSON, []),
     mygrad: { candidacyDate: student.Candidacy_Date || '', anth800Credits: student.ANTH800_Credits || 0, hasDocComm: student.Has_Doc_Comm,
               hasMastersComm: student.Has_Masters_Comm, hasReadingComm: student.Has_Reading_Comm, uwDegrees: student.UW_Degrees, gpa: student.GPA }
@@ -69,9 +85,13 @@ function launchMaCheckins_(quarter, actor) {
     const email = normEmail_(s.Email);
     if (s.Program !== 'MA' || s.Status !== 'ACTIVE' || have[email] || !splitList_(s.Advisor_Emails).length) return;
     const t = newToken_();
+    const prefill = prefillStudent_(s);
+    const advisorInit = prefill.actionItemsProgress.length
+      ? jsonCell_({ actionItems: prefill.actionItemsProgress.map(function(a) { return { action: a.action, owner: a.owner || '', due: a.due || '' }; }) })
+      : '';
     const row = createReviewRow_({ Cycle: quarter, Type: 'INTERIM', Program: 'MA', Student_Email: email, Advisor_Emails: s.Advisor_Emails,
       Chair_Email: s.Chair_Email, Status: 'STUDENT_PENDING', Due_Date: w.due, Secure_Token: t.token, Token_Expiry: t.expiry,
-      Student_Payload: jsonCell_({ prefill: prefillStudent_(s) }) });
+      Student_Payload: jsonCell_({ prefill: prefill }), Advisor_Payload: advisorInit });
     sendTemplate_('AR-10', email, s.Preferred_First || firstNameFor_(email), { quarter: quarterLabel_(quarter), url: appUrl_({ t: t.token }), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), isInterim: false }, row.Review_ID);
     n++;
   });
@@ -88,9 +108,14 @@ function createInterimReview_(student, parentId, advisorMonths, missingOrLowGpa,
   const email = normEmail_(student.Email);
   const isMa = student.Program === 'MA';
   const firstStage = isMa ? 'STUDENT_PENDING' : 'ADVISOR_PENDING';
+  const prefill = prefillStudent_(student);
+  const advisorInit = prefill.actionItemsProgress.length
+    ? jsonCell_({ actionItems: prefill.actionItemsProgress.map(function(a) { return { action: a.action, owner: a.owner || '', due: a.due || '' }; }) })
+    : '';
   const row = createReviewRow_({ Cycle: quarterForDate_(due) || '', Type: 'INTERIM', Program: isMa ? 'MA' : 'PHD', Student_Email: email,
     Advisor_Emails: student.Advisor_Emails, Chair_Email: student.Chair_Email, Status: firstStage, Due_Date: due, Interim_Due: due,
-    Secure_Token: t.token, Token_Expiry: new Date(isoToUtc_(due) + C_().TOKEN_TTL_DAYS * 86400000).toISOString(), Parent_Review_ID: parentId || '' });
+    Secure_Token: t.token, Token_Expiry: new Date(isoToUtc_(due) + C_().TOKEN_TTL_DAYS * 86400000).toISOString(), Parent_Review_ID: parentId || '',
+    Student_Payload: jsonCell_({ prefill: prefill }), Advisor_Payload: advisorInit });
   const quarterText = quarterLabel_(quarterForDate_(due) || '');
   const url = appUrl_({ t: t.token });
   if (isMa) {
@@ -156,6 +181,11 @@ function loadReview(token) {
   if (stage === 'ack') {
     out.studentReport = sp; out.advisor = ap; out.advisingChallenges = advisingChallengesFor_(r.Review_ID);
     out.finalRating = pp.finalRating || ''; out.letterText = pp.letterText || ''; out.draft = parseJson_(r.Response_Payload);
+  }
+  if (stage === 'summary') {
+    out.readOnly = true;
+    out.studentReport = sp;
+    out.advisor = ap;
   }
   if (r.Type === 'ANNUAL' && (stage === 'student' || stage === 'advisor' || stage === 'ack')) {
     out.courseFeedback = courseFeedbackForReview_(r, stage === 'advisor' ? 'advisor' : 'student');
@@ -232,6 +262,7 @@ function validateReviewStage_(stage, type, program, f) {
 function saveReviewStage(token, payload, final) {
   const x = reviewByToken_(token);
   if (x.error) throw new Error(x.error);
+  if (x.access.readOnly || x.access.stage === 'summary') throw new Error('This check-in is complete and read-only.');
   /* Drafts and submits are counted separately, so autosaves can never use up Submit. */
   const bucket = final ? 'review_submit' : 'review_save';
   const rl = checkRateLimit_(x.access.email, bucket, 120);
@@ -283,6 +314,11 @@ function saveReviewStage(token, payload, final) {
     if (next === 'PROGRAM_PENDING') updates.Due_Date = r.Type === 'ANNUAL' ? annualCycleDates_(Number(r.Cycle)).lettersRelease : addDays_(todayIso_(), 14);
     updateRow_(S.REVIEWS, r._row, updates);
     logEvent_({ action: C_().ACTIONS.STAGE_SUBMIT, evaluationId: r.Review_ID, oldStatus: r.Status, newStatus: next, details: { stage: stage }, actorEmail: x.access.email });
+    if (r.Type === 'INTERIM' && next === 'COMPLETED') {
+      sendTemplate_('AR-14', normEmail_(r.Student_Email), student.Preferred_First || firstNameFor_(r.Student_Email), {
+        quarter: quarterLabel_(r.Cycle) || '', url: appUrl_({ t: t.token }), isInterim: r.Program !== 'MA'
+      }, r.Review_ID);
+    }
     if (next === 'PDF_GENERATING') finishReview_(r.Review_ID);
     return { ok: true, final: true, next: next };
   } finally {
@@ -379,10 +415,13 @@ function programViewData(subfield) {
         reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
         year: yearInProgram_(s.Entry_Quarter, quarterForDate_(todayIso_())), status: r.Status, escalatedFrom: r.Escalated_From || '',
         due: r.Due_Date || '', recommendedRating: ap.recommendedRating || '', accomplishments: ap.accomplishments || '',
+        milestoneDeterminations: ap.milestoneDeterminations || [], actionItems: ap.actionItems || [],
+        benchmarkProgress: ap.benchmarkProgress || '', verdict: ap.verdict || '',
         developmentAreas: ap.developmentAreas || [], concerns: ap.concerns || {}, letterParagraph: ap.letterParagraph || '',
         finalRating: pp.finalRating || '', overrideReason: pp.overrideReason || '', letterText: pp.letterText || defaultLetter_(s, ap), statusAction: pp.statusAction || 'none',
         alertQuarter: pp.alertQuarter || defaultAlertQuarter_(year, C_().SUMMER_REGISTRATION_REQUIRED),
         flags: computeFlags_(s, r), timeLimitDecision: pp.timeLimitDecision || '', returnUntil: r.Advisor_Return_Until || '',
+        calibrationNotes: confidentialFieldsFor_(r.Review_ID, ['calibrationNotes']).calibrationNotes || '',
         gpcOnlyPresent: hasConfidential_(r.Review_ID),
         courseFeedback: r.Type === 'ANNUAL' ? recordFor_(normEmail_(r.Student_Email), recordWindow_(year).quarters, 'calibration').built : null
       };
@@ -394,6 +433,12 @@ function programViewData(subfield) {
 function defaultLetter_(s, ap) {
   const lines = ['Dear ' + (s.Preferred_First || s.Name || '') + ','];
   if (ap.accomplishments) lines.push('Recognition of your accomplishments this year: ' + ap.accomplishments);
+  if (ap.benchmarkProgress) lines.push('Progress on benchmarks: ' + ap.benchmarkProgress);
+  if (ap.milestoneDeterminations && ap.milestoneDeterminations.length) {
+    lines.push('Milestone determinations: ' + ap.milestoneDeterminations.map(function(m) {
+      return m.milestone + ': ' + m.result + (m.reason ? ' (' + m.reason + ')' : '');
+    }).join('; '));
+  }
   if (ap.letterParagraph) lines.push(ap.letterParagraph);
   if (ap.actionItems && ap.actionItems.length) lines.push('Action items: ' + ap.actionItems.map(function(a) { return a.action + ' (' + a.owner + ', by ' + a.due + ')'; }).join('; '));
   if (ap.recommendedRating && ap.recommendedRating !== 'Satisfactory' && ap.concerns) {
@@ -540,7 +585,16 @@ function resolveEscalationLocked_(reviewId, action, reason, newDueIso) {
   }
   if (action === 'skip' && upd.status === 'STUDENT_ACK_PENDING') fields.Due_Date = addDays_(todayIso_(), 14);
   const t = newToken_();
-  if (upd.status !== 'EXEMPT') { fields.Secure_Token = t.token; fields.Token_Expiry = t.expiry; fields.Stage_Started = todayIso_(); }
+  if (upd.status !== 'EXEMPT') {
+    fields.Secure_Token = t.token;
+    let expiryMs = new Date(t.expiry).getTime();
+    if (action === 'extend' && fields.Due_Date) {
+      const dueExpiryMs = isoToUtc_(String(fields.Due_Date).slice(0, 10)) + 14 * 86400000;
+      if (dueExpiryMs > expiryMs) expiryMs = dueExpiryMs;
+    }
+    fields.Token_Expiry = new Date(expiryMs).toISOString();
+    fields.Stage_Started = todayIso_();
+  }
   updateRow_(C_().SHEETS.REVIEWS, r._row, fields);
   logEvent_({ action: C_().ACTIONS.ESCALATION_RESOLVED, evaluationId: reviewId, oldStatus: 'ESCALATED', newStatus: upd.status, details: { action: action, reason: reason }, actorEmail: x.email });
   notifyAfterEscalation_(r, x.s, action, upd.status, t.token, fields.Due_Date || r.Due_Date);

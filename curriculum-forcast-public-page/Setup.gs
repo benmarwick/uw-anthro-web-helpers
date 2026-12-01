@@ -54,7 +54,7 @@ function summariesBlock_(prefix, i) {
   [1, 2, 3, 4].forEach(function(k) { out[L(k) + '9'] = '=SUM(' + L(k) + '5:' + L(k) + '7)'; });
   out[L(5) + '9'] = '=SUM(' + L(1) + '9:' + L(4) + '9)';
   out[L(0) + '10'] = '%';
-  [1, 2, 3, 4].forEach(function(k) { out[L(k) + '10'] = '=round(' + L(k) + '9/sum($' + L(1) + '$9:$' + L(4) + '$9)*100,0)'; });
+  [1, 2, 3, 4].forEach(function(k) { out[L(k) + '10'] = '=IFERROR(round(' + L(k) + '9/sum($' + L(1) + '$9:$' + L(4) + '$9)*100,0),0)'; });
   return out;
 }
 
@@ -249,11 +249,18 @@ function checkSetup(form) {
       add(probs.length ? 'error' : 'ok', p.prefix + ' ' + y + ': ' + (probs.length ? probs.join('; ') : 'columns A to S are in order.'));
     });
   });
-  const pat = prefixCoursePattern_(s.prefixes.length ? s.prefixes : [{ prefix: 'XXXX' }]);
+  const pat = prefixCoursePattern_(s.prefixes);
   s.options.forEach(function(o) {
+    if (!o.url) { add('warn', 'Option ' + o.code + ': no page address entered.'); return; }
     try {
-      const html = UrlFetchApp.fetch(o.url, { muteHttpExceptions: true }).getContentText();
-      const n = (html.match(pat) || []).length;
+      const resp = UrlFetchApp.fetch(o.url, { muteHttpExceptions: true });
+      const code = typeof resp.getResponseCode === 'function' ? resp.getResponseCode() : 200;
+      if (code < 200 || code >= 300) {
+        add('error', 'Option ' + o.code + ': page returned HTTP ' + code + ' (' + o.url + ').');
+        return;
+      }
+      const text = stripHtmlToText_(mainContent_(resp.getContentText()));
+      const n = (text.match(pat) || []).length;
       add(n ? 'ok' : 'warn', 'Option ' + o.code + ': ' + (n ? n + ' course numbers with your prefixes on its page.' : 'no course numbers with your prefixes found on ' + o.url + '.'));
     } catch (e) { add('warn', 'Option ' + o.code + ': could not load ' + o.url + '.'); }
   });
@@ -345,16 +352,22 @@ function runSetup(form) {
     if (r[2] === true) o.Core++; else if (r[3] === true) o.Reqd++; else o.Aprvd++;
   });
   const options = s.options.map(function(o) { const c = opt[o.code] || { Core: 0, Reqd: 0, Aprvd: 0 }; return o.code + ': ' + c.Core + ' Core, ' + c.Reqd + ' Reqd, ' + c.Aprvd + ' Aprvd'; });
-  // Tabs whose imports still need Allow access.
+  // Tabs whose imports still need Allow access (#REF!, not #N/A from an allowed but empty sheet).
   SpreadsheetApp.flush();
   Utilities.sleep(5000);
   const refTabs = s.prefixes.map(function(p) { return adminTabName_(p.prefix); }).filter(function(n) {
-    const v = ss.getSheetByName(n).getRange('B2').getDisplayValue(); return /^#(REF|N\/A|ERROR)/.test(v);
+    const sh = ss.getSheetByName(n);
+    return sh && needsAllowAccess_(sh.getRange('B2').getDisplayValue());
   });
   runDataCheck();
   const dc = ss.getSheetByName('Data Check').getRange('A2').getDisplayValue();
   ss.setActiveSheet(ss.getSheetByName(SETTINGS_TAB));
   return { log: log, options: options, refTabs: refTabs, dataCheck: dc, created: created, webAppUrl: s.webAppUrl };
+}
+
+/* True when a forAdmin B2 cell shows #REF! (IMPORTRANGE needs Allow access), not #N/A (empty QUERY result). */
+function needsAllowAccess_(displayValue) {
+  return /^#REF!/i.test(String(displayValue || '').trim());
 }
 
 /* Saves the web app address on the Settings tab. */

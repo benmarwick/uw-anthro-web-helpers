@@ -131,14 +131,19 @@ function canonicalPrefix_(raw, prefixes) {
 function adminTabName_(prefix) { return 'forAdmin' + String(prefix).replace(/\s+/g, ''); }
 /* A pattern matching any configured prefix followed by a course number, allowing optional spaces inside a prefix. */
 function prefixCoursePattern_(prefixes) {
-  const alts = prefixes.map(function(p) {
-    return String(p.prefix || p).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s?');
+  const alts = (prefixes || []).map(function(p) {
+    return String(p && p.prefix !== undefined ? p.prefix : p || '').trim();
+  }).filter(Boolean).map(function(p) {
+    return p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s?');
   });
-  return new RegExp('(' + alts.join('|') + ')\\s*(\\d{3})', 'gi');
+  if (!alts.length) return /(?!)/g;
+  return new RegExp('\\b(' + alts.join('|') + ')\\s*(\\d{3})(?!\\d)\\b', 'gi');
 }
 /* A case-insensitive pattern matching any of the phrases. */
 function phrasePattern_(list) {
-  return new RegExp(list.map(function(x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'i');
+  const clean = (list || []).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+  if (!clean.length) return /(?!)/i;
+  return new RegExp(clean.map(function(x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'i');
 }
 
 /* Every function that changes something, or shows sheet IDs, calls this first.

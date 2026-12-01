@@ -147,6 +147,7 @@ function submitForm(token, action, payload, timesheet) {
     if (!lock) return { success: false, error: 'The system is busy. Please try again in a minute.' };
 
     let row, email, oldStatus, updatedPayload;
+    const shouldRotateToken = !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE && action !== 'prof_sign';
     try {
       const ctx = loadAuthorizedRow_(token, action);
       if (ctx.error) return { success: false, error: ctx.error };
@@ -165,7 +166,8 @@ function submitForm(token, action, payload, timesheet) {
         return { success: false, error: 'Your text is too long to save. Please shorten your answers and try again.' };
       }
       // A new link for the next stage, written in the same row update below.
-      if (C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE) {
+      // Keep the existing token on prof_sign so the emailed link opens CompletedView while PDF_GENERATING or COMPLETED.
+      if (shouldRotateToken) {
         row.secureToken = Utilities.getUuid();
         row.tokenExpiry = new Date(Date.now() + C_().TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
       }
@@ -188,7 +190,7 @@ function submitForm(token, action, payload, timesheet) {
       evaluationId: row.evaluationId,
       oldStatus: oldStatus,
       newStatus: nextStatus,
-      details: { fields: Object.keys(fields), tokenRotated: !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE, timesheetFileId: uploadedFileId || undefined },
+      details: { fields: Object.keys(fields), tokenRotated: shouldRotateToken, timesheetFileId: uploadedFileId || undefined },
       actorEmail: email
     });
 
@@ -494,7 +496,7 @@ function handleRegenPdf_(e) {
         tokenExpiry: data[r][col.Token_Expiry]
       };
 
-      var result = generateAndDistributePdf_(row, { enqueue: false });
+      var result = generateAndDistributePdf_(row, { enqueue: false, forceRebuild: true });
       if (result && result.success) {
         return ContentService.createTextOutput(JSON.stringify({
           success: true,
@@ -594,47 +596,27 @@ function getTriggerStatus_() {
 }
 
 function getQuotaStatus_() {
+  const emailLimit = 1500;
   const quota = {
-    email: { used: 0, limit: 0, remaining: 0, usagePct: 0 },
-    urlFetch: { used: 0, limit: 0, remaining: 0, usagePct: 0 },
-    properties: { used: 0, limit: 0, remaining: 0, usagePct: 0 }
+    email: { used: 0, limit: emailLimit, remaining: 0, usagePct: 0 },
+    urlFetch: { available: false, usagePct: 0, note: 'Not exposed by Apps Script' },
+    properties: { available: false, usagePct: 0, note: 'Not exposed by Apps Script' }
   };
   try {
     const emailRemaining = MailApp.getRemainingDailyQuota();
+    const used = Math.max(0, emailLimit - emailRemaining);
+    const usagePct = Math.min(100, Math.round((used / emailLimit) * 100));
     quota.email = {
+      used: used,
+      limit: emailLimit,
       remaining: emailRemaining,
-      note: 'Daily email sending limit (Google Workspace: 1000-1500/day)'
+      usagePct: usagePct,
+      note: 'Daily email sending limit (Google Workspace: 1500/day)'
     };
   } catch (e) {
     quota.email.error = e.message;
   }
-  try {
-    const urlFetchQuota = UrlFetchApp.getRemainingDailyQuota();
-    const urlFetchLimit = 20000;
-    quota.urlFetch = {
-      used: urlFetchLimit - urlFetchQuota,
-      limit: urlFetchLimit,
-      remaining: urlFetchQuota,
-      usagePct: Math.round(((urlFetchLimit - urlFetchQuota) / urlFetchLimit) * 100)
-    };
-  } catch (e) {
-    quota.urlFetch = { used: 0, limit: 0, remaining: 0, usagePct: 0, error: 'Not available in web app context' };
-  }
-  try {
-    const props = PropertiesService.getScriptProperties();
-    const remaining = (typeof props.getRemainingDailyQuota === 'function') ? props.getRemainingDailyQuota() : 0;
-    const propLimit = 500000;
-    quota.properties = {
-      used: propLimit - remaining,
-      limit: propLimit,
-      remaining: remaining,
-      usagePct: Math.round(((propLimit - remaining) / propLimit) * 100)
-    };
-  } catch (e) {
-    quota.properties.error = e.message;
-  }
-  const maxUsage = Math.max(quota.email.usagePct || 0, quota.urlFetch.usagePct || 0, quota.properties.usagePct || 0);
-  quota.maxUsagePct = maxUsage;
+  quota.maxUsagePct = quota.email.usagePct || 0;
   return quota;
 }
 

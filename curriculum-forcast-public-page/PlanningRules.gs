@@ -100,7 +100,7 @@ function applyPlanningRules_(sheet, prefixes) {
     .setAllowInvalid(true).setHelpText('A number such as 5, a range such as 1-9, or CR/NC.').build());
 
   // J: joint or withered course (warning only).
-  rng('J').setDataValidation(V().requireFormulaSatisfied('=OR(J2="",REGEXMATCH(TO_TEXT(J2),"[A-Za-z]{2,} ?[A-Za-z]? ?\\d{3}"))')
+  rng('J').setDataValidation(V().requireFormulaSatisfied('=OR(J2="",REGEXMATCH(TO_TEXT(J2),"(?:[A-Za-z][A-Za-z&]+|[A-Za-z] [A-Za-z&]+)(?: [A-Za-z&]+)?\\s*\\d{3}"))')
     .setAllowInvalid(true).setHelpText('Name the linked course with its prefix, for example LING 203, not just 203.').build());
 
   // K: number of TAs.

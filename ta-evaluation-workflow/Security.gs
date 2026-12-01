@@ -273,6 +273,9 @@ function checkStageAccess_(row, action) {
 function loadAuthorizedRow_(token, requiredAction) {
   const row = findRowByToken_(token);
   if (!row) return { error: 'Invalid or expired evaluation link.' };
+  if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) {
+    return { error: 'This evaluation has already been signed and is closed for input.' };
+  }
   if (isTokenExpired_(row.tokenExpiry)) return { error: 'This link has expired. Contact the coordinator for a new link.' };
   const stage = stageActionForStatus_(row.status);
   if (!stage || stage !== requiredAction) return { error: 'This step is not open for input.' };

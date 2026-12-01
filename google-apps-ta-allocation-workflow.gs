@@ -39,6 +39,7 @@ let CONFIG = {
   FORECAST_SPREADSHEET_ID: "1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0",
   FORECAST_SHEET_NAME: "TA needs",
   OUTPUT_SHEET_NAME: "Ranked_Applicants",
+  UNLISTED_COURSES: "",
   QUARTER_FUNDING_MAP: {
     "AU": "Do you have guaranteed funding for AUT26?",
     "WI": "Do you have guaranteed funding for WIN27?",
@@ -79,8 +80,15 @@ function createSettingsTab() {
   if (!sheet) {
     sheet = db.insertSheet("Settings", 0); // Insert at the front
     const defaultSettings = [
-      ["Setting Key", "Value", "Description"],["FORM_SHEET_NAME", "Form Responses 1", "Tab name where form responses land"],["FORECAST_SPREADSHEET_ID", CONFIG.FORECAST_SPREADSHEET_ID, "ID of the Forecast spreadsheet"],["FORECAST_SHEET_NAME", "TA needs", "Tab name for forecast data"],["OUTPUT_SHEET_NAME", "Ranked_Applicants", "Tab name for final ranking output"],["QUARTER_FUNDING_MAP_AU", CONFIG.QUARTER_FUNDING_MAP["AU"], "Exact column header for Autumn funding"],
-      ["QUARTER_FUNDING_MAP_WI", CONFIG.QUARTER_FUNDING_MAP["WI"], "Exact column header for Winter funding"],["QUARTER_FUNDING_MAP_SP", CONFIG.QUARTER_FUNDING_MAP["SP"], "Exact column header for Spring funding"]
+      ["Setting Key", "Value", "Description"],
+      ["FORM_SHEET_NAME", "Form Responses 1", "Tab name where form responses land"],
+      ["FORECAST_SPREADSHEET_ID", CONFIG.FORECAST_SPREADSHEET_ID, "ID of the Forecast spreadsheet"],
+      ["FORECAST_SHEET_NAME", "TA needs", "Tab name for forecast data"],
+      ["OUTPUT_SHEET_NAME", "Ranked_Applicants", "Tab name for final ranking output"],
+      ["UNLISTED_COURSES", "", "Optional comma-separated courses omitted from the form (e.g. ANTH 399, ARCHY 490)"],
+      ["QUARTER_FUNDING_MAP_AU", CONFIG.QUARTER_FUNDING_MAP["AU"], "Exact column header for Autumn funding"],
+      ["QUARTER_FUNDING_MAP_WI", CONFIG.QUARTER_FUNDING_MAP["WI"], "Exact column header for Winter funding"],
+      ["QUARTER_FUNDING_MAP_SP", CONFIG.QUARTER_FUNDING_MAP["SP"], "Exact column header for Spring funding"]
     ];
     sheet.getRange(1, 1, defaultSettings.length, 3).setValues(defaultSettings);
     sheet.getRange(1, 1, 1, 3).setFontWeight("bold").setBackground("#d9ead3");
@@ -97,7 +105,10 @@ function loadSettings() {
   const data = sheet.getDataRange().getValues();
   for (let i = 1; i < data.length; i++) {
     const key = (data[i][0] || "").toString().trim();
-    const value = data[i][1];
+    const rawVal = data[i][1];
+    if (!key || rawVal === null || rawVal === undefined) continue;
+    const value = rawVal.toString().trim();
+    if (value === "") continue; // Skip blank cells so CONFIG defaults are never overwritten
     
     if (key.startsWith("QUARTER_FUNDING_MAP_")) {
       const q = key.split("_").pop();
@@ -123,15 +134,22 @@ function preFlightCheck() {
   const forecastSheet = forecastDb.getSheetByName(CONFIG.FORECAST_SHEET_NAME);
   if (!forecastSheet) return { valid: false, error: `Missing Forecast tab: "${CONFIG.FORECAST_SHEET_NAME}" in the target spreadsheet.` };
 
-  // Check required Form columns
+  // Check required Form columns (including AU, WI, and SP funding headers)
   const formHeaders = formSheet.getRange(1, 1, 1, formSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim());
-  const requiredForm =["Email Address", "Timestamp", CONFIG.QUARTER_FUNDING_MAP["AU"], "Which program are you in?"];
+  const requiredForm = [
+    "Email Address",
+    "Timestamp",
+    CONFIG.QUARTER_FUNDING_MAP["AU"],
+    CONFIG.QUARTER_FUNDING_MAP["WI"],
+    CONFIG.QUARTER_FUNDING_MAP["SP"],
+    "Which program are you in?"
+  ];
   const missingForm = requiredForm.filter(h => !formHeaders.includes(h));
   if (missingForm.length > 0) return { valid: false, error: `Missing critical columns in Form Responses: ${missingForm.join(" | ")}` };
 
   // Check required Forecast columns
   const fcHeaders = forecastSheet.getRange(1, 1, 1, forecastSheet.getLastColumn()).getValues()[0].map(h => h.toString().trim());
-  const requiredFc =["Quarter", "Year", "Prefix", "Course #", "# TAs"];
+  const requiredFc = ["Quarter", "Year", "Prefix", "Course #", "# TAs"];
   const missingFc = requiredFc.filter(h => !fcHeaders.includes(h));
   if (missingFc.length > 0) return { valid: false, error: `Missing critical columns in Forecast sheet: ${missingFc.join(" | ")}` };
 
@@ -139,10 +157,11 @@ function preFlightCheck() {
 }
 
 // ==========================================
-// FEATURE 1: EVALUATION PROCESSING (COLUMN AA)
+// FEATURE 1: EVALUATION PROCESSING
 // ==========================================
 
 function processEvaluationsColumn() {
+  loadSettings(); // Respect Settings tab overrides (e.g. FORM_SHEET_NAME)
   const ui    = SpreadsheetApp.getUi();
   const db    = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = db.getSheetByName(CONFIG.FORM_SHEET_NAME);
@@ -166,36 +185,47 @@ function processEvaluationsColumn() {
   }
 
   const urlData      = sheet.getRange(2, evalColIndex, lastRow - 1, 1).getValues();
-  const outputValues =[];
+  const outputValues = [];
 
   for (let i = 0; i < urlData.length; i++) {
     const url = urlData[i][0];
     let outputText = "";
 
     if (url && typeof url === 'string' && url.trim() !== "") {
-      const fileId = extractDriveIdFromUrl(url);
-      if (fileId) {
-        try {
-          const parsedEvals = parseEvaluationsPDF(fileId);
-          if (parsedEvals.length > 0) {
-            let sum = 0, validCount = 0;
-            parsedEvals.forEach(e => {
-              if (e.adjustedMedian !== null && !isNaN(e.adjustedMedian)) {
-                sum += e.adjustedMedian;
-                validCount++;
-              }
-            });
-            if (validCount > 0) {
-              const mean = parseFloat((sum / validCount).toFixed(2)).toString();
-              outputText = `Mean ACM ${mean} from ${validCount} evaluations`;
-            } else {
-              outputText = "No ACM scores found in document";
+      const fileIds = extractDriveIdsFromUrls(url);
+      if (fileIds.length > 0) {
+        const allParsedEvals = [];
+        const fileErrors = [];
+        fileIds.forEach(fileId => {
+          try {
+            const parsedEvals = parseEvaluationsPDF(fileId);
+            allParsedEvals.push(...parsedEvals);
+          } catch (error) {
+            fileErrors.push(error.message);
+          }
+        });
+
+        if (allParsedEvals.length > 0) {
+          let sum = 0, validCount = 0;
+          allParsedEvals.forEach(e => {
+            if (e.adjustedMedian !== null && !isNaN(e.adjustedMedian)) {
+              sum += e.adjustedMedian;
+              validCount++;
+            }
+          });
+          if (validCount > 0) {
+            const mean = parseFloat((sum / validCount).toFixed(2)).toString();
+            outputText = `Mean ACM ${mean} from ${validCount} evaluations`;
+            if (fileErrors.length > 0) {
+              outputText += ` (${fileErrors.length} file error(s))`;
             }
           } else {
-            outputText = "No evaluations parsed (explanatory document?)";
+            outputText = "No ACM scores found in document";
           }
-        } catch (error) {
-          outputText = "Error parsing file: " + error.message;
+        } else if (fileErrors.length > 0) {
+          outputText = "Error parsing file: " + fileErrors.join("; ");
+        } else {
+          outputText = "No evaluations parsed (explanatory document?)";
         }
       } else {
         outputText = "Invalid Google Drive URL";
@@ -206,25 +236,55 @@ function processEvaluationsColumn() {
     outputValues.push([outputText]);
   }
 
-const targetColIndex = 27;
+  // Locate existing "Evaluation Summary (Auto)" column dynamically or append a new column
+  const existingSummaryIdx = headers.findIndex(
+    h => h.toString().trim() === "Evaluation Summary (Auto)"
+  );
+  const targetColIndex = existingSummaryIdx !== -1
+    ? existingSummaryIdx + 1
+    : sheet.getLastColumn() + 1;
   sheet.getRange(1, targetColIndex).setValue("Evaluation Summary (Auto)");
   sheet.getRange(2, targetColIndex, outputValues.length, 1).setValues(outputValues);
   
-  ui.alert("Success", "Evaluation extraction complete. Check Column AA.", ui.ButtonSet.OK);
+  ui.alert("Success", 'Evaluation extraction complete. Check the "Evaluation Summary (Auto)" column.', ui.ButtonSet.OK);
 }
 
 function parseEvaluationsPDF(pdfFileId) {
-  const pdfBlob     = DriveApp.getFileById(pdfFileId).getBlob();
-  const resource    = { title: "Temp_OCR_Document", mimeType: MimeType.GOOGLE_DOCS };
-  const tempDocFile = Drive.Files.create(resource, pdfBlob);
-  const tempDoc     = DocumentApp.openById(tempDocFile.id);
-  const fullText    = tempDoc.getBody().getText();
-  DriveApp.getFileById(tempDocFile.id).setTrashed(true);
-  return extractDataFromText(fullText);
+  const pdfBlob = DriveApp.getFileById(pdfFileId).getBlob();
+  let tempDocFile = null;
+  try {
+    if (typeof Drive !== "undefined" && Drive.Files && typeof Drive.Files.create === "function") {
+      // Drive API v3 uses 'name'
+      tempDocFile = Drive.Files.create(
+        { name: "Temp_OCR_Document", mimeType: MimeType.GOOGLE_DOCS },
+        pdfBlob
+      );
+    } else if (typeof Drive !== "undefined" && Drive.Files && typeof Drive.Files.insert === "function") {
+      // Drive API v2 uses 'title' and { ocr: true }
+      tempDocFile = Drive.Files.insert(
+        { title: "Temp_OCR_Document", mimeType: MimeType.GOOGLE_DOCS },
+        pdfBlob,
+        { ocr: true }
+      );
+    } else {
+      throw new Error("Drive Advanced Service is not enabled.");
+    }
+    const tempDoc  = DocumentApp.openById(tempDocFile.id);
+    const fullText = tempDoc.getBody().getText();
+    return extractDataFromText(fullText);
+  } finally {
+    if (tempDocFile && tempDocFile.id) {
+      try {
+        DriveApp.getFileById(tempDocFile.id).setTrashed(true);
+      } catch (cleanupErr) {
+        // Avoid masking original error if cleanup fails
+      }
+    }
+  }
 }
 
 function extractDataFromText(text) {
-  const results =[];
+  const results = [];
   const chunks  = text.split(/Term:/i);
   for (let i = 1; i < chunks.length; i++) {
     const chunk = chunks[i];
@@ -243,6 +303,20 @@ function extractDriveIdFromUrl(url) {
   const dMatch = url.match(/\/d\/([-\w]{25,})/);
   if (dMatch) return dMatch[1];
   return null;
+}
+
+function extractDriveIdsFromUrls(urlCell) {
+  if (!urlCell || typeof urlCell !== "string") return [];
+  const seen = new Set();
+  const ids  = [];
+  urlCell.split(/[\s,]+/).forEach(part => {
+    const id = extractDriveIdFromUrl(part.trim());
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  });
+  return ids;
 }
 
 
@@ -274,18 +348,41 @@ function mainWorkflow() {
 
     const forecast = parseForecast(rawForecast);
     
-    // Identify unlisted courses dynamically
-    const listedCoursesSet = extractAllListedCourses(rawApplicants);
-    const unlistedCourses = forecast
-      .filter(c => !listedCoursesSet.has(c.normalizedCode))
-      .map(c => c.normalizedCode);
+    // Determine genuinely unlisted courses from the linked Google Form schema (when available)
+    // plus any explicit UNLISTED_COURSES configured in Settings. Never treat an unchecked listed
+    // course as universally eligible solely because 0 applicants selected it.
+    const activeForecast   = forecast.filter(c => c.tasNeeded > 0);
+    const formListedSet    = extractListedCoursesFromForm(applicantsSheet);
+    const explicitUnlisted = new Set(parseCourseListText(CONFIG.UNLISTED_COURSES || ""));
+    const unlistedSet      = new Set(explicitUnlisted);
+    if (formListedSet !== null) {
+      activeForecast.forEach(c => {
+        if (!formListedSet.has(c.normalizedCode)) unlistedSet.add(c.normalizedCode);
+      });
+    }
+    const unlistedCourses = Array.from(unlistedSet);
 
     const applicants = parseApplicants(rawApplicants, applicantsSheet, unlistedCourses);
 
     const { rankedResults, warnings, displacements } = allocateApplicants(applicants, forecast);
 
+    // Flag active forecast courses with 0 eligible applicants when Form schema was unavailable
+    if (formListedSet === null) {
+      const responseListedSet = extractAllListedCourses(rawApplicants);
+      activeForecast.forEach(c => {
+        if (!responseListedSet.has(c.normalizedCode) && !unlistedSet.has(c.normalizedCode)) {
+          warnings.push({
+            type:    "ZERO_ELIGIBLE_COURSE",
+            quarter: c.quarter,
+            course:  `${c.prefix} ${c.courseNum}`,
+            message: `No applicants matched criteria for ${c.prefix} ${c.courseNum} (${c.quarter} ${c.year}). If this course was omitted from the Google Form, add it to UNLISTED_COURSES in Settings.`
+          });
+        }
+      });
+    }
+
     writeResultsToSheet(db, rankedResults);
-    writeSummarySheet(db, rankedResults, warnings, displacements, applicants);
+    writeSummarySheet(db, rankedResults, warnings, displacements, applicants, forecast);
 
     ui.alert(
       'Success',
@@ -365,30 +462,77 @@ for (let i = 0; i < emailData.length; i++) {
   return map;
 }
 
+function parseCourseListText(courseListStr) {
+  const codes = [];
+  let currentPrefix = null;
+  const parts = (courseListStr || "").split(/,|(?:\s+and\s+)|(?:\s+or\s+)|&/i);
+  parts.forEach(rawPart => {
+    const part = rawPart.trim();
+    if (!part) return;
+    const fullMatch = part.match(/(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)*)/i);
+    if (fullMatch) {
+      currentPrefix = fullMatch[1];
+      fullMatch[2].split('/').forEach(num => {
+        const code = normalizeCourseCode(currentPrefix, num.trim());
+        if (code) codes.push(code);
+      });
+      return;
+    }
+    if (currentPrefix) {
+      const numMatch = part.match(/^(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)*)\b/i);
+      if (numMatch) {
+        numMatch[1].split('/').forEach(num => {
+          const code = normalizeCourseCode(currentPrefix, num.trim());
+          if (code) codes.push(code);
+        });
+      }
+    }
+  });
+  return codes;
+}
+
+function extractCoursesFromCriteriaString(criteriaStr) {
+  const codes = [];
+  const clauseRegex = /\((satisfies requirements of|relevant to requirements of)\s+([^)]+)\)/gi;
+  let m;
+  while ((m = clauseRegex.exec((criteriaStr || "").toString())) !== null) {
+    parseCourseListText(m[2]).forEach(code => codes.push(code));
+  }
+  return codes;
+}
+
+function extractListedCoursesFromForm(sheet) {
+  try {
+    if (typeof FormApp === "undefined" || !sheet) return null;
+    const formUrl = (typeof sheet.getFormUrl === "function" && sheet.getFormUrl()) ||
+      (sheet.getParent && typeof sheet.getParent().getFormUrl === "function" && sheet.getParent().getFormUrl()) ||
+      null;
+    if (!formUrl) return null;
+    const form = FormApp.openByUrl(formUrl);
+    const items = form.getItems();
+    const listed = new Set();
+    let foundCriteriaItem = false;
+    items.forEach(item => {
+      const title = (item.getTitle() || "").toString();
+      if (!title.includes("Choose *ALL* criteria") && !title.toLowerCase().includes("eligible to ta")) return;
+      if (item.getType() === FormApp.ItemType.CHECKBOX) {
+        foundCriteriaItem = true;
+        item.asCheckboxItem().getChoices().forEach(choice => {
+          extractCoursesFromCriteriaString(choice.getValue()).forEach(code => listed.add(code));
+        });
+      }
+    });
+    return foundCriteriaItem ? listed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
 function extractAllListedCourses(rawApplicants) {
   const listed = new Set();
-  const satisfiesRegex = /(.*?)\(satisfies requirements of ([^)]+)\)/g;
-  const relevantRegex  = /(.*?)\(relevant to requirements of ([^)]+)\)/g;
-
   rawApplicants.forEach(row => {
     const criteriaStr = (row["Choose *ALL* criteria that you meet to make you eligible to TA for as many courses as possible, then add any additional details in the next question"] || "").toString();
-    
-    let m;
-    satisfiesRegex.lastIndex = 0;
-    relevantRegex.lastIndex = 0;
-
-    while ((m = satisfiesRegex.exec(criteriaStr)) !== null) {
-      m[2].split(/,| and /).forEach(c => {
-        const cMatch = c.match(/(ANTH|ARCHY|BIO ?A)\s*(\d{3}(?:\/\d{3})?[A-Z]?)/i);
-        if (cMatch) cMatch[2].split('/').forEach(p => listed.add(normalizeCourseCode(cMatch[1], p)));
-      });
-    }
-    while ((m = relevantRegex.exec(criteriaStr)) !== null) {
-      m[2].split(/,| and /).forEach(c => {
-        const cMatch = c.match(/(ANTH|ARCHY|BIO ?A)\s*(\d{3}(?:\/\d{3})?[A-Z]?)/i);
-        if (cMatch) cMatch[2].split('/').forEach(p => listed.add(normalizeCourseCode(cMatch[1], p)));
-      });
-    }
+    extractCoursesFromCriteriaString(criteriaStr).forEach(code => listed.add(code));
   });
   return listed;
 }
@@ -403,7 +547,7 @@ function parseEligibilityMap(criteriaStr, taCols) {
   function upsert(normCode, strength, strengthLabel, reason) {
     if (!normCode) return;
     if (!map[normCode]) {
-      map[normCode] = { strength, strengthLabel, reasons:[] };
+      map[normCode] = { strength, strengthLabel, reasons: [] };
     } else if (strength > map[normCode].strength) {
       map[normCode].strength      = strength;
       map[normCode].strengthLabel = strengthLabel;
@@ -413,54 +557,37 @@ function parseEligibilityMap(criteriaStr, taCols) {
     }
   }
 
-  taCols.forEach(taStr => {
+  (taCols || []).forEach(taStr => {
     const str = (taStr || "").toString().trim().toUpperCase();
     if (!str || str === "N/A" || str === "NA") return;
-    const match = str.match(/(ANTH|ARCHY|BIO ?A)\s*(\d{3})/);
-    if (match) {
+    parseCourseListText(str).forEach(code => {
       upsert(
-        normalizeCourseCode(match[1], match[2]),
+        code,
         CONFIG.CREDENTIAL_STRENGTH.SATISFIES,
         "Prior TA History",
         `Prior TA History: ${str}`
       );
-    }
+    });
   });
 
-  const satisfiesRegex = /(.*?)\(satisfies requirements of ([^)]+)\)/g;
+  /* Single-pass sequential parse so reasonText never swallows earlier checkbox items */
+  const text = (criteriaStr || "").toString();
+  const clauseRegex = /\((satisfies requirements of|relevant to requirements of)\s+([^)]+)\)/gi;
+  let lastIndex = 0;
   let m;
-  while ((m = satisfiesRegex.exec(criteriaStr)) !== null) {
-    let reasonText      = m[1].replace(/^[\s,.]+|[\s,.]+$/g, '').replace(/^(or[\s,]+)+/i, '');
-    const fullStatement = `${reasonText} (satisfies requirements of ${m[2]})`;
-    m[2].split(/,| and /).forEach(c => {
-      const cMatch = c.match(/(ANTH|ARCHY|BIO ?A)\s*(\d{3}(?:\/\d{3})?[A-Z]?)/i);
-      if (!cMatch) return;
-      cMatch[2].split('/').forEach(p => {
-        upsert(
-          normalizeCourseCode(cMatch[1], p),
-          CONFIG.CREDENTIAL_STRENGTH.SATISFIES,
-          "Satisfies",
-          fullStatement
-        );
-      });
-    });
-  }
+  while ((m = clauseRegex.exec(text)) !== null) {
+    const rawReason = text.slice(lastIndex, m.index);
+    lastIndex = clauseRegex.lastIndex;
 
-  const relevantRegex = /(.*?)\(relevant to requirements of ([^)]+)\)/g;
-  while ((m = relevantRegex.exec(criteriaStr)) !== null) {
-    let reasonText      = m[1].replace(/^[\s,.]+|[\s,.]+$/g, '').replace(/^(or[\s,]+)+/i, '');
-    const fullStatement = `${reasonText} (relevant to requirements of ${m[2]})`;
-    m[2].split(/,| and /).forEach(c => {
-      const cMatch = c.match(/(ANTH|ARCHY|BIO ?A)\s*(\d{3}(?:\/\d{3})?[A-Z]?)/i);
-      if (!cMatch) return;
-      cMatch[2].split('/').forEach(p => {
-        upsert(
-          normalizeCourseCode(cMatch[1], p),
-          CONFIG.CREDENTIAL_STRENGTH.RELEVANT,
-          "Relevant To",
-          fullStatement
-        );
-      });
+    const reasonText    = rawReason.replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/^(or[\s,]+)+/i, '');
+    const kindLower     = m[1].toLowerCase();
+    const isSatisfies   = kindLower.startsWith("satisfies");
+    const strength      = isSatisfies ? CONFIG.CREDENTIAL_STRENGTH.SATISFIES : CONFIG.CREDENTIAL_STRENGTH.RELEVANT;
+    const strengthLabel = isSatisfies ? "Satisfies" : "Relevant To";
+    const fullStatement = `${reasonText} (${m[1]} ${m[2]})`;
+
+    parseCourseListText(m[2]).forEach(code => {
+      upsert(code, strength, strengthLabel, fullStatement);
     });
   }
 
@@ -503,7 +630,8 @@ function parseApplicants(rawApplicants, sheet, unlistedCourses) {
       const s = (t || "").toString().trim().toUpperCase();
       return s && s !== "N/A" && s !== "NA";
     }).length;
-    const under5TAs = taCount <= 4;
+    // ASE C.3: students with ≤5 prior TA/RA quarters have priority over those with ≥6
+    const under5TAs = taCount <= 5;
 
     const criteriaStr    = row["Choose *ALL* criteria that you meet to make you eligible to TA for as many courses as possible, then add any additional details in the next question"] || "";
     const eligibilityMap = parseEligibilityMap(criteriaStr, taCols);
@@ -554,15 +682,20 @@ function parseApplicants(rawApplicants, sheet, unlistedCourses) {
 }
 
 function parseForecast(rawForecast) {
-  return rawForecast.map(row => ({
-    quarter:        row["Quarter"],
-    year:           row["Year"],
-    prefix:         row["Prefix"],
-    courseNum:      row["Course #"],
-    normalizedCode: normalizeCourseCode(row["Prefix"], row["Course #"]),
-    title:          row["Title"],
-    tasNeeded:      Number(row["# TAs"]) || 1
-  })).filter(c => c.normalizedCode !== "");
+  return rawForecast.map(row => {
+    const rawTAs = row["# TAs"];
+    const parsed = (rawTAs === "" || rawTAs === null || rawTAs === undefined) ? 0 : Number(rawTAs);
+    const tasNeeded = isNaN(parsed) ? 0 : Math.max(0, parsed);
+    return {
+      quarter:        (row["Quarter"] || "").toString().trim(),
+      year:           row["Year"],
+      prefix:         (row["Prefix"] || "").toString().trim(),
+      courseNum:      (row["Course #"] || "").toString().trim(),
+      normalizedCode: normalizeCourseCode(row["Prefix"], row["Course #"]),
+      title:          row["Title"],
+      tasNeeded
+    };
+  }).filter(c => c.normalizedCode !== "");
 }
 
 
@@ -621,16 +754,17 @@ function sortBySectionC(pool, quarter) {
   };
 
   // RANKING - ASE Part I, Section C.2: Split by Guaranteed Funding 
-  // RANKING - ASE Part I, Section C.3: Split by Prior TA Quarters (<5 quarters vs >=6 quarters)
+  // RANKING - ASE Part I, Section C.3: Split by Prior TA Quarters (≤5 quarters vs ≥6 quarters)
   const guaranteedA    = pool.filter(a =>  a.guaranteedFunding[quarter] &&  a.under5TAs);
   const guaranteedB    = pool.filter(a =>  a.guaranteedFunding[quarter] && !a.under5TAs);
   const nonGuaranteedA = pool.filter(a => !a.guaranteedFunding[quarter] &&  a.under5TAs);
-  const nonGuaranteedB = pool.filter(a => !a.guaranteedFunding[quarter] && !a.under5TAs);[guaranteedA, guaranteedB, nonGuaranteedA, nonGuaranteedB].forEach(g => g.sort(senioritySortFn));
+  const nonGuaranteedB = pool.filter(a => !a.guaranteedFunding[quarter] && !a.under5TAs);
+  [guaranteedA, guaranteedB, nonGuaranteedA, nonGuaranteedB].forEach(g => g.sort(senioritySortFn));
 
-  guaranteedA.forEach(a    => { a._cRankGroup = "A (<5 quarters)"; });
-  guaranteedB.forEach(a    => { a._cRankGroup = "B (5+ quarters)"; });
-  nonGuaranteedA.forEach(a => { a._cRankGroup = "A (<5 quarters)"; });
-  nonGuaranteedB.forEach(a => { a._cRankGroup = "B (5+ quarters)"; });
+  guaranteedA.forEach(a    => { a._cRankGroup = "A (≤5 quarters)"; });
+  guaranteedB.forEach(a    => { a._cRankGroup = "B (6+ quarters)"; });
+  nonGuaranteedA.forEach(a => { a._cRankGroup = "A (≤5 quarters)"; });
+  nonGuaranteedB.forEach(a => { a._cRankGroup = "B (6+ quarters)"; });
 
   return[...guaranteedA,...guaranteedB,...nonGuaranteedA,...nonGuaranteedB];
 }
@@ -795,17 +929,19 @@ function allocateApplicants(applicants, forecast) {
   // FILTERING - ASE Part I, Section B.1 & B.2: Minimum Eligibility Check
   // Only applicants who are making satisfactory progress (i.e. not on Academic Notification) are included.
   const eligibleApplicants = applicants.filter(a => a.isEligible);
-  const results      =[];
-  const warnings     =[];
-  const displacements =[]; 
+  // Skip courses requesting 0 (or negative) TAs from allocation
+  const activeForecast     = (forecast || []).filter(c => c.tasNeeded > 0);
+  const results       = [];
+  const warnings      = [];
+  const displacements = [];
 
   const assignedFunded    = { "AU": {}, "WI": {}, "SP": {} };
   const fundedSlotsFilled = {};
-  forecast.forEach(c => { fundedSlotsFilled[c.normalizedCode] = 0; });
+  activeForecast.forEach(c => { fundedSlotsFilled[`${c.quarter}|${c.normalizedCode}`] = 0; });
 
   const displacedApplicantKeys = new Set();
 
-  const quarters =["AU", "WI", "SP"];
+  const quarters = ["AU", "WI", "SP"];
 
   // ── PASS 1: STANDARD GUARANTEED FUNDING ASSIGNMENT (ASE Part I, Section C.2) ────────────────────────
   quarters.forEach(quarter => {
@@ -813,33 +949,34 @@ function allocateApplicants(applicants, forecast) {
     const fundedStudents = eligibleApplicants.filter(a =>
       a.guaranteedFunding[quarter] &&
       a.eligibleCourses.some(code =>
-        forecast.find(c => c.normalizedCode === code && c.quarter === quarter)
+        activeForecast.find(c => c.normalizedCode === code && c.quarter === quarter)
       )
     );
 
     // Scarcity-first course ordering. 
     // Unlisted courses will have a massive eligibleCount (everyone is eligible) 
     // and will therefore be processed LAST, allowing listed courses to fill first.
-const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
-  const preferredProg = CONFIG.FIELD_MATCH_MAP[extractPrefix(c.normalizedCode)];
-  const eligibleCount = eligibleApplicants.filter(a =>
-    a.eligibleCourses.includes(c.normalizedCode)
-  ).length;
-  // Among funded students eligible for this course, how many are a field match?
-  const fieldMatchFundedCount = fundedStudents.filter(a =>
-    a.eligibleCourses.includes(c.normalizedCode) &&
-    (a.program || "").includes(preferredProg)
-  ).length;
-  return { ...c, eligibleCount, fieldMatchFundedCount };
-}).sort((a, b) => {
-  // Primary: scarcity (fewest eligible applicants first)
-  if (a.eligibleCount !== b.eligibleCount) return a.eligibleCount - b.eligibleCount;
-  // Secondary: courses with field-matched funded students get priority
-  return b.fieldMatchFundedCount - a.fieldMatchFundedCount;
-});
+    const quarterCourses = activeForecast.filter(c => c.quarter === quarter).map(c => {
+      const preferredProg = CONFIG.FIELD_MATCH_MAP[extractPrefix(c.normalizedCode)];
+      const eligibleCount = eligibleApplicants.filter(a =>
+        a.eligibleCourses.includes(c.normalizedCode)
+      ).length;
+      // Among funded students eligible for this course, how many are a field match?
+      const fieldMatchFundedCount = fundedStudents.filter(a =>
+        a.eligibleCourses.includes(c.normalizedCode) &&
+        (a.program || "").includes(preferredProg)
+      ).length;
+      return { ...c, eligibleCount, fieldMatchFundedCount };
+    }).sort((a, b) => {
+      // Primary: scarcity (fewest eligible applicants first)
+      if (a.eligibleCount !== b.eligibleCount) return a.eligibleCount - b.eligibleCount;
+      // Secondary: courses with field-matched funded students get priority
+      return b.fieldMatchFundedCount - a.fieldMatchFundedCount;
+    });
 
     quarterCourses.forEach(course => {
-      const slotsAvailable = course.tasNeeded - fundedSlotsFilled[course.normalizedCode];
+      const slotKey = `${quarter}|${course.normalizedCode}`;
+      const slotsAvailable = course.tasNeeded - (fundedSlotsFilled[slotKey] || 0);
       if (slotsAvailable <= 0) return;
 
       const preferredProgram = CONFIG.FIELD_MATCH_MAP[extractPrefix(course.normalizedCode)];
@@ -859,7 +996,7 @@ const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
 
       sorted.slice(0, slotsAvailable).forEach(student => {
         assignedFunded[quarter][student.email] = course.normalizedCode;
-        fundedSlotsFilled[course.normalizedCode]++;
+        fundedSlotsFilled[slotKey] = (fundedSlotsFilled[slotKey] || 0) + 1;
       });
     });
   });
@@ -875,13 +1012,14 @@ const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
     if (stillUnplaced.length === 0) return;
 
     const openPoolHolders = {};
-    forecast.filter(c => c.quarter === quarter).forEach(course => {
+    activeForecast.filter(c => c.quarter === quarter).forEach(course => {
         const nonGuaranteedEligible = eligibleApplicants.filter(a =>
           a.eligibleCourses.includes(course.normalizedCode) &&
           !a.guaranteedFunding[quarter]
         );
         const sorted      = sortPoolForCourse(nonGuaranteedEligible, course.normalizedCode, quarter);
-        const filledSlots = fundedSlotsFilled[course.normalizedCode] || 0;
+        const slotKey     = `${quarter}|${course.normalizedCode}`;
+        const filledSlots = fundedSlotsFilled[slotKey] || 0;
         const openSlots   = Math.max(0, course.tasNeeded - filledSlots);
         openPoolHolders[course.normalizedCode] = sorted.slice(0, openSlots);
       });
@@ -889,9 +1027,9 @@ const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
     stillUnplaced.forEach(fundedStudent => {
       if (assignedFunded[quarter][fundedStudent.email]) return; 
 
-      const displacementCandidates =[];
+      const displacementCandidates = [];
 
-      forecast.filter(c => c.quarter === quarter).forEach(course => {
+      activeForecast.filter(c => c.quarter === quarter).forEach(course => {
           if (!fundedStudent.eligibleCourses.includes(course.normalizedCode)) return;
 
           const holders = openPoolHolders[course.normalizedCode] ||[];
@@ -942,12 +1080,14 @@ const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
       const displaced      = best.weakestHolder;
 
       assignedFunded[quarter][fundedStudent.email] = targetCourse.normalizedCode;
+      const targetSlotKey = `${quarter}|${targetCourse.normalizedCode}`;
+      fundedSlotsFilled[targetSlotKey] = (fundedSlotsFilled[targetSlotKey] || 0) + 1;
       
       const holders = openPoolHolders[targetCourse.normalizedCode];
       const idx     = holders.indexOf(displaced);
       if (idx !== -1) holders.splice(idx, 1);
 
-      const displacedKey = `${(displaced.email || "").toString().trim().toLowerCase()}|${quarter}`;
+      const displacedKey = `${(displaced.email || "").toString().trim().toLowerCase()}|${quarter}|${targetCourse.normalizedCode}`;
       displacedApplicantKeys.add(displacedKey);
 
       displacements.push({
@@ -967,7 +1107,7 @@ const quarterCourses = forecast.filter(c => c.quarter === quarter).map(c => {
   });
 
   // ── PASS 2: FULL RANKED OUTPUT PER COURSE ─────────────────────────────────
-  forecast.forEach(course => {
+  activeForecast.forEach(course => {
     const quarter          = course.quarter;
     const preferredProgram = CONFIG.FIELD_MATCH_MAP[extractPrefix(course.normalizedCode)];
 
@@ -1012,7 +1152,7 @@ const openSorted = sortPoolForCourse(openPool, course.normalizedCode, quarter);
       const isFundedHere = assignedFunded[quarter][applicant.email] === course.normalizedCode;
       const isFieldMatch = isFundedHere && (applicant.program || "").includes(preferredProgram);
 
-      const displacedKey = `${(applicant.email || "").toString().trim().toLowerCase()}|${quarter}`;
+      const displacedKey = `${(applicant.email || "").toString().trim().toLowerCase()}|${quarter}|${course.normalizedCode}`;
       const wasDisplaced = displacedApplicantKeys.has(displacedKey);
 
       let assignmentType = "Open Pool";
@@ -1115,81 +1255,75 @@ function writeResultsToSheet(db, results) {
   const data = results.map(row => headers.map(h => row[h]));
   sheet.getRange(2, 1, data.length, headers.length).setValues(data);
 
-  // Apply bolding to the top ranked applicants based on TAs Needed
-  const rankIdx = headers.indexOf("Rank");
-  const tasNeededIdx = headers.indexOf("TAs_Needed");
+  // Apply bolding to appointed applicants (matches Appointment_Status === "Appoint")
+  const apptStatusIdx = headers.indexOf("Appointment_Status");
 
-  if (rankIdx !== -1 && tasNeededIdx !== -1 && data.length > 0) {
+  if (apptStatusIdx !== -1 && data.length > 0) {
     const fontWeights = data.map(row => {
-      const rank = Number(row[rankIdx]);
-      const tasNeeded = Number(row[tasNeededIdx]);
-      // If the applicant's rank is within the number of needed TAs, bold the entire row
-      const isTopRanked = (rank > 0 && rank <= tasNeeded);
-      return new Array(headers.length).fill(isTopRanked ? "bold" : "normal");
+      const isAppointed = row[apptStatusIdx] === "Appoint";
+      return new Array(headers.length).fill(isAppointed ? "bold" : "normal");
     });
     // Set font weights in bulk
     sheet.getRange(2, 1, data.length, headers.length).setFontWeights(fontWeights);
   }
 
-  const atIdx = headers.indexOf("Assignment_Type") + 1;
-  if (atIdx > 0) {
-    data.forEach((row, i) => {
-      const cell = sheet.getRange(i + 2, atIdx);
-      const val  = row[headers.indexOf("Assignment_Type")];
-      if      (val === "Guaranteed (Field Match)")                    cell.setBackground("#c6efce"); 
-      else if (val === "Guaranteed (Fallback)")                       cell.setBackground("#ffeb9c"); 
-      else if (val === "Guaranteed – Displacement (Field Match)")     cell.setBackground("#a8d08d"); 
-      else if (val === "Guaranteed – Displacement (Fallback)")        cell.setBackground("#f4b942"); 
-      else if (val === "Displaced (Funded Student Accommodation)")    cell.setBackground("#d9d2e9"); 
-      else                                                             cell.setBackground(null);
-    });
-  }
+  // Apply cell background highlights in a single batched setBackgrounds call
+  const atCol = headers.indexOf("Assignment_Type");
+  const apptCol = headers.indexOf("Appointment_Status");
+  const csCol = headers.indexOf("Credential_Strength");
+  const crCol = headers.indexOf("C_Rank_Group");
+  const d3Col = headers.indexOf("CV_Status_D3");
+  const d4Col = headers.indexOf("Transcript_Status_D4");
 
-  const apptIdx = headers.indexOf("Appointment_Status") + 1;
-  if (apptIdx > 0) {
-    data.forEach((row, i) => {
-      const cell = sheet.getRange(i + 2, apptIdx);
-      const val  = row[headers.indexOf("Appointment_Status")];
-      if      (val === "Appoint")  cell.setBackground("#c6efce");
-      else if (val === "Waitlist") cell.setBackground("#f4cccc");
-    });
-  }
+  const backgrounds = data.map(row => {
+    const rowBg = new Array(headers.length).fill(null);
 
-  const csIdx = headers.indexOf("Credential_Strength") + 1;
-  if (csIdx > 0) {
-    data.forEach((row, i) => {
-      const cell = sheet.getRange(i + 2, csIdx);
-      const val  = row[headers.indexOf("Credential_Strength")];
-      if      (val === "Satisfies" || val === "Prior TA History") cell.setBackground("#c6efce");
-      else if (val === "Relevant To")                             cell.setBackground("#fff2cc");
-      else                                                         cell.setBackground(null);
-    });
-  }
+    if (atCol !== -1) {
+      const val = row[atCol];
+      if      (val === "Guaranteed (Field Match)")                    rowBg[atCol] = "#c6efce";
+      else if (val === "Guaranteed (Fallback)")                       rowBg[atCol] = "#ffeb9c";
+      else if (val === "Guaranteed – Displacement (Field Match)")     rowBg[atCol] = "#a8d08d";
+      else if (val === "Guaranteed – Displacement (Fallback)")        rowBg[atCol] = "#f4b942";
+      else if (val === "Displaced (Funded Student Accommodation)")    rowBg[atCol] = "#d9d2e9";
+    }
 
-  const crIdx = headers.indexOf("C_Rank_Group") + 1;
-  if (crIdx > 0) {
-    data.forEach((row, i) => {
-      const cell = sheet.getRange(i + 2, crIdx);
-      const val  = row[headers.indexOf("C_Rank_Group")];
-      if      (val === "A (<5 quarters)") cell.setBackground("#dae8fc");
-      else if (val === "B (5+ quarters)") cell.setBackground("#f8cecc");
-    });
-  }
+    if (apptCol !== -1) {
+      const val = row[apptCol];
+      if      (val === "Appoint")  rowBg[apptCol] = "#c6efce";
+      else if (val === "Waitlist") rowBg[apptCol] = "#f4cccc";
+    }
 
-  const d3Idx = headers.indexOf("CV_Status_D3") + 1;
-  const d4Idx = headers.indexOf("Transcript_Status_D4") + 1;
-  data.forEach((row, i) => {
-    if (d3Idx > 0 && (row[headers.indexOf("CV_Status_D3")] || "").toString().startsWith("⚠️"))
-      sheet.getRange(i + 2, d3Idx).setBackground("#ffe6cc");
-    if (d4Idx > 0 && (row[headers.indexOf("Transcript_Status_D4")] || "").toString().startsWith("⚠️"))
-      sheet.getRange(i + 2, d4Idx).setBackground("#ffe6cc");
+    if (csCol !== -1) {
+      const val = row[csCol];
+      if      (val === "Satisfies" || val === "Prior TA History") rowBg[csCol] = "#c6efce";
+      else if (val === "Relevant To")                             rowBg[csCol] = "#fff2cc";
+    }
+
+    if (crCol !== -1) {
+      const val = row[crCol];
+      if      (val === "A (≤5 quarters)") rowBg[crCol] = "#dae8fc";
+      else if (val === "B (6+ quarters)") rowBg[crCol] = "#f8cecc";
+    }
+
+    if (d3Col !== -1 && (row[d3Col] || "").toString().startsWith("⚠️")) {
+      rowBg[d3Col] = "#ffe6cc";
+    }
+    if (d4Col !== -1 && (row[d4Col] || "").toString().startsWith("⚠️")) {
+      rowBg[d4Col] = "#ffe6cc";
+    }
+
+    return rowBg;
   });
+
+  if (backgrounds.length > 0) {
+    sheet.getRange(2, 1, backgrounds.length, headers.length).setBackgrounds(backgrounds);
+  }
 
   sheet.autoResizeColumns(1, headers.length);
   sheet.setFrozenRows(1);
 }
 
-function writeSummarySheet(db, results, warnings, displacements, allApplicants) {
+function writeSummarySheet(db, results, warnings, displacements, allApplicants, forecast) {
   const SUMMARY_SHEET_NAME = "Allocation_Summary";
   let sheet = db.getSheetByName(SUMMARY_SHEET_NAME);
   if (!sheet) {
@@ -1199,6 +1333,7 @@ function writeSummarySheet(db, results, warnings, displacements, allApplicants) 
     sheet.clearNotes(); // Wipes out "ghost" comments from previous runs
   }
 
+  const activeForecast = (forecast || []).filter(c => c.tasNeeded > 0);
   let currentRow = 1;
 
   sheet.getRange(currentRow, 1).setValue("GUARANTEED FUNDING PLACEMENT OVERVIEW").setFontWeight("bold").setFontSize(12);
@@ -1206,24 +1341,43 @@ function writeSummarySheet(db, results, warnings, displacements, allApplicants) 
 
   const quarterOrder = { "AU": 1, "WI": 2, "SP": 3, "SU": 4 };
   const quarterSet   = new Set();
+  activeForecast.forEach(c => {
+    const q = `${(c.quarter || "").toString().trim()} ${(c.year || "").toString().trim()}`.trim();
+    if (q) quarterSet.add(q);
+  });
   results.forEach(r => { if (r && r.Quarter) quarterSet.add(r.Quarter.toString().trim()); });
   const quarterCols = Array.from(quarterSet).filter(Boolean).sort((a, b) => {
-    const[qA, yA] = a.split(/\s+/);
-    const[qB, yB] = b.split(/\s+/);
-    const yearDiff  = (parseInt(yA, 10) || 0) - (parseInt(yB, 10) || 0);
+    const [qA, yA] = a.split(/\s+/);
+    const [qB, yB] = b.split(/\s+/);
+    const yearDiff = (parseInt(yA, 10) || 0) - (parseInt(yB, 10) || 0);
     if (yearDiff !== 0) return yearDiff;
     return (quarterOrder[qA] || 99) - (quarterOrder[qB] || 99);
   });
 
+  // Build fundedStudentMap from allApplicants first so unplaced funded students with 0 eligible courses still appear
   const fundedStudentMap = new Map();
+  (allApplicants || []).forEach(a => {
+    if (!a || !a.isEligible) return;
+    const gf = a.guaranteedFunding || {};
+    if (!gf["AU"] && !gf["WI"] && !gf["SP"]) return;
+    const emailLower = (a.email || "").toString().trim().toLowerCase();
+    if (!emailLower || fundedStudentMap.has(emailLower)) return;
+    fundedStudentMap.set(emailLower, {
+      name:              (a.name    || "").toString(),
+      program:           (a.program || "").toString(),
+      emailDisplay:      (a.email   || "").toString(),
+      guaranteedFunding: gf
+    });
+  });
   results.forEach(r => {
     if ((r.Guaranteed_Funding || "").toString().toLowerCase() !== "yes") return;
     const emailLower = (r.Email || "").toString().trim().toLowerCase();
     if (!emailLower || fundedStudentMap.has(emailLower)) return;
     fundedStudentMap.set(emailLower, {
-      name:         (r.Applicant_Name || "").toString(),
-      program:      (r.Program        || "").toString(),
-      emailDisplay: (r.Email          || "").toString()
+      name:              (r.Applicant_Name || "").toString(),
+      program:           (r.Program        || "").toString(),
+      emailDisplay:      (r.Email          || "").toString(),
+      guaranteedFunding: null
     });
   });
 
@@ -1307,14 +1461,16 @@ const placementMap = new Map();
 
       quarterCols.forEach(qLabel => {
         const key        = `${s.emailLower}|${qLabel}`;
-        const placements = placementMap.get(key) ||[];
+        const placements = placementMap.get(key) || [];
         const isUnplaced = unplacedSet.has(key);
+        const qShort     = qLabel.split(/\s+/)[0];
 
-        const hasFundingThisQuarter = results.some(r =>
-          (r.Email   || "").toString().trim().toLowerCase() === s.emailLower &&
-          (r.Quarter || "").toString().trim()               === qLabel &&
-          (r.Guaranteed_Funding || "").toString().toLowerCase() === "yes"
-        );
+        const hasFundingThisQuarter = (s.guaranteedFunding && s.guaranteedFunding[qShort] === true) ||
+          results.some(r =>
+            (r.Email   || "").toString().trim().toLowerCase() === s.emailLower &&
+            (r.Quarter || "").toString().trim()               === qLabel &&
+            (r.Guaranteed_Funding || "").toString().toLowerCase() === "yes"
+          );
 
         if (placements.length > 0) {
           const cellLines = placements.map(p => {
@@ -1410,7 +1566,7 @@ const placementMap = new Map();
 
   const guaranteedRows = results.filter(r =>
     (r.Assignment_Type || "").toString().startsWith("Guaranteed") &&
-    Number(r.Rank) <= Number(r.TAs_Needed)
+    r.Appointment_Status === "Appoint"
   );
 
   const seenAssignments = new Set();
@@ -1572,14 +1728,16 @@ const placementMap = new Map();
     if (!email || uniqueApplicants.has(email)) return;
     uniqueApplicants.set(email, r);
   });
-  // Also register ineligible applicants (absent from results)
-  (allApplicants ||[]).forEach(a => {
+  // Also register applicants absent from results (ineligible OR eligible with 0 matching courses)
+  (allApplicants || []).forEach(a => {
     const email = (a.email || "").toString().trim().toLowerCase();
     if (!email || uniqueApplicants.has(email)) return;
     uniqueApplicants.set(email, {
-      Email:   a.email,
-      Program: a.program,
-      _ineligible: true
+      Email:               a.email,
+      Program:             a.program,
+      Seniority:           a.seniorityText || "",
+      TA_Quarters_History: a.taCount != null ? a.taCount : 0,
+      _ineligible:         !a.isEligible
     });
   });
   const uniqueList = Array.from(uniqueApplicants.values());
@@ -1690,13 +1848,14 @@ const placementMap = new Map();
     .setBackground("#f3f3f3");
   currentRow++;
 
-  const taBuckets =[
+  const taBuckets = [
     { label: "0",   match: r => Number(r.TA_Quarters_History) === 0 },
     { label: "1",   match: r => Number(r.TA_Quarters_History) === 1 },
     { label: "2",   match: r => Number(r.TA_Quarters_History) === 2 },
     { label: "3",   match: r => Number(r.TA_Quarters_History) === 3 },
     { label: "4",   match: r => Number(r.TA_Quarters_History) === 4 },
-    { label: "5+",  match: r => Number(r.TA_Quarters_History) >= 5 }
+    { label: "5",   match: r => Number(r.TA_Quarters_History) === 5 },
+    { label: "6+",  match: r => Number(r.TA_Quarters_History) >= 6 }
   ];
 
   const taTotal = uniqueList.length;
@@ -1732,8 +1891,21 @@ const placementMap = new Map();
     .setBackground("#f3f3f3");
   currentRow++;
 
-  // Build a map of unique courses from results
+  // Build a map of unique courses seeded from ALL active forecast courses (including 0-applicant courses)
   const courseMap = new Map();
+  activeForecast.forEach(c => {
+    const courseLabel  = `${c.prefix} ${c.courseNum}`.trim();
+    const quarterLabel = `${c.quarter} ${c.year}`.trim();
+    const key = `${courseLabel}|${quarterLabel}`;
+    if (!courseMap.has(key)) {
+      courseMap.set(key, {
+        course:    courseLabel,
+        quarter:   quarterLabel,
+        tasNeeded: Number(c.tasNeeded) || 0,
+        rows: []
+      });
+    }
+  });
   results.forEach(r => {
     const key = `${r.Course}|${r.Quarter}`;
     if (!courseMap.has(key)) {
@@ -1741,7 +1913,7 @@ const placementMap = new Map();
         course:    r.Course,
         quarter:   r.Quarter,
         tasNeeded: Number(r.TAs_Needed) || 0,
-        rows:[]
+        rows: []
       });
     }
     courseMap.get(key).rows.push(r);
@@ -1874,14 +2046,15 @@ const placementMap = new Map();
 
   const firstTimeTAs = appointedTAs.filter(r => Number(r.TA_Quarters_History) === 0);
   
-  // Unique first-time TAs count (to display in header rather than total appointments)
-  const uniqueFtTAs = new Set(firstTimeTAs.map(r => r.Applicant_Name)).size;
+  // Unique first-time TAs count keyed by normalized email (not Applicant_Name)
+  const ftKeyOf = r => (r.Email || "").toString().trim().toLowerCase() || (r.Applicant_Name || "").toString().trim().toLowerCase();
+  const uniqueFtTAs = new Set(firstTimeTAs.map(ftKeyOf).filter(Boolean)).size;
   sheet.getRange(currentRow, 1).setValue(`Unique First-Time Appointed TAs: ${uniqueFtTAs}`).setFontStyle("italic");
   currentRow++;
 
   if (firstTimeTAs.length > 0) {
     // 1. Identify unique quarters to create dynamic columns
-    const ftQuarters =[...new Set(firstTimeTAs.map(r => r.Quarter))].filter(Boolean).sort((a, b) => {
+    const ftQuarters = [...new Set(firstTimeTAs.map(r => r.Quarter))].filter(Boolean).sort((a, b) => {
       const qOrder = { "AU": 1, "WI": 2, "SP": 3, "SU": 4 };
       const [qA, yA] = a.split(/\s+/);
       const [qB, yB] = b.split(/\s+/);
@@ -1894,27 +2067,29 @@ const placementMap = new Map();
     sheet.getRange(currentRow, 1, 1, ftHeaders.length).setValues([ftHeaders]).setFontWeight("bold").setBackground("#f3f3f3");
     currentRow++;
 
-    // 2. Group classes by Student -> Quarter
+    // 2. Group classes by normalized email -> Quarter
     const ftStudents = {};
     firstTimeTAs.forEach(r => {
-      const name = r.Applicant_Name;
-      if (!ftStudents[name]) {
-        ftStudents[name] = { email: r.Email, program: r.Program, classes: {} };
+      const emailKey = ftKeyOf(r);
+      if (!emailKey) return;
+      if (!ftStudents[emailKey]) {
+        ftStudents[emailKey] = { name: r.Applicant_Name, email: r.Email, program: r.Program, classes: {} };
       }
-      if (!ftStudents[name].classes[r.Quarter]) {
-        ftStudents[name].classes[r.Quarter] = [];
+      if (!ftStudents[emailKey].classes[r.Quarter]) {
+        ftStudents[emailKey].classes[r.Quarter] = [];
       }
-      ftStudents[name].classes[r.Quarter].push(r.Course);
+      ftStudents[emailKey].classes[r.Quarter].push(r.Course);
     });
 
     const ftRows = [];
-    const ftNotes =[]; // Used to apply comments/notes to cells
+    const ftNotes = []; // Used to apply comments/notes to cells
 
-    // 3. Flatten the dictionary into row arrays
-    Object.keys(ftStudents).sort().forEach(name => {
-      const student = ftStudents[name];
-      const rowVals = [name];
-      const rowNotes =[`Program: ${student.program}\nEmail: ${student.email}`];
+    // 3. Flatten the dictionary into row arrays sorted by name, then email
+    Object.values(ftStudents).sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "") || (a.email || "").localeCompare(b.email || "")
+    ).forEach(student => {
+      const rowVals = [student.name];
+      const rowNotes = [`Program: ${student.program}\nEmail: ${student.email}`];
 
       ftQuarters.forEach(q => {
         if (student.classes[q]) {
@@ -1963,9 +2138,15 @@ const placementMap = new Map();
   });
 
   const wlRows = Object.values(wlMap).sort((a, b) => {
-      // sort by quarter, then course
-      return a.quarter.localeCompare(b.quarter) || a.course.localeCompare(b.course);
-  }).map(w =>[w.course, w.quarter, w.total, w.prior, w.satisfies, w.relevant, w.none]);
+    // Sort chronologically (year, then AU -> WI -> SP -> SU), then by course code
+    const [qA, yA] = (a.quarter || "").split(/\s+/);
+    const [qB, yB] = (b.quarter || "").split(/\s+/);
+    const yearDiff = (parseInt(yA, 10) || 0) - (parseInt(yB, 10) || 0);
+    if (yearDiff !== 0) return yearDiff;
+    const qDiff = (quarterOrder[qA] || 99) - (quarterOrder[qB] || 99);
+    if (qDiff !== 0) return qDiff;
+    return (a.course || "").localeCompare(b.course || "");
+  }).map(w => [w.course, w.quarter, w.total, w.prior, w.satisfies, w.relevant, w.none]);
 
   if (wlRows.length > 0) {
     sheet.getRange(currentRow, 1, wlRows.length, wlHeaders.length).setValues(wlRows);
@@ -2044,9 +2225,15 @@ const placementMap = new Map();
     .setBackground("#d9d9d9");
   currentRow++;
 
-  // Collect all unique prefixes and quarters from the forecast
-  const prefixSet  = new Set();
+  // Collect all unique prefixes and quarters from ALL active forecast courses (including 0-applicant courses)
+  const prefixSet    = new Set();
   const quarterSet10 = new Set();
+  activeForecast.forEach(c => {
+    const prefix = extractPrefix(c.normalizedCode);
+    const quarterLabel = `${c.quarter} ${c.year}`.trim();
+    if (prefix) prefixSet.add(prefix);
+    if (quarterLabel) quarterSet10.add(quarterLabel);
+  });
   results.forEach(r => {
     const prefix = extractPrefix((r.Course || "").replace(/\s+/g, "").toUpperCase());
     if (prefix) prefixSet.add(prefix);
@@ -2058,7 +2245,7 @@ const placementMap = new Map();
     const qOrd = { "AU": 1, "WI": 2, "SP": 3, "SU": 4 };
     const [qA, yA] = a.split(/\s+/);
     const [qB, yB] = b.split(/\s+/);
-    const yDiff = (parseInt(yA) || 0) - (parseInt(yB) || 0);
+    const yDiff = (parseInt(yA, 10) || 0) - (parseInt(yB, 10) || 0);
     if (yDiff !== 0) return yDiff;
     return (qOrd[qA] || 99) - (qOrd[qB] || 99);
   });
@@ -2070,10 +2257,22 @@ const placementMap = new Map();
     .setBackground("#f3f3f3");
   currentRow++;
 
-  // Build a map: prefix -> quarter -> slots needed (de-duped by course)
+  // Build a map: prefix -> quarter -> slots needed (de-duped by course, seeded from activeForecast)
   const seenCourses10 = new Set();
   const requestMap = {};
   prefixes10.forEach(p => { requestMap[p] = {}; quarters10.forEach(q => { requestMap[p][q] = 0; }); });
+
+  activeForecast.forEach(c => {
+    const courseLabel  = `${c.prefix} ${c.courseNum}`.trim();
+    const quarterLabel = `${c.quarter} ${c.year}`.trim();
+    const key = `${courseLabel}|${quarterLabel}`;
+    if (seenCourses10.has(key)) return;
+    seenCourses10.add(key);
+    const prefix = extractPrefix(c.normalizedCode);
+    if (prefix && requestMap[prefix] && quarterLabel in requestMap[prefix]) {
+      requestMap[prefix][quarterLabel] += Number(c.tasNeeded) || 0;
+    }
+  });
 
   results.forEach(r => {
     const key = `${r.Course}|${r.Quarter}`;

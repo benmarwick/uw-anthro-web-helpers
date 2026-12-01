@@ -53,13 +53,26 @@ function checkPdfFailureRate_() {
 function checkEmailFailureRate_() {
   const alerts = [];
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  const emailDlqActions = [
+    DLQ_ACTIONS.SEND_EMAIL,
+    DLQ_ACTIONS.SEND_REMINDER,
+    DLQ_ACTIONS.SEND_ESCALATION,
+    DLQ_ACTIONS.SEND_COMPLETION
+  ];
   const logs = queryLogs_({
     level: 'ERROR',
-    function: 'EmailEngine',
     startDate: oneHourAgo.toISOString()
   });
 
-  const emailFailures = logs.length;
+  const emailFailures = logs.filter(l => {
+    const fn = String(l.Function || '');
+    const msg = String(l.Message || '');
+    if (fn.includes('EmailEngine')) return true;
+    if (fn.includes('DeadLetterQueue.processDeadLetterQueue')) {
+      return emailDlqActions.some(a => msg.includes(a));
+    }
+    return false;
+  }).length;
 
   if (emailFailures >= C_().ALERT_THRESHOLDS.EMAIL_FAILURES_PER_HOUR) {
     alerts.push({
@@ -211,10 +224,34 @@ function sendAlertSummary_(alerts) {
   const high = alerts.filter(a => a.severity === 'HIGH');
   const warning = alerts.filter(a => a.severity === 'WARNING');
 
+  const timestamp = new Date().toISOString();
   const subject = `[ALERT] TA Evaluation System: ${critical.length} Critical, ${high.length} High, ${warning.length} Warning`;
+  const plainLines = [
+    'TA Evaluation System - Alert Summary',
+    'Timestamp: ' + timestamp,
+    ''
+  ];
+  if (critical.length > 0) {
+    plainLines.push('Critical (' + critical.length + '):');
+    critical.forEach(a => plainLines.push('- ' + a.type + ': ' + a.message));
+    plainLines.push('');
+  }
+  if (high.length > 0) {
+    plainLines.push('High (' + high.length + '):');
+    high.forEach(a => plainLines.push('- ' + a.type + ': ' + a.message));
+    plainLines.push('');
+  }
+  if (warning.length > 0) {
+    plainLines.push('Warning (' + warning.length + '):');
+    warning.forEach(a => plainLines.push('- ' + a.type + ': ' + a.message));
+    plainLines.push('');
+  }
+  plainLines.push('Check the Logs sheet for detailed error context.');
+  const plainTextBody = plainLines.join('\n');
+
   const htmlBody = `
     <h2>TA Evaluation System - Alert Summary</h2>
-    <p><strong>Timestamp:</strong> ${new Date().toISOString()}</p>
+    <p><strong>Timestamp:</strong> ${timestamp}</p>
 
     ${critical.length > 0 ? `
     <h3 style="color:#DC3545;">🔴 Critical (${critical.length})</h3>
@@ -235,10 +272,8 @@ function sendAlertSummary_(alerts) {
     <p style="font-size:12px;color:#666;">Check the <strong>Logs</strong> sheet for detailed error context.</p>
   `;
 
-  GmailApp.sendEmail({
-    to: C_().ADMIN_EMAIL,
-    subject,
-    htmlBody,
+  GmailApp.sendEmail(C_().ADMIN_EMAIL, subject, plainTextBody, {
+    htmlBody: htmlBody,
     name: 'TA Evaluation System Alerts'
   });
 

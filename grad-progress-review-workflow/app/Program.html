@@ -38,8 +38,26 @@
       return h;
     }
     if (r.courseFeedback) h += '<details><summary>Course feedback summary</summary>' + recordHtml(r.courseFeedback) + '</details>';
-    h += '<h3>Advisor</h3><p><strong>Recommended rating:</strong> ' + esc(r.recommendedRating || 'not yet') + '</p><p><strong>Accomplishments:</strong> ' + nl2br(r.accomplishments) + '</p>' +
-      (r.developmentAreas.length ? '<p><strong>Areas for development:</strong> ' + r.developmentAreas.map(function (a) { return esc(a.area) + ' (' + esc(a.seriousness) + ')'; }).join('; ') + '</p>' : '') +
+    h += '<h3>Advisor</h3>';
+    if (r.type === 'ANNUAL') {
+      h += '<p><strong>Recommended rating:</strong> ' + esc(r.recommendedRating || 'not yet') + '</p><p><strong>Accomplishments:</strong> ' + nl2br(r.accomplishments) + '</p>';
+    } else {
+      h += '<p><strong>Advisor verdict:</strong> ' + esc(r.verdict || 'not yet') + '</p>' +
+        (r.benchmarkProgress ? '<p><strong>Progress on benchmarks:</strong> ' + nl2br(r.benchmarkProgress) + '</p>' : '') +
+        (r.recommendedRating ? '<p><strong>Recommended rating:</strong> ' + esc(r.recommendedRating) + '</p>' : '') +
+        (r.accomplishments ? '<p><strong>Accomplishments:</strong> ' + nl2br(r.accomplishments) + '</p>' : '');
+    }
+    if (r.milestoneDeterminations && r.milestoneDeterminations.length) {
+      h += '<p><strong>Milestone determinations:</strong> ' + r.milestoneDeterminations.map(function (m) {
+        return esc(m.milestone) + ': ' + esc(m.result) + (m.reason ? ' (' + esc(m.reason) + ')' : '');
+      }).join('; ') + '</p>';
+    }
+    if (r.actionItems && r.actionItems.length) {
+      h += '<p><strong>Action items:</strong> ' + r.actionItems.map(function (a) {
+        return esc(a.action) + (a.owner || a.due ? ' (' + esc([a.owner, a.due ? 'by ' + a.due : ''].filter(Boolean).join(', ')) + ')' : '');
+      }).join('; ') + '</p>';
+    }
+    h += (r.developmentAreas.length ? '<p><strong>Areas for development:</strong> ' + r.developmentAreas.map(function (a) { return esc(a.area) + ' (' + esc(a.seriousness) + ')'; }).join('; ') + '</p>' : '') +
       (r.concerns && r.concerns.benchmark ? '<p><strong>Concerns:</strong> ' + esc(r.concerns.benchmark) + ' · by ' + esc(r.concerns.deadline) + ' · support: ' + esc(r.concerns.support) + ' · consequence: ' + esc(r.concerns.consequence) + '</p>' : '');
     if (r.status !== 'PROGRAM_PENDING') return h + '</div>';
     h += '<h3>Program decision</h3><div class="grid2"><div><label for="fr_' + id + '">Final rating</label><select id="fr_' + id + '"><option value="">Choose…</option>' +
@@ -50,7 +68,7 @@
       '<label for="aq_' + id + '">Alert quarter (autumn by default; Anthropology does not require summer registration)</label><input type="text" id="aq_' + id + '" value="' + esc(r.alertQuarter) + '">' +
       (r.flags.some(function (f) { return f.needsDecision; }) ? '<label for="td_' + id + '">Time-limit decision (Alert, extension, or why neither applies)</label><input type="text" id="td_' + id + '" value="' + esc(r.timeLimitDecision) + '">' : '') +
       '<label for="lt_' + id + '">Letter</label><textarea id="lt_' + id + '" style="min-height:220px">' + esc(r.letterText) + '</textarea>' +
-      '<label for="cn_' + id + '">Calibration notes (not shown in the app; the student can request them)</label><textarea id="cn_' + id + '"></textarea>' +
+      '<label for="cn_' + id + '">Calibration notes (not shown in the app; the student can request them)</label><textarea id="cn_' + id + '">' + esc(r.calibrationNotes || '') + '</textarea>' +
       '<button data-save="' + id + '">Save</button><button data-gpconly="' + id + '">Read GPC-only notes</button><div id="g_' + id + '"></div>' +
       '<fieldset><legend>Check the advisor\'s narrative and the letter</legend>' + CHECKS.map(function (c, i) { return '<label class="radio"><input type="checkbox" data-chk="' + id + '"> ' + esc(c) + '</label>'; }).join('') + '</fieldset>' +
       '<button class="primary" data-release="' + id + '">Release the letter</button>' +
@@ -79,7 +97,7 @@
   function payload(id) {
     var p = { finalRating: val('fr_' + id), statusAction: val('sa_' + id), overrideReason: val('or_' + id), alertQuarter: val('aq_' + id).toUpperCase(), letterText: val('lt_' + id) };
     if (document.getElementById('td_' + id)) p.timeLimitDecision = val('td_' + id);
-    if (val('cn_' + id)) p.calibrationNotes = val('cn_' + id);
+    if (document.getElementById('cn_' + id)) p.calibrationNotes = val('cn_' + id);
     return p;
   }
 
