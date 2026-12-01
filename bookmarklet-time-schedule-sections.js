@@ -27,7 +27,14 @@
   var GRAD_RANKS = ['pre-doctoral associate', 'teaching assistant', 'pre-doctoral instructor', 'predoctoral instructor'];
   var FACULTY_RANKS = ['professor', 'associate professor', 'assistant professor', 'teaching professor', 'associate teaching professor',
                        'assistant teaching professor', 'principal lecturer', 'senior lecturer', 'lecturer'];
-  var NAME_RE = /[A-Z][A-Za-z'\-]*(?: [A-Z][A-Za-z'\-]*)*,[A-Za-z][A-Za-z'\-]*(?: [A-Z][A-Za-z'\-.]*)*\.?/;
+  var SUR_PART = '(?:(?:van|von|de|del|della|da|di|du|la|le|lo|der|den|ten|ter|dos|das|op|st\\.?) )+';
+  var NAME_RE = new RegExp('(?:' + SUR_PART + ")?(?:[a-z]'[A-Z]|[A-Z])[A-Za-z'\\-]*(?: (?:" + SUR_PART + ")?(?:[a-z]'[A-Z]|[A-Z])[A-Za-z'\\-]*)*,[ ]*[A-Za-z][A-Za-z'\\-.]*(?: [A-Za-z][A-Za-z'\\-.]*)*\\.?");
+
+  function stripPronouns(s) {
+    return String(s || '')
+      .replace(/\s*[\{\(][^}\)]*[\}\)](?=\s*,)/g, '')
+      .replace(/\s+(?:she|he|they|ze|xe)[./](?:her|him|them|hers|his|theirs|hir|zir)(?:[./](?:hers|his|theirs))?(?=\s*,)/gi, '');
+  }
 
   function decode(s) {
     return String(s).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -61,13 +68,13 @@
       var line = lines[i].replace(/\s+$/, '');
       var h = line.match(/^([A-Z][A-Z&]*(?: [A-Z&]+)?)\s+(\d{3})\s+(\S.*)$/);
       if (h) { course = { curric: h[1].trim(), number: h[2], title: h[3].trim() }; continue; }
-      var r = line.match(/^\s*((?:Restr|IS)\s+)*>?\s*(\d{5})\s+([A-Z][A-Z0-9]?)\s+(\S+)\s*(.*)$/);
+      var r = line.match(/^\s*((?:Restr|IS)\s+)*>?\s*(\d{4,5})\s+([A-Z][A-Z0-9]{0,2})\s+(\S+)\s*(.*)$/);
       if (!r || !course) continue;
       var rest = r[5];
       var em = rest.match(/(\d+)\s*\/\s*(\d+)E?/);
       var before = em ? rest.slice(0, em.index) : rest;
       var after = em ? rest.slice(em.index + em[0].length) : '';
-      before = before.replace(/\s+(Open|Closed)\s*$/, '').replace(/\s+$/, '');
+      before = stripPronouns(before.replace(/\s+(Open|Closed)\s*$/, '').replace(/\s+$/, ''));
       var nm = before.match(NAME_RE);
       var instructors = [], meeting = before.trim();
       if (nm) {
