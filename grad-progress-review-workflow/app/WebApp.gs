@@ -3,7 +3,7 @@
    so routing never grants access on its own.
      ?t=TOKEN            annual review / check-in stage (Index.html)
      ?f=TOKEN[&nmc=1]    instructor's course feedback page (FeedbackForm.html)
-     ?view=roster        Roster page (administrator, GPC)
+     ?view=roster[&q=]   Roster page (administrator, GPC)
      ?view=release[&q=]  Review and release (GPC, alternate)
      ?view=program       Program stage and calibration (GPC, alternate)
      ?view=student | advisor | coordinator   course feedback for the signed-in reader (Home.html)
@@ -15,8 +15,8 @@ function doGet(e) {
     if (p.f) return page_('FeedbackForm', 'Grad Student Course Feedback', { token: String(p.f), notMine: p.nmc === '1' });
     if (p.t) return page_('Index', 'Grad Student Annual Review / Check-In', { token: String(p.t) });
     const view = String(p.view || 'student');
-    if (view === 'roster') return page_('RosterPage', 'Grad Student Course Feedback: Roster', {});
-    if (view === 'release') return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || quarterForDate_(todayIso_()) || '') });
+    if (view === 'roster') return page_('RosterPage', 'Grad Student Course Feedback: Roster', { quarter: String(p.q || '') });
+    if (view === 'release') return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || '') });
     if (view === 'program') return page_('Program', 'Grad Student Annual Review: Program Stage', {});
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
       const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';

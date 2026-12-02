@@ -33,11 +33,8 @@ const CONFIG = {
   CF_CURRICULA_PHASE1: ['ANTH', 'ARCHY', 'BIO A'],
   CF_ALL_DEPARTMENTS: false,        // true asks instructors in every department
   CF_RELEASE_OFFSET_DAYS: { SPR: 14 },   // otherwise 7 days after the page closes
-  /* Dates that replace the usual rule for one quarter. Autumn 2026, set 18 Nov 2026:
-     open in the last week of classes, close on the last day of finals, release after the winter break. */
-  CF_WINDOW_OVERRIDES: {
-    AUT2026: { opens: '2026-12-07', reminders: ['2026-12-14', '2026-12-16'], due: '2026-12-18', release: '2027-01-08' }
-  },
+  /* Optional code-level date overrides by quarter; normally set per quarter on the Roster page (saved in CF_Schedule). */
+  CF_WINDOW_OVERRIDES: {},
   CF_RETURN_DAYS: 5,
   CF_LOCK_MINUTES: 30,
   CF_QUARTERS_ON: { AUT2026: true, WIN2027: true, SPR2027: true, SUM2027: false },  // first use Autumn 2026 (set 18 Nov 2026); summer off by default
@@ -46,7 +43,7 @@ const CONFIG = {
   SHEETS: {
     STUDENTS: 'Students', REVIEWS: 'Reviews', INSTRUCTORS: 'Instructors', ENROLLMENTS: 'Enrollments',
     REQUESTS: 'Feedback_Requests', COMMENTS: 'Course_Feedback', FOLLOWUPS: 'Followups', RECORDS: 'Feedback_Records',
-    METRICS: 'Metrics', CONFIDENTIAL: 'Confidential'
+    SCHEDULE: 'CF_Schedule', METRICS: 'Metrics', CONFIDENTIAL: 'Confidential'
   },
   AUDIT_LOG_SHEET_NAME: 'Audit_Log',
   LOGS_SHEET_NAME: 'Logs',
@@ -95,6 +92,7 @@ const SCHEMA_ = {
               'Interim_Review_ID', 'Status', 'Alert_Sent_At', 'Reminder_Sent_At'],
   Feedback_Records: ['Record_ID', 'Student_Email', 'Feedback_Year', 'Coverage', 'GPC_Synthesis', 'Released_At', 'Released_By',
                      'PDF_File_ID'],
+  CF_Schedule: ['Quarter', 'Opens', 'Reminder_1', 'Reminder_2', 'Due', 'Release', 'Updated_By', 'Updated_At'],
   Metrics: ['Metric', 'Group', 'Value', 'Computed_At'],
   Confidential: ['Review_ID', 'Author_Role', 'Field', 'Text', 'Timestamp']
 };

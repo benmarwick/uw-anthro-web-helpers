@@ -73,7 +73,7 @@ function runCourseFeedbackSchedule_(today) {
   readTable_(S.REQUESTS).forEach(function(r) { quarters[r.Quarter] = true; });
   Object.keys(quarters).forEach(function(q) {
     let w;
-    try { w = courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES); } catch (err) { return; }
+    try { w = cfWindowFor_(q); } catch (err) { return; }
     readTable_(S.REQUESTS).forEach(function(r) {
       if (r.Quarter !== q || ['SENT', 'DRAFT'].indexOf(r.Status) === -1) return;
       if (daysBetween_(w.due, today) > 0) { updateRow_(S.REQUESTS, r._row, { Status: 'CLOSED' }); return; }
@@ -129,7 +129,7 @@ function taskDone_(recordId, action) {
 function runMaLaunch_(today) {
   const q = quarterForDate_(today);
   if (!q || q.indexOf('SUM') === 0) return;
-  const w = courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES);
+  const w = cfWindowFor_(q);
   if (today < w.opens || today > w.due) return;
   if (taskDone_('MA ' + q, C_().ACTIONS.LAUNCH)) return;
   launchMaCheckins_(q, 'SYSTEM');

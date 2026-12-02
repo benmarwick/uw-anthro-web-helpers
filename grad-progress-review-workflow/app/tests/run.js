@@ -333,15 +333,39 @@ test('records list courses in date order and label quarters for display', () => 
   assert.ok(ctx.quarterOrder_('WIN2027') < ctx.quarterOrder_('SPR2027') && ctx.quarterOrder_('SPR2027') < ctx.quarterOrder_('AUT2027'));
 });
 
-test('Autumn 2026 uses the dates set in Config.gs (last week of classes to the last day of finals)', () => {
+test('Autumn 2026 uses default calendar calculation unless overridden (e.g. via CF_Schedule)', () => {
   const c = {};
   vm.createContext(c);
   ['Config.gs', 'CoreDates.gs'].forEach(f => vm.runInContext(fs.readFileSync(path.join(APP, f), 'utf8'), c, { filename: f }));
-  const w = JSON.parse(JSON.stringify(vm.runInContext("courseFeedbackWindow_('AUT2026', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES)", c)));
-  deq([w.opens, w.reminders[0], w.reminders[1], w.due, w.release], ['2026-12-07', '2026-12-14', '2026-12-16', '2026-12-18', '2027-01-08']);
-  const q = JSON.parse(JSON.stringify(vm.runInContext("quarterDates_('AUT2026')", c)));
-  assert.equal(w.due, q.finalsEnd);                       // the last day of finals
-  assert.equal(vm.runInContext("weekday_('2026-12-07')", c), 1);   // a Monday, in the week classes end (11 Dec)
+  deq(vm.runInContext('CONFIG.CF_WINDOW_OVERRIDES', c), {});
+  const def = JSON.parse(JSON.stringify(vm.runInContext("courseFeedbackWindow_('AUT2026', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES)", c)));
+  deq([def.opens, def.reminders[0], def.reminders[1], def.due, def.release], ['2026-12-14', '2026-12-23', '2027-01-05', '2027-01-08', '2027-01-15']);
+  const custom = JSON.parse(JSON.stringify(vm.runInContext(
+    "courseFeedbackWindow_('AUT2026', CONFIG.CF_RELEASE_OFFSET_DAYS, { AUT2026: { opens: '2026-12-07', reminders: ['2026-12-14', '2026-12-16'], due: '2026-12-18', release: '2027-01-08' } })", c)));
+  deq([custom.opens, custom.reminders[0], custom.reminders[1], custom.due, custom.release], ['2026-12-07', '2026-12-14', '2026-12-16', '2026-12-18', '2027-01-08']);
   const win = JSON.parse(JSON.stringify(vm.runInContext("courseFeedbackWindow_('WIN2027', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES)", c)));
-  assert.equal(win.opens, '2027-03-15');                  // other quarters keep the usual rule
+  assert.equal(win.opens, '2027-03-15');
+});
+
+test('courseFeedbackQuarterForDate_ stays on the active feedback quarter after finals until 7 days past release', () => {
+  const offsets = { SPR: 14 };
+  assert.equal(ctx.courseFeedbackQuarterForDate_('2026-12-20', offsets), 'AUT2026');
+  assert.equal(ctx.courseFeedbackQuarterForDate_('2027-01-22', offsets), 'AUT2026');
+  assert.equal(ctx.courseFeedbackQuarterForDate_('2027-01-23', offsets), 'WIN2027');
+  assert.equal(ctx.courseFeedbackQuarterForDate_('2027-01-16', offsets, { AUT2026: { release: '2027-01-08' } }), 'WIN2027');
+  assert.equal(ctx.courseFeedbackQuarterForDate_('2027-01-15', offsets, { AUT2026: { release: '2027-01-08' } }), 'AUT2026');
+});
+
+test('CHECKED comments can be returned before release and singleQuarter records suppress thinNote', () => {
+  assert.equal(ctx.nextCommentStatus_('CHECKED', 'return'), 'RETURNED');
+  const comments = [
+    { course: 'ANTH 512', quarter: 'WIN2027', instructorNames: ['Rowan,Bea'], contact: 'enough', written: 'Meeting', discussion: 'Beyond', literature: 'Meeting',
+      strength: 'Good.', nextStep: 'Next.', status: 'RELEASED', releasedAt: '2027-04-09' }
+  ];
+  const yearly = ctx.buildFeedbackRecord_([{ submitted: true }], comments, [], 'student', '');
+  assert.equal(yearly.thin, true);
+  assert.ok(yearly.thinNote.length > 0);
+  const single = ctx.buildFeedbackRecord_([{ submitted: true }], comments, [], 'student', '', { singleQuarter: true });
+  assert.equal(single.thin, false);
+  assert.equal(single.thinNote, '');
 });

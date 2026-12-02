@@ -76,7 +76,7 @@ var COMMENT_TRANSITIONS_ = {
   SUBMITTED: { check: 'CHECKED', 'return': 'RETURNED' },
   RETURNED: { revise: 'REVISED', releaseDay: 'STUDENT_ONLY' },
   REVISED: { check: 'CHECKED', 'return': 'RETURNED' },
-  CHECKED: { release: 'RELEASED', revise: 'REVISED' },
+  CHECKED: { release: 'RELEASED', revise: 'REVISED', 'return': 'RETURNED' },
   STUDENT_ONLY: { revisePassed: 'RELEASED', resolve: 'RESOLVED', revise: 'REVISED_AFTER_RELEASE' },
   REVISED_AFTER_RELEASE: { check: 'RELEASED', 'return': 'STUDENT_ONLY' },
   NO_CONTACT: { release: 'NO_CONTACT' }

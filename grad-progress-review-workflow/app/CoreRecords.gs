@@ -10,7 +10,7 @@
                 strength, nextStep, status, releasedAt, gpcNote }]
    followups: [{ quarter, outcome, contactDate, status }]
    viewer:    'student' | 'advisor' | 'calibration' | 'pdf' */
-function buildFeedbackRecord_(offerings, comments, followups, viewer, synthesis) {
+function buildFeedbackRecord_(offerings, comments, followups, viewer, synthesis, opts) {
   var visible = (comments || []).filter(function(c) {
     return c.releasedAt && commentVisibility_(c.status)[viewer];
   });
@@ -31,10 +31,12 @@ function buildFeedbackRecord_(offerings, comments, followups, viewer, synthesis)
   var shownFollowups = (followups || []).filter(function(f) {
     return (viewer !== 'student' && viewer !== 'pdf') || !!f.outcome;
   });
+  var singleQuarter = !!(opts && opts.singleQuarter);
+  var thin = !singleQuarter && withText.length < 2;
   var record = {
     coverage: coverage,
-    thin: withText.length < 2,
-    thinNote: withText.length < 2 ? 'This record has fewer than two comments, which is too few to show patterns across courses.' : '',
+    thin: thin,
+    thinNote: thin ? 'This record has fewer than two comments, which is too few to show patterns across courses.' : '',
     grid: withText.map(function(c) {
       return { course: c.course, quarter: c.quarter, quarterLabel: quarterLabel_(c.quarter), written: c.written, discussion: c.discussion, literature: c.literature };
     }),

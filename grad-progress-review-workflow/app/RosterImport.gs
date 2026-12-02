@@ -4,28 +4,37 @@
    ============================================================ */
 
 /* What the Roster page needs to start. */
-/* quarter: the quarter typed on the Roster page; without one, the current calendar quarter. */
+/* quarter: the quarter chosen on the Roster page; without one, the active course feedback quarter. */
 function rosterPageData(quarter) {
   assertAdminOrGpc_();
   const today = todayIso_();
-  const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : quarterForDate_(today);
+  const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : activeCourseFeedbackQuarter_();
+  const w = q ? cfWindowFor_(q) : null;
+  const inst = instructorsMap_();
+  const missingSet = {};
+  const missingEmails = [];
+  const requests = readTable_(C_().SHEETS.REQUESTS).filter(function(r) { return r.Quarter === q; }).map(function(r) {
+    const missing = r.Status === 'NOT_STARTED' ? pageMissingInstructors_(r, inst) : [];
+    missing.forEach(function(name) {
+      const key = normalizeInstructorName_(name);
+      if (!missingSet[key]) {
+        missingSet[key] = true;
+        missingEmails.push(name);
+      }
+    });
+    return { requestId: r.Request_ID, offering: r.Offering, instructors: r.Instructor_Names, emails: r.Instructor_Emails, status: r.Status, missing: missing };
+  });
   return {
     quarter: q,
     quarterLabel: quarterLabel_(q),
     studentCount: readTable_(C_().SHEETS.STUDENTS).length,
     sheetLinks: rosterSheetLinks_(),
     curriculaFilter: C_().CF_ALL_DEPARTMENTS ? null : C_().CF_CURRICULA_PHASE1,
-    window: q ? courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES) : null,
-    missingEmails: readTable_(C_().SHEETS.INSTRUCTORS).filter(function(r) { return !r.Email && !isGradStudentAppointment_(r.Appointment); }).map(function(r) { return r.TS_Name; }),
-    requests: (function() {
-      const inst = instructorsMap_();
-      return readTable_(C_().SHEETS.REQUESTS).filter(function(r) { return r.Quarter === q; }).map(function(r) {
-        return { requestId: r.Request_ID, offering: r.Offering, instructors: r.Instructor_Names, emails: r.Instructor_Emails, status: r.Status,
-                 missing: r.Status === 'NOT_STARTED' ? pageMissingInstructors_(r, inst) : [] };
-      });
-    })(),
-    opensLong: q ? dateLong_(courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES).opens) : '',
-    launchOpen: q ? today >= courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES).opens : false,
+    window: w,
+    missingEmails: missingEmails,
+    requests: requests,
+    opensLong: w ? dateLong_(w.opens) : '',
+    launchOpen: w ? today >= w.opens : false,
     myGradUrl: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14',
     timeScheduleUrl: q ? 'https://www.washington.edu/students/timeschd/' + q + '/' : ''
   };
@@ -48,7 +57,7 @@ function launchReviewData(quarter) {
   assertAdminOrGpc_();
   if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter))) throw new Error('Choose a quarter.');
   const S = C_().SHEETS;
-  const w = courseFeedbackWindow_(quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES);
+  const w = cfWindowFor_(quarter);
   const students = {}, instByEmail = {};
   readTable_(S.STUDENTS).forEach(function(r) { students[normEmail_(r.Email)] = r; });
   readTable_(S.INSTRUCTORS).forEach(function(r) { if (r.Email) instByEmail[normEmail_(r.Email)] = r; });
@@ -72,20 +81,23 @@ function launchReviewData(quarter) {
   const inst = instructorsMap_();
   const pages = readTable_(S.REQUESTS).filter(function(r) { return r.Quarter === quarter && r.Status === 'NOT_STARTED'; }).map(function(r) {
     const rows = byKey[r.Request_Key] || [];
+    const instEmails = splitList_(r.Instructor_Emails);
     return {
       requestId: r.Request_ID, offering: r.Offering, instructors: r.Instructor_Names,
-      recipients: splitList_(r.Instructor_Emails).map(function(em) { em = normEmail_(em); return { email: em, greeting: greet(em) }; }),
+      recipients: instEmails.map(function(em) { em = normEmail_(em); return { email: em, greeting: greet(em) }; }),
       missing: pageMissingInstructors_(r, inst),
       students: rows.map(function(e) {
         const s = students[normEmail_(e.Student_Email)] || {};
-        return { name: s.Name || e.Student_Email, program: s.Program || '', section: e.Section || '', advisee: !!e.Advisee_Of };
+        const advEmails = splitList_(s.Advisor_Emails);
+        const advisee = instEmails.some(function(em) { return advEmails.indexOf(em) !== -1; });
+        return { name: s.Name || e.Student_Email, program: s.Program || '', section: e.Section || '', advisee: advisee };
       }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
     };
   }).sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
   const first = pages.filter(function(p) { return p.students.length && p.recipients.length; })[0];
   const sample = first ? renderEmailTemplate_('CF-1', {
     course: first.offering, quarter: quarterLabel_(quarter), n: first.students.length,
-    url: '(link to the page, created at launch)', notMineUrl: '(link, created at launch)', dueLong: dateLong_(w.due), dueShort: dateShort_(w.due)
+    url: '(link to the page, created at launch)', notMineUrl: 'https://link-created-at-launch', dueLong: dateLong_(w.due), dueShort: dateShort_(w.due)
   }, { firstName: first.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: first.requestId }) : null;
   return {
     quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), launchOpen: todayIso_() >= w.opens,
@@ -378,15 +390,25 @@ function saveInstructor(tsName, email, appointment) {
     const name = normalizeInstructorName_(tsName);
     let pages = 0;
     if (gradStudent) {
-      /* An address put on an unsent page before this person was marked a graduate student comes off again. */
+      /* An address put on an unsent page before this person was marked a graduate student comes off again.
+         If no non-grad instructor remains on that NOT_STARTED page (none with emails and none still missing emails),
+         close the page so it never blocks Launch with an empty email list. */
       const remove = [email, row ? normEmail_(row.Email) : ''].filter(Boolean);
+      const updatedInst = instructorsMap_();
       readTable_(C_().SHEETS.REQUESTS).forEach(function(r) {
         if (r.Status !== 'NOT_STARTED') return;
         const emails = splitList_(r.Instructor_Emails);
         const kept = emails.filter(function(em) { return remove.indexOf(em) === -1; });
-        if (kept.length === emails.length) return;
-        updateRow_(C_().SHEETS.REQUESTS, r._row, { Instructor_Emails: kept.join(', ') });
-        pages++;
+        const removed = kept.length !== emails.length;
+        const names = String(r.Instructor_Names || '').split(/\s*\/\s*/).map(normalizeInstructorName_);
+        const namedOnPage = names.indexOf(name) !== -1;
+        if (!removed && !namedOnPage) return;
+        const upd = {};
+        if (removed) upd.Instructor_Emails = kept.join(', ');
+        if (kept.length === 0 && pageMissingInstructors_(r, updatedInst).length === 0) upd.Status = 'CLOSED';
+        if (!Object.keys(upd).length) return;
+        updateRow_(C_().SHEETS.REQUESTS, r._row, upd);
+        if (removed) pages++;
       });
     } else {
       readTable_(C_().SHEETS.REQUESTS).forEach(function(r) {

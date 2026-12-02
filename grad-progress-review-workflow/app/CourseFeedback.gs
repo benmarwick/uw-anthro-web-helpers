@@ -3,13 +3,197 @@
    release, follow-up flags and the yearly Course Feedback Record .
    ============================================================ */
 
+/* ---------- Per-quarter schedule dates ---------- */
+
+function isValidIsoDate_(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
+  return utcToIso_(isoToUtc_(s)) === String(s);
+}
+
+function ensureScheduleSheet_() {
+  const name = C_().SHEETS.SCHEDULE;
+  const sheet = getSheetCached_(name);
+  const want = SCHEMA_[name];
+  const lastCol = sheet.getLastColumn();
+  const have = lastCol ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String).filter(Boolean) : [];
+  if (!have.length) {
+    sheet.getRange(1, 1, 1, want.length).setValues([want]);
+    if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+    if (typeof invalidateTable_ === 'function') invalidateTable_(name);
+  } else {
+    const missing = want.filter(function(h) { return have.indexOf(h) === -1; });
+    if (missing.length) {
+      sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
+      if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+      if (typeof invalidateTable_ === 'function') invalidateTable_(name);
+    }
+  }
+  return sheet;
+}
+
+/* Merges saved per-quarter rows from CF_Schedule over Config.gs CF_WINDOW_OVERRIDES.
+   Returns {} cleanly if CF_Schedule has not been created or has no rows yet. */
+function cfScheduleOverrides_() {
+  const base = C_().CF_WINDOW_OVERRIDES || {};
+  const out = {};
+  Object.keys(base).forEach(function(q) {
+    const o = base[q];
+    if (o) out[q] = Object.assign({}, o, o.reminders ? { reminders: o.reminders.slice() } : {});
+  });
+  const sheetName = C_().SHEETS && C_().SHEETS.SCHEDULE;
+  if (!sheetName) return out;
+  if (typeof getSpreadsheet_ === 'function' && typeof SHEET_CACHE_ !== 'undefined') {
+    try {
+      if (!SHEET_CACHE_[sheetName] && !getSpreadsheet_().getSheetByName(sheetName)) return out;
+    } catch (err) {
+      return out;
+    }
+  }
+  let rows = [];
+  try {
+    rows = readTable_(sheetName) || [];
+  } catch (err) {
+    return out;
+  }
+  rows.forEach(function(r) {
+    const q = String(r.Quarter || '').trim();
+    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) return;
+    const entry = {};
+    const opens = String(r.Opens || '').slice(0, 10);
+    const r1 = String(r.Reminder_1 || '').slice(0, 10);
+    const r2 = String(r.Reminder_2 || '').slice(0, 10);
+    const due = String(r.Due || '').slice(0, 10);
+    const release = String(r.Release || '').slice(0, 10);
+    if (isValidIsoDate_(opens)) entry.opens = opens;
+    if (isValidIsoDate_(r1) && isValidIsoDate_(r2)) entry.reminders = [r1, r2];
+    if (isValidIsoDate_(due)) entry.due = due;
+    if (isValidIsoDate_(release)) entry.release = release;
+    if (Object.keys(entry).length) out[q] = Object.assign({}, out[q] || {}, entry);
+  });
+  return out;
+}
+
+/* Effective course feedback window for a quarter, including isCustom and calendar defaults. */
+function cfWindowFor_(quarter) {
+  const offsets = C_().CF_RELEASE_OFFSET_DAYS;
+  const d = courseFeedbackWindow_(quarter, offsets, {});
+  const overrides = cfScheduleOverrides_();
+  const w = courseFeedbackWindow_(quarter, offsets, overrides);
+  return {
+    quarter: w.quarter,
+    opens: w.opens,
+    gradesDue: w.gradesDue,
+    reminders: [w.reminders[0], w.reminders[1]],
+    due: w.due,
+    release: w.release,
+    isCustom: !!overrides[quarter],
+    defaults: {
+      opens: d.opens,
+      reminders: [d.reminders[0], d.reminders[1]],
+      due: d.due,
+      release: d.release
+    }
+  };
+}
+
+function activeCourseFeedbackQuarter_() {
+  return courseFeedbackQuarterForDate_(todayIso_(), C_().CF_RELEASE_OFFSET_DAYS, cfScheduleOverrides_());
+}
+
+function syncOpenRequestsWindow_(quarter, w) {
+  const S = C_().SHEETS;
+  if (typeof invalidateTable_ === 'function') invalidateTable_(S.REQUESTS);
+  const expiry = new Date(isoToUtc_(w.release) + 30 * 86400000).toISOString();
+  readTable_(S.REQUESTS).forEach(function(r) {
+    if (r.Quarter !== quarter) return;
+    if (r.Status !== 'SENT' && r.Status !== 'DRAFT') return;
+    updateRow_(S.REQUESTS, r._row, { Due_Date: w.due, Token_Expiry: expiry });
+  });
+}
+
+/* Saves custom per-quarter dates from the Roster page and syncs open SENT/DRAFT requests. */
+function saveCourseFeedbackWindow(quarter, dates) {
+  const actor = assertAdminOrGpc_();
+  const q = String(quarter || '').trim().toUpperCase();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) throw new Error('Choose a quarter.');
+  courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, {});
+  const d = dates || {};
+  const opens = String(d.opens || '').trim();
+  const reminder1 = String(d.reminder1 || '').trim();
+  const reminder2 = String(d.reminder2 || '').trim();
+  const due = String(d.due || '').trim();
+  const release = String(d.release || '').trim();
+  if (![opens, reminder1, reminder2, due, release].every(isValidIsoDate_)) {
+    throw new Error('Enter valid dates (YYYY-MM-DD) for all five fields.');
+  }
+  if (!(opens <= reminder1 && reminder1 <= reminder2 && reminder2 <= due && due <= release)) {
+    throw new Error('Dates must be in chronological order: opens, first reminder, final reminder, due date, and release date.');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const S = C_().SHEETS;
+    ensureScheduleSheet_();
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.SCHEDULE);
+    const existing = findOne_(S.SCHEDULE, 'Quarter', q);
+    const fields = {
+      Quarter: q, Opens: opens, Reminder_1: reminder1, Reminder_2: reminder2,
+      Due: due, Release: release, Updated_By: actor, Updated_At: nowIso_()
+    };
+    if (existing) updateRow_(S.SCHEDULE, existing._row, fields);
+    else appendObjects_(S.SCHEDULE, [fields]);
+    const w = cfWindowFor_(q);
+    syncOpenRequestsWindow_(q, w);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: q,
+      details: { schedule: 'saved', opens: opens, reminder1: reminder1, reminder2: reminder2, due: due, release: release }, actorEmail: actor });
+    return w;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* Removes any saved custom dates for a quarter and syncs open SENT/DRAFT requests back to defaults. */
+function resetCourseFeedbackWindow(quarter) {
+  const actor = assertAdminOrGpc_();
+  const q = String(quarter || '').trim().toUpperCase();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) throw new Error('Choose a quarter.');
+  courseFeedbackWindow_(q, C_().CF_RELEASE_OFFSET_DAYS, {});
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const S = C_().SHEETS;
+    let hasSheet = true;
+    if (typeof getSpreadsheet_ === 'function' && typeof SHEET_CACHE_ !== 'undefined') {
+      hasSheet = !!(SHEET_CACHE_[S.SCHEDULE] || getSpreadsheet_().getSheetByName(S.SCHEDULE));
+    }
+    if (hasSheet) {
+      if (typeof invalidateTable_ === 'function') invalidateTable_(S.SCHEDULE);
+      const sheet = getSheetCached_(S.SCHEDULE);
+      const rowsToDelete = readTable_(S.SCHEDULE)
+        .filter(function(r) { return String(r.Quarter || '').trim() === q; })
+        .map(function(r) { return r._row; })
+        .sort(function(a, b) { return b - a; });
+      rowsToDelete.forEach(function(rowNum) { sheet.deleteRow(rowNum); });
+      if (typeof invalidateTable_ === 'function') invalidateTable_(S.SCHEDULE);
+    }
+    const w = cfWindowFor_(q);
+    syncOpenRequestsWindow_(q, w);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: q, details: { schedule: 'reset' }, actorEmail: actor });
+    return w;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* ---------- Launch ---------- */
 
 /* Sends every NOT_STARTED page for the quarter. Refuses before the window opens and while any instructor has no email. */
 function launchCourseFeedback_(quarter, actor) {
   const S = C_().SHEETS;
   if (C_().CF_QUARTERS_ON[quarter] === false) throw new Error(quarterLabel_(quarter) + ' is switched off in Config.gs (CF_QUARTERS_ON).');
-  const w = courseFeedbackWindow_(quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES);
+  const w = cfWindowFor_(quarter);
   if (todayIso_() < w.opens) throw new Error('Course feedback for ' + quarterLabel_(quarter) + ' opens on ' + dateLong_(w.opens) + '. Launch is available from that day.');
   const pending = readTable_(S.REQUESTS).filter(function(r) { return r.Quarter === quarter && r.Status === 'NOT_STARTED'; });
   /* Every instructor who should be asked needs an email; see pageMissingInstructors_. */
@@ -136,17 +320,18 @@ function loadFeedbackPage(token) {
     return {
       email: normEmail_(e.Student_Email), name: s.Name || e.Student_Email, program: s.Program === 'MA' ? 'MA (Archaeological Heritage)' : 'PhD',
       subfield: s.Subfield || '', year: yearInProgram_(s.Entry_Quarter, r.Quarter), candidacy: candidacyStatus_(s), course: e.Curric + ' ' + e.Course_Number,
-      isAdvisee: splitList_(e.Advisee_Of).indexOf(a.email) !== -1,
+      isAdvisee: splitList_(s.Advisor_Emails).indexOf(a.email) !== -1,
       contact: c.Contact || '', written: c.Rating_Written || '', discussion: c.Rating_Discussion || '', literature: c.Rating_Literature || '',
       strength: c.Strength || '', nextStep: c.Next_Step || '', followup: c.Followup_Flag === true || c.Followup_Flag === 'TRUE',
       followupNote: c.Followup_Note || '', status: c.Status || '', returnedReason: returned ? (c.Returned_Reason || '') : '',
+      returnUntil: returned && c.Return_Until ? dateLong_(c.Return_Until) : '',
       editable: !closed || (returned && c.Return_Until && daysBetween_(todayIso_(), c.Return_Until) >= 0)
     };
   });
   return {
     offering: r.Offering, quarter: quarterLabel_(r.Quarter), due: r.Due_Date ? dateLong_(r.Due_Date) : '', closed: closed,
     readOnlyLock: shared && !lock.allowed && !a.viewOnly, lockOwner: lock.allowed ? '' : lock.owner, viewOnly: !!a.viewOnly, levels: CF_LEVELS_, students: students,
-    signature: r.Signature || '', minutes: r.Minutes_Bucket || '', status: r.Status
+    signature: r.Signature || '', minutes: r.Minutes_Bucket || '', status: r.Status, submittedAt: r.Submitted_At || ''
   };
 }
 
@@ -208,7 +393,7 @@ function saveFeedbackPage(token, data, final) {
       const alreadySubmitted = c && c.Status && c.Status !== 'DRAFT';
       if (!final && alreadySubmitted) { skipped++; return; }
       const msg = validateFeedbackEntry_(f, final);
-      if (msg) { problems.push((findOne_(S.STUDENTS, 'Email', email) || {}).Name + ': ' + msg); return; }
+      if (msg) { problems.push(((findOne_(S.STUDENTS, 'Email', email) || {}).Name || email) + ': ' + msg); return; }
       const isEnough = f.contact === 'enough';
       const hasFollowup = isEnough && !!f.followup;
       let status = 'DRAFT';
@@ -275,7 +460,7 @@ function notMyCourse(token, suggested) {
     sendTemplate_('CF-4', a.email, firstNameFor_(a.email), { course: r.Offering, quarter: quarterLabel_(r.Quarter) }, r.Request_ID);
     if (C_().ADMIN_EMAIL) {
       sendTemplate_('CF-5', C_().ADMIN_EMAIL, '', { course: r.Offering, section: '', quarter: quarterLabel_(r.Quarter), instructorName: a.email,
-        suggested: cleanSuggested, rosterUrl: appUrl_({ view: 'roster' }), dueLong: r.Due_Date ? dateLong_(r.Due_Date) : '' }, r.Request_ID);
+        suggested: cleanSuggested, rosterUrl: appUrl_({ view: 'roster', q: r.Quarter }), dueLong: r.Due_Date ? dateLong_(r.Due_Date) : '' }, r.Request_ID);
     }
     logEvent_({ action: C_().ACTIONS.CF_NOT_MY_COURSE, evaluationId: r.Request_ID, actorEmail: a.email });
     return true;
@@ -301,7 +486,7 @@ function reissueRequest(requestId, instructorEmails) {
     const names = emails.map(instructorNameForEmail_);
     let reminderCount = 0;
     try {
-      reminderCount = remindersPassed_(courseFeedbackWindow_(r.Quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES), todayIso_());
+      reminderCount = remindersPassed_(cfWindowFor_(r.Quarter), todayIso_());
     } catch (err) { reminderCount = 0; }
     appendObjects_(S.REQUESTS, [{ Request_ID: id, Request_Key: r.Request_Key, Quarter: r.Quarter, Offering: r.Offering, Instructor_Names: names.join(' / '),
       Instructor_Emails: emails.join(', '), Status: 'SENT', Secure_Token: t.token, Token_Expiry: r.Token_Expiry || t.expiry, Due_Date: r.Due_Date,
@@ -351,7 +536,7 @@ function releasePageData(quarter) {
   const mine = reviewableStudents_(email);
   if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the GPC.');
   const S = C_().SHEETS;
-  const w = quarter ? courseFeedbackWindow_(quarter, C_().CF_RELEASE_OFFSET_DAYS, C_().CF_WINDOW_OVERRIDES) : null;
+  const w = quarter ? cfWindowFor_(quarter) : null;
   const comments = readTable_(S.COMMENTS).filter(function(c) { return c.Quarter === quarter && mine.indexOf(normEmail_(c.Student_Email)) !== -1 && c.Status !== 'DRAFT'; });
   const students = {};
   readTable_(S.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
@@ -401,9 +586,16 @@ function returnComment(feedbackId, reason, gpcNote) {
   const until = addDays_(todayIso_(), C_().CF_RETURN_DAYS);
   updateRow_(S.COMMENTS, x.c._row, { Status: next, Returned_Reason: sanitizeText_(reason, 1000), Return_Until: until, GPC_Note: sanitizeText_(gpcNote || '', 1000) });
   const r = findOne_(S.REQUESTS, 'Request_ID', x.c.Request_ID);
-  splitList_(r.Instructor_Emails).forEach(function(em) {
-    sendTemplate_('CF-6', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), url: appUrl_({ f: r.Secure_Token }), reviseByLong: dateLong_(until) }, x.c.Feedback_ID);
-  });
+  if (r) {
+    const minExpiryMs = isoToUtc_(until) + 7 * 86400000;
+    const curExpiryMs = r.Token_Expiry ? new Date(r.Token_Expiry).getTime() : 0;
+    if (!curExpiryMs || isNaN(curExpiryMs) || curExpiryMs < minExpiryMs) {
+      updateRow_(S.REQUESTS, r._row, { Token_Expiry: new Date(minExpiryMs).toISOString() });
+    }
+    splitList_(r.Instructor_Emails).forEach(function(em) {
+      sendTemplate_('CF-6', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), url: appUrl_({ f: r.Secure_Token }), reviseByLong: dateLong_(until) }, x.c.Feedback_ID);
+    });
+  }
   logEvent_({ action: C_().ACTIONS.CF_RETURNED, evaluationId: feedbackId, details: { reason: reason }, actorEmail: x.email });
   return until;
 }
@@ -426,6 +618,7 @@ function releaseQuarter(quarter) {
   const email = activeEmail_();
   const mine = reviewableStudents_(email);
   if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the GPC or alternate reviewer can release course feedback.');
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || ''))) throw new Error('Choose a quarter.');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);
   try {
@@ -498,7 +691,7 @@ function recordWindow_(year) {
   return { label: 'SPR' + (year - 1) + '–WIN' + year, quarters: ['SPR' + (year - 1), 'SUM' + (year - 1), 'AUT' + (year - 1), 'WIN' + year] };
 }
 
-function recordFor_(studentEmail, quarters, viewer) {
+function recordFor_(studentEmail, quarters, viewer, opts) {
   const S = C_().SHEETS;
   const reqs = readTable_(S.REQUESTS);
   const seenOfferings = {};
@@ -522,7 +715,7 @@ function recordFor_(studentEmail, quarters, viewer) {
   const followups = readTable_(S.FOLLOWUPS).filter(function(f) { return normEmail_(f.Student_Email) === studentEmail && quarters.indexOf(f.Quarter) !== -1; })
     .map(function(f) { return { quarter: f.Quarter, outcome: f.Outcome, contactDate: f.Contact_Date, status: f.Status }; });
   return { offerings: offerings, comments: comments, followups: followups,
-           built: buildFeedbackRecord_(offerings, comments, followups, viewer, '') };
+           built: buildFeedbackRecord_(offerings, comments, followups, viewer, '', opts) };
 }
 
 /* Assembles a draft record for every student with feedback in the window. */
@@ -543,6 +736,11 @@ function buildFeedbackRecords_(year, actor) {
   return Object.keys(students).length;
 }
 
+function feedbackYearSortKey_(yr) {
+  const m = String(yr || '').match(/(\d{4})\s*$/);
+  return m ? Number(m[1]) : 0;
+}
+
 function recordsForReviewer_(email) {
   const mine = reviewableStudents_(email);
   const S = C_().SHEETS;
@@ -550,6 +748,10 @@ function recordsForReviewer_(email) {
     const s = findOne_(S.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
     return { id: r.Record_ID, student: s.Name || r.Student_Email, subfield: s.Subfield || '', year: r.Feedback_Year, coverage: r.Coverage,
              synthesis: r.GPC_Synthesis || '', released: !!r.Released_At };
+  }).sort(function(a, b) {
+    return feedbackYearSortKey_(b.year) - feedbackYearSortKey_(a.year)
+      || String(b.year || '').localeCompare(String(a.year || ''))
+      || String(a.student || '').localeCompare(String(b.student || ''));
   });
 }
 
@@ -612,7 +814,7 @@ function myCourseFeedback() {
   const quarters = {};
   readTable_(S.COMMENTS).forEach(function(c) { if (normEmail_(c.Student_Email) === email && c.Released_At) quarters[c.Quarter] = true; });
   const byQuarter = Object.keys(quarters).sort(function(a, b) { return quarterOrder_(b) - quarterOrder_(a); }).map(function(q) {
-    return { quarter: quarterLabel_(q), record: recordFor_(email, [q], 'student').built };
+    return { quarter: quarterLabel_(q), record: recordFor_(email, [q], 'student', { singleQuarter: true }).built };
   });
   const records = readTable_(S.RECORDS).filter(function(r) { return normEmail_(r.Student_Email) === email && r.Released_At; }).map(function(r) {
     const yr = Number(String(r.Feedback_Year).slice(-4));
@@ -632,12 +834,19 @@ function adviseesCourseFeedback() {
   if (!email) throw new Error('Sign in with your UW Google account.');
   const S = C_().SHEETS;
   const advisees = readTable_(S.STUDENTS).filter(function(s) { return splitList_(s.Advisor_Emails).indexOf(email) !== -1; });
+  const allComments = readTable_(S.COMMENTS);
+  const allFollowups = readTable_(S.FOLLOWUPS);
   return advisees.map(function(s) {
     const em = normEmail_(s.Email);
     const qs = {};
-    readTable_(S.COMMENTS).forEach(function(c) { if (normEmail_(c.Student_Email) === em && c.Released_At) qs[c.Quarter] = true; });
+    allComments.forEach(function(c) {
+      if (normEmail_(c.Student_Email) === em && c.Released_At && commentVisibility_(c.Status).advisor) qs[c.Quarter] = true;
+    });
+    allFollowups.forEach(function(f) {
+      if (normEmail_(f.Student_Email) === em && f.Quarter && (f.Status === 'OPEN' || f.Status === 'CLOSED')) qs[f.Quarter] = true;
+    });
     return { name: s.Name || em, quarters: Object.keys(qs).sort(function(a, b) { return quarterOrder_(b) - quarterOrder_(a); }).map(function(q) {
-      return { quarter: quarterLabel_(q), record: recordFor_(em, [q], 'advisor').built };
+      return { quarter: quarterLabel_(q), record: recordFor_(em, [q], 'advisor', { singleQuarter: true }).built };
     }) };
   }).filter(function(a) { return a.quarters.length; });
 }

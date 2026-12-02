@@ -242,9 +242,10 @@ test('item 6: CF-2 says grades are due, with the date, and never "Grades are in"
   assert.equal(bare.text.indexOf('undefined'), -1);
 });
 
-test('item 6: in Autumn 2026 CF-2 goes out on 14 Dec, before grades are due (22 Dec), and says so', () => {
+test('item 6: with custom CF_Schedule dates in Autumn 2026, CF-2 goes out on 14 Dec before grades are due (22 Dec) and says so', () => {
   const app = makeApp();
   addPage(app);
+  app.db.CF_Schedule.push({ Quarter: 'AUT2026', Opens: '2026-12-07', Reminder_1: '2026-12-14', Reminder_2: '2026-12-16', Due: '2026-12-18', Release: '2027-01-08' });
   app.state.today = '2026-12-14';
   app.ctx.runCourseFeedbackSchedule_('2026-12-14');
   assert.equal(app.state.sent.length, 1);
@@ -369,8 +370,8 @@ test('item 14: CF-7 to an advisor does not say the note is in the app or link to
 test('item 15: CF-2 catches up the day after a missed run, once', () => {
   const app = makeApp();
   addPage(app);
-  app.ctx.runCourseFeedbackSchedule_('2026-12-15');
-  app.ctx.runCourseFeedbackSchedule_('2026-12-15');
+  app.ctx.runCourseFeedbackSchedule_('2026-12-24');
+  app.ctx.runCourseFeedbackSchedule_('2026-12-24');
   assert.deepEqual(app.state.sent.map(function(s) { return s.id; }), ['CF-2']);
   assert.equal(app.db.Feedback_Requests[0].Reminder_Count, 1);
 });
@@ -378,8 +379,8 @@ test('item 15: CF-2 catches up the day after a missed run, once', () => {
 test('item 15: when both reminder days were missed, only CF-3 is sent', () => {
   const app = makeApp();
   addPage(app);
-  app.ctx.runCourseFeedbackSchedule_('2026-12-17');
-  app.ctx.runCourseFeedbackSchedule_('2026-12-18');
+  app.ctx.runCourseFeedbackSchedule_('2027-01-06');
+  app.ctx.runCourseFeedbackSchedule_('2027-01-07');
   assert.deepEqual(app.state.sent.map(function(s) { return s.id; }), ['CF-3']);
   assert.equal(app.db.Feedback_Requests[0].Reminder_Count, 2);
 });
@@ -387,7 +388,7 @@ test('item 15: when both reminder days were missed, only CF-3 is sent', () => {
 test('item 15: the normal schedule still sends CF-2 then CF-3, once each', () => {
   const app = makeApp();
   addPage(app);
-  ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'].forEach(function(d) { app.ctx.runCourseFeedbackSchedule_(d); });
+  ['2026-12-22', '2026-12-23', '2026-12-24', '2027-01-05', '2027-01-06', '2027-01-08'].forEach(function(d) { app.ctx.runCourseFeedbackSchedule_(d); });
   assert.deepEqual(app.state.sent.map(function(s) { return s.id; }), ['CF-2', 'CF-3']);
 });
 
@@ -395,23 +396,23 @@ test('item 15: a page sent after a reminder date does not get that reminder at o
   const app = makeApp();
   addPage(app, { status: 'NOT_STARTED' });
   app.state.user = ADMIN;
-  app.state.today = '2026-12-15';
+  app.state.today = '2026-12-24';
   app.ctx.launchCourseFeedback_('AUT2026', ADMIN);
   assert.equal(app.db.Feedback_Requests[0].Reminder_Count, 1);
   app.state.sent = [];
-  app.ctx.runCourseFeedbackSchedule_('2026-12-15');
+  app.ctx.runCourseFeedbackSchedule_('2026-12-24');
   assert.equal(app.state.sent.length, 0);
-  app.ctx.runCourseFeedbackSchedule_('2026-12-16');
+  app.ctx.runCourseFeedbackSchedule_('2027-01-05');
   assert.deepEqual(app.state.sent.map(function(s) { return s.id; }), ['CF-3']);
 });
 
 test('item 15: MA check-ins launch on a later day if the opening day was missed, and only once', () => {
   const app = makeApp();
-  app.ctx.runMaLaunch_('2026-12-09');
-  app.ctx.runMaLaunch_('2026-12-10');
+  app.ctx.runMaLaunch_('2026-12-16');
+  app.ctx.runMaLaunch_('2026-12-17');
   assert.deepEqual(plain(app.state.maLaunches), ['AUT2026']);
   const early = makeApp();
-  early.ctx.runMaLaunch_('2026-12-04');
+  early.ctx.runMaLaunch_('2026-12-11');
   assert.equal(early.state.maLaunches.length, 0);
 });
 

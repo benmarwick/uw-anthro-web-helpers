@@ -211,3 +211,18 @@ function quarterForDate_(iso) {
   }
   return null;
 }
+
+/* The quarter whose course feedback workflow is still active on iso: the earliest quarter whose
+   feedback window has not ended yet (within 7 days after its release date), falling back to
+   quarterForDate_(iso). */
+function courseFeedbackQuarterForDate_(iso, releaseOffsets, overrides) {
+  var codes = Object.keys(QUARTER_CALENDAR_).sort(function(a, b) {
+    return isoToUtc_(QUARTER_CALENDAR_[a][0]) - isoToUtc_(QUARTER_CALENDAR_[b][0]);
+  });
+  var t = isoToUtc_(iso);
+  for (var i = 0; i < codes.length; i++) {
+    var w = courseFeedbackWindow_(codes[i], releaseOffsets, overrides);
+    if (t <= isoToUtc_(addDays_(w.release, 7))) return codes[i];
+  }
+  return quarterForDate_(iso);
+}
