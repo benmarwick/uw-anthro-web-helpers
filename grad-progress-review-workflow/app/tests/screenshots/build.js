@@ -116,7 +116,7 @@ const reviewData = {
   excluded: [{ reason: 'Individual or research credits', n: 1 }, { reason: 'Outside the departments in this phase', n: 1 }],
   sample: Object.assign({ offering: 'ANTH 512', to: 'bea.rowan.sample@uw.edu' }, (function () {
     const o = run(`renderEmailTemplate_('CF-1', { course: 'ANTH 512', quarter: quarterLabel_('${Q}'), n: 2, url: '(link to the page, created at launch)',
-      notMineUrl: '(link, created at launch)', dueLong: dateLong_('${rosterWin.due}'),
+      notMineUrl: 'https://link-created-at-launch', dueLong: dateLong_('${rosterWin.due}'),
       dueShort: dateShort_('${rosterWin.due}') },
       { firstName: 'Bea', gpcName: CONFIG.GPC_NAME, privacyUrl: CONFIG.PRIVACY_URL, reference: 'REQ-4' })`);
     return { senderName: o.senderName, subject: o.subject, text: o.text };
