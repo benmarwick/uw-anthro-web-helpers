@@ -9,8 +9,16 @@
 
   <h2>Quarter</h2>
   <style>
+    #msg { position: sticky; top: 0; z-index: 10; min-height: 0; }
+    #msg:not(:empty) { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; margin: 0 0 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+    #msg.ok:not(:empty) { background: #edf7f0; border-color: var(--ok); }
+    #msg.bad:not(:empty) { background: #fdecec; border-color: var(--bad); }
     .qpick { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
     .qpick > div { min-width: 160px; }
+    .dates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px 12px; }
+    .dates-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .dates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+    .dates-actions button { margin: 0; }
     ol.steps { margin: 8px 0 12px; padding-left: 22px; font-size: 15px; }
     ol.steps li { margin: 4px 0; }
     .tip { background: #fff6e5; border-left: 4px solid var(--warn); padding: 8px 12px; margin: 6px 0; font-size: 15px; }
@@ -36,7 +44,28 @@
       </div></div>
   </div>
 
+  <h2>Course feedback dates</h2>
+  <div class="card">
+    <div class="dates-head">
+      <span id="datesBadge" class="pill">Calendar defaults</span>
+      <span id="datesHint" class="muted">Dates used for Launch, automated reminders, due date, and planned release for this quarter.</span>
+    </div>
+    <div class="dates-grid">
+      <div><label for="dtOpens">Pages open</label><input type="date" id="dtOpens"></div>
+      <div><label for="dtRem1">First reminder (CF-2)</label><input type="date" id="dtRem1"></div>
+      <div><label for="dtRem2">Final reminder (CF-3)</label><input type="date" id="dtRem2"></div>
+      <div><label for="dtDue">Due date</label><input type="date" id="dtDue"></div>
+      <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
+    </div>
+    <div class="dates-actions">
+      <button type="button" id="saveDates" class="primary">Save dates</button>
+      <button type="button" id="resetDates">Reset to calendar defaults</button>
+      <span id="datesMsg" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
   <h2>Course feedback roster</h2>
+  <div id="studentsCount" class="note" style="margin:8px 0">Students sheet: checking… <a href="#studentsData">Go to Students sheet: MyGrad data</a></div>
   <ol class="steps">
     <li><strong>Get MyGrad registrations.</strong> MyGrad opens in a new tab (sign in, or connect to the UW VPN if it does not load). When the student list appears, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet in that tab and wait for "Sent to the app". Then close the tab.</li>
     <li><strong>Get Time Schedule sections.</strong> In the Time Schedule tab, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a></em> bookmarklet (it shows only a small purple status box). You type nothing: this page sends it the quarter and the departments. Wait for "Sent to the app", then close the tab. If it asks you for a quarter or curricula, the tab was not opened by this button: cancel, and click the button again.</li>
@@ -62,7 +91,7 @@
   <p class="muted">Nothing is emailed until you click Launch. The list below shows exactly what Launch would send: one email to each address, for each page not yet sent.</p>
   <ol class="steps">
     <li><strong>Addresses.</strong> Each address in "Email goes to" gets one email for that course. Check that each one belongs to someone who taught the course, and that the greeting name ("Dear …") is right. Graduate-student instructors are left out on purpose.</li>
-    <li><strong>Students.</strong> Check that the students listed are the Anthropology graduate students you expect in that course. "advisee" means an instructor on that page is the student's advisor (from <code>Advisor_Emails</code> in <code>Students</code> at the last import), so that instructor can answer "Covered in my annual review".</li>
+    <li><strong>Students.</strong> Check that the students listed are the Anthropology graduate students you expect in that course. "advisee" means an instructor on that page is the student's advisor (from <code>Advisor_Emails</code> in <code>Students</code>), so that instructor can answer "Covered in my annual review".</li>
     <li><strong>Left out.</strong> The line under the table counts the registrations left out of every page, and why. A page with no students closes at launch and sends nothing.</li>
     <li><strong>The email.</strong> Open "The email instructors receive" to read the text exactly as sent, with the first page's details.</li>
     <li><strong>Fixing a wrong or extra address.</strong> Saving and importing only add addresses, so remove or correct it in the spreadsheet: the <code>Instructor_Emails</code> column of that course's row in <code>Feedback_Requests</code>, and the <code>Email</code> column in <code>Instructors</code> so the next import uses it. Then click <strong>Refresh the list</strong>.</li>
@@ -73,8 +102,8 @@
   <button id="launch" class="primary" disabled>Launch course feedback</button>
   <p id="launchNote" class="muted"></p>
 
-  <h2>Annual review: MyGrad data</h2>
-  <p class="muted">Milestones, leave, GPA, candidacy, ANTH 800 credits and the year's courses for the self-report. Students confirm or correct every value.</p>
+  <h2 id="studentsData">Students sheet: MyGrad data (used by course feedback and annual review)</h2>
+  <p class="muted">Loads active graduate students into the <code>Students</code> sheet (required for course feedback matching) along with milestones, leave, GPA, candidacy, ANTH 800 credits, and the year's courses for the annual review self-report. Students confirm or correct every value.</p>
   <p class="muted">Click <strong>Get MyGrad data</strong>. In the MyGrad tab that opens, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet and wait for "Sent to the app". Then close the tab.</p>
   <button id="getPre" title="Opens MyGrad. In that tab, click the MyGrad Table Audit bookmarklet.">Get MyGrad data</button>
   <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
@@ -83,8 +112,18 @@
 </main>
 <?!= include_('Common') ?>
 <script>
+  var DATA = <?!= dataJson ?> || {};
   var MYGRAD = 'https://webappssecure.grad.uw.edu', TS = 'https://www.washington.edu';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
+  var PAGE_STATUS = {
+    NOT_STARTED: 'Not sent',
+    SENT: 'Sent',
+    DRAFT: 'Draft saved',
+    SUBMITTED: 'Submitted',
+    NOT_MY_COURSE: 'Not my course',
+    REISSUED: 'Re-sent',
+    CLOSED: 'Closed'
+  };
 
   /* The quarter code, for example AUT2026, from the Quarter and Year fields; empty until both are set. */
   /* A reminder beside the button that was clicked, since the message line is at the top of the page. */
@@ -133,6 +172,7 @@
     if (b.hasAttribute('data-yshift')) { gridStart += Number(b.getAttribute('data-yshift')); drawYears(); return; }
     document.getElementById('qyear').value = b.getAttribute('data-year');
     showYears(false); document.getElementById('yearBtn').focus();
+    setDatesMsg('');
     if (q()) loadPages();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.getElementById('yearGrid').hidden) { showYears(false); document.getElementById('yearBtn').focus(); } });
@@ -181,10 +221,87 @@
     }
   });
 
+  function setDatesMsg(text, cls) {
+    var m = document.getElementById('datesMsg');
+    if (!m) return;
+    m.className = cls || '';
+    m.textContent = text || '';
+  }
+  function showWindow(w) {
+    var badge = document.getElementById('datesBadge');
+    var hint = document.getElementById('datesHint');
+    var rems = (w && Array.isArray(w.reminders)) ? w.reminders : [];
+    document.getElementById('dtOpens').value = (w && w.opens) || '';
+    document.getElementById('dtRem1').value = rems[0] || '';
+    document.getElementById('dtRem2').value = rems[1] || '';
+    document.getElementById('dtDue').value = (w && w.due) || '';
+    document.getElementById('dtRelease').value = (w && w.release) || '';
+    if (w && w.isCustom) {
+      badge.className = 'role-pill';
+      badge.textContent = 'Custom dates saved';
+      if (w.defaults && w.defaults.opens) {
+        hint.textContent = 'Calendar defaults for this quarter: opens ' + w.defaults.opens + ', due ' + w.defaults.due + ', release ' + w.defaults.release + '.';
+      }
+    } else {
+      badge.className = 'pill';
+      badge.textContent = 'Calendar defaults';
+      hint.textContent = 'Dates used for Launch, automated reminders, due date, and planned release for this quarter.';
+    }
+  }
+  function setDatesBusy(busy) {
+    document.getElementById('saveDates').disabled = busy;
+    document.getElementById('resetDates').disabled = busy;
+  }
+  document.getElementById('saveDates').onclick = function () {
+    var code = q();
+    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(code)) { setDatesMsg('Choose the quarter and year first.', 'bad'); say('Choose the quarter and year first.', 'bad'); return; }
+    var dates = {
+      opens: document.getElementById('dtOpens').value.trim(),
+      reminder1: document.getElementById('dtRem1').value.trim(),
+      reminder2: document.getElementById('dtRem2').value.trim(),
+      due: document.getElementById('dtDue').value.trim(),
+      release: document.getElementById('dtRelease').value.trim()
+    };
+    if (!dates.opens || !dates.reminder1 || !dates.reminder2 || !dates.due || !dates.release) {
+      setDatesMsg('Enter all five dates before saving.', 'bad');
+      say('Enter all five dates before saving.', 'bad');
+      return;
+    }
+    setDatesBusy(true);
+    setDatesMsg('Saving…');
+    say('Saving course feedback dates…');
+    call('saveCourseFeedbackWindow', code, dates).then(function (w) {
+      if (w) showWindow(w);
+      setDatesMsg('Custom dates saved.', 'ok');
+      say('Custom dates saved for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
+      loadPages();
+    }).catch(function (er) {
+      setDatesMsg(er.message, 'bad');
+      say(er.message, 'bad');
+    }).then(function () { setDatesBusy(false); });
+  };
+  document.getElementById('resetDates').onclick = function () {
+    var code = q();
+    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(code)) { setDatesMsg('Choose the quarter and year first.', 'bad'); say('Choose the quarter and year first.', 'bad'); return; }
+    setDatesBusy(true);
+    setDatesMsg('Resetting…');
+    say('Restoring calendar defaults…');
+    call('resetCourseFeedbackWindow', code).then(function (w) {
+      if (w) showWindow(w);
+      setDatesMsg('Calendar defaults restored.', 'ok');
+      say('Calendar defaults restored for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
+      loadPages();
+    }).catch(function (er) {
+      setDatesMsg(er.message, 'bad');
+      say(er.message, 'bad');
+    }).then(function () { setDatesBusy(false); });
+  };
+
   function showPrefill(res) {
     tip('preTip', '');
     document.getElementById('preOut').innerHTML = '<p class="ok">Students: ' + res.added + ' added, ' + res.updated + ' updated' + (res.failures ? ', ' + res.failures + ' failed' : '') + '.</p>' +
       (res.notInMyGrad.length ? '<p class="warn">Active in the Students sheet but not on the MyGrad list (check whether they have left): ' + res.notInMyGrad.map(esc).join(', ') + '</p>' : '');
+    loadPages();
   }
 
   document.getElementById('getReg').onclick = function () {
@@ -300,7 +417,7 @@
 
   function showPreview(p) {
     var h = '<div class="card"><p><strong>' + esc(p.summary) + '</strong></p>';
-    if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Click <strong>Get MyGrad data</strong> (below) and the MyGrad bookmarklet first, then Preview again.</p>';
+    if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Go to <a href="#studentsData">Students sheet: MyGrad data</a>, click <strong>Get MyGrad data</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
     if (p.unmatched && p.unmatched.length) h += '<p class="warn">No Time Schedule match: ' + p.unmatched.map(esc).join(', ') + '</p>';
     if (p.missingCurricula && p.missingCurricula.length) h += '<p class="warn">Departments not found in the Time Schedule: ' + p.missingCurricula.map(esc).join(', ') + '</p>';
     if (p.pages) h += '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Students</th></tr></thead><tbody>' + p.pages.map(function (x) {
@@ -319,6 +436,7 @@
     }
     var i = e.target.getAttribute('data-save');
     if (i === null) return;
+    e.target.disabled = true;
     call('saveInstructor', e.target.getAttribute('data-name'), document.getElementById('em' + i).value, document.getElementById('ap' + i).value)
       .then(function (res) {
         e.target.textContent = 'Saved';
@@ -327,26 +445,46 @@
         if (res && res.gradStudent) say('Saved as a graduate student, who is never asked. Click Import again to update the pages.', 'ok');
         else say('Saved ' + e.target.getAttribute('data-name') + '.', 'ok');
         loadPages();
-      }).catch(function (er) { say(er.message, 'bad'); });
+      }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
   });
 
   document.getElementById('preview').onclick = function () {
+    var btn = this;
+    btn.disabled = true;
     say('Running the join…');
-    call('previewCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Preview ready. Nothing has been saved yet.', 'ok'); tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.'); }).catch(function (e) { say(e.message, 'bad'); });
+    call('previewCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Preview ready. Nothing has been saved yet.', 'ok'); tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.'); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
   };
   document.getElementById('import').onclick = function () {
+    var btn = this;
+    btn.disabled = true;
     say('Importing…');
-    call('importCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : ''), 'ok'); tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructor pages this quarter".'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); });
+    call('importCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : ''), 'ok'); tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructors without an email".'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
   };
   document.getElementById('launch').onclick = function () {
-    if (!confirm('Send every new instructor page for ' + q() + ' now?')) return;
-    call('launchCourseFeedbackFromPage', q()).then(function (n) { say(n + ' instructor page(s) sent.', 'ok'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); });
+    var waitingCount = CFG && CFG.requests ? CFG.requests.filter(function (r) { return r.status === 'NOT_STARTED'; }).length : 0;
+    var qLabel = (CFG && CFG.quarterLabel) || q();
+    if (!confirm('Send ' + waitingCount + ' new instructor page(s) for ' + qLabel + ' now?')) return;
+    var btn = this;
+    btn.disabled = true;
+    say('Sending instructor pages…');
+    call('launchCourseFeedbackFromPage', q()).then(function (n) { say(n + ' instructor page(s) sent.', 'ok'); loadPages(); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
   };
 
   function loadPages() {
     call('rosterPageData', q()).then(function (c) {
       CFG = c;
       if (!q()) setQ(c.quarter);
+      showWindow(c.window);
+      var stEl = document.getElementById('studentsCount');
+      if (stEl && typeof c.studentCount === 'number') {
+        if (c.studentCount === 0) {
+          stEl.className = 'warnbox';
+          stEl.innerHTML = '<strong>Students sheet: 0 students.</strong> Load the Students sheet before importing course feedback registrations. <a href="#studentsData">Go to Students sheet: MyGrad data</a>';
+        } else {
+          stEl.className = 'note';
+          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong> <a href="#studentsData">Update Students sheet (MyGrad data)</a>';
+        }
+      }
       // Where the saved data lives: the app's spreadsheet and the two tabs this page fills.
       if (c.sheetLinks) {
         var link = function (url, text) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + text + '</a>'; };
@@ -366,18 +504,23 @@
       var waiting = rows.filter(function (r) { return r.status === 'NOT_STARTED'; });
       /* The server lists, for each unsent page, the instructors who should be asked but have no email (the launch applies the same rule). */
       var noEmail = waiting.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); });
+      var missingNames = noEmail.map(function (r) { return (r.missing || []).join(', '); }).filter(Boolean).join('; ');
       document.getElementById('launch').disabled = !waiting.length || noEmail.length > 0 || !c.launchOpen;
       document.getElementById('launchNote').textContent = !waiting.length ? 'No pages waiting to be sent for ' + c.quarterLabel + '.'
         : !c.launchOpen ? 'Launch opens on ' + c.opensLong + '. Until then you can import, add emails and check the list above; nothing is emailed.' + (noEmail.length ? ' ' + noEmail.length + ' page(s) still need an instructor email.' : '')
-        : noEmail.length ? 'Launch is disabled: ' + noEmail.length + ' page(s) are missing an instructor email (' + noEmail.map(function (r) { return r.missing.join(', '); }).filter(Boolean).join('; ') + '). Add the emails above; they apply at once.'
+        : noEmail.length ? 'Launch is disabled: ' + noEmail.length + ' page(s) are missing an instructor email' + (missingNames ? ' (' + missingNames + ')' : '') + '. Add the emails above; they apply at once.'
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
       loadReview();
       document.getElementById('pages').innerHTML = rows.length ? '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
         rows.map(function (r) {
+          var statusText = PAGE_STATUS[r.status] || r.status;
+          var pillCls = r.status === 'NOT_MY_COURSE' ? 'pill warn' : (r.status === 'SUBMITTED' ? 'pill ok' : 'pill');
           var act = r.status === 'NOT_MY_COURSE'
             ? '<label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button data-reissue="' + esc(r.requestId) + '">Re-send</button>'
-            : '<label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button data-co="' + esc(r.requestId) + '">Add</button>';
-          return '<tr><td>' + esc(r.offering) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td>' + esc(r.status) + '</td><td>' + act + '</td></tr>';
+            : (r.status === 'CLOSED' || r.status === 'REISSUED')
+              ? '<span class="muted">None</span>'
+              : '<label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button data-co="' + esc(r.requestId) + '">Add</button>';
+          return '<tr><td>' + esc(r.offering) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>' : '<p class="muted">No instructor pages yet for this quarter.</p>';
     }).catch(function (e) { say(e.message, 'bad'); });
   }
@@ -412,11 +555,18 @@
 
   document.getElementById('pages').addEventListener('click', function (e) {
     var co = e.target.getAttribute('data-co'), re = e.target.getAttribute('data-reissue');
-    if (co) call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) { say(res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.', 'ok'); loadPages(); }).catch(function (er) { say(er.message, 'bad'); });
-    if (re) call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () { say('Page re-sent.', 'ok'); loadPages(); }).catch(function (er) { say(er.message, 'bad'); });
+    if (co) {
+      e.target.disabled = true;
+      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) { say(res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.', 'ok'); loadPages(); }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
+    }
+    if (re) {
+      e.target.disabled = true;
+      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () { say('Page re-sent.', 'ok'); loadPages(); }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
+    }
   });
 
-  ['qterm', 'qyear'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { if (q()) loadPages(); }); });
+  ['qterm', 'qyear'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { setDatesMsg(''); if (q()) loadPages(); }); });
+  if (DATA && DATA.quarter) setQ(DATA.quarter);
   loadPages();
 </script>
 </body>
