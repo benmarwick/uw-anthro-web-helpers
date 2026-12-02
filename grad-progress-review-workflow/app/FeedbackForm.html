@@ -12,8 +12,15 @@
 <script>
   var DATA = <?!= dataJson ?>;
   var page = null;
+  var dirty = false;
 
-  function scopeBox() {
+  window.addEventListener('beforeunload', function (e) {
+    if (!dirty) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  function scopeBox(hideNotMine) {
     return '<div class="scope-box" role="region" aria-label="Form purpose and scope">' +
       '<div class="scope-box-title">Graduate Student Course Feedback · Course Instructor Form</div>' +
       '<div class="scope-grid">' +
@@ -27,12 +34,12 @@
       '<li><strong>Not a Graduate Student Annual Review:</strong> Faculty advisors evaluate overall degree progress separately (deep navy form).</li>' +
       '<li><strong>No grades or personal details:</strong> Do not include course grades, health, or personal circumstances. If those matter, tick "follow up" and talk to the GPC.</li>' +
       '</ul></div></div>' +
-      '<p class="scope-foot">Did not teach ' + esc(page.offering) + ', or listed only as a TA supervisor? <a href="#" id="notMineLink">Report wrong course</a>.</p>' +
+      (hideNotMine ? '' : '<p class="scope-foot">Did not teach ' + esc(page.offering) + ', or listed only as a TA supervisor? <a href="#" id="notMineLink">Report wrong course</a>.</p>') +
       '</div>';
   }
 
-  function studentBlock(s, i) {
-    var dis = s.editable && !page.readOnlyLock && !page.viewOnly ? '' : ' disabled';
+  function studentBlock(s, i, isReplaced) {
+    var dis = s.editable && !page.readOnlyLock && !page.viewOnly && !isReplaced ? '' : ' disabled';
     var id = 's' + i;
     var levels = function (key, label) {
       return '<label for="' + id + key + '">' + esc(label) + ' <span class="help">Relative to the student\'s stage in their graduate program</span></label><select id="' + id + key + '" data-f="' + key + '"' + dis + '><option value="">Choose…</option>' +
@@ -44,8 +51,8 @@
     return '<section class="card" data-student="' + esc(s.email) + '"><h2 style="margin-top:0">' + esc(s.name) + '</h2>' +
       '<p style="margin:4px 0 6px"><span class="role-pill">Enrolled grad student in ' + esc(s.course) + '</span>' +
       (s.isAdvisee ? '<span class="pill">Your advisee</span>' : '') + '</p>' +
-      '<p class="muted">' + esc(s.program) + (s.subfield ? ' · ' + esc(s.subfield) : '') + (s.year ? ' · year ' + esc(s.year) + ' in the program' : '') + (s.candidacy ? ' · ' + esc(s.candidacy) : '') + ' · ' + esc(s.course) + '</p>' +
-      (s.returnedReason ? '<div class="warnbox"><strong>The GPC asked you to look again at this course feedback comment:</strong> ' + nl2br(s.returnedReason) + '</div>' : '') +
+      '<p class="muted">' + esc(s.program) + (s.subfield ? ' · ' + esc(s.subfield) : '') + (s.year ? ' · year ' + esc(s.year) + ' in the program' : '') + (s.candidacy ? ' · ' + esc(s.candidacy) : '') + '</p>' +
+      (s.returnedReason ? '<div class="warnbox"><strong>The GPC asked you to look again at this course feedback comment:</strong> ' + nl2br(s.returnedReason) + (s.returnUntil ? '<br><span class="muted">Revise by ' + esc(s.returnUntil) + '.</span>' : '') + '</div>' : '') +
       '<fieldset><legend>Did you have enough contact with their coursework to comment?</legend>' + radio('enough', 'Enough contact to comment') +
       radio('not_enough', 'Not enough contact (e.g. in a big class)') + (s.isAdvisee ? radio('covered', 'Covered in my annual review (you are this student\'s advisor)') : '') + '</fieldset>' +
       '<div data-details style="' + (s.contact === 'enough' ? '' : 'display:none') + '">' +
@@ -60,25 +67,43 @@
   }
 
   function render() {
+    dirty = false;
     document.title = 'Grad Student Course Feedback: ' + page.offering + ' · UW Anthropology';
     document.getElementById('title').textContent = 'Graduate Student Course Feedback: ' + page.offering;
     document.getElementById('sub').textContent = page.quarter + ' · Your role: Course Instructor' + (page.due ? ' · Due ' + page.due : '');
+    var isReplaced = page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED';
+    var hasEditable = (page.students || []).some(function (s) { return s.editable; });
+    var isFullyLocked = page.viewOnly || page.readOnlyLock || isReplaced || (page.closed && !hasEditable);
+    var hideNotMine = page.viewOnly || page.readOnlyLock || isReplaced || page.closed;
     var h = '';
     if (page.viewOnly) h += '<div class="warnbox">You are viewing this page as the administrator. Only the instructors can change or submit it.</div>';
     if (page.readOnlyLock) h += '<div class="warnbox">' + esc(page.lockOwner) + ' is editing this shared page. It will open for you when they finish (within 30 minutes).</div>';
-    if (page.closed) h += '<div class="warnbox">This page has closed. You can still revise any comment the GPC returned to you.</div>';
-    h += scopeBox() + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
-    h += page.students.map(studentBlock).join('');
+    if (isReplaced) {
+      h += '<div class="warnbox">This page was marked \'Not my course\' and closed.</div>';
+    } else if (page.closed) {
+      h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the GPC returned to you.' : 'This page has closed.') + '</div>';
+    } else if (page.status === 'SUBMITTED') {
+      h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Submit Course Feedback again until ' + esc(page.due || 'the page closes') + '.</div>';
+    }
+    h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
+    h += page.students.map(function (s, i) { return studentBlock(s, i, isReplaced); }).join('');
+    var minOpts = [
+      { value: 'under 5', label: 'under 5 minutes' },
+      { value: '5 to 15', label: '5 to 15 minutes' },
+      { value: 'over 15', label: 'over 15 minutes' }
+    ];
     h += '<section class="card"><label for="sig">Type your name to sign this Graduate Student Course Feedback for ' + esc(page.offering) + '</label><input type="text" id="sig" value="' + esc(page.signature) + '">' +
       '<label for="mins">How long did this take? <span class="help">Optional, for the pilot</span></label><select id="mins"><option value="">Choose…</option>' +
-      ['under 5', '5 to 15', 'over 15'].map(function (m) { return '<option' + (m === page.minutes ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></section>';
+      minOpts.map(function (m) { return '<option value="' + esc(m.value) + '"' + (m.value === page.minutes ? ' selected' : '') + '>' + esc(m.label) + '</option>'; }).join('') + '</select></section>';
     h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">Submit Course Feedback</button><div id="msg" role="status" aria-live="polite"></div></div>' +
       '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Submit Course Feedback again.</p>';
     document.getElementById('main').innerHTML = h;
     var main = document.getElementById('main');
     var nmLink = document.getElementById('notMineLink');
     if (nmLink) nmLink.onclick = function (e) { e.preventDefault(); notMine(); };
-    main.addEventListener('change', function (e) {
+    main.oninput = function () { dirty = true; };
+    main.onchange = function (e) {
+      dirty = true;
       var card = e.target.closest('[data-student]');
       if (!card) return;
       if (e.target.getAttribute('data-f') === 'contact') {
@@ -92,7 +117,7 @@
         }
       }
       if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
-    });
+    };
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
       var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
       var upd = function () { if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength'); };
@@ -100,8 +125,14 @@
     });
     document.getElementById('save').onclick = function () { send(false); };
     document.getElementById('submit').onclick = function () { send(true); };
-    if (page.readOnlyLock || page.viewOnly) { document.getElementById('save').disabled = true; document.getElementById('submit').disabled = true; }
-    if (page.viewOnly) document.getElementById('sig').disabled = true;
+    if (isFullyLocked) {
+      document.getElementById('sig').disabled = true;
+      document.getElementById('mins').disabled = true;
+      document.getElementById('save').disabled = true;
+      document.getElementById('submit').disabled = true;
+    } else if (page.closed && hasEditable) {
+      document.getElementById('save').disabled = true;
+    }
   }
 
   function gather() {
@@ -121,11 +152,30 @@
   }
 
   function send(final) {
+    var saveBtn = document.getElementById('save');
+    var submitBtn = document.getElementById('submit');
+    var saveWasDisabled = saveBtn.disabled;
+    saveBtn.disabled = true;
+    submitBtn.disabled = true;
     say(final ? 'Submitting…' : 'Saving…');
     call('saveFeedbackPage', DATA.token, gather(), final).then(function (res) {
+      dirty = false;
       var skippedNote = res && res.skipped ? ' Changes to comments you had already submitted were not saved; press Submit Course Feedback to send them.' : '';
-      say(final ? 'Thank you. Your Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is submitted. You can edit it until the page closes.' : 'Draft saved.' + skippedNote, 'ok');
-    }).catch(function (e) { say(e.message, 'bad'); });
+      if (final) {
+        if (page.closed) {
+          say('Thank you. Your revised Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is submitted.', 'ok');
+        } else {
+          page.status = 'SUBMITTED';
+          say('Thank you. Your Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is submitted. You can edit it until ' + (page.due || 'the page closes') + '.', 'ok');
+        }
+      } else {
+        say('Draft saved.' + skippedNote, 'ok');
+      }
+    }).catch(function (e) { say(e.message, 'bad'); })
+      .then(function () {
+        saveBtn.disabled = saveWasDisabled;
+        submitBtn.disabled = false;
+      });
   }
 
   function notMine() {
@@ -133,20 +183,35 @@
     document.title = 'Grad Student Course Feedback: Not Your Course? · UW Anthropology';
     document.getElementById('title').textContent = 'Graduate Student Course Feedback: Not Your Course?';
     document.getElementById('sub').textContent = page && page.quarter ? page.offering + ' · ' + page.quarter : 'Report an incorrect instructor assignment';
-    document.getElementById('main').innerHTML = '<div class="card"><p>Thank you for telling us that you did not teach ' + esc(courseLabel) + ' for Graduate Student Course Feedback. If you know who taught it, add their name and we will send the course feedback page to them.</p>' +
+    document.getElementById('main').innerHTML = '<div class="card"><p>Thank you for telling us that you did not teach ' + esc(courseLabel) + (page && page.quarter ? ' (' + esc(page.quarter) + ')' : '') + ' for Graduate Student Course Feedback. If you know who taught it, add their name and we will send the course feedback page to them.</p>' +
       '<label for="who">Who taught it? <span class="help">Optional</span></label><input type="text" id="who">' +
-      '<button class="primary" id="send">Report Wrong Course</button><div id="msg" role="status" aria-live="polite"></div></div>';
+      '<button class="primary" id="send">Report Wrong Course</button>' +
+      (page ? '<button type="button" id="back">Back to course feedback form</button>' : '') +
+      '<div id="msg" role="status" aria-live="polite"></div></div>';
+    var backBtn = document.getElementById('back');
+    if (backBtn) backBtn.onclick = function () { render(); };
     document.getElementById('send').onclick = function () {
+      var btn = this;
+      btn.disabled = true;
+      if (backBtn) backBtn.disabled = true;
+      say('Reporting…');
       call('notMyCourse', DATA.token, document.getElementById('who').value).then(function () {
+        dirty = false;
         document.getElementById('main').innerHTML = '<div class="card"><p>Thank you. We have closed this Graduate Student Course Feedback page and will send it to the right instructor. There is nothing more you need to do.</p></div>';
-      }).catch(function (e) { say(e.message, 'bad'); });
+      }).catch(function (e) {
+        btn.disabled = false;
+        if (backBtn) backBtn.disabled = false;
+        say(e.message, 'bad');
+      });
     };
   }
 
-  if (DATA.notMine) notMine();
-  else call('loadFeedbackPage', DATA.token).then(function (p) {
+  call('loadFeedbackPage', DATA.token).then(function (p) {
     if (p.error) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(p.error) + '</div>'; return; }
-    page = p; render();
+    page = p;
+    var isReplaced = page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED';
+    if (DATA.notMine && !isReplaced && !page.closed && !page.viewOnly && !page.readOnlyLock) notMine();
+    else render();
   }).catch(function (e) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>'; });
 </script>
 </body>

@@ -42,18 +42,18 @@ Instructor pages and students' and advisors' review pages have no fixed address:
 
 The app is stable and ready for use. The live web app is one deployment whose address never changes ([Deploying a change](#deploying-a-change)).
 
-**Autumn 2026 is the first course feedback quarter.** Instructor pages open Monday 7 December 2026, in the last week of classes; reminders go out on 14 and 16 December; pages are due Friday 18 December, the last day of finals; and comments are released Friday 8 January 2027. Later quarters follow the usual [calendar](#course-feedback-calendar). The first annual review is in spring 2027.
+**Autumn 2026 is the first course feedback quarter.** Every quarter starts from the UW academic calendar defaults in the [course feedback calendar](#course-feedback-calendar) (for Autumn 2026: pages open Monday 14 December 2026, reminders go out on 23 December and 5 January 2027, pages are due Friday 8 January 2027, and comments are released Friday 15 January 2027). The administrator or GPC can adjust any quarter's five dates directly under **Course feedback dates** on the Roster page and reset them to calendar defaults at any time. The first annual review is in spring 2027.
 
-**Before Monday 7 December 2026:**
+**Before the opening day:**
 
 1. **Administrator and GPC:** install the two bookmarklets ([Quick links](#quick-links)).
 2. **Owner:** approve the app's permissions once, including "connect to an external service", which reads the department people page ([Approve the permissions](#6-approve-the-permissions-owner-once)).
-3. **GPC:** load the students: on the Roster page, click **Get MyGrad data** ([Fill in the Students sheet](#9-fill-in-the-students-sheet)). Until this is done, every registration is left out as "Student not in the Students sheet".
+3. **GPC:** load the students: on the Roster page, under **Students sheet: MyGrad data**, click **Get MyGrad data** ([Fill in the Students sheet](#9-fill-in-the-students-sheet)). Until this is done, every registration is left out as "Student not in the Students sheet".
 4. **GPC:** fill in `Advisor_Emails`, `Chair_Email` and `Subfield` in `Students`. Recusal needs them, and so does the advisor's "Covered in my annual review" option on instructor pages.
-5. **Administrator:** import the Autumn 2026 roster and add the instructor emails ([Each quarter: course feedback](#each-quarter-course-feedback), steps 1 to 7).
-6. **GPC:** create the triggers ([Create the triggers](#10-create-the-triggers-last)), after steps 3 and 4. MA check-ins then go out on 7 December with the instructor pages, to every active MA student with an advisor listed.
+5. **Administrator:** open the Roster page, confirm or edit the quarter's **Course feedback dates**, import the Autumn 2026 roster, and add the instructor emails ([Each quarter: course feedback](#each-quarter-course-feedback), steps 1 to 7).
+6. **GPC:** create the triggers ([Create the triggers](#10-create-the-triggers-last)), after steps 3 and 4. MA check-ins then go out on the opening day with the instructor pages, to every active MA student with an advisor listed.
 7. **Optional:** with a second UW account, open an instructor page as that instructor and confirm another instructor's page is refused.
-8. **Administrator, Monday 7 December:** import again, then click **Launch course feedback**.
+8. **Administrator, on the opening day:** import again, then click **Launch course feedback**.
 
 **After the first run, check once:**
 
@@ -86,7 +86,7 @@ The dates are in the [course feedback calendar](#course-feedback-calendar).
 **Administrator, a few weeks before the page opens.**
 
 1. **Check the students.** Ask the GPC to update `Status` in `Students` for anyone now on leave (`ON_LEAVE`) or gone (`LEFT`). Each quarter the GPC can also click **Get MyGrad data** again to refresh the list.
-2. **Open the [Roster page](#quick-links)** and choose the quarter (Autumn, Winter, Spring or Summer) and the year. The page opens on the current quarter, and the list of instructor pages follows your choice. The top of the page links to the spreadsheet's `Students` and `Instructors` tabs.
+2. **Open the [Roster page](#quick-links)** and choose the quarter (Autumn, Winter, Spring or Summer) and the year. The page opens on the active feedback quarter, and the list of instructor pages follows your choice. The top of the page links to the spreadsheet's `Students` and `Instructors` tabs, and the roster section shows the current `Students` count. Under **Course feedback dates**, review the five dates for that quarter (pages open, first reminder, final reminder, due date, and release date). To adjust the schedule for a quarter, edit the dates and click **Save dates** (saved in `CF_Schedule`); click **Reset to calendar defaults** to restore the UW academic calendar dates.
 3. **Get the registrations.** Click **Get MyGrad registrations**. In the MyGrad tab that opens (sign in, or connect to the UW VPN), click the **MyGrad Table Audit** bookmarklet. When the Roster page shows "MyGrad: … registrations", close the tab. Grades never leave MyGrad.
 4. **Get the sections.** Click **Get Time Schedule sections**. In the Time Schedule tab, click the **Time Schedule Sections** bookmarklet, wait for "Time Schedule: … sections", and close the tab.
 5. **Preview.** Click **Preview**; it saves nothing. Check:
@@ -269,11 +269,13 @@ A record with fewer than two comments says it is too thin to show patterns. In t
 
 #### Course feedback calendar
 
-The page opens on the Monday of finals week, so instructors can write while grading, and closes on a Friday at least 10 days after the grade deadline (5 p.m. on the Tuesday after the last day of the quarter). There are at most two reminders: the Wednesday after grades are due, and about three days before the deadline. After that there is no escalation; a missing response shows in the record as "no feedback received". Comments are released one to two weeks after the page closes. Summer is off unless switched on in `CF_QUARTERS_ON`. Autumn 2026 uses its own dates (`CF_WINDOW_OVERRIDES`).
+By default, the page opens on the Monday of finals week, so instructors can write while grading, and closes on a Friday at least 10 days after the grade deadline (5 p.m. on the Tuesday after the last day of the quarter). Two reminders go out: the Wednesday after grades are due, and about three days before the deadline. After that there is no escalation; a missing response shows in the record as "no feedback received". Comments are released one to two weeks after the page closes. Summer is off unless switched on in `CF_QUARTERS_ON`.
 
-| Quarter | Page opens | Reminders | Due | Released |
+The administrator or GPC can change any of the five dates for a quarter directly under **Course feedback dates** on the Roster page. Saved overrides live in the `CF_Schedule` sheet, update the Launch check, automated reminders, and open pages for that quarter, and can be cleared with **Reset to calendar defaults**.
+
+| Quarter | Page opens (default) | Reminders (default) | Due (default) | Released (default) |
 |---|---|---|---|---|
-| Autumn 2026 | Mon 7 Dec, last week of classes | 14 and 16 Dec | Fri 18 Dec, last day of finals | Fri 8 Jan 2027 |
+| Autumn 2026 | Mon 14 Dec | 23 Dec and 5 Jan 2027 | Fri 8 Jan 2027 | Fri 15 Jan 2027 |
 | Winter 2027 | Mon 15 Mar | 24 and 30 Mar | Fri 2 Apr | Fri 9 Apr, with the year's records |
 | Spring 2027 | Mon 7 Jun | 16 and 22 Jun | Fri 25 Jun | Fri 9 Jul |
 
@@ -357,7 +359,7 @@ The design follows Graduate School Policy 3.7, the [Provost and Graduate School 
 
 All eight screenshots below were rendered from the app's real `.html` files with invented sample data via [`app/tests/screenshots/build.js`](app/tests/screenshots/build.js) (annual review and check-in screenshots refreshed full-page on November 23, 2026). Every person, course assignment, and email address shown is invented. The color themes and two-column scope boxes distinguish the three graduate-review workflows from paid TA/ASE employment evaluations (UW purple): forest green for Course Feedback, deep navy for Annual Reviews, and deep teal for Progress Check-Ins.
 
-The Roster page after CSV upload and Preview, showing the join table and the sample CF-1 instructor email (`From: UW Anthropology: Grad Student Course Feedback`, subject prefix `[Grad Student Course Feedback]`).
+The Roster page after CSV upload and Preview, showing the editable Course feedback dates card, the `Students` sheet count, the join table, human-readable page statuses, and the sample CF-1 instructor email (`From: UW Anthropology: Grad Student Course Feedback`, subject prefix `[Grad Student Course Feedback]`).
 
 ![Roster page with a join preview and sample email](screenshots/live-roster-preview.png)
 
@@ -516,7 +518,7 @@ Open the web app URL while signed in as the owner and approve the authorization 
 
 #### 7. Initialize the sheets
 
-Open the main spreadsheet and reload it, so the **Graduate review** menu appears. Choose **Graduate review → Initialize**. It creates every tab with its header row (`Students`, `Reviews`, `Enrollments`, `Feedback_Requests`, `Course_Feedback`, `Followups`, `Feedback_Records`, `Instructors`, `Metrics`, `Audit_Log`, `Logs`, `Dead_Letter_Queue`) and the `Confidential` tab in the confidential spreadsheet. It sends nothing and is safe to run again.
+Open the main spreadsheet and reload it, so the **Graduate review** menu appears. Choose **Graduate review → Initialize**. It creates every tab with its header row (`Students`, `Reviews`, `Enrollments`, `Feedback_Requests`, `Course_Feedback`, `Followups`, `Feedback_Records`, `Instructors`, `CF_Schedule`, `Metrics`, `Audit_Log`, `Logs`, `Dead_Letter_Queue`) and the `Confidential` tab in the confidential spreadsheet. It sends nothing and is safe to run again.
 
 #### 8. Install the bookmarklets
 

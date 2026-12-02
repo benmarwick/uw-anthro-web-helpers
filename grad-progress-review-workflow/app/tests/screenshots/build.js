@@ -84,15 +84,21 @@ const preview = {
   pages: join.requests.map(r => ({ offering: r.offering, instructors: r.instructorNames.join(', '), students: r.studentEmails.length })),
   missingCurricula: [], cecError: ''
 };
+const defaultWin = run(`courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, {})`);
+const rosterWin = Object.assign({}, defaultWin, {
+  isCustom: false,
+  defaults: { opens: defaultWin.opens, reminders: defaultWin.reminders.slice(), due: defaultWin.due, release: defaultWin.release }
+});
 const rosterData = {
-  quarter: Q, quarterLabel: run(`quarterLabel_('${Q}')`), curriculaFilter: run('CONFIG.CF_ALL_DEPARTMENTS ? null : CONFIG.CF_CURRICULA_PHASE1'),
-  window: run(`courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES)`), missingEmails: [],
+  quarter: Q, quarterLabel: run(`quarterLabel_('${Q}')`), studentCount: Object.keys(STUDENTS).length,
+  curriculaFilter: run('CONFIG.CF_ALL_DEPARTMENTS ? null : CONFIG.CF_CURRICULA_PHASE1'),
+  window: rosterWin, missingEmails: [],
   requests: [
     { requestId: 'REQ-1', offering: 'ANTH 512', instructors: 'Rowan,Bea / Stone,Cal', emails: 'bea.rowan.sample@uw.edu, cal.stone.sample@uw.edu', status: 'SENT' },
     { requestId: 'REQ-2', offering: 'ANTH 203 A / LING 203 A', instructors: 'Quill,Ada M', emails: 'ada.quill.sample@uw.edu', status: 'SUBMITTED' },
     { requestId: 'REQ-3', offering: 'ANTH 466', instructors: 'Stone,Cal', emails: 'cal.stone.sample@uw.edu', status: 'NOT_MY_COURSE' }
   ],
-  opensLong: run(`dateLong_(courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES).opens)`), launchOpen: false,
+  opensLong: run(`dateLong_('${rosterWin.opens}')`), launchOpen: false,
   myGradUrl: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14', timeScheduleUrl: '',
   sheetLinks: { spreadsheet: '#sheet', students: '#students', instructors: '#instructors' }
 };
@@ -100,7 +106,7 @@ const rosterData = {
    text comes from the real CF-1 template. */
 const reviewData = {
   quarterLabel: run(`quarterLabel_('${Q}')`), opensLong: rosterData.opensLong, launchOpen: false,
-  dueLong: run(`dateLong_(courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES).due)`),
+  dueLong: run(`dateLong_('${rosterWin.due}')`),
   pages: [
     { requestId: 'REQ-4', offering: 'ANTH 512', instructors: 'Rowan,Bea / Stone,Cal', missing: [],
       recipients: [{ email: 'bea.rowan.sample@uw.edu', greeting: 'Bea' }, { email: 'cal.stone.sample@uw.edu', greeting: 'Cal' }],
@@ -110,8 +116,8 @@ const reviewData = {
   excluded: [{ reason: 'Individual or research credits', n: 1 }, { reason: 'Outside the departments in this phase', n: 1 }],
   sample: Object.assign({ offering: 'ANTH 512', to: 'bea.rowan.sample@uw.edu' }, (function () {
     const o = run(`renderEmailTemplate_('CF-1', { course: 'ANTH 512', quarter: quarterLabel_('${Q}'), n: 2, url: '(link to the page, created at launch)',
-      notMineUrl: '(link, created at launch)', dueLong: dateLong_(courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES).due),
-      dueShort: dateShort_(courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES).due) },
+      notMineUrl: 'https://link-created-at-launch', dueLong: dateLong_('${rosterWin.due}'),
+      dueShort: dateShort_('${rosterWin.due}') },
       { firstName: 'Bea', gpcName: CONFIG.GPC_NAME, privacyUrl: CONFIG.PRIVACY_URL, reference: 'REQ-4' })`);
     return { senderName: o.senderName, subject: o.subject, text: o.text };
   })())
@@ -120,7 +126,7 @@ const regMsg = { type: 'mygrad-data', mode: 'registrations', quarter: Q, student
 const tsMsg = { type: 'ts-sections', quarter: Q, sections, missingCurricula: [], appointments: {}, cecError: '' };
 
 /* ---------- Course feedback comments and the records built from them ---------- */
-const win = run(`courseFeedbackWindow_('${Q}', CONFIG.CF_RELEASE_OFFSET_DAYS, CONFIG.CF_WINDOW_OVERRIDES)`);
+const win = rosterWin;
 const parkComments = [
   { course: 'ANTH 512', quarter: 'AUT2026', instructorNames: ['Rowan,Bea', 'Stone,Cal'], contact: 'enough', written: 'Meeting', discussion: 'Beyond', literature: 'Meeting',
     strength: 'Your seminar presentation on kinship and care work tied three of the readings to your own field notes and set up the best discussion of the quarter.',
@@ -185,12 +191,12 @@ function pick(c) { return { contact: c.contact, written: c.written, discussion: 
 /* ---------- Instructor page ---------- */
 const feedbackPage = {
   offering: 'ANTH 512', quarter: run(`quarterLabel_('${Q}')`), due: run(`dateLong_('${win.due}')`), closed: false, readOnlyLock: false, lockOwner: '',
-  levels: CF_LEVELS, signature: 'Bea Rowan', minutes: '5 to 15', status: 'DRAFT',
+  levels: CF_LEVELS, signature: 'Bea Rowan', minutes: '5 to 15', status: 'DRAFT', submittedAt: '',
   students: [
     { email: 'robin.park.sample@uw.edu', name: 'Robin Park', program: 'PhD', subfield: 'Sociocultural', year: run(`yearInProgram_('AUT2024', '${Q}')`), candidacy: 'PhD candidate since June 2026', course: 'ANTH 512', isAdvisee: true,
-      contact: 'enough', ...pick(parkComments[0]), followup: false, followupNote: '', status: 'DRAFT', returnedReason: '', editable: true },
+      contact: 'enough', ...pick(parkComments[0]), followup: false, followupNote: '', status: 'DRAFT', returnedReason: '', returnUntil: '', editable: true },
     { email: 'toby.moss.sample@uw.edu', name: 'Toby Moss', program: 'PhD', subfield: 'Archaeology', year: run(`yearInProgram_('AUT2025', '${Q}')`), candidacy: 'pre-candidacy', course: 'ANTH 512', isAdvisee: false,
-      contact: 'not_enough', written: '', discussion: '', literature: '', strength: '', nextStep: '', followup: false, followupNote: '', status: 'DRAFT', returnedReason: '', editable: true }
+      contact: 'not_enough', written: '', discussion: '', literature: '', strength: '', nextStep: '', followup: false, followupNote: '', status: 'DRAFT', returnedReason: '', returnUntil: '', editable: true }
   ]
 };
 
@@ -280,7 +286,7 @@ const pages = [
   /* The Roster page after both bridges have reported and the administrator clicked Preview. The two
      status lines use the same wording as the page's message handler, which only accepts real
      MyGrad and Time Schedule origins. */
-  build('RosterPage', 'roster', 'Roster', {}, { rosterPageData: rosterData, previewCourseFeedback: preview, launchReviewData: reviewData }, `
+  build('RosterPage', 'roster', 'Roster', { quarter: Q }, { rosterPageData: rosterData, previewCourseFeedback: preview, launchReviewData: reviewData, saveCourseFeedbackWindow: rosterWin, resetCourseFeedbackWindow: rosterWin }, `
     setTimeout(function () {
       REG = ${JSON.stringify(regMsg)}; TSD = ${JSON.stringify(tsMsg)};
       document.getElementById('regState').textContent = 'MyGrad: ' + REG.students.length + ' students, ' + REG.registrations.length + ' registrations for ' + REG.quarter + '.';
