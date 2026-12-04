@@ -182,20 +182,7 @@ function renderTaAllocEmail_(opts) {
     text.push(gridText.join('\n'), '');
   }
 
-  // Primary CTA button (and optional secondary CTA) + subtle 11px copyable fallback link
-  (opts.buttons || []).forEach(function (btn) {
-    if (!btn || !btn.url) return;
-    const bg = btn.secondary ? '#FFFFFF' : primary;
-    const fg = btn.secondary ? primary : '#FFFFFF';
-    const border = btn.secondary ? ('border:1px solid ' + primary + ';') : ('border:1px solid ' + primary + ';');
-    html.push(
-      '<p style="margin:14px 0 4px;"><a href="' + escapeEmailHtml_(btn.url) + '" style="display:inline-block;padding:9px 18px;background:' + bg + ';color:' + fg + ';' + border + 'text-decoration:none;border-radius:4px;font-weight:600;font-size:14px;">' + escapeEmailHtml_(btn.label) + '</a></p>' +
-      '<p style="font-size:11px;color:#6B7280;margin:0 0 12px;">Or copy this link into your browser: <a href="' + escapeEmailHtml_(btn.url) + '" style="color:' + primary + ';word-break:break-all;">' + escapeEmailHtml_(btn.url) + '</a></p>'
-    );
-    text.push(btn.label + ' <' + btn.url + '>', '');
-  });
-
-  // Optional numbered Next Steps list
+  // Optional numbered Next Steps list (rendered BEFORE action buttons so recipients read Next Steps first)
   if (Array.isArray(opts.nextSteps) && opts.nextSteps.length) {
     html.push(
       '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#4B5563;margin:14px 0 6px;">Next Steps</div>' +
@@ -213,10 +200,23 @@ function renderTaAllocEmail_(opts) {
     );
   }
 
-  // Body paragraphs after button(s) / nextSteps
+  // Body paragraphs before action button(s)
   (opts.after || []).forEach(function (p) {
     html.push('<p style="margin:0 0 12px;">' + p.html + '</p>');
     text.push(p.text, '');
+  });
+
+  // Primary CTA button (and optional secondary CTA) + subtle 11px copyable fallback link (at bottom before sign-in note)
+  (opts.buttons || []).forEach(function (btn) {
+    if (!btn || !btn.url) return;
+    const bg = btn.secondary ? '#FFFFFF' : primary;
+    const fg = btn.secondary ? primary : '#FFFFFF';
+    const border = btn.secondary ? ('border:1px solid ' + primary + ';') : ('border:1px solid ' + primary + ';');
+    html.push(
+      '<p style="margin:14px 0 4px;"><a href="' + escapeEmailHtml_(btn.url) + '" style="display:inline-block;padding:9px 18px;background:' + bg + ';color:' + fg + ';' + border + 'text-decoration:none;border-radius:4px;font-weight:600;font-size:14px;">' + escapeEmailHtml_(btn.label) + '</a></p>' +
+      '<p style="font-size:11px;color:#6B7280;margin:0 0 12px;">Or copy this link into your browser: <a href="' + escapeEmailHtml_(btn.url) + '" style="color:' + primary + ';word-break:break-all;">' + escapeEmailHtml_(btn.url) + '</a></p>'
+    );
+    text.push(btn.label + ' <' + btn.url + '>', '');
   });
 
   // Sign-in guidance note

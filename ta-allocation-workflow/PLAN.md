@@ -326,3 +326,14 @@ Wave F tasks
 12. For courses with no data in the ASE Document, any student is eligible
 13. After 'publish ASE Document' I do not see any status change on the launch page, still seeing '**Curate & Publish ASE Document'**
 14. '**Auto-Fill Instructors & Emails' seems in the wrong place in the upper right of the launch page, find a better place**
+
+Wave G tasks
+
+1.  **Step 0: Roster, MyGrad Sync, Legacy Funding & Reminders,** for each button include text to say 'last refreshed N days ago' , last synced N days ago' etc,
+2.  **Refresh Status** button have text on it 'last refreshed N days ago'
+3.  **End-to-End Workflow Status** and all other tables seems to have two overlapping tool tips for each item, simplify this
+4.  Editable Assignments (with Persistent GPC Notes): don't need **Schedule & Sections** column
+5.  Editable Assignments (with Persistent GPC Notes): Status column: use colours to distinguish between the different statuses, accepted - green, declined - red to match the traffic light emoji color
+6.  Does Editable Assignments (with Persistent GPC Notes): Status column auto update to ACCEPTED or ACTIVE when TA clicks accept button on their email? How to change between those two automatically?
+7.  Some of the rows in **End-to-End Workflow Status** are not actually tasks, but just information. This table should only have rows that are tasks central to the workflow. More every thing else, eg Guaranteed-Funding Coverage and TA Offer Acceptance Yield outside of the numbered lifecylcle column
+8.  Each task step in the **End-to-End Workflow Status** **click to** expand to show the description, with links to relevant resources, buttons we need to complete that steps, and small elegant tufte-style graphics that show more details about status

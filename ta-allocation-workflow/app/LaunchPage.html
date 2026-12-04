@@ -341,6 +341,22 @@
     }
     #globalBanner.alert { display: block; background: #FDF0F0; border: 1px solid #F5C2C2; color: var(--alert); }
     #globalBanner.ok { display: block; background: #EEF7F1; border: 1px solid #B7DEC5; color: var(--ok); }
+    .stage-tip { border-bottom: 1px dotted var(--accent); cursor: help; }
+    #launchTooltip {
+      display: none;
+      position: fixed;
+      z-index: 999;
+      max-width: 340px;
+      background: #1F2933;
+      color: #fff;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,.22);
+      pointer-events: none;
+      white-space: pre-line;
+    }
   </style>
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>">
@@ -353,10 +369,8 @@
       <div style="text-align:right;font-size:12px">
         Signed in as <strong><?= viewerEmail ?></strong>
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-          <button class="btn secondary" id="autoFillInstrBtn" style="padding:3px 9px;font-size:11.5px" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails</button>
-          <button class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()">Refresh</button>
+          <button class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()">Refresh Status</button>
         </div>
-        <div id="autoFillMsg" style="font-size:11px;margin-top:2px;min-height:14px" role="status" aria-live="polite"></div>
       </div>
     </div>
   </header>
@@ -598,6 +612,21 @@
       </div>
     </details>
 
+    <!-- Accordion 5: Data Sync — Auto-Fill Instructors & Emails (F14) -->
+    <details class="acc">
+      <summary>
+        <span>Data Sync: Auto-Fill Instructors &amp; Emails</span>
+        <span id="autoFillBadge" class="tag">5-source UW directory</span>
+      </summary>
+      <div class="acc-body">
+        <p class="muted" style="margin:0 0 8px">Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from the Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages (never overwrites manual edits).</p>
+        <div class="actions" style="margin-top:0">
+          <button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails</button>
+          <span id="autoFillMsg" class="status-line" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </details>
+
     <!-- 5. PINNED MASTER RESOURCES -->
     <h2 class="tufte-h">
       <span>Pinned Master Resources</span>
@@ -609,6 +638,7 @@
       </ul>
     </div>
   </main>
+  <div id="launchTooltip" role="tooltip"></div>
 
   <script>
     const MYGRAD_ORIGIN = 'https://webappssecure.grad.uw.edu';
@@ -629,6 +659,40 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+
+    function studentProfileLink(name, email, appUrl) {
+      const label = esc(name || email || 'Unknown');
+      const em = String(email || '').trim().toLowerCase();
+      const base = appUrl || (DASH && DASH.appUrl) || '';
+      if (!em || em.indexOf('@') === -1 || !base) return '<strong>' + label + '</strong>';
+      return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none" title="Open Unified Student Profile (' + esc(em) + ')">' + label + ' ↗</a>';
+    }
+
+    // Floating hover popover for [data-tip] elements (F11 Lifecycle Step tooltips)
+    (function initLaunchTooltips() {
+      const tipEl = document.getElementById('launchTooltip');
+      if (!tipEl) return;
+      document.addEventListener('mouseover', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        const txt = target.getAttribute('data-tip');
+        if (!txt) return;
+        tipEl.textContent = txt;
+        tipEl.style.display = 'block';
+      });
+      document.addEventListener('mousemove', e => {
+        if (tipEl.style.display !== 'block') return;
+        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
+        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
+        tipEl.style.left = Math.max(8, x) + 'px';
+        tipEl.style.top = Math.max(8, y) + 'px';
+      });
+      document.addEventListener('mouseout', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        tipEl.style.display = 'none';
+      });
+    })();
 
     function setMsg(id, text, cls) {
       const el = document.getElementById(id);
@@ -737,18 +801,19 @@
       heroBtn.textContent = cur.primaryActionLabel + ' →';
       heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
 
-      // 2. Compact 7-stage lifecycle table (faded completed, bold Husky current, normal upcoming)
+      // 2. Compact 7-stage lifecycle table (faded completed, bold Husky current, normal upcoming; detailed step tooltips; clean neutral Status Detail)
       document.getElementById('tufteStageBody').innerHTML = d.metrics.stages.map(s => {
         const state = s.state || 'upcoming';
         const rowCls = 'stage-' + state;
         const prefix = state === 'completed' ? '✓ ' : (state === 'current' ? '▸ ' : '');
         const nowTag = state === 'current' ? ' <span class="tag now">NOW</span>' : '';
-        const detailCls = s.alert ? 'cf-alert' : (state === 'completed' ? '' : (s.pct === 100 && s.total > 0 ? 'cf-ok' : 'muted'));
+        const detailCls = state === 'current' ? '' : 'muted';
+        const stepTip = s.tooltip || (s.label + ': ' + s.detail);
         const tip = s.label + ': ' + s.done + ' of ' + s.total + ' (' + s.pct + '%)' +
           (s.pending ? ', ' + s.pending + ' pending' : '') + ' — ' + s.detail;
         const portalLbl = STAGE_PORTAL_LABELS[s.key] || 'Open';
         return '<tr class="' + rowCls + '">' +
-          '<td>' + prefix + esc(s.step) + '. ' + esc(s.label) + nowTag + '</td>' +
+          '<td><span class="stage-tip" title="' + esc(stepTip) + '" data-tip="' + esc(stepTip) + '">' + prefix + esc(s.step) + '. ' + esc(s.label) + '</span>' + nowTag + '</td>' +
           '<td>' + enhanceTufteSvg(s.bulletSvg, tip) + '</td>' +
           '<td class="tufte-frac">' + s.done + ' / ' + s.total + '</td>' +
           '<td class="tufte-pct">' + s.pct + '%</td>' +
@@ -817,7 +882,7 @@
           r.incomingRows.map(x => {
             const fq = ['AU', 'WI', 'SP'].filter(q => String(x['Funded_' + q] || '').toUpperCase() === 'YES').join(', ') || 'None';
             const st = x.Merged_To_GradReview_At ? 'Merged' : (x.NetID_Status || 'PENDING');
-            return '<tr><td>' + esc(x.First_Name + ' ' + x.Last_Name) + '</td><td>' + esc(x.Email_Or_Pending_ID) + '</td><td>' + esc(x.Program || x.Subfield) + '</td><td>' + esc(fq) + '</td><td>' + esc(st) + '</td></tr>';
+            return '<tr><td>' + studentProfileLink(x.First_Name + ' ' + x.Last_Name, x.Email_Or_Pending_ID, appUrl) + '</td><td>' + esc(x.Email_Or_Pending_ID) + '</td><td>' + esc(x.Program || x.Subfield) + '</td><td>' + esc(fq) + '</td><td>' + esc(st) + '</td></tr>';
           }).join('') + '</tbody></table>';
       } else {
         incBox.innerHTML = '';
@@ -1204,7 +1269,7 @@
             list.slice(0, 20).map(r => {
               const link = r.Archive_File_ID ? ('<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + esc(r.Archive_File_ID) + '/view">PDF ↗</a> ') : '';
               return '<tr>' +
-                '<td><strong>' + esc(r.Student_Name || r.Student_Email) + '</strong><br><span class="muted">' + esc(r.Verification_Status) + '</span></td>' +
+                '<td>' + studentProfileLink(r.Student_Name || r.Student_Email, r.Student_Email, DASH && DASH.appUrl) + '<br><span class="muted">' + esc(r.Verification_Status) + '</span></td>' +
                 '<td>' + esc(r.Cycle_ID) + '</td>' +
                 '<td style="white-space:nowrap">' +
                   '<label style="display:inline;margin-right:4px"><input type="checkbox" class="l-au"' + (String(r.Funded_AU).toUpperCase() === 'YES' ? ' checked' : '') + '>AU</label>' +

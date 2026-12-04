@@ -375,11 +375,30 @@ function buildLaunchStageMetrics_(datasets) {
   });
   const quarterFill = Object.keys(qMap).map(function (k) { return qMap[k]; });
 
+  const snapsForCycle = (ds.cycleSnapshots || []).filter(function (s) {
+    return String(s.Cycle_ID || '').trim() === cycleId;
+  });
+  const latestSnapVer = snapsForCycle.length ? String(snapsForCycle[snapsForCycle.length - 1].Version_Label || '').trim() : '';
+  const rawPubVer = String(cycle.Published_Version || '').trim();
+  const effectivePubVer = (rawPubVer && rawPubVer !== 'v0.0') ? rawPubVer : (latestSnapVer || rawPubVer || 'v0.0');
+  const isPublished = Boolean((effectivePubVer && effectivePubVer !== 'v0.0') || snapsForCycle.length > 0);
+
+  const stageTooltips = {
+    facultyReview: 'Step 1 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
+    forecastCoverage: 'Step 2 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
+    applicationsAndFunding: 'Step 3 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
+    guaranteedCoverage: 'Step 4 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
+    offerYield: 'Step 5 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
+    jobDescriptions: 'Step 6 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
+    evaluationsAndTimesheets: 'Step 7 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+  };
+
   const stages = [
     {
       key: 'facultyReview',
       step: '1',
       label: 'Faculty Course Review',
+      tooltip: stageTooltips.facultyReview,
       done: reviewedCourseCodes.size,
       total: courses.length,
       pending: pendingCourseCodes.size,
@@ -391,19 +410,25 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'forecastCoverage',
       step: '2',
-      label: 'Forecast Coverage',
+      label: 'Curate & Publish ASE Document',
+      tooltip: stageTooltips.forecastCoverage,
       done: fcCoveredCount,
       total: Number(fcCov.checkedForecastCourses || 0),
       pending: 0,
       pct: fcCov.checkedForecastCourses ? Math.round((fcCoveredCount / fcCov.checkedForecastCourses) * 100) : 100,
-      detail: fcMissingCount ? (fcMissingCount + ' course/criteria gap(s)') : 'All forecasted courses mapped',
-      alert: fcMissingCount > 0,
+      detail: isPublished
+        ? ('Published ' + effectivePubVer + (fcMissingCount ? (' · ' + fcMissingCount + ' open-eligibility course(s) without ASE criteria') : ' · all forecast courses mapped'))
+        : (fcMissingCount ? (fcMissingCount + ' course/criteria gap(s)') : 'All forecasted courses mapped'),
+      alert: !isPublished && fcMissingCount > 0,
+      isPublished: isPublished,
+      publishedVersion: effectivePubVer,
       view: 'curation'
     },
     {
       key: 'applicationsAndFunding',
       step: '3',
       label: 'Applications & Funding Verification',
+      tooltip: stageTooltips.applicationsAndFunding,
       done: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length,
       total: fundingClaimedApps ? fundingClaimedApps : (submittedApps.length + draftApps.length),
       pending: draftApps.length,
@@ -427,13 +452,15 @@ function buildLaunchStageMetrics_(datasets) {
       key: 'guaranteedCoverage',
       step: '4',
       label: 'Guaranteed-Funding Coverage',
+      tooltip: stageTooltips.guaranteedCoverage,
       done: Number(gCov.coveredCount || 0),
       total: Number(gCov.totalObligations || 0),
       pending: 0,
       pct: gCov.totalObligations ? Math.round((gCov.coveredCount / gCov.totalObligations) * 100) : 100,
       detail: gCov.allCovered
         ? 'All funded obligations covered'
-        : (gCov.uncoveredCount + ' uncovered, ' + gCov.doubleBookedCount + ' double-booked' +
+        : (gCov.uncoveredCount + ' uncovered' +
+            ((gCov.doubleBookedCount || 0) > 0 ? (', ' + gCov.doubleBookedCount + ' double-booked') : '') +
             ((gCov.missingApplicationCount || 0) > 0 ? (', ' + gCov.missingApplicationCount + ' missing application(s)') : '')),
       alert: !gCov.allCovered,
       view: 'workbench'
@@ -442,6 +469,7 @@ function buildLaunchStageMetrics_(datasets) {
       key: 'offerYield',
       step: '5',
       label: 'TA Offer Acceptance Yield',
+      tooltip: stageTooltips.offerYield,
       done: acceptedOrActive,
       total: totalOffersMade || assignments.length,
       pending: offersOut,
@@ -454,6 +482,7 @@ function buildLaunchStageMetrics_(datasets) {
       key: 'jobDescriptions',
       step: '6',
       label: 'Job Description Sign-Offs',
+      tooltip: stageTooltips.jobDescriptions,
       done: jdCompleted,
       total: activeAssignments.length,
       pending: jdTaPending,
@@ -466,6 +495,7 @@ function buildLaunchStageMetrics_(datasets) {
       key: 'evaluationsAndTimesheets',
       step: '7',
       label: 'TA Evaluations & Timesheets',
+      tooltip: stageTooltips.evaluationsAndTimesheets,
       done: evalCompleted,
       total: activeAssignments.length,
       pending: Math.max(0, evalStarted - evalCompleted),
@@ -526,13 +556,17 @@ const UW_ACADEMIC_CALENDAR_URL_ = 'https://www.washington.edu/students/reg/calen
  * returns { stages, currentStage } so the Launch hub highlights exactly where we
  * are in the cycle and what action is needed right now.
  */
-function computeLifecycleStageState_(stages, cycle, todayIso) {
+function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
   const list = Array.isArray(stages) ? stages : [];
   const cyc = cycle || {};
   const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
   const cycleId = String(cyc.Cycle_ID || '').trim();
   const pubVer = String(cyc.Published_Version || '').trim();
-  const isPublished = Boolean(pubVer && pubVer !== 'v0.0');
+  const hasCycleSnapshot = Array.isArray(cycleSnapshots) && cycleSnapshots.some(function (s) {
+    return String(s.Cycle_ID || '').trim() === cycleId;
+  });
+  const s2Obj = list.find(function (s) { return s && s.key === 'forecastCoverage'; });
+  const isPublished = Boolean((pubVer && pubVer !== 'v0.0') || hasCycleSnapshot || (s2Obj && s2Obj.isPublished));
 
   const byKey = {};
   list.forEach(function (s) { if (s && s.key) byKey[s.key] = s; });
@@ -595,7 +629,7 @@ function computeLifecycleStageState_(stages, cycle, todayIso) {
       case 'facultyReview':
         return isPublished || hasApps || hasAssignments || (Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0) && Number(st.pending || 0) === 0);
       case 'forecastCoverage':
-        return !st.alert && (isPublished || hasApps || hasAssignments);
+        return isPublished || (!st.alert && (hasApps || hasAssignments));
       case 'applicationsAndFunding':
         return hasApps && !st.alert && (hasAssignments || !appWindowOpen);
       case 'guaranteedCoverage':
@@ -879,6 +913,14 @@ function getLaunchDashboardData(cycleId) {
     getActiveCycleRow_();
   const defaults = defaultCycleDatesFor_(targetCycleId);
 
+  const cycleSnapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
+    return String(s.Cycle_ID || '').trim() === targetCycleId;
+  });
+  const latestSnap = cycleSnapshots.length ? cycleSnapshots[cycleSnapshots.length - 1] : null;
+  const resolvedPubVer = (cycleRow.Published_Version && String(cycleRow.Published_Version).trim() !== 'v0.0')
+    ? String(cycleRow.Published_Version).trim()
+    : ((latestSnap && latestSnap.Version_Label) ? String(latestSnap.Version_Label).trim() : (cycleRow.Published_Version || 'v0.0'));
+
   const normalizedCycle = {
     Cycle_ID: targetCycleId,
     Status: cycleRow.Status || 'DRAFT',
@@ -895,10 +937,10 @@ function getLaunchDashboardData(cycleId) {
     Eval_Launch_AU: toIsoDateOrEmpty_(cycleRow.Eval_Launch_AU),
     Eval_Launch_WI: toIsoDateOrEmpty_(cycleRow.Eval_Launch_WI),
     Eval_Launch_SP: toIsoDateOrEmpty_(cycleRow.Eval_Launch_SP),
-    Published_Version: cycleRow.Published_Version || 'v0.0',
-    Published_At: cycleRow.Published_At || '',
-    Published_Doc_URL: cycleRow.Published_Doc_URL || '',
-    Published_PDF_URL: cycleRow.Published_PDF_URL || ''
+    Published_Version: resolvedPubVer,
+    Published_At: cycleRow.Published_At || (latestSnap && latestSnap.Published_At) || '',
+    Published_Doc_URL: cycleRow.Published_Doc_URL || (latestSnap && latestSnap.Export_Doc_ID ? ('https://docs.google.com/document/d/' + latestSnap.Export_Doc_ID + '/edit') : ''),
+    Published_PDF_URL: cycleRow.Published_PDF_URL || (latestSnap && latestSnap.Export_PDF_ID ? ('https://drive.google.com/file/d/' + latestSnap.Export_PDF_ID + '/view') : '')
   };
   const isCustomDates = Boolean(
     normalizedCycle.Faculty_Review_Open || normalizedCycle.Faculty_Review_Due ||
@@ -947,6 +989,7 @@ function getLaunchDashboardData(cycleId) {
   analytics.guaranteedCoverage = fullCoverage;
   const metrics = buildLaunchStageMetrics_({
     cycle: normalizedCycle,
+    cycleSnapshots: cycleSnapshots,
     courses: courses,
     facultyRequests: facultyRequests,
     forecastCoverage: forecastCoverage,
@@ -957,7 +1000,7 @@ function getLaunchDashboardData(cycleId) {
     incomingStudents: incomingStudents,
     analytics: analytics
   });
-  const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle);
+  const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle, null, cycleSnapshots);
   metrics.stages = lifecycle.stages;
   metrics.currentStage = lifecycle.currentStage;
 

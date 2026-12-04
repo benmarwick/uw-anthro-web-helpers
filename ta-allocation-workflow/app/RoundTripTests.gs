@@ -266,7 +266,11 @@ function runLiveRoundTripTests(opts) {
         });
         const liveRow = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (a) { return a.Assignment_ID === liveAsgId; });
         if (liveRow && typeof sendInstructorJobDescriptionInviteForRow_ === 'function') {
-          sendInstructorJobDescriptionInviteForRow_(liveRow, { skipIfAlreadySent: false, trigger: 'ROUND_TRIP_INTERACTIVE' });
+          sendInstructorJobDescriptionInviteForRow_(liveRow, {
+            skipIfAlreadySent: false,
+            trigger: 'ROUND_TRIP_INTERACTIVE',
+            subjectPrefix: '[Interactive Test — Ready to Sign] '
+          });
           report.emailsSent++;
           liveNote = '; also emailed an un-signed interactive Instructor JD invite for ' + liveAsgId;
         }

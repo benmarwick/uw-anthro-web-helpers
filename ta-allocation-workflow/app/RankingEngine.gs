@@ -121,18 +121,57 @@ function buildStructuredEligibilityMap_(selectedCriterionIds, mapRows, priorTaCo
     });
   });
 
-  // 3. Unlisted courses receive baseline eligibility for accommodation
+  // 3. Forecast courses with no ASE Document criteria grant open baseline eligibility
   (unlistedCourseKeys || []).forEach(function (k) {
-    if (!map[k]) {
-      map[k] = {
-        strength: CONFIG.CREDENTIAL_STRENGTH.NONE,
-        strengthLabel: 'None (Unlisted)',
-        reasons: ['Unlisted course: administrative baseline eligibility']
-      };
-    }
+    expandCourseCodeKeys_(k).forEach(function (ek) {
+      if (!map[ek]) {
+        map[ek] = {
+          strength: CONFIG.CREDENTIAL_STRENGTH.NONE,
+          strengthLabel: 'Open Eligibility (No ASE Criteria)',
+          reasons: ['No ASE Document criteria specified: open to any eligible student']
+        };
+      }
+    });
   });
 
   return map;
+}
+
+/**
+ * Wave F1 (F12): Returns normalized keys for every forecasted TA course that
+ * has zero active `Course_Criteria_Map` rows so every eligible applicant gets
+ * open baseline eligibility (`Open Eligibility (No ASE Criteria)`).
+ */
+function findUnlistedForecastCourseKeys_(forecast, mapRows, catalogRows) {
+  let activeCritIds = null;
+  if (Array.isArray(catalogRows) && catalogRows.length) {
+    activeCritIds = new Set();
+    catalogRows.forEach(function (c) {
+      if (c && String(c.Active).toUpperCase() !== 'FALSE' && c.Criterion_ID) {
+        activeCritIds.add(String(c.Criterion_ID).trim());
+      }
+    });
+  }
+
+  const mappedCourseKeys = new Set();
+  (mapRows || []).forEach(function (m) {
+    if (!m || !m.Course_Code) return;
+    if (activeCritIds && m.Criterion_ID && !activeCritIds.has(String(m.Criterion_ID).trim())) return;
+    expandCourseCodeKeys_(m.Course_Code).forEach(function (k) { mappedCourseKeys.add(k); });
+  });
+
+  const unlisted = new Set();
+  (forecast || []).forEach(function (c) {
+    if (!c || !(Number(c.tasNeeded || 0) > 0)) return;
+    const keys = expandCourseCodeKeys_(c.displayCode || c.normalizedCode || '');
+    const norm = c.normalizedCode || normCodeKey_(c.displayCode || '');
+    if (norm && keys.indexOf(norm) === -1) keys.push(norm);
+    const hasMapping = keys.some(function (k) { return mappedCourseKeys.has(k); });
+    if (!hasMapping) {
+      keys.forEach(function (k) { unlisted.add(k); });
+    }
+  });
+  return Array.from(unlisted);
 }
 
 /**
@@ -466,9 +505,51 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const ranked = rankedApplicants || [];
   const coverage = computeGuaranteedFundingCoverage_(apps, asgs, cycle);
 
+  // Pre-index applicants & funding flags so assignment-level student tooltip lists resolve full names and stars
+  const appByEmail = {};
+  const fundedFlagsByEmail = {};
+  const studentMetaByEmail = {};
+  apps.forEach(function (app) {
+    const em = String(app.Student_Email || '').trim().toLowerCase();
+    if (!em) return;
+    appByEmail[em] = app;
+    const name = (String(app.First_Name || '') + ' ' + String(app.Last_Name || '')).trim() || em;
+    const fundedFlags = typeof effectiveFundedFlags_ === 'function'
+      ? effectiveFundedFlags_(app)
+      : {
+          AU: String(app.Self_Funded_AU || '').toUpperCase() === 'YES',
+          WI: String(app.Self_Funded_WI || '').toUpperCase() === 'YES',
+          SP: String(app.Self_Funded_SP || '').toUpperCase() === 'YES',
+          verified: false
+        };
+    fundedFlagsByEmail[em] = fundedFlags;
+    studentMetaByEmail[em] = {
+      name: name,
+      email: em,
+      funded: Boolean(fundedFlags.AU || fundedFlags.WI || fundedFlags.SP)
+    };
+  });
+
+  function asgStudentRef(a) {
+    const em = String((a && a.TA_Email) || '').trim().toLowerCase();
+    const base = studentMetaByEmail[em];
+    const funded = Boolean(
+      (base && base.funded) ||
+      String((a && a.Guaranteed_Funding_Quarter) || '').toLowerCase() === 'yes'
+    );
+    return {
+      name: (base && base.name) || String((a && a.TA_Name) || em).trim() || em,
+      email: em,
+      funded: funded,
+      course: String((a && a.Course_Code) || '').trim(),
+      quarter: String((a && a.Quarter) || '').trim()
+    };
+  }
+
   const activeStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_PENDING', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'];
   const funnel = { PROPOSED: 0, READY_TO_NOTIFY: 0, OFFER_SENT: 0, CHANGE_SENT: 0, ACCEPTED: 0, DECLINED: 0, ACTIVE: 0, COMPLETED: 0 };
   const matchQuality = { priorTaHistory: 0, satisfies: 0, relevantTo: 0, manualOverride: 0, other: 0 };
+  const matchQualityStudents = { priorTaHistory: [], satisfies: [], relevantTo: [], manualOverride: [], other: [] };
   const studentQuarters = {};      // email -> Set(normalized quarterKey)
   const studentQuarterLabels = {}; // email -> Set(display quarter)
   const doubleBookings = [];
@@ -488,6 +569,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     const qk = normalizeQuarterKey_(qRaw) || qRaw;
     const course = String(a.Course_Code || '').trim();
     const prefix = coursePrefixDisplay_(course, '');
+    const sRef = asgStudentRef(a);
 
     if (em) {
       if (!studentQuarters[em]) studentQuarters[em] = new Set();
@@ -504,18 +586,44 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
 
     const cs = String(a.Credential_Strength || '');
     const src = String(a.Assignment_Source || '');
-    if (/Manual Override/i.test(src)) matchQuality.manualOverride++;
-    else if (cs === 'Prior TA History') matchQuality.priorTaHistory++;
-    else if (cs === 'Satisfies') matchQuality.satisfies++;
-    else if (cs === 'Relevant To') matchQuality.relevantTo++;
-    else matchQuality.other++;
+    if (/Manual Override/i.test(src)) {
+      matchQuality.manualOverride++;
+      matchQualityStudents.manualOverride.push(sRef);
+    } else if (cs === 'Prior TA History') {
+      matchQuality.priorTaHistory++;
+      matchQualityStudents.priorTaHistory.push(sRef);
+    } else if (cs === 'Satisfies') {
+      matchQuality.satisfies++;
+      matchQualityStudents.satisfies.push(sRef);
+    } else if (cs === 'Relevant To') {
+      matchQuality.relevantTo++;
+      matchQualityStudents.relevantTo.push(sRef);
+    } else {
+      matchQuality.other++;
+      matchQualityStudents.other.push(sRef);
+    }
 
     const lm = course.match(/\s*(\d)\d{2}/);
     const lvl = lm ? (lm[1] + '00-level') : 'Other';
-    if (!byCourseLevel[lvl]) byCourseLevel[lvl] = { guaranteed: 0, nonGuaranteed: 0, total: 0 };
-    if (String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes') byCourseLevel[lvl].guaranteed++;
-    else byCourseLevel[lvl].nonGuaranteed++;
+    if (!byCourseLevel[lvl]) {
+      byCourseLevel[lvl] = {
+        guaranteed: 0,
+        nonGuaranteed: 0,
+        total: 0,
+        guaranteedStudents: [],
+        nonGuaranteedStudents: [],
+        allStudents: []
+      };
+    }
+    if (String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes') {
+      byCourseLevel[lvl].guaranteed++;
+      byCourseLevel[lvl].guaranteedStudents.push(sRef);
+    } else {
+      byCourseLevel[lvl].nonGuaranteed++;
+      byCourseLevel[lvl].nonGuaranteedStudents.push(sRef);
+    }
     byCourseLevel[lvl].total++;
+    byCourseLevel[lvl].allStudents.push(sRef);
 
     const ck = courseQuarterMatchKey_(course, qRaw);
     filledByCourseQ[ck] = (filledByCourseQ[ck] || 0) + 1;
@@ -537,56 +645,76 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
 
   // --- Applicant Pool Statistics (legacy Sec 1-3) + Workload Balance + First-Time TAs + Missing Docs ---
   const workloadCounts = { 0: 0, 1: 0, 2: 0, '3+': 0 };
+  const workloadBalanceStudents = { 0: [], 1: [], 2: [], '3+': [] };
   const firstTimeTAs = [];
   const firstTimeCrossTab = [];
   const missingDocsD34 = [];
-  const appByEmail = {};
   const poolByProgMap = {};
   const seniorityTiers = ['PhD Candidate', 'Obtained UW MA', 'Pre-comprehensive'];
   const seniorityPoolMap = {};
   seniorityTiers.forEach(function (tier) {
-    seniorityPoolMap[tier] = { seniority: tier, total: 0, byProgram: {} };
+    seniorityPoolMap[tier] = { seniority: tier, total: 0, byProgram: {}, students: [] };
   });
   const taHistCounts = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6+': 0 };
+  const taHistStudents = { '0': [], '1': [], '2': [], '3': [], '4': [], '5': [], '6+': [] };
   const guaranteedPlacementGrid = [];
+  const totalAllStudents = [];
+  const totalEligibleStudents = [];
+  const totalIneligibleStudents = [];
 
   apps.forEach(function (app) {
     const em = String(app.Student_Email || '').trim().toLowerCase();
-    appByEmail[em] = app;
     const name = (String(app.First_Name || '') + ' ' + String(app.Last_Name || '')).trim() || em;
     const prog = String(app.Program || 'Unspecified').trim() || 'Unspecified';
     const isIneligible = String(app.Academic_Alert || '').toUpperCase().indexOf('YES') !== -1;
     const sen = canonicalSeniorityLabel_(app.Seniority);
     const taCount = Number(app.Prior_TA_Count || 0);
+    const fundedFlags = fundedFlagsByEmail[em] || { AU: false, WI: false, SP: false, verified: false };
+    const hasAnyFunding = Boolean(fundedFlags.AU || fundedFlags.WI || fundedFlags.SP);
+    const stuRef = { name: name, email: em, funded: hasAnyFunding };
 
     // 1. Applicant pool by program
-    if (!poolByProgMap[prog]) poolByProgMap[prog] = { program: prog, total: 0, eligible: 0, ineligible: 0 };
+    if (!poolByProgMap[prog]) {
+      poolByProgMap[prog] = {
+        program: prog,
+        total: 0,
+        eligible: 0,
+        ineligible: 0,
+        allStudents: [],
+        eligibleStudents: [],
+        ineligibleStudents: []
+      };
+    }
     poolByProgMap[prog].total++;
-    if (isIneligible) poolByProgMap[prog].ineligible++;
-    else poolByProgMap[prog].eligible++;
+    poolByProgMap[prog].allStudents.push(stuRef);
+    totalAllStudents.push(stuRef);
+    if (isIneligible) {
+      poolByProgMap[prog].ineligible++;
+      poolByProgMap[prog].ineligibleStudents.push(stuRef);
+      totalIneligibleStudents.push(stuRef);
+    } else {
+      poolByProgMap[prog].eligible++;
+      poolByProgMap[prog].eligibleStudents.push(stuRef);
+      totalEligibleStudents.push(stuRef);
+    }
 
     // 2. Seniority pool x program
     seniorityPoolMap[sen].total++;
     seniorityPoolMap[sen].byProgram[prog] = (seniorityPoolMap[sen].byProgram[prog] || 0) + 1;
+    seniorityPoolMap[sen].students.push(stuRef);
 
     // 3. Prior TA history distribution (0..5, 6+)
     const bucketKey = taCount >= 6 ? '6+' : String(Math.max(0, Math.floor(taCount)));
-    if (taHistCounts[bucketKey] !== undefined) taHistCounts[bucketKey]++;
+    if (taHistCounts[bucketKey] !== undefined) {
+      taHistCounts[bucketKey]++;
+      taHistStudents[bucketKey].push(stuRef);
+    }
 
     // 4. Workload balance & First-Time TAs
     const n = studentQuarters[em] ? studentQuarters[em].size : 0;
-    if (n >= 3) workloadCounts['3+']++;
-    else workloadCounts[n]++;
-
-    const fundedFlags = typeof effectiveFundedFlags_ === 'function'
-      ? effectiveFundedFlags_(app)
-      : {
-          AU: String(app.Self_Funded_AU || '').toUpperCase() === 'YES',
-          WI: String(app.Self_Funded_WI || '').toUpperCase() === 'YES',
-          SP: String(app.Self_Funded_SP || '').toUpperCase() === 'YES',
-          verified: false
-        };
-    const hasAnyFunding = Boolean(fundedFlags.AU || fundedFlags.WI || fundedFlags.SP);
+    const wlKey = n >= 3 ? '3+' : n;
+    workloadCounts[wlKey]++;
+    workloadBalanceStudents[wlKey].push(stuRef);
 
     if (n > 0 && taCount === 0) {
       firstTimeTAs.push({
@@ -665,7 +793,10 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     totals: {
       total: apps.length,
       eligible: applicantPoolRows.reduce(function (s, r) { return s + r.eligible; }, 0),
-      ineligible: applicantPoolRows.reduce(function (s, r) { return s + r.ineligible; }, 0)
+      ineligible: applicantPoolRows.reduce(function (s, r) { return s + r.ineligible; }, 0),
+      allStudents: totalAllStudents,
+      eligibleStudents: totalEligibleStudents,
+      ineligibleStudents: totalIneligibleStudents
     }
   };
 
@@ -683,7 +814,8 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
       label: k,
       count: cnt,
       pct: apps.length ? Math.round((cnt / apps.length) * 1000) / 10 : 0,
-      group: k === '6+' ? 'B (6+)' : 'A (<=5)'
+      group: k === '6+' ? 'B (6+)' : 'A (<=5)',
+      students: taHistStudents[k] || []
     };
   });
   const taHistoryDist = {
@@ -695,6 +827,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
 
   // --- Seniority Placement Summary for Appointed TAs (legacy Sec 9) ---
   const appointedBySen = { 'PhD Candidate': 0, 'Obtained UW MA': 0, 'Pre-comprehensive': 0 };
+  const appointedStudentsBySen = { 'PhD Candidate': [], 'Obtained UW MA': [], 'Pre-comprehensive': [] };
   let totalAppointed = 0;
   asgs.forEach(function (a) {
     const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
@@ -704,6 +837,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     const app = appByEmail[em];
     const sen = canonicalSeniorityLabel_(app ? app.Seniority : (a.Seniority || ''));
     appointedBySen[sen] = (appointedBySen[sen] || 0) + 1;
+    appointedStudentsBySen[sen].push(asgStudentRef(a));
     totalAppointed++;
   });
   const seniorityAppointed = {
@@ -716,7 +850,9 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
         appointed: cnt,
         pct: totalAppointed ? Math.round((cnt / totalAppointed) * 1000) / 10 : 0,
         poolCount: poolCnt,
-        poolPct: apps.length ? Math.round((poolCnt / apps.length) * 1000) / 10 : 0
+        poolPct: apps.length ? Math.round((poolCnt / apps.length) * 1000) / 10 : 0,
+        appointedStudents: appointedStudentsBySen[tier] || [],
+        poolStudents: seniorityPoolMap[tier].students || []
       };
     })
   };
@@ -744,6 +880,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     }).length;
     return {
       course: c.displayCode,
+      title: String(c.title || c.Title || '').trim(),
       normalizedCode: c.normalizedCode || normCodeKey_(c.displayCode),
       prefix: coursePrefixDisplay_(c.displayCode, c.prefixKey),
       quarter: qLabel || qk,
@@ -798,28 +935,40 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const matrix = {};
   const prefixTotals = {};
   const quarterTotals = {};
-  qOrder.forEach(function (qk) { quarterTotals[qk] = { requested: 0, filled: 0, gap: 0 }; });
+  qOrder.forEach(function (qk) { quarterTotals[qk] = { requested: 0, filled: 0, gap: 0, courses: [] }; });
   let grandRequested = 0;
   let grandFilled = 0;
+  const grandCourses = [];
 
   prefixes.forEach(function (pref) {
     matrix[pref] = {};
-    prefixTotals[pref] = { requested: 0, filled: 0, gap: 0 };
+    prefixTotals[pref] = { requested: 0, filled: 0, gap: 0, courses: [] };
     qOrder.forEach(function (qk) {
-      const req = courseFill
-        .filter(function (cf) { return cf.prefix === pref && cf.quarterKey === qk; })
-        .reduce(function (s, cf) { return s + cf.slotsNeeded; }, 0);
+      const cellItems = courseFill.filter(function (cf) { return cf.prefix === pref && cf.quarterKey === qk; });
+      const cellCourses = cellItems.map(function (cf) {
+        return {
+          code: cf.course,
+          title: cf.title || '',
+          filled: cf.filled,
+          requested: cf.slotsNeeded,
+          quarter: cf.quarter
+        };
+      });
+      const req = cellItems.reduce(function (s, cf) { return s + cf.slotsNeeded; }, 0);
       const fil = filledByPrefixQ[pref + '|' + qk] || 0;
       const gap = req - fil;
-      matrix[pref][qk] = { requested: req, filled: fil, gap: gap };
+      matrix[pref][qk] = { requested: req, filled: fil, gap: gap, courses: cellCourses };
       prefixTotals[pref].requested += req;
       prefixTotals[pref].filled += fil;
       prefixTotals[pref].gap += gap;
+      prefixTotals[pref].courses = prefixTotals[pref].courses.concat(cellCourses);
       quarterTotals[qk].requested += req;
       quarterTotals[qk].filled += fil;
       quarterTotals[qk].gap += gap;
+      quarterTotals[qk].courses = quarterTotals[qk].courses.concat(cellCourses);
       grandRequested += req;
       grandFilled += fil;
+      cellCourses.forEach(function (cc) { grandCourses.push(cc); });
     });
   });
 
@@ -829,14 +978,16 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     matrix: matrix,
     prefixTotals: prefixTotals,
     quarterTotals: quarterTotals,
-    grandTotal: { requested: grandRequested, filled: grandFilled, gap: grandRequested - grandFilled }
+    grandTotal: { requested: grandRequested, filled: grandFilled, gap: grandRequested - grandFilled, courses: grandCourses }
   };
 
   return {
     guaranteedCoverage: coverage,
     funnel: funnel,
     matchQuality: matchQuality,
+    matchQualityStudents: matchQualityStudents,
     workloadBalance: workloadCounts,
+    workloadBalanceStudents: workloadBalanceStudents,
     doubleBookings: doubleBookings,
     firstTimeTAs: firstTimeTAs,
     firstTimeCrossTab: firstTimeCrossTab,
@@ -865,6 +1016,7 @@ if (typeof module !== 'undefined' && module.exports) {
     canonicalSeniorityLabel_,
     coursePrefixDisplay_,
     buildStructuredEligibilityMap_,
+    findUnlistedForecastCourseKeys_,
     comparePolicyCriteria_,
     areApplicantsTied_,
     compareApplicantsForCourse_,

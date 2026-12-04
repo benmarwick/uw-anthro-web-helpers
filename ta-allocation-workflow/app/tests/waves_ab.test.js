@@ -433,7 +433,13 @@ test('Q4: LaunchService date validation, defaults, Tufte inline SVGs, and 7-stag
     emailLog: [{ Template_Code: 'TS-REMINDER', Status: 'SENT', Timestamp: '2027-10-15T16:00:00Z' }]
   });
   assert.strictEqual(metrics.stages.length, 7);
-  assert.strictEqual(metrics.stages[1].alert, true);
+  // Wave F13: published v1.0 clears Stage 2 alert; unpublished v0.0 keeps Stage 2 alert active
+  assert.strictEqual(metrics.stages[1].alert, false);
+  const unpubMetrics = lnc.buildLaunchStageMetrics_({
+    cycle: { Cycle_ID: '2027-28', Published_Version: 'v0.0' },
+    forecastCoverage: { checkedForecastCourses: 2, missingCourses: [{ course: 'ANTH 399' }], missingCriteria: [], allCovered: false }
+  });
+  assert.strictEqual(unpubMetrics.stages[1].alert, true);
   assert.strictEqual(metrics.stages[3].alert, true);
   assert.strictEqual(metrics.drilldownBadges['ase-doc'], 'v1.0');
 });

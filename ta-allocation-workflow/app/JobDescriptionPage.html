@@ -22,6 +22,9 @@
     .btn.secondary.active { background:var(--tint); border-color:var(--primary); color:var(--primary); }
     .role-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; padding:8px 10px; background:var(--gold-tint); border:1px solid var(--border); border-radius:6px; font-size:12.5px; }
     .signed-summary { background:#F9FAFB; border:1px solid #E5E7EB; border-radius:6px; padding:12px 14px; margin:12px 0; font-size:13.5px; }
+    .req { color:#991B1B; font-weight:700; margin-left:2px; }
+    .jd-err { display:none; margin:12px 0 0; padding:10px 12px; border:1px solid #F5C2C2; border-left:4px solid #991B1B; background:#FDF0F0; color:#991B1B; border-radius:4px; font-size:13px; font-weight:600; }
+    .jd-err.show { display:block; }
   </style>
 </head>
 <body>
@@ -51,15 +54,38 @@
 
     function submitInstructor() {
       const duties = Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value);
+      const weeklyHours = (document.getElementById('weeklyHours').value || '').trim();
+      const meetingCadence = (document.getElementById('meetingCadence').value || '').trim();
+      const expectationsText = (document.getElementById('expectations').value || '').trim();
+      const feedbackPlanText = (document.getElementById('feedbackPlan').value || '').trim();
+      const errEl = document.getElementById('jdErr');
+      const errs = [];
+      if (!duties.length) errs.push('check at least one assigned duty');
+      const hrsNum = Number(weeklyHours);
+      if (!weeklyHours || isNaN(hrsNum) || hrsNum <= 0 || hrsNum > 40) errs.push('enter estimated weekly hours (1–40)');
+      if (!meetingCadence) errs.push('enter the weekly instructor-TA meeting schedule');
+      if (!expectationsText) errs.push('describe expectations for satisfactory performance');
+      if (!feedbackPlanText) errs.push('describe how written feedback will be provided');
+      if (errs.length) {
+        if (errEl) {
+          errEl.textContent = 'Please complete all required fields before signing: ' + errs.join('; ') + '.';
+          errEl.classList.add('show');
+        }
+        return;
+      }
+      if (errEl) { errEl.textContent = ''; errEl.classList.remove('show'); }
       google.script.run.withSuccessHandler(() => {
         alert('Instructor draft signed and emailed to the TA for review and countersignature.');
         load();
-      }).withFailureHandler(e => alert(e.message)).submitInstructorJobDescription(TOKEN, {
+      }).withFailureHandler(e => {
+        if (errEl) { errEl.textContent = e.message; errEl.classList.add('show'); }
+        else alert(e.message);
+      }).submitInstructorJobDescription(TOKEN, {
         selectedDuties: duties,
-        weeklyHours: document.getElementById('weeklyHours').value,
-        meetingCadence: document.getElementById('meetingCadence').value,
-        expectationsText: document.getElementById('expectations').value,
-        feedbackPlanText: document.getElementById('feedbackPlan').value
+        weeklyHours: weeklyHours,
+        meetingCadence: meetingCadence,
+        expectationsText: expectationsText,
+        feedbackPlanText: feedbackPlanText
       });
     }
 
@@ -127,16 +153,18 @@
       ).join('');
 
       document.getElementById('content').innerHTML = meta + roleSwitcher +
-        '<h3>Select Assigned Duties (30-item UW Anthropology Checklist)</h3>' +
+        '<h3>Select Assigned Duties (30-item UW Anthropology Checklist) <span class="req">*</span></h3>' +
         '<div class="duty-grid">' + checks + '</div>' +
-        '<label class="fld">Estimated Average Weekly Hours (typically up to 20 hrs/wk for 50% FTE)</label>' +
-        '<input type="number" id="weeklyHours" min="1" max="40" value="' + esc(ex.Weekly_Hours || 20) + '">' +
-        '<label class="fld">Weekly Instructor–TA Meeting Schedule</label>' +
-        '<input type="text" id="meetingCadence" value="' + esc(ex.Meeting_Cadence || '') + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am">' +
-        '<label class="fld">Expectations for Satisfactory Performance</label>' +
-        '<textarea id="expectations" rows="3">' + esc(ex.Expectations_Text || '') + '</textarea>' +
-        '<label class="fld">How Written Feedback Will Be Provided</label>' +
-        '<textarea id="feedbackPlan" rows="2">' + esc(ex.Feedback_Plan_Text || '') + '</textarea>' +
+        '<p style="font-size:12px;color:#5F6368;margin:8px 0 4px"><span class="req">*</span> All four fields below are required before signing.</p>' +
+        '<label class="fld" for="weeklyHours">Estimated Average Weekly Hours (typically up to 20 hrs/wk for 50% FTE) <span class="req">*</span></label>' +
+        '<input type="number" id="weeklyHours" min="1" max="40" required value="' + esc(ex.Weekly_Hours || 20) + '">' +
+        '<label class="fld" for="meetingCadence">Weekly Instructor–TA Meeting Schedule <span class="req">*</span></label>' +
+        '<input type="text" id="meetingCadence" required value="' + esc(ex.Meeting_Cadence || '') + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am">' +
+        '<label class="fld" for="expectations">Expectations for Satisfactory Performance <span class="req">*</span></label>' +
+        '<textarea id="expectations" rows="3" required>' + esc(ex.Expectations_Text || '') + '</textarea>' +
+        '<label class="fld" for="feedbackPlan">How Written Feedback Will Be Provided <span class="req">*</span></label>' +
+        '<textarea id="feedbackPlan" rows="2" required>' + esc(ex.Feedback_Plan_Text || '') + '</textarea>' +
+        '<div id="jdErr" class="jd-err" role="alert"></div>' +
         '<div style="margin-top:14px"><button class="btn" onclick="submitInstructor()">Sign Instructor Draft &amp; Send to TA</button></div>';
     }
 

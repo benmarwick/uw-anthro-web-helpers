@@ -16,6 +16,9 @@ function validateJobDescriptionDraft_(payload) {
   if (!duties.length) return 'Please check at least one job duty from the 30-item checklist.';
   const hours = Number(payload.weeklyHours);
   if (isNaN(hours) || hours <= 0 || hours > 40) return 'Estimated weekly hours must be a positive number (typically up to 20 hours/week for a 50% TA appointment).';
+  if ((payload.meetingCadence !== undefined || payload.requireMeetingCadence === true) && !String(payload.meetingCadence || '').trim()) {
+    return 'Please enter the weekly instructor-TA meeting schedule.';
+  }
   if (!String(payload.expectationsText || '').trim()) return 'Please describe what constitutes satisfactory performance of TA duties.';
   if (!String(payload.feedbackPlanText || '').trim()) return 'Please describe how you will provide written feedback during the quarter.';
   return null;
@@ -94,10 +97,11 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
     referenceId: asg.Assignment_ID || (asg.Course_Code + '-' + qShort)
   });
 
+  const subjectPrefix = String(o.subjectPrefix || '');
   return {
     templateCode: 'JD-INSTRUCTOR-INVITE',
     to: instrEmail,
-    subject: settings.EMAIL_PREFIX_ALLOC + ' Action Needed: Complete TA Job Description — ' + asg.Course_Code + ' (' + qShort + ')',
+    subject: subjectPrefix + settings.EMAIL_PREFIX_ALLOC + ' Action Needed: Complete TA Job Description — ' + asg.Course_Code + ' (' + qShort + ')',
     body: rendered.body,
     htmlBody: rendered.htmlBody,
     senderName: rendered.senderName,
@@ -139,7 +143,8 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
   const mail = composeInstructorJobDescriptionInviteEmail_(asg, {
     settings: settings,
     jdUrl: jdUrl,
-    timesheetUrl: asg.Timesheet_URL || ''
+    timesheetUrl: asg.Timesheet_URL || '',
+    subjectPrefix: o.subjectPrefix || ''
   });
 
   sendFormattedTaEmail_({
@@ -240,7 +245,8 @@ function getJobDescriptionData(token) {
 
 function submitInstructorJobDescription(token, payload) {
   const email = assertUwUser_();
-  const err = validateJobDescriptionDraft_(payload);
+  const checkedPayload = Object.assign({ meetingCadence: '' }, payload || {});
+  const err = validateJobDescriptionDraft_(checkedPayload);
   if (err) throw new Error(err);
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);

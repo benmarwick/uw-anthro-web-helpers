@@ -78,8 +78,11 @@
     .tufte-note { font-size:12px; color:var(--muted); margin:0 0 8px; }
     .cell-none { color:#9CA3AF; }
     .muted { color:var(--muted); font-size:12px; }
-    /* Clean SVG hover popover */
-    #svgTooltip { position:fixed; z-index:90; pointer-events:none; display:none; max-width:290px; background:#1F2933; color:#fff; padding:6px 9px; border-radius:4px; font-size:12px; line-height:1.35; box-shadow:0 4px 12px rgba(0,0,0,0.18); }
+    /* Clean SVG & multi-line table hover popover */
+    #svgTooltip { position:fixed; z-index:90; pointer-events:none; display:none; max-width:340px; white-space:pre-line; background:#1F2933; color:#fff; padding:7px 10px; border-radius:4px; font-size:12px; line-height:1.38; box-shadow:0 4px 14px rgba(0,0,0,0.22); }
+    .tip-cell { cursor:help; }
+    .stu-link { color:var(--primary); text-decoration:none; border-bottom:1px dotted #9A93AC; }
+    .stu-link:hover { color:var(--dark); text-decoration:underline; border-bottom-style:solid; }
     /* Time Schedule Sync modal */
     .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(31,41,51,0.52); z-index:80; align-items:center; justify-content:center; padding:16px; }
     .modal-backdrop.open { display:flex; }
@@ -384,6 +387,41 @@
       const v = WB.priorTaCountByEmail[String(email).trim().toLowerCase()];
       return (v === undefined || v === null || v === '') ? null : Number(v);
     }
+    function studentProfileLink(name, email, strong) {
+      const displayName = String(name || email || '').trim();
+      const label = strong ? ('<strong>' + esc(displayName) + '</strong>') : esc(displayName);
+      const em = String(email || '').trim();
+      if (!em) return label;
+      const baseUrl = (WB && WB.appUrl) ? WB.appUrl : '';
+      const href = baseUrl
+        ? (baseUrl + '?view=student-profile&email=' + encodeURIComponent(em))
+        : ('?view=student-profile&email=' + encodeURIComponent(em));
+      return '<a class="stu-link" target="_blank" href="' + esc(href) + '" title="Open Unified Student Profile for ' + esc(displayName) + '">' + label + '</a>';
+    }
+    function formatStudentsTip(header, students) {
+      const list = Array.isArray(students) ? students : [];
+      if (!list.length) return header + '\nNone';
+      const maxShow = 25;
+      const lines = list.slice(0, maxShow).map(s => {
+        const star = s && s.funded ? ' ⭐' : '';
+        const ctx = (s && s.course) ? (' (' + s.course + (s.quarter ? (' ' + s.quarter) : '') + ')') : '';
+        return '• ' + String((s && (s.name || s.email)) || '') + star + ctx;
+      });
+      if (list.length > maxShow) lines.push('… and ' + (list.length - maxShow) + ' more');
+      return header + '\n' + lines.join('\n');
+    }
+    function formatCoursesTip(header, courses) {
+      const list = Array.isArray(courses) ? courses : [];
+      if (!list.length) return header + '\nNo forecasted TA courses';
+      const maxShow = 25;
+      const lines = list.slice(0, maxShow).map(c => {
+        const title = (c && c.title) || courseTitleFor(c && c.code);
+        const qPart = (c && c.quarter) ? (' [' + c.quarter + ']') : '';
+        return '• ' + String((c && c.code) || '') + qPart + ' (' + Number((c && c.filled) || 0) + '/' + Number((c && c.requested) || 0) + ')' + (title ? (': ' + title) : '');
+      });
+      if (list.length > maxShow) lines.push('… and ' + (list.length - maxShow) + ' more');
+      return header + '\n' + lines.join('\n');
+    }
 
     // Hover popover for all SVG visualizations with [data-tip]
     (function wireSvgTooltip() {
@@ -403,9 +441,12 @@
         tip.style.display = 'block';
         const pad = 12;
         const left = Math.min(window.innerWidth - tip.offsetWidth - pad, e.clientX + pad);
-        const top = Math.max(pad, e.clientY - tip.offsetHeight - 10);
+        const preferredTop = e.clientY - tip.offsetHeight - 10;
+        const top = preferredTop >= pad
+          ? preferredTop
+          : Math.min(window.innerHeight - tip.offsetHeight - pad, e.clientY + 14);
         tip.style.left = Math.max(pad, left) + 'px';
-        tip.style.top = top + 'px';
+        tip.style.top = Math.max(pad, top) + 'px';
       });
       document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     })();
@@ -791,18 +832,13 @@
             (a.Decline_Note ? '<br><em>' + esc(a.Decline_Note) + '</em>' : '') + '</div>'
           : '';
         const stFill = statusCellFillClass(a.Assignment_Status);
-        const cred = String(a.Credential_Strength || '').trim();
-        const credTagCls = (cred === 'Prior TA History' || cred === 'Satisfies') ? 'ok' : (cred === 'Relevant To' ? 'warn' : '');
-        const priorN = priorTaCountFor(a.TA_Email);
         const mg = mygradLinkInfo(a.TA_Email);
         const isChecked = SELECTED_ASG_IDS.has(a.Assignment_ID);
         const isDirty = DIRTY_IDS.has(a.Assignment_ID);
 
         const taMetaParts = [];
-        if (cred) taMetaParts.push('<span class="tag ' + credTagCls + '">' + esc(cred) + '</span>');
-        if (priorN !== null) taMetaParts.push('<span class="tag" title="Prior UW Anthropology TA quarters (ASE C.3)">Prior TA: ' + priorN + ' qtrs</span>');
         if (a.TA_Email) {
-          taMetaParts.push('<a href="' + esc(WB.appUrl) + '?view=student-profile&email=' + encodeURIComponent(a.TA_Email) + '" target="_blank" style="color:var(--primary)">Student Profile →</a>');
+          taMetaParts.push(studentProfileLink(a.TA_Name ? (a.TA_Name + ' — Profile →') : 'Student Profile →', a.TA_Email, false));
         }
         if (mg && mg.transcriptUrl) {
           taMetaParts.push('<a href="' + esc(mg.transcriptUrl) + '" target="_blank" style="color:var(--dark)">MyGrad Transcript →</a>');
@@ -928,13 +964,16 @@
           candidates.forEach(r => { const rk = String(r.Rank); rankFreq[rk] = (rankFreq[rk] || 0) + 1; });
 
           const courseSlots = asgsByCourseQ[ck] || [];
+          const existingSlotIndexes = courseSlots.map(x => Number(x.Slot_Index || 1)).filter(n => n > 0);
+          const maxSlot = Math.max(1, Number(c.slotsNeeded || 1), ...existingSlotIndexes);
           const slotOptionsBase = [];
-          for (let sIdx = 1; sIdx <= Math.max(1, c.slotsNeeded); sIdx++) {
+          for (let sIdx = 1; sIdx <= maxSlot; sIdx++) {
             const holder = courseSlots.find(x => Number(x.Slot_Index || 1) === sIdx);
             const hStar = holder && String(holder.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes' ? ' ⭐' : '';
             const hLabel = holder ? (holder.TA_Name + hStar + ' [' + holder.Assignment_Status + ']') : 'Open';
             slotOptionsBase.push({ idx: sIdx, label: 'Slot #' + sIdx + ' (' + hLabel + ')' });
           }
+          slotOptionsBase.push({ idx: maxSlot + 1, label: '+ Add Extra Slot #' + (maxSlot + 1) + ' (Open)' });
 
           const subRows = candidates.map((r, rIdx) => {
             const em = String(r.Email || '').trim().toLowerCase();
@@ -990,7 +1029,7 @@
 
             return '<tr>' +
               '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn">Tie</span>' : '') + '</td>' +
-              '<td><strong>' + esc(r.Applicant_Name) + '</strong>' + star + '<br><a href="' + esc(WB.appUrl) + '?view=student-profile&email=' + encodeURIComponent(r.Email) + '" target="_blank" style="font-size:11px;color:var(--primary)">Profile →</a></td>' +
+              '<td>' + studentProfileLink(r.Applicant_Name, r.Email, true) + star + '</td>' +
               '<td>' + esc(r.Program) + '</td>' +
               '<td class="' + liveClass + '">' + liveHtml + '</td>' +
               '<td class="' + typeClass + '">' + typeHtml + '</td>' +
@@ -1075,7 +1114,7 @@
       const barW = 34;
       const gap = 10;
       const chartH = 72;
-      const padTop = 18;
+      const padTop = 34;
       const totalW = buckets.length * (barW + gap) + 16;
       const totalH = chartH + padTop + 26;
       const ruleX = 6 * (barW + gap) + 3;
@@ -1085,11 +1124,13 @@
         const x = 8 + i * (barW + gap);
         const h = Math.round(((b.count || 0) / maxC) * chartH);
         const y = padTop + (chartH - h);
+        const labelY = Math.max(28, y - 4);
         const fill = b.label === '6+' ? '#85754D' : '#4B2E83';
-        const tip = 'Prior TA quarters: ' + b.label + ' — ' + b.count + '/' + total + ' applicants (' + b.pct + '%, Group ' + b.group + ')';
-        return '<g data-tip="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
+        const hdr = 'Prior TA quarters: ' + b.label + ' — ' + b.count + '/' + total + ' applicants (' + b.pct + '%, Group ' + b.group + ')';
+        const tip = formatStudentsTip(hdr, b.students);
+        return '<g data-tip="' + esc(tip) + '" class="tip-cell"><title>' + esc(tip) + '</title>' +
           '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(2, h) + '" fill="' + fill + '" rx="1"/>' +
-          '<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" text-anchor="middle" font-size="10" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
+          '<text x="' + (x + barW / 2) + '" y="' + labelY + '" text-anchor="middle" font-size="10" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
           '<text x="' + (x + barW / 2) + '" y="' + (padTop + chartH + 14) + '" text-anchor="middle" font-size="11" fill="#5F6368">' + esc(b.label) + '</text>' +
           '</g>';
       }).join('');
@@ -1097,9 +1138,9 @@
       return '<svg width="100%" style="max-width:' + totalW + 'px" viewBox="0 0 ' + totalW + ' ' + totalH + '" role="img" aria-label="Prior TA quarters histogram">' +
         '<title>' + esc(ruleTip) + '</title>' +
         '<line x1="6" y1="' + (padTop + chartH) + '" x2="' + (totalW - 6) + '" y2="' + (padTop + chartH) + '" stroke="#DCD8E6" stroke-width="1"/>' +
-        '<line x1="' + ruleX + '" y1="4" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '"><title>' + esc(ruleTip) + '</title></line>' +
-        '<text x="' + (ruleX - 4) + '" y="11" text-anchor="end" font-size="9" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
-        '<text x="' + (ruleX + 4) + '" y="11" text-anchor="start" font-size="9" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
+        '<line x1="' + ruleX + '" y1="18" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '"><title>' + esc(ruleTip) + '</title></line>' +
+        '<text x="' + (ruleX - 4) + '" y="12" text-anchor="end" font-size="9.5" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
+        '<text x="' + (ruleX + 4) + '" y="12" text-anchor="start" font-size="9.5" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
         bars + '</svg>';
     }
 
@@ -1111,19 +1152,19 @@
         rows.map(r => {
           const barW = Math.round((r.pct / 100) * w);
           const tickX = Math.round((r.poolPct / 100) * w);
-          const tip = r.seniority + ': ' + r.appointed + '/' + totalApp + ' appointed (' + r.pct + '%) vs. ' + r.poolCount + ' in applicant pool (' + r.poolPct + '%)';
-          const tickTip = 'Applicant pool baseline for ' + r.seniority + ': ' + r.poolPct + '% (' + r.poolCount + ' applicants)';
-          const svg = '<svg width="' + w + '" height="18" viewBox="0 0 ' + w + ' 18" style="vertical-align:middle" data-tip="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '">' +
-            '<title>' + esc(tip) + '</title>' +
+          const appTip = formatStudentsTip(r.seniority + ' — Appointed (' + r.appointed + '/' + totalApp + ', ' + r.pct + '%):', r.appointedStudents);
+          const poolTip = formatStudentsTip(r.seniority + ' — Applicant Pool (' + r.poolCount + ', ' + r.poolPct + '%):', r.poolStudents);
+          const svg = '<svg width="' + w + '" height="18" viewBox="0 0 ' + w + ' 18" style="vertical-align:middle" data-tip="' + esc(appTip) + '" role="img" aria-label="' + esc(appTip) + '">' +
+            '<title>' + esc(appTip) + '</title>' +
             '<rect x="0" y="4" width="' + w + '" height="10" fill="#ECEAF2" rx="1"/>' +
             '<rect x="0" y="4" width="' + barW + '" height="10" fill="#4B2E83" rx="1"/>' +
-            '<line x1="' + tickX + '" y1="1" x2="' + tickX + '" y2="17" stroke="#85754D" stroke-width="2.2" data-tip="' + esc(tickTip) + '"><title>' + esc(tickTip) + '</title></line>' +
+            '<line x1="' + tickX + '" y1="1" x2="' + tickX + '" y2="17" stroke="#85754D" stroke-width="2.2" data-tip="' + esc(poolTip) + '"><title>' + esc(poolTip) + '</title></line>' +
             '</svg>';
           return '<tr><td><strong>' + esc(r.seniority) + '</strong></td>' +
-            '<td class="num">' + r.appointed + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(appTip) + '" title="' + esc(appTip) + '">' + r.appointed + '</td>' +
             '<td class="num">' + r.pct + '%</td>' +
             '<td>' + svg + '</td>' +
-            '<td class="num">' + r.poolCount + ' (' + r.poolPct + '%)</td></tr>';
+            '<td class="num tip-cell" data-tip="' + esc(poolTip) + '" title="' + esc(poolTip) + '">' + r.poolCount + ' (' + r.poolPct + '%)</td></tr>';
         }).join('') +
         '<tr><th>Total Active Appointments</th><th class="num">' + totalApp + '</th><th class="num">100%</th><th></th><th></th></tr>' +
         '</tbody></table>';
@@ -1185,7 +1226,7 @@
         const verTag = g.verified
           ? ' <span class="tag ok">Verified</span>'
           : ' <span class="tag warn">Self-report</span>';
-        return '<tr><td><strong>' + esc(g.studentName) + '</strong> <span title="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' + verTag +
+        return '<tr><td>' + studentProfileLink(g.studentName, g.studentEmail, true) + ' <span title="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' + verTag +
           '</td><td>' + esc(g.program) + '</td>' + cells + '</tr>';
       }).join('');
 
@@ -1208,22 +1249,36 @@
       // 1. Applicant Pool Statistics
       const pool = an.applicantPoolByProgram || { rows: [], totals: { total: 0, eligible: 0, ineligible: 0 } };
       const maxProg = Math.max(1, ...pool.rows.map(r => r.total));
+      const totAllTip = formatStudentsTip('All Submitted Applicants (' + pool.totals.total + '):', pool.totals.allStudents);
+      const totEligTip = formatStudentsTip('Eligible Applicants (' + pool.totals.eligible + '):', pool.totals.eligibleStudents);
+      const totAlertTip = formatStudentsTip('Academic Alert (' + pool.totals.ineligible + '):', pool.totals.ineligibleStudents);
       const poolTable = '<table><thead><tr><th>Program</th><th class="num">Total</th><th class="num">Eligible</th><th class="num">Alert</th><th>Distribution</th></tr></thead><tbody>' +
         (pool.rows.map(r => {
           const pct = pool.totals.total ? Math.round((r.total / pool.totals.total) * 1000) / 10 : 0;
-          const tipA = r.program + ': ' + r.eligible + '/' + r.total + ' eligible (' + pct + '% of applicant pool)';
-          const tipB = r.ineligible + ' on Academic Alert';
-          return '<tr><td>' + esc(r.program) + '</td><td class="num">' + r.total + '</td><td class="num">' + r.eligible + '</td><td class="num ' + (r.ineligible ? 'cf-open' : '') + '">' + r.ineligible + '</td><td>' + svgStackedBar(r.eligible, r.ineligible, maxProg, 110, 12, tipA, tipB) + '</td></tr>';
+          const allTip = formatStudentsTip(r.program + ' — All (' + r.total + ', ' + pct + '%):', r.allStudents);
+          const eligTip = formatStudentsTip(r.program + ' — Eligible (' + r.eligible + '/' + r.total + '):', r.eligibleStudents);
+          const alertTip = formatStudentsTip(r.program + ' — Academic Alert (' + r.ineligible + '):', r.ineligibleStudents);
+          return '<tr><td>' + esc(r.program) + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(allTip) + '" title="' + esc(allTip) + '">' + r.total + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(eligTip) + '" title="' + esc(eligTip) + '">' + r.eligible + '</td>' +
+            '<td class="num tip-cell ' + (r.ineligible ? 'cf-open' : '') + '" data-tip="' + esc(alertTip) + '" title="' + esc(alertTip) + '">' + r.ineligible + '</td>' +
+            '<td>' + svgStackedBar(r.eligible, r.ineligible, maxProg, 110, 12, eligTip, alertTip) + '</td></tr>';
         }).join('') || '<tr><td colspan="5" class="muted">No submitted applications yet.</td></tr>') +
-        '<tr><th>Total</th><th class="num">' + pool.totals.total + '</th><th class="num">' + pool.totals.eligible + '</th><th class="num">' + pool.totals.ineligible + '</th><th></th></tr>' +
+        '<tr><th>Total</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totAllTip) + '" title="' + esc(totAllTip) + '">' + pool.totals.total + '</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totEligTip) + '" title="' + esc(totEligTip) + '">' + pool.totals.eligible + '</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totAlertTip) + '" title="' + esc(totAlertTip) + '">' + pool.totals.ineligible + '</th><th></th></tr>' +
         '</tbody></table>';
 
       const senPool = an.seniorityPool || { rows: [], total: 0 };
       const senPoolTable = '<div style="margin-top:10px"><strong style="font-size:12px">Applicant Seniority Breakdown</strong><table><thead><tr><th>Seniority</th><th class="num">Count</th><th class="num">% of Pool</th><th>Bar</th></tr></thead><tbody>' +
         senPool.rows.map(r => {
           const pct = senPool.total ? Math.round((r.total / senPool.total) * 1000) / 10 : 0;
-          const tip = r.seniority + ': ' + r.total + '/' + senPool.total + ' applicants (' + pct + '%)';
-          return '<tr><td>' + esc(r.seniority) + '</td><td class="num">' + r.total + '</td><td class="num">' + pct + '%</td><td>' + svgMicroBar(r.total, Math.max(1, senPool.total), '#85754D', 95, 11, tip) + '</td></tr>';
+          const tip = formatStudentsTip(r.seniority + ' (' + r.total + '/' + senPool.total + ', ' + pct + '%):', r.students);
+          return '<tr><td>' + esc(r.seniority) + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(tip) + '" title="' + esc(tip) + '">' + r.total + '</td>' +
+            '<td class="num">' + pct + '%</td>' +
+            '<td>' + svgMicroBar(r.total, Math.max(1, senPool.total), '#85754D', 95, 11, tip) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
 
       const poolNote = document.getElementById('poolNoteLine');
@@ -1241,43 +1296,70 @@
       // 2. Seniority Placement Summary (Appointed TAs)
       document.getElementById('sumSeniorityAppointed').innerHTML = svgSeniorityAppointedChart(an.seniorityAppointed);
 
-      // 3. TA Requests by Prefix & Quarter (clean numeric + Husky micro-bars, NO traffic-light emojis)
-      const pq = an.requestsByPrefixQuarter || { prefixes: [], quarters: [], matrix: {}, prefixTotals: {}, quarterTotals: {}, grandTotal: { requested: 0, filled: 0, gap: 0 } };
+      // 3. TA Requests by Prefix & Quarter (clean numeric + Husky micro-bars + course-list tooltips, NO traffic-light emojis)
+      const pq = an.requestsByPrefixQuarter || { prefixes: [], quarters: [], matrix: {}, prefixTotals: {}, quarterTotals: {}, grandTotal: { requested: 0, filled: 0, gap: 0, courses: [] } };
       const pqHead = '<tr><th>Prefix</th>' + pq.quarters.map(q => '<th>' + esc(q.label) + '</th>').join('') + '<th>Row Total</th></tr>';
       const pqBody = pq.prefixes.map(pref => {
         const cells = pq.quarters.map(q => {
-          const c = (pq.matrix[pref] && pq.matrix[pref][q.key]) || { requested: 0, filled: 0, gap: 0 };
+          const c = (pq.matrix[pref] && pq.matrix[pref][q.key]) || { requested: 0, filled: 0, gap: 0, courses: [] };
           if (c.requested === 0 && c.filled === 0) return '<td class="cell-none">—</td>';
           const pct = c.requested ? Math.round((c.filled / c.requested) * 100) : 100;
           const barColor = c.gap > 0 ? '#85754D' : '#4B2E83';
           const cellCls = c.gap > 0 ? 'cf-warn' : 'cf-ok';
-          const tip = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' slots filled (' + pct + '%, ' + Math.max(0, c.gap) + ' open)';
-          return '<td class="' + cellCls + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
+          const hdr = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' filled (' + pct + '%, ' + Math.max(0, c.gap) + ' open)';
+          const tip = formatCoursesTip(hdr, c.courses);
+          return '<td class="' + cellCls + ' tip-cell" data-tip="' + esc(tip) + '" title="' + esc(tip) + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
             (c.gap > 0 ? ' <span class="muted">(' + c.gap + ' open)</span>' : '') + '<br>' +
             svgMicroBar(c.filled, Math.max(1, c.requested), barColor, 78, 10, tip) + '</td>';
         }).join('');
-        const rt = pq.prefixTotals[pref] || { requested: 0, filled: 0, gap: 0 };
-        return '<tr><td><strong>' + esc(pref) + '</strong></td>' + cells + '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
+        const rt = pq.prefixTotals[pref] || { requested: 0, filled: 0, gap: 0, courses: [] };
+        const rtTip = formatCoursesTip(pref + ' All Quarters (' + rt.filled + '/' + rt.requested + '):', rt.courses);
+        return '<tr><td><strong>' + esc(pref) + '</strong></td>' + cells +
+          '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + ' tip-cell" data-tip="' + esc(rtTip) + '" title="' + esc(rtTip) + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
       }).join('');
+      const gtTip = formatCoursesTip('All Forecasted TA Courses (' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '):', pq.grandTotal.courses);
       const pqFoot = '<tr><th>Quarter Total</th>' + pq.quarters.map(q => {
-        const qt = pq.quarterTotals[q.key] || { requested: 0, filled: 0, gap: 0 };
-        return '<th>' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
-      }).join('') + '<th>' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
+        const qt = pq.quarterTotals[q.key] || { requested: 0, filled: 0, gap: 0, courses: [] };
+        const qtTip = formatCoursesTip(q.label + ' Total (' + qt.filled + '/' + qt.requested + '):', qt.courses);
+        return '<th class="tip-cell" data-tip="' + esc(qtTip) + '" title="' + esc(qtTip) + '">' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
+      }).join('') + '<th class="tip-cell" data-tip="' + esc(gtTip) + '" title="' + esc(gtTip) + '">' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
       document.getElementById('sumPrefixQuarter').innerHTML = '<table><thead>' + pqHead + '</thead><tbody>' + pqBody + pqFoot + '</tbody></table>';
 
       // 4. Guaranteed Funding Placement Grid (sortable & filterable)
       renderFundingGrid();
 
-      // 5. Workload Balance, Match Quality & Course Level Breakdown
+      // 5. Workload Balance, Match Quality & Course Level Breakdown (with student-list tooltips)
       const wb = an.workloadBalance || { 0: 0, 1: 0, 2: 0, '3+': 0 };
+      const wbStu = an.workloadBalanceStudents || {};
       const mq = an.matchQuality || {};
+      const mqStu = an.matchQualityStudents || {};
       const lvl = an.byCourseLevel || {};
-      const lvlRows = Object.keys(lvl).sort().map(k =>
-        '<tr><td>' + esc(k) + '</td><td class="num">' + lvl[k].guaranteed + '</td><td class="num">' + lvl[k].nonGuaranteed + '</td><td class="num">' + lvl[k].total + '</td></tr>'
-      ).join('');
+
+      function tipSpan(label, count, tip) {
+        return '<span class="tip-cell course-tip" data-tip="' + esc(tip) + '" title="' + esc(tip) + '">' + esc(label) + count + '</span>';
+      }
+
+      const lvlRows = Object.keys(lvl).sort().map(k => {
+        const gTip = formatStudentsTip(k + ' — Guaranteed (' + lvl[k].guaranteed + '):', lvl[k].guaranteedStudents);
+        const oTip = formatStudentsTip(k + ' — Open Pool (' + lvl[k].nonGuaranteed + '):', lvl[k].nonGuaranteedStudents);
+        const tTip = formatStudentsTip(k + ' — All (' + lvl[k].total + '):', lvl[k].allStudents);
+        return '<tr><td>' + esc(k) + '</td>' +
+          '<td class="num tip-cell" data-tip="' + esc(gTip) + '" title="' + esc(gTip) + '">' + lvl[k].guaranteed + '</td>' +
+          '<td class="num tip-cell" data-tip="' + esc(oTip) + '" title="' + esc(oTip) + '">' + lvl[k].nonGuaranteed + '</td>' +
+          '<td class="num tip-cell" data-tip="' + esc(tTip) + '" title="' + esc(tTip) + '">' + lvl[k].total + '</td></tr>';
+      }).join('');
+
       document.getElementById('workloadBox').innerHTML =
-        '<p style="margin-top:0"><strong>Annual Quarters Assigned per Applicant:</strong> 0 qtrs: ' + wb[0] + ' · 1 qtr: ' + wb[1] + ' · 2 qtrs: ' + wb[2] + ' · 3+ qtrs: ' + wb['3+'] + '</p>' +
-        '<p><strong>Match Quality:</strong> Prior TA: ' + (mq.priorTaHistory || 0) + ' · Satisfies: ' + (mq.satisfies || 0) + ' · Relevant: ' + (mq.relevantTo || 0) + ' · Manual Override: ' + (mq.manualOverride || 0) + '</p>' +
+        '<p style="margin-top:0"><strong>Annual Quarters Assigned per Applicant:</strong> ' +
+          tipSpan('0 qtrs: ', wb[0], formatStudentsTip('0 Quarters Assigned (' + wb[0] + '):', wbStu[0])) + ' · ' +
+          tipSpan('1 qtr: ', wb[1], formatStudentsTip('1 Quarter Assigned (' + wb[1] + '):', wbStu[1])) + ' · ' +
+          tipSpan('2 qtrs: ', wb[2], formatStudentsTip('2 Quarters Assigned (' + wb[2] + '):', wbStu[2])) + ' · ' +
+          tipSpan('3+ qtrs: ', wb['3+'], formatStudentsTip('3+ Quarters Assigned (' + wb['3+'] + '):', wbStu['3+'])) + '</p>' +
+        '<p><strong>Match Quality:</strong> ' +
+          tipSpan('Prior TA: ', mq.priorTaHistory || 0, formatStudentsTip('Prior TA History (' + (mq.priorTaHistory || 0) + '):', mqStu.priorTaHistory)) + ' · ' +
+          tipSpan('Satisfies: ', mq.satisfies || 0, formatStudentsTip('Satisfies (' + (mq.satisfies || 0) + '):', mqStu.satisfies)) + ' · ' +
+          tipSpan('Relevant: ', mq.relevantTo || 0, formatStudentsTip('Relevant To (' + (mq.relevantTo || 0) + '):', mqStu.relevantTo)) + ' · ' +
+          tipSpan('Manual Override: ', mq.manualOverride || 0, formatStudentsTip('Manual Override (' + (mq.manualOverride || 0) + '):', mqStu.manualOverride)) + '</p>' +
         '<strong style="font-size:12px">Appointments by Course Level</strong>' +
         '<table><thead><tr><th>Level</th><th class="num">Guaranteed</th><th class="num">Open Pool</th><th class="num">Total</th></tr></thead><tbody>' +
         (lvlRows || '<tr><td colspan="4" class="muted">No active appointments yet.</td></tr>') + '</tbody></table>';
@@ -1286,13 +1368,13 @@
       const ftt = an.firstTimeCrossTab || [];
       const fttHtml = ftt.length
         ? '<table><thead><tr><th>First-Time TA</th><th>Program</th><th>AU</th><th>WI</th><th>SP</th></tr></thead><tbody>' +
-          ftt.map(f => '<tr><td><strong>' + esc(f.name) + '</strong>' + (f.guaranteedFunding ? ' ⭐' : '') + '</td><td>' + esc(f.program) + '</td><td>' + (courseListTips(f.quarters.AU) || '—') + '</td><td>' + (courseListTips(f.quarters.WI) || '—') + '</td><td>' + (courseListTips(f.quarters.SP) || '—') + '</td></tr>').join('') +
+          ftt.map(f => '<tr><td>' + studentProfileLink(f.name, f.email, true) + (f.guaranteedFunding ? ' ⭐' : '') + '</td><td>' + esc(f.program) + '</td><td>' + (courseListTips(f.quarters.AU) || '—') + '</td><td>' + (courseListTips(f.quarters.WI) || '—') + '</td><td>' + (courseListTips(f.quarters.SP) || '—') + '</td></tr>').join('') +
           '</tbody></table>'
         : '<p class="muted">No first-time TAs currently assigned.</p>';
 
       const miss = an.missingDocsD34 || [];
       const missHtml = '<div style="margin-top:10px"><strong style="font-size:12px">Missing ' + aseLink('D.3', 'D.3 CV') + ' (' + miss.length + '):</strong> ' +
-        (miss.length ? miss.map(m => esc(m.name)).join('; ') : '<span class="muted">None</span>') +
+        (miss.length ? miss.map(m => studentProfileLink(m.name, m.email, false)).join('; ') : '<span class="muted">None</span>') +
         '<div class="muted" style="margin-top:3px">' + aseLink('D.4', 'Section D.4') + ' unofficial transcripts are accessed directly via MyGrad (no student upload required).</div></div>';
 
       const zeroBuf = (an.waitlistDepth || []).filter(w => w.zeroBuffer);
@@ -1324,7 +1406,7 @@
         const summaryClause = alertParts.length ? (alertParts.join(' and ') + ' funded student-quarter(s)') : 'funded student-quarter(s) require review';
         gb.className = 'guardrail alert';
         gb.innerHTML = 'FUNDING GUARDRAIL ALERT: ' + summaryClause + ': ' +
-          (cov.uncoveredItems || []).map(u => esc(u.studentName) + ' ⭐ (' + esc(u.quarterLabel) + ': ' + esc(u.state) + ')').join('; ');
+          (cov.uncoveredItems || []).map(u => studentProfileLink(u.studentName, u.studentEmail, true) + ' ⭐ (' + esc(u.quarterLabel) + ': ' + esc(u.state) + ')').join('; ');
       }
 
       document.getElementById('kpiGrid').innerHTML = [

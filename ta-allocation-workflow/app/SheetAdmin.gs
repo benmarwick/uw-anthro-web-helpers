@@ -273,13 +273,14 @@ function runRankingAndPopulateAssignments() {
     };
   }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
 
-  const mappedCourseKeys = new Set();
-  mapRows.forEach(function (m) {
-    expandCourseCodeKeys_(m.Course_Code).forEach(function (k) { mappedCourseKeys.add(k); });
-  });
-  const unlistedKeys = Array.from(new Set(
-    forecast.filter(function (c) { return !mappedCourseKeys.has(c.normalizedCode); }).map(function (c) { return c.normalizedCode; })
-  ));
+  const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+  const unlistedKeys = typeof findUnlistedForecastCourseKeys_ === 'function'
+    ? findUnlistedForecastCourseKeys_(forecast, mapRows, catalogRows)
+    : Array.from(new Set(
+        forecast.filter(function (c) {
+          return !mapRows.some(function (m) { return expandCourseCodeKeys_(m.Course_Code).indexOf(c.normalizedCode) !== -1; });
+        }).map(function (c) { return c.normalizedCode; })
+      ));
 
   const eligByAppId = {};
   eligRows.forEach(function (e) {

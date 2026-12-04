@@ -89,9 +89,6 @@ function composeAssignmentEmail_(asg, opts) {
   if (offerUrl) {
     buttons.push({ label: taFirst + ': Confirm or Decline TA Assignment', url: offerUrl });
   }
-  if (jobDescUrl) {
-    buttons.push({ label: instrName + ' & ' + taFirst + ': Complete TA Job Description Form', url: jobDescUrl, secondary: true });
-  }
 
   const detailsGrid = [
     { label: 'Course', value: asg.Course_Code + (asg.Meeting_Schedule ? ' (' + asg.Meeting_Schedule + ')' : '') },
@@ -104,9 +101,9 @@ function composeAssignmentEmail_(asg, opts) {
   const nextSteps = [
     epara_(
       eb_(instrName + ': '),
-      et_('Please contact your TA on the start date of the TA contract (' + contractStart + ') to arrange a time to discuss and complete the '),
+      et_('Once ' + taFirst + ' confirms this assignment, you will receive a dedicated email with the link to complete the '),
       jobDescUrl ? el_('Teaching Assistant Job Description form', jobDescUrl) : et_('Teaching Assistant Job Description form'),
-      et_(' in our portal before the first day of class. Once both of you sign, a completed PDF copy is emailed automatically to ' + settings.ADVISOR_EMAIL + ' and to both of you. Please make clear what you expect from your TA, what constitutes satisfactory performance, and how you will provide written feedback.')
+      et_(' before the first day of class (contract starts ' + contractStart + '). Once both of you sign, a completed PDF copy is emailed automatically to ' + settings.ADVISOR_EMAIL + ' and to both of you. Please make clear what you expect from your TA, what constitutes satisfactory performance, and how you will provide written feedback.')
     ),
     epara_(
       eb_(taFirst + ': '),
@@ -219,7 +216,7 @@ function sendAssignmentEmail(payload) {
     isChange: isChange,
     timesheetUrl: ts.url,
     offerUrl: offerUrl,
-    jobDescUrl: jobDescUrl
+    jobDescUrl: ''
   });
 
   sendFormattedTaEmail_({
