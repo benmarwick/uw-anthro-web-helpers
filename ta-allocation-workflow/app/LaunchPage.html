@@ -97,6 +97,64 @@
       color: var(--text);
     }
 
+    /* Compact Minimalist Tufte Health Monitors Strip (Wave G7) */
+    .monitors-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .monitor-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--primary);
+      border-radius: 4px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .monitor-card.alert { border-top-color: var(--alert); }
+    .monitor-card.gold { border-top-color: var(--accent); }
+    .mon-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .mon-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+    }
+    .mon-val {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--dark);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .monitor-card.alert .mon-val { color: var(--alert); }
+    .mon-detail {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mon-link {
+      color: var(--dark);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .mon-link:hover { text-decoration: underline; }
+
     /* Compact Minimalist Tufte Lifecycle Table */
     .tufte-wrap {
       background: #fff;
@@ -105,7 +163,7 @@
       padding: 4px 12px 8px;
       margin-bottom: 12px;
     }
-    .tufte-wrap svg { cursor: help; }
+    .tufte-wrap svg, .monitor-card svg { cursor: help; }
     .tufte-table {
       width: 100%;
       border-collapse: collapse;
@@ -127,9 +185,12 @@
       vertical-align: middle;
     }
     .tufte-table tr:last-child td { border-bottom: none; }
+    .tufte-table tr.task-row { cursor: pointer; transition: background 0.12s ease; }
+    .tufte-table tr.task-row:hover { background: #F7F5FA; }
     .tufte-table tr.stage-completed {
-      opacity: 0.54;
+      opacity: 0.58;
     }
+    .tufte-table tr.stage-completed:hover { opacity: 0.9; }
     .tufte-table tr.stage-completed td:first-child {
       font-weight: 500;
       color: var(--muted);
@@ -148,6 +209,86 @@
       font-weight: 500;
       color: var(--text);
     }
+    .task-chev {
+      display: inline-block;
+      width: 14px;
+      color: var(--primary);
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .tufte-table tr.task-detail-row td {
+      padding: 0;
+      background: #FAF9FC;
+      border-bottom: 1px solid var(--border);
+    }
+    .task-expand-panel {
+      padding: 12px 14px 12px 24px;
+      border-left: 3px solid var(--accent);
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(250px, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 760px) {
+      .task-expand-panel { grid-template-columns: 1fr; }
+    }
+    .task-expand-desc {
+      margin: 0 0 6px;
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.48;
+    }
+    .task-expand-crit {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .task-expand-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin: 6px 0;
+    }
+    .task-res-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 11.5px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--rule);
+    }
+    .task-res-links a {
+      color: var(--dark);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .task-res-links a:hover { text-decoration: underline; }
+    .task-expand-viz {
+      background: #fff;
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      padding: 9px 11px;
+    }
+    .task-viz-hdr {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .fresh-meta {
+      font-size: 11px;
+      font-weight: 400;
+      opacity: 0.85;
+      margin-left: 4px;
+    }
+    .btn .fresh-meta { opacity: 0.88; }
     .tufte-frac {
       font-variant-numeric: tabular-nums;
       font-weight: 700;
@@ -168,17 +309,14 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px 18px;
-      padding-top: 7px;
-      margin-top: 6px;
-      border-top: 1px solid var(--rule);
+      gap: 6px 14px;
       font-size: 12px;
     }
     .qfill-items {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px 18px;
+      gap: 6px 14px;
     }
     .qfill-item {
       display: inline-flex;
@@ -369,7 +507,7 @@
       <div style="text-align:right;font-size:12px">
         Signed in as <strong><?= viewerEmail ?></strong>
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-          <button class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()">Refresh Status</button>
+          <button id="refreshStatusBtn" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
         </div>
       </div>
     </div>
@@ -384,28 +522,37 @@
       <div>
         <div class="sh-kicker" id="heroStepLabel">Current Lifecycle Stage</div>
         <div class="sh-title" id="heroTitle">Loading cycle status...</div>
-        <div class="sh-desc" id="heroSummary">Checking live counts across all 7 TA lifecycle steps.</div>
+        <div class="sh-desc" id="heroSummary">Checking live counts across core TA workflow tasks.</div>
       </div>
       <div>
         <a id="heroCtaBtn" class="btn" target="_blank" rel="noopener" href="#">Open Portal →</a>
       </div>
     </div>
 
-    <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (7-STAGE LIFECYCLE TABLE + 3-QUARTER FILL STRIP) -->
+    <!-- 1B. LIVE HEALTH MONITORS STRIP (OUTSIDE NUMBERED LIFECYCLE TASKS — WAVE G7) -->
     <h2 class="tufte-h" style="margin-top:8px">
-      <span>End-to-End Workflow Status</span>
-      <small id="statusSubtitle">Loading live metrics...</small>
+      <span>Live Health Monitors</span>
+      <small>Continuous cycle indicators outside the numbered task sequence.</small>
+    </h2>
+    <div class="monitors-grid" id="healthMonitorsStrip">
+      <div class="monitor-card"><span class="muted">Loading health monitors...</span></div>
+    </div>
+
+    <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CORE ACTIONABLE TASKS, STEPS 0-6, CLICK-TO-EXPAND — WAVE G7/G8) -->
+    <h2 class="tufte-h" style="margin-top:10px">
+      <span>End-to-End Workflow Status (Core Tasks, Steps 0–6)</span>
+      <small id="statusSubtitle">Loading live metrics... · click any step row to expand details</small>
     </h2>
     <div class="tufte-wrap">
       <table class="tufte-table">
         <thead>
           <tr>
-            <th style="width:27%">Lifecycle Step</th>
+            <th style="width:29%">Workflow Task (Click to Expand)</th>
             <th style="width:168px">Progress</th>
             <th style="width:70px;text-align:right">Count</th>
             <th style="width:40px;text-align:right">%</th>
             <th>Status Detail</th>
-            <th style="width:115px;text-align:right">Portal</th>
+            <th style="width:125px;text-align:right">Portal</th>
           </tr>
         </thead>
         <tbody id="tufteStageBody">
@@ -413,11 +560,8 @@
         </tbody>
       </table>
 
-      <div class="qfill-strip">
-        <div class="qfill-items">
-          <strong style="color:var(--dark)">Quarterly TA Fill:</strong>
-          <div id="quarterFillBox" class="qfill-items"><span class="muted">Loading...</span></div>
-        </div>
+      <div class="qfill-strip" style="padding-top:7px;margin-top:6px;border-top:1px solid var(--rule)">
+        <div class="muted" style="font-size:11.5px">Click any task step above (▸) to view description, resources, actions, and Tufte breakdown graphic.</div>
         <div class="inline-nav" id="quickPortalNav"></div>
       </div>
     </div>
@@ -479,22 +623,22 @@
     </div>
 
     <!-- 4. STEP 0 & AUTOMATION UTILITIES (COMPACT COLLAPSIBLE ACCORDIONS) -->
-    <h2 class="tufte-h">
+    <h2 class="tufte-h" id="step0Section">
       <span>Step 0: Roster, MyGrad Sync, Legacy Funding &amp; Reminders</span>
-      <small>Expand any utility panel below when needed.</small>
+      <small>Expand any utility panel below when needed; each button shows last refresh or sync age.</small>
     </h2>
 
     <!-- Accordion 1: Student Roster & Incoming Cohort (Q5) -->
     <details class="acc">
-      <summary>
-        <span>Annual Student Roster &amp; Incoming Admitted Cohort</span>
+      <summary id="accRoster">
+        <span>Annual Student Roster &amp; Incoming Admitted Cohort <span id="rosterFreshSum" class="fresh-meta muted"></span></span>
         <span id="rosterBadge" class="tag">Checking roster...</span>
       </summary>
       <div class="acc-body">
         <p id="rosterSummary" class="muted" style="margin:0 0 8px">Checking Graduate Review <code>Students</code> and <code>Incoming_Students</code>...</p>
         <div class="actions" style="margin-top:0">
-          <a id="lnkGradRoster" target="_blank" rel="noopener" class="btn">Refresh Continuing Students (Grad Review)</a>
-          <button type="button" class="btn secondary" id="recheckRosterBtn">Re-check Freshness &amp; Merge</button>
+          <a id="lnkGradRoster" target="_blank" rel="noopener" class="btn">Refresh Continuing Students (Grad Review) <span id="rosterBtnAge" class="fresh-meta"></span></a>
+          <button type="button" class="btn secondary" id="recheckRosterBtn">Re-check Freshness &amp; Merge <span id="recheckRosterAge" class="fresh-meta"></span></button>
         </div>
         <details style="margin-top:8px">
           <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--dark)">Quick-Add a newly admitted student</summary>
@@ -542,8 +686,8 @@
 
     <!-- Accordion 2: Fast 2-Second MyGrad IDs + Transcript Pre-Fill (Q1/Q2/Q11) -->
     <details class="acc">
-      <summary>
-        <span>MyGrad Fast ID Sync (2 sec) &amp; Transcript Eligibility Pre-Fill</span>
+      <summary id="accMyGrad">
+        <span>MyGrad Fast ID Sync (2 sec) &amp; Transcript Eligibility Pre-Fill <span id="mygradFreshSum" class="fresh-meta muted"></span></span>
         <span id="prefillBadge" class="tag">0 IDs · 0 pre-filled</span>
       </summary>
       <div class="acc-body">
@@ -552,9 +696,9 @@
           <strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the MyGrad Table Audit bookmarklet; zero numeric grades leave MyGrad.
         </p>
         <div class="actions" style="margin-top:0">
-          <button type="button" class="btn" id="syncMyGradIdsBtn">Sync MyGrad IDs (Fast · 2 sec)</button>
+          <button type="button" class="btn" id="syncMyGradIdsBtn">Sync MyGrad IDs (Fast · 2 sec) <span id="mygradIdsBtnAge" class="fresh-meta"></span></button>
           <label class="btn secondary" style="margin:0;cursor:pointer">Upload MyGrad IDs CSV<input type="file" id="mygradIdsCsvInput" accept=".csv,text/csv" style="display:none"></label>
-          <button type="button" class="btn secondary" id="launchMyGradPrefillBtn">Full Transcript Eligibility Pre-Fill</button>
+          <button type="button" class="btn secondary" id="launchMyGradPrefillBtn">Full Transcript Eligibility Pre-Fill <span id="prefillBtnAge" class="fresh-meta"></span></button>
           <label class="btn secondary" style="margin:0;cursor:pointer">Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none"></label>
           <span id="prefillMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
@@ -563,14 +707,14 @@
 
     <!-- Accordion 3: Legacy 2026-27 Funding Offer Letters OCR & Verification Queue (Q6) -->
     <details class="acc">
-      <summary>
-        <span>Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue)</span>
+      <summary id="accLegacy">
+        <span>Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue) <span id="legacyFreshSum" class="fresh-meta muted"></span></span>
         <span id="ledgerBadge" class="tag">Ledger: 0</span>
       </summary>
       <div class="acc-body">
         <p class="muted" style="margin:0 0 8px">Resumable Drive OCR import from the legacy Google Form sheet into <code>Student_Funding_Ledger</code> (archives copies in Drive so students do not re-upload every year).</p>
         <div class="actions" style="margin-top:0">
-          <button type="button" class="btn secondary" id="runLegacyImportBtn">Import / Resume Legacy Letters</button>
+          <button type="button" class="btn secondary" id="runLegacyImportBtn">Import / Resume Legacy Letters <span id="legacyBtnAge" class="fresh-meta"></span></button>
           <button type="button" class="btn secondary" id="loadLedgerQueueBtn">Open Verification Queue</button>
           <span id="ledgerMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
@@ -580,8 +724,8 @@
 
     <!-- Accordion 4: Weekly TA Timesheet Reminders (Q3) -->
     <details class="acc">
-      <summary>
-        <span>Automated Weekly TA Timesheet Reminders</span>
+      <summary id="accReminders">
+        <span>Automated Weekly TA Timesheet Reminders <span id="remFreshSum" class="fresh-meta muted"></span></span>
         <span id="triggerBadge" class="tag">Checking trigger...</span>
       </summary>
       <div class="acc-body">
@@ -605,7 +749,7 @@
         </div>
         <div class="actions">
           <button type="button" class="btn" id="saveRemBtn">Save &amp; Sync Trigger</button>
-          <button type="button" class="btn secondary" id="previewRemBtn">Preview Recipients</button>
+          <button type="button" class="btn secondary" id="previewRemBtn">Preview Recipients <span id="remBtnAge" class="fresh-meta"></span></button>
           <span id="remMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
         <div id="remPreviewOut" class="muted" style="margin-top:6px"></div>
@@ -614,14 +758,14 @@
 
     <!-- Accordion 5: Data Sync — Auto-Fill Instructors & Emails (F14) -->
     <details class="acc">
-      <summary>
-        <span>Data Sync: Auto-Fill Instructors &amp; Emails</span>
+      <summary id="accAutoFill">
+        <span>Data Sync: Auto-Fill Instructors &amp; Emails <span id="autoFillFreshSum" class="fresh-meta muted"></span></span>
         <span id="autoFillBadge" class="tag">5-source UW directory</span>
       </summary>
       <div class="acc-body">
         <p class="muted" style="margin:0 0 8px">Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from the Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages (never overwrites manual edits).</p>
         <div class="actions" style="margin-top:0">
-          <button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails</button>
+          <button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails <span id="autoFillBtnAge" class="fresh-meta"></span></button>
           <span id="autoFillMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
       </div>
@@ -642,10 +786,13 @@
 
   <script>
     const MYGRAD_ORIGIN = 'https://webappssecure.grad.uw.edu';
+    const REFRESH_STORAGE_KEY = 'uw_ta_launch_last_refreshed_at';
     const STAGE_PORTAL_LABELS = {
+      prepareCycle: 'Step 0 Utilities',
       facultyReview: 'Faculty / Curation',
       forecastCoverage: 'Curation / ASE Doc',
       applicationsAndFunding: 'Apply / Workbench',
+      rankAndSendOffers: 'Workbench',
       guaranteedCoverage: 'Workbench',
       offerYield: 'Workbench',
       jobDescriptions: 'Workbench',
@@ -653,6 +800,7 @@
     };
     let DASH = null;
     let pendingMyGradConfig = null;
+    const EXPANDED_TASKS = {};
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -660,15 +808,61 @@
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    function formatRelativeAgeClient(isoStr) {
+      if (!isoStr) return 'never';
+      const ts = Date.parse(String(isoStr).trim());
+      if (isNaN(ts)) return 'never';
+      const diffMs = Math.max(0, Date.now() - ts);
+      const diffMin = Math.floor(diffMs / 60000);
+      const diffDays = Math.floor(diffMs / 86400000);
+      if (diffMin < 5) return 'just now';
+      if (diffDays < 1) return 'today';
+      if (diffDays === 1) return '1 day ago';
+      return diffDays + ' days ago';
+    }
+
+    function updateRefreshButtonFreshness(isoStr) {
+      const span = document.getElementById('refreshStatusAge');
+      if (!span) return;
+      let ts = isoStr || '';
+      try {
+        if (ts) localStorage.setItem(REFRESH_STORAGE_KEY, ts);
+        else ts = localStorage.getItem(REFRESH_STORAGE_KEY) || '';
+      } catch (e) {}
+      const age = formatRelativeAgeClient(ts);
+      span.textContent = age === 'never' ? '' : ('· last refreshed ' + age);
+    }
+
+    function openAccordionById(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const det = el.tagName === 'DETAILS' ? el : (el.closest ? el.closest('details') : null);
+      if (det) det.open = true;
+      const target = det || el;
+      if (target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function toggleTaskExpand(key) {
+      EXPANDED_TASKS[key] = !EXPANDED_TASKS[key];
+      const detRow = document.getElementById('taskDetail_' + key);
+      const mainRow = document.getElementById('taskRow_' + key);
+      const chev = document.getElementById('taskChev_' + key);
+      const open = Boolean(EXPANDED_TASKS[key]);
+      if (detRow) detRow.style.display = open ? '' : 'none';
+      if (mainRow) mainRow.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (chev) chev.textContent = open ? '▾' : '▸';
+    }
+
     function studentProfileLink(name, email, appUrl) {
       const label = esc(name || email || 'Unknown');
       const em = String(email || '').trim().toLowerCase();
       const base = appUrl || (DASH && DASH.appUrl) || '';
       if (!em || em.indexOf('@') === -1 || !base) return '<strong>' + label + '</strong>';
-      return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none" title="Open Unified Student Profile (' + esc(em) + ')">' + label + ' ↗</a>';
+      const tip = 'Open Unified Student Profile (' + em + ')';
+      return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + ' ↗</a>';
     }
 
-    // Floating hover popover for [data-tip] elements (F11 Lifecycle Step tooltips)
+    // Floating hover popover for [data-tip] elements (single unified tooltip system, zero native title overlap)
     (function initLaunchTooltips() {
       const tipEl = document.getElementById('launchTooltip');
       if (!tipEl) return;
@@ -692,6 +886,9 @@
         if (!target) return;
         tipEl.style.display = 'none';
       });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
+      }
     })();
 
     function setMsg(id, text, cls) {
@@ -711,14 +908,106 @@
     document.getElementById('gpcName').addEventListener('input', updateSenderPreview);
     document.getElementById('gpcEmail').addEventListener('input', updateSenderPreview);
 
+    /**
+     * Converts Tufte SVG accents to UW Husky palette and binds a single data-tip
+     * popover + aria-label with ZERO inner <title> nodes (prevents double tooltips).
+     */
     function enhanceTufteSvg(svgHtml, tooltipText) {
       let s = String(svgHtml || '');
       if (!s) return '';
       s = s.replace(/#8A5A00/gi, '#4B2E83').replace(/#E5C07B/gi, '#B7A57A');
-      if (tooltipText && s.indexOf('<title>') === -1) {
-        s = s.replace(/(<svg\b[^>]*>)/i, '$1<title>' + esc(tooltipText) + '</title>');
+      s = s.replace(/<title>[\s\S]*?<\/title>/gi, '');
+      if (tooltipText) {
+        const safeTip = esc(tooltipText);
+        if (/\bdata-tip=/i.test(s)) {
+          s = s.replace(/\bdata-tip="[^"]*"/i, 'data-tip="' + safeTip + '"');
+        } else {
+          s = s.replace(/<svg\b/i, '<svg data-tip="' + safeTip + '"');
+        }
+        if (/\baria-label=/i.test(s)) {
+          s = s.replace(/\baria-label="[^"]*"/i, 'aria-label="' + safeTip + '"');
+        } else {
+          s = s.replace(/<svg\b/i, '<svg aria-label="' + safeTip + '"');
+        }
       }
       return s;
+    }
+
+    function buildTaskExpandedHtml(t, d) {
+      const appUrl = d.appUrl || '';
+      const res = d.resourceLinks || {};
+      const fr = d.freshness || {};
+      const calUrl = d.academicCalendarUrl || res.academicCalendarUrl || 'https://www.washington.edu/students/reg/calendar.html';
+
+      const actions = [];
+      const resources = [];
+
+      if (t.key === 'prepareCycle') {
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accRoster\')">Open Roster &amp; Incoming <span class="fresh-meta">(' + esc(fr.rosterLabel || 'never refreshed') + ')</span></button>');
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accMyGrad\')">Sync MyGrad IDs <span class="fresh-meta">(' + esc(fr.mygradIdsLabel || 'never synced') + ')</span></button>');
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accLegacy\')">Legacy Funding OCR <span class="fresh-meta">(' + esc(fr.legacyFundingLabel || 'never synced') + ')</span></button>');
+        if (res.gradReviewRosterUrl) resources.push({ label: 'Graduate Review Students Roster', url: res.gradReviewRosterUrl });
+        if (calUrl) resources.push({ label: 'UW Academic Calendar', url: calUrl });
+        if (res.masterSpreadsheetUrl) resources.push({ label: 'Master Spreadsheet', url: res.masterSpreadsheetUrl });
+      } else if (t.key === 'facultyReview') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=faculty-update') + '">Open Faculty Update Portal →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '">Review Pending Requests (Curation) →</a>');
+        resources.push({ label: 'ASE Document (Part II Courses)', url: appUrl + '?view=ase-doc' });
+        if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
+      } else if (t.key === 'forecastCoverage') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=curation') + '">Open Curation &amp; Publish →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=ase-doc') + '">View Published ASE Document →</a>');
+        if (res.part1DocUrl) resources.push({ label: 'ASE Part I Master Google Doc', url: res.part1DocUrl });
+        if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
+        if (d.cycle && d.cycle.Published_PDF_URL) resources.push({ label: 'Published Cycle ASE PDF', url: d.cycle.Published_PDF_URL });
+      } else if (t.key === 'applicationsAndFunding') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '">Open Student Application Form →</a>');
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accLegacy\')">Open Funding Ledger Queue <span class="fresh-meta">(' + esc(fr.legacyFundingLabel || 'never synced') + ')</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=workbench') + '">Verify on Workbench →</a>');
+        resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
+        if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review Sheet', url: res.gradReviewSheetUrl });
+      } else if (t.key === 'rankAndSendOffers') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Open Allocation Workbench →</a>');
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accAutoFill\')">Auto-Fill Instructors &amp; Emails <span class="fresh-meta">(' + esc(fr.instructorsLabel || 'never synced') + ')</span></button>');
+        resources.push({ label: 'ASE Ranking Rules (Section C)', url: appUrl + '?view=ase-doc&section=C' });
+        if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
+        if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
+      } else if (t.key === 'jobDescriptions') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Track Job Descriptions on Workbench →</a>');
+        if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
+        if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
+        if (res.masterSpreadsheetUrl) resources.push({ label: 'Job Descriptions Tab (Master Sheet)', url: res.masterSpreadsheetUrl });
+      } else if (t.key === 'evaluationsAndTimesheets') {
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Sync TA Evaluations on Workbench →</a>');
+        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accReminders\')">Weekly Reminders <span class="fresh-meta">(' + esc(fr.remindersLabel || 'never sent') + ')</span></button>');
+        if (res.taEvalWebAppUrl) resources.push({ label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl });
+        if (res.taEvalSheetUrl) resources.push({ label: 'TA Evaluation Sheet', url: res.taEvalSheetUrl });
+        if (res.masterTimesheetUrl) resources.push({ label: 'Master Timesheet Template', url: res.masterTimesheetUrl });
+      }
+
+      const resHtml = resources.length
+        ? '<div class="task-res-links"><span class="muted">Resources:</span>' +
+            resources.map(r => '<a target="_blank" rel="noopener" href="' + esc(r.url) + '">' + esc(r.label) + ' ↗</a>').join('') +
+          '</div>'
+        : '';
+
+      const vizTip = 'Step ' + t.step + ' breakdown: ' + t.detail;
+      const detailGraphic = t.detailSvg
+        ? enhanceTufteSvg(t.detailSvg, vizTip)
+        : enhanceTufteSvg(t.bulletSvg, vizTip);
+
+      return '<div class="task-expand-panel">' +
+        '<div class="task-expand-meta">' +
+          '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
+          (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
+          '<div class="task-expand-actions">' + actions.join('') + '</div>' +
+          resHtml +
+        '</div>' +
+        '<div class="task-expand-viz">' +
+          '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
+          detailGraphic +
+        '</div>' +
+      '</div>';
     }
 
     function runAutoFillInstructors() {
@@ -751,9 +1040,12 @@
     function renderDashboard(d) {
       DASH = d;
       const appUrl = d.appUrl;
+      const fr = d.freshness || {};
+      updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
+
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
       document.getElementById('statusSubtitle').textContent =
-        d.cycle.Cycle_ID + ' (' + d.cycle.Quarter_AU + ', ' + d.cycle.Quarter_WI + ', ' + d.cycle.Quarter_SP + ') · ASE ' + (d.cycle.Published_Version || 'v0.0');
+        d.cycle.Cycle_ID + ' (' + d.cycle.Quarter_AU + ', ' + d.cycle.Quarter_WI + ', ' + d.cycle.Quarter_SP + ') · ASE ' + (d.cycle.Published_Version || 'v0.0') + ' · click any step to expand';
 
       const calUrl = d.academicCalendarUrl || (d.links && d.links.UW_ACADEMIC_CALENDAR_URL) || 'https://www.washington.edu/students/reg/calendar.html';
       document.getElementById('lnkUwCalendar').href = calUrl;
@@ -773,8 +1065,8 @@
 
       // Global alert banner only for genuine coverage/forecast gaps
       const gb = document.getElementById('globalBanner');
-      const stCov = d.metrics.stages.find(s => s.key === 'guaranteedCoverage');
-      const stFc = d.metrics.stages.find(s => s.key === 'forecastCoverage');
+      const stCov = (d.metrics.monitors || d.metrics.stages || []).find(s => s.key === 'guaranteedCoverage');
+      const stFc = (d.metrics.tasks || d.metrics.stages || []).find(s => s.key === 'forecastCoverage');
       if (stCov && stCov.alert) {
         gb.className = 'alert';
         gb.textContent = 'Guaranteed Funding Alert: ' + stCov.detail + '. Open Allocation Workbench to resolve.';
@@ -786,11 +1078,11 @@
         gb.style.display = 'none';
       }
 
-      // 1. Current Stage & Next Action hero bar
-      const cur = d.metrics.currentStage || {
+      // 1. Current Stage & Next Action hero bar (tracks Core Tasks 0-6)
+      const cur = d.metrics.currentTask || d.metrics.currentStage || {
         stepLabel: 'Active Cycle',
         title: 'TA Allocation Workflow',
-        summary: 'Review stage progress below.',
+        summary: 'Review core workflow tasks below.',
         primaryActionLabel: 'Open Workbench',
         primaryActionView: 'workbench'
       };
@@ -799,47 +1091,108 @@
       document.getElementById('heroSummary').textContent = cur.summary;
       const heroBtn = document.getElementById('heroCtaBtn');
       heroBtn.textContent = cur.primaryActionLabel + ' →';
-      heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
+      if (cur.primaryActionView === 'launch') {
+        heroBtn.removeAttribute('target');
+        heroBtn.href = '#step0Section';
+      } else {
+        heroBtn.setAttribute('target', '_blank');
+        heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
+      }
 
-      // 2. Compact 7-stage lifecycle table (faded completed, bold Husky current, normal upcoming; detailed step tooltips; clean neutral Status Detail)
-      document.getElementById('tufteStageBody').innerHTML = d.metrics.stages.map(s => {
-        const state = s.state || 'upcoming';
-        const rowCls = 'stage-' + state;
-        const prefix = state === 'completed' ? '✓ ' : (state === 'current' ? '▸ ' : '');
+      // 1B. Live Health Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7)
+      const monitors = d.metrics.monitors || [];
+      const monBox = document.getElementById('healthMonitorsStrip');
+      if (monBox) {
+        monBox.innerHTML = monitors.map(m => {
+          const cardCls = 'monitor-card' + (m.alert ? ' alert' : (m.key === 'quarterFill' ? ' gold' : ''));
+          const tipText = m.tooltip || (m.label + ': ' + m.detail);
+          let bodyHtml = '';
+          if (m.key === 'quarterFill') {
+            const qList = m.quarters || d.metrics.quarterFill || [];
+            const qItemsHtml = qList.length
+              ? qList.map(q => {
+                  const qPct = q.needed ? Math.round((q.filled / q.needed) * 100) : 100;
+                  const qTip = q.quarter + ': ' + q.filled + ' of ' + q.needed + ' TA slots filled (' + qPct + '%)' +
+                    (q.gap > 0 ? ', ' + q.gap + ' open slot(s)' : ', fully staffed');
+                  return '<span class="qfill-item">' +
+                    '<strong>' + esc(q.quarter) + '</strong>' +
+                    '<span>' + enhanceTufteSvg(q.bulletSvg, qTip) + '</span>' +
+                    '<span class="num">' + q.filled + '/' + q.needed + '</span>' +
+                  '</span>';
+                }).join('')
+              : '<span class="muted">No active forecast rows loaded.</span>';
+            bodyHtml = '<div id="quarterFillBox" class="qfill-strip" style="padding-top:2px">' + qItemsHtml + '</div>';
+          } else {
+            const svgTip = m.label + ': ' + m.done + ' of ' + m.total + ' (' + m.pct + '%) · ' + m.detail;
+            bodyHtml = '<div>' + enhanceTufteSvg(m.bulletSvg, svgTip) + '</div>';
+          }
+          return '<div class="' + cardCls + '">' +
+            '<div class="mon-top">' +
+              '<span class="mon-lbl stage-tip" data-tip="' + esc(tipText) + '" aria-label="' + esc(tipText) + '">' + esc(m.label) + '</span>' +
+              '<span class="mon-val">' + m.done + ' / ' + m.total + ' <span class="muted" style="font-weight:600">(' + m.pct + '%)</span></span>' +
+            '</div>' +
+            bodyHtml +
+            '<div class="mon-detail">' +
+              '<span>' + esc(m.detail) + '</span>' +
+              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + (m.view || 'workbench')) + '">' + esc(m.actionLabel || 'Open Workbench') + ' →</a>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      // 2. End-to-End Workflow Status (Core Tasks, Steps 0-6 ONLY, click-to-expand — Wave G7/G8)
+      const taskList = d.metrics.tasks || d.metrics.stages || [];
+      document.getElementById('tufteStageBody').innerHTML = taskList.map(t => {
+        const state = t.state || 'upcoming';
+        const rowCls = 'task-row stage-' + state;
+        const isOpen = Boolean(EXPANDED_TASKS[t.key]);
+        const doneMark = state === 'completed' ? '✓ ' : '';
         const nowTag = state === 'current' ? ' <span class="tag now">NOW</span>' : '';
         const detailCls = state === 'current' ? '' : 'muted';
-        const stepTip = s.tooltip || (s.label + ': ' + s.detail);
-        const tip = s.label + ': ' + s.done + ' of ' + s.total + ' (' + s.pct + '%)' +
-          (s.pending ? ', ' + s.pending + ' pending' : '') + ' — ' + s.detail;
-        const portalLbl = STAGE_PORTAL_LABELS[s.key] || 'Open';
-        return '<tr class="' + rowCls + '">' +
-          '<td><span class="stage-tip" title="' + esc(stepTip) + '" data-tip="' + esc(stepTip) + '">' + prefix + esc(s.step) + '. ' + esc(s.label) + '</span>' + nowTag + '</td>' +
-          '<td>' + enhanceTufteSvg(s.bulletSvg, tip) + '</td>' +
-          '<td class="tufte-frac">' + s.done + ' / ' + s.total + '</td>' +
-          '<td class="tufte-pct">' + s.pct + '%</td>' +
-          '<td class="' + detailCls + '">' + esc(s.detail) + '</td>' +
-          '<td style="text-align:right;white-space:nowrap"><a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + s.view) + '" style="color:var(--dark);font-weight:600;text-decoration:none">' + esc(portalLbl) + ' →</a></td>' +
+        const stepTip = t.tooltip || (t.label + ': ' + t.detail);
+        const barTip = 'Step ' + t.step + ' ' + t.label + ': ' + t.done + ' of ' + t.total + ' (' + t.pct + '%)' +
+          (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
+        const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
+        const portalHtml = t.view === 'launch'
+          ? '<a href="#step0Section" onclick="event.stopPropagation();openAccordionById(\'accRoster\')" style="color:var(--dark);font-weight:600;text-decoration:none">' + esc(portalLbl) + ' ↓</a>'
+          : '<a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + t.view) + '" onclick="event.stopPropagation()" style="color:var(--dark);font-weight:600;text-decoration:none">' + esc(portalLbl) + ' →</a>';
+
+        return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip" data-tip="' + esc(stepTip) + '" aria-label="' + esc(stepTip) + '">' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + nowTag + '</td>' +
+          '<td>' + enhanceTufteSvg(t.bulletSvg, barTip) + '</td>' +
+          '<td class="tufte-frac">' + t.done + ' / ' + t.total + '</td>' +
+          '<td class="tufte-pct">' + t.pct + '%</td>' +
+          '<td class="' + detailCls + '">' + esc(t.detail) + '</td>' +
+          '<td style="text-align:right;white-space:nowrap">' + portalHtml + '</td>' +
+          '</tr>' +
+          '<tr id="taskDetail_' + esc(t.key) + '" class="task-detail-row" style="' + (isOpen ? '' : 'display:none') + '">' +
+          '<td colspan="6">' + buildTaskExpandedHtml(t, d) + '</td>' +
           '</tr>';
       }).join('');
 
-      // Tight single-row 3-quarter TA fill strip + compact portal links
-      const qf = d.metrics.quarterFill || [];
-      document.getElementById('quarterFillBox').innerHTML = qf.length
-        ? qf.map(q => {
-            const qPct = q.needed ? Math.round((q.filled / q.needed) * 100) : 100;
-            const qTip = q.quarter + ': ' + q.filled + ' of ' + q.needed + ' TA slots filled (' + qPct + '%)' +
-              (q.gap > 0 ? ', ' + q.gap + ' open slot(s)' : ', fully staffed');
-            return '<span class="qfill-item">' +
-              '<strong>' + esc(q.quarter) + '</strong>' +
-              '<span>' + enhanceTufteSvg(q.bulletSvg, qTip) + '</span>' +
-              '<span class="num">' + q.filled + '/' + q.needed + '</span>' +
-            '</span>';
-          }).join('')
-        : '<span class="muted">No active forecast rows loaded.</span>';
+      // Tight single-row 3-quarter TA fill strip & quick portal links
+      document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p => {
+        const pTip = '?view=' + p.view + ' (' + p.badge + ')';
+        return '<a target="_blank" rel="noopener" href="' + esc(p.url) + '" data-tip="' + esc(pTip) + '" aria-label="' + esc(pTip) + '">' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
+      }).join('');
 
-      document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p =>
-        '<a target="_blank" rel="noopener" href="' + esc(p.url) + '" title="?view=' + esc(p.view) + ' (' + esc(p.badge) + ')">' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>'
-      ).join('');
+      // Step 0 freshness labels on accordions and buttons (Wave G1)
+      function setFresh(id, txt) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt ? ('· ' + txt) : '';
+      }
+      setFresh('rosterFreshSum', fr.rosterLabel || 'never refreshed');
+      setFresh('rosterBtnAge', fr.rosterLabel || 'never refreshed');
+      setFresh('recheckRosterAge', fr.rosterLabel || 'never refreshed');
+      setFresh('mygradFreshSum', fr.mygradIdsLabel || 'never synced');
+      setFresh('mygradIdsBtnAge', fr.mygradIdsLabel || 'never synced');
+      setFresh('prefillBtnAge', fr.transcriptPrefillLabel || 'never synced');
+      setFresh('legacyFreshSum', fr.legacyFundingLabel || 'never synced');
+      setFresh('legacyBtnAge', fr.legacyFundingLabel || 'never synced');
+      setFresh('remFreshSum', fr.remindersLabel || 'never sent');
+      setFresh('remBtnAge', fr.remindersLabel || 'never sent');
+      setFresh('autoFillFreshSum', fr.instructorsLabel || 'never synced');
+      setFresh('autoFillBtnAge', fr.instructorsLabel || 'never synced');
 
       // 3. GPC Identity & Cycle dates
       document.getElementById('gpcName').value = d.gpc.name || '';
@@ -1286,6 +1639,7 @@
     }
     document.getElementById('loadLedgerQueueBtn').addEventListener('click', loadLedgerQueue);
 
+    updateRefreshButtonFreshness('');
     loadDashboard();
   </script>
 </body>

@@ -219,7 +219,7 @@ function sendAssignmentEmail(payload) {
     jobDescUrl: ''
   });
 
-  sendFormattedTaEmail_({
+  const delivered = sendFormattedTaEmail_({
     to: msg.to,
     cc: msg.cc,
     subject: msg.subject,
@@ -270,20 +270,30 @@ function sendAssignmentEmail(payload) {
   appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
     Timestamp: now,
     Template_Code: msg.templateCode,
-    To_Email: msg.to,
-    CC_Email: msg.cc,
-    Subject: msg.subject,
+    To_Email: delivered.to,
+    CC_Email: delivered.cc || '',
+    Subject: delivered.subject,
     Cycle_ID: asg.Cycle_ID,
     Entity_ID: assignmentId,
-    Status: 'SENT',
+    Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
     Error_Message: ''
   });
 
   logAudit_('SEND_ASSIGNMENT_EMAIL', 'Assignment', assignmentId, asg.Assignment_Status, newStatus, {
-    offerId: offerId, timesheetFileId: ts.fileId
+    offerId: offerId, timesheetFileId: ts.fileId, deliveredTo: delivered.to, redirected: Boolean(delivered.redirected)
   });
 
-  return { success: true, to: msg.to, cc: msg.cc, offerId: offerId, timesheetUrl: ts.url, status: newStatus };
+  return {
+    success: true,
+    to: delivered.to,
+    cc: delivered.cc || '',
+    intendedTo: msg.to,
+    intendedCc: msg.cc,
+    redirected: Boolean(delivered.redirected),
+    offerId: offerId,
+    timesheetUrl: ts.url,
+    status: newStatus
+  };
 }
 
 /**

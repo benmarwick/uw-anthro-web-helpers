@@ -234,6 +234,21 @@
     .hdr-hint { display: inline-block; font-size: 12px; opacity: 0.88; padding: 4px 8px; background: rgba(255,255,255,.12); border-radius: 3px; }
     a { color: var(--primary); }
     a:hover { color: var(--dark); }
+    #profileTooltip {
+      display: none;
+      position: fixed;
+      z-index: 999;
+      max-width: 340px;
+      background: #1F2933;
+      color: #fff;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,.22);
+      pointer-events: none;
+      white-space: pre-line;
+    }
   </style>
 </head>
 <body>
@@ -252,6 +267,7 @@
   <main id="main" data-email="<?= targetEmail ?>">
     <div class="card">Loading unified student records...</div>
   </main>
+  <div id="profileTooltip" role="tooltip"></div>
 
   <script>
     const TARGET_EMAIL = (document.getElementById('main').dataset.email || '').trim();
@@ -261,6 +277,36 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+
+    // Single unified hover popover for [data-tip] elements (zero native title / <title> overlap)
+    (function initProfileTooltips() {
+      if (typeof document === 'undefined' || !document.addEventListener) return;
+      const tipEl = document.getElementById('profileTooltip');
+      if (!tipEl) return;
+      document.addEventListener('mouseover', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        const txt = target.getAttribute('data-tip');
+        if (!txt) return;
+        tipEl.textContent = txt;
+        tipEl.style.display = 'block';
+      });
+      document.addEventListener('mousemove', e => {
+        if (tipEl.style.display !== 'block') return;
+        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
+        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
+        tipEl.style.left = Math.max(8, x) + 'px';
+        tipEl.style.top = Math.max(8, y) + 'px';
+      });
+      document.addEventListener('mouseout', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        tipEl.style.display = 'none';
+      });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
+      }
+    })();
 
     function normCourse(code) {
       return String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
@@ -277,7 +323,8 @@
       if (!raw) return '—';
       const t = lookupCourseTitle(raw, titlesMap);
       if (!t) return '<strong>' + esc(raw) + '</strong>';
-      return '<span class="course-tip" title="' + esc(raw + ': ' + t) + '">' + esc(raw) + '</span>';
+      const tip = raw + ': ' + t;
+      return '<span class="course-tip" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + esc(raw) + '</span>';
     }
 
     function statusCellClass(status) {
@@ -325,8 +372,7 @@
         { x: 386, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : 'Pending', done: hasCand, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : 'Not yet reached') }
       ];
 
-      let svg = '<svg width="100%" height="78" viewBox="0 0 640 78" role="img" aria-label="Degree milestone progress and ANTH 800 credits" style="display:block;max-width:640px">' +
-        '<title>Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)</title>';
+      let svg = '<svg width="100%" height="78" viewBox="0 0 640 78" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:640px">';
       svg += '<line x1="32" y1="26" x2="386" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
       let lastDoneX = 32;
       steps.forEach(st => { if (st.done) lastDoneX = st.x; });
@@ -336,7 +382,7 @@
       steps.forEach(st => {
         const fill = st.done ? '#4B2E83' : '#FFFFFF';
         const stroke = st.done ? '#4B2E83' : '#9CA3AF';
-        svg += '<g style="cursor:help"><title>' + esc(st.tip) + '</title>' +
+        svg += '<g style="cursor:help" data-tip="' + esc(st.tip) + '" aria-label="' + esc(st.tip) + '">' +
           '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>' +
           '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1F2933">' + esc(st.label) + '</text>' +
           '<text x="' + st.x + '" y="62" text-anchor="middle" font-size="10.5" fill="#5F6368">' + esc(st.sub) + '</text>' +
@@ -346,7 +392,8 @@
       // ANTH 800 progress bar (right side)
       const bx = 460, bw = 160, by = 21;
       const fillW = Math.round(credPct * bw);
-      svg += '<g style="cursor:help"><title>ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)</title>' +
+      const credTip = 'ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)';
+      svg += '<g style="cursor:help" data-tip="' + esc(credTip) + '" aria-label="' + esc(credTip) + '">' +
         '<text x="' + bx + '" y="13" font-size="11" font-weight="600" fill="#5F6368">ANTH 800 CREDITS</text>' +
         '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="10" rx="1" fill="#ECEAE4"/>' +
         (fillW > 0 ? '<rect x="' + bx + '" y="' + by + '" width="' + fillW + '" height="10" rx="1" fill="' + (credits >= 27 ? '#1B5E38' : '#85754D') + '"/>' : '') +
@@ -370,8 +417,7 @@
       const barColor = n <= 5 ? '#4B2E83' : '#85754D';
       const tip = 'ASE Section C.3 Prior TA Quarters: ' + n + ' completed. Students with 5 or fewer prior quarters receive C.3 priority ahead of 6+ quarters.';
 
-      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
-        '<title>' + esc(tip) + '</title>' +
+      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
         '<rect x="' + padL + '" y="12" width="' + innerW + '" height="10" rx="1" fill="#ECEAE4"/>' +
         (barW > 0 ? '<rect x="' + padL + '" y="12" width="' + barW + '" height="10" rx="1" fill="' + barColor + '"/>' : '') +
         '<line x1="' + ruleX + '" y1="6" x2="' + ruleX + '" y2="28" stroke="#991B1B" stroke-width="1.3" stroke-dasharray="3,2"/>' +
@@ -394,8 +440,7 @@
         ? ('OEA Mean Adjusted Combined Median (ACM): ' + val.toFixed(2) + ' out of 5.00 (ASE Section D.2 tie-breaker).')
         : 'No OEA evaluation ACM score on file yet.';
 
-      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
-        '<title>' + esc(tip) + '</title>' +
+      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
         '<rect x="' + padL + '" y="12" width="' + innerW + '" height="10" rx="1" fill="#ECEAE4"/>' +
         (hasVal ? '<rect x="' + padL + '" y="12" width="' + (valX - padL) + '" height="10" rx="1" fill="#4B2E83"/>' : '') +
         (hasVal ? '<circle cx="' + valX + '" cy="17" r="4.5" fill="#331F5C" stroke="#fff" stroke-width="1.5"/>' : '') +
@@ -416,17 +461,20 @@
       const funded = Boolean(slot.funded);
       const course = String(slot.taughtCourse || '').trim();
       const status = String(slot.status || '').toUpperCase().trim();
-      const star = funded ? '<span title="Guaranteed funding quarter" style="color:#85754D;font-weight:700">★ </span>' : '';
+      const star = funded ? '<span data-tip="Guaranteed funding quarter" aria-label="Guaranteed funding quarter" style="color:#85754D;font-weight:700;cursor:help">★ </span>' : '';
 
       const icons = [];
       if (slot.evalPdfUrl) {
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.evalPdfUrl) + '" title="Open Signed TA Evaluation PDF' + (slot.evalStatus ? (' (' + esc(slot.evalStatus) + ')') : '') + '">📄</a>');
+        const evalTip = 'Open Signed TA Evaluation PDF' + (slot.evalStatus ? (' (' + slot.evalStatus + ')') : '');
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.evalPdfUrl) + '" data-tip="' + esc(evalTip) + '" aria-label="' + esc(evalTip) + '">📄</a>');
       }
       if (slot.timesheetUrl) {
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.timesheetUrl) + '" title="Open Weekly TA Timesheet' + (slot.timesheetUploaded ? ' (Archived in TA Evaluations)' : '') + '">🕒</a>');
+        const tsTip = 'Open Weekly TA Timesheet' + (slot.timesheetUploaded ? ' (Archived in TA Evaluations)' : '');
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.timesheetUrl) + '" data-tip="' + esc(tsTip) + '" aria-label="' + esc(tsTip) + '">🕒</a>');
       }
       if (slot.jobDescPdfUrl) {
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.jobDescPdfUrl) + '" title="Open Signed TA Job Description PDF">📋</a>');
+        const jdTip = 'Open Signed TA Job Description PDF';
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.jobDescPdfUrl) + '" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '">📋</a>');
       }
       const iconStrip = icons.length ? '<div class="tl-icons">' + icons.join('') + '</div>' : '';
 

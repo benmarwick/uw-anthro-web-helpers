@@ -1244,6 +1244,13 @@ function getWorkbenchData(cycleId) {
   const targetCycle = cycleId || cycle.Cycle_ID;
   const settings = getSettings_();
 
+  // Wave G6: Sync automatic ACCEPTED -> ACTIVE / ACTIVE -> COMPLETED transitions before reading Assignments
+  try {
+    if (typeof syncAssignmentLifecycleStatuses_ === 'function') {
+      syncAssignmentLifecycleStatuses_(targetCycle);
+    }
+  } catch (e) {}
+
   const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
     return String(a.Cycle_ID) === String(targetCycle) && String(a.Status) === 'SUBMITTED';
   });

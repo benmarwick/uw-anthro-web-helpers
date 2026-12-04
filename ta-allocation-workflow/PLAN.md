@@ -337,3 +337,24 @@ Wave G tasks
 6.  Does Editable Assignments (with Persistent GPC Notes): Status column auto update to ACCEPTED or ACTIVE when TA clicks accept button on their email? How to change between those two automatically?
 7.  Some of the rows in **End-to-End Workflow Status** are not actually tasks, but just information. This table should only have rows that are tasks central to the workflow. More every thing else, eg Guaranteed-Funding Coverage and TA Offer Acceptance Yield outside of the numbered lifecylcle column
 8.  Each task step in the **End-to-End Workflow Status** **click to** expand to show the description, with links to relevant resources, buttons we need to complete that steps, and small elegant tufte-style graphics that show more details about status
+
+Wave H tasks
+
+1.  Emails don't need tables that repeat details in text, remove all tables. All instructors need surname prefixed with "Prof. "
+2.  Emails: remove all the text before the salutation, it's repetitive and distracting
+3.  Emails: can we remove the buttons completely for all emails, and have a sentence to the instructor, e.g. 'Please complete the [Teaching Assistant Job Description form](link to the form for the instructor) before the first day of class (contract starts 16 Mar 27). After you complete this a copy will be sent to Carly for review and signature'
+4.  Emails: can we change "**Carly: [Formally confirm or decline your assignment by clicking here](**link to confirm/decline form**).** Update your [**private weekly TA timesheet**](https://docs.google.com/spreadsheets/d/1TsfeLFpbGg3HNiXf9SAps_Z8E31Ay2iF/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true) every week of your contract and share it in your weekly meetings with the instructor so workload stays aligned with your appointment.
+5.  Integrate all of Step 0: Roster, MyGrad Sync, Legacy Funding & Reminders into the the unfolded sections of each row of **End-to-End Workflow Status ,** then remove Step 0: Roster, MyGrad Sync, Legacy Funding & Reminders section
+6.  **Live Health Monitors -\> Live Status Monitors**
+7.  Button '**Publish Official ASE Document'** include text of last publication date
+8.  Button '**Push Quarter to TA Evaluations'** what does this mean? but detailed tooltips on all buttons. include text of last push date
+9.  Include last action time-date on all buttons on the Manual Edits, Funding Guardrails & Allocation Summary page
+10. All buttons need detailed tool-tip, if additional steps are required on another page, like mygrad, give them in detail
+11. Editable Assignments (with Persistent GPC Notes) -\> Actions : tool-tips for all buttons that describe what happens when clicked
+12. Editable Assignments (with Persistent GPC Notes) -\> 'Assigned TA' cells are too full, can we remove the profile link text, replace it with an icon/emoji inline with their name?
+13. Sync UW Time Schedule to Assignments ; needs more detailed instructions, where do we get that JSON array of objects from? Can we get it directly by clicking that button?
+14. Sync UW Time Schedule to Assignments: an we get it directly by clicking that button?
+15. **Parse Funding Letters** ; needs more user feedback, clicking does nothing, also needs 'last parsed N day ago'
+16. Manual Edits, Funding Guardrails & Allocation Summary all top buttons need identifcal style
+17. **Launch Control Center** button doesn't work
+18. **GPC Launch Control Center** has a mix of serif and sans serif. Use only sans serif

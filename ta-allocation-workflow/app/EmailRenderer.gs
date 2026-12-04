@@ -277,6 +277,8 @@ function sendFormattedTaEmail_(params) {
   return {
     to: guarded.to,
     cc: guarded.cc || '',
+    originalTo: guarded.originalTo || String(params && params.to || ''),
+    originalCc: guarded.originalCc || String(params && params.cc || ''),
     subject: guarded.subject,
     redirected: Boolean(guarded.redirected)
   };

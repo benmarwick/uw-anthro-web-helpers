@@ -59,6 +59,23 @@
     .cf-info { background:var(--tint); color:var(--dark); font-weight:600; }
     .cf-muted { background:#F4F4F7; color:#4B5563; }
     .cf-gold { background:#F5EFE0; color:#5A481E; font-weight:600; }
+    /* Vivid, readable traffic-light status styling on Status <td> & <select class="f-status"> */
+    td.status-cell.st-accepted { background:#DCFCE7; color:#14532D; box-shadow:inset 3px 0 0 #15803D; }
+    td.status-cell.st-active { background:#D1FAE5; color:#064E3B; box-shadow:inset 3px 0 0 #047857; }
+    td.status-cell.st-declined { background:#FEE2E2; color:#991B1B; box-shadow:inset 3px 0 0 #DC2626; }
+    td.status-cell.st-sent { background:#DBEAFE; color:#1E3A8A; box-shadow:inset 3px 0 0 #2563EB; }
+    td.status-cell.st-pending { background:#FEF3C7; color:#78350F; box-shadow:inset 3px 0 0 #D97706; }
+    td.status-cell.st-completed { background:#EDE9FE; color:#3B0764; box-shadow:inset 3px 0 0 #5B21B6; }
+    td.status-cell.st-proposed { background:#F3F4F6; color:#374151; box-shadow:inset 3px 0 0 #9CA3AF; }
+    select.f-status { font-weight:700; border-width:1.5px; }
+    select.f-status.st-accepted { background:#DCFCE7; border-color:#15803D; color:#14532D; }
+    select.f-status.st-active { background:#D1FAE5; border-color:#047857; color:#064E3B; }
+    select.f-status.st-declined { background:#FEE2E2; border-color:#DC2626; color:#991B1B; }
+    select.f-status.st-sent { background:#DBEAFE; border-color:#2563EB; color:#1E3A8A; }
+    select.f-status.st-pending { background:#FEF3C7; border-color:#D97706; color:#78350F; }
+    select.f-status.st-completed { background:#EDE9FE; border-color:#5B21B6; color:#3B0764; }
+    select.f-status.st-proposed { background:#F3F4F6; border-color:#9CA3AF; color:#374151; }
+    select.f-status option { background:#fff; color:#1F2933; font-weight:500; }
     /* Compact 2px square micro-tag only when multiple tokens share a cell */
     .tag { display:inline-block; padding:1px 5px; border-radius:2px; font-size:11px; font-weight:600; background:#F1F0F5; color:var(--dark); border:1px solid var(--border); vertical-align:middle; }
     .tag.warn { background:var(--gold-tint); color:#6B5320; border-color:#D8CCA8; }
@@ -182,7 +199,7 @@
         </div>
         <table>
           <thead id="assignHead"></thead>
-          <tbody id="assignBody"><tr><td colspan="9">Loading assignments...</td></tr></tbody>
+          <tbody id="assignBody"><tr><td colspan="8">Loading assignments...</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -368,7 +385,8 @@
       const t = courseTitleFor(code);
       const label = strong ? ('<strong>' + esc(code) + '</strong>') : esc(code);
       if (!t) return label;
-      return '<span class="course-tip" title="' + esc(code + ': ' + t) + '">' + label + '</span>';
+      const tip = code + ': ' + t;
+      return '<span class="course-tip" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</span>';
     }
     function courseListTips(codes) {
       return (codes || []).map(c => courseTipSpan(c, false)).join(', ');
@@ -376,7 +394,8 @@
     function aseLink(sectionCode, label) {
       const baseUrl = (WB && WB.appUrl) ? WB.appUrl : '';
       const href = baseUrl ? (baseUrl + '?view=ase-doc&section=' + encodeURIComponent(sectionCode)) : ('?view=ase-doc&section=' + encodeURIComponent(sectionCode));
-      return '<a class="ase-link" target="_blank" href="' + esc(href) + '" title="Open ASE Policy Part I Section ' + esc(sectionCode) + '">' + esc(label || ('Section ' + sectionCode)) + '</a>';
+      const tip = 'Open ASE Policy Part I Section ' + sectionCode;
+      return '<a class="ase-link" target="_blank" href="' + esc(href) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + esc(label || ('Section ' + sectionCode)) + '</a>';
     }
     function mygradLinkInfo(email) {
       if (!WB || !WB.mygradLinksByEmail || !email) return null;
@@ -396,7 +415,8 @@
       const href = baseUrl
         ? (baseUrl + '?view=student-profile&email=' + encodeURIComponent(em))
         : ('?view=student-profile&email=' + encodeURIComponent(em));
-      return '<a class="stu-link" target="_blank" href="' + esc(href) + '" title="Open Unified Student Profile for ' + esc(displayName) + '">' + label + '</a>';
+      const tip = 'Open Unified Student Profile for ' + displayName;
+      return '<a class="stu-link" target="_blank" href="' + esc(href) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</a>';
     }
     function formatStudentsTip(header, students) {
       const list = Array.isArray(students) ? students : [];
@@ -449,6 +469,7 @@
         tip.style.top = Math.max(pad, top) + 'px';
       });
       document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      window.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
     })();
 
     function autoGrowTextarea(el) {
@@ -567,7 +588,6 @@
     function readEditPayloadFromRow(id, tr) {
       return {
         assignmentId: id,
-        meetingSchedule: tr.querySelector('.f-sched').value,
         instructorName: tr.querySelector('.f-iname').value,
         instructorEmail: tr.querySelector('.f-iemail').value,
         taName: tr.querySelector('.f-tname').value,
@@ -719,17 +739,31 @@
     }
 
     function sendEmail(id, isChange) {
-      if (!confirm('Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?')) return;
+      const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
+        ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped, no Drive share]\n\n'
+        : '';
+      if (!confirm(safePrefix + 'Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?')) return;
       google.script.run.withSuccessHandler(r => {
-        alert('Email sent to ' + r.to + ' (CC: ' + r.cc + ').\nTimesheet: ' + r.timesheetUrl);
+        if (r && r.redirected) {
+          alert('SAFE MODE: Email redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + ', CC stripped). No email was sent to the TA or instructor.\nTimesheet: ' + r.timesheetUrl);
+        } else {
+          alert('Email sent to ' + r.to + (r.cc ? ' (CC: ' + r.cc + ')' : '') + '.\nTimesheet: ' + r.timesheetUrl);
+        }
         load();
       }).withFailureHandler(e => alert(e.message)).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
     }
 
     function sendJdInvite(id) {
-      if (!confirm('Send or resend the Instructor Job Description invite email for ' + id + '?')) return;
+      const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
+        ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped]\n\n'
+        : '';
+      if (!confirm(safePrefix + 'Send or resend the Instructor Job Description invite email for ' + id + '?')) return;
       google.script.run.withSuccessHandler(r => {
-        alert('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').');
+        if (r && r.redirected) {
+          alert('SAFE MODE: Job Description invite redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + '). No email was sent to the instructor.\nStatus: ' + r.jobDescStatus);
+        } else {
+          alert('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').');
+        }
         load();
       }).withFailureHandler(e => alert(e.message)).sendInstructorJobDescriptionInvite(id);
     }
@@ -760,13 +794,32 @@
       renderFillTable();
     }
 
+    const STATUS_STYLE_CLASSES = ['st-accepted', 'st-active', 'st-declined', 'st-sent', 'st-pending', 'st-completed', 'st-proposed'];
+
     function statusCellFillClass(status) {
-      const st = String(status || '').toUpperCase();
-      if (st === 'ACCEPTED' || st === 'ACTIVE' || st === 'COMPLETED') return 'cf-ok';
-      if (st === 'DECLINED') return 'cf-open';
-      if (st === 'OFFER_SENT' || st === 'CHANGE_SENT' || st === 'CHANGE_PENDING') return 'cf-info';
-      if (st === 'READY_TO_NOTIFY') return 'cf-warn';
-      return 'cf-muted';
+      const st = String(status || '').trim().toUpperCase();
+      if (st === 'ACCEPTED') return 'st-accepted';
+      if (st === 'ACTIVE') return 'st-active';
+      if (st === 'DECLINED') return 'st-declined';
+      if (st === 'OFFER_SENT' || st === 'CHANGE_SENT') return 'st-sent';
+      if (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING') return 'st-pending';
+      if (st === 'COMPLETED') return 'st-completed';
+      return 'st-proposed';
+    }
+
+    function onStatusSelectChange(sel) {
+      if (!sel) return;
+      const cls = statusCellFillClass(sel.value);
+      const td = sel.closest('td');
+      STATUS_STYLE_CLASSES.forEach(c => {
+        sel.classList.remove(c);
+        if (td) td.classList.remove(c);
+      });
+      sel.classList.add(cls);
+      if (td) td.classList.add(cls);
+      const tr = sel.closest('tr');
+      const aid = tr ? tr.getAttribute('data-id') : '';
+      if (aid) markRowDirty(aid, tr);
     }
 
     // --- TAB 1: EDITABLE ASSIGNMENTS (SORT + FILTER + BATCH + AUTO-GROW GPC NOTES) ---
@@ -776,7 +829,6 @@
         '<th style="width:28px;text-align:center"><input type="checkbox" id="asgSelectAll" aria-label="Select all visible assignments" onchange="toggleSelectAllAsg(this.checked)"></th>' +
         sortTh('asg', 'Quarter', 'Quarter') +
         sortTh('asg', 'Course_Code', 'Course') +
-        '<th>Schedule &amp; Sections</th>' +
         sortTh('asg', 'Instructor_Name', 'Instructor') +
         sortTh('asg', 'TA_Name', 'Assigned TA') +
         sortTh('asg', 'Assignment_Status', 'Status') +
@@ -823,10 +875,10 @@
         const isDeclined = String(a.Assignment_Status || '').toUpperCase() === 'DECLINED';
         const hasGap = (fillGapByKey[matchKey(a.Course_Code, a.Quarter)] || 0) > 0;
         const courseDot = (isDeclined || hasGap)
-          ? '<span title="Course needs TA or replacement" aria-label="Course needs TA">🔴</span> '
-          : '<span title="Course staffed" aria-label="Course staffed">🟢</span> ';
+          ? '<span data-tip="Course needs TA or replacement" aria-label="Course needs TA">🔴</span> '
+          : '<span data-tip="Course staffed" aria-label="Course staffed">🟢</span> ';
         const isFunded = String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes';
-        const star = isFunded ? ' <span title="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
+        const star = isFunded ? ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
         const declineHtml = isDeclined && (a.Decline_Reason || a.Decline_Note)
           ? '<div class="decline-box"><strong>Declined:</strong> ' + esc(a.Decline_Reason || 'No reason selected') +
             (a.Decline_Note ? '<br><em>' + esc(a.Decline_Note) + '</em>' : '') + '</div>'
@@ -845,17 +897,17 @@
         }
 
         const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))';
+        const jdTip = 'Send or resend Instructor Job Description invite (current: ' + (a.Job_Desc_Status || 'NOT_SENT') + ')';
 
         return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + (isDirty ? 'row-dirty' : '') + '">' +
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
-          '<td><input class="f-sched" value="' + esc(a.Meeting_Schedule) + '" oninput="' + dirtyHandler + '" placeholder="e.g. TTh 3:30-5:20, no sections"></td>' +
           '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:3px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
           '<td><div style="display:flex;align-items:center;gap:4px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + '</div>' +
             '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '">' +
             '<div class="ta-meta">' + taMetaParts.join(' ') + '</div></td>' +
-          '<td class="' + stFill + '"><select class="f-status" onchange="' + dirtyHandler + '">' + opts + '</select>' +
+          '<td class="status-cell ' + stFill + '"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)">Timesheet</a>' : '') +
             declineHtml + '</td>' +
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
@@ -863,9 +915,9 @@
             '<button class="btn secondary sm" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))">Save</button> ' +
             '<button class="btn sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false)">Email</button> ' +
             '<button class="btn secondary sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true)">Change</button> ' +
-            '<button class="btn secondary sm" title="Send or resend Instructor Job Description invite (current: ' + esc(a.Job_Desc_Status || 'NOT_SENT') + ')" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
+            '<button class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
           '</td></tr>';
-      }).join('') || '<tr><td colspan="9" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
+      }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
 
       document.querySelectorAll('#assignBody textarea.auto-grow').forEach(autoGrowTextarea);
       updateBatchButtons();
@@ -941,8 +993,8 @@
         const ck = matchKey(c.course, c.quarter);
         const expanded = EXPANDED_KEYS.has(ck);
         const dot = c.gap > 0
-          ? '<span title="Course needs TA" aria-label="Needs TA">🔴</span>'
-          : '<span title="Course staffed" aria-label="Staffed">🟢</span>';
+          ? '<span data-tip="Course needs TA" aria-label="Needs TA">🔴</span>'
+          : '<span data-tip="Course staffed" aria-label="Staffed">🟢</span>';
         const gapCellClass = c.gap > 0 ? 'cf-open' : 'cf-ok';
         const gapText = c.gap > 0 ? ('-' + c.gap) : 'OK';
         const zeroTag = c.zeroBuffer ? ' <span class="tag warn">0 waitlist</span>' : '';
@@ -979,7 +1031,7 @@
             const em = String(r.Email || '').trim().toLowerCase();
             const isTied = rankFreq[String(r.Rank)] > 1;
             const isFunded = String(r.Guaranteed_Funding || '').toLowerCase() === 'yes';
-            const star = isFunded ? ' <span title="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
+            const star = isFunded ? ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
 
             const assignedHere = courseSlots.find(x => String(x.TA_Email || '').trim().toLowerCase() === em && activeStatuses.indexOf(String(x.Assignment_Status || 'PROPOSED').toUpperCase()) !== -1);
             const declinedHere = declinedByCourseQEmail[ck + '|' + em];
@@ -1033,7 +1085,7 @@
               '<td>' + esc(r.Program) + '</td>' +
               '<td class="' + liveClass + '">' + liveHtml + '</td>' +
               '<td class="' + typeClass + '">' + typeHtml + '</td>' +
-              '<td class="' + credClass + '" title="' + esc(r.Eligibility_Reasons) + '"><strong>' + esc(r.Credential_Strength) + '</strong>' +
+              '<td class="' + credClass + '"' + (r.Eligibility_Reasons ? (' data-tip="' + esc(r.Eligibility_Reasons) + '" aria-label="' + esc(r.Eligibility_Reasons) + '"') : '') + '><strong>' + esc(r.Credential_Strength) + '</strong>' +
                 (r.Eligibility_Reasons ? '<div class="muted" style="max-width:220px;font-weight:400">' + esc(r.Eligibility_Reasons) + '</div>' : '') + '</td>' +
               '<td>' + esc(r.C_Rank_Group) + '<br><span class="muted">' + esc(r.TA_Quarters_History) + ' prior qtrs</span></td>' +
               '<td>' + esc(r.Seniority) + '</td>' +
@@ -1079,7 +1131,7 @@
         '</tbody></table>';
     }
 
-    // --- Minimalist Edward Tufte Inline SVG Builders (UW Husky Palette + Hover Tooltips) ---
+    // --- Minimalist Edward Tufte Inline SVG Builders (UW Husky Palette + Single #svgTooltip Popover) ---
     function svgMicroBar(val, maxVal, color, width, height, tipText) {
       const w = width || 110;
       const h = height || 12;
@@ -1087,7 +1139,6 @@
       const barW = Math.round(pct * w);
       const tip = tipText || (val + ' / ' + maxVal);
       return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle" data-tip="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '">' +
-        '<title>' + esc(tip) + '</title>' +
         '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1"/>' +
         '<rect x="0" y="2" width="' + barW + '" height="' + (h - 4) + '" fill="' + color + '" rx="1"/>' +
         '</svg>';
@@ -1100,10 +1151,9 @@
       const wB = maxTotal > 0 ? Math.round((partB / maxTotal) * w) : 0;
       const fullTip = tipA + (partB > 0 ? ' · ' + tipB : '');
       return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle" role="img" aria-label="' + esc(fullTip) + '">' +
-        '<title>' + esc(fullTip) + '</title>' +
-        '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1" data-tip="' + esc(fullTip) + '"/>' +
-        '<rect x="0" y="2" width="' + wA + '" height="' + (h - 4) + '" fill="#4B2E83" rx="1" data-tip="' + esc(tipA) + '"><title>' + esc(tipA) + '</title></rect>' +
-        (wB > 0 ? '<rect x="' + wA + '" y="2" width="' + wB + '" height="' + (h - 4) + '" fill="#A63A3A" data-tip="' + esc(tipB) + '"><title>' + esc(tipB) + '</title></rect>' : '') +
+        '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1" data-tip="' + esc(fullTip) + '" aria-label="' + esc(fullTip) + '"/>' +
+        '<rect x="0" y="2" width="' + wA + '" height="' + (h - 4) + '" fill="#4B2E83" rx="1" data-tip="' + esc(tipA) + '" aria-label="' + esc(tipA) + '"/>' +
+        (wB > 0 ? '<rect x="' + wA + '" y="2" width="' + wB + '" height="' + (h - 4) + '" fill="#A63A3A" data-tip="' + esc(tipB) + '" aria-label="' + esc(tipB) + '"/>' : '') +
         '</svg>';
     }
 
@@ -1128,7 +1178,7 @@
         const fill = b.label === '6+' ? '#85754D' : '#4B2E83';
         const hdr = 'Prior TA quarters: ' + b.label + ' — ' + b.count + '/' + total + ' applicants (' + b.pct + '%, Group ' + b.group + ')';
         const tip = formatStudentsTip(hdr, b.students);
-        return '<g data-tip="' + esc(tip) + '" class="tip-cell"><title>' + esc(tip) + '</title>' +
+        return '<g data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" class="tip-cell">' +
           '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(2, h) + '" fill="' + fill + '" rx="1"/>' +
           '<text x="' + (x + barW / 2) + '" y="' + labelY + '" text-anchor="middle" font-size="10" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
           '<text x="' + (x + barW / 2) + '" y="' + (padTop + chartH + 14) + '" text-anchor="middle" font-size="11" fill="#5F6368">' + esc(b.label) + '</text>' +
@@ -1136,9 +1186,8 @@
       }).join('');
 
       return '<svg width="100%" style="max-width:' + totalW + 'px" viewBox="0 0 ' + totalW + ' ' + totalH + '" role="img" aria-label="Prior TA quarters histogram">' +
-        '<title>' + esc(ruleTip) + '</title>' +
         '<line x1="6" y1="' + (padTop + chartH) + '" x2="' + (totalW - 6) + '" y2="' + (padTop + chartH) + '" stroke="#DCD8E6" stroke-width="1"/>' +
-        '<line x1="' + ruleX + '" y1="18" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '"><title>' + esc(ruleTip) + '</title></line>' +
+        '<line x1="' + ruleX + '" y1="18" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '" aria-label="' + esc(ruleTip) + '"/>' +
         '<text x="' + (ruleX - 4) + '" y="12" text-anchor="end" font-size="9.5" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
         '<text x="' + (ruleX + 4) + '" y="12" text-anchor="start" font-size="9.5" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
         bars + '</svg>';
@@ -1155,16 +1204,15 @@
           const appTip = formatStudentsTip(r.seniority + ' — Appointed (' + r.appointed + '/' + totalApp + ', ' + r.pct + '%):', r.appointedStudents);
           const poolTip = formatStudentsTip(r.seniority + ' — Applicant Pool (' + r.poolCount + ', ' + r.poolPct + '%):', r.poolStudents);
           const svg = '<svg width="' + w + '" height="18" viewBox="0 0 ' + w + ' 18" style="vertical-align:middle" data-tip="' + esc(appTip) + '" role="img" aria-label="' + esc(appTip) + '">' +
-            '<title>' + esc(appTip) + '</title>' +
             '<rect x="0" y="4" width="' + w + '" height="10" fill="#ECEAF2" rx="1"/>' +
             '<rect x="0" y="4" width="' + barW + '" height="10" fill="#4B2E83" rx="1"/>' +
-            '<line x1="' + tickX + '" y1="1" x2="' + tickX + '" y2="17" stroke="#85754D" stroke-width="2.2" data-tip="' + esc(poolTip) + '"><title>' + esc(poolTip) + '</title></line>' +
+            '<line x1="' + tickX + '" y1="1" x2="' + tickX + '" y2="17" stroke="#85754D" stroke-width="2.2" data-tip="' + esc(poolTip) + '" aria-label="' + esc(poolTip) + '"/>' +
             '</svg>';
           return '<tr><td><strong>' + esc(r.seniority) + '</strong></td>' +
-            '<td class="num tip-cell" data-tip="' + esc(appTip) + '" title="' + esc(appTip) + '">' + r.appointed + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(appTip) + '" aria-label="' + esc(appTip) + '">' + r.appointed + '</td>' +
             '<td class="num">' + r.pct + '%</td>' +
             '<td>' + svg + '</td>' +
-            '<td class="num tip-cell" data-tip="' + esc(poolTip) + '" title="' + esc(poolTip) + '">' + r.poolCount + ' (' + r.poolPct + '%)</td></tr>';
+            '<td class="num tip-cell" data-tip="' + esc(poolTip) + '" aria-label="' + esc(poolTip) + '">' + r.poolCount + ' (' + r.poolPct + '%)</td></tr>';
         }).join('') +
         '<tr><th>Total Active Appointments</th><th class="num">' + totalApp + '</th><th class="num">100%</th><th></th><th></th></tr>' +
         '</tbody></table>';
@@ -1226,7 +1274,7 @@
         const verTag = g.verified
           ? ' <span class="tag ok">Verified</span>'
           : ' <span class="tag warn">Self-report</span>';
-        return '<tr><td>' + studentProfileLink(g.studentName, g.studentEmail, true) + ' <span title="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' + verTag +
+        return '<tr><td>' + studentProfileLink(g.studentName, g.studentEmail, true) + ' <span data-tip="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' + verTag +
           '</td><td>' + esc(g.program) + '</td>' + cells + '</tr>';
       }).join('');
 
@@ -1259,15 +1307,15 @@
           const eligTip = formatStudentsTip(r.program + ' — Eligible (' + r.eligible + '/' + r.total + '):', r.eligibleStudents);
           const alertTip = formatStudentsTip(r.program + ' — Academic Alert (' + r.ineligible + '):', r.ineligibleStudents);
           return '<tr><td>' + esc(r.program) + '</td>' +
-            '<td class="num tip-cell" data-tip="' + esc(allTip) + '" title="' + esc(allTip) + '">' + r.total + '</td>' +
-            '<td class="num tip-cell" data-tip="' + esc(eligTip) + '" title="' + esc(eligTip) + '">' + r.eligible + '</td>' +
-            '<td class="num tip-cell ' + (r.ineligible ? 'cf-open' : '') + '" data-tip="' + esc(alertTip) + '" title="' + esc(alertTip) + '">' + r.ineligible + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(allTip) + '" aria-label="' + esc(allTip) + '">' + r.total + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(eligTip) + '" aria-label="' + esc(eligTip) + '">' + r.eligible + '</td>' +
+            '<td class="num tip-cell ' + (r.ineligible ? 'cf-open' : '') + '" data-tip="' + esc(alertTip) + '" aria-label="' + esc(alertTip) + '">' + r.ineligible + '</td>' +
             '<td>' + svgStackedBar(r.eligible, r.ineligible, maxProg, 110, 12, eligTip, alertTip) + '</td></tr>';
         }).join('') || '<tr><td colspan="5" class="muted">No submitted applications yet.</td></tr>') +
         '<tr><th>Total</th>' +
-          '<th class="num tip-cell" data-tip="' + esc(totAllTip) + '" title="' + esc(totAllTip) + '">' + pool.totals.total + '</th>' +
-          '<th class="num tip-cell" data-tip="' + esc(totEligTip) + '" title="' + esc(totEligTip) + '">' + pool.totals.eligible + '</th>' +
-          '<th class="num tip-cell" data-tip="' + esc(totAlertTip) + '" title="' + esc(totAlertTip) + '">' + pool.totals.ineligible + '</th><th></th></tr>' +
+          '<th class="num tip-cell" data-tip="' + esc(totAllTip) + '" aria-label="' + esc(totAllTip) + '">' + pool.totals.total + '</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totEligTip) + '" aria-label="' + esc(totEligTip) + '">' + pool.totals.eligible + '</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totAlertTip) + '" aria-label="' + esc(totAlertTip) + '">' + pool.totals.ineligible + '</th><th></th></tr>' +
         '</tbody></table>';
 
       const senPool = an.seniorityPool || { rows: [], total: 0 };
@@ -1276,7 +1324,7 @@
           const pct = senPool.total ? Math.round((r.total / senPool.total) * 1000) / 10 : 0;
           const tip = formatStudentsTip(r.seniority + ' (' + r.total + '/' + senPool.total + ', ' + pct + '%):', r.students);
           return '<tr><td>' + esc(r.seniority) + '</td>' +
-            '<td class="num tip-cell" data-tip="' + esc(tip) + '" title="' + esc(tip) + '">' + r.total + '</td>' +
+            '<td class="num tip-cell" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + r.total + '</td>' +
             '<td class="num">' + pct + '%</td>' +
             '<td>' + svgMicroBar(r.total, Math.max(1, senPool.total), '#85754D', 95, 11, tip) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -1308,21 +1356,21 @@
           const cellCls = c.gap > 0 ? 'cf-warn' : 'cf-ok';
           const hdr = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' filled (' + pct + '%, ' + Math.max(0, c.gap) + ' open)';
           const tip = formatCoursesTip(hdr, c.courses);
-          return '<td class="' + cellCls + ' tip-cell" data-tip="' + esc(tip) + '" title="' + esc(tip) + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
+          return '<td class="' + cellCls + ' tip-cell" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
             (c.gap > 0 ? ' <span class="muted">(' + c.gap + ' open)</span>' : '') + '<br>' +
             svgMicroBar(c.filled, Math.max(1, c.requested), barColor, 78, 10, tip) + '</td>';
         }).join('');
         const rt = pq.prefixTotals[pref] || { requested: 0, filled: 0, gap: 0, courses: [] };
         const rtTip = formatCoursesTip(pref + ' All Quarters (' + rt.filled + '/' + rt.requested + '):', rt.courses);
         return '<tr><td><strong>' + esc(pref) + '</strong></td>' + cells +
-          '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + ' tip-cell" data-tip="' + esc(rtTip) + '" title="' + esc(rtTip) + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
+          '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + ' tip-cell" data-tip="' + esc(rtTip) + '" aria-label="' + esc(rtTip) + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
       }).join('');
       const gtTip = formatCoursesTip('All Forecasted TA Courses (' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '):', pq.grandTotal.courses);
       const pqFoot = '<tr><th>Quarter Total</th>' + pq.quarters.map(q => {
         const qt = pq.quarterTotals[q.key] || { requested: 0, filled: 0, gap: 0, courses: [] };
         const qtTip = formatCoursesTip(q.label + ' Total (' + qt.filled + '/' + qt.requested + '):', qt.courses);
-        return '<th class="tip-cell" data-tip="' + esc(qtTip) + '" title="' + esc(qtTip) + '">' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
-      }).join('') + '<th class="tip-cell" data-tip="' + esc(gtTip) + '" title="' + esc(gtTip) + '">' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
+        return '<th class="tip-cell" data-tip="' + esc(qtTip) + '" aria-label="' + esc(qtTip) + '">' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
+      }).join('') + '<th class="tip-cell" data-tip="' + esc(gtTip) + '" aria-label="' + esc(gtTip) + '">' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
       document.getElementById('sumPrefixQuarter').innerHTML = '<table><thead>' + pqHead + '</thead><tbody>' + pqBody + pqFoot + '</tbody></table>';
 
       // 4. Guaranteed Funding Placement Grid (sortable & filterable)
@@ -1336,7 +1384,7 @@
       const lvl = an.byCourseLevel || {};
 
       function tipSpan(label, count, tip) {
-        return '<span class="tip-cell course-tip" data-tip="' + esc(tip) + '" title="' + esc(tip) + '">' + esc(label) + count + '</span>';
+        return '<span class="tip-cell course-tip" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + esc(label) + count + '</span>';
       }
 
       const lvlRows = Object.keys(lvl).sort().map(k => {
@@ -1344,9 +1392,9 @@
         const oTip = formatStudentsTip(k + ' — Open Pool (' + lvl[k].nonGuaranteed + '):', lvl[k].nonGuaranteedStudents);
         const tTip = formatStudentsTip(k + ' — All (' + lvl[k].total + '):', lvl[k].allStudents);
         return '<tr><td>' + esc(k) + '</td>' +
-          '<td class="num tip-cell" data-tip="' + esc(gTip) + '" title="' + esc(gTip) + '">' + lvl[k].guaranteed + '</td>' +
-          '<td class="num tip-cell" data-tip="' + esc(oTip) + '" title="' + esc(oTip) + '">' + lvl[k].nonGuaranteed + '</td>' +
-          '<td class="num tip-cell" data-tip="' + esc(tTip) + '" title="' + esc(tTip) + '">' + lvl[k].total + '</td></tr>';
+          '<td class="num tip-cell" data-tip="' + esc(gTip) + '" aria-label="' + esc(gTip) + '">' + lvl[k].guaranteed + '</td>' +
+          '<td class="num tip-cell" data-tip="' + esc(oTip) + '" aria-label="' + esc(oTip) + '">' + lvl[k].nonGuaranteed + '</td>' +
+          '<td class="num tip-cell" data-tip="' + esc(tTip) + '" aria-label="' + esc(tTip) + '">' + lvl[k].total + '</td></tr>';
       }).join('');
 
       document.getElementById('workloadBox').innerHTML =

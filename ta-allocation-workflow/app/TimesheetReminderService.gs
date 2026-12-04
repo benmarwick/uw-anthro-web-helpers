@@ -109,11 +109,166 @@ function resolveQuarterEndDate_(quarterStr) {
   }
   const term = typeof normalizeTermForEval_ === 'function'
     ? normalizeTermForEval_(quarterStr)
-    : String(quarterStr || '').trim();
+    : (typeof quarterKey_ === 'function'
+        ? (quarterKey_(quarterStr) || String(quarterStr || '').trim())
+        : String(quarterStr || '').trim());
   if (typeof QUARTER_END_DATES_ !== 'undefined' && QUARTER_END_DATES_ && QUARTER_END_DATES_[term]) {
     return parseFlexibleDate_(QUARTER_END_DATES_[term]);
   }
   return null;
+}
+
+/**
+ * Wave G6: Normalizes a Date or ISO/flexible date string to YYYY-MM-DD for
+ * deterministic calendar-day lifecycle comparisons.
+ */
+function normalizeLifecycleDayIso_(todayIsoOrDate) {
+  if (!todayIsoOrDate) return dateKeyLocal_(new Date());
+  if (typeof todayIsoOrDate === 'string') {
+    const s = todayIsoOrDate.trim();
+    const iso = s.match(/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/);
+    if (iso) return iso[1];
+  }
+  return dateKeyLocal_(todayIsoOrDate);
+}
+
+/**
+ * Wave G6: Pure automatic lifecycle transition evaluator for an Assignment row.
+ *
+ * Rules:
+ *   - ACCEPTED -> ACTIVE ONLY when BOTH Job_Desc_Status is 'COMPLETED' or 'SIGNED'
+ *     AND todayIso >= contractStartIso. If also past quarter end or
+ *     Eval_Status === 'COMPLETED', transitions directly to 'COMPLETED'.
+ *   - ACTIVE -> COMPLETED when Eval_Status === 'COMPLETED' OR
+ *     todayIso > quarterEndIso (using resolveQuarterEndDate_ / QUARTER_END_DATES_).
+ *   - Never modifies PROPOSED, READY_TO_NOTIFY, OFFER_SENT, CHANGE_PENDING,
+ *     CHANGE_SENT, DECLINED, or COMPLETED.
+ */
+function evaluateAssignmentLifecycleTransition_(asg, cycle, todayIso) {
+  const curStatus = String((asg && asg.Assignment_Status) || '').trim().toUpperCase();
+  const todayKey = normalizeLifecycleDayIso_(todayIso);
+  const startDate = contractStartForAssignment_(asg, cycle);
+  const contractStartIso = startDate ? dateKeyLocal_(startDate) : '';
+  const qEndDate = resolveQuarterEndDate_(asg && asg.Quarter);
+  const quarterEndIso = qEndDate ? dateKeyLocal_(qEndDate) : '';
+
+  const jdStatus = String((asg && asg.Job_Desc_Status) || '').trim().toUpperCase();
+  const jdDone = jdStatus === 'COMPLETED' || jdStatus === 'SIGNED';
+  const evalStatus = String((asg && asg.Eval_Status) || '').trim().toUpperCase();
+  const evalCompleted = evalStatus === 'COMPLETED';
+  const isOnOrAfterStart = Boolean(contractStartIso && todayKey && todayKey >= contractStartIso);
+  const isPastQuarterEnd = Boolean(quarterEndIso && todayKey && todayKey > quarterEndIso);
+
+  function out(toStatus, reason) {
+    return {
+      changed: Boolean(toStatus && toStatus !== curStatus),
+      fromStatus: curStatus,
+      toStatus: toStatus || curStatus,
+      reason: reason,
+      contractStartIso: contractStartIso,
+      quarterEndIso: quarterEndIso
+    };
+  }
+
+  if (curStatus === 'ACCEPTED') {
+    if (jdDone && isOnOrAfterStart) {
+      if (evalCompleted) return out('COMPLETED', 'EVAL_COMPLETED');
+      if (isPastQuarterEnd) return out('COMPLETED', 'PAST_QUARTER_END');
+      return out('ACTIVE', 'JD_SIGNED_AND_CONTRACT_STARTED');
+    }
+    if (!jdDone && !isOnOrAfterStart) return out('ACCEPTED', 'AWAITING_JD_AND_CONTRACT_START');
+    if (!jdDone) return out('ACCEPTED', 'AWAITING_JD_COMPLETION');
+    return out('ACCEPTED', 'BEFORE_CONTRACT_START');
+  }
+
+  if (curStatus === 'ACTIVE') {
+    if (evalCompleted) return out('COMPLETED', 'EVAL_COMPLETED');
+    if (isPastQuarterEnd) return out('COMPLETED', 'PAST_QUARTER_END');
+    return out('ACTIVE', 'STILL_ACTIVE');
+  }
+
+  return out(curStatus, 'NON_TRANSITIONAL_STATUS');
+}
+
+/**
+ * Wave G6: Applies automatic lifecycle status transitions (ACCEPTED -> ACTIVE,
+ * ACTIVE -> COMPLETED) to persisted Assignments rows for a cycle (or all cycles
+ * when cycleId is omitted). Safe for unattended triggers and dashboard loads.
+ */
+function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
+  const todayIso = normalizeLifecycleDayIso_(todayDate || new Date());
+  const nowIso = new Date().toISOString();
+  const filterCycle = cycleId ? String(cycleId).trim() : '';
+
+  let cyclesById = {};
+  let activeCycle = null;
+  try { cyclesById = cycleRowMap_(); } catch (e) {}
+  try { activeCycle = getActiveCycleRow_(); } catch (e) {}
+
+  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+  const headers = (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.Assignments)
+    ? SHEET_SCHEMAS_.Assignments
+    : [];
+  const statusCol = headers.indexOf('Assignment_Status') + 1;
+  const updatedAtCol = headers.indexOf('Updated_At') + 1;
+  const updatedByCol = headers.indexOf('Updated_By') + 1;
+  if (statusCol <= 0) {
+    return { checked: 0, updated: 0, activated: 0, completed: 0, todayIso: todayIso, transitions: [] };
+  }
+
+  const allAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const targetRows = filterCycle
+    ? allAssignments.filter(function (a) { return String(a.Cycle_ID || '').trim() === filterCycle; })
+    : allAssignments;
+
+  const transitions = [];
+  let activated = 0;
+  let completed = 0;
+
+  targetRows.forEach(function (asg) {
+    if (!asg || !asg._rowNumber) return;
+    const cycleRow = cyclesById[String(asg.Cycle_ID || '').trim()] || activeCycle;
+    const tr = evaluateAssignmentLifecycleTransition_(asg, cycleRow, todayIso);
+    if (!tr.changed) return;
+
+    asgTab.getRange(asg._rowNumber, statusCol).setValue(tr.toStatus);
+    if (updatedAtCol > 0) asgTab.getRange(asg._rowNumber, updatedAtCol).setValue(nowIso);
+    if (updatedByCol > 0) asgTab.getRange(asg._rowNumber, updatedByCol).setValue('system:lifecycle');
+
+    if (tr.toStatus === 'ACTIVE') activated++;
+    if (tr.toStatus === 'COMPLETED') completed++;
+    transitions.push({
+      assignmentId: String(asg.Assignment_ID || ''),
+      fromStatus: tr.fromStatus,
+      toStatus: tr.toStatus,
+      reason: tr.reason
+    });
+  });
+
+  if (transitions.length) {
+    try {
+      if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    } catch (e) {}
+    try {
+      if (typeof logAudit_ === 'function') {
+        logAudit_('AUTO_SYNC_ASSIGNMENT_LIFECYCLE', 'Assignment', filterCycle || 'ALL', '', transitions.length + ' updated', {
+          activated: activated,
+          completed: completed,
+          todayIso: todayIso,
+          transitions: transitions
+        });
+      }
+    } catch (e) {}
+  }
+
+  return {
+    checked: targetRows.length,
+    updated: transitions.length,
+    activated: activated,
+    completed: completed,
+    todayIso: todayIso,
+    transitions: transitions
+  };
 }
 
 function contractStartForAssignment_(asg, cycleRow) {
@@ -423,6 +578,11 @@ function sendWeeklyTimesheetReminders(e) {
       }
     } catch (syncErr) {}
 
+    // Wave G6: Automatically promote ACCEPTED -> ACTIVE and ACTIVE -> COMPLETED
+    try {
+      syncAssignmentLifecycleStatuses_(null, now);
+    } catch (lifeErr) {}
+
     const emailLogRows = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
     const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
 
@@ -606,6 +766,8 @@ if (typeof module !== 'undefined' && module.exports) {
     buildEvalLookupKey_,
     wasReminderRecentlySent_,
     evaluateTimesheetReminderEligibility_,
-    composeTimesheetReminderEmail_
+    composeTimesheetReminderEmail_,
+    evaluateAssignmentLifecycleTransition_,
+    syncAssignmentLifecycleStatuses_
   };
 }

@@ -14,6 +14,175 @@
 
 const VALID_REMINDER_DAYS_ = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
+/**
+ * Formats an ISO timestamp or Date as a concise human-readable relative age
+ * ('just now', 'today', '1 day ago', 'N days ago', or 'never') for Launch freshness labels (G1/G2).
+ */
+function formatRelativeAge_(isoStr, nowMs) {
+  if (!isoStr) return 'never';
+  const ts = (isoStr instanceof Date) ? isoStr.getTime() : Date.parse(String(isoStr).trim());
+  if (isNaN(ts)) return 'never';
+  const now = (nowMs !== undefined && nowMs !== null && !isNaN(Number(nowMs))) ? Number(nowMs) : Date.now();
+  const diffMs = Math.max(0, now - ts);
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffMin < 5) return 'just now';
+  if (diffDays < 1) return 'today';
+  if (diffDays === 1) return '1 day ago';
+  return diffDays + ' days ago';
+}
+
+function maxIsoTimestamp_(candidates) {
+  let best = '';
+  let bestMs = -1;
+  (candidates || []).forEach(function (val) {
+    if (!val) return;
+    const iso = (val instanceof Date && !isNaN(val.getTime())) ? val.toISOString() : String(val).trim();
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (!isNaN(ms) && ms > bestMs) {
+      bestMs = ms;
+      best = iso;
+    } else if (isNaN(ms) && iso > best) {
+      best = iso;
+    }
+  });
+  return best;
+}
+
+/**
+ * Pure aggregator that computes raw ISO timestamps and formatted relative age labels
+ * for all Launch hub data sync actions and the Refresh Status button (G1 & G2).
+ */
+function buildLaunchFreshness_(sources, nowMs) {
+  const src = sources || {};
+  const now = (nowMs !== undefined && nowMs !== null && !isNaN(Number(nowMs))) ? Number(nowMs) : Date.now();
+  const auditLog = Array.isArray(src.auditLog) ? src.auditLog : [];
+  const emailLog = Array.isArray(src.emailLog) ? src.emailLog : [];
+  const transcriptPrefill = Array.isArray(src.transcriptPrefill) ? src.transcriptPrefill : [];
+  const fundingLedger = Array.isArray(src.fundingLedger) ? src.fundingLedger : [];
+  const incomingStudents = Array.isArray(src.incomingStudents) ? src.incomingStudents : [];
+  const roster = src.roster || {};
+
+  function latestAuditFor(actions) {
+    return maxIsoTimestamp_(auditLog.filter(function (a) {
+      return actions.indexOf(String(a.Action || '').trim().toUpperCase()) !== -1;
+    }).map(function (a) { return a.Timestamp; }));
+  }
+
+  const rosterUpdatedAt = maxIsoTimestamp_(
+    [roster.lastUpdatedAt].concat(incomingStudents.map(function (r) { return r.Updated_At; }))
+  );
+  const mygradIdsSyncedAt = maxIsoTimestamp_(
+    transcriptPrefill
+      .filter(function (r) { return String(r.MyGrad_ID || '').trim() !== ''; })
+      .map(function (r) { return r.Synced_At; })
+      .concat([latestAuditFor(['IMPORT_MYGRAD_IDS'])])
+  );
+  const transcriptPrefillSyncedAt = maxIsoTimestamp_(
+    transcriptPrefill
+      .filter(function (r) { return String(r.Criterion_ID || '').trim() !== '__MYGRAD_ID__'; })
+      .map(function (r) { return r.Synced_At; })
+      .concat([latestAuditFor(['IMPORT_TRANSCRIPT_PREFILL'])])
+  );
+  const legacyFundingSyncedAt = maxIsoTimestamp_(
+    fundingLedger.map(function (l) { return l.Verified_At; })
+      .concat([latestAuditFor(['IMPORT_LEGACY_FUNDING_LETTERS', 'VERIFY_FUNDING_LEDGER', 'CREATE_FUNDING_LEDGER'])])
+  );
+  const instructorsSyncedAt = latestAuditFor(['AUTO_FILL_INSTRUCTORS', 'SYNC_TIME_SCHEDULE']);
+  const remindersLastSentAt = maxIsoTimestamp_(
+    emailLog.filter(function (e) {
+      return String(e.Template_Code || '').trim().toUpperCase() === 'TS-REMINDER' &&
+        String(e.Status || '').trim().toUpperCase() === 'SENT';
+    }).map(function (e) { return e.Timestamp; })
+  );
+  const dashboardLoadedAt = new Date(now).toISOString();
+
+  function phrase(verb, iso) {
+    const age = formatRelativeAge_(iso, now);
+    if (age === 'never') return 'never ' + verb;
+    return 'last ' + verb + ' ' + age;
+  }
+
+  return {
+    rosterUpdatedAt: rosterUpdatedAt,
+    mygradIdsSyncedAt: mygradIdsSyncedAt,
+    transcriptPrefillSyncedAt: transcriptPrefillSyncedAt,
+    legacyFundingSyncedAt: legacyFundingSyncedAt,
+    instructorsSyncedAt: instructorsSyncedAt,
+    remindersLastSentAt: remindersLastSentAt,
+    dashboardLoadedAt: dashboardLoadedAt,
+    rosterAge: formatRelativeAge_(rosterUpdatedAt, now),
+    mygradIdsAge: formatRelativeAge_(mygradIdsSyncedAt, now),
+    transcriptPrefillAge: formatRelativeAge_(transcriptPrefillSyncedAt, now),
+    legacyFundingAge: formatRelativeAge_(legacyFundingSyncedAt, now),
+    instructorsAge: formatRelativeAge_(instructorsSyncedAt, now),
+    remindersAge: formatRelativeAge_(remindersLastSentAt, now),
+    dashboardLoadedAge: formatRelativeAge_(dashboardLoadedAt, now),
+    rosterLabel: phrase('refreshed', rosterUpdatedAt),
+    mygradIdsLabel: phrase('synced', mygradIdsSyncedAt),
+    transcriptPrefillLabel: phrase('synced', transcriptPrefillSyncedAt),
+    legacyFundingLabel: phrase('synced', legacyFundingSyncedAt),
+    instructorsLabel: phrase('synced', instructorsSyncedAt),
+    remindersLabel: phrase('sent', remindersLastSentAt),
+    dashboardLoadedLabel: phrase('refreshed', dashboardLoadedAt)
+  };
+}
+
+/**
+ * Generates a minimalist Edward Tufte segmented horizontal bar SVG with direct
+ * compact legend captions underneath (zero chartjunk, zero inner <title> tags).
+ */
+function buildTufteStackedBarSvg_(segments, opts) {
+  const o = opts || {};
+  const w = Number(o.width || 276);
+  const barH = 10;
+  const barY = 4;
+  const segs = Array.isArray(segments) ? segments.filter(function (s) { return s && Number(s.value || 0) >= 0; }) : [];
+  const total = Math.max(0, Number(o.total !== undefined ? o.total : segs.reduce(function (acc, s) { return acc + Number(s.value || 0); }, 0)));
+  const denom = total > 0 ? total : Math.max(1, segs.reduce(function (acc, s) { return acc + Number(s.value || 0); }, 0));
+
+  const aria = String(o.ariaLabel || segs.map(function (s) { return s.label + ': ' + Number(s.value || 0); }).join(', '))
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const legendItems = segs.filter(function (s) { return s.showZero || Number(s.value || 0) > 0; });
+  const cols = legendItems.length <= 2 ? 2 : 2;
+  const rows = Math.max(1, Math.ceil(legendItems.length / cols));
+  const h = barY + barH + 10 + rows * 15;
+
+  let svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + aria + '" style="display:block;max-width:100%;overflow:visible">';
+  svg += '<rect x="0" y="' + barY + '" width="' + w + '" height="' + barH + '" rx="1.5" fill="#ECEAE4"/>';
+
+  let cursor = 0;
+  segs.forEach(function (s) {
+    const val = Math.max(0, Number(s.value || 0));
+    if (!val) return;
+    const sw = Math.max(2, Math.round((val / denom) * w));
+    const drawW = Math.min(w - cursor, sw);
+    if (drawW > 0) {
+      svg += '<rect x="' + cursor + '" y="' + barY + '" width="' + drawW + '" height="' + barH + '" fill="' + (s.color || '#4B2E83') + '"/>';
+      cursor += drawW;
+    }
+  });
+  if (total > 0) {
+    svg += '<line x1="' + (w - 0.5) + '" y1="1" x2="' + (w - 0.5) + '" y2="' + (barY + barH + 3) + '" stroke="#6B7280" stroke-width="1"/>';
+  }
+
+  const colW = Math.floor(w / cols);
+  legendItems.forEach(function (s, idx) {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const lx = col * colW;
+    const ly = barY + barH + 18 + row * 15;
+    const lbl = String(s.label || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    svg += '<rect x="' + lx + '" y="' + (ly - 8) + '" width="7" height="7" rx="1" fill="' + (s.color || '#4B2E83') + '"/>';
+    svg += '<text x="' + (lx + 11) + '" y="' + (ly - 1) + '" font-size="10.5" fill="#374151">' + lbl + ': ' + Number(s.value || 0) + '</text>';
+  });
+  svg += '</svg>';
+  return svg;
+}
+
 function isValidIsoDate_(s) {
   const str = String(s || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
@@ -518,25 +687,362 @@ function buildLaunchStageMetrics_(datasets) {
     });
   });
 
+  const quarterFillWithSvgs = quarterFill.map(function (q) {
+    return Object.assign({}, q, {
+      bulletSvg: buildTufteBulletSvg_(q.filled, q.needed, {
+        width: 110,
+        height: 14,
+        alert: q.gap > 0,
+        ariaLabel: q.quarter + ': ' + q.filled + ' of ' + q.needed + ' slots filled'
+      })
+    });
+  });
+
+  const totalNeededSlots = quarterFill.reduce(function (a, q) { return a + Number(q.needed || 0); }, 0);
+  const totalFilledSlots = quarterFill.reduce(function (a, q) { return a + Number(q.filled || 0); }, 0);
+  const totalGapSlots = quarterFill.reduce(function (a, q) { return a + Math.max(0, Number(q.gap || 0)); }, 0);
+  const qFillPct = totalNeededSlots ? Math.round((totalFilledSlots / totalNeededSlots) * 100) : 100;
+  const qFillDetail = quarterFill.length
+    ? quarterFill.map(function (q) { return q.quarter + ' ' + q.filled + '/' + q.needed; }).join(' · ')
+    : 'No active forecast rows loaded';
+
+  // Wave G7: Live Health Monitors (outside the numbered workflow task table)
+  const monitors = [
+    {
+      key: 'guaranteedCoverage',
+      label: 'Guaranteed-Funding Coverage',
+      done: Number(gCov.coveredCount || 0),
+      total: Number(gCov.totalObligations || 0),
+      pct: gCov.totalObligations ? Math.round((gCov.coveredCount / gCov.totalObligations) * 100) : 100,
+      detail: gCov.allCovered
+        ? 'All funded obligations covered'
+        : (gCov.uncoveredCount + ' uncovered' +
+            ((gCov.doubleBookedCount || 0) > 0 ? (', ' + gCov.doubleBookedCount + ' double-booked') : '') +
+            ((gCov.missingApplicationCount || 0) > 0 ? (', ' + gCov.missingApplicationCount + ' missing app') : '')),
+      alert: !gCov.allCovered,
+      view: 'workbench',
+      actionLabel: 'Open Workbench',
+      tooltip: 'Live monitor: checks that every verified guaranteed-funding quarter has an active TA placement with zero double-bookings or missing applications.',
+      bulletSvg: buildTufteBulletSvg_(gCov.coveredCount || 0, gCov.totalObligations || 0, {
+        width: 180,
+        height: 14,
+        alert: !gCov.allCovered,
+        ariaLabel: 'Guaranteed-Funding Coverage: ' + (gCov.coveredCount || 0) + ' of ' + (gCov.totalObligations || 0)
+      })
+    },
+    {
+      key: 'offerYield',
+      label: 'TA Offer Acceptance Yield',
+      done: acceptedOrActive,
+      total: totalOffersMade || assignments.length,
+      pending: offersOut,
+      declined: funnel.DECLINED || 0,
+      pct: totalOffersMade ? Math.round((acceptedOrActive / totalOffersMade) * 100) : 0,
+      detail: acceptedOrActive + ' accepted · ' + offersOut + ' pending · ' + (funnel.DECLINED || 0) + ' declined',
+      alert: (funnel.DECLINED || 0) > 0,
+      view: 'workbench',
+      actionLabel: 'Review Offers',
+      tooltip: 'Live monitor: tracks confirmed TA offers, pending responses, and declined offers needing backfill on the Allocation Workbench.',
+      bulletSvg: buildTufteBulletSvg_(acceptedOrActive, totalOffersMade || assignments.length, {
+        width: 180,
+        height: 14,
+        pending: offersOut,
+        alert: (funnel.DECLINED || 0) > 0,
+        ariaLabel: 'TA Offer Acceptance Yield: ' + acceptedOrActive + ' accepted of ' + (totalOffersMade || assignments.length)
+      })
+    },
+    {
+      key: 'quarterFill',
+      label: 'Quarterly TA Slot Fill',
+      done: totalFilledSlots,
+      total: totalNeededSlots,
+      gap: totalGapSlots,
+      pct: qFillPct,
+      detail: qFillDetail,
+      alert: totalGapSlots > 0,
+      view: 'workbench',
+      actionLabel: 'Staff Open Slots',
+      tooltip: 'Live monitor: quarterly TA staffing progress across Autumn, Winter, and Spring compared against Curriculum Forecast needs.',
+      quarters: quarterFillWithSvgs,
+      bulletSvg: buildTufteBulletSvg_(totalFilledSlots, totalNeededSlots, {
+        width: 180,
+        height: 14,
+        alert: totalGapSlots > 0,
+        ariaLabel: 'Quarterly TA Slot Fill: ' + totalFilledSlots + ' of ' + totalNeededSlots + ' slots filled'
+      })
+    }
+  ];
+
+  // Wave G7 & G8: Actionable Core Workflow Tasks (Steps 0 through 6 ONLY)
+  const rosterData = ds.roster || {};
+  const tpData = ds.transcriptPrefill || {};
+  const rosterActiveCount = Number(rosterData.gradReviewActiveCount || 0);
+  const incomingCount = Number(rosterData.incomingCount !== undefined ? rosterData.incomingCount : (ds.incomingStudents ? ds.incomingStudents.length : 0));
+  const mygradIdCount = Number(tpData.mygradIdSyncedCount || 0);
+  const prefillStuCount = Number(tpData.studentCount || 0);
+  const hasCycleDates = Boolean(cycle.Contract_Start_AU || cycle.Faculty_Review_Open || cycle.App_Open_Date);
+  const step0ReadyCount = (hasCycleDates ? 1 : 0) +
+    ((rosterActiveCount > 0 || incomingCount > 0) ? 1 : 0) +
+    ((mygradIdCount > 0 || prefillStuCount > 0) ? 1 : 0) +
+    (ledgerRows.length > 0 ? 1 : 0);
+
+  const unreviewedCourses = Math.max(0, courses.length - reviewedCourseCodes.size - pendingCourseCodes.size);
+  const proposedOrReady = (funnel.PROPOSED || 0) + (funnel.READY_TO_NOTIFY || 0);
+  const offersSentOrAccepted = acceptedOrActive + offersOut;
+  const rankOfferTotal = totalNeededSlots || assignments.length;
+  const evalInProgress = Math.max(0, evalStarted - evalCompleted);
+  const evalNotStarted = Math.max(0, activeAssignments.length - evalStarted);
+
+  const tasks = [
+    {
+      key: 'prepareCycle',
+      step: '0',
+      label: 'Prepare Cycle, Roster & Pre-Fill',
+      tooltip: 'Step 0 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
+      description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the 2-second MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
+      completionCriteria: 'Complete once cycle dates are confirmed, continuing and incoming rosters are checked, and MyGrad IDs are synced (or once the cycle advances to faculty updates and publication).',
+      done: step0ReadyCount,
+      total: 4,
+      pending: 0,
+      pct: Math.round((step0ReadyCount / 4) * 100),
+      detail: (rosterActiveCount ? (rosterActiveCount + ' active roster') : (incomingCount + ' incoming')) +
+        ' · ' + mygradIdCount + ' MyGrad IDs · ' + ledgerRows.length + ' ledger rows',
+      alert: false,
+      view: 'launch',
+      primaryActionLabel: 'Open Step 0 Utilities',
+      breakdown: {
+        hasCycleDates: hasCycleDates,
+        rosterActiveCount: rosterActiveCount,
+        incomingCount: incomingCount,
+        mygradIdCount: mygradIdCount,
+        prefillStuCount: prefillStuCount,
+        ledgerTotal: ledgerRows.length
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Dates Ready', value: hasCycleDates ? 1 : 0, color: '#4B2E83', showZero: true },
+        { label: 'Roster Checked', value: (rosterActiveCount > 0 || incomingCount > 0) ? 1 : 0, color: '#1B5E38', showZero: true },
+        { label: 'MyGrad Synced', value: (mygradIdCount > 0 || prefillStuCount > 0) ? 1 : 0, color: '#85754D', showZero: true },
+        { label: 'Funding Ledger', value: ledgerRows.length > 0 ? 1 : 0, color: '#B7A57A', showZero: true }
+      ], { total: 4, ariaLabel: 'Step 0 readiness: ' + step0ReadyCount + ' of 4 prep checks ready' })
+    },
+    {
+      key: 'facultyReview',
+      step: '1',
+      label: 'Collect Faculty Course Updates',
+      tooltip: stageTooltips.facultyReview,
+      description: 'Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update Portal, confirming no changes or proposing edits and new courses for the upcoming cycle.',
+      completionCriteria: 'Complete once faculty updates are reviewed in the GPC Curation Console or the cycle ASE Document is published.',
+      done: reviewedCourseCodes.size,
+      total: courses.length,
+      pending: pendingCourseCodes.size,
+      pct: courses.length ? Math.round((reviewedCourseCodes.size / courses.length) * 100) : 0,
+      detail: reviewedCourseCodes.size + ' confirmed · ' + pendingFacultyCount + ' pending review · ' + unreviewedCourses + ' unreviewed',
+      alert: false,
+      view: 'curation',
+      primaryActionLabel: 'Review Faculty Updates',
+      breakdown: {
+        confirmed: reviewedCourseCodes.size,
+        pending: pendingCourseCodes.size,
+        unreviewed: unreviewedCourses,
+        totalCourses: courses.length
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Confirmed', value: reviewedCourseCodes.size, color: '#1B5E38', showZero: true },
+        { label: 'Pending Review', value: pendingCourseCodes.size, color: '#85754D', showZero: true },
+        { label: 'Unreviewed', value: unreviewedCourses, color: '#D1D5DB', showZero: true }
+      ], { total: courses.length, ariaLabel: 'Faculty course review: ' + reviewedCourseCodes.size + ' confirmed, ' + pendingCourseCodes.size + ' pending, ' + unreviewedCourses + ' unreviewed' })
+    },
+    {
+      key: 'forecastCoverage',
+      step: '2',
+      label: 'Curate & Publish ASE Document',
+      tooltip: stageTooltips.forecastCoverage,
+      description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the GPC Curation Console, then merge Part I and Part II to publish the official ASE Document snapshot. Courses without ASE criteria remain open to all eligible graduate students.',
+      completionCriteria: 'Complete as soon as the official cycle ASE Document snapshot is published.',
+      done: fcCoveredCount,
+      total: Number(fcCov.checkedForecastCourses || 0),
+      pending: 0,
+      pct: fcCov.checkedForecastCourses ? Math.round((fcCoveredCount / fcCov.checkedForecastCourses) * 100) : 100,
+      detail: isPublished
+        ? ('Published ' + effectivePubVer + (fcMissingCount ? (' · ' + fcMissingCount + ' open-eligibility course(s) without ASE criteria') : ' · all forecast courses mapped'))
+        : (fcMissingCount ? (fcMissingCount + ' course/criteria gap(s)') : 'All forecasted courses mapped'),
+      alert: !isPublished && fcMissingCount > 0,
+      isPublished: isPublished,
+      publishedVersion: effectivePubVer,
+      view: 'curation',
+      primaryActionLabel: 'Open Curation & Publish',
+      breakdown: {
+        mappedCourses: fcCoveredCount,
+        openEligibilityCourses: fcMissingCount,
+        checkedForecastCourses: Number(fcCov.checkedForecastCourses || 0),
+        isPublished: isPublished,
+        publishedVersion: effectivePubVer
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Mapped ASE Courses', value: fcCoveredCount, color: '#4B2E83', showZero: true },
+        { label: 'Open-Eligibility Courses', value: fcMissingCount, color: '#B7A57A', showZero: true }
+      ], { total: Number(fcCov.checkedForecastCourses || 0), ariaLabel: 'Forecast mapping: ' + fcCoveredCount + ' mapped ASE courses, ' + fcMissingCount + ' open-eligibility courses' })
+    },
+    {
+      key: 'applicationsAndFunding',
+      step: '3',
+      label: 'Collect Student Applications & Verify Funding',
+      tooltip: stageTooltips.applicationsAndFunding,
+      description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are verified via Drive OCR and the multi-year Student Funding Ledger.',
+      completionCriteria: 'Complete once student applications are submitted and all claimed funding letters and ledger items are verified.',
+      done: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length,
+      total: fundingClaimedApps ? fundingClaimedApps : (submittedApps.length + draftApps.length),
+      pending: draftApps.length,
+      pct: fundingClaimedApps
+        ? Math.round((fundingVerifiedApps / fundingClaimedApps) * 100)
+        : (submittedApps.length + draftApps.length ? Math.round((submittedApps.length / (submittedApps.length + draftApps.length)) * 100) : 0),
+      detail: submittedApps.length + ' submitted, ' + draftApps.length + ' draft' +
+        (fundingFlaggedApps ? '; ' + fundingFlaggedApps + ' letter(s) need review' : '') +
+        (ledgerRows.length ? '; ledger: ' + ledgerVerified + '/' + ledgerRows.length + ' verified' : ''),
+      alert: fundingFlaggedApps > 0 || ledgerNeedsReview > 0,
+      view: 'workbench',
+      primaryActionLabel: 'Review Applications & Funding',
+      submittedCount: submittedApps.length,
+      draftCount: draftApps.length,
+      fundingVerifiedApps: fundingVerifiedApps,
+      fundingFlaggedApps: fundingFlaggedApps,
+      ledgerVerified: ledgerVerified,
+      ledgerNeedsReview: ledgerNeedsReview,
+      ledgerTotal: ledgerRows.length,
+      breakdown: {
+        submitted: submittedApps.length,
+        draft: draftApps.length,
+        fundingVerifiedApps: fundingVerifiedApps,
+        fundingFlaggedApps: fundingFlaggedApps,
+        ledgerVerified: ledgerVerified,
+        ledgerNeedsReview: ledgerNeedsReview,
+        ledgerTotal: ledgerRows.length
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Submitted Verified', value: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length, color: '#1B5E38', showZero: true },
+        { label: 'Needs Funding Review', value: fundingFlaggedApps + ledgerNeedsReview, color: '#991B1B', showZero: true },
+        { label: 'Drafts', value: draftApps.length, color: '#B7A57A', showZero: true }
+      ], { total: Math.max(1, submittedApps.length + draftApps.length + ledgerNeedsReview), ariaLabel: 'Applications and funding: ' + submittedApps.length + ' submitted, ' + draftApps.length + ' drafts, ' + (fundingFlaggedApps + ledgerNeedsReview) + ' needing review' })
+    },
+    {
+      key: 'rankAndSendOffers',
+      step: '4',
+      label: 'Rank, Review & Send TA Offers',
+      tooltip: 'Step 4 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
+      description: 'Run the ASE Part I Sections C/D ranking engine, resolve any guaranteed-funding or staffing gaps in the Allocation Workbench, auto-fill instructor emails and schedules, and batch send TA-1/TA-2 offer emails with tokenized Confirm/Decline links and private weekly timesheets.',
+      completionCriteria: 'Complete once guaranteed funding obligations are covered, active slots are staffed, and all offers are sent and accepted.',
+      done: acceptedOrActive,
+      total: rankOfferTotal,
+      pending: offersOut + proposedOrReady,
+      pct: rankOfferTotal ? Math.round((acceptedOrActive / rankOfferTotal) * 100) : 0,
+      detail: acceptedOrActive + ' accepted · ' + offersOut + ' sent · ' + proposedOrReady + ' proposed/ready' +
+        ((funnel.DECLINED || 0) ? (' · ' + funnel.DECLINED + ' declined') : '') +
+        (!gCov.allCovered ? (' · ' + gCov.uncoveredCount + ' funded uncovered') : ''),
+      alert: !gCov.allCovered || (funnel.DECLINED || 0) > 0,
+      view: 'workbench',
+      primaryActionLabel: 'Open Allocation Workbench',
+      acceptedCount: acceptedOrActive,
+      offersOutCount: offersOut,
+      proposedOrReadyCount: proposedOrReady,
+      declinedCount: funnel.DECLINED || 0,
+      breakdown: {
+        accepted: acceptedOrActive,
+        offersOut: offersOut,
+        proposedOrReady: proposedOrReady,
+        declined: funnel.DECLINED || 0,
+        offersSentOrAccepted: offersSentOrAccepted,
+        uncoveredFunded: Number(gCov.uncoveredCount || 0)
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Accepted / Active', value: acceptedOrActive, color: '#1B5E38', showZero: true },
+        { label: 'Offer Sent', value: offersOut, color: '#4B2E83', showZero: true },
+        { label: 'Proposed / Ready', value: proposedOrReady, color: '#B7A57A', showZero: true },
+        { label: 'Declined', value: funnel.DECLINED || 0, color: '#991B1B', showZero: false }
+      ], { total: Math.max(1, acceptedOrActive + offersOut + proposedOrReady + (funnel.DECLINED || 0)), ariaLabel: 'Offers and staffing: ' + acceptedOrActive + ' accepted, ' + offersOut + ' sent, ' + proposedOrReady + ' proposed or ready, ' + (funnel.DECLINED || 0) + ' declined' })
+    },
+    {
+      key: 'jobDescriptions',
+      step: '5',
+      label: 'Complete Start-of-Quarter TA Job Descriptions',
+      tooltip: stageTooltips.jobDescriptions,
+      description: 'After a TA confirms an offer, the course instructor automatically receives a dedicated link to the 30-item UW Anthropology TA Job Description form to complete before the first day of class, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu.',
+      completionCriteria: 'Complete once all confirmed and active TA assignments have countersigned Job Description PDFs.',
+      done: jdCompleted,
+      total: activeAssignments.length,
+      pending: jdTaPending,
+      pct: activeAssignments.length ? Math.round((jdCompleted / activeAssignments.length) * 100) : 0,
+      detail: jdCompleted + ' signed · ' + jdTaPending + ' awaiting TA · ' + jdInstrPending + ' awaiting instructor',
+      alert: false,
+      view: 'workbench',
+      primaryActionLabel: 'Track Job Descriptions',
+      breakdown: {
+        signed: jdCompleted,
+        awaitingTa: jdTaPending,
+        awaitingInstructor: jdInstrPending,
+        totalActive: activeAssignments.length
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Signed PDF', value: jdCompleted, color: '#1B5E38', showZero: true },
+        { label: 'Awaiting TA', value: jdTaPending, color: '#85754D', showZero: true },
+        { label: 'Awaiting Instructor', value: jdInstrPending, color: '#D1D5DB', showZero: true }
+      ], { total: activeAssignments.length, ariaLabel: 'Job descriptions: ' + jdCompleted + ' signed, ' + jdTaPending + ' awaiting TA, ' + jdInstrPending + ' awaiting instructor' })
+    },
+    {
+      key: 'evaluationsAndTimesheets',
+      step: '6',
+      label: 'Weekly Timesheet Reminders & TA Evaluations',
+      tooltip: stageTooltips.evaluationsAndTimesheets,
+      description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the companion TA Evaluation System, syncing completed evaluations and archived timesheets back here.',
+      completionCriteria: 'Complete once active-quarter timesheets are archived and end-of-quarter TA evaluations are signed.',
+      done: evalCompleted,
+      total: activeAssignments.length,
+      pending: evalInProgress,
+      pct: activeAssignments.length ? Math.round((evalCompleted / activeAssignments.length) * 100) : 0,
+      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived' +
+        (reminderLogs.length ? '; ' + reminderLogs.length + ' weekly reminder(s) sent' : ''),
+      alert: false,
+      view: 'workbench',
+      primaryActionLabel: 'Sync TA Evaluations',
+      timesheetUploaded: timesheetUploaded,
+      lastReminderAt: lastReminderAt,
+      weeklyRemindersSent: reminderLogs.length,
+      breakdown: {
+        evalCompleted: evalCompleted,
+        evalInProgress: evalInProgress,
+        evalNotStarted: evalNotStarted,
+        timesheetUploaded: timesheetUploaded,
+        weeklyRemindersSent: reminderLogs.length,
+        totalActive: activeAssignments.length
+      },
+      detailSvg: buildTufteStackedBarSvg_([
+        { label: 'Eval Signed', value: evalCompleted, color: '#1B5E38', showZero: true },
+        { label: 'Eval In Progress', value: evalInProgress, color: '#85754D', showZero: true },
+        { label: 'Timesheet Archived', value: timesheetUploaded, color: '#4B2E83', showZero: true },
+        { label: 'Not Started', value: evalNotStarted, color: '#D1D5DB', showZero: false }
+      ], { total: Math.max(1, activeAssignments.length), ariaLabel: 'Evaluations and timesheets: ' + evalCompleted + ' evaluations signed, ' + evalInProgress + ' in progress, ' + timesheetUploaded + ' timesheets archived' })
+    }
+  ];
+
+  tasks.forEach(function (tk) {
+    tk.bulletSvg = buildTufteBulletSvg_(tk.done, tk.total, {
+      pending: tk.pending,
+      alert: tk.alert,
+      ariaLabel: 'Step ' + tk.step + ' ' + tk.label + ': ' + tk.done + ' of ' + tk.total + ' (' + tk.pct + '%)'
+    });
+  });
+
   return {
     cycleId: cycleId,
     stages: stages,
+    monitors: monitors,
+    tasks: tasks,
     cadence: {
       faculty14d: faculty14d,
       applications14d: applications14d,
       facultySparkSvg: buildTufteSparklineSvg_(faculty14d, { ariaLabel: 'Faculty updates over last 14 days' }),
       applicationsSparkSvg: buildTufteSparklineSvg_(applications14d, { ariaLabel: 'Student applications over last 14 days' })
     },
-    quarterFill: quarterFill.map(function (q) {
-      return Object.assign({}, q, {
-        bulletSvg: buildTufteBulletSvg_(q.filled, q.needed, {
-          width: 110,
-          height: 14,
-          alert: q.gap > 0,
-          ariaLabel: q.quarter + ': ' + q.filled + ' of ' + q.needed + ' slots filled'
-        })
-      });
-    }),
+    quarterFill: quarterFillWithSvgs,
     drilldownBadges: {
       'ase-doc': String(cycle.Published_Version || 'v0.0'),
       'faculty-update': pendingFacultyCount + ' pending',
@@ -686,6 +1192,105 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
   }
 
   return { stages: annotated, currentStage: currentStage };
+}
+
+/**
+ * Pure core workflow task state classifier (Wave G7 & G8).
+ * Maps the 7 strictly actionable Core Workflow Tasks (Steps 0 through 6) to
+ * 'completed' | 'current' | 'upcoming' and returns { tasks, currentTask }.
+ */
+function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  const cyc = cycle || {};
+  const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const cycleId = String(cyc.Cycle_ID || '').trim();
+  const pubVer = String(cyc.Published_Version || '').trim();
+  const hasCycleSnapshot = Array.isArray(cycleSnapshots) && cycleSnapshots.some(function (s) {
+    return String(s.Cycle_ID || '').trim() === cycleId;
+  });
+
+  const byKey = {};
+  list.forEach(function (t) { if (t && t.key) byKey[t.key] = t; });
+  const t1 = byKey.facultyReview || {};
+  const t2 = byKey.forecastCoverage || {};
+  const t3 = byKey.applicationsAndFunding || {};
+  const t4 = byKey.rankAndSendOffers || {};
+  const t5 = byKey.jobDescriptions || {};
+
+  const isPublished = Boolean((pubVer && pubVer !== 'v0.0') || hasCycleSnapshot || Boolean(t2.isPublished));
+  const hasFacultyActivity = Number(t1.done || 0) > 0 || Number(t1.pending || 0) > 0;
+  const hasApps = Number(t3.submittedCount !== undefined ? t3.submittedCount : (t3.done || 0)) > 0;
+  const hasAssignments = Number(t4.total || 0) > 0 || Number(t5.total || 0) > 0;
+  const appDue = toIsoDateOrEmpty_(cyc.App_Due_Date);
+  const appWindowOpen = Boolean(appDue && today <= appDue);
+
+  function isTaskDone(tk) {
+    if (!tk) return false;
+    switch (tk.key) {
+      case 'prepareCycle':
+        return isPublished || hasFacultyActivity || hasApps || hasAssignments ||
+          (Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0));
+      case 'facultyReview':
+        return isPublished || hasApps || hasAssignments ||
+          (Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0) && Number(tk.pending || 0) === 0);
+      case 'forecastCoverage':
+        return isPublished || (!tk.alert && (hasApps || hasAssignments));
+      case 'applicationsAndFunding':
+        return hasApps && !tk.alert && (hasAssignments || !appWindowOpen);
+      case 'rankAndSendOffers': {
+        const accepted = Number(tk.acceptedCount !== undefined ? tk.acceptedCount : (tk.done || 0));
+        const pendingOffers = Number(tk.offersOutCount || 0) + Number(tk.proposedOrReadyCount || 0);
+        return hasAssignments && !tk.alert && accepted > 0 && pendingOffers === 0;
+      }
+      case 'jobDescriptions':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
+      case 'evaluationsAndTimesheets':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
+      default:
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0) && !tk.alert;
+    }
+  }
+
+  let currentIdx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (!isTaskDone(list[i])) {
+      currentIdx = i;
+      break;
+    }
+  }
+
+  const annotated = list.map(function (tk, idx) {
+    const state = currentIdx === -1
+      ? 'completed'
+      : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
+    return Object.assign({}, tk, { state: state });
+  });
+
+  let currentTask;
+  if (currentIdx === -1) {
+    currentTask = {
+      step: '6',
+      stepLabel: 'Cycle Complete',
+      key: 'completed',
+      title: 'All Core Workflow Tasks Complete',
+      summary: 'All TA offers, job descriptions, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      primaryActionLabel: 'Open Allocation Workbench',
+      primaryActionView: 'workbench'
+    };
+  } else {
+    const cur = annotated[currentIdx];
+    currentTask = {
+      step: String(cur.step !== undefined ? cur.step : currentIdx),
+      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : currentIdx) + ' of 6',
+      key: cur.key,
+      title: cur.label,
+      summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
+      primaryActionLabel: cur.primaryActionLabel || 'Open Portal',
+      primaryActionView: cur.view || 'workbench'
+    };
+  }
+
+  return { tasks: annotated, currentTask: currentTask };
 }
 
 /**
@@ -909,6 +1514,16 @@ function getLaunchDashboardData(cycleId) {
   const settings = getSettings_();
   const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
   const targetCycleId = String(cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
+
+  // Wave G6: auto-transition ACCEPTED -> ACTIVE and ACTIVE -> COMPLETED safely before reading Assignments
+  try {
+    if (typeof syncAssignmentLifecycleStatuses_ === 'function') {
+      syncAssignmentLifecycleStatuses_(targetCycleId);
+    }
+  } catch (lifecycleErr) {
+    Logger.log('Launch lifecycle status sync skipped: ' + lifecycleErr.message);
+  }
+
   const cycleRow = allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; }) ||
     getActiveCycleRow_();
   const defaults = defaultCycleDatesFor_(targetCycleId);
@@ -982,27 +1597,8 @@ function getLaunchDashboardData(cycleId) {
   const fundingLedger = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER);
   const incomingStudents = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS);
   const emailLog = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
+  const auditLog = readTabObjects_(CONFIG.TABS.AUDIT_LOG);
   const transcriptPrefill = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
-
-  const analytics = computeWorkbenchAnalytics_(submittedApps, assignments, forecast, normalizedCycle);
-  const fullCoverage = computeGuaranteedFundingCoverage_(submittedApps, assignments, normalizedCycle, fundingLedger, incomingStudents);
-  analytics.guaranteedCoverage = fullCoverage;
-  const metrics = buildLaunchStageMetrics_({
-    cycle: normalizedCycle,
-    cycleSnapshots: cycleSnapshots,
-    courses: courses,
-    facultyRequests: facultyRequests,
-    forecastCoverage: forecastCoverage,
-    applications: applications,
-    fundingLedger: fundingLedger,
-    assignments: assignments,
-    emailLog: emailLog,
-    incomingStudents: incomingStudents,
-    analytics: analytics
-  });
-  const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle, null, cycleSnapshots);
-  metrics.stages = lifecycle.stages;
-  metrics.currentStage = lifecycle.currentStage;
 
   const roster = getRosterFreshnessSummary(targetCycleId);
   const appUrl = getAppUrl_();
@@ -1023,6 +1619,47 @@ function getLaunchDashboardData(cycleId) {
   transcriptPrefill.forEach(function (r) {
     const ts = String(r.Synced_At || '');
     if (ts > lastPrefillSyncAt) lastPrefillSyncAt = ts;
+  });
+
+  const transcriptPrefillSummary = {
+    studentCount: distinctPrefillStudents,
+    mygradIdSyncedCount: mygradIdSyncedCount,
+    rowCount: transcriptPrefill.length,
+    lastSyncedAt: lastPrefillSyncAt
+  };
+
+  const analytics = computeWorkbenchAnalytics_(submittedApps, assignments, forecast, normalizedCycle);
+  const fullCoverage = computeGuaranteedFundingCoverage_(submittedApps, assignments, normalizedCycle, fundingLedger, incomingStudents);
+  analytics.guaranteedCoverage = fullCoverage;
+  const metrics = buildLaunchStageMetrics_({
+    cycle: normalizedCycle,
+    cycleSnapshots: cycleSnapshots,
+    courses: courses,
+    facultyRequests: facultyRequests,
+    forecastCoverage: forecastCoverage,
+    applications: applications,
+    fundingLedger: fundingLedger,
+    assignments: assignments,
+    emailLog: emailLog,
+    incomingStudents: incomingStudents,
+    roster: roster,
+    transcriptPrefill: transcriptPrefillSummary,
+    analytics: analytics
+  });
+  const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle, null, cycleSnapshots);
+  metrics.stages = lifecycle.stages;
+  metrics.currentStage = lifecycle.currentStage;
+  const taskLifecycle = computeTaskLifecycleState_(metrics.tasks, normalizedCycle, null, cycleSnapshots);
+  metrics.tasks = taskLifecycle.tasks;
+  metrics.currentTask = taskLifecycle.currentTask;
+
+  const freshness = buildLaunchFreshness_({
+    roster: roster,
+    incomingStudents: incomingStudents,
+    transcriptPrefill: transcriptPrefill,
+    fundingLedger: fundingLedger,
+    auditLog: auditLog,
+    emailLog: emailLog
   });
 
   const isDryRunCycle = String(normalizedCycle.Status || '').toUpperCase() === 'DRY_RUN' ||
@@ -1047,6 +1684,7 @@ function getLaunchDashboardData(cycleId) {
     cycle: normalizedCycle,
     cycleDefaults: defaults,
     isCustomDates: isCustomDates,
+    freshness: freshness,
     gpc: {
       name: settings.GPC_NAME || CONFIG.GPC_NAME,
       email: settings.GPC_EMAIL || CONFIG.GPC_EMAIL,
@@ -1060,12 +1698,7 @@ function getLaunchDashboardData(cycleId) {
       hour: Number(settings.TIMESHEET_REMINDER_HOUR || CONFIG.TIMESHEET_REMINDER_HOUR || 9),
       trigger: getActiveTriggerInfo_()
     },
-    transcriptPrefill: {
-      studentCount: distinctPrefillStudents,
-      mygradIdSyncedCount: mygradIdSyncedCount,
-      rowCount: transcriptPrefill.length,
-      lastSyncedAt: lastPrefillSyncAt
-    },
+    transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
     portalLinks: [
@@ -1562,13 +2195,17 @@ if (typeof module !== 'undefined' && module.exports) {
     UW_ACADEMIC_CALENDAR_URL_,
     isValidIsoDate_,
     toIsoDateOrEmpty_,
+    formatRelativeAge_,
+    buildLaunchFreshness_,
     defaultCycleDatesFor_,
     validateCycleSchedule_,
     buildDailyCadence_,
     buildTufteBulletSvg_,
+    buildTufteStackedBarSvg_,
     buildTufteSparklineSvg_,
     buildLaunchStageMetrics_,
     computeLifecycleStageState_,
+    computeTaskLifecycleState_,
     parseIncomingStudentsCsv_
   };
 }

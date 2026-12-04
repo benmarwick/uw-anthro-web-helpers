@@ -147,7 +147,7 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
     subjectPrefix: o.subjectPrefix || ''
   });
 
-  sendFormattedTaEmail_({
+  const delivered = sendFormattedTaEmail_({
     to: mail.to,
     subject: mail.subject,
     body: mail.body,
@@ -159,6 +159,18 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
     entityId: asg.Assignment_ID || ''
   });
 
+  appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+    Timestamp: new Date().toISOString(),
+    Template_Code: mail.templateCode,
+    To_Email: delivered.to,
+    CC_Email: delivered.cc || '',
+    Subject: delivered.subject,
+    Cycle_ID: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+    Entity_ID: asg.Assignment_ID || '',
+    Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
+    Error_Message: ''
+  });
+
   if (curJdStatus !== 'TA_REVIEW_PENDING') {
     asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('INSTRUCTOR_PENDING');
     asg.Job_Desc_Status = 'INSTRUCTOR_PENDING';
@@ -166,12 +178,16 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
 
   logAudit_('JOB_DESC_INSTRUCTOR_INVITED', 'Assignment', asg.Assignment_ID, curJdStatus || 'NOT_SENT', asg.Job_Desc_Status, {
     instructorEmail: instrEmail,
+    deliveredTo: delivered.to,
+    redirected: Boolean(delivered.redirected),
     trigger: o.trigger || 'MANUAL'
   });
 
   return {
     sent: true,
-    to: mail.to,
+    to: delivered.to,
+    intendedTo: mail.to,
+    redirected: Boolean(delivered.redirected),
     jobDescUrl: jdUrl,
     jobDescStatus: asg.Job_Desc_Status
   };
