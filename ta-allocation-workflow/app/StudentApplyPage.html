@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graduate TA Application — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:980px; margin:20px auto 72px; padding:0 20px; }
+    .window-bar { background:#fff; border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:13px; display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .window-bar.show { display:flex; }
+    .stepper { display:flex; gap:6px; margin-bottom:18px; flex-wrap:wrap; }
+    .step { flex:1; min-width:140px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:12px; cursor:pointer; }
+    .step.active { background:var(--tint); border-color:var(--primary); color:var(--dark); font-weight:700; }
+    .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:12px 14px; margin-bottom:14px; font-size:13px; }
+    .tip.ok { background:#EDF6F0; border-color:#C2DFCE; border-left-color:#2F6F4E; color:#21543A; }
+    .tip.warn { background:var(--gold-tint); border-color:#DDD2B8; border-left-color:var(--accent); color:#5C4A22; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:18px 20px; margin-bottom:16px; }
+    .section { display:none; }
+    .section.active { display:block; }
+    label { display:block; font-size:13px; font-weight:600; margin:10px 0 4px; }
+    input[type="text"], input[type="search"], select, textarea { width:100%; padding:8px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+    .chk-row { display:flex; gap:10px; align-items:flex-start; padding:9px 11px; border:1px solid #ECEAF2; border-radius:6px; margin-bottom:6px; background:#fff; font-weight:400; }
+    .chk-row:hover { background:var(--tint); border-color:var(--border); }
+    .chk-row.needs-verify { border-color:var(--accent); background:var(--gold-tint); }
+    .chk-row.has-confirm { border-color:var(--gold-soft); background:var(--gold-tint); }
+    .chk-row input { margin-top:4px; flex-shrink:0; }
+    .chk-body { flex:1; }
+    .sub-tabs { display:flex; gap:6px; margin:10px 0 14px; flex-wrap:wrap; }
+    .sub-tab { padding:7px 14px; border:1px solid var(--border); border-radius:6px; background:#fff; cursor:pointer; font-weight:600; font-size:14px; }
+    .sub-tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .btn { background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .btn.ok { background:#2F6F4E; }
+    .btn:disabled { opacity:0.55; cursor:not-allowed; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .muted { color:var(--muted); font-size:13px; }
+    .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:11px; font-weight:600; background:#F1F0F5; color:#374151; border:1px solid var(--border); margin-top:4px; margin-right:4px; }
+    .pill.transcript { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .pill.prior-ta { background:var(--tint); color:var(--dark); border-color:var(--border); }
+    .pill.carried { background:var(--gold-tint); color:#5C4A22; border-color:#DDD2B8; }
+    .pill.amber { background:#FBF4E2; color:#7A5412; border-color:#D8BE86; }
+    .confirm-note { margin-top:5px; padding:6px 8px; border-radius:3px; background:var(--gold-tint); border-left:3px solid var(--accent); font-size:12px; color:#5C4A22; }
+    .prior-diff { margin-top:4px; font-size:12px; color:#6D5524; }
+    details.retired-box { background:#F8F8FA; border:1px solid var(--border); border-radius:6px; padding:10px 14px; margin:10px 0 14px; font-size:13px; }
+    details.retired-box summary { cursor:pointer; font-weight:600; color:var(--dark); }
+    .confirm-gate { display:none; background:var(--gold-tint); border:1px solid var(--accent); border-radius:6px; padding:12px 14px; margin-top:14px; font-size:13px; }
+    .confirm-gate.show { display:block; }
+    .confirm-gate label { display:flex; gap:10px; align-items:flex-start; margin:0; font-weight:600; color:#4A3A18; cursor:pointer; }
+    .confirm-gate input { margin-top:3px; flex-shrink:0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="max-width:980px;margin:0 auto" class="row">
+      <div>
+        <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · GRADUATE TA APPLICATION</div>
+        <h1 style="margin:4px 0 2px;font-size:22px">Teaching Assistant Application (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+      </div>
+      <div style="text-align:right;font-size:13px">
+        Signed in as <strong><?= viewerEmail ?></strong><br>
+        <span id="saveIndicator" style="opacity:.9">Draft autosave ready</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="cycleWindowBar" class="window-bar" role="status">
+      <div id="cycleWindowText"></div>
+      <div id="cycleWindowBadge" class="pill"></div>
+    </div>
+
+    <div class="stepper">
+      <div class="step active" data-step="1">1. Profile &amp; Funding</div>
+      <div class="step" data-step="2">2. Prior TA History</div>
+      <div class="step" data-step="3">3. Course Eligibility</div>
+      <div class="step" data-step="4">4. Uploads &amp; Review</div>
+    </div>
+
+    <!-- STEP 1 -->
+    <section class="section active card" id="sec-1">
+      <h2 style="margin-top:0;color:var(--primary)">Step 1: Applicant Profile, Standing &amp; Guaranteed Funding</h2>
+      <div class="tip">
+        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, answer <strong>Yes</strong> below and upload your funding offer letter in Step 4 (unless your verified letter is already on file) so the GPC can verify and protect your funded quarters.
+      </div>
+      <div id="verifiedFundingStep1Banner" class="tip ok" style="display:none"></div>
+      <div class="grid2">
+        <div><label>First Name</label><input id="firstName" type="text"></div>
+        <div><label>Last Name</label><input id="lastName" type="text"></div>
+        <div><label>Graduate Program</label>
+          <select id="program">
+            <option value="">Select program...</option>
+            <option>Sociocultural PhD</option>
+            <option>Archaeology PhD</option>
+            <option>Biological Anthropology PhD</option>
+            <option>Anthropology MA / MAGH</option>
+            <option>Other UW Graduate Program</option>
+          </select>
+        </div>
+        <div><label>Seniority (<a class="ase-lnk" data-sec="A" target="_blank" href="#">ASE Part I-A-4</a>)</label>
+          <select id="seniority">
+            <option value="Pre-comprehensive">Priority 3: Pre-comprehensive exam level</option>
+            <option value="Obtained UW MA">Priority 2: Obtained UW MA / passed comps</option>
+            <option value="PhD Candidate">Priority 1: PhD Candidate (passed general exam)</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Have you been informed in writing that you are on Academic Notification, Academic Alert, or Final Academic Alert?</label>
+      <select id="academicAlert"><option value="NO">No</option><option value="YES">Yes</option></select>
+
+      <label>Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>)</label>
+      <select id="teachingUw">
+        <option value="YES">Yes, completed</option>
+        <option value="INTEND TO COMPLETE">No, I intend to complete before my TA appointment</option>
+        <option value="NO">No</option>
+      </select>
+
+      <h3 style="margin-top:18px;color:var(--dark)">Quarter Availability &amp; Guaranteed Funding</h3>
+      <div class="grid2">
+        <div class="card" style="margin:0">
+          <strong id="qAuLbl">Autumn</strong>
+          <label><input type="checkbox" id="availAU" checked> Available to TA</label>
+          <label><input type="checkbox" id="fundAU"> Guaranteed departmental funding</label>
+        </div>
+        <div class="card" style="margin:0">
+          <strong id="qWiLbl">Winter</strong>
+          <label><input type="checkbox" id="availWI" checked> Available to TA</label>
+          <label><input type="checkbox" id="fundWI"> Guaranteed departmental funding</label>
+        </div>
+        <div class="card" style="margin:0">
+          <strong id="qSpLbl">Spring</strong>
+          <label><input type="checkbox" id="availSP" checked> Available to TA</label>
+          <label><input type="checkbox" id="fundSP"> Guaranteed departmental funding</label>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:18px">
+        <button class="btn secondary" onclick="saveForm(false)">Save Draft</button>
+        <button class="btn" onclick="goStep(2)">Next: Prior TA History →</button>
+      </div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="section card" id="sec-2">
+      <h2 style="margin-top:0;color:var(--primary)">Step 2: Prior UW Anthropology TA / RA History</h2>
+      <div class="tip">
+        <strong>How this is used (<a class="ase-lnk" data-sec="C.3" target="_blank" href="#">ASE Part I C.3</a>):</strong> Students with 5 or fewer prior Anthropology TA/RA quarters rank ahead of students with 6 or more, and previously TA'ing a course automatically gives you <strong>Prior TA History</strong> eligibility for that course.
+        We pre-filled rows found in department Time Schedule records. Please verify this list and add any missing TAships (such as courses with no quiz sections).
+      </div>
+      <div id="priorRows"></div>
+      <button class="btn secondary" onclick="addPriorRow('','')" style="margin-top:8px">+ Add Prior TA Quarter</button>
+
+      <div class="row" style="margin-top:18px">
+        <button class="btn secondary" onclick="goStep(1)">← Back</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary" onclick="saveForm(false)">Save Draft</button>
+          <button class="btn" onclick="goStep(3)">Next: Course Eligibility →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="section card" id="sec-3">
+      <h2 style="margin-top:0;color:var(--primary)">Step 3: Declare Course Eligibility by Subfield</h2>
+      <div class="tip">
+        <strong>Tip:</strong> Check <em>all</em> criteria you meet so you are eligible for as many courses as possible. None of the three subfield tabs are individually required, so only check criteria in subfields you are qualified to TA.
+        <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong>.
+      </div>
+      <div id="prefillStep3Banner" class="tip warn" style="display:none"></div>
+      <div id="retiredCriteriaWrap"></div>
+      <div class="row">
+        <div class="sub-tabs">
+          <button class="sub-tab active" data-sub="ANTH">ANTH (<span id="cnt-ANTH">0</span>)</button>
+          <button class="sub-tab" data-sub="ARCHY">ARCHY (<span id="cnt-ARCHY">0</span>)</button>
+          <button class="sub-tab" data-sub="BIO A">BIO A (<span id="cnt-BIOA">0</span>)</button>
+        </div>
+        <input type="search" id="critSearch" style="max-width:300px" placeholder="Filter criteria by course or keyword...">
+      </div>
+      <div id="criteriaList">Loading standardized eligibility criteria...</div>
+
+      <label style="margin-top:14px">Additional Eligibility Details (course equivalents, instructor approvals, lab skills)</label>
+      <textarea id="additionalDetails" rows="3" placeholder="Add any supporting context for the criteria you checked above..."></textarea>
+
+      <div class="row" style="margin-top:18px">
+        <button class="btn secondary" onclick="goStep(2)">← Back</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary" onclick="saveForm(false)">Save Draft</button>
+          <button class="btn" onclick="goStep(4)">Next: Uploads &amp; Review →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4 -->
+    <section class="section card" id="sec-4">
+      <h2 style="margin-top:0;color:var(--primary)">Step 4: Supporting Documents &amp; Final Submission</h2>
+      <div class="tip">
+        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted.
+      </div>
+      <div id="fundingUploadWrap" class="card" style="background:var(--gold-tint);border-color:var(--border)">
+        <div id="verifiedFundingStep4Banner" class="tip ok" style="display:none;margin-bottom:10px"></div>
+        <label style="margin-top:0" id="fundingUploadLabel">Guaranteed Funding Offer Letter (required if you selected Guaranteed Funding in Step 1)</label>
+        <input type="file" id="fileFunding" accept=".pdf,.docx,.png,.jpg,.jpeg">
+        <div class="muted" id="fundingFileNote">Upload the letter confirming your guaranteed funding quarters.</div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label>OEA / Faculty Teaching Evaluations PDF (optional, <a class="ase-lnk" data-sec="D.2" target="_blank" href="#">Section D.2</a>)</label>
+          <input type="file" id="fileOea" accept=".pdf" multiple>
+        </div>
+        <div>
+          <label>Current CV (PDF, <a class="ase-lnk" data-sec="D.3" target="_blank" href="#">Section D.3</a>)</label>
+          <input type="file" id="fileCv" accept=".pdf,.docx">
+        </div>
+      </div>
+      <div class="tip" style="margin-top:12px;margin-bottom:0">
+        <strong>Unofficial Transcript (<a class="ase-lnk" data-sec="D.4" target="_blank" href="#">Section D.4</a>):</strong>
+        No upload needed. UW Anthropology accesses UW graduate transcripts directly via MyGrad when reviewing applications.
+      </div>
+
+      <div id="reviewSummary" class="card" style="background:var(--bg);margin-top:16px"></div>
+
+      <div id="prefillConfirmGate" class="confirm-gate">
+        <label>
+          <input type="checkbox" id="prefillConfirmChk">
+          <span id="prefillConfirmText">I have reviewed my pre-filled eligibility criteria and added any new coursework or qualifications earned since my last application.</span>
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:18px">
+        <button class="btn secondary" onclick="goStep(3)">← Back</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn secondary" onclick="saveForm(false)">Save Draft</button>
+          <button class="btn ok" id="submitBtn" onclick="saveForm(true)">Submit TA Application</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let APP = null;
+    let ACTIVE_SUB = 'ANTH';
+    const SELECTED_IDS = new Set();
+
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function formatIsoDateLabel(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return s;
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20, 0, 0));
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
+    }
+
+    function parseClientNameFallback(rawName, preferredFirst) {
+      const pref = String(preferredFirst || '').trim();
+      const s = String(rawName || '').trim().replace(/\s+/g, ' ');
+      if (!s) return { firstName: pref, lastName: '' };
+      if (s.indexOf(',') !== -1) {
+        const idx = s.indexOf(',');
+        const last = s.slice(0, idx).trim();
+        const firstTok = s.slice(idx + 1).trim().split(/\s+/)[0] || '';
+        return { firstName: pref || firstTok, lastName: last };
+      }
+      const parts = s.split(/\s+/);
+      return { firstName: pref || (parts[0] || ''), lastName: parts.slice(1).join(' ') };
+    }
+
+    function renderCycleWindow(cycle) {
+      if (!cycle) return;
+      const openRaw = String(cycle.App_Open_Date || '').trim();
+      const dueRaw = String(cycle.App_Due_Date || '').trim();
+      if (!openRaw && !dueRaw) return;
+
+      const bar = document.getElementById('cycleWindowBar');
+      const txt = document.getElementById('cycleWindowText');
+      const badge = document.getElementById('cycleWindowBadge');
+      const parts = [];
+      if (openRaw) parts.push('Opens: ' + formatIsoDateLabel(openRaw));
+      if (dueRaw) parts.push('Due: ' + formatIsoDateLabel(dueRaw));
+      txt.innerHTML = '<strong>Application Window (' + esc(cycle.Cycle_ID || '') + '):</strong> ' + esc(parts.join(' · '));
+
+      const todayIso = new Date().toLocaleDateString('en-CA');
+      const openIso = openRaw.slice(0, 10);
+      const dueIso = dueRaw.slice(0, 10);
+      if (openIso && /^\d{4}-\d{2}-\d{2}$/.test(openIso) && todayIso < openIso) {
+        badge.textContent = 'Opens ' + formatIsoDateLabel(openIso);
+        badge.className = 'pill amber';
+      } else if (dueIso && /^\d{4}-\d{2}-\d{2}$/.test(dueIso) && todayIso > dueIso) {
+        badge.textContent = 'Past due date';
+        badge.className = 'pill amber';
+      } else {
+        badge.textContent = 'Open for submissions';
+        badge.className = 'pill transcript';
+      }
+      bar.classList.add('show');
+    }
+
+    function renderVerifiedFundingBanners(d) {
+      const vf = d && d.verifiedFunding;
+      if (!vf || !vf.verified) return;
+      const qLabels = [
+        vf.fundedAU ? (d.cycle.Quarter_AU || 'Autumn') : '',
+        vf.fundedWI ? (d.cycle.Quarter_WI || 'Winter') : '',
+        vf.fundedSP ? (d.cycle.Quarter_SP || 'Spring') : ''
+      ].filter(Boolean);
+      const qText = qLabels.length ? qLabels.join(', ') : 'None';
+      const msg = '<strong>Verified funding offer letter already on file for ' + esc(d.cycle.Cycle_ID) +
+        ' (' + esc(qText) + ')</strong> — re-upload only if your funding changed.';
+
+      const b1 = document.getElementById('verifiedFundingStep1Banner');
+      b1.innerHTML = msg;
+      b1.style.display = 'block';
+
+      const b4 = document.getElementById('verifiedFundingStep4Banner');
+      b4.innerHTML = msg;
+      b4.style.display = 'block';
+      document.getElementById('fundingUploadLabel').textContent = 'Guaranteed Funding Offer Letter (optional — verified letter already on file)';
+      document.getElementById('fundingFileNote').textContent = 'You do not need to re-upload unless your funding terms have changed.';
+    }
+
+    function renderPrefillBanners(d) {
+      const banner = document.getElementById('prefillStep3Banner');
+      const retiredWrap = document.getElementById('retiredCriteriaWrap');
+      retiredWrap.innerHTML = '';
+
+      if (d.existingApp) {
+        banner.style.display = 'none';
+        return;
+      }
+
+      const prov = d.provenanceById || {};
+      const confirmItems = d.transcriptConfirmItems || {};
+      const provKeys = Object.keys(prov);
+      const confirmCount = Object.keys(confirmItems).length;
+      const prior = d.priorPrefill;
+
+      if (provKeys.length || confirmCount) {
+        const parts = [];
+        if (prior && prior.sourceCycleId && (prior.carriedIds.length + prior.modifiedCarriedIds.length > 0)) {
+          parts.push('your ' + prior.sourceCycleId + ' application');
+        }
+        const hasTranscript = provKeys.some(k => prov[k].sources.indexOf('TRANSCRIPT') !== -1) || confirmCount > 0;
+        const hasPriorTa = provKeys.some(k => prov[k].sources.indexOf('PRIOR_TA') !== -1);
+        if (hasTranscript) parts.push('UW transcript records');
+        if (hasPriorTa) parts.push('prior TA history');
+
+        let text = '<strong>Pre-filled eligibility criteria:</strong> We pre-checked <strong>' + provKeys.length +
+          '</strong> criteria from ' + esc(parts.join(', ') || 'your prior records') +
+          '. Please review each selection, uncheck anything inaccurate, and add any new courses or skills you gained.';
+        if (confirmCount > 0) {
+          text += ' There are also <strong>' + confirmCount + '</strong> coursework-verified item(s) highlighted in amber that require your confirmation before checking.';
+        }
+        banner.innerHTML = text;
+        banner.style.display = 'block';
+      } else {
+        banner.style.display = 'none';
+      }
+
+      if (prior && prior.retiredItems && prior.retiredItems.length) {
+        const itemsHtml = prior.retiredItems.map(it =>
+          '<li><strong>' + esc(it.subfield || '') + '</strong> (' + esc(it.criterionId) + '): ' + esc(it.priorLabel) + '</li>'
+        ).join('');
+        retiredWrap.innerHTML =
+          '<details class="retired-box">' +
+          '<summary>' + prior.retiredItems.length + ' criterion(a) from your ' + esc(prior.sourceCycleId) +
+          ' application were retired or replaced — click to view and check any replacement criteria below</summary>' +
+          '<ul style="margin:8px 0 0;padding-left:18px">' + itemsHtml + '</ul>' +
+          '</details>';
+      }
+    }
+
+    function goStep(n) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+      document.getElementById('sec-' + n).classList.add('active');
+      document.querySelector('.step[data-step="' + n + '"]').classList.add('active');
+      if (n === 4) renderReviewSummary();
+      window.scrollTo(0, 0);
+    }
+    document.querySelectorAll('.step').forEach(el => el.addEventListener('click', () => goStep(Number(el.dataset.step))));
+
+    document.querySelectorAll('.sub-tab').forEach(el => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+        ACTIVE_SUB = el.dataset.sub;
+        renderCriteria();
+      });
+    });
+    document.getElementById('critSearch').addEventListener('input', renderCriteria);
+
+    function addPriorRow(quarter, courseCode, source) {
+      const div = document.createElement('div');
+      div.className = 'row';
+      div.style.marginBottom = '8px';
+      div.innerHTML =
+        '<input type="text" class="pr-q" style="max-width:160px" placeholder="e.g. AUT2025" value="' + esc(quarter) + '">' +
+        '<input type="text" class="pr-c" style="flex:1" placeholder="e.g. ANTH 203" value="' + esc(courseCode) + '">' +
+        (source ? '<span class="pill">' + esc(source) + '</span>' : '') +
+        '<button type="button" class="btn secondary" onclick="this.parentElement.remove()">Remove</button>';
+      document.getElementById('priorRows').appendChild(div);
+    }
+
+    function updateSubCounts() {
+      if (!APP) return;
+      ['ANTH', 'ARCHY', 'BIO A'].forEach(sub => {
+        const items = (APP.criteriaBySubfield[sub] || []);
+        const n = items.filter(it => SELECTED_IDS.has(it.criterionId)).length;
+        document.getElementById('cnt-' + sub.replace(/\s+/g, '')).textContent = n;
+      });
+    }
+
+    function provenancePillClass(prov) {
+      if (!prov) return '';
+      if (prov.needsVerify) return 'amber';
+      if (prov.primarySource === 'TRANSCRIPT') return 'transcript';
+      if (prov.primarySource === 'PRIOR_TA') return 'prior-ta';
+      return 'carried';
+    }
+
+    function confirmPromptText(criterionId, evidenceText) {
+      const ev = evidenceText ? (' (' + evidenceText + ')') : '';
+      if (criterionId === 'CRIT-ARCHY-07A') {
+        return 'Coursework verified from UW transcript' + ev + ' — check this box only if you also have a valid driver\'s license.';
+      }
+      if (criterionId === 'CRIT-BIOA-02') {
+        return 'Coursework verified from UW transcript' + ev + ' — check this box only if you are also available to attend preparatory meetings before classes start.';
+      }
+      return 'Coursework verified from UW transcript' + ev + ' — please confirm you meet all additional requirements before checking this box.';
+    }
+
+    function renderCriteria() {
+      if (!APP) return;
+      const q = (document.getElementById('critSearch').value || '').toLowerCase().trim();
+      const provMap = APP.provenanceById || {};
+      const confirmMap = APP.transcriptConfirmItems || {};
+      const items = (APP.criteriaBySubfield[ACTIVE_SUB] || []).filter(it => {
+        if (!q) return true;
+        return it.renderedLabel.toLowerCase().indexOf(q) !== -1;
+      });
+
+      document.getElementById('criteriaList').innerHTML = items.map(it => {
+        const cid = it.criterionId;
+        const isChecked = SELECTED_IDS.has(cid);
+        const prov = provMap[cid] || null;
+        const conf = confirmMap[cid] || null;
+
+        let rowClass = 'chk-row';
+        if (prov && prov.needsVerify) rowClass += ' needs-verify';
+        else if (conf && !isChecked) rowClass += ' has-confirm';
+
+        let extras = '';
+        if (prov && isChecked) {
+          extras += '<div><span class="pill ' + provenancePillClass(prov) + '">' + esc(prov.badgeText) + '</span></div>';
+          if (prov.needsVerify && prov.priorLabel) {
+            extras += '<div class="prior-diff">Prior wording: ' + esc(prov.priorLabel) + '</div>';
+          }
+        }
+        if (conf) {
+          extras += '<div class="confirm-note">' + esc(confirmPromptText(cid, conf.evidenceText)) + '</div>';
+        }
+
+        return '<label class="' + rowClass + '">' +
+          '<input type="checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleCrit(\'' + esc(cid) + '\', this.checked)">' +
+          '<div class="chk-body"><span>' + esc(it.renderedLabel) + '</span>' + extras + '</div>' +
+          '</label>';
+      }).join('') || '<p class="muted">No matching criteria.</p>';
+      updateSubCounts();
+    }
+
+    function toggleCrit(id, isChecked) {
+      if (isChecked) SELECTED_IDS.add(id);
+      else SELECTED_IDS.delete(id);
+      renderCriteria();
+    }
+
+    function readPriorRows() {
+      const rows = [];
+      document.querySelectorAll('#priorRows > div').forEach(div => {
+        const q = div.querySelector('.pr-q').value.trim();
+        const c = div.querySelector('.pr-c').value.trim();
+        if (q || c) rows.push({ quarter: q, courseCode: c });
+      });
+      return rows;
+    }
+
+    function renderReviewSummary() {
+      const funded = [
+        document.getElementById('fundAU').checked ? APP.cycle.Quarter_AU : '',
+        document.getElementById('fundWI').checked ? APP.cycle.Quarter_WI : '',
+        document.getElementById('fundSP').checked ? APP.cycle.Quarter_SP : ''
+      ].filter(Boolean);
+      document.getElementById('fundingUploadWrap').style.display = funded.length ? 'block' : 'none';
+
+      const vf = APP && APP.verifiedFunding;
+      const fundingLine = funded.length
+        ? (esc(funded.join(', ')) + (vf && vf.verified ? ' <span class="pill transcript">Verified letter on file</span>' : ''))
+        : 'None';
+
+      document.getElementById('reviewSummary').innerHTML =
+        '<strong>Pre-Submit Summary</strong><br>' +
+        'Name: ' + esc(document.getElementById('firstName').value + ' ' + document.getElementById('lastName').value) + ' · ' +
+        'Program: ' + esc(document.getElementById('program').value || 'Not selected') + '<br>' +
+        'Guaranteed Funding Quarters: ' + fundingLine + '<br>' +
+        'Prior TA Quarters Listed: ' + readPriorRows().length + ' · ' +
+        'Eligibility Criteria Checked: ' + SELECTED_IDS.size;
+
+      // Show mandatory pre-fill review confirmation gate whenever criteria were pre-filled on a new-cycle application
+      const gate = document.getElementById('prefillConfirmGate');
+      if (APP && !APP.existingApp && APP.hasPrefilledCriteria) {
+        const srcCycle = APP.priorPrefill && APP.priorPrefill.sourceCycleId ? APP.priorPrefill.sourceCycleId : '';
+        document.getElementById('prefillConfirmText').textContent = srcCycle
+          ? ('I have reviewed my pre-filled eligibility criteria from ' + srcCycle + ' (and UW records) and added any new coursework or qualifications earned since then.')
+          : 'I have reviewed my pre-filled eligibility criteria from UW records and added any additional coursework or qualifications I meet.';
+        gate.classList.add('show');
+      } else {
+        gate.classList.remove('show');
+      }
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve({ name: file.name, mimeType: file.type || 'application/pdf', data: r.result.split(',')[1] });
+        r.onerror = reject;
+        r.readAsDataURL(file);
+      });
+    }
+
+    async function saveForm(submitFinal) {
+      const needsConfirm = Boolean(APP && !APP.existingApp && APP.hasPrefilledCriteria);
+      const confirmed = document.getElementById('prefillConfirmChk').checked;
+      if (submitFinal && needsConfirm && !confirmed) {
+        alert('Please check the confirmation box in Step 4 verifying that you reviewed your pre-filled eligibility criteria before submitting.');
+        return;
+      }
+
+      document.getElementById('saveIndicator').textContent = submitFinal ? 'Submitting...' : 'Saving draft...';
+      const uploads = {};
+      const fFund = document.getElementById('fileFunding').files[0];
+      if (fFund) uploads.fundingLetter = await readFileAsBase64(fFund);
+      const fCv = document.getElementById('fileCv').files[0];
+      if (fCv) uploads.cv = await readFileAsBase64(fCv);
+      const oeaFiles = Array.from(document.getElementById('fileOea').files || []);
+      if (oeaFiles.length) uploads.oeaFiles = await Promise.all(oeaFiles.map(readFileAsBase64));
+
+      const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID)
+        || (APP && APP.verifiedFunding && APP.verifiedFunding.verified ? APP.verifiedFunding.archiveFileId : '');
+
+      google.script.run.withSuccessHandler(res => {
+        document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
+        if (submitFinal) alert('Your TA application (' + res.applicationId + ') has been submitted! You may update it anytime before the deadline.');
+      }).withFailureHandler(err => {
+        document.getElementById('saveIndicator').textContent = 'Save failed';
+        alert(err.message);
+      }).saveStudentApplication({
+        submitFinal: submitFinal,
+        prefillReviewed: confirmed,
+        fundingLetterFileId: existingFundingFileId,
+        firstName: document.getElementById('firstName').value,
+        lastName: document.getElementById('lastName').value,
+        program: document.getElementById('program').value,
+        seniority: document.getElementById('seniority').value,
+        academicAlert: document.getElementById('academicAlert').value === 'YES',
+        teachingUwStatus: document.getElementById('teachingUw').value,
+        availAU: document.getElementById('availAU').checked,
+        availWI: document.getElementById('availWI').checked,
+        availSP: document.getElementById('availSP').checked,
+        selfFundedAU: document.getElementById('fundAU').checked,
+        selfFundedWI: document.getElementById('fundWI').checked,
+        selfFundedSP: document.getElementById('fundSP').checked,
+        priorTaRows: readPriorRows(),
+        selectedCriteriaIds: Array.from(SELECTED_IDS),
+        additionalDetails: document.getElementById('additionalDetails').value,
+        uploads: uploads
+      });
+    }
+
+    google.script.run.withSuccessHandler(d => {
+      APP = d;
+      if (d.appUrl) {
+        document.querySelectorAll('a.ase-lnk[data-sec]').forEach(a => {
+          a.href = d.appUrl + '?view=ase-doc&section=' + encodeURIComponent(a.dataset.sec);
+          a.style.color = 'var(--primary)';
+        });
+      }
+      document.getElementById('qAuLbl').textContent = d.cycle.Quarter_AU || 'Autumn';
+      document.getElementById('qWiLbl').textContent = d.cycle.Quarter_WI || 'Winter';
+      document.getElementById('qSpLbl').textContent = d.cycle.Quarter_SP || 'Spring';
+      renderCycleWindow(d.cycle);
+      renderVerifiedFundingBanners(d);
+      renderPrefillBanners(d);
+
+      if (d.existingApp) {
+        document.getElementById('firstName').value = d.existingApp.First_Name || '';
+        document.getElementById('lastName').value = d.existingApp.Last_Name || '';
+        document.getElementById('program').value = d.existingApp.Program || '';
+        document.getElementById('seniority').value = d.existingApp.Seniority || 'Pre-comprehensive';
+        document.getElementById('academicAlert').value = d.existingApp.Academic_Alert === 'YES' ? 'YES' : 'NO';
+        if (d.existingApp.Teaching_UW_Status) document.getElementById('teachingUw').value = d.existingApp.Teaching_UW_Status;
+        document.getElementById('additionalDetails').value = d.existingApp.Additional_Details || '';
+        document.getElementById('availAU').checked = d.existingApp.Avail_AU !== 'NO';
+        document.getElementById('availWI').checked = d.existingApp.Avail_WI !== 'NO';
+        document.getElementById('availSP').checked = d.existingApp.Avail_SP !== 'NO';
+        document.getElementById('fundAU').checked = d.existingApp.Self_Funded_AU === 'YES';
+        document.getElementById('fundWI').checked = d.existingApp.Self_Funded_WI === 'YES';
+        document.getElementById('fundSP').checked = d.existingApp.Self_Funded_SP === 'YES';
+        (d.selectedCriteriaIds || []).forEach(id => SELECTED_IDS.add(id));
+        try {
+          JSON.parse(d.existingApp.Prior_TA_Courses_JSON || '[]').forEach(r => addPriorRow(r.quarter, r.courseCode, 'Saved'));
+        } catch (e) {}
+      } else {
+        // Q5: Use server-parsed MyGrad "Last, First Middle" + Preferred_First (with safe fallback)
+        if (d.rosterProfile) {
+          const fallbackName = parseClientNameFallback(d.rosterProfile.Name, d.rosterProfile.Preferred_First);
+          document.getElementById('firstName').value = d.rosterProfile.parsedFirstName || fallbackName.firstName || '';
+          document.getElementById('lastName').value = d.rosterProfile.parsedLastName || fallbackName.lastName || '';
+          if (d.rosterProfile.inferredProgram) document.getElementById('program').value = d.rosterProfile.inferredProgram;
+          if (d.rosterProfile.inferredSeniority) document.getElementById('seniority').value = d.rosterProfile.inferredSeniority;
+        }
+        // Q2: Pre-fill slow-changing profile fields from prior cycle if roster left them blank
+        const priorProf = d.priorPrefill && d.priorPrefill.profile;
+        if (priorProf) {
+          if (!document.getElementById('program').value && priorProf.program) {
+            document.getElementById('program').value = priorProf.program;
+          }
+          if (priorProf.seniority && (!d.rosterProfile || !d.rosterProfile.inferredSeniority)) {
+            document.getElementById('seniority').value = priorProf.seniority;
+          }
+          if (priorProf.teachingUwStatus) {
+            document.getElementById('teachingUw').value = priorProf.teachingUwStatus;
+          }
+          if (priorProf.additionalDetails) {
+            document.getElementById('additionalDetails').value = priorProf.additionalDetails;
+          }
+        }
+        // Q6: Pre-fill guaranteed funding checkboxes from verified ledger (or Incoming_Students hint)
+        if (d.verifiedFunding && d.verifiedFunding.anyFunded) {
+          document.getElementById('fundAU').checked = Boolean(d.verifiedFunding.fundedAU);
+          document.getElementById('fundWI').checked = Boolean(d.verifiedFunding.fundedWI);
+          document.getElementById('fundSP').checked = Boolean(d.verifiedFunding.fundedSP);
+        }
+        (d.selectedCriteriaIds || []).forEach(id => SELECTED_IDS.add(id));
+        (d.priorHistory || []).forEach(h => addPriorRow(h.quarter, h.courseCode, 'Pre-filled'));
+      }
+      renderCriteria();
+    }).withFailureHandler(err => alert(err.message)).getStudentApplicationData();
+  </script>
+</body>
+</html>

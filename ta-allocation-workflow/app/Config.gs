@@ -1,0 +1,527 @@
+/**
+ * TA Allocation & ASE Policy System — Central Configuration & Sheet Schemas
+ * UW Department of Anthropology
+ *
+ * Distinct visual identity: Warm Ochre / Slate Gold (#8A5A00 / #FFF8EB),
+ * separating this app clearly from Purple (TA Evaluation), Forest Green
+ * (Course Feedback), and Deep Navy / Teal (Graduate Annual Review).
+ */
+
+const CONFIG = {
+  APP_TITLE: 'UW Anthropology — TA Allocation & ASE Policy',
+  ACTIVE_CYCLE_ID: '2027-28',
+
+  // Core Spreadsheet, Web App & Drive IDs (overridable via the Settings tab)
+  MASTER_SPREADSHEET_ID: '1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw',
+  APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec',
+  PART1_DOC_ID: '',          // Linked Google Doc containing ASE Document Part I
+  ARCHIVE_FOLDER_ID: '',     // Drive folder for exported ASE Docs, PDFs, uploads, timesheets
+
+  // External Connected Resources (live UW Anthropology IDs)
+  FORECAST_SPREADSHEET_ID: '1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0',
+  FORECAST_SHEET_NAME: 'TA needs',
+  TA_EVAL_SPREADSHEET_ID: '1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc',
+  TA_EVAL_SHEET_NAME: 'TA_Evaluations',
+  TA_EVAL_WEB_APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec',
+  GRAD_REVIEW_SPREADSHEET_ID: '1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q',
+  GRAD_REVIEW_STUDENTS_SHEET: 'Students',
+  GRAD_REVIEW_WEB_APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec',
+  MYGRAD_STUDENT_LIST_URL: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14',
+  DEPARTMENT_DIRECTORY_URL: 'https://anthropology.washington.edu/people',
+  LEGACY_RESPONSES_SPREADSHEET_ID: '1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw',
+  MASTER_TIMESHEET_ID: '1UiPLvl3cb1R06zwCwvEN5-X1hbDYcWuc',
+
+  // Automated Weekly TA Timesheet Reminders (editable from ?view=launch)
+  TIMESHEET_REMINDER_ENABLED: 'TRUE',
+  TIMESHEET_REMINDER_DAY: 'FRIDAY',
+  TIMESHEET_REMINDER_HOUR: '9',
+
+  // Global Dry-Run / Safe-Mode Lock (TRUE redirects all email to GPC_EMAIL, strips CC, skips Drive sharing, blocks Eval pushes)
+  SAFE_MODE_EMAIL_ONLY: 'FALSE',
+
+  // Reference URLs included in assignment emails & web UI
+  WORKING_TOGETHER_GUIDE_URL: 'https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8',
+  UAW_CONTRACT_URL: 'https://hr.uw.edu/labor/unions/uaw/contract',
+
+  // Department Contacts & Role Access
+  GPC_NAME: 'Ben Marwick',
+  GPC_EMAIL: 'bmarwick@uw.edu',
+  ADVISOR_EMAIL: 'agp-advisor@uw.edu',
+  DESK_EMAIL: 'anthinfo@uw.edu',
+  ADMIN_EMAILS: ['bmarwick@uw.edu', 'agp-advisor@uw.edu'],
+
+  // Visual, Email & Policy Identity
+  THEME_PRIMARY: '#8A5A00',
+  THEME_ACCENT: '#B7791F',
+  THEME_BG_TINT: '#FFF8EB',
+  EMAIL_SENDER_NAME: 'Ben Marwick, Graduate Program Coordinator (UW Anthropology TA Allocation)',
+  EMAIL_PREFIX_ALLOC: '[TA Allocation]',
+  EMAIL_PREFIX_POLICY: '[ASE Policy]',
+  PRIVACY_POLICY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-allocation-workflow/README.md#privacy-policy',
+
+  // Sheet Tab Names
+  TABS: {
+    SETTINGS: 'Settings',
+    CYCLES: 'Cycles',
+    COURSES: 'Courses',
+    CRITERIA_CATALOG: 'Criteria_Catalog',
+    COURSE_CRITERIA_MAP: 'Course_Criteria_Map',
+    FACULTY_REQUESTS: 'Faculty_Change_Requests',
+    CYCLE_SNAPSHOTS: 'Cycle_Snapshots',
+    ASE_VERSIONS: 'ASE_Versions',
+    STUDENT_TA_HISTORY: 'Student_TA_History',
+    INCOMING_STUDENTS: 'Incoming_Students',
+    STUDENT_FUNDING_LEDGER: 'Student_Funding_Ledger',
+    STUDENT_TRANSCRIPT_PREFILL: 'Student_Transcript_Prefill',
+    APPLICATIONS: 'Applications',
+    APPLICATION_ELIGIBILITY: 'Application_Eligibility',
+    RANKED_APPLICANTS: 'Ranked_Applicants',
+    ALLOCATION_SUMMARY: 'Allocation_Summary',
+    ASSIGNMENTS: 'Assignments',
+    OFFERS_HISTORY: 'Offers_History',
+    JOB_DESCRIPTIONS: 'Job_Descriptions',
+    AUDIT_LOG: 'Audit_Log',
+    EMAIL_LOG: 'Email_Log'
+  },
+
+  SUBFIELDS: ['ANTH', 'ARCHY', 'BIO A'],
+
+  FIELD_MATCH_MAP: {
+    ARCHY: 'Archaeology PhD',
+    ANTH: 'Sociocultural PhD',
+    BIOA: 'Biological Anthropology PhD'
+  },
+
+  SUBDISCIPLINE_ORDER: {
+    'Archaeology PhD': 1,
+    'Biological Anthropology PhD': 2,
+    'Sociocultural PhD': 3
+  },
+
+  CREDENTIAL_STRENGTH: {
+    SATISFIES: 2,
+    RELEVANT: 1,
+    NONE: 0
+  }
+};
+
+/**
+ * Exact 30-item TA Job Description duty checklist matching
+ * ta-evaluation-workflow/Config.gs so start-of-quarter job descriptions
+ * and end-of-quarter TA evaluations share identical duty keys.
+ */
+const DUTY_LIST_ = [
+  'Attend lectures',
+  'Conduct quiz section meetings',
+  'Facilitate discussions',
+  'Prepare lectures for quiz sections',
+  'Prepare review materials for quiz sections',
+  'Hold extra review sessions for exams',
+  'Obtain room for review sessions',
+  'Request or acquire necessary equipment',
+  'Hold regular office hours',
+  'Tutor students',
+  'Manage and respond to course-related e-mail',
+  'Prepare webpage for course materials',
+  'Maintain (update) webpage for course materials',
+  'Develop and maintain electronic bulletin boards, discussion sites, etc.',
+  'Prepare test questions',
+  'Proctor exams',
+  'Score exams',
+  'Maintain grading records',
+  'Maintain records on individual students\' assignment completion',
+  'Calculate quarter grades',
+  'Request student assessments for course',
+  'Coordinate with OEA for course evaluations',
+  'Prepare lecture materials',
+  'Present lectures',
+  'Prepare overheads',
+  'Prepare handout materials',
+  'Review literature',
+  'Place course materials on library reserve',
+  'Attend instructor/TA meetings',
+  'Act as liaison/mediator between student and professor'
+];
+
+/**
+ * Default UW ASE contract start dates (9-month academic quarters: Sep 16, Dec 16, Mar 16).
+ */
+const DEFAULT_CONTRACT_START_ = {
+  AU: '16 Sep',
+  WI: '16 Dec',
+  SP: '16 Mar'
+};
+
+/**
+ * UW Registrar quarter end dates (last day of finals; summer full-term end).
+ * Mirrors ta-evaluation-workflow/Config.gs (Autumn 2025 through Summer 2033).
+ */
+const QUARTER_END_DATES_ = {
+  'Autumn 2025': '2025-12-12', 'Winter 2026': '2026-03-20', 'Spring 2026': '2026-06-12', 'Summer 2026': '2026-08-21',
+  'Autumn 2026': '2026-12-18', 'Winter 2027': '2027-03-19', 'Spring 2027': '2027-06-11', 'Summer 2027': '2027-08-20',
+  'Autumn 2027': '2027-12-17', 'Winter 2028': '2028-03-17', 'Spring 2028': '2028-06-09', 'Summer 2028': '2028-08-18',
+  'Autumn 2028': '2028-12-15', 'Winter 2029': '2029-03-16', 'Spring 2029': '2029-06-08', 'Summer 2029': '2029-08-17',
+  'Autumn 2029': '2029-12-14', 'Winter 2030': '2030-03-22', 'Spring 2030': '2030-06-14', 'Summer 2030': '2030-08-23',
+  'Autumn 2030': '2030-12-13', 'Winter 2031': '2031-03-21', 'Spring 2031': '2031-06-13', 'Summer 2031': '2031-08-22',
+  'Autumn 2031': '2031-12-12', 'Winter 2032': '2032-03-19', 'Spring 2032': '2032-06-11', 'Summer 2032': '2032-08-20',
+  'Autumn 2032': '2032-12-17', 'Winter 2033': '2033-03-18', 'Spring 2033': '2033-06-10', 'Summer 2033': '2033-08-19'
+};
+
+function quarterKey_(term) {
+  const m = String(term || '').trim().match(/^(autumn|aut|au|fall|fa|winter|win|wi|spring|spr|sp|summer|sum|su)\.?\s*'?\s*(\d{4}|\d{2})$/i);
+  if (!m) return null;
+  const q = m[1].toLowerCase();
+  const name = /^(au|fa)/.test(q) ? 'Autumn' : /^wi/.test(q) ? 'Winter' : /^sp/.test(q) ? 'Spring' : 'Summer';
+  return name + ' ' + (m[2].length === 2 ? '20' + m[2] : m[2]);
+}
+
+function quarterEndIso_(term) {
+  const key = quarterKey_(term);
+  return (key && QUARTER_END_DATES_[key]) || null;
+}
+
+function quarterEndDate_(term) {
+  const iso = quarterEndIso_(term);
+  if (!iso) return null;
+  const p = iso.split('-').map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2], 20, 0, 0));
+}
+
+/**
+ * Complete Master Spreadsheet schema for all 21 tabs.
+ */
+const SHEET_SCHEMAS_ = {
+  Settings: ['Setting_Key', 'Value', 'Description'],
+  Cycles: [
+    'Cycle_ID', 'Status', 'Quarter_AU', 'Quarter_WI', 'Quarter_SP',
+    'Contract_Start_AU', 'Contract_Start_WI', 'Contract_Start_SP',
+    'Faculty_Review_Open', 'Faculty_Review_Due',
+    'App_Open_Date', 'App_Due_Date',
+    'Published_Version', 'Published_At', 'Published_Doc_URL', 'Published_PDF_URL',
+    'Eval_Launch_AU', 'Eval_Launch_WI', 'Eval_Launch_SP'
+  ],
+  Courses: [
+    'Course_Code', 'Subfield', 'Title', 'Quarters_Offered', 'Summer_Only',
+    'Job_Description', 'Raw_Course_Eligibility', 'Other_Criteria',
+    'Lead_Instructors', 'Active', 'Cycle_ID', 'Updated_At', 'Updated_By'
+  ],
+  Criteria_Catalog: [
+    'Criterion_ID', 'Subfield', 'Sort_Order', 'Alt_Group_ID', 'Alt_Order',
+    'Prompt_Text', 'Rendered_Label', 'Active', 'Updated_At', 'Updated_By',
+    'Match_Rule_JSON'
+  ],
+  Course_Criteria_Map: [
+    'Criterion_ID', 'Course_Code', 'Strength'
+  ],
+  Faculty_Change_Requests: [
+    'Request_ID', 'Cycle_ID', 'Submitted_At', 'Instructor_Email', 'Instructor_Name',
+    'Request_Type', 'Course_Code', 'Subfield', 'Proposed_Title', 'Proposed_Quarters',
+    'Proposed_Job_Description', 'Proposed_Eligibility', 'Proposed_Other_Criteria',
+    'Change_Rationale', 'Review_Status', 'Reviewed_By', 'Reviewed_At', 'GPC_Notes'
+  ],
+  Cycle_Snapshots: [
+    'Snapshot_ID', 'Cycle_ID', 'Version_Label', 'Published_At', 'Published_By',
+    'Course_Count', 'Criteria_Count', 'Snapshot_JSON', 'Export_Doc_ID', 'Export_PDF_ID'
+  ],
+  ASE_Versions: [
+    'Version_ID', 'Cycle_ID', 'Timestamp', 'Actor_Email', 'Entity_Type',
+    'Entity_ID', 'Change_Type', 'Change_Note', 'Diff_Summary',
+    'Before_JSON', 'After_JSON'
+  ],
+  Student_TA_History: [
+    'History_ID', 'Student_Email', 'Student_Name', 'Program', 'Subfield',
+    'Quarter', 'Course_Code', 'Sections', 'Section_Types',
+    'Time_Schedule_Raw_Name', 'CEC_Rank', 'Match_Confidence', 'Source', 'Verified'
+  ],
+  Incoming_Students: [
+    'Incoming_ID', 'Cycle_ID', 'Email_Or_Pending_ID', 'First_Name', 'Last_Name',
+    'Preferred_First', 'Program', 'Subfield', 'Entry_Quarter', 'NetID_Status',
+    'Funded_AU', 'Funded_WI', 'Funded_SP', 'Notes',
+    'Merged_To_GradReview_At', 'Updated_At', 'Updated_By', 'MyGrad_ID'
+  ],
+  Student_Funding_Ledger: [
+    'Ledger_ID', 'Student_Email', 'Student_Name', 'Cycle_ID',
+    'Funded_AU', 'Funded_WI', 'Funded_SP', 'Funding_Type', 'Total_Years_In_Letter',
+    'Source_Type', 'Archive_File_ID', 'Original_Legacy_File_ID', 'Parsed_Excerpt',
+    'Verification_Status', 'Exception_Note', 'Verified_By', 'Verified_At'
+  ],
+  Student_Transcript_Prefill: [
+    'Student_Email', 'Criterion_ID', 'Prefill_Mode', 'Evidence_Text', 'Synced_At', 'MyGrad_ID'
+  ],
+  Applications: [
+    'Application_ID', 'Cycle_ID', 'Status', 'Submitted_At', 'Updated_At',
+    'Student_Email', 'First_Name', 'Last_Name', 'Program', 'Subfield',
+    'Seniority', 'Academic_Alert', 'Teaching_UW_Status',
+    'Avail_AU', 'Avail_WI', 'Avail_SP',
+    'Self_Funded_AU', 'Self_Funded_WI', 'Self_Funded_SP',
+    'Funding_Letter_File_ID', 'Funding_Letter_Parsed_Quarters', 'Funding_Letter_Snippet',
+    'Funding_Verification_Status', 'Verified_Funded_AU', 'Verified_Funded_WI', 'Verified_Funded_SP',
+    'Funding_Exception_Note',
+    'Prior_TA_Count', 'Prior_TA_Courses_JSON', 'Additional_Details',
+    'OEA_File_IDs', 'OEA_Mean_ACM', 'CV_File_ID', 'Transcript_File_ID'
+  ],
+  Application_Eligibility: [
+    'Application_ID', 'Cycle_ID', 'Student_Email', 'Criterion_ID',
+    'Subfield', 'Rendered_Label'
+  ],
+  Ranked_Applicants: [
+    'Cycle_ID', 'Quarter', 'Course', 'TAs_Needed', 'Rank', 'Appointment_Status',
+    'Assignment_Type', 'Applicant_Name', 'Email', 'Program',
+    'Credential_Strength', 'Guaranteed_Funding', 'C_Rank_Group',
+    'Seniority', 'TA_Quarters_History', 'Readiness_D1', 'ACM_Score_D2',
+    'CV_Status_D3', 'Transcript_Status_D4', 'Eligibility_Reasons'
+  ],
+  Allocation_Summary: [
+    'Section', 'Metric', 'Value', 'Details'
+  ],
+  Assignments: [
+    'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code', 'Slot_Index',
+    'Meeting_Schedule', 'Instructor_Name', 'Instructor_Email',
+    'TA_Name', 'TA_Email', 'TA_Program',
+    'Guaranteed_Funding_Quarter', 'Credential_Strength', 'Assignment_Source',
+    'Contract_Start_Date', 'Assignment_Status', 'Offer_Token',
+    'Timesheet_File_ID', 'Timesheet_URL',
+    'Job_Desc_Status', 'Job_Desc_Token', 'Job_Desc_PDF_URL',
+    'Eval_ID', 'Eval_Status', 'Eval_Timesheet_Uploaded', 'Eval_PDF_URL',
+    'Last_Email_Type', 'Last_Email_Sent_At', 'GPC_Notes', 'Updated_At', 'Updated_By'
+  ],
+  Offers_History: [
+    'Offer_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
+    'Student_Email', 'Student_Name', 'Instructor_Email',
+    'Offer_Type', 'Offered_At', 'Offered_By',
+    'Response_Status', 'Responded_At', 'Student_Note', 'GPC_Notes', 'Decline_Reason'
+  ],
+  Job_Descriptions: [
+    'Job_Desc_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
+    'Instructor_Email', 'TA_Email', 'Status', 'Token',
+    'Duties_JSON', 'Weekly_Hours', 'Meeting_Cadence',
+    'Expectations_Text', 'Feedback_Plan_Text',
+    'Instructor_Signed_At', 'TA_Signed_At', 'TA_Notes',
+    'PDF_File_ID', 'PDF_URL'
+  ],
+  Audit_Log: [
+    'Timestamp', 'Actor_Email', 'Action', 'Entity_Type', 'Entity_ID', 'Old_Value', 'New_Value', 'Details'
+  ],
+  Email_Log: [
+    'Timestamp', 'Template_Code', 'To_Email', 'CC_Email', 'Subject',
+    'Cycle_ID', 'Entity_ID', 'Status', 'Error_Message'
+  ]
+};
+
+var SS_CACHE_ = null;
+var SETTINGS_CACHE_ = null;
+var HEADERS_SYNCED_ = {};
+
+function getMasterSpreadsheet_() {
+  if (SS_CACHE_) return SS_CACHE_;
+  if (CONFIG.MASTER_SPREADSHEET_ID) {
+    SS_CACHE_ = SpreadsheetApp.openById(CONFIG.MASTER_SPREADSHEET_ID);
+  } else {
+    SS_CACHE_ = SpreadsheetApp.getActiveSpreadsheet();
+  }
+  if (!SS_CACHE_) {
+    throw new Error('Master spreadsheet not found. Bind this script to the spreadsheet or set MASTER_SPREADSHEET_ID.');
+  }
+  return SS_CACHE_;
+}
+
+function getTab_(tabName) {
+  const ss = getMasterSpreadsheet_();
+  let sh = ss.getSheetByName(tabName);
+  const headers = SHEET_SCHEMAS_[tabName];
+  if (!sh) {
+    sh = ss.insertSheet(tabName);
+    if (headers) {
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#FDECC8');
+      sh.setFrozenRows(1);
+    }
+    HEADERS_SYNCED_[tabName] = true;
+  } else if (headers && !HEADERS_SYNCED_[tabName]) {
+    const lastCol = sh.getLastColumn();
+    if (lastCol < 1) {
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#FDECC8');
+      sh.setFrozenRows(1);
+    } else {
+      const existing = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); });
+      const missing = headers.filter(function (h) { return existing.indexOf(h) === -1; });
+      if (missing.length) {
+        sh.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]).setFontWeight('bold').setBackground('#FDECC8');
+      }
+    }
+    HEADERS_SYNCED_[tabName] = true;
+  }
+  return sh;
+}
+
+function invalidateSettingsCache_() {
+  SETTINGS_CACHE_ = null;
+}
+
+function upsertSetting_(key, value, description) {
+  const sh = getTab_(CONFIG.TABS.SETTINGS);
+  const k = String(key || '').trim();
+  if (!k) return;
+  const v = value !== undefined && value !== null ? String(value).trim() : '';
+  const lastRow = sh.getLastRow();
+  if (lastRow > 1) {
+    const rows = sh.getRange(2, 1, lastRow - 1, 3).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === k) {
+        sh.getRange(i + 2, 2).setValue(v);
+        if (description !== undefined && !String(rows[i][2] || '').trim()) {
+          sh.getRange(i + 2, 3).setValue(String(description));
+        }
+        SETTINGS_CACHE_ = null;
+        return;
+      }
+    }
+  }
+  sh.appendRow([k, v, description !== undefined ? String(description) : '']);
+  SETTINGS_CACHE_ = null;
+}
+
+function getSettings_() {
+  if (SETTINGS_CACHE_) return SETTINGS_CACHE_;
+  const out = Object.assign({}, CONFIG);
+  try {
+    const sh = getMasterSpreadsheet_().getSheetByName(CONFIG.TABS.SETTINGS);
+    if (sh && sh.getLastRow() > 1) {
+      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+      rows.forEach(function (r) {
+        const k = String(r[0] || '').trim();
+        const v = String(r[1] || '').trim();
+        if (k && v !== '' && out[k] !== undefined) {
+          out[k] = k === 'ADMIN_EMAILS' ? v.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(Boolean) : v;
+        }
+      });
+    }
+  } catch (e) {
+    // Fall back to CONFIG defaults
+  }
+  SETTINGS_CACHE_ = out;
+  return out;
+}
+
+function getAppUrl_() {
+  const s = getSettings_();
+  return String(s.APP_URL || CONFIG.APP_URL || '').replace(/\/+$/, '');
+}
+
+function getActiveUserEmail_() {
+  return String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+}
+
+function isAdminEmail_(email, settingsOverride) {
+  const settings = settingsOverride || getSettings_();
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return false;
+  const gpc = String(settings.GPC_EMAIL || '').trim().toLowerCase();
+  if (gpc && em === gpc) return true;
+  const admins = Array.isArray(settings.ADMIN_EMAILS) ? settings.ADMIN_EMAILS : [];
+  return admins.some(function (a) { return String(a || '').trim().toLowerCase() === em; });
+}
+
+function assertAdmin_() {
+  const email = getActiveUserEmail_();
+  if (!isAdminEmail_(email)) {
+    throw new Error('Access denied: this action requires GPC or Graduate Student Administrator permissions.');
+  }
+  return email;
+}
+
+function assertUwUser_() {
+  const email = getActiveUserEmail_();
+  if (!email || !/@uw\.edu$/i.test(email)) {
+    throw new Error('Please sign in with your @uw.edu Google account to access this page.');
+  }
+  return email;
+}
+
+function readTabObjects_(tabName) {
+  const sh = getTab_(tabName);
+  const lastRow = sh.getLastRow();
+  const lastCol = sh.getLastColumn();
+  if (lastRow < 2 || lastCol < 1) return [];
+  const data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  const headers = data[0].map(function (h) { return String(h || '').trim(); });
+  const rows = [];
+  for (let i = 1; i < data.length; i++) {
+    const obj = { _rowNumber: i + 1 };
+    let hasValue = false;
+    headers.forEach(function (h, c) {
+      if (!h) return;
+      const cell = data[i][c];
+      obj[h] = cell instanceof Date ? cell.toISOString() : cell;
+      if (cell !== '' && cell !== null && cell !== undefined) hasValue = true;
+    });
+    if (hasValue) rows.push(obj);
+  }
+  return rows;
+}
+
+function appendTabObject_(tabName, obj) {
+  const sh = getTab_(tabName);
+  const headers = SHEET_SCHEMAS_[tabName];
+  const row = headers.map(function (h) { return obj[h] !== undefined && obj[h] !== null ? obj[h] : ''; });
+  sh.appendRow(row);
+  return sh.getLastRow();
+}
+
+function logAudit_(action, entityType, entityId, oldVal, newVal, details) {
+  appendTabObject_(CONFIG.TABS.AUDIT_LOG, {
+    Timestamp: new Date().toISOString(),
+    Actor_Email: getActiveUserEmail_() || 'system',
+    Action: action,
+    Entity_Type: entityType || '',
+    Entity_ID: entityId || '',
+    Old_Value: oldVal !== undefined ? String(oldVal) : '',
+    New_Value: newVal !== undefined ? String(newVal) : '',
+    Details: details ? JSON.stringify(details) : ''
+  });
+}
+
+function isSafeModeActive_(settings, cycleOrId) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  if (String((s && s.SAFE_MODE_EMAIL_ONLY) || '').toUpperCase().trim() === 'TRUE') {
+    return true;
+  }
+  let cycleObj = null;
+  let cycleIdStr = '';
+  if (cycleOrId && typeof cycleOrId === 'object') {
+    cycleObj = cycleOrId;
+    cycleIdStr = String(cycleOrId.Cycle_ID || '').trim();
+  } else if (typeof cycleOrId === 'string' && cycleOrId.trim()) {
+    cycleIdStr = cycleOrId.trim();
+  } else {
+    cycleIdStr = String((s && s.ACTIVE_CYCLE_ID) || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+    if (typeof readTabObjects_ === 'function' && typeof SpreadsheetApp !== 'undefined') {
+      try {
+        const cycs = readTabObjects_(CONFIG.TABS.CYCLES);
+        cycleObj = cycs.find(function (c) { return String(c.Cycle_ID || '').trim() === cycleIdStr; }) || null;
+      } catch (e) {}
+    }
+  }
+  if (cycleObj && String(cycleObj.Status || '').toUpperCase().trim() === 'DRY_RUN') {
+    return true;
+  }
+  if (/-DRYRUN$/i.test(cycleIdStr)) {
+    return true;
+  }
+  return false;
+}
+
+// Export hooks for Node.js unit testing (ignored in Apps Script V8 runtime)
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    CONFIG,
+    DUTY_LIST_,
+    DEFAULT_CONTRACT_START_,
+    QUARTER_END_DATES_,
+    quarterKey_,
+    quarterEndIso_,
+    quarterEndDate_,
+    SHEET_SCHEMAS_,
+    isAdminEmail_,
+    isSafeModeActive_
+  };
+}

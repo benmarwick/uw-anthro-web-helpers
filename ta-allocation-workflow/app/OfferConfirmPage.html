@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirm TA Assignment — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:680px; margin:24px auto; padding:0 18px; }
+    .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:20px; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer; font-size:15px; }
+    .btn.ok { background:#166534; }
+    .btn.danger { background:#991B1B; }
+    .btn.secondary { background:#fff; color:var(--text); border:1px solid #D1D5DB; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
+    textarea { width:100%; padding:8px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    .decline-panel {
+      display:none;
+      margin-top:16px;
+      padding:14px 16px;
+      border:1px solid #FECACA;
+      border-left:4px solid #991B1B;
+      background:#FEF2F2;
+      border-radius:6px;
+    }
+    .decline-panel.open { display:block; }
+    .reason-opt {
+      display:flex;
+      gap:8px;
+      align-items:flex-start;
+      padding:6px 8px;
+      margin:4px 0;
+      background:#fff;
+      border:1px solid #E5E7EB;
+      border-radius:5px;
+      cursor:pointer;
+      font-size:13.5px;
+    }
+    .reason-opt input { margin-top:3px; }
+    .err-msg { color:#991B1B; font-weight:600; font-size:13px; margin-top:8px; min-height:18px; }
+    .muted { color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="max-width:680px;margin:0 auto">
+      <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
+      <h1 style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
+    </div>
+  </header>
+  <main data-token="<?= token ?>">
+    <div class="card" id="box">Loading assignment details...</div>
+  </main>
+  <script>
+    const TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    const DECLINE_REASONS = [
+      { value: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)', requiresDetails: true, placeholder: 'Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot...' },
+      { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the GPC can update your record...' },
+      { value: 'Scheduling conflict with courses or research', requiresDetails: false, placeholder: 'Optional: share the conflicting course or schedule constraints...' },
+      { value: 'Personal or health reasons', requiresDetails: false, placeholder: 'Optional note for the GPC...' },
+      { value: 'Other (please explain)', requiresDetails: true, placeholder: 'Please briefly explain your reason for declining...' }
+    ];
+
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function openDeclinePanel() {
+      const panel = document.getElementById('declinePanel');
+      if (panel) panel.classList.add('open');
+      const actions = document.getElementById('primaryActions');
+      if (actions) actions.style.display = 'none';
+    }
+
+    function cancelDeclinePanel() {
+      const panel = document.getElementById('declinePanel');
+      if (panel) panel.classList.remove('open');
+      const actions = document.getElementById('primaryActions');
+      if (actions) actions.style.display = 'flex';
+      const err = document.getElementById('declineErr');
+      if (err) err.textContent = '';
+    }
+
+    function updateDeclinePrompt() {
+      const checked = document.querySelector('input[name="declineReason"]:checked');
+      const lbl = document.getElementById('declineDetailsLabel');
+      const ta = document.getElementById('declineDetails');
+      if (!checked || !lbl || !ta) return;
+      const spec = DECLINE_REASONS.find(r => r.value === checked.value) || DECLINE_REASONS[0];
+      lbl.textContent = spec.requiresDetails ? 'Details (required)' : 'Additional details (optional)';
+      ta.placeholder = spec.placeholder;
+      const err = document.getElementById('declineErr');
+      if (err) err.textContent = '';
+    }
+
+    function acceptOffer() {
+      const note = (document.getElementById('note').value || '').trim();
+      const btn = document.getElementById('acceptBtn');
+      if (btn) btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          document.getElementById('box').innerHTML =
+            '<h2 style="color:#166534;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
+            '<p>Thank you. Your confirmation has been saved in our department records.</p>';
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          alert(e.message);
+        })
+        .respondToTaOffer(TOKEN, 'ACCEPTED', note, '');
+    }
+
+    function submitDecline() {
+      const checked = document.querySelector('input[name="declineReason"]:checked');
+      const err = document.getElementById('declineErr');
+      if (!checked) {
+        err.textContent = 'Please choose a reason for declining this TA assignment.';
+        return;
+      }
+      const reason = checked.value;
+      const spec = DECLINE_REASONS.find(r => r.value === reason);
+      const details = (document.getElementById('declineDetails').value || '').trim();
+      if (spec && spec.requiresDetails && details.length < 3) {
+        err.textContent = 'Please enter brief details in the box above before submitting.';
+        document.getElementById('declineDetails').focus();
+        return;
+      }
+      err.textContent = '';
+      const btn = document.getElementById('submitDeclineBtn');
+      if (btn) btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          document.getElementById('box').innerHTML =
+            '<h2 style="color:#991B1B;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
+            '<p><strong>Reason recorded:</strong> ' + esc(res.declineReason || reason) + '</p>' +
+            '<p>Thank you for letting us know. The Graduate Program Coordinator has been notified so our records can be updated and the slot reassigned.</p>';
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          err.textContent = e.message;
+        })
+        .respondToTaOffer(TOKEN, 'DECLINED', details, reason);
+    }
+
+    google.script.run.withSuccessHandler(d => {
+      const radiosHtml = DECLINE_REASONS.map((r, idx) =>
+        '<label class="reason-opt">' +
+          '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
+          '<span>' + esc(r.value) + (r.requiresDetails ? ' <span class="muted">(details required)</span>' : '') + '</span>' +
+        '</label>'
+      ).join('');
+
+      document.getElementById('box').innerHTML =
+        '<p><strong>Quarter:</strong> ' + esc(d.quarter) + '<br>' +
+        '<strong>Course:</strong> ' + esc(d.courseCode) + (d.meetingSchedule ? ' (' + esc(d.meetingSchedule) + ')' : '') + '<br>' +
+        '<strong>Instructor:</strong> ' + esc(d.instructorName) + ' (' + esc(d.instructorEmail) + ')<br>' +
+        '<strong>Contract Start:</strong> ' + esc(d.contractStartDate) + '<br>' +
+        '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
+        (d.timesheetUrl ? '<p><a target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '">Open your private weekly TA timesheet copy →</a></p>' : '') +
+        '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the GPC (when accepting)</label>' +
+        '<textarea id="note" rows="2" placeholder="Optional scheduling note or question..."></textarea>' +
+        '<div id="primaryActions" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">' +
+          '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">Confirm &amp; Accept Assignment</button>' +
+          '<button id="openDeclineBtn" class="btn danger" onclick="openDeclinePanel()">Decline Assignment</button>' +
+        '</div>' +
+        '<div id="declinePanel" class="decline-panel" role="region" aria-label="Decline reason form">' +
+          '<h3 style="margin:0 0 6px;color:#991B1B;font-size:16px">Reason for Declining TA Assignment</h3>' +
+          '<p class="muted" style="margin:0 0 8px">Sharing why you are declining helps the department update our TA records and reassign this course promptly.</p>' +
+          radiosHtml +
+          '<label id="declineDetailsLabel" for="declineDetails" style="display:block;font-weight:600;margin:10px 0 4px">Details</label>' +
+          '<textarea id="declineDetails" rows="3" placeholder="Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot..."></textarea>' +
+          '<div id="declineErr" class="err-msg" role="alert"></div>' +
+          '<div style="display:flex;gap:10px;margin-top:10px">' +
+            '<button id="submitDeclineBtn" class="btn danger" onclick="submitDecline()">Submit Decline</button>' +
+            '<button class="btn secondary" onclick="cancelDeclinePanel()">Cancel</button>' +
+          '</div>' +
+        '</div>';
+    }).withFailureHandler(e => {
+      document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+    }).getOfferViewData(TOKEN);
+  </script>
+</body>
+</html>

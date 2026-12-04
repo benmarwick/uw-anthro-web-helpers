@@ -1,0 +1,475 @@
+/**
+ * Phase 2: Faculty Annual Update Cycle & GPC Curation Console
+ *
+ * Replaces the closed Google Form for annual course updates. Instructors see
+ * exact current Part II entries and submit one-click confirmations, edits,
+ * retirements, or new courses. All changes enter `Faculty_Change_Requests` as
+ * PENDING until the GPC reviews diffs, maps standardized eligibility criteria,
+ * verifies Curriculum Forecast coverage, and logs every edit in `ASE_Versions`.
+ */
+
+function normalizeCourseCodeSimple_(code) {
+  return String(code || '')
+    .toUpperCase()
+    .replace(/\bBIOA\b/g, 'BIO A')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getActiveCycleRow_() {
+  const settings = getSettings_();
+  const rows = readTabObjects_(CONFIG.TABS.CYCLES);
+  const found = rows.find(function (r) {
+    return String(r.Cycle_ID || '').trim() === String(settings.ACTIVE_CYCLE_ID);
+  });
+  return found || {
+    Cycle_ID: settings.ACTIVE_CYCLE_ID,
+    Status: 'DRAFT',
+    Quarter_AU: 'AUT27',
+    Quarter_WI: 'WIN28',
+    Quarter_SP: 'SPR28',
+    Contract_Start_AU: '16 Sep 27',
+    Contract_Start_WI: '16 Dec 27',
+    Contract_Start_SP: '16 Mar 28',
+    Faculty_Review_Open: '',
+    Faculty_Review_Due: '',
+    App_Open_Date: '',
+    App_Due_Date: ''
+  };
+}
+
+function getFacultyUpdateData() {
+  const email = assertUwUser_();
+  const cycle = getActiveCycleRow_();
+  const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
+  const myRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
+    return String(r.Cycle_ID || '') === String(cycle.Cycle_ID) &&
+      String(r.Instructor_Email || '').trim().toLowerCase() === email;
+  });
+
+  const emailPrefix = email.split('@')[0];
+  const matchedCodes = [];
+  ase.courses.forEach(function (c) {
+    const leads = String(c.leadInstructors || '').toLowerCase();
+    if (leads && (leads.indexOf(email) !== -1 || (emailPrefix.length >= 4 && leads.indexOf(emailPrefix) !== -1))) {
+      matchedCodes.push(c.courseCode);
+    }
+  });
+
+  return {
+    viewerEmail: email,
+    isAdmin: isAdminEmail_(email),
+    cycle: cycle,
+    courses: ase.courses,
+    matchedCourseCodes: matchedCodes,
+    myRequests: myRequests
+  };
+}
+
+function validateFacultyRequestPayload_(payload) {
+  if (!payload || typeof payload !== 'object') return 'Invalid request payload.';
+  const type = String(payload.requestType || '').toUpperCase().trim();
+  const allowed = ['CONFIRM_NO_CHANGE', 'EDIT_COURSE', 'NEW_COURSE', 'RETIRE_COURSE'];
+  if (allowed.indexOf(type) === -1) return 'Unsupported request type: ' + type;
+
+  const code = normalizeCourseCodeSimple_(payload.courseCode);
+  if (!code) return 'Course code is required (for example, ANTH 213).';
+  if (type === 'NEW_COURSE') {
+    if (!/^(ANTH|ARCHY|BIO A)\s+\d{3}[A-Z]?(?:\/\d{3}[A-Z]?)?$/.test(code)) {
+      return 'New course code must use ANTH, ARCHY, or BIO A followed by a 3-digit course number (for example, ANTH 399).';
+    }
+    if (!String(payload.proposedTitle || '').trim()) return 'Course title is required for a new course.';
+    if (!String(payload.proposedEligibility || '').trim()) return 'Course Eligibility requirement is required for a new course.';
+  }
+  if (type === 'EDIT_COURSE' && !String(payload.changeRationale || '').trim()) {
+    return 'Please include a brief note explaining what changed and why.';
+  }
+  return null;
+}
+
+function submitFacultyCourseAction(payload) {
+  const email = assertUwUser_();
+  const err = validateFacultyRequestPayload_(payload);
+  if (err) throw new Error(err);
+
+  const cycle = getActiveCycleRow_();
+  const requestId = 'FCR-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900);
+  const type = String(payload.requestType).toUpperCase().trim();
+  const code = normalizeCourseCodeSimple_(payload.courseCode);
+
+  const record = {
+    Request_ID: requestId,
+    Cycle_ID: cycle.Cycle_ID,
+    Submitted_At: new Date().toISOString(),
+    Instructor_Email: email,
+    Instructor_Name: String(payload.instructorName || email.split('@')[0]).trim(),
+    Request_Type: type,
+    Course_Code: code,
+    Subfield: String(payload.subfield || (code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0])).trim(),
+    Proposed_Title: String(payload.proposedTitle || '').trim(),
+    Proposed_Quarters: String(payload.proposedQuarters || '').trim(),
+    Proposed_Job_Description: String(payload.proposedJobDescription || '').trim(),
+    Proposed_Eligibility: String(payload.proposedEligibility || '').trim(),
+    Proposed_Other_Criteria: String(payload.proposedOtherCriteria || '').trim(),
+    Change_Rationale: String(payload.changeRationale || (type === 'CONFIRM_NO_CHANGE' ? 'Confirmed no changes needed.' : '')).trim(),
+    Review_Status: type === 'CONFIRM_NO_CHANGE' ? 'CONFIRMED' : 'PENDING',
+    Reviewed_By: '',
+    Reviewed_At: '',
+    GPC_Notes: ''
+  };
+
+  appendTabObject_(CONFIG.TABS.FACULTY_REQUESTS, record);
+  logAudit_('FACULTY_REQUEST_SUBMIT', 'Course', code, '', type, { requestId: requestId });
+
+  return { success: true, requestId: requestId, status: record.Review_Status };
+}
+
+/**
+ * Cross-checks the live Curriculum Forecast (`TA needs` tab) against active
+ * Part II courses and `Course_Criteria_Map` so no forecasted TA course is
+ * accidentally missing from the ASE Document or student application.
+ */
+function checkForecastCoverage_(courses, mapRows, forecastRows) {
+  const activeCourseSet = new Set();
+  (courses || []).forEach(function (c) {
+    if (String(c.Active).toUpperCase() === 'FALSE') return;
+    const norm = String(c.Course_Code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (norm) activeCourseSet.add(norm);
+    // Also register split slash codes such as ARCHY 235/535 -> ARCHY235, ARCHY535
+    const m = String(c.Course_Code || '').match(/^(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?)\s*\/\s*(\d{3}[A-Z]?)$/i);
+    if (m) {
+      const p = m[1].replace(/\s+/g, '').toUpperCase();
+      activeCourseSet.add(p + m[2].toUpperCase());
+      activeCourseSet.add(p + m[3].toUpperCase());
+    }
+  });
+
+  const satisfiedSet = new Set();
+  (mapRows || []).forEach(function (m) {
+    if (String(m.Strength || '').toUpperCase() !== 'SATISFIES') return;
+    const code = String(m.Course_Code || '');
+    satisfiedSet.add(code.replace(/[^A-Z0-9]/gi, '').toUpperCase());
+    const sm = code.match(/^(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?)\s*\/\s*(\d{3}[A-Z]?)$/i);
+    if (sm) {
+      const p = sm[1].replace(/\s+/g, '').toUpperCase();
+      satisfiedSet.add(p + sm[2].toUpperCase());
+      satisfiedSet.add(p + sm[3].toUpperCase());
+    }
+  });
+
+  const missingCourses = [];
+  const missingCriteria = [];
+  const seen = new Set();
+
+  (forecastRows || []).forEach(function (fc) {
+    const tas = Number(fc['# TAs'] || fc.tasNeeded || 0);
+    if (!(tas > 0)) return;
+    const q = String(fc.Quarter || fc.quarter || '').trim().toUpperCase();
+    if (q === 'SU' || q === 'SUM' || q === 'SUMMER') return; // Academic-year coverage check excludes Summer-only
+    const prefix = String(fc.Prefix || fc.prefix || '').trim();
+    const num = String(fc['Course #'] || fc.courseNum || '').trim();
+    const norm = (prefix + num).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    const label = prefix + ' ' + num;
+    if (!activeCourseSet.has(norm)) {
+      missingCourses.push({ course: label, quarter: q, tasNeeded: tas });
+    } else if (!satisfiedSet.has(norm)) {
+      missingCriteria.push({ course: label, quarter: q, tasNeeded: tas });
+    }
+  });
+
+  return {
+    checkedForecastCourses: seen.size,
+    missingCourses: missingCourses,
+    missingCriteria: missingCriteria,
+    allCovered: missingCourses.length === 0 && missingCriteria.length === 0
+  };
+}
+
+function readLiveForecastRows_() {
+  const settings = getSettings_();
+  try {
+    const ss = SpreadsheetApp.openById(settings.FORECAST_SPREADSHEET_ID);
+    const sh = ss.getSheetByName(settings.FORECAST_SHEET_NAME);
+    if (!sh || sh.getLastRow() < 2) return [];
+    const data = sh.getDataRange().getValues();
+    const headers = data.shift().map(function (h) { return String(h || '').trim(); });
+    return data.map(function (r) {
+      const obj = {};
+      headers.forEach(function (h, i) { obj[h] = r[i]; });
+      return obj;
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function getCurationQueueData() {
+  const email = assertAdmin_();
+  const cycle = getActiveCycleRow_();
+  const settings = getSettings_();
+  const courses = readTabObjects_(CONFIG.TABS.COURSES);
+  const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const requests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
+    return String(r.Cycle_ID || '') === String(cycle.Cycle_ID);
+  });
+
+  const courseByCode = {};
+  courses.forEach(function (c) { courseByCode[normalizeCourseCodeSimple_(c.Course_Code)] = c; });
+
+  const enrichedRequests = requests.map(function (req) {
+    const current = courseByCode[normalizeCourseCodeSimple_(req.Course_Code)] || null;
+    return Object.assign({}, req, { currentCourse: current });
+  });
+
+  const coverage = checkForecastCoverage_(courses, mapRows, readLiveForecastRows_());
+  const criteriaBySubfield = buildCriteriaBySubfield_(catalog, mapRows);
+
+  return {
+    viewerEmail: email,
+    cycle: cycle,
+    requests: enrichedRequests,
+    courses: courses,
+    criteriaBySubfield: criteriaBySubfield,
+    forecastCoverage: coverage,
+    masterLinks: {
+      timesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
+      part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : '',
+      forecastUrl: 'https://docs.google.com/spreadsheets/d/' + settings.FORECAST_SPREADSHEET_ID + '/edit'
+    }
+  };
+}
+
+function reviewFacultyRequest(payload) {
+  const actor = assertAdmin_();
+  const reqId = String(payload.requestId || '').trim();
+  const decision = String(payload.decision || '').toUpperCase().trim(); // APPROVED | REJECTED
+  const gpcNotes = String(payload.gpcNotes || '').trim();
+  if (!reqId || (decision !== 'APPROVED' && decision !== 'REJECTED')) {
+    throw new Error('Provide requestId and decision (APPROVED or REJECTED).');
+  }
+
+  const reqTab = getTab_(CONFIG.TABS.FACULTY_REQUESTS);
+  const reqRows = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
+  const req = reqRows.find(function (r) { return String(r.Request_ID) === reqId; });
+  if (!req) throw new Error('Faculty request not found: ' + reqId);
+
+  const now = new Date().toISOString();
+  const headers = SHEET_SCHEMAS_.Faculty_Change_Requests;
+  reqTab.getRange(req._rowNumber, headers.indexOf('Review_Status') + 1).setValue(decision);
+  reqTab.getRange(req._rowNumber, headers.indexOf('Reviewed_By') + 1).setValue(actor);
+  reqTab.getRange(req._rowNumber, headers.indexOf('Reviewed_At') + 1).setValue(now);
+  reqTab.getRange(req._rowNumber, headers.indexOf('GPC_Notes') + 1).setValue(gpcNotes);
+
+  if (decision === 'APPROVED' && req.Request_Type !== 'CONFIRM_NO_CHANGE') {
+    applyApprovedCourseChange_(req, actor, gpcNotes);
+  }
+
+  logAudit_('FACULTY_REQUEST_' + decision, 'Faculty_Change_Request', reqId, req.Review_Status, decision, {
+    course: req.Course_Code,
+    gpcNotes: gpcNotes
+  });
+  return { success: true, requestId: reqId, decision: decision };
+}
+
+function applyApprovedCourseChange_(req, actor, gpcNotes) {
+  const coursesTab = getTab_(CONFIG.TABS.COURSES);
+  const courses = readTabObjects_(CONFIG.TABS.COURSES);
+  const code = normalizeCourseCodeSimple_(req.Course_Code);
+  const existing = courses.find(function (c) { return normalizeCourseCodeSimple_(c.Course_Code) === code; });
+  const now = new Date().toISOString();
+  const headers = SHEET_SCHEMAS_.Courses;
+
+  if (req.Request_Type === 'RETIRE_COURSE' && existing) {
+    const afterObj = Object.assign({}, existing, { Active: 'FALSE', Updated_At: now, Updated_By: actor });
+    coursesTab.getRange(existing._rowNumber, headers.indexOf('Active') + 1).setValue('FALSE');
+    coursesTab.getRange(existing._rowNumber, headers.indexOf('Updated_At') + 1).setValue(now);
+    coursesTab.getRange(existing._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
+    recordAseVersion_({
+      cycleId: req.Cycle_ID,
+      actorEmail: actor,
+      entityType: 'COURSE',
+      entityId: code,
+      changeType: 'RETIRE',
+      changeNote: gpcNotes || req.Change_Rationale || 'Retired via faculty review',
+      beforeObj: existing,
+      afterObj: afterObj
+    });
+    return;
+  }
+
+  if (existing) {
+    const updated = {
+      Course_Code: existing.Course_Code,
+      Subfield: req.Subfield || existing.Subfield,
+      Title: req.Proposed_Title || existing.Title,
+      Quarters_Offered: req.Proposed_Quarters || existing.Quarters_Offered,
+      Summer_Only: /^SU(M(MER)?)?$/i.test(String(req.Proposed_Quarters || existing.Quarters_Offered).trim()) ? 'TRUE' : 'FALSE',
+      Job_Description: req.Proposed_Job_Description || existing.Job_Description,
+      Raw_Course_Eligibility: req.Proposed_Eligibility || existing.Raw_Course_Eligibility,
+      Other_Criteria: req.Proposed_Other_Criteria || existing.Other_Criteria,
+      Lead_Instructors: existing.Lead_Instructors || req.Instructor_Email,
+      Active: 'TRUE',
+      Cycle_ID: req.Cycle_ID,
+      Updated_At: now,
+      Updated_By: actor
+    };
+    const rowVals = headers.map(function (h) { return updated[h] !== undefined ? updated[h] : ''; });
+    coursesTab.getRange(existing._rowNumber, 1, 1, headers.length).setValues([rowVals]);
+    recordAseVersion_({
+      cycleId: req.Cycle_ID,
+      actorEmail: actor,
+      entityType: 'COURSE',
+      entityId: code,
+      changeType: 'UPDATE',
+      changeNote: gpcNotes || req.Change_Rationale || 'Approved faculty edit',
+      beforeObj: existing,
+      afterObj: updated
+    });
+  } else {
+    const created = {
+      Course_Code: code,
+      Subfield: req.Subfield || (code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0]),
+      Title: req.Proposed_Title || '',
+      Quarters_Offered: req.Proposed_Quarters || 'Unspecified',
+      Summer_Only: /^SU(M(MER)?)?$/i.test(String(req.Proposed_Quarters || '').trim()) ? 'TRUE' : 'FALSE',
+      Job_Description: req.Proposed_Job_Description || '',
+      Raw_Course_Eligibility: req.Proposed_Eligibility || '',
+      Other_Criteria: req.Proposed_Other_Criteria || '',
+      Lead_Instructors: req.Instructor_Email,
+      Active: 'TRUE',
+      Cycle_ID: req.Cycle_ID,
+      Updated_At: now,
+      Updated_By: actor
+    };
+    appendTabObject_(CONFIG.TABS.COURSES, created);
+    recordAseVersion_({
+      cycleId: req.Cycle_ID,
+      actorEmail: actor,
+      entityType: 'COURSE',
+      entityId: code,
+      changeType: 'CREATE',
+      changeNote: gpcNotes || req.Change_Rationale || 'New course added via faculty review',
+      beforeObj: {},
+      afterObj: created
+    });
+  }
+}
+
+/**
+ * Computes the next non-colliding Criterion_ID for a subfield by scanning all
+ * catalog rows (including retired Active=FALSE rows) for the highest numeric
+ * suffix and incrementing by 1, so retired IDs are never reused and suffixed
+ * IDs (such as CRIT-ANTH-03A / 03B) never collide.
+ */
+function nextCriterionId_(subfield, catalogRows) {
+  const subClean = String(subfield || '').trim().replace(/\s+/g, '').toUpperCase();
+  const prefix = 'CRIT-' + subClean + '-';
+  let maxNum = 0;
+  const existingIds = new Set();
+  (catalogRows || []).forEach(function (r) {
+    const cid = String((r && r.Criterion_ID) || '').trim().toUpperCase();
+    if (!cid) return;
+    existingIds.add(cid);
+    if (cid.indexOf(prefix) === 0) {
+      const m = cid.slice(prefix.length).match(/^(\d+)/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!isNaN(n) && n > maxNum) maxNum = n;
+      }
+    }
+  });
+  let next = maxNum + 1;
+  let candidate = prefix + String(next).padStart(2, '0');
+  while (existingIds.has(candidate)) {
+    next++;
+    candidate = prefix + String(next).padStart(2, '0');
+  }
+  return candidate;
+}
+
+/**
+ * Create or update a canonical criterion in Criteria_Catalog and replace its
+ * SATISFIES / RELEVANT rows in Course_Criteria_Map, recording full version history.
+ */
+function saveCriterionMapping(payload) {
+  const actor = assertAdmin_();
+  const sub = String(payload.subfield || '').trim();
+  const promptText = String(payload.promptText || '').trim();
+  const satisfies = (payload.satisfies || []).map(normalizeCourseCodeSimple_).filter(Boolean);
+  const relevant = (payload.relevant || []).map(normalizeCourseCodeSimple_).filter(Boolean);
+  if (!sub || !promptText || !satisfies.length) {
+    throw new Error('Subfield, promptText, and at least one SATISFIES course are required.');
+  }
+
+  const catTab = getTab_(CONFIG.TABS.CRITERIA_CATALOG);
+  const catRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+  const now = new Date().toISOString();
+  const renderedLabel = renderCriterionLabel_(promptText, satisfies, relevant);
+
+  let criterionId = String(payload.criterionId || '').trim();
+  const existing = criterionId ? catRows.find(function (r) { return String(r.Criterion_ID) === criterionId; }) : null;
+  if (!criterionId) {
+    criterionId = nextCriterionId_(sub, catRows);
+  }
+
+  const newCat = {
+    Criterion_ID: criterionId,
+    Subfield: sub,
+    Sort_Order: existing ? existing.Sort_Order : (catRows.length + 1),
+    Alt_Group_ID: String(payload.altGroupId || '').trim(),
+    Alt_Order: Number(payload.altOrder) || 0,
+    Prompt_Text: promptText,
+    Rendered_Label: renderedLabel,
+    Active: payload.active === false ? 'FALSE' : 'TRUE',
+    Updated_At: now,
+    Updated_By: actor,
+    Match_Rule_JSON: payload.matchRuleJson !== undefined
+      ? String(payload.matchRuleJson || '')
+      : (existing && existing.Match_Rule_JSON ? String(existing.Match_Rule_JSON) : '')
+  };
+
+  const catHeaders = SHEET_SCHEMAS_.Criteria_Catalog;
+  if (existing) {
+    catTab.getRange(existing._rowNumber, 1, 1, catHeaders.length)
+      .setValues([catHeaders.map(function (h) { return newCat[h] !== undefined ? newCat[h] : ''; })]);
+  } else {
+    appendTabObject_(CONFIG.TABS.CRITERIA_CATALOG, newCat);
+  }
+
+  // Replace mappings for this Criterion_ID cleanly
+  const mapTab = getTab_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const existingMaps = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const keptMaps = existingMaps.filter(function (m) { return String(m.Criterion_ID) !== criterionId; });
+  const newMaps = satisfies.map(function (c) { return { Criterion_ID: criterionId, Course_Code: c, Strength: 'SATISFIES' }; })
+    .concat(relevant.map(function (c) { return { Criterion_ID: criterionId, Course_Code: c, Strength: 'RELEVANT' }; }));
+  const allMaps = keptMaps.concat(newMaps);
+
+  if (mapTab.getLastRow() > 1) {
+    mapTab.getRange(2, 1, mapTab.getLastRow() - 1, 3).clearContent();
+  }
+  if (allMaps.length) {
+    mapTab.getRange(2, 1, allMaps.length, 3).setValues(
+      allMaps.map(function (m) { return [m.Criterion_ID, m.Course_Code, m.Strength]; })
+    );
+  }
+
+  recordAseVersion_({
+    cycleId: getSettings_().ACTIVE_CYCLE_ID,
+    actorEmail: actor,
+    entityType: 'CRITERION',
+    entityId: criterionId,
+    changeType: existing ? 'UPDATE' : 'CREATE',
+    changeNote: String(payload.changeNote || 'Updated criterion mapping'),
+    beforeObj: existing || {},
+    afterObj: Object.assign({}, newCat, { satisfies: satisfies.join(', '), relevant: relevant.join(', ') })
+  });
+
+  return { success: true, criterionId: criterionId, renderedLabel: renderedLabel };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { normalizeCourseCodeSimple_, validateFacultyRequestPayload_, checkForecastCoverage_, nextCriterionId_ };
+}

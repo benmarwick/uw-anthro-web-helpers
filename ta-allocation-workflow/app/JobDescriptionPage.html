@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teaching Assistant Job Description Form — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:900px; margin:20px auto 64px; padding:0 18px; }
+    .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:18px 20px; margin-bottom:16px; }
+    .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:13px; }
+    .duty-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:6px; margin:10px 0; }
+    .duty-item { display:flex; gap:8px; align-items:flex-start; font-size:13px; padding:6px 8px; border:1px solid #F3F4F6; border-radius:5px; }
+    label.fld { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+    input[type="text"], input[type="number"], textarea { width:100%; padding:8px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn.ok { background:#166534; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--border); padding:6px 12px; font-size:12.5px; }
+    .btn.secondary.active { background:var(--tint); border-color:var(--primary); color:var(--primary); }
+    .role-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; padding:8px 10px; background:var(--gold-tint); border:1px solid var(--border); border-radius:6px; font-size:12.5px; }
+    .signed-summary { background:#F9FAFB; border:1px solid #E5E7EB; border-radius:6px; padding:12px 14px; margin:12px 0; font-size:13.5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="max-width:900px;margin:0 auto">
+      <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · START-OF-QUARTER TA JOB DESCRIPTION</div>
+      <h1 style="margin:4px 0 0;font-size:21px">Teaching Assistant Job Description Form</h1>
+    </div>
+  </header>
+  <main data-token="<?= token ?>">
+    <div class="tip">
+      <strong>Process:</strong> Step 1: Instructor selects duties from the 30-item UW Anthropology TA checklist, enters weekly hours and expectations, and signs.
+      Step 2: TA reviews and countersigns before the first day of class. Step 3: Signed PDF is automatically archived and emailed to <code>agp-advisor@uw.edu</code>, the instructor, and the TA.
+    </div>
+    <div id="content" class="card">Loading Job Description form...</div>
+  </main>
+  <script>
+    const TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    let JD = null;
+    let ACTIVE_ROLE = null;
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function setRoleView(role) {
+      ACTIVE_ROLE = role;
+      renderForm();
+    }
+
+    function submitInstructor() {
+      const duties = Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value);
+      google.script.run.withSuccessHandler(() => {
+        alert('Instructor draft signed and emailed to the TA for review and countersignature.');
+        load();
+      }).withFailureHandler(e => alert(e.message)).submitInstructorJobDescription(TOKEN, {
+        selectedDuties: duties,
+        weeklyHours: document.getElementById('weeklyHours').value,
+        meetingCadence: document.getElementById('meetingCadence').value,
+        expectationsText: document.getElementById('expectations').value,
+        feedbackPlanText: document.getElementById('feedbackPlan').value
+      });
+    }
+
+    function submitTa() {
+      google.script.run.withSuccessHandler(res => {
+        alert('Job Description completed! Signed PDF emailed to agp-advisor@uw.edu, instructor, and TA.\n\nPDF: ' + res.pdfUrl);
+        load();
+      }).withFailureHandler(e => alert(e.message)).submitTaJobDescriptionSignoff(TOKEN, document.getElementById('taNotes').value);
+    }
+
+    function renderForm() {
+      if (!JD) return;
+      const d = JD;
+      const a = d.assignment;
+      const ex = d.existing || {};
+      const activeRole = ACTIVE_ROLE || d.role;
+      let savedDuties = [];
+      try { savedDuties = JSON.parse(ex.Duties_JSON || '[]'); } catch (e) {}
+
+      const meta = '<p><strong>Course:</strong> ' + esc(a.courseCode) + ' (' + esc(a.quarter) + ') · ' +
+        '<strong>Instructor:</strong> ' + esc(a.instructorName) + ' · <strong>TA:</strong> ' + esc(a.taName) + ' · ' +
+        '<strong>Status:</strong> ' + esc(a.jobDescStatus) + '</p>';
+
+      if (ex.Status === 'COMPLETED') {
+        document.getElementById('content').innerHTML = meta +
+          '<h3 style="color:#166534;margin-bottom:6px">Completed &amp; Signed by Both Parties</h3>' +
+          '<p style="margin-top:0"><a class="btn ok" style="text-decoration:none;display:inline-block" target="_blank" href="' + esc(ex.PDF_URL) + '">Download Signed Job Description PDF →</a></p>' +
+          '<div class="signed-summary">' +
+            '<p style="margin-top:0"><strong>Weekly Hours:</strong> ' + esc(ex.Weekly_Hours) + ' hrs/wk · <strong>Meetings:</strong> ' + esc(ex.Meeting_Cadence || 'As scheduled') + '</p>' +
+            '<p><strong>Assigned Duties (' + savedDuties.length + '):</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+            '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
+            '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
+            (ex.TA_Notes ? '<p><strong>TA Notes:</strong><br>' + esc(ex.TA_Notes) + '</p>' : '') +
+            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(String(ex.Instructor_Signed_At || '').slice(0, 19)) + ' · TA countersigned: ' + esc(String(ex.TA_Signed_At || '').slice(0, 19)) + '</p>' +
+          '</div>';
+        return;
+      }
+
+      const roleSwitcher = (d.canActAsInstructor && d.canActAsTa)
+        ? '<div class="role-bar"><strong>Role view (Admin / Dual-Role):</strong> ' +
+            '<button type="button" class="btn secondary' + (activeRole === 'INSTRUCTOR' ? ' active' : '') + '" onclick="setRoleView(\'INSTRUCTOR\')">Step 1: Instructor Draft</button>' +
+            '<button type="button" class="btn secondary' + (activeRole === 'TA' ? ' active' : '') + '" onclick="setRoleView(\'TA\')">Step 2: TA Review &amp; Sign</button>' +
+          '</div>'
+        : '';
+
+      if (activeRole === 'TA') {
+        if (!d.existing) {
+          document.getElementById('content').innerHTML = meta + roleSwitcher + '<p>Your instructor has not submitted the Job Description draft yet. You will receive an email as soon as it is ready for your review.</p>';
+          return;
+        }
+        document.getElementById('content').innerHTML = meta + roleSwitcher +
+          '<h3>Review Instructor\'s Job Description Draft</h3>' +
+          '<p><strong>Weekly Hours:</strong> ' + esc(ex.Weekly_Hours) + ' hrs/wk · <strong>Meetings:</strong> ' + esc(ex.Meeting_Cadence) + '</p>' +
+          '<p><strong>Assigned Duties:</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+          '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
+          '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
+          '<label class="fld">Optional TA Notes or Clarifications</label><textarea id="taNotes" rows="3"></textarea>' +
+          '<div style="margin-top:14px"><button class="btn ok" onclick="submitTa()">Countersign &amp; Send Signed PDF</button></div>';
+        return;
+      }
+
+      const checks = d.dutyList.map(duty =>
+        '<label class="duty-item"><input type="checkbox" class="duty-chk" value="' + esc(duty) + '" ' +
+        (savedDuties.indexOf(duty) !== -1 ? 'checked' : '') + '><span>' + esc(duty) + '</span></label>'
+      ).join('');
+
+      document.getElementById('content').innerHTML = meta + roleSwitcher +
+        '<h3>Select Assigned Duties (30-item UW Anthropology Checklist)</h3>' +
+        '<div class="duty-grid">' + checks + '</div>' +
+        '<label class="fld">Estimated Average Weekly Hours (typically up to 20 hrs/wk for 50% FTE)</label>' +
+        '<input type="number" id="weeklyHours" min="1" max="40" value="' + esc(ex.Weekly_Hours || 20) + '">' +
+        '<label class="fld">Weekly Instructor–TA Meeting Schedule</label>' +
+        '<input type="text" id="meetingCadence" value="' + esc(ex.Meeting_Cadence || '') + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am">' +
+        '<label class="fld">Expectations for Satisfactory Performance</label>' +
+        '<textarea id="expectations" rows="3">' + esc(ex.Expectations_Text || '') + '</textarea>' +
+        '<label class="fld">How Written Feedback Will Be Provided</label>' +
+        '<textarea id="feedbackPlan" rows="2">' + esc(ex.Feedback_Plan_Text || '') + '</textarea>' +
+        '<div style="margin-top:14px"><button class="btn" onclick="submitInstructor()">Sign Instructor Draft &amp; Send to TA</button></div>';
+    }
+
+    function load() {
+      google.script.run.withSuccessHandler(d => {
+        JD = d;
+        ACTIVE_ROLE = d.role;
+        renderForm();
+      }).withFailureHandler(e => {
+        document.getElementById('content').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+      }).getJobDescriptionData(TOKEN);
+    }
+    load();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TA Allocation Workbench &amp; Live Analytics — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.45; }
+    header { background:var(--primary); color:#fff; padding:16px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:1380px; margin:16px auto 64px; padding:0 18px; }
+    .safe-banner { display:none; position:sticky; top:0; z-index:40; background:#7F1D1D; color:#FEF2F2; padding:10px 18px; font-size:13px; font-weight:700; border-bottom:3px solid var(--gold-soft); text-align:center; }
+    .safe-banner.show { display:block; }
+    .guardrail { padding:11px 16px; border-radius:6px; margin-bottom:12px; font-size:14px; font-weight:600; }
+    .guardrail.ok { background:#EDF6F0; border:1px solid #C2DFCE; color:#21543A; }
+    .guardrail.alert { background:#FDF2F2; border:2px solid #D98A8A; color:#8A2525; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:10px; }
+    .kpi { background:#fff; border:1px solid var(--border); border-radius:6px; padding:11px 14px; }
+    .kpi .num { font-size:22px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
+    .kpi .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+    .legend-bar { font-size:12px; color:#374151; background:#fff; border:1px solid var(--border); border-radius:6px; padding:7px 12px; margin-bottom:12px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .tab-strip { display:flex; gap:6px; margin-bottom:14px; border-bottom:2px solid var(--border); padding-bottom:0; flex-wrap:wrap; }
+    .tab-btn { background:transparent; border:1px solid transparent; border-bottom:none; padding:9px 16px; font-size:14px; font-weight:600; color:var(--muted); cursor:pointer; border-radius:6px 6px 0 0; margin-bottom:-2px; }
+    .tab-btn:hover { color:var(--dark); background:var(--tint); }
+    .tab-btn.active { background:#fff; color:var(--primary); border-color:var(--border); border-bottom:2px solid #fff; }
+    .tab-panel { display:none; }
+    .tab-panel.active { display:block; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:6px; padding:14px 16px; margin-bottom:16px; overflow-x:auto; }
+    .card h2, .card h3 { margin-top:0; color:var(--primary); }
+    .summary-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+    .filter-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+    .filter-bar input[type="search"], .filter-bar select { width:auto; min-width:130px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { border:1px solid var(--border); padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:var(--tint); font-weight:600; font-size:12px; color:var(--dark); }
+    th.sortable { cursor:pointer; user-select:none; white-space:nowrap; }
+    th.sortable:hover { background:#EAE3F5; }
+    .sort-arrow { font-size:10px; opacity:.65; margin-left:4px; }
+    th.sort-active .sort-arrow { opacity:1; color:var(--primary); }
+    td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+    input, select, textarea { padding:5px 7px; border:1px solid #CFD4DC; border-radius:4px; font-size:12px; width:100%; font-family:inherit; }
+    input[type="checkbox"] { width:auto; }
+    textarea.auto-grow { resize:none; overflow:hidden; min-height:30px; line-height:1.35; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:7px 12px; border-radius:5px; font-weight:600; cursor:pointer; font-size:13px; text-decoration:none; display:inline-block; }
+    .btn:hover { background:var(--dark); }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .btn.secondary:hover { background:var(--tint); }
+    .btn.gold { background:var(--accent); color:#fff; }
+    .btn.gold:hover { background:#6D5F3D; }
+    .btn.ok { background:#2F6F4E; }
+    .btn.ok:hover { background:#22533A; }
+    .btn.sm { padding:4px 8px; font-size:12px; }
+    .row { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+    /* Low-saturation cell fills replacing rounded 999px pills inside tables */
+    .cf-ok { background:#EDF6F0; color:#21543A; font-weight:600; }
+    .cf-open { background:#FDF2F2; color:#8A2525; font-weight:700; }
+    .cf-warn { background:var(--gold-tint); color:#5C4A22; font-weight:600; }
+    .cf-info { background:var(--tint); color:var(--dark); font-weight:600; }
+    .cf-muted { background:#F4F4F7; color:#4B5563; }
+    .cf-gold { background:#F5EFE0; color:#5A481E; font-weight:600; }
+    /* Compact 2px square micro-tag only when multiple tokens share a cell */
+    .tag { display:inline-block; padding:1px 5px; border-radius:2px; font-size:11px; font-weight:600; background:#F1F0F5; color:var(--dark); border:1px solid var(--border); vertical-align:middle; }
+    .tag.warn { background:var(--gold-tint); color:#6B5320; border-color:#D8CCA8; }
+    .tag.ok { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .tag.open { background:#FDF2F2; color:#8A2525; border-color:#E8C4C4; }
+    .course-tip { border-bottom:1px dotted #9A93AC; cursor:help; }
+    .decline-box { margin-top:4px; padding:4px 7px; background:#FDF2F2; border-left:3px solid #A63A3A; border-radius:2px; font-size:11px; color:#7F1D1D; }
+    .expand-row { cursor:pointer; }
+    .expand-row:hover td { background:#FAF8FD; }
+    .expand-btn { background:none; border:none; cursor:pointer; font-size:13px; font-weight:700; color:var(--primary); padding:0 4px 0 0; }
+    .ranked-detail-row td { background:var(--bg); padding:10px 12px; }
+    .ranked-sub { background:#fff; border:1px solid var(--border); border-radius:4px; overflow-x:auto; }
+    .ranked-sub table { font-size:12px; }
+    .ranked-sub th { background:var(--gold-tint); color:#4A3E22; }
+    .assign-ctl { display:flex; gap:4px; align-items:center; min-width:170px; }
+    .assign-ctl select { min-width:110px; font-size:11px; padding:3px 5px; }
+    .tufte-note { font-size:12px; color:var(--muted); margin:0 0 8px; }
+    .cell-none { color:#9CA3AF; }
+    .muted { color:var(--muted); font-size:12px; }
+    /* Clean SVG hover popover */
+    #svgTooltip { position:fixed; z-index:90; pointer-events:none; display:none; max-width:290px; background:#1F2933; color:#fff; padding:6px 9px; border-radius:4px; font-size:12px; line-height:1.35; box-shadow:0 4px 12px rgba(0,0,0,0.18); }
+    /* Time Schedule Sync modal */
+    .modal-backdrop { display:none; position:fixed; inset:0; background:rgba(31,41,51,0.52); z-index:80; align-items:center; justify-content:center; padding:16px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-box { background:#fff; border:1px solid var(--border); border-top:4px solid var(--primary); border-radius:6px; max-width:660px; width:100%; padding:18px 20px; max-height:90vh; overflow-y:auto; }
+    .code-snip { background:#F4F4F7; border:1px solid var(--border); border-radius:4px; padding:8px 10px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; white-space:pre-wrap; word-break:break-all; max-height:110px; overflow:auto; }
+    .batch-bar { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; background:var(--tint); border:1px solid var(--border); border-radius:5px; padding:7px 10px; margin-bottom:10px; font-size:12px; }
+    tr.row-dirty td:first-child { box-shadow:inset 3px 0 0 var(--primary); background:#F5F2F9; }
+    .ta-meta { margin-top:4px; display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11px; }
+    .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
+    .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
+  </style>
+</head>
+<body>
+  <div id="safeModeBanner" class="safe-banner" role="alert">
+    DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and TA Evaluation pushes are blocked.
+  </div>
+  <div id="svgTooltip" role="tooltip"></div>
+
+  <header>
+    <div style="max-width:1380px;margin:0 auto" class="row">
+      <div>
+        <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
+        <h1 style="margin:3px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a id="lnkLaunch" class="btn secondary">Launch Control Center</a>
+        <a id="lnkTimesheet" target="_blank" class="btn secondary">Edit Master Timesheet</a>
+        <button class="btn gold" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails</button>
+        <button class="btn secondary" onclick="openTsSyncModal()">Sync Time Schedule</button>
+        <button class="btn secondary" onclick="runFundingOcr()">Parse Funding Letters</button>
+        <button class="btn ok" onclick="pushToEvals()">Push Quarter to TA Evaluations</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="guardrailBar" class="guardrail ok">Checking guaranteed funding coverage...</div>
+
+    <div class="kpi-grid" id="kpiGrid"></div>
+
+    <div class="legend-bar">
+      <div>
+        <strong>Key:</strong>
+        <span aria-label="Course staffed">🟢 Course staffed</span> ·
+        <span aria-label="Course needs TA">🔴 Course needs TA</span> ·
+        <span aria-label="Guaranteed funding">⭐ Guaranteed funding</span> ·
+        <span class="muted">Hover any course code or chart bar for details</span>
+      </div>
+      <div id="fillSummaryBadge" class="muted"></div>
+    </div>
+
+    <div class="tab-strip" role="tablist">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
+    </div>
+
+    <!-- TAB 1: ASSIGNMENTS -->
+    <section id="tab-assignments" class="tab-panel active">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <h2 style="margin:0;font-size:17px">Editable Assignments (with Persistent GPC Notes)</h2>
+          <div id="asgCountLabel" class="muted"></div>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="asgSearch" style="min-width:220px" placeholder="Filter course, title, TA, instructor, notes..." oninput="renderTable()">
+          <select id="quarterFilter" onchange="renderTable()"><option value="ALL">All Quarters</option></select>
+          <select id="asgPrefixFilter" onchange="renderTable()">
+            <option value="ALL">All Prefixes</option>
+            <option value="ANTH">ANTH</option>
+            <option value="ARCHY">ARCHY</option>
+            <option value="BIO A">BIO A</option>
+          </select>
+          <select id="asgStatusFilter" onchange="renderTable()">
+            <option value="ALL">All Statuses</option>
+            <option value="PROPOSED">PROPOSED</option>
+            <option value="READY_TO_NOTIFY">READY_TO_NOTIFY</option>
+            <option value="OFFER_SENT">OFFER_SENT</option>
+            <option value="CHANGE_PENDING">CHANGE_PENDING</option>
+            <option value="CHANGE_SENT">CHANGE_SENT</option>
+            <option value="ACCEPTED">ACCEPTED</option>
+            <option value="DECLINED">DECLINED</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="COMPLETED">COMPLETED</option>
+          </select>
+          <label style="font-size:12px;display:flex;align-items:center;gap:5px;cursor:pointer">
+            <input type="checkbox" id="asgFundedOnly" onchange="renderTable()"> Funded ⭐ only
+          </label>
+        </div>
+        <div class="batch-bar">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn secondary sm" onclick="selectReadyOrChangeRows()">Select Ready / Change Pending</button>
+            <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()">Save All Edited Rows (0)</button>
+            <button type="button" class="btn sm" id="batchEmailBtn" onclick="openBatchEmailModal()">Batch Send Emails (0)</button>
+          </div>
+          <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
+        </div>
+        <table>
+          <thead id="assignHead"></thead>
+          <tbody id="assignBody"><tr><td colspan="9">Loading assignments...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: COURSE FILL & RANKED POOL -->
+    <section id="tab-fill" class="tab-panel">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <div>
+            <h2 style="margin:0;font-size:17px">Course Fill Rate &amp; Click-to-Expand Ranked Applicants</h2>
+            <div id="fillTallyLine" class="muted" style="margin-top:2px">Click any course row to inspect ranked candidates and assign directly to a slot.</div>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="fillSearch" style="min-width:220px" placeholder="Filter by course code or title..." oninput="renderFillTable()">
+          <select id="fillQuarterFilter" onchange="renderFillTable()"><option value="ALL">All Quarters</option></select>
+          <select id="fillPrefixFilter" onchange="renderFillTable()">
+            <option value="ALL">All Prefixes</option>
+            <option value="ANTH">ANTH</option>
+            <option value="ARCHY">ARCHY</option>
+            <option value="BIO A">BIO A</option>
+          </select>
+          <select id="fillStatusFilter" onchange="renderFillTable()">
+            <option value="ALL">All Staffing</option>
+            <option value="OPEN">🔴 Open Gaps Only</option>
+            <option value="STAFFED">🟢 Staffed Only</option>
+            <option value="ZERO_WAITLIST">Zero Waitlist Buffer</option>
+          </select>
+        </div>
+        <div id="fillTable">Loading course fill rates...</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ALLOCATION SUMMARY (TUFTE VISUALIZATIONS — NO TRAFFIC-LIGHT EMOJIS) -->
+    <section id="tab-summary" class="tab-panel">
+      <div class="summary-grid">
+        <div class="card">
+          <h3 style="font-size:16px">1. Applicant Pool Statistics</h3>
+          <p class="tufte-note" id="poolNoteLine">Submitted applicants by program (eligible vs. academic alert), seniority mix, and ASE C.3 prior TA quarters.</p>
+          <div id="sumApplicantPool"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:16px">2. Seniority Placement Summary (Appointed TAs)</h3>
+          <p class="tufte-note">Share of active TA appointments by seniority tier; vertical gold tick marks each tier's share of the applicant pool.</p>
+          <div id="sumSeniorityAppointed"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:16px">3. TA Requests by Prefix and Quarter</h3>
+        <p class="tufte-note">Forecasted TA demand vs. active filled slots across ANTH, ARCHY, and BIO A (cells tinted gently where slots remain open).</p>
+        <div id="sumPrefixQuarter"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:6px">
+          <div>
+            <h3 style="font-size:16px;margin-bottom:2px">4. Guaranteed Funding Placement Grid</h3>
+            <p class="tufte-note" style="margin-bottom:0">Quarter-by-quarter placement status for every eligible applicant with guaranteed departmental funding.</p>
+          </div>
+        </div>
+        <div class="filter-bar" style="margin-top:8px">
+          <input type="search" id="gridSearch" style="min-width:200px" placeholder="Filter student, program, course..." oninput="renderFundingGrid()">
+          <select id="gridProgFilter" onchange="renderFundingGrid()"><option value="ALL">All Programs</option></select>
+          <select id="gridStatusFilter" onchange="renderFundingGrid()">
+            <option value="ALL">All Placement States</option>
+            <option value="UNPLACED">Has Unplaced Quarter</option>
+            <option value="PLACED">All Funded Quarters Placed</option>
+            <option value="VERIFIED">Verified Letter Only</option>
+            <option value="SELF">Self-Reported Only</option>
+          </select>
+        </div>
+        <div id="sumFundingGrid"></div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="card">
+          <h3 style="font-size:16px">5. Workload Balance, Match Quality &amp; Course Levels</h3>
+          <div id="workloadBox"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:16px" id="sumOpsTitle">6. First-Time TAs, Waitlist Depth &amp; Missing CV (D.3)</h3>
+          <div id="sumOpsBox"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TIME SCHEDULE SYNC MODAL -->
+  <div id="tsSyncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tsModalTitle">
+    <div class="modal-box">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="tsModalTitle" style="margin:0;color:var(--primary)">Sync UW Time Schedule to Assignments</h3>
+        <button type="button" class="btn secondary sm" onclick="closeTsSyncModal()">Close</button>
+      </div>
+      <p class="muted" style="margin-top:0">
+        Paste a JSON array of objects <code>[{"quarter":"AUT27","courseCode":"ANTH 213","instructorName":"Last, First","schedule":"MW 10:30-12:20","sections":"AA, AB"}]</code> from the UW Time Schedule. Existing manual edits are preserved unless overwrite is checked.
+      </p>
+      <div class="row" style="margin-bottom:4px">
+        <strong style="font-size:12px">Optional UW Time Schedule Console Extractor Snippet:</strong>
+        <button type="button" class="btn secondary sm" onclick="copyTsSnippet()">Copy Snippet</button>
+      </div>
+      <div id="tsConsoleSnippet" class="code-snip">(() =&gt; { const q = (document.title.match(/(AUT|WIN|SPR|SUM)\s*\d{4}/i)||[''])[0]; const rows = []; let cur = ''; document.querySelectorAll('table').forEach(t =&gt; { const txt = t.innerText || ''; const cm = txt.match(/\b(ANTH|ARCHY|BIO A)\s+(\d{3}[A-Z]?)\b/); if (cm) { cur = cm[1]+' '+cm[2]; return; } if (!cur) return; const m = txt.match(/\b\d{5}\s+([A-Z]{1,2})\s+\S+\s+([MTWThF]+)\s+([0-9:APMapm\-]+).*?([A-Za-z\-]+,[A-Za-z\s\.]+)/); if (m) rows.push({ quarter: q, courseCode: cur, sections: m[1], schedule: m[2]+' '+m[3], instructorName: m[4].trim() }); }); copy(JSON.stringify(rows, null, 2)); console.log('Copied ' + rows.length + ' Time Schedule rows'); })()</div>
+      <label style="display:block;font-size:12px;font-weight:600;margin:10px 0 4px">Paste Time Schedule JSON Array</label>
+      <textarea id="tsJsonInput" rows="6" placeholder='[{"quarter":"AUT27","courseCode":"ANTH 213","instructorName":"Smith, Jane","schedule":"TTh 1:30-3:20","sections":"AA, AB"}]'></textarea>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:8px 0 12px;cursor:pointer">
+        <input type="checkbox" id="tsOverwriteChk"> Overwrite existing instructor names / schedules already filled in Assignments
+      </label>
+      <div class="row">
+        <span id="tsSyncStatus" class="muted"></span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closeTsSyncModal()">Cancel</button>
+          <button type="button" class="btn" id="tsSyncRunBtn" onclick="runTsSync()">Sync to Assignments</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BATCH EMAIL CONFIRMATION MODAL -->
+  <div id="batchEmailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="batchEmailTitle">
+    <div class="modal-box" style="max-width:740px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="batchEmailTitle" style="margin:0;color:var(--primary)">Confirm Batch Assignment Emails</h3>
+        <button type="button" class="btn secondary sm" onclick="closeBatchEmailModal()">Close</button>
+      </div>
+      <div id="batchEmailSafeWarn" class="decline-box" style="display:none;margin-bottom:10px;font-weight:600">
+        DRY-RUN SAFE MODE ACTIVE: Every email below will redirect to the GPC only (CC stripped, Drive sharing skipped).
+      </div>
+      <p class="muted" style="margin-top:0">Review recipients, courses, and email type (Initial vs. Change). A private timesheet copy is created automatically for each assignment if needed.</p>
+      <div id="batchEmailPreviewTable" style="max-height:320px;overflow-y:auto;margin-bottom:12px"></div>
+      <div class="row">
+        <span id="batchEmailModalStatus" class="muted"></span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closeBatchEmailModal()">Cancel</button>
+          <button type="button" class="btn ok" id="confirmBatchSendBtn" onclick="confirmBatchEmailSend()">Confirm &amp; Send Batch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let WB = null;
+    let ACTIVE_TAB = 'assignments';
+    const EXPANDED_KEYS = new Set();
+    const DIRTY_IDS = new Set();
+    const SELECTED_ASG_IDS = new Set();
+
+    // Independent sort states for all 3 sortable tables
+    const SORT = {
+      asg: { col: 'Quarter', dir: 1 },
+      fill: { col: 'gap', dir: -1 },
+      grid: { col: 'studentName', dir: 1 }
+    };
+
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function normCode(s) { return String(s || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); }
+    function normQ(q) {
+      const s = String(q || '').trim().toUpperCase();
+      if (/^(AUT|AU|FA)/.test(s)) return 'AU';
+      if (/^(WIN|WI|WT)/.test(s)) return 'WI';
+      if (/^(SPR|SP)/.test(s)) return 'SP';
+      if (/^(SUM|SU)/.test(s)) return 'SU';
+      return s.slice(0, 2);
+    }
+    function matchKey(course, quarter) { return normCode(course) + '|' + normQ(quarter); }
+    function coursePrefix(code) {
+      const s = String(code || '').trim().toUpperCase();
+      if (/^BIO\s*A/.test(s)) return 'BIO A';
+      if (/^ARCHY/.test(s)) return 'ARCHY';
+      if (/^ANTH/.test(s)) return 'ANTH';
+      return s.split(/\s+/)[0] || '';
+    }
+    function quarterSortWeight(q) {
+      const k = normQ(q);
+      return k === 'AU' ? 1 : (k === 'WI' ? 2 : (k === 'SP' ? 3 : (k === 'SU' ? 4 : 9)));
+    }
+    function courseTitleFor(code) {
+      if (!WB || !WB.courseTitles || !code) return '';
+      return WB.courseTitles[code] || WB.courseTitles[normCode(code)] || '';
+    }
+    function courseTipSpan(code, strong) {
+      const t = courseTitleFor(code);
+      const label = strong ? ('<strong>' + esc(code) + '</strong>') : esc(code);
+      if (!t) return label;
+      return '<span class="course-tip" title="' + esc(code + ': ' + t) + '">' + label + '</span>';
+    }
+    function courseListTips(codes) {
+      return (codes || []).map(c => courseTipSpan(c, false)).join(', ');
+    }
+    function aseLink(sectionCode, label) {
+      const baseUrl = (WB && WB.appUrl) ? WB.appUrl : '';
+      const href = baseUrl ? (baseUrl + '?view=ase-doc&section=' + encodeURIComponent(sectionCode)) : ('?view=ase-doc&section=' + encodeURIComponent(sectionCode));
+      return '<a class="ase-link" target="_blank" href="' + esc(href) + '" title="Open ASE Policy Part I Section ' + esc(sectionCode) + '">' + esc(label || ('Section ' + sectionCode)) + '</a>';
+    }
+    function mygradLinkInfo(email) {
+      if (!WB || !WB.mygradLinksByEmail || !email) return null;
+      return WB.mygradLinksByEmail[String(email).trim().toLowerCase()] || null;
+    }
+    function priorTaCountFor(email) {
+      if (!WB || !WB.priorTaCountByEmail || !email) return null;
+      const v = WB.priorTaCountByEmail[String(email).trim().toLowerCase()];
+      return (v === undefined || v === null || v === '') ? null : Number(v);
+    }
+
+    // Hover popover for all SVG visualizations with [data-tip]
+    (function wireSvgTooltip() {
+      const tip = document.getElementById('svgTooltip');
+      document.addEventListener('mousemove', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) {
+          tip.style.display = 'none';
+          return;
+        }
+        const text = target.getAttribute('data-tip');
+        if (!text) {
+          tip.style.display = 'none';
+          return;
+        }
+        tip.textContent = text;
+        tip.style.display = 'block';
+        const pad = 12;
+        const left = Math.min(window.innerWidth - tip.offsetWidth - pad, e.clientX + pad);
+        const top = Math.max(pad, e.clientY - tip.offsetHeight - 10);
+        tip.style.left = Math.max(pad, left) + 'px';
+        tip.style.top = top + 'px';
+      });
+      document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    })();
+
+    function autoGrowTextarea(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.max(30, el.scrollHeight) + 'px';
+    }
+
+    function toggleSort(tableKey, col) {
+      const st = SORT[tableKey];
+      if (!st) return;
+      if (st.col === col) st.dir = -st.dir;
+      else { st.col = col; st.dir = 1; }
+      if (tableKey === 'asg') renderTable();
+      else if (tableKey === 'fill') renderFillTable();
+      else if (tableKey === 'grid') renderFundingGrid();
+    }
+
+    function sortTh(tableKey, col, label, extraClass) {
+      const st = SORT[tableKey];
+      const active = st.col === col;
+      const arrow = active ? (st.dir > 0 ? '▲' : '▼') : '⇅';
+      const cls = ['sortable', active ? 'sort-active' : '', extraClass || ''].filter(Boolean).join(' ');
+      return '<th class="' + cls + '" onclick="toggleSort(\'' + tableKey + '\',\'' + col + '\')">' +
+        esc(label) + '<span class="sort-arrow">' + arrow + '</span></th>';
+    }
+
+    function switchTab(tabName) {
+      ACTIVE_TAB = tabName;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b.dataset.tab === tabName;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'tab-' + tabName);
+      });
+      if (tabName === 'assignments') {
+        document.querySelectorAll('#assignBody textarea.auto-grow').forEach(autoGrowTextarea);
+      }
+    }
+
+    function runFundingOcr() {
+      google.script.run.withSuccessHandler(r => {
+        alert('Parsed ' + r.processed + ' funding letters (' + r.matched + ' auto-matched, ' + r.flagged + ' flagged for review).');
+        load();
+      }).withFailureHandler(e => alert(e.message)).parseFundingLettersBatch(null);
+    }
+
+    function runAutoFillInstructors() {
+      const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
+      if (!confirm('Auto-fill missing instructor names, emails, and schedules for ' + (cid || 'the active cycle') + ' from Forecast + Directory? Existing manual edits will be preserved.')) return;
+      google.script.run.withSuccessHandler(r => {
+        const unres = (r.unresolvedInstructors || []).length;
+        alert(
+          'Instructor & Schedule Auto-Fill complete:\n' +
+          'Rows updated: ' + (r.updated || 0) + '\n' +
+          'Instructor names filled: ' + (r.instructorNamesFilled || 0) + '\n' +
+          'Instructor emails filled: ' + (r.instructorEmailsFilled || 0) + '\n' +
+          'Schedules filled: ' + (r.schedulesFilled || 0) +
+          (unres ? ('\nUnresolved instructor names (' + unres + '): ' + r.unresolvedInstructors.join(', ')) : '')
+        );
+        load();
+      }).withFailureHandler(e => alert(e.message)).autoFillInstructorsAndSchedules(cid, { overwriteExisting: false });
+    }
+
+    function openTsSyncModal() {
+      document.getElementById('tsSyncStatus').textContent = '';
+      document.getElementById('tsSyncModal').classList.add('open');
+    }
+    function closeTsSyncModal() {
+      document.getElementById('tsSyncModal').classList.remove('open');
+    }
+    function copyTsSnippet() {
+      const txt = document.getElementById('tsConsoleSnippet').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          document.getElementById('tsSyncStatus').textContent = 'Console snippet copied to clipboard.';
+        });
+      }
+    }
+    function runTsSync() {
+      const raw = document.getElementById('tsJsonInput').value.trim();
+      if (!raw) { alert('Paste Time Schedule JSON before syncing.'); return; }
+      const overwrite = document.getElementById('tsOverwriteChk').checked;
+      const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
+      const btn = document.getElementById('tsSyncRunBtn');
+      btn.disabled = true;
+      document.getElementById('tsSyncStatus').textContent = 'Syncing Time Schedule rows...';
+      google.script.run.withSuccessHandler(r => {
+        btn.disabled = false;
+        closeTsSyncModal();
+        alert(
+          'Time Schedule sync complete:\n' +
+          'Assignments updated: ' + (r.updated || 0) + '\n' +
+          'Matched courses: ' + (r.matchedCourses || 0) + '\n' +
+          'Unmatched courses: ' + ((r.unmatchedCourses || []).length) +
+          ((r.unresolvedInstructors || []).length ? ('\nUnresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '')
+        );
+        load();
+      }).withFailureHandler(e => {
+        btn.disabled = false;
+        document.getElementById('tsSyncStatus').textContent = 'Error: ' + e.message;
+      }).syncTimeScheduleToAssignments(raw, cid, { overwriteExisting: overwrite });
+    }
+
+    function pushToEvals() {
+      const q = prompt('Enter quarter to push to TA Evaluation System (e.g., Autumn 2027, Winter 2028, Spring 2028):', '');
+      if (!q) return;
+      google.script.run.withSuccessHandler(r => {
+        alert('Pushed ' + r.pushed + ' active assignments to TA_Evaluations (' + r.skipped + ' already linked).');
+        load();
+      }).withFailureHandler(e => alert(e.message)).pushQuarterToTaEvaluations(q);
+    }
+
+    function readEditPayloadFromRow(id, tr) {
+      return {
+        assignmentId: id,
+        meetingSchedule: tr.querySelector('.f-sched').value,
+        instructorName: tr.querySelector('.f-iname').value,
+        instructorEmail: tr.querySelector('.f-iemail').value,
+        taName: tr.querySelector('.f-tname').value,
+        taEmail: tr.querySelector('.f-temail').value,
+        assignmentStatus: tr.querySelector('.f-status').value,
+        gpcNotes: tr.querySelector('.f-notes').value
+      };
+    }
+
+    function updateBatchButtons() {
+      const saveBtn = document.getElementById('batchSaveBtn');
+      const emailBtn = document.getElementById('batchEmailBtn');
+      if (saveBtn) saveBtn.textContent = 'Save All Edited Rows (' + DIRTY_IDS.size + ')';
+      if (emailBtn) emailBtn.textContent = 'Batch Send Emails (' + SELECTED_ASG_IDS.size + ')';
+    }
+
+    function markRowDirty(id, tr) {
+      DIRTY_IDS.add(id);
+      if (tr) tr.classList.add('row-dirty');
+      updateBatchButtons();
+    }
+
+    function toggleSelectAllAsg(checked) {
+      document.querySelectorAll('#assignBody input.asg-chk').forEach(chk => {
+        chk.checked = checked;
+        if (checked) SELECTED_ASG_IDS.add(chk.dataset.id);
+        else SELECTED_ASG_IDS.delete(chk.dataset.id);
+      });
+      updateBatchButtons();
+    }
+
+    function onAsgChkChange(chk) {
+      if (chk.checked) SELECTED_ASG_IDS.add(chk.dataset.id);
+      else SELECTED_ASG_IDS.delete(chk.dataset.id);
+      updateBatchButtons();
+    }
+
+    function selectReadyOrChangeRows() {
+      let matched = 0;
+      document.querySelectorAll('#assignBody tr[data-id]').forEach(tr => {
+        const st = String(tr.querySelector('.f-status').value || '').toUpperCase();
+        const chk = tr.querySelector('input.asg-chk');
+        if (!chk) return;
+        const hit = (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING');
+        chk.checked = hit;
+        if (hit) { SELECTED_ASG_IDS.add(chk.dataset.id); matched++; }
+        else SELECTED_ASG_IDS.delete(chk.dataset.id);
+      });
+      updateBatchButtons();
+      document.getElementById('batchStatusNote').textContent = matched
+        ? ('Selected ' + matched + ' Ready / Change Pending row(s) for batch email.')
+        : 'No visible rows are currently READY_TO_NOTIFY or CHANGE_PENDING. Check rows manually or update their status first.';
+    }
+
+    function saveAllEditedRows() {
+      if (!DIRTY_IDS.size) {
+        alert('No edited rows to save. Modify any row first.');
+        return;
+      }
+      const edits = [];
+      DIRTY_IDS.forEach(id => {
+        const tr = document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
+        if (tr) edits.push(readEditPayloadFromRow(id, tr));
+      });
+      if (!edits.length) return;
+      const btn = document.getElementById('batchSaveBtn');
+      btn.disabled = true;
+      document.getElementById('batchStatusNote').textContent = 'Saving ' + edits.length + ' edited row(s)...';
+      google.script.run.withSuccessHandler(res => {
+        btn.disabled = false;
+        DIRTY_IDS.clear();
+        document.getElementById('batchStatusNote').textContent = 'Saved ' + (res.updated || edits.length) + ' edited row(s).';
+        load();
+      }).withFailureHandler(e => {
+        btn.disabled = false;
+        alert(e.message);
+      }).updateAssignmentsBatch(edits);
+    }
+
+    function openBatchEmailModal() {
+      if (!SELECTED_ASG_IDS.size) {
+        alert('Select one or more assignment rows using the checkboxes first.');
+        return;
+      }
+      const asgMap = {};
+      ((WB && WB.assignments) || []).forEach(a => { asgMap[a.Assignment_ID] = a; });
+      const selectedRows = Array.from(SELECTED_ASG_IDS).map(id => asgMap[id]).filter(Boolean);
+      if (!selectedRows.length) return;
+
+      document.getElementById('batchEmailSafeWarn').style.display = (WB && (WB.safeModeActive || WB.isDryRunCycle)) ? 'block' : 'none';
+      document.getElementById('batchEmailModalStatus').textContent = selectedRows.length + ' email(s) queued.';
+      document.getElementById('batchEmailPreviewTable').innerHTML =
+        '<table><thead><tr><th>Course</th><th>Quarter</th><th>To (TA)</th><th>CC (Instructor)</th><th>Email Type</th></tr></thead><tbody>' +
+        selectedRows.map(a => {
+          const defaultChange = String(a.Assignment_Status || '').toUpperCase() === 'CHANGE_PENDING' || Boolean(a.Last_Email_Type);
+          return '<tr data-batch-id="' + esc(a.Assignment_ID) + '">' +
+            '<td><strong>' + esc(a.Course_Code) + '</strong></td>' +
+            '<td>' + esc(a.Quarter) + '</td>' +
+            '<td>' + esc(a.TA_Name) + '<br><span class="muted">' + esc(a.TA_Email || '(missing)') + '</span></td>' +
+            '<td>' + esc(a.Instructor_Name || '—') + '<br><span class="muted">' + esc(a.Instructor_Email || '—') + '</span></td>' +
+            '<td><select class="batch-type-sel" style="width:auto">' +
+              '<option value="INITIAL"' + (!defaultChange ? ' selected' : '') + '>Initial (TA-1)</option>' +
+              '<option value="CHANGE"' + (defaultChange ? ' selected' : '') + '>Change (TA-2)</option>' +
+            '</select></td></tr>';
+        }).join('') +
+        '</tbody></table>';
+      document.getElementById('batchEmailModal').classList.add('open');
+    }
+
+    function closeBatchEmailModal() {
+      document.getElementById('batchEmailModal').classList.remove('open');
+    }
+
+    function confirmBatchEmailSend() {
+      const items = [];
+      document.querySelectorAll('#batchEmailPreviewTable tr[data-batch-id]').forEach(tr => {
+        const aid = tr.getAttribute('data-batch-id');
+        const isChange = tr.querySelector('.batch-type-sel').value === 'CHANGE';
+        if (aid) items.push({ assignmentId: aid, isChange: isChange });
+      });
+      if (!items.length) return;
+      const btn = document.getElementById('confirmBatchSendBtn');
+      btn.disabled = true;
+      document.getElementById('batchEmailModalStatus').textContent = 'Sending ' + items.length + ' email(s)...';
+      google.script.run.withSuccessHandler(res => {
+        btn.disabled = false;
+        closeBatchEmailModal();
+        SELECTED_ASG_IDS.clear();
+        const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => r.assignmentId + ': ' + r.error);
+        alert(
+          'Batch email complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') + ':\n' +
+          'Sent: ' + (res && res.sent || 0) + '\n' +
+          'Failed: ' + (res && res.failed || 0) +
+          (failLines.length ? ('\n\nErrors:\n' + failLines.join('\n')) : '')
+        );
+        load();
+      }).withFailureHandler(e => {
+        btn.disabled = false;
+        document.getElementById('batchEmailModalStatus').textContent = 'Error: ' + e.message;
+      }).sendAssignmentEmailsBatch(items);
+    }
+
+    function saveRow(id, tr) {
+      google.script.run.withSuccessHandler(() => {
+        DIRTY_IDS.delete(id);
+        load();
+      }).withFailureHandler(e => alert(e.message))
+        .updateAssignmentManualEdit(readEditPayloadFromRow(id, tr));
+    }
+
+    function sendEmail(id, isChange) {
+      if (!confirm('Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?')) return;
+      google.script.run.withSuccessHandler(r => {
+        alert('Email sent to ' + r.to + ' (CC: ' + r.cc + ').\nTimesheet: ' + r.timesheetUrl);
+        load();
+      }).withFailureHandler(e => alert(e.message)).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
+    }
+
+    function sendJdInvite(id) {
+      if (!confirm('Send or resend the Instructor Job Description invite email for ' + id + '?')) return;
+      google.script.run.withSuccessHandler(r => {
+        alert('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').');
+        load();
+      }).withFailureHandler(e => alert(e.message)).sendInstructorJobDescriptionInvite(id);
+    }
+
+    function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId) {
+      const sel = document.getElementById(selectId);
+      const slotIndex = sel ? Number(sel.value || 1) : 1;
+      if (!confirm('Assign ' + taName + ' to ' + courseCode + ' (' + quarter + ') Slot #' + slotIndex + '?')) return;
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.workbench) applyWorkbenchData(res.workbench);
+        else load();
+      }).withFailureHandler(e => alert(e.message)).assignCandidateToCourseSlot({
+        cycleId: WB && WB.cycle ? WB.cycle.Cycle_ID : '',
+        courseCode: courseCode,
+        quarter: quarter,
+        slotIndex: slotIndex,
+        taEmail: taEmail,
+        taName: taName,
+        taProgram: taProgram,
+        credentialStrength: credStrength,
+        guaranteedFundingQuarter: guaranteedFunding
+      });
+    }
+
+    function toggleFillExpand(key) {
+      if (EXPANDED_KEYS.has(key)) EXPANDED_KEYS.delete(key);
+      else EXPANDED_KEYS.add(key);
+      renderFillTable();
+    }
+
+    function statusCellFillClass(status) {
+      const st = String(status || '').toUpperCase();
+      if (st === 'ACCEPTED' || st === 'ACTIVE' || st === 'COMPLETED') return 'cf-ok';
+      if (st === 'DECLINED') return 'cf-open';
+      if (st === 'OFFER_SENT' || st === 'CHANGE_SENT' || st === 'CHANGE_PENDING') return 'cf-info';
+      if (st === 'READY_TO_NOTIFY') return 'cf-warn';
+      return 'cf-muted';
+    }
+
+    // --- TAB 1: EDITABLE ASSIGNMENTS (SORT + FILTER + BATCH + AUTO-GROW GPC NOTES) ---
+    function renderTable() {
+      if (!WB) return;
+      document.getElementById('assignHead').innerHTML = '<tr>' +
+        '<th style="width:28px;text-align:center"><input type="checkbox" id="asgSelectAll" aria-label="Select all visible assignments" onchange="toggleSelectAllAsg(this.checked)"></th>' +
+        sortTh('asg', 'Quarter', 'Quarter') +
+        sortTh('asg', 'Course_Code', 'Course') +
+        '<th>Schedule &amp; Sections</th>' +
+        sortTh('asg', 'Instructor_Name', 'Instructor') +
+        sortTh('asg', 'TA_Name', 'Assigned TA') +
+        sortTh('asg', 'Assignment_Status', 'Status') +
+        '<th>GPC Notes</th><th>Actions</th></tr>';
+
+      const qf = document.getElementById('quarterFilter').value;
+      const pf = document.getElementById('asgPrefixFilter').value;
+      const sf = document.getElementById('asgStatusFilter').value;
+      const fundedOnly = document.getElementById('asgFundedOnly').checked;
+      const qSearch = (document.getElementById('asgSearch').value || '').trim().toLowerCase();
+
+      const fillGapByKey = {};
+      ((WB.analytics && WB.analytics.courseFill) || []).forEach(c => {
+        fillGapByKey[matchKey(c.course, c.quarter)] = c.gap;
+      });
+
+      let rows = (WB.assignments || []).filter(a => {
+        if (qf !== 'ALL' && a.Quarter !== qf) return false;
+        if (pf !== 'ALL' && coursePrefix(a.Course_Code) !== pf) return false;
+        if (sf !== 'ALL' && String(a.Assignment_Status || '').toUpperCase() !== sf) return false;
+        if (fundedOnly && String(a.Guaranteed_Funding_Quarter || '').toLowerCase() !== 'yes') return false;
+        if (!qSearch) return true;
+        const cTitle = courseTitleFor(a.Course_Code);
+        const hay = [a.Quarter, a.Course_Code, cTitle, a.TA_Name, a.TA_Email, a.Instructor_Name, a.Instructor_Email, a.GPC_Notes, a.Assignment_Status].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const st = SORT.asg;
+      rows = rows.slice().sort((a, b) => {
+        let cmp = 0;
+        if (st.col === 'Quarter') {
+          cmp = quarterSortWeight(a.Quarter) - quarterSortWeight(b.Quarter) || String(a.Course_Code || '').localeCompare(String(b.Course_Code || ''));
+        } else {
+          cmp = String(a[st.col] || '').localeCompare(String(b[st.col] || ''), undefined, { numeric: true });
+        }
+        return cmp * st.dir;
+      });
+
+      document.getElementById('asgCountLabel').textContent = 'Showing ' + rows.length + ' of ' + (WB.assignments || []).length + ' assignment row(s)';
+
+      document.getElementById('assignBody').innerHTML = rows.map(a => {
+        const statuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','DECLINED','ACTIVE','COMPLETED'];
+        const opts = statuses.map(s => '<option ' + (a.Assignment_Status === s ? 'selected' : '') + '>' + s + '</option>').join('');
+        const isDeclined = String(a.Assignment_Status || '').toUpperCase() === 'DECLINED';
+        const hasGap = (fillGapByKey[matchKey(a.Course_Code, a.Quarter)] || 0) > 0;
+        const courseDot = (isDeclined || hasGap)
+          ? '<span title="Course needs TA or replacement" aria-label="Course needs TA">🔴</span> '
+          : '<span title="Course staffed" aria-label="Course staffed">🟢</span> ';
+        const isFunded = String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes';
+        const star = isFunded ? ' <span title="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
+        const declineHtml = isDeclined && (a.Decline_Reason || a.Decline_Note)
+          ? '<div class="decline-box"><strong>Declined:</strong> ' + esc(a.Decline_Reason || 'No reason selected') +
+            (a.Decline_Note ? '<br><em>' + esc(a.Decline_Note) + '</em>' : '') + '</div>'
+          : '';
+        const stFill = statusCellFillClass(a.Assignment_Status);
+        const cred = String(a.Credential_Strength || '').trim();
+        const credTagCls = (cred === 'Prior TA History' || cred === 'Satisfies') ? 'ok' : (cred === 'Relevant To' ? 'warn' : '');
+        const priorN = priorTaCountFor(a.TA_Email);
+        const mg = mygradLinkInfo(a.TA_Email);
+        const isChecked = SELECTED_ASG_IDS.has(a.Assignment_ID);
+        const isDirty = DIRTY_IDS.has(a.Assignment_ID);
+
+        const taMetaParts = [];
+        if (cred) taMetaParts.push('<span class="tag ' + credTagCls + '">' + esc(cred) + '</span>');
+        if (priorN !== null) taMetaParts.push('<span class="tag" title="Prior UW Anthropology TA quarters (ASE C.3)">Prior TA: ' + priorN + ' qtrs</span>');
+        if (a.TA_Email) {
+          taMetaParts.push('<a href="' + esc(WB.appUrl) + '?view=student-profile&email=' + encodeURIComponent(a.TA_Email) + '" target="_blank" style="color:var(--primary)">Student Profile →</a>');
+        }
+        if (mg && mg.transcriptUrl) {
+          taMetaParts.push('<a href="' + esc(mg.transcriptUrl) + '" target="_blank" style="color:var(--dark)">MyGrad Transcript →</a>');
+        }
+
+        const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))';
+
+        return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + (isDirty ? 'row-dirty' : '') + '">' +
+          '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
+          '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
+          '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
+          '<td><input class="f-sched" value="' + esc(a.Meeting_Schedule) + '" oninput="' + dirtyHandler + '" placeholder="e.g. TTh 3:30-5:20, no sections"></td>' +
+          '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:3px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
+          '<td><div style="display:flex;align-items:center;gap:4px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + '</div>' +
+            '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '">' +
+            '<div class="ta-meta">' + taMetaParts.join(' ') + '</div></td>' +
+          '<td class="' + stFill + '"><select class="f-status" onchange="' + dirtyHandler + '">' + opts + '</select>' +
+            (a.Timesheet_URL ? '<br><a target="_blank" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)">Timesheet</a>' : '') +
+            declineHtml + '</td>' +
+          '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
+          '<td style="white-space:nowrap">' +
+            '<button class="btn secondary sm" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))">Save</button> ' +
+            '<button class="btn sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false)">Email</button> ' +
+            '<button class="btn secondary sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true)">Change</button> ' +
+            '<button class="btn secondary sm" title="Send or resend Instructor Job Description invite (current: ' + esc(a.Job_Desc_Status || 'NOT_SENT') + ')" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
+          '</td></tr>';
+      }).join('') || '<tr><td colspan="9" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
+
+      document.querySelectorAll('#assignBody textarea.auto-grow').forEach(autoGrowTextarea);
+      updateBatchButtons();
+    }
+
+    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER) ---
+    function renderFillTable() {
+      if (!WB) return;
+      const an = WB.analytics || {};
+      const allFill = an.courseFill || [];
+      const qf = document.getElementById('fillQuarterFilter').value;
+      const pf = document.getElementById('fillPrefixFilter').value;
+      const sf = document.getElementById('fillStatusFilter').value;
+      const qSearch = (document.getElementById('fillSearch').value || '').trim().toLowerCase();
+
+      const staffedTotal = allFill.filter(c => c.gap <= 0).length;
+      const openTotal = allFill.length - staffedTotal;
+      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open — click any row to view ranked candidates and assign directly to a slot.';
+      document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open';
+
+      const activeStatuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','ACTIVE','COMPLETED'];
+      const asgsByCourseQ = {};
+      const activeByEmailQ = {};
+      const declinedByCourseQEmail = {};
+      (WB.assignments || []).forEach(a => {
+        const ck = matchKey(a.Course_Code, a.Quarter);
+        const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
+        const em = String(a.TA_Email || '').trim().toLowerCase();
+        if (!asgsByCourseQ[ck]) asgsByCourseQ[ck] = [];
+        asgsByCourseQ[ck].push(a);
+        if (activeStatuses.indexOf(st) !== -1 && em) {
+          const eq = em + '|' + normQ(a.Quarter);
+          if (!activeByEmailQ[eq]) activeByEmailQ[eq] = [];
+          activeByEmailQ[eq].push(a);
+        }
+        if (st === 'DECLINED' && em) declinedByCourseQEmail[ck + '|' + em] = a;
+      });
+
+      const appByEmail = {};
+      (WB.applications || []).forEach(ap => {
+        appByEmail[String(ap.Student_Email || '').trim().toLowerCase()] = ap;
+      });
+
+      const rankedByCourseQ = {};
+      (WB.rankedApplicants || []).forEach(r => {
+        const ck = matchKey(r.Course, r.Quarter);
+        if (!rankedByCourseQ[ck]) rankedByCourseQ[ck] = [];
+        rankedByCourseQ[ck].push(r);
+      });
+
+      let visibleFill = allFill.filter(c => {
+        if (qf !== 'ALL' && c.quarter !== qf) return false;
+        if (pf !== 'ALL' && (c.prefix || coursePrefix(c.course)) !== pf) return false;
+        if (sf === 'OPEN' && c.gap <= 0) return false;
+        if (sf === 'STAFFED' && c.gap > 0) return false;
+        if (sf === 'ZERO_WAITLIST' && !c.zeroBuffer) return false;
+        if (!qSearch) return true;
+        const t = courseTitleFor(c.course);
+        return (c.course + ' ' + t + ' ' + c.quarter).toLowerCase().indexOf(qSearch) !== -1;
+      });
+
+      const fst = SORT.fill;
+      visibleFill = visibleFill.slice().sort((a, b) => {
+        let cmp = 0;
+        if (fst.col === 'status') cmp = (a.gap > 0 ? 1 : 0) - (b.gap > 0 ? 1 : 0);
+        else if (fst.col === 'quarter') cmp = quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.course).localeCompare(String(b.course));
+        else if (fst.col === 'course') cmp = String(a.course).localeCompare(String(b.course), undefined, { numeric: true });
+        else cmp = Number(a[fst.col] || 0) - Number(b[fst.col] || 0);
+        return cmp * fst.dir;
+      });
+
+      const rowsHtml = visibleFill.map(c => {
+        const ck = matchKey(c.course, c.quarter);
+        const expanded = EXPANDED_KEYS.has(ck);
+        const dot = c.gap > 0
+          ? '<span title="Course needs TA" aria-label="Needs TA">🔴</span>'
+          : '<span title="Course staffed" aria-label="Staffed">🟢</span>';
+        const gapCellClass = c.gap > 0 ? 'cf-open' : 'cf-ok';
+        const gapText = c.gap > 0 ? ('-' + c.gap) : 'OK';
+        const zeroTag = c.zeroBuffer ? ' <span class="tag warn">0 waitlist</span>' : '';
+
+        let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + esc(ck) + '\')">' +
+          '<td style="width:42px;text-align:center">' + dot + '</td>' +
+          '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
+          '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
+          '<td class="num">' + c.slotsNeeded + '</td>' +
+          '<td class="num">' + c.filled + '</td>' +
+          '<td class="' + gapCellClass + '">' + gapText + '</td>' +
+          '<td class="num">' + (c.eligible || 0) + '</td>' +
+          '<td class="num">' + (c.waitlisted || 0) + '</td>' +
+          '</tr>';
+
+        if (expanded) {
+          const candidates = (rankedByCourseQ[ck] || []).slice().sort((a, b) => Number(a.Rank || 999) - Number(b.Rank || 999));
+          const rankFreq = {};
+          candidates.forEach(r => { const rk = String(r.Rank); rankFreq[rk] = (rankFreq[rk] || 0) + 1; });
+
+          const courseSlots = asgsByCourseQ[ck] || [];
+          const slotOptionsBase = [];
+          for (let sIdx = 1; sIdx <= Math.max(1, c.slotsNeeded); sIdx++) {
+            const holder = courseSlots.find(x => Number(x.Slot_Index || 1) === sIdx);
+            const hStar = holder && String(holder.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes' ? ' ⭐' : '';
+            const hLabel = holder ? (holder.TA_Name + hStar + ' [' + holder.Assignment_Status + ']') : 'Open';
+            slotOptionsBase.push({ idx: sIdx, label: 'Slot #' + sIdx + ' (' + hLabel + ')' });
+          }
+
+          const subRows = candidates.map((r, rIdx) => {
+            const em = String(r.Email || '').trim().toLowerCase();
+            const isTied = rankFreq[String(r.Rank)] > 1;
+            const isFunded = String(r.Guaranteed_Funding || '').toLowerCase() === 'yes';
+            const star = isFunded ? ' <span title="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
+
+            const assignedHere = courseSlots.find(x => String(x.TA_Email || '').trim().toLowerCase() === em && activeStatuses.indexOf(String(x.Assignment_Status || 'PROPOSED').toUpperCase()) !== -1);
+            const declinedHere = declinedByCourseQEmail[ck + '|' + em];
+            const elsewhere = (activeByEmailQ[em + '|' + normQ(c.quarter)] || []).filter(x => matchKey(x.Course_Code, x.Quarter) !== ck);
+
+            let liveClass = 'cf-muted';
+            let liveHtml = 'Waitlist';
+            if (assignedHere) {
+              liveClass = 'cf-ok';
+              liveHtml = 'Assigned Slot #' + esc(assignedHere.Slot_Index || 1) + ' [' + esc(assignedHere.Assignment_Status) + ']';
+            } else if (declinedHere) {
+              liveClass = 'cf-open';
+              liveHtml = 'Declined' + (declinedHere.Decline_Reason ? '<div class="muted">' + esc(declinedHere.Decline_Reason) + '</div>' : '');
+            } else if (elsewhere.length) {
+              liveClass = 'cf-info';
+              liveHtml = 'Assigned Elsewhere: ' + courseListTips(elsewhere.map(x => x.Course_Code));
+            }
+
+            const aType = String(r.Assignment_Type || '');
+            let typeClass = '';
+            let typeHtml = esc(aType);
+            if (/Displaced/i.test(aType)) {
+              typeClass = 'cf-warn';
+              typeHtml = esc(aType) + ' (' + aseLink('I.B', 'Pass 1B') + ')';
+            } else if (/Unavailable/i.test(aType)) {
+              typeClass = 'cf-open';
+            }
+
+            const credClass = String(r.Credential_Strength) === 'Prior TA History' || String(r.Credential_Strength) === 'Satisfies'
+              ? 'cf-ok'
+              : (String(r.Credential_Strength) === 'Relevant To' ? 'cf-warn' : 'cf-muted');
+
+            const ap = appByEmail[em] || {};
+            const mg = mygradLinkInfo(em);
+            const cvLink = ap.CV_File_ID
+              ? '<a target="_blank" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.CV_File_ID) + '/view">CV</a>'
+              : esc(r.CV_Status_D3 || 'Missing');
+            const trLink = (mg && mg.transcriptUrl)
+              ? '<a target="_blank" href="' + esc(mg.transcriptUrl) + '" style="color:var(--primary);font-weight:600">MyGrad Transcript →</a>'
+              : (ap.Transcript_File_ID
+                  ? '<a target="_blank" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.Transcript_File_ID) + '/view">Transcript PDF</a>'
+                  : '<span class="muted">Sync MyGrad IDs</span>');
+            const dSummary = aseLink('D.1', 'D.1') + ' ' + esc(r.Readiness_D1 || '-') + ' · ' + aseLink('D.2', 'ACM') + ' ' + esc(r.ACM_Score_D2 !== '' && r.ACM_Score_D2 !== undefined ? r.ACM_Score_D2 : '—') + '<br>' + cvLink + ' · ' + trLink;
+
+            const selId = 'slotSel_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + rIdx;
+            const slotOptsHtml = slotOptionsBase.map(o => '<option value="' + o.idx + '">' + esc(o.label) + '</option>').join('');
+
+            return '<tr>' +
+              '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn">Tie</span>' : '') + '</td>' +
+              '<td><strong>' + esc(r.Applicant_Name) + '</strong>' + star + '<br><a href="' + esc(WB.appUrl) + '?view=student-profile&email=' + encodeURIComponent(r.Email) + '" target="_blank" style="font-size:11px;color:var(--primary)">Profile →</a></td>' +
+              '<td>' + esc(r.Program) + '</td>' +
+              '<td class="' + liveClass + '">' + liveHtml + '</td>' +
+              '<td class="' + typeClass + '">' + typeHtml + '</td>' +
+              '<td class="' + credClass + '" title="' + esc(r.Eligibility_Reasons) + '"><strong>' + esc(r.Credential_Strength) + '</strong>' +
+                (r.Eligibility_Reasons ? '<div class="muted" style="max-width:220px;font-weight:400">' + esc(r.Eligibility_Reasons) + '</div>' : '') + '</td>' +
+              '<td>' + esc(r.C_Rank_Group) + '<br><span class="muted">' + esc(r.TA_Quarters_History) + ' prior qtrs</span></td>' +
+              '<td>' + esc(r.Seniority) + '</td>' +
+              '<td>' + dSummary + '</td>' +
+              '<td><div class="assign-ctl">' +
+                '<select id="' + esc(selId) + '">' + slotOptsHtml + '</select>' +
+                '<button type="button" class="btn sm" onclick="event.stopPropagation(); assignFromPool(' +
+                  '\'' + esc(c.course).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(c.quarter).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(r.Email).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(r.Applicant_Name).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(r.Program).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(r.Credential_Strength).replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(r.Guaranteed_Funding || 'No').replace(/'/g, "\\'") + '\',' +
+                  '\'' + esc(selId) + '\'' +
+                ')">Assign</button>' +
+              '</div></td>' +
+              '</tr>';
+          }).join('');
+
+          html += '<tr class="ranked-detail-row"><td colspan="8">' +
+            '<div class="ranked-sub">' +
+            (candidates.length
+              ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group / Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + subRows + '</tbody></table>'
+              : '<div style="padding:10px" class="muted">No ranked candidates recorded in Ranked_Applicants for ' + courseTipSpan(c.course, false) + ' (' + esc(c.quarter) + '). Run the ranking engine to populate.</div>') +
+            '</div></td></tr>';
+        }
+        return html;
+      }).join('');
+
+      document.getElementById('fillTable').innerHTML =
+        '<table><thead><tr>' +
+        sortTh('fill', 'status', 'Status') +
+        sortTh('fill', 'quarter', 'Quarter') +
+        sortTh('fill', 'course', 'Course') +
+        sortTh('fill', 'slotsNeeded', 'Needed', 'num') +
+        sortTh('fill', 'filled', 'Filled', 'num') +
+        sortTh('fill', 'gap', 'Gap') +
+        sortTh('fill', 'eligible', 'Eligible', 'num') +
+        sortTh('fill', 'waitlisted', 'Waitlisted', 'num') +
+        '</tr></thead><tbody>' +
+        (rowsHtml || '<tr><td colspan="8" class="muted">No forecasted TA courses match this filter.</td></tr>') +
+        '</tbody></table>';
+    }
+
+    // --- Minimalist Edward Tufte Inline SVG Builders (UW Husky Palette + Hover Tooltips) ---
+    function svgMicroBar(val, maxVal, color, width, height, tipText) {
+      const w = width || 110;
+      const h = height || 12;
+      const pct = maxVal > 0 ? Math.min(1, Math.max(0, val / maxVal)) : 0;
+      const barW = Math.round(pct * w);
+      const tip = tipText || (val + ' / ' + maxVal);
+      return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle" data-tip="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '">' +
+        '<title>' + esc(tip) + '</title>' +
+        '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1"/>' +
+        '<rect x="0" y="2" width="' + barW + '" height="' + (h - 4) + '" fill="' + color + '" rx="1"/>' +
+        '</svg>';
+    }
+
+    function svgStackedBar(partA, partB, maxTotal, width, height, tipA, tipB) {
+      const w = width || 120;
+      const h = height || 12;
+      const wA = maxTotal > 0 ? Math.round((partA / maxTotal) * w) : 0;
+      const wB = maxTotal > 0 ? Math.round((partB / maxTotal) * w) : 0;
+      const fullTip = tipA + (partB > 0 ? ' · ' + tipB : '');
+      return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle" role="img" aria-label="' + esc(fullTip) + '">' +
+        '<title>' + esc(fullTip) + '</title>' +
+        '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1" data-tip="' + esc(fullTip) + '"/>' +
+        '<rect x="0" y="2" width="' + wA + '" height="' + (h - 4) + '" fill="#4B2E83" rx="1" data-tip="' + esc(tipA) + '"><title>' + esc(tipA) + '</title></rect>' +
+        (wB > 0 ? '<rect x="' + wA + '" y="2" width="' + wB + '" height="' + (h - 4) + '" fill="#A63A3A" data-tip="' + esc(tipB) + '"><title>' + esc(tipB) + '</title></rect>' : '') +
+        '</svg>';
+    }
+
+    function svgPriorTaHistogram(dist) {
+      const buckets = (dist && dist.buckets) || [];
+      const total = (dist && dist.total) || 0;
+      const maxC = Math.max(1, ...buckets.map(b => b.count || 0));
+      const barW = 34;
+      const gap = 10;
+      const chartH = 72;
+      const padTop = 18;
+      const totalW = buckets.length * (barW + gap) + 16;
+      const totalH = chartH + padTop + 26;
+      const ruleX = 6 * (barW + gap) + 3;
+      const ruleTip = 'ASE Part I Section C.3 threshold: <=5 prior TA quarters (' + (dist.underOrEqual5 || 0) + ' applicants) have priority over 6+ (' + (dist.sixPlus || 0) + ' applicants).';
+
+      const bars = buckets.map((b, i) => {
+        const x = 8 + i * (barW + gap);
+        const h = Math.round(((b.count || 0) / maxC) * chartH);
+        const y = padTop + (chartH - h);
+        const fill = b.label === '6+' ? '#85754D' : '#4B2E83';
+        const tip = 'Prior TA quarters: ' + b.label + ' — ' + b.count + '/' + total + ' applicants (' + b.pct + '%, Group ' + b.group + ')';
+        return '<g data-tip="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
+          '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(2, h) + '" fill="' + fill + '" rx="1"/>' +
+          '<text x="' + (x + barW / 2) + '" y="' + (y - 4) + '" text-anchor="middle" font-size="10" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
+          '<text x="' + (x + barW / 2) + '" y="' + (padTop + chartH + 14) + '" text-anchor="middle" font-size="11" fill="#5F6368">' + esc(b.label) + '</text>' +
+          '</g>';
+      }).join('');
+
+      return '<svg width="100%" style="max-width:' + totalW + 'px" viewBox="0 0 ' + totalW + ' ' + totalH + '" role="img" aria-label="Prior TA quarters histogram">' +
+        '<title>' + esc(ruleTip) + '</title>' +
+        '<line x1="6" y1="' + (padTop + chartH) + '" x2="' + (totalW - 6) + '" y2="' + (padTop + chartH) + '" stroke="#DCD8E6" stroke-width="1"/>' +
+        '<line x1="' + ruleX + '" y1="4" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '"><title>' + esc(ruleTip) + '</title></line>' +
+        '<text x="' + (ruleX - 4) + '" y="11" text-anchor="end" font-size="9" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
+        '<text x="' + (ruleX + 4) + '" y="11" text-anchor="start" font-size="9" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
+        bars + '</svg>';
+    }
+
+    function svgSeniorityAppointedChart(senApp) {
+      const rows = (senApp && senApp.rows) || [];
+      const totalApp = (senApp && senApp.totalAppointed) || 0;
+      const w = 180;
+      return '<table><thead><tr><th>Seniority Tier</th><th class="num">Appointed</th><th class="num">Share</th><th>Appointed Bar (Tick = Pool %)</th><th class="num">Pool</th></tr></thead><tbody>' +
+        rows.map(r => {
+          const barW = Math.round((r.pct / 100) * w);
+          const tickX = Math.round((r.poolPct / 100) * w);
+          const tip = r.seniority + ': ' + r.appointed + '/' + totalApp + ' appointed (' + r.pct + '%) vs. ' + r.poolCount + ' in applicant pool (' + r.poolPct + '%)';
+          const tickTip = 'Applicant pool baseline for ' + r.seniority + ': ' + r.poolPct + '% (' + r.poolCount + ' applicants)';
+          const svg = '<svg width="' + w + '" height="18" viewBox="0 0 ' + w + ' 18" style="vertical-align:middle" data-tip="' + esc(tip) + '" role="img" aria-label="' + esc(tip) + '">' +
+            '<title>' + esc(tip) + '</title>' +
+            '<rect x="0" y="4" width="' + w + '" height="10" fill="#ECEAF2" rx="1"/>' +
+            '<rect x="0" y="4" width="' + barW + '" height="10" fill="#4B2E83" rx="1"/>' +
+            '<line x1="' + tickX + '" y1="1" x2="' + tickX + '" y2="17" stroke="#85754D" stroke-width="2.2" data-tip="' + esc(tickTip) + '"><title>' + esc(tickTip) + '</title></line>' +
+            '</svg>';
+          return '<tr><td><strong>' + esc(r.seniority) + '</strong></td>' +
+            '<td class="num">' + r.appointed + '</td>' +
+            '<td class="num">' + r.pct + '%</td>' +
+            '<td>' + svg + '</td>' +
+            '<td class="num">' + r.poolCount + ' (' + r.poolPct + '%)</td></tr>';
+        }).join('') +
+        '<tr><th>Total Active Appointments</th><th class="num">' + totalApp + '</th><th class="num">100%</th><th></th><th></th></tr>' +
+        '</tbody></table>';
+    }
+
+    // --- GUARANTEED FUNDING PLACEMENT GRID (SORT + FILTER) ---
+    function renderFundingGrid() {
+      if (!WB) return;
+      const an = WB.analytics || {};
+      const allGrid = an.guaranteedPlacementGrid || [];
+      const cyc = WB.cycle || {};
+
+      const qSearch = (document.getElementById('gridSearch').value || '').trim().toLowerCase();
+      const progF = document.getElementById('gridProgFilter').value;
+      const statF = document.getElementById('gridStatusFilter').value;
+
+      let rows = allGrid.filter(g => {
+        if (progF !== 'ALL' && g.program !== progF) return false;
+        const hasUnp = ['AU', 'WI', 'SP'].some(qk => g.quarters[qk] && g.quarters[qk].status === 'UNPLACED');
+        if (statF === 'UNPLACED' && !hasUnp) return false;
+        if (statF === 'PLACED' && hasUnp) return false;
+        if (statF === 'VERIFIED' && !g.verified) return false;
+        if (statF === 'SELF' && g.verified) return false;
+        if (!qSearch) return true;
+        const allCourses = ['AU', 'WI', 'SP'].flatMap(qk => (g.quarters[qk] && g.quarters[qk].courses) || []);
+        const hay = [g.studentName, g.studentEmail, g.program, allCourses.join(' '), allCourses.map(courseTitleFor).join(' ')].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const gst = SORT.grid;
+      rows = rows.slice().sort((a, b) => {
+        let cmp = 0;
+        if (gst.col === 'au' || gst.col === 'wi' || gst.col === 'sp') {
+          const qk = gst.col.toUpperCase();
+          cmp = String((a.quarters[qk] && a.quarters[qk].status) || '').localeCompare(String((b.quarters[qk] && b.quarters[qk].status) || ''));
+        } else {
+          cmp = String(a[gst.col] || '').localeCompare(String(b[gst.col] || ''));
+        }
+        return cmp * gst.dir;
+      });
+
+      if (!allGrid.length) {
+        document.getElementById('sumFundingGrid').innerHTML = '<p class="muted">No guaranteed-funding applicants in this cycle yet.</p>';
+        return;
+      }
+
+      const gRows = rows.map(g => {
+        const cells = ['AU', 'WI', 'SP'].map(qk => {
+          const cell = g.quarters[qk] || { funded: false, status: 'NONE', courses: [] };
+          if (!cell.funded && !cell.courses.length) return '<td class="cell-none">—</td>';
+          let cls = 'cf-muted';
+          if (cell.status === 'UNPLACED') cls = 'cf-open';
+          else if (/Displacement/i.test(cell.status)) cls = 'cf-info';
+          else if (/Fallback/i.test(cell.status)) cls = 'cf-warn';
+          else if (/Field Match|Manual Override|Satisfies|Prior TA/i.test(cell.status)) cls = 'cf-ok';
+          const courseTxt = cell.courses.length ? (' (' + courseListTips(cell.courses) + ')') : '';
+          return '<td class="' + cls + '">' + esc(cell.status) + courseTxt + '</td>';
+        }).join('');
+        const verTag = g.verified
+          ? ' <span class="tag ok">Verified</span>'
+          : ' <span class="tag warn">Self-report</span>';
+        return '<tr><td><strong>' + esc(g.studentName) + '</strong> <span title="Guaranteed funding" aria-label="Guaranteed funding">⭐</span>' + verTag +
+          '</td><td>' + esc(g.program) + '</td>' + cells + '</tr>';
+      }).join('');
+
+      document.getElementById('sumFundingGrid').innerHTML =
+        '<table><thead><tr>' +
+        sortTh('grid', 'studentName', 'Funded Student') +
+        sortTh('grid', 'program', 'Program') +
+        sortTh('grid', 'au', cyc.Quarter_AU || 'AU') +
+        sortTh('grid', 'wi', cyc.Quarter_WI || 'WI') +
+        sortTh('grid', 'sp', cyc.Quarter_SP || 'SP') +
+        '</tr></thead><tbody>' +
+        (gRows || '<tr><td colspan="5" class="muted">No funded students match this filter.</td></tr>') +
+        '</tbody></table>';
+    }
+
+    function renderAllocationSummary() {
+      if (!WB) return;
+      const an = WB.analytics || {};
+
+      // 1. Applicant Pool Statistics
+      const pool = an.applicantPoolByProgram || { rows: [], totals: { total: 0, eligible: 0, ineligible: 0 } };
+      const maxProg = Math.max(1, ...pool.rows.map(r => r.total));
+      const poolTable = '<table><thead><tr><th>Program</th><th class="num">Total</th><th class="num">Eligible</th><th class="num">Alert</th><th>Distribution</th></tr></thead><tbody>' +
+        (pool.rows.map(r => {
+          const pct = pool.totals.total ? Math.round((r.total / pool.totals.total) * 1000) / 10 : 0;
+          const tipA = r.program + ': ' + r.eligible + '/' + r.total + ' eligible (' + pct + '% of applicant pool)';
+          const tipB = r.ineligible + ' on Academic Alert';
+          return '<tr><td>' + esc(r.program) + '</td><td class="num">' + r.total + '</td><td class="num">' + r.eligible + '</td><td class="num ' + (r.ineligible ? 'cf-open' : '') + '">' + r.ineligible + '</td><td>' + svgStackedBar(r.eligible, r.ineligible, maxProg, 110, 12, tipA, tipB) + '</td></tr>';
+        }).join('') || '<tr><td colspan="5" class="muted">No submitted applications yet.</td></tr>') +
+        '<tr><th>Total</th><th class="num">' + pool.totals.total + '</th><th class="num">' + pool.totals.eligible + '</th><th class="num">' + pool.totals.ineligible + '</th><th></th></tr>' +
+        '</tbody></table>';
+
+      const senPool = an.seniorityPool || { rows: [], total: 0 };
+      const senPoolTable = '<div style="margin-top:10px"><strong style="font-size:12px">Applicant Seniority Breakdown</strong><table><thead><tr><th>Seniority</th><th class="num">Count</th><th class="num">% of Pool</th><th>Bar</th></tr></thead><tbody>' +
+        senPool.rows.map(r => {
+          const pct = senPool.total ? Math.round((r.total / senPool.total) * 1000) / 10 : 0;
+          const tip = r.seniority + ': ' + r.total + '/' + senPool.total + ' applicants (' + pct + '%)';
+          return '<tr><td>' + esc(r.seniority) + '</td><td class="num">' + r.total + '</td><td class="num">' + pct + '%</td><td>' + svgMicroBar(r.total, Math.max(1, senPool.total), '#85754D', 95, 11, tip) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+
+      const poolNote = document.getElementById('poolNoteLine');
+      if (poolNote) {
+        poolNote.innerHTML = 'Submitted applicants by program (eligible vs. academic alert), seniority mix, and ' + aseLink('C.3', 'ASE C.3') + ' prior TA quarters.';
+      }
+      const opsTitle = document.getElementById('sumOpsTitle');
+      if (opsTitle) {
+        opsTitle.innerHTML = '6. First-Time TAs, Waitlist Depth &amp; Missing CV (' + aseLink('D.3', 'D.3') + ')';
+      }
+
+      const histHtml = '<div style="margin-top:12px"><strong style="font-size:12px;display:block;margin-bottom:4px">Prior Anthropology TA Quarters (' + aseLink('C.3', 'ASE C.3') + ' &lt;=5 vs. 6+)</strong>' + svgPriorTaHistogram(an.taHistoryDist || { buckets: [] }) + '</div>';
+      document.getElementById('sumApplicantPool').innerHTML = poolTable + senPoolTable + histHtml;
+
+      // 2. Seniority Placement Summary (Appointed TAs)
+      document.getElementById('sumSeniorityAppointed').innerHTML = svgSeniorityAppointedChart(an.seniorityAppointed);
+
+      // 3. TA Requests by Prefix & Quarter (clean numeric + Husky micro-bars, NO traffic-light emojis)
+      const pq = an.requestsByPrefixQuarter || { prefixes: [], quarters: [], matrix: {}, prefixTotals: {}, quarterTotals: {}, grandTotal: { requested: 0, filled: 0, gap: 0 } };
+      const pqHead = '<tr><th>Prefix</th>' + pq.quarters.map(q => '<th>' + esc(q.label) + '</th>').join('') + '<th>Row Total</th></tr>';
+      const pqBody = pq.prefixes.map(pref => {
+        const cells = pq.quarters.map(q => {
+          const c = (pq.matrix[pref] && pq.matrix[pref][q.key]) || { requested: 0, filled: 0, gap: 0 };
+          if (c.requested === 0 && c.filled === 0) return '<td class="cell-none">—</td>';
+          const pct = c.requested ? Math.round((c.filled / c.requested) * 100) : 100;
+          const barColor = c.gap > 0 ? '#85754D' : '#4B2E83';
+          const cellCls = c.gap > 0 ? 'cf-warn' : 'cf-ok';
+          const tip = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' slots filled (' + pct + '%, ' + Math.max(0, c.gap) + ' open)';
+          return '<td class="' + cellCls + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
+            (c.gap > 0 ? ' <span class="muted">(' + c.gap + ' open)</span>' : '') + '<br>' +
+            svgMicroBar(c.filled, Math.max(1, c.requested), barColor, 78, 10, tip) + '</td>';
+        }).join('');
+        const rt = pq.prefixTotals[pref] || { requested: 0, filled: 0, gap: 0 };
+        return '<tr><td><strong>' + esc(pref) + '</strong></td>' + cells + '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
+      }).join('');
+      const pqFoot = '<tr><th>Quarter Total</th>' + pq.quarters.map(q => {
+        const qt = pq.quarterTotals[q.key] || { requested: 0, filled: 0, gap: 0 };
+        return '<th>' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
+      }).join('') + '<th>' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
+      document.getElementById('sumPrefixQuarter').innerHTML = '<table><thead>' + pqHead + '</thead><tbody>' + pqBody + pqFoot + '</tbody></table>';
+
+      // 4. Guaranteed Funding Placement Grid (sortable & filterable)
+      renderFundingGrid();
+
+      // 5. Workload Balance, Match Quality & Course Level Breakdown
+      const wb = an.workloadBalance || { 0: 0, 1: 0, 2: 0, '3+': 0 };
+      const mq = an.matchQuality || {};
+      const lvl = an.byCourseLevel || {};
+      const lvlRows = Object.keys(lvl).sort().map(k =>
+        '<tr><td>' + esc(k) + '</td><td class="num">' + lvl[k].guaranteed + '</td><td class="num">' + lvl[k].nonGuaranteed + '</td><td class="num">' + lvl[k].total + '</td></tr>'
+      ).join('');
+      document.getElementById('workloadBox').innerHTML =
+        '<p style="margin-top:0"><strong>Annual Quarters Assigned per Applicant:</strong> 0 qtrs: ' + wb[0] + ' · 1 qtr: ' + wb[1] + ' · 2 qtrs: ' + wb[2] + ' · 3+ qtrs: ' + wb['3+'] + '</p>' +
+        '<p><strong>Match Quality:</strong> Prior TA: ' + (mq.priorTaHistory || 0) + ' · Satisfies: ' + (mq.satisfies || 0) + ' · Relevant: ' + (mq.relevantTo || 0) + ' · Manual Override: ' + (mq.manualOverride || 0) + '</p>' +
+        '<strong style="font-size:12px">Appointments by Course Level</strong>' +
+        '<table><thead><tr><th>Level</th><th class="num">Guaranteed</th><th class="num">Open Pool</th><th class="num">Total</th></tr></thead><tbody>' +
+        (lvlRows || '<tr><td colspan="4" class="muted">No active appointments yet.</td></tr>') + '</tbody></table>';
+
+      // 6. First-Time TAs Cross-Tab, Waitlist Depth & Missing Docs
+      const ftt = an.firstTimeCrossTab || [];
+      const fttHtml = ftt.length
+        ? '<table><thead><tr><th>First-Time TA</th><th>Program</th><th>AU</th><th>WI</th><th>SP</th></tr></thead><tbody>' +
+          ftt.map(f => '<tr><td><strong>' + esc(f.name) + '</strong>' + (f.guaranteedFunding ? ' ⭐' : '') + '</td><td>' + esc(f.program) + '</td><td>' + (courseListTips(f.quarters.AU) || '—') + '</td><td>' + (courseListTips(f.quarters.WI) || '—') + '</td><td>' + (courseListTips(f.quarters.SP) || '—') + '</td></tr>').join('') +
+          '</tbody></table>'
+        : '<p class="muted">No first-time TAs currently assigned.</p>';
+
+      const miss = an.missingDocsD34 || [];
+      const missHtml = '<div style="margin-top:10px"><strong style="font-size:12px">Missing ' + aseLink('D.3', 'D.3 CV') + ' (' + miss.length + '):</strong> ' +
+        (miss.length ? miss.map(m => esc(m.name)).join('; ') : '<span class="muted">None</span>') +
+        '<div class="muted" style="margin-top:3px">' + aseLink('D.4', 'Section D.4') + ' unofficial transcripts are accessed directly via MyGrad (no student upload required).</div></div>';
+
+      const zeroBuf = (an.waitlistDepth || []).filter(w => w.zeroBuffer);
+      const bufHtml = '<div style="margin-top:8px"><strong style="font-size:12px">Zero-Buffer Courses (' + zeroBuf.length + '):</strong> ' +
+        (zeroBuf.length ? zeroBuf.map(w => courseTipSpan(w.course, false) + ' ' + esc(w.quarter) + ' (' + w.eligible + '/' + w.slotsNeeded + ')').join('; ') : '<span class="muted">None</span>') +
+        '</div>';
+
+      document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml;
+    }
+
+    function applyWorkbenchData(d) {
+      WB = d;
+      if (d.cycle && d.cycle.Cycle_ID) document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
+      document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch';
+
+      document.getElementById('safeModeBanner').classList.toggle('show', Boolean(d.safeModeActive || d.isDryRunCycle));
+
+      const an = d.analytics || {};
+      const cov = an.guaranteedCoverage || { allCovered: true, coveredCount: 0, totalObligations: 0, uncoveredCount: 0, doubleBookedCount: 0, uncoveredItems: [] };
+      const gb = document.getElementById('guardrailBar');
+      if (cov.allCovered) {
+        gb.className = 'guardrail ok';
+        gb.innerHTML = 'GUARANTEED FUNDING GUARDRAIL OK: ' + cov.coveredCount + ' of ' + cov.totalObligations + ' funded student-quarters covered (0 uncovered, 0 double-booked).';
+      } else {
+        const alertParts = [];
+        if (Number(cov.uncoveredCount || 0) > 0) alertParts.push(cov.uncoveredCount + ' uncovered');
+        if (Number(cov.doubleBookedCount || 0) > 0) alertParts.push(cov.doubleBookedCount + ' double-booked');
+        const summaryClause = alertParts.length ? (alertParts.join(' and ') + ' funded student-quarter(s)') : 'funded student-quarter(s) require review';
+        gb.className = 'guardrail alert';
+        gb.innerHTML = 'FUNDING GUARDRAIL ALERT: ' + summaryClause + ': ' +
+          (cov.uncoveredItems || []).map(u => esc(u.studentName) + ' ⭐ (' + esc(u.quarterLabel) + ': ' + esc(u.state) + ')').join('; ');
+      }
+
+      document.getElementById('kpiGrid').innerHTML = [
+        ['Funded Covered ⭐', cov.coveredCount + '/' + cov.totalObligations],
+        ['Offers Sent', (an.funnel.OFFER_SENT || 0) + (an.funnel.CHANGE_SENT || 0)],
+        ['Accepted', an.funnel.ACCEPTED || 0],
+        ['Declined', an.funnel.DECLINED || 0],
+        ['Double-Booked', (an.doubleBookings || []).length],
+        ['First-Time TAs', (an.firstTimeTAs || []).length]
+      ].map(k => '<div class="kpi"><div class="num">' + esc(k[1]) + '</div><div class="lbl">' + esc(k[0]) + '</div></div>').join('');
+
+      document.getElementById('tabCntAsg').textContent = (d.assignments || []).length;
+      document.getElementById('tabCntFill').textContent = (an.courseFill || []).length;
+
+      const prevQ = document.getElementById('quarterFilter').value;
+      const qs = Array.from(new Set((d.assignments || []).map(a => a.Quarter))).filter(Boolean);
+      document.getElementById('quarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + qs.map(q => '<option' + (q === prevQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+
+      const prevFillQ = document.getElementById('fillQuarterFilter').value;
+      const fqs = Array.from(new Set((an.courseFill || []).map(c => c.quarter))).filter(Boolean);
+      document.getElementById('fillQuarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + fqs.map(q => '<option' + (q === prevFillQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+
+      const prevGridProg = document.getElementById('gridProgFilter').value;
+      const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
+      document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
+
+      renderTable();
+      renderFillTable();
+      renderAllocationSummary();
+    }
+
+    function load() {
+      google.script.run.withSuccessHandler(applyWorkbenchData)
+        .withFailureHandler(e => alert(e.message))
+        .getWorkbenchData(null);
+    }
+    load();
+  </script>
+</body>
+</html>

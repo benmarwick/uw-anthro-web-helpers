@@ -1,0 +1,328 @@
+# TA Allocation and ASE Policy Workflow: Master Plan
+
+## What This App Does
+
+This plan describes a single Google Apps Script web app for the entire Teaching Assistant (TA) lifecycle in the UW Department of Anthropology. Today, this work spans a Word document on SharePoint, two Google Forms, multiple Google Sheets, manual assignment emails, an emailed PDF job description form, and a separate end-of-quarter evaluation app.
+
+The new app unites those steps around one master Google Spreadsheet. That spreadsheet serves as the single source of truth for Part II of the Academic Student Employee (ASE) Appointment Document (merged with a linked Google Doc for Part I), the annual faculty update cycle, graduate student TA applications, guaranteed funding letter verification, automated ranking and live-analytics manual editing, per-student offer and feedback tracking, assignment emails with auto-created personal timesheets, start-of-quarter TA job description collection, and end-of-quarter handoff to the existing TA Evaluation System.
+
+Like [TA Evaluation System](../ta-evaluation-workflow/README.md) and [Graduate Review System](../grad-progress-review-workflow/README.md), this app runs entirely inside UW Google Workspace, verifies each user's UW login, uses no AI at runtime, and keeps FERPA-protected student records inside UW Drive.
+
+------------------------------------------------------------------------
+
+## Confirmed Design Decisions
+
+These decisions are locked in for the build:
+
+1.  **TA Evaluation System connection:** Keep [TA Evaluation System](../ta-evaluation-workflow/README.md) as a linked companion app for now. This app pushes confirmed quarterly assignments into its `TA_Evaluations` tab and syncs evaluation status, timesheets, and final PDF links back.
+2.  **ASE Document Part I storage:** Keep Part I (general provisions, eligibility, and ranking policy) in a linked Google Doc. When publishing each year's ASE Document, the app merges that Google Doc with the spreadsheet-generated Part II course directory.
+3.  **ASE Document version control:** Every approved edit to Part II courses, eligibility criteria, or course-to-criteria mappings is recorded in an immutable version history (`ASE_Versions`) with timestamp, editor UW email, change summary, and before/after field values. Authorized users can inspect the full revision log and side-by-side diffs inside `?view=ase-doc` (including Appendix III Revision Log on exported documents).
+4.  **Curriculum Forecast badges on the student application:** Hidden on `?view=apply`. Students see all non-Summer Part II courses without forecast badges so late shifts in faculty TA requests do not confuse applicants.
+5.  **External / non-Anthropology applicants:** Allow any signed-in `@uw.edu` account to open and submit `?view=apply` (keeping the ASE Part I `isInDepartment` priority rule in the ranking engine).
+6.  **Teaching Assistant Job Description form:** Build a digital web form inside the app (`?view=job-description`) using the exact 30-item duty checklist already defined in [ta-evaluation-workflow/Config.gs](../ta-evaluation-workflow/Config.gs#L110-L126). Instructor and TA complete and sign it before the first day of class, and the app emails the signed PDF automatically to `agp-advisor@uw.edu`, the instructor, and the TA.
+7.  **Student offer acceptance:** Assignment emails include a tokenized link to a **Confirm / Decline** page (`?view=offer&token=...`) inside the app so TAs update `Offers_History` automatically (with GPC override available in the workbench).
+8.  **Unified per-student instructor feedback scope:** Pull instructor feedback into `?view=student-profile` from [TA Evaluation System](../ta-evaluation-workflow/README.md) (`TA_Evaluations` status, signed evaluation PDFs, and timesheets) and uploaded OEA evaluation ACM scores only (keep Graduate Review academic course feedback separate).
+9.  **Weekly TA timesheets:** Auto-create one private Google Sheet copy per TA from the master [TA Timesheet Template](https://docs.google.com/spreadsheets/d/1UiPLvl3cb1R06zwCwvEN5-X1hbDYcWuc/edit?gid=1070026312#gid=1070026312), share edit access with the TA and view access with the instructor, and embed that personal link in the assignment email. Keep a prominent direct link to the master template in the Admin console and `Settings` so the GPC can edit the master anytime.
+10. **Prior TA history bootstrap (10-year scrape + flexible MyGrad/NetID matching):** Scrape 10 years of UW Time Schedule pages for `ANTH`, `ARCHY`, and `BIO A` to cover all current PhD students. Match names flexibly against MyGrad names and UW NetIDs (`<uwnetid>@uw.edu`) from the `Students` tab in [Graduate Review System](../grad-progress-review-workflow/README.md) (`1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q`), handling irregular spacing, capitalization, optional middle names, preferred names, and multi-part surnames, and flag any ambiguous matches for GPC review.
+
+------------------------------------------------------------------------
+
+## The Seven Steps at a Glance
+
+``` text
+  ONE-TIME SETUP (before first run)
+  =====================================================================
+  Seed Part II from 2027-28 ASE .docx + Scrape UW Time Schedule &
+  legacy records to pre-populate graduate students' prior TA history
+
+  ANNUAL CYCLE (once per academic year)
+  =====================================================================
+  Step 1: Faculty Update Cycle  -->  Step 2: GPC Curates & Publishes
+  Instructors confirm, edit,         GPC reviews changes, maps clean
+  or add Part II courses             eligibility criteria, checks TA
+                                     Forecast, merges Part I Doc +
+                                     Part II, publishes ASE Doc &
+                                     opens Student Application Portal
+                                                   |
+                                                   v
+  Step 3: Student Applications  -->  Step 4: Rank, Verify Funding &
+  Grad students verify pre-filled    Manual Edit Workbench
+  prior TA history, check subfield   App OCRs OEA PDFs & funding offer
+  criteria, upload funding letter,   letters, flags funded quarters,
+  OEA PDFs, CV, and transcript       runs ASE Part I C/D ranking; GPC
+                                     edits with live analytics & Notes
+
+  QUARTERLY CYCLE (Autumn, Winter, Spring)
+  =====================================================================
+  Step 5: Assignment Emails,    -->  Step 6: Start-of-Quarter TA Job
+  Personal Timesheets & Offers       Description Form Collection
+  App creates private timesheet      App collects the completed TA Job
+  copy, emails TA (cc instructor),   Description form before classes
+  tracks offers made & accepted      start and copies agp-advisor@uw.edu
+                                                   |
+                                                   v
+                                     Step 7: End-of-Quarter Handoff &
+                                     Unified Per-Student View
+                                     App pushes active TAs to TA
+                                     Evaluation System, syncs evals,
+                                     instructor feedback & timesheets
+```
+
+| Step | When | Who Acts | Plain-Language Summary |
+|------------------|------------------|------------------|------------------|
+| **1. Faculty Update Cycle** | Annual (Winter) | Instructors, GPC | Instructors view their current Part II course entries in a guided web page and click "No changes needed", propose edits, or submit a new course. |
+| **2. Curate and Publish ASE Document** | Annual (Winter/Spring) | GPC | GPC reviews diffs, maps courses to clean criteria, checks the Curriculum Forecast, merges the linked Part I Google Doc with Part II, and publishes the official ASE Document. |
+| **3. Student TA Applications** | Annual (Spring) | Graduate Students | Students verify pre-filled prior TA history, check subfield eligibility (`ANTH`, `ARCHY`, `BIO A`), report funding, and upload their funding offer letter, OEA PDFs, CV, and transcript. |
+| **4. Funding Checks, Ranking, and Manual Edits** | Annual + Quarterly updates | GPC | App parses funding offer letters and OEA PDFs, enforces guaranteed-funding placement checks, runs ASE Part I C/D ranking, and opens an editable workbench with live analytics and a persistent `GPC_Notes` column. |
+| **5. Assignment Emails, Timesheets, and Offer Tracking** | Before each quarter (and on changes) | GPC, TA | App creates a private timesheet copy per TA, sends initial or change emails (TA + cc instructor), and tracks offers made, accepted, declined, or changed per student. |
+| **6. TA Job Description Form Collection** | Start of each quarter | Instructor, TA | App collects the completed Teaching Assistant Job Description form before the first day of class, archives it in Drive, and notifies `agp-advisor@uw.edu`, instructor, and TA. |
+| **7. End-of-Quarter Handoff and Unified Student View** | End of each quarter | GPC, Instructor, TA | App pushes confirmed assignments to [TA Evaluation System](../ta-evaluation-workflow/README.md) (which collects timesheets and signed evaluations) and aggregates offers, assignments, evaluations, and instructor feedback in one per-student view. |
+
+------------------------------------------------------------------------
+
+## Existing Resources and How Each Connects
+
+| Resource | Link | Current Role | Role in the Unified App |
+|------------------|------------------|------------------|------------------|
+| **2027-28 ASE Document (Word on SharePoint)** | [2027-28 ASE Document - Copy.docx](https://uwnetid.sharepoint.com/:w:/r/sites/anthropology/_layouts/15/Doc.aspx?sourcedoc=%7B19F9404F-D866-4DB8-8965-B37A152336B5%7D&file=2027-28%20ASE%20Document%20-%20Copy.docx&action=default&mobileredirect=true&share=cQpPQPkZZti4TYlls3oVIza1EgUDNSDp6nMxZMBg_1ZXd0yLDw&wdslf=spodoclib-c) | Manually edited Word source for Part I and Part II | **One-time seed input.** Part I moves into the linked Part I Google Doc; Part II is parsed once with Python to seed `Courses`, `Criteria_Catalog`, and `Course_Criteria_Map`. |
+| **Department ASE Policy Document (SharePoint)** | [ASE Appointment Policy Document](https://uwnetid.sharepoint.com/:w:/s/anthropology/IQCSL8eTPICOQpJnJDdLKhYIAddRn-8w1dv9tuAR5907A74?e=YOAAOv) | Published reference copy for faculty and students | Replaced or refreshed each year by `?view=ase-doc` plus one-click exported Google Doc, PDF, and `.docx` snapshots. |
+| **Faculty Annual Course Update Form** | [Closed Google Form](https://docs.google.com/forms/d/e/1FAIpQLSewAuSJ01kEECZNpDGc_XKGE2sZKTD6-YmxVUaQ9TZnWcVoZw/closedform) | Collects instructor edits and new courses | **Replaced by `?view=faculty-update`**, which displays each course's current Part II text alongside one-click confirmation or edit controls. |
+| **2026-27 Student TA Application Form** | [Legacy TA Application Google Form](https://docs.google.com/forms/d/1mxCN2SqQHeep9nvWni1c53RTk5T2PPJhL2VrZJU4_cY/edit) | Collects student applications, checkboxes, funding letter, and PDFs | **Replaced by `?view=apply`**, fed directly from `Criteria_Catalog` and pre-populated with each student's scraped prior TA history. |
+| **TA Application Responses, Manual Edit, and Analytics Sheet** | [Responses (`gid=1270289789`)](https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1270289789#gid=1270289789), [Manual Edit (`gid=1685914320`)](https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1685914320#gid=1685914320), [Analytics / Summary (`gid=174868223`)](https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=174868223#gid=174868223) | Stores responses, `Ranked_Applicants_Manual_Edit` (with Notes), and summary analytics | **Replaced by the new Master Spreadsheet and `?view=workbench`**, keeping all summary analytics live while editing and preserving a `GPC_Notes` column. Also mined once during migration for prior TA history. |
+| **Existing TA Allocation Ranking Script** | [google-apps-ta-allocation-workflow.gs](../google-apps-ta-allocation-workflow.gs) and [Apps Script project](https://script.google.com/u/2/home/projects/1JbpEoRzFEPgIgiQYu_LC9fyc2_siE0_Hj3pXuzPh1PEEg4wngowhXYKC/edit) | Extracts OEA ACM scores and ranks applicants under ASE Part I C/D | **Refactored into `RankingEngine.gs`, `EvalParser.gs`, and `FundingParser.gs`** inside `ta-allocation-workflow/`. |
+| **Sub-Discipline Planning Sheets** | [ANTH](https://docs.google.com/spreadsheets/d/1LEg20-MM1noo5Kq6W4MYFe4IUObB5ZveDj8uGZ75fPE/edit?gid=57332291#gid=57332291), [ARCHY](https://docs.google.com/spreadsheets/d/1qu6Dl1ua2dLnkeR-j3ek1OJWAEVATlIdSJzjpH8CoAQ/edit?gid=907170236#gid=907170236), [BIO A](https://docs.google.com/spreadsheets/d/15UlwHFfsHngtT5VXnyLs6EinHqBtWuyOphy5ZaHLmXo/edit?gid=250576250#gid=250576250) | Faculty enter course schedules and TA requests by subfield | **Kept as upstream input.** Feeds the Curriculum Forecast sheet as today. |
+| **Anthropology Curriculum Forecast Sheet** | [Curriculum Forecast (`TA needs` tab)](https://docs.google.com/spreadsheets/d/1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0/edit?gid=1652963397#gid=1652963397) and [repo folder](../curriculum-forcast-public-page/) | Aggregates quarterly TA demand (`# TAs`) across subfields | **Live read-only integration.** Used in Step 2 (coverage checks), Step 4 (TA slot demand), and Step 5 (meeting schedule lookup). |
+| **Teaching Assistant Job Description Form (PDF)** | [TA Job Description PDF](https://drive.google.com/file/d/1PwTglhjpdEd2gL7qGBHzn0-UEm78lW7A/view?usp=sharing) | Blank PDF filled out by instructor and TA and emailed to `agp-advisor@uw.edu` | **Collected inside the app (`?view=job-description`)**, archived in Drive, and emailed automatically to `agp-advisor@uw.edu`, instructor, and TA. |
+| **Weekly TA Timesheet Master Template** | [TA Timesheet Google Sheet](https://docs.google.com/spreadsheets/d/1UiPLvl3cb1R06zwCwvEN5-X1hbDYcWuc/edit?gid=1070026312#gid=1070026312) | Master template copied by TAs for weekly workload tracking | **Master template stays directly editable by the GPC** (pinned in Admin console and `Settings`). App auto-creates one private copy per assigned TA and links it in the assignment email. |
+| **Working Together for Student Success Guide** | [Department Faculty/TA Guide](https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8) | Department best-practice guide for faculty and TAs | **Linked in every assignment email** and onboarding page. |
+| **UW / UAW Local 4121 Contract** | [UW Labor Relations CBA](https://hr.uw.edu/labor/unions/uaw/contract) | Collective bargaining agreement governing ASE appointments | **Linked in every assignment email** and on `?view=ase-doc`. |
+| **TA Evaluation System** | [Repo folder](../ta-evaluation-workflow/), [Web App](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec), [Master Sheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit), [Apps Script project](https://script.google.com/home/projects/1_PrgQr69MHSwukvT4HNUIdcA03iaYlBtogtrDWvjA8F2lojDMZHX2NTu) | Runs end-of-quarter instructor evaluation, TA self-evaluation, timesheet upload (`Timesheet.gs`), and signed PDF archive | **Live linked bridge (Step 7).** TA Allocation pushes confirmed quarterly rows into `TA_Evaluations` and reads back evaluation status, timesheet status, and signed PDFs into the unified per-student view. |
+| **Graduate Review System (`Students` Roster Read-Only)** | [Repo folder](../grad-progress-review-workflow/) and [Main Spreadsheet (`Students` tab)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) | Stores MyGrad student names, preferred first names, programs, subfields, and UW NetID emails (`@uw.edu`) | **Live read-only roster lookup** used to match scraped UW Time Schedule TA names to UW NetIDs (`@uw.edu`) and pre-fill student profile metadata. Academic course feedback stays separate from TA allocation. |
+| **UW Time Schedule and Bookmarklets** | [Time Schedule](https://www.washington.edu/students/timeschd/), [CEC Index](https://www.washington.edu/cec/), [bookmarklet-time-schedule-sections.js](../bookmarklet-time-schedule-sections.js) | Official UW quarterly section schedules and instructor ranks | **Used for the initial prior-TA history scrape** across `ANTH`, `ARCHY`, and `BIO A`, and optionally to populate meeting days/times and quiz sections in Step 5. |
+
+------------------------------------------------------------------------
+
+## Detailed Design of Key Capabilities
+
+### 1. Unified Per-Student View (Offers, Assignments, Feedback, and History)
+
+Clicking any graduate student in the Admin console opens their **Unified Student Profile** (`?view=student-profile&email=...`, GPC and Administrator only), combining every record for that student on one screen:
+
+- **Student Summary Card:** Name, UW email, program/subfield, seniority tier, total prior TA quarters (`<= 5` vs. `>= 6` badge), Academic Alert status, CV/Transcript links, and OEA mean ACM score.
+- **Guaranteed Funding Verification Panel:** Self-reported funded quarters, clickable link to their uploaded funding offer letter PDF, OCR-parsed excerpt, verification status (`AUTO_MATCHED`, `NEEDS_REVIEW`, `GPC_VERIFIED`), and green/red checkmarks confirming whether every funded quarter has an active TA assignment.
+- **Offer and Assignment Ledger (Chronological):** Every TA offer ever made to the student across quarters and cycles, showing:
+  - Quarter, Course, Instructor, Offer Type (`Initial` or `Change`), Date Offered, Student Response (`PENDING`, `ACCEPTED`, `DECLINED`, `REASSIGNED`), Response Date, Job Description PDF link, Personal Timesheet link, and `GPC_Notes`.
+  - Summary counters at the top: `Offers Made`, `Offers Accepted`, `Offers Declined`, `Quarters Completed`.
+- **Instructor Feedback and Evaluations Panel:**
+  - Every completed or in-progress record from [TA Evaluation System](../ta-evaluation-workflow/README.md) (`TA_Evaluations`): Term, Course, Instructor, Evaluation Status, direct link to the signed Evaluation PDF, and archived end-of-quarter Timesheet status.
+  - OEA evaluation mean ACM scores and uploaded OEA PDF links from TA applications.
+- **Complete Prior TA History:** Seeded from the Time Schedule scrape and updated automatically as each new quarter finishes.
+
+### 2. Guaranteed Funding Offer Letter Parsing and Hard Coverage Checks
+
+To make sure no student with guaranteed funding is missed in any quarter they are funded for:
+
+1.  **Upload on Application (`?view=apply`):** When an applicant answers "Yes" to guaranteed funding for any quarter (`AUT`, `WIN`, or `SPR`), the form highlights a required **Funding Offer Letter upload** (PDF, DOCX, or image) with a tip explaining which letter to upload.
+2.  **Automated OCR Parsing (`FundingParser.gs`):** Using the same Drive API OCR method already proven in `parseEvaluationsPDF` ([google-apps-ta-allocation-workflow.gs](../google-apps-ta-allocation-workflow.gs#L252-L284)), the script extracts text from each uploaded letter and searches for:
+    - Matching academic years (`2027-28`, `2027-2028`, or multi-year spans covering the active cycle).
+    - Quarter commitments (`Autumn`, `Winter`, `Spring`, `three quarters`, `9-month`, `academic year`).
+    - Funding type phrases (`Teaching Assistant`, `TA`, `ASE`, `guaranteed funding`, `fellowship`, `RA`).
+    - Student name confirmation.
+3.  **Clear Verification Flags (Human-in-the-Loop):** Because funding letters differ across cohorts and external fellowships, the parser flags each applicant rather than silently overriding them:
+    - `AUTO_MATCHED`: Parsed quarters match self-reported quarters.
+    - `MISMATCH`: Parsed quarters differ from self-reported quarters (highlighted amber with the extracted quote shown side by side).
+    - `NEEDS_REVIEW`: Letter could not be parsed cleanly (scanned image or unusual phrasing; one click opens the PDF).
+    - `MISSING_LETTER`: Applicant claimed guaranteed funding without uploading a letter.
+    - `GPC_VERIFIED`: GPC clicked **Verify** (and optionally edited the verified funded quarters).
+4.  **Hard Placement Guardrails (During Ranking and Manual Editing):**
+    - The ranking engine uses the **verified funded quarters** (falling back to self-reported only until verified, with an unverified warning banner).
+    - A sticky **Guaranteed Funding Coverage Bar** sits at the top of the Manual Edit Workbench and recalculates after every edit:
+      - Shows `Covered / Total Funded Student-Quarters` and lists every uncovered, declined, or double-booked funded student-quarter in red.
+      - Clicking any red item jumps straight to that student and quarter, listing all courses where they are eligible (both `Satisfies` and `Relevant To` plus open slots).
+      - Before sending quarterly assignment emails, the app runs a pre-send audit alerting the GPC if any verified funded student still lacks an assignment for that quarter (unless explicitly marked with a documented exception such as `On Leave`, `Fellowship`, or `RA`).
+
+### 3. Manual Edit Workbench, Persistent Notes, and Live Analytics
+
+The GPC works in an interactive **Allocation Workbench** (`?view=workbench`, mirrored directly to the `Assignments` tab in the spreadsheet):
+
+- **Persistent `GPC_Notes` Column:** Mirrors `Ranked_Applicants_Manual_Edit` from the legacy workbook ([`gid=1685914320`](https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1685914320#gid=1685914320)). Notes are keyed by `(Cycle_ID, Quarter, Course_Code, Student_Email)` and preserved whenever you adjust assignments or re-run ranking.
+- **Live Recomputed Analytics Panel (Matching Legacy Summary Tabs + New Insights):** Every table and chart updates live as you swap TAs, record declines, or approve overrides:
+
+| Analytics View | Source | What It Shows During Manual Editing |
+|------------------------|------------------------|------------------------|
+| **Guaranteed Funding Placement Grid** | Existing (`Allocation_Summary`) | Student x Quarter color-coded matrix (`Field Match`, `Fallback`, `Relevant To`, `Displacement [D]`, `UNPLACED`) with hover details. |
+| **Guaranteed Funding Obligation Guardrail** | **New** | Hard count of verified funded student-quarters covered vs. uncovered, including declines that reopened a funding obligation. |
+| **Course Fill Rate and Understaffing Risk** | Existing (`Allocation_Summary`) | Per course and quarter: Slots Needed, Eligible Applicants, Assigned, Waitlisted, highlighting understaffed and zero-buffer courses. |
+| **Offer Funnel and Yield Tracker** | **New** | Live counts by quarter: `Proposed`, `Offer Sent`, `Accepted`, `Declined`, `Changed`, `Unfilled Slots`, and pending responses older than N days. |
+| **Student Annual Workload Balance** | **New** | Distribution of students assigned `0`, `1`, `2`, or `3` quarters for the year, flagging accidental double-bookings in the same quarter and eligible unfunded students with `0` quarters. |
+| **Match Quality and Override Impact** | **New** | Share of assignments that are `Field Match + Satisfies / Prior TA` vs. `Relevant To` vs. `Cross-Subfield Fallback` vs. `Manual Override`, showing the exact trade-offs of manual edits. |
+| **Course Continuity vs. First-Time TAs** | Existing + **Enhanced** | Combines the First-Time TA Mentorship Cross-Tab (0 prior quarters) with a `Prior TA for This Course` continuity indicator so large intro courses are not overloaded with all first-time TAs. |
+| **Applicant Pool, Seniority, and Prior-TA Distributions** | Existing (`Allocation_Summary`) | Breakdowns by program/subfield, seniority (`PhD Candidate`, `UW MA`, `Pre-comprehensive`), and prior TA quarters (`0` through `6+`, highlighting the ASE C.3 `<= 5` vs. `6+` threshold). |
+| **Funding Allocation by Course Level and Waitlist Depth** | Existing (`Allocation_Summary`) | Guaranteed vs. non-guaranteed placements by 100/200/300/400-level courses, plus waitlist strength (`Prior TA`, `Satisfies`, `Relevant To`) per course. |
+| **Displacement Log and D.3/D.4 Missing Docs** | Existing (`Allocation_Summary`) | Pass 1B displaced open-pool applicants and missing CV or transcript flags. |
+
+### 4. Context-Rich, Guided User Interface for Faculty and Students
+
+Every faculty-facing and student-facing page follows clear orientation and guidance standards:
+
+- **Distinct Visual Identity:** Warm ochre / slate-gold header banner and `[TA Allocation]` / `[ASE Policy]` email prefixes so users never confuse this system with the purple `[TA Evaluation]` app, forest-green `[Grad Student Course Feedback]` app, or navy/teal `[Grad Student Annual Review]` app.
+- **Persistent "Where You Are" Progress Stepper:**
+  - **Student Application (`?view=apply`):** `1. Profile & Funding` -\> `2. Prior TA History` -\> `3. Course Eligibility` -\> `4. Uploads & Review` -\> `5. Submitted`.
+  - **Faculty Annual Update (`?view=faculty-update`):** `1. Your Courses` -\> `2. Review & Confirm / Edit` -\> `3. Submitted`.
+  - **Job Description (`?view=job-description`):** `1. Instructor Draft` -\> `2. TA Review` -\> `3. Archived & Sent`.
+- **Context Banner on Every Page:** Displays the active academic year (`2027-28`), signed-in UW account, exact deadline, current save status (`Draft saved at 2:14 PM`), and a one-line help contact (`bmarwick@uw.edu` / `agp-advisor@uw.edu`).
+- **Inline Plain-Language Tips and Examples:** Short, scannable callout boxes right next to each task (for example: how ASE C.3 counts prior quarters, which page of a funding offer letter to upload, why subfield eligibility tabs are optional so students only check subfields they want, and what `satisfies requirements of` vs. `relevant to requirements of` means).
+- **Pre-Submit Checklist and Receipt:** Before final submission, the page lists any missing required fields or recommended attachments (such as a missing funding letter when "Yes" is selected), shows a clean summary of selections, and emails a copy/receipt to the user.
+
+### 5. Assignment Emails, Auto-Created Personal Timesheets, and Status Updates
+
+1.  **Master Timesheet Access:** The master [TA Timesheet Google Sheet](https://docs.google.com/spreadsheets/d/1UiPLvl3cb1R06zwCwvEN5-X1hbDYcWuc/edit?gid=1070026312#gid=1070026312) ID lives in `Settings` and appears as a pinned **"Edit Master Timesheet Template"** button at the top of the Admin console so you can update it anytime.
+2.  **Auto-Created Private Copy per TA:** When preparing an assignment email (or clicking **Create Timesheets for Quarter**), the app copies the master template into a Drive folder (`TA_Timesheets/<Cycle>/<Quarter>/`), names it cleanly (for example, `TA_Timesheet_WI27_ANTH377_Zdena`), grants **Edit** access to the TA and **View** access to the instructor (plus owner access to GPC/Administrator), and stores the file ID and URL on the `Assignments` row.
+3.  **Initial (`TA-1`) and Change (`TA-2`) Email Templates:** Matches your exact current email structure:
+    - `To: TA`, `CC: Instructor`.
+    - Inserts quarter, course code, meeting days/times and sections (`TTh 3:30-5:20, no sections`), instructor name, and contract start date (`16 Dec 26`).
+    - Gives the instructor the link to submit/complete the Teaching Assistant Job Description form in the app before the first day of class (copying `agp-advisor@uw.edu` and the TA) along with expectations and written feedback instructions.
+    - Gives the TA the direct link to their **pre-created private timesheet copy** (no manual "Make a copy" step needed), reminding them to update it weekly and share it in weekly meetings.
+    - Includes links to [Working Together for Student Success](https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8), the [UW / UAW Local 4121 Contract](https://hr.uw.edu/labor/unions/uaw/contract), and Denny Hall 4th floor loft desk space requests (`anthinfo@uw.edu`), plus the GPC signature block.
+4.  **Automatic Status and Offer Tracking:** Sending records `Assignment_Status = OFFER_SENT` (or `CHANGE_SENT`), logs the email in `Offers_History` and `Email_Log`, and includes a tokenized **Confirm / Decline Assignment** link (`?view=offer&token=...`) so TAs update `Offers_History` automatically (with GPC override available in the workbench).
+
+### 6. Initial 10-Year Time Schedule Scrape to Pre-Populate Prior TA History
+
+Before launching the first application cycle, a one-time bootstrap script assembles each current graduate student's prior TA history:
+
+1.  **UW Time Schedule Scrape (`ANTH`, `ARCHY`, `BIO A` across 10 years):** Using the parsing logic already proven in [bookmarklet-time-schedule-sections.js](../bookmarklet-time-schedule-sections.js) (plus your authenticated session when needed), scrape historical quarterly pages at `https://www.washington.edu/students/timeschd/<QUARTER>/` (`anthro.html`, `archy.html`, `bioanth.html`) covering the last 10 academic years (40 quarters).
+2.  **Flexible MyGrad Name to UW NetID Matching:**
+    - Pull MyGrad student records (`Email`, `Name`, `Preferred_First`, `Program`, `Subfield`) from the `Students` tab of [Graduate Review System](../grad-progress-review-workflow/README.md) (`1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q`) or a fresh MyGrad export.
+    - Normalize both Time Schedule names (`Last,First`) and MyGrad names before matching: Unicode accent folding, case folding, collapsing multiple spaces, removing punctuation and pronouns, stripping middle names/initials, testing multi-part surnames (`van`, `de`, `del`, hyphenated last names), checking `Preferred_First`, and applying surname + first-initial fallback.
+    - Cross-check against the UW Course Evaluation Catalog (`washington.edu/cec/`) graduate ranks (`Teaching Assistant`, `Pre-doctoral Associate`, `Pre-doctoral Instructor`) and merge with prior records from the legacy [TA Application Sheet](https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1270289789#gid=1270289789) and [TA Evaluations Sheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit).
+    - Output every match with a confidence tag (`EXACT`, `NORMALIZED`, `NEEDS_REVIEW`) keyed by UW NetID email (`<uwnetid>@uw.edu`), so when a student signs in to `?view=apply` with their UW Google account, their prior TA history loads automatically as editable rows (with a clear tip to add any missing no-section or out-of-department TAships).
+3.  **Ongoing Self-Updating History:** After the initial seed, every completed quarter in `Assignments` appends automatically to `Student_TA_History`, so you never need to scrape the Time Schedule for prior history again.
+
+### 7. ASE Document Version Control
+
+Because the ASE Appointment Document is a formal departmental and union-facing policy document, the app maintains full version control:
+
+- **Per-Edit History (`ASE_Versions`):** Every approved change to a course description, quarter offering, eligibility criterion, or `Course_Criteria_Map` link appends an immutable revision row recording `Version_ID`, `Cycle_ID`, `Timestamp`, `Actor_Email`, `Entity_Type`, `Entity_ID`, `Change_Type` (`CREATE` / `UPDATE` / `RETIRE`), `Before_JSON`, `After_JSON`, and `Change_Note`.
+- **In-App History Inspector (`?view=ase-doc` History tab):** Faculty, students, and the GPC can view a chronological revision log and inspect field-by-field diffs between any two versions (and the GPC can restore a prior course entry if needed).
+- **Published Snapshots and Appendix III:** Clicking **Publish Cycle** freezes `Cycle_Snapshots`, updates **Appendix III (Revision Log)** in the exported Google Doc / PDF / `.docx`, and archives the exported files in Drive with permanent version labels (`ASE_Document_2027-28_v1.0.pdf`).
+
+------------------------------------------------------------------------
+
+## Master Spreadsheet Structure
+
+| Tab | Contents |
+|------------------------------------|------------------------------------|
+| `Settings` | Master links and IDs (Part I Google Doc ID, Master Timesheet Template ID, Curriculum Forecast ID, TA Evaluation Sheet ID, Archive Drive Folder ID, GPC and `agp-advisor@uw.edu` addresses) |
+| `Cycles` | Active and past academic years (`2027-28`), review and application windows, quarter labels (`AUT27`/`WIN28`/`SPR28`), contract start dates, and published ASE Document links |
+| `Courses` | All Part II courses, subfields, quarters offered, job descriptions, raw eligibility text, additional criteria, lead instructors, and active status |
+| `Criteria_Catalog` | Standardized eligibility statements (`Criterion_ID`, `Subfield`, `Prompt_Text`, `Alt_Group_ID`, `Active`) |
+| `Course_Criteria_Map` | Explicit mapping from each `Criterion_ID` to `Course_Code` with `Strength` (`SATISFIES` or `RELEVANT`) |
+| `Faculty_Change_Requests` | Annual instructor confirmations, edit proposals, new courses, and GPC review status |
+| `Cycle_Snapshots` | Frozen copy of `Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` at publish time |
+| `ASE_Versions` | Immutable edit log of every approved change to courses, criteria, and mappings (`Before_JSON`, `After_JSON`, `Actor_Email`, `Timestamp`, `Change_Note`) powering the in-app history inspector and Appendix III |
+| `Student_TA_History` | Pre-populated (from 10-year Time Schedule scrape + flexible MyGrad/NetID matching + legacy sheets) and continuously updated record of every student's prior TA quarters and courses |
+| `Applications` | Student applications, self-reported and OCR-verified guaranteed funding status, funding letter file ID/excerpt, OEA ACM score, CV/transcript links |
+| `Application_Eligibility` | Structured rows linking each application to selected `Criterion_ID`s and resolved course eligibility |
+| `Ranked_Applicants` | Full per-course ranked table from ASE Part I Section C/D + Pass 1B displacement |
+| `Allocation_Summary` | Snapshot of summary tables (mirrored live in `?view=workbench`) |
+| `Assignments` | Editable quarterly assignment workbench including `GPC_Notes`, schedule/sections, personal timesheet link, job description file/status, and synced TA Evaluation status |
+| `Offers_History` | Append-only per-student ledger of every offer made, changed, accepted, or declined |
+| `Audit_Log` + `Email_Log` | Immutable audit trail and outgoing email log |
+
+------------------------------------------------------------------------
+
+## One-Time Migration Plan for 2027-28
+
+1.  **Seed Part I and Part II:** Move Part I of `2027-28 ASE Document - Copy.docx` into the linked Part I Google Doc; parse Part II with Python (`python-docx`) applying all finalized eligibility normalization rules (excluding Summer-only courses from the academic-year application while keeping Summer + Aut/Win/Spr courses, removing preference wording except meaning-changing cases like `BIO A 201`, standardizing verbs except attendance-only cases like `ARCHY 101`, replacing vague references with course codes, splitting `"or"` alternatives, and mapping `SATISFIES` vs. `RELEVANT` links). Review and approve the table, then import once.
+2.  **Verify legacy form fields:** Inspect the legacy [2026-27 Student Application Form](https://docs.google.com/forms/d/1mxCN2SqQHeep9nvWni1c53RTk5T2PPJhL2VrZJU4_cY/edit) and closed [Faculty Update Form](https://docs.google.com/forms/d/e/1FAIpQLSewAuSJ01kEECZNpDGc_XKGE2sZKTD6-YmxVUaQ9TZnWcVoZw/closedform) so no existing question is dropped.
+3.  **Run the initial prior-TA scrape:** Scrape UW Time Schedule (`ANTH`, `ARCHY`, `BIO A`) + merge with legacy sheets to populate `Student_TA_History`.
+4.  **Retire legacy script bugs from [google-apps-ta-allocation-workflow.gs](../google-apps-ta-allocation-workflow.gs):** Replace single-column criteria reads (`lines 534, 636`), combined-parenthetical regex parsing (`lines 496, 575`), and hardcoded quarter headers (`AUT26`/`WIN27`/`SPR27`) with structured tab lookups.
+
+------------------------------------------------------------------------
+
+## Phased Build Roadmap
+
+| Phase | Deliverable | Value Unlocked Immediately |
+|------------------------|------------------------|------------------------|
+| **Phase 1: Data Seed, Prior-TA Scrape, and ASE Document Hub** | Python `.docx` parser, UW Time Schedule prior-TA scrape, Master Spreadsheet setup, `clasp` project skeleton, `?view=ase-doc`, and Part I Doc + Part II merger/exporter | Single source of truth for `2027-28` ASE Document and pre-populated prior TA history are live. |
+| **Phase 2: Guided Faculty Update and GPC Curation Loop** | `?view=faculty-update` (with progress stepper and tips), `?view=curation` diff queue, structured criteria mapper, Forecast coverage check, and cycle publishing | Replaces the closed faculty Google Form and removes manual Word editing permanently. |
+| **Phase 3: Guided Student Application, Funding Letter Verification, and Ranking Workbench** | `?view=apply` (drafts, pre-filled TA history, subfield criteria, funding letter + PDF uploads), `FundingParser.gs`, `EvalParser.gs`, `RankingEngine.gs`, and `?view=workbench` with `GPC_Notes`, guaranteed-funding guardrails, and live analytics | Replaces the student Google Form and gives the GPC a live-analytics manual editing studio with hard funding-coverage checks. |
+| **Phase 4: Assignment Emails, Auto-Timesheets, Job Description Collection, Unified Student View, and Evaluation Bridge** | Initial/Change email sender, auto-created private timesheet per TA, offer tracking (`Offers_History`), Job Description collection, `?view=student-profile`, and linked bridge to [TA Evaluation System](../ta-evaluation-workflow/README.md) | Completes the end-to-end TA lifecycle from annual policy updates through signed end-of-quarter evaluations and archived timesheets. |
+
+------------------------------------------------------------------------
+
+## Build Status
+
+All design decisions are finalized. Phase 1 is underway:
+
+1.  Parse [2027-28 ASE Document.docx](2027-28%20ASE%20Document.docx) to extract Part I, Part II courses, and normalized eligibility criteria (`Courses`, `Criteria_Catalog`, `Course_Criteria_Map`) for GPC review.
+2.  Build the 10-year UW Time Schedule prior-TA history scraper with flexible MyGrad/NetID matching against `Students` (`1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q`).
+3.  Scaffold the `ta-allocation-workflow/app/` Google Apps Script web app codebase (using `clasp`) and Master Spreadsheet schema.
+
+Build Questions
+
+1.  Can we scrape students' transcripts on MyGrad to identify what qualifying courses they have already taken and passed, and pre-fill the eligibility check-boxes?
+2.  Can we save the students eligibility check-boxes and then pre-fill the next year's form for that student based on their previous application, and they can check additional boxes as they need to?
+3.  Can we auto-send weekly emails to TAs to warmly remind them to fill out their timesheet, until the TA evaluation process starts?
+4.  Do we have a launch web page where we can update the name of the GPC, set the dates to begin the process, have a dashboard with elegant, minimalist Ed Tufte style visualisations of the workflow status, click buttons to view the status of the process, see links to useful resources
+5.  We will need to update the list of student names and their details every year as new students are admitted to the program, ensure this is an easy and obvious step in the workflow, we don't want to exclude new students
+6.  Can we parse the funding offer letters previous submitted to our old form and update our new app records with the years and quarters that students have been already awarded funding?
+
+Live Round Trip Test Questions
+
+1.  In the workbench we need a view where we can see an **Allocation_Summary view** like we have on <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=174868223#gid=174868223> especially **APPLICANT POOL STATISTICS, Seniority Placement Summary (Appointed TAs), TA Requests by Prefix and Quarter** These should have elegant visualisations to make them quick and easy to read
+2.  In the workbench we need to see the full set of eligible and ranked applicants for each course, similar to the **Ranked_Applicants** view in <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1776536234#gid=1776536234>, maybe this could be a 'click to expand' action for each row on the existing Course Fill Rate
+3.  Can we populate the app with the data from <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1776536234#gid=1776536234> and fill with current student's TA history, to see how it looks and works before we go live?
+4.  The email design and styling is too chunky and bulky, with too many big blocks of color. streamline it so it's elegant, efficient, easy to read, very easy to understand what to do
+5.  Write a detailed readme with a step by step instructions that anyone could follow to run the workflow. Inlcude links to the launch page (this should be the hub where everything can be started from and monitored), workbench (a tab of the launch page or linked to it) and spreadsheet
+6.  Use red/green emoji traffic light to indicate status for each course, has/has not a TA, use a simple, elegant emoji or icon to follow students with guaranteed funding
+7.  If a student is declining, ask them to give a reason, with e.g. obtained funding from elsewhere, please give details.
+
+Wave C Questions
+
+1.  One the workbench the colours are too much, tone them right back, adopt a UW husky palette, dial back some of the traffic light emojis on **Allocation Summary**
+2.  Give tool-tips for all visualiations, tool tip of course name for course prefix and number everywhere there is a course prefix and number
+3.  Can we auto-insert instructor names and emails and **Schedule & Sections**?
+4.  Sort and filter on Guaranteed Funding Placement Grid, Course Fill Rate & Click-to-Expand Ranked Applicants, Editable Assignments (with Persistent GPC_Notes)
+5.  The pill shades have too rounded corners, make them cell fill
+6.  **GPC_Notes needs to auto-expand as we type**
+7.  **Student** profile needs to show more info, like eligibility status, degree milestones, link to mygrad student page, start year in program, advisor name, show years and quarters of guaranteed funding, course evalution metrics, GPA, what else do we need to see here? some data rich elegant visusaltions, most recent CV, transcript
+8.  add a link to ta-allocation-workflow in the top-level readme.md
+
+Wave D questions
+
+1.  in every place where the ASE doc is cited, e.g. '**ASE C.3'** or '**Section D.2',** link to the full text of that section
+2.  **Unified Per-Student TA & Graduate Record** should include link to student page in mygrad, not student list, the Eligibility Status, Availability & Qualified Part II Courses should have expandable cells, not all open on first view
+3.  Unified per student view Multi-Year Guaranteed Funding & TA Teaching Timeline should link to evals and timesheet for each completed TA quarter, use an icon or emoji with tooltips for this
+4.  Launch control center needs some status indicator and logical structure of elements. Tell the user what stage of the process we are in currently, using the steps in the Lifecycle Overview in the readme. It must be very obvious at a glance where we are at in the process, and what needs to be done right now
+5.  Launch control centre, **End-to-End Workflow Status**, fade text for stages completed in the current cycle, bold the current stage, normal weight for upcoming stages
+6.  Launch control has too many uniformative visualisations. Keep only the most infromative ones. Remove details that don't give insight. Too much empty white space, compact it up, make it more data dense and information rich,
+7.  Why do we fail to get many instructor emails? resolve that
+8.  **Cycle Dates & Contract Starts** include link to UW academic calendar page
+9.  on 'Editable Assignments (with Persistent GPC_Notes)' remove underscore, and add a batch 'email', because we will likely review each row, change the status, and then want to send the emails only after we have reviewed all the rows. Not send email one row at a time.
+10. Put the 'Prior TA History' , 'Satisfies' etc closer to the student's name, not at the course name, e.g. in col 'Assigned TA',
+11. Since we are getting the transcript from MyGrad, remove requirement that students upload their own. Keep links to it on Course Fill Rate & Click-to-Expand Ranked Applicants and elsewhere, but link to MyGrad Transcript page directly
+
+Wave E questions
+
+1.  In email template "Sharing why you are declining helps the department protect your guaranteed funding record and reassign this course promptly." do not mention 'your guaranteed funding record'
+2.  email for **TA JOB DESCRIPTION — READY FOR YOUR SIGNATURE link takes me to completed PDF of** Teaching Assistant Job Description Form. I cannot review and sign. Only see the PDF
+3.  I am not seeing emails to the instructor to fill out the job description form
+4.  Don't show alert for ' **0 double-booked funded student-quarter(s)'**
+
+Wave F tasks
+
+1.  In the emails, move the action buttons to the bottom of the email, I'm worried people will miss the 'Next Steps' text
+2.  still not seeing actual Teaching Assistant Job Description Form to complete when clicking buttons in the emails, only the completed PDF form
+3.  In Editable Assignments (with Persistent GPC Notes), remove the indicators for what made a student eligible, let that live on 'Course Fill Rate & Click-to-Expand Ranked Applicants' only
+4.  'Assign to Slot' dropdown in the table 'Course Fill Rate & Click-to-Expand Ranked Applicants' has only one item, it should have more
+5.  'Applicant Pool Statistics' tool tip for all numbers in this table should show student names and guaranteed funding status, also for 'Seniority Placement Summary (Appointed TAs)' 'Appointed' column
+6.  Prior Anthropology TA Quarters plot has overlap on text
+7.  'TA Requests by Prefix and Quarter' tool tip should list courses for each cell
+8.  Student's name anywhere should link to their 'Unified Per-Student TA & Graduate Record '
+9.  'Workload Balance, Match Quality & Course Levels' tool tip for every cell should show list of student names and guaranteed funding status
+10. 'Teaching Assistant Job Description Form' make the 4 text fields required for submission
+11. For each row of '**End-to-End Workflow Status' column Lifecycle Step** add detailed tool tips that explain what each step does in detail, remove red cell fill from **Status Detail column**
+12. For courses with no data in the ASE Document, any student is eligible
+13. After 'publish ASE Document' I do not see any status change on the launch page, still seeing '**Curate & Publish ASE Document'**
+14. '**Auto-Fill Instructors & Emails' seems in the wrong place in the upper right of the launch page, find a better place**

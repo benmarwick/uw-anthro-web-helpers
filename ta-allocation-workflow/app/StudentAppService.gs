@@ -1,0 +1,1648 @@
+/**
+ * Phase 3 (+ Waves A/B): Student Application Portal Service & Workbench Controller
+ *
+ * - Allows ANY signed-in @uw.edu account to submit/save a TA application
+ *   (supporting external non-Anthropology applicants).
+ * - Q5: Pre-fills profile metadata from Graduate Review `Students` (read-only)
+ *   with fallback to `Incoming_Students` for newly admitted cohorts, parsing
+ *   MyGrad "Last, First Middle" names cleanly and preferring Preferred_First.
+ * - Q1 + Q2: Pre-fills Step 3 eligibility checkboxes on new-cycle visits by
+ *   unioning `Student_Transcript_Prefill` (AUTO_CHECK only; SUGGEST_CONFIRM
+ *   shown as amber prompts), `Student_TA_History` (7 prior-TA criteria), and
+ *   the student's most recent prior SUBMITTED `Application_Eligibility` rows
+ *   (classifying unchanged, wording-modified, and retired criteria via stable
+ *   `Criterion_ID`s). Active-cycle drafts/submissions always win.
+ * - Q6: Reads `GPC_VERIFIED` rows in `Student_Funding_Ledger` to pre-fill
+ *   guaranteed funding quarters and waive forced letter re-upload.
+ * - Hides Curriculum Forecast badges on ?view=apply (per finalized decision).
+ * - Handles base64 Drive uploads (funding letter, OEA PDFs, CV, transcript)
+ *   into ARCHIVE_FOLDER_ID with strict size checks.
+ * - Powers the GPC Allocation Workbench (?view=workbench) with persistent
+ *   `GPC_Notes`, manual TA edits, and live recomputed analytics.
+ */
+
+const PRIOR_TA_CRITERIA_MAP_ = {
+  'CRIT-ANTH-01B': ['ANTH203'],
+  'CRIT-ANTH-03B': ['ANTH211', 'ANTH213'],
+  'CRIT-ANTH-04B': ['ANTH215'],
+  'CRIT-ARCHY-01B': ['ARCHY101'],
+  'CRIT-ARCHY-02B': ['ARCHY105'],
+  'CRIT-ARCHY-05B': ['ARCHY212'],
+  'CRIT-BIOA-03B': ['BIOA201']
+};
+
+const MYGRAD_ID_SENTINEL_ = '__MYGRAD_ID__';
+const MYGRAD_DETAIL_BASE_URL_ = 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=';
+const MYGRAD_TRANSCRIPT_BASE_URL_ = 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/transcript?id=';
+
+const NAME_PARTICLES_ = {
+  da: 1, das: 1, de: 1, del: 1, della: 1, den: 1, der: 1, di: 1, dos: 1, du: 1,
+  la: 1, le: 1, lo: 1, op: 1, st: 1, 'st.': 1, ten: 1, ter: 1, van: 1, von: 1
+};
+
+function normSimpleCourseKey_(code) {
+  if (typeof normCodeKey_ === 'function') return normCodeKey_(code);
+  return String(code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+}
+
+function isTruthyYes_(val) {
+  const s = String(val === undefined || val === null ? '' : val).trim().toUpperCase();
+  return val === true || s === 'YES' || s === 'TRUE' || s === '1' || s === 'Y';
+}
+
+/**
+ * Q5: Parses MyGrad "Last, First Middle" names (and standard "First Last"
+ * names) cleanly, preferring `preferredFirst` when supplied.
+ */
+function parseMyGradName_(rawName, preferredFirst) {
+  const pref = String(preferredFirst || '').trim();
+  const s = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!s) {
+    return { firstName: pref, lastName: '', legalFirst: '' };
+  }
+  if (s.indexOf(',') !== -1) {
+    const idx = s.indexOf(',');
+    const lastPart = s.slice(0, idx).trim();
+    const restPart = s.slice(idx + 1).trim();
+    const firstToks = restPart ? restPart.split(/\s+/) : [];
+    const legalFirst = firstToks[0] || '';
+    return {
+      firstName: pref || legalFirst,
+      lastName: lastPart,
+      legalFirst: legalFirst
+    };
+  }
+  const toks = s.split(/\s+/);
+  if (toks.length === 1) {
+    return { firstName: pref || toks[0], lastName: '', legalFirst: toks[0] };
+  }
+  let splitIdx = toks.length - 1;
+  while (splitIdx > 1 && NAME_PARTICLES_[toks[splitIdx - 1].toLowerCase()]) {
+    splitIdx--;
+  }
+  const legalFirst = toks[0];
+  const lastPart = toks.slice(splitIdx).join(' ');
+  return {
+    firstName: pref || legalFirst,
+    lastName: lastPart,
+    legalFirst: legalFirst
+  };
+}
+
+/**
+ * Q5: Maps Graduate Review / Incoming_Students Program + Subfield columns into
+ * the exact `<select id="program">` values on StudentApplyPage.html.
+ */
+function inferProgramFromRoster_(row) {
+  if (!row || typeof row !== 'object') return '';
+  const prog = String(row.Program || '').trim();
+  const sub = String(row.Subfield || '').trim();
+  const combined = (prog + ' ' + sub).toLowerCase();
+
+  // Already an exact application program label
+  if (/^sociocultural\s+phd$/i.test(prog)) return 'Sociocultural PhD';
+  if (/^archaeology\s+phd$/i.test(prog)) return 'Archaeology PhD';
+  if (/^biological\s+anthropology\s+phd$/i.test(prog)) return 'Biological Anthropology PhD';
+  if (/^anthropology\s+ma/i.test(prog)) return 'Anthropology MA / MAGH';
+  if (/^other\s+uw/i.test(prog)) return 'Other UW Graduate Program';
+
+  if (/\bmagh\b|\bma\b|\bm\.a\.|\bmaster/i.test(prog) && !/\bphd\b|\bph\.d/i.test(prog)) {
+    return 'Anthropology MA / MAGH';
+  }
+  if (/arch|archy/.test(combined)) return 'Archaeology PhD';
+  if (/bio/.test(combined)) return 'Biological Anthropology PhD';
+  if (/socio|cultural|anth/.test(combined)) {
+    return /\bphd\b|\bph\.d/i.test(combined) || /socio|cultural/.test(sub.toLowerCase())
+      ? 'Sociocultural PhD'
+      : 'Anthropology MA / MAGH';
+  }
+  return '';
+}
+
+/**
+ * Q5: Infers ASE Part I-A-4 Seniority tier from Graduate Review Candidacy_Date
+ * and UW_Degrees columns.
+ */
+function inferSeniorityFromRoster_(row) {
+  if (!row || typeof row !== 'object') return '';
+  if (String(row.Candidacy_Date || '').trim()) return 'PhD Candidate';
+  const deg = String(row.UW_Degrees || '').trim();
+  if (/\bMA\b|\bM\.A\.|\bMPH\b|\bMS\b|\bMaster/i.test(deg)) return 'Obtained UW MA';
+  return 'Pre-comprehensive';
+}
+
+function enrichRosterProfile_(row, sourceTag) {
+  if (!row) return null;
+  const rawName = row.Name || [row.First_Name || '', row.Last_Name || ''].filter(Boolean).join(' ');
+  const parsed = row.First_Name || row.Last_Name
+    ? {
+        firstName: String(row.Preferred_First || row.First_Name || '').trim(),
+        lastName: String(row.Last_Name || '').trim(),
+        legalFirst: String(row.First_Name || '').trim()
+      }
+    : parseMyGradName_(rawName, row.Preferred_First);
+
+  return Object.assign({}, row, {
+    _source: sourceTag || 'GRAD_REVIEW',
+    parsedFirstName: parsed.firstName,
+    parsedLastName: parsed.lastName,
+    inferredProgram: inferProgramFromRoster_(row),
+    inferredSeniority: inferSeniorityFromRoster_(row)
+  });
+}
+
+function lookupStudentFromGradReview_(email, activeCycleId) {
+  const settings = getSettings_();
+  const target = String(email || '').trim().toLowerCase();
+  if (!target) return null;
+
+  // 1. Primary source: Graduate Review `Students` tab (read-only)
+  try {
+    const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const sh = ss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
+    if (sh && sh.getLastRow() >= 2) {
+      const data = sh.getDataRange().getValues();
+      const headers = data[0].map(function (h) { return String(h || '').trim(); });
+      const emIdx = headers.indexOf('Email');
+      if (emIdx !== -1) {
+        for (let i = 1; i < data.length; i++) {
+          if (String(data[i][emIdx] || '').trim().toLowerCase() === target) {
+            const obj = {};
+            headers.forEach(function (h, c) { obj[h] = data[i][c]; });
+            return enrichRosterProfile_(obj, 'GRAD_REVIEW');
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 2. Fallback: TA Allocation `Incoming_Students` tab for newly admitted cohorts
+  try {
+    const incomingTabName = (CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
+    const incomingRows = readTabObjects_(incomingTabName).filter(function (r) {
+      return String(r.Email_Or_Pending_ID || '').trim().toLowerCase() === target;
+    });
+    if (incomingRows.length) {
+      const exactCycle = activeCycleId
+        ? incomingRows.find(function (r) { return String(r.Cycle_ID || '').trim() === String(activeCycleId); })
+        : null;
+      return enrichRosterProfile_(exactCycle || incomingRows[incomingRows.length - 1], 'INCOMING_STUDENTS');
+    }
+  } catch (e) {}
+
+  return null;
+}
+
+/**
+ * Q6: Pure helper resolving whether a student already has a GPC_VERIFIED
+ * funding offer letter in Student_Funding_Ledger for the active cycle (or a
+ * funding hint from Incoming_Students).
+ */
+function resolveVerifiedFundingForStudent_(email, cycleId, ledgerRows, incomingRow) {
+  const target = String(email || '').trim().toLowerCase();
+  const targetCycle = String(cycleId || '').trim();
+  const matches = (ledgerRows || []).filter(function (r) {
+    return r &&
+      String(r.Student_Email || '').trim().toLowerCase() === target &&
+      String(r.Cycle_ID || '').trim() === targetCycle &&
+      String(r.Verification_Status || '').trim().toUpperCase() === 'GPC_VERIFIED';
+  });
+
+  if (matches.length) {
+    const row = matches[matches.length - 1];
+    const fundedAU = isTruthyYes_(row.Funded_AU);
+    const fundedWI = isTruthyYes_(row.Funded_WI);
+    const fundedSP = isTruthyYes_(row.Funded_SP);
+    const anyFunded = fundedAU || fundedWI || fundedSP;
+    return {
+      verified: true,
+      anyFunded: anyFunded,
+      ledgerId: String(row.Ledger_ID || ''),
+      cycleId: targetCycle,
+      fundedAU: fundedAU,
+      fundedWI: fundedWI,
+      fundedSP: fundedSP,
+      fundingType: String(row.Funding_Type || 'TA'),
+      archiveFileId: String(row.Archive_File_ID || '').trim(),
+      parsedExcerpt: String(row.Parsed_Excerpt || '').trim(),
+      verifiedAt: String(row.Verified_At || ''),
+      source: 'LEDGER'
+    };
+  }
+
+  if (incomingRow && (isTruthyYes_(incomingRow.Funded_AU) || isTruthyYes_(incomingRow.Funded_WI) || isTruthyYes_(incomingRow.Funded_SP))) {
+    return {
+      verified: false,
+      hasIncomingFundingHint: true,
+      anyFunded: true,
+      ledgerId: '',
+      cycleId: targetCycle,
+      fundedAU: isTruthyYes_(incomingRow.Funded_AU),
+      fundedWI: isTruthyYes_(incomingRow.Funded_WI),
+      fundedSP: isTruthyYes_(incomingRow.Funded_SP),
+      fundingType: 'TA',
+      archiveFileId: '',
+      parsedExcerpt: String(incomingRow.Notes || '').trim(),
+      verifiedAt: '',
+      source: 'INCOMING_STUDENTS'
+    };
+  }
+
+  return null;
+}
+
+function extractPriorTaMatchCourses_(catalogRow) {
+  const cid = String((catalogRow && catalogRow.Criterion_ID) || '').trim().toUpperCase();
+  const codes = (PRIOR_TA_CRITERIA_MAP_[cid] || []).slice();
+  if (catalogRow && catalogRow.Match_Rule_JSON) {
+    try {
+      const rule = typeof catalogRow.Match_Rule_JSON === 'string'
+        ? JSON.parse(catalogRow.Match_Rule_JSON)
+        : catalogRow.Match_Rule_JSON;
+      if (rule && Array.isArray(rule.priorTaCourses)) {
+        rule.priorTaCourses.forEach(function (c) {
+          const k = normSimpleCourseKey_(c);
+          if (k && codes.indexOf(k) === -1) codes.push(k);
+        });
+      }
+      if (rule && String(rule.type || '').toLowerCase() === 'prior_ta' && Array.isArray(rule.courses)) {
+        rule.courses.forEach(function (c) {
+          const k = normSimpleCourseKey_(c);
+          if (k && codes.indexOf(k) === -1) codes.push(k);
+        });
+      }
+    } catch (e) {}
+  }
+  return codes;
+}
+
+/**
+ * Q1 + Q2 + Prior TA History pure eligibility pre-fill resolver.
+ *
+ * Precedence & rules:
+ *   1. If an active-cycle Application (DRAFT or SUBMITTED) exists, its saved
+ *      `Application_Eligibility` rows always win so edits are never overwritten.
+ *   2. On a first visit to a new cycle (`existingApp === null`):
+ *      - Q2: Find the student's most recent prior SUBMITTED application
+ *        (ignoring prior DRAFTs) and classify its `Criterion_ID`s into:
+ *          * carriedIds (active, unchanged)
+ *          * modifiedCarriedIds (active, wording/mapping updated since submission)
+ *          * retiredItems (inactive or removed; NOT pre-checked)
+ *      - Q1: Read `Student_Transcript_Prefill` for this student:
+ *          * AUTO_CHECK -> pre-checked with transcript evidence
+ *          * SUGGEST_CONFIRM -> NOT pre-checked; returned as amber confirm prompt
+ *      - TA History: Match `priorHistory` courses against the 7 canonical
+ *        prior-TA criteria (and any Match_Rule_JSON prior_ta rules).
+ *      - Union all active auto-checked IDs and compute per-criterion provenance
+ *        with badge priority: TRANSCRIPT > PRIOR_TA > PRIOR_CYCLE.
+ */
+function resolveApplicationCriteriaPrefill_(opts) {
+  const email = String((opts && opts.email) || '').trim().toLowerCase();
+  const activeCycleId = String((opts && opts.activeCycleId) || '').trim();
+  const applications = (opts && opts.applications) || [];
+  const applicationEligibility = (opts && opts.applicationEligibility) || [];
+  const catalogRows = (opts && opts.catalogRows) || [];
+  const criteriaBySubfield = (opts && opts.criteriaBySubfield) || {};
+  const transcriptPrefillRows = (opts && opts.transcriptPrefillRows) || [];
+  const priorHistory = (opts && opts.priorHistory) || [];
+
+  // Build active criterion lookup from criteriaBySubfield + catalogRows
+  const activeCritMap = {};
+  const catalogById = {};
+  catalogRows.forEach(function (r) {
+    const cid = String((r && r.Criterion_ID) || '').trim();
+    if (cid) catalogById[cid] = r;
+  });
+  Object.keys(criteriaBySubfield).forEach(function (sub) {
+    (criteriaBySubfield[sub] || []).forEach(function (cr) {
+      if (cr && cr.criterionId) activeCritMap[String(cr.criterionId).trim()] = cr;
+    });
+  });
+  // Fallback if caller passed catalogRows without criteriaBySubfield
+  if (Object.keys(activeCritMap).length === 0) {
+    catalogRows.forEach(function (r) {
+      if (String(r.Active).toUpperCase() === 'FALSE') return;
+      const cid = String(r.Criterion_ID || '').trim();
+      if (!cid) return;
+      activeCritMap[cid] = {
+        criterionId: cid,
+        subfield: String(r.Subfield || '').trim(),
+        renderedLabel: String(r.Rendered_Label || r.Prompt_Text || '').trim()
+      };
+    });
+  }
+
+  // Always collect Q1 SUGGEST_CONFIRM prompts for active criteria
+  const transcriptConfirmItems = {};
+  const transcriptAutoIds = [];
+  const transcriptEvidence = {};
+  transcriptPrefillRows.forEach(function (row) {
+    if (!row) return;
+    if (row.Student_Email && String(row.Student_Email).trim().toLowerCase() !== email) return;
+    const cid = String(row.Criterion_ID || '').trim();
+    const mode = String(row.Prefill_Mode || '').trim().toUpperCase();
+    if (!cid || cid === MYGRAD_ID_SENTINEL_ || mode === 'ID_ONLY' || !activeCritMap[cid]) return;
+    const evidence = String(row.Evidence_Text || '').trim();
+    if (mode === 'AUTO_CHECK') {
+      if (transcriptAutoIds.indexOf(cid) === -1) transcriptAutoIds.push(cid);
+      transcriptEvidence[cid] = evidence;
+    } else if (mode === 'SUGGEST_CONFIRM') {
+      transcriptConfirmItems[cid] = { criterionId: cid, evidenceText: evidence };
+    }
+  });
+
+  // Check active-cycle application first
+  const existingApp = applications.find(function (a) {
+    return a &&
+      String(a.Cycle_ID || '').trim() === activeCycleId &&
+      String(a.Student_Email || '').trim().toLowerCase() === email;
+  }) || null;
+
+  if (existingApp) {
+    const savedIds = applicationEligibility
+      .filter(function (e) { return e && String(e.Application_ID) === String(existingApp.Application_ID); })
+      .map(function (e) { return String(e.Criterion_ID || '').trim(); })
+      .filter(Boolean);
+    return {
+      source: 'EXISTING_APP',
+      existingApp: existingApp,
+      selectedCriteriaIds: Array.from(new Set(savedIds)),
+      hasPrefilledCriteria: false,
+      priorPrefill: null,
+      provenanceById: {},
+      transcriptConfirmItems: transcriptConfirmItems
+    };
+  }
+
+  // Q2: Find most recent prior SUBMITTED application for this student
+  const priorSubmitted = applications.filter(function (a) {
+    return a &&
+      String(a.Student_Email || '').trim().toLowerCase() === email &&
+      String(a.Cycle_ID || '').trim() !== activeCycleId &&
+      String(a.Status || '').trim().toUpperCase() === 'SUBMITTED';
+  }).sort(function (a, b) {
+    const cCmp = String(b.Cycle_ID || '').localeCompare(String(a.Cycle_ID || ''));
+    if (cCmp !== 0) return cCmp;
+    const tA = new Date(a.Submitted_At || a.Updated_At || 0).getTime() || 0;
+    const tB = new Date(b.Submitted_At || b.Updated_At || 0).getTime() || 0;
+    return tB - tA;
+  });
+
+  const priorApp = priorSubmitted.length ? priorSubmitted[0] : null;
+  const carriedIds = [];
+  const modifiedCarriedIds = [];
+  const modifiedDetails = {};
+  const retiredItems = [];
+  let priorProfile = null;
+
+  if (priorApp) {
+    const priorSubMs = new Date(priorApp.Submitted_At || priorApp.Updated_At || 0).getTime() || 0;
+    const priorRows = applicationEligibility.filter(function (e) {
+      return e && String(e.Application_ID) === String(priorApp.Application_ID);
+    });
+    const seenPrior = new Set();
+    priorRows.forEach(function (pr) {
+      const cid = String(pr.Criterion_ID || '').trim();
+      if (!cid || seenPrior.has(cid)) return;
+      seenPrior.add(cid);
+      const active = activeCritMap[cid];
+      const catRow = catalogById[cid];
+      if (!active || (catRow && String(catRow.Active).toUpperCase() === 'FALSE')) {
+        retiredItems.push({
+          criterionId: cid,
+          subfield: String(pr.Subfield || '').trim(),
+          priorLabel: String(pr.Rendered_Label || cid).trim()
+        });
+        return;
+      }
+      const priorLabel = String(pr.Rendered_Label || '').trim();
+      const currentLabel = String(active.renderedLabel || (catRow && catRow.Rendered_Label) || '').trim();
+      const catUpdatedMs = catRow && catRow.Updated_At ? (new Date(catRow.Updated_At).getTime() || 0) : 0;
+      const labelChanged = Boolean(priorLabel && currentLabel && priorLabel !== currentLabel);
+      const updatedAfterSubmit = Boolean(priorSubMs && catUpdatedMs && catUpdatedMs > priorSubMs);
+      if (labelChanged || updatedAfterSubmit) {
+        modifiedCarriedIds.push(cid);
+        modifiedDetails[cid] = { priorLabel: priorLabel, currentLabel: currentLabel };
+      } else {
+        carriedIds.push(cid);
+      }
+    });
+
+    priorProfile = {
+      program: String(priorApp.Program || '').trim(),
+      subfield: String(priorApp.Subfield || '').trim(),
+      seniority: String(priorApp.Seniority || '').trim(),
+      teachingUwStatus: String(priorApp.Teaching_UW_Status || '').trim(),
+      additionalDetails: String(priorApp.Additional_Details || '').trim()
+    };
+  }
+
+  // Prior TA History matching against active criteria
+  const taCourseByKey = {};
+  priorHistory.forEach(function (h) {
+    const code = String((h && (h.courseCode || h.Course_Code)) || '').trim();
+    const q = String((h && (h.quarter || h.Quarter)) || '').trim();
+    const k = normSimpleCourseKey_(code);
+    if (k && !taCourseByKey[k]) {
+      taCourseByKey[k] = q ? (code + ' (' + q + ')') : code;
+    }
+  });
+
+  const priorTaCriteriaIds = [];
+  const priorTaEvidence = {};
+  Object.keys(activeCritMap).forEach(function (cid) {
+    const catRow = catalogById[cid] || { Criterion_ID: cid };
+    const expectedCodes = extractPriorTaMatchCourses_(catRow);
+    for (let i = 0; i < expectedCodes.length; i++) {
+      if (taCourseByKey[expectedCodes[i]]) {
+        priorTaCriteriaIds.push(cid);
+        priorTaEvidence[cid] = taCourseByKey[expectedCodes[i]];
+        break;
+      }
+    }
+  });
+
+  // Union & Provenance with strict priority: TRANSCRIPT > PRIOR_TA > PRIOR_CYCLE
+  const unionSet = new Set();
+  const provenanceById = {};
+  const sourceCycleLabel = priorApp ? String(priorApp.Cycle_ID || '').trim() : '';
+
+  function addSource(cid, sourceType, badgeText, evidenceText, needsVerify, priorLabel) {
+    if (!activeCritMap[cid]) return;
+    unionSet.add(cid);
+    if (!provenanceById[cid]) {
+      provenanceById[cid] = {
+        primarySource: sourceType,
+        sources: [sourceType],
+        badgeText: badgeText,
+        evidenceText: evidenceText || '',
+        needsVerify: Boolean(needsVerify),
+        priorLabel: priorLabel || ''
+      };
+    } else {
+      if (provenanceById[cid].sources.indexOf(sourceType) === -1) {
+        provenanceById[cid].sources.push(sourceType);
+      }
+      if (needsVerify) {
+        provenanceById[cid].needsVerify = true;
+        if (priorLabel && !provenanceById[cid].priorLabel) {
+          provenanceById[cid].priorLabel = priorLabel;
+        }
+      }
+    }
+  }
+
+  transcriptAutoIds.forEach(function (cid) {
+    const ev = transcriptEvidence[cid] || '';
+    addSource(cid, 'TRANSCRIPT', ev ? ('Verified from UW transcript: ' + ev) : 'Verified from UW transcript', ev, false, '');
+  });
+  priorTaCriteriaIds.forEach(function (cid) {
+    const ev = priorTaEvidence[cid] || '';
+    addSource(cid, 'PRIOR_TA', ev ? ('From Prior TA History: ' + ev) : 'From Prior TA History', ev, false, '');
+  });
+  carriedIds.forEach(function (cid) {
+    addSource(cid, 'PRIOR_CYCLE', 'Carried over from ' + sourceCycleLabel, '', false, '');
+  });
+  modifiedCarriedIds.forEach(function (cid) {
+    const det = modifiedDetails[cid] || {};
+    addSource(
+      cid,
+      'PRIOR_CYCLE',
+      'Carried over from ' + sourceCycleLabel + ' · Wording updated — please verify',
+      '',
+      true,
+      det.priorLabel || ''
+    );
+  });
+
+  const selectedIds = Array.from(unionSet);
+  const priorPrefill = priorApp ? {
+    sourceCycleId: sourceCycleLabel,
+    sourceAppId: String(priorApp.Application_ID || ''),
+    carriedIds: carriedIds,
+    modifiedCarriedIds: modifiedCarriedIds,
+    modifiedDetails: modifiedDetails,
+    retiredItems: retiredItems,
+    profile: priorProfile
+  } : null;
+
+  return {
+    source: selectedIds.length ? 'PREFILLED' : 'FRESH',
+    existingApp: null,
+    selectedCriteriaIds: selectedIds,
+    hasPrefilledCriteria: selectedIds.length > 0 || Object.keys(transcriptConfirmItems).length > 0 || retiredItems.length > 0,
+    priorPrefill: priorPrefill,
+    provenanceById: provenanceById,
+    transcriptConfirmItems: transcriptConfirmItems,
+    counts: {
+      transcriptAuto: transcriptAutoIds.length,
+      transcriptConfirm: Object.keys(transcriptConfirmItems).length,
+      priorTa: priorTaCriteriaIds.length,
+      carriedUnchanged: carriedIds.length,
+      carriedModified: modifiedCarriedIds.length,
+      retired: retiredItems.length
+    }
+  };
+}
+
+/**
+ * Normalizes both flat Student_Transcript_Prefill row arrays and nested
+ * bookmarklet payloads ({ email, matchedCriteria: [...] }) into canonical rows.
+ */
+function normalizeTranscriptPrefillInput_(input, syncedAtIso) {
+  const now = syncedAtIso || new Date().toISOString();
+  const out = [];
+  const touchedEmails = new Set();
+
+  (input || []).forEach(function (item) {
+    if (!item || typeof item !== 'object') return;
+    const email = String(item.Student_Email || item.email || '').trim().toLowerCase();
+    if (!email) return;
+    const itemMygradId = String(item.MyGrad_ID || item.mygradId || item.StudentID || '').trim();
+
+    if (Array.isArray(item.matchedCriteria)) {
+      touchedEmails.add(email);
+      item.matchedCriteria.forEach(function (mc) {
+        if (!mc) return;
+        const cid = String(mc.Criterion_ID || mc.criterionId || '').trim();
+        if (!cid) return;
+        const mode = String(mc.Prefill_Mode || mc.prefillMode || 'AUTO_CHECK').trim().toUpperCase();
+        if (mode !== 'AUTO_CHECK' && mode !== 'SUGGEST_CONFIRM') return;
+        out.push({
+          Student_Email: email,
+          Criterion_ID: cid,
+          Prefill_Mode: mode,
+          Evidence_Text: String(mc.Evidence_Text || mc.evidenceText || '').trim(),
+          Synced_At: String(mc.Synced_At || item.Synced_At || now),
+          MyGrad_ID: String(mc.MyGrad_ID || mc.mygradId || itemMygradId || '').trim()
+        });
+      });
+      return;
+    }
+
+    const cid = String(item.Criterion_ID || item.criterionId || '').trim();
+    if (!cid) return;
+    touchedEmails.add(email);
+    const mode = String(item.Prefill_Mode || item.prefillMode || 'AUTO_CHECK').trim().toUpperCase();
+    if (mode !== 'AUTO_CHECK' && mode !== 'SUGGEST_CONFIRM') return;
+    out.push({
+      Student_Email: email,
+      Criterion_ID: cid,
+      Prefill_Mode: mode,
+      Evidence_Text: String(item.Evidence_Text || item.evidenceText || '').trim(),
+      Synced_At: String(item.Synced_At || now),
+      MyGrad_ID: itemMygradId
+    });
+  });
+
+  // Deduplicate by (Student_Email, Criterion_ID), keeping latest
+  const dedupMap = {};
+  out.forEach(function (r) {
+    dedupMap[r.Student_Email + '|' + r.Criterion_ID] = r;
+  });
+
+  return {
+    rows: Object.keys(dedupMap).map(function (k) { return dedupMap[k]; }),
+    touchedEmails: Array.from(touchedEmails)
+  };
+}
+
+/**
+ * Q1: Admin-gated batch writer storing derived transcript eligibility matches
+ * (zero numeric grades) into `Student_Transcript_Prefill`.
+ */
+function saveTranscriptPrefillBatch(rows) {
+  const actor = assertAdmin_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Another transcript pre-fill import is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const now = new Date().toISOString();
+    const normalized = normalizeTranscriptPrefillInput_(rows, now);
+    const tabName = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
+    const tab = getTab_(tabName);
+    const headers = (SHEET_SCHEMAS_ && SHEET_SCHEMAS_.Student_Transcript_Prefill) ||
+      ['Student_Email', 'Criterion_ID', 'Prefill_Mode', 'Evidence_Text', 'Synced_At', 'MyGrad_ID'];
+
+    const existing = readTabObjects_(tabName);
+    const touchedSet = new Set(normalized.touchedEmails);
+    const kept = existing.filter(function (r) {
+      return !touchedSet.has(String(r.Student_Email || '').trim().toLowerCase());
+    });
+    const combined = kept.concat(normalized.rows);
+
+    if (tab.getLastRow() > 1) {
+      tab.getRange(2, 1, tab.getLastRow() - 1, headers.length).clearContent();
+    }
+    if (combined.length) {
+      tab.getRange(2, 1, combined.length, headers.length).setValues(
+        combined.map(function (r) {
+          return headers.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        })
+      );
+    }
+    SpreadsheetApp.flush();
+
+    logAudit_('SAVE_TRANSCRIPT_PREFILL', 'Student_Transcript_Prefill', tabName, '', normalized.rows.length + ' rows', {
+      studentsUpdated: normalized.touchedEmails.length,
+      actor: actor
+    });
+
+    return {
+      success: true,
+      studentsUpdated: normalized.touchedEmails.length,
+      rowsWritten: normalized.rows.length,
+      syncedAt: now
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Wave E1: Normalizes fast 2-second MyGrad ID payloads (array of student objects,
+ * flat CSV rows, or `{ students, rows }` wrapper) into deduplicated email -> mygradId entries.
+ */
+function normalizeMyGradIdRows_(studentsOrRows, syncedAtIso) {
+  const now = syncedAtIso || new Date().toISOString();
+  let list = [];
+  if (Array.isArray(studentsOrRows)) {
+    list = studentsOrRows;
+  } else if (studentsOrRows && typeof studentsOrRows === 'object') {
+    list = Array.isArray(studentsOrRows.students)
+      ? studentsOrRows.students
+      : (Array.isArray(studentsOrRows.rows) ? studentsOrRows.rows : []);
+  }
+
+  const byEmail = {};
+  const nameByEmail = {};
+  list.forEach(function (item) {
+    if (!item || typeof item !== 'object') return;
+    const email = String(item.Student_Email || item.Email || item.email || '').trim().toLowerCase();
+    const mygradId = String(item.MyGrad_ID || item.mygradId || item.StudentID || item.SystemKey || '').trim();
+    if (!email || !mygradId) return;
+    byEmail[email] = mygradId;
+    const nm = String(item.Name || item.name || item.Student_Name || '').trim();
+    if (nm) nameByEmail[email] = nm;
+  });
+
+  const entries = Object.keys(byEmail).map(function (em) {
+    return {
+      email: em,
+      mygradId: byEmail[em],
+      name: nameByEmail[em] || ''
+    };
+  });
+
+  return { entries: entries, byEmail: byEmail, syncedAt: now };
+}
+
+/**
+ * Wave E1: Admin-gated fast writer storing MyGrad_IDs in `Student_Transcript_Prefill`.
+ * Updates `MyGrad_ID` on all existing rows for each matched student, and inserts
+ * a lightweight sentinel row (`Criterion_ID = '__MYGRAD_ID__'`, `Prefill_Mode = 'ID_ONLY'`)
+ * when a student has no criteria rows yet.
+ */
+function saveMyGradIdsBatch(studentsOrRows) {
+  const actor = assertAdmin_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Another MyGrad ID sync is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const now = new Date().toISOString();
+    const normalized = normalizeMyGradIdRows_(studentsOrRows, now);
+    const tabName = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
+    const tab = getTab_(tabName);
+    const headers = (SHEET_SCHEMAS_ && SHEET_SCHEMAS_.Student_Transcript_Prefill) ||
+      ['Student_Email', 'Criterion_ID', 'Prefill_Mode', 'Evidence_Text', 'Synced_At', 'MyGrad_ID'];
+
+    const existing = readTabObjects_(tabName);
+    const seenEmails = new Set();
+    let rowsUpdated = 0;
+
+    const updatedRows = existing.map(function (r) {
+      const em = String(r.Student_Email || '').trim().toLowerCase();
+      if (em && normalized.byEmail[em]) {
+        seenEmails.add(em);
+        if (String(r.MyGrad_ID || '').trim() !== normalized.byEmail[em]) rowsUpdated++;
+        return Object.assign({}, r, { MyGrad_ID: normalized.byEmail[em] });
+      }
+      return r;
+    });
+
+    let rowsCreated = 0;
+    normalized.entries.forEach(function (entry) {
+      if (seenEmails.has(entry.email)) return;
+      updatedRows.push({
+        Student_Email: entry.email,
+        Criterion_ID: MYGRAD_ID_SENTINEL_,
+        Prefill_Mode: 'ID_ONLY',
+        Evidence_Text: entry.name ? ('MyGrad ID sync: ' + entry.name) : 'MyGrad ID sync',
+        Synced_At: now,
+        MyGrad_ID: entry.mygradId
+      });
+      rowsCreated++;
+    });
+
+    if (tab.getLastRow() > 1) {
+      tab.getRange(2, 1, tab.getLastRow() - 1, headers.length).clearContent();
+    }
+    if (updatedRows.length) {
+      tab.getRange(2, 1, updatedRows.length, headers.length).setValues(
+        updatedRows.map(function (r) {
+          return headers.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        })
+      );
+    }
+    SpreadsheetApp.flush();
+
+    logAudit_('SAVE_MYGRAD_IDS', 'Student_Transcript_Prefill', tabName, '', normalized.entries.length + ' IDs', {
+      studentsUpdated: normalized.entries.length,
+      rowsUpdated: rowsUpdated,
+      rowsCreated: rowsCreated,
+      actor: actor
+    });
+
+    return {
+      success: true,
+      studentsUpdated: normalized.entries.length,
+      idsSaved: normalized.entries.length,
+      rowsUpdated: rowsUpdated,
+      rowsCreated: rowsCreated,
+      syncedAt: now
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Wave E1: Builds `{ [emailLower]: { mygradId, detailUrl, transcriptUrl } }`
+ * from Student_Transcript_Prefill (incl. ID_ONLY sentinels), Incoming_Students,
+ * and Graduate Review Students. Never fabricates links when mygradId is absent.
+ */
+function buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows) {
+  const map = {};
+  function register(emailRaw, idRaw) {
+    const em = String(emailRaw || '').trim().toLowerCase();
+    const id = String(idRaw || '').trim();
+    if (!em || !id || map[em]) return;
+    map[em] = {
+      mygradId: id,
+      detailUrl: MYGRAD_DETAIL_BASE_URL_ + encodeURIComponent(id),
+      transcriptUrl: MYGRAD_TRANSCRIPT_BASE_URL_ + encodeURIComponent(id)
+    };
+  }
+  (prefillRows || []).forEach(function (r) {
+    if (r) register(r.Student_Email || r.email, r.MyGrad_ID || r.mygradId);
+  });
+  (incomingRows || []).forEach(function (r) {
+    if (r) register(r.Email_Or_Pending_ID || r.Student_Email || r.email, r.MyGrad_ID || r.mygradId);
+  });
+  (gradStudentsRows || []).forEach(function (r) {
+    if (r) register(r.Email || r.Student_Email || r.email, r.MyGrad_ID || r.StudentID || r.SystemKey);
+  });
+  return map;
+}
+
+function getStudentApplicationData() {
+  const email = assertUwUser_();
+  const cycle = getActiveCycleRow_();
+  const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
+
+  // Exclude Summer-only courses from academic-year eligibility display
+  const nonSummerCourses = {};
+  ase.courses.forEach(function (c) {
+    if (!c.summerOnly) nonSummerCourses[c.courseCode] = c;
+  });
+
+  // Pre-filled prior TA history from Student_TA_History
+  const priorHistory = readTabObjects_(CONFIG.TABS.STUDENT_TA_HISTORY).filter(function (h) {
+    return String(h.Student_Email || '').trim().toLowerCase() === email;
+  }).map(function (h) {
+    return { quarter: h.Quarter, courseCode: h.Course_Code, source: h.Source || 'Department Record' };
+  });
+
+  const allApps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+  const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+  const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+
+  let transcriptPrefillRows = [];
+  try {
+    const prefillTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
+    transcriptPrefillRows = readTabObjects_(prefillTab).filter(function (r) {
+      return String(r.Student_Email || '').trim().toLowerCase() === email;
+    });
+  } catch (e) {}
+
+  const resolved = resolveApplicationCriteriaPrefill_({
+    email: email,
+    activeCycleId: cycle.Cycle_ID,
+    applications: allApps,
+    applicationEligibility: allElig,
+    catalogRows: catalogRows,
+    criteriaBySubfield: ase.criteriaBySubfield,
+    transcriptPrefillRows: transcriptPrefillRows,
+    priorHistory: priorHistory
+  });
+
+  const rosterProfile = lookupStudentFromGradReview_(email, cycle.Cycle_ID);
+
+  let ledgerRows = [];
+  try {
+    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+    ledgerRows = readTabObjects_(ledgerTab);
+  } catch (e) {}
+  const incomingHintRow = rosterProfile && rosterProfile._source === 'INCOMING_STUDENTS' ? rosterProfile : null;
+  const verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, ledgerRows, incomingHintRow);
+
+  return {
+    viewerEmail: email,
+    appUrl: getAppUrl_(),
+    cycle: cycle,
+    rosterProfile: rosterProfile,
+    priorHistory: priorHistory,
+    criteriaBySubfield: ase.criteriaBySubfield,
+    coursesIndex: nonSummerCourses,
+    existingApp: resolved.existingApp,
+    selectedCriteriaIds: resolved.selectedCriteriaIds,
+    hasPrefilledCriteria: resolved.hasPrefilledCriteria,
+    priorPrefill: resolved.priorPrefill,
+    provenanceById: resolved.provenanceById,
+    transcriptConfirmItems: resolved.transcriptConfirmItems,
+    verifiedFunding: verifiedFunding,
+    links: ase.links
+  };
+}
+
+function saveUploadedBlob_(folderName, filePrefix, fileObj) {
+  if (!fileObj || !fileObj.data || !fileObj.name) return '';
+  const maxBytes = 10 * 1024 * 1024; // 10 MB cap
+  const bytes = Utilities.base64Decode(fileObj.data);
+  if (bytes.length > maxBytes) throw new Error('File "' + fileObj.name + '" exceeds the 10 MB upload limit.');
+  const settings = getSettings_();
+  const root = settings.ARCHIVE_FOLDER_ID ? DriveApp.getFolderById(settings.ARCHIVE_FOLDER_ID) : DriveApp.getRootFolder();
+  const subIter = root.getFoldersByName(folderName);
+  const folder = subIter.hasNext() ? subIter.next() : root.createFolder(folderName);
+  const safeName = filePrefix + '_' + String(fileObj.name).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const blob = Utilities.newBlob(bytes, fileObj.mimeType || 'application/pdf', safeName);
+  const created = folder.createFile(blob);
+  return created.getId();
+}
+
+function saveStudentApplication(payload) {
+  const email = assertUwUser_();
+  const cycle = getActiveCycleRow_();
+  const isFinal = Boolean(payload.submitFinal);
+  const now = new Date().toISOString();
+
+  // Check Q6 verified funding ledger for this student & active cycle
+  let verifiedFunding = null;
+  try {
+    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+    verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, readTabObjects_(ledgerTab), null);
+  } catch (e) {}
+
+  const appTab = getTab_(CONFIG.TABS.APPLICATIONS);
+  const headers = SHEET_SCHEMAS_.Applications;
+  const existing = readTabObjects_(CONFIG.TABS.APPLICATIONS).find(function (a) {
+    return String(a.Cycle_ID) === String(cycle.Cycle_ID) &&
+      String(a.Student_Email || '').trim().toLowerCase() === email;
+  });
+
+  if (isFinal) {
+    if (!String(payload.firstName || '').trim() || !String(payload.lastName || '').trim()) {
+      throw new Error('First and last name are required.');
+    }
+    if (!String(payload.program || '').trim()) {
+      throw new Error('Please select your graduate program.');
+    }
+    const anyFunded = Boolean(payload.selfFundedAU || payload.selfFundedWI || payload.selfFundedSP);
+    const hasLetterOnFile = Boolean(
+      payload.fundingLetterFileId ||
+      (payload.uploads && payload.uploads.fundingLetter) ||
+      (existing && existing.Funding_Letter_File_ID) ||
+      (verifiedFunding && verifiedFunding.verified)
+    );
+    if (anyFunded && !hasLetterOnFile) {
+      throw new Error('Please upload your guaranteed funding offer letter before submitting.');
+    }
+  }
+
+  const appId = existing ? existing.Application_ID : ('APP-' + cycle.Cycle_ID + '-' + email.split('@')[0] + '-' + Math.floor(100 + Math.random() * 900));
+  const uploads = payload.uploads || {};
+  const filePrefix = cycle.Cycle_ID + '_' + email.split('@')[0];
+
+  const uploadedNewFundingLetter = Boolean(uploads.fundingLetter);
+  const fundingFileId = uploadedNewFundingLetter
+    ? saveUploadedBlob_('Funding_Letters', filePrefix + '_Funding', uploads.fundingLetter)
+    : (payload.fundingLetterFileId ||
+       (existing ? existing.Funding_Letter_File_ID : '') ||
+       (verifiedFunding && verifiedFunding.verified ? verifiedFunding.archiveFileId : ''));
+
+  const cvFileId = uploads.cv
+    ? saveUploadedBlob_('CVs', filePrefix + '_CV', uploads.cv)
+    : (payload.cvFileId || (existing ? existing.CV_File_ID : ''));
+
+  const transcriptFileId = uploads.transcript
+    ? saveUploadedBlob_('Transcripts', filePrefix + '_Transcript', uploads.transcript)
+    : (payload.transcriptFileId || (existing ? existing.Transcript_File_ID : ''));
+
+  let oeaIds = existing ? String(existing.OEA_File_IDs || '') : '';
+  if (uploads.oeaFiles && uploads.oeaFiles.length) {
+    const saved = uploads.oeaFiles.map(function (f, i) {
+      return saveUploadedBlob_('OEA_Evaluations', filePrefix + '_OEA_' + (i + 1), f);
+    }).filter(Boolean);
+    oeaIds = saved.join(',');
+  }
+
+  // Resolve funding verification fields when reusing Q6 verified ledger
+  const selfAU = Boolean(payload.selfFundedAU);
+  const selfWI = Boolean(payload.selfFundedWI);
+  const selfSP = Boolean(payload.selfFundedSP);
+  const anySelfFunded = selfAU || selfWI || selfSP;
+
+  let fundingVerificationStatus = existing ? existing.Funding_Verification_Status : (anySelfFunded ? 'PENDING_OCR' : '');
+  let verifiedAU = existing ? existing.Verified_Funded_AU : '';
+  let verifiedWI = existing ? existing.Verified_Funded_WI : '';
+  let verifiedSP = existing ? existing.Verified_Funded_SP : '';
+  let parsedQuarters = existing ? existing.Funding_Letter_Parsed_Quarters : '';
+  let parsedSnippet = existing ? existing.Funding_Letter_Snippet : '';
+
+  if (uploadedNewFundingLetter) {
+    fundingVerificationStatus = 'PENDING_OCR';
+  } else if (verifiedFunding && verifiedFunding.verified && !existing) {
+    const matchesLedger = (selfAU === verifiedFunding.fundedAU) &&
+      (selfWI === verifiedFunding.fundedWI) &&
+      (selfSP === verifiedFunding.fundedSP);
+    fundingVerificationStatus = matchesLedger ? 'GPC_VERIFIED' : 'MISMATCH';
+    verifiedAU = verifiedFunding.fundedAU ? 'YES' : 'NO';
+    verifiedWI = verifiedFunding.fundedWI ? 'YES' : 'NO';
+    verifiedSP = verifiedFunding.fundedSP ? 'YES' : 'NO';
+    parsedQuarters = [
+      verifiedFunding.fundedAU ? 'AU' : '',
+      verifiedFunding.fundedWI ? 'WI' : '',
+      verifiedFunding.fundedSP ? 'SP' : ''
+    ].filter(Boolean).join(',');
+    parsedSnippet = verifiedFunding.parsedExcerpt || ('Verified from Student_Funding_Ledger (' + verifiedFunding.ledgerId + ')');
+  }
+
+  const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
+  const record = {
+    Application_ID: appId,
+    Cycle_ID: cycle.Cycle_ID,
+    Status: isFinal ? 'SUBMITTED' : 'DRAFT',
+    Submitted_At: isFinal ? (existing && existing.Submitted_At ? existing.Submitted_At : now) : (existing ? existing.Submitted_At : ''),
+    Updated_At: now,
+    Student_Email: email,
+    First_Name: String(payload.firstName || '').trim(),
+    Last_Name: String(payload.lastName || '').trim(),
+    Program: String(payload.program || '').trim(),
+    Subfield: String(payload.subfield || '').trim(),
+    Seniority: String(payload.seniority || '').trim(),
+    Academic_Alert: payload.academicAlert ? 'YES' : 'NO',
+    Teaching_UW_Status: String(payload.teachingUwStatus || '').trim(),
+    Avail_AU: payload.availAU ? 'YES' : 'NO',
+    Avail_WI: payload.availWI ? 'YES' : 'NO',
+    Avail_SP: payload.availSP ? 'YES' : 'NO',
+    Self_Funded_AU: selfAU ? 'YES' : 'NO',
+    Self_Funded_WI: selfWI ? 'YES' : 'NO',
+    Self_Funded_SP: selfSP ? 'YES' : 'NO',
+    Funding_Letter_File_ID: fundingFileId,
+    Funding_Letter_Parsed_Quarters: parsedQuarters,
+    Funding_Letter_Snippet: parsedSnippet,
+    Funding_Verification_Status: fundingVerificationStatus,
+    Verified_Funded_AU: verifiedAU,
+    Verified_Funded_WI: verifiedWI,
+    Verified_Funded_SP: verifiedSP,
+    Funding_Exception_Note: existing ? existing.Funding_Exception_Note : '',
+    Prior_TA_Count: priorRows.length,
+    Prior_TA_Courses_JSON: JSON.stringify(priorRows),
+    Additional_Details: String(payload.additionalDetails || '').trim(),
+    OEA_File_IDs: oeaIds,
+    OEA_Mean_ACM: existing ? existing.OEA_Mean_ACM : '',
+    CV_File_ID: cvFileId,
+    Transcript_File_ID: transcriptFileId
+  };
+
+  if (existing) {
+    appTab.getRange(existing._rowNumber, 1, 1, headers.length)
+      .setValues([headers.map(function (h) { return record[h] !== undefined ? record[h] : ''; })]);
+  } else {
+    appendTabObject_(CONFIG.TABS.APPLICATIONS, record);
+  }
+
+  // Replace Application_Eligibility rows for this Application_ID (preserving all prior-cycle rows)
+  const eligTab = getTab_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+  const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+  const kept = allElig.filter(function (e) { return String(e.Application_ID) !== String(appId); });
+  const catById = {};
+  readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).forEach(function (c) { catById[c.Criterion_ID] = c; });
+
+  const newRows = (payload.selectedCriteriaIds || []).map(function (cid) {
+    const cat = catById[cid] || {};
+    return {
+      Application_ID: appId,
+      Cycle_ID: cycle.Cycle_ID,
+      Student_Email: email,
+      Criterion_ID: cid,
+      Subfield: cat.Subfield || '',
+      Rendered_Label: cat.Rendered_Label || ''
+    };
+  });
+  const combined = kept.concat(newRows);
+  if (eligTab.getLastRow() > 1) eligTab.getRange(2, 1, eligTab.getLastRow() - 1, 6).clearContent();
+  if (combined.length) {
+    eligTab.getRange(2, 1, combined.length, 6).setValues(
+      combined.map(function (r) {
+        return [r.Application_ID, r.Cycle_ID, r.Student_Email, r.Criterion_ID, r.Subfield, r.Rendered_Label];
+      })
+    );
+  }
+
+  logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
+    criteriaCount: newRows.length,
+    priorTaCount: priorRows.length,
+    prefillReviewed: Boolean(payload.prefillReviewed),
+    reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && verifiedFunding.verified)
+  });
+
+  return { success: true, applicationId: appId, status: record.Status, savedAt: now };
+}
+
+/**
+ * Wave C1: Attaches the latest structured Decline_Reason and Student_Note from
+ * `Offers_History` onto declined `Assignments` rows without mutating originals.
+ */
+function attachDeclineReasonsToAssignments_(assignments, offersHistoryRows) {
+  const byAssignmentId = {};
+  const byCourseQEmail = {};
+
+  (offersHistoryRows || []).forEach(function (o) {
+    if (!o) return;
+    if (String(o.Response_Status || '').trim().toUpperCase() !== 'DECLINED') return;
+    const reason = String(o.Decline_Reason || '').trim();
+    const note = String(o.Student_Note || '').trim();
+    const info = {
+      reason: reason,
+      note: note,
+      respondedAt: String(o.Responded_At || o.Offered_At || '')
+    };
+    const aid = String(o.Assignment_ID || '').trim();
+    if (aid) byAssignmentId[aid] = info;
+    const qKey = typeof normalizeQuarterKey_ === 'function'
+      ? normalizeQuarterKey_(o.Quarter)
+      : String(o.Quarter || '').trim().toUpperCase().slice(0, 2);
+    const ck = [normSimpleCourseKey_(o.Course_Code), qKey, String(o.Student_Email || '').trim().toLowerCase()].join('|');
+    byCourseQEmail[ck] = info;
+  });
+
+  return (assignments || []).map(function (a) {
+    const st = String(a.Assignment_Status || '').trim().toUpperCase();
+    if (st !== 'DECLINED') return a;
+    const qKey = typeof normalizeQuarterKey_ === 'function'
+      ? normalizeQuarterKey_(a.Quarter)
+      : String(a.Quarter || '').trim().toUpperCase().slice(0, 2);
+    const ck = [normSimpleCourseKey_(a.Course_Code), qKey, String(a.TA_Email || '').trim().toLowerCase()].join('|');
+    const info = byAssignmentId[String(a.Assignment_ID || '').trim()] || byCourseQEmail[ck] || null;
+    if (!info) return a;
+    return Object.assign({}, a, {
+      Decline_Reason: info.reason || '',
+      Decline_Note: info.note || '',
+      Declined_At: info.respondedAt || ''
+    });
+  });
+}
+
+/**
+ * Wave C1: Pure builder for upserting a manually assigned candidate into an
+ * `Assignments` slot (supports both updating an existing slot and creating a
+ * brand-new row for understaffed/0-TA courses with no initial proposal row).
+ */
+function buildManualSlotUpsertRecord_(existingRow, payload, context) {
+  const p = payload || {};
+  const ctx = context || {};
+  const cycle = ctx.cycle || {};
+  const cycleId = String(p.cycleId || cycle.Cycle_ID || (existingRow && existingRow.Cycle_ID) || '').trim();
+  const quarter = String(p.quarter || (existingRow && existingRow.Quarter) || '').trim();
+  const courseCode = String(p.courseCode || (existingRow && existingRow.Course_Code) || '').trim();
+  const slotIndex = Math.max(1, Number(p.slotIndex || (existingRow && existingRow.Slot_Index) || 1));
+  const taEmail = String(p.taEmail || '').trim().toLowerCase();
+  const qKey = typeof normalizeQuarterKey_ === 'function'
+    ? normalizeQuarterKey_(quarter)
+    : quarter.slice(0, 2).toUpperCase();
+
+  if (!courseCode || !quarter || !taEmail) {
+    throw new Error('courseCode, quarter, and taEmail are required to assign a candidate to a slot.');
+  }
+
+  const now = ctx.now || new Date().toISOString();
+  const actor = ctx.actor || 'admin';
+  const defaultContractStart = qKey === 'AU'
+    ? (cycle.Contract_Start_AU || '')
+    : (qKey === 'WI' ? (cycle.Contract_Start_WI || '') : (cycle.Contract_Start_SP || ''));
+
+  const taName = String(p.taName || ctx.taName || '').trim() || taEmail;
+  const taProgram = String(p.taProgram || ctx.taProgram || '').trim();
+  const guaranteedFundingQuarter = p.guaranteedFundingQuarter !== undefined && p.guaranteedFundingQuarter !== ''
+    ? String(p.guaranteedFundingQuarter)
+    : (ctx.guaranteedFundingQuarter || 'No');
+  const credentialStrength = String(p.credentialStrength || ctx.credentialStrength || 'Manual Override').trim();
+
+  if (existingRow) {
+    const prevStatus = String(existingRow.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    const emailChanged = String(existingRow.TA_Email || '').trim().toLowerCase() !== taEmail;
+    const nextStatus = p.assignmentStatus
+      ? String(p.assignmentStatus).trim().toUpperCase()
+      : (prevStatus === 'DECLINED' || emailChanged ? 'PROPOSED' : prevStatus);
+
+    return Object.assign({}, existingRow, {
+      TA_Name: taName,
+      TA_Email: taEmail,
+      TA_Program: taProgram || existingRow.TA_Program || '',
+      Guaranteed_Funding_Quarter: guaranteedFundingQuarter,
+      Credential_Strength: credentialStrength,
+      Assignment_Source: 'Manual Override',
+      Assignment_Status: nextStatus,
+      GPC_Notes: p.gpcNotes !== undefined ? String(p.gpcNotes) : (existingRow.GPC_Notes || ''),
+      Updated_At: now,
+      Updated_By: actor
+    });
+  }
+
+  const assignmentId = 'ASG-' + cycleId + '-' + normSimpleCourseKey_(courseCode) + '-' + qKey + '-' + slotIndex;
+  return {
+    Assignment_ID: assignmentId,
+    Cycle_ID: cycleId,
+    Quarter: quarter,
+    Course_Code: courseCode,
+    Slot_Index: slotIndex,
+    Meeting_Schedule: String(p.meetingSchedule || '').trim(),
+    Instructor_Name: String(p.instructorName || '').trim(),
+    Instructor_Email: String(p.instructorEmail || '').trim(),
+    TA_Name: taName,
+    TA_Email: taEmail,
+    TA_Program: taProgram,
+    Guaranteed_Funding_Quarter: guaranteedFundingQuarter,
+    Credential_Strength: credentialStrength,
+    Assignment_Source: 'Manual Override',
+    Contract_Start_Date: String(p.contractStartDate || defaultContractStart || '').trim(),
+    Assignment_Status: String(p.assignmentStatus || 'PROPOSED').trim().toUpperCase(),
+    Offer_Token: '',
+    Timesheet_File_ID: '',
+    Timesheet_URL: '',
+    Job_Desc_Status: 'NOT_SENT',
+    Job_Desc_Token: '',
+    Job_Desc_PDF_URL: '',
+    Eval_ID: '',
+    Eval_Status: '',
+    Eval_Timesheet_Uploaded: '',
+    Eval_PDF_URL: '',
+    Last_Email_Type: '',
+    Last_Email_Sent_At: '',
+    GPC_Notes: p.gpcNotes !== undefined ? String(p.gpcNotes) : '',
+    Updated_At: now,
+    Updated_By: actor
+  };
+}
+
+/**
+ * Wave D1: Builds a course-title lookup keyed by both display code ("ANTH 210")
+ * and normalized code ("ANTH210"), plus split slash codes ("ARCHY 235/535").
+ */
+function buildWorkbenchCourseTitlesMap_(courseRows) {
+  const map = {};
+  (courseRows || []).forEach(function (c) {
+    if (!c) return;
+    const code = String(c.Course_Code || c.courseCode || '').trim();
+    const title = String(c.Title || c.title || '').trim();
+    if (!code || !title) return;
+    map[code] = title;
+    const norm = normSimpleCourseKey_(code);
+    if (norm) map[norm] = title;
+    const m = code.match(/^(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?)\s*\/\s*(\d{3}[A-Z]?)$/i);
+    if (m) {
+      const dispPref = m[1].replace(/\s+/g, ' ').toUpperCase();
+      const normPref = dispPref.replace(/\s+/g, '');
+      map[dispPref + ' ' + m[2].toUpperCase()] = title;
+      map[dispPref + ' ' + m[3].toUpperCase()] = title;
+      map[normPref + m[2].toUpperCase()] = title;
+      map[normPref + m[3].toUpperCase()] = title;
+    }
+  });
+  return map;
+}
+
+/**
+ * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
+ */
+function getWorkbenchData(cycleId) {
+  const email = assertAdmin_();
+  const cycle = getActiveCycleRow_();
+  const targetCycle = cycleId || cycle.Cycle_ID;
+  const settings = getSettings_();
+
+  const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
+    return String(a.Cycle_ID) === String(targetCycle) && String(a.Status) === 'SUBMITTED';
+  });
+  const rawAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+    return String(a.Cycle_ID) === String(targetCycle);
+  });
+  const ranked = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+    return String(r.Cycle_ID) === String(targetCycle);
+  });
+  let offersHistory = [];
+  try {
+    offersHistory = readTabObjects_(CONFIG.TABS.OFFERS_HISTORY).filter(function (o) {
+      return String(o.Cycle_ID) === String(targetCycle);
+    });
+  } catch (e) {}
+  const assignments = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+
+  const rawForecast = readLiveForecastRows_();
+  const forecast = rawForecast.map(function (r) {
+    const p = String(r.Prefix || '').trim();
+    const n = String(r['Course #'] || '').trim();
+    const q = String(r.Quarter || '').trim();
+    const y = String(r.Year || '').trim();
+    return {
+      quarterKey: q.slice(0, 2).toUpperCase(),
+      quarterLabel: (q + ' ' + y).trim(),
+      prefixKey: p.replace(/\s+/g, '').toUpperCase(),
+      displayCode: (p + ' ' + n).trim(),
+      normalizedCode: normCodeKey_(p + n),
+      tasNeeded: Number(r['# TAs'] || 0)
+    };
+  }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+
+  const targetCycleObj = String(targetCycle) === String(cycle.Cycle_ID)
+    ? cycle
+    : Object.assign({}, cycle, { Cycle_ID: targetCycle });
+  const analytics = computeWorkbenchAnalytics_(applications, assignments, forecast, targetCycleObj, ranked);
+
+  // Q5 + Q6 guardrail closure: union GPC_VERIFIED Student_Funding_Ledger and funded Incoming_Students
+  let ledgerRows = [];
+  let incomingRows = [];
+  try {
+    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+    ledgerRows = readTabObjects_(ledgerTab);
+  } catch (e) {}
+  try {
+    const incomingTab = (CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
+    incomingRows = readTabObjects_(incomingTab);
+  } catch (e) {}
+  if (typeof computeGuaranteedFundingCoverage_ === 'function') {
+    analytics.guaranteedCoverage = computeGuaranteedFundingCoverage_(applications, assignments, targetCycleObj, ledgerRows, incomingRows);
+  }
+
+  const isDryRunCycle = String(targetCycleObj.Status || '').trim().toUpperCase() === 'DRY_RUN' ||
+    /-DRYRUN$/i.test(String(targetCycleObj.Cycle_ID || '').trim());
+  const safeModeActive = typeof isSafeModeActive_ === 'function'
+    ? Boolean(isSafeModeActive_(settings, targetCycleObj))
+    : (String(settings.SAFE_MODE_EMAIL_ONLY || '').trim().toUpperCase() === 'TRUE' || isDryRunCycle);
+
+  let courseTitles = {};
+  try {
+    courseTitles = buildWorkbenchCourseTitlesMap_(readTabObjects_(CONFIG.TABS.COURSES));
+  } catch (e) {}
+
+  let prefillRows = [];
+  try {
+    const prefillTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
+    prefillRows = readTabObjects_(prefillTab);
+  } catch (e) {}
+  let gradStudentsRows = [];
+  try {
+    const grSs = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const grSh = grSs.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
+    if (grSh && grSh.getLastRow() >= 2) {
+      const data = grSh.getDataRange().getValues();
+      const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
+      gradStudentsRows = data.map(function (r) {
+        const obj = {};
+        hdrs.forEach(function (h, i) { obj[h] = r[i]; });
+        return obj;
+      });
+    }
+  } catch (e) {}
+  const mygradLinksByEmail = buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
+
+  const priorTaCountByEmail = {};
+  try {
+    const histCounts = {};
+    readTabObjects_(CONFIG.TABS.STUDENT_TA_HISTORY).forEach(function (h) {
+      const em = String(h.Student_Email || '').trim().toLowerCase();
+      if (em) histCounts[em] = (histCounts[em] || 0) + 1;
+    });
+    Object.keys(histCounts).forEach(function (em) { priorTaCountByEmail[em] = histCounts[em]; });
+  } catch (e) {}
+  applications.forEach(function (a) {
+    const em = String(a.Student_Email || '').trim().toLowerCase();
+    if (!em) return;
+    if (a.Prior_TA_Count !== '' && a.Prior_TA_Count !== null && a.Prior_TA_Count !== undefined) {
+      priorTaCountByEmail[em] = Number(a.Prior_TA_Count);
+    }
+  });
+
+  return {
+    viewerEmail: email,
+    appUrl: getAppUrl_(),
+    cycle: targetCycleObj,
+    safeModeActive: safeModeActive,
+    isDryRunCycle: isDryRunCycle,
+    courseTitles: courseTitles,
+    mygradLinksByEmail: mygradLinksByEmail,
+    priorTaCountByEmail: priorTaCountByEmail,
+    applications: applications,
+    assignments: assignments,
+    rankedApplicants: ranked,
+    analytics: analytics,
+    masterLinks: {
+      timesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
+      part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : ''
+    }
+  };
+}
+
+/**
+ * Wave C1 (Q2): Upserts a candidate from the expanded Ranked_Applicants panel
+ * into a course slot in `Assignments` (creating a new row for 0-TA courses
+ * without an initial proposal row), setting `Assignment_Source = 'Manual Override'`
+ * and syncing `Guaranteed_Funding_Quarter` and `Credential_Strength`.
+ */
+function assignCandidateToCourseSlot(payload) {
+  const actor = assertAdmin_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const cycle = getActiveCycleRow_();
+    const targetCycle = String((payload && payload.cycleId) || cycle.Cycle_ID).trim();
+    const targetCycleObj = targetCycle === String(cycle.Cycle_ID)
+      ? cycle
+      : (readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) { return String(c.Cycle_ID) === targetCycle; }) || Object.assign({}, cycle, { Cycle_ID: targetCycle }));
+
+    const courseCode = String((payload && payload.courseCode) || '').trim();
+    const quarter = String((payload && payload.quarter) || '').trim();
+    const slotIndex = Math.max(1, Number((payload && payload.slotIndex) || 1));
+    const taEmail = String((payload && payload.taEmail) || '').trim().toLowerCase();
+    const matchKey = typeof courseQuarterMatchKey_ === 'function'
+      ? courseQuarterMatchKey_(courseCode, quarter)
+      : (normSimpleCourseKey_(courseCode) + '|' + quarter.slice(0, 2).toUpperCase());
+
+    // Enrich candidate details from Ranked_Applicants & Applications when omitted
+    const rankedRow = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).find(function (r) {
+      const rk = typeof courseQuarterMatchKey_ === 'function'
+        ? courseQuarterMatchKey_(r.Course, r.Quarter)
+        : (normSimpleCourseKey_(r.Course) + '|' + String(r.Quarter || '').slice(0, 2).toUpperCase());
+      return String(r.Cycle_ID) === targetCycle &&
+        rk === matchKey &&
+        String(r.Email || '').trim().toLowerCase() === taEmail;
+    }) || null;
+
+    const appRow = readTabObjects_(CONFIG.TABS.APPLICATIONS).find(function (a) {
+      return String(a.Cycle_ID) === targetCycle &&
+        String(a.Student_Email || '').trim().toLowerCase() === taEmail;
+    }) || null;
+
+    const qk = typeof normalizeQuarterKey_ === 'function' ? normalizeQuarterKey_(quarter) : quarter.slice(0, 2).toUpperCase();
+    let derivedFunding = 'No';
+    if (rankedRow && rankedRow.Guaranteed_Funding) {
+      derivedFunding = String(rankedRow.Guaranteed_Funding);
+    } else if (appRow && typeof effectiveFundedFlags_ === 'function') {
+      const f = effectiveFundedFlags_(appRow);
+      derivedFunding = f[qk] ? 'Yes' : 'No';
+    }
+
+    const derivedName = (rankedRow && rankedRow.Applicant_Name) ||
+      (appRow ? (String(appRow.First_Name || '') + ' ' + String(appRow.Last_Name || '')).trim() : '') ||
+      taEmail;
+    const derivedProgram = (rankedRow && rankedRow.Program) || (appRow && appRow.Program) || '';
+    const derivedStrength = (rankedRow && rankedRow.Credential_Strength) || 'Manual Override';
+
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const existingRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const existing = existingRows.find(function (r) {
+      const rk = typeof courseQuarterMatchKey_ === 'function'
+        ? courseQuarterMatchKey_(r.Course_Code, r.Quarter)
+        : (normSimpleCourseKey_(r.Course_Code) + '|' + String(r.Quarter || '').slice(0, 2).toUpperCase());
+      return String(r.Cycle_ID) === targetCycle &&
+        rk === matchKey &&
+        Number(r.Slot_Index || 1) === slotIndex;
+    }) || null;
+
+    let enrichedPayload = payload;
+    if (!existing && typeof extractForecastMetadata_ === 'function') {
+      try {
+        const rawForecast = readLiveForecastRows_();
+        const fcMeta = extractForecastMetadata_(rawForecast);
+        const hit = typeof lookupForecastMeta_ === 'function'
+          ? lookupForecastMeta_(fcMeta, quarter, courseCode)
+          : (fcMeta && ((fcMeta.byQuarterCourse && fcMeta.byQuarterCourse[qk + '|' + normSimpleCourseKey_(courseCode)]) ||
+              (fcMeta.byCourse && fcMeta.byCourse[normSimpleCourseKey_(courseCode)])));
+        if (hit) {
+          const iName = String(hit.instructorName || hit.Instructor_Name || '').trim();
+          const sched = String(hit.schedule || hit.meetingSchedule || hit.Meeting_Schedule || '').trim();
+          let iEmail = String(hit.instructorEmail || hit.Instructor_Email || '').trim();
+          if (!iEmail && iName && typeof matchInstructorEmail_ === 'function') {
+            const dir = typeof resolveInstructorDirectory_ === 'function' ? resolveInstructorDirectory_() : null;
+            const matched = matchInstructorEmail_(
+              iName,
+              dir && dir.gradReviewInstructors ? dir.gradReviewInstructors : [],
+              dir && dir.peopleDirectory ? dir.peopleDirectory : []
+            );
+            iEmail = typeof matched === 'string' ? matched : String((matched && matched.email) || '');
+          }
+          enrichedPayload = Object.assign({}, payload, {
+            instructorName: payload.instructorName || iName,
+            instructorEmail: payload.instructorEmail || iEmail,
+            meetingSchedule: payload.meetingSchedule || sched
+          });
+        }
+      } catch (e) {}
+    }
+
+    const record = buildManualSlotUpsertRecord_(existing, enrichedPayload, {
+      cycle: targetCycleObj,
+      actor: actor,
+      now: new Date().toISOString(),
+      taName: derivedName,
+      taProgram: derivedProgram,
+      guaranteedFundingQuarter: derivedFunding,
+      credentialStrength: derivedStrength
+    });
+
+    if (existing) {
+      asgTab.getRange(existing._rowNumber, 1, 1, headers.length).setValues([
+        headers.map(function (h) { return record[h] !== undefined && record[h] !== null ? record[h] : ''; })
+      ]);
+    } else {
+      appendTabObject_(CONFIG.TABS.ASSIGNMENTS, record);
+    }
+    SpreadsheetApp.flush();
+
+    logAudit_('ASSIGN_CANDIDATE_SLOT', 'Assignment', record.Assignment_ID, existing ? existing.TA_Email : '', record.TA_Email, {
+      course: courseCode,
+      quarter: quarter,
+      slotIndex: slotIndex,
+      created: !existing,
+      credentialStrength: record.Credential_Strength,
+      guaranteedFunding: record.Guaranteed_Funding_Quarter
+    });
+
+    return {
+      success: true,
+      assignmentId: record.Assignment_ID,
+      created: !existing,
+      workbench: getWorkbenchData(targetCycle)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Wave E1: Pure helper applying a single manual edit payload onto an existing
+ * Assignments row object, marking Manual Override when TA_Email changes.
+ */
+function applyAssignmentEditToRow_(row, edit, actor, nowIso) {
+  const updated = Object.assign({}, row);
+  const updatable = {
+    TA_Name: edit.taName,
+    TA_Email: edit.taEmail,
+    TA_Program: edit.taProgram,
+    Meeting_Schedule: edit.meetingSchedule,
+    Instructor_Name: edit.instructorName,
+    Instructor_Email: edit.instructorEmail,
+    Contract_Start_Date: edit.contractStartDate,
+    Assignment_Status: edit.assignmentStatus,
+    GPC_Notes: edit.gpcNotes
+  };
+  Object.keys(updatable).forEach(function (colName) {
+    if (updatable[colName] !== undefined) updated[colName] = updatable[colName];
+  });
+  if (edit.taEmail && String(edit.taEmail).trim().toLowerCase() !== String(row.TA_Email || '').trim().toLowerCase()) {
+    updated.Assignment_Source = 'Manual Override';
+  }
+  updated.Updated_At = nowIso || new Date().toISOString();
+  updated.Updated_By = actor || 'admin';
+  return updated;
+}
+
+/**
+ * Wave E1 (Q9): Admin-gated batch saver applying an array of edited assignment
+ * payloads in a single locked pass.
+ */
+function updateAssignmentsBatch(edits) {
+  const actor = assertAdmin_();
+  if (!Array.isArray(edits) || !edits.length) {
+    return { success: true, updated: 0, failed: 0, results: [] };
+  }
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const rowById = {};
+    rows.forEach(function (r) { rowById[String(r.Assignment_ID || '').trim()] = r; });
+
+    const now = new Date().toISOString();
+    let updatedCount = 0;
+    let failedCount = 0;
+    const results = [];
+
+    edits.forEach(function (edit) {
+      const aid = String((edit && edit.assignmentId) || '').trim();
+      const existing = rowById[aid];
+      if (!aid || !existing) {
+        failedCount++;
+        results.push({ assignmentId: aid, ok: false, error: 'Assignment not found: ' + aid });
+        return;
+      }
+      const nextRow = applyAssignmentEditToRow_(existing, edit, actor, now);
+      tab.getRange(existing._rowNumber, 1, 1, headers.length).setValues([
+        headers.map(function (h) { return nextRow[h] !== undefined && nextRow[h] !== null ? nextRow[h] : ''; })
+      ]);
+      rowById[aid] = nextRow;
+      updatedCount++;
+      results.push({ assignmentId: aid, ok: true });
+    });
+
+    SpreadsheetApp.flush();
+    logAudit_('BATCH_MANUAL_EDIT_ASSIGNMENTS', 'Assignment', 'batch', '', updatedCount + ' updated', {
+      updated: updatedCount,
+      failed: failedCount,
+      actor: actor
+    });
+
+    return { success: true, updated: updatedCount, failed: failedCount, results: results };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateAssignmentManualEdit(payload) {
+  const actor = assertAdmin_();
+  const assignmentId = String(payload.assignmentId || '').trim();
+  const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+  const headers = SHEET_SCHEMAS_.Assignments;
+  const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const row = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
+  if (!row) throw new Error('Assignment not found: ' + assignmentId);
+
+  const updatable = {
+    TA_Name: payload.taName,
+    TA_Email: payload.taEmail,
+    TA_Program: payload.taProgram,
+    Meeting_Schedule: payload.meetingSchedule,
+    Instructor_Name: payload.instructorName,
+    Instructor_Email: payload.instructorEmail,
+    Contract_Start_Date: payload.contractStartDate,
+    Assignment_Status: payload.assignmentStatus,
+    GPC_Notes: payload.gpcNotes
+  };
+
+  Object.keys(updatable).forEach(function (colName) {
+    if (updatable[colName] !== undefined) {
+      tab.getRange(row._rowNumber, headers.indexOf(colName) + 1).setValue(updatable[colName]);
+    }
+  });
+  if (payload.taEmail && String(payload.taEmail).toLowerCase() !== String(row.TA_Email || '').toLowerCase()) {
+    tab.getRange(row._rowNumber, headers.indexOf('Assignment_Source') + 1).setValue('Manual Override');
+  }
+  tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(new Date().toISOString());
+  tab.getRange(row._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
+
+  logAudit_('MANUAL_EDIT_ASSIGNMENT', 'Assignment', assignmentId, row.TA_Email, payload.taEmail || row.TA_Email, {
+    status: payload.assignmentStatus || row.Assignment_Status,
+    notes: payload.gpcNotes
+  });
+  return { success: true, assignmentId: assignmentId };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    PRIOR_TA_CRITERIA_MAP_,
+    MYGRAD_ID_SENTINEL_,
+    parseMyGradName_,
+    inferProgramFromRoster_,
+    inferSeniorityFromRoster_,
+    enrichRosterProfile_,
+    resolveVerifiedFundingForStudent_,
+    resolveApplicationCriteriaPrefill_,
+    normalizeTranscriptPrefillInput_,
+    normalizeMyGradIdRows_,
+    buildMyGradLinksMap_,
+    buildWorkbenchCourseTitlesMap_,
+    attachDeclineReasonsToAssignments_,
+    buildManualSlotUpsertRecord_,
+    applyAssignmentEditToRow_
+  };
+}

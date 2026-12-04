@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPC Curation Console — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:1100px; margin:20px auto 64px; padding:0 20px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
+    .banner { padding:12px 16px; border-radius:6px; margin-bottom:16px; font-size:14px; }
+    .banner.ok { background:#EDF6F0; border:1px solid #C2DFCE; color:#21543A; }
+    .banner.warn { background:#FDF2F2; border:1px solid #E8C4C4; color:#8A2525; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn.ok { background:#2F6F4E; }
+    .btn.danger { background:#992B2B; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+    th, td { border:1px solid var(--border); padding:8px; text-align:left; vertical-align:top; }
+    th { background:var(--tint); color:var(--dark); }
+    input, select, textarea { width:100%; padding:7px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:600; margin:8px 0 4px; }
+    .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:12px; font-weight:600; background:var(--gold-tint); color:var(--dark); border:1px solid var(--border); }
+    .muted { color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="max-width:1100px;margin:0 auto" class="row">
+      <div>
+        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE</div>
+        <h1 style="margin:4px 0 2px;font-size:22px">Curate Faculty Updates, Map Criteria &amp; Publish (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a id="lnkTimesheet" target="_blank" class="btn secondary" style="text-decoration:none">Edit Master Timesheet</a>
+        <a id="lnkPart1" target="_blank" class="btn secondary" style="text-decoration:none;display:none">Edit Part I Doc</a>
+        <button class="btn ok" id="pubBtn">Publish Official ASE Document</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="coverageBanner" class="banner ok">Checking Curriculum Forecast coverage...</div>
+
+    <div class="card">
+      <h2 style="margin-top:0;color:var(--primary)">1. Pending Faculty Course Change Requests</h2>
+      <div id="reqList">Loading requests...</div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0;color:var(--primary)">2. Add or Update Standardized Eligibility Criterion</h2>
+      <p class="muted">Changes automatically regenerate the rendered <code>(satisfies requirements of ..., relevant to requirements of ...)</code> label and log a permanent version entry in <code>ASE_Versions</code>.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+        <div><label>Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
+        <div><label>Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
+        <div><label>Alt Group ID (optional for ", or" pairs)</label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
+      </div>
+      <label>Standardized Prompt Text (without parenthetical; end with ", or" if first of an alternative pair)</label>
+      <textarea id="cPrompt" rows="2"></textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>SATISFIES Courses (comma-separated)</label><input id="cSat" placeholder="ANTH 211, ANTH 213, ANTH 305"></div>
+        <div><label>RELEVANT Courses (comma-separated, optional)</label><input id="cRel" placeholder="ANTH 311"></div>
+      </div>
+      <label>Revision Note (recorded in ASE_Versions)</label>
+      <input id="cNote" placeholder="Brief note for Appendix III revision log">
+      <div style="margin-top:12px"><button class="btn" id="saveCritBtn">Save Criterion &amp; Log Version</button></div>
+    </div>
+  </main>
+
+  <script>
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function decide(reqId, decision) {
+      const note = prompt('Optional GPC review note for ' + reqId + ':', '');
+      if (note === null) return;
+      google.script.run.withSuccessHandler(() => load())
+        .withFailureHandler(err => alert(err.message))
+        .reviewFacultyRequest({ requestId: reqId, decision: decision, gpcNotes: note });
+    }
+
+    document.getElementById('saveCritBtn').addEventListener('click', () => {
+      const sat = document.getElementById('cSat').value.split(',').map(s => s.trim()).filter(Boolean);
+      const rel = document.getElementById('cRel').value.split(',').map(s => s.trim()).filter(Boolean);
+      google.script.run.withSuccessHandler(res => {
+        alert('Saved ' + res.criterionId + ':\n\n' + res.renderedLabel);
+        load();
+      }).withFailureHandler(err => alert(err.message)).saveCriterionMapping({
+        criterionId: document.getElementById('cId').value,
+        subfield: document.getElementById('cSub').value,
+        altGroupId: document.getElementById('cAlt').value,
+        promptText: document.getElementById('cPrompt').value,
+        satisfies: sat,
+        relevant: rel,
+        changeNote: document.getElementById('cNote').value
+      });
+    });
+
+    document.getElementById('pubBtn').addEventListener('click', () => {
+      const note = prompt('Summary note for this published ASE Document version:', 'Annual curated update');
+      if (note === null) return;
+      google.script.run.withSuccessHandler(res => {
+        alert('Published ' + res.versionLabel + '!\nDoc: ' + res.docUrl + '\nPDF: ' + res.pdfUrl);
+      }).withFailureHandler(err => alert(err.message)).publishAseDocumentSnapshot(null, note);
+    });
+
+    function load() {
+      google.script.run.withSuccessHandler(d => {
+        document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
+        if (d.masterLinks.part1DocUrl) {
+          const lp = document.getElementById('lnkPart1');
+          lp.href = d.masterLinks.part1DocUrl;
+          lp.style.display = 'inline-block';
+        }
+        const cov = d.forecastCoverage;
+        const b = document.getElementById('coverageBanner');
+        if (cov.allCovered) {
+          b.className = 'banner ok';
+          b.innerHTML = '<strong>Curriculum Forecast Coverage OK:</strong> All ' + cov.checkedForecastCourses + ' forecasted Aut/Win/Spr TA courses have active Part II entries and SATISFIES criteria.';
+        } else {
+          b.className = 'banner warn';
+          b.innerHTML = '<strong>Coverage Gap Detected:</strong> ' +
+            (cov.missingCourses.length ? 'Missing from Part II: ' + cov.missingCourses.map(x => esc(x.course)).join(', ') + '. ' : '') +
+            (cov.missingCriteria.length ? 'Missing SATISFIES criterion: ' + cov.missingCriteria.map(x => esc(x.course)).join(', ') + '.' : '');
+        }
+        const pending = (d.requests || []).filter(r => r.Review_Status === 'PENDING');
+        if (!pending.length) {
+          document.getElementById('reqList').innerHTML = '<p class="muted">No pending faculty edit requests. Total submissions this cycle: ' + (d.requests || []).length + '.</p>';
+          return;
+        }
+        document.getElementById('reqList').innerHTML = pending.map(r => {
+          const cur = r.currentCourse || {};
+          return '<div class="card" style="background:var(--bg)">' +
+            '<div class="row"><div><strong>' + esc(r.Course_Code) + '</strong> <span class="pill">' + esc(r.Request_Type) + '</span> by ' + esc(r.Instructor_Email) + '</div>' +
+            '<div style="display:flex;gap:8px">' +
+              '<button class="btn ok" onclick="decide(\'' + esc(r.Request_ID) + '\',\'APPROVED\')">Approve &amp; Apply</button>' +
+              '<button class="btn danger" onclick="decide(\'' + esc(r.Request_ID) + '\',\'REJECTED\')">Reject</button>' +
+            '</div></div>' +
+            '<div class="muted" style="margin:6px 0"><strong>Rationale:</strong> ' + esc(r.Change_Rationale) + '</div>' +
+            '<table><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>' +
+            '<tr><td>Title</td><td>' + esc(cur.Title || '—') + '</td><td>' + esc(r.Proposed_Title || cur.Title || '—') + '</td></tr>' +
+            '<tr><td>Eligibility</td><td>' + esc(cur.Raw_Course_Eligibility || '—') + '</td><td>' + esc(r.Proposed_Eligibility || '—') + '</td></tr>' +
+            '<tr><td>Job Description</td><td>' + esc(cur.Job_Description || '—') + '</td><td>' + esc(r.Proposed_Job_Description || '—') + '</td></tr>' +
+            '</tbody></table></div>';
+        }).join('');
+      }).withFailureHandler(err => {
+        document.getElementById('reqList').textContent = 'Error: ' + err.message;
+      }).getCurationQueueData();
+    }
+    load();
+  </script>
+</body>
+</html>

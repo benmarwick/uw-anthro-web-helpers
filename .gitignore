@@ -1,3 +1,13 @@
 .metadata_cache/
 .Rproj.user
 .playwright-mcp/
+.DS_Store
+
+# FERPA-protected student rosters and scraped prior-TA matching files
+ta-allocation-workflow/data/*Students*.csv
+ta-allocation-workflow/data/seed_Student_TA_History.csv
+ta-allocation-workflow/data/timeschd_*.csv
+ta-allocation-workflow/data/timeschd_*.json
+ta-allocation-workflow/timeschd_*.csv
+ta-allocation-workflow/timeschd_*.json
+

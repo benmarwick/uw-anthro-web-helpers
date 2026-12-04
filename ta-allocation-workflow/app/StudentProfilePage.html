@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unified Student TA Profile — UW Anthropology</title>
+  <style>
+    :root {
+      --primary: #4B2E83;
+      --dark: #331F5C;
+      --accent: #85754D;
+      --gold-soft: #B7A57A;
+      --tint: #F5F2F9;
+      --gold-tint: #F8F6F0;
+      --border: #DCD8E6;
+      --rule: #E5E7EB;
+      --text: #1F2933;
+      --muted: #5F6368;
+      --bg: #F8F8FA;
+      --ok-bg: #EEF7F1;
+      --ok-fg: #1B5E38;
+      --warn-bg: #FCF6E8;
+      --warn-fg: #7C5200;
+      --alert-bg: #FDF0F0;
+      --alert-fg: #991B1B;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 18px 24px;
+      border-bottom: 4px solid var(--accent);
+    }
+    .hdr-wrap {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .hdr-kicker { font-size: 11px; font-weight: 600; letter-spacing: .06em; opacity: .88; text-transform: uppercase; }
+    header h1 { margin: 3px 0 4px; font-size: 22px; font-weight: 700; }
+    .hdr-meta { font-size: 13px; opacity: .94; }
+    .hdr-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .hdr-btn {
+      display: inline-block;
+      padding: 5px 11px;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.35);
+      color: #fff;
+      text-decoration: none;
+      border-radius: 3px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .hdr-btn:hover { background: rgba(255,255,255,.24); }
+    .hdr-btn.gold { background: var(--accent); border-color: var(--gold-soft); color: #fff; }
+    main { max-width: 1140px; margin: 20px auto 72px; padding: 0 18px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+
+    /* KPI Strip */
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--primary);
+      border-radius: 4px;
+      padding: 11px 13px;
+    }
+    .kpi.gold { border-top-color: var(--accent); }
+    .kpi.alert { border-top-color: var(--alert-fg); background: var(--alert-bg); }
+    .kpi .val { font-size: 21px; font-weight: 800; color: var(--dark); font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .kpi.alert .val { color: var(--alert-fg); }
+    .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 2px; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+    /* Cards & Tufte Sections */
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+    .card h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17px;
+      color: var(--dark);
+      margin: 0 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .card h2 small {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .card h3 { font-size: 14px; color: var(--primary); margin: 14px 0 6px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+
+    /* Clean Hairline Tables + Cell Fills (zero rounded 999px pills inside tables) */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+    th, td { border: 1px solid var(--rule); padding: 6px 8px; text-align: left; vertical-align: top; }
+    th {
+      background: #F6F5F8;
+      color: #374151;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: .03em;
+      font-weight: 600;
+    }
+    .cf-ok { background: var(--ok-bg); color: var(--ok-fg); font-weight: 600; }
+    .cf-warn { background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+    .cf-alert { background: var(--alert-bg); color: var(--alert-fg); font-weight: 600; }
+    .cf-husky { background: var(--tint); color: var(--dark); font-weight: 600; }
+    .cf-gold { background: var(--gold-tint); color: #5B4E2D; font-weight: 600; }
+    .cf-muted { background: #F9FAFB; color: var(--muted); }
+
+    /* Compact 2px square micro-tag (only when multiple tokens share a cell/header) */
+    .tag {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--tint);
+      color: var(--dark);
+      margin-right: 4px;
+    }
+    .tag.gold { background: var(--gold-tint); border-color: var(--gold-soft); color: #5B4E2D; }
+    .tag.ok { background: var(--ok-bg); border-color: #B7DEC5; color: var(--ok-fg); }
+    .tag.alert { background: var(--alert-bg); border-color: #F5C2C2; color: var(--alert-fg); }
+
+    .course-tip {
+      border-bottom: 1px dotted var(--accent);
+      cursor: help;
+      font-weight: 600;
+      color: var(--dark);
+    }
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px 16px;
+      font-size: 13px;
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      padding: 10px 14px;
+      border-radius: 3px;
+      margin-bottom: 14px;
+    }
+    .viz-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .viz-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 12px 16px;
+    }
+    .viz-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .timeline-cell { min-width: 115px; font-size: 12.5px; }
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-item {
+      padding: 4px 10px;
+      background: #F6F5F8;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+    details.elig-acc {
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      margin-top: 8px;
+      background: #fff;
+    }
+    details.elig-acc > summary {
+      cursor: pointer;
+      padding: 8px 12px;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--dark);
+      background: #F9F8FB;
+    }
+    details.elig-acc[open] > summary {
+      border-bottom: 1px solid var(--rule);
+      background: var(--tint);
+    }
+    .elig-acc-body { padding: 8px 12px 10px; }
+    .tl-icons { margin-top: 3px; display: flex; gap: 6px; align-items: center; }
+    .tl-icon { text-decoration: none; font-size: 13px; line-height: 1; }
+    .hdr-hint { display: inline-block; font-size: 12px; opacity: 0.88; padding: 4px 8px; background: rgba(255,255,255,.12); border-radius: 3px; }
+    a { color: var(--primary); }
+    a:hover { color: var(--dark); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-wrap">
+      <div>
+        <div class="hdr-kicker">UW Anthropology · Unified Per-Student TA &amp; Graduate Record (GPC / Admin Only)</div>
+        <h1 id="hdrName">Loading Student Profile...</h1>
+        <div class="hdr-meta" id="hdrMeta"></div>
+        <div class="hdr-links" id="hdrLinks"></div>
+      </div>
+      <div id="hdrStatusBox" style="text-align:right;font-size:12.5px"></div>
+    </div>
+  </header>
+
+  <main id="main" data-email="<?= targetEmail ?>">
+    <div class="card">Loading unified student records...</div>
+  </main>
+
+  <script>
+    const TARGET_EMAIL = (document.getElementById('main').dataset.email || '').trim();
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function normCourse(code) {
+      return String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    }
+
+    function lookupCourseTitle(code, titlesMap) {
+      if (!code || !titlesMap) return '';
+      const raw = String(code).trim();
+      return titlesMap[raw] || titlesMap[raw.toUpperCase()] || titlesMap[normCourse(raw)] || '';
+    }
+
+    function courseSpan(code, titlesMap) {
+      const raw = String(code || '').trim();
+      if (!raw) return '—';
+      const t = lookupCourseTitle(raw, titlesMap);
+      if (!t) return '<strong>' + esc(raw) + '</strong>';
+      return '<span class="course-tip" title="' + esc(raw + ': ' + t) + '">' + esc(raw) + '</span>';
+    }
+
+    function statusCellClass(status) {
+      const st = String(status || '').toUpperCase().trim();
+      if (/^(ACCEPTED|ACTIVE|COMPLETED|SIGNED|GPC_VERIFIED|AUTO_MATCHED|YES|SATISFIES|EXCEEDS|MEETS|ON_TRACK)$/.test(st)) return 'cf-ok';
+      if (/^(DECLINED|UNCOVERED|MISMATCH|MISSING_LETTER|ALERT|CONCERN|BELOW|PROBATION|OVERDUE)$/.test(st)) return 'cf-alert';
+      if (/^(PENDING|OFFER_SENT|CHANGE_SENT|NEEDS_REVIEW|AUTO_PARSED|IN_PROGRESS|RELEVANT|ON_LEAVE|LEAVE|PARTIAL)$/.test(st)) return 'cf-warn';
+      if (/^(PROPOSED|DRAFT|NOT_STARTED|NONE|NO)$/.test(st)) return 'cf-muted';
+      return 'cf-husky';
+    }
+
+    function ratingCellClass(val) {
+      const s = String(val || '').toLowerCase();
+      if (!s) return 'cf-muted';
+      if (/concern|unsatisf|below|needs|poor|weak|probation|alert/.test(s)) return 'cf-alert';
+      if (/develop|some|margin|watch|progress|mixed/.test(s)) return 'cf-warn';
+      if (/strong|excel|satisf|good|exceed|meets|solid|high/.test(s)) return 'cf-ok';
+      return 'cf-husky';
+    }
+
+    function isYes(v) {
+      return v === true || /^(y|yes|true|1)$/i.test(String(v == null ? '' : v).trim());
+    }
+
+    /**
+     * Minimalist Tufte SVG 1: Degree Milestone Track + ANTH 800 Credits (X / 27)
+     */
+    function buildMilestoneTrackSvg(g) {
+      const entry = (g && g.entryQuarter) || 'Entry';
+      const hasMa = Boolean(g && g.uwDegrees && /M\.?A\.?|Master/i.test(String(g.uwDegrees)));
+      const commParts = [];
+      if (g && isYes(g.hasAdvisor)) commParts.push('Advisor');
+      if (g && isYes(g.hasMastersComm)) commParts.push('MA');
+      if (g && isYes(g.hasDocComm)) commParts.push('Doctoral');
+      if (g && isYes(g.hasReadingComm)) commParts.push('Reading');
+      const hasComm = commParts.length > 0;
+      const hasCand = Boolean(g && g.candidacyDate);
+      const credits = (g && g.anth800Credits != null && g.anth800Credits !== '') ? Number(g.anth800Credits) : 0;
+      const credPct = Math.min(1, Math.max(0, credits / 27));
+
+      const steps = [
+        { x: 32, label: entry, sub: 'Entered', done: Boolean(g && g.entryQuarter), tip: 'Program entry: ' + entry + (g && g.yearsInProgram ? ' (' + g.yearsInProgram + ' yrs in program)' : '') },
+        { x: 150, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, tip: 'UW Degrees: ' + ((g && g.uwDegrees) || 'None recorded') },
+        { x: 268, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded') },
+        { x: 386, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : 'Pending', done: hasCand, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : 'Not yet reached') }
+      ];
+
+      let svg = '<svg width="100%" height="78" viewBox="0 0 640 78" role="img" aria-label="Degree milestone progress and ANTH 800 credits" style="display:block;max-width:640px">' +
+        '<title>Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)</title>';
+      svg += '<line x1="32" y1="26" x2="386" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
+      let lastDoneX = 32;
+      steps.forEach(st => { if (st.done) lastDoneX = st.x; });
+      if (lastDoneX > 32) {
+        svg += '<line x1="32" y1="26" x2="' + lastDoneX + '" y2="26" stroke="#4B2E83" stroke-width="2.5"/>';
+      }
+      steps.forEach(st => {
+        const fill = st.done ? '#4B2E83' : '#FFFFFF';
+        const stroke = st.done ? '#4B2E83' : '#9CA3AF';
+        svg += '<g style="cursor:help"><title>' + esc(st.tip) + '</title>' +
+          '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>' +
+          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1F2933">' + esc(st.label) + '</text>' +
+          '<text x="' + st.x + '" y="62" text-anchor="middle" font-size="10.5" fill="#5F6368">' + esc(st.sub) + '</text>' +
+          '</g>';
+      });
+
+      // ANTH 800 progress bar (right side)
+      const bx = 460, bw = 160, by = 21;
+      const fillW = Math.round(credPct * bw);
+      svg += '<g style="cursor:help"><title>ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)</title>' +
+        '<text x="' + bx + '" y="13" font-size="11" font-weight="600" fill="#5F6368">ANTH 800 CREDITS</text>' +
+        '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="10" rx="1" fill="#ECEAE4"/>' +
+        (fillW > 0 ? '<rect x="' + bx + '" y="' + by + '" width="' + fillW + '" height="10" rx="1" fill="' + (credits >= 27 ? '#1B5E38' : '#85754D') + '"/>' : '') +
+        '<line x1="' + (bx + bw) + '" y1="18" x2="' + (bx + bw) + '" y2="34" stroke="#331F5C" stroke-width="1.5"/>' +
+        '<text x="' + bx + '" y="48" font-size="12" font-weight="700" fill="#1F2933">' + credits + ' / 27 credits (' + Math.round(credPct * 100) + '%)</text>' +
+        '<text x="' + bx + '" y="62" font-size="10.5" fill="#5F6368">Dissertation requirement</text>' +
+        '</g>';
+      svg += '</svg>';
+      return svg;
+    }
+
+    /**
+     * Minimalist Tufte SVG 2: ASE Section C.3 Prior TA Quarters (0..5 priority vs 6+ rule)
+     */
+    function buildPriorTaBarSvg(priorCount) {
+      const n = Math.max(0, Number(priorCount || 0));
+      const maxScale = Math.max(8, n + 1);
+      const w = 260, h = 42, padL = 6, padR = 14, innerW = w - padL - padR;
+      const ruleX = Math.round(padL + (5 / maxScale) * innerW);
+      const barW = Math.round((Math.min(n, maxScale) / maxScale) * innerW);
+      const barColor = n <= 5 ? '#4B2E83' : '#85754D';
+      const tip = 'ASE Section C.3 Prior TA Quarters: ' + n + ' completed. Students with 5 or fewer prior quarters receive C.3 priority ahead of 6+ quarters.';
+
+      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
+        '<title>' + esc(tip) + '</title>' +
+        '<rect x="' + padL + '" y="12" width="' + innerW + '" height="10" rx="1" fill="#ECEAE4"/>' +
+        (barW > 0 ? '<rect x="' + padL + '" y="12" width="' + barW + '" height="10" rx="1" fill="' + barColor + '"/>' : '') +
+        '<line x1="' + ruleX + '" y1="6" x2="' + ruleX + '" y2="28" stroke="#991B1B" stroke-width="1.3" stroke-dasharray="3,2"/>' +
+        '<text x="' + ruleX + '" y="39" text-anchor="middle" font-size="10" fill="#991B1B" font-weight="600">C.3 limit (5)</text>' +
+        '<text x="' + padL + '" y="39" font-size="10" fill="#5F6368">0</text>' +
+        '<text x="' + (padL + innerW) + '" y="39" text-anchor="end" font-size="10" fill="#5F6368">' + maxScale + '+</text>' +
+        '</svg>';
+    }
+
+    /**
+     * Minimalist Tufte SVG 3: OEA Mean ACM Scale Gauge (0.0 to 5.0)
+     */
+    function buildOeaGaugeSvg(acm) {
+      const hasVal = acm !== '' && acm !== null && acm !== undefined && !isNaN(Number(acm));
+      const val = hasVal ? Math.min(5, Math.max(0, Number(acm))) : null;
+      const w = 260, h = 42, padL = 6, padR = 14, innerW = w - padL - padR;
+      const x4 = Math.round(padL + (4 / 5) * innerW);
+      const valX = hasVal ? Math.round(padL + (val / 5) * innerW) : 0;
+      const tip = hasVal
+        ? ('OEA Mean Adjusted Combined Median (ACM): ' + val.toFixed(2) + ' out of 5.00 (ASE Section D.2 tie-breaker).')
+        : 'No OEA evaluation ACM score on file yet.';
+
+      return '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(tip) + '" style="display:block;max-width:280px;cursor:help">' +
+        '<title>' + esc(tip) + '</title>' +
+        '<rect x="' + padL + '" y="12" width="' + innerW + '" height="10" rx="1" fill="#ECEAE4"/>' +
+        (hasVal ? '<rect x="' + padL + '" y="12" width="' + (valX - padL) + '" height="10" rx="1" fill="#4B2E83"/>' : '') +
+        (hasVal ? '<circle cx="' + valX + '" cy="17" r="4.5" fill="#331F5C" stroke="#fff" stroke-width="1.5"/>' : '') +
+        '<line x1="' + x4 + '" y1="8" x2="' + x4 + '" y2="26" stroke="#85754D" stroke-width="1.2"/>' +
+        '<text x="' + padL + '" y="39" font-size="10" fill="#5F6368">0.0</text>' +
+        '<text x="' + x4 + '" y="39" text-anchor="middle" font-size="10" fill="#85754D">4.0</text>' +
+        '<text x="' + (padL + innerW) + '" y="39" text-anchor="end" font-size="10" fill="#5F6368">5.0</text>' +
+        '</svg>';
+    }
+
+    function aseLink(label, sectionCode, appUrl) {
+      if (!appUrl) return esc(label);
+      return '<a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=' + encodeURIComponent(sectionCode)) + '">' + esc(label) + '</a>';
+    }
+
+    function renderTimelineCell(slot, titlesMap) {
+      if (!slot) return '<td class="timeline-cell cf-muted">—</td>';
+      const funded = Boolean(slot.funded);
+      const course = String(slot.taughtCourse || '').trim();
+      const status = String(slot.status || '').toUpperCase().trim();
+      const star = funded ? '<span title="Guaranteed funding quarter" style="color:#85754D;font-weight:700">★ </span>' : '';
+
+      const icons = [];
+      if (slot.evalPdfUrl) {
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.evalPdfUrl) + '" title="Open Signed TA Evaluation PDF' + (slot.evalStatus ? (' (' + esc(slot.evalStatus) + ')') : '') + '">📄</a>');
+      }
+      if (slot.timesheetUrl) {
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.timesheetUrl) + '" title="Open Weekly TA Timesheet' + (slot.timesheetUploaded ? ' (Archived in TA Evaluations)' : '') + '">🕒</a>');
+      }
+      if (slot.jobDescPdfUrl) {
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.jobDescPdfUrl) + '" title="Open Signed TA Job Description PDF">📋</a>');
+      }
+      const iconStrip = icons.length ? '<div class="tl-icons">' + icons.join('') + '</div>' : '';
+
+      if (course && status !== 'DECLINED') {
+        const cls = funded ? 'cf-husky' : 'cf-gold';
+        return '<td class="timeline-cell ' + cls + '">' + star + courseSpan(course, titlesMap) +
+          (status ? '<div class="muted" style="font-size:11px;font-weight:400">' + esc(status) + '</div>' : '') +
+          iconStrip + '</td>';
+      }
+      if (funded && status === 'DECLINED') {
+        return '<td class="timeline-cell cf-alert">' + star + 'Declined' + (course ? ' (' + courseSpan(course, titlesMap) + ')' : '') + iconStrip + '</td>';
+      }
+      if (funded) {
+        return '<td class="timeline-cell cf-warn">' + star + 'Funded · Open' + iconStrip + '</td>';
+      }
+      return '<td class="timeline-cell cf-muted">—' + iconStrip + '</td>';
+    }
+
+    function renderProfile(p) {
+      const titlesMap = p.courseTitles || {};
+      const g = p.gradRecord || {};
+      const el = p.eligibility || {};
+      const f = p.fundingSummary || null;
+      const ledger = Array.isArray(p.fundingLedger) ? p.fundingLedger : [];
+      const timeline = Array.isArray(p.fundingTeachingTimeline) ? p.fundingTeachingTimeline : [];
+      const ar = p.annualReviews || { summaryCounts: { total: 0, completed: 0, inProgress: 0, byRating: {} }, items: [] };
+      const qcr = p.quarterlyCourseReviews || { items: [], feedbackRecordPdfs: [] };
+      const priorCount = (p.priorHistory || []).length;
+
+      // Header identity & quick links
+      document.getElementById('hdrName').textContent = p.studentName + ' (' + p.studentEmail + ')';
+      const progLine = [
+        g.program || p.program,
+        g.subfield ? ('Subfield: ' + g.subfield) : '',
+        p.seniority || '',
+        g.entryQuarter ? ('Entered ' + g.entryQuarter + (g.yearsInProgram != null ? ' · Yr ' + g.yearsInProgram : '')) : ''
+      ].filter(Boolean).join(' · ');
+      document.getElementById('hdrMeta').textContent = progLine || 'UW Anthropology Graduate Student';
+
+      const statusText = g.status ? String(g.status).toUpperCase() : (g.found ? 'ACTIVE' : 'NOT IN GRAD REVIEW');
+      const leaveText = g.leaveEnds ? (' (Leave ends ' + g.leaveEnds + ')') : '';
+      const advisorDisplay = (Array.isArray(g.advisorNames)
+        ? g.advisorNames.filter(Boolean).join(', ')
+        : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim();
+      const chairDisplay = String(g.chairName || '').trim() || String(g.chairEmail || '').trim();
+      const gsrDisplay = String(g.gsrName || '').trim() || String(g.gsrEmail || '').trim();
+      const advLine = [
+        advisorDisplay ? ('Advisor: ' + esc(advisorDisplay)) : '',
+        chairDisplay ? ('Chair: ' + esc(chairDisplay)) : '',
+        gsrDisplay ? ('GSR: ' + esc(gsrDisplay)) : ''
+      ].filter(Boolean).join('<br>');
+      document.getElementById('hdrStatusBox').innerHTML =
+        '<div style="font-weight:700;margin-bottom:4px">' + esc(statusText + leaveText) + '</div>' +
+        '<div style="opacity:.9">' + (advLine || 'No advisor recorded in Grad Review') + '</div>';
+
+      const quickLinks = [];
+      const appUrl = p.appUrl || '';
+      if (p.mygradId && p.mygradDetailUrl) {
+        quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '">MyGrad Student Page ↗</a>');
+        if (p.mygradTranscriptUrl) {
+          quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '">MyGrad Transcript ↗</a>');
+        }
+      } else {
+        quickLinks.push('<span class="hdr-hint">Sync MyGrad IDs on Launch to enable direct link</span>');
+      }
+      if (el.cvUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.cvUrl) + '">CV PDF ↗</a>');
+      if (el.transcriptUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.transcriptUrl) + '">Uploaded Transcript PDF ↗</a>');
+      if (f && f.fileUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Funding Letter PDF ↗</a>');
+      if (el.oeaPdfUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.oeaPdfUrl) + '">OEA Eval PDF ↗</a>');
+      document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
+
+      // Top KPI Strip
+      const alertYes = String(el.academicAlert || '').toUpperCase().indexOf('YES') !== -1;
+      const kpiHtml =
+        '<div class="kpis">' +
+          '<div class="kpi"><div class="val">' + esc(g.gpa || '—') + '</div><div class="lbl">UW GPA</div><div class="sub">' + esc(g.updatedAt ? ('Synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review') + '</div></div>' +
+          '<div class="kpi"><div class="val">' + priorCount + ' / 5</div><div class="lbl">Prior TA Quarters</div><div class="sub">' + (priorCount <= 5 ? (aseLink('ASE C.3', 'C.3', appUrl) + ' Priority Band') : (aseLink('ASE C.5', 'C.5', appUrl) + ' 6+ Band')) + '</div></div>' +
+          '<div class="kpi gold"><div class="val">' + esc(p.oeaMeanAcm !== '' && p.oeaMeanAcm !== null && p.oeaMeanAcm !== undefined ? p.oeaMeanAcm : '—') + '</div><div class="lbl">OEA Mean ACM</div><div class="sub">Scale 0.0 – 5.0 (' + aseLink('Section D.2', 'D.2', appUrl) + ')</div></div>' +
+          '<div class="kpi"><div class="val">' + (p.offerStats ? (p.offerStats.accepted + ' / ' + p.offerStats.made) : '0 / 0') + '</div><div class="lbl">Offers Accepted / Made</div><div class="sub">' + (p.offerStats ? (p.offerStats.declined + ' declined · ' + p.offerStats.pending + ' pending') : '') + '</div></div>' +
+          '<div class="kpi gold"><div class="val">' + esc((g.anth800Credits != null && g.anth800Credits !== '') ? g.anth800Credits : '—') + ' / 27</div><div class="lbl">ANTH 800 Credits</div><div class="sub">' + (g.candidacyDate ? ('Candidate since ' + esc(String(g.candidacyDate).slice(0, 10))) : 'Pre-candidacy') + '</div></div>' +
+          '<div class="kpi' + (alertYes ? ' alert' : '') + '"><div class="val">' + (alertYes ? 'Academic Alert' : 'Eligible') + '</div><div class="lbl">TA Standing</div><div class="sub">' + esc(el.teachingUwStatus || 'Teaching@UW not recorded') + ' (' + aseLink('D.1', 'D.1', appUrl) + ')</div></div>' +
+        '</div>';
+
+      // Tufte Visualizations Block
+      const timelineHtml = timeline.length
+        ? '<table><thead><tr><th>Academic Year</th><th>Autumn</th><th>Winter</th><th>Spring</th></tr></thead><tbody>' +
+            timeline.map(row =>
+              '<tr><td class="num"><strong>' + esc(row.cycleId) + '</strong></td>' +
+              renderTimelineCell(row.au, titlesMap) +
+              renderTimelineCell(row.wi, titlesMap) +
+              renderTimelineCell(row.sp, titlesMap) +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No multi-year funding or TA assignment timeline entries recorded yet.</p>';
+
+      const visualsHtml =
+        '<div class="card">' +
+          '<h2>Degree Milestones &amp; Quantitative Progress <small>Hover any bar or node for details</small></h2>' +
+          buildMilestoneTrackSvg(g) +
+          '<div class="viz-row" style="margin-top:14px;margin-bottom:0">' +
+            '<div class="viz-box"><div class="viz-title"><span>' + aseLink('ASE C.3', 'C.3', appUrl) + ' Prior TA Quarters</span><span class="num">' + priorCount + ' qtr(s)</span></div>' + buildPriorTaBarSvg(priorCount) + '</div>' +
+            '<div class="viz-box"><div class="viz-title"><span>OEA Mean ACM (' + aseLink('Section D.2', 'D.2', appUrl) + ')</span><span class="num">' + esc(p.oeaMeanAcm !== '' && p.oeaMeanAcm !== null && p.oeaMeanAcm !== undefined ? p.oeaMeanAcm : 'N/A') + '</span></div>' + buildOeaGaugeSvg(p.oeaMeanAcm) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card">' +
+          '<h2>Multi-Year Guaranteed Funding &amp; TA Teaching Timeline <small>★ = guaranteed funding · 📄 Eval PDF · 🕒 Timesheet · 📋 Job Description</small></h2>' +
+          timelineHtml +
+        '</div>';
+
+      // Section 1: Eligibility Status, Availability, Notes & Qualified Part II Courses (collapsible closed by default)
+      const qCourses = Array.isArray(el.qualifiedCourses) ? el.qualifiedCourses : [];
+      const satCourses = qCourses.filter(qc => /SATISFIES|PRIOR/i.test(String(qc.strength || '')));
+      const relCourses = qCourses.filter(qc => !/SATISFIES|PRIOR/i.test(String(qc.strength || '')));
+      const availSummary = ['AU', 'WI', 'SP'].map(k => k + ': ' + String(el['avail' + k] || '—').toUpperCase()).join(' · ');
+      const availRow = [
+        ['Autumn', el.availAU],
+        ['Winter', el.availWI],
+        ['Spring', el.availSP]
+      ].map(pair => {
+        const v = String(pair[1] || '—').toUpperCase();
+        const cls = v === 'YES' ? 'ok' : (v === 'NO' ? 'alert' : '');
+        return '<span class="tag ' + cls + '">' + pair[0] + ': ' + esc(v) + '</span>';
+      }).join(' ');
+
+      function buildCourseMiniTable(list, emptyMsg) {
+        if (!list.length) return '<p class="muted" style="margin:0">' + esc(emptyMsg) + '</p>';
+        return '<table><thead><tr><th>Course</th><th>Title</th><th>Credential Strength</th></tr></thead><tbody>' +
+          list.map(qc =>
+            '<tr><td>' + courseSpan(qc.courseCode, titlesMap) + '</td><td>' + esc(qc.title || lookupCourseTitle(qc.courseCode, titlesMap) || '—') + '</td>' +
+            '<td class="' + statusCellClass(qc.strength) + '">' + esc(qc.strength) + '</td></tr>'
+          ).join('') +
+        '</tbody></table>';
+      }
+
+      const sec1Html =
+        '<div class="card">' +
+          '<h2>1. Eligibility Status, Availability &amp; Qualified Part II Courses <small>' + (el.checkedCriteriaCount || 0) + ' criteria checked · ' + aseLink('ASE Section C.1', 'C.1', appUrl) + '</small></h2>' +
+          '<details class="elig-acc">' +
+            '<summary>Availability &amp; Notes (' + esc(availSummary) + ')</summary>' +
+            '<div class="elig-acc-body">' +
+              '<div class="meta-strip" style="margin-bottom:0">' +
+                '<div><strong>Availability:</strong> ' + availRow + '</div>' +
+                '<div><strong>Teaching@UW (' + aseLink('D.1', 'D.1', appUrl) + '):</strong> ' + esc(el.teachingUwStatus || 'Not recorded') + '</div>' +
+                '<div><strong>Funding Exception Note:</strong> ' + esc(el.fundingExceptionNote || 'None') + '</div>' +
+                (el.additionalDetails ? '<div><strong>Applicant Notes:</strong> ' + esc(el.additionalDetails) + '</div>' : '') +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+          '<details class="elig-acc">' +
+            '<summary>Satisfies (' + satCourses.length + ' course' + (satCourses.length === 1 ? '' : 's') + ')</summary>' +
+            '<div class="elig-acc-body">' + buildCourseMiniTable(satCourses, 'No active-cycle courses marked Satisfies yet.') + '</div>' +
+          '</details>' +
+          '<details class="elig-acc">' +
+            '<summary>Relevant (' + relCourses.length + ' course' + (relCourses.length === 1 ? '' : 's') + ')</summary>' +
+            '<div class="elig-acc-body">' + buildCourseMiniTable(relCourses, 'No active-cycle courses marked Relevant To.') + '</div>' +
+          '</details>' +
+        '</div>';
+
+      // Section 2: Multi-Year Guaranteed Funding Ledger
+      const activeFundingLine = f
+        ? '<p style="margin-top:0"><strong>Active Cycle Verification:</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '">' + esc(f.status) + '</span> ' +
+          '<strong>Quarters:</strong> ' + (['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters && f.effectiveQuarters[q]).join(', ') || 'None') +
+          (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') + '</p>' +
+          (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
+        : '<p class="muted" style="margin-top:0">No active-cycle funding offer letter uploaded.</p>';
+
+      const ledgerTable = ledger.length
+        ? '<table><thead><tr><th>Cycle</th><th>Type</th><th>AU</th><th>WI</th><th>SP</th><th>Verification</th><th>Excerpt &amp; File</th></tr></thead><tbody>' +
+            ledger.map(r => {
+              const fAu = r.fundedAU ? 'YES' : 'NO';
+              const fWi = r.fundedWI ? 'YES' : 'NO';
+              const fSp = (r.fundedSP !== undefined ? r.fundedSP : r.fundedSp) ? 'YES' : 'NO';
+              return '<tr>' +
+                '<td class="num"><strong>' + esc(r.cycleId) + '</strong></td>' +
+                '<td>' + esc(r.fundingType || 'TA') + '</td>' +
+                '<td class="' + (fAu === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fAu + '</td>' +
+                '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fWi + '</td>' +
+                '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fSp + '</td>' +
+                '<td class="' + statusCellClass(r.verificationStatus) + '">' + esc(r.verificationStatus) + '</td>' +
+                '<td class="muted">' + (r.fileUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.fileUrl) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
+                '</tr>';
+            }).join('') +
+          '</tbody></table>'
+        : '';
+
+      const sec2Html =
+        '<div class="card">' +
+          '<h2>2. Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s)</small></h2>' +
+          activeFundingLine + ledgerTable +
+        '</div>';
+
+      // Section 3: Offers Made & Accepted Ledger (with Decline_Reason)
+      const offersHtml = (p.offers || []).length
+        ? '<table><thead><tr><th>Quarter</th><th>Course</th><th>Type</th><th>Offered</th><th>Response</th><th>Decline Reason</th><th>Student Note</th><th>GPC Notes</th></tr></thead><tbody>' +
+            p.offers.map(o =>
+              '<tr>' +
+                '<td class="num">' + esc(o.Quarter) + '</td>' +
+                '<td>' + courseSpan(o.Course_Code, titlesMap) + '</td>' +
+                '<td>' + esc(o.Offer_Type) + '</td>' +
+                '<td class="num">' + esc(String(o.Offered_At || '').slice(0, 10)) + '</td>' +
+                '<td class="' + statusCellClass(o.Response_Status) + '">' + esc(o.Response_Status) + '</td>' +
+                '<td class="' + (o.Decline_Reason ? 'cf-alert' : 'cf-muted') + '">' + esc(o.Decline_Reason || '—') + '</td>' +
+                '<td>' + esc(o.Student_Note || '—') + '</td>' +
+                '<td>' + esc(o.GPC_Notes || '—') + '</td>' +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No TA offers logged yet.</p>';
+
+      const sec3Html =
+        '<div class="card">' +
+          '<h2>3. Offers Made &amp; Accepted Ledger <small>' + (p.offers || []).length + ' record(s)</small></h2>' +
+          offersHtml +
+        '</div>';
+
+      // Section 4: TA Performance Feedback (TA Evaluation System + OEA)
+      const evalsHtml = (p.taEvaluations || []).length
+        ? '<table><thead><tr><th>Term</th><th>Course</th><th>Instructor</th><th>Status</th><th>Timesheet</th><th>Signed Eval PDF</th></tr></thead><tbody>' +
+            p.taEvaluations.map(e =>
+              '<tr>' +
+                '<td class="num">' + esc(e.term) + '</td>' +
+                '<td>' + courseSpan(e.courseCode, titlesMap) + '</td>' +
+                '<td>' + esc(e.profName) + '</td>' +
+                '<td class="' + statusCellClass(e.status) + '">' + esc(e.status) + '</td>' +
+                '<td class="' + (e.timesheetUploaded ? 'cf-ok' : 'cf-warn') + '">' + (e.timesheetUploaded ? 'Uploaded' : 'Pending') + '</td>' +
+                '<td>' + (e.finalPdfLink ? '<a target="_blank" rel="noopener" href="' + esc(e.finalPdfLink) + '">Open PDF ↗</a>' : '—') + '</td>' +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No TA Evaluation System records linked yet.</p>';
+
+      const sec4Html =
+        '<div class="card">' +
+          '<h2>4. TA Performance Feedback <small>TA Evaluation System &amp; OEA Scores</small></h2>' +
+          evalsHtml +
+        '</div>';
+
+      // Section 5: Graduate Review Academic Progress (GPC-only; strictly excludes Confidential notes)
+      const arCounts = ar.summaryCounts || {};
+      const byRatingTags = Object.keys(arCounts.byRating || {}).map(k =>
+        '<span class="summary-item"><strong>' + esc(k) + ':</strong> ' + esc(arCounts.byRating[k]) + '</span>'
+      ).join('');
+      const arTable = (ar.items || []).length
+        ? '<table><thead><tr><th>Cycle</th><th>Review Type</th><th>Status</th><th>Rating</th><th>Due</th><th>Updated</th><th>Final PDF</th></tr></thead><tbody>' +
+            ar.items.map(r =>
+              '<tr>' +
+                '<td class="num"><strong>' + esc(r.cycle) + '</strong></td>' +
+                '<td>' + esc(r.type) + '</td>' +
+                '<td class="' + statusCellClass(r.status) + '">' + esc(r.status) + '</td>' +
+                '<td class="' + ratingCellClass(r.rating) + '">' + esc(r.rating || '—') + '</td>' +
+                '<td class="num">' + esc(String(r.dueDate || '').slice(0, 10) || '—') + '</td>' +
+                '<td class="num">' + esc(String(r.updatedAt || '').slice(0, 10) || '—') + '</td>' +
+                '<td>' + (r.finalPdfUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.finalPdfUrl) + '">PDF ↗</a>' : '—') + '</td>' +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No Graduate Review annual reviews on file.</p>';
+
+      const qcrItems = Array.isArray(qcr.items) ? qcr.items : [];
+      const qcrTable = qcrItems.length
+        ? '<table><thead><tr><th>Quarter</th><th>Course</th><th>Instructor(s)</th><th>Written</th><th>Discussion</th><th>Literature</th><th>Strength</th><th>Next Step</th><th>Follow-Up</th></tr></thead><tbody>' +
+            qcrItems.map(c =>
+              '<tr>' +
+                '<td class="num">' + esc(c.quarter) + '</td>' +
+                '<td>' + courseSpan(c.courseCode, Object.assign({}, titlesMap, c.courseCode && c.courseTitle ? { [c.courseCode]: c.courseTitle } : {})) + '</td>' +
+                '<td>' + esc(c.instructorNames || '—') + '</td>' +
+                '<td class="' + ratingCellClass(c.ratingWritten) + '">' + esc(c.ratingWritten || '—') + '</td>' +
+                '<td class="' + ratingCellClass(c.ratingDiscussion) + '">' + esc(c.ratingDiscussion || '—') + '</td>' +
+                '<td class="' + ratingCellClass(c.ratingLiterature) + '">' + esc(c.ratingLiterature || '—') + '</td>' +
+                '<td>' + esc(c.strength || '—') + '</td>' +
+                '<td>' + esc(c.nextStep || '—') + '</td>' +
+                '<td class="' + (c.followupFlag ? 'cf-warn' : 'cf-muted') + '">' + (c.followupFlag ? 'Flagged' : 'None') + '</td>' +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No quarterly instructor course reviews on file.</p>';
+
+      const fbPdfs = Array.isArray(qcr.feedbackRecordPdfs) ? qcr.feedbackRecordPdfs : [];
+      const fbPdfHtml = fbPdfs.length
+        ? '<p style="margin:10px 0 0"><strong>Released Yearly Course Feedback Records:</strong> ' +
+            fbPdfs.map(x => (x.pdfUrl ? '<a target="_blank" rel="noopener" href="' + esc(x.pdfUrl) + '">' + esc(x.year) + (x.coverage ? ' (' + esc(x.coverage) + ')' : '') + ' PDF ↗</a>' : esc(x.year))).join(' · ') +
+          '</p>'
+        : '';
+
+      const sec5Html =
+        '<div class="card">' +
+          '<h2>5. Graduate Review Academic Progress <small>GPC-only read-only view; confidential notes excluded</small></h2>' +
+          '<h3>Annual Reviews</h3>' +
+          '<div class="summary-bar">' +
+            '<span class="summary-item"><strong>Total:</strong> ' + (arCounts.total || 0) + '</span>' +
+            '<span class="summary-item"><strong>Completed:</strong> ' + (arCounts.completed || 0) + '</span>' +
+            '<span class="summary-item"><strong>In Progress:</strong> ' + (arCounts.inProgress || 0) + '</span>' +
+            byRatingTags +
+          '</div>' +
+          arTable +
+          '<h3>Quarterly Instructor Course Reviews</h3>' +
+          qcrTable + fbPdfHtml +
+        '</div>';
+
+      // Section 6: Prior 10-Year UW Anthropology TA History
+      const histHtml = (p.priorHistory || []).length
+        ? '<table><thead><tr><th>Quarter</th><th>Course</th><th>Sections</th><th>Source</th></tr></thead><tbody>' +
+            p.priorHistory.map(h =>
+              '<tr>' +
+                '<td class="num">' + esc(h.Quarter) + '</td>' +
+                '<td>' + courseSpan(h.Course_Code, titlesMap) + '</td>' +
+                '<td>' + esc(h.Sections || '—') + '</td>' +
+                '<td class="muted">' + esc(h.Source || '—') + '</td>' +
+              '</tr>'
+            ).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No prior UW Anthropology TA history recorded.</p>';
+
+      const sec6Html =
+        '<div class="card">' +
+          '<h2>6. Prior 10-Year UW Anthropology TA History <small>' + priorCount + ' quarter(s)</small></h2>' +
+          histHtml +
+        '</div>';
+
+      document.getElementById('main').innerHTML = kpiHtml + visualsHtml + sec1Html + sec2Html + sec3Html + sec4Html + sec5Html + sec6Html;
+    }
+
+    google.script.run
+      .withSuccessHandler(renderProfile)
+      .withFailureHandler(e => {
+        document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
+      })
+      .getUnifiedStudentProfile(TARGET_EMAIL);
+  </script>
+</body>
+</html>

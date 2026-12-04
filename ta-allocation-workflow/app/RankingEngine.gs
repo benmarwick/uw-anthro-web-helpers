@@ -1,0 +1,874 @@
+/**
+ * Phase 3 (+ Wave C1): Refactored ASE Part I Ranking Engine & Live Workbench Analytics
+ *
+ * Implements UW Anthropology ASE Appointment Policy Part I Sections C, D,
+ * and Pass 1B (funded-student displacement), using structured `Criterion_ID`
+ * -> `Course_Criteria_Map` lookups (eliminating all regex parsing, single-column
+ * reads, and hardcoded academic-year headers).
+ *
+ * Wave C1 upgrades:
+ * - Dense tie-ranks (1, 2, 2, 3) via `areApplicantsTied_()`
+ * - Preserves Pass 1B `Displaced (Funded Student Accommodation)` on waitlisted victims
+ * - Flags quarter-unavailable waitlisted candidates explicitly
+ * - Quarter normalization across forecast, ranked applicants, and assignments
+ * - Complete live `Allocation_Summary` analytics (Applicant Pool, Seniority Pool,
+ *   TA History 0..5/6+ distribution, Seniority Placement for Appointed TAs,
+ *   TA Requests by Prefix x Quarter, Guaranteed Placement Grid, Waitlist Depth,
+ *   First-Time TAs Cross-Tab, and D.3/D.4 Missing Docs)
+ */
+
+function normCodeKey_(code) {
+  return String(code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+}
+
+function normalizeQuarterKey_(q) {
+  const s = String(q || '').trim().toUpperCase();
+  if (!s) return '';
+  if (/^(AUT|AU|FA)/.test(s)) return 'AU';
+  if (/^(WIN|WI|WT)/.test(s)) return 'WI';
+  if (/^(SPR|SP)/.test(s)) return 'SP';
+  if (/^(SUM|SU)/.test(s)) return 'SU';
+  return s.slice(0, 2);
+}
+
+function courseQuarterMatchKey_(courseCode, quarter) {
+  return normCodeKey_(courseCode) + '|' + normalizeQuarterKey_(quarter);
+}
+
+function expandCourseCodeKeys_(code) {
+  const s = String(code || '').trim();
+  const keys = [];
+  const base = normCodeKey_(s);
+  if (base) keys.push(base);
+  const m = s.match(/^(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?)\s*\/\s*(\d{3}[A-Z]?)$/i);
+  if (m) {
+    const p = m[1].replace(/\s+/g, '').toUpperCase();
+    keys.push(p + m[2].toUpperCase());
+    keys.push(p + m[3].toUpperCase());
+  }
+  return Array.from(new Set(keys));
+}
+
+function isInDepartmentProgram_(program) {
+  const p = String(program || '').toLowerCase();
+  return p.indexOf('anthropology') !== -1 ||
+    p.indexOf('archaeology') !== -1 ||
+    p.indexOf('sociocultural') !== -1;
+}
+
+function seniorityScoreFromText_(seniority) {
+  const s = String(seniority || '');
+  if (/PhD Candidate/i.test(s)) return 3;
+  if (/Obtained UW MA|MA in Anthropology/i.test(s)) return 2;
+  return 1;
+}
+
+function canonicalSeniorityLabel_(seniority) {
+  const score = seniorityScoreFromText_(seniority);
+  if (score === 3) return 'PhD Candidate';
+  if (score === 2) return 'Obtained UW MA';
+  return 'Pre-comprehensive';
+}
+
+function coursePrefixDisplay_(courseCode, prefixKey) {
+  const raw = String(prefixKey || '').replace(/\s+/g, '').toUpperCase();
+  if (raw === 'BIOA') return 'BIO A';
+  if (raw === 'ANTH' || raw === 'ARCHY') return raw;
+  const s = String(courseCode || '').trim().toUpperCase();
+  if (/^BIO\s*A/.test(s)) return 'BIO A';
+  if (/^ARCHY/.test(s)) return 'ARCHY';
+  if (/^ANTH/.test(s)) return 'ANTH';
+  return (s.split(/\s+/)[0] || 'OTHER');
+}
+
+/**
+ * Build structured eligibilityMap { NORM_CODE: { strength, strengthLabel, reasons } }
+ * directly from selected Criterion_IDs + Course_Criteria_Map + prior TA courses.
+ * Zero regex over checkbox prose!
+ */
+function buildStructuredEligibilityMap_(selectedCriterionIds, mapRows, priorTaCourses, unlistedCourseKeys) {
+  const map = {};
+  function upsert(normKey, strength, label, reason) {
+    if (!normKey) return;
+    if (!map[normKey]) {
+      map[normKey] = { strength: strength, strengthLabel: label, reasons: [] };
+    } else if (strength > map[normKey].strength) {
+      map[normKey].strength = strength;
+      map[normKey].strengthLabel = label;
+    }
+    if (reason && map[normKey].reasons.indexOf(reason) === -1) {
+      map[normKey].reasons.push(reason);
+    }
+  }
+
+  // 1. Prior TA History grants top SATISFIES strength (2) for those courses
+  (priorTaCourses || []).forEach(function (courseCode) {
+    expandCourseCodeKeys_(courseCode).forEach(function (k) {
+      upsert(k, CONFIG.CREDENTIAL_STRENGTH.SATISFIES, 'Prior TA History', 'Prior TA History: ' + courseCode);
+    });
+  });
+
+  // 2. Selected Criterion_IDs mapped explicitly through Course_Criteria_Map
+  const selectedSet = new Set((selectedCriterionIds || []).map(function (id) { return String(id || '').trim(); }));
+  (mapRows || []).forEach(function (m) {
+    const cid = String(m.Criterion_ID || '').trim();
+    if (!selectedSet.has(cid)) return;
+    const isSat = String(m.Strength || '').toUpperCase().trim() === 'SATISFIES';
+    const strength = isSat ? CONFIG.CREDENTIAL_STRENGTH.SATISFIES : CONFIG.CREDENTIAL_STRENGTH.RELEVANT;
+    const label = isSat ? 'Satisfies' : 'Relevant To';
+    expandCourseCodeKeys_(m.Course_Code).forEach(function (k) {
+      upsert(k, strength, label, cid + ' (' + label + ' ' + m.Course_Code + ')');
+    });
+  });
+
+  // 3. Unlisted courses receive baseline eligibility for accommodation
+  (unlistedCourseKeys || []).forEach(function (k) {
+    if (!map[k]) {
+      map[k] = {
+        strength: CONFIG.CREDENTIAL_STRENGTH.NONE,
+        strengthLabel: 'None (Unlisted)',
+        reasons: ['Unlisted course: administrative baseline eligibility']
+      };
+    }
+  });
+
+  return map;
+}
+
+/**
+ * Policy-only comparator (steps 0..7, ignoring submission timestamp) used both
+ * by compareApplicantsForCourse_() and dense tie-rank detection.
+ */
+function comparePolicyCriteria_(a, b, courseKey, quarterKey) {
+  // 0. Department Status (Anthropology students before external UW students)
+  const inA = isInDepartmentProgram_(a.program) ? 1 : 0;
+  const inB = isInDepartmentProgram_(b.program) ? 1 : 0;
+  if (inA !== inB) return inB - inA;
+
+  // 1. Credential Strength (Satisfies / Prior TA = 2 > Relevant To = 1 > None = 0)
+  const csA = (a.eligibilityMap[courseKey] && a.eligibilityMap[courseKey].strength) || 0;
+  const csB = (b.eligibilityMap[courseKey] && b.eligibilityMap[courseKey].strength) || 0;
+  if (csA !== csB) return csB - csA;
+
+  // 2. Section C.2: Guaranteed Funding
+  const gfA = a.guaranteedFunding && a.guaranteedFunding[quarterKey] ? 1 : 0;
+  const gfB = b.guaranteedFunding && b.guaranteedFunding[quarterKey] ? 1 : 0;
+  if (gfA !== gfB) return gfB - gfA;
+
+  // 3. Section C.3: <= 5 prior TA quarters before 6+ quarters
+  const u5A = a.taCount <= 5 ? 1 : 0;
+  const u5B = b.taCount <= 5 ? 1 : 0;
+  if (u5A !== u5B) return u5B - u5A;
+
+  // 4. Section C.4 / C.5: Seniority
+  if (a.seniorityScore !== b.seniorityScore) return b.seniorityScore - a.seniorityScore;
+
+  // 5. Section D.1: Teaching@UW readiness
+  const rA = a.isReady ? 1 : 0;
+  const rB = b.isReady ? 1 : 0;
+  if (rA !== rB) return rB - rA;
+
+  // 6. Section D.2: OEA Mean ACM score (higher is better; null sinks)
+  const aNull = (a.acmScore === null || a.acmScore === undefined || a.acmScore === '');
+  const bNull = (b.acmScore === null || b.acmScore === undefined || b.acmScore === '');
+  if (aNull !== bNull) return aNull ? 1 : -1;
+  if (!aNull && !bNull && Number(a.acmScore) !== Number(b.acmScore)) {
+    return Number(b.acmScore) - Number(a.acmScore);
+  }
+
+  // 7. Section D.3 / D.4: CV & Transcript submitted
+  const cvA = a.cvSubmitted ? 1 : 0;
+  const cvB = b.cvSubmitted ? 1 : 0;
+  if (cvA !== cvB) return cvB - cvA;
+  const trA = a.transcriptSubmitted ? 1 : 0;
+  const trB = b.transcriptSubmitted ? 1 : 0;
+  if (trA !== trB) return trB - trA;
+
+  return 0;
+}
+
+/**
+ * True when two applicants are tied on every ASE Part I policy criterion
+ * (sections B, C, and D.1-D.4), ignoring submission timestamp.
+ */
+function areApplicantsTied_(a, b, courseKey, quarterKey) {
+  if (!a || !b) return false;
+  return comparePolicyCriteria_(a, b, courseKey, quarterKey) === 0;
+}
+
+function compareApplicantsForCourse_(a, b, courseKey, quarterKey) {
+  const policyDiff = comparePolicyCriteria_(a, b, courseKey, quarterKey);
+  if (policyDiff !== 0) return policyDiff;
+  // 8. Final tiebreaker: earlier submission timestamp
+  return (a.timestampMs || 0) - (b.timestampMs || 0);
+}
+
+/**
+ * Core deterministic allocation algorithm (Pass 1 Funded -> Open Pool -> Pass 1B Displacement).
+ * Pure function: takes prepared applicants[] and forecast[] and returns
+ * { rankedResults, proposedAssignments, displacements, warnings }.
+ */
+function runAllocationAlgorithm_(applicants, forecast) {
+  const activeForecast = (forecast || []).filter(function (c) { return Number(c.tasNeeded) > 0; });
+  const eligibleApps = (applicants || []).filter(function (a) { return a.isEligible; });
+
+  const rankedResults = [];
+  const proposedAssignments = [];
+  const displacements = [];
+  const warnings = [];
+
+  // Group forecast by normalized quarter key
+  const quarters = Array.from(new Set(activeForecast.map(function (c) {
+    return normalizeQuarterKey_(c.quarterKey || c.quarterLabel);
+  }))).filter(Boolean);
+
+  quarters.forEach(function (qKey) {
+    const qCourses = activeForecast.filter(function (c) {
+      return normalizeQuarterKey_(c.quarterKey || c.quarterLabel) === qKey;
+    });
+    const placedInQuarter = new Set(); // emailLower
+    const courseSlots = {};            // courseKey -> [ { applicant, assignmentType, isFundedSlot } ]
+    const displacedKeys = new Set();   // qKey|courseKey|emailLower
+
+    qCourses.forEach(function (c) { courseSlots[c.normalizedCode] = []; });
+
+    // --- PASS 1A: Place Guaranteed-Funding Students (Field Match first, then Fallback) ---
+    const fundedPool = eligibleApps.filter(function (a) {
+      return a.guaranteedFunding && a.guaranteedFunding[qKey] && (!a.available || a.available[qKey] !== false);
+    }).sort(function (a, b) {
+      if ((a.taCount <= 5) !== (b.taCount <= 5)) return (a.taCount <= 5) ? -1 : 1;
+      if (a.seniorityScore !== b.seniorityScore) return b.seniorityScore - a.seniorityScore;
+      return (a.timestampMs || 0) - (b.timestampMs || 0);
+    });
+
+    fundedPool.forEach(function (student) {
+      const candidates = qCourses.filter(function (c) {
+        return courseSlots[c.normalizedCode].length < c.tasNeeded &&
+          Boolean(student.eligibilityMap[c.normalizedCode]);
+      }).sort(function (c1, c2) {
+        const fm1 = CONFIG.FIELD_MATCH_MAP[c1.prefixKey] === student.program ? 1 : 0;
+        const fm2 = CONFIG.FIELD_MATCH_MAP[c2.prefixKey] === student.program ? 1 : 0;
+        if (fm1 !== fm2) return fm2 - fm1;
+        const s1 = student.eligibilityMap[c1.normalizedCode].strength;
+        const s2 = student.eligibilityMap[c2.normalizedCode].strength;
+        return s2 - s1;
+      });
+
+      if (candidates.length) {
+        const chosen = candidates[0];
+        const isFieldMatch = CONFIG.FIELD_MATCH_MAP[chosen.prefixKey] === student.program;
+        courseSlots[chosen.normalizedCode].push({
+          applicant: student,
+          assignmentType: isFieldMatch ? 'Guaranteed (Field Match)' : 'Guaranteed (Fallback)',
+          isFundedSlot: true
+        });
+        placedInQuarter.add(student.emailLower);
+      }
+    });
+
+    // --- OPEN POOL: Fill remaining slots per course ---
+    qCourses.forEach(function (c) {
+      const openCandidates = eligibleApps.filter(function (a) {
+        return !placedInQuarter.has(a.emailLower) &&
+          (!a.available || a.available[qKey] !== false) &&
+          Boolean(a.eligibilityMap[c.normalizedCode]);
+      }).sort(function (a, b) {
+        return compareApplicantsForCourse_(a, b, c.normalizedCode, qKey);
+      });
+
+      for (let i = 0; i < openCandidates.length && courseSlots[c.normalizedCode].length < c.tasNeeded; i++) {
+        courseSlots[c.normalizedCode].push({
+          applicant: openCandidates[i],
+          assignmentType: 'Open Pool',
+          isFundedSlot: false
+        });
+        placedInQuarter.add(openCandidates[i].emailLower);
+      }
+    });
+
+    // --- PASS 1B: Displacement for any still-unplaced funded student ---
+    fundedPool.filter(function (s) { return !placedInQuarter.has(s.emailLower); }).forEach(function (student) {
+      let bestChoice = null;
+      qCourses.forEach(function (c) {
+        if (!student.eligibilityMap[c.normalizedCode]) return;
+        const openHolders = courseSlots[c.normalizedCode].filter(function (sl) { return !sl.isFundedSlot; });
+        if (!openHolders.length) return;
+        // Lowest-ranked open holder
+        openHolders.sort(function (x, y) {
+          return compareApplicantsForCourse_(y.applicant, x.applicant, c.normalizedCode, qKey);
+        });
+        const victim = openHolders[0];
+        if (compareApplicantsForCourse_(student, victim.applicant, c.normalizedCode, qKey) < 0) {
+          const isFieldMatch = CONFIG.FIELD_MATCH_MAP[c.prefixKey] === student.program;
+          const score = (isFieldMatch ? 10 : 0) + student.eligibilityMap[c.normalizedCode].strength;
+          if (!bestChoice || score > bestChoice.score) {
+            bestChoice = { course: c, victim: victim, isFieldMatch: isFieldMatch, score: score };
+          }
+        }
+      });
+
+      if (bestChoice) {
+        const slots = courseSlots[bestChoice.course.normalizedCode];
+        const idx = slots.indexOf(bestChoice.victim);
+        if (idx !== -1) {
+          slots.splice(idx, 1);
+          placedInQuarter.delete(bestChoice.victim.applicant.emailLower);
+          displacedKeys.add([qKey, bestChoice.course.normalizedCode, bestChoice.victim.applicant.emailLower].join('|'));
+          slots.push({
+            applicant: student,
+            assignmentType: bestChoice.isFieldMatch ? 'Guaranteed – Displacement (Field Match)' : 'Guaranteed – Displacement (Fallback)',
+            isFundedSlot: true
+          });
+          placedInQuarter.add(student.emailLower);
+          displacements.push({
+            quarter: bestChoice.course.quarterLabel,
+            course: bestChoice.course.displayCode,
+            fundedStudent: student.name,
+            fundedEmail: student.email,
+            fundedProgram: student.program,
+            displacedStudent: bestChoice.victim.applicant.name,
+            displacedEmail: bestChoice.victim.applicant.email,
+            displacedProgram: bestChoice.victim.applicant.program,
+            isFieldMatch: bestChoice.isFieldMatch,
+            credStrength: student.eligibilityMap[bestChoice.course.normalizedCode].strengthLabel,
+            policyBasis: 'ASE Part I, Sections I.A & I.B'
+          });
+        }
+      } else {
+        warnings.push({
+          type: 'UNPLACED_FUNDED_STUDENT',
+          quarter: qKey,
+          email: student.email,
+          studentName: student.name,
+          message: student.name + ' has guaranteed funding for ' + qKey + ' but could not be placed.'
+        });
+      }
+    });
+
+    // --- Emit dense-ranked rows & proposedAssignments for this quarter ---
+    qCourses.forEach(function (c) {
+      const appointed = courseSlots[c.normalizedCode];
+      const appointedEmails = new Set(appointed.map(function (x) { return x.applicant.emailLower; }));
+
+      // Appointed rows first (sorted by policy comparator), then eligible waitlisted applicants
+      const sortedAppointed = appointed.slice().sort(function (x, y) {
+        return compareApplicantsForCourse_(x.applicant, y.applicant, c.normalizedCode, qKey);
+      });
+      const waitlisted = eligibleApps.filter(function (a) {
+        return !appointedEmails.has(a.emailLower) && Boolean(a.eligibilityMap[c.normalizedCode]);
+      }).sort(function (a, b) {
+        const avA = (!a.available || a.available[qKey] !== false) ? 1 : 0;
+        const avB = (!b.available || b.available[qKey] !== false) ? 1 : 0;
+        if (avA !== avB) return avB - avA;
+        return compareApplicantsForCourse_(a, b, c.normalizedCode, qKey);
+      });
+
+      let currentRank = 0;
+      let prevApplicant = null;
+
+      function nextDenseRank(appObj) {
+        if (!prevApplicant) {
+          currentRank = 1;
+        } else if (!areApplicantsTied_(prevApplicant, appObj, c.normalizedCode, qKey)) {
+          currentRank += 1;
+        }
+        prevApplicant = appObj;
+        return currentRank;
+      }
+
+      sortedAppointed.forEach(function (slot, slotIdx) {
+        const a = slot.applicant;
+        const elig = a.eligibilityMap[c.normalizedCode];
+        rankedResults.push({
+          Quarter: c.quarterLabel,
+          Course: c.displayCode,
+          TAs_Needed: c.tasNeeded,
+          Rank: nextDenseRank(a),
+          Appointment_Status: 'Appoint',
+          Assignment_Type: slot.assignmentType,
+          Applicant_Name: a.name,
+          Email: a.email,
+          Program: a.program,
+          Credential_Strength: elig.strengthLabel,
+          Guaranteed_Funding: a.guaranteedFunding && a.guaranteedFunding[qKey] ? 'Yes' : 'No',
+          C_Rank_Group: a.taCount <= 5 ? 'A (<=5 quarters)' : 'B (6+ quarters)',
+          Seniority: a.seniorityText,
+          TA_Quarters_History: a.taCount,
+          Readiness_D1: a.isReady ? 'Yes' : 'No',
+          ACM_Score_D2: a.acmScore !== null && a.acmScore !== undefined ? a.acmScore : '',
+          CV_Status_D3: a.cvSubmitted ? 'Submitted' : 'Missing',
+          Transcript_Status_D4: a.transcriptSubmitted ? 'Submitted' : 'Missing',
+          Eligibility_Reasons: elig.reasons.join(' | ')
+        });
+
+        proposedAssignments.push({
+          Quarter: c.quarterLabel,
+          Course_Code: c.displayCode,
+          Slot_Index: slotIdx + 1,
+          TA_Name: a.name,
+          TA_Email: a.email,
+          TA_Program: a.program,
+          Guaranteed_Funding_Quarter: a.guaranteedFunding && a.guaranteedFunding[qKey] ? 'Yes' : 'No',
+          Credential_Strength: elig.strengthLabel,
+          Assignment_Source: slot.assignmentType,
+          Assignment_Status: 'PROPOSED'
+        });
+      });
+
+      waitlisted.forEach(function (a) {
+        const elig = a.eligibilityMap[c.normalizedCode];
+        const isDisplaced = displacedKeys.has([qKey, c.normalizedCode, a.emailLower].join('|'));
+        const isUnavailable = Boolean(a.available && a.available[qKey] === false);
+        const assignmentType = isDisplaced
+          ? 'Displaced (Funded Student Accommodation)'
+          : (isUnavailable ? 'Waitlist (Unavailable This Quarter)' : 'Waitlist');
+
+        rankedResults.push({
+          Quarter: c.quarterLabel,
+          Course: c.displayCode,
+          TAs_Needed: c.tasNeeded,
+          Rank: nextDenseRank(a),
+          Appointment_Status: 'Waitlist',
+          Assignment_Type: assignmentType,
+          Applicant_Name: a.name,
+          Email: a.email,
+          Program: a.program,
+          Credential_Strength: elig.strengthLabel,
+          Guaranteed_Funding: a.guaranteedFunding && a.guaranteedFunding[qKey] ? 'Yes' : 'No',
+          C_Rank_Group: a.taCount <= 5 ? 'A (<=5 quarters)' : 'B (6+ quarters)',
+          Seniority: a.seniorityText,
+          TA_Quarters_History: a.taCount,
+          Readiness_D1: a.isReady ? 'Yes' : 'No',
+          ACM_Score_D2: a.acmScore !== null && a.acmScore !== undefined ? a.acmScore : '',
+          CV_Status_D3: a.cvSubmitted ? 'Submitted' : 'Missing',
+          Transcript_Status_D4: a.transcriptSubmitted ? 'Submitted' : 'Missing',
+          Eligibility_Reasons: elig.reasons.join(' | ')
+        });
+      });
+    });
+  });
+
+  return { rankedResults: rankedResults, proposedAssignments: proposedAssignments, displacements: displacements, warnings: warnings };
+}
+
+/**
+ * Computes live Workbench Analytics (all legacy Allocation_Summary views PLUS
+ * Guaranteed-Funding Guardrail, Offer Funnel, Annual Workload Balance,
+ * Match Quality / Override Impact, and Course Continuity vs. First-Time TAs).
+ *
+ * 5th argument `rankedApplicants` is optional (defaults to []) for full
+ * backward compatibility with 4-argument callers.
+ */
+function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, rankedApplicants) {
+  const apps = applications || [];
+  const asgs = assignments || [];
+  const fc = forecast || [];
+  const ranked = rankedApplicants || [];
+  const coverage = computeGuaranteedFundingCoverage_(apps, asgs, cycle);
+
+  const activeStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_PENDING', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'];
+  const funnel = { PROPOSED: 0, READY_TO_NOTIFY: 0, OFFER_SENT: 0, CHANGE_SENT: 0, ACCEPTED: 0, DECLINED: 0, ACTIVE: 0, COMPLETED: 0 };
+  const matchQuality = { priorTaHistory: 0, satisfies: 0, relevantTo: 0, manualOverride: 0, other: 0 };
+  const studentQuarters = {};      // email -> Set(normalized quarterKey)
+  const studentQuarterLabels = {}; // email -> Set(display quarter)
+  const doubleBookings = [];
+  const studentQCourse = {};       // email|quarterKey -> { quarterLabel, courses: [] }
+  const studentActiveByQ = {};     // email|quarterKey -> [assignment]
+  const byCourseLevel = {};
+  const filledByCourseQ = {};      // courseQuarterMatchKey_(course, q) -> count
+  const filledByPrefixQ = {};      // prefix|quarterKey -> count
+
+  asgs.forEach(function (a) {
+    const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
+    if (funnel[st] !== undefined) funnel[st]++;
+
+    if (activeStatuses.indexOf(st) === -1) return;
+    const em = String(a.TA_Email || '').trim().toLowerCase();
+    const qRaw = String(a.Quarter || '').trim();
+    const qk = normalizeQuarterKey_(qRaw) || qRaw;
+    const course = String(a.Course_Code || '').trim();
+    const prefix = coursePrefixDisplay_(course, '');
+
+    if (em) {
+      if (!studentQuarters[em]) studentQuarters[em] = new Set();
+      studentQuarters[em].add(qk);
+      if (!studentQuarterLabels[em]) studentQuarterLabels[em] = new Set();
+      studentQuarterLabels[em].add(qRaw || qk);
+
+      const eqKey = em + '|' + qk;
+      if (!studentQCourse[eqKey]) studentQCourse[eqKey] = { quarterLabel: qRaw || qk, courses: [] };
+      studentQCourse[eqKey].courses.push(course);
+      if (!studentActiveByQ[eqKey]) studentActiveByQ[eqKey] = [];
+      studentActiveByQ[eqKey].push(a);
+    }
+
+    const cs = String(a.Credential_Strength || '');
+    const src = String(a.Assignment_Source || '');
+    if (/Manual Override/i.test(src)) matchQuality.manualOverride++;
+    else if (cs === 'Prior TA History') matchQuality.priorTaHistory++;
+    else if (cs === 'Satisfies') matchQuality.satisfies++;
+    else if (cs === 'Relevant To') matchQuality.relevantTo++;
+    else matchQuality.other++;
+
+    const lm = course.match(/\s*(\d)\d{2}/);
+    const lvl = lm ? (lm[1] + '00-level') : 'Other';
+    if (!byCourseLevel[lvl]) byCourseLevel[lvl] = { guaranteed: 0, nonGuaranteed: 0, total: 0 };
+    if (String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes') byCourseLevel[lvl].guaranteed++;
+    else byCourseLevel[lvl].nonGuaranteed++;
+    byCourseLevel[lvl].total++;
+
+    const ck = courseQuarterMatchKey_(course, qRaw);
+    filledByCourseQ[ck] = (filledByCourseQ[ck] || 0) + 1;
+    const pqk = prefix + '|' + qk;
+    filledByPrefixQ[pqk] = (filledByPrefixQ[pqk] || 0) + 1;
+  });
+
+  Object.keys(studentQCourse).forEach(function (eqKey) {
+    if (studentQCourse[eqKey].courses.length > 1) {
+      const parts = eqKey.split('|');
+      doubleBookings.push({
+        studentEmail: parts[0],
+        quarter: studentQCourse[eqKey].quarterLabel,
+        quarterKey: parts[1],
+        courses: studentQCourse[eqKey].courses
+      });
+    }
+  });
+
+  // --- Applicant Pool Statistics (legacy Sec 1-3) + Workload Balance + First-Time TAs + Missing Docs ---
+  const workloadCounts = { 0: 0, 1: 0, 2: 0, '3+': 0 };
+  const firstTimeTAs = [];
+  const firstTimeCrossTab = [];
+  const missingDocsD34 = [];
+  const appByEmail = {};
+  const poolByProgMap = {};
+  const seniorityTiers = ['PhD Candidate', 'Obtained UW MA', 'Pre-comprehensive'];
+  const seniorityPoolMap = {};
+  seniorityTiers.forEach(function (tier) {
+    seniorityPoolMap[tier] = { seniority: tier, total: 0, byProgram: {} };
+  });
+  const taHistCounts = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6+': 0 };
+  const guaranteedPlacementGrid = [];
+
+  apps.forEach(function (app) {
+    const em = String(app.Student_Email || '').trim().toLowerCase();
+    appByEmail[em] = app;
+    const name = (String(app.First_Name || '') + ' ' + String(app.Last_Name || '')).trim() || em;
+    const prog = String(app.Program || 'Unspecified').trim() || 'Unspecified';
+    const isIneligible = String(app.Academic_Alert || '').toUpperCase().indexOf('YES') !== -1;
+    const sen = canonicalSeniorityLabel_(app.Seniority);
+    const taCount = Number(app.Prior_TA_Count || 0);
+
+    // 1. Applicant pool by program
+    if (!poolByProgMap[prog]) poolByProgMap[prog] = { program: prog, total: 0, eligible: 0, ineligible: 0 };
+    poolByProgMap[prog].total++;
+    if (isIneligible) poolByProgMap[prog].ineligible++;
+    else poolByProgMap[prog].eligible++;
+
+    // 2. Seniority pool x program
+    seniorityPoolMap[sen].total++;
+    seniorityPoolMap[sen].byProgram[prog] = (seniorityPoolMap[sen].byProgram[prog] || 0) + 1;
+
+    // 3. Prior TA history distribution (0..5, 6+)
+    const bucketKey = taCount >= 6 ? '6+' : String(Math.max(0, Math.floor(taCount)));
+    if (taHistCounts[bucketKey] !== undefined) taHistCounts[bucketKey]++;
+
+    // 4. Workload balance & First-Time TAs
+    const n = studentQuarters[em] ? studentQuarters[em].size : 0;
+    if (n >= 3) workloadCounts['3+']++;
+    else workloadCounts[n]++;
+
+    const fundedFlags = typeof effectiveFundedFlags_ === 'function'
+      ? effectiveFundedFlags_(app)
+      : {
+          AU: String(app.Self_Funded_AU || '').toUpperCase() === 'YES',
+          WI: String(app.Self_Funded_WI || '').toUpperCase() === 'YES',
+          SP: String(app.Self_Funded_SP || '').toUpperCase() === 'YES',
+          verified: false
+        };
+    const hasAnyFunding = Boolean(fundedFlags.AU || fundedFlags.WI || fundedFlags.SP);
+
+    if (n > 0 && taCount === 0) {
+      firstTimeTAs.push({
+        email: em,
+        name: name,
+        program: prog,
+        guaranteedFunding: hasAnyFunding,
+        quartersAssigned: Array.from(studentQuarterLabels[em] || [])
+      });
+      firstTimeCrossTab.push({
+        email: em,
+        name: name,
+        program: prog,
+        guaranteedFunding: hasAnyFunding,
+        quarters: {
+          AU: (studentActiveByQ[em + '|AU'] || []).map(function (x) { return x.Course_Code; }),
+          WI: (studentActiveByQ[em + '|WI'] || []).map(function (x) { return x.Course_Code; }),
+          SP: (studentActiveByQ[em + '|SP'] || []).map(function (x) { return x.Course_Code; })
+        },
+        totalQuarters: n
+      });
+    }
+
+    // 5. Missing D.3 CV only (D.4 transcripts are accessed directly via MyGrad)
+    const missingCv = !String(app.CV_File_ID || '').trim();
+    if (missingCv) {
+      missingDocsD34.push({
+        email: em,
+        name: name,
+        program: prog,
+        missingCv: true,
+        missingTranscript: false,
+        missingBoth: false
+      });
+    }
+
+    // 6. Guaranteed Funding Placement Grid
+    if (hasAnyFunding && !isIneligible) {
+      const qCells = {};
+      ['AU', 'WI', 'SP'].forEach(function (qk) {
+        const isFundedQ = Boolean(fundedFlags[qk]);
+        const hits = studentActiveByQ[em + '|' + qk] || [];
+        let cellStatus = 'NONE';
+        if (!isFundedQ) {
+          cellStatus = hits.length ? 'OPEN_PLACED' : 'NONE';
+        } else if (hits.length === 0) {
+          cellStatus = app.Funding_Exception_Note ? 'EXEMPT' : 'UNPLACED';
+        } else {
+          const src = String(hits[0].Assignment_Source || '');
+          if (/Manual Override/i.test(src)) cellStatus = 'Manual Override';
+          else if (/Displacement/i.test(src)) cellStatus = 'Displacement [D]';
+          else if (/Fallback/i.test(src)) cellStatus = 'Fallback';
+          else if (/Field Match/i.test(src)) cellStatus = 'Field Match';
+          else cellStatus = String(hits[0].Credential_Strength || 'Placed');
+        }
+        qCells[qk] = {
+          funded: isFundedQ,
+          status: cellStatus,
+          courses: hits.map(function (h) { return h.Course_Code; })
+        };
+      });
+      guaranteedPlacementGrid.push({
+        studentEmail: em,
+        studentName: name,
+        program: prog,
+        verified: Boolean(fundedFlags.verified),
+        quarters: qCells
+      });
+    }
+  });
+
+  const applicantPoolRows = Object.keys(poolByProgMap).map(function (k) { return poolByProgMap[k]; })
+    .sort(function (a, b) { return b.total - a.total || a.program.localeCompare(b.program); });
+  const applicantPoolByProgram = {
+    rows: applicantPoolRows,
+    totals: {
+      total: apps.length,
+      eligible: applicantPoolRows.reduce(function (s, r) { return s + r.eligible; }, 0),
+      ineligible: applicantPoolRows.reduce(function (s, r) { return s + r.ineligible; }, 0)
+    }
+  };
+
+  const programNames = applicantPoolRows.map(function (r) { return r.program; });
+  const seniorityPool = {
+    programs: programNames,
+    rows: seniorityTiers.map(function (t) { return seniorityPoolMap[t]; }),
+    total: apps.length
+  };
+
+  const taHistoryKeys = ['0', '1', '2', '3', '4', '5', '6+'];
+  const taHistoryBuckets = taHistoryKeys.map(function (k) {
+    const cnt = taHistCounts[k] || 0;
+    return {
+      label: k,
+      count: cnt,
+      pct: apps.length ? Math.round((cnt / apps.length) * 1000) / 10 : 0,
+      group: k === '6+' ? 'B (6+)' : 'A (<=5)'
+    };
+  });
+  const taHistoryDist = {
+    buckets: taHistoryBuckets,
+    underOrEqual5: taHistoryBuckets.slice(0, 6).reduce(function (s, b) { return s + b.count; }, 0),
+    sixPlus: taHistCounts['6+'] || 0,
+    total: apps.length
+  };
+
+  // --- Seniority Placement Summary for Appointed TAs (legacy Sec 9) ---
+  const appointedBySen = { 'PhD Candidate': 0, 'Obtained UW MA': 0, 'Pre-comprehensive': 0 };
+  let totalAppointed = 0;
+  asgs.forEach(function (a) {
+    const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
+    if (activeStatuses.indexOf(st) === -1) return;
+    const em = String(a.TA_Email || '').trim().toLowerCase();
+    if (!em) return;
+    const app = appByEmail[em];
+    const sen = canonicalSeniorityLabel_(app ? app.Seniority : (a.Seniority || ''));
+    appointedBySen[sen] = (appointedBySen[sen] || 0) + 1;
+    totalAppointed++;
+  });
+  const seniorityAppointed = {
+    totalAppointed: totalAppointed,
+    rows: seniorityTiers.map(function (tier) {
+      const cnt = appointedBySen[tier] || 0;
+      const poolCnt = seniorityPoolMap[tier].total || 0;
+      return {
+        seniority: tier,
+        appointed: cnt,
+        pct: totalAppointed ? Math.round((cnt / totalAppointed) * 1000) / 10 : 0,
+        poolCount: poolCnt,
+        poolPct: apps.length ? Math.round((poolCnt / apps.length) * 1000) / 10 : 0
+      };
+    })
+  };
+
+  // --- Index rankedApplicants by course+quarter for courseFill & waitlistDepth ---
+  const rankedByCourseQ = {};
+  ranked.forEach(function (r) {
+    const ck = courseQuarterMatchKey_(r.Course, r.Quarter);
+    if (!rankedByCourseQ[ck]) rankedByCourseQ[ck] = [];
+    rankedByCourseQ[ck].push(r);
+  });
+
+  // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7) ---
+  const activeFc = fc.filter(function (c) { return Number(c.tasNeeded) > 0; });
+  const courseFill = activeFc.map(function (c) {
+    const qLabel = c.quarterLabel || c.quarter || '';
+    const qk = normalizeQuarterKey_(c.quarterKey || qLabel);
+    const ck = courseQuarterMatchKey_(c.displayCode, qLabel || qk);
+    const filled = filledByCourseQ[ck] || 0;
+    const needed = Number(c.tasNeeded);
+    const rRows = rankedByCourseQ[ck] || [];
+    const eligible = rRows.length;
+    const waitlisted = rRows.filter(function (r) {
+      return String(r.Appointment_Status || '').toLowerCase() === 'waitlist';
+    }).length;
+    return {
+      course: c.displayCode,
+      normalizedCode: c.normalizedCode || normCodeKey_(c.displayCode),
+      prefix: coursePrefixDisplay_(c.displayCode, c.prefixKey),
+      quarter: qLabel || qk,
+      quarterKey: qk,
+      slotsNeeded: needed,
+      filled: filled,
+      gap: needed - filled,
+      eligible: eligible,
+      waitlisted: waitlisted,
+      zeroBuffer: eligible > 0 && eligible <= needed
+    };
+  });
+
+  const waitlistDepth = courseFill.map(function (cf) {
+    const ck = courseQuarterMatchKey_(cf.course, cf.quarter);
+    const wRows = (rankedByCourseQ[ck] || []).filter(function (r) {
+      return String(r.Appointment_Status || '').toLowerCase() === 'waitlist';
+    });
+    return {
+      course: cf.course,
+      quarter: cf.quarter,
+      quarterKey: cf.quarterKey,
+      slotsNeeded: cf.slotsNeeded,
+      filled: cf.filled,
+      gap: cf.gap,
+      eligible: cf.eligible,
+      waitlisted: wRows.length,
+      priorTaWaitlist: wRows.filter(function (r) { return String(r.Credential_Strength) === 'Prior TA History'; }).length,
+      satisfiesWaitlist: wRows.filter(function (r) { return String(r.Credential_Strength) === 'Satisfies'; }).length,
+      relevantWaitlist: wRows.filter(function (r) { return String(r.Credential_Strength) === 'Relevant To'; }).length,
+      zeroBuffer: cf.eligible <= cf.slotsNeeded
+    };
+  });
+
+  // --- TA Requests by Prefix and Quarter (legacy Sec 10) ---
+  const defaultPrefixes = ['ANTH', 'ARCHY', 'BIO A'];
+  const extraPrefixes = Array.from(new Set(courseFill.map(function (cf) { return cf.prefix; })))
+    .filter(function (p) { return defaultPrefixes.indexOf(p) === -1; });
+  const prefixes = defaultPrefixes.concat(extraPrefixes);
+
+  const qOrder = ['AU', 'WI', 'SP'];
+  const qLabelByKey = {
+    AU: (cycle && cycle.Quarter_AU) || 'AUT',
+    WI: (cycle && cycle.Quarter_WI) || 'WIN',
+    SP: (cycle && cycle.Quarter_SP) || 'SPR'
+  };
+  courseFill.forEach(function (cf) {
+    if (cf.quarterKey && qOrder.indexOf(cf.quarterKey) === -1) qOrder.push(cf.quarterKey);
+    if (cf.quarterKey && cf.quarter && !qLabelByKey[cf.quarterKey]) qLabelByKey[cf.quarterKey] = cf.quarter;
+  });
+
+  const matrix = {};
+  const prefixTotals = {};
+  const quarterTotals = {};
+  qOrder.forEach(function (qk) { quarterTotals[qk] = { requested: 0, filled: 0, gap: 0 }; });
+  let grandRequested = 0;
+  let grandFilled = 0;
+
+  prefixes.forEach(function (pref) {
+    matrix[pref] = {};
+    prefixTotals[pref] = { requested: 0, filled: 0, gap: 0 };
+    qOrder.forEach(function (qk) {
+      const req = courseFill
+        .filter(function (cf) { return cf.prefix === pref && cf.quarterKey === qk; })
+        .reduce(function (s, cf) { return s + cf.slotsNeeded; }, 0);
+      const fil = filledByPrefixQ[pref + '|' + qk] || 0;
+      const gap = req - fil;
+      matrix[pref][qk] = { requested: req, filled: fil, gap: gap };
+      prefixTotals[pref].requested += req;
+      prefixTotals[pref].filled += fil;
+      prefixTotals[pref].gap += gap;
+      quarterTotals[qk].requested += req;
+      quarterTotals[qk].filled += fil;
+      quarterTotals[qk].gap += gap;
+      grandRequested += req;
+      grandFilled += fil;
+    });
+  });
+
+  const requestsByPrefixQuarter = {
+    prefixes: prefixes,
+    quarters: qOrder.map(function (qk) { return { key: qk, label: qLabelByKey[qk] || qk }; }),
+    matrix: matrix,
+    prefixTotals: prefixTotals,
+    quarterTotals: quarterTotals,
+    grandTotal: { requested: grandRequested, filled: grandFilled, gap: grandRequested - grandFilled }
+  };
+
+  return {
+    guaranteedCoverage: coverage,
+    funnel: funnel,
+    matchQuality: matchQuality,
+    workloadBalance: workloadCounts,
+    doubleBookings: doubleBookings,
+    firstTimeTAs: firstTimeTAs,
+    firstTimeCrossTab: firstTimeCrossTab,
+    byCourseLevel: byCourseLevel,
+    courseFill: courseFill,
+    applicantPoolByProgram: applicantPoolByProgram,
+    seniorityPool: seniorityPool,
+    taHistoryDist: taHistoryDist,
+    seniorityAppointed: seniorityAppointed,
+    requestsByPrefixQuarter: requestsByPrefixQuarter,
+    guaranteedPlacementGrid: guaranteedPlacementGrid,
+    waitlistDepth: waitlistDepth,
+    missingDocsD34: missingDocsD34,
+    missingTranscriptCount: 0
+  };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    normCodeKey_,
+    normalizeQuarterKey_,
+    courseQuarterMatchKey_,
+    expandCourseCodeKeys_,
+    isInDepartmentProgram_,
+    seniorityScoreFromText_,
+    canonicalSeniorityLabel_,
+    coursePrefixDisplay_,
+    buildStructuredEligibilityMap_,
+    comparePolicyCriteria_,
+    areApplicantsTied_,
+    compareApplicantsForCourse_,
+    runAllocationAlgorithm_,
+    computeWorkbenchAnalytics_
+  };
+}

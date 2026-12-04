@@ -1,0 +1,580 @@
+/**
+ * Spreadsheet Menu & Schema Initializer
+ *
+ * Adds the "TA Allocation & ASE" menu to the Master Spreadsheet so the GPC can
+ * initialize all 21 tabs, import the 2027-28 seed bundle, run safe-mode dry runs,
+ * publish snapshots, and access the master timesheet template directly.
+ */
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('TA Allocation & ASE')
+    .addItem('Open GPC Launch Control Center (?view=launch)', 'showLaunchDashboardDialog')
+    .addItem('Initialize All 21 Tabs & Settings', 'initializeAllSheets')
+    .addItem('Bootstrap Workspace & Seed 2027-28 ASE Data', 'runBootstrapFromMenu')
+    .addItem('Run Live Round-Trip Tests (Keep Rows so Email Links Work)', 'runRoundTripKeepFromMenu')
+    .addItem('Run Live Round-Trip Tests (Auto-Cleanup)', 'runRoundTripFromMenu')
+    .addItem('Clean Up Round-Trip Test Rows', 'cleanupAllRoundTripTestsFromMenu')
+    .addSeparator()
+    .addItem('Dry-Run: Import Legacy 2026-27 Form into 2026-27-DRYRUN (Safe Mode)', 'runLegacyDryRunImportFromMenu')
+    .addItem('Dry-Run: Clean Up 2026-27-DRYRUN Cycle & Exit Safe Mode', 'cleanupLegacyDryRunFromMenu')
+    .addSeparator()
+    .addItem('1. Parse Uploaded Funding Offer Letters (OCR)', 'runFundingOcrFromMenu')
+    .addItem('2. Extract OEA Evaluation ACM Scores (OCR)', 'runOeaOcrFromMenu')
+    .addItem('3. Run ASE Ranking & Populate Assignments', 'runRankingAndPopulateAssignments')
+    .addItem('Auto-Fill Instructors & Emails on Assignments', 'runAutoFillInstructorsFromMenu')
+    .addItem('Sync Time Schedule JSON to Assignments', 'promptSyncTimeScheduleFromMenu')
+    .addItem('Import Legacy Funding Offer Letters (Resumable OCR)', 'runLegacyFundingImportFromMenu')
+    .addSeparator()
+    .addItem('Install / Refresh Weekly TA Timesheet Reminders', 'installTimesheetRemindersFromMenu')
+    .addItem('Preview Weekly TA Timesheet Reminder Recipients', 'previewTimesheetRemindersFromMenu')
+    .addSeparator()
+    .addItem('Import & Match Prior TA History (from Drive JSON)', 'promptMatchTimeScheduleFromMenu')
+    .addItem('Sync TA Evaluation Status & Timesheets Back', 'syncEvalsFromMenu')
+    .addItem('Publish Official ASE Document Snapshot', 'publishCurrentCycleFromMenu')
+    .addItem('Open Pinned Master Resources (Timesheet, Part I Doc)', 'showMasterLinksDialog')
+    .addToUi();
+}
+
+function showLaunchDashboardDialog() {
+  const url = getAppUrl_() + '?view=launch';
+  const html = HtmlService.createHtmlOutput(
+    '<div style="font-family:system-ui,sans-serif;padding:14px;line-height:1.55">' +
+    '<h3 style="margin-top:0;color:#4B2E83">GPC Launch Control Center</h3>' +
+    '<p>Update GPC name/email, cycle dates, incoming cohort roster, weekly timesheet reminders, and review live workflow progress.</p>' +
+    '<p><a target="_blank" href="' + url + '" style="display:inline-block;padding:9px 16px;background:#4B2E83;color:#fff;text-decoration:none;border-radius:6px;font-weight:600">Open GPC Launch Dashboard</a></p>' +
+    '</div>'
+  ).setWidth(420).setHeight(190);
+  SpreadsheetApp.getUi().showModalDialog(html, 'GPC Launch Control Center');
+}
+
+function runAutoFillInstructorsFromMenu() {
+  const res = autoFillInstructorsAndSchedules(null, {});
+  const sc = res.sourceCounts || {};
+  const srcLine = 'Directory sources: Grad Review Instructors (' + (sc.gradReviewInstructors || 0) +
+    '), TA Evaluations (' + (sc.taEvaluations || 0) +
+    '), Enrollments (' + (sc.gradReviewEnrollments || 0) +
+    '), Students (' + (sc.gradReviewStudents || 0) +
+    '), People Web (' + (sc.peopleDirectory || 0) + ')';
+  SpreadsheetApp.getUi().alert(
+    'Auto-Fill Instructors & Schedules Complete\n\n' +
+    'Assignments updated: ' + res.updated + '\n' +
+    'Instructor names filled: ' + res.instructorNamesFilled + '\n' +
+    'Instructor emails resolved: ' + res.instructorEmailsFilled + '\n' +
+    'Meeting schedules filled: ' + res.schedulesFilled + '\n' +
+    srcLine + '\n' +
+    (res.directoryError ? ('Directory warning: ' + res.directoryError + '\n') : '') +
+    (res.unresolvedInstructors.length ? ('Unresolved instructor names: ' + res.unresolvedInstructors.join(', ')) : 'All instructor emails resolved.')
+  );
+}
+
+function promptSyncTimeScheduleFromMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const resp = ui.prompt(
+    'Sync UW Time Schedule JSON to Assignments',
+    'Paste JSON array [{quarter, courseCode, instructorName, schedule, sections}] (manual edits are preserved):',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  const raw = resp.getResponseText().trim();
+  if (!raw) return;
+  const res = syncTimeScheduleToAssignments(raw, null, {});
+  ui.alert(
+    'Time Schedule Sync Complete\n\n' +
+    'Assignments updated: ' + res.updated + '\n' +
+    'Matched courses: ' + res.matchedCourses + '\n' +
+    (res.unmatchedCourses.length ? ('Unmatched courses: ' + res.unmatchedCourses.slice(0, 12).join(', ') + '\n') : '') +
+    (res.unresolvedInstructors.length ? ('Unresolved instructors: ' + res.unresolvedInstructors.join(', ')) : '')
+  );
+}
+
+function runLegacyDryRunImportFromMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const confirmResp = ui.alert(
+    'Start Safe-Mode Dry Run (2026-27-DRYRUN)',
+    'This sets SAFE_MODE_EMAIL_ONLY = TRUE (all emails go only to GPC_EMAIL, CC stripped, Drive sharing skipped, TA Evaluation push blocked), imports legacy Form Responses 1, merges Student_TA_History, and runs ASE ranking.\n\nProceed?',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (confirmResp !== ui.Button.OK) return;
+  const res = importLegacyDryRunCycle(null, {});
+  ui.alert(
+    'Legacy Dry-Run Import Complete (' + res.cycleId + ')\n\n' +
+    'Safe Mode Active: YES (emails redirected to GPC only)\n' +
+    'Applicants imported: ' + res.applicantsImported + '\n' +
+    'Eligibility rows mapped: ' + res.eligibilityRowsWritten + '\n' +
+    'Students merged with Student_TA_History: ' + res.taHistoryMergedStudents + '\n' +
+    'Ranked rows: ' + res.rankedRows + ' | Proposed slots: ' + res.proposedSlots + '\n' +
+    (res.unmappedCodes.length ? ('Unmapped legacy course codes: ' + res.unmappedCodes.join(', ') + '\n') : '') +
+    '\nOpen ?view=workbench to inspect live analytics, expanded ranked pools, and safe-mode emails.'
+  );
+}
+
+function cleanupLegacyDryRunFromMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const confirmResp = ui.alert(
+    'Clean Up 2026-27-DRYRUN Cycle',
+    'Remove all rows for 2026-27-DRYRUN across operational tabs, restore the live cycle, and set SAFE_MODE_EMAIL_ONLY = FALSE?\n\nLive cycles and Student_TA_History are untouched.',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (confirmResp !== ui.Button.OK) return;
+  const res = cleanupDryRunCycle('2026-27-DRYRUN');
+  ui.alert(
+    'Dry-Run Cleanup Complete\n\n' +
+    'Rows removed: ' + res.totalRemoved + '\n' +
+    'Restored ACTIVE_CYCLE_ID: ' + res.restoredCycleId + '\n' +
+    'SAFE_MODE_EMAIL_ONLY: FALSE'
+  );
+}
+
+function runLegacyFundingImportFromMenu() {
+  if (typeof importLegacyFundingLettersBatch !== 'function') {
+    SpreadsheetApp.getUi().alert('importLegacyFundingLettersBatch is not loaded in this project.');
+    return;
+  }
+  const res = importLegacyFundingLettersBatch(null);
+  SpreadsheetApp.getUi().alert(
+    'Legacy Funding Offer Letter Import:\n\n' +
+    'Processed: ' + (res.processed || 0) + ' (' + (res.rowsCreated || 0) + ' ledger row(s) created)\n' +
+    'Skipped (already imported): ' + (res.skippedAlreadyImported || 0) + '\n' +
+    'Needs GPC review: ' + (res.needsReview || 0) + '\n' +
+    ((res.remaining || 0) > 0
+      ? ('\nTime budget reached (' + res.remaining + ' remaining). Run this menu item again to resume cleanly.')
+      : '\nAll rows complete.')
+  );
+}
+
+function installTimesheetRemindersFromMenu() {
+  if (typeof installWeeklyTimesheetReminderTrigger !== 'function') {
+    SpreadsheetApp.getUi().alert('installWeeklyTimesheetReminderTrigger is not loaded in this project.');
+    return;
+  }
+  const s = getSettings_();
+  const res = installWeeklyTimesheetReminderTrigger(s.TIMESHEET_REMINDER_DAY, Number(s.TIMESHEET_REMINDER_HOUR || 9));
+  SpreadsheetApp.getUi().alert('Weekly TA timesheet reminder trigger active: ' + JSON.stringify(res));
+}
+
+function previewTimesheetRemindersFromMenu() {
+  if (typeof previewWeeklyTimesheetReminders !== 'function') {
+    SpreadsheetApp.getUi().alert('previewWeeklyTimesheetReminders is not loaded in this project.');
+    return;
+  }
+  const res = previewWeeklyTimesheetReminders();
+  const allItems = Array.isArray(res && res.items) ? res.items : [];
+  const sends = allItems.length ? allItems.filter(function (x) { return x.eligible; }) : ((res && res.wouldSend) || []);
+  const skips = allItems.length ? allItems.filter(function (x) { return !x.eligible; }) : ((res && res.skipped) || []);
+  const lines = sends.map(function (r) {
+    return 'SEND: ' + (r.taName || r.taEmail) + ' (' + r.taEmail + ') — ' + r.courseCode + ' ' + r.quarter;
+  }).concat(skips.slice(0, 15).map(function (r) {
+    return 'SKIP: ' + (r.taName || r.assignmentId) + ' — ' + r.reason;
+  }));
+  SpreadsheetApp.getUi().alert(
+    'Weekly Timesheet Reminder Preview\n' +
+    'Would send: ' + sends.length + ' | Skipped: ' + skips.length + '\n\n' +
+    (lines.join('\n') || 'No active assignments found.')
+  );
+}
+
+function promptMatchTimeScheduleFromMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const resp = ui.prompt(
+    'Match Prior TA History Inside UW Google Workspace',
+    'Paste the Google Drive link (or File ID) for timeschd_10yr_anthro_merged.json:',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  const fileId = resp.getResponseText().trim();
+  if (!fileId) return;
+  const res = importAndMatchTimeScheduleFromDrive(fileId);
+  ui.alert('Matched ' + res.matchedRecords + ' student-quarter-course TA records across ' + res.studentsLoaded + ' students.');
+}
+
+function runBootstrapFromMenu() {
+  const res = bootstrapWorkspaceAndSeed2027_28();
+  SpreadsheetApp.getUi().alert(
+    'Bootstrap complete!\n\n' +
+    'Seeded: ' + res.imported.courses + ' courses, ' + res.imported.criteria + ' standardized criteria.\n' +
+    'Archive Folder: ' + res.archiveFolderUrl + '\n' +
+    'Part I Google Doc: ' + res.part1DocUrl
+  );
+}
+
+function runRoundTripKeepFromMenu() {
+  const rep = runLiveRoundTripTests({ keepTestData: true });
+  const lines = rep.steps.map(function (s) {
+    return (s.ok ? 'PASS' : 'FAIL') + ' — ' + s.name + ': ' + (s.ok ? s.details : s.error);
+  });
+  SpreadsheetApp.getUi().alert(
+    'Round-Trip Tests (rows KEPT so email links work): ' + rep.passed + ' passed / ' + rep.failed + ' failed (' + rep.emailsSent + ' emails sent to ' + rep.testEmail + ')\n\n' +
+    lines.join('\n') +
+    '\n\nClick every link in your emails to test them live, then run "Clean Up Round-Trip Test Rows" when done.'
+  );
+}
+
+function cleanupAllRoundTripTestsFromMenu() {
+  const res = cleanupAllSyntheticTestRows_();
+  SpreadsheetApp.getUi().alert('Removed ' + res.removedRows + ' synthetic test row(s) across tabs.');
+}
+
+function runRoundTripFromMenu() {
+  const rep = runLiveRoundTripTests({ keepTestData: false });
+  const lines = rep.steps.map(function (s) {
+    return (s.ok ? 'PASS' : 'FAIL') + ' — ' + s.name + ': ' + (s.ok ? s.details : s.error);
+  });
+  SpreadsheetApp.getUi().alert(
+    'Round-Trip Tests: ' + rep.passed + ' passed / ' + rep.failed + ' failed (' + rep.emailsSent + ' emails sent to ' + rep.testEmail + ')\n\n' +
+    lines.join('\n')
+  );
+}
+
+function runFundingOcrFromMenu() {
+  const res = parseFundingLettersBatch(null);
+  SpreadsheetApp.getUi().alert('Funding letter OCR complete: ' + res.processed + ' parsed (' + res.matched + ' auto-matched, ' + res.flagged + ' flagged for GPC review).');
+}
+
+function runOeaOcrFromMenu() {
+  const res = parseOeaEvaluationsBatch(null);
+  SpreadsheetApp.getUi().alert('OEA evaluation OCR complete: ' + res.updated + ' applications processed.');
+}
+
+function syncEvalsFromMenu() {
+  const res = syncTaEvaluationsBack();
+  SpreadsheetApp.getUi().alert('Synced ' + res.synced + ' assignment rows from TA_Evaluations.');
+}
+
+/**
+ * Orchestrates the full Phase 3 ranking run from structured Sheet tabs and
+ * writes Ranked_Applicants + non-destructively merges proposed slots into
+ * Assignments (preserving existing GPC_Notes, sent emails, and overrides).
+ */
+function runRankingAndPopulateAssignments() {
+  const actor = assertAdmin_();
+  const cycle = getActiveCycleRow_();
+  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const eligRows = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY).filter(function (e) {
+    return String(e.Cycle_ID) === String(cycle.Cycle_ID);
+  });
+  const appRows = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
+    return String(a.Cycle_ID) === String(cycle.Cycle_ID) && String(a.Status) === 'SUBMITTED';
+  });
+
+  const rawForecast = readLiveForecastRows_();
+  const forecast = rawForecast.map(function (r) {
+    const p = String(r.Prefix || '').trim();
+    const n = String(r['Course #'] || '').trim();
+    const q = String(r.Quarter || '').trim();
+    const y = String(r.Year || '').trim();
+    return {
+      quarterKey: q.slice(0, 2).toUpperCase(),
+      quarterLabel: (q + ' ' + y).trim(),
+      prefixKey: p.replace(/\s+/g, '').toUpperCase(),
+      displayCode: (p + ' ' + n).trim(),
+      normalizedCode: normCodeKey_(p + n),
+      tasNeeded: Number(r['# TAs'] || 0)
+    };
+  }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+
+  const mappedCourseKeys = new Set();
+  mapRows.forEach(function (m) {
+    expandCourseCodeKeys_(m.Course_Code).forEach(function (k) { mappedCourseKeys.add(k); });
+  });
+  const unlistedKeys = Array.from(new Set(
+    forecast.filter(function (c) { return !mappedCourseKeys.has(c.normalizedCode); }).map(function (c) { return c.normalizedCode; })
+  ));
+
+  const eligByAppId = {};
+  eligRows.forEach(function (e) {
+    if (!eligByAppId[e.Application_ID]) eligByAppId[e.Application_ID] = [];
+    eligByAppId[e.Application_ID].push(e.Criterion_ID);
+  });
+
+  const preparedApps = appRows.map(function (a) {
+    let priorCourses = [];
+    try {
+      priorCourses = JSON.parse(a.Prior_TA_Courses_JSON || '[]').map(function (p) { return p.courseCode; }).filter(Boolean);
+    } catch (e) {}
+    const funded = effectiveFundedFlags_(a);
+    const emailLower = String(a.Student_Email || '').trim().toLowerCase();
+    return {
+      applicationId: a.Application_ID,
+      name: (String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim(),
+      email: a.Student_Email,
+      emailLower: emailLower,
+      program: a.Program || '',
+      isEligible: String(a.Academic_Alert || '').toUpperCase().indexOf('YES') === -1,
+      guaranteedFunding: { AU: funded.AU, WI: funded.WI, SP: funded.SP },
+      available: {
+        AU: String(a.Avail_AU || 'YES').toUpperCase() !== 'NO',
+        WI: String(a.Avail_WI || 'YES').toUpperCase() !== 'NO',
+        SP: String(a.Avail_SP || 'YES').toUpperCase() !== 'NO'
+      },
+      taCount: Number(a.Prior_TA_Count || priorCourses.length || 0),
+      seniorityScore: seniorityScoreFromText_(a.Seniority),
+      seniorityText: a.Seniority || '',
+      isReady: /YES|INTEND/i.test(String(a.Teaching_UW_Status || '')),
+      acmScore: a.OEA_Mean_ACM !== '' && a.OEA_Mean_ACM !== null ? Number(a.OEA_Mean_ACM) : null,
+      cvSubmitted: Boolean(String(a.CV_File_ID || '').trim()),
+      transcriptSubmitted: Boolean(String(a.Transcript_File_ID || '').trim()),
+      timestampMs: a.Submitted_At ? new Date(a.Submitted_At).getTime() : 0,
+      eligibilityMap: buildStructuredEligibilityMap_(eligByAppId[a.Application_ID] || [], mapRows, priorCourses, unlistedKeys)
+    };
+  });
+
+  const out = runAllocationAlgorithm_(preparedApps, forecast);
+
+  // Write Ranked_Applicants for this cycle only (preserving any other cycles' ranked rows)
+  const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+  const rankHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
+  const keptRankRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+    return String(r.Cycle_ID || '').trim() !== String(cycle.Cycle_ID);
+  });
+  const newRankRows = out.rankedResults.map(function (r) {
+    r.Cycle_ID = cycle.Cycle_ID;
+    return r;
+  });
+  const allRankRows = keptRankRows.concat(newRankRows);
+  if (rankTab.getLastRow() > 1) rankTab.getRange(2, 1, rankTab.getLastRow() - 1, rankHeaders.length).clearContent();
+  if (allRankRows.length) {
+    rankTab.getRange(2, 1, allRankRows.length, rankHeaders.length).setValues(
+      allRankRows.map(function (r) {
+        return rankHeaders.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+      })
+    );
+  }
+
+  // Non-destructively add new PROPOSED slots to Assignments (preserving existing manual edits & GPC_Notes)
+  const existingAsg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (x) {
+    return String(x.Cycle_ID) === String(cycle.Cycle_ID);
+  });
+  const existingSlotKeys = new Set(existingAsg.map(function (x) {
+    return [x.Quarter, normCodeKey_(x.Course_Code), String(x.Slot_Index)].join('|');
+  }));
+
+  const now = new Date().toISOString();
+  let forecastMeta = null;
+  let instDir = null;
+  try {
+    if (typeof extractForecastMetadata_ === 'function') {
+      forecastMeta = extractForecastMetadata_(rawForecast, readTabObjects_(CONFIG.TABS.COURSES));
+    }
+    if (typeof resolveInstructorDirectory_ === 'function') {
+      instDir = resolveInstructorDirectory_(false);
+    }
+  } catch (e) {}
+
+  let addedSlots = 0;
+  out.proposedAssignments.forEach(function (p) {
+    const slotKey = [p.Quarter, normCodeKey_(p.Course_Code), String(p.Slot_Index)].join('|');
+    if (existingSlotKeys.has(slotKey)) return;
+    const qShort = String(p.Quarter || '').slice(0, 2).toUpperCase();
+    const cStart = qShort === 'AU' ? cycle.Contract_Start_AU : (qShort === 'WI' ? cycle.Contract_Start_WI : cycle.Contract_Start_SP);
+    const meta = (forecastMeta && typeof lookupForecastMeta_ === 'function')
+      ? lookupForecastMeta_(forecastMeta, p.Quarter, p.Course_Code)
+      : null;
+    const instName = (meta && meta.instructorName) || '';
+    const sched = (meta && meta.schedule) || '';
+    const instEmail = (instName && instDir && typeof matchInstructorEmail_ === 'function')
+      ? matchInstructorEmail_(instName, instDir.gradReviewInstructors, instDir.peopleDirectory, instDir.extraInstructors).email
+      : '';
+    appendTabObject_(CONFIG.TABS.ASSIGNMENTS, {
+      Assignment_ID: 'ASG-' + cycle.Cycle_ID + '-' + normCodeKey_(p.Course_Code) + '-' + qShort + '-' + p.Slot_Index,
+      Cycle_ID: cycle.Cycle_ID,
+      Quarter: p.Quarter,
+      Course_Code: p.Course_Code,
+      Slot_Index: p.Slot_Index,
+      Meeting_Schedule: sched,
+      Instructor_Name: instName,
+      Instructor_Email: instEmail,
+      Contract_Start_Date: cStart || '',
+      TA_Name: p.TA_Name,
+      TA_Email: p.TA_Email,
+      TA_Program: p.TA_Program,
+      Guaranteed_Funding_Quarter: p.Guaranteed_Funding_Quarter,
+      Credential_Strength: p.Credential_Strength,
+      Assignment_Source: p.Assignment_Source,
+      Assignment_Status: 'PROPOSED',
+      Job_Desc_Status: 'NOT_SENT',
+      Updated_At: now,
+      Updated_By: actor
+    });
+    addedSlots++;
+  });
+
+  logAudit_('RUN_RANKING', 'Cycle', cycle.Cycle_ID, '', out.rankedResults.length + ' ranked', {
+    addedSlots: addedSlots, displacements: out.displacements.length, warnings: out.warnings.length
+  });
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Ranking complete: ' + out.rankedResults.length + ' ranked rows, ' + addedSlots + ' new proposed assignment slots added, ' +
+      out.displacements.length + ' Pass 1B displacement(s), ' + out.warnings.length + ' warning(s).'
+    );
+  } catch (e) {}
+  return out;
+}
+
+function initializeAllSheets() {
+  assertAdmin_();
+  const ss = getMasterSpreadsheet_();
+  Object.keys(SHEET_SCHEMAS_).forEach(function (tabName) {
+    getTab_(tabName);
+  });
+
+  // Seed default Settings rows (and append any newly added defaults on re-run)
+  const settingsTab = getTab_(CONFIG.TABS.SETTINGS);
+  const defaults = [
+    ['ACTIVE_CYCLE_ID', CONFIG.ACTIVE_CYCLE_ID, 'Current academic year cycle (e.g., 2027-28)'],
+    ['APP_URL', CONFIG.APP_URL, 'Canonical deployed UW Web App URL used in emails and cross-view links'],
+    ['PART1_DOC_ID', '', 'Google Doc ID for ASE Document Part I (merged on export)'],
+    ['ARCHIVE_FOLDER_ID', '', 'Google Drive Folder ID for exported ASE Docs, PDFs, uploads, and TA timesheets'],
+    ['MASTER_TIMESHEET_ID', CONFIG.MASTER_TIMESHEET_ID, 'Master TA Timesheet Google Sheet template (edit directly to update future copies)'],
+    ['FORECAST_SPREADSHEET_ID', CONFIG.FORECAST_SPREADSHEET_ID, 'Anthropology Curriculum Forecast spreadsheet ID'],
+    ['FORECAST_SHEET_NAME', CONFIG.FORECAST_SHEET_NAME, 'Tab name in Forecast spreadsheet (default: TA needs)'],
+    ['TA_EVAL_SPREADSHEET_ID', CONFIG.TA_EVAL_SPREADSHEET_ID, 'Master spreadsheet ID for the linked TA Evaluation System'],
+    ['TA_EVAL_WEB_APP_URL', CONFIG.TA_EVAL_WEB_APP_URL, 'Web app URL for the linked TA Evaluation System'],
+    ['GRAD_REVIEW_SPREADSHEET_ID', CONFIG.GRAD_REVIEW_SPREADSHEET_ID, 'Master spreadsheet ID for Graduate Review System (Students roster lookup)'],
+    ['GRAD_REVIEW_WEB_APP_URL', CONFIG.GRAD_REVIEW_WEB_APP_URL, 'Web app URL for Graduate Review System (Roster refresh)'],
+    ['LEGACY_RESPONSES_SPREADSHEET_ID', CONFIG.LEGACY_RESPONSES_SPREADSHEET_ID, 'Legacy 2026-27 TA Application Form Responses spreadsheet ID'],
+    ['GPC_NAME', CONFIG.GPC_NAME, 'Graduate Program Coordinator full name (used in email headers and signatures)'],
+    ['GPC_EMAIL', CONFIG.GPC_EMAIL, 'Graduate Program Coordinator email (used for replyTo and alerts)'],
+    ['ADVISOR_EMAIL', CONFIG.ADVISOR_EMAIL, 'Graduate Student Administrator email (copied on job descriptions)'],
+    ['ADMIN_EMAILS', CONFIG.ADMIN_EMAILS.join(', '), 'Comma-separated UW emails with GPC/Admin access'],
+    ['TIMESHEET_REMINDER_ENABLED', CONFIG.TIMESHEET_REMINDER_ENABLED, 'TRUE or FALSE: send weekly warm timesheet reminder emails to active TAs'],
+    ['TIMESHEET_REMINDER_DAY', CONFIG.TIMESHEET_REMINDER_DAY, 'Weekday for weekly TA timesheet reminders (e.g., FRIDAY)'],
+    ['TIMESHEET_REMINDER_HOUR', CONFIG.TIMESHEET_REMINDER_HOUR, 'Hour (0-23, America/Los_Angeles) for weekly TA timesheet reminders'],
+    ['SAFE_MODE_EMAIL_ONLY', CONFIG.SAFE_MODE_EMAIL_ONLY, 'TRUE redirects all emails to GPC_EMAIL, strips CC, skips Drive sharing, and blocks TA Evaluation pushes']
+  ];
+  if (settingsTab.getLastRow() < 2) {
+    settingsTab.getRange(2, 1, defaults.length, 3).setValues(defaults);
+    settingsTab.autoResizeColumns(1, 3);
+  } else {
+    const existingKeys = new Set(
+      settingsTab.getRange(2, 1, settingsTab.getLastRow() - 1, 1).getValues()
+        .map(function (r) { return String(r[0] || '').trim(); })
+        .filter(Boolean)
+    );
+    const missingRows = defaults.filter(function (row) { return !existingKeys.has(row[0]); });
+    if (missingRows.length) {
+      settingsTab.getRange(settingsTab.getLastRow() + 1, 1, missingRows.length, 3).setValues(missingRows);
+    }
+  }
+  invalidateSettingsCache_();
+
+  // Seed initial 2027-28 Cycles row if empty
+  const cyclesTab = getTab_(CONFIG.TABS.CYCLES);
+  if (cyclesTab.getLastRow() < 2) {
+    appendTabObject_(CONFIG.TABS.CYCLES, {
+      Cycle_ID: '2027-28',
+      Status: 'DRAFT',
+      Quarter_AU: 'AUT27',
+      Quarter_WI: 'WIN28',
+      Quarter_SP: 'SPR28',
+      Contract_Start_AU: '2027-09-16',
+      Contract_Start_WI: '2027-12-16',
+      Contract_Start_SP: '2028-03-16',
+      Published_Version: 'v0.0'
+    });
+  }
+
+  logAudit_('INITIALIZE_SHEETS', 'Workbook', ss.getId(), '', Object.keys(SHEET_SCHEMAS_).length + ' tabs ready', {});
+  try {
+    SpreadsheetApp.getUi().alert('All ' + Object.keys(SHEET_SCHEMAS_).length + ' tabs initialized. Fill in PART1_DOC_ID and ARCHIVE_FOLDER_ID on the Settings tab.');
+  } catch (e) {}
+}
+
+function publishCurrentCycleFromMenu() {
+  const res = publishAseDocumentSnapshot(getSettings_().ACTIVE_CYCLE_ID, 'Published from spreadsheet menu');
+  try {
+    SpreadsheetApp.getUi().alert(
+      'Published ' + res.versionLabel + '\n\nGoogle Doc: ' + res.docUrl + '\nPDF: ' + res.pdfUrl
+    );
+  } catch (e) {}
+}
+
+function showMasterLinksDialog() {
+  const s = getSettings_();
+  const html = HtmlService.createHtmlOutput(
+    '<div style="font-family:system-ui,sans-serif;padding:12px;line-height:1.6">' +
+    '<h3 style="margin-top:0;color:#4B2E83">Pinned Master Resources</h3>' +
+    '<ul>' +
+    '<li><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + s.MASTER_TIMESHEET_ID + '/edit">Edit Master TA Timesheet Template</a></li>' +
+    (s.PART1_DOC_ID ? '<li><a target="_blank" href="https://docs.google.com/document/d/' + s.PART1_DOC_ID + '/edit">Edit ASE Document Part I (Google Doc)</a></li>' : '<li>ASE Part I Google Doc: <em>set PART1_DOC_ID in Settings</em></li>') +
+    '<li><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + s.FORECAST_SPREADSHEET_ID + '/edit">Anthropology Curriculum Forecast (TA needs)</a></li>' +
+    '<li><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + s.TA_EVAL_SPREADSHEET_ID + '/edit">TA Evaluation System Master Sheet</a></li>' +
+    '<li><a target="_blank" href="https://docs.google.com/spreadsheets/d/' + s.GRAD_REVIEW_SPREADSHEET_ID + '/edit">Graduate Review System (Students Roster)</a></li>' +
+    '</ul></div>'
+  ).setWidth(440).setHeight(240);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Master Resources');
+}
+
+/**
+ * One-time helper: import JSON string from data/seed_2027_28_bundle.json
+ * into Courses, Criteria_Catalog, Course_Criteria_Map, and ASE_Versions.
+ */
+function importSeedBundleJson(jsonString) {
+  const actor = assertAdmin_();
+  const bundle = JSON.parse(jsonString);
+  const now = new Date().toISOString();
+
+  const coursesTab = getTab_(CONFIG.TABS.COURSES);
+  const catTab = getTab_(CONFIG.TABS.CRITERIA_CATALOG);
+  const mapTab = getTab_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+
+  if (coursesTab.getLastRow() > 1) coursesTab.getRange(2, 1, coursesTab.getLastRow() - 1, coursesTab.getLastColumn()).clearContent();
+  if (catTab.getLastRow() > 1) catTab.getRange(2, 1, catTab.getLastRow() - 1, catTab.getLastColumn()).clearContent();
+  if (mapTab.getLastRow() > 1) mapTab.getRange(2, 1, mapTab.getLastRow() - 1, mapTab.getLastColumn()).clearContent();
+
+  const courseRows = bundle.courses.map(function (c) {
+    return [
+      c.Course_Code, c.Subfield, c.Title, c.Quarters_Offered, c.Summer_Only,
+      c.Job_Description, c.Raw_Course_Eligibility, c.Other_Criteria,
+      c.Lead_Instructors || '', 'TRUE', bundle.cycle_id, now, actor
+    ];
+  });
+  if (courseRows.length) {
+    coursesTab.getRange(2, 1, courseRows.length, SHEET_SCHEMAS_.Courses.length).setValues(courseRows);
+  }
+
+  const catRows = bundle.criteria_catalog.map(function (cr, idx) {
+    return [
+      cr.Criterion_ID, cr.Subfield, idx + 1, cr.Alt_Group_ID || '', cr.Alt_Order || 0,
+      cr.Prompt_Text, cr.Rendered_Label, cr.Active ? 'TRUE' : 'FALSE', now, actor,
+      cr.Match_Rule_JSON ? (typeof cr.Match_Rule_JSON === 'string' ? cr.Match_Rule_JSON : JSON.stringify(cr.Match_Rule_JSON)) : ''
+    ];
+  });
+  if (catRows.length) {
+    catTab.getRange(2, 1, catRows.length, SHEET_SCHEMAS_.Criteria_Catalog.length).setValues(catRows);
+  }
+
+  const mapRows = bundle.course_criteria_map.map(function (m) {
+    return [m.Criterion_ID, m.Course_Code, m.Strength];
+  });
+  if (mapRows.length) {
+    mapTab.getRange(2, 1, mapRows.length, SHEET_SCHEMAS_.Course_Criteria_Map.length).setValues(mapRows);
+  }
+
+  // Import prior revision log entries from Appendix III + record initial seed
+  (bundle.revision_log || []).forEach(function (rev, idx) {
+    recordAseVersion_({
+      cycleId: bundle.cycle_id,
+      actorEmail: rev.Author || 'GPC',
+      entityType: 'LEGACY_LOG',
+      entityId: 'APPENDIX-III-' + (idx + 1),
+      changeType: 'IMPORTED',
+      changeNote: (rev.Date ? '[' + rev.Date + '] ' : '') + (rev['Summary of Changes'] || ''),
+      beforeObj: {},
+      afterObj: rev
+    });
+  });
+
+  recordAseVersion_({
+    cycleId: bundle.cycle_id,
+    actorEmail: actor,
+    entityType: 'SEED_IMPORT',
+    entityId: bundle.source_file || '2027-28 ASE Document.docx',
+    changeType: 'CREATE',
+    changeNote: 'Initial seed import: ' + courseRows.length + ' courses, ' + catRows.length + ' standardized criteria.',
+    beforeObj: {},
+    afterObj: { courses: courseRows.length, criteria: catRows.length, mappings: mapRows.length }
+  });
+
+  return { courses: courseRows.length, criteria: catRows.length, mappings: mapRows.length };
+}

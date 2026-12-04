@@ -2,9 +2,16 @@ javascript:(function(){
 'use strict';
 
 /* Under Node (the app's tests), export the bridge's origin rule and
-   stop before touching the page. */
+   TA eligibility evaluator and stop before touching the page. */
 if(typeof module !== 'undefined' && module.exports){
-    module.exports = {bridgeDecision: bridgeDecision};
+    module.exports = {
+        bridgeDecision: bridgeDecision,
+        parseTranscriptCourse: parseTranscriptCourse,
+        isPassingTranscriptGrade: isPassingTranscriptGrade,
+        evaluateTranscriptEligibilityRules: evaluateTranscriptEligibilityRules,
+        defaultTaEligibilityRules: defaultTaEligibilityRules,
+        extractMyGradIdRows: extractMyGradIdRows
+    };
     return;
 }
 
@@ -994,36 +1001,249 @@ function updateCounts(g){
    ============================================================ */
 
 const APPROVED_ORIGIN_KEY = 'uw-review-app-origin';
+const APPROVED_ORIGINS_KEY = 'uw-approved-app-origins';
 
 /* Decides what to do with a request: 'allow', 'ask' (show the origin
-   and let the user confirm) or 'reject'. A function declaration, so
-   the Node export at the top of the file can reach it. */
+   and let the user confirm) or 'reject'. Accepts either a legacy single
+   origin string or an array of approved origins. A function declaration,
+   so the Node export at the top of the file can reach it. */
 function bridgeDecision(origin, source, opener, approved){
     const appsScriptOrigin = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
     if(!opener || source !== opener) return 'reject';
     if(!appsScriptOrigin.test(origin)) return 'reject';
+    if(Array.isArray(approved)){
+        return approved.indexOf(origin) !== -1 ? 'allow' : 'ask';
+    }
     if(approved && origin === approved) return 'allow';
     return 'ask';
 }
 
-function approvedOrigin(){
-    try{ return localStorage.getItem(APPROVED_ORIGIN_KEY) || ''; }catch(e){ return ''; }
+function approvedOrigins(){
+    const list = [];
+    try{
+        const rawArr = localStorage.getItem(APPROVED_ORIGINS_KEY);
+        if(rawArr){
+            const parsed = JSON.parse(rawArr);
+            if(Array.isArray(parsed)){
+                parsed.forEach(o => {
+                    if(typeof o === 'string' && o && list.indexOf(o) === -1) list.push(o);
+                });
+            }
+        }
+        const legacy = localStorage.getItem(APPROVED_ORIGIN_KEY);
+        if(legacy && list.indexOf(legacy) === -1) list.push(legacy);
+    }catch(e){}
+    return list;
 }
 function rememberOrigin(origin){
-    try{ localStorage.setItem(APPROVED_ORIGIN_KEY, origin); }catch(e){}
+    if(!origin) return;
+    try{
+        const list = approvedOrigins();
+        if(list.indexOf(origin) === -1) list.push(origin);
+        localStorage.setItem(APPROVED_ORIGINS_KEY, JSON.stringify(list));
+        /* Keep the legacy single-origin key populated on first approval for backward compatibility. */
+        if(!localStorage.getItem(APPROVED_ORIGIN_KEY)){
+            localStorage.setItem(APPROVED_ORIGIN_KEY, origin);
+        }
+    }catch(e){}
 }
 
 /* Shows the exact origin and asks before any student data is sent. */
 function confirmOrigin(origin, approved){
-    const changed = approved && approved !== origin;
+    const prevList = Array.isArray(approved) ? approved.filter(Boolean) : (approved ? [approved] : []);
+    const changed = prevList.length > 0 && prevList.indexOf(origin) === -1;
     const intro = changed
         ? 'WARNING: this request comes from a different Apps Script page than the one approved before.\n\n' +
-          'Approved before:\n' + approved + '\n\nThis request:\n' + origin + '\n\n' +
-          'This is expected only if the graduate review app was moved to a new deployment.'
+          'Approved before:\n' + prevList.join('\n') + '\n\nThis request:\n' + origin + '\n\n' +
+          'This is expected only if you are authorizing another department app (such as TA Allocation) or a new deployment.'
         : 'An Apps Script page is asking for student transcript data. It is served from:\n\n' + origin;
     return confirm(intro + '\n\n' +
-        'Click OK only if you opened this tab with a button on the graduate review app\'s Roster page. ' +
-        'OK remembers this address, so you will not be asked again. Cancel sends nothing.');
+        'Click OK only if you opened this tab with a button on a UW Anthropology app\'s Roster or Launch page. ' +
+        'OK adds this address to your approved list so you will not be asked again. Cancel sends nothing.');
+}
+
+/* ---------- TA Allocation in-browser transcript rule evaluator (zero raw grades exported) ---------- */
+
+function defaultTaEligibilityRules(){
+    return [
+        { criterionId: 'CRIT-ANTH-01A', rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ANTH 503'], minCount: 1 } },
+        { criterionId: 'CRIT-ANTH-06',  rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ANTH 565'], minCount: 1 } },
+        { criterionId: 'CRIT-ANTH-08',  rule: { kind: 'ALL_OF', prefillMode: 'AUTO_CHECK', courses: ['ANTH 565', 'ANTH 566', 'ANTH 567'] } },
+        { criterionId: 'CRIT-ARCHY-01A', rule: { kind: 'PREFIX_LEVEL', prefillMode: 'AUTO_CHECK', prefixes: ['ARCHY'], minLevel: 100, maxLevel: 599, excludeNumbers: [499, 600, 700, 800], minCount: 1 } },
+        { criterionId: 'CRIT-ARCHY-01B', rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 101'], minCount: 1 } },
+        { criterionId: 'CRIT-ARCHY-02A', rule: { kind: 'PREFIX_LEVEL', prefillMode: 'AUTO_CHECK', prefixes: ['ARCHY'], minLevel: 400, maxLevel: 599, excludeNumbers: [499, 600, 700, 800], minCount: 1 } },
+        { criterionId: 'CRIT-ARCHY-06A', rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 535'], minCount: 1, minGrade: 3.8 } },
+        { criterionId: 'CRIT-ARCHY-07A', rule: { kind: 'ANY_OF', prefillMode: 'SUGGEST_CONFIRM', courses: ['ARCHY 372', 'ARCHY 373'], minCount: 1, minGrade: 3.8 } },
+        { criterionId: 'CRIT-ARCHY-08A', rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 484'], minCount: 1 } },
+        { criterionId: 'CRIT-ARCHY-09',  rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 485', 'ARCHY 491'], minCount: 1 } },
+        { criterionId: 'CRIT-ARCHY-10',  rule: { kind: 'ALL_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 482', 'ARCHY 486'] } },
+        { criterionId: 'CRIT-ARCHY-11',  rule: { kind: 'ALL_OF', prefillMode: 'AUTO_CHECK', courses: ['ARCHY 483', 'ARCHY 488'] } },
+        { criterionId: 'CRIT-BIOA-02',   rule: { kind: 'ANY_OF', prefillMode: 'SUGGEST_CONFIRM', courses: ['BIOST 511'], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-03A',  rule: { kind: 'ANY_RULE', prefillMode: 'AUTO_CHECK', rules: [
+            { kind: 'ANY_OF', courses: ['BIO A 502'], minCount: 1 },
+            { kind: 'PREFIX_LEVEL', prefixes: ['BIO A'], minLevel: 400, maxLevel: 599, excludeNumbers: [499, 600, 700, 800], minCount: 2 }
+        ] } },
+        { criterionId: 'CRIT-BIOA-04',   rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 413', 'BIO A 420', 'BIO A 450', 'BIO A 470', 'BIO A 473', 'BIO A 476', 'BIO A 482', 'BIO A 483', 'BIO A 523', 'BIO A 569'], minCount: 2 } },
+        { criterionId: 'CRIT-BIOA-06',   rule: { kind: 'PREFIX_LEVEL', prefillMode: 'AUTO_CHECK', prefixes: ['BIO A'], minLevel: 100, maxLevel: 599, excludeNumbers: [499, 600, 700, 800], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-07',   rule: { kind: 'PREFIX_LEVEL', prefillMode: 'AUTO_CHECK', prefixes: ['BIO A'], minLevel: 100, maxLevel: 599, excludeNumbers: [499, 600, 700, 800], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-09',   rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 473'], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-10',   rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 521', 'BIO A 522'], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-11',   rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 455'], minCount: 1 } },
+        { criterionId: 'CRIT-BIOA-12A',  rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 459', 'BIO A 559'], minCount: 1, minGrade: 3.5 } },
+        { criterionId: 'CRIT-BIOA-13',   rule: { kind: 'ANY_OF', prefillMode: 'AUTO_CHECK', courses: ['BIO A 487'], minCount: 1 } }
+    ];
+}
+
+function parseTranscriptCourse(courseStr){
+    const s = String(courseStr == null ? '' : courseStr).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+    if(!s) return null;
+    const m = s.match(/^([A-Z][A-Z\s&]*?)\s+(\d{3})([A-Z]?)(?:\s+[A-Z0-9]+)?$/);
+    if(!m) return null;
+    const prefix = m[1].replace(/\s+/g, ' ').trim();
+    const num = parseInt(m[2], 10);
+    const suffix = m[3] || '';
+    const code = prefix + ' ' + m[2] + suffix;
+    return { prefix: prefix, number: num, code: code, normKey: (prefix + m[2] + suffix).replace(/[^A-Z0-9]/g, '') };
+}
+
+function isPassingTranscriptGrade(grade, minGrade, courseNumber){
+    const g = String(grade == null ? '' : grade).trim().toUpperCase();
+    if(!g) return false;
+    if(/^W\d*$/.test(g) || /^(I|NC|NS|N|X|HW|RD|F|E|D)$/.test(g)) return false;
+    const isNum = /^\d+(?:\.\d+)?$/.test(g);
+    const num = isNum ? parseFloat(g) : NaN;
+    if(typeof minGrade === 'number' && !isNaN(minGrade)){
+        return !isNaN(num) && num >= minGrade;
+    }
+    if(g === 'CR' || g === 'S') return true;
+    if(!isNaN(num)){
+        const floor = (typeof courseNumber === 'number' && courseNumber < 400) ? 2.0 : 2.7;
+        return num >= floor;
+    }
+    return false;
+}
+
+function evaluateTranscriptEligibilityRules(transcriptRows, rules){
+    const activeRules = (Array.isArray(rules) && rules.length) ? rules : defaultTaEligibilityRules();
+    const parsedRows = (transcriptRows || []).map(r => {
+        const c = parseTranscriptCourse(r && r.course);
+        if(!c) return null;
+        return {
+            quarter: String((r && r.quarter) || '').trim(),
+            code: c.code,
+            normKey: c.normKey,
+            prefix: c.prefix,
+            number: c.number,
+            grade: String((r && r.grade) || '').trim()
+        };
+    }).filter(Boolean);
+
+    function normCode(s){
+        return String(s || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    }
+
+    function formatEvidence(hits, hasMinGrade){
+        const parts = hits.slice(0, 3).map(h => {
+            const detail = [];
+            if(h.quarter) detail.push(h.quarter);
+            if(hasMinGrade) detail.push('grade threshold met');
+            return detail.length ? (h.code + ' (' + detail.join(', ') + ')') : h.code;
+        });
+        if(hits.length > 3) parts.push('+' + (hits.length - 3) + ' more');
+        return parts.join(', ');
+    }
+
+    function evalRule(ruleObj){
+        if(!ruleObj || !ruleObj.kind) return null;
+        const kind = String(ruleObj.kind).toUpperCase();
+        if(kind === 'SELF_REPORT' || kind === 'PRIOR_TA') return null;
+
+        if(kind === 'ALL_OF'){
+            const targets = (ruleObj.courses || []).map(normCode).filter(Boolean);
+            if(!targets.length) return null;
+            const hits = [];
+            for(let i = 0; i < targets.length; i++){
+                const hit = parsedRows.find(r => r.normKey === targets[i] && isPassingTranscriptGrade(r.grade, ruleObj.minGrade, r.number));
+                if(!hit) return null;
+                hits.push(hit);
+            }
+            return { matched: true, evidenceText: formatEvidence(hits, typeof ruleObj.minGrade === 'number') };
+        }
+
+        if(kind === 'ANY_OF'){
+            const targets = new Set((ruleObj.courses || []).map(normCode).filter(Boolean));
+            const minCount = Number(ruleObj.minCount || 1);
+            const byCode = {};
+            const hits = [];
+            parsedRows.forEach(r => {
+                if(!targets.has(r.normKey)) return;
+                if(!isPassingTranscriptGrade(r.grade, ruleObj.minGrade, r.number)) return;
+                if(!byCode[r.normKey]){
+                    byCode[r.normKey] = r;
+                    hits.push(r);
+                }
+            });
+            if(hits.length >= minCount){
+                return { matched: true, evidenceText: formatEvidence(hits, typeof ruleObj.minGrade === 'number') };
+            }
+            return null;
+        }
+
+        if(kind === 'PREFIX_LEVEL'){
+            const prefixes = new Set((ruleObj.prefixes || []).map(p => String(p || '').replace(/\s+/g, ' ').trim().toUpperCase()));
+            const minLevel = Number(ruleObj.minLevel || 100);
+            const maxLevel = Number(ruleObj.maxLevel || 599);
+            const excl = new Set((ruleObj.excludeNumbers || []).map(Number));
+            const minCount = Number(ruleObj.minCount || 1);
+            const byCode = {};
+            const hits = [];
+            parsedRows.forEach(r => {
+                if(!prefixes.has(r.prefix)) return;
+                if(r.number < minLevel || r.number > maxLevel) return;
+                if(excl.has(r.number)) return;
+                if(!isPassingTranscriptGrade(r.grade, ruleObj.minGrade, r.number)) return;
+                if(!byCode[r.normKey]){
+                    byCode[r.normKey] = r;
+                    hits.push(r);
+                }
+            });
+            if(hits.length >= minCount){
+                return { matched: true, evidenceText: formatEvidence(hits, typeof ruleObj.minGrade === 'number') };
+            }
+            return null;
+        }
+
+        if(kind === 'ANY_RULE'){
+            const subs = Array.isArray(ruleObj.rules) ? ruleObj.rules : [];
+            for(let i = 0; i < subs.length; i++){
+                const res = evalRule(subs[i]);
+                if(res && res.matched) return res;
+            }
+            return null;
+        }
+
+        return null;
+    }
+
+    const matchedCriteria = [];
+    activeRules.forEach(entry => {
+        if(!entry) return;
+        const cid = String(entry.criterionId || entry.Criterion_ID || '').trim();
+        if(!cid) return;
+        let ruleObj = entry.rule || entry.Match_Rule_JSON || null;
+        if(typeof ruleObj === 'string'){
+            try{ ruleObj = JSON.parse(ruleObj); }catch(e){ ruleObj = null; }
+        }
+        const res = evalRule(ruleObj);
+        if(res && res.matched){
+            matchedCriteria.push({
+                criterionId: cid,
+                prefillMode: (ruleObj && ruleObj.prefillMode) || 'AUTO_CHECK',
+                evidenceText: res.evidenceText
+            });
+        }
+    });
+    return matchedCriteria;
 }
 
 const QUARTER_WORDS = {AUT:'AUTUMN', WIN:'WINTER', SPR:'SPRING', SUM:'SUMMER'};
@@ -1076,6 +1296,7 @@ function quarterFromGrid(q, y){
 function studentFields(d){
     return {
         email: norm(d.EmailUCS).toLowerCase(),
+        mygradId: norm(d.SystemKey || d.StudentID || ''),
         name: norm(d.StudentName),
         preferredFirst: norm(d.StudentPreferredName).split(/\s+/)[0] || nameParts(d.StudentName).first,
         program: norm(d.DegLevel) === "Master's" ? 'MA' : 'PHD',
@@ -1087,12 +1308,34 @@ function studentFields(d){
     };
 }
 
+function extractMyGradIdRows(gridRows){
+    const normStr = s => String(s == null ? '' : s).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const seen = {};
+    const out = [];
+    (gridRows || []).forEach(d => {
+        if(!d) return;
+        const email = normStr(d.EmailUCS || d.Email || d.email).toLowerCase();
+        const mygradId = normStr(d.SystemKey || d.StudentID || d.mygradId || d.MyGrad_ID);
+        const fullName = normStr(d.StudentName || d.FullName || d.Name || d.name || [d.FirstName, d.LastName].filter(Boolean).join(' '));
+        if(!email || !/@(?:uw|washington)\.edu$/i.test(email) || !mygradId || seen[email]) return;
+        seen[email] = true;
+        out.push({ email: email, mygradId: mygradId, name: fullName });
+    });
+    return out;
+}
+
 /* Builds the data the app asked for. */
 async function collectForApp(config, onProgress){
     cancelled = false;
     const g = grid();
     const data = Array.prototype.slice.call(g.dataSource.data());
-    const out = {type:'mygrad-data', mode:config.mode, quarter:config.quarter || '', students:[], registrations:[], failures:[]};
+    if(config.mode === 'mygrad-ids'){
+        /* Fast 2-second ID-only sync directly from the Kendo grid with zero HTTP fetches. */
+        const idStudents = extractMyGradIdRows(data);
+        if(typeof onProgress === 'function') onProgress(data.length, data.length);
+        return { type: 'uw-mygrad-ids', mode: 'mygrad-ids', students: idStudents, failures: [] };
+    }
+    const out = {type:'mygrad-data', mode:config.mode, quarter:config.quarter || '', students:[], registrations:[], rows:[], failures:[]};
     const byKey = new Map();
     let done = 0, login = false;
     await pool(data, CONCURRENCY, async d => {
@@ -1100,6 +1343,26 @@ async function collectForApp(config, onProgress){
         const s = studentFields(d);
         const tr = await transcriptCourses(d);
         if(tr.login){ login = true; return; }
+        if(config.mode === 'ta-eligibility'){
+            if(tr.error){
+                out.failures.push({email:s.email, step:'transcript', error:tr.error});
+            } else {
+                /* Evaluate rules locally inside MyGrad so raw numeric grades never leave the browser. */
+                const matchedCriteria = evaluateTranscriptEligibilityRules(tr.rows, config.rules);
+                out.students.push({ email: s.email, mygradId: s.mygradId, MyGrad_ID: s.mygradId, matchedCriteria: matchedCriteria });
+                matchedCriteria.forEach(m => {
+                    out.rows.push({
+                        Student_Email: s.email,
+                        MyGrad_ID: s.mygradId,
+                        Criterion_ID: m.criterionId,
+                        Prefill_Mode: m.prefillMode,
+                        Evidence_Text: m.evidenceText
+                    });
+                });
+            }
+            onProgress(++done, data.length);
+            return;
+        }
         if(tr.error){
             /* Leave courses and anth800Credits omitted (undefined) so import preserves existing saved values */
             out.failures.push({email:s.email, step:'transcript', error:tr.error});
@@ -1166,10 +1429,10 @@ function buildBridgePanel(){
         if(!body) return;
         box = document.createElement('div');
         box.id = 'uw-bridge';
-        box.innerHTML = '<div class="sep"></div><div class="title">Graduate review app</div>' +
+        box.innerHTML = '<div class="sep"></div><div class="title">Department apps</div>' +
             (window.opener
                 ? '<div class="progress" id="uw-bridge-status">Waiting for the app\'s request…</div>'
-                : '<button id="uw-csv-reg">Download registrations CSV</button><button id="uw-csv-pre">Download prefill CSV</button>' +
+                : '<button id="uw-csv-reg">Download registrations CSV</button><button id="uw-csv-pre">Download prefill CSV</button><button id="uw-csv-ta">Download TA eligibility CSV</button><button id="uw-csv-ids">Download MyGrad IDs CSV</button>' +
                   '<div class="progress" id="uw-bridge-status"></div>');
         body.appendChild(box);
     }
@@ -1195,10 +1458,29 @@ function buildBridgePanel(){
                 const qs = raw.toUpperCase().split(',').map(x => x.trim()).filter(x => /^(AUT|WIN|SPR|SUM)\d{4}$/.test(x));
                 const res = await collectForApp({mode:'prefill', quarters:qs}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
                 if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
-                const rows = res.students.map(s => Object.assign({}, s, {courses: s.courses !== undefined ? JSON.stringify(s.courses) : ''}));
-                downloadCsv('mygrad-prefill.csv', ['email', 'name', 'preferredFirst', 'program', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
+                const rows = res.students.map(s => Object.assign({}, s, {MyGrad_ID: s.mygradId || '', courses: s.courses !== undefined ? JSON.stringify(s.courses) : ''}));
+                downloadCsv('mygrad-prefill.csv', ['email', 'MyGrad_ID', 'name', 'preferredFirst', 'program', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
                              'hasDocComm', 'hasMastersComm', 'hasReadingComm', 'uwDegrees', 'candidacyDate', 'anth800Credits', 'courses'], rows);
                 bridgeStatus(rows.length + ' students exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
+            };
+        }
+        const taBtn = $id('uw-csv-ta');
+        if(taBtn){
+            taBtn.onclick = async () => {
+                const res = await collectForApp({mode:'ta-eligibility'}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
+                if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
+                downloadCsv('mygrad-ta-eligibility.csv', ['Student_Email', 'MyGrad_ID', 'Criterion_ID', 'Prefill_Mode', 'Evidence_Text'], res.rows || []);
+                bridgeStatus((res.rows || []).length + ' eligibility matches across ' + res.students.length + ' students exported' +
+                    (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
+            };
+        }
+        const idsBtn = $id('uw-csv-ids');
+        if(idsBtn){
+            idsBtn.onclick = async () => {
+                const res = await collectForApp({mode:'mygrad-ids'}, (n, t) => bridgeStatus('MyGrad IDs ' + n + ' / ' + t));
+                const csvRows = (res.students || []).map(s => ({ Student_Email: s.email, MyGrad_ID: s.mygradId, Student_Name: s.name }));
+                downloadCsv('mygrad-ids.csv', ['Student_Email', 'MyGrad_ID', 'Student_Name'], csvRows);
+                bridgeStatus(csvRows.length + ' MyGrad IDs exported (zero transcripts fetched)');
             };
         }
     }
@@ -1218,8 +1500,8 @@ function startAppBridge(){
         if(state.generation !== gen) return;
         if(!e.data || e.data.type !== 'mygrad-config' || state.busy || refused) return;
         const config = e.data;
-        if(['registrations', 'prefill'].indexOf(config.mode) === -1) return;
-        const approved = approvedOrigin();
+        if(['registrations', 'prefill', 'ta-eligibility', 'mygrad-ids'].indexOf(config.mode) === -1) return;
+        const approved = approvedOrigins();
         const decision = bridgeDecision(e.origin, e.source, window.opener, approved);
         if(decision === 'reject') return;
         if(decision === 'ask'){
@@ -1253,6 +1535,8 @@ function startAppBridge(){
         e.source.postMessage(res, e.origin);
         bridgeStatus('Sent to the app: ' + res.students.length + ' students' +
             (config.mode === 'registrations' ? ', ' + res.registrations.length + ' registrations' : '') +
+            (config.mode === 'ta-eligibility' ? ', ' + (res.rows || []).length + ' eligibility matches (no grades sent)' : '') +
+            (config.mode === 'mygrad-ids' ? ' (MyGrad IDs only, zero transcripts fetched)' : '') +
             (res.failures.length ? '; ' + res.failures.length + ' failed (listed in the app)' : '') + '. You can close this tab.');
     };
 

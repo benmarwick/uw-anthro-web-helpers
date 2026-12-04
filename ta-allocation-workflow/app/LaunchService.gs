@@ -1,0 +1,1531 @@
+/**
+ * GPC Launch Control Center & End-to-End Status Dashboard Service (?view=launch)
+ *
+ * Implements:
+ *   - Q4: Editable GPC Name & Email (Settings), editable Cycle launch/due/contract dates
+ *         (Cycles, mirroring grad-progress-review-workflow CF_Schedule), weekly timesheet
+ *         reminder settings (Q3), minimalist Edward Tufte inline SVG workflow status
+ *         metrics, one-click portal drilldowns, and pinned master resource links.
+ *   - Q5: Step 0 Annual Student Roster freshness check (Graduate Review Students tab) +
+ *         Quick-Add and CSV/TSV bulk import for newly admitted cohorts (Incoming_Students).
+ *   - Q1 / Q6 Launch hooks: MyGrad transcript pre-fill bridge config & importer +
+ *         funding ledger summary for the Launch page.
+ */
+
+const VALID_REMINDER_DAYS_ = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+
+function isValidIsoDate_(s) {
+  const str = String(s || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const parts = str.split('-').map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  if (isNaN(dt.getTime())) return false;
+  const iso = dt.getUTCFullYear() + '-' +
+    String(dt.getUTCMonth() + 1).padStart(2, '0') + '-' +
+    String(dt.getUTCDate()).padStart(2, '0');
+  return iso === str;
+}
+
+/**
+ * Normalizes ISO strings, Date objects, or legacy '16 Sep 27' strings to YYYY-MM-DD.
+ */
+function toIsoDateOrEmpty_(val) {
+  if (!val && val !== 0) return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return val.getUTCFullYear() + '-' +
+      String(val.getUTCMonth() + 1).padStart(2, '0') + '-' +
+      String(val.getUTCDate()).padStart(2, '0');
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch && isValidIsoDate_(isoMatch[1])) return isoMatch[1];
+
+  const monMap = {
+    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12'
+  };
+  const dmy = s.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{2,4})$/);
+  if (dmy) {
+    const mon = monMap[dmy[2].slice(0, 3).toLowerCase()];
+    if (mon) {
+      const yr = dmy[3].length === 2 ? ('20' + dmy[3]) : dmy[3];
+      const candidate = yr + '-' + mon + '-' + String(parseInt(dmy[1], 10)).padStart(2, '0');
+      if (isValidIsoDate_(candidate)) return candidate;
+    }
+  }
+  return '';
+}
+
+/**
+ * Computes default UW ASE contract start dates (Sep 16, Dec 16, Mar 16) for a cycle
+ * such as '2027-28'.
+ */
+function defaultCycleDatesFor_(cycleId) {
+  const m = String(cycleId || '2027-28').trim().match(/^(\d{4})-(\d{2,4})$/);
+  const startYr = m ? parseInt(m[1], 10) : 2027;
+  const endYr = startYr + 1;
+  const s2 = String(startYr).slice(-2);
+  const e2 = String(endYr).slice(-2);
+  return {
+    cycleId: startYr + '-' + e2,
+    quarterAu: 'AUT' + s2,
+    quarterWi: 'WIN' + e2,
+    quarterSp: 'SPR' + e2,
+    contractStartAu: startYr + '-09-16',
+    contractStartWi: startYr + '-12-16',
+    contractStartSp: endYr + '-03-16',
+    facultyReviewOpen: '',
+    facultyReviewDue: '',
+    appOpenDate: '',
+    appDueDate: '',
+    evalLaunchAu: '',
+    evalLaunchWi: '',
+    evalLaunchSp: ''
+  };
+}
+
+/**
+ * Validates cycle schedule ISO dates and chronological ordering.
+ * Mirrors grad-progress-review-workflow/app/CourseFeedback.gs validation discipline.
+ */
+function validateCycleSchedule_(dates) {
+  const d = dates || {};
+  const errors = [];
+  const warnings = [];
+  const fields = [
+    ['facultyReviewOpen', 'Faculty review open'],
+    ['facultyReviewDue', 'Faculty review due'],
+    ['appOpenDate', 'Student application open'],
+    ['appDueDate', 'Student application due'],
+    ['contractStartAu', 'Autumn contract start'],
+    ['contractStartWi', 'Winter contract start'],
+    ['contractStartSp', 'Spring contract start'],
+    ['evalLaunchAu', 'Autumn evaluation launch'],
+    ['evalLaunchWi', 'Winter evaluation launch'],
+    ['evalLaunchSp', 'Spring evaluation launch']
+  ];
+
+  const clean = {};
+  fields.forEach(function (pair) {
+    const key = pair[0];
+    const label = pair[1];
+    const v = String(d[key] || '').trim();
+    if (!v) {
+      clean[key] = '';
+      return;
+    }
+    if (!isValidIsoDate_(v)) {
+      errors.push(label + ' must be a valid YYYY-MM-DD date.');
+    } else {
+      clean[key] = v;
+    }
+  });
+
+  if (clean.facultyReviewOpen && clean.facultyReviewDue && clean.facultyReviewOpen > clean.facultyReviewDue) {
+    errors.push('Faculty review open date must be on or before the due date.');
+  }
+  if (clean.appOpenDate && clean.appDueDate && clean.appOpenDate > clean.appDueDate) {
+    errors.push('Student application open date must be on or before the due date.');
+  }
+  if (clean.contractStartAu && clean.contractStartWi && clean.contractStartAu > clean.contractStartWi) {
+    errors.push('Autumn contract start date must precede Winter contract start date.');
+  }
+  if (clean.contractStartWi && clean.contractStartSp && clean.contractStartWi > clean.contractStartSp) {
+    errors.push('Winter contract start date must precede Spring contract start date.');
+  }
+  if (clean.facultyReviewDue && clean.appOpenDate && clean.appOpenDate < clean.facultyReviewDue) {
+    warnings.push('Student application open date is earlier than the faculty review due date.');
+  }
+
+  return { ok: errors.length === 0, errors: errors, warnings: warnings, clean: clean };
+}
+
+/**
+ * Builds an N-day daily count series ending on nowDate (UTC date buckets) for sparklines.
+ */
+function buildDailyCadence_(isoTimestamps, daysCount, nowDate) {
+  const n = Math.max(2, Number(daysCount || 14));
+  const end = nowDate ? new Date(nowDate) : new Date();
+  const endDayUtc = Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
+  const dayMs = 86400000;
+  const counts = new Array(n).fill(0);
+
+  (isoTimestamps || []).forEach(function (ts) {
+    if (!ts) return;
+    const dt = new Date(ts);
+    if (isNaN(dt.getTime())) return;
+    const dayUtc = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate());
+    const diffDays = Math.floor((endDayUtc - dayUtc) / dayMs);
+    if (diffDays >= 0 && diffDays < n) {
+      counts[n - 1 - diffDays]++;
+    }
+  });
+  return counts;
+}
+
+/**
+ * Generates a minimalist Edward Tufte-style inline SVG horizontal bullet bar.
+ * Zero chartjunk: thin light-gray track, warm ochre (or alert crimson) data bar,
+ * optional muted secondary segment (e.g., pending items), and crisp target tick.
+ */
+function buildTufteBulletSvg_(done, total, opts) {
+  const o = opts || {};
+  const w = Number(o.width || 160);
+  const h = Number(o.height || 16);
+  const d = Math.max(0, Number(done || 0));
+  const t = Math.max(0, Number(total || 0));
+  const pending = Math.max(0, Number(o.pending || 0));
+  const denom = t > 0 ? t : Math.max(1, d + pending);
+  const pct = Math.min(1, d / denom);
+  const pendPct = Math.min(1 - pct, pending / denom);
+  const barW = Math.round(pct * w);
+  const pendW = Math.round(pendPct * w);
+  const barColor = o.alert ? '#991B1B' : (o.color || '#8A5A00');
+  const label = (o.ariaLabel || (d + ' of ' + t))
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const trackY = Math.round((h - 8) / 2);
+  const barY = Math.round((h - 6) / 2);
+  let svg = '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + label + '" style="display:block;overflow:visible">';
+  svg += '<rect x="0" y="' + trackY + '" width="' + w + '" height="8" rx="1" fill="#ECEAE4"/>';
+  if (pendW > 0) {
+    svg += '<rect x="' + barW + '" y="' + barY + '" width="' + pendW + '" height="6" fill="#E5C07B"/>';
+  }
+  if (barW > 0) {
+    svg += '<rect x="0" y="' + barY + '" width="' + barW + '" height="6" fill="' + barColor + '"/>';
+  }
+  if (t > 0) {
+    svg += '<line x1="' + (w - 0.5) + '" y1="2" x2="' + (w - 0.5) + '" y2="' + (h - 2) + '" stroke="#6B7280" stroke-width="1"/>';
+  }
+  svg += '</svg>';
+  return svg;
+}
+
+/**
+ * Generates a minimalist Edward Tufte inline SVG micro-sparkline with terminal dot.
+ */
+function buildTufteSparklineSvg_(values, opts) {
+  const o = opts || {};
+  const w = Number(o.width || 84);
+  const h = Number(o.height || 18);
+  const vals = Array.isArray(values) && values.length ? values.map(Number) : [0, 0];
+  const maxV = Math.max.apply(null, vals.concat([1]));
+  const padX = 3;
+  const padY = 3;
+  const innerW = w - padX * 2;
+  const innerH = h - padY * 2;
+  const stepX = vals.length > 1 ? innerW / (vals.length - 1) : 0;
+
+  const pts = vals.map(function (v, idx) {
+    const x = +(padX + idx * stepX).toFixed(1);
+    const y = +(padY + innerH - (Math.max(0, v) / maxV) * innerH).toFixed(1);
+    return [x, y];
+  });
+  const poly = pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
+  const last = pts[pts.length - 1];
+  const stroke = o.stroke || '#8A5A00';
+  const sum = vals.reduce(function (a, b) { return a + b; }, 0);
+  const label = (o.ariaLabel || ('14-day total: ' + sum))
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + label + '" style="display:block;overflow:visible">' +
+    '<polyline fill="none" stroke="' + stroke + '" stroke-width="1.35" points="' + poly + '"/>' +
+    '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="2.1" fill="' + stroke + '"/>' +
+    '</svg>';
+}
+
+/**
+ * Pure aggregator powering the 7-stage Edward Tufte status strip, micro-sparklines,
+ * 3-quarter small-multiple fill bars, and portal drilldown badges.
+ */
+function buildLaunchStageMetrics_(datasets) {
+  const ds = datasets || {};
+  const cycle = ds.cycle || {};
+  const cycleId = String(cycle.Cycle_ID || CONFIG.ACTIVE_CYCLE_ID || '');
+  const courses = (ds.courses || []).filter(function (c) {
+    return String(c.Active).toUpperCase() !== 'FALSE' && String(c.Summer_Only).toUpperCase() !== 'TRUE';
+  });
+  const requests = (ds.facultyRequests || []).filter(function (r) {
+    return !r.Cycle_ID || String(r.Cycle_ID) === cycleId;
+  });
+
+  // Stage 1: Faculty Review completion
+  const reviewedCourseCodes = new Set();
+  const pendingCourseCodes = new Set();
+  requests.forEach(function (r) {
+    const code = String(r.Course_Code || '').trim().toUpperCase();
+    const st = String(r.Review_Status || '').toUpperCase().trim();
+    if (!code) return;
+    if (st === 'CONFIRMED' || st === 'APPROVED') reviewedCourseCodes.add(code);
+    else if (st === 'PENDING') pendingCourseCodes.add(code);
+  });
+  const pendingFacultyCount = requests.filter(function (r) {
+    return String(r.Review_Status || '').toUpperCase().trim() === 'PENDING';
+  }).length;
+
+  // Stage 2: Forecast Coverage
+  const fcCov = ds.forecastCoverage || { checkedForecastCourses: 0, missingCourses: [], missingCriteria: [], allCovered: true };
+  const fcMissingCount = (fcCov.missingCourses ? fcCov.missingCourses.length : 0) +
+    (fcCov.missingCriteria ? fcCov.missingCriteria.length : 0);
+  const fcCoveredCount = Math.max(0, Number(fcCov.checkedForecastCourses || 0) - fcMissingCount);
+
+  // Stage 3: Student Applications & Funding Letter Verification (+ Q6 Ledger)
+  const allApps = (ds.applications || []).filter(function (a) {
+    return !a.Cycle_ID || String(a.Cycle_ID) === cycleId;
+  });
+  const submittedApps = allApps.filter(function (a) { return String(a.Status || '').toUpperCase() === 'SUBMITTED'; });
+  const draftApps = allApps.filter(function (a) { return String(a.Status || '').toUpperCase() === 'DRAFT'; });
+
+  let fundingVerifiedApps = 0;
+  let fundingFlaggedApps = 0;
+  let fundingClaimedApps = 0;
+  submittedApps.forEach(function (a) {
+    const claimed = ['Self_Funded_AU', 'Self_Funded_WI', 'Self_Funded_SP'].some(function (k) {
+      return String(a[k] || '').toUpperCase() === 'YES';
+    });
+    const st = String(a.Funding_Verification_Status || '').toUpperCase().trim();
+    if (claimed || st) {
+      fundingClaimedApps++;
+      if (st === 'GPC_VERIFIED' || st === 'AUTO_MATCHED') fundingVerifiedApps++;
+      else if (st === 'MISMATCH' || st === 'NEEDS_REVIEW' || st === 'MISSING_LETTER') fundingFlaggedApps++;
+    }
+  });
+
+  const ledgerRows = (ds.fundingLedger || []).filter(function (l) {
+    return !l.Cycle_ID || String(l.Cycle_ID) === cycleId;
+  });
+  const ledgerVerified = ledgerRows.filter(function (l) {
+    return String(l.Verification_Status || '').toUpperCase() === 'GPC_VERIFIED';
+  }).length;
+  const ledgerNeedsReview = ledgerRows.filter(function (l) {
+    const st = String(l.Verification_Status || '').toUpperCase();
+    return st === 'NEEDS_REVIEW' || st === 'AUTO_PARSED';
+  }).length;
+
+  // Stage 4 & 5: Guaranteed Funding Coverage & Offer Funnel (reusing analytics if supplied)
+  const analytics = ds.analytics || null;
+  const gCov = (analytics && analytics.guaranteedCoverage) || ds.guaranteedCoverage || {
+    totalObligations: 0, coveredCount: 0, uncoveredCount: 0, doubleBookedCount: 0, allCovered: true, uncoveredItems: []
+  };
+
+  const assignments = (ds.assignments || []).filter(function (a) {
+    return !a.Cycle_ID || String(a.Cycle_ID) === cycleId;
+  });
+  const funnel = (analytics && analytics.funnel) || (function () {
+    const f = { PROPOSED: 0, READY_TO_NOTIFY: 0, OFFER_SENT: 0, CHANGE_SENT: 0, ACCEPTED: 0, DECLINED: 0, ACTIVE: 0, COMPLETED: 0 };
+    assignments.forEach(function (a) {
+      const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
+      if (f[st] !== undefined) f[st]++;
+    });
+    return f;
+  })();
+  const acceptedOrActive = (funnel.ACCEPTED || 0) + (funnel.ACTIVE || 0) + (funnel.COMPLETED || 0);
+  const offersOut = (funnel.OFFER_SENT || 0) + (funnel.CHANGE_SENT || 0);
+  const totalOffersMade = acceptedOrActive + offersOut + (funnel.DECLINED || 0);
+
+  // Stage 6: Job Description Sign-Offs
+  const activeAssignments = assignments.filter(function (a) {
+    const st = String(a.Assignment_Status || '').toUpperCase().trim();
+    return ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'].indexOf(st) !== -1;
+  });
+  let jdCompleted = 0;
+  let jdTaPending = 0;
+  let jdInstrPending = 0;
+  activeAssignments.forEach(function (a) {
+    const js = String(a.Job_Desc_Status || '').toUpperCase().trim();
+    if (js === 'COMPLETED' || js === 'SIGNED') jdCompleted++;
+    else if (js === 'TA_REVIEW_PENDING') jdTaPending++;
+    else jdInstrPending++;
+  });
+
+  // Stage 7: Synced TA Evaluations & Weekly Timesheets
+  let evalCompleted = 0;
+  let timesheetUploaded = 0;
+  let evalStarted = 0;
+  activeAssignments.forEach(function (a) {
+    const es = String(a.Eval_Status || '').toUpperCase().trim();
+    if (es === 'COMPLETED') evalCompleted++;
+    if (es && es !== 'NOT_STARTED') evalStarted++;
+    if (String(a.Eval_Timesheet_Uploaded || '').toUpperCase() === 'YES') timesheetUploaded++;
+  });
+
+  const reminderLogs = (ds.emailLog || []).filter(function (e) {
+    return String(e.Template_Code || '').toUpperCase() === 'TS-REMINDER' &&
+      String(e.Status || '').toUpperCase() === 'SENT';
+  });
+  let lastReminderAt = '';
+  reminderLogs.forEach(function (e) {
+    const ts = String(e.Timestamp || '');
+    if (ts > lastReminderAt) lastReminderAt = ts;
+  });
+
+  // 14-day cadence sparklines
+  const faculty14d = buildDailyCadence_(requests.map(function (r) { return r.Submitted_At; }), 14, ds.nowDate);
+  const applications14d = buildDailyCadence_(submittedApps.map(function (a) { return a.Submitted_At || a.Updated_At; }), 14, ds.nowDate);
+
+  // 3-quarter small multiples (from analytics.courseFill)
+  const qMap = {};
+  ((analytics && analytics.courseFill) || []).forEach(function (cf) {
+    const q = String(cf.quarter || 'Unknown').trim();
+    if (!qMap[q]) qMap[q] = { quarter: q, needed: 0, filled: 0, gap: 0 };
+    qMap[q].needed += Number(cf.slotsNeeded || 0);
+    qMap[q].filled += Number(cf.filled || 0);
+    qMap[q].gap += Math.max(0, Number(cf.gap || 0));
+  });
+  const quarterFill = Object.keys(qMap).map(function (k) { return qMap[k]; });
+
+  const stages = [
+    {
+      key: 'facultyReview',
+      step: '1',
+      label: 'Faculty Course Review',
+      done: reviewedCourseCodes.size,
+      total: courses.length,
+      pending: pendingCourseCodes.size,
+      pct: courses.length ? Math.round((reviewedCourseCodes.size / courses.length) * 100) : 0,
+      detail: pendingFacultyCount + ' pending review',
+      alert: false,
+      view: 'curation'
+    },
+    {
+      key: 'forecastCoverage',
+      step: '2',
+      label: 'Forecast Coverage',
+      done: fcCoveredCount,
+      total: Number(fcCov.checkedForecastCourses || 0),
+      pending: 0,
+      pct: fcCov.checkedForecastCourses ? Math.round((fcCoveredCount / fcCov.checkedForecastCourses) * 100) : 100,
+      detail: fcMissingCount ? (fcMissingCount + ' course/criteria gap(s)') : 'All forecasted courses mapped',
+      alert: fcMissingCount > 0,
+      view: 'curation'
+    },
+    {
+      key: 'applicationsAndFunding',
+      step: '3',
+      label: 'Applications & Funding Verification',
+      done: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length,
+      total: fundingClaimedApps ? fundingClaimedApps : (submittedApps.length + draftApps.length),
+      pending: draftApps.length,
+      pct: fundingClaimedApps
+        ? Math.round((fundingVerifiedApps / fundingClaimedApps) * 100)
+        : (submittedApps.length + draftApps.length ? Math.round((submittedApps.length / (submittedApps.length + draftApps.length)) * 100) : 0),
+      detail: submittedApps.length + ' submitted, ' + draftApps.length + ' draft' +
+        (fundingFlaggedApps ? '; ' + fundingFlaggedApps + ' letter(s) need review' : '') +
+        (ledgerRows.length ? '; ledger: ' + ledgerVerified + '/' + ledgerRows.length + ' verified' : ''),
+      alert: fundingFlaggedApps > 0 || ledgerNeedsReview > 0,
+      view: 'workbench',
+      submittedCount: submittedApps.length,
+      draftCount: draftApps.length,
+      fundingVerifiedApps: fundingVerifiedApps,
+      fundingFlaggedApps: fundingFlaggedApps,
+      ledgerVerified: ledgerVerified,
+      ledgerNeedsReview: ledgerNeedsReview,
+      ledgerTotal: ledgerRows.length
+    },
+    {
+      key: 'guaranteedCoverage',
+      step: '4',
+      label: 'Guaranteed-Funding Coverage',
+      done: Number(gCov.coveredCount || 0),
+      total: Number(gCov.totalObligations || 0),
+      pending: 0,
+      pct: gCov.totalObligations ? Math.round((gCov.coveredCount / gCov.totalObligations) * 100) : 100,
+      detail: gCov.allCovered
+        ? 'All funded obligations covered'
+        : (gCov.uncoveredCount + ' uncovered, ' + gCov.doubleBookedCount + ' double-booked' +
+            ((gCov.missingApplicationCount || 0) > 0 ? (', ' + gCov.missingApplicationCount + ' missing application(s)') : '')),
+      alert: !gCov.allCovered,
+      view: 'workbench'
+    },
+    {
+      key: 'offerYield',
+      step: '5',
+      label: 'TA Offer Acceptance Yield',
+      done: acceptedOrActive,
+      total: totalOffersMade || assignments.length,
+      pending: offersOut,
+      pct: totalOffersMade ? Math.round((acceptedOrActive / totalOffersMade) * 100) : 0,
+      detail: acceptedOrActive + ' accepted, ' + offersOut + ' pending, ' + (funnel.DECLINED || 0) + ' declined',
+      alert: (funnel.DECLINED || 0) > 0,
+      view: 'workbench'
+    },
+    {
+      key: 'jobDescriptions',
+      step: '6',
+      label: 'Job Description Sign-Offs',
+      done: jdCompleted,
+      total: activeAssignments.length,
+      pending: jdTaPending,
+      pct: activeAssignments.length ? Math.round((jdCompleted / activeAssignments.length) * 100) : 0,
+      detail: jdCompleted + ' signed, ' + jdTaPending + ' awaiting TA, ' + jdInstrPending + ' awaiting instructor',
+      alert: false,
+      view: 'workbench'
+    },
+    {
+      key: 'evaluationsAndTimesheets',
+      step: '7',
+      label: 'TA Evaluations & Timesheets',
+      done: evalCompleted,
+      total: activeAssignments.length,
+      pending: Math.max(0, evalStarted - evalCompleted),
+      pct: activeAssignments.length ? Math.round((evalCompleted / activeAssignments.length) * 100) : 0,
+      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived' +
+        (reminderLogs.length ? '; ' + reminderLogs.length + ' weekly reminder(s) sent' : ''),
+      alert: false,
+      view: 'workbench',
+      timesheetUploaded: timesheetUploaded,
+      lastReminderAt: lastReminderAt,
+      weeklyRemindersSent: reminderLogs.length
+    }
+  ];
+
+  stages.forEach(function (st) {
+    st.bulletSvg = buildTufteBulletSvg_(st.done, st.total, {
+      pending: st.pending,
+      alert: st.alert,
+      ariaLabel: st.label + ': ' + st.done + ' of ' + st.total + ' (' + st.pct + '%)'
+    });
+  });
+
+  return {
+    cycleId: cycleId,
+    stages: stages,
+    cadence: {
+      faculty14d: faculty14d,
+      applications14d: applications14d,
+      facultySparkSvg: buildTufteSparklineSvg_(faculty14d, { ariaLabel: 'Faculty updates over last 14 days' }),
+      applicationsSparkSvg: buildTufteSparklineSvg_(applications14d, { ariaLabel: 'Student applications over last 14 days' })
+    },
+    quarterFill: quarterFill.map(function (q) {
+      return Object.assign({}, q, {
+        bulletSvg: buildTufteBulletSvg_(q.filled, q.needed, {
+          width: 110,
+          height: 14,
+          alert: q.gap > 0,
+          ariaLabel: q.quarter + ': ' + q.filled + ' of ' + q.needed + ' slots filled'
+        })
+      });
+    }),
+    drilldownBadges: {
+      'ase-doc': String(cycle.Published_Version || 'v0.0'),
+      'faculty-update': pendingFacultyCount + ' pending',
+      'curation': fcMissingCount ? (fcMissingCount + ' gap(s)') : 'Coverage OK',
+      'apply': submittedApps.length + ' submitted',
+      'workbench': gCov.allCovered ? 'Funding OK' : (gCov.uncoveredCount + ' uncovered'),
+      'selftest': '6-stage check'
+    }
+  };
+}
+
+const UW_ACADEMIC_CALENDAR_URL_ = 'https://www.washington.edu/students/reg/calendar.html';
+
+/**
+ * Pure lifecycle stage state classifier (Wave E Q4 & Q5).
+ * Maps the 7 README Lifecycle steps to 'completed' | 'current' | 'upcoming' and
+ * returns { stages, currentStage } so the Launch hub highlights exactly where we
+ * are in the cycle and what action is needed right now.
+ */
+function computeLifecycleStageState_(stages, cycle, todayIso) {
+  const list = Array.isArray(stages) ? stages : [];
+  const cyc = cycle || {};
+  const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const cycleId = String(cyc.Cycle_ID || '').trim();
+  const pubVer = String(cyc.Published_Version || '').trim();
+  const isPublished = Boolean(pubVer && pubVer !== 'v0.0');
+
+  const byKey = {};
+  list.forEach(function (s) { if (s && s.key) byKey[s.key] = s; });
+
+  const s1 = byKey.facultyReview || {};
+  const s2 = byKey.forecastCoverage || {};
+  const s3 = byKey.applicationsAndFunding || {};
+  const s4 = byKey.guaranteedCoverage || {};
+  const s5 = byKey.offerYield || {};
+  const s6 = byKey.jobDescriptions || {};
+  const s7 = byKey.evaluationsAndTimesheets || {};
+
+  const hasApps = Number(s3.submittedCount !== undefined ? s3.submittedCount : (s3.done || 0)) > 0;
+  const hasAssignments = Number(s5.total || 0) > 0 || Number(s6.total || 0) > 0;
+  const offersStarted = Number(s5.done || 0) > 0 || Number(s5.pending || 0) > 0;
+  const appDue = toIsoDateOrEmpty_(cyc.App_Due_Date);
+  const appWindowOpen = Boolean(appDue && today <= appDue);
+
+  const stageMeta = {
+    facultyReview: {
+      title: 'Faculty Course Review',
+      actionLabel: 'Review Faculty Updates',
+      actionView: 'curation'
+    },
+    forecastCoverage: {
+      title: 'Curate & Publish ASE Document',
+      actionLabel: 'Open Curation & Publish',
+      actionView: 'curation'
+    },
+    applicationsAndFunding: {
+      title: 'Student Applications & Funding Verification',
+      actionLabel: 'Review Applications & Funding',
+      actionView: 'workbench'
+    },
+    guaranteedCoverage: {
+      title: 'Rank, Verify Funding & Manual Edits',
+      actionLabel: 'Open Allocation Workbench',
+      actionView: 'workbench'
+    },
+    offerYield: {
+      title: 'Send TA Offers & Track Acceptance',
+      actionLabel: 'Review & Batch Send Offers',
+      actionView: 'workbench'
+    },
+    jobDescriptions: {
+      title: 'Start-of-Quarter TA Job Descriptions',
+      actionLabel: 'Track Job Descriptions',
+      actionView: 'workbench'
+    },
+    evaluationsAndTimesheets: {
+      title: 'End-of-Quarter TA Evaluations & Timesheets',
+      actionLabel: 'Sync TA Evaluations',
+      actionView: 'workbench'
+    }
+  };
+
+  function isStageDone(st) {
+    if (!st) return false;
+    switch (st.key) {
+      case 'facultyReview':
+        return isPublished || hasApps || hasAssignments || (Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0) && Number(st.pending || 0) === 0);
+      case 'forecastCoverage':
+        return !st.alert && (isPublished || hasApps || hasAssignments);
+      case 'applicationsAndFunding':
+        return hasApps && !st.alert && (hasAssignments || !appWindowOpen);
+      case 'guaranteedCoverage':
+        return hasAssignments && !st.alert && (offersStarted || (Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0) && Number(s5.done || 0) > 0));
+      case 'offerYield':
+        return Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0) && !st.alert;
+      case 'jobDescriptions':
+        return Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0);
+      case 'evaluationsAndTimesheets':
+        return Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0);
+      default:
+        return Number(st.total || 0) > 0 && Number(st.done || 0) >= Number(st.total || 0) && !st.alert;
+    }
+  }
+
+  let currentIdx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (!isStageDone(list[i])) {
+      currentIdx = i;
+      break;
+    }
+  }
+
+  const annotated = list.map(function (st, idx) {
+    const state = currentIdx === -1
+      ? 'completed'
+      : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
+    return Object.assign({}, st, { state: state });
+  });
+
+  let currentStage;
+  if (currentIdx === -1) {
+    currentStage = {
+      step: String(list.length || 7),
+      stepLabel: 'Cycle Complete',
+      key: 'completed',
+      title: 'All 7 Lifecycle Steps Complete',
+      summary: 'All TA offers, job descriptions, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      primaryActionLabel: 'Open Allocation Workbench',
+      primaryActionView: 'workbench'
+    };
+  } else {
+    const cur = annotated[currentIdx];
+    const meta = stageMeta[cur.key] || { title: cur.label, actionLabel: 'Open Portal', actionView: cur.view || 'workbench' };
+    currentStage = {
+      step: String(cur.step || (currentIdx + 1)),
+      stepLabel: 'Step ' + String(cur.step || (currentIdx + 1)) + ' of ' + list.length,
+      key: cur.key,
+      title: meta.title,
+      summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
+      primaryActionLabel: meta.actionLabel,
+      primaryActionView: meta.actionView
+    };
+  }
+
+  return { stages: annotated, currentStage: currentStage };
+}
+
+/**
+ * Parses a pasted CSV or TSV block of incoming admitted graduate students.
+ * Supports headered CSV/TSV with flexible column names and "Last, First" Name cells.
+ */
+function parseIncomingStudentsCsv_(rawText) {
+  const text = String(rawText || '').replace(/^\uFEFF/, '').trim();
+  if (!text) return [];
+  const firstLine = text.split(/\r?\n/)[0] || '';
+  const delim = (firstLine.split('\t').length > firstLine.split(',').length) ? '\t' : ',';
+
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cell += ch;
+    } else if (ch === '"') {
+      inQ = true;
+    } else if (ch === delim) {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell.trim());
+      if (row.some(function (v) { return v !== ''; })) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell || row.length) {
+    row.push(cell.trim());
+    if (row.some(function (v) { return v !== ''; })) rows.push(row);
+  }
+  if (rows.length < 2) return [];
+
+  const headers = rows[0].map(function (h) {
+    return String(h || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  });
+
+  function pick(obj, keys) {
+    for (let i = 0; i < keys.length; i++) {
+      if (obj[keys[i]] !== undefined && String(obj[keys[i]]).trim() !== '') {
+        return String(obj[keys[i]]).trim();
+      }
+    }
+    return '';
+  }
+
+  function yesNo(val) {
+    return /^(y|yes|true|1|funded)$/i.test(String(val || '').trim()) ? 'YES' : 'NO';
+  }
+
+  const out = [];
+  for (let r = 1; r < rows.length; r++) {
+    const rec = {};
+    headers.forEach(function (h, idx) { rec[h] = rows[r][idx] || ''; });
+    let firstName = pick(rec, ['first_name', 'first', 'given_name']);
+    let lastName = pick(rec, ['last_name', 'last', 'surname', 'family_name']);
+    const fullName = pick(rec, ['name', 'student_name', 'full_name']);
+    if ((!firstName || !lastName) && fullName) {
+      if (fullName.indexOf(',') !== -1) {
+        const parts = fullName.split(',');
+        if (!lastName) lastName = parts[0].trim();
+        if (!firstName) firstName = parts.slice(1).join(' ').trim().split(/\s+/)[0] || '';
+      } else {
+        const toks = fullName.split(/\s+/).filter(Boolean);
+        if (!firstName && toks.length) firstName = toks[0];
+        if (!lastName && toks.length > 1) lastName = toks.slice(1).join(' ');
+      }
+    }
+    const email = pick(rec, ['email_or_pending_id', 'email', 'uw_email', 'student_email', 'netid']).toLowerCase();
+    if (!firstName && !lastName && !email) continue;
+    const fundedAll = pick(rec, ['guaranteed_funding_quarters', 'funded_quarters', 'funding_quarters']).toUpperCase();
+    const hasAll = /ALL|3|AY|YEAR/.test(fundedAll);
+    const fAu = rec.funded_au !== undefined ? yesNo(rec.funded_au) : ((hasAll || /AU/.test(fundedAll)) ? 'YES' : 'NO');
+    const fWi = rec.funded_wi !== undefined ? yesNo(rec.funded_wi) : ((hasAll || /WI/.test(fundedAll)) ? 'YES' : 'NO');
+    const fSp = rec.funded_sp !== undefined ? yesNo(rec.funded_sp) : ((hasAll || /SP/.test(fundedAll)) ? 'YES' : 'NO');
+
+    const netIdStatus = pick(rec, ['netid_status']) || (/@uw\.edu$/i.test(email) ? 'ACTIVE_UW' : 'PENDING_NETID');
+    out.push({
+      Email_Or_Pending_ID: email || ('pending-' + (lastName + '-' + firstName).toLowerCase().replace(/[^a-z0-9]+/g, '-')),
+      First_Name: firstName,
+      Last_Name: lastName,
+      Preferred_First: pick(rec, ['preferred_first', 'preferred_name']),
+      Program: pick(rec, ['program', 'degree_program']),
+      Subfield: pick(rec, ['subfield', 'track']),
+      Entry_Quarter: pick(rec, ['entry_quarter', 'admit_quarter', 'cohort']) || 'AUT27',
+      NetID_Status: netIdStatus,
+      Funded_AU: fAu,
+      Funded_WI: fWi,
+      Funded_SP: fSp,
+      Notes: pick(rec, ['notes', 'funding_notes']),
+      MyGrad_ID: pick(rec, ['mygrad_id', 'student_id', 'studentid', 'system_key', 'systemkey'])
+    });
+  }
+  return out;
+}
+
+/**
+ * Reads Graduate Review Students tab freshness and cross-checks Incoming_Students
+ * and active-cycle Applications to flag newly admitted or missing applicants.
+ */
+function getRosterFreshnessSummary(cycleId) {
+  assertAdmin_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  const targetCycle = String(cycleId || cycle.Cycle_ID || settings.ACTIVE_CYCLE_ID);
+
+  let gradActiveCount = 0;
+  let gradTotalCount = 0;
+  let lastUpdatedAt = '';
+  let gradError = '';
+  const gradEmailSet = new Set();
+
+  try {
+    const gss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const gsh = gss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
+    if (gsh && gsh.getLastRow() > 1) {
+      const data = gsh.getDataRange().getValues();
+      const hdr = data[0].map(function (h) { return String(h || '').trim(); });
+      const emailIdx = hdr.indexOf('Email');
+      const statusIdx = hdr.indexOf('Status');
+      const updIdx = hdr.indexOf('Updated_At');
+      for (let i = 1; i < data.length; i++) {
+        const em = emailIdx !== -1 ? String(data[i][emailIdx] || '').trim().toLowerCase() : '';
+        if (!em) continue;
+        gradTotalCount++;
+        const st = statusIdx !== -1 ? String(data[i][statusIdx] || '').trim().toUpperCase() : 'ACTIVE';
+        if (!st || st === 'ACTIVE') {
+          gradActiveCount++;
+          gradEmailSet.add(em);
+        }
+        if (updIdx !== -1 && data[i][updIdx]) {
+          const val = data[i][updIdx] instanceof Date ? data[i][updIdx].toISOString() : String(data[i][updIdx]).trim();
+          if (val > lastUpdatedAt) lastUpdatedAt = val;
+        }
+      }
+    }
+  } catch (e) {
+    gradError = e.message;
+  }
+
+  // Auto-mark Incoming_Students rows whose UW email now appears in Graduate Review Students
+  const incTab = getTab_(CONFIG.TABS.INCOMING_STUDENTS);
+  const incHeaders = SHEET_SCHEMAS_.Incoming_Students;
+  const incomingAll = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS).filter(function (r) {
+    return String(r.Cycle_ID || '') === targetCycle;
+  });
+  const now = new Date().toISOString();
+  let newlyMerged = 0;
+  incomingAll.forEach(function (r) {
+    const em = String(r.Email_Or_Pending_ID || '').trim().toLowerCase();
+    if (em && gradEmailSet.has(em) && !String(r.Merged_To_GradReview_At || '').trim()) {
+      incTab.getRange(r._rowNumber, incHeaders.indexOf('Merged_To_GradReview_At') + 1).setValue(now);
+      r.Merged_To_GradReview_At = now;
+      newlyMerged++;
+    }
+  });
+
+  const submittedEmails = new Set(
+    readTabObjects_(CONFIG.TABS.APPLICATIONS)
+      .filter(function (a) { return String(a.Cycle_ID || '') === targetCycle && String(a.Status || '').toUpperCase() === 'SUBMITTED'; })
+      .map(function (a) { return String(a.Student_Email || '').trim().toLowerCase(); })
+  );
+
+  const incomingActive = incomingAll.filter(function (r) { return !String(r.Merged_To_GradReview_At || '').trim(); });
+  const missingIncomingFunded = incomingActive.filter(function (r) {
+    const funded = ['Funded_AU', 'Funded_WI', 'Funded_SP'].some(function (k) { return String(r[k] || '').toUpperCase() === 'YES'; });
+    const em = String(r.Email_Or_Pending_ID || '').trim().toLowerCase();
+    return funded && !submittedEmails.has(em);
+  });
+
+  const ledgerFundedMissingApp = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER).filter(function (l) {
+    const st = String(l.Verification_Status || '').toUpperCase();
+    const funded = ['Funded_AU', 'Funded_WI', 'Funded_SP'].some(function (k) { return String(l[k] || '').toUpperCase() === 'YES'; });
+    const em = String(l.Student_Email || '').trim().toLowerCase();
+    return String(l.Cycle_ID || '') === targetCycle && st === 'GPC_VERIFIED' && funded && em && !submittedEmails.has(em);
+  });
+
+  return {
+    cycleId: targetCycle,
+    gradReviewActiveCount: gradActiveCount,
+    gradReviewTotalCount: gradTotalCount,
+    lastUpdatedAt: lastUpdatedAt,
+    gradReviewError: gradError,
+    incomingCount: incomingAll.length,
+    incomingPendingCount: incomingActive.length,
+    newlyMergedCount: newlyMerged,
+    incomingRows: incomingAll,
+    missingIncomingFundedCount: missingIncomingFunded.length,
+    missingLedgerFundedCount: ledgerFundedMissingApp.length,
+    gradReviewRosterUrl: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=roster#studentsData'
+  };
+}
+
+function getActiveTriggerInfo_() {
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    const match = triggers.find(function (t) {
+      return t.getHandlerFunction() === 'sendWeeklyTimesheetReminders';
+    });
+    return { installed: Boolean(match), triggerId: match ? match.getUniqueId() : '' };
+  } catch (e) {
+    return { installed: false, triggerId: '', error: e.message };
+  }
+}
+
+/**
+ * Main data loader for ?view=launch (GPC Launch Control Center & Status Dashboard).
+ */
+function getLaunchDashboardData(cycleId) {
+  const email = assertAdmin_();
+  const settings = getSettings_();
+  const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+  const targetCycleId = String(cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
+  const cycleRow = allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; }) ||
+    getActiveCycleRow_();
+  const defaults = defaultCycleDatesFor_(targetCycleId);
+
+  const normalizedCycle = {
+    Cycle_ID: targetCycleId,
+    Status: cycleRow.Status || 'DRAFT',
+    Quarter_AU: cycleRow.Quarter_AU || defaults.quarterAu,
+    Quarter_WI: cycleRow.Quarter_WI || defaults.quarterWi,
+    Quarter_SP: cycleRow.Quarter_SP || defaults.quarterSp,
+    Contract_Start_AU: toIsoDateOrEmpty_(cycleRow.Contract_Start_AU) || defaults.contractStartAu,
+    Contract_Start_WI: toIsoDateOrEmpty_(cycleRow.Contract_Start_WI) || defaults.contractStartWi,
+    Contract_Start_SP: toIsoDateOrEmpty_(cycleRow.Contract_Start_SP) || defaults.contractStartSp,
+    Faculty_Review_Open: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Open),
+    Faculty_Review_Due: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Due),
+    App_Open_Date: toIsoDateOrEmpty_(cycleRow.App_Open_Date),
+    App_Due_Date: toIsoDateOrEmpty_(cycleRow.App_Due_Date),
+    Eval_Launch_AU: toIsoDateOrEmpty_(cycleRow.Eval_Launch_AU),
+    Eval_Launch_WI: toIsoDateOrEmpty_(cycleRow.Eval_Launch_WI),
+    Eval_Launch_SP: toIsoDateOrEmpty_(cycleRow.Eval_Launch_SP),
+    Published_Version: cycleRow.Published_Version || 'v0.0',
+    Published_At: cycleRow.Published_At || '',
+    Published_Doc_URL: cycleRow.Published_Doc_URL || '',
+    Published_PDF_URL: cycleRow.Published_PDF_URL || ''
+  };
+  const isCustomDates = Boolean(
+    normalizedCycle.Faculty_Review_Open || normalizedCycle.Faculty_Review_Due ||
+    normalizedCycle.App_Open_Date || normalizedCycle.App_Due_Date ||
+    normalizedCycle.Eval_Launch_AU || normalizedCycle.Eval_Launch_WI || normalizedCycle.Eval_Launch_SP ||
+    normalizedCycle.Contract_Start_AU !== defaults.contractStartAu ||
+    normalizedCycle.Contract_Start_WI !== defaults.contractStartWi ||
+    normalizedCycle.Contract_Start_SP !== defaults.contractStartSp
+  );
+
+  const courses = readTabObjects_(CONFIG.TABS.COURSES);
+  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const facultyRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
+  const rawForecast = readLiveForecastRows_();
+  const forecastCoverage = checkForecastCoverage_(courses, mapRows, rawForecast);
+
+  const forecast = rawForecast.map(function (r) {
+    const p = String(r.Prefix || '').trim();
+    const n = String(r['Course #'] || '').trim();
+    const q = String(r.Quarter || '').trim();
+    const y = String(r.Year || '').trim();
+    return {
+      quarterKey: q.slice(0, 2).toUpperCase(),
+      quarterLabel: (q + ' ' + y).trim(),
+      prefixKey: p.replace(/\s+/g, '').toUpperCase(),
+      displayCode: (p + ' ' + n).trim(),
+      normalizedCode: normCodeKey_(p + n),
+      tasNeeded: Number(r['# TAs'] || 0)
+    };
+  }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+
+  const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+  const submittedApps = applications.filter(function (a) {
+    return String(a.Cycle_ID) === targetCycleId && String(a.Status).toUpperCase() === 'SUBMITTED';
+  });
+  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+    return String(a.Cycle_ID) === targetCycleId;
+  });
+  const fundingLedger = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER);
+  const incomingStudents = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS);
+  const emailLog = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
+  const transcriptPrefill = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+
+  const analytics = computeWorkbenchAnalytics_(submittedApps, assignments, forecast, normalizedCycle);
+  const fullCoverage = computeGuaranteedFundingCoverage_(submittedApps, assignments, normalizedCycle, fundingLedger, incomingStudents);
+  analytics.guaranteedCoverage = fullCoverage;
+  const metrics = buildLaunchStageMetrics_({
+    cycle: normalizedCycle,
+    courses: courses,
+    facultyRequests: facultyRequests,
+    forecastCoverage: forecastCoverage,
+    applications: applications,
+    fundingLedger: fundingLedger,
+    assignments: assignments,
+    emailLog: emailLog,
+    incomingStudents: incomingStudents,
+    analytics: analytics
+  });
+  const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle);
+  metrics.stages = lifecycle.stages;
+  metrics.currentStage = lifecycle.currentStage;
+
+  const roster = getRosterFreshnessSummary(targetCycleId);
+  const appUrl = getAppUrl_();
+
+  const distinctPrefillStudents = new Set(
+    transcriptPrefill
+      .filter(function (r) { return String(r.Criterion_ID || '').trim() !== '__MYGRAD_ID__'; })
+      .map(function (r) { return String(r.Student_Email || '').trim().toLowerCase(); })
+      .filter(Boolean)
+  ).size;
+  const mygradIdSyncedCount = new Set(
+    transcriptPrefill
+      .filter(function (r) { return String(r.MyGrad_ID || '').trim() !== ''; })
+      .map(function (r) { return String(r.Student_Email || '').trim().toLowerCase(); })
+      .filter(Boolean)
+  ).size;
+  let lastPrefillSyncAt = '';
+  transcriptPrefill.forEach(function (r) {
+    const ts = String(r.Synced_At || '');
+    if (ts > lastPrefillSyncAt) lastPrefillSyncAt = ts;
+  });
+
+  const isDryRunCycle = String(normalizedCycle.Status || '').toUpperCase() === 'DRY_RUN' ||
+    /-DRYRUN$/i.test(String(normalizedCycle.Cycle_ID || ''));
+  const safeModeActive = typeof resolveSafeModeActive_ === 'function'
+    ? resolveSafeModeActive_(settings, normalizedCycle)
+    : (typeof isSafeModeActive_ === 'function'
+      ? Boolean(isSafeModeActive_(settings, normalizedCycle))
+      : (String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase() === 'TRUE' || isDryRunCycle));
+
+  return {
+    viewerEmail: email,
+    appUrl: appUrl,
+    academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_,
+    links: {
+      UW_ACADEMIC_CALENDAR_URL: UW_ACADEMIC_CALENDAR_URL_,
+      academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
+    },
+    safeModeActive: safeModeActive,
+    isDryRunCycle: isDryRunCycle,
+    cyclesList: allCycles.map(function (c) { return String(c.Cycle_ID || '').trim(); }).filter(Boolean),
+    cycle: normalizedCycle,
+    cycleDefaults: defaults,
+    isCustomDates: isCustomDates,
+    gpc: {
+      name: settings.GPC_NAME || CONFIG.GPC_NAME,
+      email: settings.GPC_EMAIL || CONFIG.GPC_EMAIL,
+      advisorEmail: settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL,
+      adminEmails: settings.ADMIN_EMAILS || CONFIG.ADMIN_EMAILS,
+      senderPreview: senderDisplayName_(settings)
+    },
+    reminders: {
+      enabled: String(settings.TIMESHEET_REMINDER_ENABLED || CONFIG.TIMESHEET_REMINDER_ENABLED).toUpperCase() !== 'FALSE',
+      day: String(settings.TIMESHEET_REMINDER_DAY || CONFIG.TIMESHEET_REMINDER_DAY).toUpperCase(),
+      hour: Number(settings.TIMESHEET_REMINDER_HOUR || CONFIG.TIMESHEET_REMINDER_HOUR || 9),
+      trigger: getActiveTriggerInfo_()
+    },
+    transcriptPrefill: {
+      studentCount: distinctPrefillStudents,
+      mygradIdSyncedCount: mygradIdSyncedCount,
+      rowCount: transcriptPrefill.length,
+      lastSyncedAt: lastPrefillSyncAt
+    },
+    roster: roster,
+    metrics: metrics,
+    portalLinks: [
+      { view: 'ase-doc', label: 'ASE Document & History', url: appUrl + '?view=ase-doc', badge: metrics.drilldownBadges['ase-doc'] },
+      { view: 'faculty-update', label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', badge: metrics.drilldownBadges['faculty-update'] },
+      { view: 'curation', label: 'GPC Curation Console', url: appUrl + '?view=curation', badge: metrics.drilldownBadges.curation },
+      { view: 'apply', label: 'Student TA Application', url: appUrl + '?view=apply', badge: metrics.drilldownBadges.apply },
+      { view: 'workbench', label: 'Allocation Workbench', url: appUrl + '?view=workbench', badge: metrics.drilldownBadges.workbench },
+      { view: 'selftest', label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', badge: metrics.drilldownBadges.selftest }
+    ],
+    resourceLinks: {
+      masterSpreadsheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_SPREADSHEET_ID + '/edit',
+      part1DocUrl: settings.PART1_DOC_ID ? ('https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit') : '',
+      masterTimesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
+      forecastUrl: 'https://docs.google.com/spreadsheets/d/' + settings.FORECAST_SPREADSHEET_ID + '/edit',
+      taEvalSheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.TA_EVAL_SPREADSHEET_ID + '/edit',
+      taEvalWebAppUrl: settings.TA_EVAL_WEB_APP_URL || CONFIG.TA_EVAL_WEB_APP_URL,
+      gradReviewSheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.GRAD_REVIEW_SPREADSHEET_ID + '/edit',
+      gradReviewRosterUrl: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=roster#studentsData',
+      uawContractUrl: settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL,
+      workingTogetherUrl: settings.WORKING_TOGETHER_GUIDE_URL || CONFIG.WORKING_TOGETHER_GUIDE_URL,
+      academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
+    }
+  };
+}
+
+/**
+ * Updates GPC_NAME and GPC_EMAIL in Settings (and ensures the new GPC_EMAIL is
+ * authorized in ADMIN_EMAILS), immediately propagating to all outgoing emails.
+ */
+function saveGpcSettings(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const gpcName = String(p.gpcName || '').trim();
+  const gpcEmail = String(p.gpcEmail || '').trim().toLowerCase();
+  if (!gpcName) throw new Error('GPC full name is required.');
+  if (!gpcEmail || !/@uw\.edu$/i.test(gpcEmail)) {
+    throw new Error('GPC email must be a valid @uw.edu address.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const prev = getSettings_();
+    upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
+    upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
+
+    // Also include new GPC email in ADMIN_EMAILS so spreadsheet config stays aligned
+    const admins = Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS.slice() : [];
+    if (admins.indexOf(gpcEmail) === -1) {
+      admins.push(gpcEmail);
+      upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
+    }
+    invalidateSettingsCache_();
+    SpreadsheetApp.flush();
+
+    const updated = getSettings_();
+    logAudit_('SAVE_GPC_SETTINGS', 'Settings', 'GPC', prev.GPC_NAME + ' <' + prev.GPC_EMAIL + '>', gpcName + ' <' + gpcEmail + '>', { actor: actor });
+    return {
+      success: true,
+      gpcName: updated.GPC_NAME,
+      gpcEmail: updated.GPC_EMAIL,
+      senderPreview: senderDisplayName_(updated)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Saves cycle launch/due/contract dates to Cycles and optionally syncs un-sent
+ * PROPOSED rows in Assignments when contract start dates change.
+ */
+function saveCycleSchedule(cycleId, dates) {
+  const actor = assertAdmin_();
+  const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
+  if (!/^\d{4}-\d{2}$/.test(cid)) throw new Error('Cycle ID must look like 2027-28.');
+
+  const check = validateCycleSchedule_(dates);
+  if (!check.ok) throw new Error(check.errors.join(' '));
+  const c = check.clean;
+  const defs = defaultCycleDatesFor_(cid);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const tab = getTab_(CONFIG.TABS.CYCLES);
+    const headers = SHEET_SCHEMAS_.Cycles;
+    const rows = readTabObjects_(CONFIG.TABS.CYCLES);
+    const existing = rows.find(function (r) { return String(r.Cycle_ID || '').trim() === cid; });
+
+    const updates = {
+      Faculty_Review_Open: c.facultyReviewOpen,
+      Faculty_Review_Due: c.facultyReviewDue,
+      App_Open_Date: c.appOpenDate,
+      App_Due_Date: c.appDueDate,
+      Contract_Start_AU: c.contractStartAu || defs.contractStartAu,
+      Contract_Start_WI: c.contractStartWi || defs.contractStartWi,
+      Contract_Start_SP: c.contractStartSp || defs.contractStartSp,
+      Eval_Launch_AU: c.evalLaunchAu,
+      Eval_Launch_WI: c.evalLaunchWi,
+      Eval_Launch_SP: c.evalLaunchSp
+    };
+
+    if (existing) {
+      Object.keys(updates).forEach(function (col) {
+        const colIdx = headers.indexOf(col);
+        if (colIdx !== -1) tab.getRange(existing._rowNumber, colIdx + 1).setValue(updates[col]);
+      });
+    } else {
+      appendTabObject_(CONFIG.TABS.CYCLES, Object.assign({
+        Cycle_ID: cid,
+        Status: 'DRAFT',
+        Quarter_AU: defs.quarterAu,
+        Quarter_WI: defs.quarterWi,
+        Quarter_SP: defs.quarterSp,
+        Published_Version: 'v0.0'
+      }, updates));
+    }
+
+    // Mirror CourseFeedback.gs syncOpenRequestsWindow_: sync un-sent PROPOSED rows in Assignments
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const csCol = asgHeaders.indexOf('Contract_Start_Date') + 1;
+    let syncedProposals = 0;
+    readTabObjects_(CONFIG.TABS.ASSIGNMENTS).forEach(function (a) {
+      if (String(a.Cycle_ID || '') !== cid) return;
+      if (String(a.Assignment_Status || '').toUpperCase() !== 'PROPOSED') return;
+      const qShort = String(a.Quarter || '').slice(0, 2).toUpperCase();
+      const targetStart = qShort === 'AU' ? updates.Contract_Start_AU
+        : (qShort === 'WI' ? updates.Contract_Start_WI : (qShort === 'SP' ? updates.Contract_Start_SP : ''));
+      if (targetStart && csCol > 0) {
+        asgTab.getRange(a._rowNumber, csCol).setValue(targetStart);
+        syncedProposals++;
+      }
+    });
+
+    SpreadsheetApp.flush();
+    logAudit_('SAVE_CYCLE_SCHEDULE', 'Cycle', cid, '', JSON.stringify(updates), {
+      actor: actor, syncedProposals: syncedProposals, warnings: check.warnings
+    });
+    return { success: true, cycleId: cid, saved: updates, warnings: check.warnings, syncedProposals: syncedProposals };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Resets a cycle's schedule to UW default contract start dates and clears custom
+ * review/application/evaluation launch overrides.
+ */
+function resetCycleScheduleDefaults(cycleId) {
+  const actor = assertAdmin_();
+  const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
+  const defs = defaultCycleDatesFor_(cid);
+  const res = saveCycleSchedule(cid, {
+    facultyReviewOpen: '',
+    facultyReviewDue: '',
+    appOpenDate: '',
+    appDueDate: '',
+    contractStartAu: defs.contractStartAu,
+    contractStartWi: defs.contractStartWi,
+    contractStartSp: defs.contractStartSp,
+    evalLaunchAu: '',
+    evalLaunchWi: '',
+    evalLaunchSp: ''
+  });
+  logAudit_('RESET_CYCLE_SCHEDULE', 'Cycle', cid, '', 'defaults restored', { actor: actor });
+  return Object.assign({ reset: true }, res);
+}
+
+/**
+ * Updates weekly TA timesheet reminder preferences in Settings and syncs the
+ * Apps Script time-driven trigger when TimesheetReminderService is loaded.
+ */
+function saveTimesheetReminderSettings(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const enabled = (p.enabled === true || String(p.enabled || '').toUpperCase() === 'TRUE') ? 'TRUE' : 'FALSE';
+  const day = String(p.day || 'FRIDAY').trim().toUpperCase();
+  if (VALID_REMINDER_DAYS_.indexOf(day) === -1) {
+    throw new Error('Reminder day must be one of: ' + VALID_REMINDER_DAYS_.join(', '));
+  }
+  const hour = parseInt(p.hour !== undefined ? p.hour : 9, 10);
+  if (isNaN(hour) || hour < 0 || hour > 23) {
+    throw new Error('Reminder hour must be between 0 and 23.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    upsertSetting_('TIMESHEET_REMINDER_ENABLED', enabled, 'TRUE or FALSE: send weekly warm timesheet reminder emails to active TAs');
+    upsertSetting_('TIMESHEET_REMINDER_DAY', day, 'Weekday for weekly TA timesheet reminders (e.g., FRIDAY)');
+    upsertSetting_('TIMESHEET_REMINDER_HOUR', String(hour), 'Hour (0-23, America/Los_Angeles) for weekly TA timesheet reminders');
+    invalidateSettingsCache_();
+    SpreadsheetApp.flush();
+
+    let triggerResult = null;
+    if (p.syncTrigger !== false) {
+      if (enabled === 'TRUE' && typeof installWeeklyTimesheetReminderTrigger === 'function') {
+        triggerResult = installWeeklyTimesheetReminderTrigger(day, hour);
+      } else if (enabled === 'FALSE') {
+        try {
+          ScriptApp.getProjectTriggers().forEach(function (t) {
+            if (t.getHandlerFunction() === 'sendWeeklyTimesheetReminders') ScriptApp.deleteTrigger(t);
+          });
+          triggerResult = { removed: true };
+        } catch (e) {
+          triggerResult = { error: e.message };
+        }
+      }
+    }
+
+    logAudit_('SAVE_TIMESHEET_REMINDER_SETTINGS', 'Settings', 'TIMESHEET_REMINDER', '', enabled + ' ' + day + '@' + hour, { actor: actor });
+    return {
+      success: true,
+      enabled: enabled === 'TRUE',
+      day: day,
+      hour: hour,
+      trigger: getActiveTriggerInfo_(),
+      triggerResult: triggerResult
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Adds or updates a single incoming admitted graduate student in Incoming_Students (Q5).
+ */
+function addIncomingStudent(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const cycleId = String(p.cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
+  const firstName = String(p.firstName || '').trim();
+  const lastName = String(p.lastName || '').trim();
+  if (!firstName || !lastName) throw new Error('First name and last name are required.');
+
+  const rawId = String(p.emailOrPendingId || '').trim().toLowerCase();
+  const emailOrPending = rawId || ('pending-' + (lastName + '-' + firstName).toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+  const netIdStatus = String(p.netIdStatus || '').trim() || (/@uw\.edu$/i.test(emailOrPending) ? 'ACTIVE_UW' : 'PENDING_NETID');
+  const now = new Date().toISOString();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const tab = getTab_(CONFIG.TABS.INCOMING_STUDENTS);
+    const headers = SHEET_SCHEMAS_.Incoming_Students;
+    const rows = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS);
+    const existing = rows.find(function (r) {
+      return String(r.Cycle_ID || '') === cycleId &&
+        String(r.Email_Or_Pending_ID || '').trim().toLowerCase() === emailOrPending;
+    });
+
+    const incomingId = existing ? existing.Incoming_ID : ('INC-' + cycleId + '-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMddHHmmss') + '-' + Math.floor(100 + Math.random() * 900));
+    const rec = {
+      Incoming_ID: incomingId,
+      Cycle_ID: cycleId,
+      Email_Or_Pending_ID: emailOrPending,
+      First_Name: firstName,
+      Last_Name: lastName,
+      Preferred_First: String(p.preferredFirst || '').trim(),
+      Program: String(p.program || '').trim(),
+      Subfield: String(p.subfield || '').trim(),
+      Entry_Quarter: String(p.entryQuarter || ('AUT' + cycleId.slice(2, 4))).trim(),
+      NetID_Status: netIdStatus,
+      Funded_AU: String(p.fundedAu || 'NO').toUpperCase() === 'YES' ? 'YES' : 'NO',
+      Funded_WI: String(p.fundedWi || 'NO').toUpperCase() === 'YES' ? 'YES' : 'NO',
+      Funded_SP: String(p.fundedSp || 'NO').toUpperCase() === 'YES' ? 'YES' : 'NO',
+      Notes: String(p.notes || '').trim(),
+      Merged_To_GradReview_At: existing ? (existing.Merged_To_GradReview_At || '') : '',
+      Updated_At: now,
+      Updated_By: actor,
+      MyGrad_ID: String(p.mygradId || p.MyGrad_ID || (existing && existing.MyGrad_ID) || '').trim()
+    };
+
+    if (existing) {
+      tab.getRange(existing._rowNumber, 1, 1, headers.length)
+        .setValues([headers.map(function (h) { return rec[h] !== undefined ? rec[h] : ''; })]);
+    } else {
+      appendTabObject_(CONFIG.TABS.INCOMING_STUDENTS, rec);
+    }
+    SpreadsheetApp.flush();
+    logAudit_('UPSERT_INCOMING_STUDENT', 'Incoming_Student', incomingId, existing ? 'updated' : '', emailOrPending, { cycleId: cycleId });
+    return { success: true, incomingId: incomingId, updated: Boolean(existing), record: rec };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Bulk imports incoming admitted students from pasted CSV/TSV text (Q5).
+ */
+function bulkImportIncomingStudents(rawCsvText, cycleId) {
+  const actor = assertAdmin_();
+  const parsed = parseIncomingStudentsCsv_(rawCsvText);
+  if (!parsed.length) {
+    throw new Error('No student rows parsed. Include a header row (for example: Email, First_Name, Last_Name, Program, Subfield, Funded_AU, Funded_WI, Funded_SP).');
+  }
+  const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
+  let added = 0;
+  let updated = 0;
+  parsed.forEach(function (row) {
+    const res = addIncomingStudent({
+      cycleId: cid,
+      emailOrPendingId: row.Email_Or_Pending_ID,
+      firstName: row.First_Name,
+      lastName: row.Last_Name,
+      preferredFirst: row.Preferred_First,
+      program: row.Program,
+      subfield: row.Subfield,
+      entryQuarter: row.Entry_Quarter,
+      netIdStatus: row.NetID_Status,
+      fundedAu: row.Funded_AU,
+      fundedWi: row.Funded_WI,
+      fundedSp: row.Funded_SP,
+      notes: row.Notes,
+      mygradId: row.MyGrad_ID || ''
+    });
+    if (res.updated) updated++;
+    else added++;
+  });
+  logAudit_('BULK_IMPORT_INCOMING_STUDENTS', 'Cycle', cid, '', added + ' added, ' + updated + ' updated', { actor: actor });
+  return { success: true, added: added, updated: updated, total: parsed.length };
+}
+
+/**
+ * Returns active Criteria_Catalog Match_Rule_JSON rules and MyGrad URL so
+ * LaunchPage.html can initiate the Q1 bookmarklet postMessage handshake.
+ */
+function getTranscriptPrefillBridgeConfig() {
+  assertAdmin_();
+  const settings = getSettings_();
+  const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).filter(function (r) {
+    return String(r.Active).toUpperCase() !== 'FALSE';
+  });
+  const rules = [];
+  catalog.forEach(function (r) {
+    const raw = String(r.Match_Rule_JSON || '').trim();
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      rules.push({
+        criterionId: String(r.Criterion_ID || '').trim(),
+        subfield: String(r.Subfield || '').trim(),
+        rule: parsed
+      });
+    } catch (e) {}
+  });
+  return {
+    myGradUrl: settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL,
+    ruleCount: rules.length,
+    rules: rules
+  };
+}
+
+/**
+ * Receives derived Q1 transcript pre-fill matches from LaunchPage.html
+ * (never raw numeric grades) and delegates to saveTranscriptPrefillBatch() or
+ * upserts directly into Student_Transcript_Prefill.
+ */
+function importTranscriptPrefillFromBridge(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const now = new Date().toISOString();
+  const flatRows = [];
+
+  if (Array.isArray(p.rows)) {
+    p.rows.forEach(function (r) {
+      const em = String(r.Student_Email || r.email || '').trim().toLowerCase();
+      const cid = String(r.Criterion_ID || r.criterionId || '').trim();
+      if (!em || !cid) return;
+      flatRows.push({
+        Student_Email: em,
+        Criterion_ID: cid,
+        Prefill_Mode: String(r.Prefill_Mode || r.prefillMode || 'AUTO_CHECK').trim().toUpperCase(),
+        Evidence_Text: String(r.Evidence_Text || r.evidenceText || r.evidence || '').trim(),
+        Synced_At: now,
+        MyGrad_ID: String(r.MyGrad_ID || r.mygradId || r.StudentID || '').trim()
+      });
+    });
+  } else if (Array.isArray(p.students)) {
+    p.students.forEach(function (s) {
+      const em = String(s.email || s.Student_Email || '').trim().toLowerCase();
+      if (!em) return;
+      const stuMyGradId = String(s.mygradId || s.MyGrad_ID || s.StudentID || '').trim();
+      (s.matchedCriteria || []).forEach(function (m) {
+        const cid = String(m.criterionId || m.Criterion_ID || '').trim();
+        if (!cid) return;
+        flatRows.push({
+          Student_Email: em,
+          Criterion_ID: cid,
+          Prefill_Mode: String(m.prefillMode || m.Prefill_Mode || 'AUTO_CHECK').trim().toUpperCase(),
+          Evidence_Text: String(m.evidenceText || m.evidence || m.Evidence_Text || '').trim(),
+          Synced_At: now,
+          MyGrad_ID: String(m.mygradId || m.MyGrad_ID || stuMyGradId || '').trim()
+        });
+      });
+    });
+  }
+
+  if (typeof saveTranscriptPrefillBatch === 'function') {
+    const res = saveTranscriptPrefillBatch(flatRows);
+    logAudit_('IMPORT_TRANSCRIPT_PREFILL', 'Student_Transcript_Prefill', 'bridge', '', flatRows.length + ' matches', { actor: actor });
+    return Object.assign({ success: true, imported: flatRows.length }, res || {});
+  }
+
+  // Fallback direct upsert if StudentAppService.saveTranscriptPrefillBatch is not loaded
+  const tab = getTab_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const headers = SHEET_SCHEMAS_.Student_Transcript_Prefill;
+  const existing = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const byKey = {};
+  existing.forEach(function (r) {
+    byKey[String(r.Student_Email || '').trim().toLowerCase() + '|' + String(r.Criterion_ID || '').trim()] = r;
+  });
+  flatRows.forEach(function (r) {
+    byKey[r.Student_Email + '|' + r.Criterion_ID] = r;
+  });
+  const merged = Object.keys(byKey).map(function (k) {
+    const o = byKey[k];
+    return headers.map(function (h) { return o[h] !== undefined ? o[h] : ''; });
+  });
+  if (tab.getLastRow() > 1) tab.getRange(2, 1, tab.getLastRow() - 1, headers.length).clearContent();
+  if (merged.length) tab.getRange(2, 1, merged.length, headers.length).setValues(merged);
+  SpreadsheetApp.flush();
+  logAudit_('IMPORT_TRANSCRIPT_PREFILL', 'Student_Transcript_Prefill', 'bridge', '', flatRows.length + ' matches', { actor: actor });
+  return { success: true, imported: flatRows.length, totalStored: merged.length };
+}
+
+/**
+ * Fast 2-second MyGrad ID sync endpoint (Wave E Q2 & Q11).
+ * Accepts { students: [{ email, mygradId, name }] } or { rows: [...] } from the
+ * MyGrad bookmarklet ('mygrad-ids' mode) or CSV fallback, delegating to
+ * StudentAppService.saveMyGradIdsBatch() when loaded.
+ */
+function importMyGradIdsFromBridge(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const list = Array.isArray(p) ? p : (Array.isArray(p.students) ? p.students : (Array.isArray(p.rows) ? p.rows : []));
+
+  if (typeof saveMyGradIdsBatch === 'function') {
+    const res = saveMyGradIdsBatch(list);
+    logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', list.length + ' students', { actor: actor });
+    return Object.assign({ success: true, received: list.length }, res || {});
+  }
+
+  // Fallback direct write if saveMyGradIdsBatch is not loaded
+  const now = new Date().toISOString();
+  const tab = getTab_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const headers = SHEET_SCHEMAS_.Student_Transcript_Prefill;
+  const existing = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const idByEmail = {};
+  list.forEach(function (r) {
+    const em = String((r && (r.email || r.Student_Email || r.Email)) || '').trim().toLowerCase();
+    const mgid = String((r && (r.mygradId || r.MyGrad_ID || r.StudentID || r.SystemKey)) || '').trim();
+    if (em && mgid) idByEmail[em] = mgid;
+  });
+
+  const touched = {};
+  const updatedRows = existing.map(function (row) {
+    const em = String(row.Student_Email || '').trim().toLowerCase();
+    if (idByEmail[em]) {
+      touched[em] = true;
+      return Object.assign({}, row, { MyGrad_ID: idByEmail[em], Synced_At: now });
+    }
+    return row;
+  });
+  Object.keys(idByEmail).forEach(function (em) {
+    if (!touched[em]) {
+      updatedRows.push({
+        Student_Email: em,
+        Criterion_ID: '__MYGRAD_ID__',
+        Prefill_Mode: 'ID_ONLY',
+        Evidence_Text: 'MyGrad ID synced',
+        Synced_At: now,
+        MyGrad_ID: idByEmail[em]
+      });
+    }
+  });
+  if (tab.getLastRow() > 1) tab.getRange(2, 1, tab.getLastRow() - 1, headers.length).clearContent();
+  if (updatedRows.length) {
+    tab.getRange(2, 1, updatedRows.length, headers.length).setValues(
+      updatedRows.map(function (o) { return headers.map(function (h) { return o[h] !== undefined ? o[h] : ''; }); })
+    );
+  }
+  SpreadsheetApp.flush();
+  const count = Object.keys(idByEmail).length;
+  logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', count + ' students', { actor: actor });
+  return { success: true, savedCount: count, received: list.length };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    UW_ACADEMIC_CALENDAR_URL_,
+    isValidIsoDate_,
+    toIsoDateOrEmpty_,
+    defaultCycleDatesFor_,
+    validateCycleSchedule_,
+    buildDailyCadence_,
+    buildTufteBulletSvg_,
+    buildTufteSparklineSvg_,
+    buildLaunchStageMetrics_,
+    computeLifecycleStageState_,
+    parseIncomingStudentsCsv_
+  };
+}

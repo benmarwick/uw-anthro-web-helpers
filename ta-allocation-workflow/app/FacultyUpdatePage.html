@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Faculty Annual ASE Course Update — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    .wrap { max-width:980px; margin:0 auto; }
+    main { max-width:980px; margin:20px auto 64px; padding:0 20px; }
+    .stepper { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; }
+    .step { flex:1; min-width:180px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px 14px; font-size:13px; }
+    .step.active { border-color:var(--primary); background:var(--tint); font-weight:700; color:var(--dark); }
+    .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:12px 16px; margin-bottom:18px; font-size:14px; }
+    .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:16px 18px; margin-bottom:14px; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    input, select, textarea { width:100%; padding:8px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:600; margin:10px 0 4px; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .btn.ok { background:#2F6F4E; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
+    .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:12px; font-weight:600; background:var(--gold-tint); color:var(--dark); border:1px solid var(--border); }
+    .pill.done { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .pill.pend { background:#FBF6EC; color:#7A5412; border-color:#E5D4B3; }
+    .muted { color:var(--muted); font-size:13px; }
+    .edit-box { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #D1D5DB; }
+    .edit-box.open { display:block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <div>
+        <div style="font-size:12px;letter-spacing:.04em;opacity:.9;font-weight:600">TA ALLOCATION &amp; ASE POLICY · ANNUAL FACULTY UPDATE</div>
+        <h1 style="margin:4px 0 2px;font-size:22px">Review &amp; Update Course TA Eligibility (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+      </div>
+      <div style="font-size:13px">Signed in as <strong><?= viewerEmail ?></strong></div>
+    </div>
+  </header>
+
+  <main>
+    <div class="stepper">
+      <div class="step active" id="st1">Step 1: Find Your Courses</div>
+      <div class="step" id="st2">Step 2: Confirm No Changes or Propose Edits</div>
+      <div class="step" id="st3">Step 3: GPC Reviews &amp; Publishes</div>
+    </div>
+
+    <div class="tip">
+      <strong>How to complete this task (takes 2–5 minutes):</strong>
+      Find each course you teach below and read its current ASE Document Part II description and eligibility criteria.
+      If everything is still accurate, click <strong>No Changes Needed</strong>. To change prerequisites, software, or duties, click <strong>Propose Edits</strong>.
+      Teaching a brand-new course that needs a TA? Click <strong>+ Propose a New Course</strong>. All edits go to the GPC for curation before publishing.
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <input type="search" id="searchBox" style="max-width:460px" placeholder="Search courses (e.g., ANTH 213, ARCHY 484, Osteology)...">
+        <select id="subFilter" style="max-width:200px">
+          <option value="ALL">All Subfields</option>
+          <option value="ANTH">ANTH</option>
+          <option value="ARCHY">ARCHY</option>
+          <option value="BIO A">BIO A</option>
+        </select>
+        <button class="btn" id="toggleNewBtn">+ Propose a New Course</button>
+      </div>
+
+      <div id="newCourseForm" class="edit-box">
+        <h3 style="margin-top:0;color:var(--primary)">Propose a New Course for Part II</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+          <div><label>Course Code (e.g. ANTH 399)</label><input id="ncCode" placeholder="ANTH 399"></div>
+          <div><label>Course Title</label><input id="ncTitle" placeholder="Course title"></div>
+          <div><label>Quarters Usually Offered</label><input id="ncQuarters" placeholder="e.g. AU, WI"></div>
+        </div>
+        <label>Description of Job Responsibilities</label>
+        <textarea id="ncDesc" rows="3" placeholder="Briefly describe TA duties (lectures, quiz sections, grading, lab prep, office hours)..."></textarea>
+        <label>Course Eligibility Criterion (required)</label>
+        <textarea id="ncElig" rows="2" placeholder="What prior coursework, skills, grades, or TA experience makes a student eligible to TA this course?"></textarea>
+        <label>Additional Selection Criteria / Notes (optional)</label>
+        <input id="ncOther" placeholder="Optional preferred skills or notes">
+        <div style="margin-top:12px"><button class="btn" id="submitNewBtn">Submit New Course Proposal</button></div>
+      </div>
+    </div>
+
+    <div id="mySubmissions" class="card" style="display:none">
+      <h3 style="margin-top:0;color:var(--primary)">Your Submitted Responses This Cycle</h3>
+      <div id="mySubmissionsList"></div>
+    </div>
+
+    <div id="courseList">Loading Part II courses...</div>
+  </main>
+
+  <script>
+    let DATA = null;
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    document.getElementById('toggleNewBtn').addEventListener('click', () => {
+      document.getElementById('newCourseForm').classList.toggle('open');
+      document.getElementById('st2').classList.add('active');
+    });
+
+    document.getElementById('submitNewBtn').addEventListener('click', () => {
+      const btn = document.getElementById('submitNewBtn');
+      btn.disabled = true;
+      google.script.run.withSuccessHandler(res => {
+        btn.disabled = false;
+        alert('New course submitted for GPC review (' + res.requestId + ').');
+        document.getElementById('newCourseForm').classList.remove('open');
+        document.getElementById('st3').classList.add('active');
+        loadData();
+      }).withFailureHandler(err => {
+        btn.disabled = false;
+        alert('Could not submit: ' + err.message);
+      }).submitFacultyCourseAction({
+        requestType: 'NEW_COURSE',
+        courseCode: document.getElementById('ncCode').value,
+        proposedTitle: document.getElementById('ncTitle').value,
+        proposedQuarters: document.getElementById('ncQuarters').value,
+        proposedJobDescription: document.getElementById('ncDesc').value,
+        proposedEligibility: document.getElementById('ncElig').value,
+        proposedOtherCriteria: document.getElementById('ncOther').value,
+        changeRationale: 'New course proposal'
+      });
+    });
+
+    function confirmNoChange(courseCode) {
+      google.script.run.withSuccessHandler(() => {
+        document.getElementById('st3').classList.add('active');
+        loadData();
+      }).withFailureHandler(err => alert(err.message)).submitFacultyCourseAction({
+        requestType: 'CONFIRM_NO_CHANGE',
+        courseCode: courseCode
+      });
+    }
+
+    function submitEdit(idx, courseCode) {
+      const box = document.getElementById('edit-' + idx);
+      google.script.run.withSuccessHandler(res => {
+        alert('Edit proposal submitted (' + res.requestId + ').');
+        document.getElementById('st3').classList.add('active');
+        loadData();
+      }).withFailureHandler(err => alert(err.message)).submitFacultyCourseAction({
+        requestType: 'EDIT_COURSE',
+        courseCode: courseCode,
+        proposedTitle: box.querySelector('.f-title').value,
+        proposedQuarters: box.querySelector('.f-q').value,
+        proposedJobDescription: box.querySelector('.f-desc').value,
+        proposedEligibility: box.querySelector('.f-elig').value,
+        changeRationale: box.querySelector('.f-note').value
+      });
+    }
+
+    function render() {
+      if (!DATA) return;
+      const reqByCourse = {};
+      (DATA.myRequests || []).forEach(r => { reqByCourse[r.Course_Code] = r; });
+
+      if (DATA.myRequests && DATA.myRequests.length) {
+        document.getElementById('mySubmissions').style.display = 'block';
+        document.getElementById('mySubmissionsList').innerHTML = DATA.myRequests.map(r =>
+          '<div style="margin-bottom:6px"><strong>' + esc(r.Course_Code) + '</strong> <span class="pill ' +
+          (r.Review_Status === 'CONFIRMED' || r.Review_Status === 'APPROVED' ? 'done' : 'pend') + '">' +
+          esc(r.Request_Type) + ' (' + esc(r.Review_Status) + ')</span> <span class="muted">' + esc(r.Change_Rationale) + '</span></div>'
+        ).join('');
+      }
+
+      const q = (document.getElementById('searchBox').value || '').toLowerCase().trim();
+      const sub = document.getElementById('subFilter').value;
+      const list = DATA.courses.filter(c => {
+        if (sub !== 'ALL' && c.subfield !== sub) return false;
+        if (!q) return true;
+        return (c.courseCode + ' ' + c.title + ' ' + c.rawCourseEligibility).toLowerCase().indexOf(q) !== -1;
+      });
+
+      document.getElementById('courseList').innerHTML = list.map((c, idx) => {
+        const doneReq = reqByCourse[c.courseCode];
+        const statusPill = doneReq
+          ? '<span class="pill ' + (doneReq.Review_Status === 'CONFIRMED' ? 'done' : 'pend') + '">' + esc(doneReq.Request_Type) + '</span>'
+          : '';
+        return '<div class="card">' +
+          '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
+          '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
+          '<div style="display:flex;gap:8px">' +
+            '<button class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\')">No Changes Needed</button>' +
+            '<button class="btn secondary" onclick="document.getElementById(\'edit-' + idx + '\').classList.toggle(\'open\');document.getElementById(\'st2\').classList.add(\'active\')">Propose Edits</button>' +
+          '</div></div>' +
+          '<p style="margin:8px 0 4px;font-size:14px"><strong>Current Course Eligibility:</strong> ' + esc(c.rawCourseEligibility) + '</p>' +
+          '<p class="muted" style="margin:0"><strong>Current Job Description:</strong> ' + esc(c.jobDescription).slice(0, 260) + (c.jobDescription.length > 260 ? '…' : '') + '</p>' +
+          '<div id="edit-' + idx + '" class="edit-box">' +
+            '<label>Updated Title</label><input class="f-title" value="' + esc(c.title) + '">' +
+            '<label>Quarters Usually Offered</label><input class="f-q" value="' + esc(c.quartersOffered) + '">' +
+            '<label>Updated Course Eligibility</label><textarea class="f-elig" rows="2">' + esc(c.rawCourseEligibility) + '</textarea>' +
+            '<label>Updated Job Description</label><textarea class="f-desc" rows="3">' + esc(c.jobDescription) + '</textarea>' +
+            '<label>Brief Reason for Change (required)</label><input class="f-note" placeholder="e.g., Added prerequisite software or updated lab duties">' +
+            '<div style="margin-top:10px"><button class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\')">Submit Proposed Edits</button></div>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    document.getElementById('searchBox').addEventListener('input', render);
+    document.getElementById('subFilter').addEventListener('change', render);
+
+    function loadData() {
+      google.script.run.withSuccessHandler(d => { DATA = d; render(); })
+        .withFailureHandler(err => { document.getElementById('courseList').textContent = 'Error: ' + err.message; })
+        .getFacultyUpdateData();
+    }
+    loadData();
+  </script>
+</body>
+</html>
