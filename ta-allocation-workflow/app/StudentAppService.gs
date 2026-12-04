@@ -892,13 +892,37 @@ function saveUploadedBlob_(folderName, filePrefix, fileObj) {
   return created.getId();
 }
 
+/**
+ * Wave I2: Pure validator requiring a current-cycle funding offer letter upload
+ * whenever a student submits a final application claiming any guaranteed funding
+ * quarter (AU/WI/SP). Never waives upload based on prior-year Student_Funding_Ledger.
+ */
+function validateFundingLetterUploadRequirement_(payload, existingApp) {
+  const p = payload || {};
+  if (!p.submitFinal) return { ok: true, error: '' };
+  const anyFunded = Boolean(p.selfFundedAU || p.selfFundedWI || p.selfFundedSP);
+  if (!anyFunded) return { ok: true, error: '' };
+  const hasCurrentCycleLetter = Boolean(
+    String(p.fundingLetterFileId || '').trim() ||
+    (p.uploads && p.uploads.fundingLetter) ||
+    (existingApp && String(existingApp.Funding_Letter_File_ID || '').trim())
+  );
+  if (!hasCurrentCycleLetter) {
+    return {
+      ok: false,
+      error: 'Please upload your guaranteed funding offer letter PDF in Step 4 before submitting. A funding offer letter upload is required on every application claiming guaranteed funding.'
+    };
+  }
+  return { ok: true, error: '' };
+}
+
 function saveStudentApplication(payload) {
   const email = assertUwUser_();
   const cycle = getActiveCycleRow_();
   const isFinal = Boolean(payload.submitFinal);
   const now = new Date().toISOString();
 
-  // Check Q6 verified funding ledger for this student & active cycle
+  // Check Q6 verified funding ledger for informational context & GPC cross-check (never waives upload per Wave I2)
   let verifiedFunding = null;
   try {
     const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
@@ -919,15 +943,9 @@ function saveStudentApplication(payload) {
     if (!String(payload.program || '').trim()) {
       throw new Error('Please select your graduate program.');
     }
-    const anyFunded = Boolean(payload.selfFundedAU || payload.selfFundedWI || payload.selfFundedSP);
-    const hasLetterOnFile = Boolean(
-      payload.fundingLetterFileId ||
-      (payload.uploads && payload.uploads.fundingLetter) ||
-      (existing && existing.Funding_Letter_File_ID) ||
-      (verifiedFunding && verifiedFunding.verified)
-    );
-    if (anyFunded && !hasLetterOnFile) {
-      throw new Error('Please upload your guaranteed funding offer letter before submitting.');
+    const fundingReq = validateFundingLetterUploadRequirement_(payload, existing);
+    if (!fundingReq.ok) {
+      throw new Error(fundingReq.error);
     }
   }
 
@@ -938,9 +956,8 @@ function saveStudentApplication(payload) {
   const uploadedNewFundingLetter = Boolean(uploads.fundingLetter);
   const fundingFileId = uploadedNewFundingLetter
     ? saveUploadedBlob_('Funding_Letters', filePrefix + '_Funding', uploads.fundingLetter)
-    : (payload.fundingLetterFileId ||
-       (existing ? existing.Funding_Letter_File_ID : '') ||
-       (verifiedFunding && verifiedFunding.verified ? verifiedFunding.archiveFileId : ''));
+    : (String(payload.fundingLetterFileId || '').trim() ||
+       (existing ? String(existing.Funding_Letter_File_ID || '').trim() : ''));
 
   const cvFileId = uploads.cv
     ? saveUploadedBlob_('CVs', filePrefix + '_CV', uploads.cv)
@@ -1333,6 +1350,93 @@ function buildWorkbenchActionTimestamps_(auditRows, nowMs) {
 }
 
 /**
+ * Wave I4: Pure join builder combining active-cycle Assignments (excluding DECLINED)
+ * with Job_Descriptions rows to power the Workbench 4th tab (Job Descriptions).
+ */
+function buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl) {
+  const jdByAssignmentId = {};
+  (jobDescRows || []).forEach(function (jd) {
+    if (!jd) return;
+    const aid = String(jd.Assignment_ID || '').trim();
+    if (!aid) return;
+    jdByAssignmentId[aid] = jd;
+  });
+
+  const baseUrl = String(appUrl || '').trim();
+  const rows = [];
+  let completed = 0;
+  let taPending = 0;
+  let instrPending = 0;
+  let notSent = 0;
+
+  (assignments || []).forEach(function (a) {
+    if (!a) return;
+    const asgStatus = String(a.Assignment_Status || '').trim().toUpperCase();
+    if (asgStatus === 'DECLINED') return;
+
+    const aid = String(a.Assignment_ID || '').trim();
+    const jd = aid ? (jdByAssignmentId[aid] || null) : null;
+
+    const rawJdStatus = String((jd && jd.Status) || a.Job_Desc_Status || 'NOT_SENT').trim().toUpperCase() || 'NOT_SENT';
+    const instructorSignedAt = String((jd && jd.Instructor_Signed_At) || '').trim();
+    const taSignedAt = String((jd && jd.TA_Signed_At) || '').trim();
+    const isCompleted = rawJdStatus === 'COMPLETED' || rawJdStatus === 'SIGNED' || Boolean(instructorSignedAt && taSignedAt);
+    const instructorCompleted = Boolean(instructorSignedAt || rawJdStatus === 'TA_REVIEW_PENDING' || isCompleted);
+    const taReviewed = Boolean(taSignedAt || isCompleted);
+    const jobDescStatus = isCompleted
+      ? 'COMPLETED'
+      : (instructorCompleted ? 'TA_REVIEW_PENDING' : (rawJdStatus === 'INSTRUCTOR_PENDING' ? 'INSTRUCTOR_PENDING' : 'NOT_SENT'));
+
+    if (jobDescStatus === 'COMPLETED') completed++;
+    else if (jobDescStatus === 'TA_REVIEW_PENDING') taPending++;
+    else if (jobDescStatus === 'INSTRUCTOR_PENDING') instrPending++;
+    else notSent++;
+
+    const token = String((jd && jd.Token) || a.Job_Desc_Token || '').trim();
+    const pdfUrl = String((jd && jd.PDF_URL) || a.Job_Desc_PDF_URL || '').trim();
+    const formUrl = token
+      ? ((baseUrl ? baseUrl : '') + '?view=job-description&token=' + encodeURIComponent(token))
+      : '';
+    const rawHours = jd && jd.Weekly_Hours !== undefined && jd.Weekly_Hours !== null && jd.Weekly_Hours !== ''
+      ? Number(jd.Weekly_Hours)
+      : null;
+    const weeklyHours = (rawHours !== null && !isNaN(rawHours)) ? rawHours : null;
+
+    rows.push({
+      assignmentId: aid,
+      quarter: String(a.Quarter || '').trim(),
+      courseCode: String(a.Course_Code || '').trim(),
+      slotIndex: Number(a.Slot_Index || 1),
+      instructorName: String(a.Instructor_Name || '').trim(),
+      instructorEmail: String(a.Instructor_Email || '').trim(),
+      taName: String(a.TA_Name || '').trim(),
+      taEmail: String(a.TA_Email || '').trim(),
+      guaranteedFunding: String(a.Guaranteed_Funding_Quarter || '').trim().toLowerCase() === 'yes',
+      assignmentStatus: String(a.Assignment_Status || '').trim(),
+      jobDescStatus: jobDescStatus,
+      instructorCompleted: instructorCompleted,
+      instructorSignedAt: instructorSignedAt,
+      taReviewed: taReviewed,
+      taSignedAt: taSignedAt,
+      weeklyHours: weeklyHours,
+      pdfUrl: pdfUrl,
+      formUrl: formUrl
+    });
+  });
+
+  return {
+    rows: rows,
+    counts: {
+      total: rows.length,
+      completed: completed,
+      taPending: taPending,
+      instrPending: instrPending,
+      notSent: notSent
+    }
+  };
+}
+
+/**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
 function getWorkbenchData(cycleId) {
@@ -1455,9 +1559,16 @@ function getWorkbenchData(cycleId) {
     actionTimestamps = buildWorkbenchActionTimestamps_(readTabObjects_(CONFIG.TABS.AUDIT_LOG));
   } catch (e) {}
 
+  const appUrl = getAppUrl_();
+  let jobDescRows = [];
+  try {
+    jobDescRows = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
+  } catch (e) {}
+  const jobDescriptionSummary = buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl);
+
   return {
     viewerEmail: email,
-    appUrl: getAppUrl_(),
+    appUrl: appUrl,
     cycle: targetCycleObj,
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
@@ -1465,6 +1576,7 @@ function getWorkbenchData(cycleId) {
     mygradLinksByEmail: mygradLinksByEmail,
     priorTaCountByEmail: priorTaCountByEmail,
     actionTimestamps: actionTimestamps,
+    jobDescriptionSummary: jobDescriptionSummary,
     applications: applications,
     assignments: assignments,
     rankedApplicants: ranked,
@@ -1746,12 +1858,14 @@ if (typeof module !== 'undefined' && module.exports) {
     inferSeniorityFromRoster_,
     enrichRosterProfile_,
     resolveVerifiedFundingForStudent_,
+    validateFundingLetterUploadRequirement_,
     resolveApplicationCriteriaPrefill_,
     normalizeTranscriptPrefillInput_,
     normalizeMyGradIdRows_,
     buildMyGradLinksMap_,
     buildWorkbenchCourseTitlesMap_,
     buildWorkbenchActionTimestamps_,
+    buildJobDescriptionSummaryRows_,
     attachDeclineReasonsToAssignments_,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_

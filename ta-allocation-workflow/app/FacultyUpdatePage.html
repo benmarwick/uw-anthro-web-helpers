@@ -27,6 +27,15 @@
     .pill.done { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
     .pill.pend { background:#FBF6EC; color:#7A5412; border-color:#E5D4B3; }
     .muted { color:var(--muted); font-size:13px; }
+    .course-meta-line { display:flex; flex-wrap:wrap; gap:6px 16px; margin:8px 0 6px; font-size:13px; color:var(--muted); }
+    .course-meta-line strong { color:var(--text); }
+    .course-block { margin:8px 0; font-size:14px; line-height:1.52; }
+    .course-block-text { white-space:pre-line; }
+    .crit-list { margin:6px 0 0; padding-left:18px; font-size:13.5px; }
+    .crit-list li { margin-bottom:4px; }
+    .crit-tag { display:inline-block; padding:1px 6px; border-radius:2px; font-size:11px; font-weight:700; margin-right:6px; border:1px solid var(--border); }
+    .crit-tag.sat { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .crit-tag.rel { background:var(--gold-tint); color:#5B4E2D; border-color:#D8CCA8; }
     .edit-box { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #D1D5DB; }
     .edit-box.open { display:block; }
   </style>
@@ -172,7 +181,11 @@
       const list = DATA.courses.filter(c => {
         if (sub !== 'ALL' && c.subfield !== sub) return false;
         if (!q) return true;
-        return (c.courseCode + ' ' + c.title + ' ' + c.rawCourseEligibility).toLowerCase().indexOf(q) !== -1;
+        return (
+          c.courseCode + ' ' + c.title + ' ' + c.rawCourseEligibility + ' ' +
+          (c.jobDescription || '') + ' ' + (c.quartersOffered || '') + ' ' +
+          (c.leadInstructors || '') + ' ' + (c.otherCriteria || '')
+        ).toLowerCase().indexOf(q) !== -1;
       });
 
       document.getElementById('courseList').innerHTML = list.map((c, idx) => {
@@ -180,6 +193,24 @@
         const statusPill = doneReq
           ? '<span class="pill ' + (doneReq.Review_Status === 'CONFIRMED' ? 'done' : 'pend') + '">' + esc(doneReq.Request_Type) + '</span>'
           : '';
+        const criteriaArr = Array.isArray(c.renderedCriteria) ? c.renderedCriteria : [];
+        const criteriaHtml = criteriaArr.length
+          ? '<div class="course-block"><strong>Standardized Criteria:</strong><ul class="crit-list">' +
+              criteriaArr.map(cr => {
+                const isSat = String(cr.strength || '').toLowerCase().indexOf('satisfies') !== -1;
+                return '<li><span class="crit-tag ' + (isSat ? 'sat' : 'rel') + '">' + esc(cr.strength || 'Criteria') + '</span>' + esc(cr.label || cr.criterionId || '') + '</li>';
+              }).join('') +
+            '</ul></div>'
+          : '';
+        const otherHtml = c.otherCriteria
+          ? '<div class="course-block"><strong>Other Criteria:</strong> <span class="course-block-text">' + esc(c.otherCriteria) + '</span></div>'
+          : '';
+        const metaParts = [
+          '<span><strong>Quarters Usually Offered:</strong> ' + esc(c.quartersOffered || 'Unspecified') + '</span>'
+        ];
+        if (c.leadInstructors) {
+          metaParts.push('<span><strong>Lead Instructors:</strong> ' + esc(c.leadInstructors) + '</span>');
+        }
         return '<div class="card">' +
           '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
           '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
@@ -187,13 +218,16 @@
             '<button class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\')">No Changes Needed</button>' +
             '<button class="btn secondary" onclick="document.getElementById(\'edit-' + idx + '\').classList.toggle(\'open\');document.getElementById(\'st2\').classList.add(\'active\')">Propose Edits</button>' +
           '</div></div>' +
-          '<p style="margin:8px 0 4px;font-size:14px"><strong>Current Course Eligibility:</strong> ' + esc(c.rawCourseEligibility) + '</p>' +
-          '<p class="muted" style="margin:0"><strong>Current Job Description:</strong> ' + esc(c.jobDescription).slice(0, 260) + (c.jobDescription.length > 260 ? '…' : '') + '</p>' +
+          '<div class="course-meta-line">' + metaParts.join('') + '</div>' +
+          '<div class="course-block"><strong>Current Job Description:</strong> <span class="course-block-text">' + esc(c.jobDescription || 'Not specified.') + '</span></div>' +
+          '<div class="course-block"><strong>Current Course Eligibility:</strong> <span class="course-block-text">' + esc(c.rawCourseEligibility || 'Not specified.') + '</span></div>' +
+          criteriaHtml +
+          otherHtml +
           '<div id="edit-' + idx + '" class="edit-box">' +
             '<label>Updated Title</label><input class="f-title" value="' + esc(c.title) + '">' +
             '<label>Quarters Usually Offered</label><input class="f-q" value="' + esc(c.quartersOffered) + '">' +
             '<label>Updated Course Eligibility</label><textarea class="f-elig" rows="2">' + esc(c.rawCourseEligibility) + '</textarea>' +
-            '<label>Updated Job Description</label><textarea class="f-desc" rows="3">' + esc(c.jobDescription) + '</textarea>' +
+            '<label>Updated Job Description</label><textarea class="f-desc" rows="4">' + esc(c.jobDescription) + '</textarea>' +
             '<label>Brief Reason for Change (required)</label><input class="f-note" placeholder="e.g., Added prerequisite software or updated lab duties">' +
             '<div style="margin-top:10px"><button class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\')">Submit Proposed Edits</button></div>' +
           '</div></div>';

@@ -211,6 +211,7 @@
       <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="jds" onclick="switchTab('jds')">Job Descriptions (<span id="tabCntJd">0</span>)</button>
     </div>
 
     <!-- TAB 1: ASSIGNMENTS -->
@@ -349,6 +350,30 @@
         </div>
       </div>
     </section>
+
+    <!-- TAB 4: START-OF-QUARTER TA JOB DESCRIPTIONS STATUS SUMMARY (WAVE I4) -->
+    <section id="tab-jds" class="tab-panel">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <div>
+            <h2 style="margin:0;font-size:17px">Start-of-Quarter TA Job Descriptions</h2>
+            <div id="jdTallyLine" class="muted" style="margin-top:2px">Loading job description completion summary...</div>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="jdSearch" style="min-width:220px" placeholder="Filter course, title, instructor, TA..." oninput="renderJdTable()">
+          <select id="jdQuarterFilter" onchange="renderJdTable()"><option value="ALL">All Quarters</option></select>
+          <select id="jdStatusFilter" onchange="renderJdTable()">
+            <option value="ALL">All JD Statuses</option>
+            <option value="COMPLETED">Completed (Both Signed)</option>
+            <option value="TA_PENDING">Awaiting TA Review</option>
+            <option value="INSTR_PENDING">Awaiting Instructor</option>
+            <option value="NOT_SENT">Not Sent</option>
+          </select>
+        </div>
+        <div id="jdTable">Loading job description statuses...</div>
+      </div>
+    </section>
   </main>
 
   <!-- TIME SCHEDULE SYNC MODAL (DIRECT BOOKMARKLET BRIDGE + JSON FALLBACK) -->
@@ -429,11 +454,12 @@
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
 
-    // Independent sort states for all 3 sortable tables
+    // Independent sort states for all 4 sortable tables
     const SORT = {
       asg: { col: 'Quarter', dir: 1 },
       fill: { col: 'gap', dir: -1 },
-      grid: { col: 'studentName', dir: 1 }
+      grid: { col: 'studentName', dir: 1 },
+      jd: { col: 'quarter', dir: 1 }
     };
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -568,6 +594,7 @@
       if (tableKey === 'asg') renderTable();
       else if (tableKey === 'fill') renderFillTable();
       else if (tableKey === 'grid') renderFundingGrid();
+      else if (tableKey === 'jd') renderJdTable();
     }
 
     function sortTh(tableKey, col, label, extraClass) {
@@ -1683,6 +1710,115 @@
       document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml;
     }
 
+    // --- TAB 4: START-OF-QUARTER TA JOB DESCRIPTIONS SUMMARY TABLE (WAVE I4) ---
+    function shortIsoDay(raw) {
+      const s = String(raw || '').trim();
+      const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : '';
+    }
+
+    function renderJdTable() {
+      if (!WB) return;
+      const summary = WB.jobDescriptionSummary || { rows: [], counts: { total: 0, completed: 0, taPending: 0, instrPending: 0, notSent: 0 } };
+      const counts = summary.counts || { total: 0, completed: 0, taPending: 0, instrPending: 0, notSent: 0 };
+      const tallyEl = document.getElementById('jdTallyLine');
+      if (tallyEl) {
+        tallyEl.textContent = counts.completed + ' completed · ' + counts.taPending + ' awaiting TA · ' +
+          counts.instrPending + ' awaiting instructor · ' + counts.notSent + ' not sent';
+      }
+
+      const qf = document.getElementById('jdQuarterFilter').value;
+      const sf = document.getElementById('jdStatusFilter').value;
+      const qSearch = (document.getElementById('jdSearch').value || '').trim().toLowerCase();
+
+      let rows = (summary.rows || []).filter(r => {
+        if (qf !== 'ALL' && r.quarter !== qf) return false;
+        if (sf === 'COMPLETED' && !r.taReviewed) return false;
+        if (sf === 'TA_PENDING' && !(r.instructorCompleted && !r.taReviewed)) return false;
+        if (sf === 'INSTR_PENDING' && !(r.jobDescStatus === 'INSTRUCTOR_PENDING' && !r.instructorCompleted)) return false;
+        if (sf === 'NOT_SENT' && r.jobDescStatus !== 'NOT_SENT') return false;
+        if (!qSearch) return true;
+        const cTitle = courseTitleFor(r.courseCode);
+        const hay = [r.quarter, r.courseCode, cTitle, r.instructorName, r.instructorEmail, r.taName, r.taEmail, r.jobDescStatus].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const jst = SORT.jd;
+      rows = rows.slice().sort((a, b) => {
+        let cmp = 0;
+        if (jst.col === 'quarter') {
+          cmp = quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.courseCode || '').localeCompare(String(b.courseCode || ''), undefined, { numeric: true });
+        } else if (jst.col === 'instructorCompleted') {
+          const rankA = a.instructorCompleted ? 2 : (a.jobDescStatus === 'INSTRUCTOR_PENDING' ? 1 : 0);
+          const rankB = b.instructorCompleted ? 2 : (b.jobDescStatus === 'INSTRUCTOR_PENDING' ? 1 : 0);
+          cmp = rankA - rankB;
+        } else if (jst.col === 'taReviewed') {
+          const rankA = a.taReviewed ? 2 : (a.instructorCompleted ? 1 : 0);
+          const rankB = b.taReviewed ? 2 : (b.instructorCompleted ? 1 : 0);
+          cmp = rankA - rankB;
+        } else {
+          cmp = String(a[jst.col] || '').localeCompare(String(b[jst.col] || ''), undefined, { numeric: true });
+        }
+        return cmp * jst.dir;
+      });
+
+      const bodyHtml = rows.map(r => {
+        const star = r.guaranteedFunding ? ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
+        const instrDay = shortIsoDay(r.instructorSignedAt);
+        const taDay = shortIsoDay(r.taSignedAt);
+
+        let instrCell = '<td class="cf-muted">Not Sent</td>';
+        if (r.instructorCompleted) {
+          instrCell = '<td class="cf-ok">✓ Signed' + (instrDay ? (' ' + esc(instrDay)) : '') + '</td>';
+        } else if (r.jobDescStatus === 'INSTRUCTOR_PENDING') {
+          instrCell = '<td class="cf-warn">Pending</td>';
+        }
+
+        let taCell = '<td class="cf-muted">Waiting on Instructor</td>';
+        if (r.taReviewed) {
+          taCell = '<td class="cf-ok">✓ Signed' + (taDay ? (' ' + esc(taDay)) : '') + '</td>';
+        } else if (r.instructorCompleted || r.jobDescStatus === 'TA_REVIEW_PENDING') {
+          taCell = '<td class="cf-warn">Awaiting TA</td>';
+        }
+
+        let actionHtml = '';
+        if (r.pdfUrl) {
+          actionHtml = '<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.pdfUrl) + '" data-tip="Open the signed Teaching Assistant Job Description PDF archived in Drive" aria-label="Open signed Job Description PDF">📄 Open PDF</a>';
+        } else {
+          const parts = [];
+          if (r.formUrl) {
+            parts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.formUrl) + '" data-tip="Open the live tokenized Teaching Assistant Job Description form in a new tab" aria-label="Open Job Description form">Open Form</a>');
+          }
+          const jdTip = 'Sends or resends the Instructor Job Description invite email for ' + r.courseCode + ' (' + r.quarter + ') — current status: ' + r.jobDescStatus;
+          parts.push('<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(r.assignmentId) + '\')">JD Invite</button>');
+          actionHtml = parts.join(' ');
+        }
+
+        return '<tr>' +
+          '<td><strong>' + esc(r.quarter) + '</strong><br><span class="muted">Slot #' + esc(r.slotIndex || 1) + '</span></td>' +
+          '<td>' + courseTipSpan(r.courseCode, true) + '</td>' +
+          '<td>' + esc(r.instructorName || '—') + (r.instructorEmail ? ('<br><span class="muted">' + esc(r.instructorEmail) + '</span>') : '') + '</td>' +
+          '<td>' + studentProfileLink(r.taName || r.taEmail || '—', r.taEmail, true) + star + (r.taEmail ? ('<br><span class="muted">' + esc(r.taEmail) + '</span>') : '') + '</td>' +
+          instrCell +
+          taCell +
+          '<td style="white-space:nowrap">' + actionHtml + '</td>' +
+          '</tr>';
+      }).join('');
+
+      document.getElementById('jdTable').innerHTML =
+        '<table><thead><tr>' +
+        sortTh('jd', 'quarter', 'Quarter') +
+        sortTh('jd', 'courseCode', 'Course') +
+        sortTh('jd', 'instructorName', 'Instructor') +
+        sortTh('jd', 'taName', 'Assigned TA') +
+        sortTh('jd', 'instructorCompleted', 'Instructor Completed?') +
+        sortTh('jd', 'taReviewed', 'TA Reviewed?') +
+        '<th>PDF / Action</th>' +
+        '</tr></thead><tbody>' +
+        (bodyHtml || '<tr><td colspan="7" class="muted">No active assignments match this filter.</td></tr>') +
+        '</tbody></table>';
+    }
+
     function applyWorkbenchData(d) {
       WB = d;
       if (d.cycle && d.cycle.Cycle_ID) document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
@@ -1730,6 +1866,8 @@
 
       document.getElementById('tabCntAsg').textContent = (d.assignments || []).length;
       document.getElementById('tabCntFill').textContent = (an.courseFill || []).length;
+      const jdSum = d.jobDescriptionSummary || { rows: [], counts: { total: 0 } };
+      document.getElementById('tabCntJd').textContent = (jdSum.counts && jdSum.counts.total !== undefined) ? jdSum.counts.total : (jdSum.rows || []).length;
 
       const prevQ = document.getElementById('quarterFilter').value;
       const qs = Array.from(new Set((d.assignments || []).map(a => a.Quarter))).filter(Boolean);
@@ -1739,6 +1877,10 @@
       const fqs = Array.from(new Set((an.courseFill || []).map(c => c.quarter))).filter(Boolean);
       document.getElementById('fillQuarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + fqs.map(q => '<option' + (q === prevFillQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
 
+      const prevJdQ = document.getElementById('jdQuarterFilter').value;
+      const jdQs = Array.from(new Set((jdSum.rows || []).map(r => r.quarter))).filter(Boolean);
+      document.getElementById('jdQuarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + jdQs.map(q => '<option' + (q === prevJdQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+
       const prevGridProg = document.getElementById('gridProgFilter').value;
       const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
       document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
@@ -1746,6 +1888,7 @@
       renderTable();
       renderFillTable();
       renderAllocationSummary();
+      renderJdTable();
     }
 
     function load() {

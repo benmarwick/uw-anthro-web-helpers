@@ -365,3 +365,21 @@ Wave I tasks
 2.  Step 4: Supporting Documents & Final Submission ; we want students to upload their guaranteed funding letter, if any, in every application
 3.  Review & Update Course TA Eligibility (2026-27-DRYRUN); need to see the full text for each course on the first view (no click to expand)
 4.  Manual Edits, Funding Guardrails & Allocation Summary : we want to see a summary of the situation with job description, like a table, rows are courses, instructor completed? TA reviewed? Link to PDF. Subtle cell fill colours to flag status
+
+Wave J tasks
+
+- **Unified Per-Student TA & Graduate Record** what additional information from MyGrad can we include about a student here? Currently on approved leave?
+
+- Data from <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1685914320#gid=1685914320> **Ranked_Applicants_Manual_Edit** are for AU26, WI27, SP27 but in the Editable Assignments (with Persistent GPC Notes), the years are diferent, and many other details are different. Triple-check that import
+
+- Right now we are actually at the stage where we are at the end of the AU26, and we want to send the TA evals. Update the **GPC Launch Control Center** to reflect this
+
+- At the header of **GPC Launch Control Center,** state the quarter, year, and week of the quarter
+
+- whereever a **bookmarklet is mentioned,** link it's name to its section in the top level readme so a user who has never heard of them can quickly get it and install it
+
+- **Sync MyGrad IDs (Fast · 2 sec) button** steps not clear, "click send mygrad IDs to app", what does this mean? click what button on what page? clarify with more detailed instructions
+
+- Sync UW Time Schedule to Assignments: dialog show green bold for success, red for fail
+
+- Editable Assignments (with Persistent GPC Notes): Status column, fill colour on the dropdown only, not the entire cell

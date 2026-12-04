@@ -73,7 +73,8 @@ function buildLaunchFreshness_(sources, nowMs) {
   }
 
   const rosterUpdatedAt = maxIsoTimestamp_(
-    [roster.lastUpdatedAt].concat(incomingStudents.map(function (r) { return r.Updated_At; }))
+    [roster.lastUpdatedAt, latestAuditFor(['SYNC_CONTINUING_ROSTER'])]
+      .concat(incomingStudents.map(function (r) { return r.Updated_At; }))
   );
   const mygradIdsSyncedAt = maxIsoTimestamp_(
     transcriptPrefill
@@ -2207,9 +2208,208 @@ function importMyGradIdsFromBridge(payload) {
   return { success: true, savedCount: count, received: list.length };
 }
 
+const GRAD_REVIEW_STUDENTS_HEADERS_ = [
+  'Email', 'Name', 'Preferred_First', 'Program', 'Subfield', 'Entry_Quarter',
+  'Advisor_Emails', 'Chair_Email', 'GSR_Email', 'Alternate_Reviewer', 'Status',
+  'GPA', 'Leave_Ends', 'Has_Advisor', 'Has_Doc_Comm', 'Has_Masters_Comm',
+  'Has_Reading_Comm', 'UW_Degrees', 'Candidacy_Date', 'ANTH800_Credits',
+  'Courses_JSON', 'Updated_At'
+];
+
+/**
+ * Pure non-destructive merge of a MyGrad `prefill` student object into a Graduate
+ * Review `Students` row (Wave I1).
+ *
+ * Strictly preserves manual Graduate Review columns (`Advisor_Emails`, `Chair_Email`,
+ * `GSR_Email`, `Alternate_Reviewer`, `Subfield`, `Courses_JSON`, and any non-empty
+ * `Preferred_First` or `Status`; defaults `Status` to 'ACTIVE' for new students).
+ * Never overwrites `Candidacy_Date` or `ANTH800_Credits` when omitted (`undefined`)
+ * due to a failed MyGrad fetch.
+ */
+function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
+  const ex = existingRow && typeof existingRow === 'object' ? existingRow : {};
+  const inc = incomingStudent && typeof incomingStudent === 'object' ? incomingStudent : {};
+  const email = String(inc.email || inc.Email || ex.Email || '').trim().toLowerCase();
+  const ts = String(nowIso || new Date().toISOString());
+
+  function pickIncoming(val, existingVal) {
+    if (val === undefined) return existingVal !== undefined && existingVal !== null ? String(existingVal) : '';
+    return val === null ? '' : String(val).trim();
+  }
+
+  const existingPref = String(ex.Preferred_First || '').trim();
+  const incomingPref = String(inc.preferredFirst !== undefined ? inc.preferredFirst : (inc.Preferred_First || '')).trim();
+  const existingStatus = String(ex.Status || '').trim();
+
+  const mergedCandidacy = inc.candidacyDate !== undefined
+    ? (inc.candidacyDate === null ? '' : String(inc.candidacyDate).trim())
+    : (ex.Candidacy_Date !== undefined && ex.Candidacy_Date !== null ? String(ex.Candidacy_Date) : '');
+
+  const mergedAnth800 = inc.anth800Credits !== undefined
+    ? inc.anth800Credits
+    : (ex.ANTH800_Credits !== undefined && ex.ANTH800_Credits !== null ? ex.ANTH800_Credits : '');
+
+  return {
+    Email: email,
+    Name: pickIncoming(inc.name !== undefined ? inc.name : inc.Name, ex.Name),
+    Preferred_First: existingPref || incomingPref,
+    Program: pickIncoming(inc.program !== undefined ? inc.program : inc.Program, ex.Program),
+    Subfield: ex.Subfield !== undefined && ex.Subfield !== null ? String(ex.Subfield) : '',
+    Entry_Quarter: pickIncoming(inc.entryQuarter !== undefined ? inc.entryQuarter : inc.Entry_Quarter, ex.Entry_Quarter),
+    Advisor_Emails: ex.Advisor_Emails !== undefined && ex.Advisor_Emails !== null ? String(ex.Advisor_Emails) : '',
+    Chair_Email: ex.Chair_Email !== undefined && ex.Chair_Email !== null ? String(ex.Chair_Email) : '',
+    GSR_Email: ex.GSR_Email !== undefined && ex.GSR_Email !== null ? String(ex.GSR_Email) : '',
+    Alternate_Reviewer: ex.Alternate_Reviewer !== undefined && ex.Alternate_Reviewer !== null ? String(ex.Alternate_Reviewer) : '',
+    Status: existingStatus || 'ACTIVE',
+    GPA: pickIncoming(inc.gpa !== undefined ? inc.gpa : inc.GPA, ex.GPA),
+    Leave_Ends: pickIncoming(inc.leaveEnds !== undefined ? inc.leaveEnds : inc.Leave_Ends, ex.Leave_Ends),
+    Has_Advisor: pickIncoming(inc.hasAdvisor !== undefined ? inc.hasAdvisor : inc.Has_Advisor, ex.Has_Advisor),
+    Has_Doc_Comm: pickIncoming(inc.hasDocComm !== undefined ? inc.hasDocComm : inc.Has_Doc_Comm, ex.Has_Doc_Comm),
+    Has_Masters_Comm: pickIncoming(inc.hasMastersComm !== undefined ? inc.hasMastersComm : inc.Has_Masters_Comm, ex.Has_Masters_Comm),
+    Has_Reading_Comm: pickIncoming(inc.hasReadingComm !== undefined ? inc.hasReadingComm : inc.Has_Reading_Comm, ex.Has_Reading_Comm),
+    UW_Degrees: pickIncoming(inc.uwDegrees !== undefined ? inc.uwDegrees : inc.UW_Degrees, ex.UW_Degrees),
+    Candidacy_Date: mergedCandidacy,
+    ANTH800_Credits: mergedAnth800,
+    Courses_JSON: ex.Courses_JSON !== undefined && ex.Courses_JSON !== null ? String(ex.Courses_JSON) : '',
+    Updated_At: ts
+  };
+}
+
+/**
+ * Admin-gated 1-click continuing student roster sync from MyGrad `prefill` bridge (Wave I1).
+ * Opens Graduate Review (`GRAD_REVIEW_SPREADSHEET_ID` -> `Students`), non-destructively merges
+ * every incoming student via `mergeContinuingStudentRow_()`, saves every student's `MyGrad_ID`
+ * via `saveMyGradIdsBatch()` in the same pass, and logs `SYNC_CONTINUING_ROSTER` to `Audit_Log`.
+ */
+function syncContinuingRosterFromMyGrad(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const list = Array.isArray(p)
+    ? p
+    : (Array.isArray(p.students) ? p.students : (Array.isArray(p.rows) ? p.rows : []));
+  const failures = Array.isArray(p.failures) ? p.failures : [];
+  if (!list.length) {
+    throw new Error('No continuing student rows received from MyGrad.');
+  }
+
+  const settings = getSettings_();
+  const nowIso = new Date().toISOString();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let added = 0;
+  let updated = 0;
+  const idRows = [];
+
+  try {
+    const gss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const sheetName = settings.GRAD_REVIEW_STUDENTS_SHEET || CONFIG.GRAD_REVIEW_STUDENTS_SHEET || 'Students';
+    const gsh = gss.getSheetByName(sheetName) || gss.insertSheet(sheetName);
+
+    let headers;
+    let existingData = [];
+    if (gsh.getLastRow() === 0) {
+      headers = GRAD_REVIEW_STUDENTS_HEADERS_.slice();
+      gsh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    } else {
+      existingData = gsh.getDataRange().getValues();
+      headers = existingData[0].map(function (h) { return String(h || '').trim(); });
+      const missingCols = GRAD_REVIEW_STUDENTS_HEADERS_.filter(function (col) {
+        return headers.indexOf(col) === -1;
+      });
+      if (missingCols.length) {
+        const startCol = headers.length + 1;
+        headers = headers.concat(missingCols);
+        gsh.getRange(1, startCol, 1, missingCols.length).setValues([missingCols]);
+      }
+    }
+
+    const emailIdx = headers.indexOf('Email');
+    const existingByEmail = {};
+    for (let r = 1; r < existingData.length; r++) {
+      const em = emailIdx !== -1 ? String(existingData[r][emailIdx] || '').trim().toLowerCase() : '';
+      if (!em) continue;
+      const obj = {};
+      headers.forEach(function (h, c) { obj[h] = c < existingData[r].length ? existingData[r][c] : ''; });
+      existingByEmail[em] = { rowNumber: r + 1, obj: obj };
+    }
+
+    const rowsToAppend = [];
+    const seenEmails = {};
+    list.forEach(function (stu) {
+      if (!stu || typeof stu !== 'object') return;
+      const em = String(stu.email || stu.Email || '').trim().toLowerCase();
+      if (!em || seenEmails[em]) return;
+      seenEmails[em] = true;
+
+      const mgid = String(stu.mygradId || stu.MyGrad_ID || stu.StudentID || stu.SystemKey || '').trim();
+      if (mgid) {
+        idRows.push({ email: em, mygradId: mgid, name: String(stu.name || stu.Name || '').trim() });
+      }
+
+      const match = existingByEmail[em];
+      const merged = mergeContinuingStudentRow_(match ? match.obj : null, stu, nowIso);
+      const rowValues = headers.map(function (h) {
+        if (merged[h] !== undefined) return merged[h];
+        return (match && match.obj[h] !== undefined) ? match.obj[h] : '';
+      });
+
+      if (match) {
+        gsh.getRange(match.rowNumber, 1, 1, headers.length).setValues([rowValues]);
+        updated++;
+      } else {
+        rowsToAppend.push(rowValues);
+        added++;
+      }
+    });
+
+    if (rowsToAppend.length) {
+      gsh.getRange(gsh.getLastRow() + 1, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
+    }
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+
+  // Save every student's MyGrad_ID in the same pass
+  let mygradIdsSaved = 0;
+  if (idRows.length) {
+    try {
+      if (typeof saveMyGradIdsBatch === 'function') {
+        const idRes = saveMyGradIdsBatch(idRows);
+        mygradIdsSaved = (idRes && (idRes.savedCount !== undefined ? idRes.savedCount : idRes.updatedEmails)) || idRows.length;
+      } else {
+        const idRes = importMyGradIdsFromBridge({ students: idRows });
+        mygradIdsSaved = (idRes && idRes.savedCount) || idRows.length;
+      }
+    } catch (idErr) {
+      Logger.log('MyGrad IDs companion save during roster sync failed: ' + idErr.message);
+    }
+  }
+
+  const total = added + updated;
+  logAudit_('SYNC_CONTINUING_ROSTER', 'Students', 'mygrad-prefill', '', total + ' synced (' + added + ' added, ' + updated + ' updated)', {
+    actor: actor,
+    total: total,
+    added: added,
+    updated: updated,
+    mygradIdsSaved: mygradIdsSaved,
+    failuresCount: failures.length
+  });
+
+  return {
+    success: true,
+    total: total,
+    added: added,
+    updated: updated,
+    mygradIdsSaved: mygradIdsSaved,
+    failuresCount: failures.length
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     UW_ACADEMIC_CALENDAR_URL_,
+    GRAD_REVIEW_STUDENTS_HEADERS_,
     isValidIsoDate_,
     toIsoDateOrEmpty_,
     formatRelativeAge_,
@@ -2223,6 +2423,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildLaunchStageMetrics_,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
-    parseIncomingStudentsCsv_
+    parseIncomingStudentsCsv_,
+    mergeContinuingStudentRow_
   };
 }

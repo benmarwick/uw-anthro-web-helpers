@@ -288,6 +288,19 @@
       opacity: 0.85;
       margin-left: 4px;
     }
+    .sync-checklist {
+      margin: 8px 0 6px;
+      padding: 8px 10px;
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      border-radius: 3px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .sync-step { color: var(--muted); }
+    .sync-step.active { color: var(--dark); font-weight: 700; }
+    .sync-step.done { color: var(--ok); font-weight: 600; }
     .btn .fresh-meta { opacity: 0.88; }
     .tufte-frac {
       font-variant-numeric: tabular-nums;
@@ -843,7 +856,8 @@
       const quickAddOpen = SUB_DETAILS_OPEN.subQuickAdd ? ' open' : '';
       const bulkCsvOpen = SUB_DETAILS_OPEN.subBulkCsv ? ' open' : '';
 
-      const rosterRefreshTip = 'Multi-step refresh in Graduate Review:\n1. Opens the Graduate Review Roster tab in a new tab.\n2. Click Import from MyGrad there and run your MyGrad Table Audit bookmarklet to refresh continuing graduate students.\n3. Return here and click Re-check Freshness & Merge.';
+      const syncRosterTip = '1-Click direct continuing roster sync from MyGrad:\n1. Opens MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmarklet once in that tab.\n3. Continuing students, GPA, leave status, committees, candidacy, ANTH 800 credits, and MyGrad IDs sync directly to Graduate Review and this app without losing manual advisor fields.';
+      const rosterRefreshTip = 'Backup manual path: opens the Graduate Review Roster tab in a new tab if you prefer to review or edit individual student rows there directly. Return here afterward to re-check freshness.';
       const recheckRosterTip = 'Re-reads Graduate Review Students, auto-marks any newly enrolled Incoming_Students rows as merged, and refreshes missing-application alerts.';
       const addIncTip = 'Adds or updates one newly admitted student in Incoming_Students so Guaranteed-Funding Guardrails track their funding before they appear in Graduate Review.';
       const bulkIncTip = 'Parses the pasted CSV or TSV cohort list (with header row) and upserts all students into Incoming_Students for the active cycle.';
@@ -863,9 +877,12 @@
           '</div>' +
           '<p id="rosterSummary" class="muted" style="margin:0 0 8px">' + rosterSummaryHtml + '</p>' +
           '<div class="actions" style="margin-top:0">' +
-            '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Refresh Continuing Students (Grad Review) <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></a>' +
+            '<button type="button" class="btn" id="syncRosterMyGradBtn" onclick="startContinuingRosterSync()"' + tipAttrs(syncRosterTip) + '>Sync Continuing Roster from MyGrad (1-Click) <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+            '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn secondary" onclick="markGradReviewBackupOpened()" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup)</a>' +
             '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="loadDashboard()"' + tipAttrs(recheckRosterTip) + '>Re-check Freshness &amp; Merge <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+            renderStatusSpan('rosterSyncMsg') +
           '</div>' +
+          '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
           '<details class="sub-acc" id="subQuickAdd"' + quickAddOpen + ' ontoggle="SUB_DETAILS_OPEN.subQuickAdd=this.open">' +
             '<summary>Quick-Add a newly admitted student</summary>' +
             '<div class="dates-grid">' +
@@ -1207,6 +1224,62 @@
           if (box) box.innerHTML = html;
         })
         .previewWeeklyTimesheetReminders();
+    }
+
+    let gradReviewBackupOpened = false;
+
+    function markGradReviewBackupOpened() {
+      gradReviewBackupOpened = true;
+      setMsg('rosterSyncMsg', 'Opened Graduate Review Roster in a new tab. When you return here, click Re-check Freshness & Merge to refresh counts.');
+    }
+
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('focus', () => {
+        if (!gradReviewBackupOpened) return;
+        gradReviewBackupOpened = false;
+        setMsg('rosterSyncMsg', 'Welcome back from Graduate Review — click Re-check Freshness & Merge if you updated the roster there.', 'ok');
+      });
+    }
+
+    function renderRosterSyncChecklist(activeStep, doneSummary) {
+      const steps = [
+        '1. MyGrad tab opened — sign in with UW NetID if prompted',
+        '2. Click your MyGrad Table Audit bookmarklet once',
+        doneSummary || '3. Saving continuing students and MyGrad IDs...'
+      ];
+      const html = '<div class="sync-checklist">' +
+        steps.map((txt, idx) => {
+          const stepNum = idx + 1;
+          const isDone = activeStep > stepNum || activeStep === 4;
+          const isActive = activeStep === stepNum;
+          const cls = isDone ? 'sync-step done' : (isActive ? 'sync-step active' : 'sync-step');
+          const icon = isDone ? '✓ ' : (isActive ? '▸ ' : '○ ');
+          return '<div class="' + cls + '">' + icon + esc(txt) + '</div>';
+        }).join('') +
+      '</div>';
+      UI_CACHE.rosterStepsHtml = html;
+      const box = document.getElementById('rosterSyncSteps');
+      if (box) box.innerHTML = html;
+    }
+
+    function startContinuingRosterSync() {
+      const btn = document.getElementById('syncRosterMyGradBtn');
+      if (btn) btn.disabled = true;
+      setMsg('rosterSyncMsg', 'Opening MyGrad student list...');
+      google.script.run
+        .withSuccessHandler(cfg => {
+          if (btn) btn.disabled = false;
+          const url = (cfg && cfg.myGradUrl) || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.list/home/studentlist?orgid=14';
+          pendingMyGradConfig = { type: 'mygrad-config', mode: 'prefill', quarters: [] };
+          window.open(url, '_blank');
+          renderRosterSyncChecklist(2);
+          setMsg('rosterSyncMsg', 'MyGrad opened — click your MyGrad Table Audit bookmarklet once in that tab.');
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          setMsg('rosterSyncMsg', e.message, 'bad');
+        })
+        .getTranscriptPrefillBridgeConfig();
     }
 
     function startMyGradIdsSync() {
@@ -1643,14 +1716,33 @@
       });
     }
 
-    // Q1/Q2/Q11 MyGrad Bridge (Fast 2-second MyGrad IDs + Full Transcript Eligibility Pre-Fill)
+    // Q1/Q2/Q11 + Wave I1 MyGrad Bridge (Continuing Roster 1-Click Prefill + Fast 2-sec MyGrad IDs + Eligibility Pre-Fill)
     window.addEventListener('message', e => {
       if (e.origin !== MYGRAD_ORIGIN) return;
       const d = e.data || {};
       if (d.type === 'mygrad-ready' && pendingMyGradConfig) {
         e.source.postMessage(pendingMyGradConfig, e.origin);
+        if (pendingMyGradConfig.mode === 'prefill') {
+          renderRosterSyncChecklist(2);
+          setMsg('rosterSyncMsg', 'Bookmarklet connected — collecting continuing student records from MyGrad...');
+        }
       } else if (d.type === 'mygrad-error') {
-        setMsg('prefillMsg', d.error || 'MyGrad bookmarklet error.', 'bad');
+        const targetMsgId = (pendingMyGradConfig && pendingMyGradConfig.mode === 'prefill') ? 'rosterSyncMsg' : 'prefillMsg';
+        setMsg(targetMsgId, d.error || 'MyGrad bookmarklet error.', 'bad');
+      } else if (d.type === 'mygrad-data' && d.mode === 'prefill') {
+        pendingMyGradConfig = null;
+        renderRosterSyncChecklist(3);
+        setMsg('rosterSyncMsg', 'Received ' + ((d.students && d.students.length) || 0) + ' student(s) from MyGrad. Saving to Graduate Review & MyGrad IDs...');
+        google.script.run
+          .withSuccessHandler(r => {
+            const failNote = (r && r.failuresCount > 0) ? (' (' + r.failuresCount + ' partial fetch warning(s) — existing values preserved)') : '';
+            const summary = '3. Saved ' + (r.total || 0) + ' continuing student(s) (' + (r.added || 0) + ' added, ' + (r.updated || 0) + ' updated) and ' + (r.mygradIdsSaved || 0) + ' MyGrad ID(s).' + failNote;
+            renderRosterSyncChecklist(4, summary);
+            setMsg('rosterSyncMsg', 'Roster synced (' + (r.total || 0) + ' students, ' + (r.mygradIdsSaved || 0) + ' MyGrad IDs). You can close the MyGrad tab.', 'ok');
+            loadDashboard();
+          })
+          .withFailureHandler(err => setMsg('rosterSyncMsg', 'Roster sync failed: ' + err.message, 'bad'))
+          .syncContinuingRosterFromMyGrad(d);
       } else if (d.type === 'uw-mygrad-ids' || (d.type === 'mygrad-data' && d.mode === 'mygrad-ids')) {
         pendingMyGradConfig = null;
         setMsg('prefillMsg', 'Received MyGrad IDs. Saving...');

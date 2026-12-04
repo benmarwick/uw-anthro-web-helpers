@@ -85,7 +85,7 @@
     <section class="section active card" id="sec-1">
       <h2 style="margin-top:0;color:var(--primary)">Step 1: Applicant Profile, Standing &amp; Guaranteed Funding</h2>
       <div class="tip">
-        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, answer <strong>Yes</strong> below and upload your funding offer letter in Step 4 (unless your verified letter is already on file) so the GPC can verify and protect your funded quarters.
+        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, answer <strong>Yes</strong> below and upload your guaranteed funding offer letter PDF in Step 4 so the GPC can verify and protect your funded quarters.
       </div>
       <div id="verifiedFundingStep1Banner" class="tip ok" style="display:none"></div>
       <div class="grid2">
@@ -203,9 +203,9 @@
       </div>
       <div id="fundingUploadWrap" class="card" style="background:var(--gold-tint);border-color:var(--border)">
         <div id="verifiedFundingStep4Banner" class="tip ok" style="display:none;margin-bottom:10px"></div>
-        <label style="margin-top:0" id="fundingUploadLabel">Guaranteed Funding Offer Letter (required if you selected Guaranteed Funding in Step 1)</label>
-        <input type="file" id="fileFunding" accept=".pdf,.docx,.png,.jpg,.jpeg">
-        <div class="muted" id="fundingFileNote">Upload the letter confirming your guaranteed funding quarters.</div>
+        <label style="margin-top:0" id="fundingUploadLabel">Guaranteed Funding Offer Letter PDF (required in every application claiming Guaranteed Funding in Step 1)</label>
+        <input type="file" id="fileFunding" accept=".pdf,.docx,.png,.jpg,.jpeg" onchange="renderReviewSummary()">
+        <div class="muted" id="fundingFileNote">Upload your guaranteed funding offer letter PDF before submitting (required on every funded application).</div>
       </div>
       <div class="grid2">
         <div>
@@ -302,6 +302,13 @@
     }
 
     function renderVerifiedFundingBanners(d) {
+      const hasDraftLetter = Boolean(d && d.existingApp && d.existingApp.Funding_Letter_File_ID);
+      if (hasDraftLetter) {
+        document.getElementById('fundingFileNote').textContent = 'A guaranteed funding offer letter is already attached to your current-cycle application. Upload a new file only to replace it.';
+      } else {
+        document.getElementById('fundingFileNote').textContent = 'Upload your current guaranteed funding offer letter PDF before submitting (required on every application claiming Guaranteed Funding).';
+      }
+
       const vf = d && d.verifiedFunding;
       if (!vf || !vf.verified) return;
       const qLabels = [
@@ -310,8 +317,8 @@
         vf.fundedSP ? (d.cycle.Quarter_SP || 'Spring') : ''
       ].filter(Boolean);
       const qText = qLabels.length ? qLabels.join(', ') : 'None';
-      const msg = '<strong>Verified funding offer letter already on file for ' + esc(d.cycle.Cycle_ID) +
-        ' (' + esc(qText) + ')</strong> — re-upload only if your funding changed.';
+      const msg = '<strong>Prior department funding record on file for ' + esc(d.cycle.Cycle_ID) +
+        ' (' + esc(qText) + ')</strong> — we pre-checked your quarters for convenience, and you must still upload your current funding offer letter PDF in Step 4 before submitting.';
 
       const b1 = document.getElementById('verifiedFundingStep1Banner');
       b1.innerHTML = msg;
@@ -320,8 +327,7 @@
       const b4 = document.getElementById('verifiedFundingStep4Banner');
       b4.innerHTML = msg;
       b4.style.display = 'block';
-      document.getElementById('fundingUploadLabel').textContent = 'Guaranteed Funding Offer Letter (optional — verified letter already on file)';
-      document.getElementById('fundingFileNote').textContent = 'You do not need to re-upload unless your funding terms have changed.';
+      document.getElementById('fundingUploadLabel').textContent = 'Guaranteed Funding Offer Letter PDF (required — please upload your current funding offer letter for this application)';
     }
 
     function renderPrefillBanners(d) {
@@ -499,8 +505,20 @@
       document.getElementById('fundingUploadWrap').style.display = funded.length ? 'block' : 'none';
 
       const vf = APP && APP.verifiedFunding;
+      const hasFileNow = Boolean(
+        (document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0]) ||
+        (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID)
+      );
+      const fundingStatusPill = funded.length
+        ? (hasFileNow
+            ? ' <span class="pill transcript">Funding letter attached</span>'
+            : ' <span class="pill amber">Funding letter upload required</span>')
+        : '';
+      const ledgerHint = (funded.length && vf && vf.verified)
+        ? ' <span class="pill">Prior department record noted</span>'
+        : '';
       const fundingLine = funded.length
-        ? (esc(funded.join(', ')) + (vf && vf.verified ? ' <span class="pill transcript">Verified letter on file</span>' : ''))
+        ? (esc(funded.join(', ')) + fundingStatusPill + ledgerHint)
         : 'None';
 
       document.getElementById('reviewSummary').innerHTML =
@@ -541,17 +559,26 @@
         return;
       }
 
+      const anyFunded = Boolean(
+        document.getElementById('fundAU').checked ||
+        document.getElementById('fundWI').checked ||
+        document.getElementById('fundSP').checked
+      );
+      const fFund = document.getElementById('fileFunding').files[0];
+      const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
+      if (submitFinal && anyFunded && !fFund && !existingFundingFileId) {
+        alert('Please upload your guaranteed funding offer letter PDF in Step 4 before submitting. A funding offer letter upload is required on every application claiming guaranteed funding.');
+        goStep(4);
+        return;
+      }
+
       document.getElementById('saveIndicator').textContent = submitFinal ? 'Submitting...' : 'Saving draft...';
       const uploads = {};
-      const fFund = document.getElementById('fileFunding').files[0];
       if (fFund) uploads.fundingLetter = await readFileAsBase64(fFund);
       const fCv = document.getElementById('fileCv').files[0];
       if (fCv) uploads.cv = await readFileAsBase64(fCv);
       const oeaFiles = Array.from(document.getElementById('fileOea').files || []);
       if (oeaFiles.length) uploads.oeaFiles = await Promise.all(oeaFiles.map(readFileAsBase64));
-
-      const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID)
-        || (APP && APP.verifiedFunding && APP.verifiedFunding.verified ? APP.verifiedFunding.archiveFileId : '');
 
       google.script.run.withSuccessHandler(res => {
         document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
