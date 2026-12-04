@@ -62,6 +62,8 @@ function buildLaunchFreshness_(sources, nowMs) {
   const transcriptPrefill = Array.isArray(src.transcriptPrefill) ? src.transcriptPrefill : [];
   const fundingLedger = Array.isArray(src.fundingLedger) ? src.fundingLedger : [];
   const incomingStudents = Array.isArray(src.incomingStudents) ? src.incomingStudents : [];
+  const cycleSnapshots = Array.isArray(src.cycleSnapshots) ? src.cycleSnapshots : [];
+  const cycle = src.cycle || {};
   const roster = src.roster || {};
 
   function latestAuditFor(actions) {
@@ -96,6 +98,15 @@ function buildLaunchFreshness_(sources, nowMs) {
         String(e.Status || '').trim().toUpperCase() === 'SENT';
     }).map(function (e) { return e.Timestamp; })
   );
+  const asePublishedAt = maxIsoTimestamp_(
+    cycleSnapshots.map(function (s) { return s.Published_At; })
+      .concat([cycle.Published_At, latestAuditFor(['PUBLISH_ASE_DOCUMENT', 'PUBLISH_ASE_SNAPSHOT'])])
+  );
+  const asePublishedAge = formatRelativeAge_(asePublishedAt, now);
+  const asePublishedDate = toIsoDateOrEmpty_(asePublishedAt);
+  const asePublishedLabel = asePublishedAge === 'never'
+    ? 'never published'
+    : ('last published ' + (asePublishedDate ? (asePublishedDate + ' · ' + asePublishedAge) : asePublishedAge));
   const dashboardLoadedAt = new Date(now).toISOString();
 
   function phrase(verb, iso) {
@@ -111,6 +122,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingSyncedAt: legacyFundingSyncedAt,
     instructorsSyncedAt: instructorsSyncedAt,
     remindersLastSentAt: remindersLastSentAt,
+    asePublishedAt: asePublishedAt,
     dashboardLoadedAt: dashboardLoadedAt,
     rosterAge: formatRelativeAge_(rosterUpdatedAt, now),
     mygradIdsAge: formatRelativeAge_(mygradIdsSyncedAt, now),
@@ -118,6 +130,8 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingAge: formatRelativeAge_(legacyFundingSyncedAt, now),
     instructorsAge: formatRelativeAge_(instructorsSyncedAt, now),
     remindersAge: formatRelativeAge_(remindersLastSentAt, now),
+    asePublishedAge: asePublishedAge,
+    asePublishedDate: asePublishedDate,
     dashboardLoadedAge: formatRelativeAge_(dashboardLoadedAt, now),
     rosterLabel: phrase('refreshed', rosterUpdatedAt),
     mygradIdsLabel: phrase('synced', mygradIdsSyncedAt),
@@ -125,6 +139,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingLabel: phrase('synced', legacyFundingSyncedAt),
     instructorsLabel: phrase('synced', instructorsSyncedAt),
     remindersLabel: phrase('sent', remindersLastSentAt),
+    asePublishedLabel: asePublishedLabel,
     dashboardLoadedLabel: phrase('refreshed', dashboardLoadedAt)
   };
 }
@@ -706,7 +721,7 @@ function buildLaunchStageMetrics_(datasets) {
     ? quarterFill.map(function (q) { return q.quarter + ' ' + q.filled + '/' + q.needed; }).join(' · ')
     : 'No active forecast rows loaded';
 
-  // Wave G7: Live Health Monitors (outside the numbered workflow task table)
+  // Wave G7 / H6: Live Status Monitors (outside the numbered workflow task table)
   const monitors = [
     {
       key: 'guaranteedCoverage',
@@ -809,7 +824,7 @@ function buildLaunchStageMetrics_(datasets) {
         ' · ' + mygradIdCount + ' MyGrad IDs · ' + ledgerRows.length + ' ledger rows',
       alert: false,
       view: 'launch',
-      primaryActionLabel: 'Open Step 0 Utilities',
+      primaryActionLabel: 'Expand Step 0 Prep Panel',
       breakdown: {
         hasCycleDates: hasCycleDates,
         rosterActiveCount: rosterActiveCount,
@@ -1658,6 +1673,8 @@ function getLaunchDashboardData(cycleId) {
     incomingStudents: incomingStudents,
     transcriptPrefill: transcriptPrefill,
     fundingLedger: fundingLedger,
+    cycleSnapshots: cycleSnapshots,
+    cycle: normalizedCycle,
     auditLog: auditLog,
     emailLog: emailLog
   });

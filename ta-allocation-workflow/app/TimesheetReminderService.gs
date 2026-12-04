@@ -433,14 +433,17 @@ function evaluateTimesheetReminderEligibility_(asg, ctx) {
 }
 
 /**
- * Composes a warm, branded warm-ochre weekly timesheet reminder email for an
- * active TA (To TA only, no instructor CC).
+ * Composes a warm, plain-prose weekly timesheet reminder email for an active TA
+ * (To TA only, no instructor CC; inline warm-ochre link, zero tables, zero buttons).
  */
 function composeTimesheetReminderEmail_(asg, settings) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const taFirst = typeof firstNameOf_ === 'function'
     ? firstNameOf_(asg.TA_Name)
     : (String(asg.TA_Name || '').trim().split(/\s+/)[0] || 'there');
+  const profName = (asg.Instructor_Name && typeof formatProfessorName_ === 'function')
+    ? formatProfessorName_(asg.Instructor_Name, 'your instructor')
+    : 'your instructor';
   const qShort = String(asg.Quarter || '').trim();
   const qFull = typeof quarterDisplayName_ === 'function' ? quarterDisplayName_(qShort) : qShort;
   const courseCode = String(asg.Course_Code || '').trim();
@@ -450,23 +453,19 @@ function composeTimesheetReminderEmail_(asg, settings) {
   const subject = prefix + ' Weekly timesheet check-in - ' + courseCode + ' (' + qShort + ')';
   const rendered = renderTaAllocEmail_({
     settings: s,
-    bannerTitle: 'WEEKLY TA TIMESHEET CHECK-IN',
-    role: 'Teaching Assistant',
-    scope: courseCode + ' (' + qFull + ') · Weekly workload tracking (automatic reminders stop once end-of-quarter TA evaluations begin)',
     greeting: 'Hi ' + taFirst + ',',
     before: [
       epara_(
         et_('Here is a friendly weekly reminder to take two minutes to log your hours for '),
         eb_(courseCode + ' (' + qFull + ')'),
-        et_(' in your private TA timesheet copy. Keeping it current each week helps you and your instructor keep workload balanced within your ASE appointment and makes end-of-quarter evaluation upload quick and easy.')
+        et_(' in your '),
+        timesheetUrl ? el_('private weekly TA timesheet', timesheetUrl) : et_('private weekly TA timesheet'),
+        et_('. Keeping it current each week helps you and ' + profName + ' keep workload balanced within your ASE appointment and makes end-of-quarter evaluation upload quick and easy.')
       )
-    ],
-    buttons: [
-      { label: 'Open My Weekly Timesheet (' + courseCode + ')', url: timesheetUrl }
     ],
     after: [
       epara_(
-        et_('Please bring your updated timesheet to your weekly check-in with your instructor. If your hours are trending above your appointment limit or you have any questions about your TA workload, please reply directly to this email.')
+        et_('Please bring your updated timesheet to your weekly check-in with ' + profName + '. If your hours are trending above your appointment limit or you have any questions about your TA workload, please reply directly to this email.')
       ),
       epara_(
         et_('These weekly reminders stop automatically as soon as end-of-quarter TA evaluations begin for your course.')

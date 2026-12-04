@@ -30,6 +30,7 @@ global.courseQuarterMatchKey_ = rnk.courseQuarterMatchKey_;
 
 const eml = require('../EmailRenderer.gs');
 global.escapeEmailHtml_ = eml.escapeEmailHtml_;
+global.formatProfessorName_ = eml.formatProfessorName_;
 global.et_ = eml.et_;
 global.eb_ = eml.eb_;
 global.el_ = eml.el_;
@@ -375,9 +376,9 @@ test('Q4: EmailRenderer & AssignmentMailer render streamlined minimalist layout 
 
   assert(email.htmlBody.includes('border-top:3px solid #8A5A00'), 'Must use crisp 3px ochre top rule');
   assert(!email.htmlBody.includes('background:#8A5A00;color:#ffffff;padding:12px 16px'), 'Chunky dark banner box should be removed');
-  assert(email.htmlBody.includes('role="presentation"') && email.htmlBody.includes('Contract Start'), 'Must render compact detailsGrid');
-  assert(email.htmlBody.includes('<ol ') && email.htmlBody.includes('Next Steps'), 'Must render numbered Next Steps list');
-  assert(email.htmlBody.includes('font-size:11px;color:#6B7280'), 'Must render quiet 11px copyable URL fallback');
+  assert(!email.htmlBody.includes('<table'), 'Wave H1: minimalist plain-prose email must have zero tables');
+  assert(email.htmlBody.includes('Formally confirm or decline your assignment by clicking here'), 'Wave H4: must render inline TA confirm/decline link');
+  assert(email.htmlBody.includes('private weekly TA timesheet'), 'Must include inline weekly timesheet link');
   assert(email.htmlBody.includes(cfg.CONFIG.PRIVACY_POLICY_URL), 'Must preserve Privacy Policy footer link');
   assert(email.senderName.includes('Ben Marwick') && email.senderName.includes('Graduate Program Coordinator'));
 });
@@ -414,7 +415,7 @@ test('Q7: validateDeclinePayload_ & composeDeclineAlertEmail_ enforce structured
     { Assignment_ID: 'ASG-9', Quarter: 'AUT27', Course_Code: 'ANTH 213', TA_Name: 'Zdena Koval', TA_Email: 'zdena@uw.edu', Guaranteed_Funding_Quarter: 'Yes' },
     { declineReason: extReason, studentNote: 'NSF GRFP AUT27-SPR28', workbenchUrl: 'https://script.google.com/exec?view=workbench' }
   );
-  assert(alert.body.includes('Decline Reason: ' + extReason));
+  assert(alert.body.includes('Decline reason: ' + extReason));
   assert(alert.body.includes('NSF GRFP AUT27-SPR28'));
   assert(alert.body.includes('Funding_Exception_Note'), 'External funding decline alert must remind GPC to update Funding_Exception_Note');
 });

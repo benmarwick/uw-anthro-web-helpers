@@ -1236,6 +1236,103 @@ function buildWorkbenchCourseTitlesMap_(courseRows) {
 }
 
 /**
+ * Wave H8/H9: Computes relative age strings matching LaunchService.formatRelativeAge_
+ * ('just now', 'today', '1 day ago', 'N days ago', 'never') so Workbench works
+ * standalone in Node unit tests and identically in Apps Script.
+ */
+function wbRelativeAge_(isoStr, nowMs) {
+  if (typeof formatRelativeAge_ === 'function') {
+    return formatRelativeAge_(isoStr, nowMs);
+  }
+  if (!isoStr) return 'never';
+  const ts = (isoStr instanceof Date) ? isoStr.getTime() : Date.parse(String(isoStr).trim());
+  if (isNaN(ts)) return 'never';
+  const now = (nowMs !== undefined && nowMs !== null && !isNaN(Number(nowMs))) ? Number(nowMs) : Date.now();
+  const diffMs = Math.max(0, now - ts);
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffMin < 5) return 'just now';
+  if (diffDays < 1) return 'today';
+  if (diffDays === 1) return '1 day ago';
+  return diffDays + ' days ago';
+}
+
+/**
+ * Wave H8/H9: Pure aggregator reading Audit_Log rows to compute the latest ISO
+ * timestamps, relative ages, and short button labels for all Workbench header
+ * actions (Auto-Fill Instructors, Time Schedule Sync, Funding OCR, Push to
+ * TA Evaluations, and Ranking Run).
+ */
+function buildWorkbenchActionTimestamps_(auditRows, nowMs) {
+  const now = (nowMs !== undefined && nowMs !== null && !isNaN(Number(nowMs))) ? Number(nowMs) : Date.now();
+  const actionMap = {
+    AUTO_FILL_INSTRUCTORS: 'autoFillInstructorsAt',
+    SYNC_TIME_SCHEDULE: 'timeScheduleSyncAt',
+    PARSE_FUNDING_LETTERS: 'fundingOcrAt',
+    PUSH_TO_TA_EVALUATIONS: 'pushToEvalsAt',
+    RUN_RANKING: 'rankingRunAt'
+  };
+  const latest = {
+    autoFillInstructorsAt: '',
+    timeScheduleSyncAt: '',
+    fundingOcrAt: '',
+    pushToEvalsAt: '',
+    rankingRunAt: ''
+  };
+  const latestMs = {
+    autoFillInstructorsAt: -1,
+    timeScheduleSyncAt: -1,
+    fundingOcrAt: -1,
+    pushToEvalsAt: -1,
+    rankingRunAt: -1
+  };
+
+  (auditRows || []).forEach(function (row) {
+    if (!row) return;
+    const action = String(row.Action || '').trim().toUpperCase();
+    const key = actionMap[action];
+    if (!key) return;
+    const rawTs = row.Timestamp;
+    if (!rawTs) return;
+    const iso = (rawTs instanceof Date && !isNaN(rawTs.getTime())) ? rawTs.toISOString() : String(rawTs).trim();
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (!isNaN(ms)) {
+      if (ms >= latestMs[key]) {
+        latestMs[key] = ms;
+        latest[key] = iso;
+      }
+    } else if (iso > latest[key]) {
+      latest[key] = iso;
+    }
+  });
+
+  const autoFillAge = wbRelativeAge_(latest.autoFillInstructorsAt, now);
+  const tsSyncAge = wbRelativeAge_(latest.timeScheduleSyncAt, now);
+  const fundingAge = wbRelativeAge_(latest.fundingOcrAt, now);
+  const pushAge = wbRelativeAge_(latest.pushToEvalsAt, now);
+  const rankAge = wbRelativeAge_(latest.rankingRunAt, now);
+
+  return {
+    autoFillInstructorsAt: latest.autoFillInstructorsAt,
+    autoFillInstructorsAge: autoFillAge,
+    autoFillInstructorsLabel: latest.autoFillInstructorsAt ? ('last synced ' + autoFillAge) : 'never synced',
+    timeScheduleSyncAt: latest.timeScheduleSyncAt,
+    timeScheduleSyncAge: tsSyncAge,
+    timeScheduleSyncLabel: latest.timeScheduleSyncAt ? ('last synced ' + tsSyncAge) : 'never synced',
+    fundingOcrAt: latest.fundingOcrAt,
+    fundingOcrAge: fundingAge,
+    fundingOcrLabel: latest.fundingOcrAt ? ('last parsed ' + fundingAge) : 'never parsed',
+    pushToEvalsAt: latest.pushToEvalsAt,
+    pushToEvalsAge: pushAge,
+    pushToEvalsLabel: latest.pushToEvalsAt ? ('last pushed ' + pushAge) : 'never pushed',
+    rankingRunAt: latest.rankingRunAt,
+    rankingRunAge: rankAge,
+    rankingRunLabel: latest.rankingRunAt ? ('last ranked ' + rankAge) : 'never ranked'
+  };
+}
+
+/**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
 function getWorkbenchData(cycleId) {
@@ -1353,6 +1450,11 @@ function getWorkbenchData(cycleId) {
     }
   });
 
+  let actionTimestamps = buildWorkbenchActionTimestamps_([]);
+  try {
+    actionTimestamps = buildWorkbenchActionTimestamps_(readTabObjects_(CONFIG.TABS.AUDIT_LOG));
+  } catch (e) {}
+
   return {
     viewerEmail: email,
     appUrl: getAppUrl_(),
@@ -1362,6 +1464,7 @@ function getWorkbenchData(cycleId) {
     courseTitles: courseTitles,
     mygradLinksByEmail: mygradLinksByEmail,
     priorTaCountByEmail: priorTaCountByEmail,
+    actionTimestamps: actionTimestamps,
     applications: applications,
     assignments: assignments,
     rankedApplicants: ranked,
@@ -1648,6 +1751,7 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizeMyGradIdRows_,
     buildMyGradLinksMap_,
     buildWorkbenchCourseTitlesMap_,
+    buildWorkbenchActionTimestamps_,
     attachDeclineReasonsToAssignments_,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_

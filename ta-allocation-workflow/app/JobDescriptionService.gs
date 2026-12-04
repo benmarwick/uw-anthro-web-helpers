@@ -48,51 +48,63 @@ function resolveJobDescriptionViewerRole_(viewerEmail, instrEmail, taEmail, jdSt
 /**
  * Pure email builder for the dedicated Instructor Job Description invite email
  * sent automatically when a TA accepts an offer (or manually from the Workbench).
+ * Plain inline-linked prose (zero tables, zero buttons, zero pre-salutation header).
  */
 function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
   const o = opts || {};
   const settings = o.settings || CONFIG;
-  const instrName = String(asg.Instructor_Name || 'Instructor').trim();
+  const profName = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
+    : String(asg.Instructor_Name || 'Instructor').trim();
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   const taName = String(asg.TA_Name || 'your assigned TA').trim();
-  const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
+  const taFirst = typeof firstNameOf_ === 'function'
+    ? firstNameOf_(taName)
+    : (taName.split(/\s+/)[0] || 'your TA');
   const qShort = String(asg.Quarter || '').trim();
   const qFull = typeof quarterDisplayName_ === 'function' ? quarterDisplayName_(qShort) : qShort;
   const contractStart = typeof formatContractStartDate_ === 'function'
-    ? (formatContractStartDate_(asg.Contract_Start_Date) || 'before the first day of class')
-    : (String(asg.Contract_Start_Date || '').trim() || 'before the first day of class');
+    ? (formatContractStartDate_(asg.Contract_Start_Date) || 'the contract start date')
+    : (String(asg.Contract_Start_Date || '').trim() || 'the contract start date');
   const jdUrl = o.jdUrl || '';
   const timesheetUrl = o.timesheetUrl || asg.Timesheet_URL || '';
 
-  const detailsGrid = [
-    { label: 'Course', value: asg.Course_Code + (asg.Meeting_Schedule ? ' (' + asg.Meeting_Schedule + ')' : '') },
-    { label: 'Quarter', value: qFull + (qShort && qFull !== qShort ? ' (' + qShort + ')' : '') },
-    { label: 'Assigned TA', value: taName + (taEmail ? ' (' + taEmail + ')' : '') },
-    { label: 'Contract Start', value: contractStart }
+  const beforeParas = [
+    epara_(
+      eb_(taName),
+      et_(' has confirmed their TA assignment for '),
+      eb_(asg.Course_Code + ' (' + qFull + ')'),
+      et_('.')
+    ),
+    epara_(
+      et_('Please complete the '),
+      jdUrl ? el_('Teaching Assistant Job Description form', jdUrl) : et_('Teaching Assistant Job Description form'),
+      et_(' before the first day of class (contract starts ' + contractStart + '). After you complete this, a copy will be sent to ' + taFirst + ' for review and signature.')
+    )
   ];
+
+  const afterParas = [];
   if (timesheetUrl) {
-    detailsGrid.push({ label: 'Weekly Timesheet', value: el_('View TA weekly timesheet', timesheetUrl) });
+    afterParas.push(
+      epara_(
+        et_('You can also view ' + taFirst + '\'s '),
+        el_('private weekly TA timesheet', timesheetUrl),
+        et_(' anytime during the quarter. Once both of you sign, a completed PDF copy will be archived in UW Anthropology Drive and emailed automatically to ' + settings.ADVISOR_EMAIL + ', you, and ' + taFirst + '.')
+      )
+    );
+  } else {
+    afterParas.push(
+      epara_(
+        et_('Once both of you sign, a completed PDF copy will be archived in UW Anthropology Drive and emailed automatically to ' + settings.ADVISOR_EMAIL + ', you, and ' + taFirst + '.')
+      )
+    );
   }
 
-  const nextSteps = [
-    epara_(eb_('Step 1 (Instructor): '), et_('Open the '), jdUrl ? el_('Teaching Assistant Job Description form', jdUrl) : et_('Teaching Assistant Job Description form'), et_(', select assigned duties from the 30-item UW Anthropology TA checklist, enter expected weekly hours, expectations for satisfactory performance, and your written feedback plan, then sign.')),
-    epara_(eb_('Step 2 (TA): '), et_(taName + ' automatically receives a link to review and countersign before the first day of class.')),
-    epara_(eb_('Step 3 (Archive): '), et_('Once both parties sign, a completed PDF is archived in UW Anthropology Drive and emailed to ' + settings.ADVISOR_EMAIL + ', you, and ' + taName + '.'))
-  ];
-
-  const greetingName = typeof firstNameOf_ === 'function' ? firstNameOf_(instrName) : instrName;
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    bannerTitle: 'ACTION NEEDED — COMPLETE TA JOB DESCRIPTION',
-    role: 'Course Instructor',
-    scope: asg.Course_Code + ' (' + qFull + ') · Start-of-quarter TA Job Description (due before first day of class)',
-    greeting: 'Dear ' + greetingName + ',',
-    before: [
-      epara_(eb_(taName), et_(' has confirmed their TA assignment for '), eb_(asg.Course_Code + ' (' + qFull + ')'), et_('. Please complete and sign the digital Teaching Assistant Job Description form before the first day of class.'))
-    ],
-    detailsGrid: detailsGrid,
-    buttons: jdUrl ? [{ label: 'Complete TA Job Description Form', url: jdUrl }] : [],
-    nextSteps: nextSteps,
+    greeting: 'Dear ' + profName + ',',
+    before: beforeParas,
+    after: afterParas,
     signInNote: 'Open this link while signed in to Google as ' + instrEmail + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
     referenceId: asg.Assignment_ID || (asg.Course_Code + '-' + qShort)
   });
@@ -315,24 +327,27 @@ function submitInstructorJobDescription(token, payload) {
 
   asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('TA_REVIEW_PENDING');
 
-  // Notify TA to review and countersign
+  // Notify TA to review and countersign (plain prose with inline link)
   const appUrl = getAppUrl_();
   const jdUrl = appUrl ? (appUrl + '?view=job-description&token=' + encodeURIComponent(token)) : '';
   const settings = getSettings_();
+  const profName = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
+    : String(asg.Instructor_Name || 'your course instructor').trim();
   if (rec.TA_Email) {
     const jdInvite = renderTaAllocEmail_({
       settings: settings,
-      bannerTitle: 'TA JOB DESCRIPTION — READY FOR YOUR SIGNATURE',
-      role: 'Teaching Assistant',
-      scope: asg.Course_Code + ' (' + asg.Quarter + ') · Start-of-quarter job description (before first day of class)',
       greeting: 'Dear ' + firstNameOf_(asg.TA_Name) + ',',
       before: [
-        epara_(eb_(asg.Instructor_Name), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
-        epara_(et_('Please review the selected duties, estimated weekly hours, expectations for satisfactory performance, and written feedback plan, then add your signature before the first day of class.'))
+        epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
+        epara_(
+          et_('Please '),
+          jdUrl ? el_('review and sign the Teaching Assistant Job Description form', jdUrl) : et_('review and sign the Teaching Assistant Job Description form'),
+          et_(' before the first day of class, confirming the selected duties, estimated weekly hours, expectations for satisfactory performance, and written feedback plan.')
+        )
       ],
-      buttons: [{ label: 'Review & Sign TA Job Description', url: jdUrl }],
       after: [
-        epara_(et_('Once you sign, a completed PDF copy is archived automatically and emailed to ' + settings.ADVISOR_EMAIL + ', your instructor, and you.'))
+        epara_(et_('Once you sign, a completed PDF copy is archived automatically and emailed to ' + settings.ADVISOR_EMAIL + ', ' + profName + ', and you.'))
       ],
       signInNote: 'Open this link while signed in to Google as ' + rec.TA_Email + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
       referenceId: jdId
@@ -438,19 +453,24 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
   asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_PDF_URL') + 1).setValue(pdf.url);
 
   const settings = getSettings_();
+  const profName = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
+    : String(asg.Instructor_Name || 'Instructor').trim();
+  const taFirst = typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name) : String(asg.TA_Name || 'TA').trim();
   const recipients = [settings.ADVISOR_EMAIL, asg.Instructor_Email, asg.TA_Email].filter(Boolean).join(',');
   const doneMail = renderTaAllocEmail_({
     settings: settings,
-    bannerTitle: 'TA JOB DESCRIPTION COMPLETED & ARCHIVED',
-    role: 'Course Instructor, Teaching Assistant & Graduate Student Administrator',
-    scope: asg.Course_Code + ' (' + asg.Quarter + ') · Signed start-of-quarter TA Job Description PDF',
-    greeting: 'Hello ' + asg.Instructor_Name + ' and ' + asg.TA_Name + ',',
+    greeting: 'Dear ' + profName + ' and ' + taFirst + ',',
     before: [
-      epara_(et_('Both parties have signed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('. The signed PDF is attached to this email and archived in UW Anthropology Drive.')),
-      epara_(eb_('Instructor: '), et_(asg.Instructor_Name + ' (' + asg.Instructor_Email + ')')),
-      epara_(eb_('Teaching Assistant: '), et_(asg.TA_Name + ' (' + asg.TA_Email + ')'))
+      epara_(
+        et_('Both parties have signed the Teaching Assistant Job Description form for '),
+        eb_(asg.Course_Code + ' (' + asg.Quarter + ')'),
+        et_('. The signed PDF is attached to this email, and you can also '),
+        pdf.url ? el_('open the archived Job Description PDF', pdf.url) : et_('view the archived Job Description PDF'),
+        et_(' in UW Anthropology Drive.')
+      ),
+      epara_(et_('Instructor: ' + profName + ' (' + asg.Instructor_Email + '). Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ').'))
     ],
-    buttons: [{ label: 'Open Archived Job Description PDF', url: pdf.url }],
     after: [epara_(et_('A copy has been delivered automatically to ' + settings.ADVISOR_EMAIL + '.'))],
     referenceId: jd.Job_Desc_ID
   });

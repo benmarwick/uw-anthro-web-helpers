@@ -1,13 +1,89 @@
 /**
- * Minimalist Editorial HTML + Plain-Text Email Renderer for TA Allocation & ASE Policy
+ * Minimalist Plain-Prose HTML + Plain-Text Email Renderer for TA Allocation & ASE Policy
  *
- * Streamlined low-bloat layout: clean white card with a crisp 3px warm-ochre top rule
- * (#8A5A00), uppercase department kicker, compact metadata hairline, optional key-value
- * detailsGrid, clear primary CTA with subtle copyable URL, numbered Next Steps, and a
- * quiet footer preserving Graduate Program Coordinator identity, replyTo, and Privacy Policy.
+ * Clean personal-email layout: white canvas with a subtle 3px warm-ochre top rule (#8A5A00),
+ * starting directly at the salutation (zero pre-salutation banner/metadata header, zero tables,
+ * zero styled CTA buttons), inline warm-ochre links, Graduate Program Coordinator sign-off,
+ * and a quiet 12px footer with Privacy Policy and reply routing.
  *
  * Also enforces the global Dry-Run Safe-Mode email lock inside sendFormattedTaEmail_().
  */
+
+const EMAIL_SURNAME_PARTICLES_ = {
+  van: true, von: true, de: true, del: true, della: true, di: true, da: true,
+  dos: true, das: true, du: true, la: true, le: true, el: true, al: true,
+  st: true, 'st.': true, saint: true, san: true, santa: true,
+  der: true, den: true, ter: true, ten: true, mac: true, mc: true,
+  bin: true, ibn: true, abu: true
+};
+
+/**
+ * Formats one or more instructor names as "Prof. <Surname>" (e.g., "Ben Marwick" -> "Prof. Marwick",
+ * "Marwick, Ben" -> "Prof. Marwick", "Prof. Ben Marwick" -> "Prof. Marwick",
+ * "Dr. D. Glover" -> "Prof. Glover", "Ben Marwick / Jane Doe" -> "Prof. Marwick and Prof. Doe").
+ * Handles multi-word surname particles (van, de, la, St.) and never double-prefixes "Prof. Prof.".
+ */
+function formatProfessorName_(rawName, fallback) {
+  const defaultFallback = fallback !== undefined ? String(fallback) : 'your course instructor';
+  const raw = String(rawName || '').trim();
+  if (!raw) return defaultFallback;
+  if (/^(your\s+course\s+instructor|your\s+instructor|instructor|tbd|staff|n\/a|unknown)$/i.test(raw)) {
+    return defaultFallback;
+  }
+
+  function formatSingle(entry) {
+    let s = String(entry || '').trim();
+    if (!s) return '';
+    // Remove parenthetical annotations such as "(ANTH)" or "(Co-Instructor)"
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    // Strip leading titles/honorifics repeatedly so "Prof. Prof." or "Assoc. Prof. Dr." never sticks
+    let prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^(?:(?:assoc|associate|asst|assistant|adjunct|visiting|emeritus|affiliate)\.?\s+)?(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+    }
+    // Strip trailing academic/generational suffixes
+    s = s.replace(/,?\s+(?:ph\.?\s*d\.?|m\.?\s*d\.?|ed\.?\s*d\.?|j\.?\s*d\.?|jr\.?|sr\.?|ii|iii|iv)\.?$/i, '').trim();
+    if (!s) return '';
+
+    let surname = '';
+    if (s.indexOf(',') !== -1) {
+      // "Last, First Middle" format -> take portion before first comma
+      surname = s.split(',')[0].trim();
+      // Strip any accidental title still on the surname part
+      surname = surname.replace(/^(?:prof(?:essor)?\.?|dr\.?)\s+/i, '').trim();
+    } else {
+      const tokens = s.split(/\s+/).filter(Boolean);
+      if (!tokens.length) return '';
+      if (tokens.length === 1) {
+        surname = tokens[0];
+      } else {
+        let idx = tokens.length - 1;
+        const parts = [tokens[idx]];
+        idx--;
+        while (idx > 0 && EMAIL_SURNAME_PARTICLES_[tokens[idx].toLowerCase()]) {
+          parts.unshift(tokens[idx]);
+          idx--;
+        }
+        surname = parts.join(' ');
+      }
+    }
+    surname = surname.replace(/[,;]+$/g, '').trim();
+    if (!surname) return '';
+    return 'Prof. ' + surname;
+  }
+
+  // Split co-instructors on "/", ";", "&", or " and "
+  const segments = raw
+    .split(/\s*(?:\/|;|&|\band\b)\s*/i)
+    .map(formatSingle)
+    .filter(Boolean);
+
+  if (!segments.length) return defaultFallback;
+  if (segments.length === 1) return segments[0];
+  if (segments.length === 2) return segments[0] + ' and ' + segments[1];
+  return segments.slice(0, -1).join(', ') + ', and ' + segments[segments.length - 1];
+}
 
 function escapeEmailHtml_(s) {
   return String(s == null ? '' : s)
@@ -101,14 +177,12 @@ function applySafeModeEmailGuard_(params, settings, cycleOrId) {
 }
 
 /**
- * Renders { htmlBody, body, senderName, replyTo } in a minimalist, high-readability
- * editorial email format:
- *   - 3px warm-ochre top rule (#8A5A00) on white background (no chunky dark banner box)
- *   - Compact metadata line over a 1px hairline
- *   - Optional key-value detailsGrid hairline strip
- *   - Clear primary CTA button + subtle 11px fallback link
- *   - Optional numbered nextSteps list
- *   - Quiet 12px footer with Privacy Policy, Reference ID, and GPC reply routing
+ * Renders { htmlBody, body, senderName, replyTo } in a minimalist, plain-prose
+ * personal email format (Wave H1-H3):
+ *   - Subtle 3px warm-ochre top rule (#8A5A00) on white background
+ *   - Begins directly at opts.greeting (zero pre-salutation header or metadata lines)
+ *   - Zero HTML tables (no detailsGrid) and zero styled CTA buttons (no opts.buttons)
+ *   - Inline warm-ochre links (#8A5A00), GPC sign-off, and quiet 12px footer with Privacy Policy
  */
 function renderTaAllocEmail_(opts) {
   const s = opts.settings || CONFIG;
@@ -116,33 +190,13 @@ function renderTaAllocEmail_(opts) {
   const gpcName = s.GPC_NAME || 'Ben Marwick';
   const gpcEmail = s.GPC_EMAIL || 'bmarwick@uw.edu';
   const privacyUrl = s.PRIVACY_POLICY_URL || CONFIG.PRIVACY_POLICY_URL;
-  const bannerTitle = opts.bannerTitle || 'TA Allocation & ASE Appointments';
-  const senderLabel = gpcName + ', Graduate Program Coordinator (Department of Anthropology)';
 
   const text = [];
   const html = [];
 
-  // Plain-text identity header
-  const headerLines = [
-    bannerTitle.toUpperCase(),
-    'From: ' + senderLabel
-  ];
-  if (opts.role) headerLines.push('Role: ' + opts.role);
-  if (opts.scope) headerLines.push('Scope: ' + opts.scope);
-  text.push(headerLines.join('\n'), '');
-
-  // Minimalist white editorial card with 3px warm-ochre top rule
+  // Minimalist white email wrapper with subtle 3px warm-ochre top rule; starts directly at salutation
   html.push(
-    '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.55;color:#1F2937;max-width:600px;background:#FFFFFF;border-top:3px solid ' + primary + ';padding:16px 4px 10px;">'
-  );
-  html.push(
-    '<div style="font-size:11px;letter-spacing:0.07em;text-transform:uppercase;color:' + primary + ';font-weight:700;">UW Department of Anthropology</div>' +
-    '<div style="font-size:18px;font-weight:700;color:#111827;margin:3px 0 6px;">' + escapeEmailHtml_(bannerTitle) + '</div>' +
-    '<div style="font-size:12.5px;color:#4B5563;padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid #E5E7EB;">' +
-    '<span><strong>From:</strong> ' + escapeEmailHtml_(senderLabel) + '</span>' +
-    (opts.role ? ' &middot; <span><strong>Role:</strong> ' + escapeEmailHtml_(opts.role) + '</span>' : '') +
-    (opts.scope ? '<div style="margin-top:2px;color:#6B7280;">' + escapeEmailHtml_(opts.scope) + '</div>' : '') +
-    '</div>'
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.55;color:#1F2937;max-width:600px;background:#FFFFFF;border-top:3px solid ' + primary + ';padding:14px 4px 10px;">'
   );
 
   // Greeting
@@ -151,41 +205,15 @@ function renderTaAllocEmail_(opts) {
     text.push(opts.greeting, '');
   }
 
-  // Body paragraphs before detailsGrid / buttons
+  // Main prose paragraphs
   (opts.before || []).forEach(function (p) {
     html.push('<p style="margin:0 0 12px;">' + p.html + '</p>');
     text.push(p.text, '');
   });
 
-  // Optional compact key-value detailsGrid (hairline rows, zero heavy fills)
-  if (Array.isArray(opts.detailsGrid) && opts.detailsGrid.length) {
-    const gridRowsHtml = opts.detailsGrid.map(function (item) {
-      const valHtml = (item.value && typeof item.value === 'object' && item.value.html !== undefined)
-        ? item.value.html
-        : escapeEmailHtml_(item.value);
-      return '<tr>' +
-        '<td style="padding:5px 12px 5px 0;color:#6B7280;font-size:12.5px;white-space:nowrap;vertical-align:top;width:120px;">' + escapeEmailHtml_(item.label) + '</td>' +
-        '<td style="padding:5px 0;color:#111827;font-size:13.5px;vertical-align:top;">' + valHtml + '</td>' +
-        '</tr>';
-    }).join('');
-    html.push(
-      '<table role="presentation" style="width:100%;border-collapse:collapse;border-top:1px solid #E5E7EB;border-bottom:1px solid #E5E7EB;margin:12px 0 16px;">' +
-      gridRowsHtml +
-      '</table>'
-    );
-    const gridText = opts.detailsGrid.map(function (item) {
-      const valTxt = (item.value && typeof item.value === 'object' && item.value.text !== undefined)
-        ? item.value.text
-        : String(item.value || '');
-      return item.label + ': ' + valTxt;
-    });
-    text.push(gridText.join('\n'), '');
-  }
-
-  // Optional numbered Next Steps list (rendered BEFORE action buttons so recipients read Next Steps first)
+  // Optional numbered Next Steps list when explicitly supplied by a caller
   if (Array.isArray(opts.nextSteps) && opts.nextSteps.length) {
     html.push(
-      '<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#4B5563;margin:14px 0 6px;">Next Steps</div>' +
       '<ol style="margin:0 0 14px;padding-left:20px;">' +
       opts.nextSteps.map(function (step) {
         return '<li style="margin:0 0 8px;">' + step.html + '</li>';
@@ -193,30 +221,17 @@ function renderTaAllocEmail_(opts) {
       '</ol>'
     );
     text.push(
-      'Next Steps:\n' + opts.nextSteps.map(function (step, idx) {
+      opts.nextSteps.map(function (step, idx) {
         return (idx + 1) + '. ' + step.text;
       }).join('\n'),
       ''
     );
   }
 
-  // Body paragraphs before action button(s)
+  // Closing prose paragraphs
   (opts.after || []).forEach(function (p) {
     html.push('<p style="margin:0 0 12px;">' + p.html + '</p>');
     text.push(p.text, '');
-  });
-
-  // Primary CTA button (and optional secondary CTA) + subtle 11px copyable fallback link (at bottom before sign-in note)
-  (opts.buttons || []).forEach(function (btn) {
-    if (!btn || !btn.url) return;
-    const bg = btn.secondary ? '#FFFFFF' : primary;
-    const fg = btn.secondary ? primary : '#FFFFFF';
-    const border = btn.secondary ? ('border:1px solid ' + primary + ';') : ('border:1px solid ' + primary + ';');
-    html.push(
-      '<p style="margin:14px 0 4px;"><a href="' + escapeEmailHtml_(btn.url) + '" style="display:inline-block;padding:9px 18px;background:' + bg + ';color:' + fg + ';' + border + 'text-decoration:none;border-radius:4px;font-weight:600;font-size:14px;">' + escapeEmailHtml_(btn.label) + '</a></p>' +
-      '<p style="font-size:11px;color:#6B7280;margin:0 0 12px;">Or copy this link into your browser: <a href="' + escapeEmailHtml_(btn.url) + '" style="color:' + primary + ';word-break:break-all;">' + escapeEmailHtml_(btn.url) + '</a></p>'
-    );
-    text.push(btn.label + ' <' + btn.url + '>', '');
   });
 
   // Sign-in guidance note
@@ -287,6 +302,7 @@ function sendFormattedTaEmail_(params) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeEmailHtml_,
+    formatProfessorName_,
     et_,
     eb_,
     el_,

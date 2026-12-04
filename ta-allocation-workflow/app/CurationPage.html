@@ -26,6 +26,22 @@
     label { display:block; font-size:13px; font-weight:600; margin:8px 0 4px; }
     .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:12px; font-weight:600; background:var(--gold-tint); color:var(--dark); border:1px solid var(--border); }
     .muted { color:var(--muted); font-size:13px; }
+    .btn-meta { display:block; font-size:11px; font-weight:400; opacity:0.9; margin-top:2px; }
+    #curationTooltip {
+      display:none;
+      position:fixed;
+      z-index:999;
+      max-width:340px;
+      background:#1F2933;
+      color:#fff;
+      font-size:12px;
+      line-height:1.45;
+      padding:8px 10px;
+      border-radius:4px;
+      box-shadow:0 4px 12px rgba(0,0,0,.22);
+      pointer-events:none;
+      white-space:pre-line;
+    }
   </style>
 </head>
 <body>
@@ -35,10 +51,10 @@
         <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE</div>
         <h1 style="margin:4px 0 2px;font-size:22px">Curate Faculty Updates, Map Criteria &amp; Publish (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a id="lnkTimesheet" target="_blank" class="btn secondary" style="text-decoration:none">Edit Master Timesheet</a>
-        <a id="lnkPart1" target="_blank" class="btn secondary" style="text-decoration:none;display:none">Edit Part I Doc</a>
-        <button class="btn ok" id="pubBtn">Publish Official ASE Document</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none" data-tip="Open the editable Master TA Timesheet template in Google Sheets (changes apply to future personal timesheet copies created for new offers)." aria-label="Open Master TA Timesheet template">Edit Master Timesheet</a>
+        <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Master Part I ASE Policy Google Doc for editing general appointment terms and ranking rules before publishing." aria-label="Open Master Part I ASE Policy Doc">Edit Part I Doc</a>
+        <button class="btn ok" id="pubBtn" data-tip="Merges Part I policy with curated Part II courses and standardized eligibility criteria, creates a versioned Google Doc and PDF snapshot in Drive, and records the new version in Cycle_Snapshots." aria-label="Publish Official ASE Document">Publish Official ASE Document<span id="pubBtnMeta" class="btn-meta">checking last published...</span></button>
       </div>
     </div>
   </header>
@@ -67,12 +83,75 @@
       </div>
       <label>Revision Note (recorded in ASE_Versions)</label>
       <input id="cNote" placeholder="Brief note for Appendix III revision log">
-      <div style="margin-top:12px"><button class="btn" id="saveCritBtn">Save Criterion &amp; Log Version</button></div>
+      <div style="margin-top:12px"><button class="btn" id="saveCritBtn" data-tip="Saves this criterion to Criteria_Catalog, updates Course_Criteria_Map, regenerates the standardized parenthetical label, and appends an entry to ASE_Versions." aria-label="Save Criterion and Log Version">Save Criterion &amp; Log Version</button></div>
     </div>
   </main>
+  <div id="curationTooltip" role="tooltip"></div>
 
   <script>
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function formatRelativeAge(isoStr) {
+      if (!isoStr) return 'never';
+      const ts = Date.parse(String(isoStr).trim());
+      if (isNaN(ts)) return 'never';
+      const diffMs = Math.max(0, Date.now() - ts);
+      const diffMin = Math.floor(diffMs / 60000);
+      const diffDays = Math.floor(diffMs / 86400000);
+      if (diffMin < 5) return 'just now';
+      if (diffDays < 1) return 'today';
+      if (diffDays === 1) return '1 day ago';
+      return diffDays + ' days ago';
+    }
+
+    function updatePublishButtonDate(snapshotOrIso, versionLabel) {
+      const metaEl = document.getElementById('pubBtnMeta');
+      if (!metaEl) return;
+      const pubIso = (snapshotOrIso && typeof snapshotOrIso === 'object')
+        ? (snapshotOrIso.publishedAt || snapshotOrIso.Published_At || '')
+        : String(snapshotOrIso || '').trim();
+      const ver = (snapshotOrIso && typeof snapshotOrIso === 'object')
+        ? (snapshotOrIso.versionLabel || snapshotOrIso.Version_Label || versionLabel || '')
+        : String(versionLabel || '').trim();
+      if (!pubIso) {
+        metaEl.textContent = 'last published: never';
+        return;
+      }
+      const dateStr = String(pubIso).slice(0, 10);
+      const age = formatRelativeAge(pubIso);
+      const verPart = (ver && ver !== 'v0.0') ? (ver + ' · ') : '';
+      metaEl.textContent = 'last published ' + verPart + dateStr + ' (' + age + ')';
+    }
+
+    // Unified single-popover tooltip handler (zero native title overlap)
+    (function initCurationTooltips() {
+      if (typeof document === 'undefined' || !document.addEventListener) return;
+      const tipEl = document.getElementById('curationTooltip');
+      if (!tipEl) return;
+      document.addEventListener('mouseover', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        const txt = target.getAttribute('data-tip');
+        if (!txt) return;
+        tipEl.textContent = txt;
+        tipEl.style.display = 'block';
+      });
+      document.addEventListener('mousemove', e => {
+        if (tipEl.style.display !== 'block') return;
+        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
+        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
+        tipEl.style.left = Math.max(8, x) + 'px';
+        tipEl.style.top = Math.max(8, y) + 'px';
+      });
+      document.addEventListener('mouseout', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        tipEl.style.display = 'none';
+      });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
+      }
+    })();
 
     function decide(reqId, decision) {
       const note = prompt('Optional GPC review note for ' + reqId + ':', '');
@@ -102,9 +181,20 @@
     document.getElementById('pubBtn').addEventListener('click', () => {
       const note = prompt('Summary note for this published ASE Document version:', 'Annual curated update');
       if (note === null) return;
+      const btn = document.getElementById('pubBtn');
+      const metaEl = document.getElementById('pubBtnMeta');
+      btn.disabled = true;
+      if (metaEl) metaEl.textContent = 'publishing...';
       google.script.run.withSuccessHandler(res => {
+        btn.disabled = false;
+        updatePublishButtonDate(new Date().toISOString(), res && res.versionLabel);
         alert('Published ' + res.versionLabel + '!\nDoc: ' + res.docUrl + '\nPDF: ' + res.pdfUrl);
-      }).withFailureHandler(err => alert(err.message)).publishAseDocumentSnapshot(null, note);
+        load();
+      }).withFailureHandler(err => {
+        btn.disabled = false;
+        alert(err.message);
+        load();
+      }).publishAseDocumentSnapshot(null, note);
     });
 
     function load() {
@@ -114,6 +204,22 @@
           const lp = document.getElementById('lnkPart1');
           lp.href = d.masterLinks.part1DocUrl;
           lp.style.display = 'inline-block';
+        }
+        if (d.latestSnapshot && d.latestSnapshot.publishedAt) {
+          updatePublishButtonDate(d.latestSnapshot);
+        } else if (d.cycle && d.cycle.Published_At) {
+          updatePublishButtonDate(d.cycle.Published_At, d.cycle.Published_Version);
+        } else {
+          google.script.run
+            .withSuccessHandler(doc => {
+              if (doc && doc.latestSnapshot && doc.latestSnapshot.publishedAt) {
+                updatePublishButtonDate(doc.latestSnapshot);
+              } else {
+                updatePublishButtonDate('');
+              }
+            })
+            .withFailureHandler(() => updatePublishButtonDate(''))
+            .getAseDocumentData();
         }
         const cov = d.forecastCoverage;
         const b = document.getElementById('coverageBanner');

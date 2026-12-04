@@ -53,14 +53,16 @@ function formatContractStartDate_(rawVal) {
 
 /**
  * Pure email builder for Initial (TA-1) and Change (TA-2) TA assignment emails.
- * Uses renderTaAllocEmail_() for consistent UW Anthropology HTML + plain-text formatting,
- * Graduate Program Coordinator sender identity, CTA buttons, and Privacy Policy footer.
+ * Uses renderTaAllocEmail_() for minimalist plain-prose formatting (zero tables,
+ * zero buttons, zero pre-salutation header, Prof. <Surname> instructor formatting).
  */
 function composeAssignmentEmail_(asg, opts) {
   const settings = opts.settings || CONFIG;
   const isChange = Boolean(opts.isChange);
   const taFirst = firstNameOf_(asg.TA_Name);
-  const instrName = String(asg.Instructor_Name || 'your course instructor').trim();
+  const profName = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
+    : String(asg.Instructor_Name || 'your course instructor').trim();
   const qShort = String(asg.Quarter || '').trim();
   const qFull = quarterDisplayName_(qShort);
   const schedPart = asg.Meeting_Schedule ? (asg.Meeting_Schedule + ', ') : '';
@@ -77,60 +79,48 @@ function composeAssignmentEmail_(asg, opts) {
     ? epara_(
         et_('I am writing to let you know of a change to your TA assignment for '), eb_(qShort),
         et_('. Your assignment is now '), eb_(asg.Course_Code),
-        et_(' (' + schedPart + 'the instructor is ' + instrName + ').')
+        et_(' (' + schedPart + 'the instructor is ' + profName + ').')
       )
     : epara_(
         et_('I am writing to let you know of your TA assignment for '), eb_(qShort),
         et_('. Your assignment is '), eb_(asg.Course_Code),
-        et_(' (' + schedPart + 'the instructor is ' + instrName + ').')
+        et_(' (' + schedPart + 'the instructor is ' + profName + ').')
       );
 
-  const buttons = [];
-  if (offerUrl) {
-    buttons.push({ label: taFirst + ': Confirm or Decline TA Assignment', url: offerUrl });
-  }
+  const taLeadPart = offerUrl
+    ? {
+        html: '<strong>' + escapeEmailHtml_(taFirst) + ': ' + el_('Formally confirm or decline your assignment by clicking here', offerUrl).html + '.</strong> ',
+        text: taFirst + ': ' + el_('Formally confirm or decline your assignment by clicking here', offerUrl).text + '. '
+      }
+    : eb_(taFirst + ': ');
 
-  const detailsGrid = [
-    { label: 'Course', value: asg.Course_Code + (asg.Meeting_Schedule ? ' (' + asg.Meeting_Schedule + ')' : '') },
-    { label: 'Quarter', value: qFull + ' (' + qShort + ')' },
-    { label: 'Contract Start', value: contractStart },
-    { label: 'Instructor', value: instrName + (asg.Instructor_Email ? ' (' + asg.Instructor_Email + ')' : '') },
-    { label: 'Weekly Timesheet', value: el_('Open your private weekly TA timesheet', timesheetUrl) }
-  ];
+  const taActionPara = epara_(
+    taLeadPart,
+    et_('Update your '),
+    el_('private weekly TA timesheet', timesheetUrl),
+    et_(' every week of your contract and share it in your weekly meetings with ' + profName + ' so workload stays aligned with your appointment.')
+  );
 
-  const nextSteps = [
-    epara_(
-      eb_(instrName + ': '),
-      et_('Once ' + taFirst + ' confirms this assignment, you will receive a dedicated email with the link to complete the '),
-      jobDescUrl ? el_('Teaching Assistant Job Description form', jobDescUrl) : et_('Teaching Assistant Job Description form'),
-      et_(' before the first day of class (contract starts ' + contractStart + '). Once both of you sign, a completed PDF copy is emailed automatically to ' + settings.ADVISOR_EMAIL + ' and to both of you. Please make clear what you expect from your TA, what constitutes satisfactory performance, and how you will provide written feedback.')
-    ),
-    epara_(
-      eb_(taFirst + ': '),
-      et_('Update your '),
-      el_('private weekly TA timesheet', timesheetUrl),
-      et_(' every week of your contract and share it in your weekly meetings with the instructor so workload stays aligned with your appointment.')
-    ),
-    epara_(
-      eb_('Both: '),
-      et_('Review '),
-      el_('Working Together for Student Success', settings.WORKING_TOGETHER_GUIDE_URL),
-      et_(' and the '),
-      el_('UW / UAW Local 4121 ASE Contract', settings.UAW_CONTRACT_URL),
-      et_(' before the contract begins. For Denny Hall 4th floor loft desk space in ' + qFull + ', contact ' + settings.DESK_EMAIL + '.')
-    )
-  ];
+  const instrNotePara = epara_(
+    eb_(profName + ': '),
+    et_('Once ' + taFirst + ' confirms this assignment, you will receive a direct link to complete the '),
+    jobDescUrl ? el_('Teaching Assistant Job Description form', jobDescUrl) : et_('Teaching Assistant Job Description form'),
+    et_(' before the first day of class (contract starts ' + contractStart + '). After both of you sign, a completed PDF copy is emailed automatically to ' + settings.ADVISOR_EMAIL + ' and to both of you. Please make clear what you expect from your TA, what constitutes satisfactory performance, and how you will provide written feedback.')
+  );
+
+  const resourcesPara = epara_(
+    eb_('Both: '),
+    et_('Review '),
+    el_('Working Together for Student Success', settings.WORKING_TOGETHER_GUIDE_URL),
+    et_(' and the '),
+    el_('UW / UAW Local 4121 ASE Contract', settings.UAW_CONTRACT_URL),
+    et_(' before the contract begins. For Denny Hall 4th floor loft desk space in ' + qFull + ', contact ' + settings.DESK_EMAIL + '.')
+  );
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    bannerTitle: isChange ? 'TA Assignment Change' : 'TA Assignment Offer',
-    role: 'Assigned Teaching Assistant (cc: Course Instructor)',
-    scope: asg.Course_Code + ' (' + qFull + ') · TA appointment, job description, and weekly timesheet',
-    greeting: 'Dear ' + taFirst + ', (cc ' + instrName + ' as instructor),',
-    before: [openingPara],
-    detailsGrid: detailsGrid,
-    buttons: buttons,
-    nextSteps: nextSteps,
+    greeting: 'Dear ' + taFirst + ', (cc ' + profName + ' as instructor),',
+    before: [openingPara, taActionPara, instrNotePara, resourcesPara],
     after: [
       epara_(
         et_('I hope you both have a satisfying quarter working together. Please reply directly to this email with any questions.')
@@ -470,6 +460,7 @@ function validateDeclinePayload_(decision, declineReason, studentNote) {
 
 /**
  * Pure builder for the GPC alert email sent when a TA declines an assignment offer.
+ * Plain prose with inline Allocation Workbench link (zero tables, zero buttons).
  */
 function composeDeclineAlertEmail_(asg, opts) {
   const o = opts || {};
@@ -480,33 +471,37 @@ function composeDeclineAlertEmail_(asg, opts) {
   const isExternalFunding = /funding from elsewhere/i.test(declineReason);
   const workbenchUrl = o.workbenchUrl || (typeof getAppUrl_ === 'function' ? (getAppUrl_() + '?view=workbench') : '');
 
+  const bodyParas = [
+    epara_(eb_(asg.TA_Name), et_(' (' + taEmail + ') declined the TA assignment offer for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
+    epara_(
+      eb_('Decline reason: '), et_(declineReason + '. '),
+      eb_('Details / note: '), et_(studentNote + '. '),
+      eb_('Guaranteed funding quarter: '), et_(asg.Guaranteed_Funding_Quarter || 'No'), et_('.')
+    )
+  ];
+
   const afterParas = [
-    epara_(et_('Open the Allocation Workbench to assign a replacement and verify guaranteed-funding coverage.'))
+    epara_(
+      et_('Open the '),
+      workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+      et_(' to assign a replacement and verify guaranteed-funding coverage.')
+    )
   ];
   if (isExternalFunding) {
     afterParas.unshift(
       epara_(
         eb_('External funding noted: '),
-        et_('Review and update Funding_Exception_Note in the Allocation Workbench so guaranteed-funding coverage reflects this exception.')
+        et_('Review and update Funding_Exception_Note in the '),
+        workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+        et_(' so guaranteed-funding coverage reflects this exception.')
       )
     );
   }
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    bannerTitle: 'TA Offer Declined — Action Needed',
-    role: 'Graduate Program Coordinator',
-    scope: asg.Course_Code + ' (' + asg.Quarter + ') · Replacement and funding guardrail review',
     greeting: 'Hello ' + firstNameOf_(settings.GPC_NAME || 'Ben') + ',',
-    before: [
-      epara_(eb_(asg.TA_Name), et_(' (' + taEmail + ') declined the TA assignment offer for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.'))
-    ],
-    detailsGrid: [
-      { label: 'Decline Reason', value: declineReason },
-      { label: 'Details / Note', value: studentNote },
-      { label: 'Guaranteed Quarter', value: asg.Guaranteed_Funding_Quarter || 'No' }
-    ],
-    buttons: workbenchUrl ? [{ label: 'Open Allocation Workbench', url: workbenchUrl }] : [],
+    before: bodyParas,
     after: afterParas,
     referenceId: asg.Assignment_ID
   });

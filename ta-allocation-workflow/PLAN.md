@@ -358,3 +358,10 @@ Wave H tasks
 16. Manual Edits, Funding Guardrails & Allocation Summary all top buttons need identifcal style
 17. **Launch Control Center** button doesn't work
 18. **GPC Launch Control Center** has a mix of serif and sans serif. Use only sans serif
+
+Wave I tasks
+
+1.  [**Refresh Continuing Students (Grad Review)** ](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster#studentsData)is too many steps, can we shorten this process? Or give more hints and feedback to the user so they can complete the task without getting lost
+2.  Step 4: Supporting Documents & Final Submission ; we want students to upload their guaranteed funding letter, if any, in every application
+3.  Review & Update Course TA Eligibility (2026-27-DRYRUN); need to see the full text for each course on the first view (no click to expand)
+4.  Manual Edits, Funding Guardrails & Allocation Summary : we want to see a summary of the situation with job description, like a table, rows are courses, instructor completed? TA reviewed? Link to PDF. Subtle cell fill colours to flag status

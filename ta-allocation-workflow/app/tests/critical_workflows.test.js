@@ -21,6 +21,7 @@ const evp = require('../EvalParser.gs');
 const rnk = require('../RankingEngine.gs');
 const eml = require('../EmailRenderer.gs');
 global.escapeEmailHtml_ = eml.escapeEmailHtml_;
+global.formatProfessorName_ = eml.formatProfessorName_;
 global.et_ = eml.et_;
 global.eb_ = eml.eb_;
 global.el_ = eml.el_;
@@ -248,9 +249,9 @@ test('Phase 4: Assignment email matches Ben\'s Initial & Change templates with a
   assert.strictEqual(email.cc, 'jp@uw.edu');
   assert(email.senderName.includes('Ben Marwick') && email.senderName.includes('Graduate Program Coordinator'), 'Sender display name must name Ben Marwick and Graduate Program Coordinator');
   assert.strictEqual(email.replyTo, 'bmarwick@uw.edu');
-  assert(email.body.includes('Dear Zdena, (cc Prof James Pfeiffer as instructor)'));
+  assert(email.body.includes('Dear Zdena, (cc Prof. Pfeiffer as instructor)'));
   assert(email.body.includes('change to your TA assignment for WI27'));
-  assert(email.body.includes('ANTH 377 (TTh 330-520, no sections, the instructor is Prof James Pfeiffer)'));
+  assert(email.body.includes('ANTH 377 (TTh 330-520, no sections, the instructor is Prof. Pfeiffer)'));
   assert(email.body.includes('16 Dec 26'));
   assert(email.body.includes('PRIVATE_COPY'));
   assert(email.body.includes('view=offer&token=TOK1'));
@@ -260,10 +261,10 @@ test('Phase 4: Assignment email matches Ben\'s Initial & Change templates with a
   assert(email.body.includes('Winter 2027'));
   assert(email.body.includes('https://hr.uw.edu/labor/unions/uaw/contract'));
   assert(email.body.includes('Privacy Policy <' + cfg.CONFIG.PRIVACY_POLICY_URL + '>'));
-  assert(email.htmlBody.includes('#8A5A00'), 'HTML email must use warm-ochre banner');
-  assert(email.htmlBody.includes('From:</strong> Ben Marwick, Graduate Program Coordinator'), 'HTML context box must identify Graduate Program Coordinator');
+  assert(email.htmlBody.includes('#8A5A00'), 'HTML email must use warm-ochre accent');
+  assert(email.htmlBody.includes('Ben Marwick') && email.htmlBody.includes('Graduate Program Coordinator'), 'HTML email sign-off/footer must identify Graduate Program Coordinator');
   assert(email.htmlBody.includes(cfg.CONFIG.PRIVACY_POLICY_URL), 'HTML footer must link to Privacy Policy');
-  assert(email.htmlBody.includes('Or copy this link into your browser:'), 'HTML CTA must include plain copyable URL');
+  assert(!email.htmlBody.includes('<table'), 'Wave H1: HTML email must contain zero tables');
 });
 
 test('Phase 4: 30-item Job Description validator rejects incomplete forms and accepts valid drafts', () => {

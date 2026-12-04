@@ -345,9 +345,8 @@ test('G7 & G8: LaunchPage renders #healthMonitorsStrip outside tasks and click-t
   assert(html.includes('class="task-expand-panel"'), 'Expanded row must render .task-expand-panel');
   assert(html.includes('Completion criterion:'), 'Expanded row must display completion criteria');
   assert(html.includes('t.detailSvg'), 'Expanded row must render step-specific Tufte detailSvg');
-  // Preserve all 5 Step 0 utility accordions below
-  const accMatches = html.match(/<details[^>]*class="acc"/g) || [];
-  assert.strictEqual(accMatches.length, 5, 'All 5 Step 0 utility accordions must remain present');
+  // Wave H5: All 5 Step 0/4/6 utility tools are embedded inside the expandable workflow rows
+  assert(html.includes('buildStep0ToolsHtml') && html.includes('buildStep4ToolsHtml') && html.includes('buildStep6ToolsHtml'));
 });
 
 // ---------------------------------------------------------------------------

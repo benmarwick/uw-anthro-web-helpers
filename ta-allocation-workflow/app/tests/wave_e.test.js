@@ -441,8 +441,8 @@ test('E-LAUNCH-2: LaunchPage has top Current Stage hero, 7-stage lifecycle state
   assert(html.includes('id="lnkUwCalendar"') && html.includes('https://www.washington.edu/students/reg/calendar.html'));
   assert(html.includes('class="qfill-strip"'), 'Must render compact single-row 3-quarter TA fill strip');
   assert(!html.includes('facultySparkSvg') && !html.includes('applicationsSparkSvg'), '14-day sparklines must be removed');
-  const accMatches = html.match(/<details class="acc">/g) || [];
-  assert(accMatches.length >= 4, 'All Step 0 utility cards must be collapsed <details class="acc"> accordions');
+  // Wave H5: Step 0 utility panels are integrated inside expandable End-to-End Workflow Status rows
+  assert(html.includes('buildStep0ToolsHtml') && html.includes('subRoster') && html.includes('subMyGrad') && html.includes('subLegacy'));
 });
 
 // ---------------------------------------------------------------------------
@@ -660,7 +660,8 @@ test('E-FIX-3: Dedicated Instructor JD Invite email uses warm ochre, triggers on
   assert.strictEqual(mail.to, 'bmarwick@uw.edu');
   assert(mail.subject.includes('Complete TA Job Description'), 'Subject should clearly state action needed');
   assert(mail.htmlBody.includes('#8A5A00'), 'Instructor JD invite email must keep warm-ochre #8A5A00');
-  assert(mail.htmlBody.includes('Complete TA Job Description Form'), 'Email must include primary CTA button');
+  assert(mail.htmlBody.includes('Teaching Assistant Job Description form'), 'Email must include inline Teaching Assistant Job Description form link');
+  assert(!/display:inline-block;padding:/i.test(mail.htmlBody), 'Wave H3 removes styled CTA buttons from emails');
   assert(mail.htmlBody.includes('view=job-description&amp;token=abc') || mail.htmlBody.includes('view=job-description&token=abc'), 'Email must link to tokenized JD form');
 
   const mailerSrc = fs.readFileSync(path.join(appDir, 'AssignmentMailer.gs'), 'utf8');

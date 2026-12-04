@@ -30,6 +30,7 @@ global.expandCourseCodeKeys_ = rnk.expandCourseCodeKeys_;
 
 const eml = require('../EmailRenderer.gs');
 global.escapeEmailHtml_ = eml.escapeEmailHtml_;
+global.formatProfessorName_ = eml.formatProfessorName_;
 global.et_ = eml.et_;
 global.eb_ = eml.eb_;
 global.el_ = eml.el_;
@@ -62,34 +63,22 @@ console.log('Running Wave F (F1-F14: Email Order, JD Flow, Workbench Tooltips/Li
 // ---------------------------------------------------------------------------
 // 1. F1: EmailRenderer renders buttons AFTER Next Steps & After paragraphs
 // ---------------------------------------------------------------------------
-test('F1: renderTaAllocEmail_ places CTA buttons AFTER Next Steps and after-paragraphs in HTML and plain text', () => {
+test('F1: renderTaAllocEmail_ preserves warm-ochre top rule and renders prose in order (Wave H plain-prose, zero buttons/tables)', () => {
   const out = eml.renderTaAllocEmail_({
-    bannerTitle: 'TA Assignment Offer',
     greeting: 'Dear Alex,',
     before: [eml.epara_(eml.et_('Opening message.'))],
-    detailsGrid: [{ label: 'Course', value: 'ANTH 213' }],
     nextSteps: [eml.epara_(eml.et_('Step 1: Read contract carefully.'))],
-    after: [eml.epara_(eml.et_('Closing paragraph before button.'))],
-    buttons: [{ label: 'Confirm or Decline TA Assignment', url: 'https://script.google.com/a/macros/uw.edu/s/TEST/exec?view=offer&token=abc' }],
+    after: [eml.epara_(eml.et_('Closing paragraph before sign-in note.'))],
     signInNote: 'Sign in with @uw.edu account.',
     referenceId: 'ASG-TEST-1'
   });
 
-  const htmlNextIdx = out.htmlBody.indexOf('Next Steps');
-  const htmlAfterIdx = out.htmlBody.indexOf('Closing paragraph before button.');
-  const htmlBtnIdx = out.htmlBody.indexOf('Confirm or Decline TA Assignment');
+  const htmlOpenIdx = out.htmlBody.indexOf('Opening message.');
+  const htmlStepIdx = out.htmlBody.indexOf('Step 1: Read contract carefully.');
+  const htmlAfterIdx = out.htmlBody.indexOf('Closing paragraph before sign-in note.');
   const htmlSignInIdx = out.htmlBody.indexOf('Sign in with @uw.edu account.');
-  assert(htmlNextIdx !== -1 && htmlAfterIdx > htmlNextIdx, 'HTML after-paragraph must follow Next Steps');
-  assert(htmlBtnIdx > htmlAfterIdx, 'HTML CTA button must render AFTER Next Steps and after-paragraphs');
-  assert(htmlSignInIdx > htmlBtnIdx, 'HTML sign-in note must follow CTA button');
-
-  const txtNextIdx = out.body.indexOf('Next Steps:');
-  const txtAfterIdx = out.body.indexOf('Closing paragraph before button.');
-  const txtBtnIdx = out.body.indexOf('Confirm or Decline TA Assignment');
-  const txtSignInIdx = out.body.indexOf('Sign in with @uw.edu account.');
-  assert(txtNextIdx !== -1 && txtAfterIdx > txtNextIdx, 'Plain text after-paragraph must follow Next Steps');
-  assert(txtBtnIdx > txtAfterIdx, 'Plain text CTA button must render AFTER Next Steps and after-paragraphs');
-  assert(txtSignInIdx > txtBtnIdx, 'Plain text sign-in note must follow CTA button');
+  assert(htmlOpenIdx !== -1 && htmlStepIdx > htmlOpenIdx && htmlAfterIdx > htmlStepIdx && htmlSignInIdx > htmlAfterIdx);
+  assert(!out.htmlBody.includes('<table'), 'Wave H1: zero HTML tables');
 
   assert(out.htmlBody.includes('#8A5A00'), 'Outgoing emails must preserve warm ochre #8A5A00');
   assert(!out.htmlBody.includes('#4B2E83'), 'Outgoing emails must not use Husky purple');
@@ -111,9 +100,9 @@ test('F2: Assignment email removes secondary JD button; Instructor JD Invite & R
       jobDescUrl: ''
     }
   );
-  assert(offerMail.htmlBody.includes('Confirm or Decline TA Assignment'), 'Primary Confirm/Decline button must remain');
+  assert(offerMail.htmlBody.includes('Formally confirm or decline your assignment by clicking here'), 'Inline Confirm/Decline link must be present');
   assert(!offerMail.htmlBody.includes('Complete TA Job Description Form'), 'Premature secondary JD button must be removed from TA-1/TA-2 email');
-  assert(offerMail.htmlBody.includes('receive a dedicated email'), 'Email copy must explain dedicated JD invite upon TA confirmation');
+  assert(offerMail.htmlBody.includes('receive a direct link to complete the'), 'Email copy must explain dedicated JD invite upon TA confirmation');
 
   const mlrSrc = fs.readFileSync(path.join(appDir, 'AssignmentMailer.gs'), 'utf8');
   assert(mlrSrc.includes("jobDescUrl: ''"), 'sendAssignmentEmail must pass empty jobDescUrl so TA-1/TA-2 does not link JD prematurely');
@@ -148,7 +137,7 @@ test('F3: WorkbenchPage renderTable() removes Credential_Strength and Prior TA t
   assert(!renderTableBody.includes('a.Credential_Strength'), 'renderTable() must not display Credential_Strength tag');
   assert(!renderTableBody.includes('Prior TA: '), 'renderTable() must not display Prior TA quarter tag');
   assert(renderTableBody.includes('studentProfileLink('), 'Assigned TA cell must keep student profile link');
-  assert(renderTableBody.includes('MyGrad Transcript →'), 'Assigned TA cell must keep MyGrad Transcript link');
+  assert(renderTableBody.includes('mg.transcriptUrl'), 'Assigned TA cell must keep MyGrad Transcript link (compact icon per Wave H12)');
 });
 
 // ---------------------------------------------------------------------------
@@ -400,9 +389,8 @@ test('F14: LaunchPage header keeps only Refresh Status and moves Auto-Fill Instr
   assert(!hdrMatch[1].includes('autoFillInstrBtn'), 'Header must NOT contain #autoFillInstrBtn');
   assert(hdrMatch[1].includes('Refresh Status'), 'Header must keep Refresh Status button');
 
-  const accMatches = html.match(/<details class="acc">/g) || [];
-  assert.strictEqual(accMatches.length, 5, 'Step 0 section must contain all 5 collapsed <details class="acc"> accordions');
-  assert(html.includes('Data Sync: Auto-Fill Instructors &amp; Emails'));
+  // Wave H5: Auto-Fill Instructors lives inside expandable Step 4 task row (no standalone Step 0 section)
+  assert(html.includes('buildStep4ToolsHtml') && html.includes('subAutoFill'));
   assert(html.includes('id="autoFillInstrBtn"'));
 });
 

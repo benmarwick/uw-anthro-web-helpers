@@ -42,7 +42,7 @@
     }
     h1, h2, h3 { font-weight: 600; }
     h2.tufte-h {
-      font-family: Georgia, "Times New Roman", serif;
+      font-family: inherit;
       font-size: 16px;
       color: var(--text);
       margin: 16px 0 6px;
@@ -55,7 +55,7 @@
       gap: 6px;
     }
     h2.tufte-h small {
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: inherit;
       font-size: 12px;
       font-weight: 400;
       color: var(--muted);
@@ -97,7 +97,7 @@
       color: var(--text);
     }
 
-    /* Compact Minimalist Tufte Health Monitors Strip (Wave G7) */
+    /* Compact Minimalist Tufte Status Monitors Strip (Wave G7 / H6) */
     .monitors-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
@@ -387,39 +387,46 @@
     .cf-warn { background: #FCF6E8; color: #7C5200; font-weight: 600; }
     .cf-alert { background: #FDF0F0; color: var(--alert); font-weight: 600; }
 
-    /* Step 0 Accordions */
-    details.acc {
+    /* Embedded workflow tools inside expanded step panels (Wave H5) */
+    .task-tools-stack {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 2px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .task-tool-card {
       background: #fff;
       border: 1px solid var(--border);
       border-radius: 4px;
-      margin-bottom: 8px;
-      padding: 0;
+      padding: 10px 12px;
     }
-    details.acc > summary {
-      cursor: pointer;
-      padding: 9px 14px;
-      font-weight: 600;
-      font-size: 13px;
-      color: var(--dark);
+    .task-tool-hdr {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      list-style: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 6px;
     }
-    details.acc > summary::-webkit-details-marker { display: none; }
-    details.acc > summary::before {
-      content: "▸ ";
-      color: var(--primary);
-      font-size: 12px;
-      margin-right: 4px;
+    .task-tool-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--dark);
     }
-    details.acc[open] > summary {
-      border-bottom: 1px solid var(--rule);
-      background: var(--tint);
+    details.sub-acc {
+      margin-top: 8px;
+      border-top: 1px solid var(--rule);
+      padding-top: 6px;
     }
-    details.acc[open] > summary::before { content: "▾ "; }
-    .acc-body { padding: 10px 14px 12px; }
+    details.sub-acc > summary {
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dark);
+    }
 
     .preview-box {
       background: var(--tint);
@@ -507,7 +514,7 @@
       <div style="text-align:right;font-size:12px">
         Signed in as <strong><?= viewerEmail ?></strong>
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-          <button id="refreshStatusBtn" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
+          <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
         </div>
       </div>
     </div>
@@ -525,17 +532,17 @@
         <div class="sh-desc" id="heroSummary">Checking live counts across core TA workflow tasks.</div>
       </div>
       <div>
-        <a id="heroCtaBtn" class="btn" target="_blank" rel="noopener" href="#">Open Portal →</a>
+        <a id="heroCtaBtn" class="btn" target="_blank" rel="noopener" href="#" data-tip="Opens the primary workspace or expands the workflow step needed right now for the active cycle." aria-label="Open primary portal or workflow step for the current lifecycle stage">Open Portal →</a>
       </div>
     </div>
 
-    <!-- 1B. LIVE HEALTH MONITORS STRIP (OUTSIDE NUMBERED LIFECYCLE TASKS — WAVE G7) -->
+    <!-- 1B. LIVE STATUS MONITORS STRIP (OUTSIDE NUMBERED LIFECYCLE TASKS — WAVE G7 / H6) -->
     <h2 class="tufte-h" style="margin-top:8px">
-      <span>Live Health Monitors</span>
+      <span>Live Status Monitors</span>
       <small>Continuous cycle indicators outside the numbered task sequence.</small>
     </h2>
     <div class="monitors-grid" id="healthMonitorsStrip">
-      <div class="monitor-card"><span class="muted">Loading health monitors...</span></div>
+      <div class="monitor-card"><span class="muted">Loading status monitors...</span></div>
     </div>
 
     <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CORE ACTIONABLE TASKS, STEPS 0-6, CLICK-TO-EXPAND — WAVE G7/G8) -->
@@ -598,8 +605,8 @@
           </div>
         </details>
         <div class="actions">
-          <button type="button" class="btn" id="saveDatesBtn">Save cycle dates</button>
-          <button type="button" class="btn secondary" id="resetDatesBtn">Reset UW defaults</button>
+          <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates</button>
+          <button type="button" class="btn secondary" id="resetDatesBtn" data-tip="Restores standard UW ASE 9-month contract start dates (Sep 16, Dec 16, Mar 16) and clears custom review, application, and evaluation cutoff overrides for the active cycle." aria-label="Reset cycle dates to UW defaults">Reset UW defaults</button>
           <span id="datesMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
       </div>
@@ -616,162 +623,13 @@
           <strong>Reply-To:</strong> <span id="replyToPreviewText">—</span>
         </div>
         <div class="actions">
-          <button type="button" class="btn" id="saveGpcBtn">Save GPC Identity</button>
+          <button type="button" class="btn" id="saveGpcBtn" data-tip="Saves the Graduate Program Coordinator name and @uw.edu email to Settings, adds the email to ADMIN_EMAILS if missing, and updates sender/reply-to headers on all future emails." aria-label="Save Graduate Program Coordinator identity">Save GPC Identity</button>
           <span id="gpcMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
       </div>
     </div>
 
-    <!-- 4. STEP 0 & AUTOMATION UTILITIES (COMPACT COLLAPSIBLE ACCORDIONS) -->
-    <h2 class="tufte-h" id="step0Section">
-      <span>Step 0: Roster, MyGrad Sync, Legacy Funding &amp; Reminders</span>
-      <small>Expand any utility panel below when needed; each button shows last refresh or sync age.</small>
-    </h2>
-
-    <!-- Accordion 1: Student Roster & Incoming Cohort (Q5) -->
-    <details class="acc">
-      <summary id="accRoster">
-        <span>Annual Student Roster &amp; Incoming Admitted Cohort <span id="rosterFreshSum" class="fresh-meta muted"></span></span>
-        <span id="rosterBadge" class="tag">Checking roster...</span>
-      </summary>
-      <div class="acc-body">
-        <p id="rosterSummary" class="muted" style="margin:0 0 8px">Checking Graduate Review <code>Students</code> and <code>Incoming_Students</code>...</p>
-        <div class="actions" style="margin-top:0">
-          <a id="lnkGradRoster" target="_blank" rel="noopener" class="btn">Refresh Continuing Students (Grad Review) <span id="rosterBtnAge" class="fresh-meta"></span></a>
-          <button type="button" class="btn secondary" id="recheckRosterBtn">Re-check Freshness &amp; Merge <span id="recheckRosterAge" class="fresh-meta"></span></button>
-        </div>
-        <details style="margin-top:8px">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--dark)">Quick-Add a newly admitted student</summary>
-          <div class="dates-grid">
-            <div><label for="incEmail">UW Email (or blank)</label><input type="text" id="incEmail" placeholder="netid@uw.edu"></div>
-            <div><label for="incFirst">First Name</label><input type="text" id="incFirst" placeholder="First"></div>
-            <div><label for="incLast">Last Name</label><input type="text" id="incLast" placeholder="Last"></div>
-            <div><label for="incPref">Preferred First</label><input type="text" id="incPref" placeholder="Optional"></div>
-            <div><label for="incProg">Program</label>
-              <select id="incProg">
-                <option>Sociocultural PhD</option>
-                <option>Archaeology PhD</option>
-                <option>Biological Anthropology PhD</option>
-                <option>Anthropology MA / MAGH</option>
-              </select>
-            </div>
-            <div><label for="incSub">Subfield</label>
-              <select id="incSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select>
-            </div>
-            <div><label for="incQtr">Entry Quarter</label><input type="text" id="incQtr" placeholder="AUT27"></div>
-            <div><label for="incNetId">NetID Status</label>
-              <select id="incNetId"><option value="ACTIVE_UW">ACTIVE_UW</option><option value="PENDING_NETID">PENDING_NETID</option></select>
-            </div>
-          </div>
-          <div class="actions">
-            <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFAu"> Funded AU</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFWi"> Funded WI</label>
-            <label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFSp"> Funded SP</label>
-            <input type="text" id="incNotes" placeholder="Notes" style="max-width:240px">
-            <button type="button" class="btn" id="addIncBtn">Add Student</button>
-            <span id="incMsg" class="status-line" role="status" aria-live="polite"></span>
-          </div>
-        </details>
-        <details style="margin-top:6px">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--dark)">Bulk paste incoming cohort CSV / TSV</summary>
-          <textarea id="incCsvText" rows="3" style="margin-top:6px" placeholder="Email,First_Name,Last_Name,Program,Subfield,Funded_AU,Funded_WI,Funded_SP"></textarea>
-          <div class="actions">
-            <button type="button" class="btn" id="bulkIncBtn">Import Pasted Cohort</button>
-            <span id="bulkIncMsg" class="status-line" role="status" aria-live="polite"></span>
-          </div>
-        </details>
-        <div id="incomingTableBox"></div>
-      </div>
-    </details>
-
-    <!-- Accordion 2: Fast 2-Second MyGrad IDs + Transcript Pre-Fill (Q1/Q2/Q11) -->
-    <details class="acc">
-      <summary id="accMyGrad">
-        <span>MyGrad Fast ID Sync (2 sec) &amp; Transcript Eligibility Pre-Fill <span id="mygradFreshSum" class="fresh-meta muted"></span></span>
-        <span id="prefillBadge" class="tag">0 IDs · 0 pre-filled</span>
-      </summary>
-      <div class="acc-body">
-        <p class="muted" style="margin:0 0 8px">
-          <strong>Fast Sync MyGrad IDs (~2 sec):</strong> Reads student IDs directly from the MyGrad student list grid (zero transcript fetches) to enable direct MyGrad Student &amp; Transcript links on Workbench and Student Profiles (<a id="aseD4Link" target="_blank" rel="noopener" href="#">ASE D.4 ↗</a>).<br>
-          <strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the MyGrad Table Audit bookmarklet; zero numeric grades leave MyGrad.
-        </p>
-        <div class="actions" style="margin-top:0">
-          <button type="button" class="btn" id="syncMyGradIdsBtn">Sync MyGrad IDs (Fast · 2 sec) <span id="mygradIdsBtnAge" class="fresh-meta"></span></button>
-          <label class="btn secondary" style="margin:0;cursor:pointer">Upload MyGrad IDs CSV<input type="file" id="mygradIdsCsvInput" accept=".csv,text/csv" style="display:none"></label>
-          <button type="button" class="btn secondary" id="launchMyGradPrefillBtn">Full Transcript Eligibility Pre-Fill <span id="prefillBtnAge" class="fresh-meta"></span></button>
-          <label class="btn secondary" style="margin:0;cursor:pointer">Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none"></label>
-          <span id="prefillMsg" class="status-line" role="status" aria-live="polite"></span>
-        </div>
-      </div>
-    </details>
-
-    <!-- Accordion 3: Legacy 2026-27 Funding Offer Letters OCR & Verification Queue (Q6) -->
-    <details class="acc">
-      <summary id="accLegacy">
-        <span>Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue) <span id="legacyFreshSum" class="fresh-meta muted"></span></span>
-        <span id="ledgerBadge" class="tag">Ledger: 0</span>
-      </summary>
-      <div class="acc-body">
-        <p class="muted" style="margin:0 0 8px">Resumable Drive OCR import from the legacy Google Form sheet into <code>Student_Funding_Ledger</code> (archives copies in Drive so students do not re-upload every year).</p>
-        <div class="actions" style="margin-top:0">
-          <button type="button" class="btn secondary" id="runLegacyImportBtn">Import / Resume Legacy Letters <span id="legacyBtnAge" class="fresh-meta"></span></button>
-          <button type="button" class="btn secondary" id="loadLedgerQueueBtn">Open Verification Queue</button>
-          <span id="ledgerMsg" class="status-line" role="status" aria-live="polite"></span>
-        </div>
-        <div id="ledgerQueueBox"></div>
-      </div>
-    </details>
-
-    <!-- Accordion 4: Weekly TA Timesheet Reminders (Q3) -->
-    <details class="acc">
-      <summary id="accReminders">
-        <span>Automated Weekly TA Timesheet Reminders <span id="remFreshSum" class="fresh-meta muted"></span></span>
-        <span id="triggerBadge" class="tag">Checking trigger...</span>
-      </summary>
-      <div class="acc-body">
-        <p class="muted" style="margin:0 0 6px">Warmly emails confirmed active TAs their personal timesheet link each week until their row in <code>TA_Evaluations</code> moves past <code>NOT_STARTED</code> or the quarter ends.</p>
-        <div class="dates-grid" style="grid-template-columns:1fr 1fr 1fr;max-width:520px">
-          <div>
-            <label for="remEnabled">Enabled</label>
-            <select id="remEnabled"><option value="TRUE">On (enabled)</option><option value="FALSE">Off (paused)</option></select>
-          </div>
-          <div>
-            <label for="remDay">Weekday</label>
-            <select id="remDay">
-              <option>MONDAY</option><option>TUESDAY</option><option>WEDNESDAY</option>
-              <option>THURSDAY</option><option>FRIDAY</option><option>SATURDAY</option><option>SUNDAY</option>
-            </select>
-          </div>
-          <div>
-            <label for="remHour">Hour (PT, 0–23)</label>
-            <input type="number" id="remHour" min="0" max="23" value="9">
-          </div>
-        </div>
-        <div class="actions">
-          <button type="button" class="btn" id="saveRemBtn">Save &amp; Sync Trigger</button>
-          <button type="button" class="btn secondary" id="previewRemBtn">Preview Recipients <span id="remBtnAge" class="fresh-meta"></span></button>
-          <span id="remMsg" class="status-line" role="status" aria-live="polite"></span>
-        </div>
-        <div id="remPreviewOut" class="muted" style="margin-top:6px"></div>
-      </div>
-    </details>
-
-    <!-- Accordion 5: Data Sync — Auto-Fill Instructors & Emails (F14) -->
-    <details class="acc">
-      <summary id="accAutoFill">
-        <span>Data Sync: Auto-Fill Instructors &amp; Emails <span id="autoFillFreshSum" class="fresh-meta muted"></span></span>
-        <span id="autoFillBadge" class="tag">5-source UW directory</span>
-      </summary>
-      <div class="acc-body">
-        <p class="muted" style="margin:0 0 8px">Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from the Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages (never overwrites manual edits).</p>
-        <div class="actions" style="margin-top:0">
-          <button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails <span id="autoFillBtnAge" class="fresh-meta"></span></button>
-          <span id="autoFillMsg" class="status-line" role="status" aria-live="polite"></span>
-        </div>
-      </div>
-    </details>
-
-    <!-- 5. PINNED MASTER RESOURCES -->
+    <!-- 4. PINNED MASTER RESOURCES -->
     <h2 class="tufte-h">
       <span>Pinned Master Resources</span>
       <small>Direct links resolved from <code>Settings</code>.</small>
@@ -788,7 +646,7 @@
     const MYGRAD_ORIGIN = 'https://webappssecure.grad.uw.edu';
     const REFRESH_STORAGE_KEY = 'uw_ta_launch_last_refreshed_at';
     const STAGE_PORTAL_LABELS = {
-      prepareCycle: 'Step 0 Utilities',
+      prepareCycle: 'Expand Prep',
       facultyReview: 'Faculty / Curation',
       forecastCoverage: 'Curation / ASE Doc',
       applicationsAndFunding: 'Apply / Workbench',
@@ -801,11 +659,18 @@
     let DASH = null;
     let pendingMyGradConfig = null;
     const EXPANDED_TASKS = {};
+    const SUB_DETAILS_OPEN = {};
+    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '' };
 
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function tipAttrs(text) {
+      const safe = esc(text || '');
+      return ' data-tip="' + safe + '" aria-label="' + safe + '"';
     }
 
     function formatRelativeAgeClient(isoStr) {
@@ -833,17 +698,8 @@
       span.textContent = age === 'never' ? '' : ('· last refreshed ' + age);
     }
 
-    function openAccordionById(id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const det = el.tagName === 'DETAILS' ? el : (el.closest ? el.closest('details') : null);
-      if (det) det.open = true;
-      const target = det || el;
-      if (target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-
-    function toggleTaskExpand(key) {
-      EXPANDED_TASKS[key] = !EXPANDED_TASKS[key];
+    function toggleTaskExpand(key, forceOpen) {
+      EXPANDED_TASKS[key] = (forceOpen === true) ? true : !EXPANDED_TASKS[key];
       const detRow = document.getElementById('taskDetail_' + key);
       const mainRow = document.getElementById('taskRow_' + key);
       const chev = document.getElementById('taskChev_' + key);
@@ -853,13 +709,21 @@
       if (chev) chev.textContent = open ? '▾' : '▸';
     }
 
+    function openTaskPanel(taskKey, focusId) {
+      toggleTaskExpand(taskKey, true);
+      const target = (focusId && document.getElementById(focusId)) || document.getElementById('taskRow_' + taskKey);
+      if (target && target.scrollIntoView) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
     function studentProfileLink(name, email, appUrl) {
       const label = esc(name || email || 'Unknown');
       const em = String(email || '').trim().toLowerCase();
       const base = appUrl || (DASH && DASH.appUrl) || '';
       if (!em || em.indexOf('@') === -1 || !base) return '<strong>' + label + '</strong>';
       const tip = 'Open Unified Student Profile (' + em + ')';
-      return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + ' ↗</a>';
+      return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none"' + tipAttrs(tip) + '>' + label + ' ↗</a>';
     }
 
     // Floating hover popover for [data-tip] elements (single unified tooltip system, zero native title overlap)
@@ -892,10 +756,16 @@
     })();
 
     function setMsg(id, text, cls) {
+      UI_CACHE.msgs[id] = { text: text || '', cls: cls || '' };
       const el = document.getElementById(id);
       if (!el) return;
       el.className = 'status-line' + (cls ? (' ' + cls) : '');
       el.textContent = text || '';
+    }
+
+    function renderStatusSpan(id) {
+      const cached = UI_CACHE.msgs[id] || { text: '', cls: '' };
+      return '<span id="' + esc(id) + '" class="status-line' + (cached.cls ? (' ' + esc(cached.cls)) : '') + '" role="status" aria-live="polite">' + esc(cached.text) + '</span>';
     }
 
     function updateSenderPreview() {
@@ -933,6 +803,188 @@
       return s;
     }
 
+    function buildStep0ToolsHtml(d) {
+      const appUrl = d.appUrl || '';
+      const fr = d.freshness || {};
+      const r = d.roster || {};
+      const tp = d.transcriptPrefill || {};
+      const missingTotal = (r.missingIncomingFundedCount || 0) + (r.missingLedgerFundedCount || 0);
+      const rosterBadgeCls = missingTotal > 0 ? 'tag alert' : 'tag ok';
+      const rosterBadgeTxt = (r.gradReviewActiveCount || 0) + ' active · ' + (r.incomingPendingCount || 0) + ' incoming' +
+        (missingTotal ? (' · ' + missingTotal + ' missing app') : '');
+      const rosterSummaryHtml =
+        'Graduate Review <code>Students</code>: <strong>' + (r.gradReviewActiveCount || 0) + '</strong> active' +
+        (r.lastUpdatedAt ? ' (last synced ' + esc(String(r.lastUpdatedAt).slice(0, 10)) + ')' : '') +
+        (r.gradReviewError ? ' <span class="cf-alert">[Read error: ' + esc(r.gradReviewError) + ']</span>' : '') +
+        ' · <code>Incoming_Students</code>: <strong>' + (r.incomingPendingCount || 0) + '</strong> pending merge' +
+        (r.newlyMergedCount ? ' (' + r.newlyMergedCount + ' auto-merged)' : '') +
+        (missingTotal ? ' · <span class="cf-alert">' + missingTotal + ' funded student(s) missing application.</span>' : '.');
+
+      const incomingTableHtml = (r.incomingRows && r.incomingRows.length)
+        ? '<table class="mini-table"><thead><tr><th>Name</th><th>Email / Pending ID</th><th>Program</th><th>Funded</th><th>Status</th></tr></thead><tbody>' +
+            r.incomingRows.map(x => {
+              const fq = ['AU', 'WI', 'SP'].filter(q => String(x['Funded_' + q] || '').toUpperCase() === 'YES').join(', ') || 'None';
+              const st = x.Merged_To_GradReview_At ? 'Merged' : (x.NetID_Status || 'PENDING');
+              return '<tr><td>' + studentProfileLink(x.First_Name + ' ' + x.Last_Name, x.Email_Or_Pending_ID, appUrl) + '</td><td>' + esc(x.Email_Or_Pending_ID) + '</td><td>' + esc(x.Program || x.Subfield) + '</td><td>' + esc(fq) + '</td><td>' + esc(st) + '</td></tr>';
+            }).join('') + '</tbody></table>'
+        : '';
+
+      const idCnt = tp.mygradIdSyncedCount || 0;
+      const prefillBadgeCls = idCnt > 0 ? 'tag ok' : 'tag';
+      const prefillBadgeTxt = idCnt + ' MyGrad IDs · ' + (tp.studentCount || 0) + ' pre-filled';
+
+      const stApp = (d.metrics.tasks || d.metrics.stages || []).find(s => s.key === 'applicationsAndFunding');
+      const ledgerBadgeCls = (stApp && stApp.ledgerNeedsReview > 0) ? 'tag alert' : 'tag';
+      const ledgerBadgeTxt = stApp
+        ? ('Ledger: ' + (stApp.ledgerVerified || 0) + '/' + (stApp.ledgerTotal || 0) + ' verified')
+        : 'Ledger: 0';
+
+      const defQtr = (d.cycle && d.cycle.Quarter_AU) || 'AUT27';
+      const quickAddOpen = SUB_DETAILS_OPEN.subQuickAdd ? ' open' : '';
+      const bulkCsvOpen = SUB_DETAILS_OPEN.subBulkCsv ? ' open' : '';
+
+      const rosterRefreshTip = 'Multi-step refresh in Graduate Review:\n1. Opens the Graduate Review Roster tab in a new tab.\n2. Click Import from MyGrad there and run your MyGrad Table Audit bookmarklet to refresh continuing graduate students.\n3. Return here and click Re-check Freshness & Merge.';
+      const recheckRosterTip = 'Re-reads Graduate Review Students, auto-marks any newly enrolled Incoming_Students rows as merged, and refreshes missing-application alerts.';
+      const addIncTip = 'Adds or updates one newly admitted student in Incoming_Students so Guaranteed-Funding Guardrails track their funding before they appear in Graduate Review.';
+      const bulkIncTip = 'Parses the pasted CSV or TSV cohort list (with header row) and upserts all students into Incoming_Students for the active cycle.';
+      const syncMyGradIdsTip = 'Fast 2-second MyGrad ID sync (zero transcript fetches):\n1. Click here to open MyGrad Current Student List in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmarklet in that tab.\n3. Click Send MyGrad IDs to App — direct MyGrad Student & Transcript links activate automatically.';
+      const uploadIdsCsvTip = 'Offline CSV fallback: upload the CSV file downloaded from the MyGrad Table Audit bookmarklet (Download MyGrad IDs CSV) if browser pop-up messaging is blocked.';
+      const fullPrefillTip = 'Privacy-preserving eligibility pre-fill (zero numeric grades leave MyGrad):\n1. Click here to open MyGrad Current Student List in a new tab with active ASE criteria rules queued.\n2. Click your MyGrad Table Audit bookmarklet in that tab and wait for local transcript checks to finish.\n3. Click Send Eligibility Matches to App to pre-check student application checkboxes.';
+      const uploadPrefillCsvTip = 'Offline CSV fallback: upload the derived eligibility CSV downloaded from the MyGrad Table Audit bookmarklet if browser pop-up messaging is blocked.';
+      const runLegacyTip = 'Runs resumable Drive v3 OCR on previously submitted funding offer letters from the legacy Google Form sheet, archiving copies in Drive and writing multi-year quarters to Student_Funding_Ledger (up to 4.5 min per run; click again to resume if rows remain).';
+      const loadQueueTip = 'Loads AUTO_PARSED and NEEDS_REVIEW rows from Student_Funding_Ledger below so you can inspect excerpts and PDFs and verify AU/WI/SP funding quarters in one click.';
+
+      return '<div class="task-tools-stack">' +
+        // 0a. Roster & Incoming Cohort
+        '<div class="task-tool-card" id="subRoster">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">A. Annual Student Roster &amp; Incoming Admitted Cohort <span class="fresh-meta muted">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></span>' +
+            '<span id="rosterBadge" class="' + rosterBadgeCls + '">' + esc(rosterBadgeTxt) + '</span>' +
+          '</div>' +
+          '<p id="rosterSummary" class="muted" style="margin:0 0 8px">' + rosterSummaryHtml + '</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Refresh Continuing Students (Grad Review) <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></a>' +
+            '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="loadDashboard()"' + tipAttrs(recheckRosterTip) + '>Re-check Freshness &amp; Merge <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+          '</div>' +
+          '<details class="sub-acc" id="subQuickAdd"' + quickAddOpen + ' ontoggle="SUB_DETAILS_OPEN.subQuickAdd=this.open">' +
+            '<summary>Quick-Add a newly admitted student</summary>' +
+            '<div class="dates-grid">' +
+              '<div><label for="incEmail">UW Email (or blank)</label><input type="text" id="incEmail" placeholder="netid@uw.edu"></div>' +
+              '<div><label for="incFirst">First Name</label><input type="text" id="incFirst" placeholder="First"></div>' +
+              '<div><label for="incLast">Last Name</label><input type="text" id="incLast" placeholder="Last"></div>' +
+              '<div><label for="incPref">Preferred First</label><input type="text" id="incPref" placeholder="Optional"></div>' +
+              '<div><label for="incProg">Program</label><select id="incProg"><option>Sociocultural PhD</option><option>Archaeology PhD</option><option>Biological Anthropology PhD</option><option>Anthropology MA / MAGH</option></select></div>' +
+              '<div><label for="incSub">Subfield</label><select id="incSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>' +
+              '<div><label for="incQtr">Entry Quarter</label><input type="text" id="incQtr" value="' + esc(defQtr) + '" placeholder="AUT27"></div>' +
+              '<div><label for="incNetId">NetID Status</label><select id="incNetId"><option value="ACTIVE_UW">ACTIVE_UW</option><option value="PENDING_NETID">PENDING_NETID</option></select></div>' +
+            '</div>' +
+            '<div class="actions">' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFAu"> Funded AU</label>' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFWi"> Funded WI</label>' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFSp"> Funded SP</label>' +
+              '<input type="text" id="incNotes" placeholder="Notes" style="max-width:240px">' +
+              '<button type="button" class="btn" id="addIncBtn" onclick="addIncomingFromLaunch()"' + tipAttrs(addIncTip) + '>Add Student</button>' +
+              renderStatusSpan('incMsg') +
+            '</div>' +
+          '</details>' +
+          '<details class="sub-acc" id="subBulkCsv"' + bulkCsvOpen + ' ontoggle="SUB_DETAILS_OPEN.subBulkCsv=this.open">' +
+            '<summary>Bulk paste incoming cohort CSV / TSV</summary>' +
+            '<textarea id="incCsvText" rows="3" style="margin-top:6px" placeholder="Email,First_Name,Last_Name,Program,Subfield,Funded_AU,Funded_WI,Funded_SP"></textarea>' +
+            '<div class="actions">' +
+              '<button type="button" class="btn" id="bulkIncBtn" onclick="bulkImportIncomingFromLaunch()"' + tipAttrs(bulkIncTip) + '>Import Pasted Cohort</button>' +
+              renderStatusSpan('bulkIncMsg') +
+            '</div>' +
+          '</details>' +
+          '<div id="incomingTableBox">' + incomingTableHtml + '</div>' +
+        '</div>' +
+
+        // 0b. MyGrad Fast ID Sync + Full Transcript Eligibility Pre-Fill
+        '<div class="task-tool-card" id="subMyGrad">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">B. MyGrad Fast ID Sync (2 sec) &amp; Transcript Eligibility Pre-Fill <span class="fresh-meta muted">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></span>' +
+            '<span id="prefillBadge" class="' + prefillBadgeCls + '">' + esc(prefillBadgeTxt) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">' +
+            '<strong>Fast Sync MyGrad IDs (~2 sec):</strong> Reads student IDs directly from the MyGrad student list grid (zero transcript fetches) to activate direct MyGrad Student &amp; Transcript links on Workbench and Student Profiles (<a id="aseD4Link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=D.4') + '"' + tipAttrs('Open ASE Document Part I Section D.4 (Transcripts)') + '>ASE D.4 ↗</a>).<br>' +
+            '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the MyGrad Table Audit bookmarklet; zero numeric grades leave MyGrad.' +
+          '</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<button type="button" class="btn" id="syncMyGradIdsBtn" onclick="startMyGradIdsSync()"' + tipAttrs(syncMyGradIdsTip) + '>Sync MyGrad IDs (Fast · 2 sec) <span class="fresh-meta">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></button>' +
+            '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadIdsCsvTip) + '>Upload MyGrad IDs CSV<input type="file" id="mygradIdsCsvInput" accept=".csv,text/csv" style="display:none" onchange="handleMyGradIdsCsv(this)"></label>' +
+            '<button type="button" class="btn secondary" id="launchMyGradPrefillBtn" onclick="startMyGradPrefill()"' + tipAttrs(fullPrefillTip) + '>Full Transcript Eligibility Pre-Fill <span class="fresh-meta">· ' + esc(fr.transcriptPrefillLabel || 'never synced') + '</span></button>' +
+            '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadPrefillCsvTip) + '>Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none" onchange="handlePrefillCsv(this)"></label>' +
+            renderStatusSpan('prefillMsg') +
+          '</div>' +
+        '</div>' +
+
+        // 0c. Legacy Funding Offer Letters OCR & Verification Queue
+        '<div class="task-tool-card" id="subLegacy">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">C. Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue) <span class="fresh-meta muted">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></span>' +
+            '<span id="ledgerBadge" class="' + ledgerBadgeCls + '">' + esc(ledgerBadgeTxt) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">Resumable Drive OCR import from the legacy Google Form sheet into <code>Student_Funding_Ledger</code> (archives copies in Drive so students do not re-upload every year).</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<button type="button" class="btn secondary" id="runLegacyImportBtn" onclick="runLegacyFundingImport()"' + tipAttrs(runLegacyTip) + '>Import / Resume Legacy Letters <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>' +
+            '<button type="button" class="btn secondary" id="loadLedgerQueueBtn" onclick="loadLedgerQueue()"' + tipAttrs(loadQueueTip) + '>Open Verification Queue</button>' +
+            renderStatusSpan('ledgerMsg') +
+          '</div>' +
+          '<div id="ledgerQueueBox">' + (UI_CACHE.ledgerQueueHtml || '') + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function buildStep4ToolsHtml(d) {
+      const fr = d.freshness || {};
+      const autoFillTip = 'Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from 5 UW sources (Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages) without overwriting manual edits.';
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subAutoFill">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Data Sync: Auto-Fill Instructors &amp; Emails <span class="fresh-meta muted">· ' + esc(fr.instructorsLabel || 'never synced') + '</span></span>' +
+            '<span id="autoFillBadge" class="tag">5-source UW directory</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from the Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages (never overwrites manual edits).</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()"' + tipAttrs(autoFillTip) + '>Auto-Fill Instructors &amp; Emails <span class="fresh-meta">· ' + esc(fr.instructorsLabel || 'never synced') + '</span></button>' +
+            renderStatusSpan('autoFillMsg') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function buildStep6ToolsHtml(d) {
+      const fr = d.freshness || {};
+      const rem = d.reminders || { enabled: true, day: 'FRIDAY', hour: 9, trigger: { installed: false } };
+      const trigInstalled = Boolean(rem.trigger && rem.trigger.installed);
+      const trigBadgeCls = trigInstalled ? 'tag ok' : 'tag';
+      const trigBadgeTxt = trigInstalled ? ('Active (' + rem.day + ' ' + rem.hour + ':00)') : 'Not installed';
+      const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+      const dayOpts = days.map(day => '<option value="' + day + '"' + (rem.day === day ? ' selected' : '') + '>' + day + '</option>').join('');
+      const saveRemTip = 'Saves weekly reminder preferences (enabled/paused, weekday, and Pacific hour) to Settings and installs or deletes the Apps Script weekly time-driven trigger for sendWeeklyTimesheetReminders.';
+      const previewRemTip = 'Dry-runs all 5 weekly timesheet reminder eligibility checks against active TA assignments and TA_Evaluations without sending any email, listing who would receive a reminder right now.';
+
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subReminders">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
+            '<span id="triggerBadge" class="' + trigBadgeCls + '">' + esc(trigBadgeTxt) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 6px">Warmly emails confirmed active TAs their personal timesheet link each week until their row in <code>TA_Evaluations</code> moves past <code>NOT_STARTED</code> or the quarter ends.</p>' +
+          '<div class="dates-grid" style="grid-template-columns:1fr 1fr 1fr;max-width:520px">' +
+            '<div><label for="remEnabled">Enabled</label><select id="remEnabled"><option value="TRUE"' + (rem.enabled ? ' selected' : '') + '>On (enabled)</option><option value="FALSE"' + (!rem.enabled ? ' selected' : '') + '>Off (paused)</option></select></div>' +
+            '<div><label for="remDay">Weekday</label><select id="remDay">' + dayOpts + '</select></div>' +
+            '<div><label for="remHour">Hour (PT, 0–23)</label><input type="number" id="remHour" min="0" max="23" value="' + esc(rem.hour) + '"></div>' +
+          '</div>' +
+          '<div class="actions">' +
+            '<button type="button" class="btn" id="saveRemBtn" onclick="saveReminderSettingsFromLaunch()"' + tipAttrs(saveRemTip) + '>Save &amp; Sync Trigger</button>' +
+            '<button type="button" class="btn secondary" id="previewRemBtn" onclick="previewRemindersFromLaunch()"' + tipAttrs(previewRemTip) + '>Preview Recipients <span class="fresh-meta">· ' + esc(fr.remindersLabel || 'never sent') + '</span></button>' +
+            renderStatusSpan('remMsg') +
+          '</div>' +
+          '<div id="remPreviewOut" class="muted" style="margin-top:6px">' + (UI_CACHE.remPreviewHtml || '') + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
     function buildTaskExpandedHtml(t, d) {
       const appUrl = d.appUrl || '';
       const res = d.resourceLinks || {};
@@ -941,48 +993,51 @@
 
       const actions = [];
       const resources = [];
+      let embeddedToolsHtml = '';
 
       if (t.key === 'prepareCycle') {
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accRoster\')">Open Roster &amp; Incoming <span class="fresh-meta">(' + esc(fr.rosterLabel || 'never refreshed') + ')</span></button>');
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accMyGrad\')">Sync MyGrad IDs <span class="fresh-meta">(' + esc(fr.mygradIdsLabel || 'never synced') + ')</span></button>');
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accLegacy\')">Legacy Funding OCR <span class="fresh-meta">(' + esc(fr.legacyFundingLabel || 'never synced') + ')</span></button>');
         if (res.gradReviewRosterUrl) resources.push({ label: 'Graduate Review Students Roster', url: res.gradReviewRosterUrl });
         if (calUrl) resources.push({ label: 'UW Academic Calendar', url: calUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Master Spreadsheet', url: res.masterSpreadsheetUrl });
+        embeddedToolsHtml = buildStep0ToolsHtml(d);
       } else if (t.key === 'facultyReview') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=faculty-update') + '">Open Faculty Update Portal →</a>');
-        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '">Review Pending Requests (Curation) →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=faculty-update') + '"' + tipAttrs('Opens the Faculty Update Portal in a new tab where instructors confirm existing Part II descriptions/criteria or submit edit/new-course proposals.') + '>Open Faculty Update Portal →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the GPC Curation Console in a new tab to approve, revise, or reject pending faculty course change requests.') + '>Review Pending Requests (Curation) →</a>');
         resources.push({ label: 'ASE Document (Part II Courses)', url: appUrl + '?view=ase-doc' });
         if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
       } else if (t.key === 'forecastCoverage') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=curation') + '">Open Curation &amp; Publish →</a>');
-        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=ase-doc') + '">View Published ASE Document →</a>');
+        const pubLbl = fr.asePublishedLabel || 'never published';
+        const pubTip = 'Merges the Part I Google Doc with active Part II courses and criteria into a frozen versioned Google Doc and PDF snapshot in Drive, records it in Cycle_Snapshots, updates Published_Version, and marks Step 2 complete (asks for confirmation first).';
+        actions.push('<button type="button" class="btn" id="publishAseBtn" onclick="publishAseFromLaunch()"' + tipAttrs(pubTip) + '>Publish Official ASE Document <span class="fresh-meta">· ' + esc(pubLbl) + '</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the GPC Curation Console in a new tab to review faculty proposals, inspect forecast mapping gaps, or publish with a custom release note.') + '>Open Curation Console →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=ase-doc') + '"' + tipAttrs('Opens the public-facing ASE Document portal in a new tab showing Part I, Part II courses, and snapshot history.') + '>View Published ASE Document →</a>');
+        actions.push(renderStatusSpan('publishAseMsg'));
         if (res.part1DocUrl) resources.push({ label: 'ASE Part I Master Google Doc', url: res.part1DocUrl });
         if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
         if (d.cycle && d.cycle.Published_PDF_URL) resources.push({ label: 'Published Cycle ASE PDF', url: d.cycle.Published_PDF_URL });
       } else if (t.key === 'applicationsAndFunding') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '">Open Student Application Form →</a>');
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accLegacy\')">Open Funding Ledger Queue <span class="fresh-meta">(' + esc(fr.legacyFundingLabel || 'never synced') + ')</span></button>');
-        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=workbench') + '">Verify on Workbench →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '"' + tipAttrs('Opens the Student TA Application Form in a new tab (useful for testing pre-fill behavior or previewing the student form).') + '>Open Student Application Form →</a>');
+        actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands Step 0 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
         if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review Sheet', url: res.gradReviewSheetUrl });
       } else if (t.key === 'rankAndSendOffers') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Open Allocation Workbench →</a>');
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accAutoFill\')">Auto-Fill Instructors &amp; Emails <span class="fresh-meta">(' + esc(fr.instructorsLabel || 'never synced') + ')</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and batch send TA-1/TA-2 offer emails.') + '>Open Allocation Workbench →</a>');
         resources.push({ label: 'ASE Ranking Rules (Section C)', url: appUrl + '?view=ase-doc&section=C' });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
+        embeddedToolsHtml = buildStep4ToolsHtml(d);
       } else if (t.key === 'jobDescriptions') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Track Job Descriptions on Workbench →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to monitor Job Description completion status and resend instructor JD invite links if needed.') + '>Track Job Descriptions on Workbench →</a>');
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Job Descriptions Tab (Master Sheet)', url: res.masterSpreadsheetUrl });
       } else if (t.key === 'evaluationsAndTimesheets') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '">Sync TA Evaluations on Workbench →</a>');
-        actions.push('<button type="button" class="btn secondary" onclick="openAccordionById(\'accReminders\')">Weekly Reminders <span class="fresh-meta">(' + esc(fr.remindersLabel || 'never sent') + ')</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench →</a>');
         if (res.taEvalWebAppUrl) resources.push({ label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl });
         if (res.taEvalSheetUrl) resources.push({ label: 'TA Evaluation Sheet', url: res.taEvalSheetUrl });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master Timesheet Template', url: res.masterTimesheetUrl });
+        embeddedToolsHtml = buildStep6ToolsHtml(d);
       }
 
       const resHtml = resources.length
@@ -1000,41 +1055,291 @@
         '<div class="task-expand-meta">' +
           '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
           (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
-          '<div class="task-expand-actions">' + actions.join('') + '</div>' +
+          (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
           resHtml +
         '</div>' +
         '<div class="task-expand-viz">' +
           '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
           detailGraphic +
         '</div>' +
+        embeddedToolsHtml +
       '</div>';
+    }
+
+    function publishAseFromLaunch() {
+      const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      if (!confirm('Publish an official ASE Document snapshot (merged Part I + Part II Google Doc & PDF) for ' + cycleId + ' now?')) {
+        return;
+      }
+      const btn = document.getElementById('publishAseBtn');
+      if (btn) btn.disabled = true;
+      setMsg('publishAseMsg', 'Publishing official ASE Document snapshot...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg('publishAseMsg', 'Published ' + (r && r.versionLabel ? r.versionLabel : 'snapshot') + ' cleanly.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          setMsg('publishAseMsg', 'Publish error: ' + e.message, 'bad');
+        })
+        .publishAseDocumentSnapshot(cycleId, 'Published from Launch Control Center');
     }
 
     function runAutoFillInstructors() {
       const btn = document.getElementById('autoFillInstrBtn');
-      const msg = document.getElementById('autoFillMsg');
       const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       if (btn) btn.disabled = true;
-      if (msg) msg.textContent = 'Resolving instructors & schedules...';
+      setMsg('autoFillMsg', 'Resolving instructors & schedules across 5 UW sources...');
       google.script.run
         .withSuccessHandler(r => {
           if (btn) btn.disabled = false;
           const unres = (r && r.unresolvedInstructors && r.unresolvedInstructors.length)
             ? (' · ' + r.unresolvedInstructors.length + ' unresolved') : '';
           const errNote = (r && r.directoryError) ? (' · dir warn: ' + r.directoryError) : '';
-          if (msg) {
-            msg.textContent = 'Updated ' + (r.updated || 0) + ' slot(s): ' +
+          setMsg(
+            'autoFillMsg',
+            'Updated ' + (r.updated || 0) + ' slot(s): ' +
               (r.instructorNamesFilled || 0) + ' names, ' +
               (r.instructorEmailsFilled || 0) + ' emails, ' +
-              (r.schedulesFilled || 0) + ' schedules' + unres + errNote;
-          }
+              (r.schedulesFilled || 0) + ' schedules' + unres + errNote,
+            'ok'
+          );
           loadDashboard();
         })
         .withFailureHandler(e => {
           if (btn) btn.disabled = false;
-          if (msg) msg.textContent = 'Auto-fill error: ' + e.message;
+          setMsg('autoFillMsg', 'Auto-fill error: ' + e.message, 'bad');
         })
         .autoFillInstructorsAndSchedules(cycleId, {});
+    }
+
+    function addIncomingFromLaunch() {
+      const btn = document.getElementById('addIncBtn');
+      if (btn) btn.disabled = true;
+      setMsg('incMsg', 'Saving...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg('incMsg', (r.updated ? 'Updated ' : 'Added ') + r.record.First_Name + ' ' + r.record.Last_Name + '.', 'ok');
+          ['incEmail', 'incFirst', 'incLast', 'incPref', 'incNotes'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+          });
+          ['incFAu', 'incFWi', 'incFSp'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = false;
+          });
+          loadDashboard();
+        })
+        .withFailureHandler(e => { if (btn) btn.disabled = false; setMsg('incMsg', e.message, 'bad'); })
+        .addIncomingStudent({
+          cycleId: (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'),
+          emailOrPendingId: document.getElementById('incEmail').value,
+          firstName: document.getElementById('incFirst').value,
+          lastName: document.getElementById('incLast').value,
+          preferredFirst: document.getElementById('incPref').value,
+          program: document.getElementById('incProg').value,
+          subfield: document.getElementById('incSub').value,
+          entryQuarter: document.getElementById('incQtr').value,
+          netIdStatus: document.getElementById('incNetId').value,
+          fundedAu: document.getElementById('incFAu').checked ? 'YES' : 'NO',
+          fundedWi: document.getElementById('incFWi').checked ? 'YES' : 'NO',
+          fundedSp: document.getElementById('incFSp').checked ? 'YES' : 'NO',
+          notes: document.getElementById('incNotes').value
+        });
+    }
+
+    function bulkImportIncomingFromLaunch() {
+      const btn = document.getElementById('bulkIncBtn');
+      const txtEl = document.getElementById('incCsvText');
+      const txt = txtEl ? txtEl.value : '';
+      if (btn) btn.disabled = true;
+      setMsg('bulkIncMsg', 'Importing...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg('bulkIncMsg', 'Imported: ' + r.added + ' added, ' + r.updated + ' updated.', 'ok');
+          if (txtEl) txtEl.value = '';
+          loadDashboard();
+        })
+        .withFailureHandler(e => { if (btn) btn.disabled = false; setMsg('bulkIncMsg', e.message, 'bad'); })
+        .bulkImportIncomingStudents(txt, (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'));
+    }
+
+    function saveReminderSettingsFromLaunch() {
+      const btn = document.getElementById('saveRemBtn');
+      if (btn) btn.disabled = true;
+      setMsg('remMsg', 'Saving...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg('remMsg', r.enabled ? ('Active: ' + r.day + ' at ' + r.hour + ':00 PT.') : 'Reminders paused and trigger removed.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => { if (btn) btn.disabled = false; setMsg('remMsg', e.message, 'bad'); })
+        .saveTimesheetReminderSettings({
+          enabled: document.getElementById('remEnabled').value === 'TRUE',
+          day: document.getElementById('remDay').value,
+          hour: Number(document.getElementById('remHour').value)
+        });
+    }
+
+    function previewRemindersFromLaunch() {
+      const out = document.getElementById('remPreviewOut');
+      if (out) out.textContent = 'Checking active TA assignments and TA_Evaluations...';
+      google.script.run
+        .withSuccessHandler(r => {
+          const allItems = Array.isArray(r && r.items) ? r.items : [];
+          const sends = allItems.length ? allItems.filter(x => x.eligible) : ((r && r.wouldSend) || []);
+          const skips = allItems.length ? allItems.filter(x => !x.eligible) : ((r && r.skipped) || []);
+          const html = '<strong>Would send: ' + sends.length + '</strong> · Skipped: ' + skips.length +
+            (sends.length ? ('<ul style="margin:4px 0 0 18px;padding:0">' + sends.map(x => '<li>' + esc(x.taName || x.taEmail) + ' — ' + esc(x.courseCode) + ' (' + esc(x.quarter) + ')</li>').join('') + '</ul>') : '');
+          UI_CACHE.remPreviewHtml = html;
+          const box = document.getElementById('remPreviewOut');
+          if (box) box.innerHTML = html;
+        })
+        .withFailureHandler(e => {
+          const html = '<span class="cf-alert">' + esc(e.message) + '</span>';
+          UI_CACHE.remPreviewHtml = html;
+          const box = document.getElementById('remPreviewOut');
+          if (box) box.innerHTML = html;
+        })
+        .previewWeeklyTimesheetReminders();
+    }
+
+    function startMyGradIdsSync() {
+      setMsg('prefillMsg', 'Opening MyGrad student list...');
+      google.script.run
+        .withSuccessHandler(cfg => {
+          pendingMyGradConfig = { type: 'mygrad-config', mode: 'mygrad-ids' };
+          window.open(cfg.myGradUrl, '_blank');
+          setMsg('prefillMsg', 'MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab (~2 sec, zero transcript fetches).');
+        })
+        .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
+        .getTranscriptPrefillBridgeConfig();
+    }
+
+    function handleMyGradIdsCsv(inputEl) {
+      const f = inputEl && inputEl.files && inputEl.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const rows = parseRfc4180Csv(rd.result);
+        if (!rows.length) { setMsg('prefillMsg', 'CSV has no data rows.', 'bad'); return; }
+        setMsg('prefillMsg', 'Importing ' + rows.length + ' MyGrad ID row(s)...');
+        google.script.run
+          .withSuccessHandler(r => {
+            const cnt = r.savedCount !== undefined ? r.savedCount : (r.updatedEmails || r.received || rows.length);
+            setMsg('prefillMsg', 'Synced ' + cnt + ' MyGrad ID(s) from CSV.', 'ok');
+            loadDashboard();
+          })
+          .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
+          .importMyGradIdsFromBridge({ rows: rows });
+      };
+      rd.readAsText(f);
+    }
+
+    function startMyGradPrefill() {
+      setMsg('prefillMsg', 'Loading eligibility rules...');
+      google.script.run
+        .withSuccessHandler(cfg => {
+          pendingMyGradConfig = { type: 'mygrad-config', mode: 'ta-eligibility', rules: cfg.rules };
+          window.open(cfg.myGradUrl, '_blank');
+          setMsg('prefillMsg', 'MyGrad opened (' + cfg.ruleCount + ' rules ready). Click the MyGrad Table Audit bookmarklet in that tab.');
+        })
+        .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
+        .getTranscriptPrefillBridgeConfig();
+    }
+
+    function handlePrefillCsv(inputEl) {
+      const f = inputEl && inputEl.files && inputEl.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const rows = parseRfc4180Csv(rd.result);
+        if (!rows.length) { setMsg('prefillMsg', 'CSV has no data rows.', 'bad'); return; }
+        setMsg('prefillMsg', 'Importing ' + rows.length + ' CSV row(s)...');
+        google.script.run
+          .withSuccessHandler(r => { setMsg('prefillMsg', 'Saved ' + (r.imported || 0) + ' match(es) from CSV.', 'ok'); loadDashboard(); })
+          .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
+          .importTranscriptPrefillFromBridge({ rows: rows });
+      };
+      rd.readAsText(f);
+    }
+
+    function runLegacyFundingImport() {
+      const btn = document.getElementById('runLegacyImportBtn');
+      if (btn) btn.disabled = true;
+      setMsg('ledgerMsg', 'Running resumable Drive OCR import (up to 4.5 min)...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg(
+            'ledgerMsg',
+            'Processed ' + (r.processed || 0) + ' (' + (r.rowsCreated || 0) + ' ledger rows), skipped ' +
+              (r.skippedAlreadyImported || 0) + ', needs review ' + (r.needsReview || 0) +
+              ((r.remaining || 0) > 0 ? ('. ' + r.remaining + ' remaining — click again to resume.') : '. Complete.'),
+            'ok'
+          );
+          loadDashboard();
+        })
+        .withFailureHandler(e => { if (btn) btn.disabled = false; setMsg('ledgerMsg', e.message, 'bad'); })
+        .importLegacyFundingLettersBatch(null);
+    }
+
+    function verifyLedger(ledgerId, tr) {
+      google.script.run
+        .withSuccessHandler(() => { setMsg('ledgerMsg', 'Verified ' + ledgerId + '.', 'ok'); loadLedgerQueue(); loadDashboard(); })
+        .withFailureHandler(e => setMsg('ledgerMsg', e.message, 'bad'))
+        .verifyFundingLedgerRow({
+          ledgerId: ledgerId,
+          au: tr.querySelector('.l-au').checked,
+          wi: tr.querySelector('.l-wi').checked,
+          sp: tr.querySelector('.l-sp').checked,
+          verificationStatus: 'GPC_VERIFIED'
+        });
+    }
+
+    function loadLedgerQueue() {
+      const box = document.getElementById('ledgerQueueBox');
+      if (box) box.innerHTML = '<p class="muted">Loading verification queue...</p>';
+      google.script.run
+        .withSuccessHandler(rows => {
+          const list = Array.isArray(rows) ? rows : (rows && rows.rows) || [];
+          let html;
+          if (!list.length) {
+            html = '<p class="muted">No funding ledger rows awaiting review.</p>';
+          } else {
+            const verifyTip = 'Marks this multi-year funding ledger row as GPC_VERIFIED with the checked AU, WI, and SP quarters.';
+            html = '<table class="mini-table"><thead><tr><th>Student</th><th>Cycle</th><th>AU/WI/SP</th><th>Letter &amp; Excerpt</th><th></th></tr></thead><tbody>' +
+              list.slice(0, 20).map(r => {
+                const link = r.Archive_File_ID ? ('<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + esc(r.Archive_File_ID) + '/view">PDF ↗</a> ') : '';
+                return '<tr>' +
+                  '<td>' + studentProfileLink(r.Student_Name || r.Student_Email, r.Student_Email, DASH && DASH.appUrl) + '<br><span class="muted">' + esc(r.Verification_Status) + '</span></td>' +
+                  '<td>' + esc(r.Cycle_ID) + '</td>' +
+                  '<td style="white-space:nowrap">' +
+                    '<label style="display:inline;margin-right:4px"><input type="checkbox" class="l-au"' + (String(r.Funded_AU).toUpperCase() === 'YES' ? ' checked' : '') + '>AU</label>' +
+                    '<label style="display:inline;margin-right:4px"><input type="checkbox" class="l-wi"' + (String(r.Funded_WI).toUpperCase() === 'YES' ? ' checked' : '') + '>WI</label>' +
+                    '<label style="display:inline"><input type="checkbox" class="l-sp"' + (String(r.Funded_SP).toUpperCase() === 'YES' ? ' checked' : '') + '>SP</label>' +
+                  '</td>' +
+                  '<td class="muted">' + link + esc(String(r.Parsed_Excerpt || '').slice(0, 120)) + '</td>' +
+                  '<td><button type="button" class="btn ok" style="padding:3px 8px;font-size:11.5px" onclick="verifyLedger(\'' + esc(r.Ledger_ID) + '\', this.closest(\'tr\'))"' + tipAttrs(verifyTip) + '>Verify</button></td>' +
+                  '</tr>';
+              }).join('') + '</tbody></table>';
+          }
+          UI_CACHE.ledgerQueueHtml = html;
+          const b = document.getElementById('ledgerQueueBox');
+          if (b) b.innerHTML = html;
+        })
+        .withFailureHandler(e => {
+          const html = '<p class="cf-alert">' + esc(e.message) + '</p>';
+          UI_CACHE.ledgerQueueHtml = html;
+          const b = document.getElementById('ledgerQueueBox');
+          if (b) b.innerHTML = html;
+        })
+        .getFundingLedgerQueue();
     }
 
     function renderDashboard(d) {
@@ -1050,7 +1355,6 @@
       const calUrl = d.academicCalendarUrl || (d.links && d.links.UW_ACADEMIC_CALENDAR_URL) || 'https://www.washington.edu/students/reg/calendar.html';
       document.getElementById('lnkUwCalendar').href = calUrl;
       document.getElementById('asePolicyLink').href = appUrl + '?view=ase-doc&section=C';
-      document.getElementById('aseD4Link').href = appUrl + '?view=ase-doc&section=D.4';
 
       // Sticky Dry-Run Safe Mode banner
       const smBanner = document.getElementById('safeModeBanner');
@@ -1091,15 +1395,20 @@
       document.getElementById('heroSummary').textContent = cur.summary;
       const heroBtn = document.getElementById('heroCtaBtn');
       heroBtn.textContent = cur.primaryActionLabel + ' →';
+      const heroTip = 'Next recommended action for ' + cur.stepLabel + ': ' + cur.title + '. ' + (cur.summary || '');
+      heroBtn.setAttribute('data-tip', heroTip);
+      heroBtn.setAttribute('aria-label', heroTip);
       if (cur.primaryActionView === 'launch') {
         heroBtn.removeAttribute('target');
-        heroBtn.href = '#step0Section';
+        heroBtn.href = '#taskRow_prepareCycle';
+        heroBtn.onclick = function (e) { e.preventDefault(); openTaskPanel('prepareCycle', 'subRoster'); };
       } else {
         heroBtn.setAttribute('target', '_blank');
         heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
+        heroBtn.onclick = null;
       }
 
-      // 1B. Live Health Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7)
+      // 1B. Live Status Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7 / H6)
       const monitors = d.metrics.monitors || [];
       const monBox = document.getElementById('healthMonitorsStrip');
       if (monBox) {
@@ -1126,21 +1435,22 @@
             const svgTip = m.label + ': ' + m.done + ' of ' + m.total + ' (' + m.pct + '%) · ' + m.detail;
             bodyHtml = '<div>' + enhanceTufteSvg(m.bulletSvg, svgTip) + '</div>';
           }
+          const actionTip = 'Opens the Allocation Workbench in a new tab for ' + m.label + '.';
           return '<div class="' + cardCls + '">' +
             '<div class="mon-top">' +
-              '<span class="mon-lbl stage-tip" data-tip="' + esc(tipText) + '" aria-label="' + esc(tipText) + '">' + esc(m.label) + '</span>' +
+              '<span class="mon-lbl stage-tip"' + tipAttrs(tipText) + '>' + esc(m.label) + '</span>' +
               '<span class="mon-val">' + m.done + ' / ' + m.total + ' <span class="muted" style="font-weight:600">(' + m.pct + '%)</span></span>' +
             '</div>' +
             bodyHtml +
             '<div class="mon-detail">' +
               '<span>' + esc(m.detail) + '</span>' +
-              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + (m.view || 'workbench')) + '">' + esc(m.actionLabel || 'Open Workbench') + ' →</a>' +
+              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + (m.view || 'workbench')) + '"' + tipAttrs(actionTip) + '>' + esc(m.actionLabel || 'Open Workbench') + ' →</a>' +
             '</div>' +
           '</div>';
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status (Core Tasks, Steps 0-6 ONLY, click-to-expand — Wave G7/G8)
+      // 2. End-to-End Workflow Status (Core Tasks, Steps 0-6 ONLY, unified click-to-expand — Wave G7/G8/H5)
       const taskList = d.metrics.tasks || d.metrics.stages || [];
       document.getElementById('tufteStageBody').innerHTML = taskList.map(t => {
         const state = t.state || 'upcoming';
@@ -1154,11 +1464,11 @@
           (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
         const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
         const portalHtml = t.view === 'launch'
-          ? '<a href="#step0Section" onclick="event.stopPropagation();openAccordionById(\'accRoster\')" style="color:var(--dark);font-weight:600;text-decoration:none">' + esc(portalLbl) + ' ↓</a>'
-          : '<a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + t.view) + '" onclick="event.stopPropagation()" style="color:var(--dark);font-weight:600;text-decoration:none">' + esc(portalLbl) + ' →</a>';
+          ? '<a href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')" style="color:var(--dark);font-weight:600;text-decoration:none"' + tipAttrs('Expands Step 0 inline tools (Roster, Incoming Cohort, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
+          : '<a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + t.view) + '" onclick="event.stopPropagation()" style="color:var(--dark);font-weight:600;text-decoration:none"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
 
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip" data-tip="' + esc(stepTip) + '" aria-label="' + esc(stepTip) + '">' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + nowTag + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + nowTag + '</td>' +
           '<td>' + enhanceTufteSvg(t.bulletSvg, barTip) + '</td>' +
           '<td class="tufte-frac">' + t.done + ' / ' + t.total + '</td>' +
           '<td class="tufte-pct">' + t.pct + '%</td>' +
@@ -1170,29 +1480,11 @@
           '</tr>';
       }).join('');
 
-      // Tight single-row 3-quarter TA fill strip & quick portal links
+      // Tight single-row quick portal links
       document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p => {
-        const pTip = '?view=' + p.view + ' (' + p.badge + ')';
-        return '<a target="_blank" rel="noopener" href="' + esc(p.url) + '" data-tip="' + esc(pTip) + '" aria-label="' + esc(pTip) + '">' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
+        const pTip = 'Open ' + p.label + ' (?view=' + p.view + ' · ' + p.badge + ') in a new tab.';
+        return '<a target="_blank" rel="noopener" href="' + esc(p.url) + '"' + tipAttrs(pTip) + '>' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
       }).join('');
-
-      // Step 0 freshness labels on accordions and buttons (Wave G1)
-      function setFresh(id, txt) {
-        const el = document.getElementById(id);
-        if (el) el.textContent = txt ? ('· ' + txt) : '';
-      }
-      setFresh('rosterFreshSum', fr.rosterLabel || 'never refreshed');
-      setFresh('rosterBtnAge', fr.rosterLabel || 'never refreshed');
-      setFresh('recheckRosterAge', fr.rosterLabel || 'never refreshed');
-      setFresh('mygradFreshSum', fr.mygradIdsLabel || 'never synced');
-      setFresh('mygradIdsBtnAge', fr.mygradIdsLabel || 'never synced');
-      setFresh('prefillBtnAge', fr.transcriptPrefillLabel || 'never synced');
-      setFresh('legacyFreshSum', fr.legacyFundingLabel || 'never synced');
-      setFresh('legacyBtnAge', fr.legacyFundingLabel || 'never synced');
-      setFresh('remFreshSum', fr.remindersLabel || 'never sent');
-      setFresh('remBtnAge', fr.remindersLabel || 'never sent');
-      setFresh('autoFillFreshSum', fr.instructorsLabel || 'never synced');
-      setFresh('autoFillBtnAge', fr.instructorsLabel || 'never synced');
 
       // 3. GPC Identity & Cycle dates
       document.getElementById('gpcName').value = d.gpc.name || '';
@@ -1213,59 +1505,7 @@
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
 
-      // 4. Accordions live badges & contents
-      const r = d.roster;
-      document.getElementById('lnkGradRoster').href = r.gradReviewRosterUrl;
-      document.getElementById('incQtr').value = d.cycle.Quarter_AU || 'AUT27';
-      const rb = document.getElementById('rosterBadge');
-      const missingTotal = (r.missingIncomingFundedCount || 0) + (r.missingLedgerFundedCount || 0);
-      rb.className = missingTotal > 0 ? 'tag alert' : 'tag ok';
-      rb.textContent = r.gradReviewActiveCount + ' active · ' + r.incomingPendingCount + ' incoming' + (missingTotal ? (' · ' + missingTotal + ' missing app') : '');
-      document.getElementById('rosterSummary').innerHTML =
-        'Graduate Review <code>Students</code>: <strong>' + r.gradReviewActiveCount + '</strong> active' +
-        (r.lastUpdatedAt ? ' (last synced ' + esc(String(r.lastUpdatedAt).slice(0, 10)) + ')' : '') +
-        (r.gradReviewError ? ' <span class="cf-alert">[Read error: ' + esc(r.gradReviewError) + ']</span>' : '') +
-        ' · <code>Incoming_Students</code>: <strong>' + r.incomingPendingCount + '</strong> pending merge' +
-        (r.newlyMergedCount ? ' (' + r.newlyMergedCount + ' auto-merged)' : '') +
-        (missingTotal ? ' · <span class="cf-alert">' + missingTotal + ' funded student(s) missing application.</span>' : '.');
-
-      const incBox = document.getElementById('incomingTableBox');
-      if (r.incomingRows && r.incomingRows.length) {
-        incBox.innerHTML = '<table class="mini-table"><thead><tr><th>Name</th><th>Email / Pending ID</th><th>Program</th><th>Funded</th><th>Status</th></tr></thead><tbody>' +
-          r.incomingRows.map(x => {
-            const fq = ['AU', 'WI', 'SP'].filter(q => String(x['Funded_' + q] || '').toUpperCase() === 'YES').join(', ') || 'None';
-            const st = x.Merged_To_GradReview_At ? 'Merged' : (x.NetID_Status || 'PENDING');
-            return '<tr><td>' + studentProfileLink(x.First_Name + ' ' + x.Last_Name, x.Email_Or_Pending_ID, appUrl) + '</td><td>' + esc(x.Email_Or_Pending_ID) + '</td><td>' + esc(x.Program || x.Subfield) + '</td><td>' + esc(fq) + '</td><td>' + esc(st) + '</td></tr>';
-          }).join('') + '</tbody></table>';
-      } else {
-        incBox.innerHTML = '';
-      }
-
-      document.getElementById('remEnabled').value = d.reminders.enabled ? 'TRUE' : 'FALSE';
-      document.getElementById('remDay').value = d.reminders.day || 'FRIDAY';
-      document.getElementById('remHour').value = d.reminders.hour;
-      const tb = document.getElementById('triggerBadge');
-      if (d.reminders.trigger && d.reminders.trigger.installed) {
-        tb.className = 'tag ok';
-        tb.textContent = 'Active (' + d.reminders.day + ' ' + d.reminders.hour + ':00)';
-      } else {
-        tb.className = 'tag';
-        tb.textContent = 'Not installed';
-      }
-
-      const pb = document.getElementById('prefillBadge');
-      const idCnt = d.transcriptPrefill.mygradIdSyncedCount || 0;
-      pb.className = idCnt > 0 ? 'tag ok' : 'tag';
-      pb.textContent = idCnt + ' MyGrad IDs · ' + d.transcriptPrefill.studentCount + ' pre-filled';
-
-      const stApp = d.metrics.stages.find(s => s.key === 'applicationsAndFunding');
-      const lb = document.getElementById('ledgerBadge');
-      if (stApp) {
-        lb.className = stApp.ledgerNeedsReview > 0 ? 'tag alert' : 'tag';
-        lb.textContent = 'Ledger: ' + (stApp.ledgerVerified || 0) + '/' + (stApp.ledgerTotal || 0) + ' verified';
-      }
-
-      // 5. Pinned Master Resources
+      // 4. Pinned Master Resources
       const res = d.resourceLinks;
       const items = [
         { label: 'Master Spreadsheet (21 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
@@ -1362,88 +1602,6 @@
         .resetCycleScheduleDefaults(cycleId);
     });
 
-    // Roster & Incoming_Students
-    document.getElementById('recheckRosterBtn').addEventListener('click', loadDashboard);
-    document.getElementById('addIncBtn').addEventListener('click', () => {
-      const btn = document.getElementById('addIncBtn');
-      btn.disabled = true;
-      setMsg('incMsg', 'Saving...');
-      google.script.run
-        .withSuccessHandler(r => {
-          btn.disabled = false;
-          setMsg('incMsg', (r.updated ? 'Updated ' : 'Added ') + r.record.First_Name + ' ' + r.record.Last_Name + '.', 'ok');
-          ['incEmail', 'incFirst', 'incLast', 'incPref', 'incNotes'].forEach(id => { document.getElementById(id).value = ''; });
-          ['incFAu', 'incFWi', 'incFSp'].forEach(id => { document.getElementById(id).checked = false; });
-          loadDashboard();
-        })
-        .withFailureHandler(e => { btn.disabled = false; setMsg('incMsg', e.message, 'bad'); })
-        .addIncomingStudent({
-          cycleId: (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'),
-          emailOrPendingId: document.getElementById('incEmail').value,
-          firstName: document.getElementById('incFirst').value,
-          lastName: document.getElementById('incLast').value,
-          preferredFirst: document.getElementById('incPref').value,
-          program: document.getElementById('incProg').value,
-          subfield: document.getElementById('incSub').value,
-          entryQuarter: document.getElementById('incQtr').value,
-          netIdStatus: document.getElementById('incNetId').value,
-          fundedAu: document.getElementById('incFAu').checked ? 'YES' : 'NO',
-          fundedWi: document.getElementById('incFWi').checked ? 'YES' : 'NO',
-          fundedSp: document.getElementById('incFSp').checked ? 'YES' : 'NO',
-          notes: document.getElementById('incNotes').value
-        });
-    });
-
-    document.getElementById('bulkIncBtn').addEventListener('click', () => {
-      const btn = document.getElementById('bulkIncBtn');
-      const txt = document.getElementById('incCsvText').value;
-      btn.disabled = true;
-      setMsg('bulkIncMsg', 'Importing...');
-      google.script.run
-        .withSuccessHandler(r => {
-          btn.disabled = false;
-          setMsg('bulkIncMsg', 'Imported: ' + r.added + ' added, ' + r.updated + ' updated.', 'ok');
-          document.getElementById('incCsvText').value = '';
-          loadDashboard();
-        })
-        .withFailureHandler(e => { btn.disabled = false; setMsg('bulkIncMsg', e.message, 'bad'); })
-        .bulkImportIncomingStudents(txt, (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'));
-    });
-
-    // Weekly Timesheet Reminders
-    document.getElementById('saveRemBtn').addEventListener('click', () => {
-      const btn = document.getElementById('saveRemBtn');
-      btn.disabled = true;
-      setMsg('remMsg', 'Saving...');
-      google.script.run
-        .withSuccessHandler(r => {
-          btn.disabled = false;
-          setMsg('remMsg', r.enabled ? ('Active: ' + r.day + ' at ' + r.hour + ':00 PT.') : 'Reminders paused and trigger removed.', 'ok');
-          loadDashboard();
-        })
-        .withFailureHandler(e => { btn.disabled = false; setMsg('remMsg', e.message, 'bad'); })
-        .saveTimesheetReminderSettings({
-          enabled: document.getElementById('remEnabled').value === 'TRUE',
-          day: document.getElementById('remDay').value,
-          hour: Number(document.getElementById('remHour').value)
-        });
-    });
-
-    document.getElementById('previewRemBtn').addEventListener('click', () => {
-      const out = document.getElementById('remPreviewOut');
-      out.textContent = 'Checking active TA assignments and TA_Evaluations...';
-      google.script.run
-        .withSuccessHandler(r => {
-          const allItems = Array.isArray(r && r.items) ? r.items : [];
-          const sends = allItems.length ? allItems.filter(x => x.eligible) : ((r && r.wouldSend) || []);
-          const skips = allItems.length ? allItems.filter(x => !x.eligible) : ((r && r.skipped) || []);
-          out.innerHTML = '<strong>Would send: ' + sends.length + '</strong> · Skipped: ' + skips.length +
-            (sends.length ? ('<ul style="margin:4px 0 0 18px;padding:0">' + sends.map(x => '<li>' + esc(x.taName || x.taEmail) + ' — ' + esc(x.courseCode) + ' (' + esc(x.quarter) + ')</li>').join('') + '</ul>') : '');
-        })
-        .withFailureHandler(e => { out.innerHTML = '<span class="cf-alert">' + esc(e.message) + '</span>'; })
-        .previewWeeklyTimesheetReminders();
-    });
-
     // Quote-aware RFC-4180 CSV parser
     function parseRfc4180Csv(text) {
       const s = String(text || '').replace(/^\uFEFF/, '');
@@ -1516,128 +1674,6 @@
           .importTranscriptPrefillFromBridge(d);
       }
     });
-
-    document.getElementById('syncMyGradIdsBtn').addEventListener('click', () => {
-      setMsg('prefillMsg', 'Opening MyGrad student list...');
-      google.script.run
-        .withSuccessHandler(cfg => {
-          pendingMyGradConfig = { type: 'mygrad-config', mode: 'mygrad-ids' };
-          window.open(cfg.myGradUrl, '_blank');
-          setMsg('prefillMsg', 'MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab (~2 sec, zero transcript fetches).');
-        })
-        .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
-        .getTranscriptPrefillBridgeConfig();
-    });
-
-    document.getElementById('mygradIdsCsvInput').addEventListener('change', function () {
-      const f = this.files && this.files[0];
-      if (!f) return;
-      const rd = new FileReader();
-      rd.onload = () => {
-        const rows = parseRfc4180Csv(rd.result);
-        if (!rows.length) { setMsg('prefillMsg', 'CSV has no data rows.', 'bad'); return; }
-        setMsg('prefillMsg', 'Importing ' + rows.length + ' MyGrad ID row(s)...');
-        google.script.run
-          .withSuccessHandler(r => {
-            const cnt = r.savedCount !== undefined ? r.savedCount : (r.updatedEmails || r.received || rows.length);
-            setMsg('prefillMsg', 'Synced ' + cnt + ' MyGrad ID(s) from CSV.', 'ok');
-            loadDashboard();
-          })
-          .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
-          .importMyGradIdsFromBridge({ rows: rows });
-      };
-      rd.readAsText(f);
-    });
-
-    document.getElementById('launchMyGradPrefillBtn').addEventListener('click', () => {
-      setMsg('prefillMsg', 'Loading eligibility rules...');
-      google.script.run
-        .withSuccessHandler(cfg => {
-          pendingMyGradConfig = { type: 'mygrad-config', mode: 'ta-eligibility', rules: cfg.rules };
-          window.open(cfg.myGradUrl, '_blank');
-          setMsg('prefillMsg', 'MyGrad opened (' + cfg.ruleCount + ' rules ready). Click the MyGrad Table Audit bookmarklet in that tab.');
-        })
-        .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
-        .getTranscriptPrefillBridgeConfig();
-    });
-
-    document.getElementById('prefillCsvInput').addEventListener('change', function () {
-      const f = this.files && this.files[0];
-      if (!f) return;
-      const rd = new FileReader();
-      rd.onload = () => {
-        const rows = parseRfc4180Csv(rd.result);
-        if (!rows.length) { setMsg('prefillMsg', 'CSV has no data rows.', 'bad'); return; }
-        setMsg('prefillMsg', 'Importing ' + rows.length + ' CSV row(s)...');
-        google.script.run
-          .withSuccessHandler(r => { setMsg('prefillMsg', 'Saved ' + (r.imported || 0) + ' match(es) from CSV.', 'ok'); loadDashboard(); })
-          .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
-          .importTranscriptPrefillFromBridge({ rows: rows });
-      };
-      rd.readAsText(f);
-    });
-
-    // Q6 Legacy Funding Import & Inline Verification Queue
-    document.getElementById('runLegacyImportBtn').addEventListener('click', () => {
-      const btn = document.getElementById('runLegacyImportBtn');
-      btn.disabled = true;
-      setMsg('ledgerMsg', 'Running resumable Drive OCR import (up to 4.5 min)...');
-      google.script.run
-        .withSuccessHandler(r => {
-          btn.disabled = false;
-          setMsg(
-            'ledgerMsg',
-            'Processed ' + (r.processed || 0) + ' (' + (r.rowsCreated || 0) + ' ledger rows), skipped ' +
-              (r.skippedAlreadyImported || 0) + ', needs review ' + (r.needsReview || 0) +
-              ((r.remaining || 0) > 0 ? ('. ' + r.remaining + ' remaining — click again to resume.') : '. Complete.'),
-            'ok'
-          );
-          loadDashboard();
-        })
-        .withFailureHandler(e => { btn.disabled = false; setMsg('ledgerMsg', e.message, 'bad'); })
-        .importLegacyFundingLettersBatch(null);
-    });
-
-    function verifyLedger(ledgerId, tr) {
-      google.script.run
-        .withSuccessHandler(() => { setMsg('ledgerMsg', 'Verified ' + ledgerId + '.', 'ok'); loadLedgerQueue(); loadDashboard(); })
-        .withFailureHandler(e => setMsg('ledgerMsg', e.message, 'bad'))
-        .verifyFundingLedgerRow({
-          ledgerId: ledgerId,
-          au: tr.querySelector('.l-au').checked,
-          wi: tr.querySelector('.l-wi').checked,
-          sp: tr.querySelector('.l-sp').checked,
-          verificationStatus: 'GPC_VERIFIED'
-        });
-    }
-
-    function loadLedgerQueue() {
-      const box = document.getElementById('ledgerQueueBox');
-      box.innerHTML = '<p class="muted">Loading verification queue...</p>';
-      google.script.run
-        .withSuccessHandler(rows => {
-          const list = Array.isArray(rows) ? rows : (rows && rows.rows) || [];
-          if (!list.length) { box.innerHTML = '<p class="muted">No funding ledger rows awaiting review.</p>'; return; }
-          box.innerHTML = '<table class="mini-table"><thead><tr><th>Student</th><th>Cycle</th><th>AU/WI/SP</th><th>Letter &amp; Excerpt</th><th></th></tr></thead><tbody>' +
-            list.slice(0, 20).map(r => {
-              const link = r.Archive_File_ID ? ('<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + esc(r.Archive_File_ID) + '/view">PDF ↗</a> ') : '';
-              return '<tr>' +
-                '<td>' + studentProfileLink(r.Student_Name || r.Student_Email, r.Student_Email, DASH && DASH.appUrl) + '<br><span class="muted">' + esc(r.Verification_Status) + '</span></td>' +
-                '<td>' + esc(r.Cycle_ID) + '</td>' +
-                '<td style="white-space:nowrap">' +
-                  '<label style="display:inline;margin-right:4px"><input type="checkbox" class="l-au"' + (String(r.Funded_AU).toUpperCase() === 'YES' ? ' checked' : '') + '>AU</label>' +
-                  '<label style="display:inline;margin-right:4px"><input type="checkbox" class="l-wi"' + (String(r.Funded_WI).toUpperCase() === 'YES' ? ' checked' : '') + '>WI</label>' +
-                  '<label style="display:inline"><input type="checkbox" class="l-sp"' + (String(r.Funded_SP).toUpperCase() === 'YES' ? ' checked' : '') + '>SP</label>' +
-                '</td>' +
-                '<td class="muted">' + link + esc(String(r.Parsed_Excerpt || '').slice(0, 120)) + '</td>' +
-                '<td><button type="button" class="btn ok" style="padding:3px 8px;font-size:11.5px" onclick="verifyLedger(\'' + esc(r.Ledger_ID) + '\', this.closest(\'tr\'))">Verify</button></td>' +
-                '</tr>';
-            }).join('') + '</tbody></table>';
-        })
-        .withFailureHandler(e => { box.innerHTML = '<p class="cf-alert">' + esc(e.message) + '</p>'; })
-        .getFundingLedgerQueue();
-    }
-    document.getElementById('loadLedgerQueueBtn').addEventListener('click', loadLedgerQueue);
 
     updateRefreshButtonFreshness('');
     loadDashboard();

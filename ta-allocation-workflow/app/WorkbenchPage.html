@@ -108,6 +108,28 @@
     .batch-bar { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; background:var(--tint); border:1px solid var(--border); border-radius:5px; padding:7px 10px; margin-bottom:10px; font-size:12px; }
     tr.row-dirty td:first-child { box-shadow:inset 3px 0 0 var(--primary); background:#F5F2F9; }
     .ta-meta { margin-top:4px; display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11px; }
+    .ta-icon-link { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; border-bottom:none !important; font-size:14px; line-height:1; padding:2px 3px; border-radius:3px; flex:0 0 auto; }
+    .ta-icon-link:hover { background:var(--tint); text-decoration:none; }
+    .hdr-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:stretch; }
+    .btn.hdr-btn { background:#fff; color:var(--dark); border:1px solid #D4CEE3; padding:6px 11px; border-radius:5px; font-weight:600; font-size:12.5px; line-height:1.25; display:inline-flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:42px; text-decoration:none; }
+    .btn.hdr-btn:hover { background:var(--tint); border-color:var(--gold-soft); color:var(--primary); }
+    .btn.hdr-btn:disabled { opacity:.65; cursor:wait; }
+    .btn.hdr-btn .btn-title { display:block; font-weight:700; font-size:12.5px; }
+    .btn.hdr-btn .btn-age { display:block; font-size:10.5px; font-weight:500; color:var(--muted); }
+    .action-banner { display:none; padding:10px 14px; border-radius:6px; margin-bottom:12px; font-size:13px; font-weight:600; align-items:center; justify-content:space-between; gap:10px; }
+    .action-banner.show { display:flex; }
+    .action-banner.info { background:var(--tint); border:1px solid #C5B9DE; color:var(--dark); }
+    .action-banner.ok { background:#EDF6F0; border:1px solid #B7DBC6; color:#21543A; }
+    .action-banner.err { background:#FDF2F2; border:1px solid #E2B4B4; color:#8A2525; }
+    .ts-steps { background:var(--tint); border:1px solid var(--border); border-left:3px solid var(--primary); border-radius:4px; padding:10px 12px; margin:0 0 12px; font-size:12.5px; }
+    .ts-steps ol { margin:4px 0 0; padding-left:18px; }
+    .ts-steps li { margin:3px 0; }
+    .ts-bridge-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+    .ts-bridge-row select, .ts-bridge-row input[type="text"] { width:auto; min-width:130px; }
+    .ts-bridge-status { font-size:12px; padding:7px 10px; border-radius:4px; background:#F4F4F7; border:1px solid var(--border); color:var(--text); margin-bottom:10px; display:none; }
+    .ts-bridge-status.show { display:block; }
+    details.ts-fallback { border:1px solid var(--border); border-radius:4px; padding:8px 10px; background:#FAFAFC; margin-top:10px; }
+    details.ts-fallback summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--dark); }
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
     .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
   </style>
@@ -124,19 +146,53 @@
         <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
         <h1 style="margin:3px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a id="lnkLaunch" class="btn secondary">Launch Control Center</a>
-        <a id="lnkTimesheet" target="_blank" class="btn secondary">Edit Master Timesheet</a>
-        <button class="btn gold" onclick="runAutoFillInstructors()">Auto-Fill Instructors &amp; Emails</button>
-        <button class="btn secondary" onclick="openTsSyncModal()">Sync Time Schedule</button>
-        <button class="btn secondary" onclick="runFundingOcr()">Parse Funding Letters</button>
-        <button class="btn ok" onclick="pushToEvals()">Push Quarter to TA Evaluations</button>
+      <div class="hdr-actions">
+        <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
+           data-tip="Opens the GPC Launch Control Center in a new tab to monitor Steps 0-6, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
+           aria-label="Open GPC Launch Control Center in a new tab">
+          <span class="btn-title">Launch Control Center</span>
+          <span class="btn-age" id="ageLaunch">open hub ↗</span>
+        </a>
+        <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn hdr-btn"
+           data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab. A private copy of this sheet is created automatically for each TA when their assignment offer email is sent."
+           aria-label="Open Master TA Timesheet template in a new tab">
+          <span class="btn-title">Edit Master Timesheet</span>
+          <span class="btn-age" id="ageTimesheet">master sheet ↗</span>
+        </a>
+        <button type="button" id="btnAutoFill" class="btn hdr-btn" onclick="runAutoFillInstructors()"
+                data-tip="Fills blank Instructor Name, Instructor Email, and Meeting Schedule cells on active-cycle Assignments from the Curriculum Forecast, Courses Lead_Instructors, and 5 UW email directories. Preserves existing manual edits."
+                aria-label="Auto-fill instructor names, emails, and schedules">
+          <span class="btn-title">Auto-Fill Instructors &amp; Emails</span>
+          <span class="btn-age" id="ageAutoFill">last synced ...</span>
+        </button>
+        <button type="button" id="btnSyncTs" class="btn hdr-btn" onclick="openTsSyncModal()"
+                data-tip="Opens the one-click UW Time Schedule sync dialog.&#10;Steps:&#10;1. Pick the quarter and click 'Open UW Time Schedule &amp; Sync' (sign in with UW NetID if prompted).&#10;2. Click your Time Schedule Sections bookmarklet in that UW tab.&#10;Schedules and instructor names for ANTH, ARCHY, and BIO A sync back automatically in ~1 second (manual JSON fallback also included)."
+                aria-label="Sync UW Time Schedule to Assignments">
+          <span class="btn-title">Sync Time Schedule</span>
+          <span class="btn-age" id="ageSyncTs">last synced ...</span>
+        </button>
+        <button type="button" id="btnParseFunding" class="btn hdr-btn" onclick="runFundingOcr()"
+                data-tip="Runs Drive v3 OCR on any unparsed funding offer letters uploaded by applicants for this cycle, auto-matching confirmed quarters against self-reported claims and flagging mismatches for GPC review (takes ~10-30s)."
+                aria-label="Parse uploaded funding offer letters with Drive OCR">
+          <span class="btn-title">Parse Funding Letters</span>
+          <span class="btn-age" id="ageParseFunding">last parsed ...</span>
+        </button>
+        <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="pushToEvals()"
+                data-tip="Copies confirmed quarterly TA assignments (course, quarter, instructor, TA, and signed Job Description PDF link) into the TA Evaluation System spreadsheet so end-of-quarter evaluations launch automatically without retyping. Skips rows already linked; blocked in dry-run safe mode."
+                aria-label="Push confirmed quarter assignments to TA Evaluations">
+          <span class="btn-title">Push Quarter to TA Evaluations</span>
+          <span class="btn-age" id="agePushEvals">last pushed ...</span>
+        </button>
       </div>
     </div>
   </header>
 
   <main>
     <div id="guardrailBar" class="guardrail ok">Checking guaranteed funding coverage...</div>
+    <div id="wbActionBanner" class="action-banner" role="status" aria-live="polite">
+      <span id="wbActionBannerText"></span>
+      <button type="button" class="btn secondary sm" onclick="clearActionBanner()" data-tip="Dismiss this status message" aria-label="Dismiss status message">Dismiss</button>
+    </div>
 
     <div class="kpi-grid" id="kpiGrid"></div>
 
@@ -191,9 +247,15 @@
         </div>
         <div class="batch-bar">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="btn secondary sm" onclick="selectReadyOrChangeRows()">Select Ready / Change Pending</button>
-            <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()">Save All Edited Rows (0)</button>
-            <button type="button" class="btn sm" id="batchEmailBtn" onclick="openBatchEmailModal()">Batch Send Emails (0)</button>
+            <button type="button" class="btn secondary sm" onclick="selectReadyOrChangeRows()"
+                    data-tip="Checks every visible assignment row whose status is READY_TO_NOTIFY or CHANGE_PENDING so you can preview and send their emails together."
+                    aria-label="Select Ready or Change Pending rows">Select Ready / Change Pending</button>
+            <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()"
+                    data-tip="Writes all inline edits (instructor, TA, status, and GPC Notes) from highlighted dirty rows to the Assignments sheet in one locked batch pass."
+                    aria-label="Save all edited assignment rows">Save All Edited Rows (0)</button>
+            <button type="button" class="btn sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
+                    data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) email type, create private TA timesheet copies if needed, and send all selected emails."
+                    aria-label="Open batch email preview modal">Batch Send Emails (0)</button>
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
@@ -289,33 +351,52 @@
     </section>
   </main>
 
-  <!-- TIME SCHEDULE SYNC MODAL -->
+  <!-- TIME SCHEDULE SYNC MODAL (DIRECT BOOKMARKLET BRIDGE + JSON FALLBACK) -->
   <div id="tsSyncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tsModalTitle">
     <div class="modal-box">
       <div class="row" style="margin-bottom:8px">
         <h3 id="tsModalTitle" style="margin:0;color:var(--primary)">Sync UW Time Schedule to Assignments</h3>
-        <button type="button" class="btn secondary sm" onclick="closeTsSyncModal()">Close</button>
+        <button type="button" class="btn secondary sm" onclick="closeTsSyncModal()" data-tip="Close this dialog" aria-label="Close Time Schedule sync dialog">Close</button>
       </div>
-      <p class="muted" style="margin-top:0">
-        Paste a JSON array of objects <code>[{"quarter":"AUT27","courseCode":"ANTH 213","instructorName":"Last, First","schedule":"MW 10:30-12:20","sections":"AA, AB"}]</code> from the UW Time Schedule. Existing manual edits are preserved unless overwrite is checked.
-      </p>
-      <div class="row" style="margin-bottom:4px">
-        <strong style="font-size:12px">Optional UW Time Schedule Console Extractor Snippet:</strong>
-        <button type="button" class="btn secondary sm" onclick="copyTsSnippet()">Copy Snippet</button>
+      <div class="ts-steps">
+        <strong>Direct One-Click Bridge (recommended — uses your existing Time Schedule Sections bookmarklet):</strong>
+        <ol>
+          <li>Click <strong>Open UW Time Schedule &amp; Sync</strong> below (sign in with UW NetID if prompted).</li>
+          <li>Click your existing <strong>Time Schedule Sections</strong> bookmarklet in that tab — schedules and instructors for <strong>ANTH</strong>, <strong>ARCHY</strong>, and <strong>BIO A</strong> sync back automatically in ~1 second.</li>
+        </ol>
       </div>
-      <div id="tsConsoleSnippet" class="code-snip">(() =&gt; { const q = (document.title.match(/(AUT|WIN|SPR|SUM)\s*\d{4}/i)||[''])[0]; const rows = []; let cur = ''; document.querySelectorAll('table').forEach(t =&gt; { const txt = t.innerText || ''; const cm = txt.match(/\b(ANTH|ARCHY|BIO A)\s+(\d{3}[A-Z]?)\b/); if (cm) { cur = cm[1]+' '+cm[2]; return; } if (!cur) return; const m = txt.match(/\b\d{5}\s+([A-Z]{1,2})\s+\S+\s+([MTWThF]+)\s+([0-9:APMapm\-]+).*?([A-Za-z\-]+,[A-Za-z\s\.]+)/); if (m) rows.push({ quarter: q, courseCode: cur, sections: m[1], schedule: m[2]+' '+m[3], instructorName: m[4].trim() }); }); copy(JSON.stringify(rows, null, 2)); console.log('Copied ' + rows.length + ' Time Schedule rows'); })()</div>
-      <label style="display:block;font-size:12px;font-weight:600;margin:10px 0 4px">Paste Time Schedule JSON Array</label>
-      <textarea id="tsJsonInput" rows="6" placeholder='[{"quarter":"AUT27","courseCode":"ANTH 213","instructorName":"Smith, Jane","schedule":"TTh 1:30-3:20","sections":"AA, AB"}]'></textarea>
-      <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:8px 0 12px;cursor:pointer">
+      <div class="ts-bridge-row">
+        <label for="tsQuarterSelect" style="font-size:12px;font-weight:600">Quarter:</label>
+        <select id="tsQuarterSelect" onchange="onTsQuarterSelectChange()"></select>
+        <input type="text" id="tsQuarterCustom" placeholder="e.g. AUT2027" style="display:none" aria-label="Custom UW Time Schedule quarter code">
+        <button type="button" class="btn" id="tsOpenBridgeBtn" onclick="openUwTimeScheduleAndSync()"
+                data-tip="Opens https://www.washington.edu/students/timeschd/&lt;QUARTER&gt;/ in a new tab linked back to this Workbench. Once you click your Time Schedule Sections bookmarklet in that tab, schedules for ANTH, ARCHY, and BIO A sync into Assignments automatically."
+                aria-label="Open UW Time Schedule and sync via bookmarklet">Open UW Time Schedule &amp; Sync</button>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:4px 0 10px;cursor:pointer">
         <input type="checkbox" id="tsOverwriteChk"> Overwrite existing instructor names / schedules already filled in Assignments
       </label>
-      <div class="row">
-        <span id="tsSyncStatus" class="muted"></span>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="btn secondary" onclick="closeTsSyncModal()">Cancel</button>
-          <button type="button" class="btn" id="tsSyncRunBtn" onclick="runTsSync()">Sync to Assignments</button>
+      <div id="tsBridgeStatus" class="ts-bridge-status" role="status" aria-live="polite"></div>
+
+      <details class="ts-fallback">
+        <summary>Manual JSON Paste Fallback (optional — if you cannot use the bookmarklet)</summary>
+        <p class="muted" style="margin:8px 0 6px">
+          Where to get the JSON: open a UW Time Schedule department page (for example <code>washington.edu/students/timeschd/AUT2027/anthro.html</code>), open DevTools Console, paste and run the snippet below to copy a JSON array of rows to your clipboard, then paste it into the box below. Existing manual edits are preserved unless overwrite is checked.
+        </p>
+        <div class="row" style="margin-bottom:4px">
+          <strong style="font-size:12px">Optional UW Time Schedule Console Extractor Snippet:</strong>
+          <button type="button" class="btn secondary sm" onclick="copyTsSnippet()" data-tip="Copies the browser console extractor snippet to your clipboard" aria-label="Copy console extractor snippet">Copy Snippet</button>
         </div>
-      </div>
+        <div id="tsConsoleSnippet" class="code-snip">(() =&gt; { const q = (document.title.match(/(AUT|WIN|SPR|SUM)\s*\d{4}/i)||[''])[0]; const rows = []; let cur = ''; document.querySelectorAll('table').forEach(t =&gt; { const txt = t.innerText || ''; const cm = txt.match(/\b(ANTH|ARCHY|BIO A)\s+(\d{3}[A-Z]?)\b/); if (cm) { cur = cm[1]+' '+cm[2]; return; } if (!cur) return; const m = txt.match(/\b\d{5}\s+([A-Z]{1,2})\s+\S+\s+([MTWThF]+)\s+([0-9:APMapm\-]+).*?([A-Za-z\-]+,[A-Za-z\s\.]+)/); if (m) rows.push({ quarter: q, courseCode: cur, sections: m[1], schedule: m[2]+' '+m[3], instructorName: m[4].trim() }); }); copy(JSON.stringify(rows, null, 2)); console.log('Copied ' + rows.length + ' Time Schedule rows'); })()</div>
+        <label style="display:block;font-size:12px;font-weight:600;margin:10px 0 4px">Paste Time Schedule JSON Array</label>
+        <textarea id="tsJsonInput" rows="5" placeholder='[{"quarter":"AUT2027","courseCode":"ANTH 213","instructorName":"Smith, Jane","schedule":"TTh 1:30-3:20","sections":"AA, AB"}]'></textarea>
+        <div class="row" style="margin-top:8px">
+          <span id="tsSyncStatus" class="muted"></span>
+          <button type="button" class="btn secondary sm" id="tsSyncRunBtn" onclick="runTsSync()"
+                  data-tip="Parses the pasted JSON array and updates Instructor_Name, Instructor_Email, and Meeting_Schedule on matching Assignments rows."
+                  aria-label="Sync pasted Time Schedule JSON">Sync Pasted JSON</button>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -324,7 +405,7 @@
     <div class="modal-box" style="max-width:740px">
       <div class="row" style="margin-bottom:8px">
         <h3 id="batchEmailTitle" style="margin:0;color:var(--primary)">Confirm Batch Assignment Emails</h3>
-        <button type="button" class="btn secondary sm" onclick="closeBatchEmailModal()">Close</button>
+        <button type="button" class="btn secondary sm" onclick="closeBatchEmailModal()" data-tip="Close this preview modal without sending any emails" aria-label="Close batch email preview">Close</button>
       </div>
       <div id="batchEmailSafeWarn" class="decline-box" style="display:none;margin-bottom:10px;font-weight:600">
         DRY-RUN SAFE MODE ACTIVE: Every email below will redirect to the GPC only (CC stripped, Drive sharing skipped).
@@ -334,8 +415,8 @@
       <div class="row">
         <span id="batchEmailModalStatus" class="muted"></span>
         <div style="display:flex;gap:8px">
-          <button type="button" class="btn secondary" onclick="closeBatchEmailModal()">Cancel</button>
-          <button type="button" class="btn ok" id="confirmBatchSendBtn" onclick="confirmBatchEmailSend()">Confirm &amp; Send Batch</button>
+          <button type="button" class="btn secondary" onclick="closeBatchEmailModal()" data-tip="Cancel and return to the Assignments table without sending" aria-label="Cancel batch email send">Cancel</button>
+          <button type="button" class="btn ok" id="confirmBatchSendBtn" onclick="confirmBatchEmailSend()" data-tip="Sends all listed Initial (TA-1) and Change (TA-2) assignment emails and creates private weekly TA timesheet copies where needed." aria-label="Confirm and send batch assignment emails">Confirm &amp; Send Batch</button>
         </div>
       </div>
     </div>
@@ -406,7 +487,7 @@
       const v = WB.priorTaCountByEmail[String(email).trim().toLowerCase()];
       return (v === undefined || v === null || v === '') ? null : Number(v);
     }
-    function studentProfileLink(name, email, strong) {
+    function studentProfileLink(name, email, strong, customTip, extraClass) {
       const displayName = String(name || email || '').trim();
       const label = strong ? ('<strong>' + esc(displayName) + '</strong>') : esc(displayName);
       const em = String(email || '').trim();
@@ -415,8 +496,9 @@
       const href = baseUrl
         ? (baseUrl + '?view=student-profile&email=' + encodeURIComponent(em))
         : ('?view=student-profile&email=' + encodeURIComponent(em));
-      const tip = 'Open Unified Student Profile for ' + displayName;
-      return '<a class="stu-link" target="_blank" href="' + esc(href) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</a>';
+      const tip = customTip || ('Open Unified Per-Student TA & Graduate Record for ' + displayName);
+      const cls = extraClass ? ('stu-link ' + extraClass) : 'stu-link';
+      return '<a class="' + cls + '" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</a>';
     }
     function formatStudentsTip(header, students) {
       const list = Array.isArray(students) ? students : [];
@@ -512,32 +594,190 @@
       }
     }
 
+    function setActionBanner(type, text) {
+      const box = document.getElementById('wbActionBanner');
+      const txt = document.getElementById('wbActionBannerText');
+      if (!box || !txt) return;
+      txt.textContent = text;
+      box.className = 'action-banner show ' + (type || 'info');
+    }
+
+    function clearActionBanner() {
+      const box = document.getElementById('wbActionBanner');
+      if (box) box.className = 'action-banner';
+    }
+
+    function toTimeScheduleQuarterCode(qLabel) {
+      const s = String(qLabel || '').trim().toUpperCase();
+      const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(\d{4}|\d{2})$/);
+      if (!m) return '';
+      const q = m[1];
+      const pref = /^(AU|FA)/.test(q) ? 'AUT' : (/^WI|^WT/.test(q) ? 'WIN' : (/^SP/.test(q) ? 'SPR' : 'SUM'));
+      const yr = m[2].length === 2 ? ('20' + m[2]) : m[2];
+      return pref + yr;
+    }
+
+    function populateTsQuarterOptions(cycle) {
+      const sel = document.getElementById('tsQuarterSelect');
+      if (!sel) return;
+      const prev = sel.value;
+      const cyc = cycle || (WB && WB.cycle) || {};
+      const opts = [];
+      ['Quarter_AU', 'Quarter_WI', 'Quarter_SP'].forEach(k => {
+        const raw = cyc[k];
+        const code = toTimeScheduleQuarterCode(raw);
+        if (code && !opts.some(o => o.code === code)) {
+          opts.push({ code: code, label: code + (raw ? (' (' + raw + ')') : '') });
+        }
+      });
+      if (!opts.length) {
+        const yr = new Date().getFullYear();
+        opts.push({ code: 'AUT' + yr, label: 'AUT' + yr });
+        opts.push({ code: 'WIN' + (yr + 1), label: 'WIN' + (yr + 1) });
+        opts.push({ code: 'SPR' + (yr + 1), label: 'SPR' + (yr + 1) });
+      }
+      sel.innerHTML = opts.map(o => '<option value="' + esc(o.code) + '"' + (o.code === prev ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') +
+        '<option value="__CUSTOM__">Other quarter...</option>';
+      onTsQuarterSelectChange();
+    }
+
+    function onTsQuarterSelectChange() {
+      const sel = document.getElementById('tsQuarterSelect');
+      const custom = document.getElementById('tsQuarterCustom');
+      if (!sel || !custom) return;
+      custom.style.display = sel.value === '__CUSTOM__' ? 'inline-block' : 'none';
+    }
+
+    function getSelectedTsQuarter() {
+      const sel = document.getElementById('tsQuarterSelect');
+      const custom = document.getElementById('tsQuarterCustom');
+      const raw = (sel && sel.value === '__CUSTOM__') ? (custom ? custom.value : '') : (sel ? sel.value : '');
+      const clean = String(raw || '').trim().toUpperCase();
+      return /^(AUT|WIN|SPR|SUM)\d{4}$/.test(clean) ? clean : toTimeScheduleQuarterCode(clean);
+    }
+
+    function setTsBridgeStatus(msg) {
+      const el = document.getElementById('tsBridgeStatus');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.toggle('show', Boolean(msg));
+    }
+
+    function openUwTimeScheduleAndSync() {
+      const quarter = getSelectedTsQuarter();
+      if (!quarter || !/^(AUT|WIN|SPR|SUM)\d{4}$/.test(quarter)) {
+        setTsBridgeStatus('Enter a valid UW Time Schedule quarter code such as AUT2027, WIN2028, or SPR2028.');
+        return;
+      }
+      const url = 'https://www.washington.edu/students/timeschd/' + encodeURIComponent(quarter) + '/';
+      window.open(url, '_blank');
+      setTsBridgeStatus('Opened UW Time Schedule (' + quarter + '). Sign in with UW NetID if prompted, then click your Time Schedule Sections bookmarklet in that tab — ANTH, ARCHY, and BIO A will sync back automatically.');
+    }
+
+    // Wave H13/H14: Direct window.opener.postMessage bridge speaking bookmarklet-time-schedule-sections.js
+    (function wireTimeScheduleBridge() {
+      window.addEventListener('message', function (e) {
+        if (e.origin !== 'https://www.washington.edu') return;
+        const msg = e.data;
+        if (!msg || typeof msg !== 'object') return;
+
+        if (msg.type === 'ts-ready') {
+          const quarter = getSelectedTsQuarter() || toTimeScheduleQuarterCode(WB && WB.cycle ? WB.cycle.Quarter_AU : '') || ('AUT' + new Date().getFullYear());
+          if (e.source && e.source.postMessage) {
+            e.source.postMessage({
+              type: 'ts-config',
+              quarter: quarter,
+              curricula: ['ANTH', 'ARCHY', 'BIO A']
+            }, e.origin);
+          }
+          setTsBridgeStatus('Connected to UW Time Schedule tab — fetching ANTH, ARCHY, and BIO A sections for ' + quarter + '...');
+          return;
+        }
+
+        if (msg.type === 'ts-sections') {
+          const count = Array.isArray(msg.sections) ? msg.sections.length : 0;
+          const qLabel = msg.quarter || getSelectedTsQuarter() || '';
+          const overwrite = Boolean(document.getElementById('tsOverwriteChk') && document.getElementById('tsOverwriteChk').checked);
+          const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
+          setTsBridgeStatus('Received ' + count + ' section(s) for ' + qLabel + '. Syncing to Assignments...');
+          setActionBanner('info', 'Syncing ' + count + ' UW Time Schedule section(s) for ' + qLabel + ' into Assignments...');
+          google.script.run.withSuccessHandler(r => {
+            const summary = 'Time Schedule sync complete (' + qLabel + '): ' + (r.updated || 0) + ' assignment(s) updated, ' +
+              (r.matchedCourses || 0) + ' course(s) matched' +
+              ((r.unmatchedCourses || []).length ? (', ' + r.unmatchedCourses.length + ' unmatched') : '') +
+              ((r.unresolvedInstructors || []).length ? (', unresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '') + '.';
+            setTsBridgeStatus(summary);
+            setActionBanner('ok', summary);
+            load();
+          }).withFailureHandler(err => {
+            const errMsg = 'Time Schedule sync failed: ' + (err && err.message ? err.message : String(err));
+            setTsBridgeStatus(errMsg);
+            setActionBanner('err', errMsg);
+          }).syncTimeScheduleToAssignments(msg, cid, { overwriteExisting: overwrite });
+          return;
+        }
+
+        if (msg.type === 'ts-error') {
+          const errMsg = 'UW Time Schedule bookmarklet error: ' + (msg.error || 'Unknown error');
+          setTsBridgeStatus(errMsg);
+          setActionBanner('err', errMsg);
+        }
+      });
+    })();
+
     function runFundingOcr() {
+      const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
+      const btn = document.getElementById('btnParseFunding');
+      const titleEl = btn ? btn.querySelector('.btn-title') : null;
+      if (btn) btn.disabled = true;
+      if (titleEl) titleEl.textContent = 'Parsing...';
+      setActionBanner('info', 'Running Drive v3 OCR on uploaded funding offer letters... please wait (10–30s).');
       google.script.run.withSuccessHandler(r => {
-        alert('Parsed ' + r.processed + ' funding letters (' + r.matched + ' auto-matched, ' + r.flagged + ' flagged for review).');
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Parse Funding Letters';
+        const proc = Number((r && r.processed) || 0);
+        if (proc === 0) {
+          setActionBanner('ok', 'No unparsed funding letters found for ' + (cid || 'the active cycle') + '. All uploaded letters are already parsed or verified.');
+        } else {
+          setActionBanner('ok', 'Parsed ' + proc + ' funding letter(s): ' + (r.matched || 0) + ' auto-matched, ' + (r.flagged || 0) + ' flagged for GPC review.');
+        }
         load();
-      }).withFailureHandler(e => alert(e.message)).parseFundingLettersBatch(null);
+      }).withFailureHandler(e => {
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Parse Funding Letters';
+        setActionBanner('err', 'Funding letter OCR failed: ' + (e && e.message ? e.message : String(e)));
+      }).parseFundingLettersBatch(cid);
     }
 
     function runAutoFillInstructors() {
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       if (!confirm('Auto-fill missing instructor names, emails, and schedules for ' + (cid || 'the active cycle') + ' from Forecast + Directory? Existing manual edits will be preserved.')) return;
+      const btn = document.getElementById('btnAutoFill');
+      const titleEl = btn ? btn.querySelector('.btn-title') : null;
+      if (btn) btn.disabled = true;
+      if (titleEl) titleEl.textContent = 'Auto-Filling...';
+      setActionBanner('info', 'Auto-filling instructor names, UW emails, and schedules for ' + (cid || 'the active cycle') + '...');
       google.script.run.withSuccessHandler(r => {
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Auto-Fill Instructors & Emails';
         const unres = (r.unresolvedInstructors || []).length;
-        alert(
-          'Instructor & Schedule Auto-Fill complete:\n' +
-          'Rows updated: ' + (r.updated || 0) + '\n' +
-          'Instructor names filled: ' + (r.instructorNamesFilled || 0) + '\n' +
-          'Instructor emails filled: ' + (r.instructorEmailsFilled || 0) + '\n' +
-          'Schedules filled: ' + (r.schedulesFilled || 0) +
-          (unres ? ('\nUnresolved instructor names (' + unres + '): ' + r.unresolvedInstructors.join(', ')) : '')
-        );
+        const msg = 'Instructor & Schedule Auto-Fill complete: ' + (r.updated || 0) + ' row(s) updated (' +
+          (r.instructorNamesFilled || 0) + ' names, ' + (r.instructorEmailsFilled || 0) + ' emails, ' +
+          (r.schedulesFilled || 0) + ' schedules filled)' +
+          (unres ? ('. Unresolved instructor names (' + unres + '): ' + r.unresolvedInstructors.join(', ')) : '.');
+        setActionBanner('ok', msg);
         load();
-      }).withFailureHandler(e => alert(e.message)).autoFillInstructorsAndSchedules(cid, { overwriteExisting: false });
+      }).withFailureHandler(e => {
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Auto-Fill Instructors & Emails';
+        setActionBanner('err', 'Auto-Fill Instructors failed: ' + (e && e.message ? e.message : String(e)));
+      }).autoFillInstructorsAndSchedules(cid, { overwriteExisting: false });
     }
 
     function openTsSyncModal() {
+      populateTsQuarterOptions(WB && WB.cycle);
       document.getElementById('tsSyncStatus').textContent = '';
+      setTsBridgeStatus('');
       document.getElementById('tsSyncModal').classList.add('open');
     }
     function closeTsSyncModal() {
@@ -562,13 +802,10 @@
       google.script.run.withSuccessHandler(r => {
         btn.disabled = false;
         closeTsSyncModal();
-        alert(
-          'Time Schedule sync complete:\n' +
-          'Assignments updated: ' + (r.updated || 0) + '\n' +
-          'Matched courses: ' + (r.matchedCourses || 0) + '\n' +
-          'Unmatched courses: ' + ((r.unmatchedCourses || []).length) +
-          ((r.unresolvedInstructors || []).length ? ('\nUnresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '')
-        );
+        const msg = 'Time Schedule sync complete: ' + (r.updated || 0) + ' assignment(s) updated, ' +
+          (r.matchedCourses || 0) + ' course(s) matched, ' + ((r.unmatchedCourses || []).length) + ' unmatched' +
+          ((r.unresolvedInstructors || []).length ? ('. Unresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '.');
+        setActionBanner('ok', msg);
         load();
       }).withFailureHandler(e => {
         btn.disabled = false;
@@ -579,10 +816,21 @@
     function pushToEvals() {
       const q = prompt('Enter quarter to push to TA Evaluation System (e.g., Autumn 2027, Winter 2028, Spring 2028):', '');
       if (!q) return;
+      const btn = document.getElementById('btnPushEvals');
+      const titleEl = btn ? btn.querySelector('.btn-title') : null;
+      if (btn) btn.disabled = true;
+      if (titleEl) titleEl.textContent = 'Pushing...';
+      setActionBanner('info', 'Pushing confirmed ' + q + ' TA assignments into TA_Evaluations...');
       google.script.run.withSuccessHandler(r => {
-        alert('Pushed ' + r.pushed + ' active assignments to TA_Evaluations (' + r.skipped + ' already linked).');
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Push Quarter to TA Evaluations';
+        setActionBanner('ok', 'Pushed ' + (r.pushed || 0) + ' active assignment(s) for ' + q + ' to TA_Evaluations (' + (r.skipped || 0) + ' already linked).');
         load();
-      }).withFailureHandler(e => alert(e.message)).pushQuarterToTaEvaluations(q);
+      }).withFailureHandler(e => {
+        if (btn) btn.disabled = false;
+        if (titleEl) titleEl.textContent = 'Push Quarter to TA Evaluations';
+        setActionBanner('err', 'Push to TA Evaluations failed: ' + (e && e.message ? e.message : String(e)));
+      }).pushQuarterToTaEvaluations(q);
     }
 
     function readEditPayloadFromRow(id, tr) {
@@ -888,34 +1136,35 @@
         const isChecked = SELECTED_ASG_IDS.has(a.Assignment_ID);
         const isDirty = DIRTY_IDS.has(a.Assignment_ID);
 
-        const taMetaParts = [];
-        if (a.TA_Email) {
-          taMetaParts.push(studentProfileLink(a.TA_Name ? (a.TA_Name + ' — Profile →') : 'Student Profile →', a.TA_Email, false));
-        }
-        if (mg && mg.transcriptUrl) {
-          taMetaParts.push('<a href="' + esc(mg.transcriptUrl) + '" target="_blank" style="color:var(--dark)">MyGrad Transcript →</a>');
-        }
+        const profileIcon = a.TA_Email
+          ? studentProfileLink('👤', a.TA_Email, false, 'Open Unified Per-Student TA & Graduate Record' + (a.TA_Name ? (' for ' + a.TA_Name) : ''), 'ta-icon-link')
+          : '';
+        const transcriptIcon = (mg && mg.transcriptUrl)
+          ? '<a class="ta-icon-link" href="' + esc(mg.transcriptUrl) + '" target="_blank" rel="noopener" data-tip="Open student\'s MyGrad Transcript (Section D.4)" aria-label="Open student\'s MyGrad Transcript (Section D.4)">📄</a>'
+          : '';
 
         const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))';
-        const jdTip = 'Send or resend Instructor Job Description invite (current: ' + (a.Job_Desc_Status || 'NOT_SENT') + ')';
+        const saveTip = 'Saves inline edits on this row (Instructor, Assigned TA, Status, and GPC Notes) to the Assignments sheet without sending any email.';
+        const emailTip = 'Creates a private weekly TA timesheet copy (if needed) and sends the Initial (TA-1) assignment offer email to the TA (cc instructor), updating status to OFFER_SENT.';
+        const changeTip = 'Sends a revised Change (TA-2) assignment notification email to the TA (cc instructor) with updated details and confirmation link, updating status to CHANGE_SENT.';
+        const jdTip = 'Sends or resends the Instructor Job Description invite email with a direct link to the 30-item duties form (current JD status: ' + (a.Job_Desc_Status || 'NOT_SENT') + ').';
 
         return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + (isDirty ? 'row-dirty' : '') + '">' +
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
           '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:3px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
-          '<td><div style="display:flex;align-items:center;gap:4px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + '</div>' +
-            '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '">' +
-            '<div class="ta-meta">' + taMetaParts.join(' ') + '</div></td>' +
+          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + transcriptIcon + '</div>' +
+            '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
           '<td class="status-cell ' + stFill + '"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
-            (a.Timesheet_URL ? '<br><a target="_blank" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)">Timesheet</a>' : '') +
+            (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
             declineHtml + '</td>' +
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
           '<td style="white-space:nowrap">' +
-            '<button class="btn secondary sm" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))">Save</button> ' +
-            '<button class="btn sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false)">Email</button> ' +
-            '<button class="btn secondary sm" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true)">Change</button> ' +
-            '<button class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))">Save</button> ' +
+            '<button type="button" class="btn sm" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false)">Email</button> ' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true)">Change</button> ' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
           '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
 
@@ -936,7 +1185,8 @@
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
       document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open — click any row to view ranked candidates and assign directly to a slot.';
-      document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open';
+      const rankNote = (WB.actionTimestamps && WB.actionTimestamps.rankingRunLabel) ? (' · ' + WB.actionTimestamps.rankingRunLabel) : '';
+      document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open' + rankNote;
 
       const activeStatuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','ACTIVE','COMPLETED'];
       const asgsByCourseQ = {};
@@ -1092,7 +1342,7 @@
               '<td>' + dSummary + '</td>' +
               '<td><div class="assign-ctl">' +
                 '<select id="' + esc(selId) + '">' + slotOptsHtml + '</select>' +
-                '<button type="button" class="btn sm" onclick="event.stopPropagation(); assignFromPool(' +
+                '<button type="button" class="btn sm" data-tip="Assigns this ranked applicant to the selected course slot in Assignments as a Manual Override, creating a new slot row if needed." aria-label="Assign candidate to selected slot" onclick="event.stopPropagation(); assignFromPool(' +
                   '\'' + esc(c.course).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(c.quarter).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(r.Email).replace(/'/g, "\\'") + '\',' +
@@ -1438,6 +1688,18 @@
       if (d.cycle && d.cycle.Cycle_ID) document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
       document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
       document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch';
+
+      // Wave H8/H9/H16: Populate action freshness subtitles on uniform header buttons
+      const ts = d.actionTimestamps || {};
+      const ageAF = document.getElementById('ageAutoFill');
+      const ageTS = document.getElementById('ageSyncTs');
+      const agePF = document.getElementById('ageParseFunding');
+      const agePE = document.getElementById('agePushEvals');
+      if (ageAF) ageAF.textContent = ts.autoFillInstructorsLabel || 'never synced';
+      if (ageTS) ageTS.textContent = ts.timeScheduleSyncLabel || 'never synced';
+      if (agePF) agePF.textContent = ts.fundingOcrLabel || 'never parsed';
+      if (agePE) agePE.textContent = ts.pushToEvalsLabel || 'never pushed';
+      populateTsQuarterOptions(d.cycle);
 
       document.getElementById('safeModeBanner').classList.toggle('show', Boolean(d.safeModeActive || d.isDryRunCycle));
 
