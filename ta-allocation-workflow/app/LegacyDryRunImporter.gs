@@ -417,11 +417,426 @@ function deleteRowsMatchingCycle_(tabName, cycleId) {
   return removed;
 }
 
+const LEGACY_MANUAL_EDIT_TAB_NAME_ = 'Ranked_Applicants_Manual_Edit';
+const LEGACY_MANUAL_EDIT_GID_ = 1685914320;
+
+/**
+ * Pure helper (Wave J2): normalize legacy quarter strings while preserving exact
+ * academic years (e.g., 'AU 2026'/'AU26'/'Autumn 2026' -> 'AUT26', 'WI 2027' -> 'WIN27',
+ * 'SP 2027' -> 'SPR27'). Never silently rewrites 2026-27 into 2027-28.
+ */
+function normalizeLegacyQuarterToCycle_(rawQuarter, cycle) {
+  const s = String(rawQuarter || '').trim();
+  if (!s) return '';
+  const m = s.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})?\b/i);
+  if (!m) return s.toUpperCase();
+  const q = m[1].toUpperCase();
+  const qShort = /^(AU|FA)/.test(q) ? 'AU' : /^(WI|WT)/.test(q) ? 'WI' : /^SP/.test(q) ? 'SP' : 'SU';
+  const prefix = qShort === 'AU' ? 'AUT' : (qShort === 'WI' ? 'WIN' : (qShort === 'SP' ? 'SPR' : 'SUM'));
+
+  if (m[2]) {
+    const yy = m[2].length === 4 ? m[2].slice(-2) : m[2];
+    return prefix + yy;
+  }
+
+  // Yearless quarter word: infer from cycle metadata (defaulting to 2026-27)
+  const cyc = (cycle && typeof cycle === 'object') ? cycle : { Cycle_ID: String(cycle || '2026-27-DRYRUN') };
+  const cid = String(cyc.Cycle_ID || '2026-27').trim();
+  const cm = cid.match(/(\d{4})-(\d{2,4})/);
+  const startYr = cm ? parseInt(cm[1], 10) : 2026;
+  const endYr = cm ? (cm[2].length === 2 ? parseInt(String(startYr).slice(0, 2) + cm[2], 10) : parseInt(cm[2], 10)) : (startYr + 1);
+  if (qShort === 'AU' && cyc.Quarter_AU) return normalizeLegacyQuarterToCycle_(cyc.Quarter_AU, null) || ('AUT' + String(startYr).slice(-2));
+  if (qShort === 'WI' && cyc.Quarter_WI) return normalizeLegacyQuarterToCycle_(cyc.Quarter_WI, null) || ('WIN' + String(endYr).slice(-2));
+  if (qShort === 'SP' && cyc.Quarter_SP) return normalizeLegacyQuarterToCycle_(cyc.Quarter_SP, null) || ('SPR' + String(endYr).slice(-2));
+  const yr = qShort === 'AU' ? startYr : endYr;
+  return prefix + String(yr).slice(-2);
+}
+
+function contractStartForNormalizedQuarter_(normQuarter, cycle) {
+  const q = String(normQuarter || '').trim().toUpperCase();
+  const m = q.match(/^(AUT|WIN|SPR|SUM)(\d{2})$/);
+  if (!m) return '';
+  const yr = 2000 + parseInt(m[2], 10);
+  if (m[1] === 'AUT') return yr + '-09-16';
+  if (m[1] === 'WIN') return (yr - 1) + '-12-16';
+  if (m[1] === 'SPR') return yr + '-03-16';
+  if (cycle && typeof cycle === 'object') {
+    if (m[1] === 'AUT' && cycle.Contract_Start_AU) return String(cycle.Contract_Start_AU);
+    if (m[1] === 'WIN' && cycle.Contract_Start_WI) return String(cycle.Contract_Start_WI);
+    if (m[1] === 'SPR' && cycle.Contract_Start_SP) return String(cycle.Contract_Start_SP);
+  }
+  return '';
+}
+
+/**
+ * Pure parser (Wave J2): parse `Ranked_Applicants_Manual_Edit` rows (2D sheet values
+ * or array of objects) into `Ranked_Applicants` rows + `Assignments` rows while
+ * preserving exact Quarters (AUT26/WIN27/SPR27), TAs, GPC_Notes, and slot indices.
+ */
+function parseLegacyManualEditRows_(rawValues, options) {
+  const opts = options || {};
+  const cycleId = String(opts.cycleId || '2026-27-DRYRUN').trim();
+  const cycle = opts.cycle || {
+    Cycle_ID: cycleId,
+    Quarter_AU: 'AUT26',
+    Quarter_WI: 'WIN27',
+    Quarter_SP: 'SPR27',
+    Contract_Start_AU: '2026-09-16',
+    Contract_Start_WI: '2026-12-16',
+    Contract_Start_SP: '2027-03-16'
+  };
+  const actor = String(opts.actor || 'legacy-manual-edit').trim();
+  const nowIso = String(opts.nowIso || new Date().toISOString());
+
+  let rowObjs = [];
+  if (Array.isArray(rawValues) && rawValues.length && Array.isArray(rawValues[0])) {
+    const hdrs = rawValues[0].map(function (h) { return String(h || '').trim(); });
+    for (let i = 1; i < rawValues.length; i++) {
+      const r = rawValues[i];
+      if (!r || !r.some(function (v) { return String(v == null ? '' : v).trim() !== ''; })) continue;
+      const obj = {};
+      hdrs.forEach(function (h, c) { if (h) obj[h] = r[c]; });
+      rowObjs.push(obj);
+    }
+  } else if (Array.isArray(rawValues)) {
+    rowObjs = rawValues.filter(function (o) { return o && typeof o === 'object'; });
+  }
+
+  function normHdrKey(k) {
+    return String(k || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  }
+  function getField(normObj, candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const k = candidates[i];
+      if (normObj[k] !== undefined && normObj[k] !== null && String(normObj[k]).trim() !== '') {
+        return String(normObj[k]).trim();
+      }
+    }
+    return '';
+  }
+
+  const rankedRows = [];
+  const assignmentRows = [];
+  const byQuarter = {};
+  const slotCounterByQC = {};
+  const usedSlotByQC = {};
+  const seenAppointedIdx = {};
+  let notesPreserved = 0;
+  let skippedRows = 0;
+  let duplicateAssignmentsSkipped = 0;
+
+  rowObjs.forEach(function (rawObj) {
+    const normObj = {};
+    Object.keys(rawObj).forEach(function (k) {
+      const nk = normHdrKey(k);
+      if (nk && normObj[nk] === undefined) normObj[nk] = rawObj[k];
+    });
+
+    const rawQuarter = getField(normObj, ['quarter', 'term', 'qtr']);
+    const courseCode = getField(normObj, ['course_code', 'course', 'course_number']);
+    const taName = getField(normObj, ['ta_name', 'applicant_name', 'student_name', 'name']);
+    const taEmail = getField(normObj, ['ta_email', 'email', 'student_email', 'applicant_email']).toLowerCase();
+
+    if (!courseCode || (!taName && !taEmail)) {
+      skippedRows++;
+      return;
+    }
+
+    const normQuarter = normalizeLegacyQuarterToCycle_(rawQuarter, cycle);
+    const normCourseKey = normDryRunCourseKey_(courseCode);
+    const tasNeededRaw = getField(normObj, ['tas_needed', 'ta_needed', 'slots_needed', 'slots']);
+    const tasNeeded = tasNeededRaw && !isNaN(Number(tasNeededRaw)) ? Number(tasNeededRaw) : 1;
+    const rankRaw = getField(normObj, ['rank', 'ranking']);
+    const rankNum = rankRaw && !isNaN(Number(rankRaw)) ? Number(rankRaw) : '';
+    const apptStatus = getField(normObj, ['appointment_status']);
+    const asgStatusRaw = getField(normObj, ['assignment_status', 'status']);
+    const assignType = getField(normObj, ['assignment_type', 'assignment_source', 'source']);
+    const program = getField(normObj, ['program', 'ta_program']);
+    const credStrength = getField(normObj, ['credential_strength', 'credential']);
+    const rawFunded = getField(normObj, ['guaranteed_funding', 'guaranteed_funding_quarter', 'funded']);
+    const fundedYesNo = /^(YES|TRUE|1|Y|GUARANTEED)/i.test(rawFunded) ? 'YES' : 'NO';
+    const cRankGroup = getField(normObj, ['c_rank_group', 'rank_group']);
+    const seniority = getField(normObj, ['seniority']);
+    const taHist = getField(normObj, ['ta_quarters_history', 'prior_ta_count', 'ta_history']);
+    const d1 = getField(normObj, ['readiness_d1']);
+    const d2 = getField(normObj, ['acm_score_d2', 'oea_mean_acm']);
+    const d3 = getField(normObj, ['cv_status_d3']);
+    const d4 = getField(normObj, ['transcript_status_d4']);
+    const eligReasons = getField(normObj, ['eligibility_reasons', 'matched_criteria', 'course_familiarity']);
+    const gpcNotes = getField(normObj, ['gpc_notes', 'notes', 'comments', 'note', 'manual_notes']);
+    const instrName = getField(normObj, ['instructor_name', 'instructor', 'prof_name']);
+    const instrEmail = getField(normObj, ['instructor_email', 'prof_email']).toLowerCase();
+    const schedule = getField(normObj, ['meeting_schedule', 'schedule']);
+    const slotRaw = getField(normObj, ['slot_index', 'slot']);
+
+    rankedRows.push({
+      Cycle_ID: cycleId,
+      Quarter: normQuarter,
+      Course: courseCode,
+      TAs_Needed: tasNeeded,
+      Rank: rankNum,
+      Appointment_Status: apptStatus || (asgStatusRaw ? 'Appointed' : 'Waitlist'),
+      Assignment_Type: assignType,
+      Applicant_Name: taName,
+      Email: taEmail,
+      Program: program,
+      Credential_Strength: credStrength,
+      Guaranteed_Funding: fundedYesNo,
+      C_Rank_Group: cRankGroup,
+      Seniority: seniority,
+      TA_Quarters_History: taHist,
+      Readiness_D1: d1,
+      ACM_Score_D2: d2,
+      CV_Status_D3: d3,
+      Transcript_Status_D4: d4,
+      Eligibility_Reasons: eligReasons
+    });
+
+    const isAppointed = apptStatus
+      ? /^appoint/i.test(apptStatus)
+      : /^(ACCEPTED|ACTIVE|OFFER_SENT|CHANGE_SENT|READY_TO_NOTIFY|COMPLETED|PROPOSED)$/i.test(asgStatusRaw);
+    if (!isAppointed) return;
+
+    const dedupKey = [normQuarter, normCourseKey, taEmail || taName.toLowerCase()].join('|');
+    if (seenAppointedIdx[dedupKey] !== undefined) {
+      duplicateAssignmentsSkipped++;
+      const prev = assignmentRows[seenAppointedIdx[dedupKey]];
+      if (gpcNotes && !prev.GPC_Notes) {
+        prev.GPC_Notes = gpcNotes;
+        notesPreserved++;
+      }
+      return;
+    }
+
+    const qcKey = normQuarter + '|' + normCourseKey;
+    if (!usedSlotByQC[qcKey]) usedSlotByQC[qcKey] = {};
+    let slotIdx = (slotRaw && !isNaN(parseInt(slotRaw, 10)) && parseInt(slotRaw, 10) > 0)
+      ? parseInt(slotRaw, 10)
+      : ((slotCounterByQC[qcKey] || 0) + 1);
+    while (usedSlotByQC[qcKey][slotIdx]) slotIdx++;
+    usedSlotByQC[qcKey][slotIdx] = true;
+    slotCounterByQC[qcKey] = Math.max(slotCounterByQC[qcKey] || 0, slotIdx);
+
+    const validStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_PENDING', 'CHANGE_SENT', 'ACCEPTED', 'DECLINED', 'ACTIVE', 'COMPLETED'];
+    const asgUp = asgStatusRaw.toUpperCase();
+    const resolvedStatus = validStatuses.indexOf(asgUp) !== -1 ? asgUp : 'PROPOSED';
+    const qShort = normQuarter.slice(0, 2) || 'AU';
+    const contractStart = contractStartForNormalizedQuarter_(normQuarter, cycle);
+    const asgSource = assignType ? ('Manual Edit Import (' + assignType + ')') : 'Manual Edit Import';
+
+    const asgObj = {
+      Assignment_ID: 'ASG-' + cycleId + '-' + normCourseKey + '-' + qShort + '-' + slotIdx,
+      Cycle_ID: cycleId,
+      Quarter: normQuarter,
+      Course_Code: courseCode,
+      Slot_Index: slotIdx,
+      Meeting_Schedule: schedule,
+      Instructor_Name: instrName,
+      Instructor_Email: instrEmail,
+      TA_Name: taName,
+      TA_Email: taEmail,
+      TA_Program: program,
+      Guaranteed_Funding_Quarter: fundedYesNo,
+      Credential_Strength: credStrength,
+      Assignment_Source: asgSource,
+      Contract_Start_Date: contractStart,
+      Assignment_Status: resolvedStatus,
+      Offer_Token: '',
+      Timesheet_File_ID: '',
+      Timesheet_URL: '',
+      Job_Desc_Status: 'NOT_SENT',
+      Job_Desc_Token: '',
+      Job_Desc_PDF_URL: '',
+      Eval_ID: '',
+      Eval_Status: '',
+      Eval_Timesheet_Uploaded: '',
+      Eval_PDF_URL: '',
+      Last_Email_Type: '',
+      Last_Email_Sent_At: '',
+      GPC_Notes: gpcNotes,
+      Updated_At: nowIso,
+      Updated_By: actor
+    };
+
+    seenAppointedIdx[dedupKey] = assignmentRows.length;
+    assignmentRows.push(asgObj);
+    byQuarter[normQuarter] = (byQuarter[normQuarter] || 0) + 1;
+    if (gpcNotes) notesPreserved++;
+  });
+
+  return {
+    totalRowsRead: rowObjs.length,
+    rankedRows: rankedRows,
+    assignmentRows: assignmentRows,
+    byQuarter: byQuarter,
+    notesPreserved: notesPreserved,
+    skippedRows: skippedRows,
+    duplicateAssignmentsSkipped: duplicateAssignmentsSkipped
+  };
+}
+
+function findLegacyManualEditSheet_(ss) {
+  if (!ss) return null;
+  const byName = ss.getSheetByName(LEGACY_MANUAL_EDIT_TAB_NAME_);
+  if (byName) return byName;
+  const all = ss.getSheets();
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].getSheetId() === LEGACY_MANUAL_EDIT_GID_) return all[i];
+  }
+  return null;
+}
+
+/**
+ * Admin endpoint (Wave J2): import GPC manual-edited AU26/WI27/SP27 ranked list
+ * and assignments (with GPC_Notes) from `Ranked_Applicants_Manual_Edit`
+ * (`gid=1685914320`) in `1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw` into
+ * the isolated dry-run cycle (`2026-27-DRYRUN`).
+ */
+function importLegacyManualEditAssignments(legacySheetId, options) {
+  const actor = assertAdmin_();
+  const opts = options || {};
+  const settings = getSettings_();
+  const activeCycleId = String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
+  const dryRunCycleId = String(opts.cycleId || opts.dryRunCycleId || (isDryRunCycleId_(activeCycleId) ? activeCycleId : '2026-27-DRYRUN')).trim();
+
+  if (!isDryRunCycleId_(dryRunCycleId) && opts.allowLive !== true) {
+    throw new Error('Refusing to overwrite non-dry-run live cycle "' + dryRunCycleId + '". Pass a -DRYRUN Cycle_ID or allowLive: true.');
+  }
+
+  // Lock Safe Mode first before writing dry-run assignments
+  if (isDryRunCycleId_(dryRunCycleId)) {
+    upsertSetting_('SAFE_MODE_EMAIL_ONLY', 'TRUE', 'Global dry-run email & Drive-share safety lock');
+  }
+
+  // Ensure isolated DRY_RUN cycle row exists
+  const cyclesTab = getTab_(CONFIG.TABS.CYCLES);
+  const cycleHeaders = SHEET_SCHEMAS_.Cycles;
+  const existingCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+  const existingDry = existingCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === dryRunCycleId; });
+  const dryCycleObj = existingDry || {
+    Cycle_ID: dryRunCycleId,
+    Status: 'DRY_RUN',
+    Quarter_AU: String(opts.quarterAU || 'AUT26'),
+    Quarter_WI: String(opts.quarterWI || 'WIN27'),
+    Quarter_SP: String(opts.quarterSP || 'SPR27'),
+    Contract_Start_AU: '2026-09-16',
+    Contract_Start_WI: '2026-12-16',
+    Contract_Start_SP: '2027-03-16',
+    Published_Version: 'DRY-RUN'
+  };
+  if (!existingDry) {
+    appendTabObject_(CONFIG.TABS.CYCLES, dryCycleObj);
+  } else if (isDryRunCycleId_(dryRunCycleId)) {
+    ['Status', 'Quarter_AU', 'Quarter_WI', 'Quarter_SP', 'Contract_Start_AU', 'Contract_Start_WI', 'Contract_Start_SP'].forEach(function (col) {
+      if (!existingDry[col] && dryCycleObj[col]) {
+        const idx = cycleHeaders.indexOf(col);
+        if (idx !== -1) cyclesTab.getRange(existingDry._rowNumber, idx + 1).setValue(dryCycleObj[col]);
+      }
+    });
+  }
+
+  const sheetId = String(legacySheetId || settings.LEGACY_RESPONSES_SPREADSHEET_ID || CONFIG.LEGACY_RESPONSES_SPREADSHEET_ID).trim();
+  const legacySs = opts.legacySpreadsheet || SpreadsheetApp.openById(sheetId);
+  const manualSh = findLegacyManualEditSheet_(legacySs);
+  if (!manualSh || manualSh.getLastRow() < 2) {
+    throw new Error('Could not find non-empty tab "' + LEGACY_MANUAL_EDIT_TAB_NAME_ + '" (gid=' + LEGACY_MANUAL_EDIT_GID_ + ') in spreadsheet ' + sheetId);
+  }
+
+  const rawValues = manualSh.getDataRange().getValues();
+  const parsed = parseLegacyManualEditRows_(rawValues, {
+    cycleId: dryRunCycleId,
+    cycle: dryCycleObj,
+    actor: actor
+  });
+
+  // Enrich ONLY missing Instructor_Name / Instructor_Email / Meeting_Schedule without altering Quarter/Course/TA/GPC_Notes
+  let forecastMeta = null;
+  let instDir = null;
+  try {
+    const rawForecastAll = readLiveForecastRows_();
+    const filteredForecast = (typeof filterForecastRowsForCycle_ === 'function')
+      ? filterForecastRowsForCycle_(rawForecastAll, dryCycleObj)
+      : rawForecastAll;
+    if (typeof extractForecastMetadata_ === 'function') {
+      forecastMeta = extractForecastMetadata_(filteredForecast, readTabObjects_(CONFIG.TABS.COURSES));
+    }
+    if (typeof resolveInstructorDirectory_ === 'function') {
+      instDir = resolveInstructorDirectory_(false);
+    }
+  } catch (e) {}
+
+  parsed.assignmentRows.forEach(function (a) {
+    if (forecastMeta && typeof lookupForecastMeta_ === 'function') {
+      const meta = lookupForecastMeta_(forecastMeta, a.Quarter, a.Course_Code);
+      if (meta) {
+        if (!a.Instructor_Name && meta.instructorName) a.Instructor_Name = meta.instructorName;
+        if (!a.Meeting_Schedule && meta.schedule) a.Meeting_Schedule = meta.schedule;
+      }
+    }
+    if (a.Instructor_Name && !a.Instructor_Email && instDir && typeof matchInstructorEmail_ === 'function') {
+      const m = matchInstructorEmail_(a.Instructor_Name, instDir.gradReviewInstructors, instDir.peopleDirectory, instDir.extraInstructors);
+      if (m && m.email) a.Instructor_Email = m.email;
+    }
+  });
+
+  // Replace Ranked_Applicants and Assignments rows for dryRunCycleId ONLY
+  deleteRowsMatchingCycle_(CONFIG.TABS.RANKED_APPLICANTS, dryRunCycleId);
+  deleteRowsMatchingCycle_(CONFIG.TABS.ASSIGNMENTS, dryRunCycleId);
+
+  if (parsed.rankedRows.length) {
+    const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+    const rankHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
+    rankTab.getRange(rankTab.getLastRow() + 1, 1, parsed.rankedRows.length, rankHeaders.length).setValues(
+      parsed.rankedRows.map(function (r) {
+        return rankHeaders.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+      })
+    );
+  }
+
+  if (parsed.assignmentRows.length) {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    asgTab.getRange(asgTab.getLastRow() + 1, 1, parsed.assignmentRows.length, asgHeaders.length).setValues(
+      parsed.assignmentRows.map(function (a) {
+        return asgHeaders.map(function (h) { return a[h] !== undefined && a[h] !== null ? a[h] : ''; });
+      })
+    );
+  }
+
+  SpreadsheetApp.flush();
+
+  const summary = {
+    cycleId: dryRunCycleId,
+    safeModeActive: isDryRunCycleId_(dryRunCycleId),
+    tabName: manualSh.getName(),
+    sheetGid: manualSh.getSheetId(),
+    totalRowsRead: parsed.totalRowsRead,
+    rankedCount: parsed.rankedRows.length,
+    assignmentsImported: parsed.assignmentRows.length,
+    byQuarter: parsed.byQuarter,
+    notesPreserved: parsed.notesPreserved,
+    skippedRows: parsed.skippedRows,
+    duplicateAssignmentsSkipped: parsed.duplicateAssignmentsSkipped
+  };
+
+  logAudit_('IMPORT_LEGACY_MANUAL_EDIT', 'Cycle', dryRunCycleId, manualSh.getName(), summary.assignmentsImported + ' assignments', {
+    sheetGid: summary.sheetGid,
+    rankedCount: summary.rankedCount,
+    byQuarter: summary.byQuarter,
+    notesPreserved: summary.notesPreserved,
+    skippedRows: summary.skippedRows,
+    actor: actor
+  });
+
+  return summary;
+}
+
 /**
  * Admin endpoint: import legacy `Form Responses 1` rows from
  * `1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw` into an isolated dry-run cycle
  * (`2026-27-DRYRUN`), lock `SAFE_MODE_EMAIL_ONLY = 'TRUE'`, merge `Student_TA_History`,
- * and run `runRankingAndPopulateAssignments()`.
+ * and import `Ranked_Applicants_Manual_Edit` (falling back to `runRankingAndPopulateAssignments()`
+ * only when the manual-edit tab is absent).
  */
 function importLegacyDryRunCycle(legacySheetId, options) {
   const actor = assertAdmin_();
@@ -543,9 +958,22 @@ function importLegacyDryRunCycle(legacySheetId, options) {
     );
   }
 
-  // 5. Run ASE ranking and populate Ranked_Applicants + Assignments for dryRunCycleId
-  const rankOut = runRankingAndPopulateAssignments();
+  // 5. Import GPC manual-edited AU26/WI27/SP27 Ranked_Applicants + Assignments if present;
+  //    fall back to fresh ASE ranking only when the manual-edit tab is not found.
+  const hasManualEdit = opts.useManualEdit !== false && Boolean(findLegacyManualEditSheet_(legacySs));
+  let manualRes = null;
+  let rankOut = null;
+  if (hasManualEdit) {
+    manualRes = importLegacyManualEditAssignments(sheetId, {
+      cycleId: dryRunCycleId,
+      legacySpreadsheet: legacySs
+    });
+  } else {
+    rankOut = runRankingAndPopulateAssignments();
+  }
   const unmappedCodes = Object.keys(unmappedAll).sort();
+  const rankedCount = manualRes ? manualRes.rankedCount : ((rankOut && rankOut.rankedResults) ? rankOut.rankedResults.length : 0);
+  const slotsCount = manualRes ? manualRes.assignmentsImported : ((rankOut && rankOut.proposedAssignments) ? rankOut.proposedAssignments.length : 0);
 
   logAudit_('IMPORT_LEGACY_DRY_RUN', 'Cycle', dryRunCycleId, previousActiveCycle, 'DRY_RUN_READY', {
     legacySheetId: sheetId,
@@ -553,8 +981,11 @@ function importLegacyDryRunCycle(legacySheetId, options) {
     eligibilityRowsWritten: eligRowsToAppend.length,
     taHistoryMergedStudents: taHistoryMergedStudents,
     unmappedCodes: unmappedCodes,
-    rankedRows: (rankOut && rankOut.rankedResults) ? rankOut.rankedResults.length : 0,
-    proposedSlots: (rankOut && rankOut.proposedAssignments) ? rankOut.proposedAssignments.length : 0,
+    manualEditImported: Boolean(manualRes),
+    rankedRows: rankedCount,
+    proposedSlots: slotsCount,
+    byQuarter: manualRes ? manualRes.byQuarter : {},
+    notesPreserved: manualRes ? manualRes.notesPreserved : 0,
     actor: actor
   });
 
@@ -566,8 +997,11 @@ function importLegacyDryRunCycle(legacySheetId, options) {
     eligibilityRowsWritten: eligRowsToAppend.length,
     taHistoryMergedStudents: taHistoryMergedStudents,
     unmappedCodes: unmappedCodes,
-    rankedRows: (rankOut && rankOut.rankedResults) ? rankOut.rankedResults.length : 0,
-    proposedSlots: (rankOut && rankOut.proposedAssignments) ? rankOut.proposedAssignments.length : 0,
+    manualEditImported: Boolean(manualRes),
+    byQuarter: manualRes ? manualRes.byQuarter : {},
+    notesPreserved: manualRes ? manualRes.notesPreserved : 0,
+    rankedRows: rankedCount,
+    proposedSlots: slotsCount,
     warningsCount: (rankOut && rankOut.warnings) ? rankOut.warnings.length : 0
   };
 }
@@ -638,6 +1072,8 @@ if (typeof module !== 'undefined' && module.exports) {
     extractLegacyCriteriaCodes_,
     mapLegacyCriteriaToIds_,
     mergePriorTaHistoryForStudent_,
-    mapLegacyFormRowToApplication_
+    mapLegacyFormRowToApplication_,
+    normalizeLegacyQuarterToCycle_,
+    parseLegacyManualEditRows_
   };
 }

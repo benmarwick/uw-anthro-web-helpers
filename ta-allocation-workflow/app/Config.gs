@@ -510,6 +510,29 @@ function isSafeModeActive_(settings, cycleOrId) {
   return false;
 }
 
+const UW_QUARTER_CALENDAR_ = {
+  WIN2026: ['2026-01-05', '2026-03-13', '2026-03-20'],
+  SPR2026: ['2026-03-30', '2026-06-05', '2026-06-12'],
+  SUM2026: ['2026-06-22', '2026-08-21', '2026-08-21'],
+  AUT2026: ['2026-09-30', '2026-12-11', '2026-12-18'],
+  WIN2027: ['2027-01-04', '2027-03-12', '2027-03-19'],
+  SPR2027: ['2027-03-29', '2027-06-04', '2027-06-11'],
+  SUM2027: ['2027-06-21', '2027-08-20', '2027-08-20'],
+  AUT2027: ['2027-09-29', '2027-12-10', '2027-12-17'],
+  WIN2028: ['2028-01-03', '2028-03-10', '2028-03-17'],
+  SPR2028: ['2028-03-27', '2028-06-02', '2028-06-09'],
+  SUM2028: ['2028-06-20', '2028-08-18', '2028-08-18'],
+  AUT2028: ['2028-09-27', '2028-12-08', '2028-12-15'],
+  WIN2029: ['2029-01-03', '2029-03-09', '2029-03-16'],
+  SPR2029: ['2029-03-26', '2029-06-01', '2029-06-08']
+};
+
+const BOOKMARKLET_README_URLS_ = {
+  installGuide: 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+  mygradTableAudit: 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+  timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+};
+
 // Export hooks for Node.js unit testing (ignored in Apps Script V8 runtime)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -517,6 +540,8 @@ if (typeof module !== 'undefined' && module.exports) {
     DUTY_LIST_,
     DEFAULT_CONTRACT_START_,
     QUARTER_END_DATES_,
+    UW_QUARTER_CALENDAR_,
+    BOOKMARKLET_README_URLS_,
     quarterKey_,
     quarterEndIso_,
     quarterEndDate_,

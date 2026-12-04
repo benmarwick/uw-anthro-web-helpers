@@ -1300,6 +1300,9 @@ function studentFields(d){
         name: norm(d.StudentName),
         preferredFirst: norm(d.StudentPreferredName).split(/\s+/)[0] || nameParts(d.StudentName).first,
         program: norm(d.DegLevel) === "Master's" ? 'MA' : 'PHD',
+        degLevel: norm(d.DegLevel),
+        currentCredits: d.CurrentCredits == null ? '' : String(d.CurrentCredits).trim(),
+        advisorChair: norm(d.AdvisorChair),
         entryQuarter: quarterFromGrid(d.GradAdmitQtr, d.GradAdmitYr),
         gpa: d.GPA == null ? '' : String(d.GPA),
         leaveEnds: quarterFromGrid(d.LeaveEndsQtr, d.LeaveEndsYr),
@@ -1310,6 +1313,12 @@ function studentFields(d){
 
 function extractMyGradIdRows(gridRows){
     const normStr = s => String(s == null ? '' : s).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const qMap = { AUT: 'AUT', WTR: 'WIN', WIN: 'WIN', SPR: 'SPR', SUM: 'SUM' };
+    const qFrom = (q, y) => {
+        const code = qMap[normStr(q).toUpperCase()];
+        const year = normStr(y);
+        return code && /^\d{4}$/.test(year) ? (code + year) : '';
+    };
     const seen = {};
     const out = [];
     (gridRows || []).forEach(d => {
@@ -1319,7 +1328,30 @@ function extractMyGradIdRows(gridRows){
         const fullName = normStr(d.StudentName || d.FullName || d.Name || d.name || [d.FirstName, d.LastName].filter(Boolean).join(' '));
         if(!email || !/@(?:uw|washington)\.edu$/i.test(email) || !mygradId || seen[email]) return;
         seen[email] = true;
-        out.push({ email: email, mygradId: mygradId, name: fullName });
+        const rec = { email: email, mygradId: mygradId, name: fullName };
+        const currentCredits = d.CurrentCredits != null ? normStr(d.CurrentCredits) : normStr(d.currentCredits);
+        const degLevel = normStr(d.DegLevel || d.degLevel);
+        const advisorChair = normStr(d.AdvisorChair || d.advisorChair);
+        const leaveEnds = qFrom(d.LeaveEndsQtr, d.LeaveEndsYr) || normStr(d.leaveEnds);
+        const gpa = d.GPA != null ? normStr(d.GPA) : normStr(d.gpa);
+        const entryQuarter = qFrom(d.GradAdmitQtr, d.GradAdmitYr) || normStr(d.entryQuarter);
+        const uwDegrees = normStr(String(d.UWDegrees || d.uwDegrees || '').replace(/<BR\s*\/?>/gi, '; '));
+        const hasAdvisor = normStr(d.HasAdvisor || d.hasAdvisor);
+        const hasDocComm = normStr(d.HasDocComm || d.hasDocComm);
+        const hasMastersComm = normStr(d.HasMastersComm || d.hasMastersComm);
+        const hasReadingComm = normStr(d.HasReadingComm || d.hasReadingComm);
+        if(currentCredits) rec.currentCredits = currentCredits;
+        if(degLevel) rec.degLevel = degLevel;
+        if(advisorChair) rec.advisorChair = advisorChair;
+        if(leaveEnds) rec.leaveEnds = leaveEnds;
+        if(gpa) rec.gpa = gpa;
+        if(entryQuarter) rec.entryQuarter = entryQuarter;
+        if(uwDegrees) rec.uwDegrees = uwDegrees;
+        if(hasAdvisor) rec.hasAdvisor = hasAdvisor;
+        if(hasDocComm) rec.hasDocComm = hasDocComm;
+        if(hasMastersComm) rec.hasMastersComm = hasMastersComm;
+        if(hasReadingComm) rec.hasReadingComm = hasReadingComm;
+        out.push(rec);
     });
     return out;
 }

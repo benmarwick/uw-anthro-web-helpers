@@ -301,6 +301,39 @@
     .sync-step { color: var(--muted); }
     .sync-step.active { color: var(--dark); font-weight: 700; }
     .sync-step.done { color: var(--ok); font-weight: 600; }
+    .hdr-cal {
+      font-size: 12px;
+      margin-top: 4px;
+      color: #F3EFE4;
+      font-weight: 500;
+      letter-spacing: .01em;
+    }
+    .hdr-cal .cal-eval-flag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 2px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .sync-guide {
+      margin: 8px 0 0;
+      padding: 8px 12px 8px 26px;
+      background: var(--gold-tint);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 3px;
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.48;
+    }
+    .sync-guide li { margin: 2px 0; }
+    .tufte-table tr.stage-in_progress td:first-child {
+      font-weight: 600;
+      color: var(--text);
+    }
     .btn .fresh-meta { opacity: 0.88; }
     .tufte-frac {
       font-variant-numeric: tabular-nums;
@@ -523,6 +556,7 @@
       <div>
         <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
         <h1 style="margin:2px 0 0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <div id="hdrAcademicStatus" class="hdr-cal">Loading UW academic quarter...</div>
       </div>
       <div style="text-align:right;font-size:12px">
         Signed in as <strong><?= viewerEmail ?></strong>
@@ -544,7 +578,8 @@
         <div class="sh-title" id="heroTitle">Loading cycle status...</div>
         <div class="sh-desc" id="heroSummary">Checking live counts across core TA workflow tasks.</div>
       </div>
-      <div>
+      <div id="heroActionBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button id="heroPushEvalBtn" type="button" class="btn ok" style="display:none" onclick="pushQuarterFromLaunch(this.getAttribute('data-quarter'))" data-tip="Copies confirmed TA assignments for the ending quarter into the companion TA Evaluation System spreadsheet so instructor and TA evaluations can launch." aria-label="Push ending quarter assignments to TA Evaluations">Push Quarter to TA Evaluations</button>
         <a id="heroCtaBtn" class="btn" target="_blank" rel="noopener" href="#" data-tip="Opens the primary workspace or expands the workflow step needed right now for the active cycle." aria-label="Open primary portal or workflow step for the current lifecycle stage">Open Portal →</a>
       </div>
     </div>
@@ -658,6 +693,11 @@
   <script>
     const MYGRAD_ORIGIN = 'https://webappssecure.grad.uw.edu';
     const REFRESH_STORAGE_KEY = 'uw_ta_launch_last_refreshed_at';
+    const DEFAULT_BM_LINKS = {
+      installGuide: 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+      mygradTableAudit: 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+      timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+    };
     const STAGE_PORTAL_LABELS = {
       prepareCycle: 'Expand Prep',
       facultyReview: 'Faculty / Curation',
@@ -671,9 +711,28 @@
     };
     let DASH = null;
     let pendingMyGradConfig = null;
+    let INITIAL_AUTO_EXPANDED = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
-    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '' };
+    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '' };
+
+    function bmUrls() {
+      return (DASH && DASH.bookmarkletLinks) || DEFAULT_BM_LINKS;
+    }
+
+    function mygradBookmarkletLink(label) {
+      const u = bmUrls();
+      return '<a target="_blank" rel="noopener" href="' + esc(u.mygradTableAudit) + '"' +
+        tipAttrs('Opens the MyGrad Table Audit bookmarklet setup and usage instructions in the repository README.') +
+        '>' + esc(label || 'MyGrad Table Audit bookmarklet') + ' ↗</a>';
+    }
+
+    function installBookmarkletLink(label) {
+      const u = bmUrls();
+      return '<a target="_blank" rel="noopener" href="' + esc(u.installGuide) + '"' +
+        tipAttrs('Opens step-by-step instructions for adding a bookmarklet to your browser bookmarks bar.') +
+        '>' + esc(label || 'how to install a bookmarklet') + ' ↗</a>';
+    }
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -769,16 +828,25 @@
     })();
 
     function setMsg(id, text, cls) {
-      UI_CACHE.msgs[id] = { text: text || '', cls: cls || '' };
+      UI_CACHE.msgs[id] = { text: text || '', html: '', cls: cls || '' };
       const el = document.getElementById(id);
       if (!el) return;
       el.className = 'status-line' + (cls ? (' ' + cls) : '');
       el.textContent = text || '';
     }
 
+    function setMsgHtml(id, html, cls) {
+      UI_CACHE.msgs[id] = { text: '', html: html || '', cls: cls || '' };
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.className = 'status-line' + (cls ? (' ' + cls) : '');
+      el.innerHTML = html || '';
+    }
+
     function renderStatusSpan(id) {
-      const cached = UI_CACHE.msgs[id] || { text: '', cls: '' };
-      return '<span id="' + esc(id) + '" class="status-line' + (cached.cls ? (' ' + esc(cached.cls)) : '') + '" role="status" aria-live="polite">' + esc(cached.text) + '</span>';
+      const cached = UI_CACHE.msgs[id] || { text: '', html: '', cls: '' };
+      const inner = cached.html ? cached.html : esc(cached.text);
+      return '<span id="' + esc(id) + '" class="status-line' + (cached.cls ? (' ' + esc(cached.cls)) : '') + '" role="status" aria-live="polite">' + inner + '</span>';
     }
 
     function updateSenderPreview() {
@@ -856,17 +924,32 @@
       const quickAddOpen = SUB_DETAILS_OPEN.subQuickAdd ? ' open' : '';
       const bulkCsvOpen = SUB_DETAILS_OPEN.subBulkCsv ? ' open' : '';
 
-      const syncRosterTip = '1-Click direct continuing roster sync from MyGrad:\n1. Opens MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmarklet once in that tab.\n3. Continuing students, GPA, leave status, committees, candidacy, ANTH 800 credits, and MyGrad IDs sync directly to Graduate Review and this app without losing manual advisor fields.';
+      const syncRosterTip = '1-Click direct continuing roster sync from MyGrad:\n1. Opens MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmark in your browser bookmarks bar once.\n3. First time only, click OK on the browser pop-up — continuing students, GPA, leave status, committees, candidacy, ANTH 800 credits, and MyGrad IDs sync back automatically without overwriting manual advisor fields.';
       const rosterRefreshTip = 'Backup manual path: opens the Graduate Review Roster tab in a new tab if you prefer to review or edit individual student rows there directly. Return here afterward to re-check freshness.';
       const recheckRosterTip = 'Re-reads Graduate Review Students, auto-marks any newly enrolled Incoming_Students rows as merged, and refreshes missing-application alerts.';
       const addIncTip = 'Adds or updates one newly admitted student in Incoming_Students so Guaranteed-Funding Guardrails track their funding before they appear in Graduate Review.';
       const bulkIncTip = 'Parses the pasted CSV or TSV cohort list (with header row) and upserts all students into Incoming_Students for the active cycle.';
-      const syncMyGradIdsTip = 'Fast 2-second MyGrad ID sync (zero transcript fetches):\n1. Click here to open MyGrad Current Student List in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmarklet in that tab.\n3. Click Send MyGrad IDs to App — direct MyGrad Student & Transcript links activate automatically.';
+      const syncMyGradIdsTip = 'Fast 2-second MyGrad ID sync (zero transcript fetches):\n1. Click here to open MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted and wait for the table to load).\n2. In that MyGrad tab, click your MyGrad Table Audit bookmark in your browser bookmarks bar.\n3. First time only, click OK on the browser confirmation pop-up. There is no extra button inside MyGrad — IDs sync back here automatically in ~2 seconds.';
       const uploadIdsCsvTip = 'Offline CSV fallback: upload the CSV file downloaded from the MyGrad Table Audit bookmarklet (Download MyGrad IDs CSV) if browser pop-up messaging is blocked.';
-      const fullPrefillTip = 'Privacy-preserving eligibility pre-fill (zero numeric grades leave MyGrad):\n1. Click here to open MyGrad Current Student List in a new tab with active ASE criteria rules queued.\n2. Click your MyGrad Table Audit bookmarklet in that tab and wait for local transcript checks to finish.\n3. Click Send Eligibility Matches to App to pre-check student application checkboxes.';
+      const fullPrefillTip = 'Privacy-preserving eligibility pre-fill (zero numeric grades leave MyGrad):\n1. Click here to open MyGrad Current Student List (orgid=14) in a new tab with active ASE criteria rules queued.\n2. In that MyGrad tab, click your MyGrad Table Audit bookmark in your browser bookmarks bar and wait for local transcript checks to finish.\n3. First time only, click OK on the browser confirmation pop-up — derived eligibility matches sync back here automatically (no extra button to click inside MyGrad).';
       const uploadPrefillCsvTip = 'Offline CSV fallback: upload the derived eligibility CSV downloaded from the MyGrad Table Audit bookmarklet if browser pop-up messaging is blocked.';
       const runLegacyTip = 'Runs resumable Drive v3 OCR on previously submitted funding offer letters from the legacy Google Form sheet, archiving copies in Drive and writing multi-year quarters to Student_Funding_Ledger (up to 4.5 min per run; click again to resume if rows remain).';
       const loadQueueTip = 'Loads AUTO_PARSED and NEEDS_REVIEW rows from Student_Funding_Ledger below so you can inspect excerpts and PDFs and verify AU/WI/SP funding quarters in one click.';
+      const manualEditTip = 'Imports the GPC manual-edited AU26/WI27/SP27 TA assignments and GPC Notes directly from Ranked_Applicants_Manual_Edit into this dry-run cycle while keeping Safe Mode locked.';
+
+      const dryRunCardHtml = d.isDryRunCycle
+        ? '<div class="task-tool-card" id="subDryRunImport">' +
+            '<div class="task-tool-hdr">' +
+              '<span class="task-tool-title">D. Dry-Run Manual Edit Import (<code>Ranked_Applicants_Manual_Edit</code>)</span>' +
+              '<span class="tag alert">Dry-Run Only</span>' +
+            '</div>' +
+            '<p class="muted" style="margin:0 0 8px">Imports the actual manual-edited AU26–SP27 TA assignments and GPC notes from the legacy <code>Ranked_Applicants_Manual_Edit</code> tab into <code>' + esc(d.cycle.Cycle_ID) + '</code> (Safe Mode remains locked).</p>' +
+            '<div class="actions" style="margin-top:0">' +
+              '<button type="button" class="btn secondary" id="importManualEditBtn" onclick="importManualEditFromLaunch()"' + tipAttrs(manualEditTip) + '>Import Ranked_Applicants_Manual_Edit (AU26–SP27)</button>' +
+              renderStatusSpan('manualEditMsg') +
+            '</div>' +
+          '</div>'
+        : '';
 
       return '<div class="task-tools-stack">' +
         // 0a. Roster & Incoming Cohort
@@ -922,8 +1005,8 @@
             '<span id="prefillBadge" class="' + prefillBadgeCls + '">' + esc(prefillBadgeTxt) + '</span>' +
           '</div>' +
           '<p class="muted" style="margin:0 0 8px">' +
-            '<strong>Fast Sync MyGrad IDs (~2 sec):</strong> Reads student IDs directly from the MyGrad student list grid (zero transcript fetches) to activate direct MyGrad Student &amp; Transcript links on Workbench and Student Profiles (<a id="aseD4Link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=D.4') + '"' + tipAttrs('Open ASE Document Part I Section D.4 (Transcripts)') + '>ASE D.4 ↗</a>).<br>' +
-            '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the MyGrad Table Audit bookmarklet; zero numeric grades leave MyGrad.' +
+            '<strong>Fast Sync MyGrad IDs (~2 sec):</strong> Reads student IDs and zero-cost enrollment/leave fields directly from the MyGrad student list grid (zero transcript fetches) to activate direct MyGrad Student &amp; Transcript links on Workbench and Student Profiles (<a id="aseD4Link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=D.4') + '"' + tipAttrs('Open ASE Document Part I Section D.4 (Transcripts)') + '>ASE D.4 ↗</a>).<br>' +
+            '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' (' + installBookmarkletLink('install guide') + '); zero numeric grades leave MyGrad.' +
           '</p>' +
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncMyGradIdsBtn" onclick="startMyGradIdsSync()"' + tipAttrs(syncMyGradIdsTip) + '>Sync MyGrad IDs (Fast · 2 sec) <span class="fresh-meta">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></button>' +
@@ -932,6 +1015,11 @@
             '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadPrefillCsvTip) + '>Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none" onchange="handlePrefillCsv(this)"></label>' +
             renderStatusSpan('prefillMsg') +
           '</div>' +
+          '<ol class="sync-guide" id="mygradSyncGuide">' +
+            '<li>Click <strong>Sync MyGrad IDs (Fast · 2 sec)</strong> on this page to open the MyGrad Current Student List (<code>orgid=14</code>) in a new browser tab (sign in with UW NetID if prompted and wait for the student table to load).</li>' +
+            '<li>In that MyGrad browser tab, click your <strong>' + mygradBookmarkletLink('MyGrad Table Audit') + '</strong> bookmark in your browser\'s bookmarks bar (' + installBookmarkletLink('how to install a bookmarklet') + ').</li>' +
+            '<li>First time only: click <strong>OK</strong> on the browser confirmation pop-up to approve sending data to this Apps Script URL. There is no extra button to click inside MyGrad — IDs sync back to this tab automatically in ~2 seconds. Return here to see the green confirmation message.</li>' +
+          '</ol>' +
         '</div>' +
 
         // 0c. Legacy Funding Offer Letters OCR & Verification Queue
@@ -948,6 +1036,7 @@
           '</div>' +
           '<div id="ledgerQueueBox">' + (UI_CACHE.ledgerQueueHtml || '') + '</div>' +
         '</div>' +
+        dryRunCardHtml +
       '</div>';
     }
 
@@ -971,6 +1060,8 @@
 
     function buildStep6ToolsHtml(d) {
       const fr = d.freshness || {};
+      const cal = d.academicCalendar || {};
+      const cyc = d.cycle || {};
       const rem = d.reminders || { enabled: true, day: 'FRIDAY', hour: 9, trigger: { installed: false } };
       const trigInstalled = Boolean(rem.trigger && rem.trigger.installed);
       const trigBadgeCls = trigInstalled ? 'tag ok' : 'tag';
@@ -980,7 +1071,34 @@
       const saveRemTip = 'Saves weekly reminder preferences (enabled/paused, weekday, and Pacific hour) to Settings and installs or deletes the Apps Script weekly time-driven trigger for sendWeeklyTimesheetReminders.';
       const previewRemTip = 'Dry-runs all 5 weekly timesheet reminder eligibility checks against active TA assignments and TA_Evaluations without sending any email, listing who would receive a reminder right now.';
 
+      const qChoices = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].filter(Boolean);
+      const defaultPushQ = (cal.evalWindowQuarter && qChoices.indexOf(cal.evalWindowQuarter) !== -1)
+        ? cal.evalWindowQuarter
+        : (cal.evalWindowQuarter || qChoices[0] || 'AUT26');
+      if (defaultPushQ && qChoices.indexOf(defaultPushQ) === -1) qChoices.unshift(defaultPushQ);
+      const eqMap = (d.metrics && d.metrics.evalQuarterSummary) || {};
+      const qSummaryLines = qChoices.map(q => {
+        const st = eqMap[String(q).toUpperCase()];
+        if (!st) return esc(q) + ': 0 active';
+        return '<strong>' + esc(q) + ':</strong> ' + st.activeAssignments + ' active (' + st.readyToPush + ' ready to push, ' + st.evalCompleted + ' completed)';
+      }).join(' · ');
+      const pushEvalTip = 'Copies confirmed TA assignments (course, quarter, instructor, TA, and signed Job Description link) for the selected quarter into the companion TA Evaluation System spreadsheet so end-of-quarter evaluations can launch without retyping. Blocked in Safe Mode / Dry-Run cycles.';
+
       return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subEvalPush">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">End-of-Quarter TA Evaluation Launch</span>' +
+            '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Quarter Status')) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Select a quarter to push confirmed TA assignments to the companion TA Evaluation System.') + '</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<select id="evalPushQuarter" style="width:auto;min-width:110px">' +
+              qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
+            '</select>' +
+            '<button type="button" class="btn ok" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push Quarter to TA Evaluations</button>' +
+            renderStatusSpan('evalPushMsg') +
+          '</div>' +
+        '</div>' +
         '<div class="task-tool-card" id="subReminders">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
@@ -1241,20 +1359,69 @@
       });
     }
 
+    function pushQuarterFromLaunch(quarterCode) {
+      const q = String(quarterCode || '').trim();
+      if (!q) return;
+      if (DASH && (DASH.safeModeActive || DASH.isDryRunCycle)) {
+        openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
+        setMsg('evalPushMsg', 'Dry-Run Safe Mode is active: live pushes to the TA Evaluation System spreadsheet are blocked to protect production data.', 'bad');
+        return;
+      }
+      if (!confirm('Push confirmed ' + q + ' TA assignments to the companion TA Evaluation System spreadsheet now?')) return;
+      const btn = document.getElementById('launchPushEvalBtn');
+      const heroBtn = document.getElementById('heroPushEvalBtn');
+      if (btn) btn.disabled = true;
+      if (heroBtn) heroBtn.disabled = true;
+      openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
+      setMsg('evalPushMsg', 'Pushing ' + q + ' confirmed TA assignments to TA Evaluations...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          if (heroBtn) heroBtn.disabled = false;
+          setMsg('evalPushMsg', 'Pushed ' + (r && r.pushed || 0) + ' assignment(s) for ' + q + ' (' + (r && r.skipped || 0) + ' skipped).', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          if (heroBtn) heroBtn.disabled = false;
+          setMsg('evalPushMsg', e.message, 'bad');
+        })
+        .pushQuarterToTaEvaluations(q);
+    }
+
+    function importManualEditFromLaunch() {
+      const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '';
+      if (!confirm('Re-import AU26–SP27 assignments and GPC notes from Ranked_Applicants_Manual_Edit into ' + cycleId + '? Safe Mode remains locked.')) return;
+      const btn = document.getElementById('importManualEditBtn');
+      if (btn) btn.disabled = true;
+      setMsg('manualEditMsg', 'Importing Ranked_Applicants_Manual_Edit...');
+      google.script.run
+        .withSuccessHandler(r => {
+          if (btn) btn.disabled = false;
+          setMsg('manualEditMsg', 'Imported ' + (r && r.assignmentsImported || 0) + ' assignments (' + (r && r.notesPreserved || 0) + ' GPC notes preserved).', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          if (btn) btn.disabled = false;
+          setMsg('manualEditMsg', 'Import error: ' + e.message, 'bad');
+        })
+        .importLegacyManualEditAssignments(null, {});
+    }
+
     function renderRosterSyncChecklist(activeStep, doneSummary) {
       const steps = [
-        '1. MyGrad tab opened — sign in with UW NetID if prompted',
-        '2. Click your MyGrad Table Audit bookmarklet once',
-        doneSummary || '3. Saving continuing students and MyGrad IDs...'
+        { html: esc('1. MyGrad tab opened — sign in with UW NetID if prompted') },
+        { html: '2. Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' once (' + installBookmarkletLink('install guide') + ')' },
+        { html: esc(doneSummary || '3. Saving continuing students and MyGrad IDs...') }
       ];
       const html = '<div class="sync-checklist">' +
-        steps.map((txt, idx) => {
+        steps.map((st, idx) => {
           const stepNum = idx + 1;
           const isDone = activeStep > stepNum || activeStep === 4;
           const isActive = activeStep === stepNum;
           const cls = isDone ? 'sync-step done' : (isActive ? 'sync-step active' : 'sync-step');
           const icon = isDone ? '✓ ' : (isActive ? '▸ ' : '○ ');
-          return '<div class="' + cls + '">' + icon + esc(txt) + '</div>';
+          return '<div class="' + cls + '">' + icon + st.html + '</div>';
         }).join('') +
       '</div>';
       UI_CACHE.rosterStepsHtml = html;
@@ -1273,7 +1440,7 @@
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'prefill', quarters: [] };
           window.open(url, '_blank');
           renderRosterSyncChecklist(2);
-          setMsg('rosterSyncMsg', 'MyGrad opened — click your MyGrad Table Audit bookmarklet once in that tab.');
+          setMsgHtml('rosterSyncMsg', 'MyGrad opened — click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' once in that tab.');
         })
         .withFailureHandler(e => {
           if (btn) btn.disabled = false;
@@ -1288,7 +1455,7 @@
         .withSuccessHandler(cfg => {
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'mygrad-ids' };
           window.open(cfg.myGradUrl, '_blank');
-          setMsg('prefillMsg', 'MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab (~2 sec, zero transcript fetches).');
+          setMsgHtml('prefillMsg', 'MyGrad opened. Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — IDs sync back automatically in ~2 sec (first time only, click OK on the confirmation pop-up).');
         })
         .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
         .getTranscriptPrefillBridgeConfig();
@@ -1320,7 +1487,7 @@
         .withSuccessHandler(cfg => {
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'ta-eligibility', rules: cfg.rules };
           window.open(cfg.myGradUrl, '_blank');
-          setMsg('prefillMsg', 'MyGrad opened (' + cfg.ruleCount + ' rules ready). Click the MyGrad Table Audit bookmarklet in that tab.');
+          setMsgHtml('prefillMsg', 'MyGrad opened (' + esc(cfg.ruleCount) + ' rules ready). Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — eligibility matches sync back automatically.');
         })
         .withFailureHandler(e => setMsg('prefillMsg', e.message, 'bad'))
         .getTranscriptPrefillBridgeConfig();
@@ -1422,6 +1589,18 @@
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      const calInfo = d.academicCalendar || null;
+      const hdrCalEl = document.getElementById('hdrAcademicStatus');
+      if (hdrCalEl) {
+        if (calInfo && calInfo.headerSummary) {
+          const evalFlag = (calInfo.isEvalWindow && calInfo.matchesActiveCycle)
+            ? '<span class="cal-eval-flag">End-of-Quarter TA Evaluations Window</span>'
+            : (calInfo.isEvalWindow ? '<span class="cal-eval-flag">' + esc(calInfo.evalWindowLabel) + ' Eval Window</span>' : '');
+          hdrCalEl.innerHTML = esc(calInfo.headerSummary) + evalFlag;
+        } else {
+          hdrCalEl.textContent = '';
+        }
+      }
       document.getElementById('statusSubtitle').textContent =
         d.cycle.Cycle_ID + ' (' + d.cycle.Quarter_AU + ', ' + d.cycle.Quarter_WI + ', ' + d.cycle.Quarter_SP + ') · ASE ' + (d.cycle.Published_Version || 'v0.0') + ' · click any step to expand';
 
@@ -1455,7 +1634,7 @@
         gb.style.display = 'none';
       }
 
-      // 1. Current Stage & Next Action hero bar (tracks Core Tasks 0-6)
+      // 1. Current Stage & Next Action hero bar (tracks Core Tasks 0-6 + Wave J3 end-of-quarter eval spotlight)
       const cur = d.metrics.currentTask || d.metrics.currentStage || {
         stepLabel: 'Active Cycle',
         title: 'TA Allocation Workflow',
@@ -1463,22 +1642,47 @@
         primaryActionLabel: 'Open Workbench',
         primaryActionView: 'workbench'
       };
+      if (!INITIAL_AUTO_EXPANDED) {
+        INITIAL_AUTO_EXPANDED = true;
+        if (cur.isEvalWindowActive) {
+          EXPANDED_TASKS.evaluationsAndTimesheets = true;
+        }
+      }
       document.getElementById('heroStepLabel').textContent = 'Where We Are Now · ' + cur.stepLabel;
       document.getElementById('heroTitle').textContent = cur.title;
       document.getElementById('heroSummary').textContent = cur.summary;
+      const heroPushBtn = document.getElementById('heroPushEvalBtn');
       const heroBtn = document.getElementById('heroCtaBtn');
-      heroBtn.textContent = cur.primaryActionLabel + ' →';
       const heroTip = 'Next recommended action for ' + cur.stepLabel + ': ' + cur.title + '. ' + (cur.summary || '');
-      heroBtn.setAttribute('data-tip', heroTip);
-      heroBtn.setAttribute('aria-label', heroTip);
-      if (cur.primaryActionView === 'launch') {
-        heroBtn.removeAttribute('target');
-        heroBtn.href = '#taskRow_prepareCycle';
-        heroBtn.onclick = function (e) { e.preventDefault(); openTaskPanel('prepareCycle', 'subRoster'); };
-      } else {
+      if (cur.isEvalWindowActive && cur.evalWindowQuarter && heroPushBtn) {
+        heroPushBtn.style.display = 'inline-block';
+        heroPushBtn.setAttribute('data-quarter', cur.evalWindowQuarter);
+        heroPushBtn.textContent = 'Push ' + cur.evalWindowQuarter + ' to TA Evaluations';
+        const pushTip = 'Pushes confirmed ' + cur.evalWindowQuarter + ' TA assignments to the companion TA Evaluation System so instructor and TA evaluations can launch (blocked in Safe Mode).';
+        heroPushBtn.setAttribute('data-tip', pushTip);
+        heroPushBtn.setAttribute('aria-label', pushTip);
+        heroBtn.className = 'btn secondary';
+        heroBtn.textContent = 'Open Workbench →';
         heroBtn.setAttribute('target', '_blank');
-        heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
+        heroBtn.href = appUrl + '?view=workbench';
         heroBtn.onclick = null;
+        heroBtn.setAttribute('data-tip', heroTip);
+        heroBtn.setAttribute('aria-label', heroTip);
+      } else {
+        if (heroPushBtn) heroPushBtn.style.display = 'none';
+        heroBtn.className = 'btn';
+        heroBtn.textContent = cur.primaryActionLabel + ' →';
+        heroBtn.setAttribute('data-tip', heroTip);
+        heroBtn.setAttribute('aria-label', heroTip);
+        if (cur.primaryActionView === 'launch') {
+          heroBtn.removeAttribute('target');
+          heroBtn.href = '#taskRow_prepareCycle';
+          heroBtn.onclick = function (e) { e.preventDefault(); openTaskPanel('prepareCycle', 'subRoster'); };
+        } else {
+          heroBtn.setAttribute('target', '_blank');
+          heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
+          heroBtn.onclick = null;
+        }
       }
 
       // 1B. Live Status Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7 / H6)

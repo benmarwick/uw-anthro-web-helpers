@@ -84,7 +84,10 @@ function buildLaunchFreshness_(sources, nowMs) {
   );
   const transcriptPrefillSyncedAt = maxIsoTimestamp_(
     transcriptPrefill
-      .filter(function (r) { return String(r.Criterion_ID || '').trim() !== '__MYGRAD_ID__'; })
+      .filter(function (r) {
+        const cid = String(r.Criterion_ID || '').trim();
+        return cid !== '__MYGRAD_ID__' && cid !== '__MYGRAD_SNAPSHOT__';
+      })
       .map(function (r) { return r.Synced_At; })
       .concat([latestAuditFor(['IMPORT_TRANSCRIPT_PREFILL'])])
   );
@@ -524,15 +527,37 @@ function buildLaunchStageMetrics_(datasets) {
     else jdInstrPending++;
   });
 
-  // Stage 7: Synced TA Evaluations & Weekly Timesheets
+  // Stage 7: Synced TA Evaluations & Weekly Timesheets (+ per-quarter summary for Wave J3)
   let evalCompleted = 0;
   let timesheetUploaded = 0;
   let evalStarted = 0;
+  const evalQuarterSummary = {};
   activeAssignments.forEach(function (a) {
     const es = String(a.Eval_Status || '').toUpperCase().trim();
+    const tsUp = String(a.Eval_Timesheet_Uploaded || '').toUpperCase() === 'YES';
     if (es === 'COMPLETED') evalCompleted++;
     if (es && es !== 'NOT_STARTED') evalStarted++;
-    if (String(a.Eval_Timesheet_Uploaded || '').toUpperCase() === 'YES') timesheetUploaded++;
+    if (tsUp) timesheetUploaded++;
+
+    const qKey = String(a.Quarter || '').trim().toUpperCase();
+    if (qKey) {
+      if (!evalQuarterSummary[qKey]) {
+        evalQuarterSummary[qKey] = {
+          quarter: qKey,
+          activeAssignments: 0,
+          evalCompleted: 0,
+          evalStarted: 0,
+          timesheetUploaded: 0,
+          readyToPush: 0
+        };
+      }
+      const bucket = evalQuarterSummary[qKey];
+      bucket.activeAssignments++;
+      if (es === 'COMPLETED') bucket.evalCompleted++;
+      if (es && es !== 'NOT_STARTED') bucket.evalStarted++;
+      if (tsUp) bucket.timesheetUploaded++;
+      if (!es || es === 'NOT_STARTED') bucket.readyToPush++;
+    }
   });
 
   const reminderLogs = (ds.emailLog || []).filter(function (e) {
@@ -691,7 +716,8 @@ function buildLaunchStageMetrics_(datasets) {
       view: 'workbench',
       timesheetUploaded: timesheetUploaded,
       lastReminderAt: lastReminderAt,
-      weeklyRemindersSent: reminderLogs.length
+      weeklyRemindersSent: reminderLogs.length,
+      evalQuarterSummary: evalQuarterSummary
     }
   ];
 
@@ -1022,6 +1048,7 @@ function buildLaunchStageMetrics_(datasets) {
       timesheetUploaded: timesheetUploaded,
       lastReminderAt: lastReminderAt,
       weeklyRemindersSent: reminderLogs.length,
+      evalQuarterSummary: evalQuarterSummary,
       breakdown: {
         evalCompleted: evalCompleted,
         evalInProgress: evalInProgress,
@@ -1052,6 +1079,7 @@ function buildLaunchStageMetrics_(datasets) {
     stages: stages,
     monitors: monitors,
     tasks: tasks,
+    evalQuarterSummary: evalQuarterSummary,
     cadence: {
       faculty14d: faculty14d,
       applications14d: applications14d,
@@ -1072,8 +1100,261 @@ function buildLaunchStageMetrics_(datasets) {
 
 const UW_ACADEMIC_CALENDAR_URL_ = 'https://www.washington.edu/students/reg/calendar.html';
 
+const LAUNCH_FALLBACK_QUARTER_CALENDAR_ = {
+  WIN2026: ['2026-01-05', '2026-03-13', '2026-03-20'],
+  SPR2026: ['2026-03-30', '2026-06-05', '2026-06-12'],
+  SUM2026: ['2026-06-22', '2026-08-21', '2026-08-21'],
+  AUT2026: ['2026-09-30', '2026-12-11', '2026-12-18'],
+  WIN2027: ['2027-01-04', '2027-03-12', '2027-03-19'],
+  SPR2027: ['2027-03-29', '2027-06-04', '2027-06-11'],
+  SUM2027: ['2027-06-21', '2027-08-20', '2027-08-20'],
+  AUT2027: ['2027-09-29', '2027-12-10', '2027-12-17'],
+  WIN2028: ['2028-01-03', '2028-03-10', '2028-03-17'],
+  SPR2028: ['2028-03-27', '2028-06-02', '2028-06-09'],
+  SUM2028: ['2028-06-20', '2028-08-18', '2028-08-18'],
+  AUT2028: ['2028-09-27', '2028-12-08', '2028-12-15'],
+  WIN2029: ['2029-01-03', '2029-03-09', '2029-03-16'],
+  SPR2029: ['2029-03-26', '2029-06-01', '2029-06-08']
+};
+
+const LAUNCH_FALLBACK_BOOKMARKLET_URLS_ = {
+  installGuide: 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+  mygradTableAudit: 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+  timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+};
+
+function calIsoToUtcMs_(iso) {
+  const p = String(iso || '').slice(0, 10).split('-').map(Number);
+  if (p.length !== 3 || isNaN(p[0]) || isNaN(p[1]) || isNaN(p[2])) return NaN;
+  return Date.UTC(p[0], p[1] - 1, p[2]);
+}
+
+function calUtcMsToIso_(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function calAddDays_(iso, days) {
+  return calUtcMsToIso_(calIsoToUtcMs_(iso) + Number(days || 0) * 86400000);
+}
+
+function calMondayOfWeek_(iso) {
+  const ms = calIsoToUtcMs_(iso);
+  const dow = new Date(ms).getUTCDay(); // 0=Sun, 1=Mon..6=Sat
+  const offsetToMon = dow === 0 ? -6 : (1 - dow);
+  return calUtcMsToIso_(ms + offsetToMon * 86400000);
+}
+
+function calNormalizeQuarterCode4_(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  const m = s.match(/^(AUTUMN|AUT|AU|FALL|WINTER|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\s*(\d{2,4})$/);
+  if (!m) return '';
+  const p = /^(AUT|AU|FA)/.test(m[1]) ? 'AUT'
+    : (/^WI/.test(m[1]) ? 'WIN' : (/^SP/.test(m[1]) ? 'SPR' : 'SUM'));
+  const yr = m[2].length === 2 ? ('20' + m[2]) : m[2];
+  return p + yr;
+}
+
+function calTodayPacificIso_(todayIso) {
+  if (todayIso) return String(todayIso).trim().slice(0, 10);
+  if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+    try {
+      return Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
+    } catch (e) {}
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
 /**
- * Pure lifecycle stage state classifier (Wave E Q4 & Q5).
+ * Pure UW Registrar academic calendar calculator (Wave J3 & J4).
+ * Computes the active UW quarter, year, week of quarter (anchored to Monday of
+ * Week 1), finals week, end-of-quarter TA evaluation launch window, and whether
+ * the current quarter matches the active cycle.
+ */
+function computeAcademicQuarterStatus_(todayIso, cycle) {
+  const today = calTodayPacificIso_(todayIso);
+  const cyc = cycle || {};
+  const table = (typeof UW_QUARTER_CALENDAR_ !== 'undefined' && UW_QUARTER_CALENDAR_)
+    ? UW_QUARTER_CALENDAR_
+    : LAUNCH_FALLBACK_QUARTER_CALENDAR_;
+  const qFullNames = { AUT: 'Autumn', WIN: 'Winter', SPR: 'Spring', SUM: 'Summer' };
+
+  const entries = Object.keys(table).map(function (code) {
+    const arr = table[code];
+    const m = code.match(/^(AUT|WIN|SPR|SUM)(\d{4})$/);
+    if (!m || !Array.isArray(arr) || arr.length < 3) return null;
+    return {
+      quarterCode: code,
+      prefix: m[1],
+      year: parseInt(m[2], 10),
+      quarterShort: m[1] + m[2].slice(-2),
+      quarterName: qFullNames[m[1]] || m[1],
+      label: (qFullNames[m[1]] || m[1]) + ' ' + m[2],
+      instructionBegins: arr[0],
+      lastDayOfInstruction: arr[1],
+      finalsEnd: arr[2]
+    };
+  }).filter(Boolean).sort(function (a, b) {
+    return a.instructionBegins < b.instructionBegins ? -1 : (a.instructionBegins > b.instructionBegins ? 1 : 0);
+  });
+
+  function resolveCycleMatch(entry) {
+    if (!entry) return { matchesActiveCycle: false, cycleQuarterCode: '' };
+    const qMap = [
+      { raw: cyc.Quarter_AU, norm: calNormalizeQuarterCode4_(cyc.Quarter_AU), evalLaunch: toIsoDateOrEmpty_(cyc.Eval_Launch_AU) },
+      { raw: cyc.Quarter_WI, norm: calNormalizeQuarterCode4_(cyc.Quarter_WI), evalLaunch: toIsoDateOrEmpty_(cyc.Eval_Launch_WI) },
+      { raw: cyc.Quarter_SP, norm: calNormalizeQuarterCode4_(cyc.Quarter_SP), evalLaunch: toIsoDateOrEmpty_(cyc.Eval_Launch_SP) }
+    ];
+    for (let i = 0; i < qMap.length; i++) {
+      if (qMap[i].norm && qMap[i].norm === entry.quarterCode) {
+        return {
+          matchesActiveCycle: true,
+          cycleQuarterCode: String(qMap[i].raw || entry.quarterShort).trim(),
+          evalLaunchIso: qMap[i].evalLaunch
+        };
+      }
+    }
+    const cidMatch = String(cyc.Cycle_ID || '').trim().match(/^(\d{4})-(\d{2})/);
+    if (cidMatch) {
+      const startYr = parseInt(cidMatch[1], 10);
+      const endYr = startYr + 1;
+      if (
+        (entry.prefix === 'AUT' && entry.year === startYr) ||
+        (entry.prefix === 'WIN' && entry.year === endYr) ||
+        (entry.prefix === 'SPR' && entry.year === endYr)
+      ) {
+        const evalLaunch = entry.prefix === 'AUT' ? toIsoDateOrEmpty_(cyc.Eval_Launch_AU)
+          : (entry.prefix === 'WIN' ? toIsoDateOrEmpty_(cyc.Eval_Launch_WI) : toIsoDateOrEmpty_(cyc.Eval_Launch_SP));
+        return {
+          matchesActiveCycle: true,
+          cycleQuarterCode: entry.quarterShort,
+          evalLaunchIso: evalLaunch
+        };
+      }
+    }
+    return { matchesActiveCycle: false, cycleQuarterCode: entry.quarterShort, evalLaunchIso: '' };
+  }
+
+  // 1. Inside an active quarter (instructionBegins .. finalsEnd)
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (today >= e.instructionBegins && today <= e.finalsEnd) {
+      const week1Mon = calMondayOfWeek_(e.instructionBegins);
+      const totalInstructionWeeks = Math.floor((calIsoToUtcMs_(e.lastDayOfInstruction) - calIsoToUtcMs_(week1Mon)) / (7 * 86400000)) + 1;
+      const inFinals = today > e.lastDayOfInstruction && today <= e.finalsEnd;
+      const rawWeek = Math.floor((calIsoToUtcMs_(today) - calIsoToUtcMs_(week1Mon)) / (7 * 86400000)) + 1;
+      const weekNumber = inFinals ? (totalInstructionWeeks + 1) : Math.max(1, Math.min(totalInstructionWeeks, rawWeek));
+      const weekLabel = inFinals ? 'Finals Week' : ('Week ' + weekNumber + ' of ' + totalInstructionWeeks);
+
+      const cycInfo = resolveCycleMatch(e);
+      const evalStartDefault = calAddDays_(e.lastDayOfInstruction, -14);
+      const evalEndDefault = calAddDays_(e.finalsEnd, 14);
+      const inDefaultEval = today >= evalStartDefault && today <= evalEndDefault;
+      const inConfiguredEval = Boolean(cycInfo.evalLaunchIso && today >= cycInfo.evalLaunchIso && today <= evalEndDefault);
+      const isEvalWindow = inFinals || inDefaultEval || inConfiguredEval;
+      const phase = inFinals ? 'FINALS_WEEK' : (isEvalWindow ? 'END_OF_QUARTER_EVALS' : 'INSTRUCTION');
+
+      return {
+        todayIso: today,
+        quarterCode: e.quarterCode,
+        quarterShort: e.quarterShort,
+        quarterName: e.quarterName,
+        year: e.year,
+        label: e.label,
+        weekNumber: weekNumber,
+        totalInstructionWeeks: totalInstructionWeeks,
+        weekLabel: weekLabel,
+        phase: phase,
+        instructionBegins: e.instructionBegins,
+        lastDayOfInstruction: e.lastDayOfInstruction,
+        finalsEnd: e.finalsEnd,
+        isEvalWindow: isEvalWindow,
+        evalWindowQuarter: isEvalWindow ? (cycInfo.cycleQuarterCode || e.quarterShort) : '',
+        evalWindowLabel: isEvalWindow ? e.label : '',
+        matchesActiveCycle: cycInfo.matchesActiveCycle,
+        headerSummary: e.label + ' · ' + weekLabel
+      };
+    }
+  }
+
+  // 2. Inter-quarter break (between prev.finalsEnd and next.instructionBegins)
+  let prev = null;
+  let next = null;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].finalsEnd < today) prev = entries[i];
+    if (!next && entries[i].instructionBegins > today) next = entries[i];
+  }
+  if (prev) {
+    const postFinalsEnd = calAddDays_(prev.finalsEnd, 14);
+    const inPostEval = today <= postFinalsEnd;
+    const prevCyc = resolveCycleMatch(prev);
+    const nextCyc = resolveCycleMatch(next);
+    const breakLabel = next ? ('Inter-Quarter Break (next: ' + next.label + ')') : ('Post-' + prev.label + ' Break');
+    return {
+      todayIso: today,
+      quarterCode: inPostEval ? prev.quarterCode : (next ? next.quarterCode : prev.quarterCode),
+      quarterShort: inPostEval ? prev.quarterShort : (next ? next.quarterShort : prev.quarterShort),
+      quarterName: inPostEval ? prev.quarterName : (next ? next.quarterName : prev.quarterName),
+      year: inPostEval ? prev.year : (next ? next.year : prev.year),
+      label: inPostEval ? prev.label : (next ? next.label : prev.label),
+      weekNumber: 0,
+      totalInstructionWeeks: 0,
+      weekLabel: 'Inter-Quarter Break',
+      phase: inPostEval ? 'END_OF_QUARTER_EVALS' : 'BREAK',
+      instructionBegins: prev.instructionBegins,
+      lastDayOfInstruction: prev.lastDayOfInstruction,
+      finalsEnd: prev.finalsEnd,
+      isEvalWindow: inPostEval,
+      evalWindowQuarter: inPostEval ? (prevCyc.cycleQuarterCode || prev.quarterShort) : '',
+      evalWindowLabel: inPostEval ? prev.label : '',
+      matchesActiveCycle: inPostEval ? prevCyc.matchesActiveCycle : nextCyc.matchesActiveCycle,
+      headerSummary: inPostEval ? (prev.label + ' · Post-Finals Break') : breakLabel
+    };
+  }
+
+  const first = entries[0] || { quarterCode: '', quarterShort: '', quarterName: '', year: Number(today.slice(0, 4)), label: today.slice(0, 4), instructionBegins: '', lastDayOfInstruction: '', finalsEnd: '' };
+  return {
+    todayIso: today,
+    quarterCode: first.quarterCode,
+    quarterShort: first.quarterShort,
+    quarterName: first.quarterName,
+    year: first.year,
+    label: first.label,
+    weekNumber: 0,
+    totalInstructionWeeks: 0,
+    weekLabel: 'Upcoming',
+    phase: 'BREAK',
+    instructionBegins: first.instructionBegins,
+    lastDayOfInstruction: first.lastDayOfInstruction,
+    finalsEnd: first.finalsEnd,
+    isEvalWindow: false,
+    evalWindowQuarter: '',
+    evalWindowLabel: '',
+    matchesActiveCycle: false,
+    headerSummary: first.label ? ('Before ' + first.label) : today
+  };
+}
+
+function findEvalQuarterStats_(evalItem, quarterCode, quarterShort) {
+  const map = (evalItem && evalItem.evalQuarterSummary) || {};
+  const keys = Object.keys(map);
+  const targets = [
+    String(quarterCode || '').trim().toUpperCase(),
+    String(quarterShort || '').trim().toUpperCase(),
+    calNormalizeQuarterCode4_(quarterCode),
+    calNormalizeQuarterCode4_(quarterShort)
+  ].filter(Boolean);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const normK = calNormalizeQuarterCode4_(k);
+    if (targets.indexOf(k) !== -1 || (normK && targets.indexOf(normK) !== -1)) {
+      return map[k];
+    }
+  }
+  return null;
+}
+
+/**
+ * Pure lifecycle stage state classifier (Wave E Q4 & Q5 + Wave J3 end-of-quarter eval spotlight).
  * Maps the 7 README Lifecycle steps to 'completed' | 'current' | 'upcoming' and
  * returns { stages, currentStage } so the Launch hub highlights exactly where we
  * are in the cycle and what action is needed right now.
@@ -1081,7 +1362,7 @@ const UW_ACADEMIC_CALENDAR_URL_ = 'https://www.washington.edu/students/reg/calen
 function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
   const list = Array.isArray(stages) ? stages : [];
   const cyc = cycle || {};
-  const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const today = calTodayPacificIso_(todayIso);
   const cycleId = String(cyc.Cycle_ID || '').trim();
   const pubVer = String(cyc.Published_Version || '').trim();
   const hasCycleSnapshot = Array.isArray(cycleSnapshots) && cycleSnapshots.some(function (s) {
@@ -1167,6 +1448,41 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
     }
   }
 
+  // Wave J3: Spotlight End-of-Quarter TA Evaluations when today is in the active cycle's eval window
+  const cal = computeAcademicQuarterStatus_(today, cyc);
+  const evalIdx = list.findIndex(function (s) { return s && s.key === 'evaluationsAndTimesheets'; });
+  const evalStage = evalIdx !== -1 ? list[evalIdx] : null;
+  const qStats = findEvalQuarterStats_(evalStage, cal.evalWindowQuarter, cal.quarterShort);
+  const evalQuarterPending = qStats
+    ? (qStats.activeAssignments > 0 && qStats.evalCompleted < qStats.activeAssignments)
+    : (!isStageDone(evalStage));
+
+  if (cal.matchesActiveCycle && cal.isEvalWindow && evalStage && evalQuarterPending) {
+    const evalAnnotated = list.map(function (st, idx) {
+      if (idx === evalIdx) return Object.assign({}, st, { state: 'current' });
+      const stDone = isStageDone(st);
+      return Object.assign({}, st, { state: stDone ? 'completed' : 'in_progress' });
+    });
+    const qNote = qStats
+      ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
+      : '.';
+    return {
+      stages: evalAnnotated,
+      currentStage: {
+        step: String(evalStage.step || (evalIdx + 1)),
+        stepLabel: 'Step ' + String(evalStage.step || (evalIdx + 1)) + ' of ' + list.length + ' · End of ' + cal.evalWindowLabel,
+        key: 'evaluationsAndTimesheets',
+        title: 'End of ' + cal.evalWindowLabel + ' (' + cal.weekLabel + '): Send TA Evaluations',
+        summary: 'Ready to push ' + cal.evalWindowQuarter + ' confirmed TA assignments to the TA Evaluation System and launch instructor and TA evaluations' + qNote,
+        primaryActionLabel: 'Push ' + cal.evalWindowQuarter + ' to TA Evaluations',
+        primaryActionView: 'workbench',
+        evalWindowQuarter: cal.evalWindowQuarter,
+        evalWindowLabel: cal.evalWindowLabel,
+        isEvalWindowActive: true
+      }
+    };
+  }
+
   let currentIdx = -1;
   for (let i = 0; i < list.length; i++) {
     if (!isStageDone(list[i])) {
@@ -1211,14 +1527,14 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8).
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 end-of-quarter eval spotlight).
  * Maps the 7 strictly actionable Core Workflow Tasks (Steps 0 through 6) to
- * 'completed' | 'current' | 'upcoming' and returns { tasks, currentTask }.
+ * 'completed' | 'in_progress' | 'current' | 'upcoming' and returns { tasks, currentTask }.
  */
 function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
   const list = Array.isArray(tasks) ? tasks : [];
   const cyc = cycle || {};
-  const today = String(todayIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const today = calTodayPacificIso_(todayIso);
   const cycleId = String(cyc.Cycle_ID || '').trim();
   const pubVer = String(cyc.Published_Version || '').trim();
   const hasCycleSnapshot = Array.isArray(cycleSnapshots) && cycleSnapshots.some(function (s) {
@@ -1265,6 +1581,41 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
       default:
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0) && !tk.alert;
     }
+  }
+
+  // Wave J3: Spotlight Step 6 during the active cycle's end-of-quarter evaluation window
+  const cal = computeAcademicQuarterStatus_(today, cyc);
+  const evalIdx = list.findIndex(function (t) { return t && t.key === 'evaluationsAndTimesheets'; });
+  const evalTask = evalIdx !== -1 ? list[evalIdx] : null;
+  const qStats = findEvalQuarterStats_(evalTask, cal.evalWindowQuarter, cal.quarterShort);
+  const evalQuarterPending = qStats
+    ? (qStats.activeAssignments > 0 && qStats.evalCompleted < qStats.activeAssignments)
+    : (!isTaskDone(evalTask));
+
+  if (cal.matchesActiveCycle && cal.isEvalWindow && evalTask && evalQuarterPending) {
+    const evalAnnotated = list.map(function (tk, idx) {
+      if (idx === evalIdx) return Object.assign({}, tk, { state: 'current' });
+      const done = isTaskDone(tk);
+      return Object.assign({}, tk, { state: done ? 'completed' : 'in_progress' });
+    });
+    const qNote = qStats
+      ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
+      : '.';
+    return {
+      tasks: evalAnnotated,
+      currentTask: {
+        step: String(evalTask.step !== undefined ? evalTask.step : evalIdx),
+        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : evalIdx) + ' of 6 · End of ' + cal.evalWindowLabel,
+        key: 'evaluationsAndTimesheets',
+        title: 'End of ' + cal.evalWindowLabel + ' (' + cal.weekLabel + '): Send TA Evaluations',
+        summary: 'Ready to push ' + cal.evalWindowQuarter + ' confirmed TA assignments to the TA Evaluation System and launch instructor and TA evaluations' + qNote,
+        primaryActionLabel: 'Push ' + cal.evalWindowQuarter + ' to TA Evaluations',
+        primaryActionView: 'workbench',
+        evalWindowQuarter: cal.evalWindowQuarter,
+        evalWindowLabel: cal.evalWindowLabel,
+        isEvalWindowActive: true
+      }
+    };
   }
 
   let currentIdx = -1;
@@ -1585,7 +1936,10 @@ function getLaunchDashboardData(cycleId) {
   const courses = readTabObjects_(CONFIG.TABS.COURSES);
   const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
   const facultyRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
-  const rawForecast = readLiveForecastRows_();
+  const rawForecastAll = readLiveForecastRows_();
+  const rawForecast = typeof filterForecastRowsForCycle_ === 'function'
+    ? filterForecastRowsForCycle_(rawForecastAll, normalizedCycle)
+    : rawForecastAll;
   const forecastCoverage = checkForecastCoverage_(courses, mapRows, rawForecast);
 
   const forecast = rawForecast.map(function (r) {
@@ -1621,7 +1975,10 @@ function getLaunchDashboardData(cycleId) {
 
   const distinctPrefillStudents = new Set(
     transcriptPrefill
-      .filter(function (r) { return String(r.Criterion_ID || '').trim() !== '__MYGRAD_ID__'; })
+      .filter(function (r) {
+        const cid = String(r.Criterion_ID || '').trim();
+        return cid !== '__MYGRAD_ID__' && cid !== '__MYGRAD_SNAPSHOT__';
+      })
       .map(function (r) { return String(r.Student_Email || '').trim().toLowerCase(); })
       .filter(Boolean)
   ).size;
@@ -1688,10 +2045,17 @@ function getLaunchDashboardData(cycleId) {
       ? Boolean(isSafeModeActive_(settings, normalizedCycle))
       : (String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase() === 'TRUE' || isDryRunCycle));
 
+  const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
+  const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
+    ? BOOKMARKLET_README_URLS_
+    : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
     academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_,
+    academicCalendar: academicCalendar,
+    bookmarkletLinks: bookmarkletLinks,
     links: {
       UW_ACADEMIC_CALENDAR_URL: UW_ACADEMIC_CALENDAR_URL_,
       academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
@@ -2146,25 +2510,118 @@ function importTranscriptPrefillFromBridge(payload) {
   return { success: true, imported: flatRows.length, totalStored: merged.length };
 }
 
+const MYGRAD_SNAPSHOT_FIELDS_ = [
+  'currentCredits', 'degLevel', 'advisorChair', 'leaveEnds', 'gpa', 'entryQuarter',
+  'uwDegrees', 'hasAdvisor', 'hasDocComm', 'hasMastersComm', 'hasReadingComm',
+  'candidacyDate', 'anth800Credits'
+];
+
+function extractMyGradSnapshotObject_(stu) {
+  if (!stu || typeof stu !== 'object') return null;
+  const snap = {};
+  let hasAny = false;
+  MYGRAD_SNAPSHOT_FIELDS_.forEach(function (k) {
+    if (stu[k] !== undefined) {
+      snap[k] = stu[k];
+      if (stu[k] !== '' && stu[k] !== null) hasAny = true;
+    }
+  });
+  return hasAny ? snap : null;
+}
+
 /**
- * Fast 2-second MyGrad ID sync endpoint (Wave E Q2 & Q11).
- * Accepts { students: [{ email, mygradId, name }] } or { rows: [...] } from the
+ * Upserts one __MYGRAD_SNAPSHOT__ row per student in Student_Transcript_Prefill
+ * (Wave J1 companion) whenever incoming MyGrad payloads carry zero-cost grid or
+ * prefill snapshot fields, non-destructively merging with any previously saved JSON.
+ */
+function upsertMyGradSnapshots_(studentList, nowIso) {
+  const list = Array.isArray(studentList) ? studentList : [];
+  const snapByEmail = {};
+  list.forEach(function (stu) {
+    if (!stu || typeof stu !== 'object') return;
+    const em = String(stu.email || stu.Student_Email || stu.Email || '').trim().toLowerCase();
+    if (!em) return;
+    const snap = extractMyGradSnapshotObject_(stu);
+    if (!snap) return;
+    snapByEmail[em] = {
+      snap: snap,
+      mygradId: String(stu.mygradId || stu.MyGrad_ID || stu.StudentID || stu.SystemKey || '').trim()
+    };
+  });
+  const emails = Object.keys(snapByEmail);
+  if (!emails.length) return 0;
+
+  const ts = String(nowIso || new Date().toISOString());
+  const tab = getTab_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const headers = SHEET_SCHEMAS_.Student_Transcript_Prefill;
+  const existing = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  const touched = {};
+
+  const nextRows = existing.map(function (row) {
+    const em = String(row.Student_Email || '').trim().toLowerCase();
+    const cid = String(row.Criterion_ID || '').trim();
+    if (cid === '__MYGRAD_SNAPSHOT__' && snapByEmail[em]) {
+      touched[em] = true;
+      let prevObj = {};
+      try { prevObj = JSON.parse(String(row.Evidence_Text || '{}')) || {}; } catch (e) {}
+      const mergedSnap = Object.assign({}, prevObj, snapByEmail[em].snap);
+      return Object.assign({}, row, {
+        Prefill_Mode: 'MYGRAD_SNAPSHOT',
+        Evidence_Text: JSON.stringify(mergedSnap),
+        Synced_At: ts,
+        MyGrad_ID: snapByEmail[em].mygradId || row.MyGrad_ID || ''
+      });
+    }
+    return row;
+  });
+
+  emails.forEach(function (em) {
+    if (!touched[em]) {
+      nextRows.push({
+        Student_Email: em,
+        Criterion_ID: '__MYGRAD_SNAPSHOT__',
+        Prefill_Mode: 'MYGRAD_SNAPSHOT',
+        Evidence_Text: JSON.stringify(snapByEmail[em].snap),
+        Synced_At: ts,
+        MyGrad_ID: snapByEmail[em].mygradId || ''
+      });
+    }
+  });
+
+  if (tab.getLastRow() > 1) tab.getRange(2, 1, tab.getLastRow() - 1, headers.length).clearContent();
+  if (nextRows.length) {
+    tab.getRange(2, 1, nextRows.length, headers.length).setValues(
+      nextRows.map(function (o) { return headers.map(function (h) { return o[h] !== undefined ? o[h] : ''; }); })
+    );
+  }
+  SpreadsheetApp.flush();
+  return emails.length;
+}
+
+/**
+ * Fast 2-second MyGrad ID sync endpoint (Wave E Q2 & Q11 + Wave J1 snapshot).
+ * Accepts { students: [{ email, mygradId, name, ... }] } or { rows: [...] } from the
  * MyGrad bookmarklet ('mygrad-ids' mode) or CSV fallback, delegating to
- * StudentAppService.saveMyGradIdsBatch() when loaded.
+ * StudentAppService.saveMyGradIdsBatch() when loaded and storing any zero-cost
+ * MyGrad snapshot fields under Criterion_ID = '__MYGRAD_SNAPSHOT__'.
  */
 function importMyGradIdsFromBridge(payload) {
   const actor = assertAdmin_();
   const p = payload || {};
   const list = Array.isArray(p) ? p : (Array.isArray(p.students) ? p.students : (Array.isArray(p.rows) ? p.rows : []));
+  const now = new Date().toISOString();
 
   if (typeof saveMyGradIdsBatch === 'function') {
     const res = saveMyGradIdsBatch(list);
-    logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', list.length + ' students', { actor: actor });
-    return Object.assign({ success: true, received: list.length }, res || {});
+    let snapshotsSaved = 0;
+    try { snapshotsSaved = upsertMyGradSnapshots_(list, now); } catch (snapErr) {
+      Logger.log('MyGrad snapshot save skipped: ' + snapErr.message);
+    }
+    logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', list.length + ' students', { actor: actor, snapshotsSaved: snapshotsSaved });
+    return Object.assign({ success: true, received: list.length, snapshotsSaved: snapshotsSaved }, res || {});
   }
 
   // Fallback direct write if saveMyGradIdsBatch is not loaded
-  const now = new Date().toISOString();
   const tab = getTab_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
   const headers = SHEET_SCHEMAS_.Student_Transcript_Prefill;
   const existing = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
@@ -2203,9 +2660,11 @@ function importMyGradIdsFromBridge(payload) {
     );
   }
   SpreadsheetApp.flush();
+  let snapshotsSaved = 0;
+  try { snapshotsSaved = upsertMyGradSnapshots_(list, now); } catch (snapErr) {}
   const count = Object.keys(idByEmail).length;
-  logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', count + ' students', { actor: actor });
-  return { success: true, savedCount: count, received: list.length };
+  logAudit_('IMPORT_MYGRAD_IDS', 'Student_Transcript_Prefill', 'mygrad-ids', '', count + ' students', { actor: actor, snapshotsSaved: snapshotsSaved });
+  return { success: true, savedCount: count, received: list.length, snapshotsSaved: snapshotsSaved };
 }
 
 const GRAD_REVIEW_STUDENTS_HEADERS_ = [
@@ -2370,7 +2829,7 @@ function syncContinuingRosterFromMyGrad(payload) {
     lock.releaseLock();
   }
 
-  // Save every student's MyGrad_ID in the same pass
+  // Save every student's MyGrad_ID and __MYGRAD_SNAPSHOT__ in the same pass
   let mygradIdsSaved = 0;
   if (idRows.length) {
     try {
@@ -2385,6 +2844,12 @@ function syncContinuingRosterFromMyGrad(payload) {
       Logger.log('MyGrad IDs companion save during roster sync failed: ' + idErr.message);
     }
   }
+  let snapshotsSaved = 0;
+  try {
+    snapshotsSaved = upsertMyGradSnapshots_(list, nowIso);
+  } catch (snapErr) {
+    Logger.log('MyGrad snapshot save during roster sync failed: ' + snapErr.message);
+  }
 
   const total = added + updated;
   logAudit_('SYNC_CONTINUING_ROSTER', 'Students', 'mygrad-prefill', '', total + ' synced (' + added + ' added, ' + updated + ' updated)', {
@@ -2393,6 +2858,7 @@ function syncContinuingRosterFromMyGrad(payload) {
     added: added,
     updated: updated,
     mygradIdsSaved: mygradIdsSaved,
+    snapshotsSaved: snapshotsSaved,
     failuresCount: failures.length
   });
 
@@ -2402,6 +2868,7 @@ function syncContinuingRosterFromMyGrad(payload) {
     added: added,
     updated: updated,
     mygradIdsSaved: mygradIdsSaved,
+    snapshotsSaved: snapshotsSaved,
     failuresCount: failures.length
   };
 }
@@ -2410,6 +2877,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     UW_ACADEMIC_CALENDAR_URL_,
     GRAD_REVIEW_STUDENTS_HEADERS_,
+    MYGRAD_SNAPSHOT_FIELDS_,
     isValidIsoDate_,
     toIsoDateOrEmpty_,
     formatRelativeAge_,
@@ -2421,9 +2889,11 @@ if (typeof module !== 'undefined' && module.exports) {
     buildTufteStackedBarSvg_,
     buildTufteSparklineSvg_,
     buildLaunchStageMetrics_,
+    computeAcademicQuarterStatus_,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
     parseIncomingStudentsCsv_,
-    mergeContinuingStudentRow_
+    mergeContinuingStudentRow_,
+    extractMyGradSnapshotObject_
   };
 }

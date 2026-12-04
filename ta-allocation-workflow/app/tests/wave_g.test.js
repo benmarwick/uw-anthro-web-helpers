@@ -199,7 +199,7 @@ test('G5: WorkbenchPage styles Status <td> and <select class="f-status"> with ex
   ].forEach(hex => assert(wbHtml.includes(hex), 'WorkbenchPage missing status color ' + hex));
 
   assert(wbHtml.includes('function onStatusSelectChange(sel)'), 'Must define live onStatusSelectChange handler');
-  assert(wbHtml.includes('class="status-cell \' + stFill'), 'Must apply status-cell class to Status <td>');
+  assert(wbHtml.includes('<td class="status-cell"><select class="f-status \' + stFill'), 'Wave J8 applies status-cell neutrally on <td> and traffic-light st-* strictly on <select class="f-status">');
   assert(wbHtml.includes('class="f-status \' + stFill'), 'Must apply status class to <select class="f-status">');
   assert(wbHtml.includes('onchange="onStatusSelectChange(this)"'), 'Status select must wire onchange="onStatusSelectChange(this)"');
 });

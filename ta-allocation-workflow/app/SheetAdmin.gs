@@ -17,6 +17,7 @@ function onOpen() {
     .addItem('Clean Up Round-Trip Test Rows', 'cleanupAllRoundTripTestsFromMenu')
     .addSeparator()
     .addItem('Dry-Run: Import Legacy 2026-27 Form into 2026-27-DRYRUN (Safe Mode)', 'runLegacyDryRunImportFromMenu')
+    .addItem('Import Legacy Manual Edit (AU26-SP27)', 'menuImportLegacyManualEdit_')
     .addItem('Dry-Run: Clean Up 2026-27-DRYRUN Cycle & Exit Safe Mode', 'cleanupLegacyDryRunFromMenu')
     .addSeparator()
     .addItem('1. Parse Uploaded Funding Offer Letters (OCR)', 'runFundingOcrFromMenu')
@@ -106,6 +107,28 @@ function runLegacyDryRunImportFromMenu() {
     'Ranked rows: ' + res.rankedRows + ' | Proposed slots: ' + res.proposedSlots + '\n' +
     (res.unmappedCodes.length ? ('Unmapped legacy course codes: ' + res.unmappedCodes.join(', ') + '\n') : '') +
     '\nOpen ?view=workbench to inspect live analytics, expanded ranked pools, and safe-mode emails.'
+  );
+}
+
+function menuImportLegacyManualEdit_() {
+  const ui = SpreadsheetApp.getUi();
+  const confirmResp = ui.alert(
+    'Import Legacy Manual Edit (AU26-SP27)',
+    'This locks SAFE_MODE_EMAIL_ONLY = TRUE and imports the GPC manual-edited Ranked_Applicants and Assignments (including GPC Notes) from Ranked_Applicants_Manual_Edit (gid=1685914320) into 2026-27-DRYRUN.\n\nProceed?',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (confirmResp !== ui.Button.OK) return;
+  const res = importLegacyManualEditAssignments(null, {});
+  const q = res.byQuarter || {};
+  ui.alert(
+    'Legacy Manual Edit Import Complete (' + res.cycleId + ')\n\n' +
+    'Source tab: ' + res.tabName + ' (gid=' + res.sheetGid + ')\n' +
+    'Total rows read: ' + res.totalRowsRead + '\n' +
+    'Ranked rows imported: ' + res.rankedCount + '\n' +
+    'Assignments imported: ' + res.assignmentsImported + ' (' +
+      Object.keys(q).map(function (k) { return k + ': ' + q[k]; }).join(', ') + ')\n' +
+    'GPC Notes preserved: ' + res.notesPreserved + '\n' +
+    'Skipped rows: ' + res.skippedRows
   );
 }
 
@@ -242,6 +265,81 @@ function syncEvalsFromMenu() {
 }
 
 /**
+ * Pure helper (Wave J2): extract AU/WI/SP 4-digit academic years and canonical
+ * quarter labels from a Cycles row or Cycle_ID string (e.g., '2026-27-DRYRUN').
+ */
+function parseCycleAcademicYears_(cycle) {
+  const cyc = (cycle && typeof cycle === 'object') ? cycle : { Cycle_ID: String(cycle || '') };
+  const cid = String(cyc.Cycle_ID || '').trim();
+  const cm = cid.match(/(\d{4})-(\d{2,4})/);
+  const defaultStart = cm ? parseInt(cm[1], 10) : 2027;
+  const defaultEnd = cm ? (cm[2].length === 2 ? parseInt(String(defaultStart).slice(0, 2) + cm[2], 10) : parseInt(cm[2], 10)) : (defaultStart + 1);
+
+  function extractYear(raw, fallback) {
+    const m = String(raw || '').trim().match(/(20\d{2}|\d{2})$/);
+    if (!m) return fallback;
+    return m[1].length === 2 ? parseInt('20' + m[1], 10) : parseInt(m[1], 10);
+  }
+
+  const auYear = extractYear(cyc.Quarter_AU, defaultStart);
+  const wiYear = extractYear(cyc.Quarter_WI, defaultEnd);
+  const spYear = extractYear(cyc.Quarter_SP, defaultEnd);
+
+  return {
+    AU: auYear,
+    WI: wiYear,
+    SP: spYear,
+    labels: {
+      AU: String(cyc.Quarter_AU || ('AUT' + String(auYear).slice(-2))).trim(),
+      WI: String(cyc.Quarter_WI || ('WIN' + String(wiYear).slice(-2))).trim(),
+      SP: String(cyc.Quarter_SP || ('SPR' + String(spYear).slice(-2))).trim()
+    }
+  };
+}
+
+/**
+ * Pure helper (Wave J2): filter live Curriculum Forecast (`TA needs`) rows to
+ * ONLY the active cycle's academic year (e.g., AU 2026 / WI 2027 / SP 2027 for
+ * `2026-27-DRYRUN`), preventing other years from leaking into Workbench or ranking.
+ * Falls back to unfiltered rows only when NO row has a parseable Year.
+ */
+function filterForecastRowsForCycle_(rawForecast, cycle) {
+  const rows = Array.isArray(rawForecast) ? rawForecast : [];
+  if (!rows.length) return [];
+  const targetYears = parseCycleAcademicYears_(cycle);
+
+  function parseRowQuarterYear(r) {
+    const qRaw = String((r && r.Quarter) || '').trim();
+    const yRaw = String((r && r.Year) != null ? r.Year : '').trim();
+    const qUp = qRaw.toUpperCase();
+    let qShort = '';
+    if (/^(AU|FA)/.test(qUp)) qShort = 'AU';
+    else if (/^(WI|WT)/.test(qUp)) qShort = 'WI';
+    else if (/^SP/.test(qUp)) qShort = 'SP';
+    else if (/^SU/.test(qUp)) qShort = 'SU';
+
+    let yr = null;
+    const ym = yRaw.match(/^(20\d{2}|\d{2})$/);
+    if (ym) {
+      yr = ym[1].length === 2 ? parseInt('20' + ym[1], 10) : parseInt(ym[1], 10);
+    } else {
+      const qym = qRaw.match(/(20\d{2}|\d{2})\s*$/);
+      if (qym) yr = qym[1].length === 2 ? parseInt('20' + qym[1], 10) : parseInt(qym[1], 10);
+    }
+    return { qShort: qShort, year: yr };
+  }
+
+  const parsed = rows.map(function (r) { return { row: r, info: parseRowQuarterYear(r) }; });
+  const anyHasYear = parsed.some(function (x) { return x.info.year !== null; });
+  if (!anyHasYear) return rows.slice();
+
+  return parsed.filter(function (x) {
+    if (!x.info.qShort || x.info.qShort === 'SU') return false;
+    return x.info.year === targetYears[x.info.qShort];
+  }).map(function (x) { return x.row; });
+}
+
+/**
  * Orchestrates the full Phase 3 ranking run from structured Sheet tabs and
  * writes Ranked_Applicants + non-destructively merges proposed slots into
  * Assignments (preserving existing GPC_Notes, sent emails, and overrides).
@@ -249,6 +347,7 @@ function syncEvalsFromMenu() {
 function runRankingAndPopulateAssignments() {
   const actor = assertAdmin_();
   const cycle = getActiveCycleRow_();
+  const cycleYears = parseCycleAcademicYears_(cycle);
   const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
   const eligRows = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY).filter(function (e) {
     return String(e.Cycle_ID) === String(cycle.Cycle_ID);
@@ -257,15 +356,18 @@ function runRankingAndPopulateAssignments() {
     return String(a.Cycle_ID) === String(cycle.Cycle_ID) && String(a.Status) === 'SUBMITTED';
   });
 
-  const rawForecast = readLiveForecastRows_();
+  const rawForecastAll = readLiveForecastRows_();
+  const rawForecast = filterForecastRowsForCycle_(rawForecastAll, cycle);
   const forecast = rawForecast.map(function (r) {
     const p = String(r.Prefix || '').trim();
     const n = String(r['Course #'] || '').trim();
     const q = String(r.Quarter || '').trim();
     const y = String(r.Year || '').trim();
+    const qUp = q.toUpperCase();
+    const qKey = /^(AU|FA)/.test(qUp) ? 'AU' : /^(WI|WT)/.test(qUp) ? 'WI' : /^SP/.test(qUp) ? 'SP' : qUp.slice(0, 2);
     return {
-      quarterKey: q.slice(0, 2).toUpperCase(),
-      quarterLabel: (q + ' ' + y).trim(),
+      quarterKey: qKey,
+      quarterLabel: (cycleYears.labels && cycleYears.labels[qKey]) || (q + ' ' + y).trim(),
       prefixKey: p.replace(/\s+/g, '').toUpperCase(),
       displayCode: (p + ' ' + n).trim(),
       normalizedCode: normCodeKey_(p + n),
@@ -578,4 +680,11 @@ function importSeedBundleJson(jsonString) {
   });
 
   return { courses: courseRows.length, criteria: catRows.length, mappings: mapRows.length };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    parseCycleAcademicYears_,
+    filterForecastRowsForCycle_
+  };
 }

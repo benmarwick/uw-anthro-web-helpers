@@ -199,7 +199,12 @@ test('I1: LaunchPage.html wires #syncRosterMyGradBtn prefill protocol, 3-step ch
   assert(html.includes("d.type === 'mygrad-data' && d.mode === 'prefill'"));
   assert(html.includes('.syncContinuingRosterFromMyGrad(d)'));
   assert(html.includes('id="rosterSyncSteps"') && html.includes('renderRosterSyncChecklist('));
-  assert(html.includes('1. MyGrad tab opened') && html.includes('2. Click your MyGrad Table Audit bookmarklet once') && html.includes('3. Saving continuing students and MyGrad IDs...'));
+  assert(
+    html.includes('1. MyGrad tab opened') &&
+    html.includes("mygradBookmarkletLink('MyGrad Table Audit bookmarklet')") &&
+    html.includes('3. Saving continuing students and MyGrad IDs...'),
+    'Roster sync 3-step checklist must include steps 1-3 with clickable MyGrad Table Audit bookmarklet link (Wave J5)'
+  );
   assert(html.includes('Open Grad Review Roster (backup)') && html.includes("window.addEventListener('focus'"));
 });
 

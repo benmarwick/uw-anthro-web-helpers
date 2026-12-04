@@ -514,11 +514,21 @@
       ].filter(Boolean).join(' · ');
       document.getElementById('hdrMeta').textContent = progLine || 'UW Anthropology Graduate Student';
 
+      const leaveInfo = g.leaveStatus || {
+        isOnApprovedLeave: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || '')),
+        leaveEnds: String(g.leaveEnds || '').trim(),
+        leaveState: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || '')) ? 'ON_LEAVE' : (g.leaveEnds ? 'PRIOR_LEAVE' : 'ACTIVE'),
+        leaveLabel: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || ''))
+          ? (g.leaveEnds ? ('On Approved Leave (ends ' + g.leaveEnds + ')') : 'On Approved Leave')
+          : (g.leaveEnds ? ('Prior leave ended ' + g.leaveEnds) : 'Active (not on leave)')
+      };
       const statusText = g.status ? String(g.status).toUpperCase() : (g.found ? 'ACTIVE' : 'NOT IN GRAD REVIEW');
-      const leaveText = g.leaveEnds ? (' (Leave ends ' + g.leaveEnds + ')') : '';
+      const leaveBannerHtml = leaveInfo.isOnApprovedLeave
+        ? '<div style="display:inline-block;background:#FCF6E8;color:#7C5200;border:1px solid #B7A57A;border-radius:3px;padding:3px 9px;font-weight:700;margin-bottom:5px" data-tip="Student is currently on approved academic leave in MyGrad / Graduate Review." aria-label="Student is currently on approved academic leave">' + esc(leaveInfo.leaveLabel) + '</div>'
+        : '<div style="font-weight:700;margin-bottom:4px">' + esc(statusText + (leaveInfo.leaveEnds ? (' · ' + leaveInfo.leaveLabel) : '')) + '</div>';
       const advisorDisplay = (Array.isArray(g.advisorNames)
         ? g.advisorNames.filter(Boolean).join(', ')
-        : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim();
+        : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim() || String(g.mygradAdvisorChair || '').trim();
       const chairDisplay = String(g.chairName || '').trim() || String(g.chairEmail || '').trim();
       const gsrDisplay = String(g.gsrName || '').trim() || String(g.gsrEmail || '').trim();
       const advLine = [
@@ -527,15 +537,21 @@
         gsrDisplay ? ('GSR: ' + esc(gsrDisplay)) : ''
       ].filter(Boolean).join('<br>');
       document.getElementById('hdrStatusBox').innerHTML =
-        '<div style="font-weight:700;margin-bottom:4px">' + esc(statusText + leaveText) + '</div>' +
+        leaveBannerHtml +
         '<div style="opacity:.9">' + (advLine || 'No advisor recorded in Grad Review') + '</div>';
 
       const quickLinks = [];
       const appUrl = p.appUrl || '';
       if (p.mygradId && p.mygradDetailUrl) {
-        quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '">MyGrad Student Page ↗</a>');
+        quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '" data-tip="Open this student\'s detail page directly in UW MyGrad" aria-label="Open MyGrad Student Page">MyGrad Student Page ↗</a>');
         if (p.mygradTranscriptUrl) {
-          quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '">MyGrad Transcript ↗</a>');
+          quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '" data-tip="Open this student\'s official UW transcript directly in MyGrad (ASE Section D.4)" aria-label="Open MyGrad Transcript">MyGrad Transcript ↗</a>');
+        }
+        if (p.mygradCommitteeUrl) {
+          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(p.mygradCommitteeUrl) + '" data-tip="Open this student\'s supervisory committee page in MyGrad" aria-label="Open MyGrad Committees">Committees ↗</a>');
+        }
+        if (p.mygradRequestsUrl) {
+          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(p.mygradRequestsUrl) + '" data-tip="Open this student\'s doctoral exam requests page in MyGrad" aria-label="Open MyGrad Exam Requests">Exam Requests ↗</a>');
         }
       } else {
         quickLinks.push('<span class="hdr-hint">Sync MyGrad IDs on Launch to enable direct link</span>');
@@ -556,6 +572,71 @@
           '<div class="kpi"><div class="val">' + (p.offerStats ? (p.offerStats.accepted + ' / ' + p.offerStats.made) : '0 / 0') + '</div><div class="lbl">Offers Accepted / Made</div><div class="sub">' + (p.offerStats ? (p.offerStats.declined + ' declined · ' + p.offerStats.pending + ' pending') : '') + '</div></div>' +
           '<div class="kpi gold"><div class="val">' + esc((g.anth800Credits != null && g.anth800Credits !== '') ? g.anth800Credits : '—') + ' / 27</div><div class="lbl">ANTH 800 Credits</div><div class="sub">' + (g.candidacyDate ? ('Candidate since ' + esc(String(g.candidacyDate).slice(0, 10))) : 'Pre-candidacy') + '</div></div>' +
           '<div class="kpi' + (alertYes ? ' alert' : '') + '"><div class="val">' + (alertYes ? 'Academic Alert' : 'Eligible') + '</div><div class="lbl">TA Standing</div><div class="sub">' + esc(el.teachingUwStatus || 'Teaching@UW not recorded') + ' (' + aseLink('D.1', 'D.1', appUrl) + ')</div></div>' +
+        '</div>';
+
+      // MyGrad Academic & Enrollment Record Card (Wave J1)
+      const leaveCellCls = leaveInfo.isOnApprovedLeave ? 'cf-warn' : (leaveInfo.leaveState === 'PRIOR_LEAVE' ? 'cf-muted' : 'cf-ok');
+      const hasCurCreds = g.currentCredits !== '' && g.currentCredits !== null && g.currentCredits !== undefined;
+      const credCellCls = !hasCurCreds
+        ? 'cf-muted'
+        : (Number(g.currentCredits) < 10 ? 'cf-alert' : 'cf-ok');
+      const credCellText = hasCurCreds
+        ? (String(g.currentCredits) + ' cr' + (g.aseCreditEligibility ? (' · ' + g.aseCreditEligibility) : ''))
+        : 'Not synced (run MyGrad sync on Launch)';
+      const commItems = [
+        ['Advisor', isYes(g.hasAdvisor)],
+        ['Doctoral', isYes(g.hasDocComm)],
+        ["Master's", isYes(g.hasMastersComm)],
+        ['Reading', isYes(g.hasReadingComm)]
+      ].map(pair => '<span class="tag ' + (pair[1] ? 'ok' : '') + '">' + esc(pair[0]) + ': ' + (pair[1] ? 'Yes' : 'No') + '</span>').join(' ');
+      const mygradDirectLinks = p.mygradId
+        ? [
+            p.mygradDetailUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '">Student Page ↗</a>' : '',
+            p.mygradTranscriptUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '">Transcript ↗</a>' : '',
+            p.mygradCommitteeUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradCommitteeUrl) + '">Committees ↗</a>' : '',
+            p.mygradRequestsUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradRequestsUrl) + '">Exam Requests ↗</a>' : '',
+            p.mygradMastersUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradMastersUrl) + '">Master\'s Requests ↗</a>' : ''
+          ].filter(Boolean).join(' · ')
+        : '<span class="muted">Run Sync MyGrad IDs on Launch to enable direct links.</span>';
+      const recentCourses = Array.isArray(g.recentCourses) ? g.recentCourses : [];
+      const recentCoursesHtml = recentCourses.length
+        ? '<details class="elig-acc" style="margin-top:10px">' +
+            '<summary>Recent UW Coursework (' + recentCourses.length + ' course' + (recentCourses.length === 1 ? '' : 's') + ', grades omitted)</summary>' +
+            '<div class="elig-acc-body"><table><thead><tr><th>Quarter</th><th>Course</th><th>Title</th><th>Credits</th></tr></thead><tbody>' +
+              recentCourses.map(c =>
+                '<tr><td class="num">' + esc(c.quarter || '—') + '</td><td>' + courseSpan(c.course, titlesMap) + '</td><td>' + esc(c.title || '—') + '</td><td class="num">' + esc(c.credits || '—') + '</td></tr>'
+              ).join('') +
+            '</tbody></table></div>' +
+          '</details>'
+        : '';
+      const mygradCardHtml =
+        '<div class="card" id="mygradRecordCard">' +
+          '<h2>MyGrad Academic &amp; Enrollment Record <small>' + esc(g.mygradSnapshotSyncedAt ? ('Snapshot synced ' + String(g.mygradSnapshotSyncedAt).slice(0, 10)) : (g.updatedAt ? ('Grad Review synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review &amp; MyGrad')) + '</small></h2>' +
+          '<table><tbody>' +
+            '<tr>' +
+              '<th style="width:22%">Approved Leave Status</th>' +
+              '<td class="' + leaveCellCls + '" style="width:28%">' + esc(leaveInfo.leaveLabel) + '</td>' +
+              '<th style="width:22%">Current Quarter Credits</th>' +
+              '<td class="' + credCellCls + '" style="width:28%">' + esc(credCellText) + '</td>' +
+            '</tr>' +
+            '<tr>' +
+              '<th>Degree Level &amp; Entry</th>' +
+              '<td>' + esc([g.degLevel || g.program || p.program || '—', g.entryQuarter ? ('Entered ' + g.entryQuarter) : '', g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram) : ''].filter(Boolean).join(' · ')) + '</td>' +
+              '<th>MyGrad Advisor / Chair</th>' +
+              '<td>' + esc(g.mygradAdvisorChair || advisorDisplay || chairDisplay || 'Not recorded') + '</td>' +
+            '</tr>' +
+            '<tr>' +
+              '<th>UW Degrees on Record</th>' +
+              '<td>' + esc(g.uwDegrees || 'None recorded') + '</td>' +
+              '<th>Committee Formation</th>' +
+              '<td>' + commItems + '</td>' +
+            '</tr>' +
+            '<tr>' +
+              '<th>Direct MyGrad Links</th>' +
+              '<td colspan="3">' + mygradDirectLinks + '</td>' +
+            '</tr>' +
+          '</tbody></table>' +
+          recentCoursesHtml +
         '</div>';
 
       // Tufte Visualizations Block
@@ -795,7 +876,7 @@
           histHtml +
         '</div>';
 
-      document.getElementById('main').innerHTML = kpiHtml + visualsHtml + sec1Html + sec2Html + sec3Html + sec4Html + sec5Html + sec6Html;
+      document.getElementById('main').innerHTML = kpiHtml + mygradCardHtml + visualsHtml + sec1Html + sec2Html + sec3Html + sec4Html + sec5Html + sec6Html;
     }
 
     google.script.run

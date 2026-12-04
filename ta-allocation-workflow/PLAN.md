@@ -383,3 +383,15 @@ Wave J tasks
 - Sync UW Time Schedule to Assignments: dialog show green bold for success, red for fail
 
 - Editable Assignments (with Persistent GPC Notes): Status column, fill colour on the dropdown only, not the entire cell
+
+Wave K tasks
+
+1.  **End-to-End Workflow Status (Core Tasks, Steps 0–6)** Rows above NOW row should all be fully grey colour font to indication completion
+2.  I click **Sync MyGrad IDs (Fast · 2 sec)** (remove **(Fast · 2 sec) and** go to MyGrad browser tab, click my [**MyGrad Table Audit** ](https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet) and I see only "Waiting for the app's request… " same when I click on **Full Transcript Eligibility Pre-Fill** . what is wrong with those steps?
+3.  Sync Continuing Roster from MyGrad (1-Click) works fine, remove (1-Click)
+4.  Can we show a tiny animated icon to show the user to wait while something is happening? e.g. on page loads, table loads, data retrieval on button click?
+5.  Course Fill table is empty get it from <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1776536234#gid=1776536234> Ranked_applicants
+6.  Applicant Pool Statistics need column for assigned so we can see how many applicants got assigned to a position
+7.  **Prior Anthropology TA Quarters** plot should be full width of the cell
+8.  "Sync MyGrad IDs on Launch to enable direct link" should link to Launch page to make it easy to do this
+9.  '**Unified Per-Student TA & Graduate Record '** fonts need to match other pages

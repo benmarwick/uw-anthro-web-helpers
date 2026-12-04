@@ -59,15 +59,9 @@
     .cf-info { background:var(--tint); color:var(--dark); font-weight:600; }
     .cf-muted { background:#F4F4F7; color:#4B5563; }
     .cf-gold { background:#F5EFE0; color:#5A481E; font-weight:600; }
-    /* Vivid, readable traffic-light status styling on Status <td> & <select class="f-status"> */
-    td.status-cell.st-accepted { background:#DCFCE7; color:#14532D; box-shadow:inset 3px 0 0 #15803D; }
-    td.status-cell.st-active { background:#D1FAE5; color:#064E3B; box-shadow:inset 3px 0 0 #047857; }
-    td.status-cell.st-declined { background:#FEE2E2; color:#991B1B; box-shadow:inset 3px 0 0 #DC2626; }
-    td.status-cell.st-sent { background:#DBEAFE; color:#1E3A8A; box-shadow:inset 3px 0 0 #2563EB; }
-    td.status-cell.st-pending { background:#FEF3C7; color:#78350F; box-shadow:inset 3px 0 0 #D97706; }
-    td.status-cell.st-completed { background:#EDE9FE; color:#3B0764; box-shadow:inset 3px 0 0 #5B21B6; }
-    td.status-cell.st-proposed { background:#F3F4F6; color:#374151; box-shadow:inset 3px 0 0 #9CA3AF; }
-    select.f-status { font-weight:700; border-width:1.5px; }
+    /* Vivid, readable traffic-light status styling on <select class="f-status"> dropdown ONLY (Status <td> stays clean/neutral) */
+    td.status-cell { background:#fff; }
+    select.f-status { font-weight:700; border-width:1.5px; border-radius:4px; padding:5px 8px; }
     select.f-status.st-accepted { background:#DCFCE7; border-color:#15803D; color:#14532D; }
     select.f-status.st-active { background:#D1FAE5; border-color:#047857; color:#064E3B; }
     select.f-status.st-declined { background:#FEE2E2; border-color:#DC2626; color:#991B1B; }
@@ -126,8 +120,14 @@
     .ts-steps li { margin:3px 0; }
     .ts-bridge-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
     .ts-bridge-row select, .ts-bridge-row input[type="text"] { width:auto; min-width:130px; }
-    .ts-bridge-status { font-size:12px; padding:7px 10px; border-radius:4px; background:#F4F4F7; border:1px solid var(--border); color:var(--text); margin-bottom:10px; display:none; }
+    .ts-bridge-status { font-size:12px; padding:7px 10px; border-radius:4px; background:#F4F4F7; border:1px solid var(--border); color:#4B5563; margin-bottom:10px; display:none; }
     .ts-bridge-status.show { display:block; }
+    .ts-status-ok { color:#15803D !important; font-weight:700 !important; background:#EDF6F0; border-color:#B7DBC6; }
+    .ts-status-err { color:#B91C1C !important; font-weight:600 !important; background:#FDF2F2; border-color:#E2B4B4; }
+    .ts-status-info { color:#4B5563; font-weight:400; background:#F4F4F7; border-color:var(--border); }
+    #tsSyncStatus.ts-status-ok { color:#15803D; font-weight:700; background:transparent; border:none; }
+    #tsSyncStatus.ts-status-err { color:#B91C1C; font-weight:600; background:transparent; border:none; }
+    #tsSyncStatus.ts-status-info { color:#4B5563; font-weight:400; background:transparent; border:none; }
     details.ts-fallback { border:1px solid var(--border); border-radius:4px; padding:8px 10px; background:#FAFAFC; margin-top:10px; }
     details.ts-fallback summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--dark); }
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
@@ -137,6 +137,10 @@
 <body>
   <div id="safeModeBanner" class="safe-banner" role="alert">
     DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and TA Evaluation pushes are blocked.
+    <button type="button" id="btnReimportLegacyManual" class="btn secondary sm" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
+            onclick="runReimportLegacyManualEdit()"
+            data-tip="Re-imports the GPC's manual-edited AU26-SP27 TA assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into this dry-run cycle."
+            aria-label="Re-import Ranked_Applicants_Manual_Edit for dry-run cycle">Re-import Ranked_Applicants_Manual_Edit (AU26–SP27)</button>
   </div>
   <div id="svgTooltip" role="tooltip"></div>
 
@@ -384,10 +388,10 @@
         <button type="button" class="btn secondary sm" onclick="closeTsSyncModal()" data-tip="Close this dialog" aria-label="Close Time Schedule sync dialog">Close</button>
       </div>
       <div class="ts-steps">
-        <strong>Direct One-Click Bridge (recommended — uses your existing Time Schedule Sections bookmarklet):</strong>
+        <strong>Direct One-Click Bridge (recommended — uses the <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener" class="ase-link">Time Schedule Sections bookmarklet</a> · <a href="https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet" target="_blank" rel="noopener" class="ase-link">first-time install guide</a>):</strong>
         <ol>
           <li>Click <strong>Open UW Time Schedule &amp; Sync</strong> below (sign in with UW NetID if prompted).</li>
-          <li>Click your existing <strong>Time Schedule Sections</strong> bookmarklet in that tab — schedules and instructors for <strong>ANTH</strong>, <strong>ARCHY</strong>, and <strong>BIO A</strong> sync back automatically in ~1 second.</li>
+          <li>Click your <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener" class="ase-link"><strong>Time Schedule Sections</strong> bookmarklet</a> in that tab — schedules and instructors for <strong>ANTH</strong>, <strong>ARCHY</strong>, and <strong>BIO A</strong> sync back automatically in ~1 second.</li>
         </ol>
       </div>
       <div class="ts-bridge-row">
@@ -406,7 +410,7 @@
       <details class="ts-fallback">
         <summary>Manual JSON Paste Fallback (optional — if you cannot use the bookmarklet)</summary>
         <p class="muted" style="margin:8px 0 6px">
-          Where to get the JSON: open a UW Time Schedule department page (for example <code>washington.edu/students/timeschd/AUT2027/anthro.html</code>), open DevTools Console, paste and run the snippet below to copy a JSON array of rows to your clipboard, then paste it into the box below. Existing manual edits are preserved unless overwrite is checked.
+          Use this fallback only if you cannot install or run the <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener" class="ase-link">Time Schedule Sections bookmarklet</a> (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet" target="_blank" rel="noopener" class="ase-link">install guide</a>). To generate JSON manually: open a UW Time Schedule department page (for example <code>washington.edu/students/timeschd/AUT2027/anthro.html</code>), open DevTools Console, paste and run the snippet below to copy a JSON array of rows to your clipboard, then paste it into the box below. Existing manual edits are preserved unless overwrite is checked.
         </p>
         <div class="row" style="margin-bottom:4px">
           <strong style="font-size:12px">Optional UW Time Schedule Console Extractor Snippet:</strong>
@@ -683,25 +687,60 @@
       return /^(AUT|WIN|SPR|SUM)\d{4}$/.test(clean) ? clean : toTimeScheduleQuarterCode(clean);
     }
 
-    function setTsBridgeStatus(msg) {
+    function bookmarkletReadmeUrl(key) {
+      const defaults = {
+        installGuide: 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+        mygradTableAudit: 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+        timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+      };
+      return (WB && WB.bookmarkletLinks && WB.bookmarkletLinks[key]) || defaults[key] || defaults.installGuide;
+    }
+
+    function setTsBridgeStatus(msg, tone, isHtml) {
       const el = document.getElementById('tsBridgeStatus');
       if (!el) return;
-      el.textContent = msg;
-      el.classList.toggle('show', Boolean(msg));
+      el.classList.remove('ts-status-ok', 'ts-status-err', 'ts-status-info');
+      if (!msg) {
+        el.textContent = '';
+        el.classList.remove('show');
+        return;
+      }
+      if (isHtml) el.innerHTML = msg;
+      else el.textContent = msg;
+      const cls = tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info');
+      el.classList.add('show', cls);
+    }
+
+    function setTsJsonSyncStatus(msg, tone) {
+      const el = document.getElementById('tsSyncStatus');
+      if (!el) return;
+      el.classList.remove('ts-status-ok', 'ts-status-err', 'ts-status-info');
+      el.textContent = msg || '';
+      if (msg) {
+        el.classList.add(tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info'));
+      }
     }
 
     function openUwTimeScheduleAndSync() {
       const quarter = getSelectedTsQuarter();
       if (!quarter || !/^(AUT|WIN|SPR|SUM)\d{4}$/.test(quarter)) {
-        setTsBridgeStatus('Enter a valid UW Time Schedule quarter code such as AUT2027, WIN2028, or SPR2028.');
+        setTsBridgeStatus('Enter a valid UW Time Schedule quarter code such as AUT2027, WIN2028, or SPR2028.', 'err');
         return;
       }
       const url = 'https://www.washington.edu/students/timeschd/' + encodeURIComponent(quarter) + '/';
       window.open(url, '_blank');
-      setTsBridgeStatus('Opened UW Time Schedule (' + quarter + '). Sign in with UW NetID if prompted, then click your Time Schedule Sections bookmarklet in that tab — ANTH, ARCHY, and BIO A will sync back automatically.');
+      const bmUrl = bookmarkletReadmeUrl('timeScheduleSections');
+      const installUrl = bookmarkletReadmeUrl('installGuide');
+      setTsBridgeStatus(
+        'Opened UW Time Schedule (' + esc(quarter) + '). Sign in with UW NetID if prompted, then click your ' +
+        '<a href="' + esc(bmUrl) + '" target="_blank" rel="noopener" class="ase-link">Time Schedule Sections bookmarklet</a> ' +
+        '(<a href="' + esc(installUrl) + '" target="_blank" rel="noopener" class="ase-link">install guide</a>) in that tab — ANTH, ARCHY, and BIO A will sync back automatically.',
+        'info',
+        true
+      );
     }
 
-    // Wave H13/H14: Direct window.opener.postMessage bridge speaking bookmarklet-time-schedule-sections.js
+    // Wave H13/H14 + J7: Direct window.opener.postMessage bridge speaking bookmarklet-time-schedule-sections.js
     (function wireTimeScheduleBridge() {
       window.addEventListener('message', function (e) {
         if (e.origin !== 'https://www.washington.edu') return;
@@ -717,7 +756,7 @@
               curricula: ['ANTH', 'ARCHY', 'BIO A']
             }, e.origin);
           }
-          setTsBridgeStatus('Connected to UW Time Schedule tab — fetching ANTH, ARCHY, and BIO A sections for ' + quarter + '...');
+          setTsBridgeStatus('Connected to UW Time Schedule tab — fetching ANTH, ARCHY, and BIO A sections for ' + quarter + '...', 'info');
           return;
         }
 
@@ -726,19 +765,19 @@
           const qLabel = msg.quarter || getSelectedTsQuarter() || '';
           const overwrite = Boolean(document.getElementById('tsOverwriteChk') && document.getElementById('tsOverwriteChk').checked);
           const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
-          setTsBridgeStatus('Received ' + count + ' section(s) for ' + qLabel + '. Syncing to Assignments...');
+          setTsBridgeStatus('Received ' + count + ' section(s) for ' + qLabel + '. Syncing to Assignments...', 'info');
           setActionBanner('info', 'Syncing ' + count + ' UW Time Schedule section(s) for ' + qLabel + ' into Assignments...');
           google.script.run.withSuccessHandler(r => {
             const summary = 'Time Schedule sync complete (' + qLabel + '): ' + (r.updated || 0) + ' assignment(s) updated, ' +
               (r.matchedCourses || 0) + ' course(s) matched' +
               ((r.unmatchedCourses || []).length ? (', ' + r.unmatchedCourses.length + ' unmatched') : '') +
               ((r.unresolvedInstructors || []).length ? (', unresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '') + '.';
-            setTsBridgeStatus(summary);
+            setTsBridgeStatus(summary, 'ok');
             setActionBanner('ok', summary);
             load();
           }).withFailureHandler(err => {
             const errMsg = 'Time Schedule sync failed: ' + (err && err.message ? err.message : String(err));
-            setTsBridgeStatus(errMsg);
+            setTsBridgeStatus(errMsg, 'err');
             setActionBanner('err', errMsg);
           }).syncTimeScheduleToAssignments(msg, cid, { overwriteExisting: overwrite });
           return;
@@ -746,7 +785,7 @@
 
         if (msg.type === 'ts-error') {
           const errMsg = 'UW Time Schedule bookmarklet error: ' + (msg.error || 'Unknown error');
-          setTsBridgeStatus(errMsg);
+          setTsBridgeStatus(errMsg, 'err');
           setActionBanner('err', errMsg);
         }
       });
@@ -803,8 +842,8 @@
 
     function openTsSyncModal() {
       populateTsQuarterOptions(WB && WB.cycle);
-      document.getElementById('tsSyncStatus').textContent = '';
-      setTsBridgeStatus('');
+      setTsJsonSyncStatus('', 'info');
+      setTsBridgeStatus('', 'info');
       document.getElementById('tsSyncModal').classList.add('open');
     }
     function closeTsSyncModal() {
@@ -814,30 +853,65 @@
       const txt = document.getElementById('tsConsoleSnippet').textContent;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(() => {
-          document.getElementById('tsSyncStatus').textContent = 'Console snippet copied to clipboard.';
+          setTsJsonSyncStatus('Console snippet copied to clipboard.', 'ok');
         });
       }
     }
     function runTsSync() {
       const raw = document.getElementById('tsJsonInput').value.trim();
-      if (!raw) { alert('Paste Time Schedule JSON before syncing.'); return; }
+      if (!raw) {
+        const errMsg = 'Paste a valid Time Schedule JSON array before syncing.';
+        setTsJsonSyncStatus(errMsg, 'err');
+        setTsBridgeStatus(errMsg, 'err');
+        return;
+      }
+      try {
+        JSON.parse(raw);
+      } catch (parseErr) {
+        const errMsg = 'Invalid Time Schedule JSON: ' + parseErr.message;
+        setTsJsonSyncStatus(errMsg, 'err');
+        setTsBridgeStatus(errMsg, 'err');
+        return;
+      }
       const overwrite = document.getElementById('tsOverwriteChk').checked;
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       const btn = document.getElementById('tsSyncRunBtn');
       btn.disabled = true;
-      document.getElementById('tsSyncStatus').textContent = 'Syncing Time Schedule rows...';
+      setTsJsonSyncStatus('Syncing Time Schedule rows...', 'info');
+      setTsBridgeStatus('Syncing pasted Time Schedule rows...', 'info');
       google.script.run.withSuccessHandler(r => {
         btn.disabled = false;
-        closeTsSyncModal();
         const msg = 'Time Schedule sync complete: ' + (r.updated || 0) + ' assignment(s) updated, ' +
           (r.matchedCourses || 0) + ' course(s) matched, ' + ((r.unmatchedCourses || []).length) + ' unmatched' +
           ((r.unresolvedInstructors || []).length ? ('. Unresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '.');
+        setTsJsonSyncStatus(msg, 'ok');
+        setTsBridgeStatus(msg, 'ok');
         setActionBanner('ok', msg);
         load();
       }).withFailureHandler(e => {
         btn.disabled = false;
-        document.getElementById('tsSyncStatus').textContent = 'Error: ' + e.message;
+        const errMsg = 'Error: ' + (e && e.message ? e.message : String(e));
+        setTsJsonSyncStatus(errMsg, 'err');
+        setTsBridgeStatus(errMsg, 'err');
       }).syncTimeScheduleToAssignments(raw, cid, { overwriteExisting: overwrite });
+    }
+
+    function runReimportLegacyManualEdit() {
+      const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : '2026-27-DRYRUN';
+      if (!confirm('Re-import manual-edited AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into ' + cid + '? Safe Mode will remain locked ON.')) return;
+      const btn = document.getElementById('btnReimportLegacyManual');
+      if (btn) btn.disabled = true;
+      setActionBanner('info', 'Importing AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit...');
+      google.script.run.withSuccessHandler(r => {
+        if (btn) btn.disabled = false;
+        const q = (r && r.byQuarter) || {};
+        const qParts = Object.keys(q).map(k => k + ': ' + q[k]).join(', ');
+        setActionBanner('ok', 'Imported ' + ((r && r.assignmentsImported) || 0) + ' assignment(s) from ' + ((r && r.tabName) || 'Ranked_Applicants_Manual_Edit') + (qParts ? (' (' + qParts + ')') : '') + ', ' + ((r && r.notesPreserved) || 0) + ' GPC note(s) preserved.');
+        load();
+      }).withFailureHandler(e => {
+        if (btn) btn.disabled = false;
+        setActionBanner('err', 'Legacy manual-edit import failed: ' + (e && e.message ? e.message : String(e)));
+      }).importLegacyManualEditAssignments(null, { dryRunCycleId: cid });
     }
 
     function pushToEvals() {
@@ -1085,13 +1159,8 @@
     function onStatusSelectChange(sel) {
       if (!sel) return;
       const cls = statusCellFillClass(sel.value);
-      const td = sel.closest('td');
-      STATUS_STYLE_CLASSES.forEach(c => {
-        sel.classList.remove(c);
-        if (td) td.classList.remove(c);
-      });
+      STATUS_STYLE_CLASSES.forEach(c => sel.classList.remove(c));
       sel.classList.add(cls);
-      if (td) td.classList.add(cls);
       const tr = sel.closest('tr');
       const aid = tr ? tr.getAttribute('data-id') : '';
       if (aid) markRowDirty(aid, tr);
@@ -1183,7 +1252,7 @@
           '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:3px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
           '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + transcriptIcon + '</div>' +
             '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
-          '<td class="status-cell ' + stFill + '"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
+          '<td class="status-cell"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
             declineHtml + '</td>' +
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
@@ -1838,6 +1907,11 @@
       populateTsQuarterOptions(d.cycle);
 
       document.getElementById('safeModeBanner').classList.toggle('show', Boolean(d.safeModeActive || d.isDryRunCycle));
+      const reimpBtn = document.getElementById('btnReimportLegacyManual');
+      if (reimpBtn) {
+        const isDry = Boolean(d.isDryRunCycle || (d.cycle && /-DRYRUN$/i.test(String(d.cycle.Cycle_ID || ''))));
+        reimpBtn.style.display = isDry ? 'inline-block' : 'none';
+      }
 
       const an = d.analytics || {};
       const cov = an.guaranteedCoverage || { allCovered: true, coveredCount: 0, totalObligations: 0, uncoveredCount: 0, doubleBookedCount: 0, uncoveredItems: [] };

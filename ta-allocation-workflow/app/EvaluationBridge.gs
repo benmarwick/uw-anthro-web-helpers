@@ -454,6 +454,126 @@ function driveViewUrl_(fileId) {
   return fid ? ('https://drive.google.com/file/d/' + fid + '/view') : '';
 }
 
+function normalizeMyGradQuarterCode_(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  if (!s) return '';
+  const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})$/i);
+  if (!m) return '';
+  const q = m[1].toUpperCase();
+  const yr = m[2].length === 2 ? ('20' + m[2]) : m[2];
+  const prefix = /^(AU|FA)/.test(q) ? 'AUT' : /^(WI|WT)/.test(q) ? 'WIN' : /^SP/.test(q) ? 'SPR' : 'SUM';
+  return prefix + yr;
+}
+
+function quarterOrderForLeave_(qCode) {
+  const norm = normalizeMyGradQuarterCode_(qCode);
+  if (!norm) return -1;
+  const yr = parseInt(norm.slice(3), 10);
+  const idxMap = { WIN: 0, SPR: 1, SUM: 2, AUT: 3 };
+  return isNaN(yr) || idxMap[norm.slice(0, 3)] === undefined ? -1 : (yr * 4 + idxMap[norm.slice(0, 3)]);
+}
+
+function currentUwQuarterCode_(todayIso) {
+  const iso = todayIso
+    ? (todayIso instanceof Date ? todayIso.toISOString().slice(0, 10) : String(todayIso).trim().slice(0, 10))
+    : new Date().toISOString().slice(0, 10);
+  if (typeof computeAcademicQuarterStatus_ === 'function') {
+    try {
+      const cal = computeAcademicQuarterStatus_(iso, null);
+      if (cal && cal.quarterCode) {
+        const norm = normalizeMyGradQuarterCode_(cal.quarterCode);
+        if (norm) return norm;
+      }
+    } catch (e) {}
+  }
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const dt = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : new Date();
+  const y = dt.getUTCFullYear();
+  const mo = dt.getUTCMonth() + 1;
+  if (mo <= 3) return 'WIN' + y;
+  if (mo <= 6) return 'SPR' + y;
+  if (mo <= 8) return 'SUM' + y;
+  return 'AUT' + y;
+}
+
+/**
+ * Pure helper (Wave J1): evaluate whether a student is currently on approved leave,
+ * previously took leave, or is active, based on Graduate Review status and MyGrad Leave_Ends.
+ */
+function evaluateStudentLeaveStatus_(statusStr, leaveEndsStr, todayIso) {
+  const st = String(statusStr || '').trim();
+  const rawLeave = String(leaveEndsStr || '').trim();
+  const normLeave = normalizeMyGradQuarterCode_(rawLeave) || rawLeave;
+  const leaveOrd = quarterOrderForLeave_(normLeave);
+  const curOrd = quarterOrderForLeave_(currentUwQuarterCode_(todayIso));
+  const statusIndicatesLeave = /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(st);
+  const leaveIsCurrentOrFuture = leaveOrd !== -1 && curOrd !== -1 && leaveOrd >= curOrd;
+  const isOnApprovedLeave = Boolean(statusIndicatesLeave || leaveIsCurrentOrFuture);
+
+  let leaveState = 'ACTIVE';
+  let leaveLabel = 'Active (not on leave)';
+  if (isOnApprovedLeave) {
+    leaveState = 'ON_LEAVE';
+    leaveLabel = normLeave ? ('On Approved Leave (ends ' + normLeave + ')') : 'On Approved Leave';
+  } else if (normLeave) {
+    leaveState = 'PRIOR_LEAVE';
+    leaveLabel = 'Prior leave ended ' + normLeave;
+  }
+
+  return {
+    isOnApprovedLeave: isOnApprovedLeave,
+    leaveEnds: normLeave,
+    leaveState: leaveState,
+    leaveLabel: leaveLabel
+  };
+}
+
+/**
+ * Pure helper (Wave J1): extract latest `__MYGRAD_SNAPSHOT__` JSON payload
+ * for a student from `Student_Transcript_Prefill`.
+ */
+function parseMyGradSnapshotRow_(prefillRows) {
+  const snaps = (prefillRows || []).filter(function (p) {
+    return String(p.Criterion_ID || '').trim() === '__MYGRAD_SNAPSHOT__' ||
+      String(p.Prefill_Mode || '').trim().toUpperCase() === 'MYGRAD_SNAPSHOT';
+  });
+  if (!snaps.length) return { found: false, syncedAt: '' };
+  snaps.sort(function (a, b) { return String(a.Synced_At || '').localeCompare(String(b.Synced_At || '')); });
+  const latest = snaps[snaps.length - 1];
+  let parsed = {};
+  try {
+    parsed = JSON.parse(String(latest.Evidence_Text || '{}'));
+    if (!parsed || typeof parsed !== 'object') parsed = {};
+  } catch (e) {
+    parsed = {};
+  }
+  return Object.assign({ found: true, syncedAt: String(latest.Synced_At || '').trim() }, parsed);
+}
+
+/**
+ * Pure helper (Wave J1): parse Graduate Review `Courses_JSON` safely while
+ * stripping raw numeric grades for privacy.
+ */
+function parseGradCoursesSafe_(coursesJson) {
+  if (!coursesJson) return [];
+  let arr = coursesJson;
+  if (typeof arr === 'string') {
+    try { arr = JSON.parse(arr); } catch (e) { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr.map(function (c) {
+    if (!c || typeof c !== 'object') return null;
+    const course = String(c.course || c.Course || c.courseCode || c.Course_Code || '').trim();
+    if (!course) return null;
+    return {
+      quarter: String(c.quarter || c.Quarter || '').trim(),
+      course: course,
+      title: String(c.title || c.Title || '').trim(),
+      credits: c.credits != null ? String(c.credits).trim() : (c.Credits != null ? String(c.Credits).trim() : '')
+    };
+  }).filter(Boolean);
+}
+
 /**
  * Pure aggregator for the Unified Per-Student Profile (?view=student-profile).
  * Combines Offers_History, Assignments, Student_TA_History, Applications,
@@ -543,57 +663,113 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   const mygradTranscriptUrl = mygradId
     ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/transcript?id=' + encodeURIComponent(mygradId))
     : '';
+  const mygradCommitteeUrl = mygradId
+    ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=' + encodeURIComponent(mygradId))
+    : '';
+  const mygradRequestsUrl = mygradId
+    ? ('https://webappssecure.grad.uw.edu/mgp-dept/stu/request/threshold.aspx?id=' + encodeURIComponent(mygradId) + '&ORG=14&destination=https://webappssecure.grad.uw.edu/mgp-dept/stu/request/list.aspx')
+    : '';
+  const mygradMastersUrl = mygradId
+    ? ('https://webappssecure.grad.uw.edu/mgp-dept/stu/request/threshold.aspx?id=' + encodeURIComponent(mygradId) + '&ORG=14&destination=https://webappssecure.grad.uw.edu/mgp-dept/stu/master/list.aspx')
+    : '';
   const mygradListUrl = (typeof CONFIG !== 'undefined' && CONFIG.MYGRAD_STUDENT_LIST_URL) ||
     'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
   const appUrl = (typeof getAppUrl_ === 'function')
     ? getAppUrl_()
     : String((typeof CONFIG !== 'undefined' && CONFIG.APP_URL) || '').replace(/\/+$/, '');
 
+  const mgSnap = parseMyGradSnapshotRow_(prefillRows);
+  const rawCurCreds = mgSnap.currentCredits !== undefined && mgSnap.currentCredits !== null
+    ? String(mgSnap.currentCredits).trim()
+    : '';
+  const currentCreditsVal = (rawCurCreds !== '' && !isNaN(Number(rawCurCreds))) ? Number(rawCurCreds) : rawCurCreds;
+  const aseCreditEligibility = currentCreditsVal !== '' && !isNaN(Number(currentCreditsVal))
+    ? (Number(currentCreditsVal) < 10 ? 'Below 10-credit ASE TA minimum' : 'Meets 10-credit ASE minimum')
+    : '';
+  const resolvedEntryQtr = String(
+    (gradStudent && gradStudent.Entry_Quarter) ||
+    mgSnap.entryQuarter ||
+    (incomingMatch && incomingMatch.Entry_Quarter) ||
+    ''
+  ).trim();
+  const resolvedLeaveEnds = String(
+    (gradStudent && gradStudent.Leave_Ends) ||
+    mgSnap.leaveEnds ||
+    ''
+  ).trim();
+  const resolvedStatus = gradStudent
+    ? String(gradStudent.Status || 'ACTIVE').trim()
+    : (incomingMatch ? 'INCOMING' : (mgSnap.found ? 'ACTIVE' : ''));
+  const leaveStatus = evaluateStudentLeaveStatus_(resolvedStatus, resolvedLeaveEnds, ds.nowDate);
+  const resolvedProgram = String(
+    (gradStudent && gradStudent.Program) ||
+    (incomingMatch && incomingMatch.Program) ||
+    (latestApp && latestApp.Program) ||
+    mgSnap.degLevel ||
+    ''
+  ).trim();
+
   const gradRecord = gradStudent ? {
     found: true,
-    status: String(gradStudent.Status || 'ACTIVE').trim(),
-    leaveEnds: String(gradStudent.Leave_Ends || '').trim(),
+    status: resolvedStatus,
+    leaveEnds: leaveStatus.leaveEnds || resolvedLeaveEnds,
+    leaveStatus: leaveStatus,
     program: String(gradStudent.Program || '').trim(),
+    degLevel: String(mgSnap.degLevel || gradStudent.Program || '').trim(),
     subfield: String(gradStudent.Subfield || '').trim(),
-    entryQuarter: String(gradStudent.Entry_Quarter || '').trim(),
-    yearsInProgram: computeYearsInProgram_(gradStudent.Entry_Quarter, ds.nowDate),
-    gpa: gradStudent.GPA !== undefined && gradStudent.GPA !== null ? String(gradStudent.GPA).trim() : '',
+    entryQuarter: resolvedEntryQtr,
+    yearsInProgram: computeYearsInProgram_(resolvedEntryQtr, ds.nowDate),
+    gpa: gradStudent.GPA !== undefined && gradStudent.GPA !== null && String(gradStudent.GPA).trim() !== ''
+      ? String(gradStudent.GPA).trim()
+      : String(mgSnap.gpa || '').trim(),
+    currentCredits: currentCreditsVal,
+    aseCreditEligibility: aseCreditEligibility,
+    mygradAdvisorChair: String(mgSnap.advisorChair || '').trim(),
     advisorEmails: String(gradStudent.Advisor_Emails || '').trim(),
     advisorNames: resolveEmailListToNames_(gradStudent.Advisor_Emails, instNameByEmail),
     chairEmail: String(gradStudent.Chair_Email || '').trim(),
     chairName: resolveEmailListToNames_(gradStudent.Chair_Email, instNameByEmail)[0] || '',
     gsrEmail: String(gradStudent.GSR_Email || '').trim(),
     gsrName: resolveEmailListToNames_(gradStudent.GSR_Email, instNameByEmail)[0] || '',
-    uwDegrees: String(gradStudent.UW_Degrees || '').trim(),
-    hasAdvisor: String(gradStudent.Has_Advisor || '').trim(),
-    hasDocComm: String(gradStudent.Has_Doc_Comm || '').trim(),
-    hasMastersComm: String(gradStudent.Has_Masters_Comm || '').trim(),
-    hasReadingComm: String(gradStudent.Has_Reading_Comm || '').trim(),
-    candidacyDate: String(gradStudent.Candidacy_Date || '').trim(),
-    anth800Credits: Number(gradStudent.ANTH800_Credits || 0),
+    uwDegrees: String(gradStudent.UW_Degrees || mgSnap.uwDegrees || '').trim(),
+    hasAdvisor: String(gradStudent.Has_Advisor || mgSnap.hasAdvisor || '').trim(),
+    hasDocComm: String(gradStudent.Has_Doc_Comm || mgSnap.hasDocComm || '').trim(),
+    hasMastersComm: String(gradStudent.Has_Masters_Comm || mgSnap.hasMastersComm || '').trim(),
+    hasReadingComm: String(gradStudent.Has_Reading_Comm || mgSnap.hasReadingComm || '').trim(),
+    candidacyDate: String(gradStudent.Candidacy_Date || mgSnap.candidacyDate || '').trim(),
+    anth800Credits: Number(gradStudent.ANTH800_Credits || mgSnap.anth800Credits || 0),
+    recentCourses: parseGradCoursesSafe_(gradStudent.Courses_JSON),
+    mygradSnapshotSyncedAt: mgSnap.syncedAt || '',
     updatedAt: String(gradStudent.Updated_At || '').trim()
   } : {
     found: false,
-    status: incomingMatch ? 'INCOMING' : '',
-    leaveEnds: '',
-    program: (incomingMatch && incomingMatch.Program) || (latestApp && latestApp.Program) || '',
+    status: resolvedStatus,
+    leaveEnds: leaveStatus.leaveEnds || resolvedLeaveEnds,
+    leaveStatus: leaveStatus,
+    program: resolvedProgram,
+    degLevel: String(mgSnap.degLevel || resolvedProgram || '').trim(),
     subfield: (incomingMatch && incomingMatch.Subfield) || (latestApp && latestApp.Subfield) || '',
-    entryQuarter: (incomingMatch && incomingMatch.Entry_Quarter) || '',
-    yearsInProgram: computeYearsInProgram_(incomingMatch && incomingMatch.Entry_Quarter, ds.nowDate),
-    gpa: '',
+    entryQuarter: resolvedEntryQtr,
+    yearsInProgram: computeYearsInProgram_(resolvedEntryQtr, ds.nowDate),
+    gpa: String(mgSnap.gpa || '').trim(),
+    currentCredits: currentCreditsVal,
+    aseCreditEligibility: aseCreditEligibility,
+    mygradAdvisorChair: String(mgSnap.advisorChair || '').trim(),
     advisorEmails: '',
     advisorNames: [],
     chairEmail: '',
     chairName: '',
     gsrEmail: '',
     gsrName: '',
-    uwDegrees: '',
-    hasAdvisor: '',
-    hasDocComm: '',
-    hasMastersComm: '',
-    hasReadingComm: '',
-    candidacyDate: '',
-    anth800Credits: 0,
+    uwDegrees: String(mgSnap.uwDegrees || '').trim(),
+    hasAdvisor: String(mgSnap.hasAdvisor || '').trim(),
+    hasDocComm: String(mgSnap.hasDocComm || '').trim(),
+    hasMastersComm: String(mgSnap.hasMastersComm || '').trim(),
+    hasReadingComm: String(mgSnap.hasReadingComm || '').trim(),
+    candidacyDate: String(mgSnap.candidacyDate || '').trim(),
+    anth800Credits: Number(mgSnap.anth800Credits || 0),
+    recentCourses: [],
+    mygradSnapshotSyncedAt: mgSnap.syncedAt || '',
     updatedAt: ''
   };
 
@@ -694,6 +870,9 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     mygradId: mygradId,
     mygradDetailUrl: mygradDetailUrl,
     mygradTranscriptUrl: mygradTranscriptUrl,
+    mygradCommitteeUrl: mygradCommitteeUrl,
+    mygradRequestsUrl: mygradRequestsUrl,
+    mygradMastersUrl: mygradMastersUrl,
     mygradListUrl: mygradListUrl,
     gradRecord: gradRecord,
     eligibility: eligibility,
@@ -771,6 +950,9 @@ function getUnifiedStudentProfile(studentEmail) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeTermForEval_,
+    evaluateStudentLeaveStatus_,
+    parseMyGradSnapshotRow_,
+    parseGradCoursesSafe_,
     aggregateStudentProfile_,
     syncTaEvaluationsBack_,
     assertCanPushToTaEvaluations_,

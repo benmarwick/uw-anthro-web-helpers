@@ -341,7 +341,7 @@ function resolveApplicationCriteriaPrefill_(opts) {
     if (row.Student_Email && String(row.Student_Email).trim().toLowerCase() !== email) return;
     const cid = String(row.Criterion_ID || '').trim();
     const mode = String(row.Prefill_Mode || '').trim().toUpperCase();
-    if (!cid || cid === MYGRAD_ID_SENTINEL_ || mode === 'ID_ONLY' || !activeCritMap[cid]) return;
+    if (!cid || cid === MYGRAD_ID_SENTINEL_ || cid === '__MYGRAD_SNAPSHOT__' || mode === 'ID_ONLY' || mode === 'MYGRAD_SNAPSHOT' || !activeCritMap[cid]) return;
     const evidence = String(row.Evidence_Text || '').trim();
     if (mode === 'AUTO_CHECK') {
       if (transcriptAutoIds.indexOf(cid) === -1) transcriptAutoIds.push(cid);
@@ -628,6 +628,9 @@ function saveTranscriptPrefillBatch(rows) {
     const existing = readTabObjects_(tabName);
     const touchedSet = new Set(normalized.touchedEmails);
     const kept = existing.filter(function (r) {
+      const cid = String(r.Criterion_ID || '').trim();
+      const mode = String(r.Prefill_Mode || '').trim().toUpperCase();
+      if (cid === '__MYGRAD_SNAPSHOT__' || mode === 'MYGRAD_SNAPSHOT') return true;
       return !touchedSet.has(String(r.Student_Email || '').trim().toLowerCase());
     });
     const combined = kept.concat(normalized.rows);
@@ -1437,6 +1440,72 @@ function buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl) {
 }
 
 /**
+ * Wave J2: Filters live Curriculum Forecast (`TA needs`) rows to the target cycle's
+ * academic year so dry-run cycles (e.g., 2026-27-DRYRUN) never leak 2027-28 courses
+ * into Workbench analytics or Course Fill. Delegates to SheetAdmin's canonical
+ * `filterForecastRowsForCycle_()` when available, with an identical inline fallback.
+ */
+function filterWorkbenchForecastRowsForCycle_(rawForecast, cycle) {
+  const rows = Array.isArray(rawForecast) ? rawForecast : [];
+  if (!rows.length || !cycle) return rows;
+  if (typeof filterForecastRowsForCycle_ === 'function') {
+    return filterForecastRowsForCycle_(rows, cycle);
+  }
+
+  // Inline fallback: derive expected AU/WI/SP/SU calendar years from cycle row
+  const expectedYearByQ = {};
+  function extractYear(val) {
+    const m = String(val || '').trim().match(/(20\d{2}|\d{2})\s*$/);
+    if (!m) return null;
+    const yr = parseInt(m[1], 10);
+    return yr < 100 ? (2000 + yr) : yr;
+  }
+  const cidMatch = String(cycle.Cycle_ID || '').trim().match(/(20\d{2})\s*-\s*(\d{2}|\d{4})/);
+  if (cidMatch) {
+    const y1 = parseInt(cidMatch[1], 10);
+    const y2Raw = parseInt(cidMatch[2], 10);
+    const y2 = y2Raw < 100 ? (2000 + y2Raw) : y2Raw;
+    expectedYearByQ.AU = y1;
+    expectedYearByQ.WI = y2;
+    expectedYearByQ.SP = y2;
+    expectedYearByQ.SU = y2;
+  }
+  const qAuYr = extractYear(cycle.Quarter_AU);
+  const qWiYr = extractYear(cycle.Quarter_WI);
+  const qSpYr = extractYear(cycle.Quarter_SP);
+  if (qAuYr) expectedYearByQ.AU = qAuYr;
+  if (qWiYr) expectedYearByQ.WI = qWiYr;
+  if (qSpYr) expectedYearByQ.SP = qSpYr;
+  if (!expectedYearByQ.AU && !expectedYearByQ.WI && !expectedYearByQ.SP) return rows;
+
+  function normQKey(rawQ) {
+    const s = String(rawQ || '').trim().toUpperCase();
+    if (/^(AUT|AU|FA)/.test(s)) return 'AU';
+    if (/^(WIN|WI|WT)/.test(s)) return 'WI';
+    if (/^(SPR|SP)/.test(s)) return 'SP';
+    if (/^(SUM|SU)/.test(s)) return 'SU';
+    return s.slice(0, 2);
+  }
+
+  let anyRowHasYear = false;
+  rows.forEach(function (r) {
+    if (!r) return;
+    if (extractYear(r.Year !== undefined ? r.Year : r.Quarter)) anyRowHasYear = true;
+  });
+  if (!anyRowHasYear) return rows;
+
+  return rows.filter(function (r) {
+    if (!r) return false;
+    const qk = normQKey(r.Quarter);
+    const rowYr = extractYear(r.Year !== undefined && String(r.Year).trim() !== '' ? r.Year : r.Quarter);
+    const wantYr = expectedYearByQ[qk];
+    if (!wantYr) return false;
+    if (!rowYr) return false;
+    return rowYr === wantYr;
+  });
+}
+
+/**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
 function getWorkbenchData(cycleId) {
@@ -1444,6 +1513,18 @@ function getWorkbenchData(cycleId) {
   const cycle = getActiveCycleRow_();
   const targetCycle = cycleId || cycle.Cycle_ID;
   const settings = getSettings_();
+
+  let targetCycleObj = String(targetCycle) === String(cycle.Cycle_ID)
+    ? cycle
+    : Object.assign({}, cycle, { Cycle_ID: targetCycle });
+  if (String(targetCycle) !== String(cycle.Cycle_ID)) {
+    try {
+      const matchedCycle = readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) {
+        return String(c.Cycle_ID || '').trim() === String(targetCycle).trim();
+      });
+      if (matchedCycle) targetCycleObj = matchedCycle;
+    } catch (e) {}
+  }
 
   // Wave G6: Sync automatic ACCEPTED -> ACTIVE / ACTIVE -> COMPLETED transitions before reading Assignments
   try {
@@ -1470,14 +1551,21 @@ function getWorkbenchData(cycleId) {
   const assignments = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
 
   const rawForecast = readLiveForecastRows_();
-  const forecast = rawForecast.map(function (r) {
+  const cycleForecastRows = filterWorkbenchForecastRowsForCycle_(rawForecast, targetCycleObj);
+  const cycleQuarterLabels = {
+    AU: String(targetCycleObj.Quarter_AU || '').trim(),
+    WI: String(targetCycleObj.Quarter_WI || '').trim(),
+    SP: String(targetCycleObj.Quarter_SP || '').trim()
+  };
+  const forecast = cycleForecastRows.map(function (r) {
     const p = String(r.Prefix || '').trim();
     const n = String(r['Course #'] || '').trim();
     const q = String(r.Quarter || '').trim();
     const y = String(r.Year || '').trim();
+    const qk = q.slice(0, 2).toUpperCase();
     return {
-      quarterKey: q.slice(0, 2).toUpperCase(),
-      quarterLabel: (q + ' ' + y).trim(),
+      quarterKey: qk,
+      quarterLabel: cycleQuarterLabels[qk] || (q + ' ' + y).trim(),
       prefixKey: p.replace(/\s+/g, '').toUpperCase(),
       displayCode: (p + ' ' + n).trim(),
       normalizedCode: normCodeKey_(p + n),
@@ -1485,9 +1573,6 @@ function getWorkbenchData(cycleId) {
     };
   }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
 
-  const targetCycleObj = String(targetCycle) === String(cycle.Cycle_ID)
-    ? cycle
-    : Object.assign({}, cycle, { Cycle_ID: targetCycle });
   const analytics = computeWorkbenchAnalytics_(applications, assignments, forecast, targetCycleObj, ranked);
 
   // Q5 + Q6 guardrail closure: union GPC_VERIFIED Student_Funding_Ledger and funded Incoming_Students
@@ -1566,6 +1651,18 @@ function getWorkbenchData(cycleId) {
   } catch (e) {}
   const jobDescriptionSummary = buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl);
 
+  const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
+    ? {
+        installGuide: BOOKMARKLET_README_URLS_.installGuide || 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+        mygradTableAudit: BOOKMARKLET_README_URLS_.mygradTableAudit || 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+        timeScheduleSections: BOOKMARKLET_README_URLS_.timeScheduleSections || 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+      }
+    : {
+        installGuide: 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
+        mygradTableAudit: 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
+        timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
+      };
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -1577,6 +1674,7 @@ function getWorkbenchData(cycleId) {
     priorTaCountByEmail: priorTaCountByEmail,
     actionTimestamps: actionTimestamps,
     jobDescriptionSummary: jobDescriptionSummary,
+    bookmarkletLinks: bookmarkletLinks,
     applications: applications,
     assignments: assignments,
     rankedApplicants: ranked,
@@ -1866,6 +1964,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildWorkbenchCourseTitlesMap_,
     buildWorkbenchActionTimestamps_,
     buildJobDescriptionSummaryRows_,
+    filterWorkbenchForecastRowsForCycle_,
     attachDeclineReasonsToAssignments_,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_
