@@ -2103,6 +2103,172 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   return { tasks: annotated, currentTask: currentTask };
 }
 
+const WORKFLOW_STEP_SHORT_LABELS_ = {
+  prepareCycle: 'Prep',
+  facultyReview: 'Faculty',
+  forecastCoverage: 'ASE',
+  applicationsAndFunding: 'Apply',
+  rankAndSendOffers: 'Offers',
+  jobDescriptions: 'JDs',
+  midQuarterCheckIn: 'Check-In',
+  evaluationsAndTimesheets: 'Evals'
+};
+
+/**
+ * Pure 8-step workflow timeline summary for the inline progress graphic on LaunchPage (Wave U3).
+ * Reuses already-loaded tab arrays with zero extra spreadsheet reads and computes
+ * independent step positions for both Current Academic Year and Next Academic Year.
+ */
+function computeWorkflowTimelineSummary_(opts) {
+  const o = opts || {};
+  const activeCycleId = String(o.activeCycleId || '').trim();
+  const appUrl = String(o.appUrl || '').replace(/\/+$/, '');
+  const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const allCycles = Array.isArray(o.allCycles) ? o.allCycles : [];
+  const allAssignments = Array.isArray(o.allAssignments) ? o.allAssignments : (Array.isArray(o.assignments) ? o.assignments : []);
+  const allMidQuarter = Array.isArray(o.allMidQuarterCheckIns) ? o.allMidQuarterCheckIns : (Array.isArray(o.midQuarterCheckIns) ? o.midQuarterCheckIns : []);
+  const allSnapshots = Array.isArray(o.allCycleSnapshots) ? o.allCycleSnapshots : (Array.isArray(o.cycleSnapshots) ? o.cycleSnapshots : []);
+  const todayIso = o.todayIso || null;
+
+  function portalUrlForStep(tk, cid) {
+    if (!appUrl) return '';
+    const encCid = encodeURIComponent(cid || activeCycleId);
+    if (tk.key === 'midQuarterCheckIn') {
+      return appUrl + '?view=workbench&cycle=' + encCid + '#checkins';
+    }
+    const vw = String(tk.view || 'workbench').trim();
+    if (vw === 'launch') return appUrl + '?view=launch&cycle=' + encCid;
+    if (vw === 'workbench') return appUrl + '?view=workbench&cycle=' + encCid;
+    return appUrl + '?view=' + encodeURIComponent(vw);
+  }
+
+  function evaluateCycleLifecycle(cid) {
+    const targetCid = String(cid || '').trim();
+    if (!targetCid) return null;
+    if (targetCid === activeCycleId && Array.isArray(o.activeTasks) && o.activeTasks.length) {
+      return {
+        tasks: o.activeTasks,
+        currentTask: o.activeCurrentTask || computeTaskLifecycleState_(o.activeTasks, o.activeCycle || { Cycle_ID: targetCid }, todayIso, allSnapshots).currentTask
+      };
+    }
+
+    const cidLower = targetCid.toLowerCase();
+    const cycRow = allCycles.find(function (c) {
+      return String((c && c.Cycle_ID) || '').trim().toLowerCase() === cidLower;
+    }) || {};
+    const snaps = allSnapshots.filter(function (s) {
+      return String((s && s.Cycle_ID) || '').trim().toLowerCase() === cidLower;
+    });
+    const latestSnap = snaps.length ? snaps[snaps.length - 1] : null;
+    const defs = defaultCycleDatesFor_(targetCid);
+    const backup = readCycleScheduleBackupForLaunch_(settings, targetCid) || {};
+    const rawPub = String(cycRow.Published_Version || '').trim();
+    const resolvedPub = (rawPub && rawPub !== 'v0.0')
+      ? rawPub
+      : ((latestSnap && latestSnap.Version_Label) ? String(latestSnap.Version_Label).trim() : (rawPub || 'v0.0'));
+
+    const normCyc = {
+      Cycle_ID: targetCid,
+      Status: cycRow.Status || (/-DRYRUN$/i.test(targetCid) ? 'DRY_RUN' : 'DRAFT'),
+      Quarter_AU: cycRow.Quarter_AU || defs.quarterAu,
+      Quarter_WI: cycRow.Quarter_WI || defs.quarterWi,
+      Quarter_SP: cycRow.Quarter_SP || defs.quarterSp,
+      Contract_Start_AU: toIsoDateOrEmpty_(cycRow.Contract_Start_AU) || toIsoDateOrEmpty_(backup.Contract_Start_AU) || defs.contractStartAu,
+      Contract_Start_WI: toIsoDateOrEmpty_(cycRow.Contract_Start_WI) || toIsoDateOrEmpty_(backup.Contract_Start_WI) || defs.contractStartWi,
+      Contract_Start_SP: toIsoDateOrEmpty_(cycRow.Contract_Start_SP) || toIsoDateOrEmpty_(backup.Contract_Start_SP) || defs.contractStartSp,
+      Faculty_Review_Open: toIsoDateOrEmpty_(cycRow.Faculty_Review_Open) || toIsoDateOrEmpty_(backup.Faculty_Review_Open),
+      Faculty_Review_Due: toIsoDateOrEmpty_(cycRow.Faculty_Review_Due) || toIsoDateOrEmpty_(backup.Faculty_Review_Due),
+      App_Open_Date: toIsoDateOrEmpty_(cycRow.App_Open_Date) || toIsoDateOrEmpty_(backup.App_Open_Date),
+      App_Due_Date: toIsoDateOrEmpty_(cycRow.App_Due_Date) || toIsoDateOrEmpty_(backup.App_Due_Date),
+      Eval_Launch_AU: toIsoDateOrEmpty_(cycRow.Eval_Launch_AU) || toIsoDateOrEmpty_(backup.Eval_Launch_AU),
+      Eval_Launch_WI: toIsoDateOrEmpty_(cycRow.Eval_Launch_WI) || toIsoDateOrEmpty_(backup.Eval_Launch_WI),
+      Eval_Launch_SP: toIsoDateOrEmpty_(cycRow.Eval_Launch_SP) || toIsoDateOrEmpty_(backup.Eval_Launch_SP),
+      Published_Version: resolvedPub,
+      Published_At: cycRow.Published_At || (latestSnap && latestSnap.Published_At) || ''
+    };
+
+    const cycAsgs = allAssignments.filter(function (a) {
+      return String((a && a.Cycle_ID) || '').trim().toLowerCase() === cidLower;
+    });
+    const cycMq = allMidQuarter.filter(function (ci) {
+      return String((ci && ci.Cycle_ID) || '').trim().toLowerCase() === cidLower;
+    });
+    const m = buildLaunchStageMetrics_({
+      cycle: normCyc,
+      cycleSnapshots: snaps,
+      courses: o.courses || [],
+      facultyRequests: o.facultyRequests || [],
+      forecastCoverage: o.forecastCoverage || {},
+      applications: o.applications || [],
+      fundingLedger: o.fundingLedger || [],
+      assignments: cycAsgs,
+      midQuarterCheckIns: cycMq,
+      emailLog: o.emailLog || [],
+      incomingStudents: o.incomingStudents || [],
+      roster: o.roster || {},
+      transcriptPrefill: o.transcriptPrefill || {}
+    });
+    const ov = readWorkflowStatusOverridesForLaunch_(settings, targetCid);
+    return computeTaskLifecycleState_(m.tasks, normCyc, todayIso, snaps, ov);
+  }
+
+  function buildYearMarker(roleObj) {
+    if (!roleObj || !roleObj.cycleId) return null;
+    const cid = String(roleObj.cycleId).trim();
+    const lc = evaluateCycleLifecycle(cid);
+    if (!lc || !Array.isArray(lc.tasks)) return null;
+    const totalSteps = lc.tasks.length || 8;
+    const completedCount = lc.tasks.filter(function (t) {
+      return t && (t.activityState === 'completed' || t.state === 'completed');
+    }).length;
+    const cur = lc.currentTask || {};
+    const stepNum = Math.max(1, Math.min(totalSteps, parseInt(cur.step || '1', 10) || 1));
+    const currentKey = (cur.key && cur.key !== 'completed')
+      ? String(cur.key)
+      : (lc.tasks[stepNum - 1] ? String(lc.tasks[stepNum - 1].key) : 'evaluationsAndTimesheets');
+    const currentTitle = String(cur.title || (lc.tasks[stepNum - 1] && lc.tasks[stepNum - 1].label) || ('Step ' + stepNum)).trim();
+    const summary = String(cur.summary || '').trim();
+    return {
+      cycleId: cid,
+      label: String(roleObj.label || cid).trim(),
+      currentStep: stepNum,
+      currentKey: currentKey,
+      currentTitle: currentTitle,
+      summary: summary,
+      completedCount: completedCount,
+      totalSteps: totalSteps,
+      isSelected: cid === activeCycleId
+    };
+  }
+
+  const activeLc = evaluateCycleLifecycle(activeCycleId) || { tasks: [] };
+  const steps = (activeLc.tasks || []).map(function (t, idx) {
+    const stepNum = parseInt(t.step || String(idx + 1), 10) || (idx + 1);
+    const actState = String(t.activityState || (t.state === 'completed' ? 'completed' : (t.state === 'current' ? 'in_progress' : 'idle')));
+    return {
+      step: stepNum,
+      key: String(t.key || ''),
+      shortLabel: WORKFLOW_STEP_SHORT_LABELS_[t.key] || ('Step ' + stepNum),
+      label: String(t.label || ''),
+      done: Number(t.done || 0),
+      total: Number(t.total || 0),
+      pct: Number(t.pct || 0),
+      activityState: actState,
+      detail: String(t.detail || ''),
+      view: String(t.view || 'workbench'),
+      portalUrl: portalUrlForStep(t, activeCycleId)
+    };
+  });
+
+  const sw = o.cycleSwitcher || {};
+  return {
+    activeCycleId: activeCycleId,
+    steps: steps,
+    currentAcademicYear: buildYearMarker(sw.currentAcademicYear),
+    nextAcademicYear: buildYearMarker(sw.nextAcademicYear)
+  };
+}
+
 /**
  * Parses a pasted CSV or TSV block of incoming admitted graduate students.
  * Supports headered CSV/TSV with flexible column names and "Last, First" Name cells.
@@ -2358,7 +2524,8 @@ function getLaunchDashboardData(cycleId) {
   const defaults = defaultCycleDatesFor_(targetCycleId);
   const savedScheduleBackup = readCycleScheduleBackupForLaunch_(settings, targetCycleId) || {};
 
-  const cycleSnapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
+  const allCycleSnapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS);
+  const cycleSnapshots = allCycleSnapshots.filter(function (s) {
     return String(s.Cycle_ID || '').trim().toLowerCase() === targetCycleLower;
   });
   const latestSnap = cycleSnapshots.length ? cycleSnapshots[cycleSnapshots.length - 1] : null;
@@ -2424,7 +2591,8 @@ function getLaunchDashboardData(cycleId) {
   const submittedApps = applications.filter(function (a) {
     return String(a.Cycle_ID) === targetCycleId && String(a.Status).toUpperCase() === 'SUBMITTED';
   });
-  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+  const allAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const assignments = allAssignments.filter(function (a) {
     return String(a.Cycle_ID) === targetCycleId;
   });
   const fundingLedger = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER);
@@ -2432,18 +2600,21 @@ function getLaunchDashboardData(cycleId) {
   const emailLog = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
   const auditLog = readTabObjects_(CONFIG.TABS.AUDIT_LOG);
   const transcriptPrefill = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  let allMidQuarterCheckIns = [];
   let midQuarterCheckIns = [];
   try {
     const mqTab = CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS;
     if (mqTab) {
       const ss = getMasterSpreadsheet_();
       if (ss && ss.getSheetByName && ss.getSheetByName(mqTab)) {
-        midQuarterCheckIns = readTabObjects_(mqTab).filter(function (ci) {
+        allMidQuarterCheckIns = readTabObjects_(mqTab);
+        midQuarterCheckIns = allMidQuarterCheckIns.filter(function (ci) {
           return !ci.Cycle_ID || String(ci.Cycle_ID).trim() === targetCycleId;
         });
       }
     }
   } catch (_) {
+    allMidQuarterCheckIns = [];
     midQuarterCheckIns = [];
   }
 
@@ -2527,6 +2698,28 @@ function getLaunchDashboardData(cycleId) {
 
   const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
   const cycleSwitcher = buildCycleSwitcherInfo_(allCycles, targetCycleId, academicCalendar);
+  const workflowTimeline = computeWorkflowTimelineSummary_({
+    activeCycleId: targetCycleId,
+    activeCycle: normalizedCycle,
+    activeTasks: metrics.tasks,
+    activeCurrentTask: metrics.currentTask,
+    cycleSwitcher: cycleSwitcher,
+    allCycles: allCycles,
+    courses: courses,
+    facultyRequests: facultyRequests,
+    forecastCoverage: forecastCoverage,
+    applications: applications,
+    allAssignments: allAssignments,
+    fundingLedger: fundingLedger,
+    incomingStudents: incomingStudents,
+    allMidQuarterCheckIns: allMidQuarterCheckIns,
+    allCycleSnapshots: allCycleSnapshots,
+    emailLog: emailLog,
+    transcriptPrefill: transcriptPrefillSummary,
+    roster: roster,
+    settings: settings,
+    appUrl: appUrl
+  });
   const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
     ? BOOKMARKLET_README_URLS_
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
@@ -2640,6 +2833,7 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
+    workflowTimeline: workflowTimeline,
     midQuarterInviteTemplate: typeof buildDefaultMidQuarterInviteTemplate_ === 'function'
       ? buildDefaultMidQuarterInviteTemplate_(settings)
       : null,
@@ -3701,6 +3895,7 @@ if (typeof module !== 'undefined' && module.exports) {
     saveGpcSettings,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
+    computeWorkflowTimelineSummary_,
     saveCycleSchedule,
     resetCycleScheduleDefaults,
     parseIncomingStudentsCsv_,

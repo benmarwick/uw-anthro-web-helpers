@@ -515,5 +515,14 @@ Wave U tasks
 4. Where do we update the years? like when we need to start planning for the next academic year, where to edit that detail so it shows the update everywhere? 
 5. What's the best way to add a new TA to an existing course, or add a new course and TA? Just add row to Workbench Editable Assignments (with Persistent GPC Notes) tables? Give me options and a recommendation
 
+Wave V tasks
+
+1. Put the line for switching Academic Year Current Academic Year (2026-27-DRYRUN · AU26–WI27–SP27) into the header, compact and reduce the space that detail takes
+2. Implement Option C: Add a Lightweight + Add TA / Course Row Button Right Above Editable Assignments on Workbench
+3. Fully remove 'Guaranteed Funding Alert: 6 uncovered. Open Allocation Workbench to resolve.' from launch page
+4. on 'Manual Edits, Funding Guardrails & Allocation Summary ' we also want a tab that shows TA evaluations in a table, richly detailed, with expand row to see the full text of the eval, pulling from that workflow
+5. Course Fill Rate & Click-to-Expand Ranked Applicants > fill & pool, rethink the scaling of the bullet charts, scale for each class, not the max in the whole set, full lengthshould be the number of needed TAs for that class of that row
+
+
 
 

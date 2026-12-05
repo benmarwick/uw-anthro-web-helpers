@@ -613,6 +613,160 @@
     #globalBanner.alert { display: block; background: #F8F6F0; border: 1px solid #D4C7A3; color: #5C4A22; }
     #globalBanner.ok { display: block; background: #EEF7F1; border: 1px solid #B7DEC5; color: var(--ok); }
     .stage-tip { border-bottom: 1px dotted var(--accent); cursor: help; }
+    /* Wave U3: Inline 8-step linear workflow progress graphic beside Live Status Monitors header */
+    .monitors-hdr-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px 18px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin: 8px 0 8px;
+    }
+    .monitors-hdr-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 190px;
+    }
+    .monitors-hdr-left h2 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--dark);
+      line-height: 1.25;
+    }
+    .monitors-hdr-left small {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+    .wf-inline-wrap {
+      flex: 1 1 520px;
+      max-width: 680px;
+      min-width: 300px;
+    }
+    .wf-track-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      position: relative;
+      padding-top: 22px;
+    }
+    .wf-track-rail {
+      position: absolute;
+      left: 6.25%;
+      right: 6.25%;
+      top: 32px;
+      height: 2px;
+      background: #DDD8E8;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .wf-track-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width .2s ease;
+    }
+    .wf-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      z-index: 1;
+      min-width: 0;
+    }
+    .wf-markers {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      z-index: 2;
+    }
+    .wf-ay-tag {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 5px;
+      border-radius: 3px;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.1;
+      text-decoration: none;
+      cursor: pointer;
+      letter-spacing: .01em;
+    }
+    .wf-ay-tag::after {
+      content: '';
+      position: absolute;
+      left: 50%;
+      bottom: -4px;
+      transform: translateX(-50%);
+      border-left: 3.5px solid transparent;
+      border-right: 3.5px solid transparent;
+      border-top: 4px solid currentColor;
+    }
+    .wf-ay-tag.cur {
+      background: var(--primary);
+      color: #fff;
+      border: 1px solid var(--dark);
+    }
+    .wf-ay-tag.cur::after { border-top-color: var(--primary); }
+    .wf-ay-tag.next {
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid #6E5F3D;
+    }
+    .wf-ay-tag.next::after { border-top-color: var(--accent); }
+    .wf-ay-tag.dim { opacity: 0.78; }
+    .wf-ay-tag:hover, .wf-ay-tag:focus-visible { opacity: 1; filter: brightness(1.06); outline: none; }
+    .wf-node {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      background: #fff;
+      border: 1.5px solid #C4BDD4;
+      color: var(--muted);
+      transition: transform .12s, box-shadow .12s;
+    }
+    .wf-node.completed {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .wf-node.in-progress {
+      background: var(--tint);
+      border: 2px solid var(--primary);
+      color: var(--primary);
+    }
+    .wf-node:hover, .wf-node:focus-visible {
+      transform: scale(1.1);
+      box-shadow: 0 0 0 2px rgba(75, 46, 131, 0.22);
+      outline: none;
+    }
+    .wf-cap {
+      margin-top: 3px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.1;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .wf-col.is-active .wf-cap { color: var(--primary); font-weight: 700; }
     #launchTooltip {
       display: none;
       position: fixed;
@@ -657,11 +811,14 @@
       <div class="cycle-switcher-btns"><span class="muted">Loading academic years...</span></div>
     </div>
 
-    <!-- 1B. LIVE STATUS MONITORS STRIP (OUTSIDE NUMBERED LIFECYCLE TASKS — WAVE G7 / H6) -->
-    <h2 class="section-h" style="margin-top:8px">
-      <span>Live Status Monitors</span>
-      <small>Continuous cycle indicators outside the numbered task sequence.</small>
-    </h2>
+    <!-- 1B. LIVE STATUS MONITORS STRIP + INLINE 8-STEP WORKFLOW PROGRESS GRAPHIC (WAVE G7 / H6 / U3) -->
+    <div class="monitors-hdr-row">
+      <div class="monitors-hdr-left">
+        <h2>Live Status Monitors</h2>
+        <small>Continuous cycle indicators outside the numbered task sequence.</small>
+      </div>
+      <div id="workflowProgressInline" class="wf-inline-wrap" role="navigation" aria-label="8-step workflow progress timeline"></div>
+    </div>
     <div class="monitors-grid" id="healthMonitorsStrip">
       <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
     </div>
@@ -806,6 +963,7 @@
     let pendingMyGradConfig = null;
     let INITIAL_AUTO_EXPANDED = false;
     let INITIAL_DEEP_LINK_HANDLED = false;
+    let PENDING_JUMP_STEP = '';
     let isDatesDirty = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
@@ -888,6 +1046,93 @@
       if (target && target.scrollIntoView) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
+    }
+
+    function jumpToWorkflowStep(taskKey) {
+      const k = String(taskKey || '').trim();
+      if (!k) return;
+      openTaskPanel(k);
+    }
+
+    function jumpToCycleWorkflowStep(cycleId, taskKey) {
+      const cid = String(cycleId || '').trim();
+      const k = String(taskKey || '').trim();
+      if (cid && cid !== ACTIVE_CYCLE_ID) {
+        PENDING_JUMP_STEP = k;
+        switchLaunchCycle(cid, null);
+        return;
+      }
+      if (k) jumpToWorkflowStep(k);
+    }
+
+    function buildWorkflowProgressInlineHtml(tl, appUrl) {
+      if (!tl || !Array.isArray(tl.steps) || !tl.steps.length) return '';
+      const steps = tl.steps;
+      const curAy = tl.currentAcademicYear || null;
+      const nextAy = tl.nextAcademicYear || null;
+      const total = steps.length;
+      let highestDoneIdx = -1;
+      steps.forEach((s, idx) => {
+        if (s.activityState === 'completed') highestDoneIdx = idx;
+      });
+      const fillPct = total > 1 && highestDoneIdx > 0
+        ? Math.round((highestDoneIdx / (total - 1)) * 100)
+        : 0;
+
+      const colsHtml = steps.map((s) => {
+        const stepNum = Number(s.step || 0);
+        const stCls = s.activityState === 'completed'
+          ? 'completed'
+          : (s.activityState === 'in_progress' ? 'in-progress' : 'idle');
+        const markers = [];
+        const ayNotes = [];
+        if (curAy && Number(curAy.currentStep) === stepNum) {
+          const curTip = 'Current Academic Year (' + curAy.cycleId + '): on Step ' + curAy.currentStep +
+            ' — ' + curAy.currentTitle + ' (' + curAy.completedCount + '/' + curAy.totalSteps + ' complete). ' +
+            (curAy.summary ? (curAy.summary + ' ') : '') +
+            'Click to view ' + curAy.cycleId + ' and open Step ' + curAy.currentStep + '.';
+          const curDim = curAy.isSelected ? '' : ' dim';
+          markers.push(
+            '<a class="wf-ay-tag cur' + curDim + '" href="#taskRow_' + esc(curAy.currentKey) + '" ' +
+            'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(curAy.cycleId) + '\',\'' + esc(curAy.currentKey) + '\')"' +
+            tipAttrs(curTip) + '>' + esc(curAy.cycleId) + '</a>'
+          );
+          ayNotes.push('Current AY ' + curAy.cycleId + ' is here');
+        }
+        if (nextAy && Number(nextAy.currentStep) === stepNum) {
+          const nextTip = 'Next Academic Year (' + nextAy.cycleId + '): on Step ' + nextAy.currentStep +
+            ' — ' + nextAy.currentTitle + ' (' + nextAy.completedCount + '/' + nextAy.totalSteps + ' complete). ' +
+            (nextAy.summary ? (nextAy.summary + ' ') : '') +
+            'Click to view ' + nextAy.cycleId + ' and open Step ' + nextAy.currentStep + '.';
+          const nextDim = nextAy.isSelected ? '' : ' dim';
+          markers.push(
+            '<a class="wf-ay-tag next' + nextDim + '" href="#taskRow_' + esc(nextAy.currentKey) + '" ' +
+            'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(nextAy.cycleId) + '\',\'' + esc(nextAy.currentKey) + '\')"' +
+            tipAttrs(nextTip) + '>' + esc(nextAy.cycleId) + '</a>'
+          );
+          ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
+        }
+
+        const nodeTip = 'Step ' + stepNum + ': ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
+          (s.detail ? (' · ' + s.detail) : '') +
+          (ayNotes.length ? (' [' + ayNotes.join('; ') + ']') : '') +
+          '. Click to expand Step ' + stepNum + '.';
+        const colCls = 'wf-col' + (s.activityState === 'in_progress' || markers.length ? ' is-active' : '');
+        const markersHtml = markers.length ? ('<div class="wf-markers">' + markers.join('') + '</div>') : '';
+
+        return '<div class="' + colCls + '">' +
+          markersHtml +
+          '<a class="wf-node ' + stCls + '" href="#taskRow_' + esc(s.key) + '" ' +
+            'onclick="event.preventDefault();jumpToWorkflowStep(\'' + esc(s.key) + '\')"' +
+            tipAttrs(nodeTip) + '>' + esc(stepNum) + '</a>' +
+          '<span class="wf-cap">' + esc(s.shortLabel) + '</span>' +
+        '</div>';
+      }).join('');
+
+      return '<div class="wf-track-grid">' +
+        '<div class="wf-track-rail"><div class="wf-track-fill" style="width:' + fillPct + '%"></div></div>' +
+        colsHtml +
+      '</div>';
     }
 
     function studentProfileLink(name, email, appUrl) {
@@ -2622,7 +2867,11 @@
         }
       }
 
-      // 1B. Live Status Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7 / H6 / O8)
+      // 1B. Inline 8-step Workflow Progress Graphic + Live Status Monitors strip (Wave U3 / G7 / H6 / O8)
+      const wfProgEl = document.getElementById('workflowProgressInline');
+      if (wfProgEl) {
+        wfProgEl.innerHTML = buildWorkflowProgressInlineHtml(d.workflowTimeline, appUrl);
+      }
       const monitors = d.metrics.monitors || [];
       const monBox = document.getElementById('healthMonitorsStrip');
       if (monBox) {
@@ -2755,6 +3004,13 @@
           openTaskPanel('prepareCycle', 'subLegacy');
           loadLedgerQueue();
         }
+      }
+
+      // Execute deferred step jump after switching academic years from inline timeline marker (Wave U3)
+      if (PENDING_JUMP_STEP) {
+        const jumpKey = PENDING_JUMP_STEP;
+        PENDING_JUMP_STEP = '';
+        openTaskPanel(jumpKey);
       }
 
       // 4. Pinned Master Resources

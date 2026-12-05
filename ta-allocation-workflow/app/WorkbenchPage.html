@@ -220,6 +220,12 @@
       color:#7F1D1D;
       border-color:#991B1B;
     }
+    /* Wave U2: Compact bullet chart in Course Fill & Ranked Pool */
+    .fill-bullet-cell { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    .fill-bullet-svg { display:block; flex:0 0 auto; cursor:help; }
+    .bullet-num { font-size:11.5px; font-variant-numeric:tabular-nums; color:var(--text); cursor:help; }
+    .bullet-num strong { font-weight:700; color:var(--dark); }
+    .bullet-num .bullet-elig { color:var(--muted); font-weight:500; }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
@@ -1867,7 +1873,42 @@
       updateBatchButtons();
     }
 
-    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER) ---
+    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + BULLET CHART) ---
+    function buildCourseFillBulletSvg(c, maxScale) {
+      const needed = Math.max(0, Number(c.slotsNeeded || 0));
+      const filled = Math.max(0, Number(c.filled || 0));
+      const eligible = Math.max(0, Number(c.eligible || 0));
+      const waitlisted = Math.max(0, Number(c.waitlisted || 0));
+      const scale = Math.max(4, Number(maxScale || 0), needed, filled, eligible);
+
+      const W = 148;
+      const H = 22;
+      const plotW = 144;
+      const eligW = eligible > 0 ? Math.min(W, Math.max(2, Math.round((eligible / scale) * plotW * 10) / 10)) : 0;
+      const filledW = filled > 0 ? Math.min(W, Math.max(2, Math.round((filled / scale) * plotW * 10) / 10)) : 0;
+      const targetX = needed > 0 ? Math.min(W - 2.5, Math.max(0, Math.round((needed / scale) * plotW * 10) / 10)) : -1;
+      const barFill = filled >= needed ? '#4B2E83' : '#85754D';
+
+      const gap = Number(c.gap !== undefined ? c.gap : (needed - filled));
+      let gapText = 'Full';
+      if (gap > 0) gapText = 'Need ' + gap;
+      else if (gap < 0) gapText = '+' + Math.abs(gap) + ' extra';
+
+      const tip = (c.quarter || '') + ' ' + (c.course || '') + ' — Filled: ' + filled + ' of ' + needed +
+        ' needed (' + gapText + ') · Eligible pool: ' + eligible + ' · Waitlisted: ' + waitlisted;
+
+      const svg = '<svg class="fill-bullet-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+        '<rect x="0" y="4" width="' + W + '" height="14" fill="#F2F0F7" rx="2"/>' +
+        (eligW > 0 ? ('<rect x="0" y="4" width="' + eligW + '" height="14" fill="#DCD8E6" rx="2"/>') : '') +
+        (filledW > 0 ? ('<rect x="0" y="7" width="' + filledW + '" height="8" fill="' + barFill + '" rx="1.5"/>') : '') +
+        (targetX >= 0 ? ('<rect x="' + targetX + '" y="3" width="2.5" height="16" fill="#1F2933" rx="0.5"/>') : '') +
+        '</svg>';
+
+      return '<div class="fill-bullet-cell">' + svg +
+        '<span class="bullet-num" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"><strong>' + filled + '/' + needed + '</strong> <span class="bullet-elig">· ' + eligible + ' elig</span></span>' +
+        '</div>';
+    }
+
     function renderFillTable() {
       if (!WB) return;
       const an = WB.analytics || {};
@@ -1879,7 +1920,7 @@
 
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
-      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open — click any row to view ranked candidates and assign directly to a slot.';
+      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Bar = Filled · Tick = Needed · Shading = Eligible pool (click any row to inspect ranked candidates).';
       const rankNote = (WB.actionTimestamps && WB.actionTimestamps.rankingRunLabel) ? (' · ' + WB.actionTimestamps.rankingRunLabel) : '';
       document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open' + rankNote;
 
@@ -1933,9 +1974,12 @@
         if (fst.col === 'status') cmp = (a.gap > 0 ? 1 : 0) - (b.gap > 0 ? 1 : 0);
         else if (fst.col === 'quarter') cmp = quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.course).localeCompare(String(b.course));
         else if (fst.col === 'course') cmp = String(a.course).localeCompare(String(b.course), undefined, { numeric: true });
+        else if (fst.col === 'filled') cmp = Number(a.filled || 0) - Number(b.filled || 0) || Number(a.slotsNeeded || 0) - Number(b.slotsNeeded || 0) || Number(a.eligible || 0) - Number(b.eligible || 0);
         else cmp = Number(a[fst.col] || 0) - Number(b[fst.col] || 0);
         return cmp * fst.dir;
       });
+
+      const maxScale = Math.max(4, ...visibleFill.map(x => Math.max(Number(x.slotsNeeded || 0), Number(x.filled || 0), Number(x.eligible || 0))));
 
       const rowsHtml = visibleFill.map(c => {
         const ck = matchKey(c.course, c.quarter);
@@ -1962,10 +2006,8 @@
           '<td style="width:42px;text-align:center">' + dot + '</td>' +
           '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
-          '<td class="num">' + c.slotsNeeded + '</td>' +
-          '<td class="num">' + c.filled + '</td>' +
+          '<td>' + buildCourseFillBulletSvg(c, maxScale) + '</td>' +
           '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
-          '<td class="num">' + (c.eligible || 0) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
           '</tr>';
 
@@ -2065,7 +2107,7 @@
               '</tr>';
           }).join('');
 
-          html += '<tr class="ranked-detail-row"><td colspan="8">' +
+          html += '<tr class="ranked-detail-row"><td colspan="6">' +
             '<div class="ranked-sub">' +
             (candidates.length
               ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group / Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + subRows + '</tbody></table>'
@@ -2075,19 +2117,18 @@
         return html;
       }).join('');
 
+      const bulletColTip = 'Bullet chart on a shared scale: inner bar = Filled TA slots (Husky purple when met, gold when open), vertical black tick = Needed slots, shaded band = Eligible ranked pool. Hover any bar for exact numbers.';
       const staffingTip = 'Course staffing status: Need N = open TA slots to fill; Full = all requested slots filled; +N extra = extra TA slots assigned beyond forecast.';
       document.getElementById('fillTable').innerHTML =
         '<table><thead><tr>' +
         sortTh('fill', 'status', 'Status') +
         sortTh('fill', 'quarter', 'Quarter') +
         sortTh('fill', 'course', 'Course') +
-        sortTh('fill', 'slotsNeeded', 'Needed', 'num') +
-        sortTh('fill', 'filled', 'Filled', 'num') +
+        sortTh('fill', 'filled', 'Fill & Pool').replace('<th ', '<th data-tip="' + esc(bulletColTip) + '" aria-label="' + esc(bulletColTip) + '" ') +
         sortTh('fill', 'gap', 'Staffing').replace('<th ', '<th data-tip="' + esc(staffingTip) + '" aria-label="' + esc(staffingTip) + '" ') +
-        sortTh('fill', 'eligible', 'Eligible', 'num') +
         sortTh('fill', 'waitlisted', 'Waitlisted', 'num') +
         '</tr></thead><tbody>' +
-        (rowsHtml || '<tr><td colspan="8" class="muted">No forecasted TA courses match this filter.</td></tr>') +
+        (rowsHtml || '<tr><td colspan="6" class="muted">No forecasted TA courses match this filter.</td></tr>') +
         '</tbody></table>';
     }
 

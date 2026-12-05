@@ -9,6 +9,17 @@
  * Ledger obligations, and funded Incoming_Students.
  */
 
+/**
+ * Pure helper (Wave U1): detect inclusive Autumn-to-Spring spans such as
+ * "(Autumn – Spring)", "Autumn - Spring", "Autumn — Spring",
+ * "Autumn through Spring", "Fall to Spring", "Autumn 2026 – Spring 2027",
+ * or "AUT – SPR", which represent all three academic-year quarters (AU, WI, SP).
+ */
+function hasAutumnToSpringSpan_(text) {
+  const s = String(text || '');
+  return /\b(?:autumn|fall|aut)\.?(?:,?\s*'?(?:20\d{2}|\d{2}))?(?:\s*[-–—−]\s*|\s+(?:through|thru|to)\s+)(?:spring|spr)\.?(?:,?\s*'?(?:20\d{2}|\d{2}))?\b/i.test(s);
+}
+
 function parseFundingOfferText_(rawText, cycleId, selfFunded) {
   const text = String(rawText || '').replace(/\s+/g, ' ').trim();
   const sf = selfFunded || { AU: false, WI: false, SP: false };
@@ -46,7 +57,8 @@ function parseFundingOfferText_(rawText, cycleId, selfFunded) {
 
   const fundingCueFound = /\b(guaranteed\s+funding|teaching\s+assistant(?:ship)?|academic\s+student\s+employee|\bTA\b|\bASE\b|funding\s+(?:package|commitment|offer|support)|quarters?\s+of\s+(?:TA|funding|support))\b/i.test(text);
 
-  const fullYearCue = /\b(three\s*\(?3\)?\s*quarters|3\s*quarters|9[-\s]?month|academic\s+year|all\s+three\s+quarters|autumn,?\s+winter,?\s+(?:and|&)\s+spring)\b/i.test(text);
+  const fullYearCue = /\b(three\s*\(?3\)?\s*quarters|3\s*quarters|9[-\s]?month|academic\s+year|all\s+three\s+quarters|autumn,?\s+winter,?\s+(?:and|&)\s+spring)\b/i.test(text) ||
+    hasAutumnToSpringSpan_(text);
   const parsed = {
     AU: fullYearCue || /\b(autumn|fall|aut\s*\d{2})\b/i.test(text),
     WI: fullYearCue || /\b(winter|win\s*\d{2})\b/i.test(text),
@@ -250,7 +262,8 @@ function detectFundingType_(text) {
 
 function parseQuartersFromWindow_(winText, defaultFullYear) {
   const s = String(winText || '');
-  const fullYearCue = /\b(three\s*\(?3\)?\s*quarters|3\s*quarters|9[-\s]?month|academic\s+year|all\s+three\s+quarters|full\s+(?:academic\s+)?year|autumn,?\s+winter,?\s+(?:and|&)\s+spring)\b/i.test(s);
+  const fullYearCue = /\b(three\s*\(?3\)?\s*quarters|3\s*quarters|9[-\s]?month|academic\s+year|all\s+three\s+quarters|full\s+(?:academic\s+)?year|autumn,?\s+winter,?\s+(?:and|&)\s+spring)\b/i.test(s) ||
+    hasAutumnToSpringSpan_(s);
   if (fullYearCue) return { au: true, wi: true, sp: true, explicit: true };
   const au = /\b(autumn|fall|aut\s*\d{2})\b/i.test(s);
   const wi = /\b(winter|wtr\s*\d{2}|win\s*\d{2})\b/i.test(s);
@@ -383,6 +396,24 @@ function parseMultiYearFundingLetter_(rawText, entryQuarterHint) {
     if (isAu) qHitsByCycle[cid].au = true;
     if (isWi) qHitsByCycle[cid].wi = true;
     if (isSp) qHitsByCycle[cid].sp = true;
+  }
+  // 4b. Explicit Autumn-to-Spring spans with years: e.g. "Autumn 2026 – Spring 2027"
+  const auSpSpanRe = /\b(?:autumn|fall|aut)\.?,?\s*'?(20\d{2}|\d{2})(?:\s*[-–—−]\s*|\s+(?:through|thru|to)\s+)(?:spring|spr)\.?,?\s*'?(20\d{2}|\d{2})\b/gi;
+  while ((m = auSpSpanRe.exec(text)) !== null) {
+    const y1 = m[1].length === 2 ? parseInt('20' + m[1], 10) : parseInt(m[1], 10);
+    const y2 = m[2].length === 2 ? parseInt('20' + m[2], 10) : parseInt(m[2], 10);
+    if (y2 === y1 + 1) {
+      const cid = normalizeAcademicCycleId_(y1);
+      if (cid) {
+        if (!qHitsByCycle[cid]) qHitsByCycle[cid] = { startYear: y1, au: false, wi: false, sp: false };
+        qHitsByCycle[cid].au = true;
+        qHitsByCycle[cid].wi = true;
+        qHitsByCycle[cid].sp = true;
+        if (byCycle[cid]) {
+          upsertCycle(y1, true, true, true, overallFundingType, 'HIGH');
+        }
+      }
+    }
   }
   Object.keys(qHitsByCycle).forEach(function (cid) {
     const h = qHitsByCycle[cid];
@@ -982,6 +1013,7 @@ function computeGuaranteedFundingCoverage_(applications, assignments, cycle, led
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    hasAutumnToSpringSpan_,
     parseFundingOfferText_,
     parseMultiYearFundingLetter_,
     extractDriveIdsFromUrlCell_,
