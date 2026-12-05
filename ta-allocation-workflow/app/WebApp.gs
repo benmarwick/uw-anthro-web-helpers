@@ -11,6 +11,7 @@
  *   ?view=student-profile  Unified Per-Student TA Record (GPC / Admin only)
  *   ?view=offer&token=...  TA Offer Confirm / Decline (named TA or GPC)
  *   ?view=job-description&token=...  30-item Digital TA Job Description (Instructor, TA, or GPC)
+ *   ?view=mid-quarter-checkin[&token=...]  Mid-Quarter TA Check-In Form (any @uw.edu)
  *   ?view=ta-eval-sandbox&token=...  Safe-Mode 3-stage TA Evaluation Sandbox (Instructor, TA, or GPC)
  */
 
@@ -50,8 +51,9 @@ function doGet(e) {
     'workbench':       { file: 'WorkbenchPage',      title: 'UW Anthropology — TA Allocation Workbench (' + cycleId + ')' },
     'student-profile': { file: 'StudentProfilePage', title: 'UW Anthropology — Unified Student TA Profile' },
     'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
-    'job-description': { file: 'JobDescriptionPage', title: 'UW Anthropology — TA Job Description Form' },
-    'ta-eval-sandbox': { file: 'TaEvalSandboxPage',  title: 'TA Evaluation (Safe Mode Sandbox) — UW Anthropology' },
+    'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
+    'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + cycleId + ')' },
+    'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Sandbox) — UW Anthropology' },
     'selftest':        { file: 'SelfTestPage',       title: 'UW Anthropology — Live Round-Trip Test Runner' }
   };
 

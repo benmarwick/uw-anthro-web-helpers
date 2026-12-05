@@ -303,6 +303,7 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="jds" onclick="switchTab('jds')">Job Descriptions (<span id="tabCntJd">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="checkins" onclick="switchTab('checkins')">Mid-Quarter Check-Ins (<span id="tabCntCheckIns">0</span>)</button>
     </div>
 
     <!-- TAB 1: ASSIGNMENTS -->
@@ -475,6 +476,58 @@
           </select>
         </div>
         <div id="jdTable"><span class="uw-spin" aria-hidden="true"></span>Loading job description statuses...</div>
+      </div>
+    </section>
+
+    <!-- TAB 5: MID-QUARTER TA CHECK-INS (WAVE S) -->
+    <section id="tab-checkins" class="tab-panel">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <div>
+            <h2 style="margin:0;font-size:17px">Mid-Quarter TA Check-Ins</h2>
+            <div id="checkInTallyLine" class="muted" style="margin-top:2px"><span class="uw-spin" aria-hidden="true"></span>Loading mid-quarter TA check-ins...</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="checkInInviteQuarter" style="width:auto;min-width:110px" aria-label="Quarter for mid-quarter check-in invites">
+              <option value="">All Quarters</option>
+            </select>
+            <button type="button" id="btnSendCheckInInvites" class="btn sm" onclick="sendMidQuarterInvitesFromWb(this)"
+                    data-tip="Sends personal plain-prose Mid-Quarter TA Check-In invitation emails to TAs in the selected quarter who have not yet submitted (redirects only to the GPC in Safe Mode)."
+                    aria-label="Send Mid-Quarter TA Check-In invites">Send Mid-Quarter Invites</button>
+            <a id="lnkOpenCheckInForm" class="btn secondary sm" target="_blank" rel="noopener" href="?view=mid-quarter-checkin"
+               data-tip="Opens the Mid-Quarter TA Check-In web form in a new tab (admin preview mode for GPC)."
+               aria-label="Open Mid-Quarter TA Check-In form">Open Check-In Form ↗</a>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="checkInSearch" style="min-width:220px" placeholder="Filter course, TA, instructor, responses, GPC notes..." oninput="renderCheckInsTable()">
+          <select id="checkInQuarterFilter" onchange="renderCheckInsTable()"><option value="ALL">All Quarters</option></select>
+          <select id="checkInStatusFilter" onchange="renderCheckInsTable()">
+            <option value="ALL">All Check-In Statuses</option>
+            <option value="SUBMITTED">Submitted (Awaiting Review)</option>
+            <option value="REVIEWED">Reviewed</option>
+            <option value="INVITED">Invited (Pending TA)</option>
+            <option value="NOT_SENT">Not Sent</option>
+          </select>
+        </div>
+        <div id="checkInsTableWrap" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Quarter &amp; Course</th>
+                <th>TA &amp; Instructor</th>
+                <th>Status &amp; Submitted</th>
+                <th>What's Going Well</th>
+                <th>What Could Be Improved</th>
+                <th>Timesheet</th>
+                <th>GPC Notes &amp; Review</th>
+              </tr>
+            </thead>
+            <tbody id="checkInsBody">
+              <tr><td colspan="7"><span class="uw-spin" aria-hidden="true"></span>Loading mid-quarter TA check-ins...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
@@ -2430,6 +2483,134 @@
         '</tbody></table>';
     }
 
+    // --- TAB 5: MID-QUARTER TA CHECK-INS (WAVE S) ---
+    function renderCheckInsTable() {
+      if (!WB) return;
+      const allRows = Array.isArray(WB.midQuarterCheckIns) ? WB.midQuarterCheckIns : [];
+      const sum = WB.midQuarterSummary || { total: allRows.length, submitted: 0, reviewed: 0, invited: 0, notSent: 0 };
+      const pendingCount = Number(sum.invited || 0) + Number(sum.notSent || 0);
+      const tallyEl = document.getElementById('checkInTallyLine');
+      if (tallyEl) {
+        tallyEl.textContent = Number(sum.submitted || 0) + ' submitted · ' +
+          Number(sum.reviewed || 0) + ' reviewed · ' +
+          pendingCount + ' pending';
+      }
+
+      const qf = (document.getElementById('checkInQuarterFilter') && document.getElementById('checkInQuarterFilter').value) || 'ALL';
+      const sf = (document.getElementById('checkInStatusFilter') && document.getElementById('checkInStatusFilter').value) || 'ALL';
+      const qSearch = ((document.getElementById('checkInSearch') && document.getElementById('checkInSearch').value) || '').trim().toLowerCase();
+
+      const rows = allRows.filter(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        if (qf !== 'ALL' && r.quarter !== qf) return false;
+        if (sf !== 'ALL' && st !== sf) return false;
+        if (!qSearch) return true;
+        const cTitle = courseTitleFor(r.courseCode);
+        const hay = [r.quarter, r.courseCode, cTitle, r.taName, r.taEmail, r.instructorName, r.status, r.goingWell, r.couldBeImproved, r.gpcNotes].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const tbody = document.getElementById('checkInsBody');
+      if (!tbody) return;
+      tbody.innerHTML = rows.map(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        const stClass = st === 'REVIEWED' ? 'cf-ok' : (st === 'SUBMITTED' ? 'cf-info' : (st === 'INVITED' ? 'cf-warn' : 'cf-muted'));
+        const stLabel = st === 'REVIEWED' ? 'Reviewed' : (st === 'SUBMITTED' ? 'Submitted' : (st === 'INVITED' ? 'Invited' : 'Not Sent'));
+        const subDay = shortIsoDay(r.submittedAt);
+        const invDay = shortIsoDay(r.invitedAt);
+        const dateNote = subDay
+          ? ('<div class="muted">' + esc(subDay) + '</div>')
+          : (invDay ? ('<div class="muted">Sent ' + esc(invDay) + '</div>') : '');
+
+        const profileIcon = r.taEmail
+          ? studentProfileLink('👤', r.taEmail, false, 'Open Unified Per-Student TA & Graduate Record' + (r.taName ? (' for ' + r.taName) : ''), 'ta-icon-link')
+          : '';
+        const taDisplay = '<strong>' + esc(r.taName || r.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
+          (r.instructorName ? ('<div class="muted">Instr: ' + esc(r.instructorName) + '</div>') : '');
+
+        const wellHtml = r.goingWell
+          ? '<div style="white-space:pre-line;max-width:260px">' + esc(r.goingWell) + '</div>'
+          : '<span class="muted">—</span>';
+        const impHtml = r.couldBeImproved
+          ? '<div style="white-space:pre-line;max-width:260px">' + esc(r.couldBeImproved) + '</div>'
+          : '<span class="muted">—</span>';
+
+        const tsUrl = r.timesheetUrl || r.assignmentTimesheetUrl || '';
+        const tsIsUploaded = String(r.timesheetSource || '').toUpperCase().indexOf('UPLOAD') !== -1 || Boolean(r.timesheetFileId);
+        const tsTag = tsUrl ? (tsIsUploaded ? ' (Uploaded)' : ' (Weekly Sheet)') : '';
+        const tsHtml = tsUrl
+          ? '<a class="ase-link" target="_blank" rel="noopener" href="' + esc(tsUrl) + '" data-tip="Open this TA\'s mid-quarter timesheet in a new tab" aria-label="Open TA timesheet">Open Timesheet ↗</a><div class="muted">' + esc(tsTag.trim()) + '</div>'
+          : '<span class="muted">—</span>';
+
+        let reviewHtml = '';
+        if ((st === 'SUBMITTED' || st === 'REVIEWED') && r.checkInId) {
+          const btnLbl = st === 'REVIEWED' ? 'Save Note' : 'Mark Reviewed';
+          const revDay = shortIsoDay(r.gpcReviewedAt);
+          const revMeta = revDay
+            ? ('<div class="muted" style="margin-top:3px">Reviewed ' + esc(revDay) + (r.gpcReviewedBy ? (' · ' + esc(r.gpcReviewedBy)) : '') + '</div>')
+            : '';
+          reviewHtml =
+            '<div style="display:flex;gap:5px;align-items:center;min-width:210px">' +
+              '<input type="text" class="ci-gpc-note" value="' + esc(r.gpcNotes || '') + '" placeholder="GPC note...">' +
+              '<button type="button" class="btn secondary sm" style="white-space:nowrap" onclick="saveCheckInNoteFromWb(\'' + esc(r.checkInId) + '\', this)" data-tip="Saves your GPC note and marks this mid-quarter TA check-in as REVIEWED." aria-label="' + esc(btnLbl) + '">' + esc(btnLbl) + '</button>' +
+            '</div>' + revMeta;
+        } else if (r.checkInUrl) {
+          reviewHtml = '<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.checkInUrl) + '" data-tip="Open this TA\'s tokenized Mid-Quarter Check-In form in a new tab" aria-label="Open Mid-Quarter Check-In form">Open Form ↗</a>';
+        } else {
+          reviewHtml = '<span class="muted">Not invited yet</span>';
+        }
+
+        return '<tr>' +
+          '<td><strong>' + esc(r.quarter || '—') + '</strong><br>' + courseTipSpan(r.courseCode, true) + '</td>' +
+          '<td>' + taDisplay + '</td>' +
+          '<td class="' + stClass + '"><strong>' + esc(stLabel) + '</strong>' + dateNote + '</td>' +
+          '<td>' + wellHtml + '</td>' +
+          '<td>' + impHtml + '</td>' +
+          '<td style="white-space:nowrap">' + tsHtml + '</td>' +
+          '<td>' + reviewHtml + '</td>' +
+          '</tr>';
+      }).join('') || '<tr><td colspan="7" class="muted">No mid-quarter TA check-ins match this filter.</td></tr>';
+    }
+
+    function sendMidQuarterInvitesFromWb(btn) {
+      const qSel = document.getElementById('checkInInviteQuarter');
+      const quarter = qSel ? String(qSel.value || '').trim() : '';
+      const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
+        ? '[SAFE MODE ACTIVE: emails redirect ONLY to GPC, CC stripped]\n\n'
+        : '';
+      const scopeLbl = quarter ? (quarter + ' in ' + ACTIVE_CYCLE_ID) : ('all quarters in ' + ACTIVE_CYCLE_ID);
+      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails to active TAs (' + scopeLbl + ') who have not yet submitted?')) return;
+      setBtnBusy(btn, true, 'Sending...');
+      setActionBanner('info', 'Sending Mid-Quarter TA Check-In invitations for ' + scopeLbl + '...');
+      google.script.run.withSuccessHandler(r => {
+        setBtnBusy(btn, false);
+        const msg = 'Mid-Quarter Check-In invites: ' + Number((r && r.sent) || 0) + ' sent' +
+          (Number((r && r.skippedSubmitted) || 0) > 0 ? (', ' + r.skippedSubmitted + ' already submitted skipped') : '') +
+          (r && r.safeModeActive ? ' (SAFE MODE: redirected to GPC).' : '.');
+        setActionBanner('ok', msg);
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        setActionBanner('err', 'Mid-Quarter Check-In invite failed: ' + (e && e.message ? e.message : String(e)));
+      }).sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, quarter || null);
+    }
+
+    function saveCheckInNoteFromWb(checkInId, btn) {
+      if (!checkInId) return;
+      const td = btn && btn.closest ? btn.closest('td') : null;
+      const inp = td ? td.querySelector('.ci-gpc-note') : null;
+      const noteVal = inp ? String(inp.value || '').trim() : '';
+      setBtnBusy(btn, true, 'Saving...');
+      google.script.run.withSuccessHandler(() => {
+        setBtnBusy(btn, false);
+        setActionBanner('ok', 'Saved GPC note and marked Mid-Quarter Check-In ' + checkInId + ' as REVIEWED.');
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        setActionBanner('err', 'Could not save check-in note: ' + (e && e.message ? e.message : String(e)));
+      }).saveMidQuarterGpcNote(checkInId, noteVal, true);
+    }
+
     function renderCycleSwitcher(d) {
       const bar = document.getElementById('cycleSwitcherBar');
       if (!bar) return;
@@ -2558,6 +2739,11 @@
       document.getElementById('tabCntFill').textContent = (an.courseFill || []).length;
       const jdSum = d.jobDescriptionSummary || { rows: [], counts: { total: 0 } };
       document.getElementById('tabCntJd').textContent = (jdSum.counts && jdSum.counts.total !== undefined) ? jdSum.counts.total : (jdSum.rows || []).length;
+      const ciRows = Array.isArray(d.midQuarterCheckIns) ? d.midQuarterCheckIns : [];
+      const tabCntCi = document.getElementById('tabCntCheckIns');
+      if (tabCntCi) tabCntCi.textContent = ciRows.length;
+      const lnkCiForm = document.getElementById('lnkOpenCheckInForm');
+      if (lnkCiForm) lnkCiForm.href = (d.appUrl || '') + '?view=mid-quarter-checkin';
 
       const prevQ = document.getElementById('quarterFilter').value;
       const qs = Array.from(new Set((d.assignments || []).map(a => a.Quarter))).filter(Boolean);
@@ -2571,6 +2757,20 @@
       const jdQs = Array.from(new Set((jdSum.rows || []).map(r => r.quarter))).filter(Boolean);
       document.getElementById('jdQuarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + jdQs.map(q => '<option' + (q === prevJdQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
 
+      const ciFilterSel = document.getElementById('checkInQuarterFilter');
+      if (ciFilterSel) {
+        const prevCiQ = ciFilterSel.value;
+        const ciQs = Array.from(new Set(ciRows.map(r => r.quarter).concat(qs))).filter(Boolean);
+        ciFilterSel.innerHTML = '<option value="ALL">All Quarters</option>' + ciQs.map(q => '<option' + (q === prevCiQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+      }
+      const ciInviteSel = document.getElementById('checkInInviteQuarter');
+      if (ciInviteSel) {
+        const prevInvQ = ciInviteSel.value;
+        const cyc = d.cycle || {};
+        const invQs = Array.from(new Set([cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].concat(qs).filter(Boolean)));
+        ciInviteSel.innerHTML = '<option value="">All Quarters</option>' + invQs.map(q => '<option value="' + esc(q) + '"' + (q === prevInvQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+      }
+
       const prevGridProg = document.getElementById('gridProgFilter').value;
       const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
       document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
@@ -2579,6 +2779,7 @@
       renderFillTable();
       renderAllocationSummary();
       renderJdTable();
+      renderCheckInsTable();
       const evalModal = document.getElementById('taEvalModal');
       if (evalModal && evalModal.classList.contains('open')) {
         renderTaEvalModalBody();
@@ -2599,6 +2800,9 @@
 
     function load() {
       loadWorkbench(ACTIVE_CYCLE_ID);
+    }
+    if (String(window.location.hash || '').toLowerCase() === '#checkins') {
+      switchTab('checkins');
     }
     load();
   </script>

@@ -288,7 +288,7 @@ test('M3: checkTaEvaluationGoLiveReadiness_ reports exact blockers/warnings when
 // ---------------------------------------------------------------------------
 test('M-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 21, 'Expected 21 .gs files');
+  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });

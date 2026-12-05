@@ -1070,9 +1070,10 @@ function parseGradCoursesSafe_(coursesJson) {
 /**
  * Pure aggregator for the Unified Per-Student Profile (?view=student-profile).
  * Combines Offers_History, Assignments, Student_TA_History, Applications,
- * Student_Funding_Ledger, Application_Eligibility, TA Evaluation System feedback,
- * and non-confidential Graduate Review records (Students, Instructors, Reviews,
- * Course_Feedback, Feedback_Records). Strictly never reads Confidential.
+ * Student_Funding_Ledger, Application_Eligibility, Mid_Quarter_CheckIns,
+ * TA Evaluation System feedback, and non-confidential Graduate Review records
+ * (Students, Instructors, Reviews, Course_Feedback, Feedback_Records).
+ * Strictly never reads Confidential.
  */
 function aggregateStudentProfile_(studentEmail, datasets) {
   const ds = datasets || {};
@@ -1331,6 +1332,39 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     })
   };
 
+  const midQuarterCheckIns = (ds.midQuarterCheckIns || []).filter(function (r) {
+    return String(r.TA_Email || '').trim().toLowerCase() === target;
+  }).map(function (r) {
+    const strVal = function (v) {
+      return v instanceof Date ? v.toISOString() : String(v == null ? '' : v).trim();
+    };
+    const cc = strVal(r.Course_Code);
+    const normCc = normProfileCourseKey_(cc);
+    return {
+      checkInId: strVal(r.CheckIn_ID),
+      assignmentId: strVal(r.Assignment_ID),
+      cycleId: strVal(r.Cycle_ID),
+      quarter: strVal(r.Quarter),
+      courseCode: cc,
+      courseTitle: courseTitles[cc] || courseTitles[normCc] || '',
+      instructorName: strVal(r.Instructor_Name),
+      status: strVal(r.Status).toUpperCase(),
+      invitedAt: strVal(r.Invited_At),
+      submittedAt: strVal(r.Submitted_At),
+      goingWell: strVal(r.Going_Well),
+      couldBeImproved: strVal(r.Could_Be_Improved),
+      timesheetUrl: strVal(r.Timesheet_URL) || driveViewUrl_(r.Timesheet_File_ID),
+      timesheetSource: strVal(r.Timesheet_Source),
+      gpcReviewedBy: strVal(r.GPC_Reviewed_By),
+      gpcReviewedAt: strVal(r.GPC_Reviewed_At),
+      gpcNotes: strVal(r.GPC_Notes)
+    };
+  }).sort(function (a, b) {
+    const ka = a.submittedAt || a.invitedAt || a.cycleId || '';
+    const kb = b.submittedAt || b.invitedAt || b.cycleId || '';
+    return String(kb).localeCompare(String(ka));
+  });
+
   const fundingTeachingTimeline = buildFundingTeachingTimeline_(ledgerRows, apps, assignments, history, taEvals);
   const oeaScoreSeries = buildOeaScoreSeries_(apps, courseTitles);
   const launchFundingQueueUrl = appUrl ? (appUrl + '?view=launch#fundingLedger') : '?view=launch#fundingLedger';
@@ -1365,6 +1399,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
         finalPdfLink: ev.Final_PDF_Link || ''
       };
     }),
+    midQuarterCheckIns: midQuarterCheckIns,
     courseTitles: courseTitles,
     mygradId: mygradId,
     mygradDetailUrl: mygradDetailUrl,
@@ -1426,6 +1461,13 @@ function readGradReviewPublicTables_() {
 function getUnifiedStudentProfile(studentEmail) {
   assertAdmin_();
   const gradTables = readGradReviewPublicTables_();
+  let midQuarterCheckIns = [];
+  try {
+    const checkInTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) || '';
+    if (checkInTab) midQuarterCheckIns = readTabObjects_(checkInTab);
+  } catch (e) {
+    midQuarterCheckIns = [];
+  }
   return aggregateStudentProfile_(studentEmail, {
     applications: readTabObjects_(CONFIG.TABS.APPLICATIONS),
     applicationEligibility: readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY),
@@ -1437,6 +1479,7 @@ function getUnifiedStudentProfile(studentEmail) {
     offers: readTabObjects_(CONFIG.TABS.OFFERS_HISTORY),
     assignments: readTabObjects_(CONFIG.TABS.ASSIGNMENTS),
     priorHistory: readTabObjects_(CONFIG.TABS.STUDENT_TA_HISTORY),
+    midQuarterCheckIns: midQuarterCheckIns,
     taEvaluations: readExternalTaEvaluations_(),
     gradStudents: gradTables.gradStudents,
     gradInstructors: gradTables.gradInstructors,
@@ -3027,6 +3070,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildOeaScoreSeries_,
     parseGradCoursesSafe_,
     aggregateStudentProfile_,
+    getUnifiedStudentProfile,
     syncTaEvaluationsBack_,
     syncTaEvaluationsBack,
     assertCanPushToTaEvaluations_,

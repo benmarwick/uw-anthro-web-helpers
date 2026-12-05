@@ -500,6 +500,12 @@ Wave S tasks
 
 1. add a new row between steps 6 and 7 'mid-quarter check-in', use the details from this form, let the gpc name be filled by a variable, not fixed: https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit and have the form as part of this app, and integrated to display the results in the Unified Per-Student TA & Graduate Record pages, and a table on the workbench page
 
+Wave T tasks
+
+1. Step 7: Mid-Quarter Check-In: remove link to Legacy Google Form (Reference) ↗
+2. Step 7: Mid-Quarter Check-In: on unfold, show editable text of email that will send, similar to what we see for 'Call for Student TA Applications', to allow GPC to edit, then they can click the button to send it to everyone
+3. for the tables on Manual Edits, Funding Guardrails & Allocation Summary, if we filter the view, then trigger an action, like send emails, does the action occur only on those students in the filtered view? or all students? how to make this clear? How about update the numbers on the tabs when a filter is applied, and display a number on the button, e.g. 'Send Mid-Quarter Invites (20 students)' if there are 20 students in the table once a filter has been applied. because often we just want to apply an action to all students in one quarter, the current quarter
+4. Pinned Master Resources needs a link to the Roster app page
 
 
 

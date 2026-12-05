@@ -1591,6 +1591,143 @@ function buildWorkbenchCycleSwitcherFallback_(allCycles, selectedCycleId) {
 }
 
 /**
+ * Wave S: Pure fallback merger building Mid-Quarter Check-In summary rows when
+ * MidQuarterCheckInService.buildMidQuarterSummaryRows_() is not loaded (e.g. isolated tests).
+ */
+function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
+  const baseUrl = String(appUrl || '').trim();
+  const ciList = Array.isArray(checkIns) ? checkIns : [];
+  const asgList = Array.isArray(assignments) ? assignments : [];
+
+  function normQWeight(q) {
+    const s = String(q || '').trim().toUpperCase();
+    if (/^(AUT|AU|FA)/.test(s)) return 1;
+    if (/^(WIN|WI|WT)/.test(s)) return 2;
+    if (/^(SPR|SP)/.test(s)) return 3;
+    if (/^(SUM|SU)/.test(s)) return 4;
+    return 9;
+  }
+
+  function matchFallbackKey(email, course, quarter) {
+    const em = String(email || '').trim().toLowerCase();
+    const c = String(course || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const q = String(quarter || '').trim().toUpperCase().slice(0, 2);
+    return em + '|' + c + '|' + q;
+  }
+
+  function normStatus(rawSt, ci) {
+    const st = String(rawSt || '').trim().toUpperCase();
+    if (st === 'REVIEWED' || (ci && String(ci.GPC_Reviewed_At || '').trim())) return 'REVIEWED';
+    if (st === 'SUBMITTED' || (ci && String(ci.Submitted_At || '').trim())) return 'SUBMITTED';
+    if (st === 'INVITED' || (ci && (String(ci.Invited_At || '').trim() || String(ci.Token || '').trim()))) return 'INVITED';
+    return 'NOT_SENT';
+  }
+
+  function checkInLink(token) {
+    const tok = String(token || '').trim();
+    if (!tok) return '';
+    return (baseUrl ? baseUrl : '') + '?view=mid-quarter-checkin&token=' + encodeURIComponent(tok);
+  }
+
+  const ciByAsgId = {};
+  const ciByFallback = {};
+  const usedCiIds = new Set();
+  ciList.forEach(function (ci, idx) {
+    if (!ci) return;
+    const keyTag = String(ci.CheckIn_ID || ('IDX-' + idx));
+    const aid = String(ci.Assignment_ID || '').trim();
+    if (aid) ciByAsgId[aid] = { ci: ci, keyTag: keyTag };
+    const fk = matchFallbackKey(ci.TA_Email, ci.Course_Code, ci.Quarter);
+    if (fk !== '||') ciByFallback[fk] = { ci: ci, keyTag: keyTag };
+  });
+
+  const rows = [];
+  asgList.forEach(function (a) {
+    if (!a) return;
+    const asgSt = String(a.Assignment_Status || '').trim().toUpperCase();
+    if (asgSt === 'DECLINED') return;
+    const taEmail = String(a.TA_Email || '').trim().toLowerCase();
+    const taName = String(a.TA_Name || '').trim();
+    if (!taEmail && !taName) return;
+
+    const aid = String(a.Assignment_ID || '').trim();
+    const fk = matchFallbackKey(taEmail, a.Course_Code, a.Quarter);
+    const hit = (aid && ciByAsgId[aid]) || ciByFallback[fk] || null;
+    const ci = hit ? hit.ci : null;
+    if (hit) usedCiIds.add(hit.keyTag);
+
+    const token = ci ? String(ci.Token || '').trim() : '';
+    const ciTsUrl = ci ? String(ci.Timesheet_URL || '').trim() : '';
+    const asgTsUrl = String(a.Timesheet_URL || '').trim();
+
+    rows.push({
+      checkInId: ci ? String(ci.CheckIn_ID || '').trim() : '',
+      assignmentId: aid,
+      cycleId: String(a.Cycle_ID || (ci && ci.Cycle_ID) || '').trim(),
+      quarter: String(a.Quarter || (ci && ci.Quarter) || '').trim(),
+      courseCode: String(a.Course_Code || (ci && ci.Course_Code) || '').trim(),
+      taEmail: taEmail || String((ci && ci.TA_Email) || '').trim().toLowerCase(),
+      taName: taName || String((ci && ci.TA_Name) || '').trim(),
+      instructorName: String(a.Instructor_Name || (ci && ci.Instructor_Name) || '').trim(),
+      status: normStatus(ci && ci.Status, ci),
+      invitedAt: ci ? String(ci.Invited_At || '').trim() : '',
+      submittedAt: ci ? String(ci.Submitted_At || '').trim() : '',
+      goingWell: ci ? String(ci.Going_Well || '').trim() : '',
+      couldBeImproved: ci ? String(ci.Could_Be_Improved || '').trim() : '',
+      timesheetFileId: ci ? String(ci.Timesheet_File_ID || '').trim() : '',
+      timesheetUrl: ciTsUrl,
+      timesheetSource: ci ? String(ci.Timesheet_Source || '').trim() : '',
+      assignmentTimesheetUrl: asgTsUrl,
+      gpcReviewedBy: ci ? String(ci.GPC_Reviewed_By || '').trim() : '',
+      gpcReviewedAt: ci ? String(ci.GPC_Reviewed_At || '').trim() : '',
+      gpcNotes: ci ? String(ci.GPC_Notes || '').trim() : '',
+      token: token,
+      checkInUrl: checkInLink(token)
+    });
+  });
+
+  // Retain any submitted or reviewed check-ins whose assignment was later removed
+  ciList.forEach(function (ci, idx) {
+    if (!ci) return;
+    const keyTag = String(ci.CheckIn_ID || ('IDX-' + idx));
+    if (usedCiIds.has(keyTag)) return;
+    const st = normStatus(ci.Status, ci);
+    if (st !== 'SUBMITTED' && st !== 'REVIEWED') return;
+    const token = String(ci.Token || '').trim();
+    rows.push({
+      checkInId: String(ci.CheckIn_ID || '').trim(),
+      assignmentId: String(ci.Assignment_ID || '').trim(),
+      cycleId: String(ci.Cycle_ID || '').trim(),
+      quarter: String(ci.Quarter || '').trim(),
+      courseCode: String(ci.Course_Code || '').trim(),
+      taEmail: String(ci.TA_Email || '').trim().toLowerCase(),
+      taName: String(ci.TA_Name || '').trim(),
+      instructorName: String(ci.Instructor_Name || '').trim(),
+      status: st,
+      invitedAt: String(ci.Invited_At || '').trim(),
+      submittedAt: String(ci.Submitted_At || '').trim(),
+      goingWell: String(ci.Going_Well || '').trim(),
+      couldBeImproved: String(ci.Could_Be_Improved || '').trim(),
+      timesheetFileId: String(ci.Timesheet_File_ID || '').trim(),
+      timesheetUrl: String(ci.Timesheet_URL || '').trim(),
+      timesheetSource: String(ci.Timesheet_Source || '').trim(),
+      assignmentTimesheetUrl: '',
+      gpcReviewedBy: String(ci.GPC_Reviewed_By || '').trim(),
+      gpcReviewedAt: String(ci.GPC_Reviewed_At || '').trim(),
+      gpcNotes: String(ci.GPC_Notes || '').trim(),
+      token: token,
+      checkInUrl: checkInLink(token)
+    });
+  });
+
+  return rows.sort(function (a, b) {
+    return (normQWeight(a.quarter) - normQWeight(b.quarter)) ||
+      String(a.courseCode || '').localeCompare(String(b.courseCode || ''), undefined, { numeric: true }) ||
+      String(a.taName || '').localeCompare(String(b.taName || ''));
+  });
+}
+
+/**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
 function getWorkbenchData(cycleId) {
@@ -1789,6 +1926,25 @@ function getWorkbenchData(cycleId) {
   } catch (e) {}
   const jobDescriptionSummary = buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl);
 
+  let rawCheckIns = [];
+  try {
+    const ciTab = (CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) || 'Mid_Quarter_CheckIns';
+    rawCheckIns = readTabObjects_(ciTab).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() === String(targetCycle).trim();
+    });
+  } catch (e) {}
+  const midQuarterCheckIns = typeof buildMidQuarterSummaryRows_ === 'function'
+    ? buildMidQuarterSummaryRows_(assignments, rawCheckIns, appUrl)
+    : buildMidQuarterSummaryRowsFallback_(assignments, rawCheckIns, appUrl);
+  const midQuarterSummary = { total: midQuarterCheckIns.length, submitted: 0, reviewed: 0, invited: 0, notSent: 0 };
+  midQuarterCheckIns.forEach(function (r) {
+    const st = String(r.status || 'NOT_SENT').toUpperCase();
+    if (st === 'REVIEWED') midQuarterSummary.reviewed++;
+    else if (st === 'SUBMITTED') midQuarterSummary.submitted++;
+    else if (st === 'INVITED') midQuarterSummary.invited++;
+    else midQuarterSummary.notSent++;
+  });
+
   const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
     ? {
         installGuide: BOOKMARKLET_README_URLS_.installGuide || 'https://github.com/benmarwick/uw-anthro-web-helpers#how-to-install-a-bookmarklet',
@@ -1845,6 +2001,8 @@ function getWorkbenchData(cycleId) {
     priorTaCountByEmail: priorTaCountByEmail,
     actionTimestamps: actionTimestamps,
     jobDescriptionSummary: jobDescriptionSummary,
+    midQuarterCheckIns: midQuarterCheckIns,
+    midQuarterSummary: midQuarterSummary,
     bookmarkletLinks: bookmarkletLinks,
     applications: applications,
     assignments: assignments,
@@ -2344,6 +2502,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildWorkbenchCourseTitlesMap_,
     buildWorkbenchActionTimestamps_,
     buildJobDescriptionSummaryRows_,
+    buildMidQuarterSummaryRowsFallback_,
     filterWorkbenchForecastRowsForCycle_,
     buildWorkbenchCycleSwitcherFallback_,
     attachDeclineReasonsToAssignments_,

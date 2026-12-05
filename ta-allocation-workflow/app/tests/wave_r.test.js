@@ -180,10 +180,10 @@ test('R4: LaunchService numbers tasks 1..7 ("Step X of 7") and LaunchPage contai
     jobDescriptions: [],
     evaluations: []
   });
-  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7'], 'All 7 workflow tasks must be numbered 1..7');
+  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8'], 'All 8 workflow tasks must be numbered 1..8 (Wave S added Step 7 midQuarterCheckIn)');
 
   const lc = ls.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2027-28', Quarter_AU: 'AUT27', Quarter_WI: 'WIN28', Quarter_SP: 'SPR28' }, '2026-12-04', []);
-  assert(lc.currentTask.stepLabel.includes('of 7'), 'stepLabel must say "of 7" (got: ' + lc.currentTask.stepLabel + ')');
+  assert(lc.currentTask.stepLabel.includes('of 8'), 'stepLabel must say "of 8" (got: ' + lc.currentTask.stepLabel + ')');
   assert(!lc.currentTask.stepLabel.includes('Step 0') && !lc.currentTask.stepLabel.includes('of 6'));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
@@ -321,7 +321,7 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
 // ---------------------------------------------------------------------------
 test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-workflow (24 .gs) compile cleanly in combined V8 global scope', () => {
   [
-    { dir: appDir, expected: 21 },
+    { dir: appDir, expected: 22 },
     { dir: gprAppDir, expected: 24 }
   ].forEach(({ dir, expected }) => {
     const gsFiles = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort();
@@ -336,7 +336,7 @@ test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-w
 // ---------------------------------------------------------------------------
 test('R-GUARD-2: All 11 TA HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 11, 'Expected 11 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

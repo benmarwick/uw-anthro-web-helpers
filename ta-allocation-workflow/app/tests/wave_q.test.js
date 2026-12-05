@@ -488,7 +488,7 @@ test('Q11, Q12, Q13: StudentProfilePage uses "Guaranteed Funding", wires inline 
 // ---------------------------------------------------------------------------
 test('Q-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 21, 'Expected 21 .gs files');
+  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });
@@ -498,7 +498,7 @@ test('Q-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Scri
 // ---------------------------------------------------------------------------
 test('Q-GUARD-2: All 11 HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 11, 'Expected 11 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

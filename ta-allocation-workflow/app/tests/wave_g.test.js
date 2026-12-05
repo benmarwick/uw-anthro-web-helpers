@@ -306,12 +306,12 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
     ['guaranteedCoverage', 'offerYield', 'quarterFill']
   );
 
-  // 7 Core Workflow Tasks: Steps 1..7 ONLY (renumbered from 0..6 in Wave R4)
-  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 7, 'Must return 7 Core Workflow Tasks (Steps 1-7)');
-  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['1', '2', '3', '4', '5', '6', '7']);
+  // 8 Core Workflow Tasks: Steps 1..8 (Wave S added Step 7 midQuarterCheckIn between Steps 6 and 8)
+  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 8, 'Must return 8 Core Workflow Tasks (Steps 1-8)');
+  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['1', '2', '3', '4', '5', '6', '7', '8']);
   assert.deepStrictEqual(
     metrics.tasks.map(t => t.key),
-    ['prepareCycle', 'facultyReview', 'forecastCoverage', 'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions', 'evaluationsAndTimesheets']
+    ['prepareCycle', 'facultyReview', 'forecastCoverage', 'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions', 'midQuarterCheckIn', 'evaluationsAndTimesheets']
   );
 
   // Every task carries description, completionCriteria, and detailSvg
@@ -324,7 +324,7 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
 
   // computeTaskLifecycleState_ classifies tasks cleanly
   const lc = lnc.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2027-28', Published_Version: 'v1.0', App_Due_Date: '2027-04-01' }, '2027-05-01', []);
-  assert.strictEqual(lc.tasks.length, 7);
+  assert.strictEqual(lc.tasks.length, 8);
   assert.strictEqual(lc.tasks[0].state, 'completed');
   assert.strictEqual(lc.tasks[1].state, 'completed');
   assert.strictEqual(lc.tasks[2].state, 'completed');
@@ -354,7 +354,7 @@ test('G7 & G8: LaunchPage renders #healthMonitorsStrip outside tasks and click-t
 // ---------------------------------------------------------------------------
 test('G-GUARD-1: All 10 web HTML pages keep Husky #4B2E83/#85754D, zero 999px pills, zero <?= JSON.stringify ?>; emails stay warm ochre #8A5A00', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 11);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -387,7 +387,7 @@ test('G-GUARD-2: All .gs files, bookmarklet-mygrad-table-audit.js, and all 10 HT
   new vm.Script(bkSrc, { filename: 'bookmarklet-mygrad-table-audit.js' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 11);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];

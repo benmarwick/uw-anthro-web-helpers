@@ -465,10 +465,10 @@
 
     function statusCellClass(status) {
       const st = String(status || '').toUpperCase().trim();
-      if (/^(ACCEPTED|ACTIVE|COMPLETED|SIGNED|GPC_VERIFIED|AUTO_MATCHED|YES|SATISFIES|EXCEEDS|MEETS|ON_TRACK)$/.test(st)) return 'cf-ok';
+      if (/^(ACCEPTED|ACTIVE|COMPLETED|SIGNED|REVIEWED|GPC_VERIFIED|AUTO_MATCHED|YES|SATISFIES|EXCEEDS|MEETS|ON_TRACK)$/.test(st)) return 'cf-ok';
       if (/^(DECLINED|UNCOVERED|MISMATCH|MISSING_LETTER|ALERT|CONCERN|BELOW|PROBATION|OVERDUE)$/.test(st)) return 'cf-alert';
-      if (/^(PENDING|OFFER_SENT|CHANGE_SENT|NEEDS_REVIEW|AUTO_PARSED|IN_PROGRESS|RELEVANT|ON_LEAVE|LEAVE|PARTIAL)$/.test(st)) return 'cf-warn';
-      if (/^(PROPOSED|DRAFT|NOT_STARTED|NONE|NO)$/.test(st)) return 'cf-muted';
+      if (/^(PENDING|OFFER_SENT|CHANGE_SENT|NEEDS_REVIEW|AUTO_PARSED|IN_PROGRESS|INVITED|RELEVANT|ON_LEAVE|LEAVE|PARTIAL)$/.test(st)) return 'cf-warn';
+      if (/^(PROPOSED|DRAFT|NOT_STARTED|NOT_SENT|NONE|NO)$/.test(st)) return 'cf-muted';
       return 'cf-husky';
     }
 
@@ -761,7 +761,13 @@
 
     function renderProfile(p) {
       CURRENT_PROFILE = p;
-      const titlesMap = p.courseTitles || {};
+      const titlesMap = Object.assign({}, p.courseTitles || {});
+      const checkIns = Array.isArray(p.midQuarterCheckIns) ? p.midQuarterCheckIns : [];
+      checkIns.forEach(c => {
+        if (c && c.courseCode && c.courseTitle && !titlesMap[c.courseCode]) {
+          titlesMap[c.courseCode] = c.courseTitle;
+        }
+      });
       const g = p.gradRecord || {};
       const el = p.eligibility || {};
       const f = p.fundingSummary || null;
@@ -1088,7 +1094,7 @@
           offersHtml +
         '</div>';
 
-      // Section 4: TA Performance Feedback (TA Evaluation System + OEA)
+      // Section 4: TA Performance Feedback (TA Evaluation System + Mid-Quarter Check-Ins + OEA)
       const evalsHtml = (p.taEvaluations || []).length
         ? '<table><thead><tr><th>Term</th><th>Course</th><th>Instructor</th><th>Status</th><th>Timesheet</th><th>Signed Eval PDF</th></tr></thead><tbody>' +
             p.taEvaluations.map(e =>
@@ -1104,10 +1110,42 @@
           '</tbody></table>'
         : '<p class="muted">No TA Evaluation System records linked yet.</p>';
 
+      const checkInsHtml = checkIns.length
+        ? '<table><thead><tr><th>Quarter</th><th>Course</th><th>Status</th><th>What\'s Going Well</th><th>What Could Be Improved</th><th>Timesheet</th><th>GPC Notes</th></tr></thead><tbody>' +
+            checkIns.map(c => {
+              const subDate = String(c.submittedAt || '').slice(0, 10);
+              const statusSub = subDate ? '<div class="muted" style="font-size:11px;font-weight:400">' + esc(subDate) + '</div>' : '';
+              const tsSrcUp = String(c.timesheetSource || '').toUpperCase().trim();
+              const tsKind = (tsSrcUp && tsSrcUp !== 'NONE')
+                ? (/UPLOAD/.test(tsSrcUp) ? '(Uploaded)' : (/LINK|WEEKLY|SHEET/.test(tsSrcUp) ? '(Weekly Sheet)' : ('(' + c.timesheetSource + ')')))
+                : '';
+              const tsCell = c.timesheetUrl
+                ? '<td><a target="_blank" rel="noopener" href="' + esc(c.timesheetUrl) + '">Open Timesheet ↗</a>' + (tsKind ? '<div class="muted" style="font-size:11px">' + esc(tsKind) + '</div>' : '') + '</td>'
+                : '<td class="cf-muted">—</td>';
+              const revDate = String(c.gpcReviewedAt || '').slice(0, 10);
+              const revMeta = revDate
+                ? '<div class="muted" style="font-size:11px;margin-top:2px">Reviewed ' + esc(revDate) + (c.gpcReviewedBy ? (' · ' + esc(c.gpcReviewedBy)) : '') + '</div>'
+                : '';
+              return '<tr>' +
+                '<td class="num">' + esc(c.quarter || c.cycleId || '—') + '</td>' +
+                '<td>' + courseSpan(c.courseCode, titlesMap) + '</td>' +
+                '<td class="' + statusCellClass(c.status) + '">' + esc(c.status || '—') + statusSub + '</td>' +
+                '<td>' + esc(c.goingWell || '—') + '</td>' +
+                '<td>' + esc(c.couldBeImproved || '—') + '</td>' +
+                tsCell +
+                '<td>' + esc(c.gpcNotes || '—') + revMeta + '</td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody></table>'
+        : '<p class="muted">No mid-quarter TA check-ins recorded yet.</p>';
+
       const sec4Html =
         '<div class="card">' +
-          '<h2>4. TA Performance Feedback <small>TA Evaluation System &amp; OEA Scores</small></h2>' +
+          '<h2>4. TA Performance Feedback <small>TA Evaluation System, Mid-Quarter Check-Ins &amp; OEA Scores</small></h2>' +
+          '<h3>TA Evaluation System Records</h3>' +
           evalsHtml +
+          '<h3>Mid-Quarter TA Check-Ins</h3>' +
+          checkInsHtml +
         '</div>';
 
       // Section 5: Graduate Review Academic Progress (GPC-only; strictly excludes Confidential notes)

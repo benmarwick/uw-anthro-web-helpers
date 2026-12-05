@@ -791,6 +791,7 @@
       guaranteedCoverage: 'Workbench',
       offerYield: 'Workbench',
       jobDescriptions: 'Workbench',
+      midQuarterCheckIn: 'Check-Ins / Workbench',
       evaluationsAndTimesheets: 'Workbench'
     };
     let DASH = null;
@@ -1547,6 +1548,23 @@
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Job Descriptions Tab (Master Sheet)', url: res.masterSpreadsheetUrl });
+      } else if (t.key === 'midQuarterCheckIn') {
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID) + '#checkins';
+        const cyc = d.cycle || {};
+        const qOpts = ['ALL'].concat([cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].filter(Boolean));
+        const qSelectHtml =
+          '<select id="mqInviteQuarter" aria-label="Quarter filter for Mid-Quarter Check-In invites" style="width:auto;min-width:140px;padding:6px 8px;font-size:12.5px">' +
+            qOpts.map(q => '<option value="' + esc(q) + '">' + esc(q === 'ALL' ? 'All active quarters' : q) + '</option>').join('') +
+          '</select>';
+        actions.push(qSelectHtml);
+        actions.push('<button type="button" class="btn" id="sendMqInvitesBtn" onclick="sendMidQuarterInvitesFromLaunch(this)"' + tipAttrs('Sends personal plain-prose Mid-Quarter TA Check-In invite emails with tokenized links to active TAs in the selected quarter who have not yet submitted (respects Safe Mode).') + '>Send Mid-Quarter Check-In Invites <span class="fresh-meta">· ' + esc(fr.midQuarterCheckInLabel || 'never updated') + '</span></button>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=mid-quarter-checkin') + '"' + tipAttrs('Opens the Mid-Quarter TA Check-In Form in a new tab (shows GPC preview mode for admins without a token).') + '>Open Check-In Form →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench Mid-Quarter Check-Ins tab in a new tab to read responses, view timesheets, and save private GPC review notes.') + '>View Check-In Responses on Workbench →</a>');
+        actions.push(renderStatusSpan('mqInviteMsg'));
+        resources.push({ label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin' });
+        if (res.midQuarterFormUrl) resources.push({ label: 'Legacy Google Form (Reference)', url: res.midQuarterFormUrl });
+        if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
+        if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
       } else if (t.key === 'evaluationsAndTimesheets') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
@@ -1618,6 +1636,35 @@
           setMsg('publishAseMsg', 'Publish error: ' + e.message, 'bad');
         })
         .publishAseDocumentSnapshot(cycleId, 'Published from Launch Control Center');
+    }
+
+    function sendMidQuarterInvitesFromLaunch(btn) {
+      const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      const qEl = document.getElementById('mqInviteQuarter');
+      const q = qEl ? String(qEl.value || 'ALL').trim() : 'ALL';
+      const qDesc = (q && q !== 'ALL') ? q : 'all active quarters';
+      const isSafe = Boolean(DASH && (DASH.safeModeActive || DASH.isDryRunCycle));
+      const safePrefix = isSafe ? '[SAFE MODE: emails redirect to GPC only] ' : '';
+      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails for ' + qDesc + ' in ' + cycleId + ' to active TAs who have not yet submitted?')) {
+        return;
+      }
+      const targetBtn = btn || document.getElementById('sendMqInvitesBtn');
+      setBtnBusy(targetBtn, true);
+      setMsg('mqInviteMsg', 'Sending Mid-Quarter TA Check-In invites...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(targetBtn, false);
+          const sent = Number((r && r.sent) || 0);
+          const skipped = Number((r && r.skippedSubmitted) || 0);
+          const modeNote = (r && r.safeModeActive) ? ' (Safe Mode redirected to GPC)' : '';
+          setMsg('mqInviteMsg', 'Sent ' + sent + ' invite(s)' + (skipped ? (', skipped ' + skipped + ' already submitted') : '') + modeNote + '.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(targetBtn, false);
+          setMsg('mqInviteMsg', 'Invite error: ' + e.message, 'bad');
+        })
+        .sendMidQuarterCheckInInvites(cycleId, q === 'ALL' ? '' : q);
     }
 
     function runAutoFillInstructors() {
@@ -2465,7 +2512,7 @@
           '<div class="cycle-switcher-btns">' + btns.join('') + extraHtml + '</div>';
       }
 
-      // Auto-expand Step 7 on first load during an active end-of-quarter evaluation window
+      // Auto-expand Step 8 on first load during an active end-of-quarter evaluation window
       const cur = d.metrics.currentTask || d.metrics.currentStage || {};
       if (!INITIAL_AUTO_EXPANDED) {
         INITIAL_AUTO_EXPANDED = true;
@@ -2539,7 +2586,9 @@
         const barTip = 'Step ' + t.step + ' ' + t.label + ': ' + t.done + ' of ' + t.total + ' (' + t.pct + '%)' +
           (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
         const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
-        const rowHref = t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view);
+        const rowHref = t.key === 'midQuarterCheckIn'
+          ? (wbUrlForCycle + '#checkins')
+          : (t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view));
         const portalHtml = t.view === 'launch'
           ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands Step 1 inline tools (Roster, Incoming Cohort, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
@@ -2610,12 +2659,13 @@
       // 4. Pinned Master Resources
       const res = d.resourceLinks;
       const items = [
-        { label: 'Master Spreadsheet (21 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
+        { label: 'Master Spreadsheet (23 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
         { label: 'ASE Document Part I', url: res.part1DocUrl, tag: res.part1DocUrl ? 'Google Doc' : 'Set PART1_DOC_ID' },
         { label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl, tag: 'Editable Master' },
         { label: 'Anthropology Curriculum Forecast', url: res.forecastUrl, tag: 'TA needs' },
         { label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl, tag: 'Companion App' },
         { label: 'TA Evaluation System (Sheet)', url: res.taEvalSheetUrl, tag: 'TA_Evaluations' },
+        { label: 'Mid-Quarter TA Check-In (Legacy Form)', url: res.midQuarterFormUrl, tag: 'Google Forms' },
         { label: 'Graduate Review Students Roster', url: res.gradReviewSheetUrl, tag: 'Students tab' },
         { label: 'UW Academic Calendar', url: calUrl, tag: 'Registrar' },
         { label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl, tag: 'CBA Policy' },

@@ -43,6 +43,7 @@ const CONFIG = {
   // Reference URLs included in assignment emails & web UI
   WORKING_TOGETHER_GUIDE_URL: 'https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8',
   UAW_CONTRACT_URL: 'https://hr.uw.edu/labor/unions/uaw/contract',
+  MID_QUARTER_FORM_URL: 'https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit',
 
   // Department Contacts & Role Access
   GPC_NAME: 'Ben Marwick',
@@ -81,6 +82,7 @@ const CONFIG = {
     ASSIGNMENTS: 'Assignments',
     OFFERS_HISTORY: 'Offers_History',
     JOB_DESCRIPTIONS: 'Job_Descriptions',
+    MID_QUARTER_CHECKINS: 'Mid_Quarter_CheckIns',
     TA_EVALUATIONS_SAFEMODE: 'TA_Evaluations_SafeMode',
     AUDIT_LOG: 'Audit_Log',
     EMAIL_LOG: 'Email_Log'
@@ -310,6 +312,13 @@ const SHEET_SCHEMAS_ = {
   ],
   Audit_Log: [
     'Timestamp', 'Actor_Email', 'Action', 'Entity_Type', 'Entity_ID', 'Old_Value', 'New_Value', 'Details'
+  ],
+  Mid_Quarter_CheckIns: [
+    'CheckIn_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
+    'TA_Email', 'TA_Name', 'Instructor_Name', 'Status', 'Token',
+    'Invited_At', 'Submitted_At', 'Going_Well', 'Could_Be_Improved',
+    'Timesheet_File_ID', 'Timesheet_URL', 'Timesheet_Source',
+    'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes'
   ],
   Email_Log: [
     'Timestamp', 'Template_Code', 'To_Email', 'CC_Email', 'Subject',

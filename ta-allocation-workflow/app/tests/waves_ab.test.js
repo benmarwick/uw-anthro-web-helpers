@@ -68,7 +68,7 @@ console.log('Running Waves A & B (Build Questions 1-6) Test Suite...\n');
 test('Shared Contract: Config.gs defines all 21 tabs, new Settings keys, and extended columns', () => {
   const tabs = Object.values(cfg.CONFIG.TABS).sort();
   const schemas = Object.keys(cfg.SHEET_SCHEMAS_).sort();
-  assert.strictEqual(tabs.length, 22, 'Expected 22 tabs in CONFIG.TABS (including TA_Evaluations_SafeMode)');
+  assert.strictEqual(tabs.length, 23, 'Expected 23 tabs in CONFIG.TABS (including TA_Evaluations_SafeMode and Mid_Quarter_CheckIns)');
   assert.deepStrictEqual(tabs, schemas, 'CONFIG.TABS and SHEET_SCHEMAS_ must match 1-to-1');
 
   assert.strictEqual(cfg.CONFIG.TABS.INCOMING_STUDENTS, 'Incoming_Students');

@@ -63,6 +63,7 @@ function buildLaunchFreshness_(sources, nowMs) {
   const fundingLedger = Array.isArray(src.fundingLedger) ? src.fundingLedger : [];
   const incomingStudents = Array.isArray(src.incomingStudents) ? src.incomingStudents : [];
   const cycleSnapshots = Array.isArray(src.cycleSnapshots) ? src.cycleSnapshots : [];
+  const midQuarterCheckIns = Array.isArray(src.midQuarterCheckIns) ? src.midQuarterCheckIns : [];
   const cycle = src.cycle || {};
   const roster = src.roster || {};
 
@@ -97,6 +98,19 @@ function buildLaunchFreshness_(sources, nowMs) {
   );
   const instructorsSyncedAt = latestAuditFor(['AUTO_FILL_INSTRUCTORS', 'SYNC_TIME_SCHEDULE']);
   const taEvalsSyncedAt = latestAuditFor(['SYNC_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS_SAFE_MODE']);
+  const midQuarterCheckInAt = maxIsoTimestamp_(
+    midQuarterCheckIns.reduce(function (acc, ci) {
+      if (ci && ci.Submitted_At) acc.push(ci.Submitted_At);
+      if (ci && ci.Invited_At) acc.push(ci.Invited_At);
+      if (ci && ci.GPC_Reviewed_At) acc.push(ci.GPC_Reviewed_At);
+      return acc;
+    }, [])
+      .concat(emailLog.filter(function (e) {
+        return String(e.Template_Code || '').trim().toUpperCase() === 'MQ-CHECKIN-INVITE' &&
+          String(e.Status || '').trim().toUpperCase() === 'SENT';
+      }).map(function (e) { return e.Timestamp; }))
+      .concat([latestAuditFor(['SEND_MID_QUARTER_CHECKIN_INVITES', 'SUBMIT_MID_QUARTER_CHECKIN', 'REVIEW_MID_QUARTER_CHECKIN'])])
+  );
   const targetCycleLower = String((cycle && cycle.Cycle_ID) || '').trim().toLowerCase();
   const scheduleAudits = auditLog.filter(function (a) {
     const act = String(a.Action || '').trim().toUpperCase();
@@ -144,6 +158,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingSyncedAt: legacyFundingSyncedAt,
     instructorsSyncedAt: instructorsSyncedAt,
     taEvalsSyncedAt: taEvalsSyncedAt,
+    midQuarterCheckInAt: midQuarterCheckInAt,
     cycleDatesSavedAt: cycleDatesSavedAt,
     remindersLastSentAt: remindersLastSentAt,
     asePublishedAt: asePublishedAt,
@@ -154,6 +169,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingAge: formatRelativeAge_(legacyFundingSyncedAt, now),
     instructorsAge: formatRelativeAge_(instructorsSyncedAt, now),
     taEvalsSyncedAge: formatRelativeAge_(taEvalsSyncedAt, now),
+    midQuarterCheckInAge: formatRelativeAge_(midQuarterCheckInAt, now),
     cycleDatesSavedAge: formatRelativeAge_(cycleDatesSavedAt, now),
     remindersAge: formatRelativeAge_(remindersLastSentAt, now),
     asePublishedAge: asePublishedAge,
@@ -165,6 +181,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingLabel: phrase('synced', legacyFundingSyncedAt),
     instructorsLabel: phrase('synced', instructorsSyncedAt),
     taEvalsSyncedLabel: phrase('synced', taEvalsSyncedAt),
+    midQuarterCheckInLabel: phrase('updated', midQuarterCheckInAt),
     cycleDatesSavedLabel: phrase('saved', cycleDatesSavedAt),
     remindersLabel: phrase('sent', remindersLastSentAt),
     asePublishedLabel: asePublishedLabel,
@@ -635,7 +652,46 @@ function buildLaunchStageMetrics_(datasets) {
     else jdInstrPending++;
   });
 
-  // Stage 7: Synced TA Evaluations & Weekly Timesheets (+ per-quarter summary for Wave J3)
+  // Stage 7 (Wave S): Mid-Quarter TA Check-Ins
+  const rawCheckIns = (ds.midQuarterCheckIns || []).filter(function (ci) {
+    return !ci.Cycle_ID || String(ci.Cycle_ID).trim() === cycleId;
+  });
+  const mqRows = typeof buildMidQuarterSummaryRows_ === 'function'
+    ? buildMidQuarterSummaryRows_(activeAssignments, rawCheckIns, '')
+    : (function () {
+        const byAid = {};
+        rawCheckIns.forEach(function (ci) {
+          const aid = String(ci.Assignment_ID || '').trim();
+          if (aid) byAid[aid] = ci;
+        });
+        const out = activeAssignments.filter(function (a) {
+          return Boolean(String(a.TA_Email || '').trim() || String(a.TA_Name || '').trim());
+        }).map(function (a) {
+          const ci = byAid[String(a.Assignment_ID || '').trim()] || null;
+          const rawSt = ci ? String(ci.Status || '').trim().toUpperCase() : '';
+          let st = 'NOT_SENT';
+          if (rawSt === 'REVIEWED') st = 'REVIEWED';
+          else if (rawSt === 'SUBMITTED' || (ci && String(ci.Submitted_At || '').trim())) st = 'SUBMITTED';
+          else if (rawSt === 'INVITED' || (ci && (String(ci.Invited_At || '').trim() || String(ci.Token || '').trim()))) st = 'INVITED';
+          return { status: st };
+        });
+        return out;
+      })();
+  let mqSubmitted = 0;
+  let mqReviewed = 0;
+  let mqInvited = 0;
+  let mqNotSent = 0;
+  mqRows.forEach(function (r) {
+    const st = String(r.status || 'NOT_SENT').toUpperCase();
+    if (st === 'REVIEWED') mqReviewed++;
+    else if (st === 'SUBMITTED') mqSubmitted++;
+    else if (st === 'INVITED') mqInvited++;
+    else mqNotSent++;
+  });
+  const mqTotalActive = mqRows.length;
+  const mqResponded = mqSubmitted + mqReviewed;
+
+  // Stage 8: Synced TA Evaluations & Weekly Timesheets (+ per-quarter summary for Wave J3)
   let evalCompleted = 0;
   let timesheetUploaded = 0;
   let evalStarted = 0;
@@ -708,7 +764,8 @@ function buildLaunchStageMetrics_(datasets) {
     guaranteedCoverage: 'Step 5 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
     offerYield: 'Step 5 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
     jobDescriptions: 'Step 6 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
-    evaluationsAndTimesheets: 'Step 7 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+    midQuarterCheckIn: 'Step 7 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
+    evaluationsAndTimesheets: 'Step 8 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
   };
 
   const stages = [
@@ -923,7 +980,7 @@ function buildLaunchStageMetrics_(datasets) {
     }
   ];
 
-  // Wave G7 & G8: Actionable Core Workflow Tasks (Steps 1 through 7 ONLY)
+  // Wave G7 & G8 + Wave S: Actionable Core Workflow Tasks (Steps 1 through 8 ONLY)
   const rosterData = ds.roster || {};
   const tpData = ds.transcriptPrefill || {};
   const rosterActiveCount = Number(rosterData.gradReviewActiveCount || 0);
@@ -1138,8 +1195,42 @@ function buildLaunchStageMetrics_(datasets) {
       ], { total: activeAssignments.length, ariaLabel: 'Job descriptions: ' + jdCompleted + ' signed, ' + jdTaPending + ' awaiting TA, ' + jdInstrPending + ' awaiting instructor' })
     },
     {
-      key: 'evaluationsAndTimesheets',
+      key: 'midQuarterCheckIn',
       step: '7',
+      label: 'Mid-Quarter Check-In',
+      tooltip: stageTooltips.midQuarterCheckIn,
+      description: 'Send confidential mid-quarter check-in invites to active TAs so they can share what is going well, flag any support needs, and confirm their linked Google Sheet weekly timesheet (or upload a timesheet file). Review responses and record private GPC notes on the Allocation Workbench.',
+      completionCriteria: 'Complete once all active TAs for the quarter have submitted their Mid-Quarter TA Check-In and timesheet confirmation.',
+      done: mqResponded,
+      total: mqTotalActive,
+      pending: mqInvited,
+      pct: mqTotalActive ? Math.round((mqResponded / mqTotalActive) * 100) : 0,
+      detail: mqResponded + ' responded (' + mqReviewed + ' reviewed, ' + mqSubmitted + ' awaiting review) · ' + mqInvited + ' invited · ' + mqNotSent + ' not sent',
+      alert: false,
+      view: 'workbench',
+      primaryActionLabel: 'View Mid-Quarter Check-Ins',
+      submittedCount: mqSubmitted,
+      reviewedCount: mqReviewed,
+      invitedCount: mqInvited,
+      notSentCount: mqNotSent,
+      totalActive: mqTotalActive,
+      breakdown: {
+        submittedCount: mqSubmitted,
+        reviewedCount: mqReviewed,
+        invitedCount: mqInvited,
+        notSentCount: mqNotSent,
+        totalActive: mqTotalActive
+      },
+      detailSvg: buildMetricStackedBarSvg_([
+        { label: 'Reviewed', value: mqReviewed, color: '#1B5E38', showZero: true },
+        { label: 'Submitted', value: mqSubmitted, color: '#4B2E83', showZero: true },
+        { label: 'Invited', value: mqInvited, color: '#85754D', showZero: true },
+        { label: 'Not Sent', value: mqNotSent, color: '#D1D5DB', showZero: true }
+      ], { total: Math.max(1, mqTotalActive), ariaLabel: 'Mid-Quarter Check-Ins: ' + mqReviewed + ' reviewed, ' + mqSubmitted + ' submitted, ' + mqInvited + ' invited, ' + mqNotSent + ' not sent' })
+    },
+    {
+      key: 'evaluationsAndTimesheets',
+      step: '8',
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
       description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the companion TA Evaluation System, syncing completed evaluations and archived timesheets back here.',
@@ -1200,6 +1291,7 @@ function buildLaunchStageMetrics_(datasets) {
       'faculty-update': pendingFacultyCount + ' pending',
       'curation': fcMissingCount ? (fcMissingCount + ' gap(s)') : 'Coverage OK',
       'apply': submittedApps.length + ' submitted',
+      'mid-quarter-checkin': mqResponded + '/' + mqTotalActive + ' responded',
       'workbench': gCov.allCovered ? 'Funding OK' : (gCov.uncoveredCount + ' uncovered'),
       'selftest': '6-stage check'
     }
@@ -1809,8 +1901,8 @@ function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 + Wave R4 1-based steps).
- * Maps the 7 strictly actionable Core Workflow Tasks (Steps 1 through 7) to
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 + Wave R4 + Wave S 8-step lifecycle).
+ * Maps the 8 strictly actionable Core Workflow Tasks (Steps 1 through 8) to
  * state ('completed' | 'in_progress' | 'current' | 'upcoming') AND independent
  * activityState ('in_progress' | 'completed' | 'idle') so multiple tasks can be
  * concurrently active. Optional statusOverrides lets the GPC manually toggle any row.
@@ -1860,6 +1952,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       }
       case 'jobDescriptions':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
+      case 'midQuarterCheckIn':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       case 'evaluationsAndTimesheets':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       default:
@@ -1867,7 +1961,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     }
   }
 
-  // Wave J3: Spotlight Step 7 during the active cycle's end-of-quarter evaluation window
+  // Wave J3 / Wave S: Spotlight Step 8 during the active cycle's end-of-quarter evaluation window
   const cal = computeAcademicQuarterStatus_(today, cyc);
   const evalIdx = list.findIndex(function (t) { return t && t.key === 'evaluationsAndTimesheets'; });
   const evalTask = evalIdx !== -1 ? list[evalIdx] : null;
@@ -1907,6 +2001,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
         return (hasApps || hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'jobDescriptions':
         return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      case 'midQuarterCheckIn':
+        return (doneCount > 0 || pendCount > 0 || Number(tk.invitedCount || 0) > 0) ? 'in_progress' : 'idle';
       default:
         return (doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
     }
@@ -1935,7 +2031,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       tasks: evalAnnotated,
       currentTask: {
         step: String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)),
-        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)) + ' of 7 · End of ' + cal.evalWindowLabel,
+        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)) + ' of 8 · End of ' + cal.evalWindowLabel,
         key: 'evaluationsAndTimesheets',
         title: 'End of ' + cal.evalWindowLabel + ' (' + cal.weekLabel + '): Send TA Evaluations',
         summary: 'Ready to push ' + cal.evalWindowQuarter + ' confirmed TA assignments to the TA Evaluation System and launch instructor and TA evaluations' + qNote,
@@ -1967,11 +2063,11 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   let currentTask;
   if (currentIdx === -1) {
     currentTask = {
-      step: '7',
+      step: '8',
       stepLabel: 'Cycle Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
-      summary: 'All TA offers, job descriptions, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      summary: 'All TA offers, job descriptions, mid-quarter check-ins, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
       primaryActionLabel: 'Open Allocation Workbench',
       primaryActionView: 'workbench'
     };
@@ -1979,7 +2075,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     const cur = annotated[currentIdx];
     currentTask = {
       step: String(cur.step !== undefined ? cur.step : (currentIdx + 1)),
-      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : (currentIdx + 1)) + ' of 7',
+      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : (currentIdx + 1)) + ' of 8',
       key: cur.key,
       title: cur.label,
       summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
@@ -2320,6 +2416,20 @@ function getLaunchDashboardData(cycleId) {
   const emailLog = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
   const auditLog = readTabObjects_(CONFIG.TABS.AUDIT_LOG);
   const transcriptPrefill = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  let midQuarterCheckIns = [];
+  try {
+    const mqTab = CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS;
+    if (mqTab) {
+      const ss = getMasterSpreadsheet_();
+      if (ss && ss.getSheetByName && ss.getSheetByName(mqTab)) {
+        midQuarterCheckIns = readTabObjects_(mqTab).filter(function (ci) {
+          return !ci.Cycle_ID || String(ci.Cycle_ID).trim() === targetCycleId;
+        });
+      }
+    }
+  } catch (_) {
+    midQuarterCheckIns = [];
+  }
 
   const roster = getRosterFreshnessSummary(targetCycleId);
   const appUrl = getAppUrl_();
@@ -2364,6 +2474,7 @@ function getLaunchDashboardData(cycleId) {
     applications: applications,
     fundingLedger: fundingLedger,
     assignments: assignments,
+    midQuarterCheckIns: midQuarterCheckIns,
     emailLog: emailLog,
     incomingStudents: incomingStudents,
     roster: roster,
@@ -2384,6 +2495,7 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefill,
     fundingLedger: fundingLedger,
     cycleSnapshots: cycleSnapshots,
+    midQuarterCheckIns: midQuarterCheckIns,
     cycle: normalizedCycle,
     auditLog: auditLog,
     emailLog: emailLog
@@ -2517,6 +2629,7 @@ function getLaunchDashboardData(cycleId) {
       { view: 'faculty-update', label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', badge: metrics.drilldownBadges['faculty-update'] },
       { view: 'curation', label: 'GPC Curation Console', url: appUrl + '?view=curation', badge: metrics.drilldownBadges.curation },
       { view: 'apply', label: 'Student TA Application', url: appUrl + '?view=apply', badge: metrics.drilldownBadges.apply },
+      { view: 'mid-quarter-checkin', label: 'Mid-Quarter TA Check-In', url: appUrl + '?view=mid-quarter-checkin', badge: metrics.drilldownBadges['mid-quarter-checkin'] },
       { view: 'workbench', label: 'Allocation Workbench', url: appUrl + '?view=workbench', badge: metrics.drilldownBadges.workbench },
       { view: 'selftest', label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', badge: metrics.drilldownBadges.selftest }
     ],
@@ -2531,6 +2644,7 @@ function getLaunchDashboardData(cycleId) {
       gradReviewRosterUrl: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=roster#studentsData',
       uawContractUrl: settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL,
       workingTogetherUrl: settings.WORKING_TOGETHER_GUIDE_URL || CONFIG.WORKING_TOGETHER_GUIDE_URL,
+      midQuarterFormUrl: settings.MID_QUARTER_FORM_URL || CONFIG.MID_QUARTER_FORM_URL,
       academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
     }
   };
@@ -2682,7 +2796,7 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
   const validKeys = [
     'prepareCycle', 'facultyReview', 'forecastCoverage',
     'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions',
-    'evaluationsAndTimesheets'
+    'midQuarterCheckIn', 'evaluationsAndTimesheets'
   ];
   const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
   const tk = String(taskKey || '').trim();

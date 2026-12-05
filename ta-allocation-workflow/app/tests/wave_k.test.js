@@ -297,7 +297,7 @@ test('K9: StudentProfilePage has zero Georgia or standalone serif font declarati
 // ---------------------------------------------------------------------------
 test('K-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 21, 'Expected 21 .gs files');
+  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });
@@ -314,7 +314,7 @@ test('K-GUARD-2: Single-tooltip compliance, Husky palette, zero 999px pills, and
   });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 11);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');
