@@ -158,11 +158,10 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   vm.runInNewContext(fnMatch[0], bulletCtx);
 
   const staffedHtml = bulletCtx.buildCourseFillBulletSvg(
-    { quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 2, gap: 0, eligible: 8, waitlisted: 6 },
-    10
+    { quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 2, gap: 0, eligible: 8, waitlisted: 6 }
   );
   assert(staffedHtml.includes('<svg ') && staffedHtml.includes('viewBox="0 0 148 22"'), 'Must render 148x22 bullet SVG');
-  assert(staffedHtml.includes('#DCD8E6'), 'Must include #DCD8E6 eligible pool band');
+  assert(staffedHtml.includes('#F2F0F7'), 'Must include #F2F0F7 per-course track');
   assert(staffedHtml.includes('#4B2E83'), 'Fully staffed bar must use Husky purple #4B2E83');
   assert(staffedHtml.includes('#1F2933'), 'Must include #1F2933 target marker tick');
   assert(staffedHtml.includes('class="bullet-num"'), 'Must include compact .bullet-num inline caption');
@@ -172,8 +171,7 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(!/\stitle="/i.test(staffedHtml) && !/<title[\s>]/i.test(staffedHtml), 'Bullet SVG must have zero native title= and zero SVG <title>');
 
   const openHtml = bulletCtx.buildCourseFillBulletSvg(
-    { quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 5, waitlisted: 4 },
-    10
+    { quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 5, waitlisted: 4 }
   );
   assert(openHtml.includes('#85754D'), 'Open-gap bar must use UW gold #85754D');
   assert(openHtml.includes('Filled: 1 of 2 needed') && openHtml.includes('Need 1') && openHtml.includes('Eligible pool: 5'));
@@ -189,7 +187,7 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(!fillBlock.includes("sortTh('fill', 'eligible', 'Eligible'"), 'Separate Eligible column must be removed');
   assert(fillBlock.includes('colspan="6"'), 'Expanded & empty rows must use colspan="6"');
   assert(!fillBlock.includes('colspan="8"'), 'No legacy colspan="8" should remain in renderFillTable');
-  assert(fillBlock.includes('Bar = Filled · Tick = Needed · Shading = Eligible pool'), 'Must include concise inline bullet legend in #fillTallyLine');
+  assert(fillBlock.includes('Full bar = Needed TAs for this course · Purple = Staffed · Gold = Open/Extra'), 'Must include concise inline bullet legend in #fillTallyLine');
 });
 
 // ---------------------------------------------------------------------------

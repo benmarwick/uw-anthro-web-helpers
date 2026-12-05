@@ -8,8 +8,8 @@
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.45; }
-    header { background:var(--primary); color:#fff; padding:16px 24px; border-bottom:4px solid var(--accent); }
-    main { max-width:1380px; margin:16px auto 64px; padding:0 18px; }
+    header { background:var(--primary); color:#fff; padding:13px 24px 11px; border-bottom:4px solid var(--accent); }
+    main { max-width:1380px; margin:14px auto 64px; padding:0 18px; }
     .safe-banner { display:none; position:sticky; top:0; z-index:40; background:#3B3220; color:#FFF8EB; padding:10px 18px; font-size:13px; font-weight:700; border-bottom:3px solid var(--accent); text-align:center; }
     .safe-banner.show { display:block; }
     .guardrail { padding:11px 16px; border-radius:6px; margin-bottom:12px; font-size:14px; font-weight:600; }
@@ -22,15 +22,19 @@
     .asg-header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin-bottom:8px; }
     .asg-inline-legend { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--muted); line-height:1.35; }
     .asg-inline-legend strong { color:#4B5563; font-weight:600; }
-    .cycle-switcher { display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#fff; border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:8px 12px; margin-bottom:12px; }
+    .cycle-switcher { display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.2); }
     .cycle-switcher.show { display:flex; }
-    .cycle-switcher-btns { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .year-btn { background:#fff; color:var(--dark); border:1px solid var(--border); border-radius:5px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
-    .year-btn:hover { background:var(--tint); border-color:var(--primary); }
-    .year-btn.active { background:var(--primary); color:#fff; border-color:var(--primary); }
-    .year-btn.active .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
-    .year-btn:disabled { opacity:.75; cursor:wait; }
-    .cycle-switcher select { width:auto; min-width:155px; font-size:12px; }
+    .cycle-switcher-btns { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .cycle-switcher-lbl { font-size:11px; font-weight:700; color:rgba(255,255,255,0.88); text-transform:uppercase; letter-spacing:.04em; }
+    .cycle-switcher-note { font-size:11px; color:rgba(255,255,255,0.82); }
+    .year-btn, .cycle-btn { background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; line-height:1.3; }
+    .year-btn:hover, .cycle-btn:hover { background:rgba(255,255,255,0.24); border-color:var(--gold-soft); }
+    .year-btn.active, .cycle-btn.active { background:#fff; color:var(--dark); border-color:var(--gold-soft); font-weight:700; }
+    .year-btn .uw-spin, .cycle-btn .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
+    .year-btn.active .uw-spin, .cycle-btn.active .uw-spin { border-color:rgba(75,46,131,0.25); border-top-color:var(--primary); }
+    .year-btn:disabled, .cycle-btn:disabled { opacity:.75; cursor:wait; }
+    .cycle-switcher select { width:auto; min-width:140px; font-size:11px; padding:3px 7px; background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; }
+    .cycle-switcher select option { background:#fff; color:var(--text); }
     .tab-strip { display:flex; gap:6px; margin-bottom:14px; border-bottom:2px solid var(--border); padding-bottom:0; flex-wrap:wrap; }
     .tab-btn { background:transparent; border:1px solid transparent; border-bottom:none; padding:9px 16px; font-size:14px; font-weight:600; color:var(--muted); cursor:pointer; border-radius:6px 6px 0 0; margin-bottom:-2px; }
     .tab-btn:hover { color:var(--dark); background:var(--tint); }
@@ -226,6 +230,23 @@
     .bullet-num { font-size:11.5px; font-variant-numeric:tabular-nums; color:var(--text); cursor:help; }
     .bullet-num strong { font-weight:700; color:var(--dark); }
     .bullet-num .bullet-elig { color:var(--muted); font-weight:500; }
+    /* Wave V2 & V4: Add Assignment modal grid and TA Evaluations expandable full-text detail panel */
+    .form-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+    .form-field { display:flex; flex-direction:column; gap:3px; }
+    .form-field label { font-size:12px; font-weight:600; color:var(--dark); }
+    .form-field.full { grid-column:1 / -1; }
+    .eval-detail-row td { background:var(--bg); padding:10px 14px; }
+    .eval-detail-box { background:#fff; border:1px solid var(--border); border-left:3px solid var(--primary); border-radius:4px; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+    .eval-detail-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px 14px; }
+    .eval-sec { background:#FAFAFC; border:1px solid var(--border); border-radius:4px; padding:8px 10px; }
+    .eval-sec h4 { margin:0 0 5px; font-size:12px; color:var(--primary); text-transform:uppercase; letter-spacing:.03em; }
+    .eval-prose { white-space:pre-line; font-size:12.5px; color:var(--text); line-height:1.45; }
+    .eval-duties-list { margin:0; padding-left:16px; font-size:12px; color:var(--text); }
+    .eval-duties-list li { margin:2px 0; }
+    .eval-ratings-tbl { width:100%; border-collapse:collapse; font-size:12px; }
+    .eval-ratings-tbl th, .eval-ratings-tbl td { border:1px solid var(--border); padding:4px 7px; }
+    .eval-ratings-tbl th { background:var(--tint); color:var(--dark); font-weight:600; }
+    .eval-meta-footer { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; padding-top:6px; border-top:1px solid var(--border); font-size:12px; color:var(--muted); }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
@@ -247,12 +268,13 @@
   <div id="svgTooltip" role="tooltip"></div>
 
   <header>
-    <div style="max-width:1380px;margin:0 auto" class="row">
-      <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
-        <h1 style="margin:3px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
-      </div>
-      <div class="hdr-actions">
+    <div style="max-width:1380px;margin:0 auto">
+      <div class="row">
+        <div>
+          <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
+          <h1 style="margin:3px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        </div>
+        <div class="hdr-actions">
         <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
            data-tip="Opens the GPC Launch Control Center in a new tab to monitor Steps 0-6, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
            aria-label="Open GPC Launch Control Center in a new tab">
@@ -289,7 +311,9 @@
           <span class="btn-title">TA Evaluations</span>
           <span class="btn-age" id="agePushEvals">last pushed ...</span>
         </button>
+        </div>
       </div>
+      <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
     </div>
   </header>
 
@@ -302,14 +326,13 @@
 
     <div class="kpi-grid" id="kpiGrid"></div>
 
-    <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
-
     <div class="tab-strip" role="tablist">
       <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="jds" onclick="switchTab('jds')">Job Descriptions (<span id="tabCntJd">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="checkins" onclick="switchTab('checkins')">Mid-Quarter Check-Ins (<span id="tabCntCheckIns">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evals" onclick="switchTab('evals')">TA Evaluations (<span id="tabCntEvals">0</span>)</button>
     </div>
 
     <!-- TAB 1: ASSIGNMENTS -->
@@ -358,6 +381,9 @@
         </div>
         <div class="batch-bar">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn sm" id="btnOpenAddAsgModal" onclick="openAddAsgModal()"
+                    data-tip="Manually add a new TA and/or course row to Assignments for this academic cycle (supports brand-new courses and open unassigned slots)."
+                    aria-label="Add a new TA or course assignment row">+ Add TA / Course Row</button>
             <button type="button" class="btn secondary sm" id="btnSelectReadyChange" onclick="selectReadyOrChangeRows()"
                     data-tip="Checks every visible assignment row whose status is READY_TO_NOTIFY or CHANGE_PENDING so you can preview and send their emails together."
                     aria-label="Select Ready or Change Pending rows">Select Ready / Change Pending (0 visible)</button>
@@ -533,7 +559,126 @@
         </div>
       </div>
     </section>
+
+    <!-- TAB 6: TA EVALUATIONS WITH EXPANDABLE FULL-TEXT ROWS (WAVE V4) -->
+    <section id="tab-evals" class="tab-panel">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <div>
+            <h2 style="margin:0;font-size:17px">TA Evaluations <span id="evalSourceBadge" class="tag" style="margin-left:6px;font-weight:600"></span></h2>
+            <div id="evalTallyLine" class="muted" style="margin-top:2px"><span class="uw-spin" aria-hidden="true"></span>Loading TA evaluations...</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="btn secondary sm" onclick="openTaEvalModal()"
+                    data-tip="Opens the TA Evaluations Manager dialog to push a quarter, launch pending evaluations, send reminders, or sync PDFs back."
+                    aria-label="Manage TA evaluations">Manage &amp; Sync Evals</button>
+            <a id="lnkOpenEvalSystem" class="btn secondary sm" target="_blank" rel="noopener" href="#" style="display:none"
+               data-tip="Opens the standalone TA Evaluation System web app in a new tab."
+               aria-label="Open TA Evaluation System in a new tab">Open TA Evaluation System ↗</a>
+          </div>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="evalSearch" style="min-width:230px" placeholder="Filter course, TA, instructor, rating, narrative text..." oninput="renderEvalsTable()">
+          <select id="evalQuarterFilter" onchange="renderEvalsTable()"><option value="ALL">All Terms</option></select>
+          <select id="evalStatusFilter" onchange="renderEvalsTable()">
+            <option value="ALL">All Eval Statuses</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="IN_PROGRESS">In Progress</option>
+            <option value="NOT_STARTED">Not Started</option>
+            <option value="ESCALATED">Escalated</option>
+          </select>
+        </div>
+        <div id="evalsTableWrap" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:30px"></th>
+                <th>Term &amp; Course</th>
+                <th>TA &amp; Instructor</th>
+                <th>Status &amp; Dates</th>
+                <th>Rating &amp; Timesheet</th>
+                <th>Links</th>
+              </tr>
+            </thead>
+            <tbody id="evalsBody">
+              <tr><td colspan="6"><span class="uw-spin" aria-hidden="true"></span>Loading TA evaluations...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- ADD MANUAL TA / COURSE ASSIGNMENT MODAL (WAVE V2) -->
+  <div id="addAsgModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addAsgModalTitle">
+    <div class="modal-box" style="max-width:640px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="addAsgModalTitle" style="margin:0;color:var(--primary)">Add TA / Course Assignment Row</h3>
+        <button type="button" class="btn secondary sm" onclick="closeAddAsgModal()" data-tip="Close this dialog without adding a row" aria-label="Close Add TA / Course dialog">Close</button>
+      </div>
+      <p class="muted" style="margin:0 0 10px">Append a new TA assignment row or open course slot to Assignments for the active academic cycle. Brand-new course codes not yet in Courses are supported.</p>
+      <div class="form-grid-2">
+        <div class="form-field">
+          <label for="addAsgQuarter">Quarter *</label>
+          <select id="addAsgQuarter"></select>
+        </div>
+        <div class="form-field">
+          <label for="addAsgCourse">Course Code *</label>
+          <input type="text" id="addAsgCourse" list="knownCoursesList" placeholder="e.g. ANTH 210" oninput="onAddAsgCourseInput()">
+          <datalist id="knownCoursesList"></datalist>
+          <div id="addAsgNewCourseHint" class="muted" style="display:none;margin-top:2px;font-size:11px;color:#5C4A22"></div>
+        </div>
+        <div class="form-field">
+          <label for="addAsgTaName">TA Name (optional for open slot)</label>
+          <input type="text" id="addAsgTaName" list="knownStudentsList" placeholder="Start typing student name..." oninput="onAddAsgTaNameInput()">
+          <datalist id="knownStudentsList"></datalist>
+        </div>
+        <div class="form-field">
+          <label for="addAsgTaEmail">TA Email</label>
+          <input type="email" id="addAsgTaEmail" placeholder="student@uw.edu">
+        </div>
+        <div class="form-field">
+          <label for="addAsgInstrName">Instructor Name</label>
+          <input type="text" id="addAsgInstrName" placeholder="Faculty name">
+        </div>
+        <div class="form-field">
+          <label for="addAsgInstrEmail">Instructor Email</label>
+          <input type="email" id="addAsgInstrEmail" placeholder="prof@uw.edu">
+        </div>
+        <div class="form-field">
+          <label for="addAsgStatus">Assignment Status</label>
+          <select id="addAsgStatus">
+            <option value="PROPOSED" selected>PROPOSED</option>
+            <option value="READY_TO_NOTIFY">READY_TO_NOTIFY</option>
+            <option value="OFFER_SENT">OFFER_SENT</option>
+            <option value="CHANGE_PENDING">CHANGE_PENDING</option>
+            <option value="CHANGE_SENT">CHANGE_SENT</option>
+            <option value="ACCEPTED">ACCEPTED</option>
+            <option value="DECLINED">DECLINED</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="COMPLETED">COMPLETED</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="addAsgSchedule">Meeting Schedule (optional)</label>
+          <input type="text" id="addAsgSchedule" placeholder="e.g. TTh 1:30-3:20">
+        </div>
+        <div class="form-field full">
+          <label for="addAsgNotes">GPC Notes (optional)</label>
+          <textarea id="addAsgNotes" rows="2" placeholder="Persistent internal notes for this slot..."></textarea>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <span id="addAsgModalStatus" class="muted"></span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closeAddAsgModal()" data-tip="Cancel and close this dialog" aria-label="Cancel adding row">Cancel</button>
+          <button type="button" class="btn ok" id="addAsgSubmitBtn" onclick="submitAddAsgModal(this)"
+                  data-tip="Appends the new TA or course assignment row to Assignments for the active cycle."
+                  aria-label="Add assignment row">Add Row</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- TIME SCHEDULE SYNC MODAL (DIRECT BOOKMARKLET BRIDGE + JSON FALLBACK) -->
   <div id="tsSyncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tsModalTitle">
@@ -647,6 +792,7 @@
     const PENDING_DELETE_TIMERS = {};
     const DEL_ROW_TIP = 'Delete this assignment row (e.g., cancelled course or TA withdrawal). Includes a 5-second Undo option.';
     const EXPANDED_KEYS = new Set();
+    const EXPANDED_EVAL_IDS = new Set();
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
     let CURRENT_FILTERED_CHECKINS = [];
@@ -1873,21 +2019,33 @@
       updateBatchButtons();
     }
 
-    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + BULLET CHART) ---
-    function buildCourseFillBulletSvg(c, maxScale) {
-      const needed = Math.max(0, Number(c.slotsNeeded || 0));
+    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + PER-COURSE BULLET CHART) ---
+    function buildCourseFillBulletSvg(c) {
+      const needed = Math.max(1, Number(c.slotsNeeded || 1));
       const filled = Math.max(0, Number(c.filled || 0));
       const eligible = Math.max(0, Number(c.eligible || 0));
       const waitlisted = Math.max(0, Number(c.waitlisted || 0));
-      const scale = Math.max(4, Number(maxScale || 0), needed, filled, eligible);
 
       const W = 148;
       const H = 22;
-      const plotW = 144;
-      const eligW = eligible > 0 ? Math.min(W, Math.max(2, Math.round((eligible / scale) * plotW * 10) / 10)) : 0;
-      const filledW = filled > 0 ? Math.min(W, Math.max(2, Math.round((filled / scale) * plotW * 10) / 10)) : 0;
-      const targetX = needed > 0 ? Math.min(W - 2.5, Math.max(0, Math.round((needed / scale) * plotW * 10) / 10)) : -1;
-      const barFill = filled >= needed ? '#4B2E83' : '#85754D';
+      const innerW = 144;
+      let barsHtml = '';
+      let tickX = innerW;
+
+      if (filled <= needed) {
+        const fillW = filled > 0 ? Math.max(2, Math.round((filled / needed) * innerW * 10) / 10) : 0;
+        const barFill = filled >= needed ? '#4B2E83' : '#85754D';
+        tickX = innerW;
+        if (fillW > 0) {
+          barsHtml = '<rect x="0" y="6" width="' + fillW + '" height="10" fill="' + barFill + '" rx="1.5"/>';
+        }
+      } else {
+        tickX = Math.max(2, Math.min(innerW - 4, Math.round((needed / filled) * innerW * 10) / 10));
+        const extraW = Math.max(2, Math.round((innerW - tickX) * 10) / 10);
+        barsHtml =
+          '<rect x="0" y="6" width="' + tickX + '" height="10" fill="#4B2E83" rx="1.5"/>' +
+          '<rect x="' + tickX + '" y="6" width="' + extraW + '" height="10" fill="#85754D" rx="1.5"/>';
+      }
 
       const gap = Number(c.gap !== undefined ? c.gap : (needed - filled));
       let gapText = 'Full';
@@ -1898,10 +2056,9 @@
         ' needed (' + gapText + ') · Eligible pool: ' + eligible + ' · Waitlisted: ' + waitlisted;
 
       const svg = '<svg class="fill-bullet-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-        '<rect x="0" y="4" width="' + W + '" height="14" fill="#F2F0F7" rx="2"/>' +
-        (eligW > 0 ? ('<rect x="0" y="4" width="' + eligW + '" height="14" fill="#DCD8E6" rx="2"/>') : '') +
-        (filledW > 0 ? ('<rect x="0" y="7" width="' + filledW + '" height="8" fill="' + barFill + '" rx="1.5"/>') : '') +
-        (targetX >= 0 ? ('<rect x="' + targetX + '" y="3" width="2.5" height="16" fill="#1F2933" rx="0.5"/>') : '') +
+        '<rect x="0" y="4" width="' + innerW + '" height="14" fill="#F2F0F7" rx="2"/>' +
+        barsHtml +
+        '<rect x="' + tickX + '" y="3" width="2.5" height="16" fill="#1F2933" rx="0.5"/>' +
         '</svg>';
 
       return '<div class="fill-bullet-cell">' + svg +
@@ -1920,7 +2077,7 @@
 
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
-      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Bar = Filled · Tick = Needed · Shading = Eligible pool (click any row to inspect ranked candidates).';
+      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Full bar = Needed TAs for this course · Purple = Staffed · Gold = Open/Extra (click any row to inspect ranked candidates).';
       const rankNote = (WB.actionTimestamps && WB.actionTimestamps.rankingRunLabel) ? (' · ' + WB.actionTimestamps.rankingRunLabel) : '';
       document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open' + rankNote;
 
@@ -1979,8 +2136,6 @@
         return cmp * fst.dir;
       });
 
-      const maxScale = Math.max(4, ...visibleFill.map(x => Math.max(Number(x.slotsNeeded || 0), Number(x.filled || 0), Number(x.eligible || 0))));
-
       const rowsHtml = visibleFill.map(c => {
         const ck = matchKey(c.course, c.quarter);
         const expanded = EXPANDED_KEYS.has(ck);
@@ -2006,7 +2161,7 @@
           '<td style="width:42px;text-align:center">' + dot + '</td>' +
           '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
-          '<td>' + buildCourseFillBulletSvg(c, maxScale) + '</td>' +
+          '<td>' + buildCourseFillBulletSvg(c) + '</td>' +
           '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
           '</tr>';
@@ -2117,7 +2272,7 @@
         return html;
       }).join('');
 
-      const bulletColTip = 'Bullet chart on a shared scale: inner bar = Filled TA slots (Husky purple when met, gold when open), vertical black tick = Needed slots, shaded band = Eligible ranked pool. Hover any bar for exact numbers.';
+      const bulletColTip = 'Per-course bullet bar: full bar = Needed TAs for this course; Husky purple = Staffed; gold = Open or extra slots past the target tick. Hover any bar for exact numbers.';
       const staffingTip = 'Course staffing status: Need N = open TA slots to fill; Full = all requested slots filled; +N extra = extra TA slots assigned beyond forecast.';
       document.getElementById('fillTable').innerHTML =
         '<table><thead><tr>' +
@@ -2731,6 +2886,318 @@
       }).saveMidQuarterGpcNote(checkInId, noteVal, true);
     }
 
+    // --- WAVE V2: ADD MANUAL TA / COURSE ASSIGNMENT MODAL ---
+    function openAddAsgModal() {
+      const modal = document.getElementById('addAsgModal');
+      if (!modal) return;
+      const qSel = document.getElementById('addAsgQuarter');
+      if (qSel) {
+        const cyc = (WB && WB.cycle) || {};
+        const qs = Array.from(new Set([cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP]
+          .concat((WB && WB.assignments ? WB.assignments.map(a => a.Quarter) : []))
+          .filter(Boolean)));
+        qSel.innerHTML = qs.map(q => '<option value="' + esc(q) + '">' + esc(q) + '</option>').join('') ||
+          '<option value="AUT">AUT</option><option value="WIN">WIN</option><option value="SPR">SPR</option>';
+        const curFilterQ = document.getElementById('quarterFilter') && document.getElementById('quarterFilter').value;
+        if (curFilterQ && curFilterQ !== 'ALL' && qs.indexOf(curFilterQ) !== -1) qSel.value = curFilterQ;
+      }
+      ['addAsgCourse', 'addAsgTaName', 'addAsgTaEmail', 'addAsgInstrName', 'addAsgInstrEmail', 'addAsgSchedule', 'addAsgNotes'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const stSel = document.getElementById('addAsgStatus');
+      if (stSel) stSel.value = 'PROPOSED';
+      const hint = document.getElementById('addAsgNewCourseHint');
+      if (hint) { hint.textContent = ''; hint.style.display = 'none'; }
+      const statusEl = document.getElementById('addAsgModalStatus');
+      if (statusEl) statusEl.textContent = '';
+      modal.classList.add('open');
+    }
+
+    function closeAddAsgModal() {
+      const modal = document.getElementById('addAsgModal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function onAddAsgCourseInput() {
+      const inp = document.getElementById('addAsgCourse');
+      const hint = document.getElementById('addAsgNewCourseHint');
+      if (!inp) return;
+      const raw = String(inp.value || '').trim();
+      if (!raw) {
+        if (hint) { hint.textContent = ''; hint.style.display = 'none'; }
+        return;
+      }
+      const norm = normCode(raw);
+      const list = (WB && Array.isArray(WB.knownCourseOptions)) ? WB.knownCourseOptions : [];
+      const hit = list.find(c => normCode(c.code) === norm);
+      if (hit) {
+        if (hint) { hint.textContent = hit.title ? ('Catalog course: ' + hit.title) : ''; hint.style.display = hit.title ? 'block' : 'none'; }
+        const iname = document.getElementById('addAsgInstrName');
+        const iemail = document.getElementById('addAsgInstrEmail');
+        if (iname && !iname.value && hit.instructorName) iname.value = hit.instructorName;
+        if (iemail && !iemail.value && hit.instructorEmail) iemail.value = hit.instructorEmail;
+      } else if (hint) {
+        hint.textContent = 'New course code (not yet in Courses catalog): will be added directly to Assignments.';
+        hint.style.display = 'block';
+      }
+    }
+
+    function onAddAsgTaNameInput() {
+      const inp = document.getElementById('addAsgTaName');
+      const emailInp = document.getElementById('addAsgTaEmail');
+      if (!inp || !emailInp) return;
+      const raw = String(inp.value || '').trim().toLowerCase();
+      if (!raw) return;
+      const list = (WB && Array.isArray(WB.studentRosterOptions)) ? WB.studentRosterOptions : [];
+      const hit = list.find(s => String(s.name || '').trim().toLowerCase() === raw || String(s.email || '').trim().toLowerCase() === raw);
+      if (hit && hit.email) {
+        emailInp.value = hit.email;
+      }
+    }
+
+    function submitAddAsgModal(btn) {
+      const quarter = String((document.getElementById('addAsgQuarter') && document.getElementById('addAsgQuarter').value) || '').trim();
+      const courseCode = String((document.getElementById('addAsgCourse') && document.getElementById('addAsgCourse').value) || '').trim();
+      const taName = String((document.getElementById('addAsgTaName') && document.getElementById('addAsgTaName').value) || '').trim();
+      const taEmail = String((document.getElementById('addAsgTaEmail') && document.getElementById('addAsgTaEmail').value) || '').trim();
+      const instructorName = String((document.getElementById('addAsgInstrName') && document.getElementById('addAsgInstrName').value) || '').trim();
+      const instructorEmail = String((document.getElementById('addAsgInstrEmail') && document.getElementById('addAsgInstrEmail').value) || '').trim();
+      const meetingSchedule = String((document.getElementById('addAsgSchedule') && document.getElementById('addAsgSchedule').value) || '').trim();
+      const status = String((document.getElementById('addAsgStatus') && document.getElementById('addAsgStatus').value) || 'PROPOSED').trim();
+      const gpcNotes = String((document.getElementById('addAsgNotes') && document.getElementById('addAsgNotes').value) || '').trim();
+      const statusEl = document.getElementById('addAsgModalStatus');
+
+      if (!quarter || !courseCode) {
+        if (statusEl) statusEl.textContent = 'Quarter and Course Code are required.';
+        return;
+      }
+      if (statusEl) statusEl.textContent = 'Adding row...';
+      setBtnBusy(btn, true, 'Adding...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        closeAddAsgModal();
+        const extra = res && res.isNewCourse ? ' (new course code)' : '';
+        const msg = 'Added ' + ((res && res.courseCode) || courseCode) + ' (' + ((res && res.quarter) || quarter) + ', Slot #' + Number((res && res.slotIndex) || 1) + ')' + extra + '.';
+        setActionBanner('ok', msg);
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        const msg = e && e.message ? e.message : String(e);
+        if (statusEl) statusEl.textContent = msg;
+      }).addManualAssignmentRow({
+        cycleId: ACTIVE_CYCLE_ID,
+        quarter: quarter,
+        courseCode: courseCode,
+        taName: taName,
+        taEmail: taEmail,
+        instructorName: instructorName,
+        instructorEmail: instructorEmail,
+        meetingSchedule: meetingSchedule,
+        status: status,
+        gpcNotes: gpcNotes
+      });
+    }
+
+    // --- TAB 6: TA EVALUATIONS WITH EXPANDABLE FULL-TEXT ROWS (WAVE V4) ---
+    function classifyEvalBucket(statusRaw) {
+      const st = String(statusRaw || 'NOT_STARTED').trim().toUpperCase();
+      if (st === 'COMPLETED' || st === 'COMPLETE' || st === 'FINALIZED') return 'COMPLETED';
+      if (st === 'ESCALATED' || st.indexOf('ESCALAT') !== -1) return 'ESCALATED';
+      if (st === 'NOT_STARTED' || !st) return 'NOT_STARTED';
+      return 'IN_PROGRESS';
+    }
+
+    function toggleEvalExpand(evalId) {
+      const id = String(evalId || '');
+      if (!id) return;
+      if (EXPANDED_EVAL_IDS.has(id)) EXPANDED_EVAL_IDS.delete(id);
+      else EXPANDED_EVAL_IDS.add(id);
+      renderEvalsTable();
+    }
+
+    function buildEvalDetailHtml(ev) {
+      const ratingsList = Array.isArray(ev.ratingsList) ? ev.ratingsList : [];
+      const dutiesList = Array.isArray(ev.dutiesList) ? ev.dutiesList : [];
+      const sections = [];
+
+      if (ev.overallRating || ratingsList.length) {
+        const rowsHtml = ratingsList.map(rt =>
+          '<tr><td>' + esc(rt.criterion || 'Criterion') + '</td><td><strong>' + esc(rt.rating || '—') + '</strong></td></tr>'
+        ).join('');
+        sections.push(
+          '<div class="eval-sec">' +
+            '<h4>Ratings &amp; Overall Assessment</h4>' +
+            (ev.overallRating ? ('<div style="margin-bottom:5px;font-size:12.5px"><strong>Overall Rating:</strong> ' + esc(ev.overallRating) + '</div>') : '') +
+            (rowsHtml ? ('<table class="eval-ratings-tbl"><thead><tr><th>Criterion</th><th>Rating</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>') : '') +
+          '</div>'
+        );
+      }
+
+      if (ev.evalBasis || ev.visitationDate || ev.visitationDescription) {
+        sections.push(
+          '<div class="eval-sec">' +
+            '<h4>UW Policy 5.1 Observation &amp; Evaluation Basis</h4>' +
+            (ev.evalBasis ? ('<div class="eval-prose"><strong>Basis:</strong> ' + esc(ev.evalBasis) + '</div>') : '') +
+            (ev.visitationDate ? ('<div class="eval-prose" style="margin-top:3px"><strong>Observation Date:</strong> ' + esc(ev.visitationDate) + '</div>') : '') +
+            (ev.visitationDescription ? ('<div class="eval-prose" style="margin-top:4px">' + esc(ev.visitationDescription) + '</div>') : '') +
+          '</div>'
+        );
+      }
+
+      if (ev.strengths || ev.concerns || ev.feedback) {
+        sections.push(
+          '<div class="eval-sec">' +
+            '<h4>Instructor Evaluation Narratives</h4>' +
+            (ev.strengths ? ('<div style="margin-bottom:6px"><strong>Strengths:</strong><div class="eval-prose">' + esc(ev.strengths) + '</div></div>') : '') +
+            (ev.concerns ? ('<div style="margin-bottom:6px"><strong>Areas for Improvement / Concerns:</strong><div class="eval-prose">' + esc(ev.concerns) + '</div></div>') : '') +
+            (ev.feedback ? ('<div><strong>Additional Feedback:</strong><div class="eval-prose">' + esc(ev.feedback) + '</div></div>') : '') +
+          '</div>'
+        );
+      }
+
+      if (ev.taResponse) {
+        sections.push(
+          '<div class="eval-sec">' +
+            '<h4>TA Response / Reflection</h4>' +
+            '<div class="eval-prose">' + esc(ev.taResponse) + '</div>' +
+          '</div>'
+        );
+      }
+
+      if (dutiesList.length || ev.otherDuties) {
+        sections.push(
+          '<div class="eval-sec">' +
+            '<h4>Assigned Duties Checklist</h4>' +
+            (dutiesList.length ? ('<ul class="eval-duties-list">' + dutiesList.map(d => '<li>' + esc(d) + '</li>').join('') + '</ul>') : '') +
+            (ev.otherDuties ? ('<div class="eval-prose" style="margin-top:5px"><strong>Other Duties:</strong> ' + esc(ev.otherDuties) + '</div>') : '') +
+          '</div>'
+        );
+      }
+
+      const bodyContent = sections.length
+        ? ('<div class="eval-detail-grid">' + sections.join('') + '</div>')
+        : '<div class="muted">No evaluation narrative, ratings, or duties text recorded yet (current status: ' + esc(ev.status || 'NOT_STARTED') + ').</div>';
+
+      const sigParts = [];
+      if (ev.profSignature) sigParts.push('Instructor signature: ' + esc(ev.profSignature));
+      if (ev.taSignature) sigParts.push('TA signature: ' + esc(ev.taSignature));
+      const docLinks = [];
+      if (ev.pdfUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '" data-tip="Open the signed TA Evaluation PDF in Drive" aria-label="Open Signed Eval PDF">Signed Eval PDF ↗</a>');
+      if (ev.jobDescPdfUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.jobDescPdfUrl) + '" data-tip="Open the linked Start-of-Quarter Job Description PDF" aria-label="Open Job Description PDF">Job Description PDF ↗</a>');
+      if (ev.timesheetUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.timesheetUrl) + '" data-tip="Open this TA\'s weekly timesheet" aria-label="Open Timesheet">Timesheet ↗</a>');
+
+      return '<div class="eval-detail-box">' +
+        bodyContent +
+        '<div class="eval-meta-footer">' +
+          '<span>' + (sigParts.length ? sigParts.join(' · ') : ('Evaluation ID: ' + esc(ev.evaluationId || '—'))) + '</span>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (docLinks.length ? docLinks.join('') : '<span class="muted">No archived documents yet</span>') + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderEvalsTable() {
+      if (!WB) return;
+      const allRows = Array.isArray(WB.taEvaluations) ? WB.taEvaluations : [];
+      const qf = (document.getElementById('evalQuarterFilter') && document.getElementById('evalQuarterFilter').value) || 'ALL';
+      const sf = (document.getElementById('evalStatusFilter') && document.getElementById('evalStatusFilter').value) || 'ALL';
+      const qSearch = ((document.getElementById('evalSearch') && document.getElementById('evalSearch').value) || '').trim().toLowerCase();
+
+      const rows = allRows.filter(ev => {
+        const bucket = classifyEvalBucket(ev.status);
+        if (qf !== 'ALL' && String(ev.term || '') !== qf) return false;
+        if (sf !== 'ALL' && bucket !== sf) return false;
+        if (!qSearch) return true;
+        const ratingsTxt = Array.isArray(ev.ratingsList) ? ev.ratingsList.map(r => (r.criterion || '') + ' ' + (r.rating || '')).join(' ') : '';
+        const dutiesTxt = Array.isArray(ev.dutiesList) ? ev.dutiesList.join(' ') : '';
+        const hay = [
+          ev.term, ev.courseCode, courseTitleFor(ev.courseCode),
+          ev.taName, ev.taEmail, ev.profName, ev.profEmail, ev.status,
+          ev.overallRating, ev.evalBasis, ev.visitationDescription,
+          ev.strengths, ev.concerns, ev.feedback, ev.taResponse,
+          ratingsTxt, dutiesTxt, ev.otherDuties
+        ].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const tabCntEvals = document.getElementById('tabCntEvals');
+      if (tabCntEvals) tabCntEvals.textContent = formatTabCount(rows.length, allRows.length);
+
+      let compCount = 0;
+      let progCount = 0;
+      let notStartCount = 0;
+      let escCount = 0;
+      rows.forEach(ev => {
+        const b = classifyEvalBucket(ev.status);
+        if (b === 'COMPLETED') compCount++;
+        else if (b === 'ESCALATED') escCount++;
+        else if (b === 'NOT_STARTED') notStartCount++;
+        else progCount++;
+      });
+
+      const srcBadge = document.getElementById('evalSourceBadge');
+      if (srcBadge) {
+        const srcText = WB.taEvaluationsSourceLabel || (WB.safeModeActive ? 'Safe-Mode Sandbox' : 'Live TA Evaluations');
+        srcBadge.textContent = srcText;
+        srcBadge.style.display = srcText ? 'inline-block' : 'none';
+      }
+
+      const tallyEl = document.getElementById('evalTallyLine');
+      if (tallyEl) {
+        const prefix = rows.length < allRows.length ? ('Showing ' + rows.length + ' of ' + allRows.length + ' · ') : '';
+        const errSuffix = WB.taEvaluationsError ? (' · Note: ' + WB.taEvaluationsError) : '';
+        tallyEl.textContent = prefix + compCount + ' completed · ' + progCount + ' in progress · ' + notStartCount + ' not started' +
+          (escCount > 0 ? (' · ' + escCount + ' escalated') : '') + ' — click any row to read full evaluation text.' + errSuffix;
+      }
+
+      const tbody = document.getElementById('evalsBody');
+      if (!tbody) return;
+      const rowsHtml = rows.map(ev => {
+        const eid = String(ev.evaluationId || (ev.term + '|' + ev.courseCode + '|' + ev.taEmail));
+        const expanded = EXPANDED_EVAL_IDS.has(eid);
+        const bucket = classifyEvalBucket(ev.status);
+        const stClass = bucket === 'COMPLETED' ? 'cf-ok' : (bucket === 'ESCALATED' ? 'cf-open' : (bucket === 'IN_PROGRESS' ? 'cf-info' : 'cf-muted'));
+        const compDay = shortIsoDay(ev.completedDate);
+        const lastDay = shortIsoDay(ev.lastActionDate || ev.createdDate);
+        const dateNote = compDay
+          ? ('<div class="muted">Done ' + esc(compDay) + '</div>')
+          : (lastDay ? ('<div class="muted">Updated ' + esc(lastDay) + '</div>') : '');
+
+        const profileIcon = ev.taEmail
+          ? studentProfileLink('👤', ev.taEmail, false, 'Open Unified Per-Student TA & Graduate Record' + (ev.taName ? (' for ' + ev.taName) : ''), 'ta-icon-link')
+          : '';
+        const taDisplay = '<strong>' + esc(ev.taName || ev.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
+          (ev.profName ? ('<div class="muted">Instr: ' + esc(ev.profName) + '</div>') : '');
+
+        const ratingBadge = ev.overallRating
+          ? ('<div><strong>' + esc(ev.overallRating) + '</strong></div>')
+          : '<div class="muted">No rating yet</div>';
+        const tsBadge = ev.timesheetUrl
+          ? ('<a class="ase-link" target="_blank" rel="noopener" href="' + esc(ev.timesheetUrl) + '" onclick="event.stopPropagation()" data-tip="Open this TA\'s weekly timesheet" aria-label="Open TA timesheet">Timesheet ↗</a>')
+          : (ev.timesheetUploaded ? '<span class="muted">Timesheet confirmed</span>' : '<span class="muted">No timesheet</span>');
+
+        const linkParts = [];
+        if (ev.pdfUrl) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '" onclick="event.stopPropagation()" data-tip="Open signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">PDF ↗</a>');
+        if (ev.formUrl) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.formUrl) + '" onclick="event.stopPropagation()" data-tip="Open live TA Evaluation form" aria-label="Open TA Evaluation form">Form ↗</a>');
+        if (!linkParts.length) linkParts.push('<span class="muted">—</span>');
+
+        let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleEvalExpand(\'' + esc(eid).replace(/'/g, "\\'") + '\')">' +
+          '<td style="text-align:center"><button type="button" class="expand-btn" aria-label="Toggle full evaluation text">' + (expanded ? '▾' : '▸') + '</button></td>' +
+          '<td><strong>' + esc(ev.term || '—') + '</strong><br>' + courseTipSpan(ev.courseCode, true) + '</td>' +
+          '<td>' + taDisplay + '</td>' +
+          '<td class="' + stClass + '"><strong>' + esc(ev.status || 'NOT_STARTED') + '</strong>' + dateNote + '</td>' +
+          '<td>' + ratingBadge + tsBadge + '</td>' +
+          '<td style="white-space:nowrap">' + linkParts.join(' ') + '</td>' +
+          '</tr>';
+        if (expanded) {
+          html += '<tr class="eval-detail-row"><td colspan="6">' + buildEvalDetailHtml(ev) + '</td></tr>';
+        }
+        return html;
+      }).join('');
+
+      tbody.innerHTML = rowsHtml || '<tr><td colspan="6" class="muted">No TA evaluations match this filter for the selected academic cycle.</td></tr>';
+    }
+
     function renderCycleSwitcher(d) {
       const bar = document.getElementById('cycleSwitcherBar');
       if (!bar) return;
@@ -2756,15 +3223,15 @@
       const btnsHtml = primaryItems.map(item => {
         const isOn = item.cycleId === curId;
         const tip = 'Switch Workbench to view only ' + item.cycleId + ' (' + (item.quartersLabel || '') + ') assignments, fill rates, and summaries.';
-        return '<button type="button" class="year-btn' + (isOn ? ' active' : '') + '" ' +
-          'data-cycle="' + esc(item.cycleId) + '" ' +
+        return '<button type="button" class="year-btn cycle-btn' + (isOn ? ' active' : '') + '" ' +
+          'data-cycle="' + esc(item.cycleId) + '" data-cycle-id="' + esc(item.cycleId) + '" ' +
           'data-tip="' + esc(tip) + '" aria-label="' + esc(item.label) + '" ' +
-          'onclick="switchWorkbenchCycle(\'' + esc(item.cycleId) + '\', this)">' + esc(item.label) + '</button>';
+          'onclick="switchCycle(\'' + esc(item.cycleId) + '\', this)">' + esc(item.label) + '</button>';
       }).join('');
 
       let extraHtml = '';
       if (extraCycles.length) {
-        extraHtml = '<select id="cycleExtraSelect" aria-label="Switch to another academic cycle" onchange="if(this.value) switchWorkbenchCycle(this.value, null)">' +
+        extraHtml = '<select id="cycleExtraSelect" aria-label="Switch to another academic cycle" onchange="if(this.value) switchCycle(this.value, null)">' +
           '<option value="">Other cycles (' + extraCycles.length + ')...</option>' +
           extraCycles.map(c =>
             '<option value="' + esc(c.cycleId) + '"' + (c.cycleId === curId ? ' selected' : '') + '>' + esc(c.cycleId + (c.quartersLabel ? (' · ' + c.quartersLabel) : '')) + '</option>'
@@ -2774,12 +3241,16 @@
 
       bar.innerHTML =
         '<div class="cycle-switcher-btns">' +
-          '<span style="font-size:12px;font-weight:700;color:var(--dark);text-transform:uppercase;letter-spacing:.03em">Academic Year:</span>' +
+          '<span class="cycle-switcher-lbl">AY:</span>' +
           btnsHtml +
           extraHtml +
         '</div>' +
-        '<span class="muted">Viewing <strong>' + esc(curId) + '</strong> only (never mixed across years)</span>';
+        '<span class="cycle-switcher-note">Viewing <strong>' + esc(curId) + '</strong> only</span>';
       bar.classList.add('show');
+    }
+
+    function switchCycle(cycleId, btn) {
+      return switchWorkbenchCycle(cycleId, btn);
     }
 
     function switchWorkbenchCycle(cycleId, btn) {
@@ -2796,6 +3267,7 @@
       DIRTY_IDS.clear();
       SELECTED_ASG_IDS.clear();
       EXPANDED_KEYS.clear();
+      EXPANDED_EVAL_IDS.clear();
       ACTIVE_CYCLE_ID = target;
       if (btn) setBtnBusy(btn, true);
       loadWorkbench(target, btn);
@@ -2865,6 +3337,32 @@
       const lnkCiForm = document.getElementById('lnkOpenCheckInForm');
       if (lnkCiForm) lnkCiForm.href = (d.appUrl || '') + '?view=mid-quarter-checkin';
 
+      const evalRows = Array.isArray(d.taEvaluations) ? d.taEvaluations : [];
+      const tabCntEv = document.getElementById('tabCntEvals');
+      if (tabCntEv) tabCntEv.textContent = evalRows.length;
+      const lnkEvalSys = document.getElementById('lnkOpenEvalSystem');
+      if (lnkEvalSys) {
+        if (d.taEvalWebAppUrl) {
+          lnkEvalSys.href = d.taEvalWebAppUrl;
+          lnkEvalSys.style.display = 'inline-block';
+        } else {
+          lnkEvalSys.style.display = 'none';
+        }
+      }
+
+      const courseDl = document.getElementById('knownCoursesList');
+      if (courseDl) {
+        courseDl.innerHTML = (d.knownCourseOptions || []).map(c =>
+          '<option value="' + esc(c.code) + '">' + esc(c.title ? (c.code + ' — ' + c.title) : c.code) + '</option>'
+        ).join('');
+      }
+      const studentDl = document.getElementById('knownStudentsList');
+      if (studentDl) {
+        studentDl.innerHTML = (d.studentRosterOptions || []).map(s =>
+          '<option value="' + esc(s.name) + '">' + esc(s.email ? (s.name + ' (' + s.email + ')') : s.name) + '</option>'
+        ).join('');
+      }
+
       const prevQ = document.getElementById('quarterFilter').value;
       const qs = Array.from(new Set((d.assignments || []).map(a => a.Quarter))).filter(Boolean);
       document.getElementById('quarterFilter').innerHTML = '<option value="ALL">All Quarters</option>' + qs.map(q => '<option' + (q === prevQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
@@ -2884,6 +3382,13 @@
         ciFilterSel.innerHTML = '<option value="ALL">All Quarters</option>' + ciQs.map(q => '<option' + (q === prevCiQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
       }
 
+      const evalFilterSel = document.getElementById('evalQuarterFilter');
+      if (evalFilterSel) {
+        const prevEvQ = evalFilterSel.value;
+        const evQs = Array.from(new Set(evalRows.map(r => r.term).concat(qs))).filter(Boolean);
+        evalFilterSel.innerHTML = '<option value="ALL">All Terms</option>' + evQs.map(q => '<option' + (q === prevEvQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+      }
+
       const prevGridProg = document.getElementById('gridProgFilter').value;
       const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
       document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
@@ -2893,6 +3398,7 @@
       renderAllocationSummary();
       renderJdTable();
       renderCheckInsTable();
+      renderEvalsTable();
       const evalModal = document.getElementById('taEvalModal');
       if (evalModal && evalModal.classList.contains('open')) {
         renderTaEvalModalBody();
@@ -2914,8 +3420,11 @@
     function load() {
       loadWorkbench(ACTIVE_CYCLE_ID);
     }
-    if (String(window.location.hash || '').toLowerCase() === '#checkins') {
+    const INIT_HASH = String(window.location.hash || '').toLowerCase();
+    if (INIT_HASH === '#checkins') {
       switchTab('checkins');
+    } else if (INIT_HASH === '#evals') {
+      switchTab('evals');
     }
     load();
   </script>

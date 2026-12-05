@@ -1871,9 +1871,11 @@ function getWorkbenchData(cycleId) {
     ? Boolean(isSafeModeActive_(settings, targetCycleObj))
     : (String(settings.SAFE_MODE_EMAIL_ONLY || '').trim().toUpperCase() === 'TRUE' || isDryRunCycle);
 
+  let courseRows = [];
   let courseTitles = {};
   try {
-    courseTitles = buildWorkbenchCourseTitlesMap_(readTabObjects_(CONFIG.TABS.COURSES));
+    courseRows = readTabObjects_(CONFIG.TABS.COURSES);
+    courseTitles = buildWorkbenchCourseTitlesMap_(courseRows);
   } catch (e) {}
 
   let prefillRows = [];
@@ -1987,6 +1989,32 @@ function getWorkbenchData(cycleId) {
     } catch (e) {}
   }
 
+  const rosterAndCourses = buildWorkbenchRosterAndCourseOptions_(
+    applications,
+    ledgerRows,
+    incomingRows,
+    assignments,
+    courseRows,
+    forecast
+  );
+
+  let evalBundle = {
+    rows: [],
+    summary: { total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0, isSafeMode: Boolean(safeModeActive || isDryRunCycle) },
+    sourceLabel: (safeModeActive || isDryRunCycle) ? 'Safe-Mode Sandbox (TA_Evaluations_SafeMode)' : 'Live TA Evaluation System (TA_Evaluations)',
+    error: ''
+  };
+  try {
+    if (typeof getWorkbenchTaEvaluations_ === 'function') {
+      const loadedEvals = getWorkbenchTaEvaluations_(targetCycleObj, Boolean(safeModeActive || isDryRunCycle), appUrl, settings);
+      if (loadedEvals && typeof loadedEvals === 'object') {
+        evalBundle = loadedEvals;
+      }
+    }
+  } catch (e) {
+    evalBundle.error = e && e.message ? e.message : String(e);
+  }
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -1996,6 +2024,13 @@ function getWorkbenchData(cycleId) {
     isDryRunCycle: isDryRunCycle,
     liveTaEvaluations: liveTaEvaluations,
     safeModeEvaluations: safeModeEvaluations,
+    taEvaluations: Array.isArray(evalBundle.rows) ? evalBundle.rows : [],
+    taEvaluationsSummary: evalBundle.summary || { total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0, isSafeMode: Boolean(safeModeActive || isDryRunCycle) },
+    taEvaluationsSourceLabel: String(evalBundle.sourceLabel || ''),
+    taEvaluationsError: String(evalBundle.error || ''),
+    taEvalWebAppUrl: String(settings.TA_EVAL_WEB_APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim(),
+    studentRosterOptions: rosterAndCourses.studentRosterOptions,
+    knownCourseOptions: rosterAndCourses.knownCourseOptions,
     courseTitles: courseTitles,
     mygradLinksByEmail: mygradLinksByEmail,
     priorTaCountByEmail: priorTaCountByEmail,
@@ -2013,6 +2048,340 @@ function getWorkbenchData(cycleId) {
       part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : ''
     }
   };
+}
+
+/**
+ * Wave V2: Pure helper building deduplicated sorted student roster options and
+ * known course options for the Workbench "+ Add TA / Course Row" modal datalists.
+ */
+function buildWorkbenchRosterAndCourseOptions_(applications, ledgerRows, incomingRows, assignments, courseRows, forecast) {
+  const studentsByKey = {};
+  function addStudent(name, email, program) {
+    const em = String(email || '').trim().toLowerCase();
+    const nm = String(name || '').trim();
+    const pr = String(program || '').trim();
+    if (!em && !nm) return;
+    const key = em || ('name:' + nm.toLowerCase());
+    if (!studentsByKey[key]) {
+      studentsByKey[key] = { name: nm || em, email: em, program: pr };
+    } else {
+      if (nm && (!studentsByKey[key].name || studentsByKey[key].name === studentsByKey[key].email)) {
+        studentsByKey[key].name = nm;
+      }
+      if (pr && !studentsByKey[key].program) studentsByKey[key].program = pr;
+    }
+  }
+
+  (applications || []).forEach(function (a) {
+    const nm = (String(a.First_Name || '').trim() + ' ' + String(a.Last_Name || '').trim()).trim() || String(a.Student_Name || '').trim();
+    addStudent(nm, a.Student_Email, a.Program);
+  });
+  (ledgerRows || []).forEach(function (r) {
+    addStudent(r.Student_Name || r.Name, r.Student_Email || r.Email, r.Program);
+  });
+  (incomingRows || []).forEach(function (r) {
+    const nm = String(r.Student_Name || r.Full_Name || '').trim() ||
+      (String(r.First_Name || '').trim() + ' ' + String(r.Last_Name || '').trim()).trim();
+    addStudent(nm, r.Student_Email || r.UW_Email || r.Email, r.Program);
+  });
+  (assignments || []).forEach(function (a) {
+    addStudent(a.TA_Name, a.TA_Email, a.TA_Program);
+  });
+
+  const studentRosterOptions = Object.keys(studentsByKey).map(function (k) {
+    return studentsByKey[k];
+  }).sort(function (a, b) {
+    return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) ||
+      String(a.email || '').localeCompare(String(b.email || ''));
+  });
+
+  const coursesByKey = {};
+  function addCourse(code, title, instrName, instrEmail) {
+    const c = String(code || '').trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!c) return;
+    const key = typeof normSimpleCourseKey_ === 'function' ? normSimpleCourseKey_(c) : c.replace(/[^A-Z0-9]/g, '');
+    if (!key) return;
+    const t = String(title || '').trim();
+    const iname = String(instrName || '').trim();
+    const iemail = String(instrEmail || '').trim();
+    if (!coursesByKey[key]) {
+      coursesByKey[key] = { code: c, title: t, instructorName: iname, instructorEmail: iemail };
+    } else {
+      if (t && !coursesByKey[key].title) coursesByKey[key].title = t;
+      if (iname && !coursesByKey[key].instructorName) coursesByKey[key].instructorName = iname;
+      if (iemail && !coursesByKey[key].instructorEmail) coursesByKey[key].instructorEmail = iemail;
+    }
+  }
+
+  (courseRows || []).forEach(function (c) {
+    const code = c.Course_Code || ((String(c.Prefix || '').trim() + ' ' + String(c.Course_Number || c['Course #'] || '').trim()).trim());
+    const leadInstr = String(c.Instructor_Name || c.Lead_Instructors || '').split(/[;,]/)[0].trim();
+    addCourse(code, c.Course_Title || c.Title || '', leadInstr, c.Instructor_Email || '');
+  });
+  (forecast || []).forEach(function (f) {
+    addCourse(f.displayCode || f.Course_Code, f.title || '', f.instructorName || '', f.instructorEmail || '');
+  });
+  (assignments || []).forEach(function (a) {
+    addCourse(a.Course_Code, '', a.Instructor_Name || '', a.Instructor_Email || '');
+  });
+
+  const knownCourseOptions = Object.keys(coursesByKey).map(function (k) {
+    return coursesByKey[k];
+  }).sort(function (a, b) {
+    return String(a.code || '').localeCompare(String(b.code || ''), undefined, { numeric: true });
+  });
+
+  return {
+    studentRosterOptions: studentRosterOptions,
+    knownCourseOptions: knownCourseOptions
+  };
+}
+
+/**
+ * Wave V2: Admin-gated endpoint allowing the GPC to manually add a new TA
+ * and/or course row (including brand-new courses not yet in Courses) directly
+ * to Assignments from the Allocation Workbench.
+ */
+function addManualAssignmentRow(payload) {
+  const actor = assertAdmin_();
+  const p = payload && typeof payload === 'object' ? payload : {};
+
+  const rawQuarter = String(p.quarter || '').trim();
+  const courseCode = String(p.courseCode || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!rawQuarter) throw new Error('Quarter is required.');
+  if (!courseCode) throw new Error('Course code is required.');
+
+  const taEmail = String(p.taEmail || '').trim().toLowerCase();
+  if (taEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(taEmail)) {
+    throw new Error('TA email must be a valid email address (got: ' + taEmail + ').');
+  }
+
+  const allowedStatuses = [
+    'PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_PENDING',
+    'CHANGE_SENT', 'ACCEPTED', 'DECLINED', 'ACTIVE', 'COMPLETED'
+  ];
+  const status = String(p.status || 'PROPOSED').trim().toUpperCase() || 'PROPOSED';
+  if (allowedStatuses.indexOf(status) === -1) {
+    throw new Error('Invalid assignment status: ' + status);
+  }
+
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const activeCycle = getActiveCycleRow_();
+    const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
+    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+
+    let allCycles = [];
+    try {
+      allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+    } catch (e) {}
+    let targetCycleObj = (activeCycle && String(activeCycle.Cycle_ID || '').trim() === targetCycle)
+      ? Object.assign({}, activeCycle)
+      : (allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycle; }) || Object.assign({}, activeCycle || {}, { Cycle_ID: targetCycle }));
+
+    const canonQuarter = typeof formatCanonicalQuarterCode_ === 'function'
+      ? formatCanonicalQuarterCode_(rawQuarter, targetCycleObj)
+      : rawQuarter;
+    const qKey = typeof normalizeQuarterKey_ === 'function'
+      ? normalizeQuarterKey_(canonQuarter)
+      : canonQuarter.slice(0, 2).toUpperCase();
+
+    const defaultDates = typeof defaultCycleDatesFor_ === 'function' ? (defaultCycleDatesFor_(targetCycle) || {}) : {};
+    const contractCol = 'Contract_Start_' + qKey;
+    const contractStart = String(
+      p.contractStartDate ||
+      (targetCycleObj && targetCycleObj[contractCol]) ||
+      defaultDates[contractCol] ||
+      ''
+    ).trim();
+
+    const normCode = typeof normSimpleCourseKey_ === 'function'
+      ? normSimpleCourseKey_(courseCode)
+      : courseCode.replace(/[^A-Z0-9]/g, '');
+    const matchKey = typeof courseQuarterMatchKey_ === 'function'
+      ? courseQuarterMatchKey_(courseCode, canonQuarter)
+      : (normCode + '|' + qKey);
+
+    const existingRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const existingIds = new Set();
+    let maxSlot = 0;
+    existingRows.forEach(function (r) {
+      const rid = String(r.Assignment_ID || '').trim();
+      if (rid) existingIds.add(rid);
+      if (String(r.Cycle_ID || '').trim() !== targetCycle) return;
+      const rk = typeof courseQuarterMatchKey_ === 'function'
+        ? courseQuarterMatchKey_(r.Course_Code, r.Quarter)
+        : ((typeof normSimpleCourseKey_ === 'function' ? normSimpleCourseKey_(r.Course_Code) : String(r.Course_Code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase()) + '|' + String(r.Quarter || '').slice(0, 2).toUpperCase());
+      if (rk === matchKey) {
+        const sIdx = Number(r.Slot_Index || 1);
+        if (sIdx > maxSlot) maxSlot = sIdx;
+      }
+    });
+    const slotIndex = maxSlot + 1;
+
+    let assignmentId = 'ASG-' + targetCycle + '-' + normCode + '-' + qKey + '-' + slotIndex;
+    let suffix = 2;
+    while (existingIds.has(assignmentId)) {
+      assignmentId = 'ASG-' + targetCycle + '-' + normCode + '-' + qKey + '-' + slotIndex + '-' + suffix;
+      suffix++;
+    }
+
+    // Check Guaranteed_Funding_Quarter across Applications, Student_Funding_Ledger, and Incoming_Students
+    let isFunded = false;
+    let taProgram = String(p.taProgram || '').trim();
+    let taName = String(p.taName || '').trim();
+    const truthyYes = function (v) {
+      const s = String(v || '').trim().toLowerCase();
+      return v === true || s === 'yes' || s === 'true' || s === '1' || s === 'funded' || s === 'y';
+    };
+
+    if (taEmail) {
+      try {
+        const apps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+        const appHit = apps.find(function (a) {
+          return String(a.Cycle_ID || '').trim() === targetCycle &&
+            String(a.Student_Email || '').trim().toLowerCase() === taEmail;
+        }) || apps.find(function (a) {
+          return String(a.Student_Email || '').trim().toLowerCase() === taEmail;
+        });
+        if (appHit) {
+          if (!taName) taName = (String(appHit.First_Name || '').trim() + ' ' + String(appHit.Last_Name || '').trim()).trim();
+          if (!taProgram) taProgram = String(appHit.Program || '').trim();
+          if (typeof effectiveFundedFlags_ === 'function') {
+            const flags = effectiveFundedFlags_(appHit);
+            if (flags && flags[qKey]) isFunded = true;
+          } else if (truthyYes(appHit['Funding_' + qKey]) || truthyYes(appHit['Guaranteed_' + qKey])) {
+            isFunded = true;
+          }
+        }
+      } catch (e) {}
+
+      if (!isFunded || !taProgram || !taName) {
+        try {
+          const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+          const ledger = readTabObjects_(ledgerTab);
+          const baseCycle = targetCycle.replace(/-DRYRUN$/i, '');
+          ledger.forEach(function (r) {
+            if (String(r.Student_Email || r.Email || '').trim().toLowerCase() !== taEmail) return;
+            if (!taName && (r.Student_Name || r.Name)) taName = String(r.Student_Name || r.Name).trim();
+            if (!taProgram && r.Program) taProgram = String(r.Program).trim();
+            const rCycle = String(r.Cycle_ID || '').trim().replace(/-DRYRUN$/i, '');
+            if (rCycle && rCycle !== baseCycle) return;
+            const st = String(r.Verification_Status || r.Status || '').trim().toUpperCase();
+            if (st === 'DENIED' || st === 'REVOKED' || st === 'INACTIVE') return;
+            if (truthyYes(r['Funded_' + qKey]) || truthyYes(r[qKey]) || truthyYes(r['Guaranteed_' + qKey])) {
+              isFunded = true;
+            }
+          });
+        } catch (e) {}
+      }
+
+      if (!isFunded || !taProgram || !taName) {
+        try {
+          const incomingTab = (CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
+          const incoming = readTabObjects_(incomingTab);
+          incoming.forEach(function (r) {
+            if (String(r.Student_Email || r.UW_Email || r.Email || '').trim().toLowerCase() !== taEmail) return;
+            if (!taName) {
+              taName = String(r.Student_Name || r.Full_Name || '').trim() ||
+                (String(r.First_Name || '').trim() + ' ' + String(r.Last_Name || '').trim()).trim();
+            }
+            if (!taProgram && r.Program) taProgram = String(r.Program).trim();
+            if (truthyYes(r['Funded_' + qKey]) || truthyYes(r['Funding_' + qKey]) || truthyYes(r.Guaranteed_Funding)) {
+              isFunded = true;
+            }
+          });
+        } catch (e) {}
+      }
+    }
+
+    const guaranteedFundingQuarter = isFunded ? 'Yes' : 'No';
+
+    // Check whether courseCode exists in Courses catalog
+    let isNewCourse = true;
+    try {
+      const catalog = readTabObjects_(CONFIG.TABS.COURSES);
+      isNewCourse = !catalog.some(function (c) {
+        const rawC = c.Course_Code || ((String(c.Prefix || '').trim() + ' ' + String(c.Course_Number || c['Course #'] || '').trim()).trim());
+        const keyC = typeof normSimpleCourseKey_ === 'function'
+          ? normSimpleCourseKey_(rawC)
+          : String(rawC || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        return keyC && keyC === normCode;
+      });
+    } catch (e) {}
+
+    const nowIso = new Date().toISOString();
+    const record = {
+      Assignment_ID: assignmentId,
+      Cycle_ID: targetCycle,
+      Quarter: canonQuarter,
+      Course_Code: courseCode,
+      Slot_Index: slotIndex,
+      Meeting_Schedule: String(p.meetingSchedule || '').trim(),
+      Instructor_Name: String(p.instructorName || '').trim(),
+      Instructor_Email: String(p.instructorEmail || '').trim(),
+      TA_Name: taName,
+      TA_Email: taEmail,
+      TA_Program: taProgram,
+      Guaranteed_Funding_Quarter: guaranteedFundingQuarter,
+      Credential_Strength: 'Manual Override',
+      Assignment_Source: 'Manual Override',
+      Contract_Start_Date: contractStart,
+      Assignment_Status: status,
+      Offer_Token: '',
+      Timesheet_File_ID: '',
+      Timesheet_URL: '',
+      Job_Desc_Status: 'NOT_SENT',
+      Job_Desc_Token: '',
+      Job_Desc_PDF_URL: '',
+      Eval_ID: '',
+      Eval_Status: '',
+      Eval_Timesheet_Uploaded: '',
+      Eval_PDF_URL: '',
+      Last_Email_Type: '',
+      Last_Email_Sent_At: '',
+      GPC_Notes: String(p.gpcNotes || '').trim(),
+      Updated_At: nowIso,
+      Updated_By: actor
+    };
+
+    appendTabObject_(CONFIG.TABS.ASSIGNMENTS, record);
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+      SpreadsheetApp.flush();
+    }
+
+    logAudit_(
+      'ADD_MANUAL_ASSIGNMENT',
+      'Assignment',
+      assignmentId,
+      '',
+      courseCode + ' (' + canonQuarter + ') ' + (taName || taEmail || 'Unassigned'),
+      {
+        actor: actor,
+        cycleId: targetCycle,
+        slotIndex: slotIndex,
+        status: status,
+        isNewCourse: isNewCourse,
+        guaranteedFundingQuarter: guaranteedFundingQuarter
+      }
+    );
+
+    return {
+      success: true,
+      assignmentId: assignmentId,
+      slotIndex: slotIndex,
+      quarter: canonQuarter,
+      courseCode: courseCode,
+      isNewCourse: isNewCourse,
+      guaranteedFundingQuarter: guaranteedFundingQuarter,
+      row: record
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 /**
@@ -2509,6 +2878,8 @@ if (typeof module !== 'undefined' && module.exports) {
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_,
     updateManualStatusOverridesMap_,
+    buildWorkbenchRosterAndCourseOptions_,
+    addManualAssignmentRow,
     updateAssignmentsBatch,
     updateAssignmentManualEdit,
     deleteAssignmentRow,

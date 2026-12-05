@@ -3060,6 +3060,327 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
   };
 }
 
+// ============================================================================
+// Wave V4: Workbench TA Evaluations Read & Full-Text Normalization
+// ============================================================================
+
+/**
+ * Pure helper (Wave V4): normalize a row from either Live `TA_Evaluations`
+ * (ta-evaluation-workflow Data_Payload schema) or `TA_Evaluations_SafeMode`
+ * into one unified Workbench object carrying full evaluation text.
+ */
+function normalizeTaEvaluationForWorkbench_(rawRow, opts) {
+  const row = rawRow || {};
+  const o = opts || {};
+
+  function strVal(v) {
+    if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.toISOString();
+    return String(v == null ? '' : v).trim();
+  }
+
+  function decodeEntities(s) {
+    return String(s || '')
+      .replace(/&apos;/g, "'")
+      .replace(/&#x2F;/g, '/')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"');
+  }
+
+  let payload = {};
+  if (row.Data_Payload && typeof row.Data_Payload === 'object') {
+    payload = row.Data_Payload;
+  } else if (typeof row.Data_Payload === 'string' && row.Data_Payload.trim()) {
+    try {
+      const parsed = JSON.parse(row.Data_Payload);
+      if (parsed && typeof parsed === 'object') payload = parsed;
+    } catch (e) {}
+  }
+
+  const evalId = strVal(row.Evaluation_ID || row.evaluationId);
+  const status = strVal(row.Status || row.status || 'NOT_STARTED').toUpperCase();
+  const isSafeMode = o.isSafeMode !== undefined
+    ? Boolean(o.isSafeMode)
+    : (/^SAFE-/i.test(evalId) || Boolean(row.Cycle_ID && !row.Term));
+
+  // Ratings list & overall rating
+  const ratingsList = [];
+  if (payload.ratings && typeof payload.ratings === 'object' && !Array.isArray(payload.ratings)) {
+    Object.keys(payload.ratings).forEach(function (k) {
+      const val = strVal(payload.ratings[k]);
+      if (!val) return;
+      ratingsList.push({ criterion: decodeEntities(k).trim(), rating: val });
+    });
+  } else if (strVal(payload.overallRating)) {
+    ratingsList.push({ criterion: 'Overall Rating', rating: strVal(payload.overallRating) });
+  }
+
+  let overallRating = strVal(payload.overallRating);
+  if (!overallRating && ratingsList.length) {
+    const overallMatch = ratingsList.find(function (item) {
+      return /^overall(\s+performance|\s+rating)?$/i.test(item.criterion);
+    });
+    overallRating = overallMatch ? overallMatch.rating : ratingsList[0].rating;
+  }
+
+  // Duties list (selectedDuties array for sandbox OR performed keys of taskStatus for live)
+  const dutiesList = [];
+  if (Array.isArray(payload.selectedDuties) && payload.selectedDuties.length) {
+    payload.selectedDuties.forEach(function (d) {
+      const s = strVal(d);
+      if (s) dutiesList.push(s);
+    });
+  } else if (payload.taskStatus && typeof payload.taskStatus === 'object' && !Array.isArray(payload.taskStatus)) {
+    const dutyLookup = {};
+    if (typeof DUTY_LIST_ !== 'undefined' && Array.isArray(DUTY_LIST_)) {
+      DUTY_LIST_.forEach(function (d) {
+        dutyLookup['task_' + String(d).replace(/ /g, '_').toLowerCase()] = String(d);
+      });
+    }
+    Object.keys(payload.taskStatus).forEach(function (rawKey) {
+      const val = payload.taskStatus[rawKey];
+      if (!val) return;
+      if (typeof val === 'string') {
+        const vNorm = val.trim();
+        if (!vNorm || /^(na|n\/a|not\s+applicable|none|false|0)$/i.test(vNorm)) return;
+      }
+      const cleanKey = decodeEntities(rawKey).trim();
+      let label = dutyLookup[cleanKey] || '';
+      if (!label) {
+        if (/^task_/i.test(cleanKey)) {
+          const stripped = cleanKey.replace(/^task_/i, '').replace(/_/g, ' ').trim();
+          label = stripped ? (stripped.charAt(0).toUpperCase() + stripped.slice(1)) : cleanKey;
+        } else {
+          label = cleanKey;
+        }
+      }
+      if (!label) return;
+      if (typeof val === 'string' && /^unsatisfactory$/i.test(val.trim())) {
+        dutiesList.push(label + ' (Unsatisfactory)');
+      } else {
+        dutiesList.push(label);
+      }
+    });
+  }
+
+  // Evaluation basis & observation details
+  let evalBasis = strVal(payload.evalBasis);
+  if (/^class_visitation$/i.test(evalBasis)) evalBasis = 'Class Visitation';
+  else if (/^other$/i.test(evalBasis)) evalBasis = 'Other';
+  else if (!evalBasis && payload.observationCompleted === true) evalBasis = 'UW Policy 5.1 Observation Completed';
+
+  const visitationDate = strVal(payload.visitationDate || payload.observationDate);
+  const visitationDescription = strVal(payload.visitationDescription || payload.observationNote);
+  const otherDuties = strVal(payload.otherDuties);
+
+  // Instructor & TA narratives
+  const strengths = strVal(payload.strengths || payload.strengthsText);
+  const concerns = strVal(payload.concerns || payload.improvementsText || payload.growthText);
+  const feedback = strVal(payload.feedback || payload.profFinalNotes);
+
+  let taResponse = '';
+  if (payload.responses && typeof payload.responses === 'object' && !Array.isArray(payload.responses)) {
+    const respLabels = { context: 'Context', self_eval: 'Self-Evaluation', looking_ahead: 'Looking Ahead' };
+    const respParts = [];
+    Object.keys(payload.responses).forEach(function (k) {
+      const v = strVal(payload.responses[k]);
+      if (!v) return;
+      respParts.push((respLabels[k] || k) + ': ' + v);
+    });
+    taResponse = respParts.join('\n\n');
+  } else {
+    taResponse = strVal(payload.responses || payload.taResponseText || payload.taComments);
+  }
+
+  // Signatures
+  function formatSignature(nameVal, byVal, dateVal) {
+    const nm = strVal(nameVal) || strVal(byVal);
+    const dt = strVal(dateVal).slice(0, 10);
+    if (nm && dt) return nm + ' (' + dt + ')';
+    return nm || dt || '';
+  }
+  const profSignature = formatSignature(
+    payload.profSignatureName || payload.signatureName,
+    payload.profFinalSignedBy || payload.profSubmittedBy,
+    payload.profSignatureTimestamp || payload.finalProfSignedAt || payload.profFinalSignedAt || payload.profSignedAt || payload.profSubmittedAt
+  );
+  const taSignature = formatSignature(
+    payload.taSignatureName,
+    payload.taSubmittedBy,
+    payload.taSignatureTimestamp || payload.taSignedAt || payload.taSubmittedAt
+  );
+
+  // Document & Form URLs
+  const timesheetUploaded = Boolean(
+    row._timesheetUploaded ||
+    payload.timesheetUploaded ||
+    payload.timesheetConfirmed ||
+    strVal(payload.timesheetFileId)
+  );
+  const timesheetUrl = strVal(row.Timesheet_URL || payload.timesheetUrl) || driveViewUrl_(payload.timesheetFileId);
+  const jobDescPdfUrl = strVal(row.Job_Desc_PDF_URL || payload.jobDescPdfUrl);
+  const pdfUrl = strVal(row.Final_PDF_Link) || driveViewUrl_(row.Final_PDF_File_ID);
+
+  const token = strVal(row.Secure_Token);
+  const appUrl = strVal(o.appUrl);
+  const evalWebAppUrl = strVal(
+    o.taEvalWebAppUrl ||
+    (o.settings && o.settings.TA_EVAL_WEB_APP_URL) ||
+    (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL)
+  );
+  let formUrl = '';
+  if (token) {
+    if (isSafeMode) {
+      formUrl = safeModeSandboxUrl_(appUrl, token);
+    } else if (evalWebAppUrl) {
+      const actionMap = {
+        PROF_EVAL_PENDING: 'prof_eval',
+        TA_RESPONSE_PENDING: 'ta_respond',
+        PROF_SIGN_PENDING: 'prof_sign'
+      };
+      const act = actionMap[status] || '';
+      if (act) formUrl = evalWebAppUrl + '?action=' + act + '&token=' + encodeURIComponent(token);
+    }
+  }
+
+  const hasFullText = Boolean(
+    strengths ||
+    concerns ||
+    feedback ||
+    taResponse ||
+    dutiesList.length ||
+    ratingsList.length ||
+    visitationDescription ||
+    evalBasis
+  );
+
+  return {
+    evaluationId: evalId,
+    sourceAssignmentId: strVal(row.Source_Assignment_ID || payload.sourceAssignmentId),
+    term: strVal(row.Term || row.term),
+    courseCode: strVal(row.Course_Code || row.courseCode),
+    profName: strVal(row.Prof_Name || row.profName),
+    profEmail: strVal(row.Prof_Email || row.profEmail),
+    taName: strVal(row.TA_Name || row.taName),
+    taEmail: strVal(row.TA_Email || row.taEmail),
+    status: status,
+    isSafeMode: isSafeMode,
+    reminderCount: Number(row.Reminder_Count || 0) || 0,
+    createdDate: strVal(row.Created_Date),
+    completedDate: strVal(row.Completed_Date),
+    lastActionDate: strVal(row.Last_Action_Date),
+    timesheetUploaded: timesheetUploaded,
+    timesheetUrl: timesheetUrl,
+    jobDescPdfUrl: jobDescPdfUrl,
+    pdfUrl: pdfUrl,
+    formUrl: formUrl,
+    overallRating: overallRating,
+    ratingsList: ratingsList,
+    evalBasis: evalBasis,
+    visitationDate: visitationDate,
+    visitationDescription: visitationDescription,
+    dutiesList: dutiesList,
+    otherDuties: otherDuties,
+    strengths: strengths,
+    concerns: concerns,
+    feedback: feedback,
+    taResponse: taResponse,
+    profSignature: profSignature,
+    taSignature: taSignature,
+    hasFullText: hasFullText
+  };
+}
+
+/**
+ * Load and normalize TA Evaluations for the Workbench TA Evaluations tab
+ * from TA_Evaluations_SafeMode (Safe Mode / Dry Run) or external TA_Evaluations
+ * (Live Mode), wrapped in safe error handling so Workbench never crashes.
+ */
+function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) {
+  const isSafe = Boolean(safeModeActive);
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : {});
+  const baseUrl = String(appUrl || (typeof getAppUrl_ === 'function' ? getAppUrl_() : '') || '').trim();
+  const cid = String(
+    (cycleObj && typeof cycleObj === 'object' ? cycleObj.Cycle_ID : cycleObj) || ''
+  ).trim();
+  const sourceLabel = isSafe
+    ? 'Safe-Mode Sandbox (TA_Evaluations_SafeMode)'
+    : 'Live TA Evaluation System (TA_Evaluations)';
+
+  let rawRows = [];
+  let error = '';
+
+  function termMatchesCycle(termStr, cyc) {
+    if (!cyc || typeof cyc !== 'object') return true;
+    const hasCycleBounds = Boolean(cyc.Cycle_ID || cyc.Quarter_AU || cyc.Quarter_WI || cyc.Quarter_SP);
+    if (!hasCycleBounds) return true;
+    if (typeof quarterBelongsToCycle_ === 'function') {
+      return Boolean(quarterBelongsToCycle_(termStr, cyc));
+    }
+    const baseCid = String(cyc.Cycle_ID || '').replace(/-DRYRUN$/i, '').trim();
+    if (!baseCid) return true;
+    const parsed = cycleFromQuarterTerm_(termStr);
+    if (!parsed || !parsed.cycleId) return true;
+    return parsed.cycleId === baseCid;
+  }
+
+  try {
+    if (isSafe) {
+      rawRows = readSafeModeEvalRows_().filter(function (r) {
+        return !cid || String(r.Cycle_ID || '').trim() === cid;
+      });
+    } else {
+      rawRows = readExternalTaEvaluations_().filter(function (r) {
+        return termMatchesCycle(r.Term, cycleObj);
+      });
+    }
+  } catch (e) {
+    rawRows = [];
+    error = String(e && e.message ? e.message : e);
+  }
+
+  const rows = rawRows.map(function (r) {
+    return normalizeTaEvaluationForWorkbench_(r, {
+      isSafeMode: isSafe,
+      appUrl: baseUrl,
+      settings: s
+    });
+  }).sort(function (a, b) {
+    const tCmp = String(a.term || '').localeCompare(String(b.term || ''));
+    if (tCmp !== 0) return tCmp;
+    const cCmp = String(a.courseCode || '').localeCompare(String(b.courseCode || ''));
+    if (cCmp !== 0) return cCmp;
+    return String(a.taName || a.taEmail || '').localeCompare(String(b.taName || b.taEmail || ''));
+  });
+
+  let completed = 0;
+  let inProgress = 0;
+  let notStarted = 0;
+  let escalated = 0;
+  rows.forEach(function (r) {
+    const st = String(r.status || '').toUpperCase().trim();
+    if (st === 'COMPLETED' || st === 'PDF_GENERATING') completed++;
+    else if (st === 'ESCALATED' || st === 'OVERDUE' || st === 'EXPIRED') escalated++;
+    else if (st === 'NOT_STARTED' || !st) notStarted++;
+    else inProgress++;
+  });
+
+  return {
+    rows: rows,
+    summary: {
+      total: rows.length,
+      completed: completed,
+      inProgress: inProgress,
+      notStarted: notStarted,
+      escalated: escalated,
+      isSafeMode: isSafe
+    },
+    sourceLabel: sourceLabel,
+    error: error
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeTermForEval_,
@@ -3099,6 +3420,8 @@ if (typeof module !== 'undefined' && module.exports) {
     summarizeLiveTaEvaluations_,
     getLiveTaEvaluationsSummary,
     launchLiveTaEvaluationsFromApp,
-    sendLiveTaEvaluationReminderFromApp
+    sendLiveTaEvaluationReminderFromApp,
+    normalizeTaEvaluationForWorkbench_,
+    getWorkbenchTaEvaluations_
   };
 }

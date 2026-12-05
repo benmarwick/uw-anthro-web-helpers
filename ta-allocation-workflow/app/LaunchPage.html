@@ -65,54 +65,72 @@
     .muted { color: var(--muted); font-size: 12px; }
     a { color: var(--primary); }
 
-    /* Academic Year Concurrent Switcher Bar (Wave O2/O3) */
+    /* Academic Year Concurrent Switcher Bar inside Husky Header (Wave O2/O3 + Wave V1) */
     .cycle-switcher-bar {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--primary);
+      margin-top: 8px;
+      padding: 5px 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 4px;
-      padding: 8px 12px;
-      margin-bottom: 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
     }
     .cycle-switcher-lbl {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: .04em;
-      color: var(--muted);
+      letter-spacing: .05em;
+      color: rgba(255, 255, 255, 0.85);
     }
     .cycle-switcher-btns {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 5px;
     }
     .cycle-btn {
-      background: #fff;
-      color: var(--dark);
-      border: 1px solid var(--border);
-      padding: 5px 10px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 3px 8px;
       border-radius: 3px;
       font-weight: 600;
-      font-size: 12px;
+      font-size: 11px;
       cursor: pointer;
     }
-    .cycle-btn:hover { background: var(--tint); border-color: var(--primary); }
+    .cycle-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.55); }
     .cycle-btn.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
+      background: #fff;
+      color: var(--dark);
+      border-color: var(--gold-soft);
+      font-weight: 700;
     }
-    .cycle-btn.active .uw-spin {
+    .cycle-btn .uw-spin {
       border-color: rgba(255, 255, 255, 0.35);
       border-top-color: #fff;
     }
+    .cycle-btn.active .uw-spin {
+      border-color: rgba(75, 46, 131, 0.25);
+      border-top-color: var(--primary);
+    }
     .cycle-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .cycle-switcher-bar select {
+      width: auto;
+      min-width: 140px;
+      padding: 3px 7px;
+      font-size: 11px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 3px;
+    }
+    .cycle-switcher-bar select option {
+      background: #fff;
+      color: var(--text);
+    }
     .qfill-compact {
       display: flex;
       flex-wrap: wrap;
@@ -786,17 +804,24 @@
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
   <header>
-    <div style="max-width:1160px;margin:0 auto" class="row">
-      <div>
-        <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
-        <h1 style="margin:2px 0 0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
-        <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
-      </div>
-      <div style="text-align:right;font-size:12px">
-        Signed in as <strong><?= viewerEmail ?></strong>
-        <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-          <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
+    <div style="max-width:1160px;margin:0 auto">
+      <div class="row">
+        <div>
+          <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
+          <h1 style="margin:2px 0 0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+          <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
         </div>
+        <div style="text-align:right;font-size:12px">
+          Signed in as <strong><?= viewerEmail ?></strong>
+          <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
+            <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
+          </div>
+        </div>
+      </div>
+      <!-- 1. COMPACT ACADEMIC YEAR CONCURRENT SWITCHER IN HEADER (WAVE O2/O3 + V1) -->
+      <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
+        <span class="cycle-switcher-lbl">AY:</span>
+        <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
       </div>
     </div>
   </header>
@@ -804,12 +829,6 @@
   <main>
     <div id="safeModeBanner" role="alert"></div>
     <div id="globalBanner" role="status" aria-live="polite"></div>
-
-    <!-- 1. ACADEMIC YEAR CONCURRENT SWITCHER BAR (WAVE O2/O3) -->
-    <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
-      <span class="cycle-switcher-lbl">Academic Year</span>
-      <div class="cycle-switcher-btns"><span class="muted">Loading academic years...</span></div>
-    </div>
 
     <!-- 1B. LIVE STATUS MONITORS STRIP + INLINE 8-STEP WORKFLOW PROGRESS GRAPHIC (WAVE G7 / H6 / U3) -->
     <div class="monitors-hdr-row">
@@ -2815,14 +2834,10 @@
         smBanner.textContent = '';
       }
 
-      // Global alert banner only for genuine coverage/forecast gaps
+      // Global alert banner for Curriculum Forecast gaps (funding coverage stays in Live Status Monitors)
       const gb = document.getElementById('globalBanner');
-      const stCov = (d.metrics.monitors || d.metrics.stages || []).find(s => s.key === 'guaranteedCoverage');
       const stFc = (d.metrics.tasks || d.metrics.stages || []).find(s => s.key === 'forecastCoverage');
-      if (stCov && stCov.alert) {
-        gb.className = 'alert';
-        gb.textContent = 'Guaranteed Funding Alert: ' + stCov.detail + '. Open Allocation Workbench to resolve.';
-      } else if (stFc && stFc.alert) {
+      if (stFc && stFc.alert) {
         gb.className = 'alert';
         gb.textContent = 'Curriculum Forecast Gap: ' + stFc.detail + '. Open GPC Curation Console to map courses.';
       } else {
@@ -2830,7 +2845,7 @@
         gb.style.display = 'none';
       }
 
-      // 1. Academic Year Concurrent Switcher Bar (Wave O2/O3)
+      // 1. Compact Academic Year Concurrent Switcher inside Header (Wave O2/O3 + V1)
       const switcherEl = document.getElementById('cycleSwitcherBar');
       const sw = d.cycleSwitcher || null;
       if (switcherEl && sw) {
@@ -2838,23 +2853,28 @@
         const nextAy = sw.nextAcademicYear;
         const primaryIds = {};
         const btns = [];
-        [curAy, nextAy].forEach(item => {
+        [
+          { role: 'Current', item: curAy },
+          { role: 'Next', item: nextAy }
+        ].forEach(entry => {
+          const item = entry.item;
           if (!item || !item.cycleId) return;
           primaryIds[item.cycleId] = true;
           const isAct = item.cycleId === ACTIVE_CYCLE_ID;
+          const shortLbl = entry.role + ': ' + item.cycleId + (item.quartersLabel ? (' (' + item.quartersLabel + ')') : '');
           const tip = 'Switch Launch Control Center and Workbench links to ' + item.label + '.';
-          btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" onclick="switchLaunchCycle(\'' + esc(item.cycleId) + '\', this)"' + tipAttrs(tip) + '>' + esc(item.label) + '</button>');
+          btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" onclick="switchLaunchCycle(\'' + esc(item.cycleId) + '\', this)"' + tipAttrs(tip) + '>' + esc(shortLbl) + '</button>');
         });
         const extraCycles = (sw.cycles || []).filter(c => c && c.cycleId && !primaryIds[c.cycleId]);
         let extraHtml = '';
         if (extraCycles.length) {
-          extraHtml = '<select id="cycleExtraSelect" style="width:auto;min-width:170px;font-size:12px" aria-label="Switch to another cycle" onchange="if(this.value)switchLaunchCycle(this.value, null)">' +
+          extraHtml = '<select id="cycleExtraSelect" aria-label="Switch to another cycle" onchange="if(this.value)switchLaunchCycle(this.value, null)">' +
             '<option value="">Other cycles...</option>' +
             extraCycles.map(c => '<option value="' + esc(c.cycleId) + '"' + (c.cycleId === ACTIVE_CYCLE_ID ? ' selected' : '') + '>' + esc(c.cycleId + ' (' + c.quartersLabel + ')') + '</option>').join('') +
           '</select>';
         }
         switcherEl.innerHTML =
-          '<span class="cycle-switcher-lbl">Academic Year</span>' +
+          '<span class="cycle-switcher-lbl">AY:</span>' +
           '<div class="cycle-switcher-btns">' + btns.join('') + extraHtml + '</div>';
       }
 

@@ -523,6 +523,12 @@ Wave V tasks
 4. on 'Manual Edits, Funding Guardrails & Allocation Summary ' we also want a tab that shows TA evaluations in a table, richly detailed, with expand row to see the full text of the eval, pulling from that workflow
 5. Course Fill Rate & Click-to-Expand Ranked Applicants > fill & pool, rethink the scaling of the bullet charts, scale for each class, not the max in the whole set, full lengthshould be the number of needed TAs for that class of that row
 
+Wave W tasks
+
+1. Move Current: 2026-27-DRYRUN (AU26–WI27–SP27) Next: 2027-28 (AU27–WI28–SP28) buttons up, inline with main header, e.g. 'GPC Launch Control Center ' 
+2. Course Fill Rate & Click-to-Expand Ranked Applicants > fill & pool, rethink the sparkbar to show eligible pool, needed, and filled all in one viz, deeply study elegant and data-rich small viz concept from Tufte and Few to get ideas. 
+3. I don't see any TA Evaluations in the table even though I know I can see some in the spreadhseet
+
 
 
 
