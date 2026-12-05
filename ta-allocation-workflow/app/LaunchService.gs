@@ -96,6 +96,7 @@ function buildLaunchFreshness_(sources, nowMs) {
       .concat([latestAuditFor(['IMPORT_LEGACY_FUNDING_LETTERS', 'VERIFY_FUNDING_LEDGER', 'CREATE_FUNDING_LEDGER'])])
   );
   const instructorsSyncedAt = latestAuditFor(['AUTO_FILL_INSTRUCTORS', 'SYNC_TIME_SCHEDULE']);
+  const taEvalsSyncedAt = latestAuditFor(['SYNC_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS_SAFE_MODE']);
   const remindersLastSentAt = maxIsoTimestamp_(
     emailLog.filter(function (e) {
       return String(e.Template_Code || '').trim().toUpperCase() === 'TS-REMINDER' &&
@@ -125,6 +126,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     transcriptPrefillSyncedAt: transcriptPrefillSyncedAt,
     legacyFundingSyncedAt: legacyFundingSyncedAt,
     instructorsSyncedAt: instructorsSyncedAt,
+    taEvalsSyncedAt: taEvalsSyncedAt,
     remindersLastSentAt: remindersLastSentAt,
     asePublishedAt: asePublishedAt,
     dashboardLoadedAt: dashboardLoadedAt,
@@ -133,6 +135,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     transcriptPrefillAge: formatRelativeAge_(transcriptPrefillSyncedAt, now),
     legacyFundingAge: formatRelativeAge_(legacyFundingSyncedAt, now),
     instructorsAge: formatRelativeAge_(instructorsSyncedAt, now),
+    taEvalsSyncedAge: formatRelativeAge_(taEvalsSyncedAt, now),
     remindersAge: formatRelativeAge_(remindersLastSentAt, now),
     asePublishedAge: asePublishedAge,
     asePublishedDate: asePublishedDate,
@@ -142,6 +145,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     transcriptPrefillLabel: phrase('synced', transcriptPrefillSyncedAt),
     legacyFundingLabel: phrase('synced', legacyFundingSyncedAt),
     instructorsLabel: phrase('synced', instructorsSyncedAt),
+    taEvalsSyncedLabel: phrase('synced', taEvalsSyncedAt),
     remindersLabel: phrase('sent', remindersLastSentAt),
     asePublishedLabel: asePublishedLabel,
     dashboardLoadedLabel: phrase('refreshed', dashboardLoadedAt)

@@ -296,15 +296,17 @@ function readExternalTaEvaluations_() {
 /**
  * Internal sync helper callable from both admin UI and unattended time-driven
  * triggers (where Session.getActiveUser().getEmail() may be empty).
- * Optionally accepts preloaded TA_Evaluations rows to avoid duplicate reads.
+ * Optionally accepts preloaded TA_Evaluations rows to avoid duplicate reads,
+ * and an options object `{ recordAudit, actor, source }`.
  */
-function syncTaEvaluationsBack_(preloadedEvalRows) {
+function syncTaEvaluationsBack_(preloadedEvalRows, options) {
+  const opts = options || {};
   const evalRows = Array.isArray(preloadedEvalRows) ? preloadedEvalRows : readExternalTaEvaluations_();
   const evalByKey = {};
   evalRows.forEach(function (ev) {
     const key = [
       normalizeTermForEval_(ev.Term),
-      normCodeKey_(ev.Course_Code),
+      normEvalCourseKey_(ev.Course_Code),
       String(ev.TA_Email || '').trim().toLowerCase()
     ].join('|');
     evalByKey[key] = ev;
@@ -318,7 +320,7 @@ function syncTaEvaluationsBack_(preloadedEvalRows) {
   assignments.forEach(function (a) {
     const key = [
       normalizeTermForEval_(a.Quarter),
-      normCodeKey_(a.Course_Code),
+      normEvalCourseKey_(a.Course_Code),
       String(a.TA_Email || '').trim().toLowerCase()
     ].join('|');
     const ev = evalByKey[key];
@@ -330,12 +332,24 @@ function syncTaEvaluationsBack_(preloadedEvalRows) {
     synced++;
   });
 
+  const shouldAudit = opts.recordAudit === true ||
+    (opts.recordAudit !== false && Array.isArray(preloadedEvalRows) && synced > 0);
+  if (shouldAudit && typeof logAudit_ === 'function') {
+    logAudit_('SYNC_TA_EVALUATIONS', 'Evaluations', 'TA_Evaluations', '', synced + ' synced', {
+      actor: opts.actor || 'system-trigger',
+      source: opts.source || (Array.isArray(preloadedEvalRows) ? 'trigger' : 'internal')
+    });
+  }
+
   return { synced: synced, evalByKey: evalByKey };
 }
 
 function syncTaEvaluationsBack() {
-  assertAdmin_();
-  const res = syncTaEvaluationsBack_();
+  const actor = assertAdmin_();
+  const res = syncTaEvaluationsBack_(null, { recordAudit: false });
+  if (typeof logAudit_ === 'function') {
+    logAudit_('SYNC_TA_EVALUATIONS', 'Evaluations', 'TA_Evaluations', '', res.synced + ' synced', { actor: actor });
+  }
   return { synced: res.synced };
 }
 
@@ -2111,6 +2125,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseGradCoursesSafe_,
     aggregateStudentProfile_,
     syncTaEvaluationsBack_,
+    syncTaEvaluationsBack,
     assertCanPushToTaEvaluations_,
     pushQuarterToTaEvaluations,
     checkTaEvaluationGoLiveReadiness_,

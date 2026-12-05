@@ -1157,6 +1157,251 @@ function cleanupDryRunCycle(cycleId) {
   };
 }
 
+/**
+ * Pure helper (Wave N3): derive the live YYYY-YY Cycle_ID from a valid
+ * YYYY-YY-DRYRUN identifier (for example, '2026-27-DRYRUN' -> '2026-27').
+ * Returns '' if the input is not a valid YYYY-YY-DRYRUN string.
+ */
+function deriveLiveCycleIdFromDryRun_(dryRunCycleId) {
+  const s = String(dryRunCycleId || '').trim();
+  const m = s.match(/^(\d{4}-\d{2})-DRYRUN$/i);
+  return m ? m[1] : '';
+}
+
+/**
+ * Pure validator (Wave N3): verify arguments before promoting a dry-run cycle
+ * to a live production cycle.
+ */
+function validatePromoteDryRunArgs_(dryRunCycleId, liveCycleId, existingLiveAssignmentsCount, opts) {
+  const o = opts || {};
+  const fromId = String(dryRunCycleId || '').trim();
+  const toId = String(liveCycleId || '').trim();
+  const existingCount = Number(existingLiveAssignmentsCount || 0);
+
+  if (!fromId || !isDryRunCycleId_(fromId)) {
+    return {
+      ok: false,
+      error: 'Source cycle "' + fromId + '" must be a valid -DRYRUN Cycle_ID.'
+    };
+  }
+  if (!toId || isDryRunCycleId_(toId) || !/^\d{4}-\d{2}$/.test(toId)) {
+    return {
+      ok: false,
+      error: 'Target live Cycle_ID "' + toId + '" must match YYYY-YY (for example, "2026-27") and cannot end in -DRYRUN.'
+    };
+  }
+  if (existingCount > 0 && !o.overwriteExisting) {
+    return {
+      ok: false,
+      error: 'Target live cycle "' + toId + '" already has ' + existingCount + ' assignment row(s). Pass overwriteExisting: true to replace them.'
+    };
+  }
+  return { ok: true, error: '' };
+}
+
+function quartersMatchForPromote_(rowQuarter, targetQuarter, cycleId) {
+  const rq = String(rowQuarter || '').trim();
+  const tq = String(targetQuarter || '').trim();
+  if (!rq || !tq) return false;
+  if (rq.toUpperCase() === tq.toUpperCase()) return true;
+  if (typeof normalizeTermForEval_ === 'function') {
+    const nr = normalizeTermForEval_(rq);
+    const nt = normalizeTermForEval_(tq);
+    if (nr && nt && nr.toLowerCase() === nt.toLowerCase()) return true;
+  }
+  const nr2 = normalizeLegacyQuarterToCycle_(rq, { Cycle_ID: cycleId });
+  const nt2 = normalizeLegacyQuarterToCycle_(tq, { Cycle_ID: cycleId });
+  if (nr2 && nt2 && nr2.toUpperCase() === nt2.toUpperCase()) return true;
+  if (!/\d/.test(tq)) {
+    const mT = tq.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)/i);
+    const mR = rq.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)/i);
+    if (mT && mR) {
+      const toPrefix = function (p) {
+        const u = p.toUpperCase();
+        return /^(AU|FA)/.test(u) ? 'AUT' : /^(WI|WT)/.test(u) ? 'WIN' : /^SP/.test(u) ? 'SPR' : 'SUM';
+      };
+      return toPrefix(mT[1]) === toPrefix(mR[1]);
+    }
+  }
+  return false;
+}
+
+/**
+ * Admin endpoint (Wave N3): guarded full live transition from a -DRYRUN cycle
+ * to a live YYYY-YY production cycle across all 8 operational cycle tabs.
+ */
+function promoteDryRunCycleToLive(dryRunCycleId, liveCycleId, options) {
+  const actor = assertAdmin_();
+  const opts = options || {};
+  const settings = getSettings_();
+  const fromCycleId = String(dryRunCycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const targetLiveId = String(liveCycleId || deriveLiveCycleIdFromDryRun_(fromCycleId) || '').trim();
+
+  const existingAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const existingLiveAssignmentsCount = existingAssignments.filter(function (a) {
+    return String(a.Cycle_ID || '').trim() === targetLiveId;
+  }).length;
+
+  const check = validatePromoteDryRunArgs_(fromCycleId, targetLiveId, existingLiveAssignmentsCount, opts);
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+
+  // Step 1 (Safety): pause weekly timesheet reminders and remove trigger unless explicitly kept
+  const keepReminders = opts.keepRemindersEnabled === true;
+  if (!keepReminders) {
+    upsertSetting_('TIMESHEET_REMINDER_ENABLED', 'FALSE', 'TRUE or FALSE: send weekly warm timesheet reminder emails to active TAs');
+    try {
+      if (typeof deleteWeeklyTimesheetTriggers_ === 'function') {
+        deleteWeeklyTimesheetTriggers_();
+      } else if (typeof removeWeeklyTimesheetReminderTrigger === 'function') {
+        removeWeeklyTimesheetReminderTrigger();
+      } else if (typeof ScriptApp !== 'undefined' && typeof ScriptApp.getProjectTriggers === 'function') {
+        ScriptApp.getProjectTriggers().forEach(function (t) {
+          if (t.getHandlerFunction && t.getHandlerFunction() === 'sendWeeklyTimesheetReminders') {
+            ScriptApp.deleteTrigger(t);
+          }
+        });
+      }
+    } catch (trigErr) {}
+  }
+
+  // Step 2 (Sandbox Cleanup): clear dry-run TA evaluation sandbox rows & assignment eval columns
+  try {
+    if (typeof cleanupSafeModeEvaluations === 'function') {
+      cleanupSafeModeEvaluations();
+    }
+  } catch (sandboxErr) {}
+
+  // Step 3 (Multi-tab Cycle Promotion): rewrite Cycle_ID across all 8 cycle-scoped tabs
+  const tabsToPromote = [
+    CONFIG.TABS.CYCLES,
+    CONFIG.TABS.APPLICATIONS,
+    CONFIG.TABS.APPLICATION_ELIGIBILITY,
+    CONFIG.TABS.RANKED_APPLICANTS,
+    CONFIG.TABS.ASSIGNMENTS,
+    CONFIG.TABS.OFFERS_HISTORY,
+    CONFIG.TABS.JOB_DESCRIPTIONS,
+    CONFIG.TABS.INCOMING_STUDENTS
+  ];
+  const tablesUpdated = {};
+  let rowsPromoted = 0;
+
+  tabsToPromote.forEach(function (tabName) {
+    if (opts.overwriteExisting === true) {
+      deleteRowsMatchingCycle_(tabName, targetLiveId);
+    }
+    const sh = getTab_(tabName);
+    const headers = SHEET_SCHEMAS_[tabName];
+    if (!headers || sh.getLastRow() < 2) return;
+    const cycleColIdx = headers.indexOf('Cycle_ID');
+    if (cycleColIdx === -1) return;
+
+    let rows = readTabObjects_(tabName);
+    if (!opts.overwriteExisting && tabName === CONFIG.TABS.CYCLES) {
+      const hasFrom = rows.some(function (r) { return String(r.Cycle_ID || '').trim() === fromCycleId; });
+      const hasLive = rows.some(function (r) { return String(r.Cycle_ID || '').trim() === targetLiveId; });
+      if (hasFrom && hasLive) {
+        deleteRowsMatchingCycle_(CONFIG.TABS.CYCLES, targetLiveId);
+        rows = readTabObjects_(CONFIG.TABS.CYCLES);
+      }
+    }
+
+    const statusColIdx = tabName === CONFIG.TABS.CYCLES ? headers.indexOf('Status') : -1;
+    let promotedInTab = 0;
+    rows.forEach(function (r) {
+      if (String(r.Cycle_ID || '').trim() !== fromCycleId) return;
+      sh.getRange(r._rowNumber, cycleColIdx + 1).setValue(targetLiveId);
+      if (statusColIdx !== -1) {
+        sh.getRange(r._rowNumber, statusColIdx + 1).setValue('ACTIVE');
+      }
+      promotedInTab++;
+    });
+
+    if (promotedInTab > 0) {
+      tablesUpdated[tabName] = promotedInTab;
+      rowsPromoted += promotedInTab;
+    }
+  });
+
+  // Step 4 (Optional Quarter Activation): mark eligible quarter rows ACTIVE when both emails are valid
+  const quarterActivated = String(opts.markQuarterActive || '').trim();
+  let quarterActivatedCount = 0;
+  let quarterMissingEmailCount = 0;
+
+  if (quarterActivated) {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const statusIdx = asgHeaders.indexOf('Assignment_Status');
+    const updatedAtIdx = asgHeaders.indexOf('Updated_At');
+    const updatedByIdx = asgHeaders.indexOf('Updated_By');
+    const promotableStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT'];
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const nowIso = new Date().toISOString();
+    const promotedAsgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+
+    promotedAsgs.forEach(function (a) {
+      if (String(a.Cycle_ID || '').trim() !== targetLiveId) return;
+      if (!quartersMatchForPromote_(a.Quarter, quarterActivated, targetLiveId)) return;
+      const st = String(a.Assignment_Status || '').toUpperCase().trim();
+      if (promotableStatuses.indexOf(st) === -1) return;
+
+      const taEmail = String(a.TA_Email || '').trim();
+      const instrEmail = String(a.Instructor_Email || '').trim();
+      if (!emailRe.test(taEmail) || !emailRe.test(instrEmail)) {
+        quarterMissingEmailCount++;
+        return;
+      }
+
+      if (statusIdx !== -1) {
+        asgTab.getRange(a._rowNumber, statusIdx + 1).setValue('ACTIVE');
+      }
+      if (updatedAtIdx !== -1) {
+        asgTab.getRange(a._rowNumber, updatedAtIdx + 1).setValue(nowIso);
+      }
+      if (updatedByIdx !== -1) {
+        asgTab.getRange(a._rowNumber, updatedByIdx + 1).setValue(actor);
+      }
+      quarterActivatedCount++;
+    });
+  }
+
+  // Step 5: Switch live Settings, invalidate cache, flush, audit, and return summary
+  upsertSetting_('ACTIVE_CYCLE_ID', targetLiveId, 'Current academic year cycle');
+  upsertSetting_('SAFE_MODE_EMAIL_ONLY', 'FALSE', 'Global dry-run email & Drive-share safety lock');
+  if (typeof invalidateSettingsCache_ === 'function') {
+    invalidateSettingsCache_();
+  }
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  logAudit_('PROMOTE_DRY_RUN_TO_LIVE', 'Cycle', targetLiveId, fromCycleId, 'ACTIVE', {
+    fromCycleId: fromCycleId,
+    liveCycleId: targetLiveId,
+    tablesUpdated: tablesUpdated,
+    rowsPromoted: rowsPromoted,
+    quarterActivated: quarterActivated,
+    quarterActivatedCount: quarterActivatedCount,
+    quarterMissingEmailCount: quarterMissingEmailCount,
+    safeModeActive: false,
+    weeklyRemindersEnabled: keepReminders,
+    overwriteExisting: Boolean(opts.overwriteExisting),
+    actor: actor
+  });
+
+  return {
+    ok: true,
+    fromCycleId: fromCycleId,
+    liveCycleId: targetLiveId,
+    tablesUpdated: tablesUpdated,
+    rowsPromoted: rowsPromoted,
+    quarterActivated: quarterActivated,
+    quarterActivatedCount: quarterActivatedCount,
+    quarterMissingEmailCount: quarterMissingEmailCount,
+    safeModeActive: false,
+    weeklyRemindersEnabled: keepReminders
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     isDryRunCycleId_,
@@ -1166,6 +1411,9 @@ if (typeof module !== 'undefined' && module.exports) {
     mapLegacyFormRowToApplication_,
     normalizeLegacyQuarterToCycle_,
     parseLegacyManualEditRows_,
-    mergeLegacyRankedAndManualEdit_
+    mergeLegacyRankedAndManualEdit_,
+    deriveLiveCycleIdFromDryRun_,
+    validatePromoteDryRunArgs_,
+    promoteDryRunCycleToLive
   };
 }

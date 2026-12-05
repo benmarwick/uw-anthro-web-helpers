@@ -714,6 +714,7 @@
           <button type="button" class="btn" id="saveGpcBtn" data-tip="Saves the Graduate Program Coordinator name and @uw.edu email to Settings, adds the email to ADMIN_EMAILS if missing, and updates sender/reply-to headers on all future emails." aria-label="Save Graduate Program Coordinator identity">Save GPC Identity</button>
           <span id="gpcMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
+        <p class="muted" style="margin:8px 0 0;font-size:11.5px">Note: Changing the GPC email grants full web-app admin access and updates outgoing TA Allocation emails right away, while Google Drive and Sheet editing permissions and the companion TA Evaluation and Graduate Review <code>Config.gs</code> files require separate sharing or updates during a full GPC handoff.</p>
       </div>
     </div>
 
@@ -754,7 +755,7 @@
     let INITIAL_AUTO_EXPANDED = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
-    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '' };
+    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', evalReadinessHtml: '' };
 
     function bmUrls() {
       return (DASH && DASH.bookmarkletLinks) || DEFAULT_BM_LINKS;
@@ -1155,6 +1156,23 @@
       const smEvals = d.safeModeEvaluations || { count: 0, byStatus: {}, rows: [] };
       const smRows = Array.isArray(smEvals.rows) ? smEvals.rows : [];
       const smByStatus = smEvals.byStatus || {};
+      const dryCycleId = String((d.cycle && d.cycle.Cycle_ID) || '').trim();
+      const derivedLiveId = /-DRYRUN$/i.test(dryCycleId) ? dryCycleId.replace(/-DRYRUN$/i, '') : '';
+      const readinessTip = 'Runs a read-only preflight check against the selected quarter, verifying Safe Mode status, cycle type, missing instructor/TA emails, PROPOSED rows, leftover live NOT_STARTED evaluations, and weekly timesheet reminder settings.';
+      const promoteTip = 'Guarded full live transition (requires typed confirmation): pauses weekly timesheet reminders, clears sandbox test rows, rewrites ' + dryCycleId + ' rows to ' + (derivedLiveId || 'live') + ', marks verified quarter assignments ACTIVE, and turns off Safe Mode.';
+      const goLiveBarHtml =
+        '<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+          '<div class="actions" style="margin-top:0;gap:6px">' +
+            '<button type="button" class="btn secondary" id="checkEvalReadinessBtn" onclick="checkEvalGoLiveReadinessFromLaunch()"' + tipAttrs(readinessTip) + '>Check Go-Live Readiness</button>' +
+            ((d.isDryRunCycle && derivedLiveId)
+              ? ('<button type="button" class="btn" id="promoteLiveCycleBtn" onclick="promoteDryRunCycleFromLaunch()"' + tipAttrs(promoteTip) + '>Promote ' + esc(dryCycleId) + ' → Live ' + esc(derivedLiveId) + '</button>')
+              : '') +
+          '</div>' +
+          ((d.isDryRunCycle && derivedLiveId)
+            ? '<p class="muted" style="margin:4px 0 0;font-size:11.5px">Promoting pauses weekly timesheet reminders, clears Safe-Mode sandbox rows, rewrites dry-run tabs to <code>' + esc(derivedLiveId) + '</code>, marks verified quarter assignments <code>ACTIVE</code>, and lifts Safe Mode (typed confirmation required).</p>'
+            : '') +
+          '<div id="evalReadinessOut" style="margin-top:6px">' + (UI_CACHE.evalReadinessHtml || '') + '</div>' +
+        '</div>';
 
       let evalPushCardHtml = '';
       if (isSandbox) {
@@ -1220,6 +1238,7 @@
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
             safeTableHtml +
+            goLiveBarHtml +
           '</div>';
       } else {
         evalPushCardHtml =
@@ -1236,6 +1255,7 @@
               '<button type="button" class="btn ok" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push Quarter to TA Evaluations</button>' +
               renderStatusSpan('evalPushMsg') +
             '</div>' +
+            goLiveBarHtml +
           '</div>';
       }
 
@@ -1310,7 +1330,7 @@
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Job Descriptions Tab (Master Sheet)', url: res.masterSpreadsheetUrl });
       } else if (t.key === 'evaluationsAndTimesheets') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
         if (res.taEvalWebAppUrl) resources.push({ label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl });
         if (res.taEvalSheetUrl) resources.push({ label: 'TA Evaluation Sheet', url: res.taEvalSheetUrl });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master Timesheet Template', url: res.masterTimesheetUrl });
@@ -1598,6 +1618,101 @@
           setMsg('evalPushMsg', 'Reminder failed: ' + e.message, 'bad');
         })
         .sendSafeModeEvalReminder(evalId);
+    }
+
+    function checkEvalGoLiveReadinessFromLaunch() {
+      const qEl = document.getElementById('evalPushQuarter');
+      const q = qEl ? String(qEl.value || '').trim() : '';
+      const btn = document.getElementById('checkEvalReadinessBtn');
+      const out = document.getElementById('evalReadinessOut');
+      setBtnBusy(btn, true);
+      if (out) out.innerHTML = '<div class="muted">' + SPIN_HTML + 'Checking go-live readiness' + (q ? (' for ' + esc(q)) : '') + '...</div>';
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const res = r || {};
+          const c = res.counts || {};
+          const blockers = Array.isArray(res.blockers) ? res.blockers : [];
+          const warnings = Array.isArray(res.warnings) ? res.warnings : [];
+          const boxBg = res.ready ? '#EEF7F1' : '#F8F6F0';
+          const boxBorder = res.ready ? '#B7DEC5' : '#D4C7A3';
+          const hdrColor = res.ready ? 'var(--ok)' : '#5C4A22';
+          const badgeText = res.ready
+            ? ('READY FOR LIVE PUSH (' + esc(res.targetTerm || q) + ')')
+            : ('NOT READY (' + blockers.length + ' blocker' + (blockers.length === 1 ? '' : 's') + ')');
+          const countsHtml =
+            '<div class="muted" style="margin-top:4px;font-size:11.5px">' +
+              '<strong>Cycle:</strong> ' + esc(res.cycleId || '') +
+              ' · <strong>Ready to push:</strong> ' + (c.readyToPush || 0) +
+              ' · <strong>Proposed:</strong> ' + (c.proposedCount || 0) +
+              ' · <strong>Missing email:</strong> ' + (c.missingEmailCount || 0) +
+              ' · <strong>Live NOT_STARTED:</strong> ' + (c.liveNotStartedCount || 0) +
+              ' · <strong>Weekly reminders:</strong> ' + (c.weeklyRemindersEnabled ? 'On' : 'Paused') +
+            '</div>';
+          const blockersHtml = blockers.length
+            ? '<ul style="margin:5px 0 0 16px;padding:0;font-size:12px;color:var(--alert)">' +
+                blockers.map(b => '<li>' + esc(b) + '</li>').join('') +
+              '</ul>'
+            : '';
+          const warningsHtml = warnings.length
+            ? '<ul style="margin:5px 0 0 16px;padding:0;font-size:12px;color:#5C4A22">' +
+                warnings.map(w => '<li>' + esc(w) + '</li>').join('') +
+              '</ul>'
+            : '';
+          const html =
+            '<div style="background:' + boxBg + ';border:1px solid ' + boxBorder + ';border-radius:4px;padding:8px 10px">' +
+              '<div style="font-size:12px;font-weight:700;color:' + hdrColor + '">' + badgeText + '</div>' +
+              countsHtml +
+              blockersHtml +
+              warningsHtml +
+            '</div>';
+          UI_CACHE.evalReadinessHtml = html;
+          const outEl = document.getElementById('evalReadinessOut');
+          if (outEl) outEl.innerHTML = html;
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          const html = '<div class="status-line bad">Readiness check failed: ' + esc(e.message) + '</div>';
+          UI_CACHE.evalReadinessHtml = html;
+          const outEl = document.getElementById('evalReadinessOut');
+          if (outEl) outEl.innerHTML = html;
+        })
+        .checkTaEvaluationGoLiveReadiness(q);
+    }
+
+    function promoteDryRunCycleFromLaunch() {
+      const dryId = String((DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
+      const liveId = /-DRYRUN$/i.test(dryId) ? dryId.replace(/-DRYRUN$/i, '') : '';
+      const qEl = document.getElementById('evalPushQuarter');
+      const q = qEl ? String(qEl.value || '').trim() : '';
+      if (!dryId || !liveId) {
+        setMsg('evalPushMsg', 'Active cycle is not a -DRYRUN cycle.', 'bad');
+        return;
+      }
+      const typed = prompt('Type ' + liveId + ' to promote ' + dryId + ' to live, pause weekly timesheet reminders, mark verified ' + q + ' rows ACTIVE, and turn off Safe Mode:');
+      if (typed === null) return;
+      if (String(typed).trim() !== liveId) {
+        setMsg('evalPushMsg', 'Promotion canceled: confirmation text did not match ' + liveId + '.', 'bad');
+        return;
+      }
+      const btn = document.getElementById('promoteLiveCycleBtn');
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Promoting ' + dryId + ' to live ' + liveId + '...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          UI_CACHE.evalReadinessHtml = '';
+          const res = r || {};
+          const msg = 'Promoted ' + (res.fromCycleId || dryId) + ' to live ' + (res.liveCycleId || liveId) +
+            ' (' + (res.rowsPromoted || 0) + ' rows updated, ' + (res.quarterActivatedCount || 0) + ' ' + q + ' row(s) marked ACTIVE, Safe Mode OFF, weekly reminders paused). Live Push ' + q + ' to TA Evaluations is ready.';
+          setMsg('evalPushMsg', msg, 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Live promotion failed: ' + e.message, 'bad');
+        })
+        .promoteDryRunCycleToLive(dryId, liveId, { markQuarterActive: q, pauseWeeklyReminders: true });
     }
 
     function cleanupSafeModeEvalsFromLaunch() {
