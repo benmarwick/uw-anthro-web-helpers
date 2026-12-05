@@ -32,13 +32,22 @@ function assertCanPushToTaEvaluations_(settings, cycleOrId) {
   }
 }
 
+function normEvalCourseKey_(code) {
+  return typeof normCodeKey_ === 'function'
+    ? normCodeKey_(code)
+    : String(code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+}
+
 function pushQuarterToTaEvaluations(quarterInput) {
   const actor = assertAdmin_();
   const targetTerm = normalizeTermForEval_(quarterInput);
   if (!targetTerm) throw new Error('Specify a quarter such as "Autumn 2027" or "WIN28".');
 
   const settings = getSettings_();
-  assertCanPushToTaEvaluations_(settings);
+  const activeCycle = getActiveCycleRow_();
+  assertCanPushToTaEvaluations_(settings, activeCycle);
+  const activeCycleId = String((activeCycle && activeCycle.Cycle_ID) || settings.ACTIVE_CYCLE_ID || '').trim();
+
   const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
   const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
   if (!evalSh) throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
@@ -49,25 +58,48 @@ function pushQuarterToTaEvaluations(quarterInput) {
   for (let i = 1; i < evalData.length; i++) {
     const k = [
       normalizeTermForEval_(evalData[i][evalHeaders.indexOf('Term')]),
-      normCodeKey_(evalData[i][evalHeaders.indexOf('Course_Code')]),
+      normEvalCourseKey_(evalData[i][evalHeaders.indexOf('Course_Code')]),
       String(evalData[i][evalHeaders.indexOf('TA_Email')] || '').trim().toLowerCase()
     ].join('|');
     existingKeys.add(k);
   }
 
   const activeStatuses = ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE'];
+  const proposedStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'CHANGE_PENDING'];
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
-  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
-    return normalizeTermForEval_(a.Quarter) === targetTerm &&
-      activeStatuses.indexOf(String(a.Assignment_Status || '').toUpperCase().trim()) !== -1 &&
-      a.TA_Email && a.Instructor_Email;
+  const cycleQuarterRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+    return String(a.Cycle_ID || '').trim() === activeCycleId &&
+      normalizeTermForEval_(a.Quarter) === targetTerm;
+  });
+
+  let proposedNotActiveCount = 0;
+  let missingEmailCount = 0;
+  const missingEmailCourses = [];
+  const assignments = [];
+
+  cycleQuarterRows.forEach(function (a) {
+    const st = String(a.Assignment_Status || '').toUpperCase().trim();
+    if (proposedStatuses.indexOf(st) !== -1) {
+      proposedNotActiveCount++;
+      return;
+    }
+    if (activeStatuses.indexOf(st) === -1) return;
+    const hasTa = String(a.TA_Email || '').trim() !== '';
+    const hasInstr = String(a.Instructor_Email || '').trim() !== '';
+    if (!hasTa || !hasInstr) {
+      missingEmailCount++;
+      const label = String(a.Course_Code || a.Assignment_ID || '').trim();
+      if (label && missingEmailCourses.indexOf(label) === -1) missingEmailCourses.push(label);
+      return;
+    }
+    assignments.push(a);
   });
 
   let pushed = 0;
   let skipped = 0;
   assignments.forEach(function (a) {
-    const key = [targetTerm, normCodeKey_(a.Course_Code), String(a.TA_Email).trim().toLowerCase()].join('|');
+    const key = [targetTerm, normEvalCourseKey_(a.Course_Code), String(a.TA_Email).trim().toLowerCase()].join('|');
     if (existingKeys.has(key)) {
       skipped++;
       return;
@@ -90,8 +122,153 @@ function pushQuarterToTaEvaluations(quarterInput) {
     pushed++;
   });
 
-  logAudit_('PUSH_TO_TA_EVALUATIONS', 'Quarter', targetTerm, '', pushed + ' pushed', { skipped: skipped, actor: actor });
-  return { term: targetTerm, pushed: pushed, skipped: skipped };
+  logAudit_('PUSH_TO_TA_EVALUATIONS', 'Quarter', targetTerm, '', pushed + ' pushed', {
+    cycleId: activeCycleId,
+    skipped: skipped,
+    missingEmailCount: missingEmailCount,
+    proposedNotActiveCount: proposedNotActiveCount,
+    actor: actor
+  });
+  return {
+    term: targetTerm,
+    cycleId: activeCycleId,
+    pushed: pushed,
+    skipped: skipped,
+    missingEmailCount: missingEmailCount,
+    missingEmailCourses: missingEmailCourses,
+    proposedNotActiveCount: proposedNotActiveCount
+  };
+}
+
+/**
+ * Pure go-live readiness preflight check for pushing a quarter's assignments
+ * to the live TA Evaluation System spreadsheet.
+ */
+function checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externalEvalRows, quarterInput) {
+  const c = cycle || {};
+  const s = settings || {};
+  const cycleId = String(c.Cycle_ID || s.ACTIVE_CYCLE_ID || '').trim();
+  const targetTerm = normalizeTermForEval_(quarterInput || c.Quarter_AU || '');
+  const isDryRunCycle = String(c.Status || '').trim().toUpperCase() === 'DRY_RUN' ||
+    /-DRYRUN$/i.test(cycleId);
+  const safeModeActive = typeof isSafeModeActive_ === 'function'
+    ? Boolean(isSafeModeActive_(s, c))
+    : (String(s.SAFE_MODE_EMAIL_ONLY || '').trim().toUpperCase() === 'TRUE' || isDryRunCycle);
+  const weeklyRemindersEnabled = String(
+    s.TIMESHEET_REMINDER_ENABLED !== undefined ? s.TIMESHEET_REMINDER_ENABLED : 'TRUE'
+  ).trim().toUpperCase() !== 'FALSE';
+
+  const activeStatuses = ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE'];
+  const proposedStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'CHANGE_PENDING'];
+
+  const liveKeySet = new Set();
+  let alreadyInLiveEval = 0;
+  let liveNotStartedCount = 0;
+  (externalEvalRows || []).forEach(function (ev) {
+    const evTerm = normalizeTermForEval_(ev.Term);
+    if (targetTerm && evTerm !== targetTerm) return;
+    alreadyInLiveEval++;
+    if (String(ev.Status || '').trim().toUpperCase() === 'NOT_STARTED') {
+      liveNotStartedCount++;
+    }
+    const k = [
+      evTerm,
+      normEvalCourseKey_(ev.Course_Code),
+      String(ev.TA_Email || '').trim().toLowerCase()
+    ].join('|');
+    liveKeySet.add(k);
+  });
+
+  const quarterRows = (assignments || []).filter(function (a) {
+    if (cycleId && String(a.Cycle_ID || '').trim() !== cycleId) return false;
+    if (targetTerm && normalizeTermForEval_(a.Quarter) !== targetTerm) return false;
+    return true;
+  });
+
+  let readyToPush = 0;
+  let proposedCount = 0;
+  let missingEmailCount = 0;
+
+  quarterRows.forEach(function (a) {
+    const st = String(a.Assignment_Status || '').toUpperCase().trim();
+    if (proposedStatuses.indexOf(st) !== -1) {
+      proposedCount++;
+      return;
+    }
+    if (activeStatuses.indexOf(st) === -1) return;
+    const taEmail = String(a.TA_Email || '').trim().toLowerCase();
+    const instrEmail = String(a.Instructor_Email || '').trim().toLowerCase();
+    if (!taEmail || !instrEmail) {
+      missingEmailCount++;
+      return;
+    }
+    const key = [targetTerm, normEvalCourseKey_(a.Course_Code), taEmail].join('|');
+    if (!liveKeySet.has(key)) {
+      readyToPush++;
+    }
+  });
+
+  const blockers = [];
+  const warnings = [];
+
+  if (!targetTerm) {
+    blockers.push('No target quarter specified for TA Evaluation push.');
+  }
+  if (safeModeActive) {
+    blockers.push('Safe Mode is active (SAFE_MODE_EMAIL_ONLY=TRUE or dry-run cycle); live TA Evaluation pushes are blocked.');
+  }
+  if (isDryRunCycle) {
+    blockers.push('Active cycle (' + cycleId + ') is a DRY_RUN cycle; switch to a live production cycle before pushing.');
+  }
+  if (!String(s.TA_EVAL_SPREADSHEET_ID || '').trim()) {
+    blockers.push('TA_EVAL_SPREADSHEET_ID is not configured in Settings.');
+  }
+  if (targetTerm && quarterRows.length === 0 && alreadyInLiveEval === 0) {
+    blockers.push('No active-cycle assignments found for ' + targetTerm + (cycleId ? (' in cycle ' + cycleId) : '') + '.');
+  } else if (targetTerm && readyToPush === 0 && alreadyInLiveEval === 0 && quarterRows.length > 0) {
+    blockers.push('Zero assignments for ' + targetTerm + ' are eligible to push (rows must be OFFER_SENT, CHANGE_SENT, ACCEPTED, or ACTIVE with both TA_Email and Instructor_Email).');
+  }
+
+  if (proposedCount > 0) {
+    warnings.push(proposedCount + ' assignment(s) in ' + (targetTerm || 'this quarter') + ' are still PROPOSED, READY_TO_NOTIFY, or CHANGE_PENDING and will not be pushed.');
+  }
+  if (missingEmailCount > 0) {
+    warnings.push(missingEmailCount + ' active assignment(s) in ' + (targetTerm || 'this quarter') + ' are missing TA_Email or Instructor_Email and will be skipped.');
+  }
+  if (!weeklyRemindersEnabled) {
+    warnings.push('Weekly TA timesheet reminders are disabled (TIMESHEET_REMINDER_ENABLED=FALSE).');
+  }
+  if (alreadyInLiveEval > 0 && readyToPush === 0) {
+    warnings.push('All ' + alreadyInLiveEval + ' live evaluation row(s) for ' + (targetTerm || 'this quarter') + ' are already pushed to TA_Evaluations.');
+  }
+
+  return {
+    ready: blockers.length === 0,
+    targetTerm: targetTerm,
+    cycleId: cycleId,
+    blockers: blockers,
+    warnings: warnings,
+    counts: {
+      totalInQuarter: quarterRows.length,
+      readyToPush: readyToPush,
+      proposedCount: proposedCount,
+      missingEmailCount: missingEmailCount,
+      alreadyInLiveEval: alreadyInLiveEval,
+      liveNotStartedCount: liveNotStartedCount,
+      safeModeActive: safeModeActive,
+      isDryRunCycle: isDryRunCycle,
+      weeklyRemindersEnabled: weeklyRemindersEnabled
+    }
+  };
+}
+
+function checkTaEvaluationGoLiveReadiness(quarterInput) {
+  assertAdmin_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const externalEvalRows = readExternalTaEvaluations_();
+  return checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externalEvalRows, quarterInput);
 }
 
 function readExternalTaEvaluations_() {
@@ -1067,8 +1244,9 @@ function validateSafeModeProfEval_(payload) {
 function composeSafeModeEvalEmail_(stage, row, opts) {
   const o = opts || {};
   const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const gpcName = String(settings.GPC_NAME || (typeof CONFIG !== 'undefined' && CONFIG.GPC_NAME) || 'Ben Marwick').trim();
   const gpcEmail = String(settings.GPC_EMAIL || 'bmarwick@uw.edu').trim();
-  const prefix = String(settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]').trim();
+  const prefix = '[TA Evaluation]';
   const profName = typeof formatProfessorName_ === 'function'
     ? formatProfessorName_(row.Prof_Name, 'Instructor')
     : String(row.Prof_Name || 'Instructor').trim();
@@ -1080,7 +1258,6 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
   const term = String(row.Term || '').trim();
   const formUrl = String(o.formUrl || '').trim();
   const pdfUrl = String(o.pdfUrl || row.Final_PDF_Link || '').trim();
-  const timesheetUrl = String(o.timesheetUrl || row.Timesheet_URL || '').trim();
   const evalId = String(row.Evaluation_ID || '').trim();
   const st = String(stage || '').trim().toUpperCase();
 
@@ -1121,9 +1298,6 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
         et_(' to add any written response and confirm your weekly timesheet.')
       )
     ];
-    if (timesheetUrl) {
-      after.push(epara_(et_('Your private weekly timesheet link on file: '), el_('Open Weekly TA Timesheet', timesheetUrl), et_('.')));
-    }
     after.push(epara_(et_('Safe-Mode Dry Run notice: this test email was routed strictly to ' + gpcEmail + '.')));
   } else if (st === 'PROF_SIGN') {
     templateCode = 'SAFE-EVAL-SIGN';
@@ -1189,6 +1363,8 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
     greeting: greeting,
     before: before,
     after: after,
+    senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology TA Evaluation)',
+    systemLabel: 'TA Evaluation System',
     signInNote: 'Safe-Mode Sandbox (' + evalId + '): open while signed in with your @uw.edu account.',
     referenceId: evalId || (courseCode + '-' + term)
   });
@@ -1936,6 +2112,9 @@ if (typeof module !== 'undefined' && module.exports) {
     aggregateStudentProfile_,
     syncTaEvaluationsBack_,
     assertCanPushToTaEvaluations_,
+    pushQuarterToTaEvaluations,
+    checkTaEvaluationGoLiveReadiness_,
+    checkTaEvaluationGoLiveReadiness,
     buildCourseTitlesMap_,
     computeYearsInProgram_,
     resolveQualifiedCoursesForStudent_,

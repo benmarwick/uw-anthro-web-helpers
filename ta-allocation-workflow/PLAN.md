@@ -429,3 +429,9 @@ Wave M tasks
 1.  Email headers say 'TA Allocation', should say 'TA Evaluation'
 2.  Delete from email 'Your private weekly timesheet link on file: [**Open Weekly TA Timesheet**](https://docs.google.com/spreadsheets/d/14blESdTwji-Mkyh4UTi0lX7oAeaf2P9j/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true).'
 3.  carefully determine if we are ready to go live on the TA Evaluation, what critical steps do we need to do first?
+
+Wave N tasks
+
+1.  '[**Sync TA Evaluations on Workbench →**](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench)**' button** needs 'last synced N days ago'
+2.  **Graduate Program Coordinator Identity :** if we change the email there, does that enable that account to access and control every aspect of the workflow and associated file?
+3.  Provide more detailed instructions on the best way to go live on TA Evaluation using the app, Full Live Transition

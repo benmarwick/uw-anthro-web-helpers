@@ -251,17 +251,19 @@ function renderTaAllocEmail_(opts) {
 
   // Quiet 12px footer with Privacy Policy link, Reference ID, and reply routing
   const ref = opts.referenceId || 'TA-ALLOC';
+  const systemLabel = String(opts.systemLabel || '').trim() || 'TA Allocation & ASE Policy System';
+  const resolvedSenderName = String(opts.senderName || '').trim() || senderDisplayName_(s);
   const privacyLink = el_('Privacy Policy', privacyUrl);
   html.push(
     '<div style="border-top:1px solid #E5E7EB;padding-top:10px;font-size:12px;color:#6B7280;">' +
-    'UW Department of Anthropology &middot; TA Allocation &amp; ASE Policy System &middot; ' +
+    'UW Department of Anthropology &middot; ' + escapeEmailHtml_(systemLabel) + ' &middot; ' +
     privacyLink.html + ' &middot; Ref: ' + escapeEmailHtml_(ref) +
     '. Replies go to ' + escapeEmailHtml_(gpcName) + ', Graduate Program Coordinator (' + escapeEmailHtml_(gpcEmail) + ').' +
     '</div></div>'
   );
   text.push(
     '--',
-    'UW Department of Anthropology · TA Allocation & ASE Policy System · Ref: ' + ref,
+    'UW Department of Anthropology · ' + systemLabel + ' · Ref: ' + ref,
     privacyLink.text,
     'Replies go to ' + gpcName + ', Graduate Program Coordinator (' + gpcEmail + ').'
   );
@@ -269,7 +271,7 @@ function renderTaAllocEmail_(opts) {
   return {
     htmlBody: html.join('\n'),
     body: text.join('\n'),
-    senderName: senderDisplayName_(s),
+    senderName: resolvedSenderName,
     replyTo: gpcEmail
   };
 }
