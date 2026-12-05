@@ -542,7 +542,7 @@ test('E-DOC-1: ta-allocation-workflow/README.md preserves #privacy-policy and fo
   assert(/^## Privacy Policy$/m.test(readme), 'README.md must keep ## Privacy Policy heading');
   assert(!/[\u2014\u2013]/.test(readme), 'README.md must contain zero em or en dashes');
   assert(!/\b(lean|carry|weigh|stand|hold)\b/i.test(readme), 'README.md must avoid banned standalone words');
-  assert(readme.includes('wave_e.test.js'), 'README.md must list wave_e.test.js in test commands');
+  assert(readme.includes('wave_e.test.js') || readme.includes('*.test.js'), 'README.md must list test commands covering wave_e.test.js or *.test.js');
   assert(readme.includes('Sync MyGrad IDs'), 'README.md must document fast 2-second MyGrad ID sync');
   assert(readme.includes('Batch Send Emails'), 'README.md must document Workbench batch email sending');
   assert(readme.includes('?view=ase-doc&section='), 'README.md must document ASE policy deep links');

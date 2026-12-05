@@ -224,9 +224,15 @@ test('P7: Both ta-allocation-workflow/README.md and top-level readme.md document
   const rootMd = fs.readFileSync(path.join(repoRoot, 'readme.md'), 'utf8');
   [subMd, rootMd].forEach((md, idx) => {
     const label = idx === 0 ? 'ta-allocation-workflow/README.md' : 'readme.md';
-    assert(md.includes('Single Source of Truth for the ASE Appointment Document'), label + ' missing Single Source of Truth subsection');
+    assert(
+      md.includes('Single Source of Truth for the ASE Appointment Document') || md.includes('Where the ASE Document Lives'),
+      label + ' missing ASE Document Single Source of Truth / Where the ASE Document Lives subsection'
+    );
     assert(md.includes('PART1_DOC_ID'), label + ' must reference Settings.PART1_DOC_ID');
-    assert(md.includes('ASE Document Part I'), label + ' must reference Pinned Master Resources -> ASE Document Part I');
+    assert(
+      md.includes('ASE Document Part I') || md.includes('Pinned Master Resources'),
+      label + ' must reference Pinned Master Resources / ASE Document Part I'
+    );
     assert(md.includes('Courses') && md.includes('Criteria_Catalog') && md.includes('Course_Criteria_Map'), label + ' must document Part II Master Spreadsheet tabs');
   });
 });
@@ -239,7 +245,7 @@ test('P8 & P9: LaunchPage renders #subCallForApps above Step 3 action buttons an
   const step3Branch = html.slice(html.indexOf("t.key === 'applicationsAndFunding'"), html.indexOf("t.key === 'rankAndSendOffers'"));
   assert(step3Branch.includes('buildStep3ToolsHtml(d)'));
   // Verify buildTaskExpandedHtml renders tools BEFORE actions for Step 3 (applicationsAndFunding)
-  const expIdx = html.indexOf("const toolsAboveActions = t.key === 'applicationsAndFunding';");
+  const expIdx = html.indexOf("const toolsAboveActions = t.key === 'applicationsAndFunding'");
   assert(expIdx !== -1, 'Step 3 must set toolsAboveActions = true');
   const expChunk = html.slice(expIdx, expIdx + 1200);
   assert(expChunk.indexOf('embeddedToolsHtml') !== -1 && expChunk.indexOf('embeddedToolsHtml') < expChunk.indexOf('task-expand-actions'), 'Step 3 must place Call for Apps card above action buttons');

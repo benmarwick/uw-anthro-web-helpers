@@ -507,6 +507,13 @@ Wave T tasks
 3. for the tables on Manual Edits, Funding Guardrails & Allocation Summary, if we filter the view, then trigger an action, like send emails, does the action occur only on those students in the filtered view? or all students? how to make this clear? How about update the numbers on the tabs when a filter is applied, and display a number on the button, e.g. 'Send Mid-Quarter Invites (20 students)' if there are 20 students in the table once a filter has been applied. because often we just want to apply an action to all students in one quarter, the current quarter
 4. Pinned Master Resources needs a link to the Roster app page
 
+Wave U tasks
+
+1. in the offer letters, update the parser for PDFs so when we see '(Autumn – Spring)' read it as "Autumn, and Winter, and Spring"
+2. Course Fill Rate & Click-to-Expand Ranked Applicants replace needed-filled-eligible with tufte and Stephen Few -style bullet chart with detailed tool-tip that gives the numbers 
+3. we need an elegent, simple, richly informative graphic like the student progress line at the top of the launch page, showing the steps of 'End-to-End Workflow Status' in a linear sequence, and subtle marker to show the current step for the current academic year and next academic year, evreything must have richly detailed tooltips with clickable links, maybe put it inline with the header 'Live Status Monitors' to keep the top of the page compact and information dense
+4. Where do we update the years? like when we need to start planning for the next academic year, where to edit that detail so it shows the update everywhere? 
+5. What's the best way to add a new TA to an existing course, or add a new course and TA? Just add row to Workbench Editable Assignments (with Persistent GPC Notes) tables? Give me options and a recommendation
 
 
 

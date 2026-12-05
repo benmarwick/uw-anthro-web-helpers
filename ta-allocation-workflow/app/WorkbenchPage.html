@@ -352,15 +352,15 @@
         </div>
         <div class="batch-bar">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="btn secondary sm" onclick="selectReadyOrChangeRows()"
+            <button type="button" class="btn secondary sm" id="btnSelectReadyChange" onclick="selectReadyOrChangeRows()"
                     data-tip="Checks every visible assignment row whose status is READY_TO_NOTIFY or CHANGE_PENDING so you can preview and send their emails together."
-                    aria-label="Select Ready or Change Pending rows">Select Ready / Change Pending</button>
+                    aria-label="Select Ready or Change Pending rows">Select Ready / Change Pending (0 visible)</button>
             <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()"
                     data-tip="Writes all inline edits (instructor, TA, status, and GPC Notes) from highlighted dirty rows to the Assignments sheet in one locked batch pass."
                     aria-label="Save all edited assignment rows">Save All Edited Rows (0)</button>
             <button type="button" class="btn secondary sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
                     data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) email type, create private TA timesheet copies if needed, and send all selected emails."
-                    aria-label="Open batch email preview modal">Batch Send Emails (0)</button>
+                    aria-label="Open batch email preview modal">Batch Send Emails (0 selected)</button>
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
@@ -488,12 +488,9 @@
             <div id="checkInTallyLine" class="muted" style="margin-top:2px"><span class="uw-spin" aria-hidden="true"></span>Loading mid-quarter TA check-ins...</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <select id="checkInInviteQuarter" style="width:auto;min-width:110px" aria-label="Quarter for mid-quarter check-in invites">
-              <option value="">All Quarters</option>
-            </select>
-            <button type="button" id="btnSendCheckInInvites" class="btn sm" onclick="sendMidQuarterInvitesFromWb(this)"
-                    data-tip="Sends personal plain-prose Mid-Quarter TA Check-In invitation emails to TAs in the selected quarter who have not yet submitted (redirects only to the GPC in Safe Mode)."
-                    aria-label="Send Mid-Quarter TA Check-In invites">Send Mid-Quarter Invites</button>
+            <button type="button" id="btnSendCheckInInvites" class="btn sm" onclick="sendMidQuarterInvitesFromWb(this)" disabled
+                    data-tip="Sends Mid-Quarter TA Check-In invitation emails ONLY to the 0 unsubmitted student(s) currently shown in the filtered table below."
+                    aria-label="Sends Mid-Quarter TA Check-In invitation emails ONLY to the 0 unsubmitted student(s) currently shown in the filtered table below.">Send Mid-Quarter Invites (0 students)</button>
             <a id="lnkOpenCheckInForm" class="btn secondary sm" target="_blank" rel="noopener" href="?view=mid-quarter-checkin"
                data-tip="Opens the Mid-Quarter TA Check-In web form in a new tab (admin preview mode for GPC)."
                aria-label="Open Mid-Quarter TA Check-In form">Open Check-In Form ↗</a>
@@ -646,6 +643,11 @@
     const EXPANDED_KEYS = new Set();
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
+    let CURRENT_FILTERED_CHECKINS = [];
+
+    function formatTabCount(filteredCount, totalCount) {
+      return filteredCount < totalCount ? (filteredCount + '/' + totalCount) : String(totalCount);
+    }
 
     // Independent sort states for all 4 sortable tables
     const SORT = {
@@ -1392,7 +1394,7 @@
       const saveBtn = document.getElementById('batchSaveBtn');
       const emailBtn = document.getElementById('batchEmailBtn');
       if (saveBtn) saveBtn.textContent = 'Save All Edited Rows (' + DIRTY_IDS.size + ')';
-      if (emailBtn) emailBtn.textContent = 'Batch Send Emails (' + SELECTED_ASG_IDS.size + ')';
+      if (emailBtn) emailBtn.textContent = 'Batch Send Emails (' + SELECTED_ASG_IDS.size + ' selected)';
     }
 
     function markRowDirty(id, tr, el) {
@@ -1725,6 +1727,15 @@
       const tr = sel.closest('tr');
       const aid = tr ? tr.getAttribute('data-id') : '';
       if (aid) markRowDirty(aid, tr, sel);
+      const readyBtn = document.getElementById('btnSelectReadyChange');
+      if (readyBtn) {
+        let visReady = 0;
+        document.querySelectorAll('#assignBody tr[data-id] .f-status').forEach(s => {
+          const v = String(s.value || '').toUpperCase();
+          if (v === 'READY_TO_NOTIFY' || v === 'CHANGE_PENDING') visReady++;
+        });
+        readyBtn.textContent = 'Select Ready / Change Pending (' + visReady + ' visible)';
+      }
     }
 
     // --- TAB 1: EDITABLE ASSIGNMENTS (SORT + FILTER + BATCH + AUTO-GROW GPC NOTES) ---
@@ -1750,7 +1761,8 @@
         fillGapByKey[matchKey(c.course, c.quarter)] = c.gap;
       });
 
-      let rows = (WB.assignments || []).filter(a => {
+      const allAsgs = WB.assignments || [];
+      let rows = allAsgs.filter(a => {
         if (qf !== 'ALL' && a.Quarter !== qf) return false;
         if (pf !== 'ALL' && coursePrefix(a.Course_Code) !== pf) return false;
         if (sf !== 'ALL' && String(a.Assignment_Status || '').toUpperCase() !== sf) return false;
@@ -1772,7 +1784,23 @@
         return cmp * st.dir;
       });
 
-      document.getElementById('asgCountLabel').textContent = 'Showing ' + rows.length + ' of ' + (WB.assignments || []).length + ' assignment row(s)';
+      const tabCntAsg = document.getElementById('tabCntAsg');
+      if (tabCntAsg) tabCntAsg.textContent = formatTabCount(rows.length, allAsgs.length);
+      document.getElementById('asgCountLabel').textContent = 'Showing ' + rows.length + ' of ' + allAsgs.length + ' assignment row(s)';
+
+      const visibleReadyOrChangeCount = rows.filter(a => {
+        const s = String(a.Assignment_Status || '').toUpperCase();
+        return s === 'READY_TO_NOTIFY' || s === 'CHANGE_PENDING';
+      }).length;
+      const readyBtn = document.getElementById('btnSelectReadyChange');
+      if (readyBtn) readyBtn.textContent = 'Select Ready / Change Pending (' + visibleReadyOrChangeCount + ' visible)';
+
+      const batchNoteEl = document.getElementById('batchStatusNote');
+      if (batchNoteEl) {
+        batchNoteEl.textContent = rows.length < allAsgs.length
+          ? ('Filtered view (' + rows.length + ' of ' + allAsgs.length + ' shown): batch actions apply only to checked rows.')
+          : 'Edit rows inline or check rows for batch email.';
+      }
 
       document.getElementById('assignBody').innerHTML = rows.map(a => {
         const statuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','DECLINED','ACTIVE','COMPLETED'];
@@ -1895,6 +1923,9 @@
         const t = courseTitleFor(c.course);
         return (c.course + ' ' + t + ' ' + c.quarter).toLowerCase().indexOf(qSearch) !== -1;
       });
+
+      const tabCntFill = document.getElementById('tabCntFill');
+      if (tabCntFill) tabCntFill.textContent = formatTabCount(visibleFill.length, allFill.length);
 
       const fst = SORT.fill;
       visibleFill = visibleFill.slice().sort((a, b) => {
@@ -2395,7 +2426,8 @@
       const sf = document.getElementById('jdStatusFilter').value;
       const qSearch = (document.getElementById('jdSearch').value || '').trim().toLowerCase();
 
-      let rows = (summary.rows || []).filter(r => {
+      const allJdRows = summary.rows || [];
+      let rows = allJdRows.filter(r => {
         if (qf !== 'ALL' && r.quarter !== qf) return false;
         if (sf === 'COMPLETED' && !r.taReviewed) return false;
         if (sf === 'TA_PENDING' && !(r.instructorCompleted && !r.taReviewed)) return false;
@@ -2406,6 +2438,9 @@
         const hay = [r.quarter, r.courseCode, cTitle, r.instructorName, r.instructorEmail, r.taName, r.taEmail, r.jobDescStatus].join(' ').toLowerCase();
         return hay.indexOf(qSearch) !== -1;
       });
+
+      const tabCntJd = document.getElementById('tabCntJd');
+      if (tabCntJd) tabCntJd.textContent = formatTabCount(rows.length, allJdRows.length);
 
       const jst = SORT.jd;
       rows = rows.slice().sort((a, b) => {
@@ -2483,19 +2518,10 @@
         '</tbody></table>';
     }
 
-    // --- TAB 5: MID-QUARTER TA CHECK-INS (WAVE S) ---
+    // --- TAB 5: MID-QUARTER TA CHECK-INS (WAVE S / WAVE T3) ---
     function renderCheckInsTable() {
       if (!WB) return;
       const allRows = Array.isArray(WB.midQuarterCheckIns) ? WB.midQuarterCheckIns : [];
-      const sum = WB.midQuarterSummary || { total: allRows.length, submitted: 0, reviewed: 0, invited: 0, notSent: 0 };
-      const pendingCount = Number(sum.invited || 0) + Number(sum.notSent || 0);
-      const tallyEl = document.getElementById('checkInTallyLine');
-      if (tallyEl) {
-        tallyEl.textContent = Number(sum.submitted || 0) + ' submitted · ' +
-          Number(sum.reviewed || 0) + ' reviewed · ' +
-          pendingCount + ' pending';
-      }
-
       const qf = (document.getElementById('checkInQuarterFilter') && document.getElementById('checkInQuarterFilter').value) || 'ALL';
       const sf = (document.getElementById('checkInStatusFilter') && document.getElementById('checkInStatusFilter').value) || 'ALL';
       const qSearch = ((document.getElementById('checkInSearch') && document.getElementById('checkInSearch').value) || '').trim().toLowerCase();
@@ -2509,6 +2535,42 @@
         const hay = [r.quarter, r.courseCode, cTitle, r.taName, r.taEmail, r.instructorName, r.status, r.goingWell, r.couldBeImproved, r.gpcNotes].join(' ').toLowerCase();
         return hay.indexOf(qSearch) !== -1;
       });
+
+      CURRENT_FILTERED_CHECKINS = rows;
+
+      const tabCntCi = document.getElementById('tabCntCheckIns');
+      if (tabCntCi) tabCntCi.textContent = formatTabCount(rows.length, allRows.length);
+
+      let subCount = 0;
+      let revCount = 0;
+      let pendCount = 0;
+      rows.forEach(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        if (st === 'SUBMITTED') subCount++;
+        else if (st === 'REVIEWED') revCount++;
+        else pendCount++;
+      });
+      const tallyEl = document.getElementById('checkInTallyLine');
+      if (tallyEl) {
+        const prefix = rows.length < allRows.length
+          ? ('Showing ' + rows.length + ' of ' + allRows.length + ' · ')
+          : '';
+        tallyEl.textContent = prefix + subCount + ' submitted · ' + revCount + ' reviewed · ' + pendCount + ' pending';
+      }
+
+      const eligibleToInvite = rows.filter(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        return st !== 'SUBMITTED' && st !== 'REVIEWED' && r.assignmentId && r.taEmail;
+      });
+      const sendBtn = document.getElementById('btnSendCheckInInvites');
+      if (sendBtn) {
+        const n = eligibleToInvite.length;
+        const tip = 'Sends Mid-Quarter TA Check-In invitation emails ONLY to the ' + n + ' unsubmitted student(s) currently shown in the filtered table below.';
+        sendBtn.textContent = 'Send Mid-Quarter Invites (' + n + ' ' + (n === 1 ? 'student' : 'students') + ')';
+        sendBtn.disabled = (n === 0);
+        sendBtn.setAttribute('data-tip', tip);
+        sendBtn.setAttribute('aria-label', tip);
+      }
 
       const tbody = document.getElementById('checkInsBody');
       if (!tbody) return;
@@ -2573,15 +2635,32 @@
     }
 
     function sendMidQuarterInvitesFromWb(btn) {
-      const qSel = document.getElementById('checkInInviteQuarter');
-      const quarter = qSel ? String(qSel.value || '').trim() : '';
+      const eligibleToInvite = (CURRENT_FILTERED_CHECKINS || []).filter(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        return st !== 'SUBMITTED' && st !== 'REVIEWED' && r.assignmentId && r.taEmail;
+      });
+      const assignmentIds = eligibleToInvite.map(r => r.assignmentId);
+      if (!assignmentIds.length) return;
+
+      const qf = (document.getElementById('checkInQuarterFilter') && document.getElementById('checkInQuarterFilter').value) || 'ALL';
+      const sf = (document.getElementById('checkInStatusFilter') && document.getElementById('checkInStatusFilter').value) || 'ALL';
+      const qSearch = ((document.getElementById('checkInSearch') && document.getElementById('checkInSearch').value) || '').trim();
+      const filterParts = [];
+      if (qf !== 'ALL') filterParts.push('Quarter: ' + qf);
+      if (sf !== 'ALL') filterParts.push('Status: ' + sf);
+      if (qSearch) filterParts.push('Search: "' + qSearch + '"');
+      const filterSummary = filterParts.length
+        ? ('Active filters: ' + filterParts.join(' · '))
+        : ('All visible quarters in ' + ACTIVE_CYCLE_ID);
+
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: emails redirect ONLY to GPC, CC stripped]\n\n'
         : '';
-      const scopeLbl = quarter ? (quarter + ' in ' + ACTIVE_CYCLE_ID) : ('all quarters in ' + ACTIVE_CYCLE_ID);
-      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails to active TAs (' + scopeLbl + ') who have not yet submitted?')) return;
+      const countLbl = assignmentIds.length + ' ' + (assignmentIds.length === 1 ? 'student' : 'students');
+      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails ONLY to the ' + countLbl + ' currently shown in the filtered table?\n\n' + filterSummary)) return;
+
       setBtnBusy(btn, true, 'Sending...');
-      setActionBanner('info', 'Sending Mid-Quarter TA Check-In invitations for ' + scopeLbl + '...');
+      setActionBanner('info', 'Sending Mid-Quarter TA Check-In invitations to ' + countLbl + ' (' + filterSummary + ')...');
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
         const msg = 'Mid-Quarter Check-In invites: ' + Number((r && r.sent) || 0) + ' sent' +
@@ -2592,7 +2671,7 @@
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
         setActionBanner('err', 'Mid-Quarter Check-In invite failed: ' + (e && e.message ? e.message : String(e)));
-      }).sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, quarter || null);
+      }).sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, null, { assignmentIds: assignmentIds });
     }
 
     function saveCheckInNoteFromWb(checkInId, btn) {
@@ -2762,13 +2841,6 @@
         const prevCiQ = ciFilterSel.value;
         const ciQs = Array.from(new Set(ciRows.map(r => r.quarter).concat(qs))).filter(Boolean);
         ciFilterSel.innerHTML = '<option value="ALL">All Quarters</option>' + ciQs.map(q => '<option' + (q === prevCiQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
-      }
-      const ciInviteSel = document.getElementById('checkInInviteQuarter');
-      if (ciInviteSel) {
-        const prevInvQ = ciInviteSel.value;
-        const cyc = d.cycle || {};
-        const invQs = Array.from(new Set([cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].concat(qs).filter(Boolean)));
-        ciInviteSel.innerHTML = '<option value="">All Quarters</option>' + invQs.map(q => '<option value="' + esc(q) + '"' + (q === prevInvQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
       }
 
       const prevGridProg = document.getElementById('gridProgFilter').value;

@@ -673,7 +673,10 @@ function buildLaunchStageMetrics_(datasets) {
           if (rawSt === 'REVIEWED') st = 'REVIEWED';
           else if (rawSt === 'SUBMITTED' || (ci && String(ci.Submitted_At || '').trim())) st = 'SUBMITTED';
           else if (rawSt === 'INVITED' || (ci && (String(ci.Invited_At || '').trim() || String(ci.Token || '').trim()))) st = 'INVITED';
-          return { status: st };
+          return {
+            quarter: String(a.Quarter || '').trim(),
+            status: st
+          };
         });
         return out;
       })();
@@ -681,12 +684,24 @@ function buildLaunchStageMetrics_(datasets) {
   let mqReviewed = 0;
   let mqInvited = 0;
   let mqNotSent = 0;
+  const mqPendingByQuarter = { ALL: 0 };
+  [cycle.Quarter_AU, cycle.Quarter_WI, cycle.Quarter_SP].forEach(function (qLbl) {
+    const qClean = String(qLbl || '').trim();
+    if (qClean) mqPendingByQuarter[qClean] = 0;
+  });
   mqRows.forEach(function (r) {
     const st = String(r.status || 'NOT_SENT').toUpperCase();
     if (st === 'REVIEWED') mqReviewed++;
     else if (st === 'SUBMITTED') mqSubmitted++;
     else if (st === 'INVITED') mqInvited++;
     else mqNotSent++;
+    if (st !== 'SUBMITTED' && st !== 'REVIEWED') {
+      mqPendingByQuarter.ALL++;
+      const qClean = String(r.quarter || '').trim();
+      if (qClean) {
+        mqPendingByQuarter[qClean] = (mqPendingByQuarter[qClean] || 0) + 1;
+      }
+    }
   });
   const mqTotalActive = mqRows.length;
   const mqResponded = mqSubmitted + mqReviewed;
@@ -1219,7 +1234,8 @@ function buildLaunchStageMetrics_(datasets) {
         reviewedCount: mqReviewed,
         invitedCount: mqInvited,
         notSentCount: mqNotSent,
-        totalActive: mqTotalActive
+        totalActive: mqTotalActive,
+        pendingByQuarter: mqPendingByQuarter
       },
       detailSvg: buildMetricStackedBarSvg_([
         { label: 'Reviewed', value: mqReviewed, color: '#1B5E38', showZero: true },
@@ -2624,6 +2640,9 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
+    midQuarterInviteTemplate: typeof buildDefaultMidQuarterInviteTemplate_ === 'function'
+      ? buildDefaultMidQuarterInviteTemplate_(settings)
+      : null,
     portalLinks: [
       { view: 'ase-doc', label: 'ASE Document & History', url: appUrl + '?view=ase-doc', badge: metrics.drilldownBadges['ase-doc'] },
       { view: 'faculty-update', label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', badge: metrics.drilldownBadges['faculty-update'] },

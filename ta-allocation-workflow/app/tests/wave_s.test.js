@@ -621,7 +621,6 @@ test('S8: StudentAppService buildMidQuarterSummaryRowsFallback_ & getWorkbenchDa
     'data-tab="checkins"',
     'id="tabCntCheckIns"',
     'id="tab-checkins"',
-    'id="checkInInviteQuarter"',
     'id="checkInSearch"',
     'id="checkInQuarterFilter"',
     'id="checkInStatusFilter"',

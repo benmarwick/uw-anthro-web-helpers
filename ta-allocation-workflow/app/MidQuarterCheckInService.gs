@@ -227,9 +227,82 @@ function buildMidQuarterSummaryRows_(assignments, checkIns, appUrl) {
 }
 
 /**
+ * Pure default editable invite template builder (Wave T2).
+ * Uses dynamic settings.GPC_NAME and settings.GPC_EMAIL (never hardcoded).
+ */
+function buildDefaultMidQuarterInviteTemplate_(settings) {
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const prefix = String(s.EMAIL_PREFIX_ALLOC || '[TA Allocation]').trim();
+  const gpcName = String(s.GPC_NAME || 'Graduate Program Coordinator').trim();
+  const gpcEmail = mq_normEmail_(s.GPC_EMAIL);
+  const gpcContact = gpcEmail ? (gpcName + ', ' + gpcEmail) : gpcName;
+
+  return {
+    subjectTemplate: prefix + ' Mid-Quarter TA Check-In — {{COURSE_CODE}} ({{QUARTER}})',
+    bodyTemplate: [
+      'Now that we are midway through {{QUARTER}}, please take a few minutes to complete the Mid-Quarter TA Check-In form for {{COURSE_CODE}} ({{QUARTER}}): {{CHECKIN_URL}}',
+      '',
+      'The check-in asks what is going well, what could be improved, and asks for your weekly hours timesheet so far this quarter.',
+      '',
+      'If your hours are up to date in your linked Google Sheet weekly TA timesheet ({{TIMESHEET_URL}}), you can check the confirmation box on the form instead of uploading a separate file.',
+      '',
+      'Your responses are confidential and shared only with me (' + gpcContact + ') as Graduate Program Coordinator so I can support you during the quarter.'
+    ].join('\n')
+  };
+}
+
+function mq_substituteTemplate_(rawText, vars) {
+  let out = String(rawText == null ? '' : rawText);
+  const v = vars || {};
+  out = out.replace(/\{\{\s*([A-Z0-9_]+)\s*\}\}/g, function (match, key) {
+    if (Object.prototype.hasOwnProperty.call(v, key)) {
+      return String(v[key] == null ? '' : v[key]);
+    }
+    return match;
+  });
+  // Clean empty parentheses if an optional placeholder such as {{TIMESHEET_URL}} resolved blank
+  out = out.replace(/\s*\(\s*\)/g, '');
+  return out;
+}
+
+function mq_buildLinkedParagraph_(paraText, checkInUrl, timesheetUrl) {
+  const cleanText = String(paraText || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleanText) return null;
+  const urlRe = /https?:\/\/[^\s<>)"']+/g;
+  const parts = [];
+  let lastIdx = 0;
+  let m;
+  while ((m = urlRe.exec(cleanText)) !== null) {
+    if (m.index > lastIdx) {
+      parts.push(et_(cleanText.slice(lastIdx, m.index)));
+    }
+    let url = m[0];
+    let trailing = '';
+    while (url.length && /[.,;:!?)]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    let label = url;
+    if (checkInUrl && url === checkInUrl) {
+      label = 'Mid-Quarter TA Check-In form';
+    } else if (timesheetUrl && url === timesheetUrl) {
+      label = 'linked Google Sheet weekly TA timesheet';
+    }
+    parts.push(el_(label, url));
+    if (trailing) parts.push(et_(trailing));
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < cleanText.length) {
+    parts.push(et_(cleanText.slice(lastIdx)));
+  }
+  return parts.length ? epara_.apply(null, parts) : null;
+}
+
+/**
  * Pure email builder for the Mid-Quarter TA Check-In invite email.
  * Plain inline-linked prose starting directly at Dear <FirstName>, using dynamic
- * settings.GPC_NAME and settings.GPC_EMAIL.
+ * settings.GPC_NAME and settings.GPC_EMAIL. Supports optional customSubject and customBody
+ * with {{COURSE_CODE}}, {{QUARTER}}, {{CHECKIN_URL}}, {{TIMESHEET_URL}}, etc. (Wave T2).
  */
 function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   const o = opts || {};
@@ -249,35 +322,74 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   const prefix = String(settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]').trim();
   const greeting = 'Dear ' + taFirst + ',';
 
+  const vars = {
+    TA_FIRST_NAME: taFirst,
+    TA_NAME: taName || taFirst,
+    COURSE_CODE: courseCode,
+    QUARTER: qFull || qShort,
+    QUARTER_SHORT: qShort,
+    CHECKIN_URL: checkInUrl,
+    TIMESHEET_URL: timesheetUrl,
+    GPC_NAME: gpcName,
+    GPC_EMAIL: gpcEmail
+  };
+
+  const rawCustomSubject = String(o.customSubject || '').trim();
+  const rawCustomBody = String(o.customBody || '').trim();
+  const resolvedSubject = rawCustomSubject
+    ? mq_substituteTemplate_(rawCustomSubject, vars).trim()
+    : (prefix + ' Mid-Quarter TA Check-In — ' + courseCode + (qShort ? (' (' + qShort + ')') : ''));
+
   if (typeof renderTaAllocEmail_ === 'function' && typeof epara_ === 'function') {
-    const beforeParas = [
-      epara_(
-        et_('Now that we are midway through ' + (qFull || 'the quarter') + ', please take a few minutes to complete the '),
-        checkInUrl ? el_('Mid-Quarter TA Check-In form', checkInUrl) : et_('Mid-Quarter TA Check-In form'),
-        et_(' for '),
-        eb_(courseCode + (qFull ? ' (' + qFull + ')' : '')),
-        et_('.')
-      ),
-      epara_(
-        et_('The check-in asks what is going well, what could be improved, and asks for your weekly hours timesheet so far this quarter. ')
-      )
-    ];
+    let beforeParas = [];
+    let afterParas = [];
 
-    if (timesheetUrl) {
-      beforeParas.push(
+    if (rawCustomBody) {
+      const substitutedBody = mq_substituteTemplate_(rawCustomBody, vars);
+      const rawParas = substitutedBody.split(/\r?\n\s*\r?\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+      rawParas.forEach(function (paraText) {
+        const built = mq_buildLinkedParagraph_(paraText, checkInUrl, timesheetUrl);
+        if (built) beforeParas.push(built);
+      });
+      if (checkInUrl && substitutedBody.indexOf(checkInUrl) === -1) {
+        afterParas.push(
+          epara_(
+            et_('Complete your check-in online here: '),
+            el_('Mid-Quarter TA Check-In form', checkInUrl),
+            et_('.')
+          )
+        );
+      }
+    } else {
+      beforeParas = [
         epara_(
-          et_('If your hours are up to date in your '),
-          el_('linked Google Sheet weekly TA timesheet', timesheetUrl),
-          et_(', you can simply check the confirmation box on the form instead of uploading a separate file.')
+          et_('Now that we are midway through ' + (qFull || 'the quarter') + ', please take a few minutes to complete the '),
+          checkInUrl ? el_('Mid-Quarter TA Check-In form', checkInUrl) : et_('Mid-Quarter TA Check-In form'),
+          et_(' for '),
+          eb_(courseCode + (qFull ? ' (' + qFull + ')' : '')),
+          et_('.')
+        ),
+        epara_(
+          et_('The check-in asks what is going well, what could be improved, and asks for your weekly hours timesheet so far this quarter. ')
         )
-      );
-    }
+      ];
 
-    const afterParas = [
-      epara_(
-        et_('Your responses are confidential and shared only with me (' + gpcName + ', ' + gpcEmail + ') as Graduate Program Coordinator so I can support you during the quarter.')
-      )
-    ];
+      if (timesheetUrl) {
+        beforeParas.push(
+          epara_(
+            et_('If your hours are up to date in your '),
+            el_('linked Google Sheet weekly TA timesheet', timesheetUrl),
+            et_(', you can simply check the confirmation box on the form instead of uploading a separate file.')
+          )
+        );
+      }
+
+      afterParas = [
+        epara_(
+          et_('Your responses are confidential and shared only with me (' + gpcName + ', ' + gpcEmail + ') as Graduate Program Coordinator so I can support you during the quarter.')
+        )
+      ];
+    }
 
     const rendered = renderTaAllocEmail_({
       settings: settings,
@@ -291,7 +403,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
     return {
       templateCode: 'MQ-CHECKIN-INVITE',
       to: taEmail,
-      subject: prefix + ' Mid-Quarter TA Check-In — ' + courseCode + (qShort ? (' (' + qShort + ')') : ''),
+      subject: resolvedSubject,
       body: rendered.body,
       htmlBody: rendered.htmlBody,
       senderName: rendered.senderName,
@@ -300,22 +412,33 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   }
 
   // Standalone fallback when EmailRenderer.gs is not loaded in an isolated unit test
-  const plain = [
-    greeting,
-    '',
-    'Please complete your Mid-Quarter TA Check-In for ' + courseCode + (qFull ? (' (' + qFull + ')') : '') + ': ' + checkInUrl,
-    '',
-    'Your responses are confidential and shared only with ' + gpcName + ' (' + gpcEmail + ').',
-    '',
-    'Warmly,',
-    gpcName,
-    'Graduate Program Coordinator, Department of Anthropology'
-  ].join('\n');
+  let bodyLines;
+  if (rawCustomBody) {
+    const subBody = mq_substituteTemplate_(rawCustomBody, vars);
+    bodyLines = [greeting, '', subBody];
+    if (checkInUrl && subBody.indexOf(checkInUrl) === -1) {
+      bodyLines.push('', 'Mid-Quarter TA Check-In form: ' + checkInUrl);
+    }
+    bodyLines.push('', 'Warmly,', gpcName, 'Graduate Program Coordinator, Department of Anthropology');
+  } else {
+    bodyLines = [
+      greeting,
+      '',
+      'Please complete your Mid-Quarter TA Check-In for ' + courseCode + (qFull ? (' (' + qFull + ')') : '') + ': ' + checkInUrl,
+      '',
+      'Your responses are confidential and shared only with ' + gpcName + ' (' + gpcEmail + ').',
+      '',
+      'Warmly,',
+      gpcName,
+      'Graduate Program Coordinator, Department of Anthropology'
+    ];
+  }
+  const plain = bodyLines.join('\n');
 
   return {
     templateCode: 'MQ-CHECKIN-INVITE',
     to: taEmail,
-    subject: prefix + ' Mid-Quarter TA Check-In — ' + courseCode + (qShort ? (' (' + qShort + ')') : ''),
+    subject: resolvedSubject,
     body: plain,
     htmlBody: '<p>' + plain.replace(/\n/g, '<br>') + '</p>',
     senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology)',
@@ -740,17 +863,29 @@ function submitMidQuarterCheckIn(payload) {
 
 /**
  * Admin-gated batch invite sender for Mid-Quarter TA Check-Ins.
- * Finds eligible assignments in cycleId (optionally filtered to quarterFilter) not yet
- * submitted/reviewed, creates/reuses Mid_Quarter_CheckIns rows with UUID Token & Status='INVITED',
- * sends personal plain-prose emails via sendFormattedTaEmail_() (respecting Safe Mode!),
- * logs to Email_Log and Audit_Log, and returns summary counts.
+ * Finds eligible assignments in cycleId (optionally filtered to quarterFilter and/or
+ * options.assignmentIds) not yet submitted/reviewed, creates/reuses Mid_Quarter_CheckIns
+ * rows with UUID Token & Status='INVITED', sends personal plain-prose emails via
+ * sendFormattedTaEmail_() (respecting Safe Mode!), logs to Email_Log and Audit_Log,
+ * and returns summary counts.
  */
-function sendMidQuarterCheckInInvites(cycleId, quarterFilter) {
+function sendMidQuarterCheckInInvites(cycleId, quarterFilter, options) {
   const actor = assertAdmin_();
   const settings = getSettings_();
   const appUrl = getAppUrl_();
   const cid = String(cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
   const qFilter = String(quarterFilter || '').trim();
+  const opt = (options && typeof options === 'object') ? options : {};
+  const hasExplicitIds = Array.isArray(opt.assignmentIds);
+  const explicitIdSet = {};
+  if (hasExplicitIds) {
+    opt.assignmentIds.forEach(function (id) {
+      const cleanId = String(id || '').trim();
+      if (cleanId) explicitIdSet[cleanId] = true;
+    });
+  }
+  const customSubject = String(opt.customSubject || '').trim();
+  const customBody = String(opt.customBody || '').trim();
 
   const cycles = mq_readTabSafe_(CONFIG.TABS.CYCLES);
   const cycleObj = cycles.find(function (c) { return String(c.Cycle_ID || '').trim() === cid; }) || { Cycle_ID: cid };
@@ -763,10 +898,15 @@ function sendMidQuarterCheckInInvites(cycleId, quarterFilter) {
   try {
     const sh = getTab_(CONFIG.TABS.MID_QUARTER_CHECKINS);
     const headerMap = mq_getHeaderMap_(sh);
-    const allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+    let allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
       return String(a.Cycle_ID || '').trim() === cid && mq_isInvitableAssignment_(a) &&
         mq_quarterMatchesFilter_(a.Quarter, qFilter);
     });
+    if (hasExplicitIds) {
+      allAssignments = opt.assignmentIds.length
+        ? allAssignments.filter(function (a) { return Boolean(explicitIdSet[String(a.Assignment_ID || '').trim()]); })
+        : [];
+    }
     const allCheckIns = readTabObjects_(CONFIG.TABS.MID_QUARTER_CHECKINS);
 
     const ciByAid = {};
@@ -828,7 +968,9 @@ function sendMidQuarterCheckInInvites(cycleId, quarterFilter) {
       const mail = composeMidQuarterCheckInInviteEmail_(asg, {
         settings: settings,
         checkInUrl: checkInUrl,
-        timesheetUrl: String(asg.Timesheet_URL || '').trim()
+        timesheetUrl: String(asg.Timesheet_URL || '').trim(),
+        customSubject: customSubject,
+        customBody: customBody
       });
 
       const sendResult = sendFormattedTaEmail_({
@@ -960,6 +1102,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     mq_quarterMatchesFilter_,
     mq_normalizeStatus_,
+    buildDefaultMidQuarterInviteTemplate_,
     buildMidQuarterSummaryRows_,
     composeMidQuarterCheckInInviteEmail_,
     getMidQuarterCheckInPageData,
