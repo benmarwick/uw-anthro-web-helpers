@@ -31,6 +31,78 @@ function normalizeQuarterKey_(q) {
   return s.slice(0, 2);
 }
 
+/**
+ * Wave P12: Derives canonical UW 3-letter + 2-digit-year quarter codes and
+ * expected calendar years from a cycle ID (e.g. '2026-27' or '2026-27-DRYRUN').
+ */
+function deriveCanonicalCycleQuarters_(cycleId) {
+  const cid = (cycleId && typeof cycleId === 'object')
+    ? String(cycleId.Cycle_ID || cycleId.cycleId || '').trim()
+    : String(cycleId || '').trim();
+  const m = cid.match(/^(\d{4})-(\d{2})/);
+  if (!m) return null;
+  const startYr = Number(m[1]);
+  const endYr = startYr + 1;
+  const auYy = String(startYr).slice(-2);
+  const nextYy = String(endYr).slice(-2);
+  return {
+    AU: 'AUT' + auYy,
+    WI: 'WIN' + nextYy,
+    SP: 'SPR' + nextYy,
+    SU: 'SUM' + nextYy,
+    years: { AU: startYr, WI: endYr, SP: endYr, SU: endYr }
+  };
+}
+
+function extractQuarterCalendarYear_(rawQuarter) {
+  const s = String(rawQuarter || '').trim();
+  if (!s) return null;
+  const m4 = s.match(/(?:^|\D)(20\d{2})(?:\D|$)/);
+  if (m4) return Number(m4[1]);
+  const m2 = s.match(/^(?:AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(\d{2})$/i);
+  if (m2) return 2000 + Number(m2[1]);
+  return null;
+}
+
+/**
+ * Wave P12: Always formats quarter labels as canonical 3-letter UW code + 2-digit
+ * year (e.g., AUT26, WIN27, SPR27, SUM27, AUT27, WIN28, SPR28).
+ * Converts SP27 / SP 2027 / Spring 2027 -> SPR27; never emits SP27, AU26, or WI27.
+ */
+function formatCanonicalQuarterCode_(rawQuarter, cycle) {
+  const raw = String(rawQuarter || '').trim();
+  const qk = normalizeQuarterKey_(raw);
+  const prefMap = { AU: 'AUT', WI: 'WIN', SP: 'SPR', SU: 'SUM' };
+  const pref = prefMap[qk];
+  if (!pref) return raw;
+
+  let yr = extractQuarterCalendarYear_(raw);
+  if (!yr && cycle) {
+    const canon = deriveCanonicalCycleQuarters_(cycle);
+    if (canon && canon.years[qk]) yr = canon.years[qk];
+  }
+  if (!yr && cycle && typeof cycle === 'object') {
+    const fallbackField = qk === 'AU' ? cycle.Quarter_AU : (qk === 'WI' ? cycle.Quarter_WI : (qk === 'SP' ? cycle.Quarter_SP : cycle.Quarter_SU));
+    yr = extractQuarterCalendarYear_(fallbackField);
+  }
+  return yr ? (pref + String(yr).slice(-2)) : pref;
+}
+
+/**
+ * Wave P12: Returns false when rawQuarter specifies a calendar year that does
+ * not belong to the target cycle's academic year (e.g., SPR28 in 2026-27).
+ */
+function quarterBelongsToCycle_(rawQuarter, cycle) {
+  const canon = deriveCanonicalCycleQuarters_(cycle);
+  if (!canon) return true;
+  const qk = normalizeQuarterKey_(rawQuarter);
+  const yr = extractQuarterCalendarYear_(rawQuarter);
+  if (!yr || !qk) return true;
+  const expectedYr = canon.years[qk];
+  if (!expectedYr) return true;
+  return yr === expectedYr;
+}
+
 function courseQuarterMatchKey_(courseCode, quarter) {
   return normCodeKey_(courseCode) + '|' + normalizeQuarterKey_(quarter);
 }
@@ -500,10 +572,12 @@ function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, 
   const ranked = Array.isArray(rankedApplicants) ? rankedApplicants : [];
   const asgs = Array.isArray(assignments) ? assignments : [];
   const cyc = cycle || {};
+  const canon = deriveCanonicalCycleQuarters_(cyc);
   const cycleQuarterLabels = {
-    AU: String(cyc.Quarter_AU || '').trim(),
-    WI: String(cyc.Quarter_WI || '').trim(),
-    SP: String(cyc.Quarter_SP || '').trim()
+    AU: canon ? canon.AU : formatCanonicalQuarterCode_(cyc.Quarter_AU || 'AU', cyc),
+    WI: canon ? canon.WI : formatCanonicalQuarterCode_(cyc.Quarter_WI || 'WI', cyc),
+    SP: canon ? canon.SP : formatCanonicalQuarterCode_(cyc.Quarter_SP || 'SP', cyc),
+    SU: canon ? canon.SU : formatCanonicalQuarterCode_(cyc.Quarter_SU || 'SU', cyc)
   };
   const qWeight = { AU: 1, WI: 2, SP: 3, SU: 4 };
   const byKey = {};
@@ -514,12 +588,14 @@ function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, 
     const normCode = normCodeKey_(displayCode);
     if (!normCode) return;
     const qRaw = String(r.Quarter || '').trim();
+    if (!quarterBelongsToCycle_(qRaw, cyc)) return;
     const qk = normalizeQuarterKey_(qRaw) || qRaw.slice(0, 2).toUpperCase();
-    const ck = courseQuarterMatchKey_(displayCode, qRaw || qk);
+    const qCanon = formatCanonicalQuarterCode_(qRaw || cycleQuarterLabels[qk] || qk, cyc);
+    const ck = courseQuarterMatchKey_(displayCode, qCanon || qk);
     if (!byKey[ck]) {
       byKey[ck] = {
         quarterKey: qk,
-        quarterLabel: qRaw || cycleQuarterLabels[qk] || qk,
+        quarterLabel: qCanon || cycleQuarterLabels[qk] || qk,
         displayCode: displayCode,
         normalizedCode: normCode,
         title: String(r.Title || r.title || '').trim(),
@@ -545,12 +621,14 @@ function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, 
     const normCode = normCodeKey_(displayCode);
     if (!normCode) return;
     const qRaw = String(a.Quarter || '').trim();
+    if (!quarterBelongsToCycle_(qRaw, cyc)) return;
     const qk = normalizeQuarterKey_(qRaw) || qRaw.slice(0, 2).toUpperCase();
-    const ck = courseQuarterMatchKey_(displayCode, qRaw || qk);
+    const qCanon = formatCanonicalQuarterCode_(qRaw || cycleQuarterLabels[qk] || qk, cyc);
+    const ck = courseQuarterMatchKey_(displayCode, qCanon || qk);
     if (!byKey[ck]) {
       byKey[ck] = {
         quarterKey: qk,
-        quarterLabel: qRaw || cycleQuarterLabels[qk] || qk,
+        quarterLabel: qCanon || cycleQuarterLabels[qk] || qk,
         displayCode: displayCode,
         normalizedCode: normCode,
         title: '',
@@ -575,7 +653,7 @@ function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, 
     const prefDisp = coursePrefixDisplay_(e.displayCode, '');
     return {
       quarterKey: e.quarterKey,
-      quarterLabel: e.quarterLabel || cycleQuarterLabels[e.quarterKey] || e.quarterKey,
+      quarterLabel: formatCanonicalQuarterCode_(e.quarterLabel || cycleQuarterLabels[e.quarterKey] || e.quarterKey, cyc),
       prefixKey: prefDisp.replace(/\s+/g, '').toUpperCase(),
       displayCode: e.displayCode,
       normalizedCode: e.normalizedCode,
@@ -599,9 +677,15 @@ function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, 
  */
 function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, rankedApplicants) {
   const apps = applications || [];
-  const asgs = assignments || [];
-  const fc = forecast || [];
-  const ranked = rankedApplicants || [];
+  const asgs = (assignments || []).filter(function (a) {
+    return a && quarterBelongsToCycle_(a.Quarter, cycle);
+  });
+  const fc = (forecast || []).filter(function (c) {
+    return c && quarterBelongsToCycle_(c.quarterLabel || c.quarter || c.quarterKey, cycle);
+  });
+  const ranked = (rankedApplicants || []).filter(function (r) {
+    return r && quarterBelongsToCycle_(r.Quarter, cycle);
+  });
   const coverage = computeGuaranteedFundingCoverage_(apps, asgs, cycle);
 
   // Pre-index applicants & funding flags so assignment-level student tooltip lists resolve full names and stars
@@ -1010,8 +1094,9 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     });
   }
   const courseFill = activeFc.map(function (c) {
-    const qLabel = c.quarterLabel || c.quarter || '';
-    const qk = normalizeQuarterKey_(c.quarterKey || qLabel);
+    const qLabelRaw = c.quarterLabel || c.quarter || '';
+    const qk = normalizeQuarterKey_(c.quarterKey || qLabelRaw);
+    const qLabel = formatCanonicalQuarterCode_(qLabelRaw || qk, cycle) || qLabelRaw || qk;
     const ck = courseQuarterMatchKey_(c.displayCode, qLabel || qk);
     const filled = filledByCourseQ[ck] || 0;
     const needed = Number(c.tasNeeded);
@@ -1064,10 +1149,11 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const prefixes = defaultPrefixes.concat(extraPrefixes);
 
   const qOrder = ['AU', 'WI', 'SP'];
+  const canonCycleQ = deriveCanonicalCycleQuarters_(cycle);
   const qLabelByKey = {
-    AU: (cycle && cycle.Quarter_AU) || 'AUT',
-    WI: (cycle && cycle.Quarter_WI) || 'WIN',
-    SP: (cycle && cycle.Quarter_SP) || 'SPR'
+    AU: (canonCycleQ && canonCycleQ.AU) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_AU) || 'AUT', cycle),
+    WI: (canonCycleQ && canonCycleQ.WI) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_WI) || 'WIN', cycle),
+    SP: (canonCycleQ && canonCycleQ.SP) || formatCanonicalQuarterCode_((cycle && cycle.Quarter_SP) || 'SPR', cycle)
   };
   courseFill.forEach(function (cf) {
     if (cf.quarterKey && qOrder.indexOf(cf.quarterKey) === -1) qOrder.push(cf.quarterKey);
@@ -1151,6 +1237,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normCodeKey_,
     normalizeQuarterKey_,
+    deriveCanonicalCycleQuarters_,
+    formatCanonicalQuarterCode_,
+    quarterBelongsToCycle_,
     courseQuarterMatchKey_,
     expandCourseCodeKeys_,
     isInDepartmentProgram_,

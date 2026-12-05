@@ -8,7 +8,12 @@ Three primary hubs run the entire annual and quarterly workflow:
 
 1.  [**GPC Launch Control Center (`?view=launch`)**](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch): Set the GPC name and email, schedule cycle dates, refresh the student roster, add newly admitted students, launch MyGrad transcript pre-fill, run legacy funding imports, manage weekly timesheet reminders, and monitor end-to-end workflow progress.
 2.  [**GPC Allocation Workbench (`?view=workbench`)**](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench): Review guaranteed funding coverage, inspect the Allocation Summary, expand Course Fill Rate rows to view full ranked pools, make manual TA swaps with persistent `GPC_Notes`, and send assignment emails with auto-created private timesheets.
-3.  [**Master Spreadsheet (21 Tabs)**](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit): Single source of truth for policy, applications, funding ledger, rankings, assignments, offers, and audit logs. Use the **TA Allocation & ASE** spreadsheet menu for initialization, OCR batches, ranking, dry-run testing, and publishing.
+3.  [**Master Spreadsheet (22 Tabs)**](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit): Single source of truth for policy, applications, funding ledger, rankings, assignments, offers, and audit logs. Use the **TA Allocation & ASE** spreadsheet menu for initialization, OCR batches, ranking, dry-run testing, and publishing.
+
+### Single Source of Truth for the ASE Appointment Document (Part I and Part II)
+
+- **Part I (`Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments`):** The single source of truth is the linked Google Doc referenced by `Settings.PART1_DOC_ID` in the Master Spreadsheet and pinned on Launch under **Pinned Master Resources -> ASE Document Part I**. Editing that Google Doc updates the live `?view=ase-doc` portal right away and flows into the next published official snapshot, so future GPCs update Part I directly in Google Docs without editing code.
+- **Part II (`Course-Specific Job Descriptions and Eligibility Criteria`):** The single source of truth is the Master Spreadsheet (`Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` tabs), maintained each cycle through `?view=faculty-update` and `?view=curation`.
 
 ### All Portal Views and Connected Resources
 
@@ -16,7 +21,7 @@ Three primary hubs run the entire annual and quarterly workflow:
 |----|----|----|
 | **GPC Launch Control Center** | [Launch (`?view=launch`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) | GPC, Graduate Student Administrator |
 | **GPC Allocation Workbench** | [Workbench (`?view=workbench`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench) | GPC, Graduate Student Administrator |
-| **Master Spreadsheet (21 Tabs)** | [Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit) | GPC, Graduate Student Administrator |
+| **Master Spreadsheet (22 Tabs)** | [Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit) | GPC, Graduate Student Administrator |
 | Published ASE Document and Version History | [ASE Document (`?view=ase-doc`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc) | Any signed-in `@uw.edu` user |
 | Faculty Annual Course Update | [Faculty Update (`?view=faculty-update`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=faculty-update) | Faculty (`@uw.edu`) |
 | GPC Curation Console | [Curation (`?view=curation`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=curation) | GPC, Graduate Student Administrator |

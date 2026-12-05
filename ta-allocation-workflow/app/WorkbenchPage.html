@@ -143,16 +143,93 @@
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
     .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
     @keyframes uwDirtyPulse {
-      0%, 100% { box-shadow:inset 0 0 0 2px rgba(220,38,38,0.92); background-color:#FEF2F2; }
-      50% { box-shadow:inset 0 0 0 2px rgba(220,38,38,0.30); background-color:#FFF8F8; }
+      0%, 100% { box-shadow:inset 0 0 0 4px rgba(220,38,38,0.95); background-color:#FEF2F2; }
+      50% { box-shadow:inset 0 0 0 4px rgba(220,38,38,0.35); background-color:#FFF8F8; }
+    }
+    @keyframes uwDirtyBtnPulse {
+      0%, 100% { border-color:#991B1B; box-shadow:0 0 0 2px rgba(220,38,38,0.55); }
+      50% { border-color:#FCA5A5; box-shadow:0 0 0 2px rgba(220,38,38,0.12); }
     }
     td.cell-dirty { animation:uwDirtyPulse 2.2s ease-in-out infinite; }
+    /* Wave P1: Compact frameless click-to-edit inputs in Editable Assignments */
+    #assignBody td { padding:4px 6px; }
+    #assignBody input.f-iname, #assignBody input.f-iemail,
+    #assignBody input.f-tname, #assignBody input.f-temail,
+    #assignBody textarea.f-notes {
+      border:1px solid transparent;
+      background:transparent;
+      padding:2px 4px;
+      margin:0;
+      border-radius:3px;
+      line-height:1.3;
+    }
+    #assignBody input.f-iname:hover, #assignBody input.f-iemail:hover,
+    #assignBody input.f-tname:hover, #assignBody input.f-temail:hover,
+    #assignBody textarea.f-notes:hover {
+      border-color:#DCD8E6;
+      background:#FAF9FC;
+    }
+    #assignBody input.f-iname:focus, #assignBody input.f-iemail:focus,
+    #assignBody input.f-tname:focus, #assignBody input.f-temail:focus,
+    #assignBody textarea.f-notes:focus {
+      border-color:var(--primary);
+      background:#fff;
+      outline:none;
+      box-shadow:0 0 0 2px rgba(75,46,131,0.14);
+    }
+    /* Wave P16: Uniform styling across all Actions column buttons */
+    .act-btns { display:flex; gap:4px; align-items:center; flex-wrap:nowrap; }
+    .btn.act-btn {
+      background:#fff;
+      color:var(--dark);
+      border:1px solid #C8C2D6;
+      padding:3px 7px;
+      font-size:11.5px;
+      font-weight:600;
+      border-radius:4px;
+      line-height:1.25;
+      white-space:nowrap;
+    }
+    .btn.act-btn:hover { background:var(--tint); border-color:var(--primary); color:var(--primary); }
+    .btn.act-btn .uw-spin { border-color:rgba(75,46,131,0.25); border-top-color:var(--primary); }
+    /* Wave P17: Bright red fill, black text, thick 4px pulsing border on dirty row Save button */
+    tr.row-dirty .btn-save-row {
+      background:#EF4444;
+      color:#000000;
+      font-weight:800;
+      border:4px solid #991B1B;
+      padding:1px 6px;
+      animation:uwDirtyBtnPulse 2.2s ease-in-out infinite;
+    }
+    tr.row-dirty .btn-save-row:hover {
+      background:#DC2626;
+      color:#000000;
+    }
+    /* Wave P15: 5-second Undo delete countdown bar */
+    .undo-bar {
+      display:none;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      flex-wrap:wrap;
+      background:#331F5C;
+      color:#fff;
+      border:1px solid var(--accent);
+      border-left:4px solid var(--accent);
+      border-radius:5px;
+      padding:8px 12px;
+      margin-bottom:10px;
+      font-size:12.5px;
+      font-weight:600;
+    }
+    .undo-bar.show { display:flex; }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
-    .btn:not(.secondary):not(.hdr-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
+    .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
     @media (prefers-reduced-motion: reduce) {
       .uw-spin { animation-duration:2s; }
-      td.cell-dirty { animation:none; box-shadow:inset 0 0 0 2px #DC2626; background-color:#FEF2F2; }
+      td.cell-dirty { animation:none; box-shadow:inset 0 0 0 4px #DC2626; background-color:#FEF2F2; }
+      tr.row-dirty .btn-save-row { animation:none; border:4px solid #991B1B; }
     }
   </style>
 </head>
@@ -288,6 +365,7 @@
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
+        <div id="undoDeleteBar" class="undo-bar" role="status" aria-live="polite"></div>
         <table>
           <thead id="assignHead"></thead>
           <tbody id="assignBody"><tr><td colspan="8"><span class="uw-spin" aria-hidden="true"></span>Loading assignments...</td></tr></tbody>
@@ -513,6 +591,9 @@
     let WB = null;
     let ACTIVE_CYCLE_ID = String((document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent) || '').trim();
     let ACTIVE_TAB = 'assignments';
+    let LAST_DELETED_ROW = null;
+    let UNDO_TIMER_ID = null;
+    let UNDO_SECONDS_LEFT = 0;
     const EXPANDED_KEYS = new Set();
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
@@ -1398,6 +1479,95 @@
       }).sendAssignmentEmailsBatch(items);
     }
 
+    function hideUndoDeleteBar() {
+      if (UNDO_TIMER_ID) {
+        clearInterval(UNDO_TIMER_ID);
+        UNDO_TIMER_ID = null;
+      }
+      UNDO_SECONDS_LEFT = 0;
+      const bar = document.getElementById('undoDeleteBar');
+      if (bar) {
+        bar.classList.remove('show');
+        bar.innerHTML = '';
+      }
+    }
+
+    function renderUndoDeleteBar() {
+      const bar = document.getElementById('undoDeleteBar');
+      if (!bar || !LAST_DELETED_ROW) return;
+      const r = LAST_DELETED_ROW;
+      const who = r.TA_Name || r.TA_Email || 'Unassigned';
+      const label = [r.Quarter, r.Course_Code].filter(Boolean).join(' ') + ' (' + who + ')';
+      bar.innerHTML =
+        '<span>Removed <strong>' + esc(label) + '</strong>.</span>' +
+        '<button type="button" id="undoDeleteBtn" class="btn gold sm" onclick="undoDeleteRow(this)" data-tip="Restores the deleted assignment row back into the Assignments sheet immediately." aria-label="Undo row deletion">Undo (' + UNDO_SECONDS_LEFT + 's)</button>';
+      bar.classList.add('show');
+    }
+
+    function startUndoDeleteCountdown(deletedRow) {
+      hideUndoDeleteBar();
+      LAST_DELETED_ROW = deletedRow;
+      UNDO_SECONDS_LEFT = 5;
+      renderUndoDeleteBar();
+      UNDO_TIMER_ID = setInterval(function () {
+        UNDO_SECONDS_LEFT--;
+        if (UNDO_SECONDS_LEFT <= 0) {
+          hideUndoDeleteBar();
+          LAST_DELETED_ROW = null;
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        } else {
+          const btn = document.getElementById('undoDeleteBtn');
+          if (btn && !btn.disabled) btn.textContent = 'Undo (' + UNDO_SECONDS_LEFT + 's)';
+        }
+      }, 1000);
+    }
+
+    function deleteRowFromWorkbench(id, btn) {
+      if (!id) return;
+      setBtnBusy(btn, true, '...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        DIRTY_IDS.delete(id);
+        SELECTED_ASG_IDS.delete(id);
+        if (WB && Array.isArray(WB.assignments)) {
+          WB.assignments = WB.assignments.filter(a => a.Assignment_ID !== id);
+          document.getElementById('tabCntAsg').textContent = WB.assignments.length;
+        }
+        renderTable();
+        if (res && res.deletedRow) {
+          startUndoDeleteCountdown(res.deletedRow);
+        } else {
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        setActionBanner('err', 'Could not delete row: ' + (e && e.message ? e.message : String(e)));
+      }).deleteAssignmentRow(id);
+    }
+
+    function undoDeleteRow(btn) {
+      if (!LAST_DELETED_ROW) {
+        hideUndoDeleteBar();
+        return;
+      }
+      if (UNDO_TIMER_ID) {
+        clearInterval(UNDO_TIMER_ID);
+        UNDO_TIMER_ID = null;
+      }
+      const snapshot = LAST_DELETED_ROW;
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run.withSuccessHandler(() => {
+        setBtnBusy(btn, false);
+        LAST_DELETED_ROW = null;
+        hideUndoDeleteBar();
+        setActionBanner('ok', 'Restored ' + [snapshot.Quarter, snapshot.Course_Code].filter(Boolean).join(' ') + ' (' + (snapshot.TA_Name || snapshot.TA_Email || 'Unassigned') + ').');
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        setActionBanner('err', 'Could not restore deleted row: ' + (e && e.message ? e.message : String(e)));
+      }).restoreDeletedAssignmentRow(snapshot);
+    }
+
     function saveRow(id, tr, btn) {
       setBtnBusy(btn, true, 'Saving...');
       google.script.run.withSuccessHandler(() => {
@@ -1586,24 +1756,26 @@
         const emailTip = 'Creates a private weekly TA timesheet copy (if needed) and sends the Initial (TA-1) assignment offer email to the TA (cc instructor), updating status to OFFER_SENT.';
         const changeTip = 'Sends a revised Change (TA-2) assignment notification email to the TA (cc instructor) with updated details and confirmation link, updating status to CHANGE_SENT.';
         const jdTip = 'Sends or resends the Instructor Job Description invite email with a direct link to the 30-item duties form (current JD status: ' + (a.Job_Desc_Status || 'NOT_SENT') + ').';
+        const delTip = 'Delete this assignment row (e.g., cancelled course or TA withdrawal). Includes a 5-second Undo option.';
 
         return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + (isDirty ? 'row-dirty' : '') + '">' +
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
-          '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:3px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
+          '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
           '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + transcriptIcon + '</div>' +
-            '<input class="f-temail" style="margin-top:3px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
+            '<input class="f-temail" style="margin-top:1px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
           '<td class="status-cell"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
             declineHtml + '</td>' +
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
-          '<td style="white-space:nowrap">' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button> ' +
-            '<button type="button" class="btn sm" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Email</button> ' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Change</button> ' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
-          '</td></tr>';
+          '<td style="white-space:nowrap"><div class="act-btns">' +
+            '<button type="button" class="btn act-btn btn-save-row" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button>' +
+            '<button type="button" class="btn act-btn" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Email</button>' +
+            '<button type="button" class="btn act-btn" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Change</button>' +
+            '<button type="button" class="btn act-btn" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
+            '<button type="button" class="btn act-btn btn-del-row" data-tip="' + esc(delTip) + '" aria-label="' + esc(delTip) + '" onclick="deleteRowFromWorkbench(\'' + esc(a.Assignment_ID) + '\', this)">❌️</button>' +
+          '</div></td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
 
       document.querySelectorAll('#assignBody textarea.auto-grow').forEach(autoGrowTextarea);
@@ -1683,8 +1855,19 @@
         const dot = c.gap > 0
           ? '<span data-tip="Course needs TA" aria-label="Needs TA">🔴</span>'
           : '<span data-tip="Course staffed" aria-label="Staffed">🟢</span>';
-        const gapCellClass = c.gap > 0 ? 'cf-open' : 'cf-ok';
-        const gapText = c.gap > 0 ? ('-' + c.gap) : 'OK';
+        let gapCellClass = 'cf-ok';
+        let gapText = 'Full';
+        let gapTip = 'All ' + c.slotsNeeded + ' requested TA slot(s) are filled.';
+        if (c.gap > 0) {
+          gapCellClass = 'cf-open';
+          gapText = 'Need ' + c.gap;
+          gapTip = c.gap + ' of ' + c.slotsNeeded + ' requested TA slot(s) still need to be assigned.';
+        } else if (c.gap < 0) {
+          const extra = Math.abs(c.gap);
+          gapCellClass = 'cf-info';
+          gapText = '+' + extra + ' extra';
+          gapTip = extra + ' extra TA slot(s) assigned beyond the ' + c.slotsNeeded + ' forecasted slot(s) (e.g., added slot or guaranteed-funding placement).';
+        }
         const zeroTag = c.zeroBuffer ? ' <span class="tag warn">0 waitlist</span>' : '';
 
         let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + esc(ck) + '\')">' +
@@ -1693,7 +1876,7 @@
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
           '<td class="num">' + c.slotsNeeded + '</td>' +
           '<td class="num">' + c.filled + '</td>' +
-          '<td class="' + gapCellClass + '">' + gapText + '</td>' +
+          '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
           '<td class="num">' + (c.eligible || 0) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
           '</tr>';
@@ -1804,6 +1987,7 @@
         return html;
       }).join('');
 
+      const staffingTip = 'Course staffing status: Need N = open TA slots to fill; Full = all requested slots filled; +N extra = extra TA slots assigned beyond forecast.';
       document.getElementById('fillTable').innerHTML =
         '<table><thead><tr>' +
         sortTh('fill', 'status', 'Status') +
@@ -1811,7 +1995,7 @@
         sortTh('fill', 'course', 'Course') +
         sortTh('fill', 'slotsNeeded', 'Needed', 'num') +
         sortTh('fill', 'filled', 'Filled', 'num') +
-        sortTh('fill', 'gap', 'Gap') +
+        sortTh('fill', 'gap', 'Staffing').replace('<th ', '<th data-tip="' + esc(staffingTip) + '" aria-label="' + esc(staffingTip) + '" ') +
         sortTh('fill', 'eligible', 'Eligible', 'num') +
         sortTh('fill', 'waitlisted', 'Waitlisted', 'num') +
         '</tr></thead><tbody>' +
@@ -2039,6 +2223,11 @@
 
       // 3. TA Requests by Prefix & Quarter (clean numeric + Husky micro-bars + course-list tooltips, NO traffic-light emojis)
       const pq = an.requestsByPrefixQuarter || { prefixes: [], quarters: [], matrix: {}, prefixTotals: {}, quarterTotals: {}, grandTotal: { requested: 0, filled: 0, gap: 0, courses: [] } };
+      function formatDeltaPhrase(gapVal) {
+        if (gapVal > 0) return gapVal + ' open';
+        if (gapVal < 0) return '+' + Math.abs(gapVal) + ' extra';
+        return 'Full';
+      }
       const pqHead = '<tr><th>Prefix</th>' + pq.quarters.map(q => '<th>' + esc(q.label) + '</th>').join('') + '<th>Row Total</th></tr>';
       const pqBody = pq.prefixes.map(pref => {
         const cells = pq.quarters.map(q => {
@@ -2046,23 +2235,25 @@
           if (c.requested === 0 && c.filled === 0) return '<td class="cell-none">—</td>';
           const pct = c.requested ? Math.round((c.filled / c.requested) * 100) : 100;
           const barColor = c.gap > 0 ? '#85754D' : '#4B2E83';
-          const cellCls = c.gap > 0 ? 'cf-warn' : 'cf-ok';
-          const hdr = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' filled (' + pct + '%, ' + Math.max(0, c.gap) + ' open)';
+          const cellCls = c.gap > 0 ? 'cf-warn' : (c.gap < 0 ? 'cf-info' : 'cf-ok');
+          const deltaTxt = formatDeltaPhrase(c.gap);
+          const hdr = pref + ' ' + q.label + ': ' + c.filled + '/' + c.requested + ' filled (' + pct + '%, ' + deltaTxt + ')';
           const tip = formatCoursesTip(hdr, c.courses);
           return '<td class="' + cellCls + ' tip-cell" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '"><strong>' + c.filled + '/' + c.requested + '</strong>' +
-            (c.gap > 0 ? ' <span class="muted">(' + c.gap + ' open)</span>' : '') + '<br>' +
+            (c.gap !== 0 ? ' <span class="muted">(' + esc(deltaTxt) + ')</span>' : '') + '<br>' +
             svgMicroBar(c.filled, Math.max(1, c.requested), barColor, 78, 10, tip) + '</td>';
         }).join('');
         const rt = pq.prefixTotals[pref] || { requested: 0, filled: 0, gap: 0, courses: [] };
-        const rtTip = formatCoursesTip(pref + ' All Quarters (' + rt.filled + '/' + rt.requested + '):', rt.courses);
+        const rtTip = formatCoursesTip(pref + ' All Quarters (' + rt.filled + '/' + rt.requested + ', ' + formatDeltaPhrase(rt.gap) + '):', rt.courses);
         return '<tr><td><strong>' + esc(pref) + '</strong></td>' + cells +
-          '<td class="' + (rt.gap > 0 ? 'cf-warn' : 'cf-ok') + ' tip-cell" data-tip="' + esc(rtTip) + '" aria-label="' + esc(rtTip) + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
+          '<td class="' + (rt.gap > 0 ? 'cf-warn' : (rt.gap < 0 ? 'cf-info' : 'cf-ok')) + ' tip-cell" data-tip="' + esc(rtTip) + '" aria-label="' + esc(rtTip) + '"><strong>' + rt.filled + '/' + rt.requested + '</strong></td></tr>';
       }).join('');
-      const gtTip = formatCoursesTip('All Forecasted TA Courses (' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '):', pq.grandTotal.courses);
+      const gtTip = formatCoursesTip('All Forecasted TA Courses (' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + ', ' + formatDeltaPhrase(pq.grandTotal.gap) + '):', pq.grandTotal.courses);
       const pqFoot = '<tr><th>Quarter Total</th>' + pq.quarters.map(q => {
         const qt = pq.quarterTotals[q.key] || { requested: 0, filled: 0, gap: 0, courses: [] };
-        const qtTip = formatCoursesTip(q.label + ' Total (' + qt.filled + '/' + qt.requested + '):', qt.courses);
-        return '<th class="tip-cell" data-tip="' + esc(qtTip) + '" aria-label="' + esc(qtTip) + '">' + qt.filled + '/' + qt.requested + (qt.gap > 0 ? ' (' + qt.gap + ' open)' : '') + '</th>';
+        const qtDelta = formatDeltaPhrase(qt.gap);
+        const qtTip = formatCoursesTip(q.label + ' Total (' + qt.filled + '/' + qt.requested + ', ' + qtDelta + '):', qt.courses);
+        return '<th class="tip-cell" data-tip="' + esc(qtTip) + '" aria-label="' + esc(qtTip) + '">' + qt.filled + '/' + qt.requested + (qt.gap !== 0 ? ' (' + esc(qtDelta) + ')' : '') + '</th>';
       }).join('') + '<th class="tip-cell" data-tip="' + esc(gtTip) + '" aria-label="' + esc(gtTip) + '">' + pq.grandTotal.filled + '/' + pq.grandTotal.requested + '</th></tr>';
       document.getElementById('sumPrefixQuarter').innerHTML = '<table><thead>' + pqHead + '</thead><tbody>' + pqBody + pqFoot + '</tbody></table>';
 

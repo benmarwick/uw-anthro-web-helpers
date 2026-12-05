@@ -1604,14 +1604,38 @@ function getWorkbenchData(cycleId) {
     allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
   } catch (e) {}
 
+  const canonForTarget = typeof deriveCanonicalCycleQuarters_ === 'function'
+    ? deriveCanonicalCycleQuarters_(targetCycle)
+    : null;
   let targetCycleObj = String(targetCycle) === String(cycle.Cycle_ID)
-    ? cycle
-    : Object.assign({}, cycle, { Cycle_ID: targetCycle });
-  if (String(targetCycle) !== String(cycle.Cycle_ID)) {
+    ? Object.assign({}, cycle)
+    : null;
+  if (!targetCycleObj) {
     const matchedCycle = allCycles.find(function (c) {
       return String(c.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
-    if (matchedCycle) targetCycleObj = matchedCycle;
+    if (matchedCycle) {
+      targetCycleObj = Object.assign({}, matchedCycle);
+    } else {
+      targetCycleObj = {
+        Cycle_ID: targetCycle,
+        Status: /-DRYRUN$/i.test(String(targetCycle)) ? 'DRY_RUN' : 'PLANNING',
+        Quarter_AU: canonForTarget ? canonForTarget.AU : '',
+        Quarter_WI: canonForTarget ? canonForTarget.WI : '',
+        Quarter_SP: canonForTarget ? canonForTarget.SP : ''
+      };
+    }
+  }
+  // Wave P12: Guarantee targetCycleObj's Quarter_AU/WI/SP always belong to targetCycle and use canonical 3-letter+2-digit labels
+  if (canonForTarget) {
+    ['AU', 'WI', 'SP'].forEach(function (qk) {
+      const col = 'Quarter_' + qk;
+      const rawVal = String(targetCycleObj[col] || '').trim();
+      const validForCycle = rawVal && (typeof quarterBelongsToCycle_ !== 'function' || quarterBelongsToCycle_(rawVal, targetCycleObj));
+      targetCycleObj[col] = validForCycle
+        ? (typeof formatCanonicalQuarterCode_ === 'function' ? formatCanonicalQuarterCode_(rawVal, targetCycleObj) : rawVal)
+        : canonForTarget[qk];
+    });
   }
 
   // Wave G6: Sync automatic ACCEPTED -> ACTIVE / ACTIVE -> COMPLETED transitions before reading Assignments
@@ -1625,10 +1649,24 @@ function getWorkbenchData(cycleId) {
     return String(a.Cycle_ID) === String(targetCycle) && String(a.Status) === 'SUBMITTED';
   });
   const rawAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
-    return String(a.Cycle_ID) === String(targetCycle);
+    if (String(a.Cycle_ID) !== String(targetCycle)) return false;
+    if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(a.Quarter, targetCycleObj)) return false;
+    return true;
+  }).map(function (a) {
+    if (typeof formatCanonicalQuarterCode_ === 'function' && a.Quarter) {
+      return Object.assign({}, a, { Quarter: formatCanonicalQuarterCode_(a.Quarter, targetCycleObj) });
+    }
+    return a;
   });
   const ranked = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
-    return String(r.Cycle_ID) === String(targetCycle);
+    if (String(r.Cycle_ID) !== String(targetCycle)) return false;
+    if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(r.Quarter, targetCycleObj)) return false;
+    return true;
+  }).map(function (r) {
+    if (typeof formatCanonicalQuarterCode_ === 'function' && r.Quarter) {
+      return Object.assign({}, r, { Quarter: formatCanonicalQuarterCode_(r.Quarter, targetCycleObj) });
+    }
+    return r;
   });
   let offersHistory = [];
   try {
@@ -1641,9 +1679,9 @@ function getWorkbenchData(cycleId) {
   const rawForecast = readLiveForecastRows_();
   const cycleForecastRows = filterWorkbenchForecastRowsForCycle_(rawForecast, targetCycleObj);
   const cycleQuarterLabels = {
-    AU: String(targetCycleObj.Quarter_AU || '').trim(),
-    WI: String(targetCycleObj.Quarter_WI || '').trim(),
-    SP: String(targetCycleObj.Quarter_SP || '').trim()
+    AU: String(targetCycleObj.Quarter_AU || (canonForTarget && canonForTarget.AU) || '').trim(),
+    WI: String(targetCycleObj.Quarter_WI || (canonForTarget && canonForTarget.WI) || '').trim(),
+    SP: String(targetCycleObj.Quarter_SP || (canonForTarget && canonForTarget.SP) || '').trim()
   };
   let forecast = cycleForecastRows.map(function (r) {
     const p = String(r.Prefix || '').trim();
@@ -1651,15 +1689,23 @@ function getWorkbenchData(cycleId) {
     const q = String(r.Quarter || '').trim();
     const y = String(r.Year || '').trim();
     const qk = q.slice(0, 2).toUpperCase();
+    const rawQLabel = cycleQuarterLabels[qk] || (q + ' ' + y).trim();
+    const canonQLabel = typeof formatCanonicalQuarterCode_ === 'function'
+      ? formatCanonicalQuarterCode_(rawQLabel, targetCycleObj)
+      : rawQLabel;
     return {
       quarterKey: qk,
-      quarterLabel: cycleQuarterLabels[qk] || (q + ' ' + y).trim(),
+      quarterLabel: canonQLabel,
       prefixKey: p.replace(/\s+/g, '').toUpperCase(),
       displayCode: (p + ' ' + n).trim(),
       normalizedCode: normCodeKey_(p + n),
       tasNeeded: Number(r['# TAs'] || 0)
     };
-  }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+  }).filter(function (c) {
+    if (!c.normalizedCode || !(c.tasNeeded > 0)) return false;
+    if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(c.quarterLabel, targetCycleObj)) return false;
+    return true;
+  });
 
   if (forecast.length === 0 && typeof deriveForecastFromRankedAndAssignments_ === 'function') {
     forecast = deriveForecastFromRankedAndAssignments_(ranked, assignments, targetCycleObj);
@@ -1979,8 +2025,75 @@ function applyAssignmentEditToRow_(row, edit, actor, nowIso) {
 }
 
 /**
- * Wave E1 (Q9): Admin-gated batch saver applying an array of edited assignment
- * payloads in a single locked pass.
+ * Wave P14: Pure helper updating Settings.MANUAL_STATUS_OVERRIDES_JSON map so
+ * explicit GPC status overrides (e.g., reopening COMPLETED -> ACTIVE) are not
+ * reverted by automatic lifecycle transitions on next Workbench reload.
+ */
+function updateManualStatusOverridesMap_(existingMap, assignmentId, newStatus, shouldPin, actor, nowIso) {
+  const next = Object.assign({}, existingMap && typeof existingMap === 'object' ? existingMap : {});
+  const aid = String(assignmentId || '').trim();
+  if (!aid) return next;
+  const st = String(newStatus || '').trim().toUpperCase();
+  if (shouldPin && st) {
+    next[aid] = {
+      status: st,
+      at: nowIso || new Date().toISOString(),
+      by: actor || 'admin'
+    };
+  } else {
+    delete next[aid];
+  }
+  return next;
+}
+
+function readManualStatusOverridesMap_() {
+  let raw = '';
+  try {
+    const s = typeof getSettings_ === 'function' ? getSettings_() : {};
+    if (s && s.MANUAL_STATUS_OVERRIDES_JSON) raw = String(s.MANUAL_STATUS_OVERRIDES_JSON);
+  } catch (e) {}
+  if (!raw) {
+    try {
+      const settingsRows = readTabObjects_(CONFIG.TABS.SETTINGS);
+      const hit = settingsRows.find(function (r) {
+        return String(r.Setting_Key || '').trim() === 'MANUAL_STATUS_OVERRIDES_JSON';
+      });
+      if (hit && hit.Value !== undefined && hit.Value !== null) raw = String(hit.Value);
+    } catch (e) {}
+  }
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function writeManualStatusOverridesMap_(map) {
+  const json = JSON.stringify(map && typeof map === 'object' ? map : {});
+  if (typeof upsertSetting_ === 'function') {
+    upsertSetting_('MANUAL_STATUS_OVERRIDES_JSON', json, 'Manual GPC Assignment_Status pins preventing automatic lifecycle revert');
+    if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+  }
+}
+
+function wouldAutoLifecycleRevertStatus_(rowObj, cycleObj, todayDate) {
+  if (!rowObj || typeof evaluateAssignmentLifecycleTransition_ !== 'function') return false;
+  const savedStatus = String(rowObj.Assignment_Status || '').trim().toUpperCase();
+  if (!savedStatus) return false;
+  try {
+    const res = evaluateAssignmentLifecycleTransition_(rowObj, cycleObj || null, todayDate || new Date());
+    return Boolean(res && res.changed && String(res.nextStatus || '').trim().toUpperCase() !== savedStatus);
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Wave E1 (Q9) + Wave P14: Admin-gated batch saver applying an array of edited
+ * assignment payloads in a single locked pass and pinning manual status overrides
+ * whenever auto-lifecycle sync would immediately revert the GPC's chosen status.
  */
 function updateAssignmentsBatch(edits) {
   const actor = assertAdmin_();
@@ -1998,7 +2111,17 @@ function updateAssignmentsBatch(edits) {
     const rowById = {};
     rows.forEach(function (r) { rowById[String(r.Assignment_ID || '').trim()] = r; });
 
-    const now = new Date().toISOString();
+    let cyclesById = {};
+    try {
+      readTabObjects_(CONFIG.TABS.CYCLES).forEach(function (c) {
+        if (c && c.Cycle_ID) cyclesById[String(c.Cycle_ID).trim()] = c;
+      });
+    } catch (e) {}
+
+    let overridesMap = readManualStatusOverridesMap_();
+    let overridesChanged = false;
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
     let updatedCount = 0;
     let failedCount = 0;
     const results = [];
@@ -2016,9 +2139,29 @@ function updateAssignmentsBatch(edits) {
         headers.map(function (h) { return nextRow[h] !== undefined && nextRow[h] !== null ? nextRow[h] : ''; })
       ]);
       rowById[aid] = nextRow;
+
+      let manualStatusPinned = false;
+      if (edit.assignmentStatus !== undefined) {
+        const cycObj = cyclesById[String(nextRow.Cycle_ID || '').trim()] || null;
+        const shouldPin = wouldAutoLifecycleRevertStatus_(nextRow, cycObj, nowDate);
+        const beforeJson = JSON.stringify(overridesMap[aid] || null);
+        overridesMap = updateManualStatusOverridesMap_(overridesMap, aid, nextRow.Assignment_Status, shouldPin, actor, now);
+        if (JSON.stringify(overridesMap[aid] || null) !== beforeJson) overridesChanged = true;
+        manualStatusPinned = shouldPin;
+      }
+
       updatedCount++;
-      results.push({ assignmentId: aid, ok: true });
+      results.push({
+        assignmentId: aid,
+        ok: true,
+        assignmentStatus: nextRow.Assignment_Status,
+        manualStatusPinned: manualStatusPinned
+      });
     });
+
+    if (overridesChanged) {
+      writeManualStatusOverridesMap_(overridesMap);
+    }
 
     SpreadsheetApp.flush();
     logAudit_('BATCH_MANUAL_EDIT_ASSIGNMENTS', 'Assignment', 'batch', '', updatedCount + ' updated', {
@@ -2042,6 +2185,9 @@ function updateAssignmentManualEdit(payload) {
   const row = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
   if (!row) throw new Error('Assignment not found: ' + assignmentId);
 
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
+  const nextRow = applyAssignmentEditToRow_(row, payload, actor, nowIso);
   const updatable = {
     TA_Name: payload.taName,
     TA_Email: payload.taEmail,
@@ -2062,14 +2208,123 @@ function updateAssignmentManualEdit(payload) {
   if (payload.taEmail && String(payload.taEmail).toLowerCase() !== String(row.TA_Email || '').toLowerCase()) {
     tab.getRange(row._rowNumber, headers.indexOf('Assignment_Source') + 1).setValue('Manual Override');
   }
-  tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(new Date().toISOString());
+  tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(nowIso);
   tab.getRange(row._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
 
+  let manualStatusPinned = false;
+  if (payload.assignmentStatus !== undefined) {
+    let cycObj = null;
+    try {
+      cycObj = readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) {
+        return String(c.Cycle_ID || '').trim() === String(nextRow.Cycle_ID || '').trim();
+      }) || null;
+    } catch (e) {}
+    const shouldPin = wouldAutoLifecycleRevertStatus_(nextRow, cycObj, nowDate);
+    let overridesMap = readManualStatusOverridesMap_();
+    const beforeJson = JSON.stringify(overridesMap[assignmentId] || null);
+    overridesMap = updateManualStatusOverridesMap_(overridesMap, assignmentId, nextRow.Assignment_Status, shouldPin, actor, nowIso);
+    if (JSON.stringify(overridesMap[assignmentId] || null) !== beforeJson) {
+      writeManualStatusOverridesMap_(overridesMap);
+    }
+    manualStatusPinned = shouldPin;
+  }
+
+  SpreadsheetApp.flush();
   logAudit_('MANUAL_EDIT_ASSIGNMENT', 'Assignment', assignmentId, row.TA_Email, payload.taEmail || row.TA_Email, {
-    status: payload.assignmentStatus || row.Assignment_Status,
+    status: nextRow.Assignment_Status,
+    manualStatusPinned: manualStatusPinned,
     notes: payload.gpcNotes
   });
-  return { success: true, assignmentId: assignmentId };
+  return {
+    success: true,
+    assignmentId: assignmentId,
+    assignmentStatus: nextRow.Assignment_Status,
+    manualStatusPinned: manualStatusPinned
+  };
+}
+
+/**
+ * Wave P15: Admin-gated assignment row deletion returning a full snapshot
+ * for the 5-second Undo bar in Workbench.
+ */
+function deleteAssignmentRow(assignmentId) {
+  const actor = assertAdmin_();
+  const aid = String(assignmentId || '').trim();
+  if (!aid) throw new Error('Missing Assignment_ID to delete.');
+
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const row = rows.find(function (r) { return String(r.Assignment_ID || '').trim() === aid; });
+    if (!row || !row._rowNumber) throw new Error('Assignment not found: ' + aid);
+
+    const deletedRow = {};
+    headers.forEach(function (h) {
+      deletedRow[h] = row[h] !== undefined && row[h] !== null ? row[h] : '';
+    });
+
+    tab.deleteRow(row._rowNumber);
+
+    let overridesMap = readManualStatusOverridesMap_();
+    if (overridesMap[aid]) {
+      overridesMap = updateManualStatusOverridesMap_(overridesMap, aid, '', false, actor);
+      writeManualStatusOverridesMap_(overridesMap);
+    }
+
+    SpreadsheetApp.flush();
+    logAudit_('DELETE_ASSIGNMENT', 'Assignment', aid, deletedRow.Course_Code + ' (' + deletedRow.Quarter + ') ' + deletedRow.TA_Name, 'DELETED', {
+      actor: actor,
+      deletedRow: deletedRow
+    });
+    return { ok: true, assignmentId: aid, deletedRow: deletedRow };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/**
+ * Wave P15: Restores a deleted Assignments row from the 5-second Undo snapshot.
+ */
+function restoreDeletedAssignmentRow(rowObj) {
+  const actor = assertAdmin_();
+  if (!rowObj || typeof rowObj !== 'object') throw new Error('Invalid deleted assignment snapshot.');
+  const aid = String(rowObj.Assignment_ID || '').trim();
+  const cid = String(rowObj.Cycle_ID || '').trim();
+  if (!aid || !cid) throw new Error('Deleted assignment snapshot must include Assignment_ID and Cycle_ID.');
+
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const existing = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+      return String(r.Assignment_ID || '').trim() === aid;
+    });
+    if (existing) {
+      return { ok: true, assignmentId: aid, alreadyPresent: true };
+    }
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const record = {};
+    headers.forEach(function (h) {
+      record[h] = rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : '';
+    });
+    record.Updated_At = new Date().toISOString();
+    record.Updated_By = actor;
+    appendTabObject_(CONFIG.TABS.ASSIGNMENTS, record);
+    SpreadsheetApp.flush();
+    logAudit_('RESTORE_ASSIGNMENT', 'Assignment', aid, 'DELETED', record.Course_Code + ' (' + record.Quarter + ') ' + record.TA_Name, {
+      actor: actor,
+      cycleId: cid
+    });
+    return { ok: true, assignmentId: aid, restored: true };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -2093,6 +2348,11 @@ if (typeof module !== 'undefined' && module.exports) {
     buildWorkbenchCycleSwitcherFallback_,
     attachDeclineReasonsToAssignments_,
     buildManualSlotUpsertRecord_,
-    applyAssignmentEditToRow_
+    applyAssignmentEditToRow_,
+    updateManualStatusOverridesMap_,
+    updateAssignmentsBatch,
+    updateAssignmentManualEdit,
+    deleteAssignmentRow,
+    restoreDeletedAssignmentRow
   };
 }

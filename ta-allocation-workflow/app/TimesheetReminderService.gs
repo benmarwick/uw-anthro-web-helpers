@@ -191,9 +191,51 @@ function evaluateAssignmentLifecycleTransition_(asg, cycle, todayIso) {
 }
 
 /**
- * Wave G6: Applies automatic lifecycle status transitions (ACCEPTED -> ACTIVE,
+ * Pure helper (Wave P14): safely parse Settings.MANUAL_STATUS_OVERRIDES_JSON
+ * into a map of `{ [Assignment_ID]: { status, at, by } }`.
+ */
+function parseManualStatusOverrides_(settings) {
+  const raw = settings && settings.MANUAL_STATUS_OVERRIDES_JSON;
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function readManualStatusOverridesForLifecycle_() {
+  try {
+    if (typeof getSettings_ === 'function') {
+      const s = getSettings_();
+      if (s && s.MANUAL_STATUS_OVERRIDES_JSON) {
+        return parseManualStatusOverrides_(s);
+      }
+    }
+  } catch (e) {}
+  // Fallback for live Apps Script where Config.gs getSettings_() filters by keys in CONFIG
+  try {
+    if (typeof readTabObjects_ === 'function' && typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.SETTINGS) {
+      const rows = readTabObjects_(CONFIG.TABS.SETTINGS) || [];
+      const found = rows.find(function (r) {
+        return String(r.Setting_Key || '').trim() === 'MANUAL_STATUS_OVERRIDES_JSON';
+      });
+      if (found && found.Value) {
+        return parseManualStatusOverrides_({ MANUAL_STATUS_OVERRIDES_JSON: found.Value });
+      }
+    }
+  } catch (e) {}
+  return {};
+}
+
+/**
+ * Wave G6 + P14: Applies automatic lifecycle status transitions (ACCEPTED -> ACTIVE,
  * ACTIVE -> COMPLETED) to persisted Assignments rows for a cycle (or all cycles
- * when cycleId is omitted). Safe for unattended triggers and dashboard loads.
+ * when cycleId is omitted), while respecting explicit GPC manual status overrides
+ * recorded in Settings.MANUAL_STATUS_OVERRIDES_JSON. Safe for unattended triggers
+ * and dashboard loads.
  */
 function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
   const todayIso = normalizeLifecycleDayIso_(todayDate || new Date());
@@ -204,6 +246,7 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
   let activeCycle = null;
   try { cyclesById = cycleRowMap_(); } catch (e) {}
   try { activeCycle = getActiveCycleRow_(); } catch (e) {}
+  const overrides = readManualStatusOverridesForLifecycle_();
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const headers = (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.Assignments)
@@ -227,6 +270,11 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
 
   targetRows.forEach(function (asg) {
     if (!asg || !asg._rowNumber) return;
+    const asgId = String(asg.Assignment_ID || '').trim();
+    const pin = asgId ? overrides[asgId] : null;
+    if (pin && String(pin.status || '').trim().toUpperCase() === String(asg.Assignment_Status || '').trim().toUpperCase()) {
+      return;
+    }
     const cycleRow = cyclesById[String(asg.Cycle_ID || '').trim()] || activeCycle;
     const tr = evaluateAssignmentLifecycleTransition_(asg, cycleRow, todayIso);
     if (!tr.changed) return;
@@ -766,6 +814,7 @@ if (typeof module !== 'undefined' && module.exports) {
     wasReminderRecentlySent_,
     evaluateTimesheetReminderEligibility_,
     composeTimesheetReminderEmail_,
+    parseManualStatusOverrides_,
     evaluateAssignmentLifecycleTransition_,
     syncAssignmentLifecycleStatuses_
   };

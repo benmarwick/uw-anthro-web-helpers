@@ -470,6 +470,117 @@ function saveCriterionMapping(payload) {
   return { success: true, criterionId: criterionId, renderedLabel: renderedLabel };
 }
 
+/**
+ * Admin endpoint (Wave P6): GPC bulk confirmation marking all active Part II
+ * courses without a CONFIRMED or PENDING request in the target cycle as
+ * CONFIRM_NO_CHANGE in one batched write. Strictly gated to GPC/Admin.
+ */
+function confirmAllCoursesNoChange(cycleId) {
+  const actor = assertAdmin_();
+  const activeCycle = getActiveCycleRow_();
+  const targetCycle = String(cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
+  if (!targetCycle) {
+    throw new Error('Could not resolve an active Cycle_ID for bulk course confirmation.');
+  }
+
+  const allCourses = readTabObjects_(CONFIG.TABS.COURSES) || [];
+  const activeCourses = [];
+  const seenActiveCodes = {};
+  allCourses.forEach(function (c) {
+    if (!c || String(c.Active || '').trim().toUpperCase() === 'FALSE') return;
+    const code = normalizeCourseCodeSimple_(c.Course_Code);
+    if (!code || seenActiveCodes[code]) return;
+    seenActiveCodes[code] = true;
+    activeCourses.push(c);
+  });
+
+  const existingReqs = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS) || [];
+  const reviewedSet = {};
+  existingReqs.forEach(function (r) {
+    if (String(r.Cycle_ID || '').trim() !== targetCycle) return;
+    const st = String(r.Review_Status || '').trim().toUpperCase();
+    if (st === 'CONFIRMED' || st === 'PENDING') {
+      const code = normalizeCourseCodeSimple_(r.Course_Code);
+      if (code) reviewedSet[code] = true;
+    }
+  });
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const tsTag = (typeof Utilities !== 'undefined' && typeof Utilities.formatDate === 'function')
+    ? Utilities.formatDate(now, 'America/Los_Angeles', 'yyyyMMdd-HHmmss')
+    : nowIso.replace(/[^0-9]/g, '').slice(0, 14);
+  const actorName = actor.indexOf('@') !== -1 ? actor.split('@')[0] : actor;
+
+  const rowsToAppend = [];
+  let skippedAlreadyReviewed = 0;
+
+  activeCourses.forEach(function (c) {
+    const code = normalizeCourseCodeSimple_(c.Course_Code);
+    if (reviewedSet[code]) {
+      skippedAlreadyReviewed++;
+      return;
+    }
+    const sub = String(c.Subfield || (code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0])).trim();
+    const seq = String(rowsToAppend.length + 1).padStart(3, '0');
+    rowsToAppend.push({
+      Request_ID: 'FCR-' + tsTag + '-' + seq,
+      Cycle_ID: targetCycle,
+      Submitted_At: nowIso,
+      Instructor_Email: actor,
+      Instructor_Name: actorName,
+      Request_Type: 'CONFIRM_NO_CHANGE',
+      Course_Code: code,
+      Subfield: sub,
+      Proposed_Title: '',
+      Proposed_Quarters: '',
+      Proposed_Job_Description: '',
+      Proposed_Eligibility: '',
+      Proposed_Other_Criteria: '',
+      Change_Rationale: 'GPC bulk confirmed no changes needed.',
+      Review_Status: 'CONFIRMED',
+      Reviewed_By: actor,
+      Reviewed_At: nowIso,
+      GPC_Notes: 'GPC bulk confirmation'
+    });
+  });
+
+  if (rowsToAppend.length) {
+    const reqTab = getTab_(CONFIG.TABS.FACULTY_REQUESTS);
+    const headers = SHEET_SCHEMAS_.Faculty_Change_Requests;
+    const values = rowsToAppend.map(function (rec) {
+      return headers.map(function (h) { return rec[h] !== undefined && rec[h] !== null ? rec[h] : ''; });
+    });
+    reqTab.getRange(reqTab.getLastRow() + 1, 1, values.length, headers.length).setValues(values);
+    try {
+      if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    } catch (e) {}
+  }
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('GPC_CONFIRM_ALL_COURSES_NO_CHANGE', 'Cycle', targetCycle, '', rowsToAppend.length + ' confirmed', {
+      confirmedCount: rowsToAppend.length,
+      skippedAlreadyReviewed: skippedAlreadyReviewed,
+      totalActive: activeCourses.length,
+      actor: actor
+    });
+  }
+
+  return {
+    ok: true,
+    cycleId: targetCycle,
+    confirmedCount: rowsToAppend.length,
+    skippedAlreadyReviewed: skippedAlreadyReviewed,
+    totalActive: activeCourses.length
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { normalizeCourseCodeSimple_, validateFacultyRequestPayload_, checkForecastCoverage_, nextCriterionId_ };
+  module.exports = {
+    normalizeCourseCodeSimple_,
+    validateFacultyRequestPayload_,
+    checkForecastCoverage_,
+    nextCriterionId_,
+    confirmAllCoursesNoChange
+  };
 }

@@ -342,8 +342,8 @@ Wave H tasks
 
 1.  Emails don't need tables that repeat details in text, remove all tables. All instructors need surname prefixed with "Prof. "
 2.  Emails: remove all the text before the salutation, it's repetitive and distracting
-3.  Emails: can we remove the buttons completely for all emails, and have a sentence to the instructor, e.g. 'Please complete the [Teaching Assistant Job Description form](link to the form for the instructor) before the first day of class (contract starts 16 Mar 27). After you complete this a copy will be sent to Carly for review and signature'
-4.  Emails: can we change "**Carly: [Formally confirm or decline your assignment by clicking here](**link to confirm/decline form**).** Update your [**private weekly TA timesheet**](https://docs.google.com/spreadsheets/d/1TsfeLFpbGg3HNiXf9SAps_Z8E31Ay2iF/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true) every week of your contract and share it in your weekly meetings with the instructor so workload stays aligned with your appointment.
+3.  Emails: can we remove the buttons completely for all emails, and have a sentence to the instructor, e.g. 'Please complete the [Teaching Assistant Job Description form](link%20to%20the%20form%20for%20the%20instructor) before the first day of class (contract starts 16 Mar 27). After you complete this a copy will be sent to Carly for review and signature'
+4.  Emails: can we change "**Carly: [Formally confirm or decline your assignment by clicking here](**link%20to%20confirm/decline%20form**).** Update your [**private weekly TA timesheet**](https://docs.google.com/spreadsheets/d/1TsfeLFpbGg3HNiXf9SAps_Z8E31Ay2iF/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true) every week of your contract and share it in your weekly meetings with the instructor so workload stays aligned with your appointment.
 5.  Integrate all of Step 0: Roster, MyGrad Sync, Legacy Funding & Reminders into the the unfolded sections of each row of **End-to-End Workflow Status ,** then remove Step 0: Roster, MyGrad Sync, Legacy Funding & Reminders section
 6.  **Live Health Monitors -\> Live Status Monitors**
 7.  Button '**Publish Official ASE Document'** include text of last publication date
@@ -361,7 +361,7 @@ Wave H tasks
 
 Wave I tasks
 
-1.  [**Refresh Continuing Students (Grad Review)** ](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster#studentsData)is too many steps, can we shorten this process? Or give more hints and feedback to the user so they can complete the task without getting lost
+1.  [**Refresh Continuing Students (Grad Review)**](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster#studentsData)is too many steps, can we shorten this process? Or give more hints and feedback to the user so they can complete the task without getting lost
 2.  Step 4: Supporting Documents & Final Submission ; we want students to upload their guaranteed funding letter, if any, in every application
 3.  Review & Update Course TA Eligibility (2026-27-DRYRUN); need to see the full text for each course on the first view (no click to expand)
 4.  Manual Edits, Funding Guardrails & Allocation Summary : we want to see a summary of the situation with job description, like a table, rows are courses, instructor completed? TA reviewed? Link to PDF. Subtle cell fill colours to flag status
@@ -387,7 +387,7 @@ Wave J tasks
 Wave K tasks
 
 1.  **End-to-End Workflow Status (Core Tasks, Steps 0–6)** Rows above NOW row should all be fully grey colour font to indication completion
-2.  I click **Sync MyGrad IDs (Fast · 2 sec)** (remove **(Fast · 2 sec) and** go to MyGrad browser tab, click my [**MyGrad Table Audit** ](https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet) and I see only "Waiting for the app's request… " same when I click on **Full Transcript Eligibility Pre-Fill** . what is wrong with those steps?
+2.  I click **Sync MyGrad IDs (Fast · 2 sec)** (remove **(Fast · 2 sec) and** go to MyGrad browser tab, click my [**MyGrad Table Audit**](https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet) and I see only "Waiting for the app's request… " same when I click on **Full Transcript Eligibility Pre-Fill** . what is wrong with those steps?
 3.  Sync Continuing Roster from MyGrad (1-Click) works fine, remove (1-Click)
 4.  Can we show a tiny animated icon to show the user to wait while something is happening? e.g. on page loads, table loads, data retrieval on button click?
 5.  Course Fill table is empty get it from <https://docs.google.com/spreadsheets/d/1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw/edit?resourcekey=&gid=1776536234#gid=1776536234> Ranked_applicants
@@ -468,3 +468,17 @@ Wave P tasks
 15. Editable Assignments (with Persistent GPC Notes) **Actions column** needs a little delete icon or emoji to fully remove a row, if a course is cancelled or TA quits. Make the delete have an undo for 5 seconds after
 16. Editable Assignments (with Persistent GPC Notes) **Actions column** all buttons should have identical styling
 17. Editable Assignments (with Persistent GPC Notes) **Actions column** when any cell value has been changed on a row, change the 'save' button to bright red fill with thick pulsing border (make the pulsing border on the cell with the changed text equal thickness, much thicker than currently), black text
+
+Wave R tasks
+
+1.  [**Committees ↗**](https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=2272201)goes to <https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=2272201> but it should go to <https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=2272201>
+2.  'MyGrad Academic & Enrollment Record' I see stray HTML: Laada Bilaniuk, Doc Chair Apr 27 2022 \<BR/\>
+3.  **Unified Per-Student TA & Graduate Record (GPC / Admin Only)**: show some red flags for overdue milestone or excess time in program, e.g. 37 / 27 ANTH 800 Credits should be all bright red and boldl; same for no advisor; if post-MA and no committee, 
+4. Degree Milestones & Quantitative Progress needs a little spark chark in the empty space on the right showing OEA Adjusted Combined Median eval scores, height is score, x-position is year-quarter, gaps for quarters with no TA appointment,  tool-tip tells course prefix, number, name and OEA value stating it is the . Goal is to be able to see any trends in 
+
+
+Wave S tasks
+
+1. Step 4 and 5 Resources should span full width of cell, no line breaks
+2. Save cycle dates did not save from last save. Diagnose and prevent from ever happening again
+3. When the TA opens their timesheet for the first time, put their name in the name field in the sheet

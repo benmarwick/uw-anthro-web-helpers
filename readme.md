@@ -356,8 +356,13 @@ This web app unites the end-to-end Teaching Assistant (TA) lifecycle in the UW D
 
 -   Open the **[GPC Launch Control Center (`?view=launch`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch)** to update GPC contact settings, set cycle dates, refresh continuing students from MyGrad, add incoming admits, launch zero-grade MyGrad transcript pre-fill, import legacy funding offer letters, and manage weekly timesheet reminders.
 -   Open the **[GPC Allocation Workbench (`?view=workbench`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench)** to monitor guaranteed funding coverage, inspect Allocation Summary visualizations, expand Course Fill Rate rows to review full ranked pools, auto-fill instructor emails and schedules, edit assignments with persistent `GPC_Notes`, and send assignment emails with auto-created private timesheets.
--   Open the **[Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit)** for the 21-tab source of truth and the **TA Allocation & ASE** menu (OCR batches, ASE ranking, safe-mode dry-run import and cleanup, and ASE Document publishing).
+-   Open the **[Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit)** for the 22-tab source of truth and the **TA Allocation & ASE** menu (OCR batches, ASE ranking, safe-mode dry-run import and cleanup, and ASE Document publishing).
 -   Follow the complete annual and quarterly runbook in [ta-allocation-workflow/README.md](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-allocation-workflow/README.md).
+
+#### Single Source of Truth for the ASE Appointment Document (Part I and Part II)
+
+-   **Part I (`Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments`):** The single source of truth is the linked Google Doc referenced by `Settings.PART1_DOC_ID` in the Master Spreadsheet and pinned on Launch under **Pinned Master Resources -> ASE Document Part I**. Editing that Google Doc updates the live `?view=ase-doc` portal right away and feeds the next published official snapshot, so future GPCs edit Part I directly in Google Docs without changing code.
+-   **Part II (`Course-Specific Job Descriptions and Eligibility Criteria`):** The single source of truth is the Master Spreadsheet (`Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` tabs), maintained through `?view=faculty-update` and `?view=curation`.
 
 ## TA Evaluation System Google Apps Script
 

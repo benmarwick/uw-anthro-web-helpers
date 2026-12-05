@@ -38,6 +38,21 @@
     .crit-tag.rel { background:var(--gold-tint); color:#5B4E2D; border-color:#D8CCA8; }
     .edit-box { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #D1D5DB; }
     .edit-box.open { display:block; }
+    .gpc-bulk-bar {
+      background:var(--gold-tint);
+      border:1px solid var(--border);
+      border-left:4px solid var(--accent);
+      border-radius:6px;
+      padding:12px 16px;
+      margin-bottom:14px;
+    }
+    .gpc-bulk-msg {
+      margin-top:8px;
+      font-size:13px;
+      font-weight:600;
+      color:#21543A;
+    }
+    .gpc-bulk-msg.err { color:#991B1B; }
     .uw-spin {
       display:inline-block;
       width:12px;
@@ -117,11 +132,15 @@
       <div id="mySubmissionsList"></div>
     </div>
 
+    <div id="gpcBulkBar" class="gpc-bulk-bar" style="display:none"></div>
+
     <div id="courseList"><span class="uw-spin" aria-hidden="true"></span>Loading Part II courses...</div>
   </main>
 
   <script>
     let DATA = null;
+    let LAST_BULK_MSG = '';
+    let LAST_BULK_ERR = false;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function setBtnBusy(btnOrId, busy) {
@@ -180,6 +199,42 @@
       });
     }
 
+    function confirmAllCoursesNoChangeFromPage(btn) {
+      if (!DATA || !DATA.isAdmin) return;
+      const cycleId = (DATA.cycle && DATA.cycle.Cycle_ID) || (document.getElementById('hdrCycle') ? document.getElementById('hdrCycle').textContent.trim() : '');
+      const ok = confirm(
+        'Confirm "No Changes Needed" for all active Part II courses not yet reviewed for ' + cycleId + '?\n\n' +
+        'Courses that already have a CONFIRMED or PENDING faculty response this cycle will be skipped.'
+      );
+      if (!ok) return;
+      const targetBtn = btn || document.getElementById('btnConfirmAllNoChange');
+      const msgEl = document.getElementById('gpcBulkMsg');
+      LAST_BULK_MSG = '';
+      LAST_BULK_ERR = false;
+      if (msgEl) { msgEl.textContent = ''; msgEl.classList.remove('err'); }
+      setBtnBusy(targetBtn, true);
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(targetBtn, false);
+          LAST_BULK_ERR = false;
+          LAST_BULK_MSG = 'Confirmed ' + (res.confirmedCount || 0) + ' active course(s) as No Changes Needed for ' +
+            (res.cycleId || cycleId) + ' (' + (res.skippedAlreadyReviewed || 0) + ' already reviewed skipped; ' +
+            (res.totalActive || 0) + ' active total).';
+          document.getElementById('st3').classList.add('active');
+          loadData();
+        })
+        .withFailureHandler(err => {
+          setBtnBusy(targetBtn, false);
+          LAST_BULK_ERR = true;
+          LAST_BULK_MSG = 'Bulk confirmation failed: ' + (err && err.message ? err.message : String(err));
+          if (msgEl) {
+            msgEl.textContent = LAST_BULK_MSG;
+            msgEl.classList.add('err');
+          }
+        })
+        .confirmAllCoursesNoChange(cycleId);
+    }
+
     function submitEdit(idx, courseCode, btn) {
       const box = document.getElementById('edit-' + idx);
       setBtnBusy(btn, true);
@@ -206,6 +261,24 @@
       if (!DATA) return;
       const reqByCourse = {};
       (DATA.myRequests || []).forEach(r => { reqByCourse[r.Course_Code] = r; });
+
+      const bulkBar = document.getElementById('gpcBulkBar');
+      if (bulkBar) {
+        if (DATA.isAdmin) {
+          const cid = (DATA.cycle && DATA.cycle.Cycle_ID) || '';
+          bulkBar.style.display = 'block';
+          bulkBar.innerHTML =
+            '<div class="row">' +
+              '<div><strong style="color:var(--dark)">GPC Bulk Action (' + esc(cid) + '):</strong> ' +
+              '<span class="muted">Confirm every active course not yet reviewed this cycle as unchanged.</span></div>' +
+              '<button type="button" class="btn ok" id="btnConfirmAllNoChange" onclick="confirmAllCoursesNoChangeFromPage(this)">Confirm No Changes Needed for All Courses</button>' +
+            '</div>' +
+            '<div id="gpcBulkMsg" class="gpc-bulk-msg' + (LAST_BULK_ERR ? ' err' : '') + '">' + esc(LAST_BULK_MSG) + '</div>';
+        } else {
+          bulkBar.style.display = 'none';
+          bulkBar.innerHTML = '';
+        }
+      }
 
       if (DATA.myRequests && DATA.myRequests.length) {
         document.getElementById('mySubmissions').style.display = 'block';

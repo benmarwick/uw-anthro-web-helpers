@@ -463,6 +463,41 @@
     }
     .tag.custom { background: var(--primary); color: #fff; border-color: var(--primary); }
     .tag.in-progress { background: var(--tint); color: var(--primary); border-color: var(--border); font-weight: 600; }
+    .status-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 2px;
+      font-family: inherit;
+      font-size: 11px;
+      line-height: 1.35;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    .status-toggle-btn.active-toggle {
+      padding: 0;
+      border: none;
+      background: transparent;
+    }
+    .status-toggle-btn.active-toggle:hover .tag.in-progress {
+      background: #EAE3F5;
+      border-color: var(--primary);
+    }
+    .status-toggle-btn.quiet {
+      background: transparent;
+      color: var(--muted);
+      border: 1px dashed #D1D5DB;
+      font-weight: 500;
+    }
+    .status-toggle-btn.quiet:hover {
+      background: var(--tint);
+      color: var(--primary);
+      border-color: var(--border);
+      border-style: solid;
+    }
+    .status-toggle-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .tag.ok { background: #EEF7F1; color: var(--ok); border-color: #B7DEC5; }
     .tag.alert { background: #F8F6F0; color: #5C4A22; border-color: #D4C7A3; }
     .cf-ok { background: #EEF7F1; color: var(--ok); font-weight: 600; }
@@ -625,7 +660,7 @@
 
     <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CLICK-TO-EXPAND) -->
     <h2 class="tufte-h" style="margin-top:10px">
-      <span>End-to-End Workflow Status</span>
+      <span>End-to-End Workflow Status (<span id="workflowYearLabel"><?= cycleId ?></span>)</span>
       <small id="statusSubtitle">Loading live metrics... · click any step row to expand details</small>
     </h2>
     <div class="tufte-wrap">
@@ -653,7 +688,7 @@
 
     <!-- 3. CYCLE LAUNCH SETTINGS (COMPACT SIDE-BY-SIDE) -->
     <h2 class="tufte-h">
-      <span>Cycle Dates &amp; Coordinator Identity</span>
+      <span>Cycle Dates (<span id="datesYearLabel"><?= cycleId ?></span>) &amp; Coordinator Identity</span>
       <small>Saved directly to <code>Settings</code> &amp; <code>Cycles</code>; governed by <a id="asePolicyLink" target="_blank" rel="noopener" href="#">ASE Part I (Sections C &amp; D) ↗</a>.</small>
     </h2>
     <div class="grid2">
@@ -683,7 +718,7 @@
           </div>
         </details>
         <div class="actions">
-          <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates</button>
+          <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates <span id="saveDatesFreshMeta" class="fresh-meta"></span></button>
           <button type="button" class="btn secondary" id="resetDatesBtn" data-tip="Restores standard UW ASE 9-month contract start dates (Sep 16, Dec 16, Mar 16) and clears custom review, application, and evaluation cutoff overrides for the active cycle." aria-label="Reset cycle dates to UW defaults">Reset UW defaults</button>
           <span id="datesMsg" class="status-line" role="status" aria-live="polite"></span>
         </div>
@@ -753,7 +788,7 @@
     let INITIAL_AUTO_EXPANDED = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
-    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', evalReadinessHtml: '' };
+    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', mygradIdsStepsHtml: '', evalReadinessHtml: '' };
 
     function workbenchUrl(appUrl, cycleId) {
       const base = String(appUrl || '') + '?view=workbench';
@@ -1082,11 +1117,7 @@
             '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadPrefillCsvTip) + '>Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none" onchange="handlePrefillCsv(this)"></label>' +
             renderStatusSpan('prefillMsg') +
           '</div>' +
-          '<ol class="sync-guide" id="mygradSyncGuide">' +
-            '<li>Click <strong>Sync MyGrad IDs</strong> on this page to open the MyGrad Current Student List (<code>orgid=14</code>) in a new browser tab (sign in with UW NetID if prompted and wait for the student table to load).</li>' +
-            '<li>In that MyGrad browser tab, click your <strong>' + mygradBookmarkletLink('MyGrad Table Audit') + '</strong> bookmark in your browser\'s bookmarks bar (' + installBookmarkletLink('how to install a bookmarklet') + ').</li>' +
-            '<li>First time only: click <strong>OK</strong> on the browser confirmation pop-up to approve sending data to this Apps Script URL. There is no extra button to click inside MyGrad — IDs sync back to this tab automatically. Return here to see the green confirmation message.</li>' +
-          '</ol>' +
+          '<div id="mygradSyncGuideBox">' + (UI_CACHE.mygradIdsStepsHtml || buildMyGradIdsChecklistHtml(0, '', 'mygrad-ids')) + '</div>' +
         '</div>' +
 
         // 0c. Legacy Funding Offer Letters OCR & Verification Queue
@@ -1144,6 +1175,40 @@
         'Graduate Program Coordinator, UW Department of Anthropology'
       ].join('\n');
 
+      const fr = d.freshness || {};
+      const roster = d.roster || {};
+      const tp = d.transcriptPrefill || {};
+      const rosterDone = Boolean(Number(roster.gradReviewActiveCount || 0) > 0 || (fr.rosterAge && fr.rosterAge !== 'never'));
+      const mygradDone = Boolean(
+        (Number(tp.mygradIdSyncedCount || 0) > 0 || (fr.mygradIdsAge && fr.mygradIdsAge !== 'never')) &&
+        (Number(tp.studentCount || 0) > 0 || (fr.transcriptPrefillAge && fr.transcriptPrefillAge !== 'never'))
+      );
+      const aseDone = Boolean((cyc.Published_Version && String(cyc.Published_Version).trim() !== 'v0.0') || (fr.asePublishedAge && fr.asePublishedAge !== 'never'));
+      const datesDone = Boolean(cyc.App_Open_Date && cyc.App_Due_Date);
+      const liveReadyDone = Boolean(!d.safeModeActive && !d.isDryRunCycle);
+      const checklistItems = [
+        {
+          done: rosterDone,
+          html: '<strong>Continuing student roster synced</strong> <span class="muted">(' + esc(fr.rosterLabel || 'never refreshed') + ')</span>'
+        },
+        {
+          done: mygradDone,
+          html: '<strong>MyGrad IDs &amp; Transcript Eligibility Pre-Fill synced</strong> <span class="muted">(IDs: ' + esc(fr.mygradIdsLabel || 'never synced') + ' · Pre-fill: ' + esc(fr.transcriptPrefillLabel || 'never synced') + ')</span>'
+        },
+        {
+          done: aseDone,
+          html: '<strong>Official ASE Document published for ' + esc(cid) + '</strong> <span class="muted">(' + esc(cyc.Published_Version || 'v0.0') + ' · ' + esc(fr.asePublishedLabel || 'never published') + ')</span>'
+        },
+        {
+          done: datesDone,
+          html: '<strong>Cycle application open/due dates saved</strong> <span class="muted">(' + (datesDone ? (esc(cyc.App_Open_Date) + ' → ' + esc(cyc.App_Due_Date)) : 'open/due dates not yet set') + ' · ' + esc(fr.cycleDatesSavedLabel || 'never saved') + ')</span>'
+        },
+        {
+          done: liveReadyDone,
+          html: '<strong>Safe Mode disabled &amp; live cycle active</strong> <span class="muted">(' + (liveReadyDone ? ('Live cycle ' + esc(cid) + ' active') : 'Dry-Run Safe Mode currently active') + ')</span>'
+        }
+      ];
+      const readyCount = checklistItems.filter(it => it.done).length;
       const checklistOpen = SUB_DETAILS_OPEN.subGoLiveAppsChecklist ? ' open' : '';
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subCallForApps">' +
@@ -1160,14 +1225,14 @@
           '<label for="callForAppsDraft">Copy-Ready Email Announcement to Graduate Student Listserv</label>' +
           '<textarea id="callForAppsDraft" rows="10" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(draftText) + '</textarea>' +
           '<details class="sub-acc" id="subGoLiveAppsChecklist"' + checklistOpen + ' ontoggle="SUB_DETAILS_OPEN.subGoLiveAppsChecklist=this.open">' +
-            '<summary>Go-Live Checklist: Opening the Call for Applications</summary>' +
-            '<ol class="sync-guide" style="margin-top:6px">' +
-              '<li>Confirm <strong>Step 0</strong> continuing roster, incoming admitted cohort, MyGrad IDs, and transcript eligibility pre-fill are synced.</li>' +
-              '<li>Confirm <strong>Step 2</strong> official ASE Document (Part I + Part II courses and criteria) is published for the target cycle.</li>' +
-              '<li>Use the <strong>Academic Year Switcher</strong> above to select <strong>Next Academic Year (2027-28)</strong> when opening next year\'s application call.</li>' +
-              '<li>Confirm <code>App_Open_Date</code> / <code>App_Due_Date</code> in Cycle Schedule Dates below and verify <code>SAFE_MODE_EMAIL_ONLY = FALSE</code> when ready for live student submissions.</li>' +
-              '<li>Click <strong>Copy Announcement</strong> above and email the graduate student listserv with the application link and deadline.</li>' +
-            '</ol>' +
+            '<summary>Go-Live Checklist: Opening the Call for Applications <span class="muted">(' + readyCount + '/' + checklistItems.length + ' ready)</span></summary>' +
+            '<div class="sync-checklist" style="margin-top:6px">' +
+              checklistItems.map((it, idx) =>
+                '<div class="' + (it.done ? 'sync-step done' : 'sync-step') + '">' +
+                  (it.done ? '✓ ' : '○ ') + (idx + 1) + '. ' + it.html +
+                '</div>'
+              ).join('') +
+            '</div>' +
           '</details>' +
         '</div>' +
       '</div>';
@@ -1468,6 +1533,25 @@
       const detailGraphic = t.detailSvg
         ? enhanceTufteSvg(t.detailSvg, vizTip)
         : enhanceTufteSvg(t.bulletSvg, vizTip);
+
+      const toolsAboveActions = t.key === 'applicationsAndFunding';
+      if (toolsAboveActions) {
+        return '<div class="task-expand-panel">' +
+          '<div class="task-expand-meta">' +
+            '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
+            (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
+          '</div>' +
+          '<div class="task-expand-viz">' +
+            '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
+            detailGraphic +
+          '</div>' +
+          embeddedToolsHtml +
+          '<div class="task-expand-meta" style="grid-column:1 / -1">' +
+            (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
+            resHtml +
+          '</div>' +
+        '</div>';
+      }
 
       return '<div class="task-expand-panel">' +
         '<div class="task-expand-meta">' +
@@ -2024,7 +2108,7 @@
           const isDone = activeStep > stepNum || activeStep === 4;
           const isActive = activeStep === stepNum;
           const cls = isDone ? 'sync-step done' : (isActive ? 'sync-step active' : 'sync-step');
-          const icon = isDone ? '✓ ' : (isActive ? '▸ ' : '○ ');
+          const icon = isDone ? '✓ ' : (isActive ? '<span class="uw-spin" aria-hidden="true"></span>' : '○ ');
           return '<div class="' + cls + '">' + icon + st.html + '</div>';
         }).join('') +
       '</div>';
@@ -2033,8 +2117,46 @@
       if (box) box.innerHTML = html;
     }
 
+    function buildMyGradIdsChecklistHtml(activeStep, doneSummary, mode) {
+      const isPrefill = mode === 'ta-eligibility';
+      const triggerLabel = isPrefill ? 'Full Transcript Eligibility Pre-Fill' : 'Sync MyGrad IDs';
+      const step3Default = activeStep === 0
+        ? '3. First time only: click OK on the browser pop-up to approve sending data to this Apps Script URL. There is no extra button to click inside MyGrad — IDs sync back automatically.'
+        : (isPrefill ? '3. Saving derived eligibility matches...' : '3. Saving MyGrad IDs and enrollment snapshots...');
+      const steps = [
+        { html: '1. Click <strong>' + esc(triggerLabel) + '</strong> to open the MyGrad Current Student List (<code>orgid=14</code>) in a new tab (sign in with UW NetID if prompted).' },
+        { html: '2. In that MyGrad tab, click your <strong>' + mygradBookmarkletLink('MyGrad Table Audit') + '</strong> bookmark once (' + installBookmarkletLink('how to install a bookmarklet') + ').' },
+        { html: esc(doneSummary || step3Default) }
+      ];
+      return '<div class="sync-checklist" id="mygradSyncGuide">' +
+        steps.map((st, idx) => {
+          const stepNum = idx + 1;
+          const isDone = activeStep > stepNum || activeStep === 4;
+          const isActive = activeStep === stepNum;
+          const cls = isDone ? 'sync-step done' : (isActive ? 'sync-step active' : 'sync-step');
+          const icon = isDone ? '✓ ' : (isActive ? '<span class="uw-spin" aria-hidden="true"></span>' : '○ ');
+          return '<div class="' + cls + '">' + icon + st.html + '</div>';
+        }).join('') +
+      '</div>';
+    }
+
+    function renderMyGradIdsChecklist(activeStep, doneSummary, mode) {
+      const html = buildMyGradIdsChecklistHtml(activeStep, doneSummary, mode);
+      UI_CACHE.mygradIdsStepsHtml = html;
+      const box = document.getElementById('mygradSyncGuideBox');
+      if (box) box.innerHTML = html;
+    }
+
+    function clearAllMyGradButtonSpinners() {
+      setBtnBusy('syncRosterMyGradBtn', false);
+      setBtnBusy('syncMyGradIdsBtn', false);
+      setBtnBusy('launchMyGradPrefillBtn', false);
+    }
+
     function startContinuingRosterSync() {
       clearMyGradWatchdog();
+      const btn = document.getElementById('syncRosterMyGradBtn');
+      setBtnBusy(btn, true);
       const cachedUrl = DASH && (DASH.myGradUrl || (DASH.prefillBridge && DASH.prefillBridge.myGradUrl));
       if (cachedUrl) {
         pendingMyGradConfig = { type: 'mygrad-config', mode: 'prefill', quarters: [] };
@@ -2043,12 +2165,10 @@
         setMsgHtml('rosterSyncMsg', 'MyGrad opened — click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' once in that tab.');
         return;
       }
-      const btn = document.getElementById('syncRosterMyGradBtn');
-      setBtnBusy(btn, true);
+      renderRosterSyncChecklist(1);
       setMsg('rosterSyncMsg', 'Opening MyGrad student list...', 'busy');
       google.script.run
         .withSuccessHandler(cfg => {
-          setBtnBusy(btn, false);
           const url = (cfg && cfg.myGradUrl) || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'prefill', quarters: [] };
           window.open(url, '_blank');
@@ -2064,21 +2184,23 @@
 
     function startMyGradIdsSync() {
       clearMyGradWatchdog();
+      const btn = document.getElementById('syncMyGradIdsBtn');
+      setBtnBusy(btn, true);
       const cachedUrl = DASH && (DASH.myGradUrl || (DASH.prefillBridge && DASH.prefillBridge.myGradUrl));
       if (cachedUrl) {
         pendingMyGradConfig = { type: 'mygrad-config', mode: 'mygrad-ids' };
         window.open(cachedUrl, '_blank');
+        renderMyGradIdsChecklist(2, '', 'mygrad-ids');
         setMsgHtml('prefillMsg', 'MyGrad opened. Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — IDs sync back automatically (first time only, click OK on the confirmation pop-up).');
         return;
       }
-      const btn = document.getElementById('syncMyGradIdsBtn');
-      setBtnBusy(btn, true);
+      renderMyGradIdsChecklist(1, '', 'mygrad-ids');
       setMsg('prefillMsg', 'Opening MyGrad student list...', 'busy');
       google.script.run
         .withSuccessHandler(cfg => {
-          setBtnBusy(btn, false);
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'mygrad-ids' };
           window.open(cfg.myGradUrl, '_blank');
+          renderMyGradIdsChecklist(2, '', 'mygrad-ids');
           setMsgHtml('prefillMsg', 'MyGrad opened. Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — IDs sync back automatically (first time only, click OK on the confirmation pop-up).');
         })
         .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('prefillMsg', e.message, 'bad'); })
@@ -2107,21 +2229,23 @@
 
     function startMyGradPrefill() {
       clearMyGradWatchdog();
+      const btn = document.getElementById('launchMyGradPrefillBtn');
+      setBtnBusy(btn, true);
       const cachedBridge = DASH && DASH.prefillBridge;
       if (cachedBridge && cachedBridge.myGradUrl && Array.isArray(cachedBridge.rules)) {
         pendingMyGradConfig = { type: 'mygrad-config', mode: 'ta-eligibility', rules: cachedBridge.rules };
         window.open(cachedBridge.myGradUrl, '_blank');
+        renderMyGradIdsChecklist(2, '', 'ta-eligibility');
         setMsgHtml('prefillMsg', 'MyGrad opened (' + esc(cachedBridge.ruleCount || cachedBridge.rules.length) + ' rules ready). Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — eligibility matches sync back automatically.');
         return;
       }
-      const btn = document.getElementById('launchMyGradPrefillBtn');
-      setBtnBusy(btn, true);
+      renderMyGradIdsChecklist(1, '', 'ta-eligibility');
       setMsg('prefillMsg', 'Loading eligibility rules...', 'busy');
       google.script.run
         .withSuccessHandler(cfg => {
-          setBtnBusy(btn, false);
           pendingMyGradConfig = { type: 'mygrad-config', mode: 'ta-eligibility', rules: cfg.rules };
           window.open(cfg.myGradUrl, '_blank');
+          renderMyGradIdsChecklist(2, '', 'ta-eligibility');
           setMsgHtml('prefillMsg', 'MyGrad opened (' + esc(cfg.ruleCount) + ' rules ready). Click your ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' in that tab — eligibility matches sync back automatically.');
         })
         .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('prefillMsg', e.message, 'bad'); })
@@ -2231,6 +2355,12 @@
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      const wfYrEl = document.getElementById('workflowYearLabel');
+      if (wfYrEl) wfYrEl.textContent = d.cycle.Cycle_ID;
+      const dtYrEl = document.getElementById('datesYearLabel');
+      if (dtYrEl) dtYrEl.textContent = d.cycle.Cycle_ID;
+      const datesFreshEl = document.getElementById('saveDatesFreshMeta');
+      if (datesFreshEl) datesFreshEl.textContent = '· ' + (fr.cycleDatesSavedLabel || 'never saved');
       const calInfo = d.academicCalendar || null;
       const hdrCalEl = document.getElementById('hdrAcademicStatus');
       if (hdrCalEl) {
@@ -2363,7 +2493,7 @@
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status (uniform crisp dark text, concurrent 'In progress' badges — Wave O5)
+      // 2. End-to-End Workflow Status (uniform crisp dark text, clickable 'In progress' toggle — Wave O5 & P2)
       const taskList = d.metrics.tasks || d.metrics.stages || [];
       document.getElementById('tufteStageBody').innerHTML = taskList.map(t => {
         const state = t.state || 'upcoming';
@@ -2371,7 +2501,9 @@
         const rowCls = 'task-row';
         const isOpen = Boolean(EXPANDED_TASKS[t.key]);
         const doneMark = actState === 'completed' ? '✓ ' : '';
-        const statusBadge = actState === 'in_progress' ? ' <span class="tag in-progress">In progress</span>' : '';
+        const statusToggleHtml = actState === 'in_progress'
+          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for this step') + '><span class="tag in-progress">In progress</span></button>'
+          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark this step \'In progress\'') + '>Set in progress</button>';
         const stepTip = t.tooltip || (t.label + ': ' + t.detail);
         const barTip = 'Step ' + t.step + ' ' + t.label + ': ' + t.done + ' of ' + t.total + ' (' + t.pct + '%)' +
           (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
@@ -2382,7 +2514,7 @@
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
 
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + statusBadge + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
           '<td>' + enhanceTufteSvg(t.bulletSvg, barTip) + '</td>' +
           '<td class="tufte-frac">' + t.done + ' / ' + t.total + '</td>' +
           '<td class="tufte-pct">' + t.pct + '%</td>' +
@@ -2442,6 +2574,25 @@
       ).join('');
     }
 
+    function toggleWorkflowTaskInProgress(taskKey, nextStatus, btn) {
+      const cid = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      if (!cid || !taskKey) return;
+      setBtnBusy(btn, true);
+      google.script.run
+        .withSuccessHandler(() => {
+          loadDashboard(cid);
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          const gb = document.getElementById('globalBanner');
+          if (gb) {
+            gb.className = 'alert';
+            gb.textContent = 'Could not update workflow status: ' + e.message;
+          }
+        })
+        .setWorkflowTaskStatusOverride(cid, taskKey, nextStatus);
+    }
+
     function loadDashboard(cycleId, triggerBtn) {
       if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
         ACTIVE_CYCLE_ID = String(cycleId).trim();
@@ -2494,14 +2645,14 @@
     document.getElementById('saveDatesBtn').addEventListener('click', () => {
       setDatesBusy(true, 'saveDatesBtn');
       setMsg('datesMsg', 'Saving...', 'busy');
-      const cycleId = (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      const cycleId = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       google.script.run
         .withSuccessHandler(r => {
           setDatesBusy(false);
           const warn = (r.warnings && r.warnings.length) ? (' Warning: ' + r.warnings.join(' ')) : '';
           const synced = r.syncedProposals ? (' Synced ' + r.syncedProposals + ' proposed slot(s).') : '';
-          setMsg('datesMsg', 'Custom dates saved.' + synced + warn, 'ok');
-          loadDashboard();
+          setMsg('datesMsg', 'Custom dates saved for ' + (r.cycleId || cycleId) + '.' + synced + warn, 'ok');
+          loadDashboard(cycleId);
         })
         .withFailureHandler(e => { setDatesBusy(false); setMsg('datesMsg', e.message, 'bad'); })
         .saveCycleSchedule(cycleId, {
@@ -2521,12 +2672,12 @@
     document.getElementById('resetDatesBtn').addEventListener('click', () => {
       setDatesBusy(true, 'resetDatesBtn');
       setMsg('datesMsg', 'Resetting...', 'busy');
-      const cycleId = (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      const cycleId = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       google.script.run
         .withSuccessHandler(() => {
           setDatesBusy(false);
-          setMsg('datesMsg', 'UW defaults restored.', 'ok');
-          loadDashboard();
+          setMsg('datesMsg', 'UW defaults restored for ' + cycleId + '.', 'ok');
+          loadDashboard(cycleId);
         })
         .withFailureHandler(e => { setDatesBusy(false); setMsg('datesMsg', e.message, 'bad'); })
         .resetCycleScheduleDefaults(cycleId);
@@ -2581,10 +2732,13 @@
         clearMyGradWatchdog();
         const ackMode = String(d.mode || (pendingMyGradConfig && pendingMyGradConfig.mode) || '');
         if (ackMode === 'prefill') {
+          renderRosterSyncChecklist(2);
           setMsg('rosterSyncMsg', 'Bookmarklet connected — collecting continuing student records from MyGrad...', 'busy');
         } else if (ackMode === 'mygrad-ids') {
+          renderMyGradIdsChecklist(2, '', 'mygrad-ids');
           setMsg('prefillMsg', 'Bookmarklet connected — syncing MyGrad IDs...', 'busy');
         } else if (ackMode === 'ta-eligibility') {
+          renderMyGradIdsChecklist(2, '', 'ta-eligibility');
           setMsg('prefillMsg', 'Bookmarklet connected — evaluating eligibility rules in MyGrad...', 'busy');
         }
       } else if (d.type === 'mygrad-ready' && pendingMyGradConfig) {
@@ -2595,8 +2749,10 @@
           renderRosterSyncChecklist(2);
           setMsg('rosterSyncMsg', 'Bookmarklet connected — collecting continuing student records from MyGrad...', 'busy');
         } else if (cfg.mode === 'mygrad-ids') {
+          renderMyGradIdsChecklist(2, '', 'mygrad-ids');
           setMsg('prefillMsg', 'Bookmarklet connected — syncing MyGrad IDs...', 'busy');
         } else if (cfg.mode === 'ta-eligibility') {
+          renderMyGradIdsChecklist(2, '', 'ta-eligibility');
           setMsg('prefillMsg', 'Bookmarklet connected — evaluating eligibility rules in MyGrad...', 'busy');
         }
         // Compatibility watchdog for cached v1 bookmarklets that omit `modes` and silently ignore newer modes
@@ -2604,6 +2760,7 @@
           mygradWatchdogTimer = setTimeout(() => {
             mygradWatchdogTimer = null;
             if (!pendingMyGradConfig || pendingMyGradConfig.mode !== cfg.mode) return;
+            clearAllMyGradButtonSpinners();
             setMsgHtml(
               'prefillMsg',
               'Your browser ran a cached/older ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') +
@@ -2615,6 +2772,7 @@
         }
       } else if (d.type === 'mygrad-error') {
         clearMyGradWatchdog();
+        clearAllMyGradButtonSpinners();
         const targetMsgId = (pendingMyGradConfig && pendingMyGradConfig.mode === 'prefill') ? 'rosterSyncMsg' : 'prefillMsg';
         setMsg(targetMsgId, d.error || 'MyGrad bookmarklet error.', 'bad');
       } else if (d.type === 'mygrad-data' && d.mode === 'prefill') {
@@ -2624,36 +2782,52 @@
         setMsg('rosterSyncMsg', 'Received ' + ((d.students && d.students.length) || 0) + ' student(s) from MyGrad. Saving to Graduate Review & MyGrad IDs...', 'busy');
         google.script.run
           .withSuccessHandler(r => {
+            setBtnBusy('syncRosterMyGradBtn', false);
             const failNote = (r && r.failuresCount > 0) ? (' (' + r.failuresCount + ' partial fetch warning(s) — existing values preserved)') : '';
             const summary = '3. Saved ' + (r.total || 0) + ' continuing student(s) (' + (r.added || 0) + ' added, ' + (r.updated || 0) + ' updated) and ' + (r.mygradIdsSaved || 0) + ' MyGrad ID(s).' + failNote;
             renderRosterSyncChecklist(4, summary);
             setMsg('rosterSyncMsg', 'Roster synced (' + (r.total || 0) + ' students, ' + (r.mygradIdsSaved || 0) + ' MyGrad IDs). You can close the MyGrad tab.', 'ok');
             loadDashboard();
           })
-          .withFailureHandler(err => setMsg('rosterSyncMsg', 'Roster sync failed: ' + err.message, 'bad'))
+          .withFailureHandler(err => {
+            setBtnBusy('syncRosterMyGradBtn', false);
+            setMsg('rosterSyncMsg', 'Roster sync failed: ' + err.message, 'bad');
+          })
           .syncContinuingRosterFromMyGrad(d);
       } else if (d.type === 'uw-mygrad-ids' || (d.type === 'mygrad-data' && d.mode === 'mygrad-ids')) {
         clearMyGradWatchdog();
         pendingMyGradConfig = null;
+        renderMyGradIdsChecklist(3, '', 'mygrad-ids');
         setMsg('prefillMsg', 'Received MyGrad IDs. Saving...', 'busy');
         google.script.run
           .withSuccessHandler(r => {
+            setBtnBusy('syncMyGradIdsBtn', false);
             const cnt = r.savedCount !== undefined ? r.savedCount : (r.updatedEmails || r.received || 0);
+            renderMyGradIdsChecklist(4, '3. Synced ' + cnt + ' MyGrad ID(s). You can close the MyGrad tab.', 'mygrad-ids');
             setMsg('prefillMsg', 'Synced ' + cnt + ' MyGrad ID(s). You can close the MyGrad tab.', 'ok');
             loadDashboard();
           })
-          .withFailureHandler(err => setMsg('prefillMsg', err.message, 'bad'))
+          .withFailureHandler(err => {
+            setBtnBusy('syncMyGradIdsBtn', false);
+            setMsg('prefillMsg', err.message, 'bad');
+          })
           .importMyGradIdsFromBridge(d);
       } else if (d.type === 'mygrad-data' && d.mode === 'ta-eligibility') {
         clearMyGradWatchdog();
         pendingMyGradConfig = null;
+        renderMyGradIdsChecklist(3, '', 'ta-eligibility');
         setMsg('prefillMsg', 'Received derived matches from MyGrad. Saving...', 'busy');
         google.script.run
           .withSuccessHandler(r => {
+            setBtnBusy('launchMyGradPrefillBtn', false);
+            renderMyGradIdsChecklist(4, '3. Saved ' + (r.imported || 0) + ' eligibility match(es). You can close the MyGrad tab.', 'ta-eligibility');
             setMsg('prefillMsg', 'Saved ' + (r.imported || 0) + ' eligibility match(es). You can close the MyGrad tab.', 'ok');
             loadDashboard();
           })
-          .withFailureHandler(err => setMsg('prefillMsg', err.message, 'bad'))
+          .withFailureHandler(err => {
+            setBtnBusy('launchMyGradPrefillBtn', false);
+            setMsg('prefillMsg', err.message, 'bad');
+          })
           .importTranscriptPrefillFromBridge(d);
       }
     });

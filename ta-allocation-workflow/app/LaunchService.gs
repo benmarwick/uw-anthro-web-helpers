@@ -97,6 +97,7 @@ function buildLaunchFreshness_(sources, nowMs) {
   );
   const instructorsSyncedAt = latestAuditFor(['AUTO_FILL_INSTRUCTORS', 'SYNC_TIME_SCHEDULE']);
   const taEvalsSyncedAt = latestAuditFor(['SYNC_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS_SAFE_MODE']);
+  const cycleDatesSavedAt = latestAuditFor(['SAVE_CYCLE_SCHEDULE', 'RESET_CYCLE_SCHEDULE']);
   const remindersLastSentAt = maxIsoTimestamp_(
     emailLog.filter(function (e) {
       return String(e.Template_Code || '').trim().toUpperCase() === 'TS-REMINDER' &&
@@ -127,6 +128,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingSyncedAt: legacyFundingSyncedAt,
     instructorsSyncedAt: instructorsSyncedAt,
     taEvalsSyncedAt: taEvalsSyncedAt,
+    cycleDatesSavedAt: cycleDatesSavedAt,
     remindersLastSentAt: remindersLastSentAt,
     asePublishedAt: asePublishedAt,
     dashboardLoadedAt: dashboardLoadedAt,
@@ -136,6 +138,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingAge: formatRelativeAge_(legacyFundingSyncedAt, now),
     instructorsAge: formatRelativeAge_(instructorsSyncedAt, now),
     taEvalsSyncedAge: formatRelativeAge_(taEvalsSyncedAt, now),
+    cycleDatesSavedAge: formatRelativeAge_(cycleDatesSavedAt, now),
     remindersAge: formatRelativeAge_(remindersLastSentAt, now),
     asePublishedAge: asePublishedAge,
     asePublishedDate: asePublishedDate,
@@ -146,6 +149,7 @@ function buildLaunchFreshness_(sources, nowMs) {
     legacyFundingLabel: phrase('synced', legacyFundingSyncedAt),
     instructorsLabel: phrase('synced', instructorsSyncedAt),
     taEvalsSyncedLabel: phrase('synced', taEvalsSyncedAt),
+    cycleDatesSavedLabel: phrase('saved', cycleDatesSavedAt),
     remindersLabel: phrase('sent', remindersLastSentAt),
     asePublishedLabel: asePublishedLabel,
     dashboardLoadedLabel: phrase('refreshed', dashboardLoadedAt)
@@ -1648,13 +1652,70 @@ function buildCycleSwitcherInfo_(allCycles, selectedCycleId, academicCalendar) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 concurrent activityState).
+ * Pure parser for per-cycle manual End-to-End Workflow Status overrides stored in
+ * Settings.WORKFLOW_STATUS_OVERRIDES_JSON (Wave P2).
+ * Format: { [cycleId]: { [taskKey]: 'in_progress' | 'idle' | 'completed' } }
+ */
+function parseWorkflowStatusOverrides_(settings, cycleId) {
+  const validStates = { in_progress: true, idle: true, completed: true };
+  let parsed = {};
+  try {
+    const raw = settings && settings.WORKFLOW_STATUS_OVERRIDES_JSON;
+    if (raw && typeof raw === 'string') {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) parsed = obj;
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      parsed = raw;
+    }
+  } catch (_) {
+    parsed = {};
+  }
+  if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
+    const cid = String(cycleId).trim();
+    const cycMap = (parsed[cid] && typeof parsed[cid] === 'object' && !Array.isArray(parsed[cid])) ? parsed[cid] : {};
+    const clean = {};
+    Object.keys(cycMap).forEach(function (k) {
+      const v = String(cycMap[k] || '').trim().toLowerCase();
+      if (validStates[v]) clean[k] = v;
+    });
+    return clean;
+  }
+  return parsed;
+}
+
+/**
+ * Reads WORKFLOW_STATUS_OVERRIDES_JSON from settings, falling back to reading the
+ * Settings tab directly because Config.gs getSettings_() only copies keys declared in CONFIG.
+ */
+function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
+  if (settings && settings.WORKFLOW_STATUS_OVERRIDES_JSON !== undefined) {
+    return parseWorkflowStatusOverrides_(settings, cycleId);
+  }
+  let rawFromTab = '';
+  try {
+    if (typeof readTabObjects_ === 'function' && CONFIG && CONFIG.TABS && CONFIG.TABS.SETTINGS) {
+      const rows = readTabObjects_(CONFIG.TABS.SETTINGS);
+      for (let i = 0; i < rows.length; i++) {
+        if (String(rows[i].Setting_Key || '').trim() === 'WORKFLOW_STATUS_OVERRIDES_JSON') {
+          rawFromTab = String(rows[i].Value || '').trim();
+          break;
+        }
+      }
+    }
+  } catch (_) {
+    rawFromTab = '';
+  }
+  return parseWorkflowStatusOverrides_({ WORKFLOW_STATUS_OVERRIDES_JSON: rawFromTab }, cycleId);
+}
+
+/**
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 manual overrides).
  * Maps the 7 strictly actionable Core Workflow Tasks (Steps 0 through 6) to
  * state ('completed' | 'in_progress' | 'current' | 'upcoming') AND independent
  * activityState ('in_progress' | 'completed' | 'idle') so multiple tasks can be
- * concurrently active. Returns { tasks, currentTask }.
+ * concurrently active. Optional statusOverrides lets the GPC manually toggle any row.
  */
-function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
+function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, statusOverrides) {
   const list = Array.isArray(tasks) ? tasks : [];
   const cyc = cycle || {};
   const today = calTodayPacificIso_(todayIso);
@@ -1751,10 +1812,21 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
     }
   }
 
+  const manualMap = (statusOverrides && typeof statusOverrides === 'object') ? statusOverrides : {};
+  const validManualStates = { in_progress: true, idle: true, completed: true };
+  function resolveActivityAndOverride(tk) {
+    const rawOv = tk && tk.key ? String(manualMap[tk.key] || '').trim().toLowerCase() : '';
+    if (rawOv && validManualStates[rawOv]) {
+      return { activityState: rawOv, manualOverride: true };
+    }
+    return { activityState: computeActivityState(tk), manualOverride: false };
+  }
+
   if (evalSpotlightActive) {
     const evalAnnotated = list.map(function (tk, idx) {
       const state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
-      return Object.assign({}, tk, { state: state, activityState: computeActivityState(tk) });
+      const resolved = resolveActivityAndOverride(tk);
+      return Object.assign({}, tk, { state: state, activityState: resolved.activityState, manualOverride: resolved.manualOverride });
     });
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
@@ -1788,7 +1860,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
     const state = currentIdx === -1
       ? 'completed'
       : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
-    return Object.assign({}, tk, { state: state, activityState: computeActivityState(tk) });
+    const resolved = resolveActivityAndOverride(tk);
+    return Object.assign({}, tk, { state: state, activityState: resolved.activityState, manualOverride: resolved.manualOverride });
   });
 
   let currentTask;
@@ -2180,7 +2253,8 @@ function getLaunchDashboardData(cycleId) {
   const lifecycle = computeLifecycleStageState_(metrics.stages, normalizedCycle, null, cycleSnapshots);
   metrics.stages = lifecycle.stages;
   metrics.currentStage = lifecycle.currentStage;
-  const taskLifecycle = computeTaskLifecycleState_(metrics.tasks, normalizedCycle, null, cycleSnapshots);
+  const statusOverrides = readWorkflowStatusOverridesForLaunch_(settings, targetCycleId);
+  const taskLifecycle = computeTaskLifecycleState_(metrics.tasks, normalizedCycle, null, cycleSnapshots, statusOverrides);
   metrics.tasks = taskLifecycle.tasks;
   metrics.currentTask = taskLifecycle.currentTask;
 
@@ -2373,13 +2447,69 @@ function saveGpcSettings(payload) {
 }
 
 /**
+ * Admin-gated manual status override for any row in End-to-End Workflow Status (Wave P2).
+ * Persists per-cycle overrides in Settings.WORKFLOW_STATUS_OVERRIDES_JSON.
+ */
+function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
+  const actor = assertAdmin_();
+  const validKeys = [
+    'prepareCycle', 'facultyReview', 'forecastCoverage',
+    'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions',
+    'evaluationsAndTimesheets'
+  ];
+  const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
+  const tk = String(taskKey || '').trim();
+  if (validKeys.indexOf(tk) === -1) {
+    throw new Error('Invalid workflow task key: ' + tk);
+  }
+  const rawSt = String(status || '').trim().toLowerCase();
+  const validStatuses = ['', 'auto', 'in_progress', 'idle', 'completed'];
+  if (validStatuses.indexOf(rawSt) === -1) {
+    throw new Error('Status must be one of: auto, in_progress, idle, completed.');
+  }
+  const cleanSt = (!rawSt || rawSt === 'auto') ? 'auto' : rawSt;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const settings = getSettings_();
+    const allMap = readWorkflowStatusOverridesForLaunch_(settings, null);
+    if (!allMap[cid] || typeof allMap[cid] !== 'object') allMap[cid] = {};
+    const prevVal = allMap[cid][tk] || 'auto';
+    if (cleanSt === 'auto') {
+      delete allMap[cid][tk];
+      if (!Object.keys(allMap[cid]).length) delete allMap[cid];
+    } else {
+      allMap[cid][tk] = cleanSt;
+    }
+    upsertSetting_(
+      'WORKFLOW_STATUS_OVERRIDES_JSON',
+      JSON.stringify(allMap),
+      'Per-cycle manual In-Progress / Idle / Completed overrides for End-to-End Workflow Status rows'
+    );
+    if (typeof invalidateSettingsCache_ === 'function') {
+      invalidateSettingsCache_();
+    } else if (typeof SETTINGS_CACHE_ !== 'undefined') {
+      SETTINGS_CACHE_ = null;
+    }
+    SpreadsheetApp.flush();
+    logAudit_('SET_WORKFLOW_TASK_STATUS', 'WorkflowTask', cid + ':' + tk, prevVal, cleanSt, { actor: actor });
+    return { ok: true, cycleId: cid, taskKey: tk, status: cleanSt };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * Saves cycle launch/due/contract dates to Cycles and optionally syncs un-sent
  * PROPOSED rows in Assignments when contract start dates change.
  */
 function saveCycleSchedule(cycleId, dates) {
   const actor = assertAdmin_();
   const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
-  if (!/^\d{4}-\d{2}$/.test(cid)) throw new Error('Cycle ID must look like 2027-28.');
+  if (!/^\d{4}-\d{2}(?:-DRYRUN)?$/i.test(cid)) {
+    throw new Error('Cycle ID must look like 2027-28 or 2026-27-DRYRUN.');
+  }
 
   const check = validateCycleSchedule_(dates);
   if (!check.ok) throw new Error(check.errors.join(' '));
@@ -2415,7 +2545,7 @@ function saveCycleSchedule(cycleId, dates) {
     } else {
       appendTabObject_(CONFIG.TABS.CYCLES, Object.assign({
         Cycle_ID: cid,
-        Status: 'DRAFT',
+        Status: /-DRYRUN$/i.test(cid) ? 'DRY_RUN' : 'DRAFT',
         Quarter_AU: defs.quarterAu,
         Quarter_WI: defs.quarterWi,
         Quarter_SP: defs.quarterSp,
@@ -3122,8 +3252,13 @@ if (typeof module !== 'undefined' && module.exports) {
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,
     buildCycleSwitcherInfo_,
+    parseWorkflowStatusOverrides_,
+    readWorkflowStatusOverridesForLaunch_,
+    setWorkflowTaskStatusOverride,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
+    saveCycleSchedule,
+    resetCycleScheduleDefaults,
     parseIncomingStudentsCsv_,
     mergeContinuingStudentRow_,
     extractMyGradSnapshotObject_
