@@ -496,6 +496,9 @@ Wave R tasks
 6. 🔴 BIO A 206 has two rows and both red emoji, but there is a TA.  Diagnose and prevent from ever happening again
 7. How can I add other emails to be able to access? Like in the 'Graduate Program Coordinator Identity' box a field for "Graduate Program Advisor" access, so I can put their email in and they can see all the pages same as the GPC. in the same box I want to add other emails, such as the chair or Graduate School staff who may need to see into our system.
 
+Wave S tasks
+
+1. add a new row between steps 6 and 7 'mid-quarter check-in', use the details from this form, let the gpc name be filled by a variable, not fixed: https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit and have the form as part of this app, and integrated to display the results in the Unified Per-Student TA & Graduate Record pages, and a table on the workbench page
 
 
 

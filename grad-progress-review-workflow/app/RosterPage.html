@@ -31,6 +31,7 @@
     #yearGrid .ygyears { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
     #yearGrid .ygyears button { margin: 0; padding: 6px 0; }
     #yearGrid .ygyears button.sel { background: var(--uw); color: #fff; }
+    .btn-fresh { font-size: 0.8em; font-weight: 400; opacity: 0.82; margin-left: 4px; white-space: nowrap; }
   </style>
   <p class="muted" id="quarterHelp">Course feedback quarter. Autumn 2026 is the Autumn quarter of the 2026 to 2027 academic year; Winter 2027 comes after it.</p>
   <div class="qpick">
@@ -115,6 +116,8 @@
   var DATA = <?!= dataJson ?> || {};
   var MYGRAD = 'https://webappssecure.grad.uw.edu', TS = 'https://www.washington.edu';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
+  var CLIENT_FRESH = {};
+  var LAST_QUARTER_FOR_FRESH = '';
   var PAGE_STATUS = {
     NOT_STARTED: 'Not sent',
     SENT: 'Sent',
@@ -124,6 +127,53 @@
     REISSUED: 'Re-sent',
     CLOSED: 'Closed'
   };
+
+  function formatClientDaysAgo(isoStr) {
+    var raw = String(isoStr == null ? '' : isoStr).trim();
+    if (!raw) return 'never updated';
+    var d = new Date(raw);
+    if (isNaN(d.getTime())) return 'never updated';
+    var days = Math.floor((Date.now() - d.getTime()) / 86400000);
+    if (days <= 0) return 'last updated today';
+    if (days === 1) return 'last updated 1 day ago';
+    return 'last updated ' + days + ' days ago';
+  }
+  function freshLabelFor(key, fallbackIso) {
+    if (CLIENT_FRESH[key]) return formatClientDaysAgo(CLIENT_FRESH[key]);
+    var bf = (CFG && CFG.buttonFreshness && CFG.buttonFreshness[key]) || null;
+    if (bf && bf.label) return bf.label;
+    if (fallbackIso) return formatClientDaysAgo(fallbackIso);
+    return 'never updated';
+  }
+  function setBtnFreshLabel(btnOrId, label) {
+    var btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+    if (!btn) return;
+    var text = '· ' + (label || 'never updated');
+    var span = btn.querySelector ? btn.querySelector('.btn-fresh') : null;
+    if (span) {
+      span.textContent = text;
+    } else if (btn.insertAdjacentHTML) {
+      btn.insertAdjacentHTML('beforeend', ' <span class="btn-fresh">' + esc(text) + '</span>');
+    }
+  }
+  function markClientFresh(key) {
+    CLIENT_FRESH[key] = new Date().toISOString();
+    setBtnFreshLabel(key, formatClientDaysAgo(CLIENT_FRESH[key]));
+  }
+  function applyAllButtonFreshness() {
+    var staticKeys = ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'getPre'];
+    staticKeys.forEach(function (k) {
+      setBtnFreshLabel(k, freshLabelFor(k));
+    });
+    var prevOut = document.getElementById('previewOut');
+    if (prevOut && prevOut.querySelectorAll) {
+      var sugBtn = prevOut.querySelector('[data-suggest]');
+      if (sugBtn) setBtnFreshLabel(sugBtn, freshLabelFor('suggestEmails'));
+      Array.prototype.slice.call(prevOut.querySelectorAll('[data-save]')).forEach(function (b) {
+        setBtnFreshLabel(b, freshLabelFor('saveInstructor'));
+      });
+    }
+  }
 
   /* The quarter code, for example AUT2026, from the Quarter and Year fields; empty until both are set. */
   /* A reminder beside the button that was clicked, since the message line is at the top of the page. */
@@ -199,6 +249,7 @@
       if (d.type === 'mygrad-error') { say(d.error, 'bad'); tip(pending.mygrad && pending.mygrad.mode === 'prefill' ? 'preTip' : 'bridgeTip', d.error); }
       if (d.type === 'mygrad-data' && d.mode === 'registrations') {
         REG = d; pending.mygrad = null;
+        markClientFresh('getReg');
         document.getElementById('regState').textContent = 'MyGrad: ' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter +
           (d.failures.length ? '; ' + d.failures.length + ' transcript(s) failed: ' + d.failures.map(function (f) { return f.email; }).join(', ') : '') + '.';
         tip('bridgeTip', 'MyGrad data received. You can close the MyGrad tab. Next: click Get Time Schedule sections.');
@@ -214,6 +265,7 @@
       if (d.type === 'ts-error') { say(d.error, 'bad'); tip('bridgeTip', d.error); }
       if (d.type === 'ts-sections') {
         TSD = d; pending.ts = null;
+        markClientFresh('getTs');
         document.getElementById('tsState').textContent = 'Time Schedule: ' + d.sections.length + ' sections for ' + d.quarter +
           (d.missingCurricula.length ? '; not found: ' + d.missingCurricula.join(', ') : '') + (d.cecError ? '; appointment types not read (' + d.cecError + ')' : '') + '.';
         tip('bridgeTip', 'Time Schedule data received. You can close the Time Schedule tab. Next: click Preview, then Import if the list looks right.');
@@ -272,6 +324,7 @@
     say('Saving course feedback dates…');
     call('saveCourseFeedbackWindow', code, dates).then(function (w) {
       if (w) showWindow(w);
+      markClientFresh('saveDates');
       setDatesMsg('Custom dates saved.', 'ok');
       say('Custom dates saved for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
       loadPages();
@@ -288,6 +341,7 @@
     say('Restoring calendar defaults…');
     call('resetCourseFeedbackWindow', code).then(function (w) {
       if (w) showWindow(w);
+      markClientFresh('resetDates');
       setDatesMsg('Calendar defaults restored.', 'ok');
       say('Calendar defaults restored for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
       loadPages();
@@ -299,6 +353,7 @@
 
   function showPrefill(res) {
     tip('preTip', '');
+    markClientFresh('getPre');
     document.getElementById('preOut').innerHTML = '<p class="ok">Students: ' + res.added + ' added, ' + res.updated + ' updated' + (res.failures ? ', ' + res.failures + ' failed' : '') + '.</p>' +
       (res.notInMyGrad.length ? '<p class="warn">Active in the Students sheet but not on the MyGrad list (check whether they have left): ' + res.notInMyGrad.map(esc).join(', ') + '</p>' : '');
     loadPages();
@@ -352,6 +407,7 @@
     readFile(this, function (rows) {
       REG = { type: 'mygrad-data', mode: 'registrations', quarter: (rows[0] || {}).quarter || q(), students: [], failures: [],
         registrations: rows.map(function (r) { return { quarter: r.quarter, studentEmail: r.studentEmail, curric: r.curric, number: r.number, section: r.section, withdrawn: isCsvTrue(r.withdrawn) }; }) };
+      markClientFresh('getReg');
       document.getElementById('regState').textContent = 'MyGrad (CSV): ' + REG.registrations.length + ' registrations for ' + REG.quarter + '.';
     });
   };
@@ -365,6 +421,7 @@
           joint: isCsvTrue(r.joint), independentStudy: isCsvTrue(r.independentStudy), meeting: r.meeting };
       });
       TSD = { type: 'ts-sections', quarter: (rows[0] || {}).quarter || q(), sections: sections, missingCurricula: [], appointments: appts, cecError: '' };
+      markClientFresh('getTs');
       document.getElementById('tsState').textContent = 'Time Schedule (CSV): ' + sections.length + ' sections for ' + TSD.quarter + '.';
     });
   };
@@ -380,13 +437,15 @@
   function missingForm(names) {
     MISSING = names.slice();
     if (!names.length) return '<p class="ok">Every instructor has an email.</p>';
+    var suggestFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('suggestEmails') : 'never updated'));
+    var saveInstFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('saveInstructor') : 'never updated'));
     return '<h3>Instructors without an email</h3><p class="muted">Launch stays disabled until each has one. Check new names in the UW Directory. A graduate student is never asked: choose "graduate student" and leave the email blank.</p>' +
-      '<p><button type="button" data-suggest="1" title="Reads the department\'s public people page and fills in the emails it finds. Nothing is saved until you click Save.">Suggest emails from the department directory</button></p>' +
+      '<p><button type="button" data-suggest="1" title="Reads the department\'s public people page and fills in the emails it finds. Nothing is saved until you click Save.">Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button></p>' +
       names.map(function (n, i) {
       return '<div class="card"><strong>' + esc(n) + '</strong><div class="grid2"><div><label for="em' + i + '">UW email</label><input type="email" id="em' + i + '"></div>' +
         '<div><label for="ap' + i + '">Appointment</label><select id="ap' + i + '"><option value="">As found in the CEC</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
         '<p class="muted" id="sg' + i + '"></p>' +
-        '<button data-save="' + i + '" data-name="' + esc(n) + '">Save</button></div>';
+        '<button data-save="' + i + '" data-name="' + esc(n) + '">Save <span class="btn-fresh">' + saveInstFresh + '</span></button></div>';
     }).join('');
   }
 
@@ -427,38 +486,50 @@
   }
 
   document.getElementById('previewOut').addEventListener('click', function (e) {
-    if (e.target.getAttribute('data-suggest') !== null) {
+    var btn = e.target && e.target.closest ? e.target.closest('button') : e.target;
+    if (!btn) return;
+    if (btn.getAttribute('data-suggest') !== null) {
       say('Reading the department directory…');
-      e.target.disabled = true;
-      call('suggestInstructorEmails', MISSING).then(showSuggestions).catch(function (er) { say(er.message, 'bad'); })
-        .then(function () { e.target.disabled = false; });
+      btn.disabled = true;
+      call('suggestInstructorEmails', MISSING).then(function (res) {
+        if (typeof CLIENT_FRESH !== 'undefined') CLIENT_FRESH.suggestEmails = new Date().toISOString();
+        if (typeof setBtnFreshLabel === 'function' && typeof formatClientDaysAgo === 'function') {
+          setBtnFreshLabel(btn, formatClientDaysAgo(typeof CLIENT_FRESH !== 'undefined' ? CLIENT_FRESH.suggestEmails : new Date().toISOString()));
+        }
+        showSuggestions(res);
+      }).catch(function (er) { say(er.message, 'bad'); })
+        .then(function () { btn.disabled = false; });
       return;
     }
-    var i = e.target.getAttribute('data-save');
+    var i = btn.getAttribute('data-save');
     if (i === null) return;
-    e.target.disabled = true;
-    call('saveInstructor', e.target.getAttribute('data-name'), document.getElementById('em' + i).value, document.getElementById('ap' + i).value)
+    btn.disabled = true;
+    call('saveInstructor', btn.getAttribute('data-name'), document.getElementById('em' + i).value, document.getElementById('ap' + i).value)
       .then(function (res) {
-        e.target.textContent = 'Saved';
-        e.target.disabled = true;
+        if (typeof CLIENT_FRESH !== 'undefined') CLIENT_FRESH.saveInstructor = new Date().toISOString();
+        btn.textContent = 'Saved';
+        if (typeof setBtnFreshLabel === 'function' && typeof formatClientDaysAgo === 'function') {
+          setBtnFreshLabel(btn, formatClientDaysAgo(typeof CLIENT_FRESH !== 'undefined' ? CLIENT_FRESH.saveInstructor : new Date().toISOString()));
+        }
+        btn.disabled = true;
         // Always replace the message line, so an earlier error (such as a mistyped address) does not linger.
         if (res && res.gradStudent) say('Saved as a graduate student, who is never asked. Click Import again to update the pages.', 'ok');
-        else say('Saved ' + e.target.getAttribute('data-name') + '.', 'ok');
+        else say('Saved ' + btn.getAttribute('data-name') + '.', 'ok');
         loadPages();
-      }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
+      }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
   });
 
   document.getElementById('preview').onclick = function () {
     var btn = this;
     btn.disabled = true;
     say('Running the join…');
-    call('previewCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Preview ready. Nothing has been saved yet.', 'ok'); tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.'); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
+    call('previewCourseFeedback', q(), REG, TSD).then(function (p) { markClientFresh('preview'); showPreview(p); say('Preview ready. Nothing has been saved yet.', 'ok'); tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.'); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
   };
   document.getElementById('import').onclick = function () {
     var btn = this;
     btn.disabled = true;
     say('Importing…');
-    call('importCourseFeedback', q(), REG, TSD).then(function (p) { showPreview(p); say('Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : ''), 'ok'); tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructors without an email".'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
+    call('importCourseFeedback', q(), REG, TSD).then(function (p) { markClientFresh('import'); showPreview(p); say('Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : ''), 'ok'); tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructors without an email".'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
   };
   document.getElementById('launch').onclick = function () {
     var waitingCount = CFG && CFG.requests ? CFG.requests.filter(function (r) { return r.status === 'NOT_STARTED'; }).length : 0;
@@ -467,14 +538,21 @@
     var btn = this;
     btn.disabled = true;
     say('Sending instructor pages…');
-    call('launchCourseFeedbackFromPage', q()).then(function (n) { say(n + ' instructor page(s) sent.', 'ok'); loadPages(); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
+    call('launchCourseFeedbackFromPage', q()).then(function (n) { markClientFresh('launch'); say(n + ' instructor page(s) sent.', 'ok'); loadPages(); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
   };
 
   function loadPages() {
     call('rosterPageData', q()).then(function (c) {
+      if (LAST_QUARTER_FOR_FRESH && c.quarter && LAST_QUARTER_FOR_FRESH !== c.quarter) {
+        ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'reissue', 'addCoInstructor'].forEach(function (k) {
+          delete CLIENT_FRESH[k];
+        });
+      }
+      if (c.quarter) LAST_QUARTER_FOR_FRESH = c.quarter;
       CFG = c;
       if (!q()) setQ(c.quarter);
       showWindow(c.window);
+      applyAllButtonFreshness();
       var stEl = document.getElementById('studentsCount');
       if (stEl && typeof c.studentCount === 'number') {
         if (c.studentCount === 0) {
@@ -515,20 +593,23 @@
         rows.map(function (r) {
           var statusText = PAGE_STATUS[r.status] || r.status;
           var pillCls = r.status === 'NOT_MY_COURSE' ? 'pill warn' : (r.status === 'SUBMITTED' ? 'pill ok' : 'pill');
+          var reqFresh = esc('· ' + (r.lastUpdatedLabel || freshLabelFor(r.status === 'NOT_MY_COURSE' ? 'reissue' : 'addCoInstructor', r.lastUpdated)));
           var act = r.status === 'NOT_MY_COURSE'
-            ? '<label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button data-reissue="' + esc(r.requestId) + '">Re-send</button>'
+            ? '<label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button data-reissue="' + esc(r.requestId) + '">Re-send <span class="btn-fresh">' + reqFresh + '</span></button>'
             : (r.status === 'CLOSED' || r.status === 'REISSUED')
               ? '<span class="muted">None</span>'
-              : '<label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button data-co="' + esc(r.requestId) + '">Add</button>';
+              : '<label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button data-co="' + esc(r.requestId) + '">Add <span class="btn-fresh">' + reqFresh + '</span></button>';
           return '<tr><td>' + esc(r.offering) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>' : '<p class="muted">No instructor pages yet for this quarter.</p>';
+      applyAllButtonFreshness();
     }).catch(function (e) { say(e.message, 'bad'); });
   }
-  function loadReview() {
+  function loadReview(manualClick) {
     var out = document.getElementById('reviewOut');
     if (!q()) { out.innerHTML = ''; return; }
     out.innerHTML = '<p class="muted">Loading the list…</p>';
     call('launchReviewData', q()).then(function (d) {
+      if (manualClick === true) markClientFresh('review');
       if (!d.pages.length) { out.innerHTML = '<p class="muted">No pages waiting to be sent for ' + esc(d.quarterLabel) + '. Import first.</p>'; return; }
       var sending = d.pages.filter(function (p) { return p.students.length; });
       var emails = sending.reduce(function (n, p) { return n + p.recipients.length; }, 0);
@@ -551,17 +632,19 @@
       out.innerHTML = h;
     }).catch(function (e) { out.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
   }
-  document.getElementById('review').onclick = loadReview;
+  document.getElementById('review').onclick = function () { loadReview(true); };
 
   document.getElementById('pages').addEventListener('click', function (e) {
-    var co = e.target.getAttribute('data-co'), re = e.target.getAttribute('data-reissue');
+    var btn = e.target && e.target.closest ? e.target.closest('button') : e.target;
+    if (!btn) return;
+    var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');
     if (co) {
-      e.target.disabled = true;
-      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) { say(res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.', 'ok'); loadPages(); }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
+      btn.disabled = true;
+      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) { CLIENT_FRESH.addCoInstructor = new Date().toISOString(); say(res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.', 'ok'); loadPages(); }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
     }
     if (re) {
-      e.target.disabled = true;
-      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () { say('Page re-sent.', 'ok'); loadPages(); }).catch(function (er) { e.target.disabled = false; say(er.message, 'bad'); });
+      btn.disabled = true;
+      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () { CLIENT_FRESH.reissue = new Date().toISOString(); say('Page re-sent.', 'ok'); loadPages(); }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
     }
   });
 

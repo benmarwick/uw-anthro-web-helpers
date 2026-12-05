@@ -426,7 +426,11 @@ function isAdminEmail_(email, settingsOverride) {
   if (!em) return false;
   const gpc = String(settings.GPC_EMAIL || '').trim().toLowerCase();
   if (gpc && em === gpc) return true;
-  const admins = Array.isArray(settings.ADMIN_EMAILS) ? settings.ADMIN_EMAILS : [];
+  const advisor = String(settings.ADVISOR_EMAIL || '').trim().toLowerCase();
+  if (advisor && em === advisor) return true;
+  const admins = Array.isArray(settings.ADMIN_EMAILS)
+    ? settings.ADMIN_EMAILS
+    : String(settings.ADMIN_EMAILS || '').split(/[,;\r\n]+/).filter(Boolean);
   return admins.some(function (a) { return String(a || '').trim().toLowerCase() === em; });
 }
 

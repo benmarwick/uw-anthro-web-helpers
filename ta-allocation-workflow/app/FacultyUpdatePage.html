@@ -19,7 +19,7 @@
     .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
     input, select, textarea { width:100%; padding:8px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
     label { display:block; font-size:13px; font-weight:600; margin:10px 0 4px; }
-    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
     .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
     .btn.ok { background:#2F6F4E; }
     .btn:disabled { opacity:0.6; cursor:not-allowed; }
@@ -64,6 +64,10 @@
       vertical-align:-2px;
       margin-right:6px;
       flex-shrink:0;
+    }
+    .btn .uw-spin {
+      margin-right:0;
+      vertical-align:0;
     }
     .btn:not(.secondary) .uw-spin {
       border-color:rgba(255,255,255,.35);
@@ -143,15 +147,22 @@
     let LAST_BULK_ERR = false;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-    function setBtnBusy(btnOrId, busy) {
+    function setBtnBusy(btnOrId, busy, busyLabel) {
       const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
       if (!btn) return;
-      btn.disabled = Boolean(busy);
-      const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
       if (busy) {
-        if (!existing) btn.insertAdjacentHTML('afterbegin', SPIN_HTML);
-      } else if (existing && existing.remove) {
-        existing.remove();
+        if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || btn.textContent.trim());
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml !== undefined) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        } else {
+          const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+          if (existing && existing.remove) existing.remove();
+        }
       }
     }
 
@@ -211,17 +222,21 @@
       const msgEl = document.getElementById('gpcBulkMsg');
       LAST_BULK_MSG = '';
       LAST_BULK_ERR = false;
-      if (msgEl) { msgEl.textContent = ''; msgEl.classList.remove('err'); }
-      setBtnBusy(targetBtn, true);
+      if (msgEl) {
+        msgEl.textContent = 'Confirming all active courses...';
+        msgEl.classList.remove('err');
+      }
+      setBtnBusy(targetBtn, true, 'Confirming all courses...');
       google.script.run
         .withSuccessHandler(res => {
-          setBtnBusy(targetBtn, false);
           LAST_BULK_ERR = false;
           LAST_BULK_MSG = 'Confirmed ' + (res.confirmedCount || 0) + ' active course(s) as No Changes Needed for ' +
             (res.cycleId || cycleId) + ' (' + (res.skippedAlreadyReviewed || 0) + ' already reviewed skipped; ' +
             (res.totalActive || 0) + ' active total).';
           document.getElementById('st3').classList.add('active');
-          loadData();
+          loadData(() => {
+            setBtnBusy('btnConfirmAllNoChange', false);
+          });
         })
         .withFailureHandler(err => {
           setBtnBusy(targetBtn, false);
@@ -350,10 +365,15 @@
     document.getElementById('searchBox').addEventListener('input', render);
     document.getElementById('subFilter').addEventListener('change', render);
 
-    function loadData() {
-      google.script.run.withSuccessHandler(d => { DATA = d; render(); })
-        .withFailureHandler(err => { document.getElementById('courseList').textContent = 'Error: ' + err.message; })
-        .getFacultyUpdateData();
+    function loadData(onDone) {
+      google.script.run.withSuccessHandler(d => {
+        DATA = d;
+        render();
+        if (typeof onDone === 'function') onDone();
+      }).withFailureHandler(err => {
+        document.getElementById('courseList').textContent = 'Error: ' + err.message;
+        if (typeof onDone === 'function') onDone();
+      }).getFacultyUpdateData();
     }
     loadData();
   </script>

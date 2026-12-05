@@ -382,7 +382,7 @@ test('Q7 UI: StudentProfilePage.html handles MyGrad "No" committee flags and arr
 // ---------------------------------------------------------------------------
 test('LaunchPage.html includes Husky SVG tooltips and Auto-Fill Instructors & Emails button', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes('enhanceTufteSvg') && launchHtml.includes('data-tip='), 'LaunchPage.html must attach single data-tip SVG tooltips');
+  assert(launchHtml.includes('enhanceMetricSvg') && launchHtml.includes('data-tip='), 'LaunchPage.html must attach single data-tip SVG tooltips');
   assert(launchHtml.includes('autoFillInstructorsAndSchedules'), 'LaunchPage.html must wire Auto-Fill Instructors & Emails button');
 });
 

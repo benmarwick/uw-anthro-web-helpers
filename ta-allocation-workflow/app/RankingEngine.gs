@@ -812,10 +812,13 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     byCourseLevel[lvl].total++;
     byCourseLevel[lvl].allStudents.push(sRef);
 
-    const ck = courseQuarterMatchKey_(course, qRaw);
-    filledByCourseQ[ck] = (filledByCourseQ[ck] || 0) + 1;
-    const pqk = prefix + '|' + qk;
-    filledByPrefixQ[pqk] = (filledByPrefixQ[pqk] || 0) + 1;
+    const hasTaAssigned = Boolean(String(a.TA_Email || '').trim() || String(a.TA_Name || '').trim());
+    if (hasTaAssigned) {
+      const ck = courseQuarterMatchKey_(course, qRaw);
+      filledByCourseQ[ck] = (filledByCourseQ[ck] || 0) + 1;
+      const pqk = prefix + '|' + qk;
+      filledByPrefixQ[pqk] = (filledByPrefixQ[pqk] || 0) + 1;
+    }
   });
 
   Object.keys(studentQCourse).forEach(function (eqKey) {
@@ -1076,19 +1079,29 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     rankedByCourseQ[ck].push(r);
   });
 
-  // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7, Wave K5 fallback) ---
-  const activeFc = fc.filter(function (c) { return Number(c.tasNeeded) > 0; }).slice();
-  const fcSeenKeys = {};
-  activeFc.forEach(function (c) {
+  // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7, Wave K5 fallback, Wave R6 dedup) ---
+  const activeFcByKey = {};
+  const activeFc = [];
+  fc.filter(function (c) { return Number(c.tasNeeded) > 0; }).forEach(function (c) {
     const qLabel = c.quarterLabel || c.quarter || c.quarterKey || '';
-    fcSeenKeys[courseQuarterMatchKey_(c.displayCode, qLabel)] = true;
+    const ck = courseQuarterMatchKey_(c.displayCode, qLabel);
+    if (!activeFcByKey[ck]) {
+      const copy = Object.assign({}, c, { tasNeeded: Number(c.tasNeeded) });
+      activeFcByKey[ck] = copy;
+      activeFc.push(copy);
+    } else {
+      activeFcByKey[ck].tasNeeded += Number(c.tasNeeded);
+      if (!activeFcByKey[ck].title && (c.title || c.Title)) {
+        activeFcByKey[ck].title = String(c.title || c.Title).trim();
+      }
+    }
   });
   if (ranked.length || asgs.length) {
     const derivedFc = deriveForecastFromRankedAndAssignments_(ranked, asgs, cycle);
     derivedFc.forEach(function (dc) {
       const ck = courseQuarterMatchKey_(dc.displayCode, dc.quarterLabel || dc.quarterKey);
-      if (!fcSeenKeys[ck]) {
-        fcSeenKeys[ck] = true;
+      if (!activeFcByKey[ck]) {
+        activeFcByKey[ck] = dc;
         activeFc.push(dc);
       }
     });

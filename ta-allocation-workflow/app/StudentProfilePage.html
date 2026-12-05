@@ -184,7 +184,7 @@
     .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 2px; }
     .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
-    /* Cards & Tufte Sections */
+    /* Cards & Data Sections */
     .card {
       background: #fff;
       border: 1px solid var(--border);
@@ -486,7 +486,7 @@
     }
 
     /**
-     * Minimalist Tufte SVG 1: Degree Milestone Track + ANTH 800 Credits (X / 27)
+     * Minimalist SVG 1: Degree Milestone Track + ANTH 800 Credits (X / 27)
      */
     function buildMilestoneTrackSvg(g) {
       const entry = (g && g.entryQuarter) || 'Entry';
@@ -555,7 +555,7 @@
     }
 
     /**
-     * Minimalist Tufte SVG 1b (Wave Q4): Chronological OEA Adjusted Combined Median (ACM) Spark Bar Chart
+     * Minimalist SVG 1b (Wave Q4): Chronological OEA Adjusted Combined Median (ACM) Spark Bar Chart
      */
     function buildOeaSparkChartSvg(series, meanAcm, titlesMap) {
       const items = Array.isArray(series) ? series : [];
@@ -638,7 +638,7 @@
     }
 
     /**
-     * Minimalist Tufte SVG 2: ASE Section C.3 Prior TA Quarters (0..5 priority vs 6+ rule)
+     * Minimalist SVG 2: ASE Section C.3 Prior TA Quarters (0..5 priority vs 6+ rule)
      */
     function buildPriorTaBarSvg(priorCount) {
       const n = Math.max(0, Number(priorCount || 0));
@@ -660,7 +660,7 @@
     }
 
     /**
-     * Minimalist Tufte SVG 3: OEA Mean ACM Scale Gauge (0.0 to 5.0)
+     * Minimalist SVG 3: OEA Mean ACM Scale Gauge (0.0 to 5.0)
      */
     function buildOeaGaugeSvg(acm) {
       const hasVal = acm !== '' && acm !== null && acm !== undefined && !isNaN(Number(acm));
@@ -928,7 +928,7 @@
           recentCoursesHtml +
         '</div>';
 
-      // Tufte Visualizations Block
+      // Progress & Timeline Visualizations Block
       const timelineHtml = timeline.length
         ? '<table><thead><tr><th>Academic Year</th><th>Autumn</th><th>Winter</th><th>Spring</th></tr></thead><tbody>' +
             timeline.map(row =>

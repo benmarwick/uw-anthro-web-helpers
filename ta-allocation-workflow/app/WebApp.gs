@@ -2,7 +2,7 @@
  * Web App Router (doGet) — Full Phases 1–4 Routing
  *
  * Views:
- *   ?view=launch           GPC Launch Control Center & Tufte Status Dashboard (GPC / Admin only)
+ *   ?view=launch           GPC Launch Control Center & Status Dashboard (GPC / Admin only)
  *   ?view=ase-doc          (default) Read-only ASE Doc + Version History (any @uw.edu)
  *   ?view=faculty-update   Annual Faculty Course Update Portal (any @uw.edu)
  *   ?view=curation         GPC Curation Console & Forecast Coverage (GPC / Admin only)

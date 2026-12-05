@@ -78,12 +78,12 @@ console.log('Running Wave L (L1-L12: Uniform Purple Bars, Sparing Red, Pulsing D
 // 1. L1 & L2: Uniform Husky Purple #4B2E83 bars & Live Status Monitor cards
 // ---------------------------------------------------------------------------
 test('L1 & L2: buildTufteBulletSvg_ renders uniform #4B2E83 bars (even on alert) and LaunchPage monitors stay uniform #4B2E83', () => {
-  const bNormal = ls.buildTufteBulletSvg_(7, 10, { ariaLabel: '7/10' });
-  const bAlert = ls.buildTufteBulletSvg_(2, 10, { alert: true, ariaLabel: '2/10' });
+  const bNormal = ls.buildMetricBulletSvg_(7, 10, { ariaLabel: '7/10' });
+  const bAlert = ls.buildMetricBulletSvg_(2, 10, { alert: true, ariaLabel: '2/10' });
   assert(bNormal.includes('fill="#4B2E83"'), 'Normal bullet bar must be #4B2E83');
   assert(bAlert.includes('fill="#4B2E83"') && !bAlert.includes('#991B1B'), 'Alert bullet bar must stay uniform #4B2E83');
 
-  const spark = ls.buildTufteSparklineSvg_([1, 3, 2, 4]);
+  const spark = ls.buildMetricSparklineSvg_([1, 3, 2, 4]);
   assert(spark.includes('#4B2E83'));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');

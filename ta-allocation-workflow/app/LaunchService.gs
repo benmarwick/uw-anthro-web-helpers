@@ -4,9 +4,9 @@
  * Implements:
  *   - Q4: Editable GPC Name & Email (Settings), editable Cycle launch/due/contract dates
  *         (Cycles, mirroring grad-progress-review-workflow CF_Schedule), weekly timesheet
- *         reminder settings (Q3), minimalist Edward Tufte inline SVG workflow status
+ *         reminder settings (Q3), minimalist inline SVG workflow status
  *         metrics, one-click portal drilldowns, and pinned master resource links.
- *   - Q5: Step 0 Annual Student Roster freshness check (Graduate Review Students tab) +
+ *   - Q5: Step 1 Annual Student Roster freshness check (Graduate Review Students tab) +
  *         Quick-Add and CSV/TSV bulk import for newly admitted cohorts (Incoming_Students).
  *   - Q1 / Q6 Launch hooks: MyGrad transcript pre-fill bridge config & importer +
  *         funding ledger summary for the Launch page.
@@ -173,10 +173,10 @@ function buildLaunchFreshness_(sources, nowMs) {
 }
 
 /**
- * Generates a minimalist Edward Tufte segmented horizontal bar SVG with direct
+ * Generates a minimalist segmented horizontal bar SVG with direct
  * compact legend captions underneath (zero chartjunk, zero inner <title> tags).
  */
-function buildTufteStackedBarSvg_(segments, opts) {
+function buildMetricStackedBarSvg_(segments, opts) {
   const o = opts || {};
   const w = Number(o.width || 276);
   const barH = 10;
@@ -461,11 +461,11 @@ function buildDailyCadence_(isoTimestamps, daysCount, nowDate) {
 }
 
 /**
- * Generates a minimalist Edward Tufte-style inline SVG horizontal bullet bar.
+ * Generates a minimalist inline SVG horizontal bullet bar.
  * Zero chartjunk: thin light-gray track, uniform Husky Purple (#4B2E83) data bar,
  * optional muted secondary segment (e.g., pending items), and crisp target tick.
  */
-function buildTufteBulletSvg_(done, total, opts) {
+function buildMetricBulletSvg_(done, total, opts) {
   const o = opts || {};
   const w = Number(o.width || 160);
   const h = Number(o.height || 16);
@@ -499,9 +499,9 @@ function buildTufteBulletSvg_(done, total, opts) {
 }
 
 /**
- * Generates a minimalist Edward Tufte inline SVG micro-sparkline with terminal dot.
+ * Generates a minimalist inline SVG micro-sparkline with terminal dot.
  */
-function buildTufteSparklineSvg_(values, opts) {
+function buildMetricSparklineSvg_(values, opts) {
   const o = opts || {};
   const w = Number(o.width || 84);
   const h = Number(o.height || 18);
@@ -532,7 +532,7 @@ function buildTufteSparklineSvg_(values, opts) {
 }
 
 /**
- * Pure aggregator powering the 7-stage Edward Tufte status strip, micro-sparklines,
+ * Pure aggregator powering the 7-stage workflow status strip, micro-sparklines,
  * 3-quarter small-multiple fill bars, and portal drilldown badges.
  */
 function buildLaunchStageMetrics_(datasets) {
@@ -702,10 +702,10 @@ function buildLaunchStageMetrics_(datasets) {
   const isPublished = Boolean((effectivePubVer && effectivePubVer !== 'v0.0') || snapsForCycle.length > 0);
 
   const stageTooltips = {
-    facultyReview: 'Step 1 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
-    forecastCoverage: 'Step 2 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
-    applicationsAndFunding: 'Step 3 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
-    guaranteedCoverage: 'Step 4 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
+    facultyReview: 'Step 2 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
+    forecastCoverage: 'Step 3 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
+    applicationsAndFunding: 'Step 4 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
+    guaranteedCoverage: 'Step 5 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
     offerYield: 'Step 5 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
     jobDescriptions: 'Step 6 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
     evaluationsAndTimesheets: 'Step 7 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
@@ -830,7 +830,7 @@ function buildLaunchStageMetrics_(datasets) {
   ];
 
   stages.forEach(function (st) {
-    st.bulletSvg = buildTufteBulletSvg_(st.done, st.total, {
+    st.bulletSvg = buildMetricBulletSvg_(st.done, st.total, {
       pending: st.pending,
       alert: st.alert,
       ariaLabel: st.label + ': ' + st.done + ' of ' + st.total + ' (' + st.pct + '%)'
@@ -839,7 +839,7 @@ function buildLaunchStageMetrics_(datasets) {
 
   const quarterFillWithSvgs = quarterFill.map(function (q) {
     return Object.assign({}, q, {
-      bulletSvg: buildTufteBulletSvg_(q.filled, q.needed, {
+      bulletSvg: buildMetricBulletSvg_(q.filled, q.needed, {
         width: 58,
         height: 9,
         alert: q.gap > 0,
@@ -873,7 +873,7 @@ function buildLaunchStageMetrics_(datasets) {
       view: 'workbench',
       actionLabel: 'Open Workbench',
       tooltip: 'Live monitor: checks that every verified guaranteed-funding quarter has an active TA placement with zero double-bookings or missing applications.',
-      bulletSvg: buildTufteBulletSvg_(gCov.coveredCount || 0, gCov.totalObligations || 0, {
+      bulletSvg: buildMetricBulletSvg_(gCov.coveredCount || 0, gCov.totalObligations || 0, {
         width: 180,
         height: 14,
         alert: !gCov.allCovered,
@@ -893,7 +893,7 @@ function buildLaunchStageMetrics_(datasets) {
       view: 'workbench',
       actionLabel: 'Review Offers',
       tooltip: 'Live monitor: tracks confirmed TA offers, pending responses, and declined offers needing backfill on the Allocation Workbench.',
-      bulletSvg: buildTufteBulletSvg_(acceptedOrActive, totalOffersMade || assignments.length, {
+      bulletSvg: buildMetricBulletSvg_(acceptedOrActive, totalOffersMade || assignments.length, {
         width: 180,
         height: 14,
         pending: offersOut,
@@ -914,7 +914,7 @@ function buildLaunchStageMetrics_(datasets) {
       actionLabel: 'Staff Open Slots',
       tooltip: 'Live monitor: quarterly TA staffing progress across Autumn, Winter, and Spring compared against Curriculum Forecast needs.',
       quarters: quarterFillWithSvgs,
-      bulletSvg: buildTufteBulletSvg_(totalFilledSlots, totalNeededSlots, {
+      bulletSvg: buildMetricBulletSvg_(totalFilledSlots, totalNeededSlots, {
         width: 180,
         height: 14,
         alert: totalGapSlots > 0,
@@ -923,7 +923,7 @@ function buildLaunchStageMetrics_(datasets) {
     }
   ];
 
-  // Wave G7 & G8: Actionable Core Workflow Tasks (Steps 0 through 6 ONLY)
+  // Wave G7 & G8: Actionable Core Workflow Tasks (Steps 1 through 7 ONLY)
   const rosterData = ds.roster || {};
   const tpData = ds.transcriptPrefill || {};
   const rosterActiveCount = Number(rosterData.gradReviewActiveCount || 0);
@@ -946,10 +946,10 @@ function buildLaunchStageMetrics_(datasets) {
   const tasks = [
     {
       key: 'prepareCycle',
-      step: '0',
+      step: '1',
       label: 'Prepare Cycle, Roster & Pre-Fill',
-      tooltip: 'Step 0 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
-      description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the 2-second MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
+      tooltip: 'Step 1 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
+      description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
       completionCriteria: 'Complete once cycle dates are confirmed, continuing and incoming rosters are checked, and MyGrad IDs are synced (or once the cycle advances to faculty updates and publication).',
       done: step0ReadyCount,
       total: 4,
@@ -959,7 +959,7 @@ function buildLaunchStageMetrics_(datasets) {
         ' · ' + mygradIdCount + ' MyGrad IDs · ' + ledgerRows.length + ' ledger rows',
       alert: false,
       view: 'launch',
-      primaryActionLabel: 'Expand Step 0 Prep Panel',
+      primaryActionLabel: 'Expand Step 1 Prep Panel',
       breakdown: {
         hasCycleDates: hasCycleDates,
         rosterActiveCount: rosterActiveCount,
@@ -968,16 +968,16 @@ function buildLaunchStageMetrics_(datasets) {
         prefillStuCount: prefillStuCount,
         ledgerTotal: ledgerRows.length
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Dates Ready', value: hasCycleDates ? 1 : 0, color: '#4B2E83', showZero: true },
         { label: 'Roster Checked', value: (rosterActiveCount > 0 || incomingCount > 0) ? 1 : 0, color: '#1B5E38', showZero: true },
         { label: 'MyGrad Synced', value: (mygradIdCount > 0 || prefillStuCount > 0) ? 1 : 0, color: '#85754D', showZero: true },
         { label: 'Funding Ledger', value: ledgerRows.length > 0 ? 1 : 0, color: '#B7A57A', showZero: true }
-      ], { total: 4, ariaLabel: 'Step 0 readiness: ' + step0ReadyCount + ' of 4 prep checks ready' })
+      ], { total: 4, ariaLabel: 'Step 1 readiness: ' + step0ReadyCount + ' of 4 prep checks ready' })
     },
     {
       key: 'facultyReview',
-      step: '1',
+      step: '2',
       label: 'Collect Faculty Course Updates',
       tooltip: stageTooltips.facultyReview,
       description: 'Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update Portal, confirming no changes or proposing edits and new courses for the upcoming cycle.',
@@ -996,7 +996,7 @@ function buildLaunchStageMetrics_(datasets) {
         unreviewed: unreviewedCourses,
         totalCourses: courses.length
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Confirmed', value: reviewedCourseCodes.size, color: '#1B5E38', showZero: true },
         { label: 'Pending Review', value: pendingCourseCodes.size, color: '#85754D', showZero: true },
         { label: 'Unreviewed', value: unreviewedCourses, color: '#D1D5DB', showZero: true }
@@ -1004,7 +1004,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'forecastCoverage',
-      step: '2',
+      step: '3',
       label: 'Curate & Publish ASE Document',
       tooltip: stageTooltips.forecastCoverage,
       description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the GPC Curation Console, then merge Part I and Part II to publish the official ASE Document snapshot. Courses without ASE criteria remain open to all eligible graduate students.',
@@ -1028,14 +1028,14 @@ function buildLaunchStageMetrics_(datasets) {
         isPublished: isPublished,
         publishedVersion: effectivePubVer
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Mapped ASE Courses', value: fcCoveredCount, color: '#4B2E83', showZero: true },
         { label: 'Open-Eligibility Courses', value: fcMissingCount, color: '#B7A57A', showZero: true }
       ], { total: Number(fcCov.checkedForecastCourses || 0), ariaLabel: 'Forecast mapping: ' + fcCoveredCount + ' mapped ASE courses, ' + fcMissingCount + ' open-eligibility courses' })
     },
     {
       key: 'applicationsAndFunding',
-      step: '3',
+      step: '4',
       label: 'Collect Student Applications & Verify Funding',
       tooltip: stageTooltips.applicationsAndFunding,
       description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are verified via Drive OCR and the multi-year Student Funding Ledger.',
@@ -1068,7 +1068,7 @@ function buildLaunchStageMetrics_(datasets) {
         ledgerNeedsReview: ledgerNeedsReview,
         ledgerTotal: ledgerRows.length
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Submitted Verified', value: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length, color: '#1B5E38', showZero: true },
         { label: 'Needs Funding Review', value: fundingFlaggedApps + ledgerNeedsReview, color: '#85754D', showZero: true },
         { label: 'Drafts', value: draftApps.length, color: '#B7A57A', showZero: true }
@@ -1076,9 +1076,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'rankAndSendOffers',
-      step: '4',
+      step: '5',
       label: 'Rank, Review & Send TA Offers',
-      tooltip: 'Step 4 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
+      tooltip: 'Step 5 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
       description: 'Run the ASE Part I Sections C/D ranking engine, resolve any guaranteed-funding or staffing gaps in the Allocation Workbench, auto-fill instructor emails and schedules, and batch send TA-1/TA-2 offer emails with tokenized Confirm/Decline links and private weekly timesheets.',
       completionCriteria: 'Complete once guaranteed funding obligations are covered, active slots are staffed, and all offers are sent and accepted.',
       done: acceptedOrActive,
@@ -1103,7 +1103,7 @@ function buildLaunchStageMetrics_(datasets) {
         offersSentOrAccepted: offersSentOrAccepted,
         uncoveredFunded: Number(gCov.uncoveredCount || 0)
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Accepted / Active', value: acceptedOrActive, color: '#1B5E38', showZero: true },
         { label: 'Offer Sent', value: offersOut, color: '#4B2E83', showZero: true },
         { label: 'Proposed / Ready', value: proposedOrReady, color: '#B7A57A', showZero: true },
@@ -1112,7 +1112,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'jobDescriptions',
-      step: '5',
+      step: '6',
       label: 'Complete Start-of-Quarter TA Job Descriptions',
       tooltip: stageTooltips.jobDescriptions,
       description: 'After a TA confirms an offer, the course instructor automatically receives a dedicated link to the 30-item UW Anthropology TA Job Description form to complete before the first day of class, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu.',
@@ -1131,7 +1131,7 @@ function buildLaunchStageMetrics_(datasets) {
         awaitingInstructor: jdInstrPending,
         totalActive: activeAssignments.length
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Signed PDF', value: jdCompleted, color: '#1B5E38', showZero: true },
         { label: 'Awaiting TA', value: jdTaPending, color: '#85754D', showZero: true },
         { label: 'Awaiting Instructor', value: jdInstrPending, color: '#D1D5DB', showZero: true }
@@ -1139,7 +1139,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'evaluationsAndTimesheets',
-      step: '6',
+      step: '7',
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
       description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the companion TA Evaluation System, syncing completed evaluations and archived timesheets back here.',
@@ -1165,7 +1165,7 @@ function buildLaunchStageMetrics_(datasets) {
         weeklyRemindersSent: reminderLogs.length,
         totalActive: activeAssignments.length
       },
-      detailSvg: buildTufteStackedBarSvg_([
+      detailSvg: buildMetricStackedBarSvg_([
         { label: 'Eval Signed', value: evalCompleted, color: '#1B5E38', showZero: true },
         { label: 'Eval In Progress', value: evalInProgress, color: '#85754D', showZero: true },
         { label: 'Timesheet Archived', value: timesheetUploaded, color: '#4B2E83', showZero: true },
@@ -1175,7 +1175,7 @@ function buildLaunchStageMetrics_(datasets) {
   ];
 
   tasks.forEach(function (tk) {
-    tk.bulletSvg = buildTufteBulletSvg_(tk.done, tk.total, {
+    tk.bulletSvg = buildMetricBulletSvg_(tk.done, tk.total, {
       pending: tk.pending,
       alert: tk.alert,
       ariaLabel: 'Step ' + tk.step + ' ' + tk.label + ': ' + tk.done + ' of ' + tk.total + ' (' + tk.pct + '%)'
@@ -1191,8 +1191,8 @@ function buildLaunchStageMetrics_(datasets) {
     cadence: {
       faculty14d: faculty14d,
       applications14d: applications14d,
-      facultySparkSvg: buildTufteSparklineSvg_(faculty14d, { ariaLabel: 'Faculty updates over last 14 days' }),
-      applicationsSparkSvg: buildTufteSparklineSvg_(applications14d, { ariaLabel: 'Student applications over last 14 days' })
+      facultySparkSvg: buildMetricSparklineSvg_(faculty14d, { ariaLabel: 'Faculty updates over last 14 days' }),
+      applicationsSparkSvg: buildMetricSparklineSvg_(applications14d, { ariaLabel: 'Student applications over last 14 days' })
     },
     quarterFill: quarterFillWithSvgs,
     drilldownBadges: {
@@ -1809,8 +1809,8 @@ function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 manual overrides).
- * Maps the 7 strictly actionable Core Workflow Tasks (Steps 0 through 6) to
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 + Wave R4 1-based steps).
+ * Maps the 7 strictly actionable Core Workflow Tasks (Steps 1 through 7) to
  * state ('completed' | 'in_progress' | 'current' | 'upcoming') AND independent
  * activityState ('in_progress' | 'completed' | 'idle') so multiple tasks can be
  * concurrently active. Optional statusOverrides lets the GPC manually toggle any row.
@@ -1867,7 +1867,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     }
   }
 
-  // Wave J3: Spotlight Step 6 during the active cycle's end-of-quarter evaluation window
+  // Wave J3: Spotlight Step 7 during the active cycle's end-of-quarter evaluation window
   const cal = computeAcademicQuarterStatus_(today, cyc);
   const evalIdx = list.findIndex(function (t) { return t && t.key === 'evaluationsAndTimesheets'; });
   const evalTask = evalIdx !== -1 ? list[evalIdx] : null;
@@ -1934,8 +1934,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     return {
       tasks: evalAnnotated,
       currentTask: {
-        step: String(evalTask.step !== undefined ? evalTask.step : evalIdx),
-        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : evalIdx) + ' of 6 · End of ' + cal.evalWindowLabel,
+        step: String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)),
+        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)) + ' of 7 · End of ' + cal.evalWindowLabel,
         key: 'evaluationsAndTimesheets',
         title: 'End of ' + cal.evalWindowLabel + ' (' + cal.weekLabel + '): Send TA Evaluations',
         summary: 'Ready to push ' + cal.evalWindowQuarter + ' confirmed TA assignments to the TA Evaluation System and launch instructor and TA evaluations' + qNote,
@@ -1967,7 +1967,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   let currentTask;
   if (currentIdx === -1) {
     currentTask = {
-      step: '6',
+      step: '7',
       stepLabel: 'Cycle Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
@@ -1978,8 +1978,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   } else {
     const cur = annotated[currentIdx];
     currentTask = {
-      step: String(cur.step !== undefined ? cur.step : currentIdx),
-      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : currentIdx) + ' of 6',
+      step: String(cur.step !== undefined ? cur.step : (currentIdx + 1)),
+      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : (currentIdx + 1)) + ' of 7',
       key: cur.key,
       title: cur.label,
       summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
@@ -2459,6 +2459,18 @@ function getLaunchDashboardData(cycleId) {
     }
   }
 
+  const gpcEmailNorm = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+  const advisorEmailNorm = String(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
+  const rawAdminList = Array.isArray(settings.ADMIN_EMAILS) ? settings.ADMIN_EMAILS : (CONFIG.ADMIN_EMAILS || []);
+  const canonicalAdmins = [];
+  [gpcEmailNorm, advisorEmailNorm].concat(rawAdminList).forEach(function (em) {
+    const clean = String(em || '').trim().toLowerCase();
+    if (clean && canonicalAdmins.indexOf(clean) === -1) canonicalAdmins.push(clean);
+  });
+  const additionalAdminEmails = canonicalAdmins.filter(function (em) {
+    return em !== gpcEmailNorm && em !== advisorEmailNorm;
+  });
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -2485,9 +2497,10 @@ function getLaunchDashboardData(cycleId) {
     freshness: freshness,
     gpc: {
       name: settings.GPC_NAME || CONFIG.GPC_NAME,
-      email: settings.GPC_EMAIL || CONFIG.GPC_EMAIL,
-      advisorEmail: settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL,
-      adminEmails: settings.ADMIN_EMAILS || CONFIG.ADMIN_EMAILS,
+      email: gpcEmailNorm,
+      advisorEmail: advisorEmailNorm,
+      additionalAdminEmails: additionalAdminEmails,
+      adminEmails: canonicalAdmins,
       senderPreview: senderDisplayName_(settings)
     },
     reminders: {
@@ -2524,8 +2537,37 @@ function getLaunchDashboardData(cycleId) {
 }
 
 /**
- * Updates GPC_NAME and GPC_EMAIL in Settings (and ensures the new GPC_EMAIL is
- * authorized in ADMIN_EMAILS), immediately propagating to all outgoing emails.
+ * Pure parser and validator for comma-, semicolon-, or newline-separated UW admin emails (Wave R7).
+ */
+function parseAdditionalAdminEmails_(rawInput) {
+  let parts = [];
+  if (Array.isArray(rawInput)) {
+    rawInput.forEach(function (item) {
+      String(item || '').split(/[,;\r\n]+/).forEach(function (tok) { parts.push(tok); });
+    });
+  } else {
+    parts = String(rawInput || '').split(/[,;\r\n]+/);
+  }
+  const clean = [];
+  const invalid = [];
+  parts.forEach(function (tok) {
+    const em = String(tok || '').trim().toLowerCase();
+    if (!em) return;
+    if (!/^[^\s@]+@uw\.edu$/i.test(em)) {
+      invalid.push(em);
+      return;
+    }
+    if (clean.indexOf(em) === -1) clean.push(em);
+  });
+  if (invalid.length) {
+    throw new Error('Additional authorized access emails must be valid @uw.edu addresses: ' + invalid.join(', '));
+  }
+  return clean;
+}
+
+/**
+ * Updates GPC_NAME, GPC_EMAIL, optional ADVISOR_EMAIL, and ADMIN_EMAILS in Settings,
+ * immediately propagating to outgoing email headers and portal admin access (Wave R7).
  */
 function saveGpcSettings(payload) {
   const actor = assertAdmin_();
@@ -2533,32 +2575,97 @@ function saveGpcSettings(payload) {
   const gpcName = String(p.gpcName || '').trim();
   const gpcEmail = String(p.gpcEmail || '').trim().toLowerCase();
   if (!gpcName) throw new Error('GPC full name is required.');
-  if (!gpcEmail || !/@uw\.edu$/i.test(gpcEmail)) {
+  if (!gpcEmail || !/^[^\s@]+@uw\.edu$/i.test(gpcEmail)) {
     throw new Error('GPC email must be a valid @uw.edu address.');
   }
+
+  const hasAdvisorField = p.advisorEmail !== undefined;
+  const hasAdditionalField = p.additionalAdminEmails !== undefined;
+  let advisorEmail = '';
+  if (hasAdvisorField) {
+    advisorEmail = String(p.advisorEmail || '').trim().toLowerCase();
+    if (advisorEmail && !/^[^\s@]+@uw\.edu$/i.test(advisorEmail)) {
+      throw new Error('Graduate Program Advisor email must be a valid @uw.edu address.');
+    }
+  }
+  const parsedAdditional = hasAdditionalField ? parseAdditionalAdminEmails_(p.additionalAdminEmails) : null;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const prev = getSettings_();
+    const effectiveAdvisor = hasAdvisorField
+      ? advisorEmail
+      : String(prev.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
+
     upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
     upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
-
-    // Also include new GPC email in ADMIN_EMAILS so spreadsheet config stays aligned
-    const admins = Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS.slice() : [];
-    if (admins.indexOf(gpcEmail) === -1) {
-      admins.push(gpcEmail);
-      upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
+    if (hasAdvisorField) {
+      upsertSetting_('ADVISOR_EMAIL', advisorEmail, 'Graduate Program Advisor UW email (full admin access and archived PDF recipient)');
     }
-    invalidateSettingsCache_();
+
+    const admins = [];
+    function addAdmin(em) {
+      const clean = String(em || '').trim().toLowerCase();
+      if (clean && admins.indexOf(clean) === -1) admins.push(clean);
+    }
+
+    if (hasAdvisorField || hasAdditionalField) {
+      addAdmin(gpcEmail);
+      addAdmin(effectiveAdvisor);
+      const extras = parsedAdditional !== null
+        ? parsedAdditional
+        : (Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS : []).filter(function (em) {
+            const c = String(em || '').trim().toLowerCase();
+            return c && c !== String(prev.GPC_EMAIL || '').trim().toLowerCase() && c !== String(prev.ADVISOR_EMAIL || '').trim().toLowerCase();
+          });
+      extras.forEach(addAdmin);
+      upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
+    } else {
+      const existingAdmins = Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS.slice() : [];
+      existingAdmins.forEach(addAdmin);
+      const hadGpc = admins.indexOf(gpcEmail) !== -1;
+      addAdmin(gpcEmail);
+      if (!hadGpc) {
+        upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
+      }
+    }
+
+    if (typeof invalidateSettingsCache_ === 'function') {
+      invalidateSettingsCache_();
+    } else if (typeof SETTINGS_CACHE_ !== 'undefined') {
+      SETTINGS_CACHE_ = null;
+    }
     SpreadsheetApp.flush();
 
     const updated = getSettings_();
-    logAudit_('SAVE_GPC_SETTINGS', 'Settings', 'GPC', prev.GPC_NAME + ' <' + prev.GPC_EMAIL + '>', gpcName + ' <' + gpcEmail + '>', { actor: actor });
+    const finalAdvisor = hasAdvisorField ? advisorEmail : String(updated.ADVISOR_EMAIL || '').trim().toLowerCase();
+    const finalAdmins = [];
+    [String(updated.GPC_EMAIL || gpcEmail).trim().toLowerCase(), finalAdvisor]
+      .concat(Array.isArray(updated.ADMIN_EMAILS) ? updated.ADMIN_EMAILS : admins)
+      .forEach(function (em) {
+        const c = String(em || '').trim().toLowerCase();
+        if (c && finalAdmins.indexOf(c) === -1) finalAdmins.push(c);
+      });
+    const finalAdditional = finalAdmins.filter(function (em) {
+      return em !== String(updated.GPC_EMAIL || gpcEmail).trim().toLowerCase() && em !== finalAdvisor;
+    });
+
+    logAudit_(
+      'SAVE_GPC_SETTINGS',
+      'Settings',
+      'GPC',
+      prev.GPC_NAME + ' <' + prev.GPC_EMAIL + '>',
+      gpcName + ' <' + gpcEmail + '> (advisor: ' + (finalAdvisor || 'none') + '; admins: ' + finalAdmins.join(', ') + ')',
+      { actor: actor, advisorEmail: finalAdvisor, adminEmails: finalAdmins }
+    );
     return {
       success: true,
-      gpcName: updated.GPC_NAME,
-      gpcEmail: updated.GPC_EMAIL,
+      gpcName: updated.GPC_NAME || gpcName,
+      gpcEmail: updated.GPC_EMAIL || gpcEmail,
+      advisorEmail: finalAdvisor,
+      additionalAdminEmails: finalAdditional,
+      adminEmails: finalAdmins,
       senderPreview: senderDisplayName_(updated)
     };
   } finally {
@@ -3448,15 +3555,17 @@ if (typeof module !== 'undefined' && module.exports) {
     defaultCycleDatesFor_,
     validateCycleSchedule_,
     buildDailyCadence_,
-    buildTufteBulletSvg_,
-    buildTufteStackedBarSvg_,
-    buildTufteSparklineSvg_,
+    buildMetricBulletSvg_,
+    buildMetricStackedBarSvg_,
+    buildMetricSparklineSvg_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,
     buildCycleSwitcherInfo_,
     parseWorkflowStatusOverrides_,
     readWorkflowStatusOverridesForLaunch_,
     setWorkflowTaskStatusOverride,
+    parseAdditionalAdminEmails_,
+    saveGpcSettings,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
     saveCycleSchedule,

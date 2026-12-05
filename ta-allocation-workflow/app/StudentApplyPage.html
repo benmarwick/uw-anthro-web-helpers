@@ -52,6 +52,79 @@
     .confirm-gate.show { display:block; }
     .confirm-gate label { display:flex; gap:10px; align-items:flex-start; margin:0; font-weight:600; color:#4A3A18; cursor:pointer; }
     .confirm-gate input { margin-top:3px; flex-shrink:0; }
+    /* Wave R5: Clean Husky-styled upload cards, file selectors, and structured pre-submit summary */
+    input[type="file"] {
+      width:100%;
+      padding:7px 10px;
+      border:1px solid var(--border);
+      border-radius:6px;
+      background:#fff;
+      font:inherit;
+      font-size:13px;
+      color:var(--text);
+      cursor:pointer;
+    }
+    input[type="file"]::file-selector-button {
+      background:var(--tint);
+      color:var(--dark);
+      border:1px solid var(--primary);
+      border-radius:4px;
+      padding:5px 11px;
+      margin-right:10px;
+      font:inherit;
+      font-size:12.5px;
+      font-weight:600;
+      cursor:pointer;
+    }
+    input[type="file"]::file-selector-button:hover { background:#E8E0F4; }
+    .upload-card {
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:8px;
+      padding:12px 14px;
+      margin-bottom:12px;
+    }
+    .upload-card.gold-card { background:var(--gold-tint); border-color:#DDD2B8; }
+    .upload-card-head {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      flex-wrap:wrap;
+      margin-bottom:6px;
+    }
+    .upload-card-head label { margin:0; font-size:13px; font-weight:600; color:var(--dark); }
+    .upload-card-head .pill { margin-top:0; margin-right:0; }
+    .upload-help { margin-top:5px; font-size:12px; color:var(--muted); }
+    .summary-card {
+      background:var(--bg);
+      border:1px solid var(--border);
+      border-left:4px solid var(--primary);
+      border-radius:8px;
+      padding:14px 16px;
+      margin-top:16px;
+    }
+    .summary-title { font-size:14px; font-weight:700; color:var(--primary); margin:0 0 10px; }
+    .summary-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
+      gap:10px 14px;
+    }
+    .summary-item {
+      background:#fff;
+      border:1px solid #ECEAF2;
+      border-radius:6px;
+      padding:8px 10px;
+    }
+    .summary-lbl {
+      font-size:11px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.03em;
+      color:var(--muted);
+      margin-bottom:3px;
+    }
+    .summary-val { font-size:13.5px; font-weight:600; color:var(--text); }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary) .uw-spin, header .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
@@ -205,20 +278,31 @@
       <div class="tip">
         <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted.
       </div>
-      <div id="fundingUploadWrap" class="card" style="background:var(--gold-tint);border-color:var(--border)">
+      <div id="fundingUploadWrap" class="upload-card gold-card">
         <div id="verifiedFundingStep4Banner" class="tip ok" style="display:none;margin-bottom:10px"></div>
-        <label style="margin-top:0" id="fundingUploadLabel">Guaranteed Funding Offer Letter PDF (required in every application claiming Guaranteed Funding in Step 1)</label>
-        <input type="file" id="fileFunding" accept=".pdf,.docx,.png,.jpg,.jpeg" onchange="renderReviewSummary()">
-        <div class="muted" id="fundingFileNote">Upload your guaranteed funding offer letter PDF before submitting (required on every funded application).</div>
+        <div class="upload-card-head">
+          <label for="fileFunding" id="fundingUploadLabel">Guaranteed Funding Offer Letter PDF</label>
+          <span class="pill amber">Required if funded</span>
+        </div>
+        <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.png,.jpg,.jpeg" onchange="renderReviewSummary()">
+        <div class="upload-help" id="fundingFileNote">Upload your guaranteed funding offer letter PDF before submitting (required on every funded application).</div>
       </div>
       <div class="grid2">
-        <div>
-          <label>OEA / Faculty Teaching Evaluations PDF (optional, <a class="ase-lnk" data-sec="D.2" target="_blank" href="#">Section D.2</a>)</label>
-          <input type="file" id="fileOea" accept=".pdf" multiple>
+        <div class="upload-card" style="margin-bottom:0">
+          <div class="upload-card-head">
+            <label for="fileOea">OEA / Faculty Teaching Evaluations (<a class="ase-lnk" data-sec="D.2" target="_blank" href="#">Section D.2</a>)</label>
+            <span class="pill">Optional</span>
+          </div>
+          <input type="file" id="fileOea" class="upload-input" accept=".pdf" multiple onchange="renderReviewSummary()">
+          <div class="upload-help">PDF files (you may select multiple past teaching evaluations).</div>
         </div>
-        <div>
-          <label>Current CV (PDF, <a class="ase-lnk" data-sec="D.3" target="_blank" href="#">Section D.3</a>)</label>
-          <input type="file" id="fileCv" accept=".pdf,.docx">
+        <div class="upload-card" style="margin-bottom:0">
+          <div class="upload-card-head">
+            <label for="fileCv">Current CV (<a class="ase-lnk" data-sec="D.3" target="_blank" href="#">Section D.3</a>)</label>
+            <span class="pill prior-ta">Recommended</span>
+          </div>
+          <input type="file" id="fileCv" class="upload-input" accept=".pdf,.docx" onchange="renderReviewSummary()">
+          <div class="upload-help">PDF or Word document showing relevant coursework and teaching experience.</div>
         </div>
       </div>
       <div class="tip" style="margin-top:12px;margin-bottom:0">
@@ -226,7 +310,7 @@
         No upload needed. UW Anthropology accesses UW graduate transcripts directly via MyGrad when reviewing applications.
       </div>
 
-      <div id="reviewSummary" class="card" style="background:var(--bg);margin-top:16px"></div>
+      <div id="reviewSummary" class="summary-card"></div>
 
       <div id="prefillConfirmGate" class="confirm-gate">
         <label>
@@ -542,13 +626,28 @@
         ? (esc(funded.join(', ')) + fundingStatusPill + ledgerHint)
         : 'None';
 
+      const fFundFile = document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0];
+      const fCvFile = document.getElementById('fileCv').files && document.getElementById('fileCv').files[0];
+      const fOeaFiles = Array.from((document.getElementById('fileOea').files) || []);
+      const uploadParts = [];
+      if (fFundFile) uploadParts.push('Funding: ' + esc(fFundFile.name));
+      else if (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) uploadParts.push('Funding: on file');
+      if (fCvFile) uploadParts.push('CV: ' + esc(fCvFile.name));
+      else if (APP && APP.existingApp && APP.existingApp.CV_File_ID) uploadParts.push('CV: on file');
+      if (fOeaFiles.length) uploadParts.push('OEA: ' + fOeaFiles.length + ' file(s)');
+      const uploadsLine = uploadParts.length ? uploadParts.join(' · ') : '<span class="muted">None selected yet</span>';
+      const fullName = (document.getElementById('firstName').value + ' ' + document.getElementById('lastName').value).trim() || 'Not entered';
+
       document.getElementById('reviewSummary').innerHTML =
-        '<strong>Pre-Submit Summary</strong><br>' +
-        'Name: ' + esc(document.getElementById('firstName').value + ' ' + document.getElementById('lastName').value) + ' · ' +
-        'Program: ' + esc(document.getElementById('program').value || 'Not selected') + '<br>' +
-        'Guaranteed Funding Quarters: ' + fundingLine + '<br>' +
-        'Prior TA Quarters Listed: ' + readPriorRows().length + ' · ' +
-        'Eligibility Criteria Checked: ' + SELECTED_IDS.size;
+        '<div class="summary-title">Pre-Submit Summary</div>' +
+        '<div class="summary-grid">' +
+          '<div class="summary-item"><div class="summary-lbl">Applicant</div><div class="summary-val">' + esc(fullName) + '</div></div>' +
+          '<div class="summary-item"><div class="summary-lbl">Program</div><div class="summary-val">' + esc(document.getElementById('program').value || 'Not selected') + '</div></div>' +
+          '<div class="summary-item"><div class="summary-lbl">Guaranteed Funding Quarters</div><div class="summary-val">' + fundingLine + '</div></div>' +
+          '<div class="summary-item"><div class="summary-lbl">Prior TA Quarters Listed</div><div class="summary-val">' + readPriorRows().length + '</div></div>' +
+          '<div class="summary-item"><div class="summary-lbl">Eligibility Criteria Checked</div><div class="summary-val">' + SELECTED_IDS.size + '</div></div>' +
+          '<div class="summary-item"><div class="summary-lbl">Selected Uploads</div><div class="summary-val">' + uploadsLine + '</div></div>' +
+        '</div>';
 
       // Show mandatory pre-fill review confirmation gate whenever criteria were pre-filled on a new-cycle application
       const gate = document.getElementById('prefillConfirmGate');

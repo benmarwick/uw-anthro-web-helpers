@@ -3,6 +3,160 @@
    (or CSV) and sends it here.
    ============================================================ */
 
+/* Pure helper (Wave R2): format an ISO timestamp as "last updated today",
+   "last updated 1 day ago", "last updated N days ago", or "never updated". */
+function formatDaysAgoLabel_(isoStr, nowDate) {
+  const raw = String(isoStr == null ? '' : isoStr).trim();
+  if (!raw) return 'never updated';
+  const parsed = new Date(raw);
+  if (isNaN(parsed.getTime())) return 'never updated';
+  const ref = (nowDate instanceof Date && !isNaN(nowDate.getTime()))
+    ? nowDate
+    : (nowDate ? new Date(nowDate) : new Date());
+  const refMs = isNaN(ref.getTime()) ? Date.now() : ref.getTime();
+  const diffDays = Math.floor((refMs - parsed.getTime()) / 86400000);
+  if (diffDays <= 0) return 'last updated today';
+  if (diffDays === 1) return 'last updated 1 day ago';
+  return 'last updated ' + diffDays + ' days ago';
+}
+
+function maxIsoTimestamp_(candidates) {
+  let bestMs = -1;
+  let bestIso = '';
+  (candidates || []).forEach(function(val) {
+    if (!val) return;
+    const raw = val instanceof Date ? val.toISOString() : String(val).trim();
+    if (!raw) return;
+    const d = new Date(raw);
+    const ms = d.getTime();
+    if (!isNaN(ms) && ms > bestMs) {
+      bestMs = ms;
+      bestIso = raw;
+    }
+  });
+  return bestIso;
+}
+
+/* Reads a sheet table without creating missing optional sheets on a read-only page load. */
+function readOptionalTableSafe_(sheetName) {
+  if (!sheetName) return [];
+  try {
+    if (typeof TABLE_CACHE_ !== 'undefined' && TABLE_CACHE_[sheetName]) {
+      return TABLE_CACHE_[sheetName];
+    }
+    if (typeof SHEET_CACHE_ !== 'undefined' && typeof getSpreadsheet_ === 'function') {
+      if (!SHEET_CACHE_[sheetName] && !getSpreadsheet_().getSheetByName(sheetName)) {
+        return [];
+      }
+    }
+    return readTable_(sheetName) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/* Computes per-button freshness timestamps and labels ("last updated N days ago")
+   for every action button on the Roster page using existing sheet timestamps. */
+function computeRosterButtonFreshness_(quarter, opts) {
+  const o = opts || {};
+  const q = String(quarter || '').trim();
+  const now = o.now || new Date();
+  const S = C_().SHEETS;
+  const auditSheetName = C_().AUDIT_LOG_SHEET_NAME || 'Audit_Log';
+
+  const scheduleRows = Array.isArray(o.scheduleRows) ? o.scheduleRows : readOptionalTableSafe_(S.SCHEDULE);
+  const enrollRows = Array.isArray(o.enrollmentRows) ? o.enrollmentRows : readOptionalTableSafe_(S.ENROLLMENTS);
+  const reqRows = Array.isArray(o.requestRows) ? o.requestRows : readOptionalTableSafe_(S.REQUESTS);
+  const studentRows = Array.isArray(o.studentRows) ? o.studentRows : readOptionalTableSafe_(S.STUDENTS);
+  const instRows = Array.isArray(o.instructorRows) ? o.instructorRows : readOptionalTableSafe_(S.INSTRUCTORS);
+  const auditRows = Array.isArray(o.auditRows) ? o.auditRows : readOptionalTableSafe_(auditSheetName);
+
+  const schedRowDates = scheduleRows
+    .filter(function(r) { return !q || String(r.Quarter || '').trim() === q; })
+    .map(function(r) { return r.Updated_At; });
+
+  const auditRecordId = function(a) { return String(a.Record_ID || a.Evaluation_ID || '').trim(); };
+  const auditAction = function(a) { return String(a.Action || '').trim().toUpperCase(); };
+  const auditDetailsText = function(a) { return String(a.Details || ''); };
+
+  const auditSaveDates = [];
+  const auditResetDates = [];
+  const auditLaunchDates = [];
+  const auditStudentsDates = [];
+  const auditImportQuarterDates = [];
+  const auditReissueDates = [];
+
+  auditRows.forEach(function(a) {
+    const act = auditAction(a);
+    const recId = auditRecordId(a);
+    const ts = a.Timestamp;
+    if (!ts) return;
+    if ((act === 'CF_SCHEDULE_SAVED' || (act === 'MANUAL_OVERRIDE' && /"schedule"\s*:\s*"saved"/i.test(auditDetailsText(a)))) && (!q || recId === q)) {
+      auditSaveDates.push(ts);
+    }
+    if ((act === 'CF_SCHEDULE_RESET' || (act === 'MANUAL_OVERRIDE' && /"schedule"\s*:\s*"reset"/i.test(auditDetailsText(a)))) && (!q || recId === q)) {
+      auditResetDates.push(ts);
+    }
+    if ((act === 'CF_LAUNCHED' || act === 'LAUNCH') && (!q || recId === q)) {
+      auditLaunchDates.push(ts);
+    }
+    if (act === 'ROSTER_IMPORTED' && recId === 'Students') {
+      auditStudentsDates.push(ts);
+    }
+    if (act === 'ROSTER_IMPORTED' && q && recId === q) {
+      auditImportQuarterDates.push(ts);
+    }
+    if ((act === 'TOKEN_REGENERATED' || act === 'CF_NOT_MY_COURSE' || act === 'MANUAL_OVERRIDE') && (!q || recId === q)) {
+      auditReissueDates.push(ts);
+    }
+  });
+
+  const qEnrollDates = enrollRows
+    .filter(function(r) { return !q || String(r.Quarter || '').trim() === q; })
+    .map(function(r) { return r.Imported_At; });
+
+  const qReqs = reqRows.filter(function(r) { return !q || String(r.Quarter || '').trim() === q; });
+  const qReqCreatedDates = qReqs.map(function(r) { return r.Created_At || r.Updated_At; });
+  const qReqActionDates = [];
+  const qReqLaunchDates = [];
+  qReqs.forEach(function(r) {
+    qReqActionDates.push(r.Last_Action_Date, r.Sent_At, r.Submitted_At, r.Updated_At, r.Created_At);
+    if (r.Sent_At) qReqLaunchDates.push(r.Sent_At);
+    else if (r.Status && r.Status !== 'NOT_STARTED' && r.Created_At) qReqLaunchDates.push(r.Created_At);
+  });
+
+  const studentDates = studentRows.map(function(r) { return r.Updated_At; });
+  const instDates = instRows.map(function(r) { return r.Checked_At; });
+
+  const saveDatesIso = maxIsoTimestamp_(schedRowDates.concat(auditSaveDates));
+  const resetDatesIso = maxIsoTimestamp_(auditResetDates.concat(schedRowDates));
+  const enrollIso = maxIsoTimestamp_(qEnrollDates.concat(auditImportQuarterDates)) || maxIsoTimestamp_(qReqCreatedDates);
+  const reqActionIso = maxIsoTimestamp_(qReqActionDates);
+  const reviewIso = maxIsoTimestamp_([enrollIso, reqActionIso]);
+  const launchIso = maxIsoTimestamp_(auditLaunchDates.concat(qReqLaunchDates));
+  const studentsIso = maxIsoTimestamp_(studentDates.concat(auditStudentsDates));
+  const instIso = maxIsoTimestamp_(instDates);
+  const reissueIso = maxIsoTimestamp_([reqActionIso, launchIso].concat(auditReissueDates));
+  const addCoIso = maxIsoTimestamp_([reqActionIso, instIso]);
+
+  const pack = function(iso) { return { iso: iso || '', label: formatDaysAgoLabel_(iso, now) }; };
+  return {
+    saveDates: pack(saveDatesIso),
+    resetDates: pack(resetDatesIso),
+    getReg: pack(enrollIso),
+    getTs: pack(enrollIso),
+    preview: pack(enrollIso),
+    import: pack(enrollIso),
+    review: pack(reviewIso),
+    launch: pack(launchIso),
+    getPre: pack(studentsIso),
+    suggestEmails: pack(instIso),
+    saveInstructor: pack(instIso),
+    reissue: pack(reissueIso),
+    addCoInstructor: pack(addCoIso)
+  };
+}
+
 /* What the Roster page needs to start. */
 /* quarter: the quarter chosen on the Roster page; without one, the active course feedback quarter. */
 function rosterPageData(quarter) {
@@ -13,7 +167,8 @@ function rosterPageData(quarter) {
   const inst = instructorsMap_();
   const missingSet = {};
   const missingEmails = [];
-  const requests = readTable_(C_().SHEETS.REQUESTS).filter(function(r) { return r.Quarter === q; }).map(function(r) {
+  const allRequests = readTable_(C_().SHEETS.REQUESTS);
+  const requests = allRequests.filter(function(r) { return r.Quarter === q; }).map(function(r) {
     const missing = r.Status === 'NOT_STARTED' ? pageMissingInstructors_(r, inst) : [];
     missing.forEach(function(name) {
       const key = normalizeInstructorName_(name);
@@ -22,17 +177,33 @@ function rosterPageData(quarter) {
         missingEmails.push(name);
       }
     });
-    return { requestId: r.Request_ID, offering: r.Offering, instructors: r.Instructor_Names, emails: r.Instructor_Emails, status: r.Status, missing: missing };
+    const reqUpdated = maxIsoTimestamp_([r.Last_Action_Date, r.Sent_At, r.Submitted_At, r.Updated_At, r.Created_At]);
+    return {
+      requestId: r.Request_ID,
+      offering: r.Offering,
+      instructors: r.Instructor_Names,
+      emails: r.Instructor_Emails,
+      status: r.Status,
+      missing: missing,
+      lastUpdated: reqUpdated,
+      lastUpdatedLabel: formatDaysAgoLabel_(reqUpdated)
+    };
+  });
+  const students = readTable_(C_().SHEETS.STUDENTS);
+  const buttonFreshness = computeRosterButtonFreshness_(q, {
+    requestRows: allRequests,
+    studentRows: students
   });
   return {
     quarter: q,
     quarterLabel: quarterLabel_(q),
-    studentCount: readTable_(C_().SHEETS.STUDENTS).length,
+    studentCount: students.length,
     sheetLinks: rosterSheetLinks_(),
     curriculaFilter: C_().CF_ALL_DEPARTMENTS ? null : C_().CF_CURRICULA_PHASE1,
     window: w,
     missingEmails: missingEmails,
     requests: requests,
+    buttonFreshness: buttonFreshness,
     opensLong: w ? dateLong_(w.opens) : '',
     launchOpen: w ? today >= w.opens : false,
     myGradUrl: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14',
@@ -453,4 +624,13 @@ function addCoInstructor(requestId, email) {
   } finally {
     lock.releaseLock();
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    formatDaysAgoLabel_,
+    maxIsoTimestamp_,
+    computeRosterButtonFreshness_,
+    rosterPageData
+  };
 }

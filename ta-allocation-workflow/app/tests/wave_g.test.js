@@ -128,8 +128,8 @@ test('G3: Zero double-tooltips (no element has both title= and data-tip=; zero i
     assert.strictEqual(nativeTitleAttrs.length, 0, f + ' must use data-tip= instead of native title= attributes');
   });
 
-  // Also verify LaunchService Tufte SVGs emit zero <title> nodes
-  const stacked = lnc.buildTufteStackedBarSvg_([{ label: 'Done', value: 5, color: '#4B2E83' }], { total: 10 });
+  // Also verify LaunchService metric SVGs emit zero <title> nodes
+  const stacked = lnc.buildMetricStackedBarSvg_([{ label: 'Done', value: 5, color: '#4B2E83' }], { total: 10 });
   assert(stacked.startsWith('<svg ') && !stacked.includes('<title>') && stacked.includes('aria-label='));
 });
 
@@ -306,9 +306,9 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
     ['guaranteedCoverage', 'offerYield', 'quarterFill']
   );
 
-  // 7 Core Workflow Tasks: Steps 0..6 ONLY (no Guaranteed-Funding Coverage or Offer Yield rows inside numbered tasks)
-  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 7, 'Must return 7 Core Workflow Tasks (Steps 0-6)');
-  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['0', '1', '2', '3', '4', '5', '6']);
+  // 7 Core Workflow Tasks: Steps 1..7 ONLY (renumbered from 0..6 in Wave R4)
+  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 7, 'Must return 7 Core Workflow Tasks (Steps 1-7)');
+  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['1', '2', '3', '4', '5', '6', '7']);
   assert.deepStrictEqual(
     metrics.tasks.map(t => t.key),
     ['prepareCycle', 'facultyReview', 'forecastCoverage', 'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions', 'evaluationsAndTimesheets']

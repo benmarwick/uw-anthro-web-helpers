@@ -413,12 +413,12 @@ test('Q4: LaunchService date validation, defaults, Tufte inline SVGs, and 7-stag
   assert.strictEqual(softWarn.ok, true);
   assert.strictEqual(softWarn.warnings.length, 1);
 
-  const bulletOk = lnc.buildTufteBulletSvg_(8, 10, { ariaLabel: 'Test 8/10' });
+  const bulletOk = lnc.buildMetricBulletSvg_(8, 10, { ariaLabel: 'Test 8/10' });
   assert(bulletOk.startsWith('<svg ') && bulletOk.includes('#4B2E83') && bulletOk.includes('role="img"'));
-  const bulletAlert = lnc.buildTufteBulletSvg_(2, 10, { alert: true });
+  const bulletAlert = lnc.buildMetricBulletSvg_(2, 10, { alert: true });
   assert(bulletAlert.includes('#4B2E83'), 'Wave L1 keeps uniform Husky Purple #4B2E83 bars');
 
-  const spark = lnc.buildTufteSparklineSvg_([0, 1, 3, 2, 5]);
+  const spark = lnc.buildMetricSparklineSvg_([0, 1, 3, 2, 5]);
   assert(spark.startsWith('<svg ') && spark.includes('<polyline') && spark.includes('<circle'));
 
   const metrics = lnc.buildLaunchStageMetrics_({
