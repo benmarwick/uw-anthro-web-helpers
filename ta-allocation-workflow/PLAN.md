@@ -469,16 +469,19 @@ Wave P tasks
 16. Editable Assignments (with Persistent GPC Notes) **Actions column** all buttons should have identical styling
 17. Editable Assignments (with Persistent GPC Notes) **Actions column** when any cell value has been changed on a row, change the 'save' button to bright red fill with thick pulsing border (make the pulsing border on the cell with the changed text equal thickness, much thicker than currently), black text
 
-Wave R tasks
+Wave Q tasks
 
 1.  [**Committees ↗**](https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=2272201)goes to <https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=2272201> but it should go to <https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=2272201>
 2.  'MyGrad Academic & Enrollment Record' I see stray HTML: Laada Bilaniuk, Doc Chair Apr 27 2022 \<BR/\>
 3.  **Unified Per-Student TA & Graduate Record (GPC / Admin Only)**: show some red flags for overdue milestone or excess time in program, e.g. 37 / 27 ANTH 800 Credits should be all bright red and boldl; same for no advisor; if post-MA and no committee, 
 4. Degree Milestones & Quantitative Progress needs a little spark chark in the empty space on the right showing OEA Adjusted Combined Median eval scores, height is score, x-position is year-quarter, gaps for quarters with no TA appointment,  tool-tip tells course prefix, number, name and OEA value stating it is the . Goal is to be able to see any trends in 
-
-
-Wave S tasks
-
-1. Step 4 and 5 Resources should span full width of cell, no line breaks
-2. Save cycle dates did not save from last save. Diagnose and prevent from ever happening again
-3. When the TA opens their timesheet for the first time, put their name in the name field in the sheet
+5. Step 4 and 5 Resources should span full width of cell, no line breaks
+6. Save cycle dates did not save from last save. Diagnose and prevent from ever happening again
+7. When the TA opens their timesheet for the first time, put their name in the name field in the sheet
+8. Editable Assignments (with Persistent GPC Notes) : we don't need links to student transcripts here, remove those emojis
+9. Editable Assignments (with Persistent GPC Notes) : after clicking the delete, the button text should say 'undo' for five seconds before the row disappears
+10. move this 'Key: 🟢 Course staffed · 🔴 Course needs TA · ⭐ Guaranteed funding · Hover any course code or chart bar for details
+Courses: 🟢 31 staffed · 🔴 1 open · last ranked today' down to same row as 'Editable Assignments (with Persistent GPC Notes)', keep in small, subtle and compact
+11. In this table 'Multi-Year Guaranteed Funding & TA Teaching Timeline', what does it mean '★ Funded · Open', better to say 'Guaranteed Funding' in the cells
+12. In 'Multi-Year Guaranteed Funding Ledger' how do we do the needed verification for "NEEDS_REVIEW"
+13. I'm still seeing leaked HTML tags "Advisor: Melanie Martin, Advisor Apr 8 2026 <BR/>" on Unified Per-Student TA & Graduate Record Yesenia Navarro-Aguirre .Remove advisor name from top bar, since we already have it is already at MyGrad Academic & Enrollment Record
