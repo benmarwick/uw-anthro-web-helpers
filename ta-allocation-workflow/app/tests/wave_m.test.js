@@ -62,7 +62,7 @@ test('M1: renderTaAllocEmail_ preserves TA Allocation defaults when overrides om
     before: [em.epara_(em.et_('Default allocation email body.'))],
     referenceId: 'ASG-1'
   });
-  assert(defMail.senderName.includes('TA Allocation'), 'Default senderName must preserve TA Allocation');
+  assert.strictEqual(defMail.senderName, 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)', 'Wave O1 default senderName omits TA Allocation');
   assert(defMail.htmlBody.includes('TA Allocation &amp; ASE Policy System'), 'Default HTML footer must preserve TA Allocation & ASE Policy System');
   assert(defMail.body.includes('TA Allocation & ASE Policy System'), 'Default text footer must preserve TA Allocation & ASE Policy System');
 
@@ -107,7 +107,7 @@ test('M1: composeSafeModeEvalEmail_ uses TA Evaluation branding with zero "TA Al
       timesheetUrl: baseRow.Timesheet_URL
     });
     assert(mail.subject.includes('[TA Evaluation]'), stage + ' subject must include [TA Evaluation]');
-    assert(mail.senderName.includes('UW Anthropology TA Evaluation'), stage + ' senderName must include UW Anthropology TA Evaluation');
+    assert.strictEqual(mail.senderName, 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)', stage + ' senderName must match Wave O1 clean format');
     assert(mail.htmlBody.includes('TA Evaluation System'), stage + ' htmlBody footer must include TA Evaluation System');
     assert(mail.body.includes('TA Evaluation System'), stage + ' body footer must include TA Evaluation System');
     assert(!/TA Allocation/i.test(mail.subject), stage + ' subject must contain zero TA Allocation');

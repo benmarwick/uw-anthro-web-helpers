@@ -595,7 +595,7 @@
 
       const targetBtn = btn || (submitFinal ? document.getElementById('submitBtn') : null);
       setBtnBusy(targetBtn, true, submitFinal ? 'Submitting...' : 'Saving...');
-      document.getElementById('saveIndicator').innerHTML = SPIN_HTML + (submitFinal ? 'Submitting...' : 'Saving draft...');
+      document.getElementById('saveIndicator').textContent = submitFinal ? 'Submitting...' : 'Saving draft...';
       const uploads = {};
       try {
         if (fFund) uploads.fundingLetter = await readFileAsBase64(fFund);

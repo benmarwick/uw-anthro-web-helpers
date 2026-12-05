@@ -448,3 +448,23 @@ Wave O tasks
 7.  can we do the entire TA evaluation process from the launch and workbench pages?
 8.  Quarterly TA Slot Fill **shrink the graphics to take up less** vertical space (makes too much white space on the other boxes to the left), remove repeated content at the bottom of the Quarterly TA Slot Fill box
 9.  Provide more detailed instructions on the best way to go live on putting out the call to grad students to submit TA applications using the app, Full Live Transition. I need a link to a form that I can email to the grad student email list, and breif instructions to them. I want to see this when I unfold '**Step 3: Collect Student Applications & Verify Funding'**
+
+Wave P tasks
+
+1.  In the table Editable Assignments (with Persistent GPC Notes) the borders of the little text boxes that have the names in them take up a lot of space. What are options for making the table more compact, click on the name to edit? without the text box buffer and border?
+2.  We need a way to manually edit the status of all the rows in **End-to-End Workflow Status** how to toggle the 'in progress' on/off
+3.  Need to see a spinner on the button '**Sync Continuing Roster from MyGrad '** while it's working through steps 1-2-3, and spinner on each numbered item there
+4.  **Sync MyGrad IDs** box with steps 1-2-3 should have some colour design as the box for '**Sync Continuing Roster from MyGrad '** steps 1-2-3
+5.  **Sync MyGrad IDs** also needs a spinner on the button
+6.  'Review & Update Course TA Eligibility' needs a 'no changes needed' for all items, for the GPC view only
+7.  what is the single source of truth for the ASE Appointment Document - PART I: Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments ? the google doc? Ensure this is clear in the readme.md so a future GPC can find it to edit if they need to
+8.  For '**Step 3: Collect Student Applications & Verify Funding In progress'** the '**Call for Student TA Applications (2027-28)'** should be above the three buttons in the unfold section
+9.  **Go-Live Checklist: Opening the Call for Applications** should auto-update if the steps have been completed already, indicate with text "last synced N days ago'
+10. When **Cycle Dates & Contract Starts** are saved
+11. **End-to-End Workflow Status and Cycle Dates & Coordinator Identity** need to show the academic year that they are active for in the current view
+12. Course Fill Rate & Click-to-Expand Ranked Applicants, current academic year, I see SP27 ANTH 377 and SPR28 BIO A 208. Problems: leakage from next academic year, and SP is wrong way to show spring. Diagnose and prevent from ever happening again
+13. Gap column with -1 is confusing, what's a more intuitive way to show this? Add tool tips to describe
+14. Editable Assignments (with Persistent GPC Notes) -\> I changed AUT26 ANTH 203 status from completed to active, clicked save, but then I shut and open the page and it shows completed. Saving is broken. Diagnose and prevent from ever happening again
+15. Editable Assignments (with Persistent GPC Notes) **Actions column** needs a little delete icon or emoji to fully remove a row, if a course is cancelled or TA quits. Make the delete have an undo for 5 seconds after
+16. Editable Assignments (with Persistent GPC Notes) **Actions column** all buttons should have identical styling
+17. Editable Assignments (with Persistent GPC Notes) **Actions column** when any cell value has been changed on a row, change the 'save' button to bright red fill with thick pulsing border (make the pulsing border on the cell with the changed text equal thickness, much thicker than currently), black text

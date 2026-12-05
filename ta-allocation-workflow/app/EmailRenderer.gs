@@ -121,7 +121,7 @@ function epara_() {
 function senderDisplayName_(settings) {
   const s = settings || CONFIG;
   const gpcName = s.GPC_NAME || CONFIG.GPC_NAME || 'Ben Marwick';
-  return gpcName + ', Graduate Program Coordinator (UW Anthropology TA Allocation)';
+  return gpcName + ', Graduate Program Coordinator (UW Anthropology)';
 }
 
 /**

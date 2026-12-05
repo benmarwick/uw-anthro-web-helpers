@@ -1506,6 +1506,91 @@ function filterWorkbenchForecastRowsForCycle_(rawForecast, cycle) {
 }
 
 /**
+ * Fallback cycle switcher classifier when LaunchService.buildCycleSwitcherInfo_()
+ * is unavailable (e.g., isolated unit test). Mirrors LaunchService's contract.
+ */
+function buildWorkbenchCycleSwitcherFallback_(allCycles, selectedCycleId) {
+  const rows = Array.isArray(allCycles) ? allCycles.filter(function (c) {
+    return c && String(c.Cycle_ID || '').trim();
+  }) : [];
+  const selected = String(selectedCycleId || '').trim();
+
+  function parseStartYear(cid) {
+    const m = String(cid || '').trim().match(/^(\d{4})-\d{2}/);
+    return m ? Number(m[1]) : null;
+  }
+
+  function compactQ(raw, fallbackPrefix, yr) {
+    const s = String(raw || '').trim().toUpperCase();
+    const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP)\.?\s*'?\s*(\d{4}|\d{2})$/);
+    if (m) {
+      const p = /^(AU|FA)/.test(m[1]) ? 'AU' : (/^WI|^WT/.test(m[1]) ? 'WI' : 'SP');
+      return p + m[2].slice(-2);
+    }
+    return fallbackPrefix + (yr ? String(yr).slice(-2) : '');
+  }
+
+  function quartersLabelFor(c, sy) {
+    const au = compactQ(c.Quarter_AU, 'AU', sy);
+    const wi = compactQ(c.Quarter_WI, 'WI', sy ? sy + 1 : '');
+    const sp = compactQ(c.Quarter_SP, 'SP', sy ? sy + 1 : '');
+    return au + '–' + wi + '–' + sp;
+  }
+
+  const now = new Date();
+  const calStartYear = now.getMonth() >= 6 ? now.getFullYear() : (now.getFullYear() - 1);
+  const yearsPresent = rows.map(function (c) { return parseStartYear(c.Cycle_ID); }).filter(Boolean);
+  let curYear = yearsPresent.indexOf(calStartYear) !== -1 ? calStartYear : null;
+  if (!curYear && yearsPresent.length) {
+    curYear = Math.min.apply(null, yearsPresent);
+  }
+  const nextYear = curYear ? (curYear + 1) : null;
+
+  const entries = rows.map(function (c) {
+    const cid = String(c.Cycle_ID || '').trim();
+    const sy = parseStartYear(cid);
+    const qLbl = quartersLabelFor(c, sy);
+    const st = String(c.Status || '').trim().toUpperCase();
+    const isDry = st === 'DRY_RUN' || /-DRYRUN$/i.test(cid);
+    let role = 'other';
+    let label = cid + ' · ' + qLbl;
+    if (curYear && sy === curYear) {
+      role = 'current';
+      label = 'Current Academic Year (' + cid + ' · ' + qLbl + ')';
+    } else if (nextYear && sy === nextYear) {
+      role = 'next';
+      label = 'Next Academic Year (' + cid + ' · ' + qLbl + ')';
+    }
+    return {
+      cycleId: cid,
+      role: role,
+      label: label,
+      quartersLabel: qLbl,
+      status: st || (isDry ? 'DRY_RUN' : 'ACTIVE'),
+      isDryRun: isDry,
+      startYear: sy || 0
+    };
+  }).sort(function (a, b) {
+    return (a.startYear - b.startYear) || (Number(a.isDryRun) - Number(b.isDryRun)) || a.cycleId.localeCompare(b.cycleId);
+  });
+
+  function pickForRole(roleName) {
+    const matches = entries.filter(function (e) { return e.role === roleName; });
+    if (!matches.length) return null;
+    const selectedMatch = matches.find(function (e) { return e.cycleId === selected; });
+    if (selectedMatch) return selectedMatch;
+    return matches.find(function (e) { return !e.isDryRun; }) || matches[0];
+  }
+
+  return {
+    selectedCycleId: selected || (entries[0] ? entries[0].cycleId : ''),
+    currentAcademicYear: pickForRole('current'),
+    nextAcademicYear: pickForRole('next'),
+    cycles: entries
+  };
+}
+
+/**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
 function getWorkbenchData(cycleId) {
@@ -1514,16 +1599,19 @@ function getWorkbenchData(cycleId) {
   const targetCycle = cycleId || cycle.Cycle_ID;
   const settings = getSettings_();
 
+  let allCycles = [];
+  try {
+    allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+  } catch (e) {}
+
   let targetCycleObj = String(targetCycle) === String(cycle.Cycle_ID)
     ? cycle
     : Object.assign({}, cycle, { Cycle_ID: targetCycle });
   if (String(targetCycle) !== String(cycle.Cycle_ID)) {
-    try {
-      const matchedCycle = readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) {
-        return String(c.Cycle_ID || '').trim() === String(targetCycle).trim();
-      });
-      if (matchedCycle) targetCycleObj = matchedCycle;
-    } catch (e) {}
+    const matchedCycle = allCycles.find(function (c) {
+      return String(c.Cycle_ID || '').trim() === String(targetCycle).trim();
+    });
+    if (matchedCycle) targetCycleObj = matchedCycle;
   }
 
   // Wave G6: Sync automatic ACCEPTED -> ACTIVE / ACTIVE -> COMPLETED transitions before reading Assignments
@@ -1667,12 +1755,45 @@ function getWorkbenchData(cycleId) {
         timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
       };
 
+  let cycleSwitcher = null;
+  try {
+    const cal = typeof computeCurrentAcademicCalendar_ === 'function'
+      ? computeCurrentAcademicCalendar_(new Date(), targetCycleObj)
+      : null;
+    if (typeof buildCycleSwitcherInfo_ === 'function') {
+      cycleSwitcher = buildCycleSwitcherInfo_(allCycles, targetCycle, cal);
+    } else {
+      cycleSwitcher = buildWorkbenchCycleSwitcherFallback_(allCycles, targetCycle);
+    }
+  } catch (e) {
+    cycleSwitcher = buildWorkbenchCycleSwitcherFallback_(allCycles, targetCycle);
+  }
+
+  let liveTaEvaluations = null;
+  let safeModeEvaluations = null;
+  if (safeModeActive || isDryRunCycle) {
+    try {
+      if (typeof getSafeModeEvaluationState_ === 'function') {
+        safeModeEvaluations = getSafeModeEvaluationState_(targetCycle);
+      }
+    } catch (e) {}
+  } else {
+    try {
+      if (typeof getLiveTaEvaluationsSummary === 'function') {
+        liveTaEvaluations = getLiveTaEvaluationsSummary();
+      }
+    } catch (e) {}
+  }
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
     cycle: targetCycleObj,
+    cycleSwitcher: cycleSwitcher,
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
+    liveTaEvaluations: liveTaEvaluations,
+    safeModeEvaluations: safeModeEvaluations,
     courseTitles: courseTitles,
     mygradLinksByEmail: mygradLinksByEmail,
     priorTaCountByEmail: priorTaCountByEmail,
@@ -1969,6 +2090,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildWorkbenchActionTimestamps_,
     buildJobDescriptionSummaryRows_,
     filterWorkbenchForecastRowsForCycle_,
+    buildWorkbenchCycleSwitcherFallback_,
     attachDeclineReasonsToAssignments_,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_

@@ -20,6 +20,15 @@
     .kpi .num { font-size:22px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
     .kpi .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
     .legend-bar { font-size:12px; color:#374151; background:#fff; border:1px solid var(--border); border-radius:6px; padding:7px 12px; margin-bottom:12px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .cycle-switcher { display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#fff; border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:8px 12px; margin-bottom:12px; }
+    .cycle-switcher.show { display:flex; }
+    .cycle-switcher-btns { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .year-btn { background:#fff; color:var(--dark); border:1px solid var(--border); border-radius:5px; padding:6px 12px; font-size:12.5px; font-weight:600; cursor:pointer; }
+    .year-btn:hover { background:var(--tint); border-color:var(--primary); }
+    .year-btn.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .year-btn.active .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
+    .year-btn:disabled { opacity:.75; cursor:wait; }
+    .cycle-switcher select { width:auto; min-width:155px; font-size:12px; }
     .tab-strip { display:flex; gap:6px; margin-bottom:14px; border-bottom:2px solid var(--border); padding-bottom:0; flex-wrap:wrap; }
     .tab-btn { background:transparent; border:1px solid transparent; border-bottom:none; padding:9px 16px; font-size:14px; font-weight:600; color:var(--muted); cursor:pointer; border-radius:6px 6px 0 0; margin-bottom:-2px; }
     .tab-btn:hover { color:var(--dark); background:var(--tint); }
@@ -194,10 +203,10 @@
           <span class="btn-title">Parse Funding Letters</span>
           <span class="btn-age" id="ageParseFunding">last parsed ...</span>
         </button>
-        <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="pushToEvals()"
-                data-tip="Copies confirmed quarterly TA assignments (course, quarter, instructor, TA, and signed Job Description PDF link) into the TA Evaluation System spreadsheet so end-of-quarter evaluations launch automatically without retyping. In Dry-Run Safe Mode, pushes into the isolated Safe-Mode TA Evaluations Sandbox tab while live TA_Evaluations remains blocked."
-                aria-label="Push confirmed quarter assignments to TA Evaluations">
-          <span class="btn-title">Push Quarter to TA Evaluations</span>
+        <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="openTaEvalModal()"
+                data-tip="Opens the TA Evaluations Manager directly on Workbench to copy confirmed quarterly assignments into the TA Evaluation System spreadsheet, launch pending evaluation emails, sync statuses and signed PDFs back, and send reminders (uses the isolated Safe-Mode Sandbox when Safe Mode or a dry-run cycle is active)."
+                aria-label="Open TA Evaluations Manager">
+          <span class="btn-title">TA Evaluations</span>
           <span class="btn-age" id="agePushEvals">last pushed ...</span>
         </button>
       </div>
@@ -223,6 +232,8 @@
       </div>
       <div id="fillSummaryBadge" class="muted"></div>
     </div>
+
+    <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
 
     <div class="tab-strip" role="tablist">
       <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
@@ -464,8 +475,43 @@
     </div>
   </div>
 
+  <!-- TA EVALUATIONS MANAGER MODAL (WAVE O7: LIVE + SAFE-MODE SANDBOX) -->
+  <div id="taEvalModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="taEvalModalTitle">
+    <div class="modal-box" style="max-width:940px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="taEvalModalTitle" style="margin:0;color:var(--primary)">TA Evaluations Manager</h3>
+        <button type="button" class="btn secondary sm" onclick="closeTaEvalModal()" data-tip="Close TA Evaluations Manager" aria-label="Close TA Evaluations Manager">Close</button>
+      </div>
+      <div id="evalModalModeNote" style="margin-bottom:10px"></div>
+      <div class="ts-bridge-row">
+        <label for="evalModalQuarter" style="font-size:12px;font-weight:600">Quarter:</label>
+        <select id="evalModalQuarter" onchange="renderTaEvalModalTable()"></select>
+        <button type="button" class="btn sm" id="evalModalPushBtn" onclick="runEvalModalPush(this)"
+                data-tip="Copies active-cycle assignments for the selected quarter into TA_Evaluations (or TA_Evaluations_SafeMode in Safe Mode). Skips rows already linked."
+                aria-label="Push selected quarter to TA Evaluations">1. Push Quarter</button>
+        <select id="evalModalLimit" style="display:none;width:auto;min-width:110px" aria-label="Number of Safe-Mode evaluations to launch">
+          <option value="1">1 test row</option>
+          <option value="3">3 test rows</option>
+          <option value="0">All NOT_STARTED</option>
+        </select>
+        <button type="button" class="btn ok sm" id="evalModalLaunchBtn" onclick="runEvalModalLaunch(this)"
+                data-tip="Transitions NOT_STARTED evaluation rows for the selected quarter to PROF_EVAL_PENDING and sends Stage 1 instructor invite emails (redirected exclusively to the GPC in Safe Mode)."
+                aria-label="Launch pending TA evaluations">2. Launch Pending Evaluations</button>
+        <button type="button" class="btn secondary sm" id="evalModalSyncBtn" onclick="runEvalModalSync(this)"
+                data-tip="Syncs evaluation statuses, timesheet confirmation, and signed PDF links back into Assignments and refreshes this table."
+                aria-label="Sync evaluation statuses and PDFs back">3. Sync Statuses &amp; PDFs Back</button>
+        <button type="button" class="btn secondary sm" id="evalModalClearBtn" style="display:none" onclick="runEvalModalClear(this)"
+                data-tip="Clears all test rows from TA_Evaluations_SafeMode and resets dry-run Eval columns without touching live cycles."
+                aria-label="Clear Safe-Mode sandbox rows">Clear Sandbox Rows</button>
+      </div>
+      <div id="evalModalStatus" class="ts-bridge-status" role="status" aria-live="polite"></div>
+      <div id="evalModalTableWrap" style="max-height:380px;overflow-y:auto"></div>
+    </div>
+  </div>
+
   <script>
     let WB = null;
+    let ACTIVE_CYCLE_ID = String((document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent) || '').trim();
     let ACTIVE_TAB = 'assignments';
     const EXPANDED_KEYS = new Set();
     const DIRTY_IDS = new Set();
@@ -663,11 +709,7 @@
       const txt = document.getElementById('wbActionBannerText');
       if (!box || !txt) return;
       const cls = (type === 'ok' || type === 'err') ? type : 'info';
-      if (type === 'info' || type === 'busy') {
-        txt.innerHTML = SPIN_HTML + esc(text);
-      } else {
-        txt.textContent = text;
-      }
+      txt.textContent = text;
       box.className = 'action-banner show ' + cls;
     }
 
@@ -676,7 +718,7 @@
       const txt = document.getElementById('wbActionBannerText');
       if (!box || !txt) return;
       const cls = (type === 'ok' || type === 'err') ? type : 'info';
-      txt.innerHTML = (type === 'info' || type === 'busy' ? SPIN_HTML : '') + html;
+      txt.innerHTML = html;
       box.className = 'action-banner show ' + cls;
     }
 
@@ -752,9 +794,7 @@
         el.classList.remove('show');
         return;
       }
-      const spin = tone === 'busy' ? SPIN_HTML : '';
-      if (isHtml) el.innerHTML = spin + msg;
-      else if (spin) el.innerHTML = spin + esc(msg);
+      if (isHtml) el.innerHTML = msg;
       else el.textContent = msg;
       const cls = tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info');
       el.classList.add('show', cls);
@@ -768,8 +808,7 @@
         el.textContent = '';
         return;
       }
-      if (tone === 'busy') el.innerHTML = SPIN_HTML + esc(msg);
-      else el.textContent = msg;
+      el.textContent = msg;
       el.classList.add(tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info'));
     }
 
@@ -963,41 +1002,248 @@
       }).importLegacyManualEditAssignments(null, { dryRunCycleId: cid });
     }
 
-    function pushToEvals() {
-      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
-      const defaultQ = (WB && WB.cycle && WB.cycle.Quarter_AU) || 'Autumn 2026';
-      const btn = document.getElementById('btnPushEvals');
-      if (isSafe) {
-        const q = prompt('SAFE MODE SANDBOX: Enter quarter to push into the isolated TA_Evaluations_SafeMode sandbox (e.g., Autumn 2026, Winter 2027, Spring 2027).\n\nLive TA_Evaluations remains blocked; all sandbox emails route ONLY to the GPC.', defaultQ);
-        if (!q) return;
-        setBtnBusy(btn, true, 'Pushing Sandbox...');
-        setActionBanner('info', 'Pushing ' + q + ' TA assignments into the isolated Safe-Mode TA Evaluations Sandbox...');
-        google.script.run.withSuccessHandler(r => {
-          setBtnBusy(btn, false);
-          const launchUrl = (WB && WB.appUrl ? WB.appUrl : '') + '?view=launch';
-          const summaryHtml = 'SAFE-MODE SANDBOX: Pushed <strong>' + Number((r && r.pushed) || 0) + '</strong> assignment(s) for <strong>' + esc(q) + '</strong> (' +
-            Number((r && r.skipped) || 0) + ' already linked, ' + Number((r && r.totalInSandbox) || 0) + ' total in sandbox). ' +
-            '<a href="' + esc(launchUrl) + '" target="_blank" rel="noopener" class="ase-link">Open Launch Control Center (Step 6 Safe-Mode Sandbox) ↗</a>';
-          setActionBannerHtml('ok', summaryHtml);
-          load();
-        }).withFailureHandler(e => {
-          setBtnBusy(btn, false);
-          setActionBanner('err', 'Safe-Mode Sandbox push failed: ' + (e && e.message ? e.message : String(e)));
-        }).pushQuarterToTaEvaluationsSafeMode(q);
+    function setEvalModalStatus(msg, tone) {
+      const el = document.getElementById('evalModalStatus');
+      if (!el) return;
+      el.classList.remove('ts-status-ok', 'ts-status-err', 'ts-status-info');
+      if (!msg) {
+        el.textContent = '';
+        el.classList.remove('show');
         return;
       }
-      const q = prompt('Enter quarter to push to TA Evaluation System (e.g., Autumn 2027, Winter 2028, Spring 2028):', '');
-      if (!q) return;
+      el.textContent = msg;
+      const cls = tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info');
+      el.classList.add('show', cls);
+    }
+
+    function populateEvalModalQuarters(cycle) {
+      const sel = document.getElementById('evalModalQuarter');
+      if (!sel) return;
+      const prev = sel.value;
+      const cyc = cycle || (WB && WB.cycle) || {};
+      const opts = ['Quarter_AU', 'Quarter_WI', 'Quarter_SP'].map(k => String(cyc[k] || '').trim()).filter(Boolean);
+      const uniqueOpts = Array.from(new Set(opts));
+      if (!uniqueOpts.length) uniqueOpts.push('Autumn 2026', 'Winter 2027', 'Spring 2027');
+      const hasPrev = prev && uniqueOpts.indexOf(prev) !== -1;
+      const chosen = hasPrev ? prev : uniqueOpts[0];
+      sel.innerHTML = uniqueOpts.map(q =>
+        '<option value="' + esc(q) + '"' + (q === chosen ? ' selected' : '') + '>' + esc(q) + '</option>'
+      ).join('');
+    }
+
+    function renderTaEvalModalBody() {
+      if (!WB) return;
+      const isSafe = Boolean(WB.safeModeActive || WB.isDryRunCycle);
+      const cid = (WB.cycle && WB.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '';
+      const titleEl = document.getElementById('taEvalModalTitle');
+      if (titleEl) titleEl.textContent = 'TA Evaluations Manager (' + cid + (isSafe ? ' · Safe-Mode Sandbox' : ' · Live') + ')';
+
+      const noteEl = document.getElementById('evalModalModeNote');
+      if (noteEl) {
+        noteEl.innerHTML = isSafe
+          ? '<div class="safe-warn-box"><strong>Safe-Mode Sandbox Active:</strong> Uses isolated Master Sheet tab <code>TA_Evaluations_SafeMode</code>. All launch and reminder emails redirect exclusively to the GPC; live production <code>TA_Evaluations</code> remains blocked.</div>'
+          : '<div class="ts-steps" style="margin-bottom:0"><strong>Live TA Evaluations Connected:</strong> Push active-cycle rows, send Stage 1 instructor invitations, send pending reminders, and sync completed PDFs back to Assignments.</div>';
+      }
+
+      const limEl = document.getElementById('evalModalLimit');
+      const clrEl = document.getElementById('evalModalClearBtn');
+      if (limEl) limEl.style.display = isSafe ? 'inline-block' : 'none';
+      if (clrEl) clrEl.style.display = isSafe ? 'inline-block' : 'none';
+
+      populateEvalModalQuarters(WB.cycle);
+      renderTaEvalModalTable();
+    }
+
+    function renderTaEvalModalTable() {
+      const wrap = document.getElementById('evalModalTableWrap');
+      if (!wrap || !WB) return;
+      const isSafe = Boolean(WB.safeModeActive || WB.isDryRunCycle);
+      const src = isSafe ? WB.safeModeEvaluations : WB.liveTaEvaluations;
+      const rows = (src && Array.isArray(src.rows)) ? src.rows : [];
+      const selectedQ = (document.getElementById('evalModalQuarter') && document.getElementById('evalModalQuarter').value) || '';
+      const filtered = selectedQ
+        ? rows.filter(r => !r.term || normQ(r.term) === normQ(selectedQ) || String(r.term).toLowerCase() === String(selectedQ).toLowerCase())
+        : rows;
+      const displayRows = filtered.length ? filtered : rows;
+
+      if (!displayRows.length) {
+        wrap.innerHTML = '<p class="muted" style="margin:6px 0">No evaluation rows recorded yet' + (selectedQ ? (' for ' + esc(selectedQ)) : '') + '. Click <strong>1. Push Quarter</strong> above to populate rows from this academic year.</p>';
+        return;
+      }
+
+      const bodyHtml = displayRows.map(r => {
+        const eid = r.evalId || r.evaluationId || r.Evaluation_ID || '—';
+        const st = String(r.status || r.Status || 'NOT_STARTED').toUpperCase();
+        const isPending = (st === 'PROF_EVAL_PENDING' || st === 'TA_RESPONSE_PENDING' || st === 'PROF_SIGN_PENDING');
+        const tsDone = Boolean(r.timesheetUploaded || st === 'PROF_SIGN_PENDING' || st === 'COMPLETED');
+        const stClass = st === 'COMPLETED' ? 'cf-ok' : (isPending ? 'cf-warn' : 'cf-muted');
+        const actions = [];
+        if (isSafe && r.formUrl && st !== 'NOT_STARTED') {
+          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.formUrl) + '" data-tip="Open this 3-stage Safe-Mode TA Evaluation form in a new tab" aria-label="Open Safe-Mode Evaluation form">Open Form ↗</a>');
+        }
+        if (isPending && eid && eid !== '—') {
+          actions.push('<button type="button" class="btn secondary sm" onclick="runEvalModalReminder(\'' + esc(eid) + '\', this)" data-tip="Send a pending TA Evaluation reminder email for ' + esc(eid) + '" aria-label="Send reminder for ' + esc(eid) + '">Send Reminder</button>');
+        }
+        if (r.pdfUrl) {
+          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.pdfUrl) + '" data-tip="Open the completed signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">Signed PDF ↗</a>');
+        }
+        return '<tr>' +
+          '<td><strong>' + esc(eid) + '</strong></td>' +
+          '<td>' + esc(r.courseCode || '') + '<br><span class="muted">' + esc(r.term || '') + '</span></td>' +
+          '<td>' + esc(r.profName || '—') + (r.profEmail ? ('<br><span class="muted">' + esc(r.profEmail) + '</span>') : '') + '</td>' +
+          '<td>' + esc(r.taName || '—') + (r.taEmail ? ('<br><span class="muted">' + esc(r.taEmail) + '</span>') : '') + '</td>' +
+          '<td class="' + stClass + '">' + esc(st) + (Number(r.reminderCount || 0) > 0 ? ('<div class="muted">' + Number(r.reminderCount) + ' rem.</div>') : '') + '</td>' +
+          '<td>' + (tsDone ? '<span class="tag ok">Confirmed</span>' : '<span class="muted">—</span>') + '</td>' +
+          '<td style="white-space:nowrap">' + (actions.join(' ') || '<span class="muted">—</span>') + '</td>' +
+          '</tr>';
+      }).join('');
+
+      wrap.innerHTML = '<table><thead><tr><th>Eval ID</th><th>Course</th><th>Instructor</th><th>TA</th><th>Status</th><th>Timesheet</th><th>Actions</th></tr></thead><tbody>' + bodyHtml + '</tbody></table>';
+    }
+
+    function openTaEvalModal() {
+      setEvalModalStatus('', 'info');
+      renderTaEvalModalBody();
+      document.getElementById('taEvalModal').classList.add('open');
+    }
+
+    function closeTaEvalModal() {
+      document.getElementById('taEvalModal').classList.remove('open');
+    }
+
+    function pushToEvals() {
+      openTaEvalModal();
+    }
+
+    function runEvalModalPush(btn) {
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      const q = (document.getElementById('evalModalQuarter') && document.getElementById('evalModalQuarter').value) ||
+        (WB && WB.cycle && WB.cycle.Quarter_AU) || 'Autumn 2026';
       setBtnBusy(btn, true, 'Pushing...');
-      setActionBanner('info', 'Pushing confirmed ' + q + ' TA assignments into TA_Evaluations...');
+      setEvalModalStatus('Pushing ' + q + ' assignments...', 'info');
+      if (isSafe) {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const launchUrl = (WB && WB.appUrl ? WB.appUrl : '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
+          const msg = 'Safe-Mode Sandbox push complete for ' + q + ': ' + Number((r && r.pushed) || 0) + ' pushed, ' +
+            Number((r && r.skipped) || 0) + ' skipped (' + Number((r && r.totalInSandbox) || 0) + ' total in sandbox).';
+          setEvalModalStatus(msg, 'ok');
+          setActionBannerHtml('ok', esc(msg) + ' <a href="' + esc(launchUrl) + '" target="_blank" rel="noopener" class="ase-link">Open Launch Control Center (Step 6) ↗</a>');
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Safe-Mode push failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).pushQuarterToTaEvaluationsSafeMode(q);
+      } else {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const msg = 'Pushed ' + Number((r && r.pushed) || 0) + ' assignment(s) for ' + q + ' to live TA_Evaluations (' +
+            Number((r && r.skipped) || 0) + ' skipped' +
+            (Number((r && r.missingEmailCount) || 0) > 0 ? (', ' + r.missingEmailCount + ' missing email') : '') +
+            (Number((r && r.proposedNotActiveCount) || 0) > 0 ? (', ' + r.proposedNotActiveCount + ' still PROPOSED') : '') + ').';
+          setEvalModalStatus(msg, 'ok');
+          setActionBanner('ok', msg);
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Live push failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).pushQuarterToTaEvaluations(q);
+      }
+    }
+
+    function runEvalModalLaunch(btn) {
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      const q = (document.getElementById('evalModalQuarter') && document.getElementById('evalModalQuarter').value) || '';
+      const limitEl = document.getElementById('evalModalLimit');
+      const limit = isSafe && limitEl ? Number(limitEl.value || 1) : 0;
+      if (!isSafe && !confirm('Send live Stage 1 TA Evaluation invite emails to instructors for NOT_STARTED rows in ' + (q || 'this quarter') + '?')) return;
+      setBtnBusy(btn, true, 'Launching...');
+      setEvalModalStatus('Launching pending TA evaluation invites for ' + (q || 'active cycle') + '...', 'info');
+      if (isSafe) {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const msg = 'Launched ' + Number((r && r.launched) || 0) + ' Safe-Mode evaluation email(s) to ' + ((r && r.deliveredTo) || 'GPC') + '.';
+          setEvalModalStatus(msg, 'ok');
+          setActionBanner('ok', msg);
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Safe-Mode launch failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).launchSafeModeEvaluations({ quarter: q, limit: limit });
+      } else {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const msg = 'Launched ' + Number((r && r.launched) || 0) + ' live Stage 1 evaluation email(s) for ' + ((r && r.term) || q) +
+            (Number((r && r.skippedCount) || 0) > 0 ? (' (' + r.skippedCount + ' skipped)') : '') + '.';
+          setEvalModalStatus(msg, 'ok');
+          setActionBanner('ok', msg);
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Live launch failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).launchLiveTaEvaluationsFromApp({ quarter: q });
+      }
+    }
+
+    function runEvalModalSync(btn) {
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      setBtnBusy(btn, true, 'Syncing...');
+      setEvalModalStatus('Syncing TA Evaluation statuses and signed PDFs...', 'info');
+      if (isSafe) {
+        loadWorkbench(ACTIVE_CYCLE_ID, btn, function () {
+          setEvalModalStatus('Safe-Mode sandbox evaluation statuses refreshed.', 'ok');
+        });
+      } else {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const msg = 'Synced ' + Number((r && r.synced) || 0) + ' TA evaluation record(s) back to Assignments.';
+          setEvalModalStatus(msg, 'ok');
+          setActionBanner('ok', msg);
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Sync failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).syncTaEvaluationsBack();
+      }
+    }
+
+    function runEvalModalReminder(evalId, btn) {
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      setBtnBusy(btn, true, 'Sending...');
+      setEvalModalStatus('Sending reminder for ' + evalId + '...', 'info');
+      if (isSafe) {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Sent Safe-Mode reminder #' + Number((r && r.reminderCount) || 1) + ' for ' + evalId + ' to ' + ((r && r.deliveredTo) || 'GPC') + '.', 'ok');
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Reminder failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).sendSafeModeEvalReminder(evalId);
+      } else {
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Sent live reminder #' + Number((r && r.reminderCount) || 1) + ' for ' + evalId + ' to ' + ((r && r.recipient) || 'recipient') + '.', 'ok');
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setEvalModalStatus('Live reminder failed: ' + (e && e.message ? e.message : String(e)), 'err');
+        }).sendLiveTaEvaluationReminderFromApp(evalId);
+      }
+    }
+
+    function runEvalModalClear(btn) {
+      if (!confirm('Clear all test rows from TA_Evaluations_SafeMode and reset dry-run Eval columns? Live production cycles are never touched.')) return;
+      setBtnBusy(btn, true, 'Clearing...');
+      setEvalModalStatus('Clearing Safe-Mode sandbox rows...', 'info');
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
-        setActionBanner('ok', 'Pushed ' + (r.pushed || 0) + ' active assignment(s) for ' + q + ' to TA_Evaluations (' + (r.skipped || 0) + ' already linked).');
-        load();
+        setEvalModalStatus('Cleared ' + Number((r && r.clearedRows) || 0) + ' sandbox row(s) and reset ' + Number((r && r.resetAssignments) || 0) + ' dry-run assignment(s).', 'ok');
+        loadWorkbench(ACTIVE_CYCLE_ID);
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        setActionBanner('err', 'Push to TA Evaluations failed: ' + (e && e.message ? e.message : String(e)));
-      }).pushQuarterToTaEvaluations(q);
+        setEvalModalStatus('Clear failed: ' + (e && e.message ? e.message : String(e)), 'err');
+      }).cleanupSafeModeEvaluations();
     }
 
     function readEditPayloadFromRow(id, tr) {
@@ -1074,7 +1320,7 @@
       if (!edits.length) return;
       const btn = document.getElementById('batchSaveBtn');
       setBtnBusy(btn, true, 'Saving...');
-      document.getElementById('batchStatusNote').innerHTML = SPIN_HTML + 'Saving ' + edits.length + ' edited row(s)...';
+      document.getElementById('batchStatusNote').textContent = 'Saving ' + edits.length + ' edited row(s)...';
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         DIRTY_IDS.clear();
@@ -1133,7 +1379,7 @@
       if (!items.length) return;
       const btn = document.getElementById('confirmBatchSendBtn');
       setBtnBusy(btn, true, 'Sending...');
-      document.getElementById('batchEmailModalStatus').innerHTML = SPIN_HTML + 'Sending ' + items.length + ' email(s)...';
+      document.getElementById('batchEmailModalStatus').textContent = 'Sending ' + items.length + ' email(s)...';
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         closeBatchEmailModal();
@@ -1989,11 +2235,84 @@
         '</tbody></table>';
     }
 
+    function renderCycleSwitcher(d) {
+      const bar = document.getElementById('cycleSwitcherBar');
+      if (!bar) return;
+      const cs = d && d.cycleSwitcher;
+      const cycles = (cs && Array.isArray(cs.cycles)) ? cs.cycles : [];
+      const curId = (d && d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '';
+      if (!cycles.length) {
+        bar.classList.remove('show');
+        return;
+      }
+
+      const primaryItems = [];
+      if (cs.currentAcademicYear) primaryItems.push(cs.currentAcademicYear);
+      if (cs.nextAcademicYear && (!cs.currentAcademicYear || cs.nextAcademicYear.cycleId !== cs.currentAcademicYear.cycleId)) {
+        primaryItems.push(cs.nextAcademicYear);
+      }
+      if (!primaryItems.length) {
+        cycles.slice(0, 2).forEach(c => primaryItems.push(c));
+      }
+      const primaryIds = new Set(primaryItems.map(x => x.cycleId));
+      const extraCycles = cycles.filter(c => !primaryIds.has(c.cycleId));
+
+      const btnsHtml = primaryItems.map(item => {
+        const isOn = item.cycleId === curId;
+        const tip = 'Switch Workbench to view only ' + item.cycleId + ' (' + (item.quartersLabel || '') + ') assignments, fill rates, and summaries.';
+        return '<button type="button" class="year-btn' + (isOn ? ' active' : '') + '" ' +
+          'data-cycle="' + esc(item.cycleId) + '" ' +
+          'data-tip="' + esc(tip) + '" aria-label="' + esc(item.label) + '" ' +
+          'onclick="switchWorkbenchCycle(\'' + esc(item.cycleId) + '\', this)">' + esc(item.label) + '</button>';
+      }).join('');
+
+      let extraHtml = '';
+      if (extraCycles.length) {
+        extraHtml = '<select id="cycleExtraSelect" aria-label="Switch to another academic cycle" onchange="if(this.value) switchWorkbenchCycle(this.value, null)">' +
+          '<option value="">Other cycles (' + extraCycles.length + ')...</option>' +
+          extraCycles.map(c =>
+            '<option value="' + esc(c.cycleId) + '"' + (c.cycleId === curId ? ' selected' : '') + '>' + esc(c.cycleId + (c.quartersLabel ? (' · ' + c.quartersLabel) : '')) + '</option>'
+          ).join('') +
+        '</select>';
+      }
+
+      bar.innerHTML =
+        '<div class="cycle-switcher-btns">' +
+          '<span style="font-size:12px;font-weight:700;color:var(--dark);text-transform:uppercase;letter-spacing:.03em">Academic Year:</span>' +
+          btnsHtml +
+          extraHtml +
+        '</div>' +
+        '<span class="muted">Viewing <strong>' + esc(curId) + '</strong> only (never mixed across years)</span>';
+      bar.classList.add('show');
+    }
+
+    function switchWorkbenchCycle(cycleId, btn) {
+      const target = String(cycleId || '').trim();
+      if (!target || target === ACTIVE_CYCLE_ID) return;
+      if (DIRTY_IDS.size > 0) {
+        if (!confirm('You have ' + DIRTY_IDS.size + ' unsaved edited row(s) in ' + ACTIVE_CYCLE_ID + '. Switch to ' + target + ' and discard unsaved edits?')) {
+          const sel = document.getElementById('cycleExtraSelect');
+          if (sel) sel.value = '';
+          return;
+        }
+      }
+      DIRTY_IDS.clear();
+      SELECTED_ASG_IDS.clear();
+      EXPANDED_KEYS.clear();
+      ACTIVE_CYCLE_ID = target;
+      if (btn) setBtnBusy(btn, true);
+      loadWorkbench(target, btn);
+    }
+
     function applyWorkbenchData(d) {
       WB = d;
-      if (d.cycle && d.cycle.Cycle_ID) document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      if (d.cycle && d.cycle.Cycle_ID) {
+        ACTIVE_CYCLE_ID = String(d.cycle.Cycle_ID).trim();
+        document.getElementById('hdrCycle').textContent = ACTIVE_CYCLE_ID;
+      }
       document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
-      document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch';
+      document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
+      renderCycleSwitcher(d);
 
       // Wave H8/H9/H16: Populate action freshness subtitles on uniform header buttons
       const ts = d.actionTimestamps || {};
@@ -2064,12 +2383,26 @@
       renderFillTable();
       renderAllocationSummary();
       renderJdTable();
+      const evalModal = document.getElementById('taEvalModal');
+      if (evalModal && evalModal.classList.contains('open')) {
+        renderTaEvalModalBody();
+      }
+    }
+
+    function loadWorkbench(cycleId, triggerBtn, onDone) {
+      const target = String(cycleId || ACTIVE_CYCLE_ID || '').trim() || null;
+      google.script.run.withSuccessHandler(d => {
+        if (triggerBtn) setBtnBusy(triggerBtn, false);
+        applyWorkbenchData(d);
+        if (typeof onDone === 'function') onDone(d);
+      }).withFailureHandler(e => {
+        if (triggerBtn) setBtnBusy(triggerBtn, false);
+        setActionBanner('err', 'Could not load Workbench data: ' + (e && e.message ? e.message : String(e)));
+      }).getWorkbenchData(target);
     }
 
     function load() {
-      google.script.run.withSuccessHandler(applyWorkbenchData)
-        .withFailureHandler(e => alert(e.message))
-        .getWorkbenchData(null);
+      loadWorkbench(ACTIVE_CYCLE_ID);
     }
     load();
   </script>

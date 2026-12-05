@@ -254,7 +254,7 @@ function toIsoDateOrEmpty_(val) {
  * such as '2027-28'.
  */
 function defaultCycleDatesFor_(cycleId) {
-  const m = String(cycleId || '2027-28').trim().match(/^(\d{4})-(\d{2,4})$/);
+  const m = String(cycleId || '2027-28').trim().match(/^(\d{4})-(\d{2,4})/);
   const startYr = m ? parseInt(m[1], 10) : 2027;
   const endYr = startYr + 1;
   const s2 = String(startYr).slice(-2);
@@ -736,8 +736,8 @@ function buildLaunchStageMetrics_(datasets) {
   const quarterFillWithSvgs = quarterFill.map(function (q) {
     return Object.assign({}, q, {
       bulletSvg: buildTufteBulletSvg_(q.filled, q.needed, {
-        width: 110,
-        height: 14,
+        width: 58,
+        height: 9,
         alert: q.gap > 0,
         ariaLabel: q.quarter + ': ' + q.filled + ' of ' + q.needed + ' slots filled'
       })
@@ -1531,9 +1531,128 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 end-of-quarter eval spotlight).
+ * Classifies available Cycles into Current Academic Year, Next Academic Year,
+ * and full cycle list for the concurrent two-year switcher (Wave O2/O3).
+ */
+function buildCycleSwitcherInfo_(allCycles, selectedCycleId, academicCalendar) {
+  const rawList = Array.isArray(allCycles) ? allCycles : [];
+  const cal = academicCalendar || {};
+  let curStartYr = null;
+  const qCode = String(cal.quarterCode || '').trim().toUpperCase();
+  const calYear = Number(cal.year || 0);
+  if (/^AUT\d{4}$/.test(qCode) && calYear >= 2020) {
+    curStartYr = calYear;
+  } else if (/^(WIN|SPR|SUM)\d{4}$/.test(qCode) && calYear >= 2020) {
+    curStartYr = calYear - 1;
+  } else {
+    const tIso = String(cal.todayIso || '').trim();
+    const dm = tIso.match(/^(\d{4})-(\d{2})-/);
+    if (dm) {
+      const y = parseInt(dm[1], 10);
+      const mo = parseInt(dm[2], 10);
+      curStartYr = mo >= 9 ? y : (y - 1);
+    } else {
+      const dNow = new Date();
+      curStartYr = (dNow.getMonth() + 1) >= 9 ? dNow.getFullYear() : (dNow.getFullYear() - 1);
+    }
+  }
+
+  function ayKeyFor(yr) {
+    return yr + '-' + String(yr + 1).slice(-2);
+  }
+  function shortQ(val, fallback) {
+    const s = String(val || fallback || '').trim().toUpperCase();
+    return s.replace(/^AUT/, 'AU').replace(/^WIN/, 'WI').replace(/^SPR/, 'SP').replace(/^SUM/, 'SU');
+  }
+  function quartersLabelFor(c, cid) {
+    const defs = defaultCycleDatesFor_(cid);
+    const au = shortQ(c && c.Quarter_AU, defs.quarterAu);
+    const wi = shortQ(c && c.Quarter_WI, defs.quarterWi);
+    const sp = shortQ(c && c.Quarter_SP, defs.quarterSp);
+    return au + '–' + wi + '–' + sp;
+  }
+
+  const curAyKey = ayKeyFor(curStartYr);
+  const nextAyKey = ayKeyFor(curStartYr + 1);
+  const selId = String(selectedCycleId || '').trim();
+
+  const seen = {};
+  const normalized = [];
+  rawList.forEach(function (c) {
+    const cid = String((c && c.Cycle_ID) || '').trim();
+    if (!cid || seen[cid]) return;
+    seen[cid] = true;
+    const isDry = /-DRYRUN$/i.test(cid) || String((c && c.Status) || '').toUpperCase() === 'DRY_RUN';
+    const baseKey = cid.replace(/-DRYRUN$/i, '');
+    const role = baseKey === curAyKey
+      ? 'currentAcademicYear'
+      : (baseKey === nextAyKey ? 'nextAcademicYear' : 'other');
+    const qLbl = quartersLabelFor(c, cid);
+    const prefix = role === 'currentAcademicYear'
+      ? 'Current Academic Year'
+      : (role === 'nextAcademicYear' ? 'Next Academic Year' : 'Cycle');
+    normalized.push({
+      cycleId: cid,
+      baseAy: baseKey,
+      isDryRun: isDry,
+      role: role,
+      quartersLabel: qLbl,
+      label: prefix + ' (' + cid + ' · ' + qLbl + ')',
+      status: String((c && c.Status) || (isDry ? 'DRY_RUN' : 'DRAFT')).trim()
+    });
+  });
+
+  function pickForRole(roleName, fallbackKey) {
+    const matches = normalized.filter(function (x) { return x.role === roleName; });
+    if (matches.length) {
+      // Prefer live cycle over DRYRUN when both exist; otherwise match selected or first
+      const liveMatch = matches.find(function (x) { return !x.isDryRun; });
+      if (liveMatch) return liveMatch;
+      const selMatch = matches.find(function (x) { return x.cycleId === selId; });
+      return selMatch || matches[0];
+    }
+    const qLbl = quartersLabelFor(null, fallbackKey);
+    const prefix = roleName === 'currentAcademicYear' ? 'Current Academic Year' : 'Next Academic Year';
+    const synth = {
+      cycleId: fallbackKey,
+      baseAy: fallbackKey,
+      isDryRun: false,
+      role: roleName,
+      quartersLabel: qLbl,
+      label: prefix + ' (' + fallbackKey + ' · ' + qLbl + ')',
+      status: 'DRAFT'
+    };
+    normalized.push(synth);
+    return synth;
+  }
+
+  const currentAcademicYear = pickForRole('currentAcademicYear', curAyKey);
+  const nextAcademicYear = pickForRole('nextAcademicYear', nextAyKey);
+
+  // Sort deterministically: currentAcademicYear, nextAcademicYear, then any extras
+  const roleOrder = { currentAcademicYear: 0, nextAcademicYear: 1, other: 2 };
+  normalized.sort(function (a, b) {
+    const ra = roleOrder[a.role] !== undefined ? roleOrder[a.role] : 2;
+    const rb = roleOrder[b.role] !== undefined ? roleOrder[b.role] : 2;
+    if (ra !== rb) return ra - rb;
+    if (a.isDryRun !== b.isDryRun) return a.isDryRun ? 1 : -1;
+    return a.cycleId < b.cycleId ? -1 : (a.cycleId > b.cycleId ? 1 : 0);
+  });
+
+  return {
+    currentAcademicYear: currentAcademicYear,
+    nextAcademicYear: nextAcademicYear,
+    selectedCycleId: selId || currentAcademicYear.cycleId,
+    cycles: normalized
+  };
+}
+
+/**
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 concurrent activityState).
  * Maps the 7 strictly actionable Core Workflow Tasks (Steps 0 through 6) to
- * 'completed' | 'in_progress' | 'current' | 'upcoming' and returns { tasks, currentTask }.
+ * state ('completed' | 'in_progress' | 'current' | 'upcoming') AND independent
+ * activityState ('in_progress' | 'completed' | 'idle') so multiple tasks can be
+ * concurrently active. Returns { tasks, currentTask }.
  */
 function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
   const list = Array.isArray(tasks) ? tasks : [];
@@ -1595,12 +1714,47 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
   const evalQuarterPending = qStats
     ? (qStats.activeAssignments > 0 && qStats.evalCompleted < qStats.activeAssignments)
     : (!isTaskDone(evalTask));
+  const evalSpotlightActive = Boolean(cal.matchesActiveCycle && cal.isEvalWindow && evalTask && evalQuarterPending);
 
-  if (cal.matchesActiveCycle && cal.isEvalWindow && evalTask && evalQuarterPending) {
+  const facOpen = toIsoDateOrEmpty_(cyc.Faculty_Review_Open);
+  const facDue = toIsoDateOrEmpty_(cyc.Faculty_Review_Due);
+  const appOpen = toIsoDateOrEmpty_(cyc.App_Open_Date);
+  const facWindowOpen = Boolean((facOpen && facDue && today >= facOpen && today <= facDue) || (!facOpen && facDue && today <= facDue));
+  const appDateWindowOpen = Boolean((appOpen && appDue && today >= appOpen && today <= appDue) || (!appOpen && appDue && today <= appDue));
+
+  function computeActivityState(tk) {
+    if (!tk) return 'idle';
+    const doneCount = Number(tk.done || 0);
+    const pendCount = Number(tk.pending || 0);
+    if (tk.key === 'evaluationsAndTimesheets') {
+      if (evalSpotlightActive) return 'in_progress';
+      if (isTaskDone(tk)) return 'completed';
+      if (doneCount > 0 || pendCount > 0 || Number(tk.timesheetUploaded || 0) > 0) return 'in_progress';
+      return 'idle';
+    }
+    if (isTaskDone(tk)) return 'completed';
+    switch (tk.key) {
+      case 'prepareCycle':
+        return doneCount > 0 ? 'in_progress' : 'idle';
+      case 'facultyReview':
+        return (facWindowOpen || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      case 'forecastCoverage':
+        return (doneCount > 0 || hasFacultyActivity || Boolean(tk.alert)) ? 'in_progress' : 'idle';
+      case 'applicationsAndFunding':
+        return (appDateWindowOpen || hasApps || doneCount > 0 || pendCount > 0 || Number(tk.ledgerNeedsReview || 0) > 0) ? 'in_progress' : 'idle';
+      case 'rankAndSendOffers':
+        return (hasApps || hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      case 'jobDescriptions':
+        return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      default:
+        return (doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+    }
+  }
+
+  if (evalSpotlightActive) {
     const evalAnnotated = list.map(function (tk, idx) {
-      if (idx === evalIdx) return Object.assign({}, tk, { state: 'current' });
-      const state = idx < evalIdx ? 'completed' : 'upcoming';
-      return Object.assign({}, tk, { state: state });
+      const state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
+      return Object.assign({}, tk, { state: state, activityState: computeActivityState(tk) });
     });
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
@@ -1634,7 +1788,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
     const state = currentIdx === -1
       ? 'completed'
       : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
-    return Object.assign({}, tk, { state: state });
+    return Object.assign({}, tk, { state: state, activityState: computeActivityState(tk) });
   });
 
   let currentTask;
@@ -1895,8 +2049,8 @@ function getLaunchDashboardData(cycleId) {
     Logger.log('Launch lifecycle status sync skipped: ' + lifecycleErr.message);
   }
 
-  const cycleRow = allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; }) ||
-    getActiveCycleRow_();
+  const foundCycleRow = allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; });
+  const cycleRow = foundCycleRow || (cycleId ? {} : getActiveCycleRow_());
   const defaults = defaultCycleDatesFor_(targetCycleId);
 
   const cycleSnapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
@@ -2050,6 +2204,7 @@ function getLaunchDashboardData(cycleId) {
       : (String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase() === 'TRUE' || isDryRunCycle));
 
   const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
+  const cycleSwitcher = buildCycleSwitcherInfo_(allCycles, targetCycleId, academicCalendar);
   const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
     ? BOOKMARKLET_README_URLS_
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
@@ -2098,13 +2253,28 @@ function getLaunchDashboardData(cycleId) {
     }
   }
 
+  // Wave O7: Load live TA_Evaluations summary when in Live Mode
+  let liveTaEvaluations = null;
+  if (!safeModeActive && !isDryRunCycle) {
+    try {
+      if (typeof getLiveTaEvaluationsSummary === 'function') {
+        liveTaEvaluations = getLiveTaEvaluationsSummary();
+      }
+    } catch (_) {
+      liveTaEvaluations = { term: '', total: 0, byStatus: {}, rows: [] };
+    }
+  }
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
+    studentApplyUrl: appUrl + '?view=apply',
+    aseDocUrl: appUrl + '?view=ase-doc',
     myGradUrl: prefillBridge.myGradUrl,
     prefillBridge: prefillBridge,
     academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_,
     academicCalendar: academicCalendar,
+    cycleSwitcher: cycleSwitcher,
     bookmarkletLinks: bookmarkletLinks,
     links: {
       UW_ACADEMIC_CALENDAR_URL: UW_ACADEMIC_CALENDAR_URL_,
@@ -2113,6 +2283,7 @@ function getLaunchDashboardData(cycleId) {
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
     safeModeEvaluations: safeModeEvaluations,
+    liveTaEvaluations: liveTaEvaluations,
     cyclesList: allCycles.map(function (c) { return String(c.Cycle_ID || '').trim(); }).filter(Boolean),
     cycle: normalizedCycle,
     cycleDefaults: defaults,
@@ -2950,6 +3121,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildTufteSparklineSvg_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,
+    buildCycleSwitcherInfo_,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
     parseIncomingStudentsCsv_,

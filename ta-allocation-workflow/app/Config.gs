@@ -54,7 +54,7 @@ const CONFIG = {
   THEME_PRIMARY: '#8A5A00',
   THEME_ACCENT: '#B7791F',
   THEME_BG_TINT: '#FFF8EB',
-  EMAIL_SENDER_NAME: 'Ben Marwick, Graduate Program Coordinator (UW Anthropology TA Allocation)',
+  EMAIL_SENDER_NAME: 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)',
   EMAIL_PREFIX_ALLOC: '[TA Allocation]',
   EMAIL_PREFIX_POLICY: '[ASE Policy]',
   PRIVACY_POLICY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-allocation-workflow/README.md#privacy-policy',

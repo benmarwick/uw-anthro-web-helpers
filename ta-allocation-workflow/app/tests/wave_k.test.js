@@ -96,10 +96,10 @@ test('K1: computeTaskLifecycleState_ and computeLifecycleStageState_ mark all ro
     assert.strictEqual(stageState.stages[i].state, 'completed', 'Stage index ' + i + ' above NOW must be state: completed');
   }
 
-  // LaunchPage CSS styles all descendants of tr.stage-completed uniformly grey #7A7F87
+  // Wave O5 replaced light-grey completed row fade with uniform dark text + subtle "In progress" badge
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes('.tufte-table tr.stage-completed') && launchHtml.includes('#7A7F87 !important'));
-  assert(launchHtml.includes('.tufte-table tr.stage-completed svg') && launchHtml.includes('opacity: 0.6'));
+  assert(!launchHtml.includes('#7A7F87 !important'), 'Wave O5 removes light-grey completed row override');
+  assert(launchHtml.includes('class="tag in-progress"'), 'Wave O5 renders subtle In progress badge');
 });
 
 // ---------------------------------------------------------------------------

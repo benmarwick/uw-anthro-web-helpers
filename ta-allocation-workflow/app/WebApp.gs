@@ -38,7 +38,9 @@ function doGet(e) {
     ).setTitle('Access Restricted');
   }
 
-  const cycleId = getSettings_().ACTIVE_CYCLE_ID;
+  const activeCycle = getSettings_().ACTIVE_CYCLE_ID;
+  const requestedCycle = String((params && params.cycle) || '').trim();
+  const cycleId = ((view === 'workbench' || view === 'launch') && requestedCycle) ? requestedCycle : activeCycle;
   const routeMap = {
     'launch':          { file: 'LaunchPage',         title: 'UW Anthropology — GPC Launch & Status Dashboard (' + cycleId + ')' },
     'ase-doc':         { file: 'AseDocPage',         title: 'UW Anthropology — ASE Policy & Criteria (' + cycleId + ')' },

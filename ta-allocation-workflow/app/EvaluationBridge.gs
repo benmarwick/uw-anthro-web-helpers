@@ -1377,7 +1377,7 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
     greeting: greeting,
     before: before,
     after: after,
-    senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology TA Evaluation)',
+    senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology)',
     systemLabel: 'TA Evaluation System',
     signInNote: 'Safe-Mode Sandbox (' + evalId + '): open while signed in with your @uw.edu account.',
     referenceId: evalId || (courseCode + '-' + term)
@@ -2117,6 +2117,598 @@ function cleanupSafeModeEvaluations() {
   return { clearedRows: clearedRows, resetAssignments: resetAssignments };
 }
 
+// ============================================================================
+// Wave O7: Full Live TA Evaluation Control from Launch & Workbench
+// ============================================================================
+// All live mutating endpoints call assertAdmin_() AND assertCanPushToTaEvaluations_()
+// so Safe Mode / -DRYRUN cycles can never write to TA_EVAL_SPREADSHEET_ID.
+
+const LIVE_EVAL_POLICY_URLS_ = {
+  eo28: 'https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/',
+  gs51: 'https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/',
+  contract: 'https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract'
+};
+
+/**
+ * Pure helper (Wave O7): compute the next sequential EVAL-<num> integer
+ * (starting at 1001, matching ta-evaluation-workflow/SheetAdmin.gs).
+ */
+function nextLiveEvaluationNumber_(evalRows) {
+  let max = 1000;
+  (evalRows || []).forEach(function (r) {
+    const raw = (r && typeof r === 'object')
+      ? (r.Evaluation_ID || r.evaluationId || '')
+      : r;
+    const m = String(raw || '').trim().match(/^EVAL-(\d+)$/i);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (!isNaN(n) && n > max) max = n;
+    }
+  });
+  return max + 1;
+}
+
+function liveTaEvalDueDate_(term, step, nowDate) {
+  const begin = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const fallback = new Date(begin.getTime() + 14 * dayMs);
+  const end = typeof quarterEndDate_ === 'function' ? quarterEndDate_(term) : null;
+  if (!end || isNaN(end.getTime()) || end.getTime() < begin.getTime()) {
+    return fallback;
+  }
+  const daysBefore = step === 'prof_eval' ? 14 : (step === 'ta_respond' ? 7 : 0);
+  const target = end.getTime() - daysBefore * dayMs;
+  const earliest = begin.getTime() + 3 * dayMs;
+  return new Date(Math.max(target, earliest));
+}
+
+function formatLiveEvalDueDate_(dateObj, style) {
+  const d = (dateObj instanceof Date && !isNaN(dateObj.getTime())) ? dateObj : new Date();
+  const daysLong = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const daysShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const monthsLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  if (style === 'short') {
+    return daysShort[d.getUTCDay()] + ', ' + monthsShort[d.getUTCMonth()] + ' ' + d.getUTCDate();
+  }
+  return daysLong[d.getUTCDay()] + ', ' + monthsLong[d.getUTCMonth()] + ' ' + d.getUTCDate();
+}
+
+function liveActionForStatus_(status) {
+  const st = String(status || '').trim().toUpperCase();
+  if (st === 'TA_RESPONSE_PENDING') return 'ta_respond';
+  if (st === 'PROF_SIGN_PENDING') return 'prof_sign';
+  if (st === 'PROF_EVAL_PENDING') return 'prof_eval';
+  return '';
+}
+
+/**
+ * Pure email composer (Wave O7): builds clean plain-prose live TA Evaluation
+ * emails (`PROF_EVAL` invite or `REMINDER`) via renderTaAllocEmail_() with
+ * [TA Evaluation] subject, clean O1 sender name, TA Evaluation System footer,
+ * Prof. Surname greeting, exact TA_EVAL_WEB_APP_URL?action=...&token=... link,
+ * UW EO 28 / Policy 5.1 / UAW Article 22 policy context, and quarterEndDate_() due date.
+ */
+function composeLiveTaEvalEmail_(stage, row, opts) {
+  const o = opts || {};
+  const r = row || {};
+  const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const gpcName = String(settings.GPC_NAME || (typeof CONFIG !== 'undefined' && CONFIG.GPC_NAME) || 'Ben Marwick').trim();
+  const baseUrl = String(o.webAppUrl || settings.TA_EVAL_WEB_APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim();
+
+  const evalId = String(r.Evaluation_ID || r.evaluationId || '').trim();
+  const courseCode = String(r.Course_Code || r.courseCode || '').trim();
+  const term = String(r.Term || r.term || '').trim();
+  const profNameRaw = String(r.Prof_Name || r.profName || '').trim();
+  const profEmail = String(r.Prof_Email || r.profEmail || '').trim();
+  const taName = String(r.TA_Name || r.taName || 'Teaching Assistant').trim();
+  const taEmail = String(r.TA_Email || r.taEmail || '').trim();
+  const token = String(o.token || r.Secure_Token || r.secureToken || '').trim();
+  const rowStatus = String(r.Status || r.status || '').trim().toUpperCase();
+  const st = String(stage || 'PROF_EVAL').trim().toUpperCase();
+
+  const profGreeting = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(profNameRaw, 'Instructor')
+    : (profNameRaw || 'Instructor');
+  const taFirst = typeof firstNameOf_ === 'function'
+    ? firstNameOf_(taName)
+    : (taName.split(/\s+/)[0] || 'TA');
+
+  const isReminder = st === 'REMINDER';
+  const action = isReminder ? (liveActionForStatus_(rowStatus) || 'prof_eval') : 'prof_eval';
+  const isTaRecipient = action === 'ta_respond';
+  const recipientEmail = isTaRecipient ? taEmail : profEmail;
+  const greeting = isTaRecipient ? ('Dear ' + taFirst + ',') : ('Dear ' + profGreeting + ',');
+  const due = liveTaEvalDueDate_(term, action, o.now);
+  const dueShort = formatLiveEvalDueDate_(due, 'short');
+  const dueLong = formatLiveEvalDueDate_(due, 'long');
+  const formUrl = o.formUrl || (baseUrl && token
+    ? (baseUrl + '?action=' + action + '&token=' + encodeURIComponent(token))
+    : baseUrl);
+
+  let subject = '';
+  let before = [];
+  let after = [];
+  const templateCode = isReminder ? 'LIVE-EVAL-REMINDER' : 'LIVE-EVAL-PROF';
+
+  if (isReminder) {
+    const stepText = action === 'ta_respond'
+      ? ('your TA evaluation review and response for ' + courseCode + ' (' + term + ')')
+      : (action === 'prof_sign'
+        ? ('your final instructor sign-off on the TA evaluation for ' + taName + ' in ' + courseCode + ' (' + term + ')')
+        : ('the end-of-quarter TA evaluation for ' + taName + ' in ' + courseCode + ' (' + term + ')'));
+    const linkLabel = action === 'ta_respond'
+      ? 'Review and Respond to TA Evaluation'
+      : (action === 'prof_sign' ? 'Review and Sign TA Evaluation' : 'Open TA Evaluation Form');
+
+    subject = '[TA Evaluation] Reminder (due ' + dueShort + '): ' + courseCode + ' (' + term + ') — ' + taName;
+    before = [
+      epara_(
+        et_('Friendly reminder: '),
+        eb_(stepText),
+        et_(' is still pending. Please complete this step by '),
+        eb_(dueLong),
+        et_(' using the '),
+        formUrl ? el_(linkLabel, formUrl) : et_(linkLabel),
+        et_('.')
+      )
+    ];
+    if (isTaRecipient) {
+      after = [
+        epara_(
+          et_('Under UW '),
+          el_('Executive Order 28', LIVE_EVAL_POLICY_URLS_.eo28),
+          et_(' and the '),
+          el_('UAW ASE contract (Article 22)', LIVE_EVAL_POLICY_URLS_.contract),
+          et_(', your evaluation and response become part of your personnel file. Please have your time sheet ready to upload when you submit.')
+        )
+      ];
+    } else {
+      after = [
+        epara_(
+          et_('UW '),
+          el_('Executive Order 28', LIVE_EVAL_POLICY_URLS_.eo28),
+          et_(', Graduate School '),
+          el_('Policy 5.1', LIVE_EVAL_POLICY_URLS_.gs51),
+          et_(', and the '),
+          el_('UAW ASE contract (Article 22)', LIVE_EVAL_POLICY_URLS_.contract),
+          et_(' require timely written TA evaluations for each quarter of employment.')
+        )
+      ];
+    }
+  } else {
+    subject = '[TA Evaluation] Action needed by ' + dueShort + ': evaluate your TA ' + taName + ' (' + courseCode + ', ' + term + ')';
+    before = [
+      epara_(
+        et_('Please evaluate '),
+        eb_(taName),
+        et_(', your Teaching Assistant for '),
+        eb_(courseCode + ' (' + term + ')'),
+        et_('. Open the '),
+        formUrl ? el_('Start TA Evaluation Form', formUrl) : et_('Start TA Evaluation Form'),
+        et_(' to submit Stage 1. It takes about 10 minutes, and your draft saves automatically as you work.')
+      ),
+      epara_(
+        et_('Why this matters: UW '),
+        el_('Executive Order 28', LIVE_EVAL_POLICY_URLS_.eo28),
+        et_(' calls for regular written evaluations of graduate student appointees with an opportunity to respond. Graduate School '),
+        el_('Policy 5.1', LIVE_EVAL_POLICY_URLS_.gs51),
+        et_(' requires faculty observation during a TA\'s first two quarters, and Anthropology collects an evaluation every quarter for the TA\'s personnel file ('),
+        el_('UAW ASE contract, Article 22', LIVE_EVAL_POLICY_URLS_.contract),
+        et_(').')
+      )
+    ];
+    after = [
+      epara_(
+        et_('Please complete your evaluation by '),
+        eb_(dueLong),
+        et_('. After you submit, '),
+        eb_(taName),
+        et_(' will review and respond, and you will be asked to sign off. You, '),
+        eb_(taName),
+        et_(', and the Graduate Program Coordinator will receive the final signed PDF.')
+      )
+    ];
+  }
+
+  const rendered = renderTaAllocEmail_({
+    settings: settings,
+    greeting: greeting,
+    before: before,
+    after: after,
+    senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology)',
+    systemLabel: 'TA Evaluation System',
+    signInNote: 'Open the link while signed in to Google as ' + recipientEmail + '. If you see a sign-in prompt, try a private browser window.',
+    referenceId: evalId || (courseCode + '-' + term)
+  });
+
+  return {
+    templateCode: templateCode,
+    to: recipientEmail,
+    cc: '',
+    action: action,
+    formUrl: formUrl,
+    dueDate: due.toISOString(),
+    subject: subject,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo
+  };
+}
+
+/**
+ * Pure summary helper (Wave O7): summarize external TA_Evaluations rows with
+ * optional quarter filter and live status breakdown.
+ */
+function summarizeLiveTaEvaluations_(evalRows, quarterInput, webAppUrl) {
+  const targetTerm = quarterInput ? normalizeTermForEval_(quarterInput) : '';
+  const baseUrl = String(webAppUrl || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim();
+  const byStatus = {
+    NOT_STARTED: 0,
+    PROF_EVAL_PENDING: 0,
+    TA_RESPONSE_PENDING: 0,
+    PROF_SIGN_PENDING: 0,
+    PDF_GENERATING: 0,
+    COMPLETED: 0,
+    ESCALATED: 0
+  };
+  const rows = [];
+
+  (evalRows || []).forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const evalId = String(r.Evaluation_ID || '').trim();
+    const courseCode = String(r.Course_Code || '').trim();
+    const taEmail = String(r.TA_Email || '').trim();
+    if (!evalId && !courseCode && !taEmail) return;
+    const term = String(r.Term || '').trim();
+    if (targetTerm && normalizeTermForEval_(term) !== targetTerm) return;
+
+    const st = String(r.Status || 'NOT_STARTED').trim().toUpperCase() || 'NOT_STARTED';
+    byStatus[st] = (byStatus[st] || 0) + 1;
+
+    const action = liveActionForStatus_(st);
+    const token = String(r.Secure_Token || '').trim();
+    const formUrl = (action && token && baseUrl)
+      ? (baseUrl + '?action=' + action + '&token=' + encodeURIComponent(token))
+      : '';
+
+    let timesheetUploaded = Boolean(r._timesheetUploaded);
+    if (!timesheetUploaded && r.Data_Payload) {
+      try {
+        const p = JSON.parse(r.Data_Payload);
+        if (p && p.timesheetFileId) timesheetUploaded = true;
+      } catch (e) {}
+    }
+
+    rows.push({
+      evaluationId: evalId,
+      courseCode: courseCode,
+      term: term,
+      profName: String(r.Prof_Name || '').trim(),
+      profEmail: String(r.Prof_Email || '').trim(),
+      taName: String(r.TA_Name || '').trim(),
+      taEmail: taEmail,
+      status: st,
+      reminderCount: Number(r.Reminder_Count || 0),
+      timesheetUploaded: timesheetUploaded,
+      pdfUrl: String(r.Final_PDF_Link || '').trim(),
+      lastActionDate: r.Last_Action_Date instanceof Date ? r.Last_Action_Date.toISOString() : String(r.Last_Action_Date || '').trim(),
+      formUrl: formUrl
+    });
+  });
+
+  return {
+    term: targetTerm,
+    total: rows.length,
+    byStatus: byStatus,
+    rows: rows
+  };
+}
+
+function getLiveTaEvaluationsSummary(quarterInput) {
+  assertAdmin_();
+  const settings = getSettings_();
+  const evalRows = readExternalTaEvaluations_();
+  return summarizeLiveTaEvaluations_(evalRows, quarterInput, settings.TA_EVAL_WEB_APP_URL);
+}
+
+/**
+ * Admin endpoint (Wave O7): launch NOT_STARTED live TA Evaluations directly from
+ * Launch or Workbench. Strictly blocked in Safe Mode / -DRYRUN cycles.
+ */
+function launchLiveTaEvaluationsFromApp(opts) {
+  const actor = assertAdmin_();
+  const o = (typeof opts === 'string') ? { quarter: opts } : (opts || {});
+  const settings = getSettings_();
+  let activeCycle = null;
+  try { activeCycle = getActiveCycleRow_(); } catch (e) {}
+  assertCanPushToTaEvaluations_(settings, activeCycle);
+
+  const targetTerm = o.quarter ? normalizeTermForEval_(o.quarter) : '';
+  const limit = Number(o.limit || 0);
+  let evalIdFilter = null;
+  if (Array.isArray(o.evalIds) && o.evalIds.length) {
+    evalIdFilter = {};
+    o.evalIds.forEach(function (id) {
+      const k = String(id || '').trim();
+      if (k) evalIdFilter[k] = true;
+    });
+  }
+
+  const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
+  const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
+  if (!evalSh) throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
+  if (evalSh.getLastRow() < 2) {
+    return { ok: true, term: targetTerm, launched: 0, skippedCount: 0, skipped: [], items: [] };
+  }
+
+  const data = evalSh.getDataRange().getValues();
+  const headers = data[0].map(function (h) { return String(h || '').trim(); });
+  const col = {};
+  headers.forEach(function (h, i) { if (h) col[h] = i; });
+
+  const allExistingIds = [];
+  for (let i = 1; i < data.length; i++) {
+    allExistingIds.push(col.Evaluation_ID !== undefined ? data[i][col.Evaluation_ID] : '');
+  }
+  let nextNum = nextLiveEvaluationNumber_(allExistingIds);
+
+  const extAuditSh = evalSs.getSheetByName('Audit_Log');
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const tokenExpiryIso = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function setCol(rowNumber, colName, value) {
+    if (col[colName] !== undefined) {
+      evalSh.getRange(rowNumber, col[colName] + 1).setValue(value);
+    }
+  }
+
+  let launched = 0;
+  const skipped = [];
+  const items = [];
+
+  for (let r = 1; r < data.length; r++) {
+    if (limit > 0 && launched >= limit) break;
+    const row = data[r];
+    const rowNum = r + 1;
+    const status = String(col.Status !== undefined ? row[col.Status] : '').trim().toUpperCase();
+    if (status !== 'NOT_STARTED') continue;
+
+    const term = String(col.Term !== undefined ? row[col.Term] : '').trim();
+    if (targetTerm && normalizeTermForEval_(term) !== targetTerm) continue;
+
+    let evaluationId = String(col.Evaluation_ID !== undefined ? row[col.Evaluation_ID] : '').trim();
+    if (evalIdFilter && (!evaluationId || !evalIdFilter[evaluationId])) continue;
+
+    const courseCode = String(col.Course_Code !== undefined ? row[col.Course_Code] : '').trim();
+    const profName = String(col.Prof_Name !== undefined ? row[col.Prof_Name] : '').trim();
+    const profEmail = String(col.Prof_Email !== undefined ? row[col.Prof_Email] : '').trim();
+    const taName = String(col.TA_Name !== undefined ? row[col.TA_Name] : '').trim();
+    const taEmail = String(col.TA_Email !== undefined ? row[col.TA_Email] : '').trim();
+
+    if (!emailRe.test(profEmail) || !emailRe.test(taEmail)) {
+      skipped.push({
+        rowNumber: rowNum,
+        evaluationId: evaluationId,
+        courseCode: courseCode,
+        reason: !emailRe.test(profEmail) ? 'Invalid or blank Prof_Email' : 'Invalid or blank TA_Email'
+      });
+      continue;
+    }
+
+    if (!evaluationId) {
+      evaluationId = 'EVAL-' + (nextNum++);
+      setCol(rowNum, 'Evaluation_ID', evaluationId);
+    }
+
+    const token = Utilities.getUuid();
+    setCol(rowNum, 'Secure_Token', token);
+    setCol(rowNum, 'Token_Expiry', tokenExpiryIso);
+    setCol(rowNum, 'Status', 'PROF_EVAL_PENDING');
+    setCol(rowNum, 'Created_Date', nowIso);
+    setCol(rowNum, 'Last_Action_Date', nowIso);
+    setCol(rowNum, 'Reminder_Count', 0);
+    setCol(rowNum, 'Payload_Version', 1);
+
+    if (extAuditSh) {
+      try {
+        extAuditSh.appendRow([
+          nowIso,
+          actor,
+          'LAUNCH',
+          evaluationId,
+          'NOT_STARTED',
+          'PROF_EVAL_PENDING',
+          JSON.stringify({ source: 'ta-allocation-workflow' }),
+          ''
+        ]);
+      } catch (extAudErr) {}
+    }
+
+    const mail = composeLiveTaEvalEmail_('PROF_EVAL', {
+      Evaluation_ID: evaluationId,
+      Course_Code: courseCode,
+      Term: term,
+      Prof_Name: profName,
+      Prof_Email: profEmail,
+      TA_Name: taName,
+      TA_Email: taEmail,
+      Secure_Token: token,
+      Status: 'PROF_EVAL_PENDING'
+    }, {
+      settings: settings,
+      token: token,
+      now: now
+    });
+
+    GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
+      name: mail.senderName,
+      replyTo: mail.replyTo,
+      htmlBody: mail.htmlBody
+    });
+
+    items.push({
+      evaluationId: evaluationId,
+      courseCode: courseCode,
+      term: term,
+      profEmail: profEmail,
+      taEmail: taEmail,
+      status: 'PROF_EVAL_PENDING',
+      formUrl: mail.formUrl
+    });
+    launched++;
+  }
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  try {
+    syncTaEvaluationsBack_(null, { recordAudit: false });
+  } catch (syncErr) {}
+
+  logAudit_('LAUNCH_LIVE_TA_EVALUATIONS', 'Evaluations', targetTerm || 'ALL', '', launched + ' launched', {
+    term: targetTerm,
+    launched: launched,
+    skippedCount: skipped.length,
+    actor: actor
+  });
+
+  return {
+    ok: true,
+    term: targetTerm,
+    launched: launched,
+    skippedCount: skipped.length,
+    skipped: skipped,
+    items: items
+  };
+}
+
+/**
+ * Admin endpoint (Wave O7): send a live TA Evaluation reminder to the currently
+ * responsible party (`Prof_Email` or `TA_Email`) with their live action URL.
+ * Strictly blocked in Safe Mode / -DRYRUN cycles.
+ */
+function sendLiveTaEvaluationReminderFromApp(evalId) {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  let activeCycle = null;
+  try { activeCycle = getActiveCycleRow_(); } catch (e) {}
+  assertCanPushToTaEvaluations_(settings, activeCycle);
+
+  const targetId = String(evalId || '').trim();
+  if (!targetId) throw new Error('Specify an Evaluation_ID to send a reminder.');
+
+  const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
+  const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
+  if (!evalSh || evalSh.getLastRow() < 2) {
+    throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
+  }
+
+  const data = evalSh.getDataRange().getValues();
+  const headers = data[0].map(function (h) { return String(h || '').trim(); });
+  const col = {};
+  headers.forEach(function (h, i) { if (h) col[h] = i; });
+
+  let foundIdx = -1;
+  for (let r = 1; r < data.length; r++) {
+    const id = String(col.Evaluation_ID !== undefined ? data[r][col.Evaluation_ID] : '').trim();
+    if (id === targetId) {
+      foundIdx = r;
+      break;
+    }
+  }
+  if (foundIdx === -1) {
+    throw new Error('Live TA evaluation not found: ' + targetId);
+  }
+
+  const row = data[foundIdx];
+  const rowNum = foundIdx + 1;
+  const status = String(col.Status !== undefined ? row[col.Status] : '').trim().toUpperCase();
+  if (['PROF_EVAL_PENDING', 'TA_RESPONSE_PENDING', 'PROF_SIGN_PENDING'].indexOf(status) === -1) {
+    throw new Error('Reminders can only be sent for pending evaluations (current status: ' + status + ').');
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  let token = String(col.Secure_Token !== undefined ? row[col.Secure_Token] : '').trim();
+  if (!token) {
+    token = Utilities.getUuid();
+    if (col.Secure_Token !== undefined) evalSh.getRange(rowNum, col.Secure_Token + 1).setValue(token);
+    if (col.Token_Expiry !== undefined) {
+      evalSh.getRange(rowNum, col.Token_Expiry + 1).setValue(new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString());
+    }
+  }
+
+  const rowObj = {
+    Evaluation_ID: targetId,
+    Course_Code: String(col.Course_Code !== undefined ? row[col.Course_Code] : '').trim(),
+    Term: String(col.Term !== undefined ? row[col.Term] : '').trim(),
+    Prof_Name: String(col.Prof_Name !== undefined ? row[col.Prof_Name] : '').trim(),
+    Prof_Email: String(col.Prof_Email !== undefined ? row[col.Prof_Email] : '').trim(),
+    TA_Name: String(col.TA_Name !== undefined ? row[col.TA_Name] : '').trim(),
+    TA_Email: String(col.TA_Email !== undefined ? row[col.TA_Email] : '').trim(),
+    Status: status,
+    Secure_Token: token
+  };
+
+  const mail = composeLiveTaEvalEmail_('REMINDER', rowObj, {
+    settings: settings,
+    token: token,
+    now: now
+  });
+
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRe.test(String(mail.to || '').trim())) {
+    throw new Error('Cannot send reminder for ' + targetId + ': responsible party email is invalid or missing.');
+  }
+
+  GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
+    name: mail.senderName,
+    replyTo: mail.replyTo,
+    htmlBody: mail.htmlBody
+  });
+
+  const prevCount = Number(col.Reminder_Count !== undefined ? row[col.Reminder_Count] : 0) || 0;
+  const nextCount = prevCount + 1;
+  if (col.Reminder_Count !== undefined) evalSh.getRange(rowNum, col.Reminder_Count + 1).setValue(nextCount);
+  if (col.Last_Action_Date !== undefined) evalSh.getRange(rowNum, col.Last_Action_Date + 1).setValue(nowIso);
+
+  const extAuditSh = evalSs.getSheetByName('Audit_Log');
+  if (extAuditSh) {
+    try {
+      extAuditSh.appendRow([
+        nowIso,
+        actor,
+        'REMINDER_SENT',
+        targetId,
+        status,
+        status,
+        JSON.stringify({ recipient: mail.to, reminderCount: nextCount, source: 'ta-allocation-workflow' }),
+        ''
+      ]);
+    } catch (extAudErr) {}
+  }
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  logAudit_('SEND_LIVE_TA_EVAL_REMINDER', 'Evaluation', targetId, String(prevCount), String(nextCount), {
+    recipient: mail.to,
+    status: status,
+    reminderCount: nextCount,
+    actor: actor
+  });
+
+  return {
+    ok: true,
+    evalId: targetId,
+    recipient: mail.to,
+    status: status,
+    reminderCount: nextCount
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeTermForEval_,
@@ -2146,6 +2738,12 @@ if (typeof module !== 'undefined' && module.exports) {
     submitSafeModeTaResponse,
     submitSafeModeProfFinalSign,
     sendSafeModeEvalReminder,
-    cleanupSafeModeEvaluations
+    cleanupSafeModeEvaluations,
+    nextLiveEvaluationNumber_,
+    composeLiveTaEvalEmail_,
+    summarizeLiveTaEvaluations_,
+    getLiveTaEvaluationsSummary,
+    launchLiveTaEvaluationsFromApp,
+    sendLiveTaEvaluationReminderFromApp
   };
 }

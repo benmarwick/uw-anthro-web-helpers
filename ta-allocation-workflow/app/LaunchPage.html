@@ -65,36 +65,67 @@
     .muted { color: var(--muted); font-size: 12px; }
     a { color: var(--primary); }
 
-    /* Top Current Stage & Next Action Bar */
-    .stage-hero {
-      background: var(--tint);
+    /* Academic Year Concurrent Switcher Bar (Wave O2/O3) */
+    .cycle-switcher-bar {
+      background: #fff;
       border: 1px solid var(--border);
-      border-left: 4px solid var(--primary);
+      border-left: 3px solid var(--primary);
       border-radius: 4px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
       display: flex;
+      align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .cycle-switcher-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+    }
+    .cycle-switcher-btns {
+      display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 6px;
     }
-    .stage-hero .sh-kicker {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: .06em;
-      font-weight: 700;
-      color: var(--primary);
-    }
-    .stage-hero .sh-title {
-      font-size: 16px;
-      font-weight: 700;
+    .cycle-btn {
+      background: #fff;
       color: var(--dark);
-      margin: 1px 0 2px;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 3px;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
     }
-    .stage-hero .sh-desc {
-      font-size: 12.5px;
-      color: var(--text);
+    .cycle-btn:hover { background: var(--tint); border-color: var(--primary); }
+    .cycle-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .cycle-btn.active .uw-spin {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+    }
+    .cycle-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .qfill-compact {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      font-size: 11px;
+      line-height: 1.25;
+      padding-top: 2px;
+    }
+    .qfill-compact .qfill-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
 
     /* Compact Minimalist Tufte Status Monitors Strip (Wave G7 / H6) */
@@ -182,30 +213,9 @@
       vertical-align: middle;
     }
     .tufte-table tr:last-child td { border-bottom: none; }
-    .tufte-table tr.task-row { cursor: pointer; transition: background 0.12s ease; }
+    .tufte-table tr.task-row { cursor: pointer; transition: background 0.12s ease; color: var(--text); }
     .tufte-table tr.task-row:hover { background: #F7F5FA; }
-    .tufte-table tr.stage-completed {
-      opacity: 0.72;
-      color: #7A7F87 !important;
-    }
-    .tufte-table tr.stage-completed:hover { opacity: 0.92; }
-    .tufte-table tr.stage-completed td,
-    .tufte-table tr.stage-completed td:first-child,
-    .tufte-table tr.stage-completed .stage-tip,
-    .tufte-table tr.stage-completed .task-chev,
-    .tufte-table tr.stage-completed .tufte-frac,
-    .tufte-table tr.stage-completed .tufte-pct,
-    .tufte-table tr.stage-completed .muted,
-    .tufte-table tr.stage-completed a {
-      font-weight: 500;
-      color: #7A7F87 !important;
-    }
-    .tufte-table tr.stage-completed .stage-tip {
-      border-bottom-color: #B8BDC5;
-    }
-    .tufte-table tr.stage-completed svg {
-      opacity: 0.6;
-    }
+    .tufte-table tr.task-row td:first-child { font-weight: 600; color: var(--text); }
     .portal-link {
       color: var(--dark);
       font-weight: 600;
@@ -233,20 +243,6 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .uw-spin { animation-duration: 2s; }
-    }
-    .tufte-table tr.stage-current {
-      background: var(--tint);
-      color: var(--dark);
-      font-weight: 700;
-    }
-    .tufte-table tr.stage-current td:first-child {
-      border-left: 3px solid var(--primary);
-      padding-left: 8px;
-      color: var(--dark);
-    }
-    .tufte-table tr.stage-upcoming td:first-child {
-      font-weight: 500;
-      color: var(--text);
     }
     .task-chev {
       display: inline-block;
@@ -465,7 +461,8 @@
       border: 1px solid var(--border);
       color: #374151;
     }
-    .tag.custom, .tag.now { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .tag.custom { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .tag.in-progress { background: var(--tint); color: var(--primary); border-color: var(--border); font-weight: 600; }
     .tag.ok { background: #EEF7F1; color: var(--ok); border-color: #B7DEC5; }
     .tag.alert { background: #F8F6F0; color: #5C4A22; border-color: #D4C7A3; }
     .cf-ok { background: #EEF7F1; color: var(--ok); font-weight: 600; }
@@ -611,17 +608,10 @@
     <div id="safeModeBanner" role="alert"></div>
     <div id="globalBanner" role="status" aria-live="polite"></div>
 
-    <!-- 1. CURRENT STAGE & NEXT ACTION HERO BAR -->
-    <div class="stage-hero" id="currentStageHero">
-      <div>
-        <div class="sh-kicker" id="heroStepLabel">Current Lifecycle Stage</div>
-        <div class="sh-title" id="heroTitle">Loading cycle status...</div>
-        <div class="sh-desc" id="heroSummary">Checking live counts across core TA workflow tasks.</div>
-      </div>
-      <div id="heroActionBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <button id="heroPushEvalBtn" type="button" class="btn ok" style="display:none" onclick="pushQuarterFromLaunch(this.getAttribute('data-quarter'))" data-tip="Copies confirmed TA assignments for the ending quarter into the companion TA Evaluation System spreadsheet so instructor and TA evaluations can launch." aria-label="Push ending quarter assignments to TA Evaluations">Push Quarter to TA Evaluations</button>
-        <a id="heroCtaBtn" class="btn" target="_blank" rel="noopener" href="#" data-tip="Opens the primary workspace or expands the workflow step needed right now for the active cycle." aria-label="Open primary portal or workflow step for the current lifecycle stage">Open Portal →</a>
-      </div>
+    <!-- 1. ACADEMIC YEAR CONCURRENT SWITCHER BAR (WAVE O2/O3) -->
+    <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
+      <span class="cycle-switcher-lbl">Academic Year</span>
+      <div class="cycle-switcher-btns"><span class="muted">Loading academic years...</span></div>
     </div>
 
     <!-- 1B. LIVE STATUS MONITORS STRIP (OUTSIDE NUMBERED LIFECYCLE TASKS — WAVE G7 / H6) -->
@@ -751,11 +741,25 @@
       evaluationsAndTimesheets: 'Workbench'
     };
     let DASH = null;
+    let ACTIVE_CYCLE_ID = (function initCycleId() {
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        const fromUrl = String(sp.get('cycle') || '').trim();
+        if (fromUrl) return fromUrl;
+      } catch (_) {}
+      return String(document.body.getAttribute('data-cycle') || '').trim();
+    })();
     let pendingMyGradConfig = null;
     let INITIAL_AUTO_EXPANDED = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
     const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', evalReadinessHtml: '' };
+
+    function workbenchUrl(appUrl, cycleId) {
+      const base = String(appUrl || '') + '?view=workbench';
+      const cid = String(cycleId || ACTIVE_CYCLE_ID || '').trim();
+      return cid ? (base + '&cycle=' + encodeURIComponent(cid)) : base;
+    }
 
     function bmUrls() {
       return (DASH && DASH.bookmarkletLinks) || DEFAULT_BM_LINKS;
@@ -895,11 +899,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       el.className = 'status-line' + (cls ? (' ' + cls) : '');
-      if (cls === 'busy' && text) {
-        el.innerHTML = SPIN_HTML + esc(text);
-      } else {
-        el.textContent = text || '';
-      }
+      el.textContent = text || '';
     }
 
     function setMsgHtml(id, html, cls) {
@@ -907,21 +907,20 @@
       const el = document.getElementById(id);
       if (!el) return;
       el.className = 'status-line' + (cls ? (' ' + cls) : '');
-      el.innerHTML = (cls === 'busy' && html) ? (SPIN_HTML + html) : (html || '');
+      el.innerHTML = html || '';
     }
 
     function renderStatusSpan(id) {
       const cached = UI_CACHE.msgs[id] || { text: '', html: '', cls: '' };
       const body = cached.html ? cached.html : esc(cached.text);
-      const inner = (cached.cls === 'busy' && body) ? (SPIN_HTML + body) : body;
-      return '<span id="' + esc(id) + '" class="status-line' + (cached.cls ? (' ' + esc(cached.cls)) : '') + '" role="status" aria-live="polite">' + inner + '</span>';
+      return '<span id="' + esc(id) + '" class="status-line' + (cached.cls ? (' ' + esc(cached.cls)) : '') + '" role="status" aria-live="polite">' + body + '</span>';
     }
 
     function updateSenderPreview() {
       const name = (document.getElementById('gpcName').value || '').trim() || 'GPC Name';
       const email = (document.getElementById('gpcEmail').value || '').trim() || 'gpc@uw.edu';
       document.getElementById('senderPreviewText').textContent =
-        name + ', Graduate Program Coordinator (UW Anthropology TA Allocation)';
+        name + ', Graduate Program Coordinator (UW Anthropology)';
       document.getElementById('replyToPreviewText').textContent = email;
     }
     document.getElementById('gpcName').addEventListener('input', updateSenderPreview);
@@ -1108,6 +1107,72 @@
       '</div>';
     }
 
+    function buildStep3ToolsHtml(d) {
+      const appUrl = d.appUrl || '';
+      const applyUrl = d.studentApplyUrl || (appUrl + '?view=apply');
+      const aseUrl = d.aseDocUrl || (appUrl + '?view=ase-doc');
+      const cyc = d.cycle || {};
+      const cid = String(cyc.Cycle_ID || '').trim() || '2027-28';
+      const qSpan = [cyc.Quarter_AU || 'AUT', cyc.Quarter_WI || 'WIN', cyc.Quarter_SP || 'SPR'].join(', ');
+      const dueDate = cyc.App_Due_Date || '[Set Application Due Date in Cycle Schedule Dates below]';
+      const gpcName = (d.gpc && d.gpc.name) || 'Graduate Program Coordinator';
+      const gpcEmail = (d.gpc && d.gpc.email) || '';
+      const draftText = [
+        'Subject: Call for ' + cid + ' Graduate TA Applications (' + qSpan + ') — Due ' + dueDate,
+        '',
+        'Dear Anthropology Graduate Students,',
+        '',
+        'Applications for ' + cid + ' Teaching Assistantships (' + qSpan + ') are now open. Please submit your application by ' + dueDate + '.',
+        '',
+        'Before applying, review the ' + cid + ' ASE Policy and Course Eligibility Criteria:',
+        aseUrl,
+        '',
+        'Submit your TA application online here (sign in with your @uw.edu Google account):',
+        applyUrl,
+        '',
+        'What to prepare and check in the application form:',
+        '- Sign in with your @uw.edu Google account so your profile and pre-filled coursework load automatically.',
+        '- Confirm your availability for ' + qSpan + ' and indicate any guaranteed-funding quarters; upload your current funding offer letter PDF if applicable.',
+        '- Review your pre-filled coursework eligibility items and check any additional courses or criteria you satisfy.',
+        '- Upload your current CV, unofficial UW transcript PDF, and OEA teaching evaluations (if you have taught previously).',
+        '- Click Submit Final Application before ' + dueDate + '.',
+        '',
+        'Questions about TA eligibility, funding guarantees, or course criteria? Reply directly to this email' + (gpcEmail ? (' (' + gpcEmail + ')') : '') + '.',
+        '',
+        'Best regards,',
+        gpcName,
+        'Graduate Program Coordinator, UW Department of Anthropology'
+      ].join('\n');
+
+      const checklistOpen = SUB_DETAILS_OPEN.subGoLiveAppsChecklist ? ' open' : '';
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subCallForApps">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Call for Student TA Applications (' + esc(cid) + ')</span>' +
+            '<span class="tag">' + esc(cyc.App_Due_Date ? ('Due ' + cyc.App_Due_Date) : 'Due date not set') + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 6px">Direct application link for students: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></p>' +
+          '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
+            '<button type="button" class="btn secondary" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the direct Student TA Application Form URL (?view=apply) to your clipboard.') + '>Copy Form Link</button>' +
+            '<button type="button" class="btn" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including cycle dates, ASE Document link, and Student Application link) to your clipboard.') + '>Copy Announcement</button>' +
+            renderStatusSpan('callForAppsMsg') +
+          '</div>' +
+          '<label for="callForAppsDraft">Copy-Ready Email Announcement to Graduate Student Listserv</label>' +
+          '<textarea id="callForAppsDraft" rows="10" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(draftText) + '</textarea>' +
+          '<details class="sub-acc" id="subGoLiveAppsChecklist"' + checklistOpen + ' ontoggle="SUB_DETAILS_OPEN.subGoLiveAppsChecklist=this.open">' +
+            '<summary>Go-Live Checklist: Opening the Call for Applications</summary>' +
+            '<ol class="sync-guide" style="margin-top:6px">' +
+              '<li>Confirm <strong>Step 0</strong> continuing roster, incoming admitted cohort, MyGrad IDs, and transcript eligibility pre-fill are synced.</li>' +
+              '<li>Confirm <strong>Step 2</strong> official ASE Document (Part I + Part II courses and criteria) is published for the target cycle.</li>' +
+              '<li>Use the <strong>Academic Year Switcher</strong> above to select <strong>Next Academic Year (2027-28)</strong> when opening next year\'s application call.</li>' +
+              '<li>Confirm <code>App_Open_Date</code> / <code>App_Due_Date</code> in Cycle Schedule Dates below and verify <code>SAFE_MODE_EMAIL_ONLY = FALSE</code> when ready for live student submissions.</li>' +
+              '<li>Click <strong>Copy Announcement</strong> above and email the graduate student listserv with the application link and deadline.</li>' +
+            '</ol>' +
+          '</details>' +
+        '</div>' +
+      '</div>';
+    }
+
     function buildStep4ToolsHtml(d) {
       const fr = d.freshness || {};
       const autoFillTip = 'Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from 5 UW sources (Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages) without overwriting manual edits.';
@@ -1174,6 +1239,10 @@
           '<div id="evalReadinessOut" style="margin-top:6px">' + (UI_CACHE.evalReadinessHtml || '') + '</div>' +
         '</div>';
 
+      const liveEvals = d.liveTaEvaluations || { term: '', total: 0, byStatus: {}, rows: [] };
+      const liveRows = Array.isArray(liveEvals.rows) ? liveEvals.rows : [];
+      const liveByStatus = liveEvals.byStatus || {};
+
       let evalPushCardHtml = '';
       if (isSandbox) {
         const safePushTip = 'Copies active-cycle assignments for the selected quarter into the isolated TA_Evaluations_SafeMode tab in the Master Spreadsheet (zero writes to live production TA_Evaluations).';
@@ -1220,7 +1289,7 @@
           '<div class="task-tool-card" id="subEvalPush">' +
             '<div class="task-tool-hdr">' +
               '<span class="task-tool-title">Safe-Mode TA Evaluations Sandbox</span>' +
-              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter + ' · Sandbox') : 'Isolated · TA_Evaluations_SafeMode') + '</span>' +
+              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'in-progress' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter + ' · Sandbox') : 'Isolated · TA_Evaluations_SafeMode') + '</span>' +
             '</div>' +
             '<p class="muted" style="margin:0 0 8px">Run the complete 3-stage TA evaluation workflow safely without touching live <code>TA_Evaluations</code>. All emails redirect exclusively to <strong>' + esc(gpcEmail) + '</strong> (CC stripped). ' + (qSummaryLines ? ('<br>' + qSummaryLines) : '') + '</p>' +
             '<div class="actions" style="margin-top:0;gap:6px">' +
@@ -1241,20 +1310,67 @@
             goLiveBarHtml +
           '</div>';
       } else {
+        const liveLaunchTip = 'Assigns EVAL IDs and secure tokens to pending NOT_STARTED rows in live TA_Evaluations and emails Stage 1 evaluation links directly to course instructors.';
+        const liveSyncTip = 'Reads live TA_Evaluations and syncs Evaluation IDs, statuses, timesheet archive flags, and signed PDF links back into Master Assignments.';
+        const liveStatusParts = Object.keys(liveByStatus).filter(k => liveByStatus[k] > 0).map(k => esc(k) + ': ' + liveByStatus[k]);
+        const liveTableHtml = liveRows.length
+          ? '<div style="margin-top:8px;overflow-x:auto">' +
+              '<div class="muted" style="margin-bottom:4px"><strong>' + liveRows.length + ' live TA Evaluation row(s)</strong>' +
+                (liveStatusParts.length ? (' · ' + liveStatusParts.join(' · ')) : '') +
+              '</div>' +
+              '<table class="mini-table">' +
+                '<thead><tr><th>Eval ID</th><th>Course</th><th>Instructor</th><th>TA</th><th>Status</th><th>Timesheet</th><th>Reminders</th><th>Actions</th></tr></thead>' +
+                '<tbody>' +
+                  liveRows.map(row => {
+                    const eid = row.evaluationId || row.Evaluation_ID || '';
+                    const st = String(row.status || row.Status || 'NOT_STARTED').toUpperCase();
+                    const canRemind = Boolean(eid) && (st === 'PROF_EVAL_PENDING' || st === 'TA_RESPONSE_PENDING' || st === 'PROF_SIGN_PENDING');
+                    const actParts = [];
+                    if (canRemind) {
+                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" onclick="sendLiveEvalReminderFromLaunch(\'' + esc(eid) + '\', this)"' + tipAttrs('Send one reminder email to the person currently responsible for ' + eid + ' (' + st + ').') + '>Send Reminder</button>');
+                    }
+                    if (row.pdfUrl) {
+                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.pdfUrl) + '"' + tipAttrs('Open the signed TA Evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
+                    }
+                    const tsLabel = row.timesheetUploaded ? 'Uploaded' : 'Pending';
+                    return '<tr>' +
+                      '<td><code>' + esc(eid || 'Pending') + '</code></td>' +
+                      '<td><strong>' + esc(row.courseCode || '') + '</strong> <span class="muted">' + esc(row.term || '') + '</span></td>' +
+                      '<td>' + esc(row.profName || row.profEmail || '—') + '</td>' +
+                      '<td>' + esc(row.taName || row.taEmail || '—') + '</td>' +
+                      '<td><span class="tag' + (st === 'COMPLETED' ? ' ok' : (canRemind ? ' in-progress' : '')) + '">' + esc(st) + '</span></td>' +
+                      '<td class="muted">' + esc(tsLabel) + '</td>' +
+                      '<td class="num">' + Number(row.reminderCount || 0) + '</td>' +
+                      '<td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + (actParts.length ? actParts.join(' ') : '<span class="muted">—</span>') + '</td>' +
+                    '</tr>';
+                  }).join('') +
+                '</tbody>' +
+              '</table>' +
+            '</div>'
+          : '<p class="muted" style="margin:8px 0 0">No live TA_Evaluations rows loaded yet. Push confirmed assignments in Step 1 above or sync statuses back.</p>';
+
         evalPushCardHtml =
           '<div class="task-tool-card" id="subEvalPush">' +
             '<div class="task-tool-hdr">' +
-              '<span class="task-tool-title">End-of-Quarter TA Evaluation Launch</span>' +
-              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Quarter Status')) + '</span>' +
+              '<span class="task-tool-title">Live TA Evaluations Control Panel</span>' +
+              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'in-progress' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Live Mode')) + '</span>' +
             '</div>' +
-            '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Select a quarter to push confirmed TA assignments to the companion TA Evaluation System.') + '</p>' +
-            '<div class="actions" style="margin-top:0">' +
-              '<select id="evalPushQuarter" style="width:auto;min-width:110px">' +
+            '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Push confirmed TA assignments to TA_Evaluations, launch instructor evaluation invites, send reminders, and sync signed PDFs back directly from here.') + '</p>' +
+            '<div class="actions" style="margin-top:0;gap:6px">' +
+              '<select id="evalPushQuarter" style="width:auto;min-width:96px" onchange="updateLiveEvalPushBtnLabel()">' +
                 qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
               '</select>' +
-              '<button type="button" class="btn ok" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push Quarter to TA Evaluations</button>' +
-              renderStatusSpan('evalPushMsg') +
+              '<button type="button" class="btn" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>1. Push ' + esc(defaultPushQ) + ' to TA_Evaluations</button>' +
+              '<select id="liveEvalLaunchLimit" style="width:auto;min-width:132px" aria-label="Number of live evaluation rows to launch">' +
+                '<option value="0" selected>All NOT_STARTED rows</option>' +
+                '<option value="1">1 sample row</option>' +
+                '<option value="3">3 sample rows</option>' +
+              '</select>' +
+              '<button type="button" class="btn ok" id="launchLiveEvalsBtn" onclick="launchLiveEvalsFromLaunch()"' + tipAttrs(liveLaunchTip) + '>2. Launch Pending Evaluations</button>' +
+              '<button type="button" class="btn secondary" id="syncLiveEvalsBtn" onclick="syncLiveEvalsFromLaunch()"' + tipAttrs(liveSyncTip) + '>3. Sync Statuses &amp; PDFs Back</button>' +
             '</div>' +
+            '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
+            liveTableHtml +
             goLiveBarHtml +
           '</div>';
       }
@@ -1313,24 +1429,29 @@
         if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
         if (d.cycle && d.cycle.Published_PDF_URL) resources.push({ label: 'Published Cycle ASE PDF', url: d.cycle.Published_PDF_URL });
       } else if (t.key === 'applicationsAndFunding') {
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '"' + tipAttrs('Opens the Student TA Application Form in a new tab (useful for testing pre-fill behavior or previewing the student form).') + '>Open Student Application Form →</a>');
         actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands Step 0 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
-        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
         if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review Sheet', url: res.gradReviewSheetUrl });
+        embeddedToolsHtml = buildStep3ToolsHtml(d);
       } else if (t.key === 'rankAndSendOffers') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and batch send TA-1/TA-2 offer emails.') + '>Open Allocation Workbench →</a>');
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and batch send TA-1/TA-2 offer emails.') + '>Open Allocation Workbench →</a>');
         resources.push({ label: 'ASE Ranking Rules (Section C)', url: appUrl + '?view=ase-doc&section=C' });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         embeddedToolsHtml = buildStep4ToolsHtml(d);
       } else if (t.key === 'jobDescriptions') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to monitor Job Description completion status and resend instructor JD invite links if needed.') + '>Track Job Descriptions on Workbench →</a>');
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to monitor Job Description completion status and resend instructor JD invite links if needed.') + '>Track Job Descriptions on Workbench →</a>');
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Job Descriptions Tab (Master Sheet)', url: res.masterSpreadsheetUrl });
       } else if (t.key === 'evaluationsAndTimesheets') {
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=workbench') + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
         if (res.taEvalWebAppUrl) resources.push({ label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl });
         if (res.taEvalSheetUrl) resources.push({ label: 'TA Evaluation Sheet', url: res.taEvalSheetUrl });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master Timesheet Template', url: res.masterTimesheetUrl });
@@ -1487,7 +1608,7 @@
       const btn = document.getElementById('previewRemBtn');
       const out = document.getElementById('remPreviewOut');
       setBtnBusy(btn, true);
-      if (out) out.innerHTML = SPIN_HTML + 'Checking active TA assignments and TA_Evaluations...';
+      if (out) out.textContent = 'Checking active TA assignments and TA_Evaluations...';
       google.script.run
         .withSuccessHandler(r => {
           setBtnBusy(btn, false);
@@ -1541,7 +1662,56 @@
           setBtnBusy('recheckRosterBtn', false);
           setMsg('rosterSyncMsg', 'Freshness check failed: ' + e.message, 'bad');
         })
-        .getLaunchDashboardData(null);
+        .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
+    }
+
+    function copyTextToClipboard(text, statusId, okLabel) {
+      const s = String(text || '');
+      if (!s) return;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(s).then(() => {
+          setMsg(statusId, okLabel, 'ok');
+        }).catch(() => {
+          fallbackCopyText(s, statusId, okLabel);
+        });
+      } else {
+        fallbackCopyText(s, statusId, okLabel);
+      }
+    }
+
+    function fallbackCopyText(text, statusId, okLabel) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        setMsg(statusId, okLabel, 'ok');
+      } catch (err) {
+        setMsg(statusId, 'Copy failed; select and copy manually.', 'bad');
+      }
+    }
+
+    function copyCallForAppsLink() {
+      const url = (DASH && (DASH.studentApplyUrl || (DASH.appUrl + '?view=apply'))) || '';
+      copyTextToClipboard(url, 'callForAppsMsg', 'Copied Student TA Application Form link.');
+    }
+
+    function copyCallForAppsEmail() {
+      const ta = document.getElementById('callForAppsDraft');
+      const txt = ta ? ta.value : '';
+      copyTextToClipboard(txt, 'callForAppsMsg', 'Copied Call for Applications announcement.');
+    }
+
+    function switchLaunchCycle(cycleId, btn) {
+      const cid = String(cycleId || '').trim();
+      if (!cid) return;
+      UI_CACHE.evalReadinessHtml = '';
+      loadDashboard(cid, btn);
     }
 
     function updateSafeEvalPushBtnLabel() {
@@ -1552,25 +1722,29 @@
       }
     }
 
+    function updateLiveEvalPushBtnLabel() {
+      const sel = document.getElementById('evalPushQuarter');
+      const btn = document.getElementById('launchPushEvalBtn');
+      if (sel && btn && sel.value) {
+        btn.textContent = '1. Push ' + sel.value + ' to TA_Evaluations';
+      }
+    }
+
     function pushQuarterSafeModeFromLaunch(quarterCode) {
       const q = String(quarterCode || '').trim();
       if (!q) return;
       openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
       const btn = document.getElementById('safePushEvalBtn');
-      const heroBtn = document.getElementById('heroPushEvalBtn');
       setBtnBusy(btn, true);
-      setBtnBusy(heroBtn, true);
       setMsg('evalPushMsg', 'Pushing ' + q + ' active-cycle assignments to Safe-Mode Sandbox (TA_Evaluations_SafeMode)...', 'busy');
       google.script.run
         .withSuccessHandler(r => {
           setBtnBusy(btn, false);
-          setBtnBusy(heroBtn, false);
           setMsg('evalPushMsg', 'Sandbox push complete for ' + ((r && r.term) || q) + ': ' + (r && r.pushed || 0) + ' pushed, ' + (r && r.skipped || 0) + ' skipped (' + (r && r.totalInSandbox || 0) + ' total in sandbox).', 'ok');
           loadDashboard();
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          setBtnBusy(heroBtn, false);
           setMsg('evalPushMsg', 'Sandbox push failed: ' + e.message, 'bad');
         })
         .pushQuarterToTaEvaluationsSafeMode(q);
@@ -1626,7 +1800,7 @@
       const btn = document.getElementById('checkEvalReadinessBtn');
       const out = document.getElementById('evalReadinessOut');
       setBtnBusy(btn, true);
-      if (out) out.innerHTML = '<div class="muted">' + SPIN_HTML + 'Checking go-live readiness' + (q ? (' for ' + esc(q)) : '') + '...</div>';
+      if (out) out.innerHTML = '<div class="muted">Checking go-live readiness' + (q ? (' for ' + esc(q)) : '') + '...</div>';
       google.script.run
         .withSuccessHandler(r => {
           setBtnBusy(btn, false);
@@ -1743,24 +1917,80 @@
       }
       if (!confirm('Push confirmed ' + q + ' TA assignments to the companion TA Evaluation System spreadsheet now?')) return;
       const btn = document.getElementById('launchPushEvalBtn');
-      const heroBtn = document.getElementById('heroPushEvalBtn');
       setBtnBusy(btn, true);
-      setBtnBusy(heroBtn, true);
       openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
       setMsg('evalPushMsg', 'Pushing ' + q + ' confirmed TA assignments to TA Evaluations...', 'busy');
       google.script.run
         .withSuccessHandler(r => {
           setBtnBusy(btn, false);
-          setBtnBusy(heroBtn, false);
           setMsg('evalPushMsg', 'Pushed ' + (r && r.pushed || 0) + ' assignment(s) for ' + q + ' (' + (r && r.skipped || 0) + ' skipped).', 'ok');
           loadDashboard();
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          setBtnBusy(heroBtn, false);
           setMsg('evalPushMsg', e.message, 'bad');
         })
         .pushQuarterToTaEvaluations(q);
+    }
+
+    function launchLiveEvalsFromLaunch() {
+      const qEl = document.getElementById('evalPushQuarter');
+      const limEl = document.getElementById('liveEvalLaunchLimit');
+      const q = qEl ? String(qEl.value || '').trim() : '';
+      const limit = limEl ? Number(limEl.value || 0) : 0;
+      const limitDesc = limit > 0 ? ('up to ' + limit + ' pending row(s)') : 'ALL pending NOT_STARTED rows';
+      if (!confirm('Launch live Stage 1 TA evaluation emails for ' + limitDesc + (q ? (' in ' + q) : '') + ' directly to course instructors?')) return;
+      const btn = document.getElementById('launchLiveEvalsBtn');
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Launching live TA evaluation invitations...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const launched = (r && r.launched) || 0;
+          const skipped = (r && r.skippedCount) || 0;
+          setMsg('evalPushMsg', 'Launched ' + launched + ' live TA evaluation email(s)' + (skipped ? (' (' + skipped + ' skipped)') : '') + '.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Live launch failed: ' + e.message, 'bad');
+        })
+        .launchLiveTaEvaluationsFromApp({ quarter: q, limit: limit });
+    }
+
+    function syncLiveEvalsFromLaunch() {
+      const btn = document.getElementById('syncLiveEvalsBtn');
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Syncing live TA_Evaluations statuses and signed PDFs back...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Synced ' + ((r && r.synced) || 0) + ' evaluation record(s) back to Assignments.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Sync failed: ' + e.message, 'bad');
+        })
+        .syncTaEvaluationsBack();
+    }
+
+    function sendLiveEvalReminderFromLaunch(evalId, btn) {
+      if (!evalId) return;
+      if (!confirm('Send a live TA Evaluation reminder email for ' + evalId + '?')) return;
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Sending reminder for ' + evalId + '...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Sent reminder #' + ((r && r.reminderCount) || 1) + ' for ' + evalId + ' to ' + ((r && r.recipient) || 'recipient') + '.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Reminder failed: ' + e.message, 'bad');
+        })
+        .sendLiveTaEvaluationReminderFromApp(evalId);
     }
 
     function importManualEditFromLaunch() {
@@ -1951,7 +2181,7 @@
       const btn = document.getElementById('loadLedgerQueueBtn');
       const box = document.getElementById('ledgerQueueBox');
       setBtnBusy(btn, true);
-      if (box) box.innerHTML = '<p class="muted">' + SPIN_HTML + 'Loading verification queue...</p>';
+      if (box) box.innerHTML = '<p class="muted">Loading verification queue...</p>';
       google.script.run
         .withSuccessHandler(rows => {
           setBtnBusy(btn, false);
@@ -1993,7 +2223,10 @@
 
     function renderDashboard(d) {
       DASH = d;
+      ACTIVE_CYCLE_ID = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
+      document.body.setAttribute('data-cycle', ACTIVE_CYCLE_ID);
       const appUrl = d.appUrl;
+      const wbUrlForCycle = workbenchUrl(appUrl, ACTIVE_CYCLE_ID);
       const fr = d.freshness || {};
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
@@ -2022,7 +2255,7 @@
       if (d.safeModeActive || d.isDryRunCycle) {
         smBanner.className = 'active';
         smBanner.textContent = 'DRY-RUN SAFE MODE ACTIVE (' + d.cycle.Cycle_ID + '): Outgoing emails redirect exclusively to ' +
-          (d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and TA Evaluation pushes are blocked.';
+          (d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and live TA Evaluation writes are blocked.';
       } else {
         smBanner.className = '';
         smBanner.textContent = '';
@@ -2043,63 +2276,44 @@
         gb.style.display = 'none';
       }
 
-      // 1. Current Stage & Next Action hero bar (tracks Core Tasks 0-6 + Wave J3 end-of-quarter eval spotlight)
-      const cur = d.metrics.currentTask || d.metrics.currentStage || {
-        stepLabel: 'Active Cycle',
-        title: 'TA Allocation Workflow',
-        summary: 'Review core workflow tasks below.',
-        primaryActionLabel: 'Open Workbench',
-        primaryActionView: 'workbench'
-      };
+      // 1. Academic Year Concurrent Switcher Bar (Wave O2/O3)
+      const switcherEl = document.getElementById('cycleSwitcherBar');
+      const sw = d.cycleSwitcher || null;
+      if (switcherEl && sw) {
+        const curAy = sw.currentAcademicYear;
+        const nextAy = sw.nextAcademicYear;
+        const primaryIds = {};
+        const btns = [];
+        [curAy, nextAy].forEach(item => {
+          if (!item || !item.cycleId) return;
+          primaryIds[item.cycleId] = true;
+          const isAct = item.cycleId === ACTIVE_CYCLE_ID;
+          const tip = 'Switch Launch Control Center and Workbench links to ' + item.label + '.';
+          btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" onclick="switchLaunchCycle(\'' + esc(item.cycleId) + '\', this)"' + tipAttrs(tip) + '>' + esc(item.label) + '</button>');
+        });
+        const extraCycles = (sw.cycles || []).filter(c => c && c.cycleId && !primaryIds[c.cycleId]);
+        let extraHtml = '';
+        if (extraCycles.length) {
+          extraHtml = '<select id="cycleExtraSelect" style="width:auto;min-width:170px;font-size:12px" aria-label="Switch to another cycle" onchange="if(this.value)switchLaunchCycle(this.value, null)">' +
+            '<option value="">Other cycles...</option>' +
+            extraCycles.map(c => '<option value="' + esc(c.cycleId) + '"' + (c.cycleId === ACTIVE_CYCLE_ID ? ' selected' : '') + '>' + esc(c.cycleId + ' (' + c.quartersLabel + ')') + '</option>').join('') +
+          '</select>';
+        }
+        switcherEl.innerHTML =
+          '<span class="cycle-switcher-lbl">Academic Year</span>' +
+          '<div class="cycle-switcher-btns">' + btns.join('') + extraHtml + '</div>';
+      }
+
+      // Auto-expand Step 6 on first load during an active end-of-quarter evaluation window
+      const cur = d.metrics.currentTask || d.metrics.currentStage || {};
       if (!INITIAL_AUTO_EXPANDED) {
         INITIAL_AUTO_EXPANDED = true;
         if (cur.isEvalWindowActive) {
           EXPANDED_TASKS.evaluationsAndTimesheets = true;
         }
       }
-      document.getElementById('heroStepLabel').textContent = 'Where We Are Now · ' + cur.stepLabel;
-      document.getElementById('heroTitle').textContent = cur.title;
-      document.getElementById('heroSummary').textContent = cur.summary;
-      const heroPushBtn = document.getElementById('heroPushEvalBtn');
-      const heroBtn = document.getElementById('heroCtaBtn');
-      const heroTip = 'Next recommended action for ' + cur.stepLabel + ': ' + cur.title + '. ' + (cur.summary || '');
-      if (cur.isEvalWindowActive && cur.evalWindowQuarter && heroPushBtn) {
-        heroPushBtn.style.display = 'inline-block';
-        heroPushBtn.setAttribute('data-quarter', cur.evalWindowQuarter);
-        const isSandboxMode = Boolean(d.safeModeActive || d.isDryRunCycle);
-        heroPushBtn.textContent = isSandboxMode
-          ? ('Push ' + cur.evalWindowQuarter + ' to Safe-Mode Sandbox')
-          : ('Push ' + cur.evalWindowQuarter + ' to TA Evaluations');
-        const pushTip = isSandboxMode
-          ? ('Opens Step 6 Safe-Mode TA Evaluations Sandbox and pushes ' + cur.evalWindowQuarter + ' active-cycle assignments to TA_Evaluations_SafeMode (zero writes to live TA_Evaluations).')
-          : ('Pushes confirmed ' + cur.evalWindowQuarter + ' TA assignments to the companion TA Evaluation System so instructor and TA evaluations can launch.');
-        heroPushBtn.setAttribute('data-tip', pushTip);
-        heroPushBtn.setAttribute('aria-label', pushTip);
-        heroBtn.className = 'btn secondary';
-        heroBtn.textContent = 'Open Workbench →';
-        heroBtn.setAttribute('target', '_blank');
-        heroBtn.href = appUrl + '?view=workbench';
-        heroBtn.onclick = null;
-        heroBtn.setAttribute('data-tip', heroTip);
-        heroBtn.setAttribute('aria-label', heroTip);
-      } else {
-        if (heroPushBtn) heroPushBtn.style.display = 'none';
-        heroBtn.className = 'btn';
-        heroBtn.textContent = cur.primaryActionLabel + ' →';
-        heroBtn.setAttribute('data-tip', heroTip);
-        heroBtn.setAttribute('aria-label', heroTip);
-        if (cur.primaryActionView === 'launch') {
-          heroBtn.removeAttribute('target');
-          heroBtn.href = '#taskRow_prepareCycle';
-          heroBtn.onclick = function (e) { e.preventDefault(); openTaskPanel('prepareCycle', 'subRoster'); };
-        } else {
-          heroBtn.setAttribute('target', '_blank');
-          heroBtn.href = appUrl + '?view=' + encodeURIComponent(cur.primaryActionView || 'workbench');
-          heroBtn.onclick = null;
-        }
-      }
 
-      // 1B. Live Status Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7 / H6)
+      // 1B. Live Status Monitors strip (OUTSIDE numbered lifecycle tasks — Wave G7 / H6 / O8)
       const monitors = d.metrics.monitors || [];
       const monBox = document.getElementById('healthMonitorsStrip');
       if (monBox) {
@@ -2107,6 +2321,11 @@
           const cardCls = 'monitor-card';
           const tipText = m.tooltip || (m.label + ': ' + m.detail);
           let bodyHtml = '';
+          let detailRowHtml = '';
+          const monHref = (m.view || 'workbench') === 'workbench'
+            ? wbUrlForCycle
+            : (appUrl + '?view=' + encodeURIComponent(m.view));
+          const actionTip = 'Opens the Allocation Workbench for ' + ACTIVE_CYCLE_ID + ' in a new tab for ' + m.label + '.';
           if (m.key === 'quarterFill') {
             const qList = m.quarters || d.metrics.quarterFill || [];
             const qItemsHtml = qList.length
@@ -2121,49 +2340,53 @@
                   '</span>';
                 }).join('')
               : '<span class="muted">No active forecast rows loaded.</span>';
-            bodyHtml = '<div id="quarterFillBox" class="qfill-strip" style="padding-top:2px">' + qItemsHtml + '</div>';
+            bodyHtml = '<div id="quarterFillBox" class="qfill-compact">' + qItemsHtml + '</div>';
+            detailRowHtml = '<div class="mon-detail" style="justify-content:flex-end">' +
+              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(monHref) + '"' + tipAttrs(actionTip) + '>Course Fill →</a>' +
+            '</div>';
           } else {
             const svgTip = m.label + ': ' + m.done + ' of ' + m.total + ' (' + m.pct + '%) · ' + m.detail;
             bodyHtml = '<div>' + enhanceTufteSvg(m.bulletSvg, svgTip) + '</div>';
+            detailRowHtml = '<div class="mon-detail">' +
+              '<span>' + esc(m.detail) + '</span>' +
+              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(monHref) + '"' + tipAttrs(actionTip) + '>' + esc(m.actionLabel || 'Open Workbench') + ' →</a>' +
+            '</div>';
           }
-          const actionTip = 'Opens the Allocation Workbench in a new tab for ' + m.label + '.';
           return '<div class="' + cardCls + '">' +
             '<div class="mon-top">' +
               '<span class="mon-lbl stage-tip"' + tipAttrs(tipText) + '>' + esc(m.label) + '</span>' +
               '<span class="mon-val">' + m.done + ' / ' + m.total + ' <span class="muted" style="font-weight:600">(' + m.pct + '%)</span></span>' +
             '</div>' +
             bodyHtml +
-            '<div class="mon-detail">' +
-              '<span>' + esc(m.detail) + '</span>' +
-              '<a class="mon-link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + (m.view || 'workbench')) + '"' + tipAttrs(actionTip) + '>' + esc(m.actionLabel || 'Open Workbench') + ' →</a>' +
-            '</div>' +
+            detailRowHtml +
           '</div>';
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status (Core Tasks, Steps 0-6 ONLY, unified click-to-expand — Wave G7/G8/H5)
+      // 2. End-to-End Workflow Status (uniform crisp dark text, concurrent 'In progress' badges — Wave O5)
       const taskList = d.metrics.tasks || d.metrics.stages || [];
       document.getElementById('tufteStageBody').innerHTML = taskList.map(t => {
         const state = t.state || 'upcoming';
-        const rowCls = 'task-row stage-' + state;
+        const actState = t.activityState || (state === 'current' ? 'in_progress' : (state === 'completed' ? 'completed' : 'idle'));
+        const rowCls = 'task-row';
         const isOpen = Boolean(EXPANDED_TASKS[t.key]);
-        const doneMark = state === 'completed' ? '✓ ' : '';
-        const nowTag = state === 'current' ? ' <span class="tag now">NOW</span>' : '';
-        const detailCls = state === 'current' ? '' : 'muted';
+        const doneMark = actState === 'completed' ? '✓ ' : '';
+        const statusBadge = actState === 'in_progress' ? ' <span class="tag in-progress">In progress</span>' : '';
         const stepTip = t.tooltip || (t.label + ': ' + t.detail);
         const barTip = 'Step ' + t.step + ' ' + t.label + ': ' + t.done + ' of ' + t.total + ' (' + t.pct + '%)' +
           (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
         const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
+        const rowHref = t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view);
         const portalHtml = t.view === 'launch'
           ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands Step 0 inline tools (Roster, Incoming Cohort, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
-          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=' + t.view) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
+          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
 
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + nowTag + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + statusBadge + '</td>' +
           '<td>' + enhanceTufteSvg(t.bulletSvg, barTip) + '</td>' +
           '<td class="tufte-frac">' + t.done + ' / ' + t.total + '</td>' +
           '<td class="tufte-pct">' + t.pct + '%</td>' +
-          '<td class="' + detailCls + '">' + esc(t.detail) + '</td>' +
+          '<td class="muted">' + esc(t.detail) + '</td>' +
           '<td style="text-align:right;white-space:nowrap">' + portalHtml + '</td>' +
           '</tr>' +
           '<tr id="taskDetail_' + esc(t.key) + '" class="task-detail-row" style="' + (isOpen ? '' : 'display:none') + '">' +
@@ -2173,8 +2396,9 @@
 
       // Tight single-row quick portal links
       document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p => {
+        const pUrl = p.view === 'workbench' ? wbUrlForCycle : p.url;
         const pTip = 'Open ' + p.label + ' (?view=' + p.view + ' · ' + p.badge + ') in a new tab.';
-        return '<a target="_blank" rel="noopener" href="' + esc(p.url) + '"' + tipAttrs(pTip) + '>' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
+        return '<a target="_blank" rel="noopener" href="' + esc(pUrl) + '"' + tipAttrs(pTip) + '>' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
       }).join('');
 
       // 3. GPC Identity & Cycle dates
@@ -2218,20 +2442,24 @@
       ).join('');
     }
 
-    function loadDashboard() {
-      setBtnBusy('refreshStatusBtn', true);
+    function loadDashboard(cycleId, triggerBtn) {
+      if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
+        ACTIVE_CYCLE_ID = String(cycleId).trim();
+      }
+      const busyTarget = triggerBtn || 'refreshStatusBtn';
+      setBtnBusy(busyTarget, true);
       google.script.run
         .withSuccessHandler(d => {
-          setBtnBusy('refreshStatusBtn', false);
+          setBtnBusy(busyTarget, false);
           renderDashboard(d);
         })
         .withFailureHandler(e => {
-          setBtnBusy('refreshStatusBtn', false);
+          setBtnBusy(busyTarget, false);
           const gb = document.getElementById('globalBanner');
           gb.className = 'alert';
           gb.textContent = 'Error loading dashboard: ' + e.message;
         })
-        .getLaunchDashboardData(null);
+        .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }
 
     // Save GPC Identity
