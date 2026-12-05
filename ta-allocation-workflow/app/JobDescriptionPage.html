@@ -17,14 +17,33 @@
     label.fld { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
     input[type="text"], input[type="number"], textarea { width:100%; padding:8px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; }
     .btn { background:var(--primary); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
     .btn.ok { background:#166534; }
     .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--border); padding:6px 12px; font-size:12.5px; }
     .btn.secondary.active { background:var(--tint); border-color:var(--primary); color:var(--primary); }
     .role-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; padding:8px 10px; background:var(--gold-tint); border:1px solid var(--border); border-radius:6px; font-size:12.5px; }
     .signed-summary { background:#F9FAFB; border:1px solid #E5E7EB; border-radius:6px; padding:12px 14px; margin:12px 0; font-size:13.5px; }
-    .req { color:#991B1B; font-weight:700; margin-left:2px; }
+    .req { color:#85754D; font-weight:700; margin-left:2px; }
     .jd-err { display:none; margin:12px 0 0; padding:10px 12px; border:1px solid #F5C2C2; border-left:4px solid #991B1B; background:#FDF0F0; color:#991B1B; border-radius:4px; font-size:13px; font-weight:600; }
     .jd-err.show { display:block; }
+    .uw-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(75, 46, 131, 0.22);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: uwSpin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+    }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; } }
   </style>
 </head>
 <body>
@@ -39,20 +58,37 @@
       <strong>Process:</strong> Step 1: Instructor selects duties from the 30-item UW Anthropology TA checklist, enters weekly hours and expectations, and signs.
       Step 2: TA reviews and countersigns before the first day of class. Step 3: Signed PDF is automatically archived and emailed to <code>agp-advisor@uw.edu</code>, the instructor, and the TA.
     </div>
-    <div id="content" class="card">Loading Job Description form...</div>
+    <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading Job Description form...</div>
   </main>
   <script>
     const TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     let JD = null;
     let ACTIVE_ROLE = null;
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function setBtnBusy(btnOrId, busy, busyLabel) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || 'Working...');
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
+    }
 
     function setRoleView(role) {
       ACTIVE_ROLE = role;
       renderForm();
     }
 
-    function submitInstructor() {
+    function submitInstructor(btn) {
       const duties = Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value);
       const weeklyHours = (document.getElementById('weeklyHours').value || '').trim();
       const meetingCadence = (document.getElementById('meetingCadence').value || '').trim();
@@ -74,10 +110,14 @@
         return;
       }
       if (errEl) { errEl.textContent = ''; errEl.classList.remove('show'); }
+      const targetBtn = btn || document.getElementById('btnSubmitInstr');
+      setBtnBusy(targetBtn, true, 'Signing & emailing TA...');
       google.script.run.withSuccessHandler(() => {
+        setBtnBusy(targetBtn, false);
         alert('Instructor draft signed and emailed to the TA for review and countersignature.');
         load();
       }).withFailureHandler(e => {
+        setBtnBusy(targetBtn, false);
         if (errEl) { errEl.textContent = e.message; errEl.classList.add('show'); }
         else alert(e.message);
       }).submitInstructorJobDescription(TOKEN, {
@@ -89,11 +129,32 @@
       });
     }
 
-    function submitTa() {
+    function submitTa(btn) {
+      const targetBtn = btn || document.getElementById('btnSubmitTa');
+      setBtnBusy(targetBtn, true, 'Countersigning & generating PDF...');
       google.script.run.withSuccessHandler(res => {
+        setBtnBusy(targetBtn, false);
         alert('Job Description completed! Signed PDF emailed to agp-advisor@uw.edu, instructor, and TA.\n\nPDF: ' + res.pdfUrl);
         load();
-      }).withFailureHandler(e => alert(e.message)).submitTaJobDescriptionSignoff(TOKEN, document.getElementById('taNotes').value);
+      }).withFailureHandler(e => {
+        setBtnBusy(targetBtn, false);
+        alert(e.message);
+      }).submitTaJobDescriptionSignoff(TOKEN, document.getElementById('taNotes').value);
+    }
+
+    function resetJdDraft(btn) {
+      if (!confirm('Reopen this Job Description as a fresh Instructor Draft? Previous signed records for this assignment will be marked SUPERSEDED.')) {
+        return;
+      }
+      const targetBtn = btn || document.getElementById('btnResetJd');
+      setBtnBusy(targetBtn, true, 'Reopening draft...');
+      google.script.run.withSuccessHandler(() => {
+        setBtnBusy(targetBtn, false);
+        load();
+      }).withFailureHandler(e => {
+        setBtnBusy(targetBtn, false);
+        alert(e.message);
+      }).resetJobDescriptionForAssignment(TOKEN);
     }
 
     function renderForm() {
@@ -110,9 +171,12 @@
         '<strong>Status:</strong> ' + esc(a.jobDescStatus) + '</p>';
 
       if (ex.Status === 'COMPLETED') {
+        const adminResetHtml = d.isAdmin
+          ? ' <button type="button" id="btnResetJd" class="btn secondary" style="margin-left:8px" onclick="resetJdDraft(this)">Reopen / Reset Draft (Admin)</button>'
+          : '';
         document.getElementById('content').innerHTML = meta +
           '<h3 style="color:#166534;margin-bottom:6px">Completed &amp; Signed by Both Parties</h3>' +
-          '<p style="margin-top:0"><a class="btn ok" style="text-decoration:none;display:inline-block" target="_blank" href="' + esc(ex.PDF_URL) + '">Download Signed Job Description PDF →</a></p>' +
+          '<p style="margin-top:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><a class="btn ok" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="' + esc(ex.PDF_URL) + '">Download Signed Job Description PDF →</a>' + adminResetHtml + '</p>' +
           '<div class="signed-summary">' +
             '<p style="margin-top:0"><strong>Weekly Hours:</strong> ' + esc(ex.Weekly_Hours) + ' hrs/wk · <strong>Meetings:</strong> ' + esc(ex.Meeting_Cadence || 'As scheduled') + '</p>' +
             '<p><strong>Assigned Duties (' + savedDuties.length + '):</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
@@ -143,7 +207,7 @@
           '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
           '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
           '<label class="fld">Optional TA Notes or Clarifications</label><textarea id="taNotes" rows="3"></textarea>' +
-          '<div style="margin-top:14px"><button class="btn ok" onclick="submitTa()">Countersign &amp; Send Signed PDF</button></div>';
+          '<div style="margin-top:14px"><button type="button" id="btnSubmitTa" class="btn ok" onclick="submitTa(this)">Countersign &amp; Send Signed PDF</button></div>';
         return;
       }
 
@@ -165,10 +229,12 @@
         '<label class="fld" for="feedbackPlan">How Written Feedback Will Be Provided <span class="req">*</span></label>' +
         '<textarea id="feedbackPlan" rows="2" required>' + esc(ex.Feedback_Plan_Text || '') + '</textarea>' +
         '<div id="jdErr" class="jd-err" role="alert"></div>' +
-        '<div style="margin-top:14px"><button class="btn" onclick="submitInstructor()">Sign Instructor Draft &amp; Send to TA</button></div>';
+        '<div style="margin-top:14px"><button type="button" id="btnSubmitInstr" class="btn" onclick="submitInstructor(this)">Sign Instructor Draft &amp; Send to TA</button></div>';
     }
 
     function load() {
+      const box = document.getElementById('content');
+      if (box) box.innerHTML = SPIN_HTML + 'Loading Job Description form...';
       google.script.run.withSuccessHandler(d => {
         JD = d;
         ACTIVE_ROLE = d.role;

@@ -162,6 +162,24 @@
     .ase-clause { padding: 4px 8px; margin: 4px 0; border-left: 3px solid transparent; border-radius: 2px; transition: background 0.4s ease, border-color 0.4s ease; }
     .ase-highlight { background: var(--gold-tint); border-left: 3px solid var(--accent); }
     .ase-sec-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; margin-right: 6px; border-radius: 2px; background: var(--tint); border: 1px solid var(--border); color: var(--primary-dark); }
+    .uw-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(75, 46, 131, 0.22);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: uwSpin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    .btn .uw-spin {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+    }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
   </style>
 </head>
 <body>
@@ -184,7 +202,7 @@
         <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= cycleId ?></strong>.
         Use the tabs below to read Part I policies, search Part II course criteria, or inspect the edit history.
       </div>
-      <div id="exportLinks" class="muted">Loading latest published snapshot...</div>
+      <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published snapshot...</div>
     </div>
 
     <div class="tabs">
@@ -204,7 +222,7 @@
           <option value="BIO A">BIO A (Biological)</option>
         </select>
       </div>
-      <div id="courseCount" class="muted" style="margin-bottom:10px">Loading courses...</div>
+      <div id="courseCount" class="muted" style="margin-bottom:10px"><span class="uw-spin" aria-hidden="true"></span>Loading courses...</div>
       <div id="coursesContainer"></div>
     </section>
 
@@ -214,7 +232,7 @@
     </section>
 
     <section id="panel-part1" class="panel">
-      <div id="part1Container" class="course-card">Loading Part I policy document...</div>
+      <div id="part1Container" class="course-card"><span class="uw-spin" aria-hidden="true"></span>Loading Part I policy document...</div>
     </section>
 
     <section id="panel-history" class="panel">
@@ -224,15 +242,28 @@
           <button class="btn" id="publishBtn">Publish Official Snapshot (Doc + PDF)</button>
         <? } ?>
       </div>
-      <div id="historyContainer">Loading version history...</div>
+      <div id="historyContainer"><span class="uw-spin" aria-hidden="true"></span>Loading version history...</div>
     </section>
   </main>
 
   <script>
     let STATE = null;
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
 
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setBtnBusy(btnOrId, busy) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      btn.disabled = Boolean(busy);
+      const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+      if (busy) {
+        if (!existing) btn.insertAdjacentHTML('afterbegin', SPIN_HTML);
+      } else if (existing && existing.remove) {
+        existing.remove();
+      }
     }
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -341,7 +372,7 @@
     }
 
     function loadHistory() {
-      document.getElementById('historyContainer').textContent = 'Loading version history...';
+      document.getElementById('historyContainer').innerHTML = SPIN_HTML + 'Loading version history...';
       google.script.run.withSuccessHandler(rows => {
         if (!rows || !rows.length) {
           document.getElementById('historyContainer').innerHTML = '<p class="muted">No revision history logged yet.</p>';
@@ -375,17 +406,14 @@
       pubBtn.addEventListener('click', () => {
         const note = prompt('Optional revision note for this published snapshot:', 'Annual 2027-28 ASE Document snapshot');
         if (note === null) return;
-        pubBtn.disabled = true;
-        pubBtn.textContent = 'Publishing...';
+        setBtnBusy(pubBtn, true);
         google.script.run.withSuccessHandler(res => {
-          pubBtn.disabled = false;
-          pubBtn.textContent = 'Publish Official Snapshot (Doc + PDF)';
+          setBtnBusy(pubBtn, false);
           alert('Published ' + res.versionLabel + '!\nPDF: ' + res.pdfUrl);
           init();
           loadHistory();
         }).withFailureHandler(err => {
-          pubBtn.disabled = false;
-          pubBtn.textContent = 'Publish Official Snapshot (Doc + PDF)';
+          setBtnBusy(pubBtn, false);
           alert('Publish failed: ' + err.message);
         }).publishAseDocumentSnapshot(null, note);
       });

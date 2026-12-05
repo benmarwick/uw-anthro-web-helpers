@@ -68,7 +68,7 @@ console.log('Running Waves A & B (Build Questions 1-6) Test Suite...\n');
 test('Shared Contract: Config.gs defines all 21 tabs, new Settings keys, and extended columns', () => {
   const tabs = Object.values(cfg.CONFIG.TABS).sort();
   const schemas = Object.keys(cfg.SHEET_SCHEMAS_).sort();
-  assert.strictEqual(tabs.length, 21, 'Expected 21 tabs in CONFIG.TABS');
+  assert.strictEqual(tabs.length, 22, 'Expected 22 tabs in CONFIG.TABS (including TA_Evaluations_SafeMode)');
   assert.deepStrictEqual(tabs, schemas, 'CONFIG.TABS and SHEET_SCHEMAS_ must match 1-to-1');
 
   assert.strictEqual(cfg.CONFIG.TABS.INCOMING_STUDENTS, 'Incoming_Students');
@@ -414,9 +414,9 @@ test('Q4: LaunchService date validation, defaults, Tufte inline SVGs, and 7-stag
   assert.strictEqual(softWarn.warnings.length, 1);
 
   const bulletOk = lnc.buildTufteBulletSvg_(8, 10, { ariaLabel: 'Test 8/10' });
-  assert(bulletOk.startsWith('<svg ') && bulletOk.includes('#8A5A00') && bulletOk.includes('role="img"'));
+  assert(bulletOk.startsWith('<svg ') && bulletOk.includes('#4B2E83') && bulletOk.includes('role="img"'));
   const bulletAlert = lnc.buildTufteBulletSvg_(2, 10, { alert: true });
-  assert(bulletAlert.includes('#991B1B'));
+  assert(bulletAlert.includes('#4B2E83'), 'Wave L1 keeps uniform Husky Purple #4B2E83 bars');
 
   const spark = lnc.buildTufteSparklineSvg_([0, 1, 3, 2, 5]);
   assert(spark.startsWith('<svg ') && spark.includes('<polyline') && spark.includes('<circle'));

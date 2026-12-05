@@ -947,6 +947,986 @@ function getUnifiedStudentProfile(studentEmail) {
   });
 }
 
+// ============================================================================
+// Wave L12: Isolated Safe-Mode TA Evaluations Sandbox (TA_Evaluations_SafeMode)
+// ============================================================================
+// NEVER writes to production TA_EVAL_SPREADSHEET_ID (1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc).
+// NEVER emails real instructors, TAs, or agp-advisor@uw.edu — ALL emails redirect
+// strictly to GPC_EMAIL (bmarwick@uw.edu) with CC stripped and [SAFE MODE] prefix.
+
+function safeModeEvalTabName_() {
+  return (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.TA_EVALUATIONS_SAFEMODE)
+    ? CONFIG.TABS.TA_EVALUATIONS_SAFEMODE
+    : 'TA_Evaluations_SafeMode';
+}
+
+function safeModeEvalHeaders_() {
+  if (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.TA_Evaluations_SafeMode) {
+    return SHEET_SCHEMAS_.TA_Evaluations_SafeMode;
+  }
+  return [
+    'Evaluation_ID', 'Cycle_ID', 'Source_Assignment_ID', 'Course_Code', 'Term',
+    'Prof_Name', 'Prof_Email', 'TA_Name', 'TA_Email', 'Status',
+    'Created_Date', 'Completed_Date', 'Last_Action_Date', 'Reminder_Count',
+    'Secure_Token', 'Token_Expiry', 'Data_Payload', 'Final_PDF_Link',
+    'Final_PDF_File_ID', 'Job_Desc_PDF_URL', 'Timesheet_URL', 'Payload_Version'
+  ];
+}
+
+function assertSafeModeSandboxAllowed_(settings, cycle) {
+  const s = settings || {};
+  const c = cycle || {};
+  const safeActive = typeof isSafeModeActive_ === 'function'
+    ? Boolean(isSafeModeActive_(s, c))
+    : (String(s.SAFE_MODE_EMAIL_ONLY || '').trim().toUpperCase() === 'TRUE' ||
+       String(c.Status || '').trim().toUpperCase() === 'DRY_RUN' ||
+       /-DRYRUN$/i.test(String(c.Cycle_ID || s.ACTIVE_CYCLE_ID || '').trim()));
+  if (!safeActive) {
+    throw new Error('Safe-Mode TA Evaluations Sandbox can only run when Safe Mode or a -DRYRUN cycle is active.');
+  }
+}
+
+function getSafeModeEvalTab_() {
+  const tabName = safeModeEvalTabName_();
+  const headers = safeModeEvalHeaders_();
+  const ss = getMasterSpreadsheet_();
+  let sh = ss.getSheetByName(tabName);
+  if (!sh) {
+    sh = ss.insertSheet(tabName);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#F5F2F9');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readSafeModeEvalRows_() {
+  const tabName = safeModeEvalTabName_();
+  try {
+    const ss = getMasterSpreadsheet_();
+    const sh = ss.getSheetByName(tabName);
+    if (!sh || sh.getLastRow() < 2) return [];
+    const data = sh.getDataRange().getValues();
+    const headers = data.shift().map(function (h) { return String(h || '').trim(); });
+    return data.map(function (r, idx) {
+      const obj = { _rowNumber: idx + 2 };
+      headers.forEach(function (h, i) {
+        if (!h) return;
+        obj[h] = r[i] instanceof Date ? r[i].toISOString() : r[i];
+      });
+      return obj;
+    }).filter(function (o) {
+      return String(o.Evaluation_ID || '').trim() !== '';
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeSafeModeEvalRow_(sh, rowNumber, rowObj) {
+  const headers = safeModeEvalHeaders_();
+  const values = headers.map(function (h) {
+    return rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : '';
+  });
+  sh.getRange(rowNumber, 1, 1, headers.length).setValues([values]);
+}
+
+function safeModeSandboxUrl_(appUrl, token) {
+  const tok = String(token || '').trim();
+  if (!tok) return '';
+  const base = String(appUrl || '').trim();
+  return (base ? base : '') + '?view=ta-eval-sandbox&token=' + encodeURIComponent(tok);
+}
+
+function escapeSafeEvalHtml_(s) {
+  return String(s === undefined || s === null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Pure validator for Stage 1 Instructor TA Evaluation submission in Safe Mode.
+ */
+function validateSafeModeProfEval_(payload) {
+  if (!payload || typeof payload !== 'object') return 'Invalid evaluation payload.';
+  const duties = Array.isArray(payload.selectedDuties) ? payload.selectedDuties.filter(Boolean) : [];
+  if (!duties.length) return 'Please check at least one assigned TA duty from the 30-item checklist.';
+  const rating = String(payload.overallRating || '').trim();
+  if (!rating) return 'Please select an overall TA performance rating.';
+  if (!payload.observationCompleted) return 'Please confirm UW Policy 5.1 classroom or teaching observation was completed.';
+  if (!String(payload.strengthsText || '').trim()) return 'Please enter TA strengths and effective contributions.';
+  if (!String(payload.growthText || '').trim()) return 'Please enter areas for growth or constructive feedback.';
+  return null;
+}
+
+/**
+ * Pure plain-prose warm-ochre email composer for all Safe-Mode TA Evaluation stages.
+ * Always targets ONLY GPC_EMAIL (CC empty) with [SAFE MODE] subject prefix.
+ */
+function composeSafeModeEvalEmail_(stage, row, opts) {
+  const o = opts || {};
+  const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const gpcEmail = String(settings.GPC_EMAIL || 'bmarwick@uw.edu').trim();
+  const prefix = String(settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]').trim();
+  const profName = typeof formatProfessorName_ === 'function'
+    ? formatProfessorName_(row.Prof_Name, 'Instructor')
+    : String(row.Prof_Name || 'Instructor').trim();
+  const taName = String(row.TA_Name || 'Teaching Assistant').trim();
+  const taFirst = typeof firstNameOf_ === 'function'
+    ? firstNameOf_(taName)
+    : (taName.split(/\s+/)[0] || 'TA');
+  const courseCode = String(row.Course_Code || '').trim();
+  const term = String(row.Term || '').trim();
+  const formUrl = String(o.formUrl || '').trim();
+  const pdfUrl = String(o.pdfUrl || row.Final_PDF_Link || '').trim();
+  const timesheetUrl = String(o.timesheetUrl || row.Timesheet_URL || '').trim();
+  const evalId = String(row.Evaluation_ID || '').trim();
+  const st = String(stage || '').trim().toUpperCase();
+
+  let greeting = 'Dear ' + profName + ',';
+  let subject = '[SAFE MODE] ' + prefix + ' TA Evaluation — ' + courseCode + ' (' + term + ')';
+  let before = [];
+  let after = [];
+  let templateCode = 'SAFE-EVAL-PROF';
+
+  if (st === 'PROF_EVAL') {
+    templateCode = 'SAFE-EVAL-PROF';
+    subject = '[SAFE MODE] ' + prefix + ' Action Needed: Complete TA Evaluation — ' + courseCode + ' (' + term + ')';
+    before = [
+      epara_(
+        et_('It is time to complete the end-of-quarter TA evaluation for '),
+        eb_(taName),
+        et_(' in '),
+        eb_(courseCode + ' (' + term + ')'),
+        et_('. Please open and submit the '),
+        formUrl ? el_('Complete TA Evaluation Form', formUrl) : et_('Complete TA Evaluation Form'),
+        et_(' (Stage 1: Instructor Evaluation).')
+      )
+    ];
+    after = [
+      epara_(et_('Safe-Mode Dry Run notice: this test email was routed strictly to ' + gpcEmail + ' (no email was sent to the instructor or TA, and live TA_Evaluations was untouched).'))
+    ];
+  } else if (st === 'TA_RESPONSE') {
+    templateCode = 'SAFE-EVAL-TA';
+    greeting = 'Dear ' + taFirst + ',';
+    subject = '[SAFE MODE] ' + prefix + ' Action Needed: Review TA Evaluation & Confirm Timesheet — ' + courseCode + ' (' + term + ')';
+    before = [
+      epara_(
+        eb_(profName),
+        et_(' has completed Stage 1 of your TA evaluation for '),
+        eb_(courseCode + ' (' + term + ')'),
+        et_('. Please '),
+        formUrl ? el_('Review Evaluation & Confirm Weekly Timesheet', formUrl) : et_('Review Evaluation & Confirm Weekly Timesheet'),
+        et_(' to add any written response and confirm your weekly timesheet.')
+      )
+    ];
+    if (timesheetUrl) {
+      after.push(epara_(et_('Your private weekly timesheet link on file: '), el_('Open Weekly TA Timesheet', timesheetUrl), et_('.')));
+    }
+    after.push(epara_(et_('Safe-Mode Dry Run notice: this test email was routed strictly to ' + gpcEmail + '.')));
+  } else if (st === 'PROF_SIGN') {
+    templateCode = 'SAFE-EVAL-SIGN';
+    subject = '[SAFE MODE] ' + prefix + ' Action Needed: Final Sign-Off on TA Evaluation — ' + courseCode + ' (' + term + ')';
+    before = [
+      epara_(
+        eb_(taName),
+        et_(' has reviewed your evaluation and confirmed their weekly timesheet for '),
+        eb_(courseCode + ' (' + term + ')'),
+        et_('. Please '),
+        formUrl ? el_('Review & Countersign Final TA Evaluation', formUrl) : et_('Review & Countersign Final TA Evaluation'),
+        et_(' to complete the evaluation and generate the signed PDF.')
+      )
+    ];
+    after = [
+      epara_(et_('Safe-Mode Dry Run notice: this test email was routed strictly to ' + gpcEmail + '.'))
+    ];
+  } else if (st === 'COMPLETED') {
+    templateCode = 'SAFE-EVAL-COMPLETE';
+    greeting = 'Dear ' + profName + ' and ' + taFirst + ',';
+    subject = '[SAFE MODE] ' + prefix + ' Completed TA Evaluation PDF — ' + courseCode + ' (' + term + ')';
+    before = [
+      epara_(
+        et_('The Safe-Mode dry-run TA evaluation for '),
+        eb_(taName),
+        et_(' in '),
+        eb_(courseCode + ' (' + term + ')'),
+        et_(' has been countersigned by both parties. '),
+        pdfUrl ? el_('Open Signed Evaluation PDF (Safe Mode Dry Run)', pdfUrl) : et_('The watermarked PDF has been archived in Drive.')
+      )
+    ];
+    after = [
+      epara_(et_('Safe-Mode Dry Run notice: this email was delivered ONLY to ' + gpcEmail + ' (NOT to agp-advisor@uw.edu, the instructor, or the TA) and the PDF is watermarked NOT FOR PERSONNEL FILE.'))
+    ];
+  } else {
+    // REMINDER
+    templateCode = 'SAFE-EVAL-REMINDER';
+    const rowSt = String(row.Status || '').trim().toUpperCase();
+    const isTaStep = rowSt === 'TA_RESPONSE_PENDING';
+    greeting = isTaStep ? ('Dear ' + taFirst + ',') : ('Dear ' + profName + ',');
+    const stepLabel = rowSt === 'TA_RESPONSE_PENDING'
+      ? 'Stage 2 TA review and timesheet confirmation'
+      : (rowSt === 'PROF_SIGN_PENDING' ? 'Stage 3 instructor final sign-off' : 'Stage 1 instructor evaluation');
+    subject = '[SAFE MODE] ' + prefix + ' Reminder: TA Evaluation Pending — ' + courseCode + ' (' + term + ')';
+    before = [
+      epara_(
+        et_('Friendly reminder: '),
+        eb_(stepLabel),
+        et_(' is still pending for '),
+        eb_(taName + ' — ' + courseCode + ' (' + term + ')'),
+        et_('. Open the form here: '),
+        formUrl ? el_('Open TA Evaluation Sandbox Form', formUrl) : et_('Open TA Evaluation Sandbox Form'),
+        et_('.')
+      )
+    ];
+    after = [
+      epara_(et_('Safe-Mode Dry Run notice: this reminder was delivered ONLY to ' + gpcEmail + '.'))
+    ];
+  }
+
+  const rendered = renderTaAllocEmail_({
+    settings: settings,
+    greeting: greeting,
+    before: before,
+    after: after,
+    signInNote: 'Safe-Mode Sandbox (' + evalId + '): open while signed in with your @uw.edu account.',
+    referenceId: evalId || (courseCode + '-' + term)
+  });
+
+  return {
+    templateCode: templateCode,
+    to: gpcEmail,
+    cc: '',
+    subject: subject,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo
+  };
+}
+
+/**
+ * Pure HTML builder for the watermarked Safe-Mode Dry Run TA Evaluation PDF.
+ */
+function buildSafeModeEvalPdfHtml_(row, dataPayload) {
+  const p = dataPayload || {};
+  const duties = Array.isArray(p.selectedDuties) ? p.selectedDuties : (Array.isArray(p.duties) ? p.duties : []);
+  const dutiesHtml = duties.length
+    ? '<ul>' + duties.map(function (d) { return '<li>' + escapeSafeEvalHtml_(d) + '</li>'; }).join('') + '</ul>'
+    : '<p><em>None recorded</em></p>';
+
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+    'body{font-family:Arial,Helvetica,sans-serif;color:#1F2933;margin:28px;line-height:1.45;font-size:12px;}' +
+    '.wm{background:#3B3220;color:#FFF8EB;border:2px solid #85754D;padding:10px 14px;text-align:center;font-weight:700;font-size:13px;letter-spacing:.05em;margin-bottom:18px;}' +
+    'h1{color:#4B2E83;font-size:18px;margin:0 0 6px;}' +
+    'h2{color:#331F5C;font-size:13.5px;border-bottom:1px solid #DCD8E6;padding-bottom:3px;margin:16px 0 6px;}' +
+    '.meta{background:#F5F2F9;border:1px solid #DCD8E6;padding:10px 12px;margin-bottom:14px;}' +
+    '.box{background:#FAFAFC;border:1px solid #E5E7EB;padding:9px 11px;margin:6px 0;white-space:pre-wrap;}' +
+    '.sig{margin-top:16px;padding-top:10px;border-top:2px solid #4B2E83;font-size:11.5px;}' +
+    '</style></head><body>' +
+    '<div class="wm">SAFE MODE DRY RUN — NOT FOR PERSONNEL FILE</div>' +
+    '<h1>UW Anthropology — Teaching Assistant Evaluation</h1>' +
+    '<div class="meta">' +
+      '<strong>Evaluation ID:</strong> ' + escapeSafeEvalHtml_(row.Evaluation_ID) + ' &nbsp;|&nbsp; ' +
+      '<strong>Term:</strong> ' + escapeSafeEvalHtml_(row.Term) + ' &nbsp;|&nbsp; ' +
+      '<strong>Course:</strong> ' + escapeSafeEvalHtml_(row.Course_Code) + '<br>' +
+      '<strong>Instructor:</strong> ' + escapeSafeEvalHtml_(row.Prof_Name) + ' (' + escapeSafeEvalHtml_(row.Prof_Email) + ')<br>' +
+      '<strong>Teaching Assistant:</strong> ' + escapeSafeEvalHtml_(row.TA_Name) + ' (' + escapeSafeEvalHtml_(row.TA_Email) + ')' +
+    '</div>' +
+    '<h2>Stage 1: Instructor Evaluation</h2>' +
+    '<p><strong>Overall Performance Rating:</strong> ' + escapeSafeEvalHtml_(p.overallRating || 'Not specified') + '</p>' +
+    '<p><strong>UW Policy 5.1 Teaching Observation Completed:</strong> ' + (p.observationCompleted ? 'Yes' : 'No') +
+      (p.observationDate ? (' (' + escapeSafeEvalHtml_(p.observationDate) + ')') : '') +
+      (p.observationNote ? (' — ' + escapeSafeEvalHtml_(p.observationNote)) : '') + '</p>' +
+    '<p><strong>Assigned Duties Evaluated (' + duties.length + '):</strong></p>' + dutiesHtml +
+    '<p><strong>Strengths &amp; Contributions:</strong></p><div class="box">' + escapeSafeEvalHtml_(p.strengthsText || '') + '</div>' +
+    '<p><strong>Areas for Growth &amp; Recommendations:</strong></p><div class="box">' + escapeSafeEvalHtml_(p.growthText || '') + '</div>' +
+    '<h2>Stage 2: TA Written Response &amp; Weekly Timesheet</h2>' +
+    '<p><strong>Weekly Timesheet Confirmed:</strong> ' + (p.timesheetConfirmed || p.timesheetUploaded ? 'Yes' : 'No') +
+      (p.timesheetUrl || row.Timesheet_URL ? (' — ' + escapeSafeEvalHtml_(p.timesheetUrl || row.Timesheet_URL)) : '') + '</p>' +
+    '<div class="box">' + escapeSafeEvalHtml_(p.taResponseText || 'No additional comments submitted.') + '</div>' +
+    '<h2>Stage 3: Final Sign-Off</h2>' +
+    (p.profFinalNotes ? ('<div class="box">' + escapeSafeEvalHtml_(p.profFinalNotes) + '</div>') : '') +
+    '<div class="sig">' +
+      'Instructor Stage 1 Signed: ' + escapeSafeEvalHtml_(p.profSubmittedBy || row.Prof_Email) + ' at ' + escapeSafeEvalHtml_(p.profSubmittedAt || '') + '<br>' +
+      'TA Stage 2 Reviewed: ' + escapeSafeEvalHtml_(p.taSubmittedBy || row.TA_Email) + ' at ' + escapeSafeEvalHtml_(p.taSubmittedAt || '') + '<br>' +
+      'Instructor Stage 3 Final Countersignature: ' + escapeSafeEvalHtml_(p.profFinalSignedBy || row.Prof_Email) + ' at ' + escapeSafeEvalHtml_(p.profFinalSignedAt || row.Completed_Date || '') +
+    '</div></body></html>';
+}
+
+function sendSafeModeEvalEmailAndLog_(mail, row, settings) {
+  const gpcEmail = String((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL || 'bmarwick@uw.edu').trim();
+  const delivered = typeof sendFormattedTaEmail_ === 'function'
+    ? sendFormattedTaEmail_({
+        to: gpcEmail,
+        cc: '',
+        subject: mail.subject,
+        body: mail.body,
+        htmlBody: mail.htmlBody,
+        senderName: mail.senderName,
+        replyTo: mail.replyTo,
+        templateCode: mail.templateCode,
+        cycleId: row.Cycle_ID || (settings && settings.ACTIVE_CYCLE_ID) || '',
+        entityId: row.Evaluation_ID || ''
+      })
+    : { to: gpcEmail, cc: '', subject: mail.subject, redirected: true };
+
+  try {
+    appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+      Timestamp: new Date().toISOString(),
+      Template_Code: mail.templateCode,
+      To_Email: delivered.to || gpcEmail,
+      CC_Email: '',
+      Subject: delivered.subject || mail.subject,
+      Cycle_ID: row.Cycle_ID || (settings && settings.ACTIVE_CYCLE_ID) || '',
+      Entity_ID: row.Evaluation_ID || '',
+      Status: 'SENT_SAFE_MODE',
+      Error_Message: ''
+    });
+  } catch (e) {}
+  return delivered.to || gpcEmail;
+}
+
+function syncSafeModeEvalBackToAssignment_(sourceAssignmentId, updates) {
+  const aid = String(sourceAssignmentId || '').trim();
+  if (!aid) return;
+  try {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const match = rows.find(function (a) { return String(a.Assignment_ID || '').trim() === aid; });
+    if (!match || !match._rowNumber) return;
+    Object.keys(updates || {}).forEach(function (col) {
+      const idx = asgHeaders.indexOf(col);
+      if (idx !== -1 && updates[col] !== undefined) {
+        asgTab.getRange(match._rowNumber, idx + 1).setValue(updates[col]);
+      }
+    });
+  } catch (e) {}
+}
+
+/**
+ * Internal helper returning live Safe-Mode sandbox evaluation state for Launch & Workbench.
+ */
+function getSafeModeEvaluationState_(cycleId) {
+  const targetCycle = cycleId ? String(cycleId).trim() : '';
+  const appUrl = typeof getAppUrl_ === 'function' ? getAppUrl_() : '';
+  const allRows = readSafeModeEvalRows_();
+  const filtered = targetCycle
+    ? allRows.filter(function (r) { return String(r.Cycle_ID || '').trim() === targetCycle; })
+    : allRows;
+
+  const byStatus = {
+    NOT_STARTED: 0,
+    PROF_EVAL_PENDING: 0,
+    TA_RESPONSE_PENDING: 0,
+    PROF_SIGN_PENDING: 0,
+    COMPLETED: 0
+  };
+
+  const rows = filtered.map(function (r) {
+    const st = String(r.Status || 'NOT_STARTED').trim().toUpperCase();
+    if (byStatus[st] !== undefined) byStatus[st]++;
+    else byStatus[st] = 1;
+    return {
+      evalId: String(r.Evaluation_ID || '').trim(),
+      cycleId: String(r.Cycle_ID || '').trim(),
+      sourceAssignmentId: String(r.Source_Assignment_ID || '').trim(),
+      courseCode: String(r.Course_Code || '').trim(),
+      term: String(r.Term || '').trim(),
+      profName: String(r.Prof_Name || '').trim(),
+      profEmail: String(r.Prof_Email || '').trim(),
+      taName: String(r.TA_Name || '').trim(),
+      taEmail: String(r.TA_Email || '').trim(),
+      status: st,
+      reminderCount: Number(r.Reminder_Count || 0),
+      lastActionDate: String(r.Last_Action_Date || '').trim(),
+      completedDate: String(r.Completed_Date || '').trim(),
+      formUrl: safeModeSandboxUrl_(appUrl, r.Secure_Token),
+      pdfUrl: String(r.Final_PDF_Link || '').trim()
+    };
+  });
+
+  return {
+    count: rows.length,
+    byStatus: byStatus,
+    rows: rows
+  };
+}
+
+function getSafeModeEvaluationState(cycleId) {
+  assertAdmin_();
+  const cycle = getActiveCycleRow_();
+  return getSafeModeEvaluationState_(cycleId || cycle.Cycle_ID);
+}
+
+/**
+ * Step 1 of Safe-Mode TA Evaluations Sandbox: pushes active-cycle quarterly
+ * assignments into local `TA_Evaluations_SafeMode` (never touches live TA_Evaluations).
+ */
+function pushQuarterToTaEvaluationsSafeMode(quarterInput) {
+  const actor = assertAdmin_();
+  const targetTerm = normalizeTermForEval_(quarterInput);
+  if (!targetTerm) throw new Error('Specify a quarter such as "Autumn 2026" or "AUT26".');
+
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const sh = getSafeModeEvalTab_();
+  const headers = safeModeEvalHeaders_();
+  const existingRows = readSafeModeEvalRows_();
+  const existingKeys = new Set();
+  let maxNum = 0;
+  existingRows.forEach(function (r) {
+    const k = [
+      normalizeTermForEval_(r.Term),
+      normCodeKey_(r.Course_Code),
+      String(r.TA_Email || '').trim().toLowerCase()
+    ].join('|');
+    existingKeys.add(k);
+    const m = String(r.Evaluation_ID || '').match(/(\d+)$/);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  });
+
+  const jdByAsg = {};
+  try {
+    readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).forEach(function (jd) {
+      if (jd && jd.Assignment_ID && String(jd.Status || '').toUpperCase() !== 'SUPERSEDED') {
+        jdByAsg[String(jd.Assignment_ID).trim()] = jd;
+      }
+    });
+  } catch (e) {}
+
+  const sandboxStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE'];
+  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
+    return String(a.Cycle_ID || '').trim() === String(cycle.Cycle_ID || '').trim() &&
+      normalizeTermForEval_(a.Quarter) === targetTerm &&
+      sandboxStatuses.indexOf(String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim()) !== -1 &&
+      String(a.TA_Email || '').trim() !== '';
+  });
+
+  const nowIso = new Date().toISOString();
+  let pushed = 0;
+  let skipped = 0;
+
+  assignments.forEach(function (a) {
+    const key = [targetTerm, normCodeKey_(a.Course_Code), String(a.TA_Email).trim().toLowerCase()].join('|');
+    if (existingKeys.has(key)) {
+      skipped++;
+      return;
+    }
+    maxNum++;
+    const evalId = 'SAFE-EVAL-' + maxNum;
+    const jd = jdByAsg[String(a.Assignment_ID || '').trim()] || null;
+    let initialDuties = [];
+    if (jd && jd.Duties_JSON) {
+      try { initialDuties = JSON.parse(jd.Duties_JSON); } catch (e) {}
+    }
+
+    const rowObj = {
+      Evaluation_ID: evalId,
+      Cycle_ID: cycle.Cycle_ID,
+      Source_Assignment_ID: a.Assignment_ID || '',
+      Course_Code: a.Course_Code || '',
+      Term: targetTerm,
+      Prof_Name: a.Instructor_Name || '',
+      Prof_Email: String(a.Instructor_Email || '').trim(),
+      TA_Name: a.TA_Name || '',
+      TA_Email: String(a.TA_Email || '').trim(),
+      Status: 'NOT_STARTED',
+      Created_Date: nowIso,
+      Completed_Date: '',
+      Last_Action_Date: nowIso,
+      Reminder_Count: 0,
+      Secure_Token: '',
+      Token_Expiry: '',
+      Data_Payload: JSON.stringify({
+        sourceAssignmentId: a.Assignment_ID || '',
+        duties: initialDuties,
+        jobDescPdfUrl: a.Job_Desc_PDF_URL || (jd && jd.PDF_URL) || '',
+        timesheetUrl: a.Timesheet_URL || ''
+      }),
+      Final_PDF_Link: '',
+      Final_PDF_File_ID: '',
+      Job_Desc_PDF_URL: a.Job_Desc_PDF_URL || (jd && jd.PDF_URL) || '',
+      Timesheet_URL: a.Timesheet_URL || '',
+      Payload_Version: 1
+    };
+
+    sh.appendRow(headers.map(function (h) { return rowObj[h] !== undefined ? rowObj[h] : ''; }));
+    syncSafeModeEvalBackToAssignment_(a.Assignment_ID, { Eval_ID: evalId, Eval_Status: 'NOT_STARTED' });
+    existingKeys.add(key);
+    pushed++;
+  });
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  logAudit_('PUSH_TO_TA_EVALUATIONS_SAFE_MODE', 'Quarter', targetTerm, '', pushed + ' pushed', {
+    skipped: skipped,
+    cycleId: cycle.Cycle_ID,
+    actor: actor
+  });
+
+  return {
+    term: targetTerm,
+    pushed: pushed,
+    skipped: skipped,
+    totalInSandbox: existingRows.length + pushed
+  };
+}
+
+/**
+ * Step 2 of Safe-Mode TA Evaluations Sandbox: launches up to `opts.limit` NOT_STARTED
+ * rows to PROF_EVAL_PENDING and emails Stage 1 invites ONLY to GPC_EMAIL.
+ */
+function launchSafeModeEvaluations(opts) {
+  const actor = assertAdmin_();
+  const o = opts || {};
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const sh = getSafeModeEvalTab_();
+  const allRows = readSafeModeEvalRows_();
+  const filterTerm = o.quarter ? normalizeTermForEval_(o.quarter) : '';
+  const evalIdSet = Array.isArray(o.evalIds) && o.evalIds.length
+    ? new Set(o.evalIds.map(function (id) { return String(id).trim(); }))
+    : null;
+
+  let candidates = allRows.filter(function (r) {
+    if (String(r.Status || '').trim().toUpperCase() !== 'NOT_STARTED') return false;
+    if (filterTerm && normalizeTermForEval_(r.Term) !== filterTerm) return false;
+    if (evalIdSet && !evalIdSet.has(String(r.Evaluation_ID || '').trim())) return false;
+    return true;
+  });
+
+  const limitNum = Number(o.limit || 0);
+  if (limitNum > 0) candidates = candidates.slice(0, limitNum);
+
+  const appUrl = getAppUrl_();
+  const nowIso = new Date().toISOString();
+  const expiryIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const items = [];
+  let deliveredTo = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || 'bmarwick@uw.edu').trim();
+
+  candidates.forEach(function (r) {
+    const token = Utilities.getUuid();
+    const formUrl = safeModeSandboxUrl_(appUrl, token);
+    const updated = Object.assign({}, r, {
+      Status: 'PROF_EVAL_PENDING',
+      Secure_Token: token,
+      Token_Expiry: expiryIso,
+      Last_Action_Date: nowIso
+    });
+    writeSafeModeEvalRow_(sh, r._rowNumber, updated);
+
+    const mail = composeSafeModeEvalEmail_('PROF_EVAL', updated, { settings: settings, formUrl: formUrl });
+    deliveredTo = sendSafeModeEvalEmailAndLog_(mail, updated, settings);
+    syncSafeModeEvalBackToAssignment_(updated.Source_Assignment_ID, {
+      Eval_ID: updated.Evaluation_ID,
+      Eval_Status: 'PROF_EVAL_PENDING'
+    });
+    items.push({
+      evalId: updated.Evaluation_ID,
+      courseCode: updated.Course_Code,
+      taName: updated.TA_Name,
+      profName: updated.Prof_Name,
+      formUrl: formUrl
+    });
+  });
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  logAudit_('LAUNCH_SAFE_MODE_EVALUATIONS', 'Cycle', cycle.Cycle_ID, '', items.length + ' launched', {
+    term: filterTerm || 'ALL',
+    deliveredTo: deliveredTo,
+    actor: actor
+  });
+
+  return {
+    launched: items.length,
+    deliveredTo: deliveredTo,
+    items: items
+  };
+}
+
+function findSafeModeEvalRowByToken_(token, isAdmin) {
+  const tok = String(token || '').trim();
+  if (!tok) throw new Error('Missing Safe-Mode evaluation token.');
+  const rows = readSafeModeEvalRows_();
+  let match = rows.find(function (r) { return String(r.Secure_Token || '').trim() === tok; }) || null;
+  if (!match && isAdmin) {
+    match = rows.find(function (r) { return String(r.Evaluation_ID || '').trim() === tok; }) || null;
+  }
+  if (!match) {
+    throw new Error('This Safe-Mode evaluation link has already advanced to the next stage or expired. Use the newest link or open it from Launch Step 6.');
+  }
+  return match;
+}
+
+function getSafeModeEvaluationFormData(token) {
+  const viewer = assertUwUser_();
+  const isAdmin = typeof isAdminEmail_ === 'function'
+    ? isAdminEmail_(viewer)
+    : (CONFIG.ADMIN_EMAILS.indexOf(viewer) !== -1);
+  const row = findSafeModeEvalRowByToken_(token, isAdmin);
+
+  const profEmail = String(row.Prof_Email || '').trim().toLowerCase();
+  const taEmail = String(row.TA_Email || '').trim().toLowerCase();
+  const canActAsInstructor = Boolean(isAdmin || (viewer && viewer === profEmail));
+  const canActAsTa = Boolean(isAdmin || (viewer && viewer === taEmail));
+  if (!canActAsInstructor && !canActAsTa) {
+    throw new Error('This Safe-Mode TA evaluation link is restricted to the assigned instructor, TA, or Graduate Program Coordinator.');
+  }
+
+  let parsed = {};
+  try { parsed = JSON.parse(row.Data_Payload || '{}'); } catch (e) {}
+  const appUrl = getAppUrl_();
+
+  return {
+    safeMode: true,
+    viewerEmail: viewer,
+    isAdmin: isAdmin,
+    canActAsInstructor: canActAsInstructor,
+    canActAsTa: canActAsTa,
+    appUrl: appUrl,
+    dutyList: typeof DUTY_LIST_ !== 'undefined' ? DUTY_LIST_ : [],
+    timesheetUrl: String(row.Timesheet_URL || parsed.timesheetUrl || '').trim(),
+    jobDescPdfUrl: String(row.Job_Desc_PDF_URL || parsed.jobDescPdfUrl || '').trim(),
+    payload: parsed,
+    evaluation: {
+      evalId: String(row.Evaluation_ID || '').trim(),
+      cycleId: String(row.Cycle_ID || '').trim(),
+      sourceAssignmentId: String(row.Source_Assignment_ID || '').trim(),
+      courseCode: String(row.Course_Code || '').trim(),
+      term: String(row.Term || '').trim(),
+      profName: String(row.Prof_Name || '').trim(),
+      profEmail: String(row.Prof_Email || '').trim(),
+      taName: String(row.TA_Name || '').trim(),
+      taEmail: String(row.TA_Email || '').trim(),
+      status: String(row.Status || 'NOT_STARTED').trim().toUpperCase(),
+      completedDate: String(row.Completed_Date || '').trim(),
+      pdfUrl: String(row.Final_PDF_Link || '').trim()
+    }
+  };
+}
+
+function submitSafeModeProfEval(token, payload) {
+  const viewer = assertUwUser_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
+  const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const profEmail = String(row.Prof_Email || '').trim().toLowerCase();
+  if (!isAdmin && viewer !== profEmail) {
+    throw new Error('Only the course instructor or GPC admin may submit Stage 1.');
+  }
+  const err = validateSafeModeProfEval_(payload);
+  if (err) throw new Error(err);
+
+  let parsed = {};
+  try { parsed = JSON.parse(row.Data_Payload || '{}'); } catch (e) {}
+  const nowIso = new Date().toISOString();
+  const nextToken = Utilities.getUuid();
+  const expiryIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const appUrl = getAppUrl_();
+  const nextFormUrl = safeModeSandboxUrl_(appUrl, nextToken);
+
+  const nextPayload = Object.assign({}, parsed, {
+    selectedDuties: payload.selectedDuties,
+    overallRating: String(payload.overallRating || '').trim(),
+    observationCompleted: Boolean(payload.observationCompleted),
+    observationDate: String(payload.observationDate || '').trim(),
+    observationNote: String(payload.observationNote || '').trim(),
+    strengthsText: String(payload.strengthsText || '').trim(),
+    growthText: String(payload.growthText || '').trim(),
+    profSubmittedAt: nowIso,
+    profSubmittedBy: viewer
+  });
+
+  const updated = Object.assign({}, row, {
+    Status: 'TA_RESPONSE_PENDING',
+    Secure_Token: nextToken,
+    Token_Expiry: expiryIso,
+    Last_Action_Date: nowIso,
+    Data_Payload: JSON.stringify(nextPayload)
+  });
+
+  const sh = getSafeModeEvalTab_();
+  writeSafeModeEvalRow_(sh, row._rowNumber, updated);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const mail = composeSafeModeEvalEmail_('TA_RESPONSE', updated, {
+    settings: settings,
+    formUrl: nextFormUrl,
+    timesheetUrl: updated.Timesheet_URL || nextPayload.timesheetUrl || ''
+  });
+  const deliveredTo = sendSafeModeEvalEmailAndLog_(mail, updated, settings);
+  syncSafeModeEvalBackToAssignment_(updated.Source_Assignment_ID, {
+    Eval_ID: updated.Evaluation_ID,
+    Eval_Status: 'TA_RESPONSE_PENDING'
+  });
+
+  return {
+    ok: true,
+    evalId: updated.Evaluation_ID,
+    status: 'TA_RESPONSE_PENDING',
+    nextToken: nextToken,
+    nextFormUrl: nextFormUrl,
+    deliveredTo: deliveredTo
+  };
+}
+
+function submitSafeModeTaResponse(token, payload) {
+  const viewer = assertUwUser_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
+  const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const taEmail = String(row.TA_Email || '').trim().toLowerCase();
+  if (!isAdmin && viewer !== taEmail) {
+    throw new Error('Only the assigned TA or GPC admin may submit Stage 2.');
+  }
+
+  const p = payload || {};
+  const tsUrl = String(p.timesheetUrl || row.Timesheet_URL || '').trim();
+  const tsConfirmed = Boolean(p.timesheetConfirmed || tsUrl);
+  if (!tsConfirmed) {
+    throw new Error('Please confirm your weekly TA timesheet before advancing to instructor final sign-off.');
+  }
+
+  let parsed = {};
+  try { parsed = JSON.parse(row.Data_Payload || '{}'); } catch (e) {}
+  const nowIso = new Date().toISOString();
+  const nextToken = Utilities.getUuid();
+  const expiryIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const appUrl = getAppUrl_();
+  const nextFormUrl = safeModeSandboxUrl_(appUrl, nextToken);
+
+  const nextPayload = Object.assign({}, parsed, {
+    taResponseText: String(p.taResponseText || '').trim(),
+    timesheetConfirmed: true,
+    timesheetUploaded: true,
+    timesheetUrl: tsUrl,
+    taSubmittedAt: nowIso,
+    taSubmittedBy: viewer
+  });
+
+  const updated = Object.assign({}, row, {
+    Status: 'PROF_SIGN_PENDING',
+    Secure_Token: nextToken,
+    Token_Expiry: expiryIso,
+    Last_Action_Date: nowIso,
+    Timesheet_URL: tsUrl || row.Timesheet_URL || '',
+    Data_Payload: JSON.stringify(nextPayload)
+  });
+
+  const sh = getSafeModeEvalTab_();
+  writeSafeModeEvalRow_(sh, row._rowNumber, updated);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const mail = composeSafeModeEvalEmail_('PROF_SIGN', updated, {
+    settings: settings,
+    formUrl: nextFormUrl
+  });
+  const deliveredTo = sendSafeModeEvalEmailAndLog_(mail, updated, settings);
+  syncSafeModeEvalBackToAssignment_(updated.Source_Assignment_ID, {
+    Eval_ID: updated.Evaluation_ID,
+    Eval_Status: 'PROF_SIGN_PENDING',
+    Eval_Timesheet_Uploaded: 'YES'
+  });
+
+  return {
+    ok: true,
+    evalId: updated.Evaluation_ID,
+    status: 'PROF_SIGN_PENDING',
+    nextToken: nextToken,
+    nextFormUrl: nextFormUrl,
+    deliveredTo: deliveredTo
+  };
+}
+
+function submitSafeModeProfFinalSign(token, payload) {
+  const viewer = assertUwUser_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
+  const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const profEmail = String(row.Prof_Email || '').trim().toLowerCase();
+  if (!isAdmin && viewer !== profEmail) {
+    throw new Error('Only the course instructor or GPC admin may countersign Stage 3.');
+  }
+
+  const p = payload || {};
+  let parsed = {};
+  try { parsed = JSON.parse(row.Data_Payload || '{}'); } catch (e) {}
+  const nowIso = new Date().toISOString();
+
+  const nextPayload = Object.assign({}, parsed, {
+    profFinalNotes: String(p.profFinalNotes || '').trim(),
+    profFinalSignedAt: nowIso,
+    profFinalSignedBy: viewer
+  });
+
+  const pdfHtml = buildSafeModeEvalPdfHtml_(Object.assign({}, row, { Completed_Date: nowIso }), nextPayload);
+  const safeFileName = 'SAFE_MODE_TA_Eval_' + String(row.Evaluation_ID || 'EVAL').replace(/[^A-Za-z0-9_-]/g, '_') + '.pdf';
+  let pdfFileId = '';
+  let pdfUrl = '';
+  try {
+    if (typeof Utilities !== 'undefined' && typeof DriveApp !== 'undefined' && Utilities.newBlob) {
+      const pdfBlob = Utilities.newBlob(pdfHtml, 'text/html', safeFileName.replace(/\.pdf$/, '.html')).getAs('application/pdf').setName(safeFileName);
+      const folder = settings.ARCHIVE_FOLDER_ID ? DriveApp.getFolderById(settings.ARCHIVE_FOLDER_ID) : DriveApp.getRootFolder();
+      const created = folder.createFile(pdfBlob);
+      pdfFileId = created.getId();
+      pdfUrl = created.getUrl ? created.getUrl() : ('https://drive.google.com/file/d/' + pdfFileId + '/view');
+    } else {
+      pdfFileId = 'SAFE-PDF-' + String(row.Evaluation_ID || 'TEST');
+      pdfUrl = 'https://drive.google.com/file/d/' + pdfFileId + '/view';
+    }
+  } catch (pdfErr) {
+    pdfFileId = 'SAFE-PDF-' + String(row.Evaluation_ID || 'TEST');
+    pdfUrl = 'https://drive.google.com/file/d/' + pdfFileId + '/view';
+  }
+
+  const updated = Object.assign({}, row, {
+    Status: 'COMPLETED',
+    Completed_Date: nowIso,
+    Last_Action_Date: nowIso,
+    Final_PDF_Link: pdfUrl,
+    Final_PDF_File_ID: pdfFileId,
+    Data_Payload: JSON.stringify(nextPayload)
+  });
+
+  const sh = getSafeModeEvalTab_();
+  writeSafeModeEvalRow_(sh, row._rowNumber, updated);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const mail = composeSafeModeEvalEmail_('COMPLETED', updated, {
+    settings: settings,
+    pdfUrl: pdfUrl
+  });
+  const deliveredTo = sendSafeModeEvalEmailAndLog_(mail, updated, settings);
+
+  syncSafeModeEvalBackToAssignment_(updated.Source_Assignment_ID, {
+    Eval_ID: updated.Evaluation_ID,
+    Eval_Status: 'COMPLETED',
+    Eval_Timesheet_Uploaded: 'YES',
+    Eval_PDF_URL: pdfUrl
+  });
+
+  try {
+    if (typeof syncAssignmentLifecycleStatuses_ === 'function') {
+      syncAssignmentLifecycleStatuses_(updated.Cycle_ID || cycle.Cycle_ID);
+    }
+  } catch (e) {}
+
+  return {
+    ok: true,
+    evalId: updated.Evaluation_ID,
+    status: 'COMPLETED',
+    pdfUrl: pdfUrl,
+    deliveredTo: deliveredTo
+  };
+}
+
+function sendSafeModeEvalReminder(evalId) {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const targetId = String(evalId || '').trim();
+  const rows = readSafeModeEvalRows_();
+  const row = rows.find(function (r) { return String(r.Evaluation_ID || '').trim() === targetId; });
+  if (!row) throw new Error('Safe-Mode evaluation not found: ' + targetId);
+
+  const st = String(row.Status || '').trim().toUpperCase();
+  if (['PROF_EVAL_PENDING', 'TA_RESPONSE_PENDING', 'PROF_SIGN_PENDING'].indexOf(st) === -1) {
+    throw new Error('Reminders can only be sent for pending Safe-Mode evaluations (current status: ' + st + ').');
+  }
+
+  const appUrl = getAppUrl_();
+  let token = String(row.Secure_Token || '').trim();
+  if (!token) token = Utilities.getUuid();
+  const formUrl = safeModeSandboxUrl_(appUrl, token);
+  const nowIso = new Date().toISOString();
+  const nextCount = Number(row.Reminder_Count || 0) + 1;
+
+  const updated = Object.assign({}, row, {
+    Secure_Token: token,
+    Reminder_Count: nextCount,
+    Last_Action_Date: nowIso
+  });
+
+  const sh = getSafeModeEvalTab_();
+  writeSafeModeEvalRow_(sh, row._rowNumber, updated);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const mail = composeSafeModeEvalEmail_('REMINDER', updated, { settings: settings, formUrl: formUrl });
+  const deliveredTo = sendSafeModeEvalEmailAndLog_(mail, updated, settings);
+  logAudit_('SEND_SAFE_MODE_EVAL_REMINDER', 'Evaluation', targetId, String(nextCount - 1), String(nextCount), {
+    status: st,
+    deliveredTo: deliveredTo,
+    actor: actor
+  });
+
+  return {
+    ok: true,
+    evalId: targetId,
+    status: st,
+    reminderCount: nextCount,
+    deliveredTo: deliveredTo
+  };
+}
+
+function cleanupSafeModeEvaluations() {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  const cycle = getActiveCycleRow_();
+  assertSafeModeSandboxAllowed_(settings, cycle);
+
+  const sh = getSafeModeEvalTab_();
+  const headers = safeModeEvalHeaders_();
+  const existing = readSafeModeEvalRows_();
+  const clearedRows = existing.length;
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).clearContent();
+  }
+
+  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+  const asgHeaders = SHEET_SCHEMAS_.Assignments;
+  const assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const isActiveDryRun = String(cycle.Status || '').trim().toUpperCase() === 'DRY_RUN' ||
+    /-DRYRUN$/i.test(String(cycle.Cycle_ID || '').trim());
+  let resetAssignments = 0;
+
+  assignments.forEach(function (a) {
+    const cid = String(a.Cycle_ID || '').trim();
+    const isDryRow = /-DRYRUN$/i.test(cid) || (isActiveDryRun && cid === String(cycle.Cycle_ID || '').trim());
+    if (!isDryRow) return;
+    if (!a.Eval_ID && !a.Eval_Status && !a.Eval_Timesheet_Uploaded && !a.Eval_PDF_URL) return;
+    ['Eval_ID', 'Eval_Status', 'Eval_Timesheet_Uploaded', 'Eval_PDF_URL'].forEach(function (col) {
+      const idx = asgHeaders.indexOf(col);
+      if (idx !== -1) asgTab.getRange(a._rowNumber, idx + 1).setValue('');
+    });
+    resetAssignments++;
+  });
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  logAudit_('CLEANUP_SAFE_MODE_EVALUATIONS', 'Cycle', cycle.Cycle_ID, String(clearedRows), '0', {
+    clearedRows: clearedRows,
+    resetAssignments: resetAssignments,
+    actor: actor
+  });
+
+  return { clearedRows: clearedRows, resetAssignments: resetAssignments };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeTermForEval_,
@@ -960,6 +1940,18 @@ if (typeof module !== 'undefined' && module.exports) {
     computeYearsInProgram_,
     resolveQualifiedCoursesForStudent_,
     summarizeAnnualReviews_,
-    buildFundingTeachingTimeline_
+    buildFundingTeachingTimeline_,
+    validateSafeModeProfEval_,
+    composeSafeModeEvalEmail_,
+    buildSafeModeEvalPdfHtml_,
+    getSafeModeEvaluationState_,
+    pushQuarterToTaEvaluationsSafeMode,
+    launchSafeModeEvaluations,
+    getSafeModeEvaluationFormData,
+    submitSafeModeProfEval,
+    submitSafeModeTaResponse,
+    submitSafeModeProfFinalSign,
+    sendSafeModeEvalReminder,
+    cleanupSafeModeEvaluations
   };
 }

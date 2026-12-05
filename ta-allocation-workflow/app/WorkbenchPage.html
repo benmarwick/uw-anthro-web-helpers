@@ -10,11 +10,11 @@
     body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.45; }
     header { background:var(--primary); color:#fff; padding:16px 24px; border-bottom:4px solid var(--accent); }
     main { max-width:1380px; margin:16px auto 64px; padding:0 18px; }
-    .safe-banner { display:none; position:sticky; top:0; z-index:40; background:#7F1D1D; color:#FEF2F2; padding:10px 18px; font-size:13px; font-weight:700; border-bottom:3px solid var(--gold-soft); text-align:center; }
+    .safe-banner { display:none; position:sticky; top:0; z-index:40; background:#3B3220; color:#FFF8EB; padding:10px 18px; font-size:13px; font-weight:700; border-bottom:3px solid var(--accent); text-align:center; }
     .safe-banner.show { display:block; }
     .guardrail { padding:11px 16px; border-radius:6px; margin-bottom:12px; font-size:14px; font-weight:600; }
     .guardrail.ok { background:#EDF6F0; border:1px solid #C2DFCE; color:#21543A; }
-    .guardrail.alert { background:#FDF2F2; border:2px solid #D98A8A; color:#8A2525; }
+    .guardrail.alert { background:var(--gold-tint); border:2px solid var(--accent); color:#5C4A22; }
     .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:10px; }
     .kpi { background:#fff; border:1px solid var(--border); border-radius:6px; padding:11px 14px; }
     .kpi .num { font-size:22px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
@@ -54,7 +54,7 @@
     .row { display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
     /* Low-saturation cell fills replacing rounded 999px pills inside tables */
     .cf-ok { background:#EDF6F0; color:#21543A; font-weight:600; }
-    .cf-open { background:#FDF2F2; color:#8A2525; font-weight:700; }
+    .cf-open { background:var(--gold-tint); color:#5C4A22; font-weight:700; }
     .cf-warn { background:var(--gold-tint); color:#5C4A22; font-weight:600; }
     .cf-info { background:var(--tint); color:var(--dark); font-weight:600; }
     .cf-muted { background:#F4F4F7; color:#4B5563; }
@@ -74,9 +74,10 @@
     .tag { display:inline-block; padding:1px 5px; border-radius:2px; font-size:11px; font-weight:600; background:#F1F0F5; color:var(--dark); border:1px solid var(--border); vertical-align:middle; }
     .tag.warn { background:var(--gold-tint); color:#6B5320; border-color:#D8CCA8; }
     .tag.ok { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
-    .tag.open { background:#FDF2F2; color:#8A2525; border-color:#E8C4C4; }
+    .tag.open { background:var(--gold-tint); color:#5C4A22; border-color:#D4C7A3; }
     .course-tip { border-bottom:1px dotted #9A93AC; cursor:help; }
     .decline-box { margin-top:4px; padding:4px 7px; background:#FDF2F2; border-left:3px solid #A63A3A; border-radius:2px; font-size:11px; color:#7F1D1D; }
+    .safe-warn-box { margin-top:4px; padding:6px 9px; background:var(--gold-tint); border-left:3px solid var(--accent); border-radius:2px; font-size:12px; color:#5C4A22; }
     .expand-row { cursor:pointer; }
     .expand-row:hover td { background:#FAF8FD; }
     .expand-btn { background:none; border:none; cursor:pointer; font-size:13px; font-weight:700; color:var(--primary); padding:0 4px 0 0; }
@@ -132,15 +133,23 @@
     details.ts-fallback summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--dark); }
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
     .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
+    @keyframes uwDirtyPulse {
+      0%, 100% { box-shadow:inset 0 0 0 2px rgba(220,38,38,0.92); background-color:#FEF2F2; }
+      50% { box-shadow:inset 0 0 0 2px rgba(220,38,38,0.30); background-color:#FFF8F8; }
+    }
+    td.cell-dirty { animation:uwDirtyPulse 2.2s ease-in-out infinite; }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary):not(.hdr-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
+    @media (prefers-reduced-motion: reduce) {
+      .uw-spin { animation-duration:2s; }
+      td.cell-dirty { animation:none; box-shadow:inset 0 0 0 2px #DC2626; background-color:#FEF2F2; }
+    }
   </style>
 </head>
 <body>
   <div id="safeModeBanner" class="safe-banner" role="alert">
-    DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and TA Evaluation pushes are blocked.
+    DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox).
     <button type="button" id="btnReimportLegacyManual" class="btn secondary sm" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
             onclick="runReimportLegacyManualEdit()"
             data-tip="Re-imports the GPC's manual-edited AU26-SP27 TA assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into this dry-run cycle."
@@ -186,7 +195,7 @@
           <span class="btn-age" id="ageParseFunding">last parsed ...</span>
         </button>
         <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="pushToEvals()"
-                data-tip="Copies confirmed quarterly TA assignments (course, quarter, instructor, TA, and signed Job Description PDF link) into the TA Evaluation System spreadsheet so end-of-quarter evaluations launch automatically without retyping. Skips rows already linked; blocked in dry-run safe mode."
+                data-tip="Copies confirmed quarterly TA assignments (course, quarter, instructor, TA, and signed Job Description PDF link) into the TA Evaluation System spreadsheet so end-of-quarter evaluations launch automatically without retyping. In Dry-Run Safe Mode, pushes into the isolated Safe-Mode TA Evaluations Sandbox tab while live TA_Evaluations remains blocked."
                 aria-label="Push confirmed quarter assignments to TA Evaluations">
           <span class="btn-title">Push Quarter to TA Evaluations</span>
           <span class="btn-age" id="agePushEvals">last pushed ...</span>
@@ -262,7 +271,7 @@
             <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()"
                     data-tip="Writes all inline edits (instructor, TA, status, and GPC Notes) from highlighted dirty rows to the Assignments sheet in one locked batch pass."
                     aria-label="Save all edited assignment rows">Save All Edited Rows (0)</button>
-            <button type="button" class="btn sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
+            <button type="button" class="btn secondary sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
                     data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) email type, create private TA timesheet copies if needed, and send all selected emails."
                     aria-label="Open batch email preview modal">Batch Send Emails (0)</button>
           </div>
@@ -440,7 +449,7 @@
         <h3 id="batchEmailTitle" style="margin:0;color:var(--primary)">Confirm Batch Assignment Emails</h3>
         <button type="button" class="btn secondary sm" onclick="closeBatchEmailModal()" data-tip="Close this preview modal without sending any emails" aria-label="Close batch email preview">Close</button>
       </div>
-      <div id="batchEmailSafeWarn" class="decline-box" style="display:none;margin-bottom:10px;font-weight:600">
+      <div id="batchEmailSafeWarn" class="safe-warn-box" style="display:none;margin-bottom:10px;font-weight:600">
         DRY-RUN SAFE MODE ACTIVE: Every email below will redirect to the GPC only (CC stripped, Drive sharing skipped).
       </div>
       <p class="muted" style="margin-top:0">Review recipients, courses, and email type (Initial vs. Change). A private timesheet copy is created automatically for each assignment if needed.</p>
@@ -659,6 +668,15 @@
       } else {
         txt.textContent = text;
       }
+      box.className = 'action-banner show ' + cls;
+    }
+
+    function setActionBannerHtml(type, html) {
+      const box = document.getElementById('wbActionBanner');
+      const txt = document.getElementById('wbActionBannerText');
+      if (!box || !txt) return;
+      const cls = (type === 'ok' || type === 'err') ? type : 'info';
+      txt.innerHTML = (type === 'info' || type === 'busy' ? SPIN_HTML : '') + html;
       box.className = 'action-banner show ' + cls;
     }
 
@@ -946,9 +964,30 @@
     }
 
     function pushToEvals() {
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      const defaultQ = (WB && WB.cycle && WB.cycle.Quarter_AU) || 'Autumn 2026';
+      const btn = document.getElementById('btnPushEvals');
+      if (isSafe) {
+        const q = prompt('SAFE MODE SANDBOX: Enter quarter to push into the isolated TA_Evaluations_SafeMode sandbox (e.g., Autumn 2026, Winter 2027, Spring 2027).\n\nLive TA_Evaluations remains blocked; all sandbox emails route ONLY to the GPC.', defaultQ);
+        if (!q) return;
+        setBtnBusy(btn, true, 'Pushing Sandbox...');
+        setActionBanner('info', 'Pushing ' + q + ' TA assignments into the isolated Safe-Mode TA Evaluations Sandbox...');
+        google.script.run.withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const launchUrl = (WB && WB.appUrl ? WB.appUrl : '') + '?view=launch';
+          const summaryHtml = 'SAFE-MODE SANDBOX: Pushed <strong>' + Number((r && r.pushed) || 0) + '</strong> assignment(s) for <strong>' + esc(q) + '</strong> (' +
+            Number((r && r.skipped) || 0) + ' already linked, ' + Number((r && r.totalInSandbox) || 0) + ' total in sandbox). ' +
+            '<a href="' + esc(launchUrl) + '" target="_blank" rel="noopener" class="ase-link">Open Launch Control Center (Step 6 Safe-Mode Sandbox) ↗</a>';
+          setActionBannerHtml('ok', summaryHtml);
+          load();
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setActionBanner('err', 'Safe-Mode Sandbox push failed: ' + (e && e.message ? e.message : String(e)));
+        }).pushQuarterToTaEvaluationsSafeMode(q);
+        return;
+      }
       const q = prompt('Enter quarter to push to TA Evaluation System (e.g., Autumn 2027, Winter 2028, Spring 2028):', '');
       if (!q) return;
-      const btn = document.getElementById('btnPushEvals');
       setBtnBusy(btn, true, 'Pushing...');
       setActionBanner('info', 'Pushing confirmed ' + q + ' TA assignments into TA_Evaluations...');
       google.script.run.withSuccessHandler(r => {
@@ -980,9 +1019,13 @@
       if (emailBtn) emailBtn.textContent = 'Batch Send Emails (' + SELECTED_ASG_IDS.size + ')';
     }
 
-    function markRowDirty(id, tr) {
+    function markRowDirty(id, tr, el) {
       DIRTY_IDS.add(id);
       if (tr) tr.classList.add('row-dirty');
+      if (el && el.closest) {
+        const td = el.closest('td');
+        if (td) td.classList.add('cell-dirty');
+      }
       updateBatchButtons();
     }
 
@@ -1035,6 +1078,8 @@
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         DIRTY_IDS.clear();
+        document.querySelectorAll('#assignBody td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
+        document.querySelectorAll('#assignBody tr.row-dirty').forEach(r => r.classList.remove('row-dirty'));
         document.getElementById('batchStatusNote').textContent = 'Saved ' + (res.updated || edits.length) + ' edited row(s).';
         load();
       }).withFailureHandler(e => {
@@ -1112,6 +1157,10 @@
       google.script.run.withSuccessHandler(() => {
         setBtnBusy(btn, false);
         DIRTY_IDS.delete(id);
+        if (tr) {
+          tr.classList.remove('row-dirty');
+          tr.querySelectorAll('td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
+        }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
@@ -1210,7 +1259,7 @@
       sel.classList.add(cls);
       const tr = sel.closest('tr');
       const aid = tr ? tr.getAttribute('data-id') : '';
-      if (aid) markRowDirty(aid, tr);
+      if (aid) markRowDirty(aid, tr, sel);
     }
 
     // --- TAB 1: EDITABLE ASSIGNMENTS (SORT + FILTER + BATCH + AUTO-GROW GPC NOTES) ---
@@ -1286,7 +1335,7 @@
           ? '<a class="ta-icon-link" href="' + esc(mg.transcriptUrl) + '" target="_blank" rel="noopener" data-tip="Open student\'s MyGrad Transcript (Section D.4)" aria-label="Open student\'s MyGrad Transcript (Section D.4)">📄</a>'
           : '';
 
-        const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))';
+        const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)';
         const saveTip = 'Saves inline edits on this row (Instructor, Assigned TA, Status, and GPC Notes) to the Assignments sheet without sending any email.';
         const emailTip = 'Creates a private weekly TA timesheet copy (if needed) and sends the Initial (TA-1) assignment offer email to the TA (cc instructor), updating status to OFFER_SENT.';
         const changeTip = 'Sends a revised Change (TA-2) assignment notification email to the TA (cc instructor) with updated details and confirmation link, updating status to CHANGE_SENT.';
@@ -1546,7 +1595,7 @@
       return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" style="vertical-align:middle" role="img" aria-label="' + esc(fullTip) + '">' +
         '<rect x="0" y="2" width="' + w + '" height="' + (h - 4) + '" fill="#ECEAF2" rx="1" data-tip="' + esc(fullTip) + '" aria-label="' + esc(fullTip) + '"/>' +
         '<rect x="0" y="2" width="' + wA + '" height="' + (h - 4) + '" fill="#4B2E83" rx="1" data-tip="' + esc(tipA) + '" aria-label="' + esc(tipA) + '"/>' +
-        (wB > 0 ? '<rect x="' + wA + '" y="2" width="' + wB + '" height="' + (h - 4) + '" fill="#A63A3A" data-tip="' + esc(tipB) + '" aria-label="' + esc(tipB) + '"/>' : '') +
+        (wB > 0 ? '<rect x="' + wA + '" y="2" width="' + wB + '" height="' + (h - 4) + '" fill="#85754D" data-tip="' + esc(tipB) + '" aria-label="' + esc(tipB) + '"/>' : '') +
         '</svg>';
     }
 

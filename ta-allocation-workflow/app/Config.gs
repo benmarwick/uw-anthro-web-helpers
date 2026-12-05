@@ -80,6 +80,7 @@ const CONFIG = {
     ASSIGNMENTS: 'Assignments',
     OFFERS_HISTORY: 'Offers_History',
     JOB_DESCRIPTIONS: 'Job_Descriptions',
+    TA_EVALUATIONS_SAFEMODE: 'TA_Evaluations_SafeMode',
     AUDIT_LOG: 'Audit_Log',
     EMAIL_LOG: 'Email_Log'
   },
@@ -188,7 +189,7 @@ function quarterEndDate_(term) {
 }
 
 /**
- * Complete Master Spreadsheet schema for all 21 tabs.
+ * Complete Master Spreadsheet schema for all 22 tabs.
  */
 const SHEET_SCHEMAS_ = {
   Settings: ['Setting_Key', 'Value', 'Description'],
@@ -298,6 +299,13 @@ const SHEET_SCHEMAS_ = {
     'Expectations_Text', 'Feedback_Plan_Text',
     'Instructor_Signed_At', 'TA_Signed_At', 'TA_Notes',
     'PDF_File_ID', 'PDF_URL'
+  ],
+  TA_Evaluations_SafeMode: [
+    'Evaluation_ID', 'Cycle_ID', 'Source_Assignment_ID', 'Course_Code', 'Term',
+    'Prof_Name', 'Prof_Email', 'TA_Name', 'TA_Email', 'Status',
+    'Created_Date', 'Completed_Date', 'Last_Action_Date', 'Reminder_Count',
+    'Secure_Token', 'Token_Expiry', 'Data_Payload',
+    'Final_PDF_Link', 'Final_PDF_File_ID', 'Job_Desc_PDF_URL', 'Timesheet_URL', 'Payload_Version'
   ],
   Audit_Log: [
     'Timestamp', 'Actor_Email', 'Action', 'Entity_Type', 'Entity_ID', 'Old_Value', 'New_Value', 'Details'

@@ -38,6 +38,24 @@
     .crit-tag.rel { background:var(--gold-tint); color:#5B4E2D; border-color:#D8CCA8; }
     .edit-box { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #D1D5DB; }
     .edit-box.open { display:block; }
+    .uw-spin {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border:2px solid rgba(75,46,131,.22);
+      border-top-color:var(--primary);
+      border-radius:50%;
+      animation:uwSpin .7s linear infinite;
+      vertical-align:-2px;
+      margin-right:6px;
+      flex-shrink:0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color:rgba(255,255,255,.35);
+      border-top-color:#fff;
+    }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
   </style>
 </head>
 <body>
@@ -99,12 +117,24 @@
       <div id="mySubmissionsList"></div>
     </div>
 
-    <div id="courseList">Loading Part II courses...</div>
+    <div id="courseList"><span class="uw-spin" aria-hidden="true"></span>Loading Part II courses...</div>
   </main>
 
   <script>
     let DATA = null;
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function setBtnBusy(btnOrId, busy) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      btn.disabled = Boolean(busy);
+      const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+      if (busy) {
+        if (!existing) btn.insertAdjacentHTML('afterbegin', SPIN_HTML);
+      } else if (existing && existing.remove) {
+        existing.remove();
+      }
+    }
 
     document.getElementById('toggleNewBtn').addEventListener('click', () => {
       document.getElementById('newCourseForm').classList.toggle('open');
@@ -113,15 +143,15 @@
 
     document.getElementById('submitNewBtn').addEventListener('click', () => {
       const btn = document.getElementById('submitNewBtn');
-      btn.disabled = true;
+      setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         alert('New course submitted for GPC review (' + res.requestId + ').');
         document.getElementById('newCourseForm').classList.remove('open');
         document.getElementById('st3').classList.add('active');
         loadData();
       }).withFailureHandler(err => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         alert('Could not submit: ' + err.message);
       }).submitFacultyCourseAction({
         requestType: 'NEW_COURSE',
@@ -135,23 +165,33 @@
       });
     });
 
-    function confirmNoChange(courseCode) {
+    function confirmNoChange(courseCode, btn) {
+      setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(() => {
+        setBtnBusy(btn, false);
         document.getElementById('st3').classList.add('active');
         loadData();
-      }).withFailureHandler(err => alert(err.message)).submitFacultyCourseAction({
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        alert(err.message);
+      }).submitFacultyCourseAction({
         requestType: 'CONFIRM_NO_CHANGE',
         courseCode: courseCode
       });
     }
 
-    function submitEdit(idx, courseCode) {
+    function submitEdit(idx, courseCode, btn) {
       const box = document.getElementById('edit-' + idx);
+      setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
         alert('Edit proposal submitted (' + res.requestId + ').');
         document.getElementById('st3').classList.add('active');
         loadData();
-      }).withFailureHandler(err => alert(err.message)).submitFacultyCourseAction({
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        alert(err.message);
+      }).submitFacultyCourseAction({
         requestType: 'EDIT_COURSE',
         courseCode: courseCode,
         proposedTitle: box.querySelector('.f-title').value,
@@ -215,7 +255,7 @@
           '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
           '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
           '<div style="display:flex;gap:8px">' +
-            '<button class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\')">No Changes Needed</button>' +
+            '<button class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\', this)">No Changes Needed</button>' +
             '<button class="btn secondary" onclick="document.getElementById(\'edit-' + idx + '\').classList.toggle(\'open\');document.getElementById(\'st2\').classList.add(\'active\')">Propose Edits</button>' +
           '</div></div>' +
           '<div class="course-meta-line">' + metaParts.join('') + '</div>' +
@@ -229,7 +269,7 @@
             '<label>Updated Course Eligibility</label><textarea class="f-elig" rows="2">' + esc(c.rawCourseEligibility) + '</textarea>' +
             '<label>Updated Job Description</label><textarea class="f-desc" rows="4">' + esc(c.jobDescription) + '</textarea>' +
             '<label>Brief Reason for Change (required)</label><input class="f-note" placeholder="e.g., Added prerequisite software or updated lab duties">' +
-            '<div style="margin-top:10px"><button class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\')">Submit Proposed Edits</button></div>' +
+            '<div style="margin-top:10px"><button class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\', this)">Submit Proposed Edits</button></div>' +
           '</div></div>';
       }).join('');
     }

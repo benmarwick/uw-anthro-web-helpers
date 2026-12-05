@@ -114,8 +114,6 @@
       flex-direction: column;
       gap: 5px;
     }
-    .monitor-card.alert { border-top-color: var(--alert); }
-    .monitor-card.gold { border-top-color: var(--accent); }
     .mon-top {
       display: flex;
       justify-content: space-between;
@@ -136,7 +134,6 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .monitor-card.alert .mon-val { color: var(--alert); }
     .mon-detail {
       font-size: 12px;
       color: var(--muted);
@@ -470,7 +467,7 @@
     }
     .tag.custom, .tag.now { background: var(--primary); color: #fff; border-color: var(--primary); }
     .tag.ok { background: #EEF7F1; color: var(--ok); border-color: #B7DEC5; }
-    .tag.alert { background: #FDF0F0; color: var(--alert); border-color: #F5C2C2; }
+    .tag.alert { background: #F8F6F0; color: #5C4A22; border-color: #D4C7A3; }
     .cf-ok { background: #EEF7F1; color: var(--ok); font-weight: 600; }
     .cf-warn { background: #FCF6E8; color: #7C5200; font-weight: 600; }
     .cf-alert { background: #FDF0F0; color: var(--alert); font-weight: 600; }
@@ -555,8 +552,9 @@
       position: sticky;
       top: 0;
       z-index: 20;
-      background: #991B1B;
-      color: #fff;
+      background: #3B3220;
+      border-bottom: 3px solid var(--accent);
+      color: #FFF8EB;
       padding: 8px 14px;
       border-radius: 4px;
       margin-bottom: 10px;
@@ -572,7 +570,7 @@
       font-size: 12.5px;
       font-weight: 600;
     }
-    #globalBanner.alert { display: block; background: #FDF0F0; border: 1px solid #F5C2C2; color: var(--alert); }
+    #globalBanner.alert { display: block; background: #F8F6F0; border: 1px solid #D4C7A3; color: #5C4A22; }
     #globalBanner.ok { display: block; background: #EEF7F1; border: 1px solid #B7DEC5; color: var(--ok); }
     .stage-tip { border-bottom: 1px dotted var(--accent); cursor: help; }
     #launchTooltip {
@@ -635,9 +633,9 @@
       <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
     </div>
 
-    <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CORE ACTIONABLE TASKS, STEPS 0-6, CLICK-TO-EXPAND — WAVE G7/G8) -->
+    <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CLICK-TO-EXPAND) -->
     <h2 class="tufte-h" style="margin-top:10px">
-      <span>End-to-End Workflow Status (Core Tasks, Steps 0–6)</span>
+      <span>End-to-End Workflow Status</span>
       <small id="statusSubtitle">Loading live metrics... · click any step row to expand details</small>
     </h2>
     <div class="tufte-wrap">
@@ -1031,7 +1029,7 @@
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncRosterMyGradBtn" onclick="startContinuingRosterSync()"' + tipAttrs(syncRosterTip) + '>Sync Continuing Roster from MyGrad <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn secondary" onclick="markGradReviewBackupOpened()" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup)</a>' +
-            '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="loadDashboard()"' + tipAttrs(recheckRosterTip) + '>Re-check Freshness &amp; Merge <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+            '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>Re-check Freshness &amp; Merge <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
@@ -1152,22 +1150,97 @@
         return '<strong>' + esc(q) + ':</strong> ' + st.activeAssignments + ' active (' + st.readyToPush + ' ready to push, ' + st.evalCompleted + ' completed)';
       }).join(' · ');
       const pushEvalTip = 'Copies confirmed TA assignments (course, quarter, instructor, TA, and signed Job Description link) for the selected quarter into the companion TA Evaluation System spreadsheet so end-of-quarter evaluations can launch without retyping. Blocked in Safe Mode / Dry-Run cycles.';
+      const isSandbox = Boolean(d.safeModeActive || d.isDryRunCycle);
+      const gpcEmail = (d.gpc && d.gpc.email) || 'bmarwick@uw.edu';
+      const smEvals = d.safeModeEvaluations || { count: 0, byStatus: {}, rows: [] };
+      const smRows = Array.isArray(smEvals.rows) ? smEvals.rows : [];
+      const smByStatus = smEvals.byStatus || {};
+
+      let evalPushCardHtml = '';
+      if (isSandbox) {
+        const safePushTip = 'Copies active-cycle assignments for the selected quarter into the isolated TA_Evaluations_SafeMode tab in the Master Spreadsheet (zero writes to live production TA_Evaluations).';
+        const safeLaunchTip = 'Transitions selected NOT_STARTED sandbox rows to PROF_EVAL_PENDING and sends Stage 1 instructor evaluation emails exclusively to ' + gpcEmail + ' (CC stripped, [SAFE MODE] prefix).';
+        const safeClearTip = 'Clears all test rows from TA_Evaluations_SafeMode and resets dry-run Eval_ID / Eval_Status columns without touching live cycles.';
+        const statusSummaryParts = Object.keys(smByStatus).filter(k => smByStatus[k] > 0).map(k => esc(k) + ': ' + smByStatus[k]);
+        const safeTableHtml = smRows.length
+          ? '<div style="margin-top:8px;overflow-x:auto">' +
+              '<div class="muted" style="margin-bottom:4px"><strong>' + smRows.length + ' sandbox row(s)</strong>' +
+                (statusSummaryParts.length ? (' · ' + statusSummaryParts.join(' · ')) : '') +
+              '</div>' +
+              '<table class="mini-table">' +
+                '<thead><tr><th>Eval ID</th><th>Course</th><th>Instructor</th><th>TA</th><th>Status</th><th>Actions</th></tr></thead>' +
+                '<tbody>' +
+                  smRows.map(row => {
+                    const eid = row.evalId || row.Evaluation_ID || '';
+                    const st = String(row.status || row.Status || 'NOT_STARTED').toUpperCase();
+                    const canRemind = (st === 'PROF_EVAL_PENDING' || st === 'TA_RESPONSE_PENDING' || st === 'PROF_SIGN_PENDING');
+                    const actParts = [];
+                    if (row.formUrl && st !== 'NOT_STARTED') {
+                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.formUrl) + '"' + tipAttrs('Open the 3-stage Safe-Mode TA Evaluation form for ' + eid + ' in a new tab.') + '>Open Form ↗</a>');
+                    }
+                    if (canRemind) {
+                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" onclick="sendSafeModeEvalReminderFromLaunch(\'' + esc(eid) + '\', this)"' + tipAttrs('Send one Safe-Mode reminder email for ' + eid + ' redirected exclusively to ' + gpcEmail + '.') + '>Send Reminder</button>');
+                    }
+                    if (row.pdfUrl) {
+                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.pdfUrl) + '"' + tipAttrs('Open the completed Safe-Mode signed evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
+                    }
+                    return '<tr>' +
+                      '<td><code>' + esc(eid) + '</code></td>' +
+                      '<td><strong>' + esc(row.courseCode || row.Course_Code || '') + '</strong> <span class="muted">' + esc(row.term || row.Term || '') + '</span></td>' +
+                      '<td>' + esc(row.profName || row.Prof_Name || '—') + '</td>' +
+                      '<td>' + esc(row.taName || row.TA_Name || '—') + '</td>' +
+                      '<td><span class="tag' + (st === 'COMPLETED' ? ' ok' : '') + '">' + esc(st) + '</span></td>' +
+                      '<td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + (actParts.length ? actParts.join(' ') : '<span class="muted">Ready to launch</span>') + '</td>' +
+                    '</tr>';
+                  }).join('') +
+                '</tbody>' +
+              '</table>' +
+            '</div>'
+          : '<p class="muted" style="margin:8px 0 0">No Safe-Mode sandbox evaluations yet. Click <strong>1. Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</strong> above to stage test rows.</p>';
+
+        evalPushCardHtml =
+          '<div class="task-tool-card" id="subEvalPush">' +
+            '<div class="task-tool-hdr">' +
+              '<span class="task-tool-title">Safe-Mode TA Evaluations Sandbox</span>' +
+              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter + ' · Sandbox') : 'Isolated · TA_Evaluations_SafeMode') + '</span>' +
+            '</div>' +
+            '<p class="muted" style="margin:0 0 8px">Run the complete 3-stage TA evaluation workflow safely without touching live <code>TA_Evaluations</code>. All emails redirect exclusively to <strong>' + esc(gpcEmail) + '</strong> (CC stripped). ' + (qSummaryLines ? ('<br>' + qSummaryLines) : '') + '</p>' +
+            '<div class="actions" style="margin-top:0;gap:6px">' +
+              '<select id="evalPushQuarter" style="width:auto;min-width:96px" onchange="updateSafeEvalPushBtnLabel()">' +
+                qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
+              '</select>' +
+              '<button type="button" class="btn" id="safePushEvalBtn" onclick="pushQuarterSafeModeFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(safePushTip) + '>1. Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</button>' +
+              '<select id="safeEvalLaunchLimit" style="width:auto;min-width:132px" aria-label="Number of sandbox rows to launch">' +
+                '<option value="1" selected>1 sample row</option>' +
+                '<option value="3">3 sample rows</option>' +
+                '<option value="0">All NOT_STARTED rows</option>' +
+              '</select>' +
+              '<button type="button" class="btn ok" id="safeLaunchEvalBtn" onclick="launchSafeModeEvalsFromLaunch()"' + tipAttrs(safeLaunchTip) + '>2. Launch Test Emails (Safe Mode → ' + esc(gpcEmail) + ')</button>' +
+              '<button type="button" class="btn secondary" id="safeClearEvalBtn" onclick="cleanupSafeModeEvalsFromLaunch()"' + tipAttrs(safeClearTip) + '>Clear Safe-Mode Test Rows</button>' +
+            '</div>' +
+            '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
+            safeTableHtml +
+          '</div>';
+      } else {
+        evalPushCardHtml =
+          '<div class="task-tool-card" id="subEvalPush">' +
+            '<div class="task-tool-hdr">' +
+              '<span class="task-tool-title">End-of-Quarter TA Evaluation Launch</span>' +
+              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Quarter Status')) + '</span>' +
+            '</div>' +
+            '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Select a quarter to push confirmed TA assignments to the companion TA Evaluation System.') + '</p>' +
+            '<div class="actions" style="margin-top:0">' +
+              '<select id="evalPushQuarter" style="width:auto;min-width:110px">' +
+                qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
+              '</select>' +
+              '<button type="button" class="btn ok" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push Quarter to TA Evaluations</button>' +
+              renderStatusSpan('evalPushMsg') +
+            '</div>' +
+          '</div>';
+      }
 
       return '<div class="task-tools-stack">' +
-        '<div class="task-tool-card" id="subEvalPush">' +
-          '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">End-of-Quarter TA Evaluation Launch</span>' +
-            '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'now' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Quarter Status')) + '</span>' +
-          '</div>' +
-          '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Select a quarter to push confirmed TA assignments to the companion TA Evaluation System.') + '</p>' +
-          '<div class="actions" style="margin-top:0">' +
-            '<select id="evalPushQuarter" style="width:auto;min-width:110px">' +
-              qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
-            '</select>' +
-            '<button type="button" class="btn ok" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push Quarter to TA Evaluations</button>' +
-            renderStatusSpan('evalPushMsg') +
-          '</div>' +
-        '</div>' +
+        evalPushCardHtml +
         '<div class="task-tool-card" id="subReminders">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
@@ -1432,12 +1505,125 @@
       });
     }
 
+    function recheckRosterFreshnessFromLaunch() {
+      setBtnBusy('recheckRosterBtn', true);
+      setMsg('rosterSyncMsg', 'Re-checking Graduate Review roster freshness and incoming student merge...', 'busy');
+      google.script.run
+        .withSuccessHandler(d => {
+          DASH = d;
+          renderDashboard(d);
+          const r = (d && d.roster) || {};
+          const fr = (d && d.freshness) || {};
+          setBtnBusy('recheckRosterBtn', false);
+          setMsg('rosterSyncMsg', 'Freshness checked: ' + (r.gradReviewActiveCount || 0) + ' continuing, ' + (r.incomingCount || 0) + ' incoming (' + (fr.rosterLabel || 'just now') + ').', 'ok');
+        })
+        .withFailureHandler(e => {
+          setBtnBusy('recheckRosterBtn', false);
+          setMsg('rosterSyncMsg', 'Freshness check failed: ' + e.message, 'bad');
+        })
+        .getLaunchDashboardData(null);
+    }
+
+    function updateSafeEvalPushBtnLabel() {
+      const sel = document.getElementById('evalPushQuarter');
+      const btn = document.getElementById('safePushEvalBtn');
+      if (sel && btn && sel.value) {
+        btn.textContent = '1. Push ' + sel.value + ' to Safe-Mode Sandbox';
+      }
+    }
+
+    function pushQuarterSafeModeFromLaunch(quarterCode) {
+      const q = String(quarterCode || '').trim();
+      if (!q) return;
+      openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
+      const btn = document.getElementById('safePushEvalBtn');
+      const heroBtn = document.getElementById('heroPushEvalBtn');
+      setBtnBusy(btn, true);
+      setBtnBusy(heroBtn, true);
+      setMsg('evalPushMsg', 'Pushing ' + q + ' active-cycle assignments to Safe-Mode Sandbox (TA_Evaluations_SafeMode)...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setBtnBusy(heroBtn, false);
+          setMsg('evalPushMsg', 'Sandbox push complete for ' + ((r && r.term) || q) + ': ' + (r && r.pushed || 0) + ' pushed, ' + (r && r.skipped || 0) + ' skipped (' + (r && r.totalInSandbox || 0) + ' total in sandbox).', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setBtnBusy(heroBtn, false);
+          setMsg('evalPushMsg', 'Sandbox push failed: ' + e.message, 'bad');
+        })
+        .pushQuarterToTaEvaluationsSafeMode(q);
+    }
+
+    function launchSafeModeEvalsFromLaunch() {
+      const qEl = document.getElementById('evalPushQuarter');
+      const limEl = document.getElementById('safeEvalLaunchLimit');
+      const q = qEl ? String(qEl.value || '').trim() : '';
+      const limit = limEl ? Number(limEl.value || 1) : 1;
+      const btn = document.getElementById('safeLaunchEvalBtn');
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Launching Safe-Mode TA evaluation test email(s)...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          const count = (r && r.launched) || 0;
+          const dest = (r && r.deliveredTo) || ((DASH && DASH.gpc && DASH.gpc.email) || 'GPC');
+          if (count > 0) {
+            setMsg('evalPushMsg', 'Launched ' + count + ' Safe-Mode evaluation email(s) to ' + dest + '. Open the form links below to walk through Stages 1–3.', 'ok');
+          } else {
+            setMsg('evalPushMsg', 'No NOT_STARTED sandbox rows available to launch. Push a quarter in Step 1 first.', 'ok');
+          }
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Launch failed: ' + e.message, 'bad');
+        })
+        .launchSafeModeEvaluations({ quarter: q, limit: limit });
+    }
+
+    function sendSafeModeEvalReminderFromLaunch(evalId, btn) {
+      if (!evalId) return;
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Sending Safe-Mode reminder for ' + evalId + '...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Sent Safe-Mode reminder #' + (r && r.reminderCount || 1) + ' for ' + evalId + ' to ' + (r && r.deliveredTo || 'GPC') + '.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Reminder failed: ' + e.message, 'bad');
+        })
+        .sendSafeModeEvalReminder(evalId);
+    }
+
+    function cleanupSafeModeEvalsFromLaunch() {
+      if (!confirm('Clear all test rows from TA_Evaluations_SafeMode and reset dry-run evaluation columns? Live production cycles are never touched.')) return;
+      const btn = document.getElementById('safeClearEvalBtn');
+      setBtnBusy(btn, true);
+      setMsg('evalPushMsg', 'Clearing Safe-Mode TA evaluation test rows...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Cleared ' + (r && r.clearedRows || 0) + ' sandbox row(s) and reset ' + (r && r.resetAssignments || 0) + ' dry-run assignment(s).', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('evalPushMsg', 'Cleanup failed: ' + e.message, 'bad');
+        })
+        .cleanupSafeModeEvaluations();
+    }
+
     function pushQuarterFromLaunch(quarterCode) {
       const q = String(quarterCode || '').trim();
       if (!q) return;
       if (DASH && (DASH.safeModeActive || DASH.isDryRunCycle)) {
         openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
-        setMsg('evalPushMsg', 'Dry-Run Safe Mode is active: live pushes to the TA Evaluation System spreadsheet are blocked to protect production data.', 'bad');
+        pushQuarterSafeModeFromLaunch(q);
         return;
       }
       if (!confirm('Push confirmed ' + q + ' TA assignments to the companion TA Evaluation System spreadsheet now?')) return;
@@ -1765,8 +1951,13 @@
       if (cur.isEvalWindowActive && cur.evalWindowQuarter && heroPushBtn) {
         heroPushBtn.style.display = 'inline-block';
         heroPushBtn.setAttribute('data-quarter', cur.evalWindowQuarter);
-        heroPushBtn.textContent = 'Push ' + cur.evalWindowQuarter + ' to TA Evaluations';
-        const pushTip = 'Pushes confirmed ' + cur.evalWindowQuarter + ' TA assignments to the companion TA Evaluation System so instructor and TA evaluations can launch (blocked in Safe Mode).';
+        const isSandboxMode = Boolean(d.safeModeActive || d.isDryRunCycle);
+        heroPushBtn.textContent = isSandboxMode
+          ? ('Push ' + cur.evalWindowQuarter + ' to Safe-Mode Sandbox')
+          : ('Push ' + cur.evalWindowQuarter + ' to TA Evaluations');
+        const pushTip = isSandboxMode
+          ? ('Opens Step 6 Safe-Mode TA Evaluations Sandbox and pushes ' + cur.evalWindowQuarter + ' active-cycle assignments to TA_Evaluations_SafeMode (zero writes to live TA_Evaluations).')
+          : ('Pushes confirmed ' + cur.evalWindowQuarter + ' TA assignments to the companion TA Evaluation System so instructor and TA evaluations can launch.');
         heroPushBtn.setAttribute('data-tip', pushTip);
         heroPushBtn.setAttribute('aria-label', pushTip);
         heroBtn.className = 'btn secondary';
@@ -1798,7 +1989,7 @@
       const monBox = document.getElementById('healthMonitorsStrip');
       if (monBox) {
         monBox.innerHTML = monitors.map(m => {
-          const cardCls = 'monitor-card' + (m.alert ? ' alert' : (m.key === 'quarterFill' ? ' gold' : ''));
+          const cardCls = 'monitor-card';
           const tipText = m.tooltip || (m.label + ': ' + m.detail);
           let bodyHtml = '';
           if (m.key === 'quarterFill') {

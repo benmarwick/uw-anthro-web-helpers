@@ -537,7 +537,7 @@ test('J-GUARD-2: Single-tooltip compliance, sans-serif LaunchPage, Husky palette
   assert(!/Georgia|Times New Roman/i.test(launchHtml), 'LaunchPage must stay 100% sans-serif');
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 10);
+  assert.strictEqual(htmlFiles.length, 11);
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

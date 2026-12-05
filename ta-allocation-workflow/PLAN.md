@@ -423,3 +423,9 @@ Wave L tasks
     [**Download Signed Job Description PDF →**](https://drive.google.com/file/d/1WIt56Gy4nlDfgUdhe-JazBuWFdYCZ4xo/view?usp=drivesdk)**'**
 
 12. I want to fully test the entire **TA Evaluations** workflow in safe mode
+
+Wave M tasks
+
+1.  Email headers say 'TA Allocation', should say 'TA Evaluation'
+2.  Delete from email 'Your private weekly timesheet link on file: [**Open Weekly TA Timesheet**](https://docs.google.com/spreadsheets/d/14blESdTwji-Mkyh4UTi0lX7oAeaf2P9j/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true).'
+3.  carefully determine if we are ready to go live on the TA Evaluation, what critical steps do we need to do first?

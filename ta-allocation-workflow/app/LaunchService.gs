@@ -354,7 +354,7 @@ function buildDailyCadence_(isoTimestamps, daysCount, nowDate) {
 
 /**
  * Generates a minimalist Edward Tufte-style inline SVG horizontal bullet bar.
- * Zero chartjunk: thin light-gray track, warm ochre (or alert crimson) data bar,
+ * Zero chartjunk: thin light-gray track, uniform Husky Purple (#4B2E83) data bar,
  * optional muted secondary segment (e.g., pending items), and crisp target tick.
  */
 function buildTufteBulletSvg_(done, total, opts) {
@@ -369,7 +369,7 @@ function buildTufteBulletSvg_(done, total, opts) {
   const pendPct = Math.min(1 - pct, pending / denom);
   const barW = Math.round(pct * w);
   const pendW = Math.round(pendPct * w);
-  const barColor = o.alert ? '#991B1B' : (o.color || '#8A5A00');
+  const barColor = (o.forceAlertColor === true && o.alert) ? '#991B1B' : (o.color || '#4B2E83');
   const label = (o.ariaLabel || (d + ' of ' + t))
     .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -412,7 +412,7 @@ function buildTufteSparklineSvg_(values, opts) {
   });
   const poly = pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ');
   const last = pts[pts.length - 1];
-  const stroke = o.stroke || '#8A5A00';
+  const stroke = o.stroke || '#4B2E83';
   const sum = vals.reduce(function (a, b) { return a + b; }, 0);
   const label = (o.ariaLabel || ('14-day total: ' + sum))
     .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -962,7 +962,7 @@ function buildLaunchStageMetrics_(datasets) {
       },
       detailSvg: buildTufteStackedBarSvg_([
         { label: 'Submitted Verified', value: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length, color: '#1B5E38', showZero: true },
-        { label: 'Needs Funding Review', value: fundingFlaggedApps + ledgerNeedsReview, color: '#991B1B', showZero: true },
+        { label: 'Needs Funding Review', value: fundingFlaggedApps + ledgerNeedsReview, color: '#85754D', showZero: true },
         { label: 'Drafts', value: draftApps.length, color: '#B7A57A', showZero: true }
       ], { total: Math.max(1, submittedApps.length + draftApps.length + ledgerNeedsReview), ariaLabel: 'Applications and funding: ' + submittedApps.length + ' submitted, ' + draftApps.length + ' drafts, ' + (fundingFlaggedApps + ledgerNeedsReview) + ' needing review' })
     },
@@ -999,7 +999,7 @@ function buildLaunchStageMetrics_(datasets) {
         { label: 'Accepted / Active', value: acceptedOrActive, color: '#1B5E38', showZero: true },
         { label: 'Offer Sent', value: offersOut, color: '#4B2E83', showZero: true },
         { label: 'Proposed / Ready', value: proposedOrReady, color: '#B7A57A', showZero: true },
-        { label: 'Declined', value: funnel.DECLINED || 0, color: '#991B1B', showZero: false }
+        { label: 'Declined', value: funnel.DECLINED || 0, color: '#6B7280', showZero: false }
       ], { total: Math.max(1, acceptedOrActive + offersOut + proposedOrReady + (funnel.DECLINED || 0)), ariaLabel: 'Offers and staffing: ' + acceptedOrActive + ' accepted, ' + offersOut + ' sent, ' + proposedOrReady + ' proposed or ready, ' + (funnel.DECLINED || 0) + ' declined' })
     },
     {
@@ -2051,6 +2051,49 @@ function getLaunchDashboardData(cycleId) {
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
   const prefillBridge = buildTranscriptPrefillBridgeConfig_(settings);
 
+  // Wave L12: Load isolated Safe-Mode TA Evaluation Sandbox state when Safe Mode or Dry-Run is active
+  let safeModeEvaluations = { count: 0, byStatus: {}, rows: [] };
+  if (safeModeActive || isDryRunCycle) {
+    try {
+      if (typeof getSafeModeEvaluationState_ === 'function') {
+        safeModeEvaluations = getSafeModeEvaluationState_(targetCycleId) || safeModeEvaluations;
+      } else {
+        const smTabName = (CONFIG.TABS && CONFIG.TABS.TA_EVALUATIONS_SAFEMODE) || 'TA_Evaluations_SafeMode';
+        const ss = getMasterSpreadsheet_();
+        const smSheet = ss && ss.getSheetByName ? ss.getSheetByName(smTabName) : null;
+        if (smSheet) {
+          const allSmRows = readTabObjects_(smTabName).filter(function (r) {
+            return !r.Cycle_ID || String(r.Cycle_ID).trim() === targetCycleId;
+          });
+          const byStatus = {};
+          const rows = allSmRows.map(function (r) {
+            const st = String(r.Status || 'NOT_STARTED').trim().toUpperCase();
+            byStatus[st] = (byStatus[st] || 0) + 1;
+            const tok = String(r.Secure_Token || '').trim();
+            return {
+              evalId: String(r.Evaluation_ID || '').trim(),
+              cycleId: String(r.Cycle_ID || '').trim(),
+              sourceAssignmentId: String(r.Source_Assignment_ID || '').trim(),
+              courseCode: String(r.Course_Code || '').trim(),
+              term: String(r.Term || '').trim(),
+              profName: String(r.Prof_Name || '').trim(),
+              profEmail: String(r.Prof_Email || '').trim(),
+              taName: String(r.TA_Name || '').trim(),
+              taEmail: String(r.TA_Email || '').trim(),
+              status: st,
+              reminderCount: Number(r.Reminder_Count || 0),
+              formUrl: tok ? (appUrl + '?view=ta-eval-sandbox&token=' + encodeURIComponent(tok)) : '',
+              pdfUrl: String(r.Final_PDF_Link || '').trim()
+            };
+          });
+          safeModeEvaluations = { count: rows.length, byStatus: byStatus, rows: rows };
+        }
+      }
+    } catch (_) {
+      safeModeEvaluations = { count: 0, byStatus: {}, rows: [] };
+    }
+  }
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -2065,6 +2108,7 @@ function getLaunchDashboardData(cycleId) {
     },
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
+    safeModeEvaluations: safeModeEvaluations,
     cyclesList: allCycles.map(function (c) { return String(c.Cycle_ID || '').trim(); }).filter(Boolean),
     cycle: normalizedCycle,
     cycleDefaults: defaults,

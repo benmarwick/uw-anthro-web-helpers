@@ -42,6 +42,24 @@
     .reason-opt input { margin-top:3px; }
     .err-msg { color:#991B1B; font-weight:600; font-size:13px; margin-top:8px; min-height:18px; }
     .muted { color:var(--muted); font-size:13px; }
+    .uw-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(75, 46, 131, 0.22);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: uwSpin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+    }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; } }
   </style>
 </head>
 <body>
@@ -52,10 +70,11 @@
     </div>
   </header>
   <main data-token="<?= token ?>">
-    <div class="card" id="box">Loading assignment details...</div>
+    <div class="card" id="box"><span class="uw-spin" aria-hidden="true"></span>Loading assignment details...</div>
   </main>
   <script>
     const TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     const DECLINE_REASONS = [
       { value: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)', requiresDetails: true, placeholder: 'Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot...' },
       { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the GPC can update your record...' },
@@ -66,6 +85,22 @@
 
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setBtnBusy(btnOrId, busy, busyLabel) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || 'Working...');
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
     }
 
     function openDeclinePanel() {
@@ -99,15 +134,16 @@
     function acceptOffer() {
       const note = (document.getElementById('note').value || '').trim();
       const btn = document.getElementById('acceptBtn');
-      if (btn) btn.disabled = true;
+      setBtnBusy(btn, true, 'Recording acceptance...');
       google.script.run
         .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
           document.getElementById('box').innerHTML =
             '<h2 style="color:#166534;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
             '<p>Thank you. Your confirmation has been saved in our department records.</p>';
         })
         .withFailureHandler(e => {
-          if (btn) btn.disabled = false;
+          setBtnBusy(btn, false);
           alert(e.message);
         })
         .respondToTaOffer(TOKEN, 'ACCEPTED', note, '');
@@ -130,16 +166,17 @@
       }
       err.textContent = '';
       const btn = document.getElementById('submitDeclineBtn');
-      if (btn) btn.disabled = true;
+      setBtnBusy(btn, true, 'Recording decline...');
       google.script.run
         .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
           document.getElementById('box').innerHTML =
             '<h2 style="color:#991B1B;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
             '<p><strong>Reason recorded:</strong> ' + esc(res.declineReason || reason) + '</p>' +
             '<p>Thank you for letting us know. The Graduate Program Coordinator has been notified so our records can be updated and the slot reassigned.</p>';
         })
         .withFailureHandler(e => {
-          if (btn) btn.disabled = false;
+          setBtnBusy(btn, false);
           err.textContent = e.message;
         })
         .respondToTaOffer(TOKEN, 'DECLINED', details, reason);

@@ -46,6 +46,55 @@ function resolveJobDescriptionViewerRole_(viewerEmail, instrEmail, taEmail, jdSt
 }
 
 /**
+ * Pure helper (Wave L11): locate the active `Job_Descriptions` row for an assignment.
+ * - Matches `Assignment_ID` and ignores `SUPERSEDED` rows.
+ * - Verifies `TA_Email` and `Instructor_Email` match when both sides are non-empty.
+ * - Ignores stale `COMPLETED` rows whenever `asg.Job_Desc_Status` is `NOT_SENT` or `INSTRUCTOR_PENDING`.
+ * - Returns the latest matching row (last match), or null if none match.
+ */
+function findActiveJobDescriptionRow_(jdRows, asg) {
+  if (!asg || !Array.isArray(jdRows) || !jdRows.length) return null;
+  const targetAid = String(asg.Assignment_ID || '').trim();
+  if (!targetAid) return null;
+  const asgTa = String(asg.TA_Email || '').trim().toLowerCase();
+  const asgInstr = String(asg.Instructor_Email || '').trim().toLowerCase();
+  const asgJdSt = String(asg.Job_Desc_Status || '').trim().toUpperCase();
+  const ignoreStaleCompleted = (!asgJdSt || asgJdSt === 'NOT_SENT' || asgJdSt === 'INSTRUCTOR_PENDING');
+
+  const matches = jdRows.filter(function (j) {
+    if (!j) return false;
+    if (String(j.Assignment_ID || '').trim() !== targetAid) return false;
+    const rowSt = String(j.Status || '').trim().toUpperCase();
+    if (rowSt === 'SUPERSEDED') return false;
+    if (ignoreStaleCompleted && rowSt === 'COMPLETED') return false;
+    const rowTa = String(j.TA_Email || '').trim().toLowerCase();
+    const rowInstr = String(j.Instructor_Email || '').trim().toLowerCase();
+    if (asgTa && rowTa && rowTa !== asgTa) return false;
+    if (asgInstr && rowInstr && rowInstr !== asgInstr) return false;
+    return true;
+  });
+
+  return matches.length ? matches[matches.length - 1] : null;
+}
+
+function supersedeJobDescriptionRowsForAssignment_(assignmentId) {
+  const aid = String(assignmentId || '').trim();
+  if (!aid) return 0;
+  const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
+  const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
+  const stCol = jdHeaders.indexOf('Status') + 1;
+  if (stCol < 1) return 0;
+  let count = 0;
+  readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).forEach(function (j) {
+    if (String(j.Assignment_ID || '').trim() !== aid) return;
+    if (String(j.Status || '').trim().toUpperCase() === 'SUPERSEDED') return;
+    jdTab.getRange(j._rowNumber, stCol).setValue('SUPERSEDED');
+    count++;
+  });
+  return count;
+}
+
+/**
  * Pure email builder for the dedicated Instructor Job Description invite email
  * sent automatically when a TA accepts an offer (or manually from the Workbench).
  * Plain inline-linked prose (zero tables, zero buttons, zero pre-salutation header).
@@ -67,7 +116,6 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
     ? (formatContractStartDate_(asg.Contract_Start_Date) || 'the contract start date')
     : (String(asg.Contract_Start_Date || '').trim() || 'the contract start date');
   const jdUrl = o.jdUrl || '';
-  const timesheetUrl = o.timesheetUrl || asg.Timesheet_URL || '';
 
   const beforeParas = [
     epara_(
@@ -83,22 +131,11 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
     )
   ];
 
-  const afterParas = [];
-  if (timesheetUrl) {
-    afterParas.push(
-      epara_(
-        et_('You can also view ' + taFirst + '\'s '),
-        el_('private weekly TA timesheet', timesheetUrl),
-        et_(' anytime during the quarter. Once both of you sign, a completed PDF copy will be archived in UW Anthropology Drive and emailed automatically to ' + settings.ADVISOR_EMAIL + ', you, and ' + taFirst + '.')
-      )
-    );
-  } else {
-    afterParas.push(
-      epara_(
-        et_('Once both of you sign, a completed PDF copy will be archived in UW Anthropology Drive and emailed automatically to ' + settings.ADVISOR_EMAIL + ', you, and ' + taFirst + '.')
-      )
-    );
-  }
+  const afterParas = [
+    epara_(
+      et_('Once both of you sign, a completed PDF copy will be archived in UW Anthropology Drive and emailed automatically to ' + settings.ADVISOR_EMAIL + ', you, and ' + taFirst + '.')
+    )
+  ];
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
@@ -138,6 +175,11 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
   }
   if (o.skipIfAlreadySent && (curJdStatus === 'INSTRUCTOR_PENDING' || curJdStatus === 'TA_REVIEW_PENDING')) {
     return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + curJdStatus + ').' };
+  }
+
+  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
+  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
+    supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
   }
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
@@ -237,9 +279,7 @@ function getJobDescriptionData(token) {
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
   const admin = isAdminEmail_(email);
-  const existing = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).find(function (j) {
-    return String(j.Assignment_ID) === String(asg.Assignment_ID);
-  }) || null;
+  const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
   const effectiveJdStatus = (existing && existing.Status) || asg.Job_Desc_Status || 'INSTRUCTOR_PENDING';
   const roleInfo = resolveJobDescriptionViewerRole_(email, instrEmail, taEmail, effectiveJdStatus, admin);
 
@@ -277,6 +317,11 @@ function submitInstructorJobDescription(token, payload) {
   const err = validateJobDescriptionDraft_(checkedPayload);
   if (err) throw new Error(err);
 
+  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
+  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
+    supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
+  }
+
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
@@ -291,9 +336,7 @@ function submitInstructorJobDescription(token, payload) {
   const now = new Date().toISOString();
   const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
   const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
-  const existing = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).find(function (j) {
-    return String(j.Assignment_ID) === String(asg.Assignment_ID);
-  });
+  const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
 
   const jdId = existing ? existing.Job_Desc_ID : ('JD-' + asg.Assignment_ID);
   const rec = {
@@ -418,6 +461,11 @@ function generateJobDescriptionPdf_(asg, jdRec) {
 
 function submitTaJobDescriptionSignoff(token, taNotes) {
   const email = assertUwUser_();
+  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
+  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
+    supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
+  }
+
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
@@ -432,9 +480,7 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
 
   const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
   const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
-  const jd = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).find(function (j) {
-    return String(j.Assignment_ID) === String(asg.Assignment_ID);
-  });
+  const jd = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
   if (!jd) throw new Error('Instructor has not submitted the Job Description draft yet.');
 
   const now = new Date().toISOString();
@@ -491,10 +537,46 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
   return { success: true, status: 'COMPLETED', pdfUrl: pdf.url };
 }
 
+/**
+ * Admin-only endpoint (Wave L11): supersede active `Job_Descriptions` rows for an
+ * assignment token and reopen the form in `INSTRUCTOR_PENDING` state.
+ */
+function resetJobDescriptionForAssignment(token) {
+  const actor = assertAdmin_();
+  const tok = String(token || '').trim();
+  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+  const asgHeaders = SHEET_SCHEMAS_.Assignments;
+  const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+    return String(r.Job_Desc_Token || '').trim() === tok;
+  });
+  if (!asg) throw new Error('Assignment not found for this Job Description token.');
+
+  const prevStatus = String(asg.Job_Desc_Status || '').trim();
+  const supersededCount = supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
+
+  const stCol = asgHeaders.indexOf('Job_Desc_Status') + 1;
+  const pdfCol = asgHeaders.indexOf('Job_Desc_PDF_URL') + 1;
+  if (stCol > 0) asgTab.getRange(asg._rowNumber, stCol).setValue('INSTRUCTOR_PENDING');
+  if (pdfCol > 0) asgTab.getRange(asg._rowNumber, pdfCol).setValue('');
+
+  logAudit_('JOB_DESC_RESET', 'Assignment', asg.Assignment_ID, prevStatus, 'INSTRUCTOR_PENDING', {
+    supersededCount: supersededCount,
+    actor: actor
+  });
+
+  return {
+    success: true,
+    assignmentId: asg.Assignment_ID,
+    supersededCount: supersededCount,
+    jobDescStatus: 'INSTRUCTOR_PENDING'
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     validateJobDescriptionDraft_,
     resolveJobDescriptionViewerRole_,
+    findActiveJobDescriptionRow_,
     composeInstructorJobDescriptionInviteEmail_
   };
 }

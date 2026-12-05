@@ -13,12 +13,31 @@
     .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
     .banner { padding:12px 16px; border-radius:6px; margin-bottom:16px; font-size:14px; }
     .banner.ok { background:#EDF6F0; border:1px solid #C2DFCE; color:#21543A; }
-    .banner.warn { background:#FDF2F2; border:1px solid #E8C4C4; color:#8A2525; }
+    .banner.warn { background:#F8F6F0; border:1px solid #D4C7A3; color:#5C4A22; }
     .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
     .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
     .btn.ok { background:#2F6F4E; }
     .btn.danger { background:#992B2B; }
     .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .uw-spin {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border:2px solid rgba(75,46,131,.22);
+      border-top-color:var(--primary);
+      border-radius:50%;
+      animation:uwSpin .7s linear infinite;
+      vertical-align:-2px;
+      margin-right:6px;
+      flex-shrink:0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color:rgba(255,255,255,.35);
+      border-top-color:#fff;
+    }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
     table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
     th, td { border:1px solid var(--border); padding:8px; text-align:left; vertical-align:top; }
     th { background:var(--tint); color:var(--dark); }
@@ -60,11 +79,11 @@
   </header>
 
   <main>
-    <div id="coverageBanner" class="banner ok">Checking Curriculum Forecast coverage...</div>
+    <div id="coverageBanner" class="banner ok"><span class="uw-spin" aria-hidden="true"></span>Checking Curriculum Forecast coverage...</div>
 
     <div class="card">
       <h2 style="margin-top:0;color:var(--primary)">1. Pending Faculty Course Change Requests</h2>
-      <div id="reqList">Loading requests...</div>
+      <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
     </div>
 
     <div class="card">
@@ -89,7 +108,19 @@
   <div id="curationTooltip" role="tooltip"></div>
 
   <script>
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function setBtnBusy(btnOrId, busy) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      btn.disabled = Boolean(busy);
+      const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+      if (busy) {
+        if (!existing) btn.insertAdjacentHTML('afterbegin', SPIN_HTML);
+      } else if (existing && existing.remove) {
+        existing.remove();
+      }
+    }
 
     function formatRelativeAge(isoStr) {
       if (!isoStr) return 'never';
@@ -153,21 +184,32 @@
       }
     })();
 
-    function decide(reqId, decision) {
+    function decide(reqId, decision, btn) {
       const note = prompt('Optional GPC review note for ' + reqId + ':', '');
       if (note === null) return;
-      google.script.run.withSuccessHandler(() => load())
-        .withFailureHandler(err => alert(err.message))
-        .reviewFacultyRequest({ requestId: reqId, decision: decision, gpcNotes: note });
+      setBtnBusy(btn, true);
+      google.script.run.withSuccessHandler(() => {
+        setBtnBusy(btn, false);
+        load();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        alert(err.message);
+      }).reviewFacultyRequest({ requestId: reqId, decision: decision, gpcNotes: note });
     }
 
     document.getElementById('saveCritBtn').addEventListener('click', () => {
+      const btn = document.getElementById('saveCritBtn');
       const sat = document.getElementById('cSat').value.split(',').map(s => s.trim()).filter(Boolean);
       const rel = document.getElementById('cRel').value.split(',').map(s => s.trim()).filter(Boolean);
+      setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
         alert('Saved ' + res.criterionId + ':\n\n' + res.renderedLabel);
         load();
-      }).withFailureHandler(err => alert(err.message)).saveCriterionMapping({
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        alert(err.message);
+      }).saveCriterionMapping({
         criterionId: document.getElementById('cId').value,
         subfield: document.getElementById('cSub').value,
         altGroupId: document.getElementById('cAlt').value,
@@ -183,15 +225,15 @@
       if (note === null) return;
       const btn = document.getElementById('pubBtn');
       const metaEl = document.getElementById('pubBtnMeta');
-      btn.disabled = true;
+      setBtnBusy(btn, true);
       if (metaEl) metaEl.textContent = 'publishing...';
       google.script.run.withSuccessHandler(res => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         updatePublishButtonDate(new Date().toISOString(), res && res.versionLabel);
         alert('Published ' + res.versionLabel + '!\nDoc: ' + res.docUrl + '\nPDF: ' + res.pdfUrl);
         load();
       }).withFailureHandler(err => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         alert(err.message);
         load();
       }).publishAseDocumentSnapshot(null, note);
@@ -242,8 +284,8 @@
           return '<div class="card" style="background:var(--bg)">' +
             '<div class="row"><div><strong>' + esc(r.Course_Code) + '</strong> <span class="pill">' + esc(r.Request_Type) + '</span> by ' + esc(r.Instructor_Email) + '</div>' +
             '<div style="display:flex;gap:8px">' +
-              '<button class="btn ok" onclick="decide(\'' + esc(r.Request_ID) + '\',\'APPROVED\')">Approve &amp; Apply</button>' +
-              '<button class="btn danger" onclick="decide(\'' + esc(r.Request_ID) + '\',\'REJECTED\')">Reject</button>' +
+              '<button class="btn ok" onclick="decide(\'' + esc(r.Request_ID) + '\',\'APPROVED\', this)">Approve &amp; Apply</button>' +
+              '<button class="btn danger" onclick="decide(\'' + esc(r.Request_ID) + '\',\'REJECTED\', this)">Reject</button>' +
             '</div></div>' +
             '<div class="muted" style="margin:6px 0"><strong>Rationale:</strong> ' + esc(r.Change_Rationale) + '</div>' +
             '<table><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>' +

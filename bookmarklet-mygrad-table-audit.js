@@ -130,7 +130,7 @@ async function gridReady(){
     return grid();
 }
 function norm(s){
-    return (s || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    return String(s == null ? '' : s).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function esc(s){
     return String(s == null ? '' : s)
@@ -220,7 +220,7 @@ function nameParts(gridName){
 
 function nameMatches(page, gridName){
     if(!page) return false;
-    const p = page.toLowerCase();
+    const p = String(page == null ? '' : page).toLowerCase();
     const n = nameParts(gridName);
     return p.indexOf(n.last.toLowerCase()) !== -1 &&
            p.indexOf(n.first.toLowerCase()) !== -1;
@@ -257,7 +257,7 @@ async function fetchVerified(url, nameRe, gridName, opts){
 
 function fromModel(d){
     const degLevel = norm(d.DegLevel);
-    const uwDeg = d.UWDegrees || '';
+    const uwDeg = String(d.UWDegrees == null ? '' : d.UWDegrees);
     const isMasters = degLevel === "Master's";
 
     /* The committee column reports the committee type the student's
@@ -387,7 +387,7 @@ async function requestsSignal(d){
 }
 
 function parseDate(s){
-    const m = (s || '').match(/([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{4})/);
+    const m = String(s == null ? '' : s).match(/([0-9]{1,2})\/([0-9]{1,2})\/([0-9]{4})/);
     return m ? new Date(+m[3], +m[1] - 1, +m[2]).getTime() : 0;
 }
 
@@ -1304,7 +1304,7 @@ function studentFields(d){
         currentCredits: d.CurrentCredits == null ? '' : String(d.CurrentCredits).trim(),
         advisorChair: norm(d.AdvisorChair),
         entryQuarter: quarterFromGrid(d.GradAdmitQtr, d.GradAdmitYr),
-        gpa: d.GPA == null ? '' : String(d.GPA),
+        gpa: d.GPA == null ? '' : String(d.GPA).trim(),
         leaveEnds: quarterFromGrid(d.LeaveEndsQtr, d.LeaveEndsYr),
         hasAdvisor: norm(d.HasAdvisor), hasDocComm: norm(d.HasDocComm), hasMastersComm: norm(d.HasMastersComm),
         hasReadingComm: norm(d.HasReadingComm), uwDegrees: norm(String(d.UWDegrees || '').replace(/<BR\s*\/?>/gi, '; '))

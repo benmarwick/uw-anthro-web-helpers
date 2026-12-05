@@ -862,9 +862,10 @@ function importLegacyManualEditAssignments(legacySheetId, options) {
     }
   });
 
-  // Replace Ranked_Applicants and Assignments rows for dryRunCycleId ONLY
+  // Replace Ranked_Applicants, Assignments, and stale Job_Descriptions rows for dryRunCycleId ONLY
   deleteRowsMatchingCycle_(CONFIG.TABS.RANKED_APPLICANTS, dryRunCycleId);
   deleteRowsMatchingCycle_(CONFIG.TABS.ASSIGNMENTS, dryRunCycleId);
+  deleteRowsMatchingCycle_(CONFIG.TABS.JOB_DESCRIPTIONS, dryRunCycleId);
 
   if (parsed.rankedRows.length) {
     const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);

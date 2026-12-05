@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TA Evaluation (Safe Mode Sandbox) — UW Anthropology</title>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    .safe-bar { background:#3B3220; color:#FFF8EB; border-bottom:3px solid var(--accent); padding:9px 18px; font-size:12.5px; font-weight:600; text-align:center; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:920px; margin:20px auto 64px; padding:0 18px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:6px; padding:18px 20px; margin-bottom:16px; }
+    .meta-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 14px; background:var(--tint); border:1px solid var(--border); border-radius:5px; padding:10px 14px; margin-bottom:14px; font-size:13px; }
+    .role-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px; padding:8px 12px; background:var(--gold-tint); border:1px solid #D4C7A3; border-radius:5px; font-size:12.5px; color:#5C4A22; }
+    .stage-track { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+    .stage-step { flex:1; min-width:170px; padding:8px 11px; border:1px solid var(--border); border-radius:5px; background:#fff; font-size:12.5px; color:var(--muted); }
+    .stage-step.done { background:#EDF6F0; border-color:#C2DFCE; color:#21543A; font-weight:600; }
+    .stage-step.now { background:var(--tint); border-color:var(--primary); color:var(--primary); font-weight:700; }
+    .duty-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:6px; margin:10px 0 14px; }
+    .duty-item { display:flex; gap:8px; align-items:flex-start; font-size:13px; padding:6px 8px; border:1px solid #ECEAF2; border-radius:4px; cursor:pointer; }
+    .duty-item:hover { background:var(--tint); }
+    label.fld { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; color:var(--dark); }
+    input[type="text"], input[type="date"], input[type="url"], select, textarea { width:100%; padding:8px 10px; border:1px solid #CFD4DC; border-radius:5px; font:inherit; font-size:13.5px; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:9px 16px; border-radius:5px; font-weight:600; cursor:pointer; font-size:13.5px; text-decoration:none; display:inline-block; }
+    .btn:hover { background:var(--dark); }
+    .btn.ok { background:#2F6F4E; color:#fff; }
+    .btn.ok:hover { background:#22533A; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--border); padding:6px 12px; font-size:12.5px; }
+    .btn.secondary:hover { background:var(--tint); border-color:var(--primary); }
+    .btn.secondary.active { background:var(--tint); border-color:var(--primary); color:var(--primary); font-weight:700; }
+    .btn:disabled { opacity:.65; cursor:wait; }
+    .summary-box { background:#FAFAFC; border:1px solid var(--border); border-radius:5px; padding:12px 14px; margin:10px 0; font-size:13.5px; }
+    .summary-box p { margin:6px 0; }
+    .msg-ok { margin:12px 0 0; padding:11px 14px; border:1px solid #C2DFCE; border-left:4px solid #2F6F4E; background:#EDF6F0; color:#21543A; border-radius:5px; font-size:13.5px; }
+    .msg-err { display:none; margin:12px 0 0; padding:10px 12px; border:1px solid #E2B4B4; border-left:4px solid #B91C1C; background:#FDF2F2; color:#991B1B; border-radius:4px; font-size:13px; font-weight:600; }
+    .msg-err.show { display:block; }
+    .muted { color:var(--muted); font-size:12.5px; }
+    #sandboxTooltip { position:fixed; z-index:90; pointer-events:none; display:none; max-width:340px; white-space:pre-line; background:#1F2933; color:#fff; padding:7px 10px; border-radius:4px; font-size:12px; line-height:1.38; box-shadow:0 4px 14px rgba(0,0,0,0.22); }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
+    .btn:not(.secondary) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
+  </style>
+</head>
+<body>
+  <div class="safe-bar" role="status">
+    SAFE MODE DRY-RUN SANDBOX — Isolated from live TA_Evaluations. All emails redirect ONLY to the GPC, and signed PDFs are watermarked NOT FOR PERSONNEL FILE.
+  </div>
+  <div id="sandboxTooltip" role="tooltip"></div>
+  <header>
+    <div style="max-width:920px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA EVALUATION SANDBOX (SAFE MODE)</div>
+        <h1 style="margin:4px 0 0;font-size:20px">End-of-Quarter Teaching Assistant Evaluation</h1>
+      </div>
+      <a id="lnkLaunchBack" class="btn secondary" target="_blank" rel="noopener" href="?view=launch"
+         data-tip="Open the GPC Launch Control Center in a new tab to inspect all Safe-Mode sandbox evaluations."
+         aria-label="Open Launch Control Center">Launch Control Center ↗</a>
+    </div>
+  </header>
+
+  <main data-token="<?= token ?>">
+    <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading Safe-Mode TA Evaluation form...</div>
+  </main>
+
+  <script>
+    let CURRENT_TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    let DATA = null;
+    let PREVIEW_STAGE = null;
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+
+    function esc(s) {
+      return String(s === undefined || s === null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setBtnBusy(btn, busy, busyLabel) {
+      if (!btn) return;
+      if (busy) {
+        if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || btn.textContent.trim());
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml !== undefined) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
+    }
+
+    (function wireTooltips() {
+      const tip = document.getElementById('sandboxTooltip');
+      document.addEventListener('mousemove', e => {
+        const t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!t) { tip.style.display = 'none'; return; }
+        const txt = t.getAttribute('data-tip');
+        if (!txt) { tip.style.display = 'none'; return; }
+        tip.textContent = txt;
+        tip.style.display = 'block';
+        const pad = 12;
+        const left = Math.min(window.innerWidth - tip.offsetWidth - pad, e.clientX + pad);
+        const topPref = e.clientY - tip.offsetHeight - 10;
+        const top = topPref >= pad ? topPref : Math.min(window.innerHeight - tip.offsetHeight - pad, e.clientY + 14);
+        tip.style.left = Math.max(pad, left) + 'px';
+        tip.style.top = Math.max(pad, top) + 'px';
+      });
+      document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      window.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
+    })();
+
+    function showErr(msg) {
+      const el = document.getElementById('evalErr');
+      if (!el) { alert(msg); return; }
+      el.textContent = msg || '';
+      el.classList.toggle('show', Boolean(msg));
+    }
+
+    function setPreviewStage(st) {
+      PREVIEW_STAGE = st;
+      render();
+    }
+
+    function advanceToToken(nextTok) {
+      CURRENT_TOKEN = String(nextTok || '').trim();
+      PREVIEW_STAGE = null;
+      load();
+    }
+
+    function submitStage1(btn) {
+      const duties = Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value);
+      const overallRating = (document.getElementById('overallRating').value || '').trim();
+      const observationCompleted = document.getElementById('obsCompleted').checked;
+      const observationDate = (document.getElementById('obsDate').value || '').trim();
+      const observationNote = (document.getElementById('obsNote').value || '').trim();
+      const strengthsText = (document.getElementById('strengthsText').value || '').trim();
+      const growthText = (document.getElementById('growthText').value || '').trim();
+
+      const errs = [];
+      if (!duties.length) errs.push('check at least one assigned TA duty');
+      if (!overallRating) errs.push('select an overall performance rating');
+      if (!observationCompleted) errs.push('confirm UW Policy 5.1 observation was completed');
+      if (!strengthsText) errs.push('enter strengths and effective contributions');
+      if (!growthText) errs.push('enter areas for growth');
+      if (errs.length) {
+        showErr('Please complete all required fields: ' + errs.join('; ') + '.');
+        return;
+      }
+      showErr('');
+      setBtnBusy(btn, true, 'Submitting Stage 1...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        document.getElementById('content').innerHTML =
+          '<div class="msg-ok">' +
+            '<strong>Stage 1 Instructor Evaluation Submitted (' + esc(res.evalId) + ')</strong><br>' +
+            'Stage 2 TA Review email sent (Safe Mode) to <strong>' + esc(res.deliveredTo) + '</strong>.<br>' +
+            '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn" onclick="advanceToToken(\'' + esc(res.nextToken) + '\')">Continue to Stage 2 (TA Review &amp; Timesheet) →</button>' +
+              '<a class="btn secondary" target="_blank" rel="noopener" href="' + esc(res.nextFormUrl) + '">Open Stage 2 in New Tab ↗</a>' +
+            '</div>' +
+          '</div>';
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        showErr(e && e.message ? e.message : String(e));
+      }).submitSafeModeProfEval(CURRENT_TOKEN, {
+        selectedDuties: duties,
+        overallRating: overallRating,
+        observationCompleted: observationCompleted,
+        observationDate: observationDate,
+        observationNote: observationNote,
+        strengthsText: strengthsText,
+        growthText: growthText
+      });
+    }
+
+    function submitStage2(btn) {
+      const taResponseText = (document.getElementById('taResponseText').value || '').trim();
+      const timesheetConfirmed = document.getElementById('tsConfirmChk').checked;
+      const timesheetUrl = (document.getElementById('tsUrlInput').value || '').trim();
+      if (!timesheetConfirmed && !timesheetUrl) {
+        showErr('Please check the weekly TA timesheet confirmation box (or provide a timesheet link) before submitting.');
+        return;
+      }
+      showErr('');
+      setBtnBusy(btn, true, 'Submitting Stage 2...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        document.getElementById('content').innerHTML =
+          '<div class="msg-ok">' +
+            '<strong>Stage 2 TA Review &amp; Timesheet Submitted (' + esc(res.evalId) + ')</strong><br>' +
+            'Stage 3 Instructor Final Sign-Off email sent (Safe Mode) to <strong>' + esc(res.deliveredTo) + '</strong>.<br>' +
+            '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn" onclick="advanceToToken(\'' + esc(res.nextToken) + '\')">Continue to Stage 3 (Instructor Final Sign-Off) →</button>' +
+              '<a class="btn secondary" target="_blank" rel="noopener" href="' + esc(res.nextFormUrl) + '">Open Stage 3 in New Tab ↗</a>' +
+            '</div>' +
+          '</div>';
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        showErr(e && e.message ? e.message : String(e));
+      }).submitSafeModeTaResponse(CURRENT_TOKEN, {
+        taResponseText: taResponseText,
+        timesheetConfirmed: timesheetConfirmed,
+        timesheetUrl: timesheetUrl
+      });
+    }
+
+    function submitStage3(btn) {
+      const profFinalNotes = (document.getElementById('profFinalNotes').value || '').trim();
+      showErr('');
+      setBtnBusy(btn, true, 'Generating Watermarked PDF...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        load();
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        showErr(e && e.message ? e.message : String(e));
+      }).submitSafeModeProfFinalSign(CURRENT_TOKEN, { profFinalNotes: profFinalNotes });
+    }
+
+    function renderStageSummaryHtml(p, tsUrl) {
+      const duties = Array.isArray(p.selectedDuties) ? p.selectedDuties : (Array.isArray(p.duties) ? p.duties : []);
+      return '<div class="summary-box">' +
+        '<p><strong>Overall Rating:</strong> ' + esc(p.overallRating || 'Not entered yet') + '</p>' +
+        '<p><strong>UW Policy 5.1 Observation:</strong> ' + (p.observationCompleted ? 'Confirmed' : 'Pending') +
+          (p.observationDate ? (' (' + esc(p.observationDate) + ')') : '') +
+          (p.observationNote ? (' — ' + esc(p.observationNote)) : '') + '</p>' +
+        '<p><strong>Evaluated Duties (' + duties.length + '):</strong> ' + (duties.length ? esc(duties.join('; ')) : 'None selected') + '</p>' +
+        '<p><strong>Strengths:</strong><br>' + esc(p.strengthsText || '—') + '</p>' +
+        '<p><strong>Areas for Growth:</strong><br>' + esc(p.growthText || '—') + '</p>' +
+        (p.taSubmittedAt ? (
+          '<hr style="border:none;border-top:1px solid var(--border);margin:10px 0">' +
+          '<p><strong>TA Written Response:</strong><br>' + esc(p.taResponseText || 'No additional comments.') + '</p>' +
+          '<p><strong>Weekly Timesheet:</strong> ' + (p.timesheetConfirmed || p.timesheetUploaded ? 'Confirmed' : 'Pending') +
+            (tsUrl ? (' — <a target="_blank" rel="noopener" href="' + esc(tsUrl) + '" style="color:var(--primary);font-weight:600">Open Weekly Timesheet ↗</a>') : '') + '</p>'
+        ) : '') +
+      '</div>';
+    }
+
+    function render() {
+      if (!DATA) return;
+      const ev = DATA.evaluation;
+      const p = DATA.payload || {};
+      const actualStatus = ev.status;
+      const viewStatus = PREVIEW_STAGE || actualStatus;
+      const isReadOnlyPreview = Boolean(PREVIEW_STAGE && PREVIEW_STAGE !== actualStatus);
+
+      if (DATA.appUrl) {
+        const lnk = document.getElementById('lnkLaunchBack');
+        if (lnk) lnk.href = DATA.appUrl + '?view=launch';
+      }
+
+      const stageOrder = ['PROF_EVAL_PENDING', 'TA_RESPONSE_PENDING', 'PROF_SIGN_PENDING', 'COMPLETED'];
+      const curIdx = Math.max(0, stageOrder.indexOf(actualStatus));
+      const trackHtml = '<div class="stage-track">' + [
+        { k: 'PROF_EVAL_PENDING', lbl: '1. Instructor Evaluation' },
+        { k: 'TA_RESPONSE_PENDING', lbl: '2. TA Review & Timesheet' },
+        { k: 'PROF_SIGN_PENDING', lbl: '3. Instructor Final Sign-Off' },
+        { k: 'COMPLETED', lbl: '4. Watermarked PDF Complete' }
+      ].map((st, idx) => {
+        const cls = idx < curIdx || actualStatus === 'COMPLETED' ? 'done' : (idx === curIdx ? 'now' : '');
+        return '<div class="stage-step ' + cls + '">' + esc(st.lbl) + '</div>';
+      }).join('') + '</div>';
+
+      const metaHtml = '<div class="meta-grid">' +
+        '<div><strong>Evaluation ID:</strong> ' + esc(ev.evalId) + '</div>' +
+        '<div><strong>Course &amp; Term:</strong> ' + esc(ev.courseCode) + ' (' + esc(ev.term) + ')</div>' +
+        '<div><strong>Instructor:</strong> ' + esc(ev.profName || '—') + ' <span class="muted">(' + esc(ev.profEmail || '—') + ')</span></div>' +
+        '<div><strong>TA:</strong> ' + esc(ev.taName || '—') + ' <span class="muted">(' + esc(ev.taEmail || '—') + ')</span></div>' +
+        '<div><strong>Current Status:</strong> ' + esc(actualStatus) + '</div>' +
+        '<div>' +
+          (DATA.timesheetUrl ? '<a target="_blank" rel="noopener" href="' + esc(DATA.timesheetUrl) + '" style="color:var(--primary);font-weight:600">Weekly Timesheet ↗</a>' : '<span class="muted">No timesheet URL</span>') +
+          (DATA.jobDescPdfUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(DATA.jobDescPdfUrl) + '" style="color:var(--primary);font-weight:600">Signed JD PDF ↗</a>' : '') +
+        '</div></div>';
+
+      let adminBar = '';
+      if (DATA.isAdmin) {
+        adminBar = '<div class="role-bar">' +
+          '<strong>Admin Stage Preview:</strong>' +
+          '<button type="button" class="btn secondary' + (!PREVIEW_STAGE ? ' active' : '') + '" onclick="setPreviewStage(null)">Live Stage (' + esc(actualStatus) + ')</button>' +
+          '<button type="button" class="btn secondary' + (PREVIEW_STAGE === 'PROF_EVAL_PENDING' ? ' active' : '') + '" onclick="setPreviewStage(\'PROF_EVAL_PENDING\')">Stage 1</button>' +
+          '<button type="button" class="btn secondary' + (PREVIEW_STAGE === 'TA_RESPONSE_PENDING' ? ' active' : '') + '" onclick="setPreviewStage(\'TA_RESPONSE_PENDING\')">Stage 2</button>' +
+          '<button type="button" class="btn secondary' + (PREVIEW_STAGE === 'PROF_SIGN_PENDING' ? ' active' : '') + '" onclick="setPreviewStage(\'PROF_SIGN_PENDING\')">Stage 3</button>' +
+          '</div>';
+      }
+
+      let bodyHtml = '';
+      if (viewStatus === 'COMPLETED') {
+        bodyHtml =
+          '<div class="msg-ok" style="margin-top:0;margin-bottom:14px">' +
+            '<strong>Completed &amp; Signed by Both Parties (Safe Mode Dry Run)</strong><br>' +
+            'Watermarked PDF archived and emailed ONLY to the GPC (not to agp-advisor@uw.edu).' +
+            (ev.pdfUrl ? '<div style="margin-top:10px"><a class="btn ok" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '">Download Signed Evaluation PDF →</a></div>' : '') +
+          '</div>' +
+          renderStageSummaryHtml(p, DATA.timesheetUrl);
+      } else if (viewStatus === 'PROF_EVAL_PENDING' || viewStatus === 'NOT_STARTED') {
+        const preChecked = new Set(Array.isArray(p.selectedDuties) ? p.selectedDuties : (Array.isArray(p.duties) ? p.duties : []));
+        const dutyHtml = (DATA.dutyList || []).map(d =>
+          '<label class="duty-item"><input type="checkbox" class="duty-chk" value="' + esc(d) + '"' + (preChecked.has(d) ? ' checked' : '') + '><span>' + esc(d) + '</span></label>'
+        ).join('');
+        bodyHtml =
+          '<h2 style="margin-top:0;color:var(--primary);font-size:17px">Stage 1: Instructor TA Performance Evaluation</h2>' +
+          '<label class="fld">Assigned Duties Evaluated (30-item UW Anthropology checklist)</label>' +
+          '<div class="duty-grid">' + dutyHtml + '</div>' +
+          '<label class="fld" for="overallRating">Overall Performance Rating</label>' +
+          '<select id="overallRating">' +
+            '<option value="">Select rating...</option>' +
+            ['Exceeds Expectations', 'Meets Expectations', 'Needs Improvement'].map(opt =>
+              '<option value="' + esc(opt) + '"' + (p.overallRating === opt ? ' selected' : '') + '>' + esc(opt) + '</option>'
+            ).join('') +
+          '</select>' +
+          '<label class="fld"><input type="checkbox" id="obsCompleted"' + (p.observationCompleted ? ' checked' : '') + '> Confirm UW Policy 5.1 classroom / teaching observation was completed</label>' +
+          '<div style="display:grid;grid-template-columns:180px 1fr;gap:10px;margin-top:6px">' +
+            '<div><label class="fld" style="margin-top:0" for="obsDate">Observation Date</label><input type="date" id="obsDate" value="' + esc(p.observationDate || '') + '"></div>' +
+            '<div><label class="fld" style="margin-top:0" for="obsNote">Observation Note (optional)</label><input type="text" id="obsNote" value="' + esc(p.observationNote || '') + '" placeholder="e.g. Attended quiz section AA"></div>' +
+          '</div>' +
+          '<label class="fld" for="strengthsText">Strengths &amp; Effective Contributions</label>' +
+          '<textarea id="strengthsText" rows="4" placeholder="Describe key strengths in teaching, grading, and student support...">' + esc(p.strengthsText || '') + '</textarea>' +
+          '<label class="fld" for="growthText">Areas for Growth &amp; Constructive Feedback</label>' +
+          '<textarea id="growthText" rows="3" placeholder="Note recommended areas for continued development...">' + esc(p.growthText || '') + '</textarea>' +
+          '<div id="evalErr" class="msg-err" role="alert"></div>' +
+          '<div style="margin-top:14px">' +
+            (isReadOnlyPreview
+              ? '<span class="muted">Preview mode — switch back to Live Stage to submit.</span>'
+              : '<button type="button" class="btn" data-tip="Saves Stage 1 evaluation, rotates the token, and emails Stage 2 TA Review invite (Safe Mode -> GPC only)." aria-label="Submit Stage 1 Instructor Evaluation" onclick="submitStage1(this)">Submit Stage 1 &amp; Send to TA →</button>') +
+          '</div>';
+      } else if (viewStatus === 'TA_RESPONSE_PENDING') {
+        bodyHtml =
+          '<h2 style="margin-top:0;color:var(--primary);font-size:17px">Stage 2: TA Review &amp; Weekly Timesheet Confirmation</h2>' +
+          renderStageSummaryHtml(p, DATA.timesheetUrl) +
+          '<label class="fld" for="taResponseText">TA Written Response (optional)</label>' +
+          '<textarea id="taResponseText" rows="4" placeholder="Add any reflections or response to the evaluation...">' + esc(p.taResponseText || '') + '</textarea>' +
+          '<label class="fld"><input type="checkbox" id="tsConfirmChk"' + (p.timesheetConfirmed ? ' checked' : '') + '> I confirm my private weekly TA timesheet is up to date for this quarter</label>' +
+          '<label class="fld" for="tsUrlInput">Weekly Timesheet URL (pre-filled from assignment)</label>' +
+          '<input type="url" id="tsUrlInput" value="' + esc(DATA.timesheetUrl || p.timesheetUrl || '') + '" placeholder="https://docs.google.com/spreadsheets/d/...">' +
+          '<div id="evalErr" class="msg-err" role="alert"></div>' +
+          '<div style="margin-top:14px">' +
+            (isReadOnlyPreview
+              ? '<span class="muted">Preview mode — switch back to Live Stage to submit.</span>'
+              : '<button type="button" class="btn" data-tip="Saves TA response and timesheet confirmation, rotates the token, and emails Stage 3 Instructor Final Sign-Off (Safe Mode -> GPC only)." aria-label="Submit Stage 2 TA Review" onclick="submitStage2(this)">Submit TA Review &amp; Send for Final Sign-Off →</button>') +
+          '</div>';
+      } else if (viewStatus === 'PROF_SIGN_PENDING') {
+        bodyHtml =
+          '<h2 style="margin-top:0;color:var(--primary);font-size:17px">Stage 3: Instructor Final Countersignature</h2>' +
+          renderStageSummaryHtml(p, DATA.timesheetUrl) +
+          '<label class="fld" for="profFinalNotes">Optional Final Instructor Note</label>' +
+          '<textarea id="profFinalNotes" rows="3" placeholder="Optional closing comment before generating the watermarked dry-run PDF...">' + esc(p.profFinalNotes || '') + '</textarea>' +
+          '<div id="evalErr" class="msg-err" role="alert"></div>' +
+          '<div style="margin-top:14px">' +
+            (isReadOnlyPreview
+              ? '<span class="muted">Preview mode — switch back to Live Stage to submit.</span>'
+              : '<button type="button" class="btn ok" data-tip="Countersigns Stage 3, generates a watermarked Safe-Mode Dry Run PDF in Drive, updates Assignments.Eval_Status to COMPLETED, and emails ONLY the GPC." aria-label="Countersign and generate watermarked PDF" onclick="submitStage3(this)">Countersign &amp; Generate Watermarked PDF</button>') +
+          '</div>';
+      }
+
+      document.getElementById('content').innerHTML = trackHtml + metaHtml + adminBar + bodyHtml;
+    }
+
+    function load() {
+      document.getElementById('content').innerHTML = SPIN_HTML + 'Loading Safe-Mode TA Evaluation form...';
+      if (!CURRENT_TOKEN) {
+        document.getElementById('content').innerHTML = '<div class="msg-err show">Missing evaluation token. Open this form from a Safe-Mode evaluation email or Launch Control Center Step 6.</div>';
+        return;
+      }
+      google.script.run.withSuccessHandler(d => {
+        DATA = d;
+        render();
+      }).withFailureHandler(e => {
+        document.getElementById('content').innerHTML = '<div class="msg-err show">' + esc(e && e.message ? e.message : String(e)) + '</div>';
+      }).getSafeModeEvaluationFormData(CURRENT_TOKEN);
+    }
+
+    load();
+  </script>
+</body>
+</html>
