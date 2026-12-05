@@ -132,6 +132,10 @@
     details.ts-fallback summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--dark); }
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
     .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
+    .btn:not(.secondary):not(.hdr-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
   </style>
 </head>
 <body>
@@ -192,7 +196,7 @@
   </header>
 
   <main>
-    <div id="guardrailBar" class="guardrail ok">Checking guaranteed funding coverage...</div>
+    <div id="guardrailBar" class="guardrail ok"><span class="uw-spin" aria-hidden="true"></span>Checking guaranteed funding coverage...</div>
     <div id="wbActionBanner" class="action-banner" role="status" aria-live="polite">
       <span id="wbActionBannerText"></span>
       <button type="button" class="btn secondary sm" onclick="clearActionBanner()" data-tip="Dismiss this status message" aria-label="Dismiss status message">Dismiss</button>
@@ -266,7 +270,7 @@
         </div>
         <table>
           <thead id="assignHead"></thead>
-          <tbody id="assignBody"><tr><td colspan="8">Loading assignments...</td></tr></tbody>
+          <tbody id="assignBody"><tr><td colspan="8"><span class="uw-spin" aria-hidden="true"></span>Loading assignments...</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -296,7 +300,7 @@
             <option value="ZERO_WAITLIST">Zero Waitlist Buffer</option>
           </select>
         </div>
-        <div id="fillTable">Loading course fill rates...</div>
+        <div id="fillTable"><span class="uw-spin" aria-hidden="true"></span>Loading course fill rates...</div>
       </div>
     </section>
 
@@ -361,7 +365,7 @@
         <div class="row" style="margin-bottom:8px">
           <div>
             <h2 style="margin:0;font-size:17px">Start-of-Quarter TA Job Descriptions</h2>
-            <div id="jdTallyLine" class="muted" style="margin-top:2px">Loading job description completion summary...</div>
+            <div id="jdTallyLine" class="muted" style="margin-top:2px"><span class="uw-spin" aria-hidden="true"></span>Loading job description completion summary...</div>
           </div>
         </div>
         <div class="filter-bar">
@@ -375,7 +379,7 @@
             <option value="NOT_SENT">Not Sent</option>
           </select>
         </div>
-        <div id="jdTable">Loading job description statuses...</div>
+        <div id="jdTable"><span class="uw-spin" aria-hidden="true"></span>Loading job description statuses...</div>
       </div>
     </section>
   </main>
@@ -535,6 +539,7 @@
       if (!list.length) return header + '\nNone';
       const maxShow = 25;
       const lines = list.slice(0, maxShow).map(s => {
+        if (typeof s === 'string') return '• ' + s;
         const star = s && s.funded ? ' ⭐' : '';
         const ctx = (s && s.course) ? (' (' + s.course + (s.quarter ? (' ' + s.quarter) : '') + ')') : '';
         return '• ' + String((s && (s.name || s.email)) || '') + star + ctx;
@@ -625,12 +630,36 @@
       }
     }
 
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+
+    function setBtnBusy(btn, busy, busyLabel) {
+      if (!btn) return;
+      const titleEl = btn.querySelector ? btn.querySelector('.btn-title') : null;
+      const target = titleEl || btn;
+      if (busy) {
+        if (target.dataset.origHtml === undefined) target.dataset.origHtml = target.innerHTML;
+        btn.disabled = true;
+        target.innerHTML = SPIN_HTML + esc(busyLabel || target.textContent.trim());
+      } else {
+        btn.disabled = false;
+        if (target.dataset.origHtml !== undefined) {
+          target.innerHTML = target.dataset.origHtml;
+          delete target.dataset.origHtml;
+        }
+      }
+    }
+
     function setActionBanner(type, text) {
       const box = document.getElementById('wbActionBanner');
       const txt = document.getElementById('wbActionBannerText');
       if (!box || !txt) return;
-      txt.textContent = text;
-      box.className = 'action-banner show ' + (type || 'info');
+      const cls = (type === 'ok' || type === 'err') ? type : 'info';
+      if (type === 'info' || type === 'busy') {
+        txt.innerHTML = SPIN_HTML + esc(text);
+      } else {
+        txt.textContent = text;
+      }
+      box.className = 'action-banner show ' + cls;
     }
 
     function clearActionBanner() {
@@ -705,7 +734,9 @@
         el.classList.remove('show');
         return;
       }
-      if (isHtml) el.innerHTML = msg;
+      const spin = tone === 'busy' ? SPIN_HTML : '';
+      if (isHtml) el.innerHTML = spin + msg;
+      else if (spin) el.innerHTML = spin + esc(msg);
       else el.textContent = msg;
       const cls = tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info');
       el.classList.add('show', cls);
@@ -715,10 +746,13 @@
       const el = document.getElementById('tsSyncStatus');
       if (!el) return;
       el.classList.remove('ts-status-ok', 'ts-status-err', 'ts-status-info');
-      el.textContent = msg || '';
-      if (msg) {
-        el.classList.add(tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info'));
+      if (!msg) {
+        el.textContent = '';
+        return;
       }
+      if (tone === 'busy') el.innerHTML = SPIN_HTML + esc(msg);
+      else el.textContent = msg;
+      el.classList.add(tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info'));
     }
 
     function openUwTimeScheduleAndSync() {
@@ -735,12 +769,12 @@
         'Opened UW Time Schedule (' + esc(quarter) + '). Sign in with UW NetID if prompted, then click your ' +
         '<a href="' + esc(bmUrl) + '" target="_blank" rel="noopener" class="ase-link">Time Schedule Sections bookmarklet</a> ' +
         '(<a href="' + esc(installUrl) + '" target="_blank" rel="noopener" class="ase-link">install guide</a>) in that tab — ANTH, ARCHY, and BIO A will sync back automatically.',
-        'info',
+        'busy',
         true
       );
     }
 
-    // Wave H13/H14 + J7: Direct window.opener.postMessage bridge speaking bookmarklet-time-schedule-sections.js
+    // Wave H13/H14 + J7 + K4: Direct window.opener.postMessage bridge speaking bookmarklet-time-schedule-sections.js
     (function wireTimeScheduleBridge() {
       window.addEventListener('message', function (e) {
         if (e.origin !== 'https://www.washington.edu') return;
@@ -756,7 +790,7 @@
               curricula: ['ANTH', 'ARCHY', 'BIO A']
             }, e.origin);
           }
-          setTsBridgeStatus('Connected to UW Time Schedule tab — fetching ANTH, ARCHY, and BIO A sections for ' + quarter + '...', 'info');
+          setTsBridgeStatus('Connected to UW Time Schedule tab — fetching ANTH, ARCHY, and BIO A sections for ' + quarter + '...', 'busy');
           return;
         }
 
@@ -765,7 +799,7 @@
           const qLabel = msg.quarter || getSelectedTsQuarter() || '';
           const overwrite = Boolean(document.getElementById('tsOverwriteChk') && document.getElementById('tsOverwriteChk').checked);
           const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
-          setTsBridgeStatus('Received ' + count + ' section(s) for ' + qLabel + '. Syncing to Assignments...', 'info');
+          setTsBridgeStatus('Received ' + count + ' section(s) for ' + qLabel + '. Syncing to Assignments...', 'busy');
           setActionBanner('info', 'Syncing ' + count + ' UW Time Schedule section(s) for ' + qLabel + ' into Assignments...');
           google.script.run.withSuccessHandler(r => {
             const summary = 'Time Schedule sync complete (' + qLabel + '): ' + (r.updated || 0) + ' assignment(s) updated, ' +
@@ -795,12 +829,14 @@
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       const btn = document.getElementById('btnParseFunding');
       const titleEl = btn ? btn.querySelector('.btn-title') : null;
-      if (btn) btn.disabled = true;
-      if (titleEl) titleEl.textContent = 'Parsing...';
+      if (titleEl && titleEl.dataset.origHtml === undefined) {
+        titleEl.dataset.origHtml = titleEl.innerHTML;
+        titleEl.textContent = 'Parsing...';
+      }
+      setBtnBusy(btn, true, 'Parsing...');
       setActionBanner('info', 'Running Drive v3 OCR on uploaded funding offer letters... please wait (10–30s).');
       google.script.run.withSuccessHandler(r => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Parse Funding Letters';
+        setBtnBusy(btn, false);
         const proc = Number((r && r.processed) || 0);
         if (proc === 0) {
           setActionBanner('ok', 'No unparsed funding letters found for ' + (cid || 'the active cycle') + '. All uploaded letters are already parsed or verified.');
@@ -809,8 +845,7 @@
         }
         load();
       }).withFailureHandler(e => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Parse Funding Letters';
+        setBtnBusy(btn, false);
         setActionBanner('err', 'Funding letter OCR failed: ' + (e && e.message ? e.message : String(e)));
       }).parseFundingLettersBatch(cid);
     }
@@ -819,13 +854,10 @@
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       if (!confirm('Auto-fill missing instructor names, emails, and schedules for ' + (cid || 'the active cycle') + ' from Forecast + Directory? Existing manual edits will be preserved.')) return;
       const btn = document.getElementById('btnAutoFill');
-      const titleEl = btn ? btn.querySelector('.btn-title') : null;
-      if (btn) btn.disabled = true;
-      if (titleEl) titleEl.textContent = 'Auto-Filling...';
+      setBtnBusy(btn, true, 'Auto-Filling...');
       setActionBanner('info', 'Auto-filling instructor names, UW emails, and schedules for ' + (cid || 'the active cycle') + '...');
       google.script.run.withSuccessHandler(r => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Auto-Fill Instructors & Emails';
+        setBtnBusy(btn, false);
         const unres = (r.unresolvedInstructors || []).length;
         const msg = 'Instructor & Schedule Auto-Fill complete: ' + (r.updated || 0) + ' row(s) updated (' +
           (r.instructorNamesFilled || 0) + ' names, ' + (r.instructorEmailsFilled || 0) + ' emails, ' +
@@ -834,8 +866,7 @@
         setActionBanner('ok', msg);
         load();
       }).withFailureHandler(e => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Auto-Fill Instructors & Emails';
+        setBtnBusy(btn, false);
         setActionBanner('err', 'Auto-Fill Instructors failed: ' + (e && e.message ? e.message : String(e)));
       }).autoFillInstructorsAndSchedules(cid, { overwriteExisting: false });
     }
@@ -876,11 +907,11 @@
       const overwrite = document.getElementById('tsOverwriteChk').checked;
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
       const btn = document.getElementById('tsSyncRunBtn');
-      btn.disabled = true;
-      setTsJsonSyncStatus('Syncing Time Schedule rows...', 'info');
-      setTsBridgeStatus('Syncing pasted Time Schedule rows...', 'info');
+      setBtnBusy(btn, true, 'Syncing...');
+      setTsJsonSyncStatus('Syncing Time Schedule rows...', 'busy');
+      setTsBridgeStatus('Syncing pasted Time Schedule rows...', 'busy');
       google.script.run.withSuccessHandler(r => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         const msg = 'Time Schedule sync complete: ' + (r.updated || 0) + ' assignment(s) updated, ' +
           (r.matchedCourses || 0) + ' course(s) matched, ' + ((r.unmatchedCourses || []).length) + ' unmatched' +
           ((r.unresolvedInstructors || []).length ? ('. Unresolved instructors: ' + r.unresolvedInstructors.join(', ')) : '.');
@@ -889,7 +920,7 @@
         setActionBanner('ok', msg);
         load();
       }).withFailureHandler(e => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         const errMsg = 'Error: ' + (e && e.message ? e.message : String(e));
         setTsJsonSyncStatus(errMsg, 'err');
         setTsBridgeStatus(errMsg, 'err');
@@ -900,16 +931,16 @@
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : '2026-27-DRYRUN';
       if (!confirm('Re-import manual-edited AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into ' + cid + '? Safe Mode will remain locked ON.')) return;
       const btn = document.getElementById('btnReimportLegacyManual');
-      if (btn) btn.disabled = true;
+      setBtnBusy(btn, true, 'Importing...');
       setActionBanner('info', 'Importing AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit...');
       google.script.run.withSuccessHandler(r => {
-        if (btn) btn.disabled = false;
+        setBtnBusy(btn, false);
         const q = (r && r.byQuarter) || {};
         const qParts = Object.keys(q).map(k => k + ': ' + q[k]).join(', ');
         setActionBanner('ok', 'Imported ' + ((r && r.assignmentsImported) || 0) + ' assignment(s) from ' + ((r && r.tabName) || 'Ranked_Applicants_Manual_Edit') + (qParts ? (' (' + qParts + ')') : '') + ', ' + ((r && r.notesPreserved) || 0) + ' GPC note(s) preserved.');
         load();
       }).withFailureHandler(e => {
-        if (btn) btn.disabled = false;
+        setBtnBusy(btn, false);
         setActionBanner('err', 'Legacy manual-edit import failed: ' + (e && e.message ? e.message : String(e)));
       }).importLegacyManualEditAssignments(null, { dryRunCycleId: cid });
     }
@@ -918,18 +949,14 @@
       const q = prompt('Enter quarter to push to TA Evaluation System (e.g., Autumn 2027, Winter 2028, Spring 2028):', '');
       if (!q) return;
       const btn = document.getElementById('btnPushEvals');
-      const titleEl = btn ? btn.querySelector('.btn-title') : null;
-      if (btn) btn.disabled = true;
-      if (titleEl) titleEl.textContent = 'Pushing...';
+      setBtnBusy(btn, true, 'Pushing...');
       setActionBanner('info', 'Pushing confirmed ' + q + ' TA assignments into TA_Evaluations...');
       google.script.run.withSuccessHandler(r => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Push Quarter to TA Evaluations';
+        setBtnBusy(btn, false);
         setActionBanner('ok', 'Pushed ' + (r.pushed || 0) + ' active assignment(s) for ' + q + ' to TA_Evaluations (' + (r.skipped || 0) + ' already linked).');
         load();
       }).withFailureHandler(e => {
-        if (btn) btn.disabled = false;
-        if (titleEl) titleEl.textContent = 'Push Quarter to TA Evaluations';
+        setBtnBusy(btn, false);
         setActionBanner('err', 'Push to TA Evaluations failed: ' + (e && e.message ? e.message : String(e)));
       }).pushQuarterToTaEvaluations(q);
     }
@@ -1003,15 +1030,16 @@
       });
       if (!edits.length) return;
       const btn = document.getElementById('batchSaveBtn');
-      btn.disabled = true;
-      document.getElementById('batchStatusNote').textContent = 'Saving ' + edits.length + ' edited row(s)...';
+      setBtnBusy(btn, true, 'Saving...');
+      document.getElementById('batchStatusNote').innerHTML = SPIN_HTML + 'Saving ' + edits.length + ' edited row(s)...';
       google.script.run.withSuccessHandler(res => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         DIRTY_IDS.clear();
         document.getElementById('batchStatusNote').textContent = 'Saved ' + (res.updated || edits.length) + ' edited row(s).';
         load();
       }).withFailureHandler(e => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
+        document.getElementById('batchStatusNote').textContent = 'Save failed: ' + e.message;
         alert(e.message);
       }).updateAssignmentsBatch(edits);
     }
@@ -1059,10 +1087,10 @@
       });
       if (!items.length) return;
       const btn = document.getElementById('confirmBatchSendBtn');
-      btn.disabled = true;
-      document.getElementById('batchEmailModalStatus').textContent = 'Sending ' + items.length + ' email(s)...';
+      setBtnBusy(btn, true, 'Sending...');
+      document.getElementById('batchEmailModalStatus').innerHTML = SPIN_HTML + 'Sending ' + items.length + ' email(s)...';
       google.script.run.withSuccessHandler(res => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         closeBatchEmailModal();
         SELECTED_ASG_IDS.clear();
         const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => r.assignmentId + ': ' + r.error);
@@ -1074,57 +1102,76 @@
         );
         load();
       }).withFailureHandler(e => {
-        btn.disabled = false;
+        setBtnBusy(btn, false);
         document.getElementById('batchEmailModalStatus').textContent = 'Error: ' + e.message;
       }).sendAssignmentEmailsBatch(items);
     }
 
-    function saveRow(id, tr) {
+    function saveRow(id, tr, btn) {
+      setBtnBusy(btn, true, 'Saving...');
       google.script.run.withSuccessHandler(() => {
+        setBtnBusy(btn, false);
         DIRTY_IDS.delete(id);
         load();
-      }).withFailureHandler(e => alert(e.message))
-        .updateAssignmentManualEdit(readEditPayloadFromRow(id, tr));
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        alert(e.message);
+      }).updateAssignmentManualEdit(readEditPayloadFromRow(id, tr));
     }
 
-    function sendEmail(id, isChange) {
+    function sendEmail(id, isChange, btn) {
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped, no Drive share]\n\n'
         : '';
       if (!confirm(safePrefix + 'Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?')) return;
+      setBtnBusy(btn, true, 'Sending...');
       google.script.run.withSuccessHandler(r => {
+        setBtnBusy(btn, false);
         if (r && r.redirected) {
           alert('SAFE MODE: Email redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + ', CC stripped). No email was sent to the TA or instructor.\nTimesheet: ' + r.timesheetUrl);
         } else {
           alert('Email sent to ' + r.to + (r.cc ? ' (CC: ' + r.cc + ')' : '') + '.\nTimesheet: ' + r.timesheetUrl);
         }
         load();
-      }).withFailureHandler(e => alert(e.message)).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        alert(e.message);
+      }).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
     }
 
-    function sendJdInvite(id) {
+    function sendJdInvite(id, btn) {
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped]\n\n'
         : '';
       if (!confirm(safePrefix + 'Send or resend the Instructor Job Description invite email for ' + id + '?')) return;
+      setBtnBusy(btn, true, 'Sending...');
       google.script.run.withSuccessHandler(r => {
+        setBtnBusy(btn, false);
         if (r && r.redirected) {
           alert('SAFE MODE: Job Description invite redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + '). No email was sent to the instructor.\nStatus: ' + r.jobDescStatus);
         } else {
           alert('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').');
         }
         load();
-      }).withFailureHandler(e => alert(e.message)).sendInstructorJobDescriptionInvite(id);
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        alert(e.message);
+      }).sendInstructorJobDescriptionInvite(id);
     }
 
-    function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId) {
+    function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
       const sel = document.getElementById(selectId);
       const slotIndex = sel ? Number(sel.value || 1) : 1;
       if (!confirm('Assign ' + taName + ' to ' + courseCode + ' (' + quarter + ') Slot #' + slotIndex + '?')) return;
+      setBtnBusy(btn, true, 'Assigning...');
       google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
         if (res && res.workbench) applyWorkbenchData(res.workbench);
         else load();
-      }).withFailureHandler(e => alert(e.message)).assignCandidateToCourseSlot({
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        alert(e.message);
+      }).assignCandidateToCourseSlot({
         cycleId: WB && WB.cycle ? WB.cycle.Cycle_ID : '',
         courseCode: courseCode,
         quarter: quarter,
@@ -1257,10 +1304,10 @@
             declineHtml + '</td>' +
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
           '<td style="white-space:nowrap">' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'))">Save</button> ' +
-            '<button type="button" class="btn sm" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false)">Email</button> ' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true)">Change</button> ' +
-            '<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\')">JD Invite</button>' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button> ' +
+            '<button type="button" class="btn sm" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Email</button> ' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Change</button> ' +
+            '<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
           '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
 
@@ -1446,7 +1493,7 @@
                   '\'' + esc(r.Program).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(r.Credential_Strength).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(r.Guaranteed_Funding || 'No').replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(selId) + '\'' +
+                  '\'' + esc(selId) + '\', this' +
                 ')">Assign</button>' +
               '</div></td>' +
               '</tr>';
@@ -1507,17 +1554,17 @@
       const buckets = (dist && dist.buckets) || [];
       const total = (dist && dist.total) || 0;
       const maxC = Math.max(1, ...buckets.map(b => b.count || 0));
-      const barW = 34;
-      const gap = 10;
-      const chartH = 72;
+      const barW = 54;
+      const gap = 18;
+      const chartH = 84;
       const padTop = 34;
-      const totalW = buckets.length * (barW + gap) + 16;
+      const totalW = Math.max(1, buckets.length) * (barW + gap) + 24;
       const totalH = chartH + padTop + 26;
-      const ruleX = 6 * (barW + gap) + 3;
+      const ruleX = 12 + 6 * (barW + gap) - Math.round(gap / 2);
       const ruleTip = 'ASE Part I Section C.3 threshold: <=5 prior TA quarters (' + (dist.underOrEqual5 || 0) + ' applicants) have priority over 6+ (' + (dist.sixPlus || 0) + ' applicants).';
 
       const bars = buckets.map((b, i) => {
-        const x = 8 + i * (barW + gap);
+        const x = 12 + i * (barW + gap);
         const h = Math.round(((b.count || 0) / maxC) * chartH);
         const y = padTop + (chartH - h);
         const labelY = Math.max(28, y - 4);
@@ -1525,17 +1572,17 @@
         const hdr = 'Prior TA quarters: ' + b.label + ' — ' + b.count + '/' + total + ' applicants (' + b.pct + '%, Group ' + b.group + ')';
         const tip = formatStudentsTip(hdr, b.students);
         return '<g data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '" class="tip-cell">' +
-          '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(2, h) + '" fill="' + fill + '" rx="1"/>' +
-          '<text x="' + (x + barW / 2) + '" y="' + labelY + '" text-anchor="middle" font-size="10" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
-          '<text x="' + (x + barW / 2) + '" y="' + (padTop + chartH + 14) + '" text-anchor="middle" font-size="11" fill="#5F6368">' + esc(b.label) + '</text>' +
+          '<rect x="' + x + '" y="' + y + '" width="' + barW + '" height="' + Math.max(2, h) + '" fill="' + fill + '" rx="1.5"/>' +
+          '<text x="' + (x + barW / 2) + '" y="' + labelY + '" text-anchor="middle" font-size="11.5" fill="#1F2933" font-weight="600">' + b.count + '</text>' +
+          '<text x="' + (x + barW / 2) + '" y="' + (padTop + chartH + 16) + '" text-anchor="middle" font-size="11.5" fill="#5F6368">' + esc(b.label) + '</text>' +
           '</g>';
       }).join('');
 
-      return '<svg width="100%" style="max-width:' + totalW + 'px" viewBox="0 0 ' + totalW + ' ' + totalH + '" role="img" aria-label="Prior TA quarters histogram">' +
-        '<line x1="6" y1="' + (padTop + chartH) + '" x2="' + (totalW - 6) + '" y2="' + (padTop + chartH) + '" stroke="#DCD8E6" stroke-width="1"/>' +
-        '<line x1="' + ruleX + '" y1="18" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.4" data-tip="' + esc(ruleTip) + '" aria-label="' + esc(ruleTip) + '"/>' +
-        '<text x="' + (ruleX - 4) + '" y="12" text-anchor="end" font-size="9.5" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
-        '<text x="' + (ruleX + 4) + '" y="12" text-anchor="start" font-size="9.5" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
+      return '<svg width="100%" style="display:block;width:100%;height:auto" viewBox="0 0 ' + totalW + ' ' + totalH + '" role="img" aria-label="Prior TA quarters histogram">' +
+        '<line x1="8" y1="' + (padTop + chartH) + '" x2="' + (totalW - 8) + '" y2="' + (padTop + chartH) + '" stroke="#DCD8E6" stroke-width="1"/>' +
+        '<line x1="' + ruleX + '" y1="18" x2="' + ruleX + '" y2="' + (padTop + chartH + 4) + '" stroke="#85754D" stroke-dasharray="3,3" stroke-width="1.5" data-tip="' + esc(ruleTip) + '" aria-label="' + esc(ruleTip) + '"/>' +
+        '<text x="' + (ruleX - 6) + '" y="12" text-anchor="end" font-size="11" fill="#4B2E83" font-weight="600">C.3 &lt;=5 (' + (dist.underOrEqual5 || 0) + ')</text>' +
+        '<text x="' + (ruleX + 6) + '" y="12" text-anchor="start" font-size="11" fill="#85754D" font-weight="600">6+ (' + (dist.sixPlus || 0) + ')</text>' +
         bars + '</svg>';
     }
 
@@ -1640,27 +1687,32 @@
       if (!WB) return;
       const an = WB.analytics || {};
 
-      // 1. Applicant Pool Statistics
-      const pool = an.applicantPoolByProgram || { rows: [], totals: { total: 0, eligible: 0, ineligible: 0 } };
+      // 1. Applicant Pool Statistics (with Assigned column per Wave K6)
+      const pool = an.applicantPoolByProgram || { rows: [], totals: { total: 0, eligible: 0, assigned: 0, ineligible: 0 } };
       const maxProg = Math.max(1, ...pool.rows.map(r => r.total));
       const totAllTip = formatStudentsTip('All Submitted Applicants (' + pool.totals.total + '):', pool.totals.allStudents);
       const totEligTip = formatStudentsTip('Eligible Applicants (' + pool.totals.eligible + '):', pool.totals.eligibleStudents);
+      const totAssignedTip = formatStudentsTip('Assigned Applicants (' + (pool.totals.assigned || 0) + '/' + pool.totals.total + '):', pool.totals.assignedStudents);
       const totAlertTip = formatStudentsTip('Academic Alert (' + pool.totals.ineligible + '):', pool.totals.ineligibleStudents);
-      const poolTable = '<table><thead><tr><th>Program</th><th class="num">Total</th><th class="num">Eligible</th><th class="num">Alert</th><th>Distribution</th></tr></thead><tbody>' +
+      const poolTable = '<table><thead><tr><th>Program</th><th class="num">Total</th><th class="num">Eligible</th><th class="num">Assigned</th><th class="num">Alert</th><th>Distribution</th></tr></thead><tbody>' +
         (pool.rows.map(r => {
           const pct = pool.totals.total ? Math.round((r.total / pool.totals.total) * 1000) / 10 : 0;
+          const assignedCnt = Number(r.assigned || 0);
           const allTip = formatStudentsTip(r.program + ' — All (' + r.total + ', ' + pct + '%):', r.allStudents);
           const eligTip = formatStudentsTip(r.program + ' — Eligible (' + r.eligible + '/' + r.total + '):', r.eligibleStudents);
+          const assignedTip = formatStudentsTip(r.program + ' — Assigned (' + assignedCnt + '/' + r.total + '):', r.assignedStudents);
           const alertTip = formatStudentsTip(r.program + ' — Academic Alert (' + r.ineligible + '):', r.ineligibleStudents);
           return '<tr><td>' + esc(r.program) + '</td>' +
             '<td class="num tip-cell" data-tip="' + esc(allTip) + '" aria-label="' + esc(allTip) + '">' + r.total + '</td>' +
             '<td class="num tip-cell" data-tip="' + esc(eligTip) + '" aria-label="' + esc(eligTip) + '">' + r.eligible + '</td>' +
+            '<td class="num tip-cell ' + (assignedCnt > 0 ? 'cf-ok' : '') + '" data-tip="' + esc(assignedTip) + '" aria-label="' + esc(assignedTip) + '">' + assignedCnt + '</td>' +
             '<td class="num tip-cell ' + (r.ineligible ? 'cf-open' : '') + '" data-tip="' + esc(alertTip) + '" aria-label="' + esc(alertTip) + '">' + r.ineligible + '</td>' +
             '<td>' + svgStackedBar(r.eligible, r.ineligible, maxProg, 110, 12, eligTip, alertTip) + '</td></tr>';
-        }).join('') || '<tr><td colspan="5" class="muted">No submitted applications yet.</td></tr>') +
+        }).join('') || '<tr><td colspan="6" class="muted">No submitted applications yet.</td></tr>') +
         '<tr><th>Total</th>' +
           '<th class="num tip-cell" data-tip="' + esc(totAllTip) + '" aria-label="' + esc(totAllTip) + '">' + pool.totals.total + '</th>' +
           '<th class="num tip-cell" data-tip="' + esc(totEligTip) + '" aria-label="' + esc(totEligTip) + '">' + pool.totals.eligible + '</th>' +
+          '<th class="num tip-cell" data-tip="' + esc(totAssignedTip) + '" aria-label="' + esc(totAssignedTip) + '">' + (pool.totals.assigned || 0) + '</th>' +
           '<th class="num tip-cell" data-tip="' + esc(totAlertTip) + '" aria-label="' + esc(totAlertTip) + '">' + pool.totals.ineligible + '</th><th></th></tr>' +
         '</tbody></table>';
 
@@ -1859,7 +1911,7 @@
             parts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.formUrl) + '" data-tip="Open the live tokenized Teaching Assistant Job Description form in a new tab" aria-label="Open Job Description form">Open Form</a>');
           }
           const jdTip = 'Sends or resends the Instructor Job Description invite email for ' + r.courseCode + ' (' + r.quarter + ') — current status: ' + r.jobDescStatus;
-          parts.push('<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(r.assignmentId) + '\')">JD Invite</button>');
+          parts.push('<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(r.assignmentId) + '\', this)">JD Invite</button>');
           actionHtml = parts.join(' ');
         }
 

@@ -395,3 +395,31 @@ Wave K tasks
 7.  **Prior Anthropology TA Quarters** plot should be full width of the cell
 8.  "Sync MyGrad IDs on Launch to enable direct link" should link to Launch page to make it easy to do this
 9.  '**Unified Per-Student TA & Graduate Record '** fonts need to match other pages
+
+Wave L tasks
+
+1.  End-to-End Workflow Status (Core Tasks, Steps 0–6) Progress column bars should all be the same purple
+
+2.  all Live Status Monitors should be the same colour
+
+3.  Use red very sparingly on any page
+
+4.  **End-to-End Workflow Status (Core Tasks, Steps 0–6) -\> delete (Core Tasks, Steps 0–6)**
+
+5.  **Re-check Freshness & Merge** needs to give the user some feedback on click
+
+6.  Editable Assignments (with Persistent GPC Notes) : make unsaved changes highly visible, red slow pulsing border on cells with unsaved changes
+
+7.  **Batch Send Emails (0)** button style should match other buttons on same row
+
+8.  click on **Full Transcript Eligibility Pre-Fill** get error on MyGrad: Error reading MyGrad data: (s \|\| "").replace is not a function
+
+9.  On the pages seen by the TA and instructor ,show a tiny animated icon to show the user to wait while something is happening, after clicking a button, etc
+
+10. Delete "You can also view Eliyah's [**private weekly TA timesheet**](https://docs.google.com/spreadsheets/d/14blESdTwji-Mkyh4UTi0lX7oAeaf2P9j/edit?usp=drivesdk&ouid=102337699239108482617&rtpof=true&sd=true) anytime during the quarter" from email to instructor
+
+11. When instructor clicks on "Please complete the [**Teaching Assistant Job Description form**](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=job-description&token=6f0fd661-5b60-4da2-941a-8f9c6df1e2b1) before the first day of class" they see a web page 'Completed & Signed by Both Parties
+
+    [**Download Signed Job Description PDF →**](https://drive.google.com/file/d/1WIt56Gy4nlDfgUdhe-JazBuWFdYCZ4xo/view?usp=drivesdk)**'**
+
+12. I want to fully test the entire **TA Evaluations** workflow in safe mode

@@ -193,9 +193,9 @@ test('I1: LaunchPage.html wires #syncRosterMyGradBtn prefill protocol, 3-step ch
   const bkSrc = fs.readFileSync(path.join(repoRoot, 'bookmarklet-mygrad-table-audit.js'), 'utf8');
 
   assert(html.includes('id="syncRosterMyGradBtn"'), 'Must render primary #syncRosterMyGradBtn inside Step 0');
-  assert(html.includes('Sync Continuing Roster from MyGrad (1-Click)'));
+  assert(html.includes('Sync Continuing Roster from MyGrad'));
   assert(html.includes("pendingMyGradConfig = { type: 'mygrad-config', mode: 'prefill', quarters: [] }"));
-  assert(bkSrc.includes("'prefill'") && bkSrc.includes("type:'mygrad-ready'") && bkSrc.includes("type:'mygrad-data'"));
+  assert(bkSrc.includes("'prefill'") && /type:\s*'mygrad-ready'/.test(bkSrc) && /type:\s*'mygrad-data'/.test(bkSrc));
   assert(html.includes("d.type === 'mygrad-data' && d.mode === 'prefill'"));
   assert(html.includes('.syncContinuingRosterFromMyGrad(d)'));
   assert(html.includes('id="rosterSyncSteps"') && html.includes('renderRosterSyncChecklist('));

@@ -491,6 +491,105 @@ function runAllocationAlgorithm_(applicants, forecast) {
 }
 
 /**
+ * Wave K5: Derives canonical forecast demand entries (`{ quarterKey, quarterLabel,
+ * prefixKey, displayCode, normalizedCode, title, tasNeeded }`) from Ranked_Applicants
+ * and non-declined Assignments whenever live Curriculum Forecast lacks rows for
+ * the target cycle year (e.g., 2026-27-DRYRUN once live Forecast moves to 2027-28).
+ */
+function deriveForecastFromRankedAndAssignments_(rankedApplicants, assignments, cycle) {
+  const ranked = Array.isArray(rankedApplicants) ? rankedApplicants : [];
+  const asgs = Array.isArray(assignments) ? assignments : [];
+  const cyc = cycle || {};
+  const cycleQuarterLabels = {
+    AU: String(cyc.Quarter_AU || '').trim(),
+    WI: String(cyc.Quarter_WI || '').trim(),
+    SP: String(cyc.Quarter_SP || '').trim()
+  };
+  const qWeight = { AU: 1, WI: 2, SP: 3, SU: 4 };
+  const byKey = {};
+
+  ranked.forEach(function (r) {
+    if (!r) return;
+    const displayCode = String(r.Course || r.Course_Code || '').trim();
+    const normCode = normCodeKey_(displayCode);
+    if (!normCode) return;
+    const qRaw = String(r.Quarter || '').trim();
+    const qk = normalizeQuarterKey_(qRaw) || qRaw.slice(0, 2).toUpperCase();
+    const ck = courseQuarterMatchKey_(displayCode, qRaw || qk);
+    if (!byKey[ck]) {
+      byKey[ck] = {
+        quarterKey: qk,
+        quarterLabel: qRaw || cycleQuarterLabels[qk] || qk,
+        displayCode: displayCode,
+        normalizedCode: normCode,
+        title: String(r.Title || r.title || '').trim(),
+        maxNeeded: 0,
+        appointCount: 0,
+        slotCount: 0,
+        maxSlotIndex: 0,
+        fromRanked: true
+      };
+    }
+    const entry = byKey[ck];
+    const needed = Number(r.TAs_Needed || 0);
+    if (needed > entry.maxNeeded) entry.maxNeeded = needed;
+    if (/^appoint/i.test(String(r.Appointment_Status || '').trim())) entry.appointCount++;
+    if (!entry.title && (r.Title || r.title)) entry.title = String(r.Title || r.title).trim();
+  });
+
+  asgs.forEach(function (a) {
+    if (!a) return;
+    const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    if (st === 'DECLINED') return;
+    const displayCode = String(a.Course_Code || '').trim();
+    const normCode = normCodeKey_(displayCode);
+    if (!normCode) return;
+    const qRaw = String(a.Quarter || '').trim();
+    const qk = normalizeQuarterKey_(qRaw) || qRaw.slice(0, 2).toUpperCase();
+    const ck = courseQuarterMatchKey_(displayCode, qRaw || qk);
+    if (!byKey[ck]) {
+      byKey[ck] = {
+        quarterKey: qk,
+        quarterLabel: qRaw || cycleQuarterLabels[qk] || qk,
+        displayCode: displayCode,
+        normalizedCode: normCode,
+        title: '',
+        maxNeeded: 0,
+        appointCount: 0,
+        slotCount: 0,
+        maxSlotIndex: 0,
+        fromRanked: false
+      };
+    }
+    const entry = byKey[ck];
+    entry.slotCount++;
+    const sIdx = Number(a.Slot_Index || 0);
+    if (sIdx > entry.maxSlotIndex) entry.maxSlotIndex = sIdx;
+  });
+
+  return Object.keys(byKey).map(function (ck) {
+    const e = byKey[ck];
+    const tasNeeded = e.fromRanked
+      ? (e.maxNeeded > 0 ? e.maxNeeded : (e.appointCount > 0 ? e.appointCount : 1))
+      : Math.max(1, e.maxSlotIndex, e.slotCount);
+    const prefDisp = coursePrefixDisplay_(e.displayCode, '');
+    return {
+      quarterKey: e.quarterKey,
+      quarterLabel: e.quarterLabel || cycleQuarterLabels[e.quarterKey] || e.quarterKey,
+      prefixKey: prefDisp.replace(/\s+/g, '').toUpperCase(),
+      displayCode: e.displayCode,
+      normalizedCode: e.normalizedCode,
+      title: e.title || '',
+      tasNeeded: tasNeeded
+    };
+  }).sort(function (a, b) {
+    const qw = (qWeight[a.quarterKey] || 9) - (qWeight[b.quarterKey] || 9);
+    if (qw !== 0) return qw;
+    return String(a.displayCode).localeCompare(String(b.displayCode), undefined, { numeric: true });
+  });
+}
+
+/**
  * Computes live Workbench Analytics (all legacy Allocation_Summary views PLUS
  * Guaranteed-Funding Guardrail, Offer Funnel, Annual Workload Balance,
  * Match Quality / Override Impact, and Course Continuity vs. First-Time TAs).
@@ -555,6 +654,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const doubleBookings = [];
   const studentQCourse = {};       // email|quarterKey -> { quarterLabel, courses: [] }
   const studentActiveByQ = {};     // email|quarterKey -> [assignment]
+  const activeAssignmentsByEmail = {}; // email -> [{ course, quarter, status }]
   const byCourseLevel = {};
   const filledByCourseQ = {};      // courseQuarterMatchKey_(course, q) -> count
   const filledByPrefixQ = {};      // prefix|quarterKey -> count
@@ -582,6 +682,9 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
       studentQCourse[eqKey].courses.push(course);
       if (!studentActiveByQ[eqKey]) studentActiveByQ[eqKey] = [];
       studentActiveByQ[eqKey].push(a);
+
+      if (!activeAssignmentsByEmail[em]) activeAssignmentsByEmail[em] = [];
+      activeAssignmentsByEmail[em].push({ course: course, quarter: qRaw || qk, status: st });
     }
 
     const cs = String(a.Credential_Strength || '');
@@ -661,6 +764,9 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const totalAllStudents = [];
   const totalEligibleStudents = [];
   const totalIneligibleStudents = [];
+  const totalAssignedStudents = [];
+  const seenAssignedGlobal = {};
+  const seenAssignedByProg = {};
 
   apps.forEach(function (app) {
     const em = String(app.Student_Email || '').trim().toLowerCase();
@@ -679,11 +785,14 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
         program: prog,
         total: 0,
         eligible: 0,
+        assigned: 0,
         ineligible: 0,
         allStudents: [],
         eligibleStudents: [],
+        assignedStudents: [],
         ineligibleStudents: []
       };
+      seenAssignedByProg[prog] = {};
     }
     poolByProgMap[prog].total++;
     poolByProgMap[prog].allStudents.push(stuRef);
@@ -696,6 +805,22 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
       poolByProgMap[prog].eligible++;
       poolByProgMap[prog].eligibleStudents.push(stuRef);
       totalEligibleStudents.push(stuRef);
+    }
+    const stuActiveAsgs = em ? (activeAssignmentsByEmail[em] || []) : [];
+    if (stuActiveAsgs.length > 0) {
+      const courseParts = stuActiveAsgs.map(function (x) {
+        return [x.course, x.quarter].filter(Boolean).join(' ');
+      }).filter(Boolean);
+      const assignedLabel = name + (courseParts.length ? (' (' + courseParts.join(', ') + ')') : '');
+      if (!seenAssignedByProg[prog][em]) {
+        seenAssignedByProg[prog][em] = true;
+        poolByProgMap[prog].assigned++;
+        poolByProgMap[prog].assignedStudents.push(assignedLabel);
+      }
+      if (!seenAssignedGlobal[em]) {
+        seenAssignedGlobal[em] = true;
+        totalAssignedStudents.push(assignedLabel);
+      }
     }
 
     // 2. Seniority pool x program
@@ -793,9 +918,11 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     totals: {
       total: apps.length,
       eligible: applicantPoolRows.reduce(function (s, r) { return s + r.eligible; }, 0),
+      assigned: totalAssignedStudents.length,
       ineligible: applicantPoolRows.reduce(function (s, r) { return s + r.ineligible; }, 0),
       allStudents: totalAllStudents,
       eligibleStudents: totalEligibleStudents,
+      assignedStudents: totalAssignedStudents,
       ineligibleStudents: totalIneligibleStudents
     }
   };
@@ -865,8 +992,23 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     rankedByCourseQ[ck].push(r);
   });
 
-  // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7) ---
-  const activeFc = fc.filter(function (c) { return Number(c.tasNeeded) > 0; });
+  // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7, Wave K5 fallback) ---
+  const activeFc = fc.filter(function (c) { return Number(c.tasNeeded) > 0; }).slice();
+  const fcSeenKeys = {};
+  activeFc.forEach(function (c) {
+    const qLabel = c.quarterLabel || c.quarter || c.quarterKey || '';
+    fcSeenKeys[courseQuarterMatchKey_(c.displayCode, qLabel)] = true;
+  });
+  if (ranked.length || asgs.length) {
+    const derivedFc = deriveForecastFromRankedAndAssignments_(ranked, asgs, cycle);
+    derivedFc.forEach(function (dc) {
+      const ck = courseQuarterMatchKey_(dc.displayCode, dc.quarterLabel || dc.quarterKey);
+      if (!fcSeenKeys[ck]) {
+        fcSeenKeys[ck] = true;
+        activeFc.push(dc);
+      }
+    });
+  }
   const courseFill = activeFc.map(function (c) {
     const qLabel = c.quarterLabel || c.quarter || '';
     const qk = normalizeQuarterKey_(c.quarterKey || qLabel);
@@ -1021,6 +1163,7 @@ if (typeof module !== 'undefined' && module.exports) {
     areApplicantsTied_,
     compareApplicantsForCourse_,
     runAllocationAlgorithm_,
+    deriveForecastFromRankedAndAssignments_,
     computeWorkbenchAnalytics_
   };
 }

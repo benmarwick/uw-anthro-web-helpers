@@ -1557,7 +1557,7 @@ function getWorkbenchData(cycleId) {
     WI: String(targetCycleObj.Quarter_WI || '').trim(),
     SP: String(targetCycleObj.Quarter_SP || '').trim()
   };
-  const forecast = cycleForecastRows.map(function (r) {
+  let forecast = cycleForecastRows.map(function (r) {
     const p = String(r.Prefix || '').trim();
     const n = String(r['Course #'] || '').trim();
     const q = String(r.Quarter || '').trim();
@@ -1572,6 +1572,10 @@ function getWorkbenchData(cycleId) {
       tasNeeded: Number(r['# TAs'] || 0)
     };
   }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+
+  if (forecast.length === 0 && typeof deriveForecastFromRankedAndAssignments_ === 'function') {
+    forecast = deriveForecastFromRankedAndAssignments_(ranked, assignments, targetCycleObj);
+  }
 
   const analytics = computeWorkbenchAnalytics_(applications, assignments, forecast, targetCycleObj, ranked);
 

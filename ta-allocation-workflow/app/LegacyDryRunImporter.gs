@@ -419,6 +419,8 @@ function deleteRowsMatchingCycle_(tabName, cycleId) {
 
 const LEGACY_MANUAL_EDIT_TAB_NAME_ = 'Ranked_Applicants_Manual_Edit';
 const LEGACY_MANUAL_EDIT_GID_ = 1685914320;
+const LEGACY_RANKED_TAB_NAME_ = 'Ranked_Applicants';
+const LEGACY_RANKED_GID_ = 1776536234;
 
 /**
  * Pure helper (Wave J2): normalize legacy quarter strings while preserving exact
@@ -686,11 +688,85 @@ function findLegacyManualEditSheet_(ss) {
   return null;
 }
 
+function findLegacyRankedSheet_(ss) {
+  if (!ss) return null;
+  const byName = ss.getSheetByName(LEGACY_RANKED_TAB_NAME_);
+  if (byName) return byName;
+  const all = ss.getSheets();
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].getSheetId() === LEGACY_RANKED_GID_) return all[i];
+  }
+  return null;
+}
+
 /**
- * Admin endpoint (Wave J2): import GPC manual-edited AU26/WI27/SP27 ranked list
- * and assignments (with GPC_Notes) from `Ranked_Applicants_Manual_Edit`
- * (`gid=1685914320`) in `1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw` into
- * the isolated dry-run cycle (`2026-27-DRYRUN`).
+ * Pure helper (Wave K5): combine parsed full `Ranked_Applicants` (`gid=1776536234`)
+ * and `Ranked_Applicants_Manual_Edit` (`gid=1685914320`) payloads.
+ * - Uses full `Ranked_Applicants` as the primary source for `rankedRows` (so Course Fill,
+ *   TAs_Needed, eligible counts, and waitlists cover every AU26/WI27/SP27 course),
+ *   merging any extra rows present only in `Ranked_Applicants_Manual_Edit` without
+ *   duplicating `(Quarter, Course, Email)`.
+ * - Uses `Ranked_Applicants_Manual_Edit` as the authoritative source for `assignmentRows`
+ *   (appointed TAs, manual overrides, and `GPC_Notes`), falling back to `rankedParsed`
+ *   only when manual edit is missing or has zero appointed rows.
+ */
+function mergeLegacyRankedAndManualEdit_(rankedParsed, manualParsed, meta) {
+  const m = meta || {};
+  const rp = rankedParsed || null;
+  const mp = manualParsed || null;
+  const rankedRows = [];
+  const seenRankedKey = {};
+
+  function addRankedRow(r) {
+    if (!r) return;
+    const q = String(r.Quarter || '').trim().toUpperCase();
+    const cc = normDryRunCourseKey_(r.Course || r.Course_Code);
+    const em = String(r.Email || r.Applicant_Name || '').trim().toLowerCase();
+    const key = [q, cc, em].join('|');
+    if (seenRankedKey[key]) return;
+    seenRankedKey[key] = true;
+    rankedRows.push(r);
+  }
+
+  if (rp && Array.isArray(rp.rankedRows)) {
+    rp.rankedRows.forEach(addRankedRow);
+  }
+  if (mp && Array.isArray(mp.rankedRows)) {
+    mp.rankedRows.forEach(addRankedRow);
+  }
+
+  const useManualAsg = Boolean(mp && Array.isArray(mp.assignmentRows) && mp.assignmentRows.length > 0);
+  const asgSource = useManualAsg ? mp : (rp || { assignmentRows: [], byQuarter: {}, notesPreserved: 0, skippedRows: 0, duplicateAssignmentsSkipped: 0 });
+  const assignmentRows = Array.isArray(asgSource.assignmentRows) ? asgSource.assignmentRows.slice() : [];
+  const byQuarter = {};
+  let notesPreserved = 0;
+  assignmentRows.forEach(function (a) {
+    const q = String(a.Quarter || '').trim();
+    if (q) byQuarter[q] = (byQuarter[q] || 0) + 1;
+    if (String(a.GPC_Notes || '').trim()) notesPreserved++;
+  });
+
+  return {
+    rankedTabName: String(m.rankedTabName || (rp ? LEGACY_RANKED_TAB_NAME_ : '')),
+    manualTabName: String(m.manualTabName || (mp ? LEGACY_MANUAL_EDIT_TAB_NAME_ : '')),
+    totalRowsRead: ((rp && rp.totalRowsRead) || 0) + ((mp && mp.totalRowsRead) || 0),
+    rankedRows: rankedRows,
+    assignmentRows: assignmentRows,
+    rankedCount: rankedRows.length,
+    assignmentsImported: assignmentRows.length,
+    assignmentsSourceTab: useManualAsg ? (m.manualTabName || LEGACY_MANUAL_EDIT_TAB_NAME_) : (m.rankedTabName || LEGACY_RANKED_TAB_NAME_),
+    byQuarter: byQuarter,
+    notesPreserved: notesPreserved,
+    skippedRows: ((rp && rp.skippedRows) || 0) + ((mp && mp.skippedRows) || 0),
+    duplicateAssignmentsSkipped: (asgSource.duplicateAssignmentsSkipped || 0)
+  };
+}
+
+/**
+ * Admin endpoint (Wave J2 + K5): import full `Ranked_Applicants` (`gid=1776536234`)
+ * and GPC manual-edited AU26/WI27/SP27 assignments (with `GPC_Notes`) from
+ * `Ranked_Applicants_Manual_Edit` (`gid=1685914320`) in
+ * `1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw` into the isolated dry-run cycle.
  */
 function importLegacyManualEditAssignments(legacySheetId, options) {
   const actor = assertAdmin_();
@@ -738,15 +814,22 @@ function importLegacyManualEditAssignments(legacySheetId, options) {
   const sheetId = String(legacySheetId || settings.LEGACY_RESPONSES_SPREADSHEET_ID || CONFIG.LEGACY_RESPONSES_SPREADSHEET_ID).trim();
   const legacySs = opts.legacySpreadsheet || SpreadsheetApp.openById(sheetId);
   const manualSh = findLegacyManualEditSheet_(legacySs);
-  if (!manualSh || manualSh.getLastRow() < 2) {
-    throw new Error('Could not find non-empty tab "' + LEGACY_MANUAL_EDIT_TAB_NAME_ + '" (gid=' + LEGACY_MANUAL_EDIT_GID_ + ') in spreadsheet ' + sheetId);
+  const rankedSh = findLegacyRankedSheet_(legacySs);
+  const hasManual = Boolean(manualSh && manualSh.getLastRow() >= 2);
+  const hasRanked = Boolean(rankedSh && rankedSh.getLastRow() >= 2);
+  if (!hasManual && !hasRanked) {
+    throw new Error(
+      'Could not find non-empty tab "' + LEGACY_MANUAL_EDIT_TAB_NAME_ + '" (gid=' + LEGACY_MANUAL_EDIT_GID_ +
+      ') or "' + LEGACY_RANKED_TAB_NAME_ + '" (gid=' + LEGACY_RANKED_GID_ + ') in spreadsheet ' + sheetId
+    );
   }
 
-  const rawValues = manualSh.getDataRange().getValues();
-  const parsed = parseLegacyManualEditRows_(rawValues, {
-    cycleId: dryRunCycleId,
-    cycle: dryCycleObj,
-    actor: actor
+  const parseOpts = { cycleId: dryRunCycleId, cycle: dryCycleObj, actor: actor };
+  const rankedParsed = hasRanked ? parseLegacyManualEditRows_(rankedSh.getDataRange().getValues(), parseOpts) : null;
+  const manualParsed = hasManual ? parseLegacyManualEditRows_(manualSh.getDataRange().getValues(), parseOpts) : null;
+  const parsed = mergeLegacyRankedAndManualEdit_(rankedParsed, manualParsed, {
+    rankedTabName: hasRanked ? rankedSh.getName() : '',
+    manualTabName: hasManual ? manualSh.getName() : ''
   });
 
   // Enrich ONLY missing Instructor_Name / Instructor_Email / Meeting_Schedule without altering Quarter/Course/TA/GPC_Notes
@@ -805,22 +888,28 @@ function importLegacyManualEditAssignments(legacySheetId, options) {
 
   SpreadsheetApp.flush();
 
+  const primarySh = hasManual ? manualSh : rankedSh;
   const summary = {
     cycleId: dryRunCycleId,
     safeModeActive: isDryRunCycleId_(dryRunCycleId),
-    tabName: manualSh.getName(),
-    sheetGid: manualSh.getSheetId(),
+    tabName: primarySh.getName(),
+    sheetGid: primarySh.getSheetId(),
+    rankedTabName: parsed.rankedTabName,
+    manualTabName: parsed.manualTabName,
+    rankedSheetGid: hasRanked ? rankedSh.getSheetId() : '',
     totalRowsRead: parsed.totalRowsRead,
-    rankedCount: parsed.rankedRows.length,
-    assignmentsImported: parsed.assignmentRows.length,
+    rankedCount: parsed.rankedCount,
+    assignmentsImported: parsed.assignmentsImported,
     byQuarter: parsed.byQuarter,
     notesPreserved: parsed.notesPreserved,
     skippedRows: parsed.skippedRows,
     duplicateAssignmentsSkipped: parsed.duplicateAssignmentsSkipped
   };
 
-  logAudit_('IMPORT_LEGACY_MANUAL_EDIT', 'Cycle', dryRunCycleId, manualSh.getName(), summary.assignmentsImported + ' assignments', {
+  logAudit_('IMPORT_LEGACY_MANUAL_EDIT', 'Cycle', dryRunCycleId, summary.tabName, summary.assignmentsImported + ' assignments', {
     sheetGid: summary.sheetGid,
+    rankedTabName: summary.rankedTabName,
+    manualTabName: summary.manualTabName,
     rankedCount: summary.rankedCount,
     byQuarter: summary.byQuarter,
     notesPreserved: summary.notesPreserved,
@@ -960,7 +1049,8 @@ function importLegacyDryRunCycle(legacySheetId, options) {
 
   // 5. Import GPC manual-edited AU26/WI27/SP27 Ranked_Applicants + Assignments if present;
   //    fall back to fresh ASE ranking only when the manual-edit tab is not found.
-  const hasManualEdit = opts.useManualEdit !== false && Boolean(findLegacyManualEditSheet_(legacySs));
+  const hasManualEdit = opts.useManualEdit !== false &&
+    Boolean(findLegacyManualEditSheet_(legacySs) || findLegacyRankedSheet_(legacySs));
   let manualRes = null;
   let rankOut = null;
   if (hasManualEdit) {
@@ -1074,6 +1164,7 @@ if (typeof module !== 'undefined' && module.exports) {
     mergePriorTaHistoryForStudent_,
     mapLegacyFormRowToApplication_,
     normalizeLegacyQuarterToCycle_,
-    parseLegacyManualEditRows_
+    parseLegacyManualEditRows_,
+    mergeLegacyRankedAndManualEdit_
   };
 }

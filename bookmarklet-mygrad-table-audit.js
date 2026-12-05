@@ -1528,14 +1528,21 @@ function startAppBridge(){
     const gen = state.generation = (state.generation || 0) + 1;
     let refused = false;
 
+    const SUPPORTED_MODES = ['registrations', 'prefill', 'ta-eligibility', 'mygrad-ids'];
+
     const onMessage = async e => {
         if(state.generation !== gen) return;
         if(!e.data || e.data.type !== 'mygrad-config' || state.busy || refused) return;
         const config = e.data;
-        if(['registrations', 'prefill', 'ta-eligibility', 'mygrad-ids'].indexOf(config.mode) === -1) return;
         const approved = approvedOrigins();
         const decision = bridgeDecision(e.origin, e.source, window.opener, approved);
         if(decision === 'reject') return;
+        if(SUPPORTED_MODES.indexOf(config.mode) === -1){
+            const errText = 'Unsupported sync mode: ' + String(config.mode || '(empty)');
+            bridgeStatus(errText);
+            e.source.postMessage({ type: 'mygrad-error', error: errText }, e.origin);
+            return;
+        }
         if(decision === 'ask'){
             if(!confirmOrigin(e.origin, approved)){
                 /* One refusal per tab, so a page cannot keep re-asking. */
@@ -1547,10 +1554,20 @@ function startAppBridge(){
             rememberOrigin(e.origin);
         }
         state.busy = true;
-        bridgeStatus('Reading transcripts for the app…');
+        /* Acknowledge immediately for v2 modes (preserve single-message contract for legacy registrations). */
+        if(config.mode !== 'registrations'){
+            e.source.postMessage({ type: 'mygrad-ack', mode: config.mode }, e.origin);
+        }
+        const startLabel = config.mode === 'mygrad-ids'
+            ? 'Reading MyGrad IDs for the app…'
+            : (config.mode === 'ta-eligibility'
+                ? 'Evaluating eligibility rules locally…'
+                : 'Reading transcripts for the app…');
+        bridgeStatus(startLabel);
         let res;
         try {
-            res = await collectForApp(config, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
+            const progressPrefix = config.mode === 'mygrad-ids' ? 'MyGrad IDs ' : 'Transcripts ';
+            res = await collectForApp(config, (n, t) => bridgeStatus(progressPrefix + n + ' / ' + t));
         } catch(err) {
             const msg = (err && err.message) ? err.message : String(err);
             e.source.postMessage({type:'mygrad-error', error:'Bookmarklet error: ' + msg}, e.origin);
@@ -1574,7 +1591,7 @@ function startAppBridge(){
 
     state.onMessage = onMessage;
     window.addEventListener('message', onMessage);
-    window.opener.postMessage({type:'mygrad-ready', version:1}, '*');
+    window.opener.postMessage({ type: 'mygrad-ready', version: 2, modes: SUPPORTED_MODES }, '*');
 }
 
 /* ============================================================

@@ -1460,8 +1460,8 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
   if (cal.matchesActiveCycle && cal.isEvalWindow && evalStage && evalQuarterPending) {
     const evalAnnotated = list.map(function (st, idx) {
       if (idx === evalIdx) return Object.assign({}, st, { state: 'current' });
-      const stDone = isStageDone(st);
-      return Object.assign({}, st, { state: stDone ? 'completed' : 'in_progress' });
+      const state = idx < evalIdx ? 'completed' : 'upcoming';
+      return Object.assign({}, st, { state: state });
     });
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
@@ -1595,8 +1595,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots) {
   if (cal.matchesActiveCycle && cal.isEvalWindow && evalTask && evalQuarterPending) {
     const evalAnnotated = list.map(function (tk, idx) {
       if (idx === evalIdx) return Object.assign({}, tk, { state: 'current' });
-      const done = isTaskDone(tk);
-      return Object.assign({}, tk, { state: done ? 'completed' : 'in_progress' });
+      const state = idx < evalIdx ? 'completed' : 'upcoming';
+      return Object.assign({}, tk, { state: state });
     });
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
@@ -2049,10 +2049,13 @@ function getLaunchDashboardData(cycleId) {
   const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
     ? BOOKMARKLET_README_URLS_
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
+  const prefillBridge = buildTranscriptPrefillBridgeConfig_(settings);
 
   return {
     viewerEmail: email,
     appUrl: appUrl,
+    myGradUrl: prefillBridge.myGradUrl,
+    prefillBridge: prefillBridge,
     academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_,
     academicCalendar: academicCalendar,
     bookmarkletLinks: bookmarkletLinks,
@@ -2408,12 +2411,12 @@ function bulkImportIncomingStudents(rawCsvText, cycleId) {
 }
 
 /**
- * Returns active Criteria_Catalog Match_Rule_JSON rules and MyGrad URL so
- * LaunchPage.html can initiate the Q1 bookmarklet postMessage handshake.
+ * Internal helper assembling the MyGrad Student List URL and active Criteria_Catalog
+ * Match_Rule_JSON rules so both getLaunchDashboardData() (synchronous window.open on click)
+ * and getTranscriptPrefillBridgeConfig() share one source of truth (Wave K2).
  */
-function getTranscriptPrefillBridgeConfig() {
-  assertAdmin_();
-  const settings = getSettings_();
+function buildTranscriptPrefillBridgeConfig_(settings) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
   const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).filter(function (r) {
     return String(r.Active).toUpperCase() !== 'FALSE';
   });
@@ -2431,10 +2434,19 @@ function getTranscriptPrefillBridgeConfig() {
     } catch (e) {}
   });
   return {
-    myGradUrl: settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL,
+    myGradUrl: s.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL,
     ruleCount: rules.length,
     rules: rules
   };
+}
+
+/**
+ * Returns active Criteria_Catalog Match_Rule_JSON rules and MyGrad URL so
+ * LaunchPage.html can initiate the Q1 bookmarklet postMessage handshake.
+ */
+function getTranscriptPrefillBridgeConfig() {
+  assertAdmin_();
+  return buildTranscriptPrefillBridgeConfig_(getSettings_());
 }
 
 /**
