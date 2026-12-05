@@ -435,3 +435,16 @@ Wave N tasks
 1.  '[**Sync TA Evaluations on Workbench →**](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench)**' button** needs 'last synced N days ago'
 2.  **Graduate Program Coordinator Identity :** if we change the email there, does that enable that account to access and control every aspect of the workflow and associated file?
 3.  Provide more detailed instructions on the best way to go live on TA Evaluation using the app, Full Live Transition
+
+Wave O tasks
+
+1 **Sender:** Ben Marwick, Graduate Program Coordinator (UW Anthropology) : remove " TA Allocation"
+
+2.  We need to be able run multiple End-to-End Workflow Status -\> Workflow Tasks concurrently. For example, I need to send out the call for applications while the TA evaluation workflow is still open with people in the middle of it. How to manage this?
+3.  Editable Assignments (with Persistent GPC Notes) needs to show two years of TA assignments, e.g the current AY26-27, which we are in the middle of and doing evaluations and assignemnts, and a future AY27-28 that we are starting to recruit for. These should be grouped like AU26-WI27-SP27 and AU27-WI27-SP28, and not all in the same table. Maybe a view for 'current academic year' and 'next academic year'?
+4.  get rid of the '**Where We Are Now'** box
+5.  Maybe the 'now' indicator on the End-to-End Workflow Status table should be dropped, and the light text. Keep all rows same font colour, have a subtle 'in progress' indicator to show what is going on right now.
+6.  check for duplicate spinners, prefer them on the button, not next to it
+7.  can we do the entire TA evaluation process from the launch and workbench pages?
+8.  Quarterly TA Slot Fill **shrink the graphics to take up less** vertical space (makes too much white space on the other boxes to the left), remove repeated content at the bottom of the Quarterly TA Slot Fill box
+9.  Provide more detailed instructions on the best way to go live on putting out the call to grad students to submit TA applications using the app, Full Live Transition. I need a link to a form that I can email to the grad student email list, and breif instructions to them. I want to see this when I unfold '**Step 3: Collect Student Applications & Verify Funding'**
