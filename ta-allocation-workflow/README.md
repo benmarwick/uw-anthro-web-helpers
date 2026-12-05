@@ -12,7 +12,7 @@ Three primary hubs run the entire annual and quarterly workflow:
 
 ### Single Source of Truth for the ASE Appointment Document (Part I and Part II)
 
-- **Part I (`Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments`):** The single source of truth is the linked Google Doc referenced by `Settings.PART1_DOC_ID` in the Master Spreadsheet and pinned on Launch under **Pinned Master Resources -> ASE Document Part I**. Editing that Google Doc updates the live `?view=ase-doc` portal right away and flows into the next published official snapshot, so future GPCs update Part I directly in Google Docs without editing code.
+- **Part I (`Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments`):** The single source of truth is the linked Google Doc referenced by `Settings.PART1_DOC_ID` in the Master Spreadsheet and pinned on Launch under **Pinned Master Resources -\> ASE Document Part I**. Editing that Google Doc updates the live `?view=ase-doc` portal right away and flows into the next published official snapshot, so future GPCs update Part I directly in Google Docs without editing code.
 - **Part II (`Course-Specific Job Descriptions and Eligibility Criteria`):** The single source of truth is the Master Spreadsheet (`Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` tabs), maintained each cycle through `?view=faculty-update` and `?view=curation`.
 
 ### All Portal Views and Connected Resources
@@ -21,7 +21,7 @@ Three primary hubs run the entire annual and quarterly workflow:
 |----|----|----|
 | **GPC Launch Control Center** | [Launch (`?view=launch`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) | GPC, Graduate Student Administrator |
 | **GPC Allocation Workbench** | [Workbench (`?view=workbench`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench) | GPC, Graduate Student Administrator |
-| **Master Spreadsheet (22 Tabs)** | [Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit) | GPC, Graduate Student Administrator |
+| **Master Spreadsheet (21 Tabs)** | [Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit) | GPC, Graduate Student Administrator |
 | Published ASE Document and Version History | [ASE Document (`?view=ase-doc`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=ase-doc) | Any signed-in `@uw.edu` user |
 | Faculty Annual Course Update | [Faculty Update (`?view=faculty-update`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=faculty-update) | Faculty (`@uw.edu`) |
 | GPC Curation Console | [Curation (`?view=curation`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=curation) | GPC, Graduate Student Administrator |

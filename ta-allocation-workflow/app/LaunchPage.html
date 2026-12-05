@@ -286,11 +286,16 @@
       margin: 6px 0;
     }
     .task-res-links {
+      grid-column: 1 / -1;
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px 12px;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 12px;
+      white-space: nowrap;
+      overflow-x: auto;
+      width: 100%;
       font-size: 11.5px;
-      margin-top: 6px;
+      margin-top: 4px;
       padding-top: 6px;
       border-top: 1px solid var(--rule);
     }
@@ -298,6 +303,8 @@
       color: var(--dark);
       font-weight: 600;
       text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .task-res-links a:hover { text-decoration: underline; }
     .task-expand-viz {
@@ -554,6 +561,7 @@
     }
     .status-line { font-size: 12px; min-height: 16px; }
     .status-line.ok { color: var(--ok); font-weight: 600; }
+    .status-line.warn { color: #5C4A22; font-weight: 600; }
     .status-line.bad { color: var(--alert); font-weight: 600; }
     .res-list {
       display: grid;
@@ -622,7 +630,7 @@
     }
   </style>
 </head>
-<body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>">
+<body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
   <header>
     <div style="max-width:1160px;margin:0 auto" class="row">
       <div>
@@ -786,6 +794,8 @@
     })();
     let pendingMyGradConfig = null;
     let INITIAL_AUTO_EXPANDED = false;
+    let INITIAL_DEEP_LINK_HANDLED = false;
+    let isDatesDirty = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
     const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', mygradIdsStepsHtml: '', evalReadinessHtml: '' };
@@ -1546,10 +1556,8 @@
             detailGraphic +
           '</div>' +
           embeddedToolsHtml +
-          '<div class="task-expand-meta" style="grid-column:1 / -1">' +
-            (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
-            resHtml +
-          '</div>' +
+          (actions.length ? '<div class="task-expand-meta" style="grid-column:1 / -1"><div class="task-expand-actions">' + actions.join('') + '</div></div>' : '') +
+          resHtml +
         '</div>';
       }
 
@@ -1558,13 +1566,13 @@
           '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
           (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
           (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
-          resHtml +
         '</div>' +
         '<div class="task-expand-viz">' +
           '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
           detailGraphic +
         '</div>' +
         embeddedToolsHtml +
+        resHtml +
       '</div>';
     }
 
@@ -2548,9 +2556,26 @@
       document.getElementById('dtEvalAu').value = d.cycle.Eval_Launch_AU || '';
       document.getElementById('dtEvalWi').value = d.cycle.Eval_Launch_WI || '';
       document.getElementById('dtEvalSp').value = d.cycle.Eval_Launch_SP || '';
+      isDatesDirty = false;
       const db = document.getElementById('datesBadge');
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
+
+      // Wave Q12: Deep-link directly to Funding Ledger Verification Queue when #fundingLedger or ?section=fundingLedger
+      if (!INITIAL_DEEP_LINK_HANDLED) {
+        INITIAL_DEEP_LINK_HANDLED = true;
+        let wantFundingLedger = false;
+        try {
+          const hashStr = String(window.location.hash || '').trim().toLowerCase();
+          const spSec = String(new URLSearchParams(window.location.search || '').get('section') || '').trim().toLowerCase();
+          const bodySec = String(document.body.getAttribute('data-section') || '').trim().toLowerCase();
+          wantFundingLedger = (hashStr === '#fundingledger' || spSec === 'fundingledger' || bodySec === 'fundingledger');
+        } catch (_) {}
+        if (wantFundingLedger) {
+          openTaskPanel('prepareCycle', 'subLegacy');
+          loadLedgerQueue();
+        }
+      }
 
       // 4. Pinned Master Resources
       const res = d.resourceLinks;
@@ -2631,7 +2656,40 @@
         });
     });
 
-    // Save & Reset Cycle Dates
+    // Save & Reset Cycle Dates (Wave Q6 dirty indicator + immediate field sync)
+    const DATE_INPUT_IDS = [
+      'dtFacOpen', 'dtFacDue', 'dtAppOpen', 'dtAppDue',
+      'dtStartAu', 'dtStartWi', 'dtStartSp', 'dtEvalAu', 'dtEvalWi', 'dtEvalSp'
+    ];
+    DATE_INPUT_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        isDatesDirty = true;
+        setMsg('datesMsg', 'Unsaved date changes — click Save cycle dates.', 'warn');
+      });
+    });
+
+    function applySavedDatesToInputs(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      const map = {
+        dtFacOpen: saved.Faculty_Review_Open,
+        dtFacDue: saved.Faculty_Review_Due,
+        dtAppOpen: saved.App_Open_Date,
+        dtAppDue: saved.App_Due_Date,
+        dtStartAu: saved.Contract_Start_AU,
+        dtStartWi: saved.Contract_Start_WI,
+        dtStartSp: saved.Contract_Start_SP,
+        dtEvalAu: saved.Eval_Launch_AU,
+        dtEvalWi: saved.Eval_Launch_WI,
+        dtEvalSp: saved.Eval_Launch_SP
+      };
+      Object.keys(map).forEach(k => {
+        const el = document.getElementById(k);
+        if (el && map[k] !== undefined) el.value = map[k] || '';
+      });
+    }
+
     function setDatesBusy(busy, activeBtnId) {
       document.getElementById('saveDatesBtn').disabled = busy;
       document.getElementById('resetDatesBtn').disabled = busy;
@@ -2649,10 +2707,18 @@
       google.script.run
         .withSuccessHandler(r => {
           setDatesBusy(false);
-          const warn = (r.warnings && r.warnings.length) ? (' Warning: ' + r.warnings.join(' ')) : '';
-          const synced = r.syncedProposals ? (' Synced ' + r.syncedProposals + ' proposed slot(s).') : '';
-          setMsg('datesMsg', 'Custom dates saved for ' + (r.cycleId || cycleId) + '.' + synced + warn, 'ok');
-          loadDashboard(cycleId);
+          isDatesDirty = false;
+          if (r && r.saved) applySavedDatesToInputs(r.saved);
+          const db = document.getElementById('datesBadge');
+          if (db) {
+            db.className = 'tag custom';
+            db.textContent = 'Custom dates saved';
+          }
+          const savedCycle = (r && r.cycleId) || cycleId;
+          const warn = (r && r.warnings && r.warnings.length) ? (' Warning: ' + r.warnings.join(' ')) : '';
+          const synced = (r && r.syncedProposals) ? (' Synced ' + r.syncedProposals + ' proposed slot(s).') : '';
+          setMsg('datesMsg', 'Custom dates saved for ' + savedCycle + '.' + synced + warn, 'ok');
+          loadDashboard(savedCycle);
         })
         .withFailureHandler(e => { setDatesBusy(false); setMsg('datesMsg', e.message, 'bad'); })
         .saveCycleSchedule(cycleId, {
@@ -2674,10 +2740,13 @@
       setMsg('datesMsg', 'Resetting...', 'busy');
       const cycleId = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       google.script.run
-        .withSuccessHandler(() => {
+        .withSuccessHandler(r => {
           setDatesBusy(false);
-          setMsg('datesMsg', 'UW defaults restored for ' + cycleId + '.', 'ok');
-          loadDashboard(cycleId);
+          isDatesDirty = false;
+          if (r && r.saved) applySavedDatesToInputs(r.saved);
+          const savedCycle = (r && r.cycleId) || cycleId;
+          setMsg('datesMsg', 'UW defaults restored for ' + savedCycle + '.', 'ok');
+          loadDashboard(savedCycle);
         })
         .withFailureHandler(e => { setDatesBusy(false); setMsg('datesMsg', e.message, 'bad'); })
         .resetCycleScheduleDefaults(cycleId);

@@ -298,7 +298,7 @@ test('H12: WorkbenchPage Editable Assignments replaces verbose Profile/Transcrip
   const body = wbHtml.slice(startIdx, endIdx);
 
   assert(body.includes('👤'), 'Assigned TA cell must use compact 👤 inline icon for Student Profile');
-  assert(body.includes('📄'), 'Assigned TA cell must use compact 📄 inline icon for MyGrad Transcript');
+  assert(!body.includes('📄'), 'Wave Q8 removes 📄 MyGrad Transcript icon from Editable Assignments rows');
   assert(!body.includes('Student Profile →'), 'Verbose Student Profile → text link must be removed from renderTable()');
   assert(!body.includes('MyGrad Transcript →'), 'Verbose MyGrad Transcript → text link must be removed from renderTable()');
 });

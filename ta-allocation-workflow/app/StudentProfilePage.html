@@ -87,6 +87,100 @@
     .kpi.alert { border-top-color: var(--alert-fg); background: var(--alert-bg); }
     .kpi .val { font-size: 21px; font-weight: 800; color: var(--dark); font-variant-numeric: tabular-nums; line-height: 1.2; }
     .kpi.alert .val { color: var(--alert-fg); }
+    .kpi.kpi-flag-red {
+      border: 2px solid #C62828;
+      border-top: 4px solid #B91C1C;
+      background: #FEF2F2;
+    }
+    .kpi.kpi-flag-red .val,
+    .kpi.kpi-flag-red .lbl,
+    .kpi.kpi-flag-red .sub {
+      color: #C62828;
+      font-weight: 800;
+    }
+    .flag-red { color: #C62828 !important; font-weight: 800 !important; }
+    .tag.flag-red-tag {
+      background: #FEF2F2;
+      border: 1.5px solid #C62828;
+      color: #B91C1C;
+      font-weight: 800;
+    }
+    .milestone-flag-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 11px;
+      margin-bottom: 12px;
+      background: #FEF2F2;
+      border: 1.5px solid #C62828;
+      border-left: 4px solid #B91C1C;
+      border-radius: 3px;
+      color: #B91C1C;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .milestones-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(240px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 780px) {
+      .milestones-grid { grid-template-columns: 1fr; }
+    }
+    .oea-spark-box {
+      background: #FAF9FC;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 12px 6px;
+    }
+    .oea-spark-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .ledger-verify-inline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+    }
+    .ledger-verify-inline label {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .btn-sm-verify {
+      display: inline-flex;
+      align-items: center;
+      background: var(--primary);
+      color: #fff;
+      border: 1px solid var(--primary);
+      border-radius: 3px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-sm-verify:hover { background: var(--dark); border-color: var(--dark); }
+    .btn-sm-verify:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-sm-verify .uw-spin { border-color: rgba(255,255,255,.35); border-top-color: #fff; }
     .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 2px; }
     .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
 
@@ -285,11 +379,39 @@
 
   <script>
     const TARGET_EMAIL = (document.getElementById('main').dataset.email || '').trim();
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    let CURRENT_PROFILE = null;
 
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function stripHtmlText(s) {
+      return String(s == null ? '' : s)
+        .replace(/<br\s*\/?>/gi, '; ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\u00A0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+        .replace(/^;\s*|;\s*$/g, '')
+        .trim();
+    }
+
+    function setBtnBusy(btn, busy, label) {
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(label || 'Saving...');
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
     }
 
     // Single unified hover popover for [data-tip] elements (zero native title / <title> overlap)
@@ -368,7 +490,8 @@
      */
     function buildMilestoneTrackSvg(g) {
       const entry = (g && g.entryQuarter) || 'Entry';
-      const hasMa = Boolean(g && g.uwDegrees && /M\.?A\.?|Master/i.test(String(g.uwDegrees)));
+      const uwDegClean = stripHtmlText(g && g.uwDegrees);
+      const hasMa = Boolean(uwDegClean && /M\.?A\.?|Master/i.test(uwDegClean));
       const commParts = [];
       if (g && isYes(g.hasAdvisor)) commParts.push('Advisor');
       if (g && isYes(g.hasMastersComm)) commParts.push('MA');
@@ -377,16 +500,22 @@
       const hasComm = commParts.length > 0;
       const hasCand = Boolean(g && g.candidacyDate);
       const credits = (g && g.anth800Credits != null && g.anth800Credits !== '') ? Number(g.anth800Credits) : 0;
+      const excessAnth800 = credits > 27;
       const credPct = Math.min(1, Math.max(0, credits / 27));
+      const flags = (g && Array.isArray(g.milestoneFlags)) ? g.milestoneFlags : [];
+      const hasFlag = code => flags.some(fl => fl && fl.code === code);
+      const entryFlagged = hasFlag('EXCESS_TIME_IN_PROGRAM');
+      const commFlagged = hasFlag('NO_ADVISOR') || hasFlag('POST_MA_NO_DOC_COMM') || hasFlag('MA_NO_MASTERS_COMM');
+      const candFlagged = hasFlag('OVERDUE_CANDIDACY');
 
       const steps = [
-        { x: 32, label: entry, sub: 'Entered', done: Boolean(g && g.entryQuarter), tip: 'Program entry: ' + entry + (g && g.yearsInProgram ? ' (' + g.yearsInProgram + ' yrs in program)' : '') },
-        { x: 150, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, tip: 'UW Degrees: ' + ((g && g.uwDegrees) || 'None recorded') },
-        { x: 268, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded') },
-        { x: 386, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : 'Pending', done: hasCand, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : 'Not yet reached') }
+        { x: 32, label: entry, sub: entryFlagged && g && g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram + ' (!)') : 'Entered', done: Boolean(g && g.entryQuarter), flagged: entryFlagged, tip: 'Program entry: ' + entry + (g && g.yearsInProgram != null ? ' (' + g.yearsInProgram + ' yrs in program)' : '') },
+        { x: 150, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded') },
+        { x: 268, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded') },
+        { x: 386, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')) }
       ];
 
-      let svg = '<svg width="100%" height="78" viewBox="0 0 640 78" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:640px">';
+      let svg = '<svg width="100%" height="84" viewBox="0 0 640 84" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:640px">';
       svg += '<line x1="32" y1="26" x2="386" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
       let lastDoneX = 32;
       steps.forEach(st => { if (st.done) lastDoneX = st.x; });
@@ -394,29 +523,118 @@
         svg += '<line x1="32" y1="26" x2="' + lastDoneX + '" y2="26" stroke="#4B2E83" stroke-width="2.5"/>';
       }
       steps.forEach(st => {
-        const fill = st.done ? '#4B2E83' : '#FFFFFF';
-        const stroke = st.done ? '#4B2E83' : '#9CA3AF';
+        const fill = st.flagged ? '#FEF2F2' : (st.done ? '#4B2E83' : '#FFFFFF');
+        const stroke = st.flagged ? '#C62828' : (st.done ? '#4B2E83' : '#9CA3AF');
+        const lblFill = st.flagged ? '#C62828' : '#1F2933';
+        const subFill = st.flagged ? '#B91C1C' : '#5F6368';
+        const fw = st.flagged ? '800' : '600';
         svg += '<g style="cursor:help" data-tip="' + esc(st.tip) + '" aria-label="' + esc(st.tip) + '">' +
-          '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="2"/>' +
-          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1F2933">' + esc(st.label) + '</text>' +
-          '<text x="' + st.x + '" y="62" text-anchor="middle" font-size="10.5" fill="#5F6368">' + esc(st.sub) + '</text>' +
+          '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (st.flagged ? '2.5' : '2') + '"/>' +
+          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '">' + esc(st.label) + '</text>' +
+          '<text x="' + st.x + '" y="63" text-anchor="middle" font-size="10.5" font-weight="' + (st.flagged ? '800' : '400') + '" fill="' + subFill + '">' + esc(st.sub) + '</text>' +
           '</g>';
       });
 
       // ANTH 800 progress bar (right side)
-      const bx = 460, bw = 160, by = 21;
+      const bx = 456, bw = 164, by = 21;
       const fillW = Math.round(credPct * bw);
-      const credTip = 'ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)';
+      const barFill = excessAnth800 ? '#C62828' : (credits >= 27 ? '#1B5E38' : '#85754D');
+      const credTip = excessAnth800
+        ? ('EXCESS ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (+' + (credits - 27) + ' excess credits beyond requirement).')
+        : ('ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)');
       svg += '<g style="cursor:help" data-tip="' + esc(credTip) + '" aria-label="' + esc(credTip) + '">' +
-        '<text x="' + bx + '" y="13" font-size="11" font-weight="600" fill="#5F6368">ANTH 800 CREDITS</text>' +
-        '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="10" rx="1" fill="#ECEAE4"/>' +
-        (fillW > 0 ? '<rect x="' + bx + '" y="' + by + '" width="' + fillW + '" height="10" rx="1" fill="' + (credits >= 27 ? '#1B5E38' : '#85754D') + '"/>' : '') +
-        '<line x1="' + (bx + bw) + '" y1="18" x2="' + (bx + bw) + '" y2="34" stroke="#331F5C" stroke-width="1.5"/>' +
-        '<text x="' + bx + '" y="48" font-size="12" font-weight="700" fill="#1F2933">' + credits + ' / 27 credits (' + Math.round(credPct * 100) + '%)</text>' +
-        '<text x="' + bx + '" y="62" font-size="10.5" fill="#5F6368">Dissertation requirement</text>' +
+        '<text x="' + bx + '" y="13" font-size="11" font-weight="' + (excessAnth800 ? '800' : '600') + '" fill="' + (excessAnth800 ? '#C62828' : '#5F6368') + '">ANTH 800 CREDITS</text>' +
+        '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="10" rx="1" fill="' + (excessAnth800 ? '#FEE2E2' : '#ECEAE4') + '"/>' +
+        (fillW > 0 ? '<rect x="' + bx + '" y="' + by + '" width="' + fillW + '" height="10" rx="1" fill="' + barFill + '"/>' : '') +
+        '<line x1="' + (bx + bw) + '" y1="18" x2="' + (bx + bw) + '" y2="34" stroke="' + (excessAnth800 ? '#B91C1C' : '#331F5C') + '" stroke-width="1.5"/>' +
+        '<text x="' + bx + '" y="48" font-size="12" font-weight="' + (excessAnth800 ? '800' : '700') + '" fill="' + (excessAnth800 ? '#C62828' : '#1F2933') + '">' + credits + ' / 27 credits (' + Math.round((credits / 27) * 100) + '%)</text>' +
+        '<text x="' + bx + '" y="63" font-size="10.5" font-weight="' + (excessAnth800 ? '800' : '400') + '" fill="' + (excessAnth800 ? '#B91C1C' : '#5F6368') + '">' + (excessAnth800 ? ('Exceeds 27-credit requirement (+' + (credits - 27) + ')') : 'Dissertation requirement') + '</text>' +
         '</g>';
       svg += '</svg>';
       return svg;
+    }
+
+    /**
+     * Minimalist Tufte SVG 1b (Wave Q4): Chronological OEA Adjusted Combined Median (ACM) Spark Bar Chart
+     */
+    function buildOeaSparkChartSvg(series, meanAcm, titlesMap) {
+      const items = Array.isArray(series) ? series : [];
+      const hasMean = meanAcm !== '' && meanAcm !== null && meanAcm !== undefined && !isNaN(Number(meanAcm));
+      const effectiveItems = items.length
+        ? items
+        : (hasMean ? [{ quarterCode: 'Mean', adjustedMedian: Number(meanAcm), hasScore: true, isGap: false, isAggregateFallback: true }] : []);
+
+      if (!effectiveItems.length) {
+        return '<div class="oea-spark-box" id="oeaSparkBox">' +
+          '<div class="oea-spark-hdr"><span>OEA Adjusted Combined Median (ACM)</span><span class="num">No data</span></div>' +
+          '<div class="muted" style="font-size:12px;padding:12px 0">No OEA Adjusted Combined Median (ACM) scores recorded yet.</div>' +
+        '</div>';
+      }
+
+      const w = 310, h = 84;
+      const padL = 26, padR = 8, padT = 10, padB = 22;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const yFor = val => padT + plotH - Math.round((Math.min(5, Math.max(0, Number(val))) / 5) * plotH);
+      const y4 = yFor(4.0);
+      const baseY = padT + plotH;
+
+      const n = effectiveItems.length;
+      const slotW = plotW / Math.max(1, n);
+      const barW = Math.max(6, Math.min(26, Math.floor(slotW * 0.68)));
+      const scoredCount = effectiveItems.filter(x => x.hasScore).length;
+      const isFallbackOnly = effectiveItems.every(x => x.isAggregateFallback);
+
+      let svg = '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="OEA Adjusted Combined Median (ACM) scores over time" style="display:block;max-width:340px">';
+      // Y-axis baseline & 4.0 gold reference line
+      svg += '<line x1="' + padL + '" y1="' + baseY + '" x2="' + (padL + plotW) + '" y2="' + baseY + '" stroke="#D1D5DB" stroke-width="1"/>';
+      svg += '<line x1="' + padL + '" y1="' + y4 + '" x2="' + (padL + plotW) + '" y2="' + y4 + '" stroke="#85754D" stroke-width="1" stroke-dasharray="2,2"/>';
+      svg += '<text x="' + (padL - 4) + '" y="' + (padT + 4) + '" text-anchor="end" font-size="9" fill="#5F6368">5.0</text>';
+      svg += '<text x="' + (padL - 4) + '" y="' + (y4 + 3) + '" text-anchor="end" font-size="9" fill="#85754D" font-weight="600">4.0</text>';
+      svg += '<text x="' + (padL - 4) + '" y="' + (baseY + 3) + '" text-anchor="end" font-size="9" fill="#5F6368">0</text>';
+
+      const labelStride = n <= 6 ? 1 : (n <= 12 ? 2 : Math.ceil(n / 6));
+      effectiveItems.forEach((pt, idx) => {
+        const cx = padL + idx * slotW + slotW / 2;
+        const bx = Math.round(cx - barW / 2);
+        const qLabel = String(pt.quarterCode || '').trim();
+        if (pt.isGap || !pt.hasScore) {
+          const gapTip = (qLabel || 'Quarter') + ' · No TA appointment / OEA evaluation recorded';
+          svg += '<g style="cursor:help" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' +
+            '<rect x="' + bx + '" y="' + (baseY - 10) + '" width="' + barW + '" height="10" fill="transparent"/>' +
+            '<line x1="' + Math.round(cx - 3) + '" y1="' + (baseY - 2) + '" x2="' + Math.round(cx + 3) + '" y2="' + (baseY - 2) + '" stroke="#CBD5E1" stroke-width="1.5"/>' +
+            '</g>';
+        } else {
+          const val = Number(pt.adjustedMedian);
+          const topY = yFor(val);
+          const bh = Math.max(2, baseY - topY);
+          const cc = String(pt.courseCode || '').trim();
+          const title = String(pt.courseTitle || lookupCourseTitle(cc, titlesMap) || '').trim();
+          let tip = '';
+          if (pt.isAggregateFallback) {
+            tip = (qLabel || 'Cycle') + ' · OEA Adjusted Combined Median (ACM): ' + val.toFixed(2) + ' / 5.00 (cycle mean across uploaded OEA evaluations)';
+          } else {
+            const coursePart = cc ? (cc + (title ? (' (' + title + ')') : '')) : (title || 'Course');
+            tip = (qLabel ? (qLabel + ' · ') : '') + coursePart + ' · OEA Adjusted Combined Median (ACM): ' + val.toFixed(2) + ' / 5.00';
+          }
+          const fillCol = pt.isAggregateFallback ? '#85754D' : '#4B2E83';
+          svg += '<g style="cursor:help" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+            '<rect x="' + bx + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="1" fill="' + fillCol + '"/>' +
+            '</g>';
+        }
+        if (idx === 0 || idx === n - 1 || idx % labelStride === 0) {
+          svg += '<text x="' + Math.round(cx) + '" y="' + (h - 6) + '" text-anchor="middle" font-size="9" fill="#5F6368">' + esc(qLabel) + '</text>';
+        }
+      });
+      svg += '</svg>';
+
+      const rightStat = hasMean ? ('Mean ' + Number(meanAcm).toFixed(2) + ' / 5.0') : (scoredCount + ' eval(s)');
+      const subNote = isFallbackOnly ? 'Cycle mean ACM (upload/parse OEA PDFs for per-quarter breakdown)' : 'Chronological by quarter · empty ticks = no TA eval';
+      return '<div class="oea-spark-box" id="oeaSparkBox">' +
+        '<div class="oea-spark-hdr"><span>OEA Adjusted Combined Median (ACM)</span><span class="num">' + esc(rightStat) + '</span></div>' +
+        svg +
+        '<div class="muted" style="font-size:10.5px;margin-top:2px">' + esc(subNote) + '</div>' +
+      '</div>';
     }
 
     /**
@@ -502,12 +720,47 @@
         return '<td class="timeline-cell cf-alert">' + star + 'Declined' + (course ? ' (' + courseSpan(course, titlesMap) + ')' : '') + iconStrip + '</td>';
       }
       if (funded) {
-        return '<td class="timeline-cell cf-warn">' + star + 'Funded · Open' + iconStrip + '</td>';
+        const gfTip = 'Verified guaranteed funding quarter on file; no TA course assigned yet.';
+        return '<td class="timeline-cell cf-warn" style="cursor:help" data-tip="' + esc(gfTip) + '" aria-label="' + esc(gfTip) + '">' + star + 'Guaranteed Funding' + iconStrip + '</td>';
       }
       return '<td class="timeline-cell cf-muted">—' + iconStrip + '</td>';
     }
 
+    function verifyProfileLedgerRow(idx, btn) {
+      if (!CURRENT_PROFILE || !Array.isArray(CURRENT_PROFILE.fundingLedger)) return;
+      const r = CURRENT_PROFILE.fundingLedger[idx];
+      if (!r) return;
+      const auEl = document.getElementById('fl_au_' + idx);
+      const wiEl = document.getElementById('fl_wi_' + idx);
+      const spEl = document.getElementById('fl_sp_' + idx);
+      const fundedAU = auEl ? Boolean(auEl.checked) : Boolean(r.fundedAU);
+      const fundedWI = wiEl ? Boolean(wiEl.checked) : Boolean(r.fundedWI);
+      const fundedSP = spEl ? Boolean(spEl.checked) : Boolean(r.fundedSP !== undefined ? r.fundedSP : r.fundedSp);
+      setBtnBusy(btn, true, 'Verifying...');
+      google.script.run
+        .withSuccessHandler(() => {
+          loadProfile();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          alert('Could not verify funding ledger row: ' + (e && e.message ? e.message : String(e)));
+        })
+        .verifyFundingLedgerRow({
+          ledgerId: r.ledgerId || '',
+          studentEmail: CURRENT_PROFILE.studentEmail,
+          cycleId: r.cycleId,
+          au: fundedAU,
+          wi: fundedWI,
+          sp: fundedSP,
+          fundedAU: fundedAU,
+          fundedWI: fundedWI,
+          fundedSP: fundedSP,
+          verificationStatus: 'GPC_VERIFIED'
+        });
+    }
+
     function renderProfile(p) {
+      CURRENT_PROFILE = p;
       const titlesMap = p.courseTitles || {};
       const g = p.gradRecord || {};
       const el = p.eligibility || {};
@@ -517,6 +770,14 @@
       const ar = p.annualReviews || { summaryCounts: { total: 0, completed: 0, inProgress: 0, byRating: {} }, items: [] };
       const qcr = p.quarterlyCourseReviews || { items: [], feedbackRecordPdfs: [] };
       const priorCount = (p.priorHistory || []).length;
+      const milestoneFlags = Array.isArray(g.milestoneFlags) ? g.milestoneFlags : [];
+      const hasFlag = code => milestoneFlags.some(fl => fl && fl.code === code);
+      const anth800Val = (g.anth800Credits != null && g.anth800Credits !== '') ? Number(g.anth800Credits) : 0;
+      const excessAnth800 = anth800Val > 27 || hasFlag('EXCESS_ANTH800');
+      const noAdvisorFlag = hasFlag('NO_ADVISOR');
+      const noDocCommFlag = hasFlag('POST_MA_NO_DOC_COMM');
+      const noMaCommFlag = hasFlag('MA_NO_MASTERS_COMM');
+      const excessTimeFlag = hasFlag('EXCESS_TIME_IN_PROGRAM');
 
       // Header identity & quick links
       document.getElementById('hdrName').textContent = p.studentName + ' (' + p.studentEmail + ')';
@@ -538,21 +799,16 @@
       };
       const statusText = g.status ? String(g.status).toUpperCase() : (g.found ? 'ACTIVE' : 'NOT IN GRAD REVIEW');
       const leaveBannerHtml = leaveInfo.isOnApprovedLeave
-        ? '<div style="display:inline-block;background:#FCF6E8;color:#7C5200;border:1px solid #B7A57A;border-radius:3px;padding:3px 9px;font-weight:700;margin-bottom:5px" data-tip="Student is currently on approved academic leave in MyGrad / Graduate Review." aria-label="Student is currently on approved academic leave">' + esc(leaveInfo.leaveLabel) + '</div>'
-        : '<div style="font-weight:700;margin-bottom:4px">' + esc(statusText + (leaveInfo.leaveEnds ? (' · ' + leaveInfo.leaveLabel) : '')) + '</div>';
-      const advisorDisplay = (Array.isArray(g.advisorNames)
-        ? g.advisorNames.filter(Boolean).join(', ')
-        : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim() || String(g.mygradAdvisorChair || '').trim();
-      const chairDisplay = String(g.chairName || '').trim() || String(g.chairEmail || '').trim();
-      const gsrDisplay = String(g.gsrName || '').trim() || String(g.gsrEmail || '').trim();
-      const advLine = [
-        advisorDisplay ? ('Advisor: ' + esc(advisorDisplay)) : '',
-        chairDisplay ? ('Chair: ' + esc(chairDisplay)) : '',
-        gsrDisplay ? ('GSR: ' + esc(gsrDisplay)) : ''
-      ].filter(Boolean).join('<br>');
-      document.getElementById('hdrStatusBox').innerHTML =
-        leaveBannerHtml +
-        '<div style="opacity:.9">' + (advLine || 'No advisor recorded in Grad Review') + '</div>';
+        ? '<div style="display:inline-block;background:#FCF6E8;color:#7C5200;border:1px solid #B7A57A;border-radius:3px;padding:3px 9px;font-weight:700" data-tip="Student is currently on approved academic leave in MyGrad / Graduate Review." aria-label="Student is currently on approved academic leave">' + esc(leaveInfo.leaveLabel) + '</div>'
+        : '<div style="font-weight:700">' + esc(statusText + (leaveInfo.leaveEnds ? (' · ' + leaveInfo.leaveLabel) : '')) + '</div>';
+      const advisorDisplay = stripHtmlText(
+        (Array.isArray(g.advisorNames)
+          ? g.advisorNames.filter(Boolean).join(', ')
+          : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim() || String(g.mygradAdvisorChair || '').trim()
+      );
+      const chairDisplay = stripHtmlText(String(g.chairName || '').trim() || String(g.chairEmail || '').trim());
+      // Q13: Top header status box shows ONLY active/leave status badge (advisor/chair lives in MyGrad Academic & Enrollment Record)
+      document.getElementById('hdrStatusBox').innerHTML = leaveBannerHtml;
 
       const quickLinks = [];
       const appUrl = p.appUrl || '';
@@ -579,17 +835,21 @@
 
       // Top KPI Strip
       const alertYes = String(el.academicAlert || '').toUpperCase().indexOf('YES') !== -1;
+      const anth800KpiCls = excessAnth800 ? 'kpi kpi-flag-red' : 'kpi gold';
+      const anth800SubText = excessAnth800
+        ? ('Exceeds 27-credit requirement (+' + (anth800Val - 27) + ')' + (g.candidacyDate ? (' · Candidate ' + String(g.candidacyDate).slice(0, 10)) : ''))
+        : (g.candidacyDate ? ('Candidate since ' + String(g.candidacyDate).slice(0, 10)) : 'Pre-candidacy');
       const kpiHtml =
         '<div class="kpis">' +
           '<div class="kpi"><div class="val">' + esc(g.gpa || '—') + '</div><div class="lbl">UW GPA</div><div class="sub">' + esc(g.updatedAt ? ('Synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review') + '</div></div>' +
           '<div class="kpi"><div class="val">' + priorCount + ' / 5</div><div class="lbl">Prior TA Quarters</div><div class="sub">' + (priorCount <= 5 ? (aseLink('ASE C.3', 'C.3', appUrl) + ' Priority Band') : (aseLink('ASE C.5', 'C.5', appUrl) + ' 6+ Band')) + '</div></div>' +
           '<div class="kpi gold"><div class="val">' + esc(p.oeaMeanAcm !== '' && p.oeaMeanAcm !== null && p.oeaMeanAcm !== undefined ? p.oeaMeanAcm : '—') + '</div><div class="lbl">OEA Mean ACM</div><div class="sub">Scale 0.0 – 5.0 (' + aseLink('Section D.2', 'D.2', appUrl) + ')</div></div>' +
           '<div class="kpi"><div class="val">' + (p.offerStats ? (p.offerStats.accepted + ' / ' + p.offerStats.made) : '0 / 0') + '</div><div class="lbl">Offers Accepted / Made</div><div class="sub">' + (p.offerStats ? (p.offerStats.declined + ' declined · ' + p.offerStats.pending + ' pending') : '') + '</div></div>' +
-          '<div class="kpi gold"><div class="val">' + esc((g.anth800Credits != null && g.anth800Credits !== '') ? g.anth800Credits : '—') + ' / 27</div><div class="lbl">ANTH 800 Credits</div><div class="sub">' + (g.candidacyDate ? ('Candidate since ' + esc(String(g.candidacyDate).slice(0, 10))) : 'Pre-candidacy') + '</div></div>' +
+          '<div class="' + anth800KpiCls + '" id="kpiAnth800"><div class="val">' + esc((g.anth800Credits != null && g.anth800Credits !== '') ? g.anth800Credits : '—') + ' / 27</div><div class="lbl">ANTH 800 Credits</div><div class="sub">' + esc(anth800SubText) + '</div></div>' +
           '<div class="kpi' + (alertYes ? ' alert' : '') + '"><div class="val">' + (alertYes ? 'Academic Alert' : 'Eligible') + '</div><div class="lbl">TA Standing</div><div class="sub">' + esc(el.teachingUwStatus || 'Teaching@UW not recorded') + ' (' + aseLink('D.1', 'D.1', appUrl) + ')</div></div>' +
         '</div>';
 
-      // MyGrad Academic & Enrollment Record Card (Wave J1)
+      // MyGrad Academic & Enrollment Record Card (Wave J1 + Q2 + Q3)
       const leaveCellCls = leaveInfo.isOnApprovedLeave ? 'cf-warn' : (leaveInfo.leaveState === 'PRIOR_LEAVE' ? 'cf-muted' : 'cf-ok');
       const hasCurCreds = g.currentCredits !== '' && g.currentCredits !== null && g.currentCredits !== undefined;
       const credCellCls = !hasCurCreds
@@ -599,11 +859,25 @@
         ? (String(g.currentCredits) + ' cr' + (g.aseCreditEligibility ? (' · ' + g.aseCreditEligibility) : ''))
         : 'Not synced (run MyGrad sync on Launch)';
       const commItems = [
-        ['Advisor', isYes(g.hasAdvisor)],
-        ['Doctoral', isYes(g.hasDocComm)],
-        ["Master's", isYes(g.hasMastersComm)],
-        ['Reading', isYes(g.hasReadingComm)]
-      ].map(pair => '<span class="tag ' + (pair[1] ? 'ok' : '') + '">' + esc(pair[0]) + ': ' + (pair[1] ? 'Yes' : 'No') + '</span>').join(' ');
+        ['Advisor', isYes(g.hasAdvisor), noAdvisorFlag],
+        ['Doctoral', isYes(g.hasDocComm), noDocCommFlag],
+        ["Master's", isYes(g.hasMastersComm), noMaCommFlag],
+        ['Reading', isYes(g.hasReadingComm), false]
+      ].map(pair => {
+        const cls = pair[1] ? 'ok' : (pair[2] ? 'flag-red-tag' : '');
+        return '<span class="tag ' + cls + '">' + esc(pair[0]) + ': ' + (pair[1] ? 'Yes' : 'No') + '</span>';
+      }).join(' ');
+      const cleanMygradAdvisor = stripHtmlText(g.mygradAdvisorChair || '') || advisorDisplay || chairDisplay;
+      const cleanUwDegrees = stripHtmlText(g.uwDegrees || '');
+      const degEntryParts = [
+        esc(g.degLevel || g.program || p.program || '—'),
+        g.entryQuarter ? ('Entered ' + esc(g.entryQuarter)) : '',
+        g.yearsInProgram != null
+          ? (excessTimeFlag ? ('<span class="flag-red">Yr ' + esc(g.yearsInProgram) + '</span>') : ('Yr ' + esc(g.yearsInProgram)))
+          : ''
+      ].filter(Boolean).join(' · ');
+      const degEntryCellCls = excessTimeFlag ? 'cf-alert' : '';
+      const advisorCellCls = noAdvisorFlag ? 'cf-alert flag-red' : '';
       const mygradDirectLinks = p.mygradId
         ? [
             p.mygradDetailUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '">Student Page ↗</a>' : '',
@@ -636,13 +910,13 @@
             '</tr>' +
             '<tr>' +
               '<th>Degree Level &amp; Entry</th>' +
-              '<td>' + esc([g.degLevel || g.program || p.program || '—', g.entryQuarter ? ('Entered ' + g.entryQuarter) : '', g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram) : ''].filter(Boolean).join(' · ')) + '</td>' +
+              '<td class="' + degEntryCellCls + '">' + degEntryParts + '</td>' +
               '<th>MyGrad Advisor / Chair</th>' +
-              '<td>' + esc(g.mygradAdvisorChair || advisorDisplay || chairDisplay || 'Not recorded') + '</td>' +
+              '<td class="' + advisorCellCls + '">' + esc(cleanMygradAdvisor || 'Not recorded') + '</td>' +
             '</tr>' +
             '<tr>' +
               '<th>UW Degrees on Record</th>' +
-              '<td>' + esc(g.uwDegrees || 'None recorded') + '</td>' +
+              '<td>' + esc(cleanUwDegrees || 'None recorded') + '</td>' +
               '<th>Committee Formation</th>' +
               '<td>' + commItems + '</td>' +
             '</tr>' +
@@ -667,10 +941,23 @@
           '</tbody></table>'
         : '<p class="muted">No multi-year funding or TA assignment timeline entries recorded yet.</p>';
 
+      const flagStripHtml = milestoneFlags.length
+        ? '<div class="milestone-flag-strip" id="milestoneFlagStrip" role="alert">' +
+            '<span>Milestone Flags:</span>' +
+            milestoneFlags.map(fl =>
+              '<span class="tag flag-red-tag" style="cursor:help" data-tip="' + esc(fl.detail || fl.label) + '" aria-label="' + esc(fl.detail || fl.label) + '">' + esc(fl.label) + '</span>'
+            ).join('') +
+          '</div>'
+        : '';
+
       const visualsHtml =
         '<div class="card">' +
           '<h2>Degree Milestones &amp; Quantitative Progress <small>Hover any bar or node for details</small></h2>' +
-          buildMilestoneTrackSvg(g) +
+          flagStripHtml +
+          '<div class="milestones-grid">' +
+            '<div>' + buildMilestoneTrackSvg(g) + '</div>' +
+            buildOeaSparkChartSvg(p.oeaScoreSeries, p.oeaMeanAcm, titlesMap) +
+          '</div>' +
           '<div class="viz-row" style="margin-top:14px;margin-bottom:0">' +
             '<div class="viz-box"><div class="viz-title"><span>' + aseLink('ASE C.3', 'C.3', appUrl) + ' Prior TA Quarters</span><span class="num">' + priorCount + ' qtr(s)</span></div>' + buildPriorTaBarSvg(priorCount) + '</div>' +
             '<div class="viz-box"><div class="viz-title"><span>OEA Mean ACM (' + aseLink('Section D.2', 'D.2', appUrl) + ')</span><span class="num">' + esc(p.oeaMeanAcm !== '' && p.oeaMeanAcm !== null && p.oeaMeanAcm !== undefined ? p.oeaMeanAcm : 'N/A') + '</span></div>' + buildOeaGaugeSvg(p.oeaMeanAcm) + '</div>' +
@@ -738,19 +1025,33 @@
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
         : '<p class="muted" style="margin-top:0">No active-cycle funding offer letter uploaded.</p>';
 
+      const launchFundingUrl = p.launchFundingQueueUrl || (appUrl ? (appUrl + '?view=launch#fundingLedger') : '?view=launch#fundingLedger');
       const ledgerTable = ledger.length
         ? '<table><thead><tr><th>Cycle</th><th>Type</th><th>AU</th><th>WI</th><th>SP</th><th>Verification</th><th>Excerpt &amp; File</th></tr></thead><tbody>' +
-            ledger.map(r => {
-              const fAu = r.fundedAU ? 'YES' : 'NO';
-              const fWi = r.fundedWI ? 'YES' : 'NO';
-              const fSp = (r.fundedSP !== undefined ? r.fundedSP : r.fundedSp) ? 'YES' : 'NO';
+            ledger.map((r, idx) => {
+              const fAuBool = Boolean(r.fundedAU);
+              const fWiBool = Boolean(r.fundedWI);
+              const fSpBool = Boolean(r.fundedSP !== undefined ? r.fundedSP : r.fundedSp);
+              const fAu = fAuBool ? 'YES' : 'NO';
+              const fWi = fWiBool ? 'YES' : 'NO';
+              const fSp = fSpBool ? 'YES' : 'NO';
+              const stUp = String(r.verificationStatus || '').toUpperCase().trim();
+              const needsVerify = stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED';
+              const verifyControlsHtml = needsVerify
+                ? '<div class="ledger-verify-inline">' +
+                    '<label><input type="checkbox" id="fl_au_' + idx + '"' + (fAuBool ? ' checked' : '') + '>AU</label>' +
+                    '<label><input type="checkbox" id="fl_wi_' + idx + '"' + (fWiBool ? ' checked' : '') + '>WI</label>' +
+                    '<label><input type="checkbox" id="fl_sp_' + idx + '"' + (fSpBool ? ' checked' : '') + '>SP</label>' +
+                    '<button type="button" class="btn-sm-verify" id="btnVerifyLedger_' + idx + '" onclick="verifyProfileLedgerRow(' + idx + ', this)" data-tip="Confirm AU/WI/SP quarters and mark this funding ledger row GPC_VERIFIED" aria-label="Verify funding ledger row">Verify</button>' +
+                  '</div>'
+                : '';
               return '<tr>' +
                 '<td class="num"><strong>' + esc(r.cycleId) + '</strong></td>' +
                 '<td>' + esc(r.fundingType || 'TA') + '</td>' +
                 '<td class="' + (fAu === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fAu + '</td>' +
                 '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fWi + '</td>' +
                 '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fSp + '</td>' +
-                '<td class="' + statusCellClass(r.verificationStatus) + '">' + esc(r.verificationStatus) + '</td>' +
+                '<td class="' + statusCellClass(r.verificationStatus) + '">' + esc(r.verificationStatus) + verifyControlsHtml + '</td>' +
                 '<td class="muted">' + (r.fileUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.fileUrl) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
                 '</tr>';
             }).join('') +
@@ -759,7 +1060,7 @@
 
       const sec2Html =
         '<div class="card">' +
-          '<h2>2. Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s)</small></h2>' +
+          '<h2>2. Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
           activeFundingLine + ledgerTable +
         '</div>';
 
@@ -894,12 +1195,15 @@
       document.getElementById('main').innerHTML = kpiHtml + mygradCardHtml + visualsHtml + sec1Html + sec2Html + sec3Html + sec4Html + sec5Html + sec6Html;
     }
 
-    google.script.run
-      .withSuccessHandler(renderProfile)
-      .withFailureHandler(e => {
-        document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
-      })
-      .getUnifiedStudentProfile(TARGET_EMAIL);
+    function loadProfile() {
+      google.script.run
+        .withSuccessHandler(renderProfile)
+        .withFailureHandler(e => {
+          document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
+        })
+        .getUnifiedStudentProfile(TARGET_EMAIL);
+    }
+    loadProfile();
   </script>
 </body>
 </html>

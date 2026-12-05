@@ -19,7 +19,9 @@
     .kpi { background:#fff; border:1px solid var(--border); border-radius:6px; padding:11px 14px; }
     .kpi .num { font-size:22px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
     .kpi .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
-    .legend-bar { font-size:12px; color:#374151; background:#fff; border:1px solid var(--border); border-radius:6px; padding:7px 12px; margin-bottom:12px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .asg-header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin-bottom:8px; }
+    .asg-inline-legend { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--muted); line-height:1.35; }
+    .asg-inline-legend strong { color:#4B5563; font-weight:600; }
     .cycle-switcher { display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#fff; border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:8px 12px; margin-bottom:12px; }
     .cycle-switcher.show { display:flex; }
     .cycle-switcher-btns { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
@@ -205,24 +207,19 @@
       background:#DC2626;
       color:#000000;
     }
-    /* Wave P15: 5-second Undo delete countdown bar */
-    .undo-bar {
-      display:none;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
-      flex-wrap:wrap;
-      background:#331F5C;
-      color:#fff;
-      border:1px solid var(--accent);
-      border-left:4px solid var(--accent);
-      border-radius:5px;
-      padding:8px 12px;
-      margin-bottom:10px;
-      font-size:12.5px;
-      font-weight:600;
+    /* Wave Q9: Inline 5-second pending-delete countdown state */
+    tr.row-pending-delete td { background-color:#FDF6EC; opacity:0.82; }
+    .btn.act-btn.btn-del-undo {
+      background:#FEF2F2;
+      color:#991B1B;
+      border-color:#DC2626;
+      font-weight:700;
     }
-    .undo-bar.show { display:flex; }
+    .btn.act-btn.btn-del-undo:hover {
+      background:#FEE2E2;
+      color:#7F1D1D;
+      border-color:#991B1B;
+    }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
@@ -299,17 +296,6 @@
 
     <div class="kpi-grid" id="kpiGrid"></div>
 
-    <div class="legend-bar">
-      <div>
-        <strong>Key:</strong>
-        <span aria-label="Course staffed">🟢 Course staffed</span> ·
-        <span aria-label="Course needs TA">🔴 Course needs TA</span> ·
-        <span aria-label="Guaranteed funding">⭐ Guaranteed funding</span> ·
-        <span class="muted">Hover any course code or chart bar for details</span>
-      </div>
-      <div id="fillSummaryBadge" class="muted"></div>
-    </div>
-
     <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
 
     <div class="tab-strip" role="tablist">
@@ -322,9 +308,21 @@
     <!-- TAB 1: ASSIGNMENTS -->
     <section id="tab-assignments" class="tab-panel active">
       <div class="card">
-        <div class="row" style="margin-bottom:8px">
-          <h2 style="margin:0;font-size:17px">Editable Assignments (with Persistent GPC Notes)</h2>
-          <div id="asgCountLabel" class="muted"></div>
+        <div class="asg-header-row">
+          <div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px">
+            <h2 style="margin:0;font-size:17px">Editable Assignments (with Persistent GPC Notes)</h2>
+            <div class="asg-inline-legend">
+              <span>
+                <strong>Key:</strong>
+                <span aria-label="Course staffed">🟢 Course staffed</span> ·
+                <span aria-label="Course needs TA">🔴 Course needs TA</span> ·
+                <span aria-label="Guaranteed funding">⭐ Guaranteed funding</span> ·
+                Hover any course code or chart bar for details
+              </span>
+              <span id="fillSummaryBadge"></span>
+            </div>
+          </div>
+          <div id="asgCountLabel" class="muted" style="font-size:11.5px"></div>
         </div>
         <div class="filter-bar">
           <input type="search" id="asgSearch" style="min-width:220px" placeholder="Filter course, title, TA, instructor, notes..." oninput="renderTable()">
@@ -365,7 +363,6 @@
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
-        <div id="undoDeleteBar" class="undo-bar" role="status" aria-live="polite"></div>
         <table>
           <thead id="assignHead"></thead>
           <tbody id="assignBody"><tr><td colspan="8"><span class="uw-spin" aria-hidden="true"></span>Loading assignments...</td></tr></tbody>
@@ -591,9 +588,8 @@
     let WB = null;
     let ACTIVE_CYCLE_ID = String((document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent) || '').trim();
     let ACTIVE_TAB = 'assignments';
-    let LAST_DELETED_ROW = null;
-    let UNDO_TIMER_ID = null;
-    let UNDO_SECONDS_LEFT = 0;
+    const PENDING_DELETE_TIMERS = {};
+    const DEL_ROW_TIP = 'Delete this assignment row (e.g., cancelled course or TA withdrawal). Includes a 5-second Undo option.';
     const EXPANDED_KEYS = new Set();
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
@@ -1479,54 +1475,20 @@
       }).sendAssignmentEmailsBatch(items);
     }
 
-    function hideUndoDeleteBar() {
-      if (UNDO_TIMER_ID) {
-        clearInterval(UNDO_TIMER_ID);
-        UNDO_TIMER_ID = null;
-      }
-      UNDO_SECONDS_LEFT = 0;
-      const bar = document.getElementById('undoDeleteBar');
-      if (bar) {
-        bar.classList.remove('show');
-        bar.innerHTML = '';
-      }
+    function clearAllPendingDeleteTimers() {
+      Object.keys(PENDING_DELETE_TIMERS).forEach(aid => {
+        const entry = PENDING_DELETE_TIMERS[aid];
+        if (entry && entry.timerId) clearInterval(entry.timerId);
+        delete PENDING_DELETE_TIMERS[aid];
+      });
     }
 
-    function renderUndoDeleteBar() {
-      const bar = document.getElementById('undoDeleteBar');
-      if (!bar || !LAST_DELETED_ROW) return;
-      const r = LAST_DELETED_ROW;
-      const who = r.TA_Name || r.TA_Email || 'Unassigned';
-      const label = [r.Quarter, r.Course_Code].filter(Boolean).join(' ') + ' (' + who + ')';
-      bar.innerHTML =
-        '<span>Removed <strong>' + esc(label) + '</strong>.</span>' +
-        '<button type="button" id="undoDeleteBtn" class="btn gold sm" onclick="undoDeleteRow(this)" data-tip="Restores the deleted assignment row back into the Assignments sheet immediately." aria-label="Undo row deletion">Undo (' + UNDO_SECONDS_LEFT + 's)</button>';
-      bar.classList.add('show');
-    }
-
-    function startUndoDeleteCountdown(deletedRow) {
-      hideUndoDeleteBar();
-      LAST_DELETED_ROW = deletedRow;
-      UNDO_SECONDS_LEFT = 5;
-      renderUndoDeleteBar();
-      UNDO_TIMER_ID = setInterval(function () {
-        UNDO_SECONDS_LEFT--;
-        if (UNDO_SECONDS_LEFT <= 0) {
-          hideUndoDeleteBar();
-          LAST_DELETED_ROW = null;
-          loadWorkbench(ACTIVE_CYCLE_ID);
-        } else {
-          const btn = document.getElementById('undoDeleteBtn');
-          if (btn && !btn.disabled) btn.textContent = 'Undo (' + UNDO_SECONDS_LEFT + 's)';
-        }
-      }, 1000);
-    }
-
-    function deleteRowFromWorkbench(id, btn) {
-      if (!id) return;
-      setBtnBusy(btn, true, '...');
+    function executeConfirmedDeleteRow(id, btn) {
+      const targetBtn = btn || document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"] .btn-del-row');
+      if (targetBtn) setBtnBusy(targetBtn, true, 'Deleting...');
+      const localRow = ((WB && WB.assignments) || []).find(a => a.Assignment_ID === id) || null;
       google.script.run.withSuccessHandler(res => {
-        setBtnBusy(btn, false);
+        delete PENDING_DELETE_TIMERS[id];
         DIRTY_IDS.delete(id);
         SELECTED_ASG_IDS.delete(id);
         if (WB && Array.isArray(WB.assignments)) {
@@ -1534,38 +1496,72 @@
           document.getElementById('tabCntAsg').textContent = WB.assignments.length;
         }
         renderTable();
-        if (res && res.deletedRow) {
-          startUndoDeleteCountdown(res.deletedRow);
-        } else {
+        const r = (res && res.deletedRow) || localRow || {};
+        const who = r.TA_Name || r.TA_Email || 'Unassigned';
+        const label = [r.Quarter, r.Course_Code].filter(Boolean).join(' ') + ' (' + who + ')';
+        setActionBanner('ok', 'Deleted ' + label + '.');
+        if (Object.keys(PENDING_DELETE_TIMERS).length === 0) {
           loadWorkbench(ACTIVE_CYCLE_ID);
         }
       }).withFailureHandler(e => {
-        setBtnBusy(btn, false);
+        delete PENDING_DELETE_TIMERS[id];
+        const liveTr = document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
+        const liveBtn = liveTr ? liveTr.querySelector('.btn-del-row') : targetBtn;
+        if (liveTr) liveTr.classList.remove('row-pending-delete');
+        if (liveBtn) {
+          setBtnBusy(liveBtn, false);
+          liveBtn.classList.remove('btn-del-undo');
+          liveBtn.textContent = '❌️';
+          liveBtn.setAttribute('data-tip', DEL_ROW_TIP);
+          liveBtn.setAttribute('aria-label', DEL_ROW_TIP);
+        }
         setActionBanner('err', 'Could not delete row: ' + (e && e.message ? e.message : String(e)));
       }).deleteAssignmentRow(id);
     }
 
-    function undoDeleteRow(btn) {
-      if (!LAST_DELETED_ROW) {
-        hideUndoDeleteBar();
+    function deleteRowFromWorkbench(id, btn) {
+      if (!id) return;
+      const existing = PENDING_DELETE_TIMERS[id];
+      const tr = (btn && btn.closest) ? btn.closest('tr') : document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
+      const delBtn = btn || (tr ? tr.querySelector('.btn-del-row') : null);
+
+      if (existing) {
+        if (existing.deleting) return;
+        if (existing.timerId) clearInterval(existing.timerId);
+        delete PENDING_DELETE_TIMERS[id];
+        if (tr) tr.classList.remove('row-pending-delete');
+        if (delBtn) {
+          delBtn.classList.remove('btn-del-undo');
+          delBtn.textContent = '❌️';
+          delBtn.setAttribute('data-tip', DEL_ROW_TIP);
+          delBtn.setAttribute('aria-label', DEL_ROW_TIP);
+        }
         return;
       }
-      if (UNDO_TIMER_ID) {
-        clearInterval(UNDO_TIMER_ID);
-        UNDO_TIMER_ID = null;
+
+      const entry = { secondsLeft: 5, timerId: null, deleting: false };
+      PENDING_DELETE_TIMERS[id] = entry;
+      if (tr) tr.classList.add('row-pending-delete');
+      if (delBtn) {
+        delBtn.classList.add('btn-del-undo');
+        delBtn.textContent = 'Undo (5s)';
+        delBtn.setAttribute('data-tip', 'Cancel pending deletion and keep this row');
+        delBtn.setAttribute('aria-label', 'Undo deletion');
       }
-      const snapshot = LAST_DELETED_ROW;
-      setBtnBusy(btn, true, 'Restoring...');
-      google.script.run.withSuccessHandler(() => {
-        setBtnBusy(btn, false);
-        LAST_DELETED_ROW = null;
-        hideUndoDeleteBar();
-        setActionBanner('ok', 'Restored ' + [snapshot.Quarter, snapshot.Course_Code].filter(Boolean).join(' ') + ' (' + (snapshot.TA_Name || snapshot.TA_Email || 'Unassigned') + ').');
-        loadWorkbench(ACTIVE_CYCLE_ID);
-      }).withFailureHandler(e => {
-        setBtnBusy(btn, false);
-        setActionBanner('err', 'Could not restore deleted row: ' + (e && e.message ? e.message : String(e)));
-      }).restoreDeletedAssignmentRow(snapshot);
+
+      entry.timerId = setInterval(function () {
+        entry.secondsLeft--;
+        const liveTr = document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
+        const liveBtn = liveTr ? liveTr.querySelector('.btn-del-row') : null;
+        if (entry.secondsLeft <= 0) {
+          clearInterval(entry.timerId);
+          entry.timerId = null;
+          entry.deleting = true;
+          executeConfirmedDeleteRow(id, liveBtn);
+        } else if (liveBtn && !liveBtn.disabled) {
+          liveBtn.textContent = 'Undo (' + entry.secondsLeft + 's)';
+        }
+      }, 1000);
     }
 
     function saveRow(id, tr, btn) {
@@ -1740,15 +1736,12 @@
             (a.Decline_Note ? '<br><em>' + esc(a.Decline_Note) + '</em>' : '') + '</div>'
           : '';
         const stFill = statusCellFillClass(a.Assignment_Status);
-        const mg = mygradLinkInfo(a.TA_Email);
         const isChecked = SELECTED_ASG_IDS.has(a.Assignment_ID);
         const isDirty = DIRTY_IDS.has(a.Assignment_ID);
+        const pendingDel = PENDING_DELETE_TIMERS[a.Assignment_ID] || null;
 
         const profileIcon = a.TA_Email
           ? studentProfileLink('👤', a.TA_Email, false, 'Open Unified Per-Student TA & Graduate Record' + (a.TA_Name ? (' for ' + a.TA_Name) : ''), 'ta-icon-link')
-          : '';
-        const transcriptIcon = (mg && mg.transcriptUrl)
-          ? '<a class="ta-icon-link" href="' + esc(mg.transcriptUrl) + '" target="_blank" rel="noopener" data-tip="Open student\'s MyGrad Transcript (Section D.4)" aria-label="Open student\'s MyGrad Transcript (Section D.4)">📄</a>'
           : '';
 
         const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)';
@@ -1756,14 +1749,20 @@
         const emailTip = 'Creates a private weekly TA timesheet copy (if needed) and sends the Initial (TA-1) assignment offer email to the TA (cc instructor), updating status to OFFER_SENT.';
         const changeTip = 'Sends a revised Change (TA-2) assignment notification email to the TA (cc instructor) with updated details and confirmation link, updating status to CHANGE_SENT.';
         const jdTip = 'Sends or resends the Instructor Job Description invite email with a direct link to the 30-item duties form (current JD status: ' + (a.Job_Desc_Status || 'NOT_SENT') + ').';
-        const delTip = 'Delete this assignment row (e.g., cancelled course or TA withdrawal). Includes a 5-second Undo option.';
+        const delBtnClass = 'btn act-btn btn-del-row' + (pendingDel ? ' btn-del-undo' : '');
+        const delBtnTip = pendingDel ? 'Cancel pending deletion and keep this row' : DEL_ROW_TIP;
+        const delBtnAria = pendingDel ? 'Undo deletion' : DEL_ROW_TIP;
+        const delBtnLabel = pendingDel
+          ? (pendingDel.deleting ? 'Deleting...' : ('Undo (' + pendingDel.secondsLeft + 's)'))
+          : '❌️';
+        const rowClasses = [isDirty ? 'row-dirty' : '', pendingDel ? 'row-pending-delete' : ''].filter(Boolean).join(' ');
 
-        return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + (isDirty ? 'row-dirty' : '') + '">' +
+        return '<tr data-id="' + esc(a.Assignment_ID) + '" class="' + rowClasses + '">' +
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
           '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
-          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + transcriptIcon + '</div>' +
+          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + '</div>' +
             '<input class="f-temail" style="margin-top:1px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
           '<td class="status-cell"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
@@ -1774,7 +1773,7 @@
             '<button type="button" class="btn act-btn" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Email</button>' +
             '<button type="button" class="btn act-btn" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Change</button>' +
             '<button type="button" class="btn act-btn" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
-            '<button type="button" class="btn act-btn btn-del-row" data-tip="' + esc(delTip) + '" aria-label="' + esc(delTip) + '" onclick="deleteRowFromWorkbench(\'' + esc(a.Assignment_ID) + '\', this)">❌️</button>' +
+            '<button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingDel && pendingDel.deleting ? ' disabled' : '') + ' onclick="deleteRowFromWorkbench(\'' + esc(a.Assignment_ID) + '\', this)">' + delBtnLabel + '</button>' +
           '</div></td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
 
@@ -2487,6 +2486,7 @@
           return;
         }
       }
+      clearAllPendingDeleteTimers();
       DIRTY_IDS.clear();
       SELECTED_ASG_IDS.clear();
       EXPANDED_KEYS.clear();

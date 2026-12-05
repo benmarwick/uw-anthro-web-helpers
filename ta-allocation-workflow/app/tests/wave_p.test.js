@@ -450,13 +450,15 @@ test('P15: deleteAssignmentRow & restoreDeletedAssignmentRow round-trip cleanly 
   }
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  ['id="undoDeleteBar"', 'btn-del-row', 'deleteRowFromWorkbench(', 'deleteAssignmentRow', 'restoreDeletedAssignmentRow', '❌️'].forEach(tok => {
-    assert(wbHtml.includes(tok), 'WorkbenchPage.html missing P15 token: ' + tok);
+  ['PENDING_DELETE_TIMERS', 'btn-del-row', 'btn-del-undo', 'deleteRowFromWorkbench(', 'deleteAssignmentRow', '❌️'].forEach(tok => {
+    assert(wbHtml.includes(tok), 'WorkbenchPage.html missing P15/Q9 token: ' + tok);
   });
   assert(
-    wbHtml.includes('class="btn act-btn btn-del-row" data-tip="\' + esc(delTip) + \'" aria-label="\' + esc(delTip) + \'"') &&
-    wbHtml.includes('>❌️</button>'),
-    'Delete button must render ❌️ with data-tip and aria-label tooltips'
+    wbHtml.includes("const delBtnClass = 'btn act-btn btn-del-row'") &&
+    wbHtml.includes('data-tip="\' + esc(delBtnTip) + \'" aria-label="\' + esc(delBtnAria) + \'"') &&
+    wbHtml.includes("('Undo (' + pendingDel.secondsLeft + 's)')") &&
+    wbHtml.includes(": '❌️';"),
+    'Delete button must render ❌️ (or inline Undo countdown) with data-tip and aria-label tooltips'
   );
 });
 
@@ -470,7 +472,7 @@ test('P16 & P17: WorkbenchPage unifies all 5 Actions buttons (.btn.act-btn), use
   assert(html.includes('tr.row-dirty .btn-save-row'));
   assert(html.includes('#EF4444') && html.includes('#000000'), 'Dirty Save button must have bright red #EF4444 fill and black #000000 text');
   assert(html.includes('@keyframes uwDirtyBtnPulse'));
-  assert(html.includes('class="btn act-btn btn-save-row"') && html.includes('class="btn act-btn btn-del-row"'));
+  assert(html.includes('class="btn act-btn btn-save-row"') && html.includes("const delBtnClass = 'btn act-btn btn-del-row'"));
 });
 
 // ---------------------------------------------------------------------------

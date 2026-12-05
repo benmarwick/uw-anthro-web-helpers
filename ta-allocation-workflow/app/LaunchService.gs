@@ -97,7 +97,23 @@ function buildLaunchFreshness_(sources, nowMs) {
   );
   const instructorsSyncedAt = latestAuditFor(['AUTO_FILL_INSTRUCTORS', 'SYNC_TIME_SCHEDULE']);
   const taEvalsSyncedAt = latestAuditFor(['SYNC_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS', 'PUSH_TO_TA_EVALUATIONS_SAFE_MODE']);
-  const cycleDatesSavedAt = latestAuditFor(['SAVE_CYCLE_SCHEDULE', 'RESET_CYCLE_SCHEDULE']);
+  const targetCycleLower = String((cycle && cycle.Cycle_ID) || '').trim().toLowerCase();
+  const scheduleAudits = auditLog.filter(function (a) {
+    const act = String(a.Action || '').trim().toUpperCase();
+    return act === 'SAVE_CYCLE_SCHEDULE' || act === 'RESET_CYCLE_SCHEDULE';
+  });
+  const scopedScheduleAudits = targetCycleLower
+    ? scheduleAudits.filter(function (a) {
+        return String(a.Entity_ID || '').trim().toLowerCase() === targetCycleLower;
+      })
+    : [];
+  const hasAnyEntityIds = scheduleAudits.some(function (a) { return String(a.Entity_ID || '').trim() !== ''; });
+  const cycleDatesSavedAt = maxIsoTimestamp_(
+    (scopedScheduleAudits.length
+      ? scopedScheduleAudits
+      : ((!targetCycleLower || !hasAnyEntityIds) ? scheduleAudits : [])
+    ).map(function (a) { return a.Timestamp; })
+  );
   const remindersLastSentAt = maxIsoTimestamp_(
     emailLog.filter(function (e) {
       return String(e.Template_Code || '').trim().toUpperCase() === 'TS-REMINDER' &&
@@ -223,11 +239,17 @@ function isValidIsoDate_(s) {
 }
 
 /**
- * Normalizes ISO strings, Date objects, or legacy '16 Sep 27' strings to YYYY-MM-DD.
+ * Normalizes ISO strings, Date objects, US M/D/YYYY strings, or legacy '16 Sep 27' strings to YYYY-MM-DD.
  */
 function toIsoDateOrEmpty_(val) {
   if (!val && val !== 0) return '';
   if (val instanceof Date && !isNaN(val.getTime())) {
+    try {
+      if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+        const formatted = Utilities.formatDate(val, 'America/Los_Angeles', 'yyyy-MM-dd');
+        if (isValidIsoDate_(formatted)) return formatted;
+      }
+    } catch (_) {}
     return val.getUTCFullYear() + '-' +
       String(val.getUTCMonth() + 1).padStart(2, '0') + '-' +
       String(val.getUTCDate()).padStart(2, '0');
@@ -236,6 +258,15 @@ function toIsoDateOrEmpty_(val) {
   if (!s) return '';
   const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})/);
   if (isoMatch && isValidIsoDate_(isoMatch[1])) return isoMatch[1];
+
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+.*)?$/);
+  if (mdy) {
+    const yr = mdy[3].length === 2 ? ('20' + mdy[3]) : mdy[3];
+    const candidate = yr + '-' +
+      String(parseInt(mdy[1], 10)).padStart(2, '0') + '-' +
+      String(parseInt(mdy[2], 10)).padStart(2, '0');
+    if (isValidIsoDate_(candidate)) return candidate;
+  }
 
   const monMap = {
     jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
@@ -251,6 +282,75 @@ function toIsoDateOrEmpty_(val) {
     }
   }
   return '';
+}
+
+/**
+ * Strips <br/> and any stray HTML tags from MyGrad string values cleanly (Wave Q2).
+ */
+function cleanMyGradText_(val) {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/<br\s*\/?>/gi, '; ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s*;\s*/g, '; ')
+    .replace(/(?:;\s*){2,}/g, '; ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[;\s]+|[;\s]+$/g, '')
+    .trim();
+}
+
+/**
+ * Pure parser for redundant per-cycle schedule backup stored in Settings.CYCLE_SCHEDULES_JSON (Wave Q6).
+ */
+function parseCycleSchedulesBackup_(settings, cycleId) {
+  let parsed = {};
+  try {
+    const raw = settings && settings.CYCLE_SCHEDULES_JSON;
+    if (raw && typeof raw === 'string') {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) parsed = obj;
+    } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      parsed = raw;
+    }
+  } catch (_) {
+    parsed = {};
+  }
+  if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
+    const targetLower = String(cycleId).trim().toLowerCase();
+    const keys = Object.keys(parsed);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].trim().toLowerCase() === targetLower && parsed[keys[i]] && typeof parsed[keys[i]] === 'object') {
+        return parsed[keys[i]];
+      }
+    }
+    return {};
+  }
+  return parsed;
+}
+
+/**
+ * Reads CYCLE_SCHEDULES_JSON from settings with direct Settings tab fallback (Wave Q6).
+ */
+function readCycleScheduleBackupForLaunch_(settings, cycleId) {
+  if (settings && settings.CYCLE_SCHEDULES_JSON) {
+    return parseCycleSchedulesBackup_(settings, cycleId);
+  }
+  let rawFromTab = '';
+  try {
+    if (typeof readTabObjects_ === 'function' && CONFIG && CONFIG.TABS && CONFIG.TABS.SETTINGS) {
+      const rows = readTabObjects_(CONFIG.TABS.SETTINGS);
+      for (let i = 0; i < rows.length; i++) {
+        if (String(rows[i].Setting_Key || '').trim() === 'CYCLE_SCHEDULES_JSON') {
+          rawFromTab = String(rows[i].Value || '').trim();
+          break;
+        }
+      }
+    }
+  } catch (_) {
+    rawFromTab = '';
+  }
+  return parseCycleSchedulesBackup_({ CYCLE_SCHEDULES_JSON: rawFromTab }, cycleId);
 }
 
 /**
@@ -2122,12 +2222,32 @@ function getLaunchDashboardData(cycleId) {
     Logger.log('Launch lifecycle status sync skipped: ' + lifecycleErr.message);
   }
 
-  const foundCycleRow = allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; });
+  const targetCycleLower = targetCycleId.toLowerCase();
+  const matchingCycleRows = allCycles.filter(function (c) {
+    return String(c.Cycle_ID || '').trim().toLowerCase() === targetCycleLower;
+  });
+  const dateFieldKeys = [
+    'Faculty_Review_Open', 'Faculty_Review_Due', 'App_Open_Date', 'App_Due_Date',
+    'Contract_Start_AU', 'Contract_Start_WI', 'Contract_Start_SP',
+    'Eval_Launch_AU', 'Eval_Launch_WI', 'Eval_Launch_SP'
+  ];
+  let foundCycleRow = null;
+  if (matchingCycleRows.length === 1) {
+    foundCycleRow = matchingCycleRows[0];
+  } else if (matchingCycleRows.length > 1) {
+    foundCycleRow = matchingCycleRows.slice().sort(function (a, b) {
+      const scoreA = dateFieldKeys.filter(function (k) { return Boolean(toIsoDateOrEmpty_(a[k])); }).length;
+      const scoreB = dateFieldKeys.filter(function (k) { return Boolean(toIsoDateOrEmpty_(b[k])); }).length;
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      return Number(b._rowNumber || 0) - Number(a._rowNumber || 0);
+    })[0];
+  }
   const cycleRow = foundCycleRow || (cycleId ? {} : getActiveCycleRow_());
   const defaults = defaultCycleDatesFor_(targetCycleId);
+  const savedScheduleBackup = readCycleScheduleBackupForLaunch_(settings, targetCycleId) || {};
 
   const cycleSnapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
-    return String(s.Cycle_ID || '').trim() === targetCycleId;
+    return String(s.Cycle_ID || '').trim().toLowerCase() === targetCycleLower;
   });
   const latestSnap = cycleSnapshots.length ? cycleSnapshots[cycleSnapshots.length - 1] : null;
   const resolvedPubVer = (cycleRow.Published_Version && String(cycleRow.Published_Version).trim() !== 'v0.0')
@@ -2136,20 +2256,20 @@ function getLaunchDashboardData(cycleId) {
 
   const normalizedCycle = {
     Cycle_ID: targetCycleId,
-    Status: cycleRow.Status || 'DRAFT',
+    Status: cycleRow.Status || (/-DRYRUN$/i.test(targetCycleId) ? 'DRY_RUN' : 'DRAFT'),
     Quarter_AU: cycleRow.Quarter_AU || defaults.quarterAu,
     Quarter_WI: cycleRow.Quarter_WI || defaults.quarterWi,
     Quarter_SP: cycleRow.Quarter_SP || defaults.quarterSp,
-    Contract_Start_AU: toIsoDateOrEmpty_(cycleRow.Contract_Start_AU) || defaults.contractStartAu,
-    Contract_Start_WI: toIsoDateOrEmpty_(cycleRow.Contract_Start_WI) || defaults.contractStartWi,
-    Contract_Start_SP: toIsoDateOrEmpty_(cycleRow.Contract_Start_SP) || defaults.contractStartSp,
-    Faculty_Review_Open: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Open),
-    Faculty_Review_Due: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Due),
-    App_Open_Date: toIsoDateOrEmpty_(cycleRow.App_Open_Date),
-    App_Due_Date: toIsoDateOrEmpty_(cycleRow.App_Due_Date),
-    Eval_Launch_AU: toIsoDateOrEmpty_(cycleRow.Eval_Launch_AU),
-    Eval_Launch_WI: toIsoDateOrEmpty_(cycleRow.Eval_Launch_WI),
-    Eval_Launch_SP: toIsoDateOrEmpty_(cycleRow.Eval_Launch_SP),
+    Contract_Start_AU: toIsoDateOrEmpty_(cycleRow.Contract_Start_AU) || toIsoDateOrEmpty_(savedScheduleBackup.Contract_Start_AU) || defaults.contractStartAu,
+    Contract_Start_WI: toIsoDateOrEmpty_(cycleRow.Contract_Start_WI) || toIsoDateOrEmpty_(savedScheduleBackup.Contract_Start_WI) || defaults.contractStartWi,
+    Contract_Start_SP: toIsoDateOrEmpty_(cycleRow.Contract_Start_SP) || toIsoDateOrEmpty_(savedScheduleBackup.Contract_Start_SP) || defaults.contractStartSp,
+    Faculty_Review_Open: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Open) || toIsoDateOrEmpty_(savedScheduleBackup.Faculty_Review_Open),
+    Faculty_Review_Due: toIsoDateOrEmpty_(cycleRow.Faculty_Review_Due) || toIsoDateOrEmpty_(savedScheduleBackup.Faculty_Review_Due),
+    App_Open_Date: toIsoDateOrEmpty_(cycleRow.App_Open_Date) || toIsoDateOrEmpty_(savedScheduleBackup.App_Open_Date),
+    App_Due_Date: toIsoDateOrEmpty_(cycleRow.App_Due_Date) || toIsoDateOrEmpty_(savedScheduleBackup.App_Due_Date),
+    Eval_Launch_AU: toIsoDateOrEmpty_(cycleRow.Eval_Launch_AU) || toIsoDateOrEmpty_(savedScheduleBackup.Eval_Launch_AU),
+    Eval_Launch_WI: toIsoDateOrEmpty_(cycleRow.Eval_Launch_WI) || toIsoDateOrEmpty_(savedScheduleBackup.Eval_Launch_WI),
+    Eval_Launch_SP: toIsoDateOrEmpty_(cycleRow.Eval_Launch_SP) || toIsoDateOrEmpty_(savedScheduleBackup.Eval_Launch_SP),
     Published_Version: resolvedPubVer,
     Published_At: cycleRow.Published_At || (latestSnap && latestSnap.Published_At) || '',
     Published_Doc_URL: cycleRow.Published_Doc_URL || (latestSnap && latestSnap.Export_Doc_ID ? ('https://docs.google.com/document/d/' + latestSnap.Export_Doc_ID + '/edit') : ''),
@@ -2520,9 +2640,37 @@ function saveCycleSchedule(cycleId, dates) {
   lock.waitLock(20000);
   try {
     const tab = getTab_(CONFIG.TABS.CYCLES);
-    const headers = SHEET_SCHEMAS_.Cycles;
+    const schemaHeaders = SHEET_SCHEMAS_.Cycles;
+    let actualHeaders = schemaHeaders.slice();
+    try {
+      const lastCol0 = typeof tab.getLastColumn === 'function' ? tab.getLastColumn() : 0;
+      if (lastCol0 >= 1 && typeof tab.getRange === 'function') {
+        actualHeaders = tab.getRange(1, 1, 1, lastCol0).getValues()[0].map(function (h) {
+          return String(h || '').trim();
+        });
+        const missingCols = schemaHeaders.filter(function (h) { return actualHeaders.indexOf(h) === -1; });
+        if (missingCols.length) {
+          tab.getRange(1, actualHeaders.length + 1, 1, missingCols.length).setValues([missingCols]);
+          actualHeaders = actualHeaders.concat(missingCols);
+        }
+      }
+    } catch (_) {
+      actualHeaders = schemaHeaders.slice();
+    }
+
+    function writePlainCell(sheet, rowNum, colNum, value) {
+      const rng = sheet.getRange(rowNum, colNum);
+      if (rng && typeof rng.setNumberFormat === 'function') {
+        rng.setNumberFormat('@');
+      }
+      rng.setValue(value);
+    }
+
     const rows = readTabObjects_(CONFIG.TABS.CYCLES);
-    const existing = rows.find(function (r) { return String(r.Cycle_ID || '').trim() === cid; });
+    const cidLower = cid.toLowerCase();
+    const matchingRows = rows.filter(function (r) {
+      return String(r.Cycle_ID || '').trim().toLowerCase() === cidLower;
+    });
 
     const updates = {
       Faculty_Review_Open: c.facultyReviewOpen,
@@ -2537,13 +2685,17 @@ function saveCycleSchedule(cycleId, dates) {
       Eval_Launch_SP: c.evalLaunchSp
     };
 
-    if (existing) {
-      Object.keys(updates).forEach(function (col) {
-        const colIdx = headers.indexOf(col);
-        if (colIdx !== -1) tab.getRange(existing._rowNumber, colIdx + 1).setValue(updates[col]);
+    if (matchingRows.length > 0) {
+      matchingRows.forEach(function (existing) {
+        Object.keys(updates).forEach(function (col) {
+          const colIdx = actualHeaders.indexOf(col);
+          if (colIdx !== -1) {
+            writePlainCell(tab, existing._rowNumber, colIdx + 1, updates[col]);
+          }
+        });
       });
     } else {
-      appendTabObject_(CONFIG.TABS.CYCLES, Object.assign({
+      const appendedRowNum = appendTabObject_(CONFIG.TABS.CYCLES, Object.assign({
         Cycle_ID: cid,
         Status: /-DRYRUN$/i.test(cid) ? 'DRY_RUN' : 'DRAFT',
         Quarter_AU: defs.quarterAu,
@@ -2551,30 +2703,76 @@ function saveCycleSchedule(cycleId, dates) {
         Quarter_SP: defs.quarterSp,
         Published_Version: 'v0.0'
       }, updates));
+      if (appendedRowNum && typeof tab.getRange === 'function') {
+        Object.keys(updates).forEach(function (col) {
+          const colIdx = actualHeaders.indexOf(col);
+          if (colIdx !== -1) {
+            writePlainCell(tab, appendedRowNum, colIdx + 1, updates[col]);
+          }
+        });
+      }
     }
+
+    // Persist redundant canonical JSON backup in Settings.CYCLE_SCHEDULES_JSON (Wave Q6)
+    try {
+      const allBackups = readCycleScheduleBackupForLaunch_(getSettings_(), null);
+      allBackups[cid] = Object.assign({}, updates);
+      upsertSetting_(
+        'CYCLE_SCHEDULES_JSON',
+        JSON.stringify(allBackups),
+        'Canonical per-cycle backup of custom schedule and contract start dates'
+      );
+      if (typeof SETTINGS_CACHE_ !== 'undefined') SETTINGS_CACHE_ = null;
+    } catch (_) {}
 
     // Mirror CourseFeedback.gs syncOpenRequestsWindow_: sync un-sent PROPOSED rows in Assignments
     const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-    const asgHeaders = SHEET_SCHEMAS_.Assignments;
-    const csCol = asgHeaders.indexOf('Contract_Start_Date') + 1;
+    let asgActualHeaders = SHEET_SCHEMAS_.Assignments;
+    try {
+      const asgLastCol = typeof asgTab.getLastColumn === 'function' ? asgTab.getLastColumn() : 0;
+      if (asgLastCol >= 1 && typeof asgTab.getRange === 'function') {
+        const liveAsgHeaders = asgTab.getRange(1, 1, 1, asgLastCol).getValues()[0].map(function (h) {
+          return String(h || '').trim();
+        });
+        if (liveAsgHeaders.indexOf('Contract_Start_Date') !== -1) asgActualHeaders = liveAsgHeaders;
+      }
+    } catch (_) {}
+    const csCol = asgActualHeaders.indexOf('Contract_Start_Date') + 1;
     let syncedProposals = 0;
     readTabObjects_(CONFIG.TABS.ASSIGNMENTS).forEach(function (a) {
-      if (String(a.Cycle_ID || '') !== cid) return;
+      if (String(a.Cycle_ID || '').trim().toLowerCase() !== cidLower) return;
       if (String(a.Assignment_Status || '').toUpperCase() !== 'PROPOSED') return;
       const qShort = String(a.Quarter || '').slice(0, 2).toUpperCase();
       const targetStart = qShort === 'AU' ? updates.Contract_Start_AU
         : (qShort === 'WI' ? updates.Contract_Start_WI : (qShort === 'SP' ? updates.Contract_Start_SP : ''));
       if (targetStart && csCol > 0) {
-        asgTab.getRange(a._rowNumber, csCol).setValue(targetStart);
+        writePlainCell(asgTab, a._rowNumber, csCol, targetStart);
         syncedProposals++;
       }
     });
 
     SpreadsheetApp.flush();
-    logAudit_('SAVE_CYCLE_SCHEDULE', 'Cycle', cid, '', JSON.stringify(updates), {
-      actor: actor, syncedProposals: syncedProposals, warnings: check.warnings
+
+    // Post-write verification readback on Cycles (Wave Q6)
+    const verifiedRows = readTabObjects_(CONFIG.TABS.CYCLES).filter(function (r) {
+      return String(r.Cycle_ID || '').trim().toLowerCase() === cidLower;
     });
-    return { success: true, cycleId: cid, saved: updates, warnings: check.warnings, syncedProposals: syncedProposals };
+    if (!verifiedRows.length) {
+      throw new Error('Cycle schedule write failed verification: row for ' + cid + ' was not found in Cycles after flush.');
+    }
+    const verifyTarget = verifiedRows[verifiedRows.length - 1];
+    Object.keys(updates).forEach(function (col) {
+      const expected = toIsoDateOrEmpty_(updates[col]);
+      const actual = toIsoDateOrEmpty_(verifyTarget[col]);
+      if (expected !== actual) {
+        throw new Error('Cycle schedule verification mismatch on ' + col + ': expected "' + expected + '" but read "' + actual + '".');
+      }
+    });
+
+    logAudit_('SAVE_CYCLE_SCHEDULE', 'Cycle', cid, '', JSON.stringify(updates), {
+      actor: actor, syncedProposals: syncedProposals, warnings: check.warnings, verified: true
+    });
+    return { success: true, verified: true, cycleId: cid, saved: updates, warnings: check.warnings, syncedProposals: syncedProposals };
   } finally {
     lock.releaseLock();
   }
@@ -2883,8 +3081,9 @@ function extractMyGradSnapshotObject_(stu) {
   let hasAny = false;
   MYGRAD_SNAPSHOT_FIELDS_.forEach(function (k) {
     if (stu[k] !== undefined) {
-      snap[k] = stu[k];
-      if (stu[k] !== '' && stu[k] !== null) hasAny = true;
+      const v = typeof stu[k] === 'string' ? cleanMyGradText_(stu[k]) : stu[k];
+      snap[k] = v;
+      if (v !== '' && v !== null) hasAny = true;
     }
   });
   return hasAny ? snap : null;
@@ -3087,7 +3286,7 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
     Has_Doc_Comm: pickIncoming(inc.hasDocComm !== undefined ? inc.hasDocComm : inc.Has_Doc_Comm, ex.Has_Doc_Comm),
     Has_Masters_Comm: pickIncoming(inc.hasMastersComm !== undefined ? inc.hasMastersComm : inc.Has_Masters_Comm, ex.Has_Masters_Comm),
     Has_Reading_Comm: pickIncoming(inc.hasReadingComm !== undefined ? inc.hasReadingComm : inc.Has_Reading_Comm, ex.Has_Reading_Comm),
-    UW_Degrees: pickIncoming(inc.uwDegrees !== undefined ? inc.uwDegrees : inc.UW_Degrees, ex.UW_Degrees),
+    UW_Degrees: cleanMyGradText_(pickIncoming(inc.uwDegrees !== undefined ? inc.uwDegrees : inc.UW_Degrees, ex.UW_Degrees)),
     Candidacy_Date: mergedCandidacy,
     ANTH800_Credits: mergedAnth800,
     Courses_JSON: ex.Courses_JSON !== undefined && ex.Courses_JSON !== null ? String(ex.Courses_JSON) : '',
@@ -3241,6 +3440,9 @@ if (typeof module !== 'undefined' && module.exports) {
     MYGRAD_SNAPSHOT_FIELDS_,
     isValidIsoDate_,
     toIsoDateOrEmpty_,
+    cleanMyGradText_,
+    parseCycleSchedulesBackup_,
+    readCycleScheduleBackupForLaunch_,
     formatRelativeAge_,
     buildLaunchFreshness_,
     defaultCycleDatesFor_,

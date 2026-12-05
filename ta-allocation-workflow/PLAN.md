@@ -485,3 +485,19 @@ Courses: 🟢 31 staffed · 🔴 1 open · last ranked today' down to same row a
 11. In this table 'Multi-Year Guaranteed Funding & TA Teaching Timeline', what does it mean '★ Funded · Open', better to say 'Guaranteed Funding' in the cells
 12. In 'Multi-Year Guaranteed Funding Ledger' how do we do the needed verification for "NEEDS_REVIEW"
 13. I'm still seeing leaked HTML tags "Advisor: Melanie Martin, Advisor Apr 8 2026 <BR/>" on Unified Per-Student TA & Graduate Record Yesenia Navarro-Aguirre .Remove advisor name from top bar, since we already have it is already at MyGrad Academic & Enrollment Record
+
+Wave R tasks
+
+1. remove all mentions of Tufte from the app
+2. on the  Graduate Student Review Administration Roster update all buttons to show 'last updated N days ago'
+3 Review & Update Course TA Eligibility confirm for all courses button needs a spinner
+4. No step 0, start with step 1 for current step 0
+5. Tidy this up and make the styles match : Step 4: Supporting Documents & Final Submission 
+6. 🔴 BIO A 206 has two rows and both red emoji, but there is a TA.  Diagnose and prevent from ever happening again
+7. How can I add other emails to be able to access? Like in the 'Graduate Program Coordinator Identity' box a field for "Graduate Program Advisor" access, so I can put their email in and they can see all the pages same as the GPC. in the same box I want to add other emails, such as the chair or Graduate School staff who may need to see into our system.
+
+
+
+
+
+

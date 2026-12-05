@@ -1293,6 +1293,15 @@ function quarterFromGrid(q, y){
     return code && /^\d{4}$/.test(year) ? code + year : '';
 }
 
+function stripHtmlField(s){
+    return norm(String(s == null ? '' : s)
+        .replace(/<br\s*\/?>/gi, '; ')
+        .replace(/<[^>]*>/g, ' '))
+        .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+        .replace(/^;\s*|;\s*$/g, '')
+        .trim();
+}
+
 function studentFields(d){
     return {
         email: norm(d.EmailUCS).toLowerCase(),
@@ -1302,17 +1311,21 @@ function studentFields(d){
         program: norm(d.DegLevel) === "Master's" ? 'MA' : 'PHD',
         degLevel: norm(d.DegLevel),
         currentCredits: d.CurrentCredits == null ? '' : String(d.CurrentCredits).trim(),
-        advisorChair: norm(d.AdvisorChair),
+        advisorChair: stripHtmlField(d.AdvisorChair),
         entryQuarter: quarterFromGrid(d.GradAdmitQtr, d.GradAdmitYr),
         gpa: d.GPA == null ? '' : String(d.GPA).trim(),
         leaveEnds: quarterFromGrid(d.LeaveEndsQtr, d.LeaveEndsYr),
         hasAdvisor: norm(d.HasAdvisor), hasDocComm: norm(d.HasDocComm), hasMastersComm: norm(d.HasMastersComm),
-        hasReadingComm: norm(d.HasReadingComm), uwDegrees: norm(String(d.UWDegrees || '').replace(/<BR\s*\/?>/gi, '; '))
+        hasReadingComm: norm(d.HasReadingComm), uwDegrees: stripHtmlField(d.UWDegrees)
     };
 }
 
 function extractMyGradIdRows(gridRows){
     const normStr = s => String(s == null ? '' : s).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const cleanHtml = s => normStr(String(s == null ? '' : s).replace(/<br\s*\/?>/gi, '; ').replace(/<[^>]*>/g, ' '))
+        .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+        .replace(/^;\s*|;\s*$/g, '')
+        .trim();
     const qMap = { AUT: 'AUT', WTR: 'WIN', WIN: 'WIN', SPR: 'SPR', SUM: 'SUM' };
     const qFrom = (q, y) => {
         const code = qMap[normStr(q).toUpperCase()];
@@ -1331,11 +1344,11 @@ function extractMyGradIdRows(gridRows){
         const rec = { email: email, mygradId: mygradId, name: fullName };
         const currentCredits = d.CurrentCredits != null ? normStr(d.CurrentCredits) : normStr(d.currentCredits);
         const degLevel = normStr(d.DegLevel || d.degLevel);
-        const advisorChair = normStr(d.AdvisorChair || d.advisorChair);
+        const advisorChair = cleanHtml(d.AdvisorChair || d.advisorChair);
         const leaveEnds = qFrom(d.LeaveEndsQtr, d.LeaveEndsYr) || normStr(d.leaveEnds);
         const gpa = d.GPA != null ? normStr(d.GPA) : normStr(d.gpa);
         const entryQuarter = qFrom(d.GradAdmitQtr, d.GradAdmitYr) || normStr(d.entryQuarter);
-        const uwDegrees = normStr(String(d.UWDegrees || d.uwDegrees || '').replace(/<BR\s*\/?>/gi, '; '));
+        const uwDegrees = cleanHtml(d.UWDegrees || d.uwDegrees);
         const hasAdvisor = normStr(d.HasAdvisor || d.hasAdvisor);
         const hasDocComm = normStr(d.HasDocComm || d.hasDocComm);
         const hasMastersComm = normStr(d.HasMastersComm || d.hasMastersComm);

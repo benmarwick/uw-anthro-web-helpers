@@ -143,6 +143,186 @@ function composeAssignmentEmail_(asg, opts) {
 }
 
 /**
+ * Wave Q7: Format TA/Instructor names cleanly as "First Last" (converting
+ * "Last, First Middle" into "First Middle Last").
+ */
+function formatTimesheetTaName_(rawName) {
+  const s = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (s.indexOf(',') !== -1) {
+    const idx = s.indexOf(',');
+    const last = s.slice(0, idx).trim();
+    const first = s.slice(idx + 1).trim();
+    if (first && last) return (first + ' ' + last).replace(/\s+/g, ' ').trim();
+    return (first || last).replace(/\s+/g, ' ').trim();
+  }
+  return s;
+}
+
+function isTimesheetPlaceholder_(val, formula) {
+  if (String(formula || '').trim().indexOf('=') === 0) return false;
+  const s = String(val == null ? '' : val).trim();
+  if (!s) return true;
+  if (/^[_.\-\u2013\u2014]+$/.test(s)) return true;
+  if (/^(\[?\s*(?:enter|type|insert|your)?\s*(?:ta\s+|employee\s+|student\s+|ase\s+)?(?:name|course|quarter|term|instructor|tbd|blank)\s*\]?|<[^>]+>)$/i.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+function isTimesheetHeaderLabel_(val) {
+  const s = String(val == null ? '' : val).trim();
+  if (!s) return false;
+  if (/:$/.test(s)) return true;
+  return /^(ta\s+name|employee\s+name|student\s+name|ase\s+name|your\s+name|name|course(?:\s+(?:code|number|name|#))?|class|quarter|term|academic\s+quarter|instructor(?:\s+name)?|professor(?:\s+name)?|faculty(?:\s+supervisor)?|supervisor(?:\s+name)?|department|date|week|hours|total|fte|position|title|email|id)\s*:?$/i.test(s);
+}
+
+/**
+ * Wave Q7: Dynamically scan the top header area (first sheet, rows 1..20, cols 1..12)
+ * of a newly copied TA timesheet and prefill blank/placeholder TA Name (and
+ * opportunistically Course, Quarter, and Instructor) fields without ever overwriting
+ * formulas or existing non-placeholder entries.
+ */
+function prefillTimesheetHeaderFields_(fileId, asg) {
+  if (!fileId || !asg || typeof SpreadsheetApp === 'undefined' || typeof SpreadsheetApp.openById !== 'function') {
+    return { ok: false, filled: [], taName: '' };
+  }
+  const taName = formatTimesheetTaName_(asg.TA_Name);
+  const courseCode = String(asg.Course_Code || '').trim();
+  const quarterDisplay = quarterDisplayName_(asg.Quarter) || String(asg.Quarter || '').trim();
+  const instructorName = formatTimesheetTaName_(asg.Instructor_Name);
+
+  const ss = SpreadsheetApp.openById(fileId);
+  const sheets = ss && typeof ss.getSheets === 'function' ? ss.getSheets() : [];
+  const sh = sheets && sheets.length ? sheets[0] : null;
+  if (!sh || typeof sh.getRange !== 'function') {
+    return { ok: false, filled: [], taName: taName };
+  }
+
+  const maxRows = typeof sh.getMaxRows === 'function' ? sh.getMaxRows() : 20;
+  const maxCols = typeof sh.getMaxColumns === 'function' ? sh.getMaxColumns() : 12;
+  const scanRows = Math.min(20, Math.max(1, maxRows || 20));
+  const scanCols = Math.min(12, Math.max(1, maxCols || 12));
+  const range = sh.getRange(1, 1, scanRows, scanCols);
+  const vals = range.getValues();
+  const formulas = typeof range.getFormulas === 'function'
+    ? range.getFormulas()
+    : vals.map(function (row) { return row.map(function () { return ''; }); });
+
+  const mergedByCell = {};
+  try {
+    if (typeof range.getMergedRanges === 'function') {
+      (range.getMergedRanges() || []).forEach(function (mr) {
+        const r1 = mr.getRow();
+        const c1 = mr.getColumn();
+        const r2 = mr.getLastRow();
+        const c2 = mr.getLastColumn();
+        for (let rr = r1; rr <= r2; rr++) {
+          for (let cc = c1; cc <= c2; cc++) {
+            mergedByCell[rr + ',' + cc] = { row: r1, col: c1, lastRow: r2, lastCol: c2 };
+          }
+        }
+      });
+    }
+  } catch (e) {}
+
+  const fieldSpecs = [
+    {
+      key: 'taName',
+      value: taName,
+      exactRe: /^(ta\s+name|employee\s+name|student\s+name|ase\s+name|your\s+name|name)\s*:?\s*$/i,
+      inlineRe: /^((?:ta\s+|employee\s+|student\s+|ase\s+|your\s+)?name\s*:)\s*([_.\-\u2013\u2014]*|\[[^\]]*\]|<[^>]*>)?\s*$/i
+    },
+    {
+      key: 'course',
+      value: courseCode,
+      exactRe: /^(course(?:\s+code|\s+number|\s+name|\s*#)?|class)\s*:?\s*$/i,
+      inlineRe: /^((?:course(?:\s+code|\s+number|\s+name|\s*#)?|class)\s*:)\s*([_.\-\u2013\u2014]*|\[[^\]]*\]|<[^>]*>)?\s*$/i
+    },
+    {
+      key: 'quarter',
+      value: quarterDisplay,
+      exactRe: /^(quarter|term|academic\s+quarter|quarter\s*\/\s*year)\s*:?\s*$/i,
+      inlineRe: /^((?:quarter|term|academic\s+quarter|quarter\s*\/\s*year)\s*:)\s*([_.\-\u2013\u2014]*|\[[^\]]*\]|<[^>]*>)?\s*$/i
+    },
+    {
+      key: 'instructor',
+      value: instructorName,
+      exactRe: /^(instructor(?:\s+name)?|professor(?:\s+name)?|faculty(?:\s+supervisor)?|supervisor(?:\s+name)?)\s*:?\s*$/i,
+      inlineRe: /^((?:instructor(?:\s+name)?|professor(?:\s+name)?|faculty(?:\s+supervisor)?|supervisor(?:\s+name)?)\s*:)\s*([_.\-\u2013\u2014]*|\[[^\]]*\]|<[^>]*>)?\s*$/i
+    }
+  ];
+
+  const filledSet = {};
+  const filled = [];
+  const writtenCells = {};
+
+  function writeIfWritable(targetR, targetC, val, key) {
+    if (targetR < 1 || targetR > scanRows || targetC < 1 || targetC > scanCols) return false;
+    const cellKey = targetR + ',' + targetC;
+    if (writtenCells[cellKey]) return false;
+    const curVal = vals[targetR - 1][targetC - 1];
+    const curFormula = formulas[targetR - 1] ? formulas[targetR - 1][targetC - 1] : '';
+    if (!isTimesheetPlaceholder_(curVal, curFormula)) return false;
+    if (isTimesheetHeaderLabel_(curVal)) return false;
+    sh.getRange(targetR, targetC).setValue(val);
+    vals[targetR - 1][targetC - 1] = val;
+    writtenCells[cellKey] = true;
+    filledSet[key] = true;
+    filled.push({ field: key, row: targetR, col: targetC, value: val });
+    return true;
+  }
+
+  for (let r = 0; r < vals.length; r++) {
+    for (let c = 0; c < vals[r].length; c++) {
+      const f = formulas[r] ? formulas[r][c] : '';
+      if (String(f || '').trim().indexOf('=') === 0) continue;
+      const cellText = String(vals[r][c] == null ? '' : vals[r][c]).trim();
+      if (!cellText) continue;
+
+      for (let sIdx = 0; sIdx < fieldSpecs.length; sIdx++) {
+        const spec = fieldSpecs[sIdx];
+        if (!spec.value || filledSet[spec.key]) continue;
+
+        if (spec.exactRe.test(cellText)) {
+          const r1 = r + 1;
+          const c1 = c + 1;
+          const mInfo = mergedByCell[r1 + ',' + c1];
+          const rightCol = (mInfo ? mInfo.lastCol : c1) + 1;
+          const belowRow = (mInfo ? mInfo.lastRow : r1) + 1;
+          if (!writeIfWritable(r1, rightCol, spec.value, spec.key)) {
+            writeIfWritable(belowRow, c1, spec.value, spec.key);
+          }
+          break;
+        }
+
+        const inlineMatch = cellText.match(spec.inlineRe);
+        if (inlineMatch) {
+          const r1 = r + 1;
+          const c1 = c + 1;
+          const cellKey = r1 + ',' + c1;
+          if (!writtenCells[cellKey]) {
+            const newVal = inlineMatch[1] + ' ' + spec.value;
+            sh.getRange(r1, c1).setValue(newVal);
+            vals[r][c] = newVal;
+            writtenCells[cellKey] = true;
+            filledSet[spec.key] = true;
+            filled.push({ field: spec.key, row: r1, col: c1, value: newVal, inline: true });
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  if (filled.length) {
+    try { if (typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush(); } catch (e) {}
+  }
+
+  return { ok: true, filled: filled, taName: taName };
+}
+
+/**
  * Auto-creates one private Google Sheet timesheet copy per TA from the
  * master template (`MASTER_TIMESHEET_ID`), giving the TA Edit access and the
  * instructor View access.
@@ -165,6 +345,10 @@ function ensurePrivateTimesheetCopy_(asg) {
 
   const masterFile = DriveApp.getFileById(settings.MASTER_TIMESHEET_ID);
   const copyFile = masterFile.makeCopy(copyName, qFolder);
+
+  try {
+    prefillTimesheetHeaderFields_(copyFile.getId(), asg);
+  } catch (e) {}
 
   // Skip Drive sharing notifications when Dry-Run Safe-Mode is active
   const safeMode = typeof resolveSafeModeActive_ === 'function'
@@ -607,6 +791,8 @@ if (typeof module !== 'undefined' && module.exports) {
     validateDeclinePayload_,
     composeDeclineAlertEmail_,
     composeAssignmentEmail_,
-    planBatchEmailSend_
+    planBatchEmailSend_,
+    formatTimesheetTaName_,
+    prefillTimesheetHeaderFields_
   };
 }

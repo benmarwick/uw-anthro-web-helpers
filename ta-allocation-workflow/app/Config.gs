@@ -38,6 +38,7 @@ const CONFIG = {
 
   // Global Dry-Run / Safe-Mode Lock (TRUE redirects all email to GPC_EMAIL, strips CC, skips Drive sharing, blocks Eval pushes)
   SAFE_MODE_EMAIL_ONLY: 'FALSE',
+  CYCLE_SCHEDULES_JSON: '',
 
   // Reference URLs included in assignment emails & web UI
   WORKING_TOGETHER_GUIDE_URL: 'https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8',
@@ -259,7 +260,7 @@ const SHEET_SCHEMAS_ = {
     'Funding_Verification_Status', 'Verified_Funded_AU', 'Verified_Funded_WI', 'Verified_Funded_SP',
     'Funding_Exception_Note',
     'Prior_TA_Count', 'Prior_TA_Courses_JSON', 'Additional_Details',
-    'OEA_File_IDs', 'OEA_Mean_ACM', 'CV_File_ID', 'Transcript_File_ID'
+    'OEA_File_IDs', 'OEA_Mean_ACM', 'OEA_Evals_JSON', 'CV_File_ID', 'Transcript_File_ID'
   ],
   Application_Eligibility: [
     'Application_ID', 'Cycle_ID', 'Student_Email', 'Criterion_ID',
@@ -469,8 +470,23 @@ function readTabObjects_(tabName) {
 
 function appendTabObject_(tabName, obj) {
   const sh = getTab_(tabName);
-  const headers = SHEET_SCHEMAS_[tabName];
-  const row = headers.map(function (h) { return obj[h] !== undefined && obj[h] !== null ? obj[h] : ''; });
+  let headers = SHEET_SCHEMAS_[tabName] || [];
+  try {
+    const lastCol = typeof sh.getLastColumn === 'function' ? sh.getLastColumn() : 0;
+    if (lastCol >= 1 && typeof sh.getRange === 'function') {
+      const liveHeaders = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      if (liveHeaders.some(function (h) { return Boolean(h); })) {
+        headers = liveHeaders;
+      }
+    }
+  } catch (_) {
+    headers = SHEET_SCHEMAS_[tabName] || [];
+  }
+  const row = headers.map(function (h) {
+    return (h && obj[h] !== undefined && obj[h] !== null) ? obj[h] : '';
+  });
   sh.appendRow(row);
   return sh.getLastRow();
 }

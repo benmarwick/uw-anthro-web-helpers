@@ -372,7 +372,9 @@ test('Q7 UI: StudentProfilePage.html handles MyGrad "No" committee flags and arr
     eligibility: {}, offerStats: { made: 0, accepted: 0, declined: 0, pending: 0 },
     offers: [], priorHistory: [], taEvaluations: []
   });
-  assert(elements.hdrStatusBox.innerHTML.includes('Advisor: Prof A, Prof B'), 'Multiple advisorNames must join with ", "');
+  // Wave Q13 moved advisor/chair display strictly into #mygradRecordCard (removed from #hdrStatusBox)
+  assert(!elements.hdrStatusBox.innerHTML.includes('Advisor: '), 'Wave Q13 keeps #hdrStatusBox to status/leave badge only');
+  assert(elements.main.innerHTML.includes('Prof A, Prof B'), 'Multiple advisorNames must join with ", " inside MyGrad record card');
 });
 
 // ---------------------------------------------------------------------------

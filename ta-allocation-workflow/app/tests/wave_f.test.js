@@ -137,7 +137,7 @@ test('F3: WorkbenchPage renderTable() removes Credential_Strength and Prior TA t
   assert(!renderTableBody.includes('a.Credential_Strength'), 'renderTable() must not display Credential_Strength tag');
   assert(!renderTableBody.includes('Prior TA: '), 'renderTable() must not display Prior TA quarter tag');
   assert(renderTableBody.includes('studentProfileLink('), 'Assigned TA cell must keep student profile link');
-  assert(renderTableBody.includes('mg.transcriptUrl'), 'Assigned TA cell must keep MyGrad Transcript link (compact icon per Wave H12)');
+  assert(!renderTableBody.includes('mg.transcriptUrl'), 'Wave Q8 removes MyGrad Transcript icon from Editable Assignments rows');
 });
 
 // ---------------------------------------------------------------------------

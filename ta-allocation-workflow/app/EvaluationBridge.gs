@@ -720,8 +720,23 @@ function evaluateStudentLeaveStatus_(statusStr, leaveEndsStr, todayIso) {
 }
 
 /**
- * Pure helper (Wave J1): extract latest `__MYGRAD_SNAPSHOT__` JSON payload
- * for a student from `Student_Transcript_Prefill`.
+ * Pure helper (Wave Q2): strip <br>/<BR/> tags (converting to "; ") and any stray
+ * HTML tags from MyGrad snapshot text fields.
+ */
+function stripMyGradHtml_(val) {
+  return String(val == null ? '' : val)
+    .replace(/<br\s*\/?>/gi, '; ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+    .replace(/^;\s*|;\s*$/g, '')
+    .trim();
+}
+
+/**
+ * Pure helper (Wave J1 + Q2): extract latest `__MYGRAD_SNAPSHOT__` JSON payload
+ * for a student from `Student_Transcript_Prefill`, sanitizing HTML tags cleanly.
  */
 function parseMyGradSnapshotRow_(prefillRows) {
   const snaps = (prefillRows || []).filter(function (p) {
@@ -738,7 +753,294 @@ function parseMyGradSnapshotRow_(prefillRows) {
   } catch (e) {
     parsed = {};
   }
-  return Object.assign({ found: true, syncedAt: String(latest.Synced_At || '').trim() }, parsed);
+  const cleaned = {};
+  Object.keys(parsed).forEach(function (k) {
+    const v = parsed[k];
+    cleaned[k] = typeof v === 'string' ? stripMyGradHtml_(v) : v;
+  });
+  return Object.assign({ found: true, syncedAt: String(latest.Synced_At || '').trim() }, cleaned);
+}
+
+/**
+ * Pure helper (Wave Q3): evaluate overdue milestone and excess time-in-program
+ * red flags using UW Anthropology and UW Graduate School rules.
+ */
+function evaluateStudentMilestoneFlags_(gradRecord) {
+  const rec = gradRecord || {};
+  const flags = [];
+  const isYesVal = function (v) {
+    return v === true || /^(y|yes|true|1)$/i.test(String(v == null ? '' : v).trim());
+  };
+  const isNoVal = function (v) {
+    return v === false || /^(n|no|false|0)$/i.test(String(v == null ? '' : v).trim());
+  };
+
+  const progStr = String(rec.program || rec.degLevel || '').trim();
+  const degStr = String(rec.degLevel || rec.program || '').trim();
+  const isPhd = /ph\.?d|doctor/i.test(progStr) || /ph\.?d|doctor/i.test(degStr);
+  const isMaOnly = !isPhd && (/^m\.?a\.?\b|\bmaster/i.test(progStr) || /^m\.?a\.?\b|\bmaster/i.test(degStr));
+  const years = (rec.yearsInProgram !== null && rec.yearsInProgram !== undefined && rec.yearsInProgram !== '' && !isNaN(Number(rec.yearsInProgram)))
+    ? Number(rec.yearsInProgram)
+    : null;
+  const anth800 = (rec.anth800Credits !== null && rec.anth800Credits !== undefined && rec.anth800Credits !== '' && !isNaN(Number(rec.anth800Credits)))
+    ? Number(rec.anth800Credits)
+    : 0;
+
+  if (anth800 > 27) {
+    flags.push({
+      code: 'EXCESS_ANTH800',
+      severity: 'high',
+      label: anth800 + ' / 27 ANTH 800 Credits',
+      detail: 'Exceeds the 27-credit ANTH 800 dissertation requirement by ' + (anth800 - 27) + ' credit(s).'
+    });
+  }
+
+  const hasAdvisorRecorded = Boolean(
+    String(rec.mygradAdvisorChair || '').trim() ||
+    String(rec.advisorEmails || '').trim() ||
+    (Array.isArray(rec.advisorNames) && rec.advisorNames.filter(Boolean).length > 0) ||
+    (!Array.isArray(rec.advisorNames) && String(rec.advisorNames || '').trim())
+  );
+  const hasAdvisorNoOrEmpty = !isYesVal(rec.hasAdvisor) && (isNoVal(rec.hasAdvisor) || String(rec.hasAdvisor || '').trim() === '');
+  if (hasAdvisorNoOrEmpty && !hasAdvisorRecorded) {
+    flags.push({
+      code: 'NO_ADVISOR',
+      severity: 'high',
+      label: 'No Advisor Recorded',
+      detail: 'No faculty advisor or chair is recorded in MyGrad or Graduate Review.'
+    });
+  }
+
+  const hasUwMa = /\bM\.?A\.?\b|Master/i.test(String(rec.uwDegrees || ''));
+  const isPostMaOrPhdYr2 = hasUwMa || (isPhd && years !== null && years >= 2);
+  if (isPostMaOrPhdYr2 && !isMaOnly && !isYesVal(rec.hasDocComm)) {
+    flags.push({
+      code: 'POST_MA_NO_DOC_COMM',
+      severity: 'high',
+      label: 'No Doctoral Committee',
+      detail: (hasUwMa ? 'Post-MA student' : ('PhD Year ' + years)) + ' has no doctoral supervisory committee recorded in MyGrad.'
+    });
+  }
+
+  if (isMaOnly && years !== null && years >= 1 && !isYesVal(rec.hasMastersComm)) {
+    flags.push({
+      code: 'MA_NO_MASTERS_COMM',
+      severity: 'high',
+      label: 'No Master\'s Committee',
+      detail: 'Master\'s student (Year ' + years + ') has no master\'s committee recorded in MyGrad.'
+    });
+  }
+
+  if (years !== null) {
+    if (isMaOnly && years >= 5) {
+      flags.push({
+        code: 'EXCESS_TIME_IN_PROGRAM',
+        severity: 'high',
+        label: 'Yr ' + years + ' (MA 6-yr limit)',
+        detail: years > 6
+          ? ('Year ' + years + ' exceeds the UW Graduate School 6-year Master\'s time limit.')
+          : ('Year ' + years + ' is approaching or at the UW Graduate School 6-year Master\'s time limit.')
+      });
+    } else if (!isMaOnly && years >= 8) {
+      flags.push({
+        code: 'EXCESS_TIME_IN_PROGRAM',
+        severity: 'high',
+        label: 'Yr ' + years + ' (PhD 10-yr limit)',
+        detail: years > 10
+          ? ('Year ' + years + ' exceeds the UW Graduate School 10-year PhD time limit.')
+          : ('Year ' + years + ' is approaching or at the UW Graduate School 10-year PhD time limit.')
+      });
+    }
+  }
+
+  if (isPhd && years !== null && years >= 5 && !String(rec.candidacyDate || '').trim()) {
+    flags.push({
+      code: 'OVERDUE_CANDIDACY',
+      severity: 'high',
+      label: 'Overdue Candidacy (Yr ' + years + ')',
+      detail: 'PhD student in Year ' + years + ' with no General Exam / Candidacy date recorded in MyGrad.'
+    });
+  }
+
+  return flags;
+}
+
+/**
+ * Pure helper (Wave Q4): build a chronological OEA Adjusted Combined Median (ACM)
+ * spark-chart series from student Applications (`OEA_Evals_JSON`, with honest
+ * fallback to cycle-level `OEA_Mean_ACM`), inserting explicit empty gap slots
+ * for academic quarters with no OEA evaluation on file.
+ */
+function buildOeaScoreSeries_(apps, courseTitles) {
+  const titles = courseTitles || {};
+  function normQ(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const m = s.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})\b/i);
+    if (!m) return '';
+    const q = m[1].toUpperCase();
+    const yy = m[2].length === 4 ? m[2].slice(-2) : m[2];
+    const pref = /^(AU|FA)/.test(q) ? 'AUT' : /^(WI|WT)/.test(q) ? 'WIN' : /^SP/.test(q) ? 'SPR' : 'SUM';
+    return pref + yy;
+  }
+  function parseQInfo(qCode) {
+    const m = String(qCode || '').match(/^(WIN|SPR|SUM|AUT)(\d{2})$/);
+    if (!m) return null;
+    const year = 2000 + parseInt(m[2], 10);
+    // True chronological calendar order: WIN (Jan)=1, SPR (Apr)=2, SUM (Jun)=3, AUT (Sep)=4
+    const ord = m[1] === 'WIN' ? 1 : m[1] === 'SPR' ? 2 : m[1] === 'SUM' ? 3 : 4;
+    return { prefix: m[1], year: year, ord: ord, sortKey: year * 10 + ord, code: m[1] + m[2] };
+  }
+
+  const rawEntries = [];
+  const seenKey = {};
+  (apps || []).forEach(function (app) {
+    if (!app || !app.OEA_Evals_JSON) return;
+    let list = app.OEA_Evals_JSON;
+    if (typeof list === 'string') {
+      try { list = JSON.parse(list); } catch (e) { list = []; }
+    }
+    if (!Array.isArray(list)) return;
+    list.forEach(function (item) {
+      if (!item || item.adjustedMedian === null || item.adjustedMedian === undefined || item.adjustedMedian === '') return;
+      const val = Number(item.adjustedMedian);
+      if (isNaN(val)) return;
+      const qCode = normQ(item.quarterCode || item.term || '');
+      const qInfo = parseQInfo(qCode);
+      const cc = String(item.courseCode || '').trim();
+      const normCc = normProfileCourseKey_(cc);
+      const dedupKey = (qCode || String(item.term || '')) + '|' + normCc + '|' + val.toFixed(2);
+      if (seenKey[dedupKey]) return;
+      seenKey[dedupKey] = true;
+      const resolvedTitle = String(
+        titles[cc] || titles[normCc] || item.courseTitle || ''
+      ).trim();
+      rawEntries.push({
+        quarterCode: qCode || String(item.term || '').trim(),
+        sortKey: qInfo ? qInfo.sortKey : 0,
+        qInfo: qInfo,
+        courseCode: cc,
+        courseTitle: resolvedTitle,
+        adjustedMedian: parseFloat(val.toFixed(2)),
+        hasScore: true,
+        isGap: false,
+        isAggregateFallback: false
+      });
+    });
+  });
+
+  if (rawEntries.length) {
+    const dated = rawEntries.filter(function (e) { return Boolean(e.qInfo); });
+    const undated = rawEntries.filter(function (e) { return !e.qInfo; });
+    if (!dated.length) {
+      return undated.map(function (e) {
+        return {
+          quarterCode: e.quarterCode,
+          sortKey: 0,
+          courseCode: e.courseCode,
+          courseTitle: e.courseTitle,
+          adjustedMedian: e.adjustedMedian,
+          hasScore: true,
+          isGap: false,
+          isAggregateFallback: false
+        };
+      });
+    }
+
+    dated.sort(function (a, b) {
+      if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
+      return String(a.courseCode).localeCompare(String(b.courseCode));
+    });
+
+    const byQCode = {};
+    const summerYears = {};
+    dated.forEach(function (e) {
+      if (!byQCode[e.quarterCode]) byQCode[e.quarterCode] = [];
+      byQCode[e.quarterCode].push(e);
+      if (e.qInfo.prefix === 'SUM') summerYears[e.qInfo.year] = true;
+    });
+
+    const minInfo = dated[0].qInfo;
+    const maxInfo = dated[dated.length - 1].qInfo;
+    const out = [];
+    for (let yr = minInfo.year; yr <= maxInfo.year; yr++) {
+      const steps = summerYears[yr] ? ['WIN', 'SPR', 'SUM', 'AUT'] : ['WIN', 'SPR', 'AUT'];
+      steps.forEach(function (pref) {
+        const ord = pref === 'WIN' ? 1 : pref === 'SPR' ? 2 : pref === 'SUM' ? 3 : 4;
+        const sk = yr * 10 + ord;
+        if (sk < minInfo.sortKey || sk > maxInfo.sortKey) return;
+        const code = pref + String(yr).slice(-2);
+        const matches = byQCode[code];
+        if (matches && matches.length) {
+          matches.forEach(function (m) {
+            out.push({
+              quarterCode: m.quarterCode,
+              sortKey: m.sortKey,
+              courseCode: m.courseCode,
+              courseTitle: m.courseTitle,
+              adjustedMedian: m.adjustedMedian,
+              hasScore: true,
+              isGap: false,
+              isAggregateFallback: false
+            });
+          });
+        } else {
+          out.push({
+            quarterCode: code,
+            sortKey: sk,
+            courseCode: '',
+            courseTitle: '',
+            adjustedMedian: null,
+            hasScore: false,
+            isGap: true,
+            isAggregateFallback: false
+          });
+        }
+      });
+    }
+    undated.forEach(function (e) {
+      out.push({
+        quarterCode: e.quarterCode,
+        sortKey: 0,
+        courseCode: e.courseCode,
+        courseTitle: e.courseTitle,
+        adjustedMedian: e.adjustedMedian,
+        hasScore: true,
+        isGap: false,
+        isAggregateFallback: false
+      });
+    });
+    return out;
+  }
+
+  // Fallback when no per-quarter OEA_Evals_JSON exists yet: emit cycle-level OEA_Mean_ACM entries
+  const fallbackOut = [];
+  const seenCycle = {};
+  (apps || []).forEach(function (app) {
+    if (!app) return;
+    const rawMean = app.OEA_Mean_ACM;
+    if (rawMean === '' || rawMean === null || rawMean === undefined || isNaN(Number(rawMean))) return;
+    const cid = String(app.Cycle_ID || 'Mean ACM').trim();
+    if (seenCycle[cid]) return;
+    seenCycle[cid] = true;
+    const ym = cid.match(/(\d{4})/);
+    fallbackOut.push({
+      quarterCode: cid,
+      cycleId: cid,
+      sortKey: ym ? (parseInt(ym[1], 10) * 10) : 0,
+      courseCode: '',
+      courseTitle: '',
+      adjustedMedian: parseFloat(Number(rawMean).toFixed(2)),
+      hasScore: true,
+      isGap: false,
+      isAggregateFallback: true
+    });
+  });
+  fallbackOut.sort(function (a, b) {
+    if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
+    return String(a.quarterCode).localeCompare(String(b.quarterCode));
+  });
+  return fallbackOut;
 }
 
 /**
@@ -855,7 +1157,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/transcript?id=' + encodeURIComponent(mygradId))
     : '';
   const mygradCommitteeUrl = mygradId
-    ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/committee?id=' + encodeURIComponent(mygradId))
+    ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=' + encodeURIComponent(mygradId))
     : '';
   const mygradRequestsUrl = mygradId
     ? ('https://webappssecure.grad.uw.edu/mgp-dept/stu/request/threshold.aspx?id=' + encodeURIComponent(mygradId) + '&ORG=14&destination=https://webappssecure.grad.uw.edu/mgp-dept/stu/request/list.aspx')
@@ -903,31 +1205,31 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   const gradRecord = gradStudent ? {
     found: true,
     status: resolvedStatus,
-    leaveEnds: leaveStatus.leaveEnds || resolvedLeaveEnds,
+    leaveEnds: stripMyGradHtml_(leaveStatus.leaveEnds || resolvedLeaveEnds),
     leaveStatus: leaveStatus,
-    program: String(gradStudent.Program || '').trim(),
-    degLevel: String(mgSnap.degLevel || gradStudent.Program || '').trim(),
+    program: stripMyGradHtml_(gradStudent.Program || ''),
+    degLevel: stripMyGradHtml_(mgSnap.degLevel || gradStudent.Program || ''),
     subfield: String(gradStudent.Subfield || '').trim(),
-    entryQuarter: resolvedEntryQtr,
+    entryQuarter: stripMyGradHtml_(resolvedEntryQtr),
     yearsInProgram: computeYearsInProgram_(resolvedEntryQtr, ds.nowDate),
     gpa: gradStudent.GPA !== undefined && gradStudent.GPA !== null && String(gradStudent.GPA).trim() !== ''
       ? String(gradStudent.GPA).trim()
       : String(mgSnap.gpa || '').trim(),
     currentCredits: currentCreditsVal,
     aseCreditEligibility: aseCreditEligibility,
-    mygradAdvisorChair: String(mgSnap.advisorChair || '').trim(),
+    mygradAdvisorChair: stripMyGradHtml_(mgSnap.advisorChair || ''),
     advisorEmails: String(gradStudent.Advisor_Emails || '').trim(),
     advisorNames: resolveEmailListToNames_(gradStudent.Advisor_Emails, instNameByEmail),
     chairEmail: String(gradStudent.Chair_Email || '').trim(),
     chairName: resolveEmailListToNames_(gradStudent.Chair_Email, instNameByEmail)[0] || '',
     gsrEmail: String(gradStudent.GSR_Email || '').trim(),
     gsrName: resolveEmailListToNames_(gradStudent.GSR_Email, instNameByEmail)[0] || '',
-    uwDegrees: String(gradStudent.UW_Degrees || mgSnap.uwDegrees || '').trim(),
-    hasAdvisor: String(gradStudent.Has_Advisor || mgSnap.hasAdvisor || '').trim(),
-    hasDocComm: String(gradStudent.Has_Doc_Comm || mgSnap.hasDocComm || '').trim(),
-    hasMastersComm: String(gradStudent.Has_Masters_Comm || mgSnap.hasMastersComm || '').trim(),
-    hasReadingComm: String(gradStudent.Has_Reading_Comm || mgSnap.hasReadingComm || '').trim(),
-    candidacyDate: String(gradStudent.Candidacy_Date || mgSnap.candidacyDate || '').trim(),
+    uwDegrees: stripMyGradHtml_(gradStudent.UW_Degrees || mgSnap.uwDegrees || ''),
+    hasAdvisor: stripMyGradHtml_(gradStudent.Has_Advisor || mgSnap.hasAdvisor || ''),
+    hasDocComm: stripMyGradHtml_(gradStudent.Has_Doc_Comm || mgSnap.hasDocComm || ''),
+    hasMastersComm: stripMyGradHtml_(gradStudent.Has_Masters_Comm || mgSnap.hasMastersComm || ''),
+    hasReadingComm: stripMyGradHtml_(gradStudent.Has_Reading_Comm || mgSnap.hasReadingComm || ''),
+    candidacyDate: stripMyGradHtml_(gradStudent.Candidacy_Date || mgSnap.candidacyDate || ''),
     anth800Credits: Number(gradStudent.ANTH800_Credits || mgSnap.anth800Credits || 0),
     recentCourses: parseGradCoursesSafe_(gradStudent.Courses_JSON),
     mygradSnapshotSyncedAt: mgSnap.syncedAt || '',
@@ -935,34 +1237,35 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   } : {
     found: false,
     status: resolvedStatus,
-    leaveEnds: leaveStatus.leaveEnds || resolvedLeaveEnds,
+    leaveEnds: stripMyGradHtml_(leaveStatus.leaveEnds || resolvedLeaveEnds),
     leaveStatus: leaveStatus,
-    program: resolvedProgram,
-    degLevel: String(mgSnap.degLevel || resolvedProgram || '').trim(),
+    program: stripMyGradHtml_(resolvedProgram),
+    degLevel: stripMyGradHtml_(mgSnap.degLevel || resolvedProgram || ''),
     subfield: (incomingMatch && incomingMatch.Subfield) || (latestApp && latestApp.Subfield) || '',
-    entryQuarter: resolvedEntryQtr,
+    entryQuarter: stripMyGradHtml_(resolvedEntryQtr),
     yearsInProgram: computeYearsInProgram_(resolvedEntryQtr, ds.nowDate),
     gpa: String(mgSnap.gpa || '').trim(),
     currentCredits: currentCreditsVal,
     aseCreditEligibility: aseCreditEligibility,
-    mygradAdvisorChair: String(mgSnap.advisorChair || '').trim(),
+    mygradAdvisorChair: stripMyGradHtml_(mgSnap.advisorChair || ''),
     advisorEmails: '',
     advisorNames: [],
     chairEmail: '',
     chairName: '',
     gsrEmail: '',
     gsrName: '',
-    uwDegrees: String(mgSnap.uwDegrees || '').trim(),
-    hasAdvisor: String(mgSnap.hasAdvisor || '').trim(),
-    hasDocComm: String(mgSnap.hasDocComm || '').trim(),
-    hasMastersComm: String(mgSnap.hasMastersComm || '').trim(),
-    hasReadingComm: String(mgSnap.hasReadingComm || '').trim(),
-    candidacyDate: String(mgSnap.candidacyDate || '').trim(),
+    uwDegrees: stripMyGradHtml_(mgSnap.uwDegrees || ''),
+    hasAdvisor: stripMyGradHtml_(mgSnap.hasAdvisor || ''),
+    hasDocComm: stripMyGradHtml_(mgSnap.hasDocComm || ''),
+    hasMastersComm: stripMyGradHtml_(mgSnap.hasMastersComm || ''),
+    hasReadingComm: stripMyGradHtml_(mgSnap.hasReadingComm || ''),
+    candidacyDate: stripMyGradHtml_(mgSnap.candidacyDate || ''),
     anth800Credits: Number(mgSnap.anth800Credits || 0),
     recentCourses: [],
     mygradSnapshotSyncedAt: mgSnap.syncedAt || '',
     updatedAt: ''
   };
+  gradRecord.milestoneFlags = evaluateStudentMilestoneFlags_(gradRecord);
 
   const firstOeaId = latestApp ? (String(latestApp.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean)[0] || '') : '';
   const eligibility = {
@@ -984,6 +1287,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     const fSp = String(l.Funded_SP || '').toUpperCase() === 'YES';
     const fid = String(l.Archive_File_ID || l.Original_Legacy_File_ID || '').trim();
     return {
+      ledgerId: String(l.Ledger_ID || '').trim(),
       cycleId: String(l.Cycle_ID || '').trim(),
       fundingType: String(l.Funding_Type || 'TA').trim(),
       fundedAU: String(l.Funded_AU || '').toUpperCase() === 'YES',
@@ -1028,14 +1332,18 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   };
 
   const fundingTeachingTimeline = buildFundingTeachingTimeline_(ledgerRows, apps, assignments, history, taEvals);
+  const oeaScoreSeries = buildOeaScoreSeries_(apps, courseTitles);
+  const launchFundingQueueUrl = appUrl ? (appUrl + '?view=launch#fundingLedger') : '?view=launch#fundingLedger';
 
   return {
     appUrl: appUrl,
+    launchFundingQueueUrl: launchFundingQueueUrl,
     studentEmail: target,
     studentName: studentName,
     program: (latestApp && latestApp.Program) || (gradRecord.program) || (history[0] && history[0].Program) || '',
     seniority: (latestApp && latestApp.Seniority) || '',
     oeaMeanAcm: latestApp ? latestApp.OEA_Mean_ACM : '',
+    oeaScoreSeries: oeaScoreSeries,
     fundingSummary: latestApp ? {
       status: latestApp.Funding_Verification_Status || 'NONE',
       snippet: latestApp.Funding_Letter_Snippet || '',
@@ -2713,7 +3021,10 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeTermForEval_,
     evaluateStudentLeaveStatus_,
+    stripMyGradHtml_,
     parseMyGradSnapshotRow_,
+    evaluateStudentMilestoneFlags_,
+    buildOeaScoreSeries_,
     parseGradCoursesSafe_,
     aggregateStudentProfile_,
     syncTaEvaluationsBack_,

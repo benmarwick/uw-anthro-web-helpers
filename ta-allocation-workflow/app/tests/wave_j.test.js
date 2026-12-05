@@ -194,7 +194,7 @@ test('J1: EvaluationBridge parses __MYGRAD_SNAPSHOT__, strips grades from Course
   assert.strictEqual(profile.gradRecord.mygradAdvisorChair, 'Marwick, Ben');
   assert.strictEqual(profile.gradRecord.recentCourses.length, 1);
   assert.strictEqual(profile.gradRecord.recentCourses[0].grade, undefined);
-  assert(profile.mygradCommitteeUrl.includes('committee?id=112233'));
+  assert(profile.mygradCommitteeUrl.includes('committee/index?id=112233'), 'Wave Q1 uses /committee/index?id= for MyGrad committee link');
   assert(profile.mygradRequestsUrl.includes('request/list.aspx') && profile.mygradRequestsUrl.includes('id=112233'));
   assert(profile.mygradMastersUrl.includes('master/list.aspx') && profile.mygradMastersUrl.includes('id=112233'));
 });
