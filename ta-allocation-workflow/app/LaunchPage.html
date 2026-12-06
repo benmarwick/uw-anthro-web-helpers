@@ -65,13 +65,27 @@
     .muted { color: var(--muted); font-size: 12px; }
     a { color: var(--primary); }
 
-    /* Academic Year Concurrent Switcher inline with H1 inside Husky Header (Wave O2/O3 + V1 + W1) */
+    /* Academic Year Concurrent Switcher on Eyebrow Row inside Husky Header (Wave O2/O3 + V1 + W1 + X1/X2/X12) */
+    .hdr-eyebrow-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .hdr-eyebrow-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
     .hdr-title-row {
       display: flex;
       align-items: center;
-      gap: 6px 12px;
+      justify-content: space-between;
       flex-wrap: wrap;
-      margin-top: 2px;
+      gap: 6px 12px;
+      margin-top: 4px;
     }
     .cycle-switcher-bar {
       margin: 0;
@@ -811,25 +825,23 @@
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
   <header>
-    <div style="max-width:1160px;margin:0 auto" class="row">
-      <div style="min-width:0;flex:1 1 560px">
-        <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
-        <div class="hdr-title-row">
-          <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
-          <!-- 1. COMPACT ACADEMIC YEAR CONCURRENT SWITCHER INLINE WITH H1 (WAVE O2/O3 + V1 + W1) -->
+    <div style="max-width:1160px;margin:0 auto">
+      <div class="hdr-eyebrow-row">
+        <div class="hdr-eyebrow-left">
+          <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
+          <!-- 1. COMPACT ACADEMIC YEAR CONCURRENT SWITCHER ON EYEBROW ROW (WAVE O2/O3 + V1 + W1 + X12) -->
           <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
             <span class="cycle-switcher-lbl">AY:</span>
             <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
           </div>
         </div>
-        <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
+        <div style="font-size:11.5px;white-space:nowrap">Signed in as <strong><?= viewerEmail ?></strong></div>
       </div>
-      <div style="text-align:right;font-size:12px">
-        Signed in as <strong><?= viewerEmail ?></strong>
-        <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-          <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
-        </div>
+      <div class="hdr-title-row">
+        <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
       </div>
+      <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
     </div>
   </header>
 
@@ -1327,15 +1339,9 @@
         ? ('Ledger: ' + (stApp.ledgerVerified || 0) + '/' + (stApp.ledgerTotal || 0) + ' verified')
         : 'Ledger: 0';
 
-      const defQtr = (d.cycle && d.cycle.Quarter_AU) || 'AUT27';
-      const quickAddOpen = SUB_DETAILS_OPEN.subQuickAdd ? ' open' : '';
-      const bulkCsvOpen = SUB_DETAILS_OPEN.subBulkCsv ? ' open' : '';
-
       const syncRosterTip = 'Direct continuing roster sync from MyGrad:\n1. Opens MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted).\n2. Click your MyGrad Table Audit bookmark in your browser bookmarks bar once.\n3. First time only, click OK on the browser pop-up — continuing students, GPA, leave status, committees, candidacy, ANTH 800 credits, and MyGrad IDs sync back automatically without overwriting manual advisor fields.';
       const rosterRefreshTip = 'Backup manual path: opens the Graduate Review Roster tab in a new tab if you prefer to review or edit individual student rows there directly. Return here afterward to re-check freshness.';
       const recheckRosterTip = 'Re-reads Graduate Review Students, auto-marks any newly enrolled Incoming_Students rows as merged, and refreshes missing-application alerts.';
-      const addIncTip = 'Adds or updates one newly admitted student in Incoming_Students so Guaranteed-Funding Guardrails track their funding before they appear in Graduate Review.';
-      const bulkIncTip = 'Parses the pasted CSV or TSV cohort list (with header row) and upserts all students into Incoming_Students for the active cycle.';
       const syncMyGradIdsTip = 'MyGrad ID sync (zero transcript fetches):\n1. Click here to open MyGrad Current Student List (orgid=14) in a new tab (sign in with UW NetID if prompted and wait for the table to load).\n2. In that MyGrad tab, click your MyGrad Table Audit bookmark in your browser bookmarks bar.\n3. First time only, click OK on the browser confirmation pop-up. There is no extra button inside MyGrad — IDs sync back here automatically.';
       const uploadIdsCsvTip = 'Offline CSV fallback: upload the CSV file downloaded from the MyGrad Table Audit bookmarklet (Download MyGrad IDs CSV) if browser pop-up messaging is blocked.';
       const fullPrefillTip = 'Privacy-preserving eligibility pre-fill (zero numeric grades leave MyGrad):\n1. Click here to open MyGrad Current Student List (orgid=14) in a new tab with active ASE criteria rules queued.\n2. In that MyGrad tab, click your MyGrad Table Audit bookmark in your browser bookmarks bar and wait for local transcript checks to finish.\n3. First time only, click OK on the browser confirmation pop-up — derived eligibility matches sync back here automatically (no extra button to click inside MyGrad).';
@@ -1373,35 +1379,6 @@
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
-          '<details class="sub-acc" id="subQuickAdd"' + quickAddOpen + ' ontoggle="SUB_DETAILS_OPEN.subQuickAdd=this.open">' +
-            '<summary>Quick-Add a newly admitted student</summary>' +
-            '<div class="dates-grid">' +
-              '<div><label for="incEmail">UW Email (or blank)</label><input type="text" id="incEmail" placeholder="netid@uw.edu"></div>' +
-              '<div><label for="incFirst">First Name</label><input type="text" id="incFirst" placeholder="First"></div>' +
-              '<div><label for="incLast">Last Name</label><input type="text" id="incLast" placeholder="Last"></div>' +
-              '<div><label for="incPref">Preferred First</label><input type="text" id="incPref" placeholder="Optional"></div>' +
-              '<div><label for="incProg">Program</label><select id="incProg"><option>Sociocultural PhD</option><option>Archaeology PhD</option><option>Biological Anthropology PhD</option><option>Anthropology MA / MAGH</option></select></div>' +
-              '<div><label for="incSub">Subfield</label><select id="incSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>' +
-              '<div><label for="incQtr">Entry Quarter</label><input type="text" id="incQtr" value="' + esc(defQtr) + '" placeholder="AUT27"></div>' +
-              '<div><label for="incNetId">NetID Status</label><select id="incNetId"><option value="ACTIVE_UW">ACTIVE_UW</option><option value="PENDING_NETID">PENDING_NETID</option></select></div>' +
-            '</div>' +
-            '<div class="actions">' +
-              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFAu"> Funded AU</label>' +
-              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFWi"> Funded WI</label>' +
-              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0"><input type="checkbox" id="incFSp"> Funded SP</label>' +
-              '<input type="text" id="incNotes" placeholder="Notes" style="max-width:240px">' +
-              '<button type="button" class="btn" id="addIncBtn" onclick="addIncomingFromLaunch()"' + tipAttrs(addIncTip) + '>Add Student</button>' +
-              renderStatusSpan('incMsg') +
-            '</div>' +
-          '</details>' +
-          '<details class="sub-acc" id="subBulkCsv"' + bulkCsvOpen + ' ontoggle="SUB_DETAILS_OPEN.subBulkCsv=this.open">' +
-            '<summary>Bulk paste incoming cohort CSV / TSV</summary>' +
-            '<textarea id="incCsvText" rows="3" style="margin-top:6px" placeholder="Email,First_Name,Last_Name,Program,Subfield,Funded_AU,Funded_WI,Funded_SP"></textarea>' +
-            '<div class="actions">' +
-              '<button type="button" class="btn" id="bulkIncBtn" onclick="bulkImportIncomingFromLaunch()"' + tipAttrs(bulkIncTip) + '>Import Pasted Cohort</button>' +
-              renderStatusSpan('bulkIncMsg') +
-            '</div>' +
-          '</details>' +
           '<div id="incomingTableBox">' + incomingTableHtml + '</div>' +
         '</div>' +
 
@@ -2989,15 +2966,19 @@
       document.getElementById('lnkUwCalendar').href = calUrl;
       document.getElementById('asePolicyLink').href = appUrl + '?view=ase-doc&section=C';
 
-      // Sticky Dry-Run Safe Mode banner
+      // Sticky Dry-Run Safe Mode banner (Wave X13: includes actionable disable instructions)
       const smBanner = document.getElementById('safeModeBanner');
       if (d.safeModeActive || d.isDryRunCycle) {
         smBanner.className = 'active';
-        smBanner.textContent = 'DRY-RUN SAFE MODE ACTIVE (' + d.cycle.Cycle_ID + '): Outgoing emails redirect exclusively to ' +
-          (d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and live TA Evaluation writes are blocked.';
+        smBanner.innerHTML =
+          'DRY-RUN SAFE MODE ACTIVE (' + esc(d.cycle.Cycle_ID) + '): Outgoing emails redirect exclusively to ' +
+          esc(d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and live TA Evaluation writes are blocked. ' +
+          'To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open ' +
+          '<a href="#taskRow_evaluationsAndTimesheets" onclick="openTaskPanel(\'evaluationsAndTimesheets\', \'subEvalPush\'); return false;" style="color:#FFF8EB;text-decoration:underline">Step 8 (Promote to Live)</a> ' +
+          'for a -DRYRUN cycle, and confirm SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab.';
       } else {
         smBanner.className = '';
-        smBanner.textContent = '';
+        smBanner.innerHTML = '';
       }
 
       // Global alert banner for Curriculum Forecast gaps (funding coverage stays in Live Status Monitors)
@@ -3044,11 +3025,12 @@
           '<div class="cycle-switcher-btns">' + btns.join('') + extraHtml + '</div>';
       }
 
-      // Auto-expand Step 8 on first load during an active end-of-quarter evaluation window
+      // Auto-expand Step 8 on first load during an active end-of-quarter evaluation window or ?section=eval-deadlines (Wave X9)
       const cur = d.metrics.currentTask || d.metrics.currentStage || {};
       if (!INITIAL_AUTO_EXPANDED) {
         INITIAL_AUTO_EXPANDED = true;
-        if (cur.isEvalWindowActive) {
+        const initSec = String(document.body.getAttribute('data-section') || '').trim().toLowerCase();
+        if (cur.isEvalWindowActive || initSec === 'eval-deadlines' || initSec === 'evaluationsandtimesheets') {
           EXPANDED_TASKS.evaluationsAndTimesheets = true;
         }
       }
@@ -3176,19 +3158,33 @@
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
 
-      // Wave Q12: Deep-link directly to Funding Ledger Verification Queue when #fundingLedger or ?section=fundingLedger
+      // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger) or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
       if (!INITIAL_DEEP_LINK_HANDLED) {
         INITIAL_DEEP_LINK_HANDLED = true;
         let wantFundingLedger = false;
+        let wantEvalDeadlines = false;
         try {
           const hashStr = String(window.location.hash || '').trim().toLowerCase();
           const spSec = String(new URLSearchParams(window.location.search || '').get('section') || '').trim().toLowerCase();
           const bodySec = String(document.body.getAttribute('data-section') || '').trim().toLowerCase();
           wantFundingLedger = (hashStr === '#fundingledger' || spSec === 'fundingledger' || bodySec === 'fundingledger');
+          wantEvalDeadlines = (
+            hashStr === '#eval-deadlines' || hashStr === '#evaluationsandtimesheets' ||
+            spSec === 'eval-deadlines' || spSec === 'evaluationsandtimesheets' ||
+            bodySec === 'eval-deadlines' || bodySec === 'evaluationsandtimesheets'
+          );
         } catch (_) {}
         if (wantFundingLedger) {
           openTaskPanel('prepareCycle', 'subLegacy');
           loadLedgerQueue();
+        } else if (wantEvalDeadlines) {
+          toggleTaskExpand('evaluationsAndTimesheets', true);
+          const evalTarget = document.getElementById('subEvalDeadlines') ||
+            document.getElementById('subEvalPush') ||
+            document.getElementById('taskRow_evaluationsAndTimesheets');
+          if (evalTarget && evalTarget.scrollIntoView) {
+            evalTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
         }
       }
 

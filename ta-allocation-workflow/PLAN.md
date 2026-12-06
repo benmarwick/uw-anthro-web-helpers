@@ -550,6 +550,13 @@ In progress' What's your recommendation?
 16. remove the 'Quick-Add a newly admitted student' section and the 'Bulk paste incoming cohort CSV / TSV' section 
 17. the steps on 'End-to-End Workflow Status' Workflow Task are a mix of annual cycle and quarterly cycle tasks. Steps 1-5 are on an annual cycle, we just do them once per year, and steps 6-8 are quarterly, we do them every quarter, so three times per year. So having all these in one numbered list is confusing. Give me suggestions about how to make this more clear to the user so the page is easier to navigate and interact with
 
+Wave Y tasks
+
+1. 'Signed in as bmarwick@uw.edu' this should include a sign out text link
+2. launch page says 'READY FOR LIVE PUSH (Autumn 2026)' but workbench says dry-run still
+3.  show TA evaluation due dates in Cycle Dates & Contract Starts as read-only rows with a tooltip and jump link to Step 8 (rather than duplicating editable inputs in two places).
+4.  for Separating Annual Steps (1-5) from Quarterly Steps (6-8) do Option A: Two Grouped Sub-Sections Inside One Table
+
 
 
 

@@ -66,12 +66,12 @@ test('W1: LaunchPage.html and WorkbenchPage.html place <h1> and #cycleSwitcherBa
     const hdrMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
     assert(hdrMatch, file + ' must have <header>');
     const hdr = hdrMatch[1];
-    const rowStart = hdr.indexOf('class="hdr-title-row"');
-    assert(rowStart !== -1, file + ' must define .hdr-title-row inside <header>');
+    const rowStart = hdr.indexOf('class="hdr-eyebrow-row"');
+    assert(rowStart !== -1, file + ' must define .hdr-eyebrow-row inside <header>');
     const rowChunk = hdr.slice(rowStart, rowStart + 900);
-    assert(rowChunk.includes('<h1') && rowChunk.includes('id="cycleSwitcherBar"'),
-      file + ' must place <h1> and #cycleSwitcherBar together inside .hdr-title-row');
-    assert(/\.hdr-title-row\s*\{[^}]*display:\s*flex/i.test(html), file + ' must style .hdr-title-row with display:flex');
+    assert(rowChunk.includes('id="cycleSwitcherBar"'),
+      file + ' must place #cycleSwitcherBar inside .hdr-eyebrow-row (Wave X12)');
+    assert(/\.hdr-eyebrow-row\s*\{[^}]*display:\s*flex/i.test(html), file + ' must style .hdr-eyebrow-row with display:flex');
     assert(/font-size:\s*11px/i.test(html), file + ' must keep compact 11px header switcher buttons');
     assert(html.includes('cycle-btn') && html.includes('data-cycle-id') && html.includes(switchFn) && html.includes('id="cycleExtraSelect"'),
       file + ' must preserve all cycle switcher hooks');
@@ -91,46 +91,46 @@ test('W2: WorkbenchPage buildCourseFillBulletSvg renders 164x22 two-zone glyph a
   };
   vm.runInNewContext(fnMatch[0], ctx);
 
-  // State 1: Full staffed with reserve (2/2, 8 elig -> 2 purple slots, tick at x=78, 6 lavender reserve pips)
+  // State 1: Full staffed with reserve (2/2, 8 elig -> 2 purple units, proportional tick at x=25, 6 lavender bench pips)
   const s1 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 2, gap: 0, eligible: 8, waitlisted: 6 });
   assert(s1.includes('viewBox="0 0 164 22"'), 'Must render 164x22 viewBox');
-  assert.strictEqual((s1.match(/fill="#4B2E83"/g) || []).length, 2, '2/2 must render 2 Husky purple slots');
-  assert.strictEqual((s1.match(/fill="#FCF8EE"/g) || []).length, 0, '2/2 must render 0 open slots');
-  assert(s1.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), 'Target tick must sit at x=78');
+  assert.strictEqual((s1.match(/fill="#4B2E83"/g) || []).length, 2, '2/2 must render 2 Husky purple units');
+  assert.strictEqual((s1.match(/fill="#FCF8EE"/g) || []).length, 0, '2/2 must render 0 open units');
+  assert(s1.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), 'Proportional target tick for needed=2 (unitStep=12) must sit at x=25');
   assert.strictEqual((s1.match(/fill="#B4A7CE"/g) || []).length, 6, '2/2 with 8 elig must render 6 reserve pips');
   assert(s1.includes('spare bench reserve: 6'), 'Tooltip must state exact spare bench reserve');
   assert(!/\stitle="/i.test(s1) && !/<title[\s>]/i.test(s1));
 
-  // State 2: Partial staffed (1/2, 3 elig -> 1 purple + 1 hollow gold open slot + 1 reserve pip)
+  // State 2: Partial staffed (1/2, 3 elig -> 1 purple + 1 hollow gold open unit + 1 reserve pip)
   const s2 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 3, waitlisted: 2 });
   assert.strictEqual((s2.match(/fill="#4B2E83"/g) || []).length, 1);
   assert.strictEqual((s2.match(/fill="#FCF8EE" stroke="#85754D"/g) || []).length, 1);
   assert.strictEqual((s2.match(/fill="#B4A7CE"/g) || []).length, 1);
   assert(s2.includes('Need 1') && s2.includes('spare bench reserve: 1'));
 
-  // State 3: Zero reserve (1/1, 1 elig -> 1 purple slot, 0 reserve pips right of tick)
+  // State 3: Zero reserve (1/1, 1 elig -> 1 purple unit, 0 reserve pips)
   const s3 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ARCHY 205', slotsNeeded: 1, filled: 1, gap: 0, eligible: 1, waitlisted: 0 });
   assert.strictEqual((s3.match(/fill="#4B2E83"/g) || []).length, 1);
   assert.strictEqual((s3.match(/fill="#B4A7CE"/g) || []).length, 0, 'Zero-reserve course must show 0 lavender pips');
   assert(s3.includes('spare bench reserve: 0'));
 
-  // State 4: Under-supplied shortfall (0/2, 1 elig -> 2 open slots + #EAE6F3 supply underlay width 37px = half of 74px)
+  // State 4: Under-supplied shortfall (0/2, 1 elig -> 2 open units + #EAE6F3 bench width 12px = 1 unit)
   const s4 = ctx.buildCourseFillBulletSvg({ quarter: 'WIN27', course: 'ANTH 300', slotsNeeded: 2, filled: 0, gap: 2, eligible: 1, waitlisted: 1 });
   assert.strictEqual((s4.match(/fill="#4B2E83"/g) || []).length, 0);
   assert.strictEqual((s4.match(/fill="#FCF8EE" stroke="#85754D"/g) || []).length, 2);
-  assert(s4.includes('width="37" height="14" fill="#EAE6F3"'), 'Under-supplied 1-of-2 must draw 37px #EAE6F3 supply underlay');
+  assert(s4.includes('width="12" height="14" fill="#EAE6F3"'), 'Under-supplied 1-of-2 must draw 1-unit (12px) #EAE6F3 bench track');
   assert.strictEqual((s4.match(/fill="#B4A7CE"/g) || []).length, 0);
 
-  // State 5: Over-staffed + large reserve (2/1, 15 elig -> 1 purple slot + 1 gold extra block + capped pips + +N overflow text)
+  // State 5: Over-staffed + large reserve (2/1, 15 elig -> 1 purple unit + 1 gold extra unit at x=14 + capped pips + +N overflow)
   const s5 = ctx.buildCourseFillBulletSvg({ quarter: 'SPR27', course: 'ANTH 101', slotsNeeded: 1, filled: 2, gap: -1, eligible: 15, waitlisted: 13 });
   assert.strictEqual((s5.match(/fill="#4B2E83"/g) || []).length, 1);
-  assert(s5.includes('x="82" y="6" width="7" height="10" fill="#85754D"'), '2/1 must draw gold extra-slot block at x=82');
+  assert(s5.includes('x="14" y="5" width="10" height="12" fill="#85754D"'), '2/1 must draw gold extra-slot unit at x=14');
   assert(/\+\d+<\/text>/.test(s5), 'Large reserve (14) must render +N overflow label');
   assert(s5.includes('+1 extra') && s5.includes('spare bench reserve: 14'));
 
   assert(
-    wbHtml.includes('Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips'),
-    'WorkbenchPage.html must include updated W2 inline bullet legend'
+    wbHtml.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'),
+    'WorkbenchPage.html must include updated X7 inline bullet legend'
   );
 });
 

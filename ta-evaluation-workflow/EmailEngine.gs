@@ -1,6 +1,6 @@
 function C_() { return getConfig_(); }
 
-const EMAIL_SENDER_NAME_ = 'UW Anthropology: TA Evaluations';
+const EMAIL_SENDER_NAME_ = 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)';
 
 const POLICY_LINKS_ = {
   eo28: 'https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/',
@@ -9,9 +9,103 @@ const POLICY_LINKS_ = {
   privacy: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-evaluation-workflow/README.md#privacy-policy'
 };
 
+const EMAIL_SURNAME_PARTICLES_ = {
+  van: true, von: true, de: true, del: true, della: true, di: true, da: true,
+  dos: true, das: true, du: true, la: true, le: true, el: true, al: true,
+  st: true, 'st.': true, saint: true, san: true, santa: true,
+  der: true, den: true, ter: true, ten: true, mac: true, mc: true,
+  bin: true, ibn: true, abu: true
+};
+
+function gpcDisplayName_() {
+  const cfg = C_();
+  return String((cfg && cfg.GPC_NAME) || 'Ben Marwick').trim() || 'Ben Marwick';
+}
+
+function emailSenderName_() {
+  const gpc = gpcDisplayName_();
+  return gpc + ', Graduate Program Coordinator (UW Anthropology)';
+}
+
+/**
+ * Formats one or more instructor names as "Prof. <Surname>" (e.g., "Ben Marwick" -> "Prof. Marwick",
+ * "Marwick, Ben" -> "Prof. Marwick", "Prof. Ben Marwick" -> "Prof. Marwick",
+ * "Dr. D. Glover" -> "Prof. Glover", "Ben Marwick / Jane Doe" -> "Prof. Marwick and Prof. Doe").
+ * Handles multi-word surname particles and never double-prefixes "Prof. Prof.".
+ */
+function formatProfessorName_(rawName, fallback) {
+  const defaultFallback = fallback !== undefined ? String(fallback) : 'Instructor';
+  const raw = String(rawName || '').trim();
+  if (!raw) return defaultFallback;
+  if (/^(your\s+course\s+instructor|your\s+instructor|instructor|tbd|staff|n\/a|unknown)$/i.test(raw)) {
+    return defaultFallback;
+  }
+
+  function formatSingle(entry) {
+    let s = String(entry || '').trim();
+    if (!s) return '';
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    let prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^(?:(?:assoc|associate|asst|assistant|adjunct|visiting|emeritus|affiliate)\.?\s+)?(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+    }
+    s = s.replace(/,?\s+(?:ph\.?\s*d\.?|m\.?\s*d\.?|ed\.?\s*d\.?|j\.?\s*d\.?|jr\.?|sr\.?|ii|iii|iv)\.?$/i, '').trim();
+    if (!s) return '';
+
+    let surname = '';
+    if (s.indexOf(',') !== -1) {
+      surname = s.split(',')[0].trim();
+      surname = surname.replace(/^(?:prof(?:essor)?\.?|dr\.?)\s+/i, '').trim();
+    } else {
+      const tokens = s.split(/\s+/).filter(Boolean);
+      if (!tokens.length) return '';
+      if (tokens.length === 1) {
+        surname = tokens[0];
+      } else {
+        let idx = tokens.length - 1;
+        const parts = [tokens[idx]];
+        idx--;
+        while (idx > 0 && EMAIL_SURNAME_PARTICLES_[tokens[idx].toLowerCase()]) {
+          parts.unshift(tokens[idx]);
+          idx--;
+        }
+        surname = parts.join(' ');
+      }
+    }
+    surname = surname.replace(/[,;]+$/g, '').trim();
+    if (!surname) return '';
+    return 'Prof. ' + surname;
+  }
+
+  const segments = raw
+    .split(/\s*(?:\/|;|&|\band\b)\s*/i)
+    .map(formatSingle)
+    .filter(Boolean);
+
+  if (!segments.length) return defaultFallback;
+  if (segments.length === 1) return segments[0];
+  if (segments.length === 2) return segments[0] + ' and ' + segments[1];
+  return segments.slice(0, -1).join(', ') + ', and ' + segments[segments.length - 1];
+}
+
+function firstNameOf_(rawName, fallback) {
+  const defaultFallback = fallback !== undefined ? String(fallback) : 'there';
+  let s = String(rawName || '').trim();
+  if (!s) return defaultFallback;
+  s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  if (s.indexOf(',') !== -1) {
+    const afterComma = s.split(',').slice(1).join(' ').trim();
+    if (afterComma) s = afterComma;
+  }
+  s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+  const first = s.split(/\s+/).filter(Boolean)[0] || '';
+  return first || defaultFallback;
+}
+
 /* Gmail options shared by every email: sender name, reply-to and a plain-text body. */
 function mailOptions_(params) {
-  const options = { name: params.name || EMAIL_SENDER_NAME_ };
+  const options = { name: (params && params.name) || emailSenderName_() };
   if (params.htmlBody) options.htmlBody = params.htmlBody;
   if (params.attachments) options.attachments = params.attachments;
   if (params.cc) options.cc = params.cc;
@@ -55,91 +149,132 @@ function formatDueShort_(d) {
   return Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEE, MMM d');
 }
 
-/* A paragraph with an HTML version and a plain-text version. Use t_() for text and l_() for links. */
-function t_(s) { return { html: escapeHtml_(s), text: String(s) }; }
-function l_(label, url) { return { html: '<a href="' + url + '" style="color:#4B2E83;">' + escapeHtml_(label) + '</a>', text: label + ' <' + url + '>' }; }
-function b_(s) { return { html: '<strong>' + escapeHtml_(s) + '</strong>', text: String(s) }; }
+/* A paragraph with an HTML version and a plain-text version. Use t_() for text, b_() for bold, and l_() for inline links. */
+function t_(s) { return { html: escapeHtml_(s), text: String(s == null ? '' : s) }; }
+function l_(label, url) {
+  const safeUrl = escapeHtml_(url);
+  return {
+    html: '<a href="' + safeUrl + '" style="color:#8A5A00;font-weight:600;text-decoration:underline;">' + escapeHtml_(label) + '</a>',
+    text: label + ' <' + url + '>'
+  };
+}
+function b_(s) { return { html: '<strong>' + escapeHtml_(s) + '</strong>', text: String(s == null ? '' : s) }; }
 function para_() {
   const pieces = Array.prototype.slice.call(arguments);
-  return { html: pieces.map(function(p) { return p.html; }).join(''), text: pieces.map(function(p) { return p.text; }).join('') };
+  return {
+    html: pieces.map(function(p) { return p.html; }).join(''),
+    text: pieces.map(function(p) { return p.text; }).join('')
+  };
 }
 
-/* Lays out an email: identity banner, greeting, paragraphs, a button with a plain link under it,
-   paragraphs after the button, the sign-in note, a reply line and the Evaluation ID. */
+/* Renders { htmlBody, body } in the minimalist plain-prose personal email layout:
+   white canvas with a subtle 3px warm-ochre top rule (#8A5A00), starting directly at the
+   salutation (zero purple banner, zero metadata box, zero CTA buttons, zero tables),
+   inline warm-ochre links, warm GPC sign-off, and a quiet 12px footer. */
 function renderEmail_(o) {
+  const opts = o || {};
   const html = [];
   const text = [];
-  const bannerTitle = o.bannerTitle || 'TA / ASE EMPLOYMENT EVALUATION (PERSONNEL FILE)';
-  const headerLines = ['=== ' + bannerTitle + ' ==='];
-  if (o.role) headerLines.push('Your role: ' + o.role);
-  if (o.scope) headerLines.push('Scope: ' + o.scope);
-  text.push(headerLines.join('\n'), '');
+  const gpcName = gpcDisplayName_();
+  const adminEmail = String(C_().ADMIN_EMAIL || 'bmarwick@uw.edu').trim();
+  const ref = String(opts.evaluationId || opts.referenceId || 'TA-EVAL').trim();
 
-  html.push('<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1A1A2E;max-width:600px;">');
   html.push(
-    '<div style="background:#4B2E83;color:#ffffff;padding:12px 16px;border-radius:6px 6px 0 0;">' +
-    '<div style="font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:#e8e3d3;">UW Department of Anthropology</div>' +
-    '<div style="font-size:16px;font-weight:bold;margin-top:2px;">' + escapeHtml_(bannerTitle) + '</div>' +
-    '</div>' +
-    '<div style="background:#f3eefc;border:1px solid #d8d8d8;border-top:none;border-left:4px solid #4B2E83;padding:10px 14px;margin-bottom:16px;font-size:13px;color:#1A1A2E;">' +
-    (o.role ? '<div><strong>Your role:</strong> ' + escapeHtml_(o.role) + '</div>' : '') +
-    (o.scope ? '<div><strong>Scope:</strong> ' + escapeHtml_(o.scope) + '</div>' : '') +
-    '</div>'
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.55;color:#1F2937;max-width:600px;background:#FFFFFF;border-top:3px solid #8A5A00;padding:14px 4px 10px;">'
   );
-  html.push('<p>Dear ' + escapeHtml_(o.greetName) + ',</p>');
-  text.push('Dear ' + o.greetName + ',', '');
-  (o.before || []).forEach(function(p) { html.push('<p>' + p.html + '</p>'); text.push(p.text, ''); });
-  if (o.button) {
-    html.push('<p style="margin:24px 0 8px;"><a href="' + o.button.link + '" style="display:inline-block;padding:12px 24px;background:#4B2E83;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">' + escapeHtml_(o.button.label) + '</a></p>');
-    html.push('<p style="font-size:13px;color:#555;margin-top:0;">Or copy this link into your browser: <a href="' + o.button.link + '" style="color:#4B2E83;word-break:break-all;">' + escapeHtml_(o.button.link) + '</a></p>');
-    text.push(o.button.label + ' <' + o.button.link + '>', '');
+
+  if (opts.greetName) {
+    const greeting = 'Dear ' + opts.greetName + ',';
+    html.push('<p style="margin:0 0 12px;">' + escapeHtml_(greeting) + '</p>');
+    text.push(greeting, '');
   }
-  (o.after || []).forEach(function(p) { html.push('<p>' + p.html + '</p>'); text.push(p.text, ''); });
-  if (o.signInEmail) {
-    const note = 'Open the link while signed in to Google as ' + o.signInEmail + '. If you see a sign-in message or "this link is for…", try a private browser window.';
-    html.push('<p style="font-size:13px;color:#555;">' + escapeHtml_(note) + '</p>');
+
+  (opts.before || []).forEach(function(p) {
+    html.push('<p style="margin:0 0 12px;">' + p.html + '</p>');
+    text.push(p.text, '');
+  });
+
+  // Backward-compatible support if a caller still supplies o.button: render as clean inline link prose.
+  if (opts.button && opts.button.link) {
+    const btnPara = para_(t_('Open '), l_(opts.button.label || 'the TA Evaluation Form', opts.button.link), t_('.'));
+    html.push('<p style="margin:0 0 12px;">' + btnPara.html + '</p>');
+    text.push(btnPara.text, '');
+  }
+
+  (opts.after || []).forEach(function(p) {
+    html.push('<p style="margin:0 0 12px;">' + p.html + '</p>');
+    text.push(p.text, '');
+  });
+
+  if (opts.signInEmail) {
+    const note = 'Open the link while signed in to Google as ' + opts.signInEmail + '. If you see a sign-in message or "this link is for...", try a private browser window.';
+    html.push('<p style="font-size:12px;color:#6B7280;margin:10px 0 12px;">' + escapeHtml_(note) + '</p>');
     text.push(note, '');
   }
-  html.push('<p>Questions? Reply to this email.</p>');
-  text.push('Questions? Reply to this email.', '');
+
+  const signoffLines = opts.signoff || [
+    'Warmly,',
+    gpcName,
+    'Graduate Program Coordinator, Department of Anthropology'
+  ];
+  html.push('<p style="margin:12px 0 14px;">' + signoffLines.map(escapeHtml_).join('<br>') + '</p>');
+  text.push(signoffLines.join('\n'), '');
+
   const privacyLink = l_('Privacy Policy', POLICY_LINKS_.privacy);
-  html.push('<hr style="border:none;border-top:1px solid #ddd;"><p style="font-size:12px;color:#666;">UW Department of Anthropology · TA Evaluation System (ASE Personnel File) · ' + privacyLink.html + ' · Evaluation ID: ' + escapeHtml_(o.evaluationId) + '</p></div>');
-  text.push('--', 'UW Department of Anthropology · TA Evaluation System (ASE Personnel File) · Evaluation ID: ' + o.evaluationId, privacyLink.text);
+  html.push(
+    '<div style="border-top:1px solid #E5E7EB;padding-top:10px;font-size:12px;color:#6B7280;">' +
+    'UW Department of Anthropology &middot; TA Evaluation System &middot; ' +
+    privacyLink.html + ' &middot; Ref: ' + escapeHtml_(ref) +
+    '. Replies go to ' + escapeHtml_(gpcName) + ', Graduate Program Coordinator (' + escapeHtml_(adminEmail) + ').' +
+    '</div></div>'
+  );
+  text.push(
+    '--',
+    'UW Department of Anthropology · TA Evaluation System · Ref: ' + ref,
+    privacyLink.text,
+    'Replies go to ' + gpcName + ', Graduate Program Coordinator (' + adminEmail + ').'
+  );
+
   return { htmlBody: html.join('\n'), body: text.join('\n') };
 }
 
-/* Why the evaluation matters, with the sources that support each part. */
+/* Why the evaluation matters, with the policy sources that support each part. */
 function whyInstructor_() {
   return para_(
-    t_('Why this matters: your evaluation is important to the professional development of our students. UW '), l_('Executive Order 28', POLICY_LINKS_.eo28),
-    t_(' asks departments to evaluate graduate appointees and give them feedback regularly, with a chance to respond. Graduate School '),
+    t_('Your evaluation supports the professional development of our graduate students. UW '),
+    l_('Executive Order 28', POLICY_LINKS_.eo28),
+    t_(' directs departments to evaluate graduate appointees regularly and invite a response. Graduate School '),
     l_('Policy 5.1', POLICY_LINKS_.gs51),
-    t_(' requires a faculty observation in each of a TA\'s first two quarters, and Anthropology asks for an evaluation every quarter. It is the TA\'s written feedback for this quarter and becomes part of their personnel file ('),
-    l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract), t_(').')
+    t_(' requires a faculty observation in each of a TA\'s first two quarters, and Anthropology collects an evaluation every quarter for the TA\'s personnel file ('),
+    l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract),
+    t_(').')
   );
 }
 
 function whyTa_() {
   return para_(
-    t_('Why this matters: this is your chance to add your own account of the quarter before the evaluation is signed. UW '),
+    t_('This step gives you a chance to add your own account of the quarter before the evaluation is finalized. UW '),
     l_('Executive Order 28', POLICY_LINKS_.eo28),
-    t_(' says departmental evaluations should allow for student response. The evaluation and your response become part of your personnel file, which you can review, ask to have corrected, and respond to ('),
-    l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract), t_(').')
+    t_(' specifies that departmental evaluations allow for student response. The signed evaluation and your response become part of your personnel file, which you may review, ask to have corrected, and respond to ('),
+    l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract),
+    t_(').')
   );
 }
 
 function taScopeSeparation_() {
   return para_(
-    t_('What this request is: a '), b_('TA / ASE Employment Evaluation'),
-    t_(' of paid teaching assistant job duties for the UAW ASE personnel file. It is separate from Graduate Student Course Feedback (forest-green emails and form for students enrolled in your class for credit) and separate from Graduate Student Annual Reviews (deep-navy emails and form for faculty advisors).')
+    t_('This request is for a '),
+    b_('TA / ASE employment evaluation'),
+    t_(' covering paid teaching assistant duties for the UAW ASE personnel file. It is separate from Graduate Student Course Feedback and Graduate Student Annual Reviews.')
   );
 }
 
 /* What the TA needs to have ready: their time sheet, or an explanation. */
 function timesheetNote_() {
   return para_(
-    t_('Please also have your '), b_('time sheet'),
-    t_(' ready to upload. It only needs to show the hours you have worked up to the day you submit, not the total for the whole quarter. If you don\'t have a time sheet, upload a short document explaining why.')
+    t_('Please have your '),
+    b_('time sheet'),
+    t_(' ready to upload. It only needs to show the hours you have worked up to the day you submit, rather than the total for the whole quarter. If you do not have a time sheet, upload a short document explaining why.')
   );
 }
 
@@ -152,20 +287,29 @@ function sendProfEvaluationInvite_(params) {
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': evaluate your TA ' + taName + ' (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: profName,
-    role: 'Course Instructor / TA Supervisor',
-    scope: courseCode + ' (' + term + ') · Paid TA/ASE job evaluation for ' + taName + ' (personnel file)',
+    greetName: formatProfessorName_(profName, 'Instructor'),
     evaluationId: evaluationId,
     signInEmail: profEmail,
     before: [
-      para_(t_('Please evaluate '), b_(taName), t_(', your paid Teaching Assistant (TA) for '), b_(courseCode), t_(' (' + term + '). It takes about ' + C_().EVAL_MINUTES + ' minutes, and your draft saves as you go, so you can stop and come back.')),
+      para_(
+        t_('It is time to evaluate '),
+        b_(taName),
+        t_(', your paid Teaching Assistant (TA) for '),
+        b_(courseCode),
+        t_(' (' + term + '). Open the '),
+        l_('Start TA Evaluation Form', link),
+        t_(' to submit Stage 1. It takes about ' + C_().EVAL_MINUTES + ' minutes, and your draft saves automatically so you can pause and return later.')
+      ),
       taScopeSeparation_(),
       whyInstructor_()
     ],
-    button: { label: 'Start TA Evaluation', link: link },
     after: [
-      para_(t_('Please finish by '), b_(formatDueLong_(due)), t_('. ' + taName + ' will then review your TA evaluation and respond, and you will be asked to sign off. You, ' + taName + ', and the Graduate Program Coordinator will receive the signed PDF.')),
-      t_('Please also discuss the evaluation with ' + taName + ', as the department\'s instructions ask.')
+      para_(
+        t_('Please complete your evaluation by '),
+        b_(formatDueLong_(due)),
+        t_('. ' + taName + ' will then review your evaluation and respond, after which you will receive a final sign-off link. Once signed, you, ' + taName + ', and the Graduate Program Coordinator will receive the PDF.')
+      ),
+      t_('Please also discuss the evaluation directly with ' + taName + ', per department guidelines.')
     ]
   });
 
@@ -177,23 +321,36 @@ function sendTAResponseInvite_(params) {
   const { evaluationId, token, courseCode, term, profName, taName, taEmail } = params;
   const link = C_().APP_URL + '?action=ta_respond&token=' + token;
   const due = dueDateForStep_(term, 'ta_respond');
+  const profLabel = formatProfessorName_(profName, profName || 'Your instructor');
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': respond to your TA evaluation (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: taName,
-    role: 'Teaching Assistant (ASE)',
-    scope: courseCode + ' (' + term + ') · TA/ASE self-evaluation and time sheet (personnel file)',
+    greetName: firstNameOf_(taName, 'there'),
     evaluationId: evaluationId,
     signInEmail: taEmail,
     before: [
-      para_(b_(profName), t_(' has completed your paid TA evaluation for '), b_(courseCode), t_(' (' + term + '). You will see their ratings and comments, and then write three short responses: Context, Self-evaluation and Looking ahead. It takes about ' + C_().EVAL_MINUTES + ' minutes.')),
-      para_(t_('This is your '), b_('TA / ASE employment evaluation'), t_(' for the UAW ASE personnel file, separate from Graduate Student Course Feedback and Graduate Student Annual Reviews.')),
+      para_(
+        b_(profLabel),
+        t_(' has completed your paid TA evaluation for '),
+        b_(courseCode),
+        t_(' (' + term + '). Open the '),
+        l_('Review and Respond to TA Evaluation', link),
+        t_(' form to view their ratings and comments and write three short responses (Context, Self-evaluation, and Looking ahead). It takes about ' + C_().EVAL_MINUTES + ' minutes.')
+      ),
+      para_(
+        t_('This is your '),
+        b_('TA / ASE employment evaluation'),
+        t_(' for the UAW ASE personnel file, separate from Graduate Student Course Feedback and Graduate Student Annual Reviews.')
+      ),
       timesheetNote_(),
       whyTa_()
     ],
-    button: { label: 'Review and Respond to TA Evaluation', link: link },
     after: [
-      para_(t_('Please respond by '), b_(formatDueLong_(due)), t_('. ' + profName + ' will then sign off, and you, ' + profName + ', and the Graduate Program Coordinator will receive the signed PDF.'))
+      para_(
+        t_('Please submit your response by '),
+        b_(formatDueLong_(due)),
+        t_('. ' + profLabel + ' will then review your response and add a final signature, after which you, ' + profLabel + ', and the Graduate Program Coordinator will receive the signed PDF.')
+      )
     ]
   });
 
@@ -208,18 +365,26 @@ function sendProfSignInvite_(params) {
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': sign off TA evaluation for ' + taName + ' (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: profName,
-    role: 'Course Instructor / TA Supervisor',
-    scope: courseCode + ' (' + term + ') · Final sign-off on TA/ASE evaluation for ' + taName,
+    greetName: formatProfessorName_(profName, 'Instructor'),
     evaluationId: evaluationId,
     signInEmail: profEmail,
     before: [
-      para_(b_(taName), t_(' has responded to your TA evaluation for '), b_(courseCode), t_(' (' + term + '). This is the last step: read their response, download their time sheet if you want to check it, and sign. Nothing in your evaluation needs to change.')),
+      para_(
+        b_(taName),
+        t_(' has responded to your TA evaluation for '),
+        b_(courseCode),
+        t_(' (' + term + '). Open the '),
+        l_('Review and Sign TA Evaluation', link),
+        t_(' form to read their response, download their time sheet if you want to check it, and add your final signature. Nothing in your original evaluation needs to change.')
+      ),
       taScopeSeparation_()
     ],
-    button: { label: 'Review and Sign TA Evaluation', link: link },
     after: [
-      para_(t_('Please sign by '), b_(formatDueLong_(due)), t_('. Within a few minutes of your signature, you, ' + taName + ', and the Graduate Program Coordinator will receive the signed TA evaluation PDF.'))
+      para_(
+        t_('Please sign by '),
+        b_(formatDueLong_(due)),
+        t_('. Within a few minutes of your signature, you, ' + taName + ', and the Graduate Program Coordinator will receive the signed TA evaluation PDF.')
+      )
     ]
   });
 
@@ -252,14 +417,21 @@ function completionCc_(profEmail, taEmail) {
 function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
   const subject = '[TA Evaluation] Signed: ' + row.taName + ' (' + row.courseCode + ', ' + row.term + ')';
   const mail = renderEmail_({
-    greetName: row.profName + ' and ' + row.taName,
-    role: 'Course Instructor and Teaching Assistant (ASE)',
-    scope: row.courseCode + ' (' + row.term + ') · Completed TA/ASE evaluation PDF',
+    greetName: formatProfessorName_(row.profName, 'Instructor') + ' and ' + firstNameOf_(row.taName, row.taName || 'TA'),
     evaluationId: row.evaluationId,
     before: [
-      para_(t_('The TA evaluation for '), b_(row.taName), t_(' in '), b_(row.courseCode), t_(' (' + row.term + ') is complete. The signed PDF is attached, and the department has kept a copy. Nothing more is needed from either of you.')),
-      para_(t_('The evaluation is part of the TA\'s personnel file. The TA can review the file, ask for corrections, and attach a short statement in response ('),
-        l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract), t_(').'))
+      para_(
+        t_('The TA evaluation for '),
+        b_(row.taName),
+        t_(' in '),
+        b_(row.courseCode),
+        t_(' (' + row.term + ') is complete. The signed PDF is attached, and the department has archived a copy. Nothing further is needed from either of you.')
+      ),
+      para_(
+        t_('This evaluation becomes part of the TA\'s personnel file. The TA may review the file, request corrections, and attach a written statement in response ('),
+        l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract),
+        t_(').')
+      )
     ]
   });
   const htmlBody = mail.htmlBody;
@@ -296,30 +468,39 @@ function sendReminderEmail_(params) {
   const due = dueDateForStep_(term, stageActionForStatus_(action), started);
   const daysWaiting = Math.max(1, Math.floor((Date.now() - started.getTime()) / DAY_MS_));
   const last = reminderCount >= C_().MAX_REMINDERS;
+  const profLabel = formatProfessorName_(profName, profName || 'your instructor');
 
   const steps = {
     PROF_EVAL_PENDING: {
       subject: '[TA Evaluation] Reminder: evaluate your TA ' + taName + ' by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      role: 'Course Instructor / TA Supervisor',
-      scope: courseCode + ' (' + term + ') · Paid TA/ASE job evaluation for ' + taName,
-      what: para_(t_('Your TA evaluation of '), b_(taName), t_(' for ' + courseCode + ' (' + term + ') has been waiting ' + daysWaiting + ' days. It is important to the professional development of our students, and ' + taName + ' cannot respond until you submit it. It takes about ' + C_().EVAL_MINUTES + ' minutes, and any draft you started is saved.')),
-      label: 'Finish TA Evaluation',
+      greet: formatProfessorName_(name || profName, 'Instructor'),
+      what: para_(
+        t_('Your TA evaluation of '),
+        b_(taName),
+        t_(' for ' + courseCode + ' (' + term + ') has been waiting ' + daysWaiting + ' days, and ' + taName + ' cannot respond until you submit it. Open the '),
+        l_('Finish TA Evaluation', link),
+        t_(' form to complete Stage 1. It takes about ' + C_().EVAL_MINUTES + ' minutes, and any saved draft is preserved.')
+      ),
       facultyScope: true
     },
     TA_RESPONSE_PENDING: {
       subject: '[TA Evaluation] Reminder: respond to your TA evaluation by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      role: 'Teaching Assistant (ASE)',
-      scope: courseCode + ' (' + term + ') · TA/ASE self-evaluation and time sheet',
-      what: para_(t_('Your response to ' + profName + '\'s TA evaluation for ' + courseCode + ' (' + term + ') has been waiting ' + daysWaiting + ' days. The TA evaluation cannot be finalized until you respond. It takes about ' + C_().EVAL_MINUTES + ' minutes.')),
-      label: 'Review and Respond to TA Evaluation',
+      greet: firstNameOf_(name || taName, 'there'),
+      what: para_(
+        t_('Your response to ' + profLabel + '\'s TA evaluation for ' + courseCode + ' (' + term + ') has been waiting ' + daysWaiting + ' days, and the evaluation cannot be finalized until you respond. Open the '),
+        l_('Review and Respond to TA Evaluation', link),
+        t_(' form to submit your response. It takes about ' + C_().EVAL_MINUTES + ' minutes.')
+      ),
       facultyScope: false
     },
     PROF_SIGN_PENDING: {
       subject: '[TA Evaluation] Reminder: sign off TA evaluation for ' + taName + ' by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      role: 'Course Instructor / TA Supervisor',
-      scope: courseCode + ' (' + term + ') · Final sign-off on TA/ASE evaluation for ' + taName,
-      what: para_(t_(taName + ' responded ' + daysWaiting + ' days ago, and the TA evaluation for ' + courseCode + ' (' + term + ') is waiting for your final signature. It only needs your review and signature.')),
-      label: 'Review and Sign TA Evaluation',
+      greet: formatProfessorName_(name || profName, 'Instructor'),
+      what: para_(
+        t_(taName + ' responded ' + daysWaiting + ' days ago, and the TA evaluation for ' + courseCode + ' (' + term + ') is waiting for your final signature. Open the '),
+        l_('Review and Sign TA Evaluation', link),
+        t_(' form to review their response and sign.')
+      ),
       facultyScope: true
     }
   };
@@ -330,17 +511,18 @@ function sendReminderEmail_(params) {
   if (action === 'TA_RESPONSE_PENDING') before.push(timesheetNote_());
 
   const mail = renderEmail_({
-    greetName: name,
-    role: step.role,
-    scope: step.scope,
+    greetName: step.greet,
     evaluationId: evaluationId,
     signInEmail: email,
     before: before,
-    button: { label: step.label, link: link },
     after: [
-      para_(t_('Please finish by '), b_(formatDueLong_(due)), t_('. ' + (last
-        ? 'This is the last automatic reminder; after this the coordinator will follow up with you.'
-        : 'If you have already done this, you can ignore this email.')))
+      para_(
+        t_('Please finish by '),
+        b_(formatDueLong_(due)),
+        t_('. ' + (last
+          ? 'This is the last automatic reminder; after this the Graduate Program Coordinator will follow up with you directly.'
+          : 'If you have already completed this step, you may ignore this message.'))
+      )
     ]
   });
 
@@ -351,21 +533,38 @@ function sendReminderEmail_(params) {
 function sendEscalationEmail_(params) {
   const { adminEmail, evaluationId, courseCode, term, profName, taName, pendingStage, daysOverdue } = params;
 
-  const subject = '[TA Evaluation] ESCALATION: TA Evaluation Overdue - ' + evaluationId;
-  const htmlBody = `
-    <p><strong>This TA/ASE evaluation has been escalated due to inactivity.</strong></p>
-    <table style="border-collapse:collapse;width:100%;max-width:600px;">
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>Evaluation ID</strong></td><td style="padding:8px;border:1px solid #ddd;">${evaluationId}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>Course</strong></td><td style="padding:8px;border:1px solid #ddd;">${courseCode} (${term})</td></tr>
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>Professor</strong></td><td style="padding:8px;border:1px solid #ddd;">${profName}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>TA</strong></td><td style="padding:8px;border:1px solid #ddd;">${taName}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>Pending Stage</strong></td><td style="padding:8px;border:1px solid #ddd;">${pendingStage}</td></tr>
-      <tr><td style="padding:8px;border:1px solid #ddd;"><strong>Days Overdue</strong></td><td style="padding:8px;border:1px solid #ddd;">${daysOverdue}</td></tr>
-    </table>
-    <p>Please follow up with the responsible party.</p>
-  `;
+  const subject = '[TA Evaluation] Escalation: TA Evaluation Overdue (' + evaluationId + ', ' + courseCode + ', ' + term + ')';
+  const mail = renderEmail_({
+    greetName: firstNameOf_(gpcDisplayName_(), 'Coordinator'),
+    evaluationId: evaluationId,
+    before: [
+      para_(
+        t_('TA evaluation '),
+        b_(evaluationId),
+        t_(' for '),
+        b_(courseCode + ' (' + term + ')'),
+        t_(' has been escalated due to inactivity after automatic reminders.')
+      ),
+      para_(
+        t_('Instructor: '), b_(profName || 'Unknown'),
+        t_('. TA: '), b_(taName || 'Unknown'),
+        t_('. Pending stage: '), b_(pendingStage || 'Unknown'),
+        t_('. Days overdue: '), b_(String(daysOverdue == null ? '' : daysOverdue)),
+        t_('.')
+      )
+    ],
+    after: [
+      t_('Please follow up directly with the responsible party to complete this evaluation.')
+    ]
+  });
 
-  const emailParams = { to: adminEmail, subject, htmlBody, name: EMAIL_SENDER_NAME_ };
+  const emailParams = {
+    to: adminEmail,
+    subject: subject,
+    htmlBody: mail.htmlBody,
+    body: mail.body,
+    name: emailSenderName_()
+  };
   return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
 }
 
@@ -375,8 +574,8 @@ function sendAdminAlert_(params) {
     to: C_().ADMIN_EMAIL,
     subject: '[TA Evaluation] [ALERT] ' + subject,
     body: String(body || ''),
-    htmlBody: '<pre style="font-family:monospace;white-space:pre-wrap;">' + body + '</pre>',
-    name: EMAIL_SENDER_NAME_
+    htmlBody: '<pre style="font-family:monospace;white-space:pre-wrap;">' + escapeHtml_(body) + '</pre>',
+    name: emailSenderName_()
   };
   try {
     rawSendEmail_(emailParams);

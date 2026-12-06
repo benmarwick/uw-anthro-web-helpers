@@ -378,7 +378,7 @@ test('V5: buildCourseFillBulletSvg scales independently per course (1/1 purple f
   assert(!wbHtml.includes('const maxScale = Math.max('), 'Global maxScale across all courses must be removed');
   const fnMatch = wbHtml.match(/function\s+buildCourseFillBulletSvg\s*\([\s\S]*?\n    \}/);
   assert(fnMatch, 'WorkbenchPage.html must define buildCourseFillBulletSvg');
-  assert(fnMatch[0].startsWith('function buildCourseFillBulletSvg(c)'), 'buildCourseFillBulletSvg must take single course argument (no maxScale)');
+  assert(fnMatch[0].startsWith('function buildCourseFillBulletSvg(c, scale)'), 'buildCourseFillBulletSvg must accept (c, scale) with default equal-unit scale');
 
   const ctx = {
     Math, Number, String,
@@ -386,24 +386,25 @@ test('V5: buildCourseFillBulletSvg scales independently per course (1/1 purple f
   };
   vm.runInNewContext(fnMatch[0], ctx);
 
-  // 1/1 -> 1 full Husky purple slot in Left Demand Zone (width 74), target tick at x=78
+  // Default unitStep=12, barW=10, padX=2
+  // 1/1 -> 1 Husky purple unit block (width 10), target tick at x=2+12-1=13
   const full1 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ANTH 101', slotsNeeded: 1, filled: 1, gap: 0, eligible: 4, waitlisted: 3 });
-  assert(full1.includes('viewBox="0 0 164 22"') && full1.includes('width="74" height="10" fill="#4B2E83"'), '1/1 must fill full 74px Left Demand Zone in Husky purple');
-  assert(full1.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '1/1 target tick must sit at x=78');
+  assert(full1.includes('viewBox="0 0 164 22"') && full1.includes('x="2" y="5" width="10" height="12" fill="#4B2E83"'), '1/1 must render 1 Husky purple unit block');
+  assert(full1.includes('x="13" y="2" width="2" height="18" fill="#1F2933"'), '1/1 target tick must sit at x=13');
 
-  // 1/2 -> 1 filled purple slot + 1 hollow gold open slot in Left Demand Zone, target tick at x=78
+  // 1/2 -> 1 filled purple unit + 1 hollow gold open unit, target tick at x=2+24-1=25
   const half = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 5, waitlisted: 4 });
-  assert(half.includes('fill="#4B2E83"') && half.includes('fill="#FCF8EE" stroke="#85754D"'), '1/2 must render 1 purple filled slot + 1 gold hollow open slot');
-  assert(half.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '1/2 target tick must sit at x=78');
+  assert(half.includes('fill="#4B2E83"') && half.includes('fill="#FCF8EE" stroke="#85754D"'), '1/2 must render 1 purple filled unit + 1 gold hollow open unit');
+  assert(half.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), '1/2 target tick must sit at x=25');
 
-  // 3/2 -> 2 filled purple slots left of tick + 1 gold extra-slot block right of tick (x=82)
+  // 3/2 -> 2 filled purple units left of tick (x=25) + 1 gold extra unit at x=2+2*12=26
   const extra = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 3, gap: -1, eligible: 9, waitlisted: 6 });
-  assert((extra.match(/fill="#4B2E83"/g) || []).length === 2, '3/2 must draw 2 purple slots left of tick');
-  assert(extra.includes('x="82" y="6" width="7" height="10" fill="#85754D"'), '3/2 must draw gold extra-slot block right of tick');
-  assert(extra.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '3/2 target tick must sit at x=78');
+  assert((extra.match(/fill="#4B2E83"/g) || []).length === 2, '3/2 must draw 2 purple units left of tick');
+  assert(extra.includes('x="26" y="5" width="10" height="12" fill="#85754D"'), '3/2 must draw gold extra unit block at x=26');
+  assert(extra.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), '3/2 target tick must sit at x=25');
   assert(extra.includes('+1 extra') && !/\stitle="/i.test(extra) && !/<title[\s>]/i.test(extra));
 
-  assert(wbHtml.includes('Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips'), 'Updated W2 inline legend must appear in WorkbenchPage.html');
+  assert(wbHtml.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'), 'Updated X7 inline legend must appear in WorkbenchPage.html');
 });
 
 // ---------------------------------------------------------------------------

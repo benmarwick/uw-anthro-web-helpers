@@ -19,9 +19,11 @@
     .kpi { background:#fff; border:1px solid var(--border); border-radius:6px; padding:11px 14px; }
     .kpi .num { font-size:22px; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums; }
     .kpi .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
-    .asg-header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin-bottom:8px; }
-    .asg-inline-legend { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--muted); line-height:1.35; }
+    .asg-header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin-bottom:2px; }
+    .asg-key-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin:4px 0 8px; }
+    .asg-inline-legend { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; font-size:11.5px; color:var(--muted); line-height:1.35; }
     .asg-inline-legend strong { color:#4B5563; font-weight:600; }
+    .hdr-eyebrow-row { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; }
     .hdr-title-row { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin-top:3px; }
     .cycle-switcher { display:none; align-items:center; gap:6px; flex-wrap:wrap; }
     .cycle-switcher.show { display:inline-flex; }
@@ -259,7 +261,7 @@
 </head>
 <body>
   <div id="safeModeBanner" class="safe-banner" role="alert">
-    DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox).
+    DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Step 8 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).
     <button type="button" id="btnReimportLegacyManual" class="btn secondary sm" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
             onclick="runReimportLegacyManualEdit()"
             data-tip="Re-imports the GPC's manual-edited AU26-SP27 TA assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into this dry-run cycle."
@@ -271,11 +273,11 @@
     <div style="max-width:1380px;margin:0 auto">
       <div class="row">
         <div>
-          <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
-          <div class="hdr-title-row">
-            <h1 style="margin:0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+          <div class="hdr-eyebrow-row">
+            <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
             <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
           </div>
+          <h1 style="margin:4px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
         </div>
         <div class="hdr-actions">
         <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
@@ -341,20 +343,17 @@
     <section id="tab-assignments" class="tab-panel active">
       <div class="card">
         <div class="asg-header-row">
-          <div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 14px">
-            <h2 style="margin:0;font-size:17px">Editable Assignments (with Persistent GPC Notes)</h2>
-            <div class="asg-inline-legend">
-              <span>
-                <strong>Key:</strong>
-                <span aria-label="Course staffed">🟢 Course staffed</span> ·
-                <span aria-label="Course needs TA">🔴 Course needs TA</span> ·
-                <span aria-label="Guaranteed funding">⭐ Guaranteed funding</span> ·
-                Hover any course code or chart bar for details
-              </span>
-              <span id="fillSummaryBadge"></span>
-            </div>
+          <h2 style="margin:0;font-size:17px">Editable Assignments (with Persistent GPC Notes)</h2>
+        </div>
+        <div class="asg-key-row">
+          <div id="fillSummaryBadge" class="asg-inline-legend">
+            <strong>Key:</strong>
+            <span aria-label="Course staffed">🟢 Course staffed (<span id="keyStaffedCnt">0</span>)</span> ·
+            <span aria-label="Course needs TA">🔴 Course needs TA (<span id="keyNeedsTaCnt">0</span>)</span> ·
+            <span aria-label="Guaranteed funding">⭐ Guaranteed funding (<span id="keyFundedCnt">0</span>)</span> ·
+            Hover any course code or chart bar for details
           </div>
-          <div id="asgCountLabel" class="muted" style="font-size:11.5px"></div>
+          <div id="asgCountLabel" class="muted" style="font-size:11.5px;white-space:nowrap"></div>
         </div>
         <div class="filter-bar">
           <input type="search" id="asgSearch" style="min-width:220px" placeholder="Filter course, title, TA, instructor, notes..." oninput="renderTable()">
@@ -383,7 +382,7 @@
         </div>
         <div class="batch-bar">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <button type="button" class="btn sm" id="btnOpenAddAsgModal" onclick="openAddAsgModal()"
+            <button type="button" class="btn secondary sm" id="btnOpenAddAsgModal" onclick="openAddAsgModal()"
                     data-tip="Manually add a new TA and/or course row to Assignments for this academic cycle (supports brand-new courses and open unassigned slots)."
                     aria-label="Add a new TA or course assignment row">+ Add TA / Course Row</button>
             <button type="button" class="btn secondary sm" id="btnSelectReadyChange" onclick="selectReadyOrChangeRows()"
@@ -567,7 +566,10 @@
       <div class="card">
         <div class="row" style="margin-bottom:8px">
           <div>
-            <h2 style="margin:0;font-size:17px">TA Evaluations <span id="evalSourceBadge" class="tag" style="margin-left:6px;font-weight:600"></span></h2>
+            <div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px">
+              <h2 style="margin:0;font-size:17px">TA Evaluations <span id="evalSourceBadge" class="tag" style="margin-left:6px;font-weight:600"></span></h2>
+              <div id="evalDueDatesInline" class="muted" style="font-size:12px;display:none"></div>
+            </div>
             <div id="evalTallyLine" class="muted" style="margin-top:2px"><span class="uw-spin" aria-hidden="true"></span>Loading TA evaluations...</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1941,6 +1943,10 @@
       const tabCntAsg = document.getElementById('tabCntAsg');
       if (tabCntAsg) tabCntAsg.textContent = formatTabCount(rows.length, allAsgs.length);
       document.getElementById('asgCountLabel').textContent = 'Showing ' + rows.length + ' of ' + allAsgs.length + ' assignment row(s)';
+      const keyFundedEl = document.getElementById('keyFundedCnt');
+      if (keyFundedEl) {
+        keyFundedEl.textContent = String(allAsgs.filter(a => String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes').length);
+      }
 
       const visibleReadyOrChangeCount = rows.filter(a => {
         const s = String(a.Assignment_Status || '').toUpperCase();
@@ -2021,63 +2027,99 @@
       updateBatchButtons();
     }
 
-    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + TWO-ZONE SLOT-AND-RESERVE GLYPH) ---
-    function buildCourseFillBulletSvg(c) {
+    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + EQUAL-UNIT BULLET GLYPH) ---
+    function computePolicyTieFlags(candidates) {
+      const list = Array.isArray(candidates) ? candidates : [];
+      const rankFreq = {};
+      list.forEach(r => {
+        const rk = String(r && r.Rank !== undefined && r.Rank !== null ? r.Rank : '').trim();
+        if (rk) rankFreq[rk] = (rankFreq[rk] || 0) + 1;
+      });
+      const norm = v => String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+      const isInDeptProgram = prog => /anthro|archaeolog|archy|biological\s*anth|sociocultural|magh|bio\s*a/i.test(String(prog || ''));
+      const hasPolicyData = r => Boolean(
+        norm(r.Credential_Strength) || norm(r.C_Rank_Group) || norm(r.Seniority) ||
+        norm(r.Readiness_D1) || norm(r.ACM_Score_D2)
+      );
+      const policySig = r => [
+        String(r.Rank || '').trim(),
+        isInDeptProgram(r.Program) ? '1' : '0',
+        norm(r.Credential_Strength),
+        norm(r.Guaranteed_Funding),
+        norm(r.C_Rank_Group),
+        norm(r.Seniority),
+        norm(r.Readiness_D1),
+        norm(r.ACM_Score_D2),
+        norm(r.CV_Status_D3),
+        norm(r.Transcript_Status_D4)
+      ].join('|');
+
+      const sigFreq = {};
+      list.forEach(r => {
+        const rk = String(r && r.Rank !== undefined && r.Rank !== null ? r.Rank : '').trim();
+        if (!rk || !(rankFreq[rk] > 1) || !hasPolicyData(r)) return;
+        const sig = policySig(r);
+        sigFreq[sig] = (sigFreq[sig] || 0) + 1;
+      });
+
+      return list.map(r => {
+        const rk = String(r && r.Rank !== undefined && r.Rank !== null ? r.Rank : '').trim();
+        if (!rk || !(rankFreq[rk] > 1) || !hasPolicyData(r)) return false;
+        return (sigFreq[policySig(r)] || 0) > 1;
+      });
+    }
+
+    function buildCourseFillBulletSvg(c, scale) {
       const needed = Math.max(1, Number(c.slotsNeeded || 1));
       const filled = Math.max(0, Number(c.filled || 0));
       const eligible = Math.max(0, Number(c.eligible || 0));
       const waitlisted = Math.max(0, Number(c.waitlisted || 0));
       const reserve = Math.max(0, eligible - needed);
-      const extra = Math.max(0, filled - needed);
+
+      const sc = (scale && typeof scale === 'object') ? scale : { unitStep: 12, barW: 10, maxVisibleUnits: 12 };
+      const unitStep = Number(sc.unitStep || 12);
+      const barW = Number(sc.barW || Math.max(4, unitStep - (unitStep >= 10 ? 2 : 1)));
+      const maxVisibleUnits = Number(sc.maxVisibleUnits || Math.floor(144 / unitStep));
 
       const W = 164;
       const H = 22;
-      const demandX = 2;
-      const demandW = 74;
-      const supplyW = eligible > 0 ? Math.round((Math.min(eligible, needed) / needed) * demandW * 10) / 10 : 0;
+      const padX = 2;
 
-      // Discrete unit slot segments inside Left Demand Zone (x=2..76)
-      const slotGap = needed > 1 ? Math.min(3, Math.max(1.5, Math.round((12 / needed) * 10) / 10)) : 0;
-      const slotW = Math.max(2, Math.round(((demandW - slotGap * (needed - 1)) / needed) * 10) / 10);
-      const filledInDemand = Math.min(filled, needed);
+      // Full Eligible Bench background track on exact same equal-unit scale
+      const benchUnits = Math.min(eligible, maxVisibleUnits);
+      const benchW = benchUnits > 0 ? benchUnits * unitStep : 0;
+
+      // Discrete spare bench unit pips from max(needed, filled) up to visible eligible units
+      let benchPipsHtml = '';
+      const benchStart = Math.max(needed, filled);
+      for (let bi = benchStart; bi < benchUnits; bi++) {
+        const bx = padX + bi * unitStep;
+        benchPipsHtml += '<rect x="' + bx + '" y="6" width="' + barW + '" height="10" fill="#B4A7CE" rx="1"/>';
+      }
+      if (eligible > maxVisibleUnits) {
+        const tx = padX + maxVisibleUnits * unitStep + 2;
+        benchPipsHtml += '<text x="' + tx + '" y="14.5" font-size="9.5" font-weight="600" fill="#5F6368" font-family="system-ui,-apple-system,sans-serif">+' + (eligible - maxVisibleUnits) + '</text>';
+      }
+
+      // Demand / Assigned slots foreground on the exact same unitStep
       let slotsHtml = '';
-      for (let idx = 0; idx < needed; idx++) {
-        const sx = Math.round((demandX + idx * (slotW + slotGap)) * 10) / 10;
-        if (idx < filledInDemand) {
-          slotsHtml += '<rect x="' + sx + '" y="6" width="' + slotW + '" height="10" fill="#4B2E83" rx="1.5"/>';
+      const visibleNeeded = Math.min(needed, maxVisibleUnits);
+      for (let i = 0; i < visibleNeeded; i++) {
+        const sx = padX + i * unitStep;
+        if (i < filled) {
+          slotsHtml += '<rect x="' + sx + '" y="5" width="' + barW + '" height="12" fill="#4B2E83" rx="1.5"/>';
         } else {
-          slotsHtml += '<rect x="' + sx + '" y="6" width="' + slotW + '" height="10" fill="#FCF8EE" stroke="#85754D" stroke-width="1.2" rx="1.5"/>';
+          slotsHtml += '<rect x="' + sx + '" y="5" width="' + barW + '" height="12" fill="#FCF8EE" stroke="#85754D" stroke-width="1.3" rx="1.5"/>';
         }
+      }
+      const visibleFilled = Math.min(filled, maxVisibleUnits);
+      for (let ei = needed; ei < visibleFilled; ei++) {
+        const ex = padX + ei * unitStep;
+        slotsHtml += '<rect x="' + ex + '" y="5" width="' + barW + '" height="12" fill="#85754D" rx="1.5"/>';
       }
 
-      // Right Reserve Bench Zone (x=82..162): extra assigned slots (gold) + eligible reserve pips (lavender)
-      let rightHtml = '';
-      let rx = 82;
-      if (extra > 0) {
-        const showExtra = Math.min(extra, 3);
-        for (let ei = 0; ei < showExtra; ei++) {
-          rightHtml += '<rect x="' + rx + '" y="6" width="7" height="10" fill="#85754D" rx="1.5"/>';
-          rx += 9;
-        }
-        if (extra > 3) {
-          rightHtml += '<text x="' + rx + '" y="14.5" font-size="9.5" font-weight="700" fill="#85754D" font-family="system-ui,-apple-system,sans-serif">+' + (extra - 3) + '</text>';
-          rx += 16;
-        }
-        rx += 2;
-      }
-      if (reserve > 0) {
-        const maxBenchPips = extra === 0
-          ? (reserve > 10 ? 9 : reserve)
-          : Math.min(reserve > 10 ? 9 : reserve, Math.max(1, Math.floor((142 - rx) / 6)));
-        for (let pi = 0; pi < maxBenchPips; pi++) {
-          const px = rx + pi * 6;
-          rightHtml += '<rect x="' + px + '" y="6" width="4" height="10" fill="#B4A7CE" rx="1"/>';
-        }
-        if (reserve > maxBenchPips) {
-          const tx = rx + maxBenchPips * 6 + 1;
-          rightHtml += '<text x="' + tx + '" y="14.5" font-size="9.5" font-weight="600" fill="#5F6368" font-family="system-ui,-apple-system,sans-serif">+' + (reserve - maxBenchPips) + '</text>';
-        }
-      }
+      // Needed target tick at exact right boundary of needed units
+      const tickX = padX + visibleNeeded * unitStep - 1;
 
       const gap = Number(c.gap !== undefined ? c.gap : (needed - filled));
       let gapText = 'Full';
@@ -2088,11 +2130,10 @@
         ' needed (' + gapText + ') · Eligible pool: ' + eligible + ' (spare bench reserve: ' + reserve + ') · Waitlisted: ' + waitlisted;
 
       const svg = '<svg class="fill-bullet-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-        '<rect x="' + demandX + '" y="4" width="' + demandW + '" height="14" fill="#F2F0F7" rx="2"/>' +
-        (supplyW > 0 ? ('<rect x="' + demandX + '" y="4" width="' + supplyW + '" height="14" fill="#EAE6F3" rx="2"/>') : '') +
+        (benchW > 0 ? ('<rect x="' + padX + '" y="4" width="' + benchW + '" height="14" fill="#EAE6F3" rx="2"/>') : '') +
+        benchPipsHtml +
         slotsHtml +
-        '<rect x="78" y="2" width="2" height="18" fill="#1F2933" rx="0.5"/>' +
-        rightHtml +
+        '<rect x="' + tickX + '" y="2" width="2" height="18" fill="#1F2933" rx="0.5"/>' +
         '</svg>';
 
       return '<div class="fill-bullet-cell">' + svg +
@@ -2111,9 +2152,11 @@
 
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
-      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips (click any row to inspect ranked candidates).';
-      const rankNote = (WB.actionTimestamps && WB.actionTimestamps.rankingRunLabel) ? (' · ' + WB.actionTimestamps.rankingRunLabel) : '';
-      document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open' + rankNote;
+      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench (click any row to inspect ranked candidates).';
+      const keyStaffedEl = document.getElementById('keyStaffedCnt');
+      const keyNeedsTaEl = document.getElementById('keyNeedsTaCnt');
+      if (keyStaffedEl) keyStaffedEl.textContent = String(staffedTotal);
+      if (keyNeedsTaEl) keyNeedsTaEl.textContent = String(openTotal);
 
       const activeStatuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','ACTIVE','COMPLETED'];
       const asgsByCourseQ = {};
@@ -2170,6 +2213,12 @@
         return cmp * fst.dir;
       });
 
+      const maxUnits = Math.max(4, ...allFill.map(x => Math.max(Number(x.slotsNeeded || 1), Number(x.filled || 0), Number(x.eligible || 0))));
+      const unitStep = Math.max(6, Math.min(18, Math.floor(150 / Math.min(maxUnits, 22))));
+      const barW = Math.max(4, unitStep - (unitStep >= 10 ? 2 : 1));
+      const maxVisibleUnits = Math.floor(144 / unitStep);
+      const fillScale = { unitStep: unitStep, barW: barW, maxVisibleUnits: maxVisibleUnits };
+
       const rowsHtml = visibleFill.map(c => {
         const ck = matchKey(c.course, c.quarter);
         const expanded = EXPANDED_KEYS.has(ck);
@@ -2195,15 +2244,14 @@
           '<td style="width:42px;text-align:center">' + dot + '</td>' +
           '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
-          '<td>' + buildCourseFillBulletSvg(c) + '</td>' +
+          '<td>' + buildCourseFillBulletSvg(c, fillScale) + '</td>' +
           '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
           '</tr>';
 
         if (expanded) {
           const candidates = (rankedByCourseQ[ck] || []).slice().sort((a, b) => Number(a.Rank || 999) - Number(b.Rank || 999));
-          const rankFreq = {};
-          candidates.forEach(r => { const rk = String(r.Rank); rankFreq[rk] = (rankFreq[rk] || 0) + 1; });
+          const tieFlags = computePolicyTieFlags(candidates);
 
           const courseSlots = asgsByCourseQ[ck] || [];
           const existingSlotIndexes = courseSlots.map(x => Number(x.Slot_Index || 1)).filter(n => n > 0);
@@ -2219,7 +2267,7 @@
 
           const subRows = candidates.map((r, rIdx) => {
             const em = String(r.Email || '').trim().toLowerCase();
-            const isTied = rankFreq[String(r.Rank)] > 1;
+            const isTied = Boolean(tieFlags[rIdx]);
             const isFunded = String(r.Guaranteed_Funding || '').toLowerCase() === 'yes';
             const star = isFunded ? ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
 
@@ -2270,7 +2318,7 @@
             const slotOptsHtml = slotOptionsBase.map(o => '<option value="' + o.idx + '">' + esc(o.label) + '</option>').join('');
 
             return '<tr>' +
-              '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn">Tie</span>' : '') + '</td>' +
+              '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn" data-tip="Tied on all ASE Part I criteria (B, C, D.1–D.4); ordered by submission timestamp." aria-label="Tied on all ASE Part I policy criteria">Tie</span>' : '') + '</td>' +
               '<td>' + studentProfileLink(r.Applicant_Name, r.Email, true) + star + '</td>' +
               '<td>' + esc(r.Program) + '</td>' +
               '<td class="' + liveClass + '">' + liveHtml + '</td>' +
@@ -2306,7 +2354,7 @@
         return html;
       }).join('');
 
-      const bulletColTip = 'Per-course slot-and-reserve glyph: left of black tick = Filled (purple) vs Open (gold) slots of Needed; right of tick = Extra slots (gold) and Eligible reserve pips (lavender). Hover any glyph for exact numbers.';
+      const bulletColTip = 'Equal-unit scale across all courses (1 block = 1 TA): solid Husky purple = filled slots, hollow gold = open needed slots, solid gold = extra assigned slots, black tick = slots needed, lavender track & pips = eligible bench pool. Hover any glyph for exact numbers.';
       const staffingTip = 'Course staffing status: Need N = open TA slots to fill; Full = all requested slots filled; +N extra = extra TA slots assigned beyond forecast.';
       document.getElementById('fillTable').innerHTML =
         '<table><thead><tr>' +
@@ -3033,7 +3081,20 @@
       });
     }
 
-    // --- TAB 6: TA EVALUATIONS WITH EXPANDABLE FULL-TEXT ROWS (WAVE V4) ---
+    // --- TAB 6: TA EVALUATIONS WITH EXPANDABLE FULL-TEXT ROWS (WAVE V4 / WAVE X8-X9) ---
+    function formatEvalStatusLabel(rawStatus) {
+      const st = String(rawStatus || 'NOT_STARTED').trim().toUpperCase();
+      if (!st || st === 'NOT_STARTED') return 'Not started';
+      if (st === 'PROF_EVAL_PENDING') return 'Professor evaluation pending';
+      if (st === 'TA_RESPONSE_PENDING') return 'TA response pending';
+      if (st === 'PROF_SIGN_PENDING') return 'Professor sign-off pending';
+      if (st === 'COMPLETED' || st === 'COMPLETE' || st === 'FINALIZED') return 'Completed';
+      if (st === 'ESCALATED') return 'Escalated';
+      const cleaned = st.replace(/_/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+      const capped = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+      return capped.replace(/\bta\b/gi, 'TA').replace(/\bpdf\b/gi, 'PDF');
+    }
+
     function classifyEvalBucket(statusRaw) {
       const st = String(statusRaw || 'NOT_STARTED').trim().toUpperCase();
       if (st === 'COMPLETED' || st === 'COMPLETE' || st === 'FINALIZED') return 'COMPLETED';
@@ -3111,7 +3172,7 @@
 
       const bodyContent = sections.length
         ? ('<div class="eval-detail-grid">' + sections.join('') + '</div>')
-        : '<div class="muted">No evaluation narrative, ratings, or duties text recorded yet (current status: ' + esc(ev.status || 'NOT_STARTED') + ').</div>';
+        : '<div class="muted">No evaluation narrative, ratings, or duties text recorded yet (current status: ' + esc(formatEvalStatusLabel(ev.status)) + ').</div>';
 
       const sigParts = [];
       if (ev.profSignature) sigParts.push('Instructor signature: ' + esc(ev.profSignature));
@@ -3146,7 +3207,7 @@
         const dutiesTxt = Array.isArray(ev.dutiesList) ? ev.dutiesList.join(' ') : '';
         const hay = [
           ev.term, ev.courseCode, courseTitleFor(ev.courseCode),
-          ev.taName, ev.taEmail, ev.profName, ev.profEmail, ev.status,
+          ev.taName, ev.taEmail, ev.profName, ev.profEmail, ev.status, formatEvalStatusLabel(ev.status),
           ev.overallRating, ev.evalBasis, ev.visitationDescription,
           ev.strengths, ev.concerns, ev.feedback, ev.taResponse,
           ratingsTxt, dutiesTxt, ev.otherDuties
@@ -3187,6 +3248,35 @@
       const tbody = document.getElementById('evalsBody');
       if (!tbody) return;
       const sum = WB.taEvaluationsSummary || {};
+      const dueInline = document.getElementById('evalDueDatesInline');
+      if (dueInline) {
+        const liveVisible = (!WB.safeModeActive && !WB.isDryRunCycle) || Number(sum.liveCount || 0) > 0;
+        const dl = WB.taEvalDeadlines || {};
+        const termMap = (dl && dl.termDueDates && typeof dl.termDueDates === 'object') ? dl.termDueDates : {};
+        const termKeys = Object.keys(termMap);
+        let pickedTerm = '';
+        if (qf !== 'ALL' && termMap[qf]) {
+          pickedTerm = qf;
+        } else {
+          const firstLive = allRows.find(r => !r.isSafeMode && r.term && termMap[r.term]);
+          if (firstLive) pickedTerm = firstLive.term;
+          else if (termKeys.length) pickedTerm = termKeys[0];
+        }
+        const info = pickedTerm ? termMap[pickedTerm] : null;
+        if (liveVisible && info && (info.profEval || info.taRespond || info.profSign)) {
+          const adjUrl = WB.launchEvalDeadlinesUrl || ((WB.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '') + '&section=eval-deadlines');
+          const termLabel = info.quarterKey || pickedTerm;
+          dueInline.innerHTML =
+            'Due (' + esc(termLabel) + '): Eval ' + esc(info.profEval || '—') +
+            ' · TA response ' + esc(info.taRespond || '—') +
+            ' · Sign-off ' + esc(info.profSign || '—') +
+            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens Launch Control Center Step 8 (TA Evaluation Deadlines) to edit the quarter end date and stage offsets synced to TA_Evaluations → Settings." aria-label="Adjust TA evaluation due dates in Launch Control Center Step 8">Adjust dates ↗</a>';
+          dueInline.style.display = 'inline-block';
+        } else {
+          dueInline.innerHTML = '';
+          dueInline.style.display = 'none';
+        }
+      }
       const hasMixedSources = (allRows.some(r => r.isSafeMode) && allRows.some(r => !r.isSafeMode)) ||
         (Number(sum.liveCount || 0) > 0 && Number(sum.sandboxCount || 0) > 0);
 
@@ -3227,7 +3317,7 @@
           '<td style="text-align:center"><button type="button" class="expand-btn" aria-label="Toggle full evaluation text">' + (expanded ? '▾' : '▸') + '</button></td>' +
           '<td><strong>' + esc(ev.term || '—') + '</strong>' + sandboxTag + '<br>' + courseTipSpan(ev.courseCode, true) + '</td>' +
           '<td>' + taDisplay + '</td>' +
-          '<td class="' + stClass + '"><strong>' + esc(ev.status || 'NOT_STARTED') + '</strong>' + dateNote + '</td>' +
+          '<td class="' + stClass + '"><strong>' + esc(formatEvalStatusLabel(ev.status)) + '</strong>' + dateNote + '</td>' +
           '<td>' + ratingBadge + tsBadge + '</td>' +
           '<td style="white-space:nowrap">' + linkParts.join(' ') + '</td>' +
           '</tr>';
@@ -3372,26 +3462,33 @@
           (cov.uncoveredItems || []).map(u => studentProfileLink(u.studentName, u.studentEmail, true) + ' ⭐ (' + esc(u.quarterLabel) + ': ' + esc(u.state) + ')').join('; ');
       }
 
+      const ciRows = Array.isArray(d.midQuarterCheckIns) ? d.midQuarterCheckIns : [];
+      const ciSum = d.midQuarterSummary || {};
+      const ciDone = Number(ciSum.submitted || 0) + Number(ciSum.reviewed || 0);
+      const ciTotal = Number(ciSum.total !== undefined ? ciSum.total : ciRows.length);
+      const evalRows = Array.isArray(d.taEvaluations) ? d.taEvaluations : [];
+      const evSum = d.taEvaluationsSummary || {};
+      const evDone = Number(evSum.completed || 0);
+      const evTotal = Number(evSum.total !== undefined ? evSum.total : evalRows.length);
+
       document.getElementById('kpiGrid').innerHTML = [
         ['Funded Covered ⭐', cov.coveredCount + '/' + cov.totalObligations],
-        ['Offers Sent', (an.funnel.OFFER_SENT || 0) + (an.funnel.CHANGE_SENT || 0)],
         ['Accepted', an.funnel.ACCEPTED || 0],
         ['Declined', an.funnel.DECLINED || 0],
-        ['Double-Booked', (an.doubleBookings || []).length],
-        ['First-Time TAs', (an.firstTimeTAs || []).length]
+        ['First-Time TAs', (an.firstTimeTAs || []).length],
+        ['Mid-Quarter Check-Ins', ciDone + '/' + ciTotal],
+        ['TA Evaluations', evDone + '/' + evTotal]
       ].map(k => '<div class="kpi"><div class="num">' + esc(k[1]) + '</div><div class="lbl">' + esc(k[0]) + '</div></div>').join('');
 
       document.getElementById('tabCntAsg').textContent = (d.assignments || []).length;
       document.getElementById('tabCntFill').textContent = (an.courseFill || []).length;
       const jdSum = d.jobDescriptionSummary || { rows: [], counts: { total: 0 } };
       document.getElementById('tabCntJd').textContent = (jdSum.counts && jdSum.counts.total !== undefined) ? jdSum.counts.total : (jdSum.rows || []).length;
-      const ciRows = Array.isArray(d.midQuarterCheckIns) ? d.midQuarterCheckIns : [];
       const tabCntCi = document.getElementById('tabCntCheckIns');
       if (tabCntCi) tabCntCi.textContent = ciRows.length;
       const lnkCiForm = document.getElementById('lnkOpenCheckInForm');
       if (lnkCiForm) lnkCiForm.href = (d.appUrl || '') + '?view=mid-quarter-checkin';
 
-      const evalRows = Array.isArray(d.taEvaluations) ? d.taEvaluations : [];
       const tabCntEv = document.getElementById('tabCntEvals');
       if (tabCntEv) tabCntEv.textContent = evalRows.length;
       const lnkEvalSys = document.getElementById('lnkOpenEvalSystem');

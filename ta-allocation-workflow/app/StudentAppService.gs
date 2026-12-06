@@ -2019,6 +2019,43 @@ function getWorkbenchData(cycleId) {
     evalBundle.error = e && e.message ? e.message : String(e);
   }
 
+  let taEvalDeadlines = {
+    exists: false,
+    settingsTabUrl: (settings && settings.TA_EVAL_SPREADSHEET_ID)
+      ? ('https://docs.google.com/spreadsheets/d/' + settings.TA_EVAL_SPREADSHEET_ID + '/edit')
+      : '',
+    stepDaysBeforeEnd: { prof_eval: 14, ta_respond: 7, prof_sign: 0 },
+    quarterEndDates: typeof QUARTER_END_DATES_ !== 'undefined' ? Object.assign({}, QUARTER_END_DATES_) : {},
+    termDueDates: {}
+  };
+  let parsedEvalSettings = {
+    stepDaysBeforeEnd: taEvalDeadlines.stepDaysBeforeEnd,
+    quarterEndDates: taEvalDeadlines.quarterEndDates,
+    minStepDays: 3,
+    dueDays: 14
+  };
+  try {
+    if (typeof readExternalTaEvalSettings_ === 'function') {
+      const extSet = readExternalTaEvalSettings_(settings);
+      if (extSet && typeof extSet === 'object') {
+        parsedEvalSettings = (extSet.parsed && typeof extSet.parsed === 'object') ? extSet.parsed : parsedEvalSettings;
+        taEvalDeadlines = {
+          exists: Boolean(extSet.exists),
+          settingsTabUrl: extSet.settingsTabUrl || taEvalDeadlines.settingsTabUrl,
+          stepDaysBeforeEnd: (parsedEvalSettings && parsedEvalSettings.stepDaysBeforeEnd) || { prof_eval: 14, ta_respond: 7, prof_sign: 0 },
+          quarterEndDates: (parsedEvalSettings && parsedEvalSettings.quarterEndDates) || taEvalDeadlines.quarterEndDates,
+          termDueDates: {}
+        };
+      }
+    }
+  } catch (e) {}
+  taEvalDeadlines.termDueDates = buildWorkbenchEvalTermDueDates_(
+    Array.isArray(evalBundle.rows) ? evalBundle.rows : [],
+    targetCycleObj,
+    parsedEvalSettings
+  );
+  const launchEvalDeadlinesUrl = (appUrl || '') + '?view=launch&cycle=' + encodeURIComponent(targetCycle) + '&section=eval-deadlines';
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -2037,6 +2074,8 @@ function getWorkbenchData(cycleId) {
     taEvaluationsSourceLabel: String(evalBundle.sourceLabel || ''),
     taEvaluationsError: String(evalBundle.error || ''),
     taEvalWebAppUrl: String(settings.TA_EVAL_WEB_APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim(),
+    taEvalDeadlines: taEvalDeadlines,
+    launchEvalDeadlinesUrl: launchEvalDeadlinesUrl,
     studentRosterOptions: rosterAndCourses.studentRosterOptions,
     knownCourseOptions: rosterAndCourses.knownCourseOptions,
     courseTitles: courseTitles,
@@ -2056,6 +2095,111 @@ function getWorkbenchData(cycleId) {
       part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : ''
     }
   };
+}
+
+/**
+ * Wave X9: Pure helper computing formatted short TA evaluation due dates
+ * (`profEval`, `taRespond`, `profSign`, plus `quarterEnd`) for every distinct
+ * term in `evalRows` and the active cycle's canonical AU/WI/SP quarters.
+ */
+function buildWorkbenchEvalTermDueDates_(evalRows, cycleObj, evalSettings, nowDate) {
+  const refDate = (nowDate && typeof nowDate.getTime === 'function' && !isNaN(nowDate.getTime()))
+    ? new Date(nowDate.getTime())
+    : new Date();
+  const es = (evalSettings && typeof evalSettings === 'object') ? evalSettings : {};
+  const dayMs = 24 * 60 * 60 * 1000;
+  const daysShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function fallbackQuarterKey(rawTerm) {
+    const m = String(rawTerm || '').trim().match(/^(autumn|aut|au|fall|fa|winter|win|wi|spring|spr|sp|summer|sum|su)\.?\s*'?\s*(\d{4}|\d{2})$/i);
+    if (!m) return null;
+    const q = m[1].toLowerCase();
+    const name = /^(au|fa)/.test(q) ? 'Autumn' : /^wi/.test(q) ? 'Winter' : /^sp/.test(q) ? 'Spring' : 'Summer';
+    return name + ' ' + (m[2].length === 2 ? '20' + m[2] : m[2]);
+  }
+
+  function resolveQuarterKey(term) {
+    if (typeof quarterKey_ === 'function') return quarterKey_(term);
+    return fallbackQuarterKey(term);
+  }
+
+  function parseIsoEnd(iso) {
+    const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20, 0, 0));
+  }
+
+  function resolveEndDate(term, qKey) {
+    if (qKey && es.quarterEndDates && es.quarterEndDates[qKey]) {
+      const parsed = parseIsoEnd(es.quarterEndDates[qKey]);
+      if (parsed) return parsed;
+    }
+    if (typeof quarterEndDate_ === 'function') {
+      const d = quarterEndDate_(term);
+      if (d instanceof Date && !isNaN(d.getTime())) return d;
+    }
+    if (qKey && typeof QUARTER_END_DATES_ !== 'undefined' && QUARTER_END_DATES_[qKey]) {
+      return parseIsoEnd(QUARTER_END_DATES_[qKey]);
+    }
+    return null;
+  }
+
+  function resolveStepDate(term, step, endDate) {
+    if (typeof liveTaEvalDueDate_ === 'function') {
+      return liveTaEvalDueDate_(term, step, refDate, es);
+    }
+    const dueDays = (es.dueDays !== undefined && es.dueDays !== null) ? Number(es.dueDays) : 14;
+    if (!endDate || isNaN(endDate.getTime()) || endDate.getTime() < refDate.getTime()) {
+      return new Date(refDate.getTime() + dueDays * dayMs);
+    }
+    const offsets = es.stepDaysBeforeEnd || {};
+    const defOff = step === 'prof_eval' ? 14 : (step === 'ta_respond' ? 7 : 0);
+    const daysBefore = (offsets[step] !== undefined && offsets[step] !== null) ? Number(offsets[step]) : defOff;
+    const minStepDays = (es.minStepDays !== undefined && es.minStepDays !== null) ? Number(es.minStepDays) : 3;
+    return new Date(Math.max(endDate.getTime() - daysBefore * dayMs, refDate.getTime() + minStepDays * dayMs));
+  }
+
+  function fmtShort(dateObj) {
+    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return '';
+    if (typeof formatLiveEvalDueDate_ === 'function') return formatLiveEvalDueDate_(dateObj, 'short');
+    return daysShort[dateObj.getUTCDay()] + ', ' + monthsShort[dateObj.getUTCMonth()] + ' ' + dateObj.getUTCDate();
+  }
+
+  const terms = [];
+  const seen = new Set();
+  function addTerm(raw) {
+    const t = String(raw || '').trim();
+    if (!t || seen.has(t)) return;
+    seen.add(t);
+    terms.push(t);
+  }
+
+  (evalRows || []).forEach(function (r) {
+    if (r && r.term) addTerm(r.term);
+  });
+  if (cycleObj && typeof cycleObj === 'object') {
+    addTerm(cycleObj.Quarter_AU);
+    addTerm(cycleObj.Quarter_WI);
+    addTerm(cycleObj.Quarter_SP);
+  }
+
+  const out = {};
+  terms.forEach(function (term) {
+    const qKey = resolveQuarterKey(term);
+    const endDate = resolveEndDate(term, qKey);
+    const entry = {
+      term: term,
+      quarterKey: qKey || term,
+      quarterEnd: endDate ? fmtShort(endDate) : '',
+      profEval: fmtShort(resolveStepDate(term, 'prof_eval', endDate)),
+      taRespond: fmtShort(resolveStepDate(term, 'ta_respond', endDate)),
+      profSign: fmtShort(resolveStepDate(term, 'prof_sign', endDate))
+    };
+    out[term] = entry;
+    if (qKey && !out[qKey]) out[qKey] = entry;
+  });
+  return out;
 }
 
 /**
@@ -2886,6 +3030,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_,
     updateManualStatusOverridesMap_,
+    buildWorkbenchEvalTermDueDates_,
     buildWorkbenchRosterAndCourseOptions_,
     addManualAssignmentRow,
     updateAssignmentsBatch,
