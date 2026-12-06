@@ -321,7 +321,7 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
 // ---------------------------------------------------------------------------
 test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-workflow (24 .gs) compile cleanly in combined V8 global scope', () => {
   [
-    { dir: appDir, expected: 22 },
+    { dir: appDir, expected: 23 },
     { dir: gprAppDir, expected: 24 }
   ].forEach(({ dir, expected }) => {
     const gsFiles = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort();
@@ -336,7 +336,7 @@ test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-w
 // ---------------------------------------------------------------------------
 test('R-GUARD-2: All 11 TA HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

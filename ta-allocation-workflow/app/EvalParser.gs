@@ -19,16 +19,32 @@ function normalizeOeaQuarterCode_(rawTerm) {
 
 function extractOeaAcmScores_(fullText) {
   const results = [];
-  const chunks = String(fullText || '').split(/Term:/i);
-  for (let i = 1; i < chunks.length; i++) {
-    const chunk = chunks[i];
-    if (chunk.indexOf('Overall Summative Rating') === -1) continue;
-    const medianMatch = chunk.match(/(\d\.\d)[\s\n]+(\d\.\d)[\s\n]*\(0=lowest;\s*5=highest\)/i);
-    if (!medianMatch) continue;
+  const textStr = String(fullText || '');
+  const rawChunks = textStr.split(/Term:/i);
+  const chunks = rawChunks.length > 1 ? rawChunks.slice(1) : [textStr];
 
-    // Extract raw term immediately following "Term:"
-    const termLineMatch = chunk.match(/^\s*([^\r\n|;]+?)(?=\s+(?:Course|Instructor|Enrollment|Section|Overall|Department|Form)\b|\r|\n|$)/i);
-    const term = termLineMatch ? termLineMatch[1].trim() : '';
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    const hasSummative = chunk.indexOf('Overall Summative Rating') !== -1;
+    const medianMatch = chunk.match(/(\d\.\d)[\s\n]+(\d\.\d)[\s\n]*\(0=lowest;\s*5=highest\)/i);
+    const inlineMatch = !medianMatch
+      ? chunk.match(/Adjusted\s+Combined\s+Median\s*[:=\-]?\s*(\d\.\d)/i)
+      : null;
+    if (!medianMatch && !inlineMatch) continue;
+    if (medianMatch && !hasSummative && rawChunks.length > 1) continue;
+
+    const acmVal = medianMatch ? parseFloat(medianMatch[2]) : parseFloat(inlineMatch[1]);
+    if (isNaN(acmVal)) continue;
+
+    // Extract raw term immediately following "Term:" (or inline term when no Term: split)
+    let term = '';
+    if (rawChunks.length > 1) {
+      const termLineMatch = chunk.match(/^\s*([^\r\n|;]+?)(?=\s+(?:Course|Instructor|Enrollment|Section|Overall|Department|Form)\b|\r|\n|$)/i);
+      term = termLineMatch ? termLineMatch[1].trim() : '';
+    } else {
+      const anyTermMatch = chunk.match(/\b((?:AUTUMN|AUT|FALL|WINTER|WTR|WIN|SPRING|SPR|SUMMER|SUM)\.?\s*'?\s*(?:20\d{2}|\d{2}))\b/i);
+      term = anyTermMatch ? anyTermMatch[1].trim() : '';
+    }
     const quarterCode = normalizeOeaQuarterCode_(term) || normalizeOeaQuarterCode_(chunk.slice(0, 260));
 
     // Extract course code (UW Anthropology prefixes first, then generic course pattern)
@@ -69,10 +85,60 @@ function extractOeaAcmScores_(fullText) {
       quarterCode: quarterCode,
       courseCode: courseCode,
       courseTitle: courseTitle,
-      adjustedMedian: parseFloat(medianMatch[2])
+      adjustedMedian: acmVal
     });
   }
   return results;
+}
+
+/**
+ * Wave AA8: Parses `appRow.OEA_File_IDs` via OCR + `extractOeaAcmScores_()`,
+ * ensures the `OEA_Evals_JSON` column exists in row 1 of `appTab`, writes
+ * `OEA_Evals_JSON` (and updates `OEA_Mean_ACM` if blank), and returns the
+ * parsed per-quarter/per-course evaluation array.
+ */
+function parseOeaEvaluationsForApplicationRow_(appRow, appTab, liveHeaders) {
+  if (!appRow) return [];
+  const idsStr = String(appRow.OEA_File_IDs || '').trim();
+  if (!idsStr) return [];
+  const fileIds = idsStr.split(/[\s,]+/).filter(Boolean);
+  const allScores = [];
+  fileIds.forEach(function (fid) {
+    try {
+      if (typeof ocrDriveFileText_ === 'function') {
+        const text = ocrDriveFileText_(fid);
+        allScores.push.apply(allScores, extractOeaAcmScores_(text));
+      }
+    } catch (e) {
+      // Keep partial results if one Drive file fails OCR
+    }
+  });
+
+  if (appTab && appRow._rowNumber) {
+    let headers = Array.isArray(liveHeaders) && liveHeaders.length
+      ? liveHeaders.slice()
+      : ((appTab.getLastColumn && appTab.getLastColumn() >= 1)
+          ? appTab.getRange(1, 1, 1, appTab.getLastColumn()).getValues()[0].map(function (h) { return String(h || '').trim(); })
+          : (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.Applications ? SHEET_SCHEMAS_.Applications.slice() : []));
+    let evalsJsonColIdx = headers.indexOf('OEA_Evals_JSON');
+    if (evalsJsonColIdx === -1 && appTab.getRange) {
+      evalsJsonColIdx = headers.length;
+      headers.push('OEA_Evals_JSON');
+      appTab.getRange(1, evalsJsonColIdx + 1).setValue('OEA_Evals_JSON');
+      if (Array.isArray(liveHeaders)) liveHeaders.push('OEA_Evals_JSON');
+    }
+    const meanColIdx = headers.indexOf('OEA_Mean_ACM');
+    const summary = summarizeOeaScores_(allScores);
+    if (evalsJsonColIdx !== -1 && appTab.getRange) {
+      appTab.getRange(appRow._rowNumber, evalsJsonColIdx + 1).setValue(allScores.length ? JSON.stringify(allScores) : '');
+    }
+    const hasExistingMean = appRow.OEA_Mean_ACM !== '' && appRow.OEA_Mean_ACM !== null && appRow.OEA_Mean_ACM !== undefined;
+    if (meanColIdx !== -1 && !hasExistingMean && summary.meanAcm !== null && appTab.getRange) {
+      appTab.getRange(appRow._rowNumber, meanColIdx + 1).setValue(summary.meanAcm);
+    }
+  }
+
+  return allScores;
 }
 
 function summarizeOeaScores_(evals) {
@@ -134,6 +200,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeOeaQuarterCode_,
     extractOeaAcmScores_,
+    parseOeaEvaluationsForApplicationRow_,
     summarizeOeaScores_,
     parseOeaEvaluationsBatch
   };

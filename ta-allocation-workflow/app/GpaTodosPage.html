@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPA Meeting To-Do List — UW Anthropology</title>
+  <style>
+    :root {
+      --primary: #4B2E83;
+      --dark: #331F5C;
+      --accent: #85754D;
+      --gold-soft: #B7A57A;
+      --tint: #F5F2F9;
+      --gold-tint: #F8F6F0;
+      --border: #DCD8E6;
+      --rule: #E5E7EB;
+      --text: #1F2933;
+      --muted: #5F6368;
+      --bg: #F8F8FA;
+      --ok-bg: #EEF7F1;
+      --ok-fg: #1B5E38;
+      --warn-bg: #FCF6E8;
+      --warn-fg: #7C5200;
+      --alert-bg: #FDF0F0;
+      --alert-fg: #991B1B;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 24px 16px;
+      border-bottom: 4px solid var(--accent);
+    }
+    .hdr-wrap { max-width: 1140px; margin: 0 auto; }
+    .hdr-eyebrow-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 11.5px;
+      opacity: .92;
+    }
+    .hdr-kicker { font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    .hdr-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      margin-top: 6px;
+    }
+    header h1 { margin: 0; font-size: 21px; font-weight: 700; }
+    .hdr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .hdr-btn {
+      display: inline-block;
+      padding: 5px 11px;
+      background: rgba(255,255,255,.14);
+      border: 1px solid rgba(255,255,255,.35);
+      color: #fff;
+      text-decoration: none;
+      border-radius: 3px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .hdr-btn:hover { background: rgba(255,255,255,.24); }
+    main { max-width: 1140px; margin: 20px auto 72px; padding: 0 18px; }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin-bottom: 14px;
+    }
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .filter-btn {
+      padding: 8px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: inherit;
+      color: var(--dark);
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .filter-btn:hover { background: var(--tint); border-color: var(--primary); }
+    .filter-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .search-input {
+      min-width: 260px;
+      flex: 0 1 320px;
+      padding: 8px 11px;
+      font-size: 13.5px;
+      font-family: inherit;
+      border: 1.5px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
+      background: #fff;
+    }
+    .search-input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { border: 1px solid var(--rule); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th {
+      background: #F6F5F8;
+      color: #374151;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: .03em;
+      font-weight: 700;
+    }
+    .status-select {
+      padding: 5px 8px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      border-radius: 3px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      min-width: 126px;
+    }
+    .status-select.st-not-started { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--gold-soft); }
+    .status-select.st-in-progress { background: var(--tint); color: var(--dark); border-color: var(--primary); }
+    .status-select.st-completed { background: var(--ok-bg); color: var(--ok-fg); border-color: #B7DEC5; }
+    .save-state { font-size: 11.5px; margin-top: 4px; min-height: 16px; color: var(--muted); }
+    .save-state.ok { color: var(--ok-fg); font-weight: 700; }
+    .save-state.err { color: var(--alert-fg); font-weight: 700; }
+    .student-cell a.stu-link { font-weight: 700; color: var(--primary); text-decoration: none; }
+    .student-cell a.stu-link:hover { text-decoration: underline; }
+    .mygrad-link {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #5B4E2D;
+      background: var(--gold-tint);
+      border: 1px solid var(--gold-soft);
+      border-radius: 3px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .mygrad-link:hover { background: #EFE9D8; }
+    .due-tag {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 3px;
+      background: var(--tint);
+      color: var(--dark);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .meeting-date-stamp {
+      display: inline-block;
+      padding: 2px 7px;
+      margin-bottom: 4px;
+      font-size: 12px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--dark);
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+    .note-preview { font-size: 12.5px; color: var(--muted); white-space: pre-line; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    #todoTooltip {
+      display: none;
+      position: fixed;
+      z-index: 999;
+      max-width: 340px;
+      background: #1F2933;
+      color: #fff;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(0,0,0,.22);
+      pointer-events: none;
+      white-space: pre-line;
+    }
+    .uw-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(75, 46, 131, 0.22);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: uwSpin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr-wrap">
+      <div class="hdr-eyebrow-row">
+        <div class="hdr-kicker">UW Anthropology · Graduate Program Advisor &amp; Coordinator</div>
+        <div>Signed in as <strong><?= viewerEmail ?></strong> · <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a></div>
+      </div>
+      <div class="hdr-title-row">
+        <h1>GPA Meeting To-Do List</h1>
+        <div class="hdr-actions" id="hdrActions">
+          <a id="lnkLaunch" class="hdr-btn" href="?view=launch" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open Launch Control Center">Launch Control Center ↗</a>
+          <a id="lnkSheet" class="hdr-btn" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Master Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Master Sheet">Open Master Sheet ↗</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="toolbar">
+        <div class="filter-group" id="todoFilterBar" role="group" aria-label="Filter To-Do items by status">
+          <button type="button" class="filter-btn" data-status="Not started" onclick="setStatusFilter('Not started')">Not started (<span id="cntNotStarted">0</span>)</button>
+          <button type="button" class="filter-btn" data-status="In progress" onclick="setStatusFilter('In progress')">In progress (<span id="cntInProgress">0</span>)</button>
+          <button type="button" class="filter-btn" data-status="Completed" onclick="setStatusFilter('Completed')">Completed (<span id="cntCompleted">0</span>)</button>
+          <button type="button" class="filter-btn active" data-status="ALL" onclick="setStatusFilter('ALL')">All (<span id="cntAll">0</span>)</button>
+        </div>
+        <input type="search" id="todoSearch" class="search-input" placeholder="Filter student, task, or meeting note..." oninput="renderTodosTable()" aria-label="Filter student, task, or meeting note">
+      </div>
+      <div id="todoTableContainer">
+        <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPA Meeting To-Do List...</p>
+      </div>
+    </div>
+  </main>
+  <div id="todoTooltip" role="tooltip"></div>
+
+  <script>
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, appUrl: '', sheetUrl: '', mygradListUrl: '' };
+    let ACTIVE_STATUS_FILTER = 'ALL';
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    (function initTodoTooltips() {
+      if (typeof document === 'undefined' || !document.addEventListener) return;
+      const tipEl = document.getElementById('todoTooltip');
+      if (!tipEl) return;
+      document.addEventListener('mouseover', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        const txt = target.getAttribute('data-tip');
+        if (!txt) return;
+        tipEl.textContent = txt;
+        tipEl.style.display = 'block';
+      });
+      document.addEventListener('mousemove', e => {
+        if (tipEl.style.display !== 'block') return;
+        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
+        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
+        tipEl.style.left = Math.max(8, x) + 'px';
+        tipEl.style.top = Math.max(8, y) + 'px';
+      });
+      document.addEventListener('mouseout', e => {
+        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+        if (!target) return;
+        tipEl.style.display = 'none';
+      });
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
+      }
+    })();
+
+    function statusSelectClass(status) {
+      if (status === 'Completed') return 'st-completed';
+      if (status === 'In progress') return 'st-in-progress';
+      return 'st-not-started';
+    }
+
+    function recomputeCounts() {
+      const todos = PAGE_DATA.todos || [];
+      let ns = 0, ip = 0, cp = 0;
+      todos.forEach(t => {
+        if (t.status === 'Completed') cp++;
+        else if (t.status === 'In progress') ip++;
+        else ns++;
+      });
+      PAGE_DATA.counts = { notStarted: ns, inProgress: ip, completed: cp, total: todos.length };
+      document.getElementById('cntNotStarted').textContent = String(ns);
+      document.getElementById('cntInProgress').textContent = String(ip);
+      document.getElementById('cntCompleted').textContent = String(cp);
+      document.getElementById('cntAll').textContent = String(todos.length);
+    }
+
+    function setStatusFilter(statusVal) {
+      ACTIVE_STATUS_FILTER = statusVal || 'ALL';
+      const bar = document.getElementById('todoFilterBar');
+      if (bar && bar.querySelectorAll) {
+        bar.querySelectorAll('.filter-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.getAttribute('data-status') === ACTIVE_STATUS_FILTER);
+        });
+      }
+      renderTodosTable();
+    }
+
+    function onTodoStatusChange(sel, todoId) {
+      const nextStatus = sel.value;
+      sel.className = 'status-select ' + statusSelectClass(nextStatus);
+      const stateEl = document.getElementById('saveState_' + todoId);
+      if (stateEl) {
+        stateEl.className = 'save-state';
+        stateEl.innerHTML = SPIN_HTML + 'Saving...';
+      }
+      sel.disabled = true;
+      google.script.run
+        .withSuccessHandler(() => {
+          sel.disabled = false;
+          const item = (PAGE_DATA.todos || []).find(t => t.todoId === todoId);
+          if (item) item.status = nextStatus;
+          recomputeCounts();
+          if (ACTIVE_STATUS_FILTER !== 'ALL' && ACTIVE_STATUS_FILTER !== nextStatus) {
+            renderTodosTable();
+            return;
+          }
+          if (stateEl) {
+            stateEl.className = 'save-state ok';
+            stateEl.textContent = 'Saved';
+          }
+        })
+        .withFailureHandler(err => {
+          sel.disabled = false;
+          if (stateEl) {
+            stateEl.className = 'save-state err';
+            stateEl.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err));
+          }
+        })
+        .updateGpaTodoStatus(todoId, nextStatus);
+    }
+
+    function renderTodosTable() {
+      const container = document.getElementById('todoTableContainer');
+      const all = PAGE_DATA.todos || [];
+      const qEl = document.getElementById('todoSearch');
+      const q = (qEl && qEl.value ? qEl.value : '').trim().toLowerCase();
+
+      const filtered = all.filter(t => {
+        if (ACTIVE_STATUS_FILTER !== 'ALL' && t.status !== ACTIVE_STATUS_FILTER) return false;
+        if (!q) return true;
+        const hay = [t.studentName, t.studentEmail, t.taskText, t.noteText, t.meetingDate, t.dueDate].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = '<p class="muted" style="margin:6px 0">' +
+          (all.length ? 'No To-Do items match the selected filter.' : 'No action items recorded yet. Add meeting notes on any student profile to populate this list.') +
+          '</p>';
+        return;
+      }
+
+      const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+      const rowsHtml = filtered.map(t => {
+        const mgHref = t.mygradStudentUrl || fallbackMgUrl;
+        const mgTip = t.mygradStudentUrl
+          ? ('Open ' + (t.studentName || t.studentEmail) + '\'s MyGrad Student Page in a new tab.')
+          : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
+        const profTip = 'Open ' + (t.studentName || t.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const dueHtml = t.dueDate ? '<div class="due-tag">Due ' + esc(t.dueDate) + '</div>' : '';
+        const dateStampHtml = t.meetingDate ? '<div class="meeting-date-stamp">' + esc(t.meetingDate) + '</div>' : '';
+        return '<tr>' +
+          '<td style="width:155px">' +
+            '<select class="status-select ' + statusSelectClass(t.status) + '" aria-label="Status for ' + esc(t.taskText) + '" onchange="onTodoStatusChange(this, \'' + esc(t.todoId) + '\')">' +
+              '<option value="Not started"' + (t.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +
+              '<option value="In progress"' + (t.status === 'In progress' ? ' selected' : '') + '>In progress</option>' +
+              '<option value="Completed"' + (t.status === 'Completed' ? ' selected' : '') + '>Completed</option>' +
+            '</select>' +
+            '<div class="save-state" id="saveState_' + esc(t.todoId) + '"></div>' +
+          '</td>' +
+          '<td class="student-cell" style="width:230px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(t.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(t.studentName || t.studentEmail) + '</a>' +
+            '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(t.studentEmail) + '</div>' +
+          '</td>' +
+          '<td>' +
+            '<div style="font-weight:600">' + esc(t.taskText) + '</div>' +
+            dueHtml +
+          '</td>' +
+          '<td style="width:320px">' +
+            dateStampHtml +
+            '<div class="note-preview">' + esc(t.notePreview || '—') + '</div>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="table-wrap"><table>' +
+          '<thead><tr><th>Status</th><th>Student</th><th>To-Do Item &amp; Due Date</th><th>Meeting Date &amp; Note Preview</th></tr></thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table></div>';
+    }
+
+    function applyPageData(data) {
+      PAGE_DATA = data || { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 } };
+      if (PAGE_DATA.appUrl) {
+        const lnkLaunch = document.getElementById('lnkLaunch');
+        if (lnkLaunch) lnkLaunch.href = PAGE_DATA.appUrl + '?view=launch';
+      }
+      if (PAGE_DATA.sheetUrl) {
+        const lnkSheet = document.getElementById('lnkSheet');
+        if (lnkSheet) {
+          lnkSheet.href = PAGE_DATA.sheetUrl;
+          lnkSheet.style.display = 'inline-block';
+        }
+      }
+      recomputeCounts();
+      renderTodosTable();
+    }
+
+    function loadTodos() {
+      google.script.run
+        .withSuccessHandler(applyPageData)
+        .withFailureHandler(err => {
+          document.getElementById('todoTableContainer').innerHTML =
+            '<p style="color:#991B1B;font-weight:700">' + esc(err && err.message ? err.message : String(err)) + '</p>';
+        })
+        .getGpaTodosPageData();
+    }
+    loadTodos();
+  </script>
+</body>
+</html>

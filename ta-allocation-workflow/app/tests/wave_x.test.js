@@ -336,7 +336,7 @@ test('X13 + X16: Both LaunchPage & WorkbenchPage show dry-run disable instructio
 // ---------------------------------------------------------------------------
 test('X-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across all 22 TA Allocation .gs AND all 12 TA Evaluation .gs files', () => {
   [
-    { dir: appDir, expected: 22, label: 'ta_allocation_22' },
+    { dir: appDir, expected: 23, label: 'ta_allocation_23' },
     { dir: taEvalDir, expected: 12, label: 'ta_evaluation_12' }
   ].forEach(({ dir, expected, label }) => {
     const gsFiles = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort();
@@ -351,7 +351,7 @@ test('X-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across al
 // ---------------------------------------------------------------------------
 test('X-GUARD-2: All 12 TA HTML pages pass zero Tufte, Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/tufte/i.test(html), f + ' contains banned "tufte" text');

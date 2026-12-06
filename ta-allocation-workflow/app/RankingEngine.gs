@@ -1246,6 +1246,29 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   };
 }
 
+/**
+ * Pure helper (Wave AA4): apply active UW Policy 3.7 blocking alerts
+ * (`ALERT`, `FINAL_ALERT`, `DROP`) to Applications rows so those students
+ * are marked ineligible across TA ranking and Workbench analytics, while
+ * informal `NOTIFICATION` and `RESOLVED` students remain eligible.
+ */
+function applyPolicy37EligibilityToApplications_(applications, policy37Alerts) {
+  const alerts = policy37Alerts || {};
+  return (applications || []).map(function (app) {
+    if (!app || typeof app !== 'object') return app;
+    const em = String(app.Student_Email || app.email || '').trim().toLowerCase();
+    const hit = em ? alerts[em] : null;
+    if (hit && hit.blocksTaEligibility) {
+      const label = String(hit.stageLabel || hit.stage || 'Academic Alert').trim();
+      return Object.assign({}, app, {
+        Academic_Alert: 'YES (Policy 3.7 ' + label + ')',
+        Policy37_Stage: String(hit.stage || '').trim().toUpperCase()
+      });
+    }
+    return app;
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normCodeKey_,
@@ -1266,6 +1289,7 @@ if (typeof module !== 'undefined' && module.exports) {
     compareApplicantsForCourse_,
     runAllocationAlgorithm_,
     deriveForecastFromRankedAndAssignments_,
-    computeWorkbenchAnalytics_
+    computeWorkbenchAnalytics_,
+    applyPolicy37EligibilityToApplications_
   };
 }

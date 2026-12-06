@@ -12,6 +12,7 @@
  *   ?view=offer&token=...  TA Offer Confirm / Decline (named TA or GPC)
  *   ?view=job-description&token=...  30-item Digital TA Job Description (Instructor, TA, or GPC)
  *   ?view=mid-quarter-checkin[&token=...]  Mid-Quarter TA Check-In Form (any @uw.edu)
+ *   ?view=gpa-todos        Cross-Student GPA Meeting To-Do List (GPA & GPC only)
  *   ?view=ta-eval-sandbox&token=...  Safe-Mode 3-stage TA Evaluation Sandbox (Instructor, TA, or GPC)
  */
 
@@ -35,6 +36,15 @@ function doGet(e) {
       '<div style="font-family:system-ui,sans-serif;max-width:600px;margin:48px auto;padding:24px;border:1px solid #f5c6cb;background:#fff5f5;border-radius:8px">' +
       '<h2 style="color:#9b1c1c;margin-top:0">Restricted View</h2>' +
       '<p>Signed in as <strong>' + email + '</strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#4B2E83;text-decoration:underline">Sign out</a>. This view is limited to the Graduate Program Coordinator and Graduate Student Administrator.</p>' +
+      '</div>'
+    ).setTitle('Access Restricted');
+  }
+
+  if (view === 'gpa-todos' && !isGpaOrGpcEmail_(email)) {
+    return HtmlService.createHtmlOutput(
+      '<div style="font-family:system-ui,sans-serif;max-width:600px;margin:48px auto;padding:24px;border:1px solid #f5c6cb;background:#fff5f5;border-radius:8px">' +
+      '<h2 style="color:#9b1c1c;margin-top:0">Restricted View</h2>' +
+      '<p>Signed in as <strong>' + email + '</strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#4B2E83;text-decoration:underline">Sign out</a>. The GPA Meeting To-Do List is restricted to the Graduate Program Advisor (GPA) and Graduate Program Coordinator (GPC).</p>' +
       '</div>'
     ).setTitle('Access Restricted');
   }
@@ -65,6 +75,7 @@ function doGet(e) {
     'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
     'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
     'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + cycleId + ')' },
+    'gpa-todos':            { file: 'GpaTodosPage',          title: 'UW Anthropology — GPA Meeting To-Do List' },
     'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Sandbox) — UW Anthropology' },
     'selftest':        { file: 'SelfTestPage',       title: 'UW Anthropology — Live Round-Trip Test Runner' }
   };

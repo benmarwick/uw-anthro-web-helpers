@@ -518,7 +518,7 @@ test('J8: WorkbenchPage applies traffic-light status colors strictly to <select 
 // ---------------------------------------------------------------------------
 test('J-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
+  assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });
@@ -537,7 +537,7 @@ test('J-GUARD-2: Single-tooltip compliance, sans-serif LaunchPage, Husky palette
   assert(!/Georgia|Times New Roman/i.test(launchHtml), 'LaunchPage must stay 100% sans-serif');
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12);
+  assert.strictEqual(htmlFiles.length, 13);
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

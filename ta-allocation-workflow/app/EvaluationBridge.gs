@@ -936,6 +936,7 @@ function buildOeaScoreSeries_(apps, courseTitles) {
       return undated.map(function (e) {
         return {
           quarterCode: e.quarterCode,
+          barLabel: e.courseCode ? (e.quarterCode ? (e.quarterCode + ' · ' + e.courseCode) : e.courseCode) : e.quarterCode,
           sortKey: 0,
           courseCode: e.courseCode,
           courseTitle: e.courseTitle,
@@ -972,9 +973,11 @@ function buildOeaScoreSeries_(apps, courseTitles) {
         const code = pref + String(yr).slice(-2);
         const matches = byQCode[code];
         if (matches && matches.length) {
+          const multiInQuarter = matches.length > 1;
           matches.forEach(function (m) {
             out.push({
               quarterCode: m.quarterCode,
+              barLabel: (multiInQuarter && m.courseCode) ? (m.quarterCode + ' · ' + m.courseCode) : m.quarterCode,
               sortKey: m.sortKey,
               courseCode: m.courseCode,
               courseTitle: m.courseTitle,
@@ -987,6 +990,7 @@ function buildOeaScoreSeries_(apps, courseTitles) {
         } else {
           out.push({
             quarterCode: code,
+            barLabel: code,
             sortKey: sk,
             courseCode: '',
             courseTitle: '',
@@ -1001,6 +1005,7 @@ function buildOeaScoreSeries_(apps, courseTitles) {
     undated.forEach(function (e) {
       out.push({
         quarterCode: e.quarterCode,
+        barLabel: e.courseCode ? (e.quarterCode ? (e.quarterCode + ' · ' + e.courseCode) : e.courseCode) : e.quarterCode,
         sortKey: 0,
         courseCode: e.courseCode,
         courseTitle: e.courseTitle,
@@ -1026,6 +1031,7 @@ function buildOeaScoreSeries_(apps, courseTitles) {
     const ym = cid.match(/(\d{4})/);
     fallbackOut.push({
       quarterCode: cid,
+      barLabel: cid,
       cycleId: cid,
       sortKey: ym ? (parseInt(ym[1], 10) * 10) : 0,
       courseCode: '',
@@ -1459,7 +1465,10 @@ function readGradReviewPublicTables_() {
 }
 
 function getUnifiedStudentProfile(studentEmail) {
-  assertAdmin_();
+  const actor = assertAdmin_();
+  const emailLower = String(studentEmail || '').trim().toLowerCase();
+  const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const appUrl = typeof getAppUrl_ === 'function' ? getAppUrl_() : '';
   const gradTables = readGradReviewPublicTables_();
   let midQuarterCheckIns = [];
   try {
@@ -1468,8 +1477,50 @@ function getUnifiedStudentProfile(studentEmail) {
   } catch (e) {
     midQuarterCheckIns = [];
   }
-  return aggregateStudentProfile_(studentEmail, {
-    applications: readTabObjects_(CONFIG.TABS.APPLICATIONS),
+
+  const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+  const studentApps = applications.filter(function (a) {
+    return String(a.Student_Email || '').trim().toLowerCase() === emailLower;
+  });
+
+  // Wave AA8: Auto-parse unparsed OEA PDFs on load so per-quarter/per-course bars populate automatically
+  const unparsedOeaApps = studentApps.filter(function (a) {
+    return String(a.OEA_File_IDs || '').trim() && !String(a.OEA_Evals_JSON || '').trim();
+  });
+  if (unparsedOeaApps.length && typeof parseOeaEvaluationsForApplicationRow_ === 'function') {
+    try {
+      const appTab = typeof getTab_ === 'function' ? getTab_(CONFIG.TABS.APPLICATIONS) : null;
+      const liveHeaders = (appTab && appTab.getLastColumn && appTab.getLastColumn() >= 1)
+        ? appTab.getRange(1, 1, 1, appTab.getLastColumn()).getValues()[0].map(function (h) { return String(h || '').trim(); })
+        : null;
+      unparsedOeaApps.forEach(function (a) {
+        try {
+          const parsed = parseOeaEvaluationsForApplicationRow_(a, appTab, liveHeaders);
+          if (parsed && parsed.length) {
+            a.OEA_Evals_JSON = JSON.stringify(parsed);
+            if ((a.OEA_Mean_ACM === '' || a.OEA_Mean_ACM === null || a.OEA_Mean_ACM === undefined) && typeof summarizeOeaScores_ === 'function') {
+              const s = summarizeOeaScores_(parsed);
+              if (s && s.meanAcm !== null) a.OEA_Mean_ACM = s.meanAcm;
+            }
+          }
+        } catch (parseErr) {}
+      });
+    } catch (e) {}
+  }
+
+  const oeaFileIds = [];
+  const seenOeaId = {};
+  studentApps.forEach(function (a) {
+    String(a.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean).forEach(function (fid) {
+      if (!seenOeaId[fid]) {
+        seenOeaId[fid] = true;
+        oeaFileIds.push(fid);
+      }
+    });
+  });
+
+  const profile = aggregateStudentProfile_(studentEmail, {
+    applications: applications,
     applicationEligibility: readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY),
     courseCriteriaMap: readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP),
     courses: readTabObjects_(CONFIG.TABS.COURSES),
@@ -1487,6 +1538,141 @@ function getUnifiedStudentProfile(studentEmail) {
     gradCourseFeedback: gradTables.gradCourseFeedback,
     gradFeedbackRecords: gradTables.gradFeedbackRecords
   });
+
+  // Wave AA4 + AA9: Policy 3.7 Academic Performance and Progress documentation
+  let progressRows = [];
+  try {
+    const pTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) || 'Academic_Progress_Actions';
+    progressRows = readTabObjects_(pTab);
+  } catch (e) {
+    progressRows = [];
+  }
+  const policy37 = typeof summarizeStudentPolicy37_ === 'function'
+    ? summarizeStudentPolicy37_(progressRows, emailLower)
+    : {
+        latestActive: null,
+        blocksTaEligibility: false,
+        daysRemaining: null,
+        isOverdue: false,
+        history: [],
+        stageGuidance: {},
+        policyUrl: 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/'
+      };
+  if (policy37 && policy37.blocksTaEligibility && policy37.latestActive && profile && profile.eligibility) {
+    profile.eligibility.academicAlert = 'YES (Policy 3.7 ' + (policy37.latestActive.stageLabel || policy37.latestActive.stage) + ')';
+    profile.eligibility.policy37BlocksTa = true;
+  }
+
+  // Wave AA5: GPA Meeting Log & TODO items (strictly restricted to GPA + GPC)
+  let noteRows = [];
+  let todoRows = [];
+  const canAccessGpaLog = typeof isGpaOrGpcEmail_ === 'function'
+    ? Boolean(isGpaOrGpcEmail_(actor, settings))
+    : false;
+  if (canAccessGpaLog) {
+    try {
+      const nTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.GPA_MEETING_NOTES) || 'GPA_Meeting_Notes';
+      noteRows = readTabObjects_(nTab);
+    } catch (e) { noteRows = []; }
+    try {
+      const tTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.GPA_TODO_ITEMS) || 'GPA_Todo_Items';
+      todoRows = readTabObjects_(tTab);
+    } catch (e) { todoRows = []; }
+  }
+  const gpaNotes = (canAccessGpaLog && typeof buildStudentGpaMeetingLog_ === 'function')
+    ? buildStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
+    : [];
+
+  let masterSheetUrl = '';
+  try {
+    if (typeof getMasterSpreadsheet_ === 'function') {
+      const mss = getMasterSpreadsheet_();
+      if (mss && typeof mss.getUrl === 'function') masterSheetUrl = mss.getUrl();
+    }
+  } catch (e) {}
+
+  let activeCycle = null;
+  try {
+    if (typeof getActiveCycleRow_ === 'function') activeCycle = getActiveCycleRow_();
+  } catch (e) {}
+  const safeModeActive = typeof isSafeModeActive_ === 'function'
+    ? Boolean(isSafeModeActive_(settings, activeCycle))
+    : (String((settings && settings.SAFE_MODE_EMAIL_ONLY) || '').trim().toUpperCase() === 'TRUE' ||
+       /-DRYRUN$/i.test(String((activeCycle && activeCycle.Cycle_ID) || (settings && settings.ACTIVE_CYCLE_ID) || '')));
+
+  profile.oeaFileIds = oeaFileIds;
+  profile.policy37 = policy37;
+  profile.gpaMeetingLog = {
+    canAccess: canAccessGpaLog,
+    notes: gpaNotes,
+    gpaTodosUrl: appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos',
+    sheetUrl: masterSheetUrl
+  };
+  profile.safeModeActive = safeModeActive;
+  profile.viewerEmail = actor;
+  profile.gpcEmail = String((settings && settings.GPC_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_EMAIL) || '').trim();
+  return profile;
+}
+
+/**
+ * Wave AA8: Admin-gated endpoint forcing re-parse of all uploaded OEA PDFs
+ * (`OEA_File_IDs`) across a student's Applications rows and returning refreshed
+ * per-quarter/per-course `oeaSparkSeries` and `oeaMeanAcm`.
+ */
+function reparseStudentOeaEvals(studentEmail) {
+  assertAdmin_();
+  const emailLower = String(studentEmail || '').trim().toLowerCase();
+  if (!emailLower) throw new Error('Missing student email for OEA re-parse.');
+  const appTab = getTab_(CONFIG.TABS.APPLICATIONS);
+  const liveHeaders = (appTab && appTab.getLastColumn && appTab.getLastColumn() >= 1)
+    ? appTab.getRange(1, 1, 1, appTab.getLastColumn()).getValues()[0].map(function (h) { return String(h || '').trim(); })
+    : (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.Applications ? SHEET_SCHEMAS_.Applications.slice() : []);
+
+  const allApps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+  const stuApps = allApps.filter(function (a) {
+    return String(a.Student_Email || '').trim().toLowerCase() === emailLower;
+  });
+
+  let parsedRows = 0;
+  let parsedScores = 0;
+  stuApps.forEach(function (a) {
+    if (!String(a.OEA_File_IDs || '').trim()) return;
+    if (typeof parseOeaEvaluationsForApplicationRow_ !== 'function') return;
+    const scores = parseOeaEvaluationsForApplicationRow_(a, appTab, liveHeaders);
+    parsedRows++;
+    parsedScores += scores.length;
+    if (scores.length) {
+      a.OEA_Evals_JSON = JSON.stringify(scores);
+      if (typeof summarizeOeaScores_ === 'function') {
+        const s = summarizeOeaScores_(scores);
+        if (s && s.meanAcm !== null) a.OEA_Mean_ACM = s.meanAcm;
+      }
+    }
+  });
+
+  if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+    SpreadsheetApp.flush();
+  }
+
+  let courseTitles = {};
+  try {
+    courseTitles = buildCourseTitlesMap_(readTabObjects_(CONFIG.TABS.COURSES));
+  } catch (e) {}
+  const oeaSparkSeries = buildOeaScoreSeries_(stuApps, courseTitles);
+  const scoredVals = oeaSparkSeries.filter(function (p) { return p && p.hasScore && p.adjustedMedian !== null; });
+  const oeaMeanAcm = scoredVals.length
+    ? parseFloat((scoredVals.reduce(function (acc, x) { return acc + Number(x.adjustedMedian); }, 0) / scoredVals.length).toFixed(2))
+    : '';
+
+  logAudit_('REPARSE_STUDENT_OEA', 'Student', emailLower, '', parsedRows + ' row(s), ' + parsedScores + ' score(s)', {});
+  return {
+    ok: true,
+    parsedRows: parsedRows,
+    parsedScores: parsedScores,
+    oeaSparkSeries: oeaSparkSeries,
+    oeaScoreSeries: oeaSparkSeries,
+    oeaMeanAcm: oeaMeanAcm
+  };
 }
 
 // ============================================================================
@@ -3902,6 +4088,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseGradCoursesSafe_,
     aggregateStudentProfile_,
     getUnifiedStudentProfile,
+    reparseStudentOeaEvals,
     syncTaEvaluationsBack_,
     syncTaEvaluationsBack,
     assertCanPushToTaEvaluations_,

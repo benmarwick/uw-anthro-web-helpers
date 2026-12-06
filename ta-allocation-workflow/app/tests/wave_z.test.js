@@ -132,7 +132,7 @@ test('Z6 + Z7 + Z8: Config exposes Grad Review URLs; LaunchService builds 10 tas
 
   const links = ls.buildGradReviewLinks_(cfg.CONFIG);
   assert(links.programUrl.includes('?view=program') && links.coordinatorUrl.includes('?view=coordinator'));
-  assert(links.rosterUrl.includes('?view=roster') && links.releaseUrl.includes('?view=release') && links.homeUrl.includes('?view=home'));
+  assert(links.rosterUrl.includes('?view=roster') && links.releaseUrl.includes('?view=release') && links.homeUrl.includes('?view=advisor'));
   assert(links.sheetUrl.includes('1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q') && links.readmeUrl.includes('grad-progress-review-workflow'));
 
   const cycle = { Cycle_ID: '2026-27', Quarter_AU: 'AUT26', Quarter_WI: 'WIN27', Quarter_SP: 'SPR27', Published_Version: 'v1.0' };
@@ -196,7 +196,7 @@ test('Z6 + Z7 + Z8: Config exposes Grad Review URLs; LaunchService builds 10 tas
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('Annual Cycle Setup'), 'Z7: Annual Cycle Setup must be renamed to Annual Cycle');
   assert(launchHtml.includes('Annual Cycle') && launchHtml.includes('id="subAnnualGradReview"') && launchHtml.includes('id="subCourseFeedback"'));
-  ['Open Program Stage (GPC Review)', 'Open Subfield Summary', 'Open Student Roster &amp; Launch', 'Open Review &amp; Release Queue', 'Open Read-Only Portal', 'Graduate Review Sheet', 'Workflow Guide (README)'].forEach(lbl => {
+  ['Open Program Stage (GPC Review)', 'Open Subfield Summary', 'Open Review &amp; Release Queue', 'Open Read-Only Portal', 'Graduate Review Sheet', 'Workflow Guide (README)'].forEach(lbl => {
     assert(launchHtml.includes(lbl), 'LaunchPage missing A6/Q3 link label: ' + lbl);
   });
 });
@@ -403,7 +403,7 @@ test('Z13: StudentAppService returns applicationEligibility; Workbench buildAppl
 // ---------------------------------------------------------------------------
 test('Z-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across all 22 TA Allocation .gs files', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
+  assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'ta_allocation_combined_wave_z_v8.gs' });
 });
@@ -413,7 +413,7 @@ test('Z-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across al
 // ---------------------------------------------------------------------------
 test('Z-GUARD-2: All 12 TA HTML pages pass zero Tufte, Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, Wave D & vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/tufte/i.test(html), f + ' contains banned "tufte" text');

@@ -1,0 +1,996 @@
+/**
+ * Wave AA: UW Graduate School Policy 3.7 Academic Performance & Progress
+ * Documentation + GPA/GPC Confidential Meeting Log & Cross-Student To-Do List.
+ *
+ * Tabs:
+ *   - Academic_Progress_Actions (append-only Policy 3.7 record + verbatim email archive)
+ *   - GPA_Meeting_Notes         (GPA & GPC only)
+ *   - GPA_Todo_Items            (GPA & GPC only; NA placeholders excluded from cross-student To-Do page)
+ */
+
+const POLICY_37_URL_ = 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/';
+
+const POLICY_37_STAGES_ = {
+  NOTIFICATION: {
+    code: 'NOTIFICATION',
+    label: 'Academic Notification',
+    blocksTaEligibility: false,
+    gradSchoolNotified: false,
+    onOfficialTranscript: false,
+    summary: 'Optional early program-level written notice alerting a student to emerging academic or progress concerns before formal Academic Alert. The Graduate School is not formally notified, and TA eligibility is NOT blocked.',
+    requirements: [
+      'Provide written notice identifying specific academic or progress concerns.',
+      'State concrete corrective steps and a review timeline.',
+      'Keep documentation in the departmental program record (Graduate School is not formally notified).',
+      'Student remains eligible for TA / ASE appointments during Academic Notification.'
+    ],
+    defaultEmailSubjectPrefix: 'Academic Notification'
+  },
+  ALERT: {
+    code: 'ALERT',
+    label: 'Academic Alert',
+    blocksTaEligibility: true,
+    gradSchoolNotified: true,
+    onOfficialTranscript: false,
+    summary: 'Formal written status recorded in program and Graduate School records (not on the official UW transcript) when a student fails to meet GPA, coursework, milestone, or satisfactory progress standards. Blocks TA eligibility until resolved.',
+    requirements: [
+      'Deliver formal written notice stating specific academic deficiencies under UW Graduate School Policy 3.7.',
+      'Specify clear, measurable conditions for resolution and an explicit resolution deadline.',
+      'Record status in program and Graduate School records (not shown on the official transcript).',
+      'Student is ineligible for TA / ASE appointments while Academic Alert is active.'
+    ],
+    defaultEmailSubjectPrefix: 'Academic Alert (UW Policy 3.7)'
+  },
+  FINAL_ALERT: {
+    code: 'FINAL_ALERT',
+    label: 'Final Academic Alert',
+    blocksTaEligibility: true,
+    gradSchoolNotified: true,
+    onOfficialTranscript: false,
+    summary: 'Final formal written warning when Academic Alert conditions are not met by the deadline, or under documented program standards for severe failure. Warns that failure to satisfy conditions results in Academic Drop. Blocks TA eligibility.',
+    requirements: [
+      'Document unmet Academic Alert conditions or severe performance failure under program standards.',
+      'State exact final conditions for return to satisfactory progress and the firm final deadline.',
+      'Explicitly notify the student that unresolved Final Academic Alert results in recommendation for Academic Drop.',
+      'Notify the Graduate School and mark student ineligible for TA / ASE appointments.'
+    ],
+    defaultEmailSubjectPrefix: 'Final Academic Alert (UW Policy 3.7)'
+  },
+  DROP: {
+    code: 'DROP',
+    label: 'Academic Drop',
+    blocksTaEligibility: true,
+    gradSchoolNotified: true,
+    onOfficialTranscript: true,
+    summary: 'Formal administrative recommendation removing a student from the graduate program after unmet Final Academic Alert terms (or documented program grounds). Recorded permanently on the official UW transcript. Blocks TA eligibility.',
+    requirements: [
+      'Confirm prior written notice and unmet Final Academic Alert conditions (or documented program policy basis).',
+      'Provide written notice of the Academic Drop recommendation, effective date, and UW appeal/petition rights under Policy 3.7.',
+      'Submit formal Academic Drop action to the Graduate School (recorded permanently on the official UW transcript).',
+      'Student is ineligible for TA / ASE appointments.'
+    ],
+    defaultEmailSubjectPrefix: 'Academic Drop Notice (UW Policy 3.7)'
+  },
+  RESOLVED: {
+    code: 'RESOLVED',
+    label: 'Return to Satisfactory Progress',
+    blocksTaEligibility: false,
+    gradSchoolNotified: true,
+    onOfficialTranscript: false,
+    summary: 'Written confirmation that the student has satisfied the required conditions, lifting the prior Policy 3.7 status and restoring TA eligibility.',
+    requirements: [
+      'Confirm in writing that all conditions for resolution have been met.',
+      'Update departmental and Graduate School records where prior formal status was filed.',
+      'Restore TA / ASE appointment eligibility.'
+    ],
+    defaultEmailSubjectPrefix: 'Return to Satisfactory Progress (UW Policy 3.7)'
+  }
+};
+
+const GPA_TODO_STATUSES_ = ['Not started', 'In progress', 'Completed'];
+
+function progressStr_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.toISOString();
+  return String(v == null ? '' : v).trim();
+}
+
+function formatIsoDateOnly_(v) {
+  const s = progressStr_(v);
+  if (!s) return '';
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+  return s;
+}
+
+function setPlainTextDateCells_(sh, rowNumber, headers, colNames) {
+  if (!sh || !rowNumber || !Array.isArray(headers)) return;
+  (colNames || []).forEach(function (name) {
+    const idx = headers.indexOf(name);
+    if (idx !== -1) {
+      try {
+        sh.getRange(rowNumber, idx + 1).setNumberFormat('@');
+      } catch (e) {}
+    }
+  });
+}
+
+function normalizeEmailListStr_(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(', ');
+  }
+  return String(raw || '')
+    .split(/[,;\r\n]+/)
+    .map(function (x) { return x.trim(); })
+    .filter(Boolean)
+    .join(', ');
+}
+
+function progressFirstName_(rawName, fallback) {
+  const s = String(rawName || '').trim();
+  if (!s) return fallback || 'Student';
+  if (s.indexOf(',') !== -1) {
+    const after = s.split(',').slice(1).join(' ').trim();
+    if (after) return after.split(/\s+/)[0];
+  }
+  return s.split(/\s+/)[0] || fallback || 'Student';
+}
+
+/**
+ * Pure helper (Wave AA9): summarize a student's append-only Policy 3.7 history
+ * in chronological order, computing active status, TA-eligibility blocking flag,
+ * and live days remaining / overdue countdown.
+ */
+function summarizeStudentPolicy37_(actionsRows, studentEmail, nowDate) {
+  const target = String(studentEmail || '').trim().toLowerCase();
+  const matched = [];
+  (actionsRows || []).forEach(function (r, idx) {
+    if (!r || typeof r !== 'object') return;
+    const em = String(r.Student_Email || r.studentEmail || '').trim().toLowerCase();
+    if (em !== target) return;
+    matched.push({ row: r, idx: idx });
+  });
+
+  matched.sort(function (a, b) {
+    const ka = progressStr_(a.row.Recorded_At || a.row.Effective_Date);
+    const kb = progressStr_(b.row.Recorded_At || b.row.Effective_Date);
+    const cmp = ka.localeCompare(kb);
+    return cmp !== 0 ? cmp : (a.idx - b.idx);
+  });
+
+  const history = matched.map(function (entry) {
+    const r = entry.row;
+    const rawStage = progressStr_(r.Stage).toUpperCase();
+    const rawState = progressStr_(r.Status_State).toUpperCase();
+    const stage = (rawStage === 'RESOLVED' || rawState === 'RESOLVED') ? 'RESOLVED' : (rawStage || 'NOTIFICATION');
+    const info = POLICY_37_STAGES_[stage] || POLICY_37_STAGES_.NOTIFICATION;
+    return {
+      actionId: progressStr_(r.Action_ID),
+      studentEmail: target,
+      studentName: progressStr_(r.Student_Name),
+      stage: stage,
+      stageLabel: info.label,
+      statusState: rawState || (stage === 'RESOLVED' ? 'RESOLVED' : 'ACTIVE'),
+      effectiveDate: formatIsoDateOnly_(r.Effective_Date),
+      resolutionDeadline: formatIsoDateOnly_(r.Resolution_Deadline),
+      quarter: progressStr_(r.Quarter),
+      policyBasis: progressStr_(r.Policy_Basis) || POLICY_37_URL_,
+      conditionsForResolution: progressStr_(r.Conditions_For_Resolution),
+      emailSubject: progressStr_(r.Email_Subject),
+      emailTo: progressStr_(r.Email_To),
+      emailCc: progressStr_(r.Email_CC),
+      emailSender: progressStr_(r.Email_Sender),
+      emailFullText: progressStr_(r.Email_Full_Text),
+      emailSentAt: progressStr_(r.Email_Sent_At),
+      gradSchoolNotifiedAt: progressStr_(r.Grad_School_Notified_At),
+      decisionRationale: progressStr_(r.Decision_Rationale),
+      recordedBy: progressStr_(r.Recorded_By),
+      recordedAt: progressStr_(r.Recorded_At),
+      resolutionNote: progressStr_(r.Resolution_Note),
+      resolvedAt: progressStr_(r.Resolved_At),
+      blocksTaEligibility: Boolean(info.blocksTaEligibility)
+    };
+  });
+
+  const latest = history.length ? history[history.length - 1] : null;
+  const isResolved = !latest || latest.stage === 'RESOLVED' || latest.statusState === 'RESOLVED';
+  const latestActive = isResolved ? null : latest;
+  const blocksTaEligibility = Boolean(latestActive && latestActive.blocksTaEligibility);
+
+  let daysRemaining = null;
+  let isOverdue = false;
+  if (latestActive && latestActive.resolutionDeadline) {
+    const dm = latestActive.resolutionDeadline.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dm) {
+      const ref = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+      const todayUtc = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate());
+      const dueUtc = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+      daysRemaining = Math.round((dueUtc - todayUtc) / 86400000);
+      isOverdue = daysRemaining < 0;
+    }
+  }
+
+  return {
+    latestActive: latestActive,
+    blocksTaEligibility: blocksTaEligibility,
+    daysRemaining: daysRemaining,
+    isOverdue: isOverdue,
+    history: history,
+    stageGuidance: POLICY_37_STAGES_,
+    policyUrl: POLICY_37_URL_
+  };
+}
+
+/**
+ * Pure helper (Wave AA9): compose a plain-prose warm-ochre UW Policy 3.7 email
+ * via renderTaAllocEmail_() (with safe standalone fallback).
+ */
+function composePolicy37Email_(payload, settings) {
+  const p = payload || {};
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const stageKey = progressStr_(p.stage || 'ALERT').toUpperCase();
+  const stageInfo = POLICY_37_STAGES_[stageKey] || POLICY_37_STAGES_.ALERT;
+  const studentName = progressStr_(p.studentName) || progressStr_(p.studentEmail) || 'Student';
+  const firstName = progressFirstName_(studentName, 'Student');
+  const to = progressStr_(p.emailTo || p.studentEmail);
+  const cc = normalizeEmailListStr_(p.emailCc !== undefined ? p.emailCc : p.cc);
+  const quarter = progressStr_(p.quarter);
+  const effectiveDate = formatIsoDateOnly_(p.effectiveDate) || new Date().toISOString().slice(0, 10);
+  const deadline = formatIsoDateOnly_(p.resolutionDeadline);
+  const conditions = progressStr_(p.conditionsForResolution);
+  const resolutionNote = progressStr_(p.resolutionNote);
+  const rationale = progressStr_(p.decisionRationale);
+  const gpcName = String(s.GPC_NAME || 'Ben Marwick').trim();
+  const gpcEmail = String(s.GPC_EMAIL || 'bmarwick@uw.edu').trim();
+
+  const defaultSubject = '[UW Anthropology] ' + stageInfo.defaultEmailSubjectPrefix +
+    (quarter ? (' (' + quarter + ')') : '') + ': ' + studentName;
+  const subject = progressStr_(p.customSubject || p.emailSubject) || defaultSubject;
+
+  const customBody = progressStr_(p.customBody || p.emailBody);
+  const hasRenderer = typeof renderTaAllocEmail_ === 'function' &&
+    typeof epara_ === 'function' && typeof et_ === 'function' &&
+    typeof eb_ === 'function' && typeof el_ === 'function';
+
+  let rendered;
+  if (hasRenderer) {
+    let before = [];
+    let after = [];
+    if (customBody) {
+      before = customBody.split(/\n{2,}/).map(function (blk) { return blk.trim(); }).filter(Boolean).map(function (blk) {
+        return epara_(et_(blk));
+      });
+    } else if (stageKey === 'RESOLVED') {
+      before.push(epara_(
+        et_('I am writing to confirm that you have met the departmental conditions for '),
+        eb_(stageInfo.label),
+        et_(quarter ? (' for ' + quarter) : ''),
+        et_(' effective '),
+        eb_(effectiveDate),
+        et_(' under '),
+        el_('UW Graduate School Policy 3.7', POLICY_37_URL_),
+        et_('.')
+      ));
+      if (resolutionNote) {
+        before.push(epara_(eb_('Resolution summary: '), et_(resolutionNote)));
+      }
+      after.push(epara_(
+        et_('Your prior academic progress status has been lifted in departmental records, and your eligibility for departmental TA / ASE appointments is restored. Please reply to this email or contact the Graduate Program Advisor if you have any questions.')
+      ));
+    } else {
+      const openingSentence = stageKey === 'NOTIFICATION'
+        ? 'This written Academic Notification documents program-level academic progress concerns'
+        : (stageKey === 'ALERT'
+          ? 'This formal written notice places you on Academic Alert'
+          : (stageKey === 'FINAL_ALERT'
+            ? 'This formal written notice places you on Final Academic Alert'
+            : 'This formal written notice informs you that the Department of Anthropology is recommending Academic Drop'));
+      before.push(epara_(
+        et_(openingSentence + ' in the UW Department of Anthropology'),
+        et_(quarter ? (' (' + quarter + ')') : ''),
+        et_(' effective '),
+        eb_(effectiveDate),
+        et_(' under '),
+        el_('UW Graduate School Policy 3.7', POLICY_37_URL_),
+        et_('.')
+      ));
+      if (rationale) {
+        before.push(epara_(eb_('Basis for this notice: '), et_(rationale)));
+      }
+      if (conditions) {
+        before.push(epara_(eb_('Conditions for resolution: '), et_(conditions)));
+      }
+      if (deadline) {
+        before.push(epara_(eb_('Resolution deadline: '), eb_(deadline), et_('.')));
+      }
+      if (stageKey === 'NOTIFICATION') {
+        after.push(epara_(
+          et_('This Academic Notification is an informal program-level notice; the Graduate School is not formally notified, and it does not affect your TA / ASE appointment eligibility. Meeting the steps above will keep you in good standing.')
+        ));
+      } else if (stageKey === 'ALERT') {
+        after.push(epara_(
+          et_('Academic Alert is recorded in program and Graduate School records and does not appear on your official UW transcript. While Academic Alert is active, you are ineligible for departmental TA / ASE appointments. Meeting the conditions above by the deadline returns you to satisfactory progress.')
+        ));
+      } else if (stageKey === 'FINAL_ALERT') {
+        after.push(epara_(
+          et_('Final Academic Alert is a formal warning recorded with the Graduate School (not on your official transcript). While Final Academic Alert is active, you are ineligible for departmental TA / ASE appointments. Failure to meet the stated conditions by the deadline will result in a recommendation for Academic Drop under '),
+          el_('UW Graduate School Policy 3.7', POLICY_37_URL_),
+          et_('.')
+        ));
+      } else if (stageKey === 'DROP') {
+        after.push(epara_(
+          et_('Academic Drop removes a student from the graduate program and is recorded permanently on the official UW transcript. You are ineligible for TA / ASE appointments. Information regarding review and petition procedures is available in '),
+          el_('UW Graduate School Policy 3.7', POLICY_37_URL_),
+          et_('.')
+        ));
+      }
+      after.push(epara_(
+        et_('Please reply to this email or contact your faculty advisor and the Graduate Program Advisor to schedule a meeting to review this plan.')
+      ));
+    }
+
+    rendered = renderTaAllocEmail_({
+      settings: s,
+      greeting: 'Dear ' + firstName + ',',
+      before: before,
+      after: after,
+      referenceId: 'POLICY37-' + stageKey,
+      systemLabel: 'Graduate Academic Progress (UW Policy 3.7)'
+    });
+  } else {
+    const lines = [
+      'Dear ' + firstName + ',',
+      '',
+      customBody || (stageInfo.label + ' (' + (quarter || 'Current Term') + ') effective ' + effectiveDate + ' under UW Graduate School Policy 3.7 (' + POLICY_37_URL_ + ').'),
+      conditions ? ('Conditions for resolution: ' + conditions) : '',
+      deadline ? ('Resolution deadline: ' + deadline) : '',
+      resolutionNote ? ('Resolution summary: ' + resolutionNote) : '',
+      '',
+      'Warmly,',
+      gpcName,
+      'Graduate Program Coordinator, Department of Anthropology'
+    ].filter(function (x, i, arr) { return x !== '' || (i > 0 && arr[i - 1] !== ''); });
+    const bodyText = lines.join('\n');
+    rendered = {
+      body: bodyText,
+      htmlBody: '<div style="font-family:system-ui,sans-serif;max-width:600px;border-top:3px solid #8A5A00;padding:14px 4px">' +
+        bodyText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>') + '</div>',
+      senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology)',
+      replyTo: gpcEmail
+    };
+  }
+
+  return {
+    subject: subject,
+    to: to,
+    cc: cc,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    stageGuidance: stageInfo
+  };
+}
+
+function composePolicy37EmailPreview(payload) {
+  assertAdmin_();
+  return composePolicy37Email_(payload, getSettings_());
+}
+
+function recordPolicy37Action(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  if (!studentEmail) throw new Error('studentEmail is required.');
+  const stage = progressStr_(p.stage).toUpperCase();
+  if (['NOTIFICATION', 'ALERT', 'FINAL_ALERT', 'DROP'].indexOf(stage) === -1) {
+    throw new Error('Invalid Policy 3.7 stage: ' + stage + '. Use NOTIFICATION, ALERT, FINAL_ALERT, or DROP.');
+  }
+  const sendEmail = Boolean(p.sendEmail);
+  if (sendEmail && p.confirmedHighConsequence !== true) {
+    throw new Error('High-consequence confirmation is required before sending a Policy 3.7 email.');
+  }
+
+  const settings = getSettings_();
+  const nowIso = new Date().toISOString();
+  const effectiveDate = formatIsoDateOnly_(p.effectiveDate) || nowIso.slice(0, 10);
+  const resolutionDeadline = formatIsoDateOnly_(p.resolutionDeadline);
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  const emailDraft = composePolicy37Email_(Object.assign({}, p, {
+    studentEmail: studentEmail,
+    studentName: studentName,
+    stage: stage,
+    effectiveDate: effectiveDate,
+    resolutionDeadline: resolutionDeadline
+  }), settings);
+
+  let emailSentAt = '';
+  let redirected = false;
+  if (sendEmail) {
+    const mailRes = sendFormattedTaEmail_({
+      to: emailDraft.to,
+      cc: emailDraft.cc,
+      subject: emailDraft.subject,
+      body: emailDraft.body,
+      htmlBody: emailDraft.htmlBody,
+      senderName: emailDraft.senderName,
+      replyTo: emailDraft.replyTo
+    });
+    emailSentAt = nowIso;
+    redirected = Boolean(mailRes && mailRes.redirected);
+    try {
+      appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+        Timestamp: nowIso,
+        Template_Code: 'POLICY37_' + stage,
+        To_Email: (mailRes && mailRes.to) || emailDraft.to,
+        CC_Email: (mailRes && mailRes.cc) || '',
+        Subject: (mailRes && mailRes.subject) || emailDraft.subject,
+        Cycle_ID: String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || ''),
+        Entity_ID: studentEmail,
+        Status: redirected ? 'SENT_SAFE_MODE' : 'SENT',
+        Error_Message: ''
+      });
+    } catch (e) {}
+  }
+
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const actionId = 'P37-' + effectiveDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+  const stageInfo = POLICY_37_STAGES_[stage];
+  const rowObj = {
+    Action_ID: actionId,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Stage: stage,
+    Status_State: 'ACTIVE',
+    Effective_Date: effectiveDate,
+    Resolution_Deadline: resolutionDeadline,
+    Quarter: progressStr_(p.quarter),
+    Policy_Basis: progressStr_(p.policyBasis) || POLICY_37_URL_,
+    Conditions_For_Resolution: progressStr_(p.conditionsForResolution),
+    Email_Subject: sendEmail ? emailDraft.subject : progressStr_(p.customSubject || emailDraft.subject),
+    Email_To: emailDraft.to,
+    Email_CC: emailDraft.cc,
+    Email_Sender: emailDraft.senderName,
+    Email_Full_Text: sendEmail ? emailDraft.body : progressStr_(p.customBody || emailDraft.body),
+    Email_Sent_At: emailSentAt,
+    Grad_School_Notified_At: progressStr_(p.gradSchoolNotifiedAt) || (stageInfo.gradSchoolNotified && p.gradSchoolNotified ? nowIso : ''),
+    Decision_Rationale: progressStr_(p.decisionRationale),
+    Recorded_By: actor,
+    Recorded_At: nowIso,
+    Resolution_Note: '',
+    Resolved_At: ''
+  };
+
+  const tab = getTab_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS);
+  const newRowNum = appendTabObject_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS, rowObj);
+  setPlainTextDateCells_(tab, newRowNum, SHEET_SCHEMAS_.Academic_Progress_Actions, ['Effective_Date', 'Resolution_Deadline']);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('RECORD_POLICY37_ACTION', 'Academic_Progress_Actions', actionId, '', stage, {
+      studentEmail: studentEmail,
+      sendEmail: sendEmail,
+      redirected: redirected,
+      resolutionDeadline: resolutionDeadline,
+      actor: actor
+    });
+  }
+
+  const summary = summarizeStudentPolicy37_(readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS), studentEmail);
+  return Object.assign({}, summary, {
+    ok: true,
+    actionId: actionId,
+    emailSent: sendEmail,
+    redirected: redirected
+  });
+}
+
+function resolvePolicy37Action(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  if (!studentEmail) throw new Error('studentEmail is required.');
+  const sendEmail = Boolean(p.sendEmail);
+  if (sendEmail && p.confirmedHighConsequence !== true) {
+    throw new Error('High-consequence confirmation is required before sending a Policy 3.7 resolution email.');
+  }
+
+  const settings = getSettings_();
+  const nowIso = new Date().toISOString();
+  const effectiveDate = formatIsoDateOnly_(p.effectiveDate) || nowIso.slice(0, 10);
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  const resolutionNote = progressStr_(p.resolutionNote || p.decisionRationale);
+  const emailDraft = composePolicy37Email_(Object.assign({}, p, {
+    studentEmail: studentEmail,
+    studentName: studentName,
+    stage: 'RESOLVED',
+    effectiveDate: effectiveDate,
+    resolutionNote: resolutionNote
+  }), settings);
+
+  let emailSentAt = '';
+  let redirected = false;
+  if (sendEmail) {
+    const mailRes = sendFormattedTaEmail_({
+      to: emailDraft.to,
+      cc: emailDraft.cc,
+      subject: emailDraft.subject,
+      body: emailDraft.body,
+      htmlBody: emailDraft.htmlBody,
+      senderName: emailDraft.senderName,
+      replyTo: emailDraft.replyTo
+    });
+    emailSentAt = nowIso;
+    redirected = Boolean(mailRes && mailRes.redirected);
+  }
+
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const actionId = 'P37-RES-' + effectiveDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+  const rowObj = {
+    Action_ID: actionId,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Stage: 'RESOLVED',
+    Status_State: 'RESOLVED',
+    Effective_Date: effectiveDate,
+    Resolution_Deadline: '',
+    Quarter: progressStr_(p.quarter),
+    Policy_Basis: POLICY_37_URL_,
+    Conditions_For_Resolution: '',
+    Email_Subject: sendEmail ? emailDraft.subject : '',
+    Email_To: sendEmail ? emailDraft.to : '',
+    Email_CC: sendEmail ? emailDraft.cc : '',
+    Email_Sender: sendEmail ? emailDraft.senderName : '',
+    Email_Full_Text: sendEmail ? emailDraft.body : '',
+    Email_Sent_At: emailSentAt,
+    Grad_School_Notified_At: '',
+    Decision_Rationale: progressStr_(p.decisionRationale),
+    Recorded_By: actor,
+    Recorded_At: nowIso,
+    Resolution_Note: resolutionNote,
+    Resolved_At: nowIso
+  };
+
+  const tab = getTab_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS);
+  const newRowNum = appendTabObject_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS, rowObj);
+  setPlainTextDateCells_(tab, newRowNum, SHEET_SCHEMAS_.Academic_Progress_Actions, ['Effective_Date']);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('RESOLVE_POLICY37_ACTION', 'Academic_Progress_Actions', actionId, '', 'RESOLVED', {
+      studentEmail: studentEmail,
+      sendEmail: sendEmail,
+      redirected: redirected,
+      actor: actor
+    });
+  }
+
+  const summary = summarizeStudentPolicy37_(readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS), studentEmail);
+  return Object.assign({}, summary, {
+    ok: true,
+    actionId: actionId,
+    emailSent: sendEmail,
+    redirected: redirected
+  });
+}
+
+// ============================================================================
+// Wave AA5 & AA6: GPA/GPC Meeting Log & Cross-Student To-Do List
+// ============================================================================
+
+/**
+ * Pure helper (Wave AA6): returns true for empty strings or "NA" / "N/A" /
+ * "n.a." / "none" placeholders so they never clutter the cross-student To-Do page.
+ */
+function isIgnoredNaTodoText_(text) {
+  const s = String(text == null ? '' : text).trim();
+  return !s || /^(n\/?a|n\.a\.?|none)$/i.test(s);
+}
+
+function normalizeTodoStatus_(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'completed' || s === 'complete' || s === 'done') return 'Completed';
+  if (s === 'in progress' || s === 'in_progress') return 'In progress';
+  return 'Not started';
+}
+
+function assertGpaOrGpc_() {
+  const email = getActiveUserEmail_();
+  if (!isGpaOrGpcEmail_(email)) {
+    throw new Error('Access denied: the GPA Meeting Log and To-Do List are restricted to the Graduate Program Advisor (GPA) and Graduate Program Coordinator (GPC).');
+  }
+  return email;
+}
+
+/**
+ * Pure helper (Wave AA5): build a student's GPA Meeting Log sorted newest
+ * Meeting_Date / Created_At first, with each note's attached To-Do items.
+ */
+function buildStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
+  const target = String(studentEmail || '').trim().toLowerCase();
+  const todosByNote = {};
+  (todoRows || []).forEach(function (t) {
+    if (!t || typeof t !== 'object') return;
+    const em = progressStr_(t.Student_Email).toLowerCase();
+    if (target && em !== target) return;
+    const nid = progressStr_(t.Note_ID);
+    if (!todosByNote[nid]) todosByNote[nid] = [];
+    const taskText = progressStr_(t.Task_Text);
+    todosByNote[nid].push({
+      todoId: progressStr_(t.Todo_ID),
+      noteId: nid,
+      studentEmail: em,
+      studentName: progressStr_(t.Student_Name),
+      taskText: taskText,
+      dueDate: formatIsoDateOnly_(t.Due_Date),
+      status: normalizeTodoStatus_(t.Status),
+      isNaPlaceholder: isIgnoredNaTodoText_(taskText),
+      createdBy: progressStr_(t.Created_By),
+      createdAt: progressStr_(t.Created_At),
+      completedAt: progressStr_(t.Completed_At),
+      updatedAt: progressStr_(t.Updated_At)
+    });
+  });
+
+  const notes = (noteRows || []).filter(function (n) {
+    if (!n || typeof n !== 'object') return false;
+    return !target || progressStr_(n.Student_Email).toLowerCase() === target;
+  }).map(function (n) {
+    const nid = progressStr_(n.Note_ID);
+    return {
+      noteId: nid,
+      studentEmail: progressStr_(n.Student_Email).toLowerCase(),
+      studentName: progressStr_(n.Student_Name),
+      meetingDate: formatIsoDateOnly_(n.Meeting_Date),
+      noteText: progressStr_(n.Note_Text),
+      createdBy: progressStr_(n.Created_By),
+      createdAt: progressStr_(n.Created_At),
+      updatedAt: progressStr_(n.Updated_At),
+      todos: todosByNote[nid] || []
+    };
+  });
+
+  notes.sort(function (a, b) {
+    const da = a.meetingDate || a.createdAt || '';
+    const db = b.meetingDate || b.createdAt || '';
+    const cmp = db.localeCompare(da);
+    if (cmp !== 0) return cmp;
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+
+  return notes;
+}
+
+/**
+ * Pure helper (Wave AA6): build the cross-student GPA To-Do list, strictly
+ * excluding all NA / N/A / none placeholder rows, attaching Unified Student
+ * Profile and MyGrad Student Page URLs, and sorting open items first then
+ * newest meeting date.
+ */
+function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
+  const baseUrl = String(appUrl || '').replace(/\/+$/, '');
+  const mgMap = mygradLinksByEmail || {};
+  const noteById = {};
+  (noteRows || []).forEach(function (n) {
+    if (!n || typeof n !== 'object') return;
+    const nid = progressStr_(n.Note_ID);
+    if (nid) noteById[nid] = n;
+  });
+
+  let notStarted = 0;
+  let inProgress = 0;
+  let completed = 0;
+
+  const todos = [];
+  (todoRows || []).forEach(function (t) {
+    if (!t || typeof t !== 'object') return;
+    const taskText = progressStr_(t.Task_Text);
+    if (isIgnoredNaTodoText_(taskText)) return;
+
+    const em = progressStr_(t.Student_Email).toLowerCase();
+    const nid = progressStr_(t.Note_ID);
+    const parent = noteById[nid] || {};
+    const status = normalizeTodoStatus_(t.Status);
+    if (status === 'Completed') completed++;
+    else if (status === 'In progress') inProgress++;
+    else notStarted++;
+
+    const noteText = progressStr_(parent.Note_Text);
+    const notePreview = noteText.length > 180 ? (noteText.slice(0, 177) + '...') : noteText;
+    const mg = mgMap[em] || null;
+    const mygradStudentUrl = progressStr_(mg && (mg.studentUrl || mg.detailUrl));
+    const profileUrl = (baseUrl ? baseUrl : '') + '?view=student-profile&email=' + encodeURIComponent(em);
+
+    todos.push({
+      todoId: progressStr_(t.Todo_ID),
+      noteId: nid,
+      studentEmail: em,
+      studentName: progressStr_(t.Student_Name || parent.Student_Name) || em,
+      taskText: taskText,
+      dueDate: formatIsoDateOnly_(t.Due_Date),
+      status: status,
+      meetingDate: formatIsoDateOnly_(parent.Meeting_Date),
+      noteText: noteText,
+      notePreview: notePreview,
+      profileUrl: profileUrl,
+      mygradStudentUrl: mygradStudentUrl,
+      createdBy: progressStr_(t.Created_By),
+      createdAt: progressStr_(t.Created_At),
+      completedAt: progressStr_(t.Completed_At),
+      updatedAt: progressStr_(t.Updated_At)
+    });
+  });
+
+  const statusOrder = { 'In progress': 0, 'Not started': 1, 'Completed': 2 };
+  todos.sort(function (a, b) {
+    const sa = statusOrder[a.status] !== undefined ? statusOrder[a.status] : 1;
+    const sb = statusOrder[b.status] !== undefined ? statusOrder[b.status] : 1;
+    if (sa !== sb) return sa - sb;
+    const ma = a.meetingDate || a.createdAt || '';
+    const mb = b.meetingDate || b.createdAt || '';
+    const mCmp = mb.localeCompare(ma);
+    if (mCmp !== 0) return mCmp;
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+
+  return {
+    todos: todos,
+    counts: {
+      notStarted: notStarted,
+      inProgress: inProgress,
+      completed: completed,
+      total: todos.length
+    }
+  };
+}
+
+function saveGpaMeetingNote(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  const noteText = progressStr_(p.noteText);
+  if (!studentEmail) throw new Error('studentEmail is required.');
+  if (!noteText) throw new Error('Please enter a meeting note before saving.');
+
+  const rawTodos = Array.isArray(p.todoItems) ? p.todoItems : [];
+  const nonEmptyTodos = rawTodos.map(function (item) {
+    if (typeof item === 'string') return { taskText: item.trim(), dueDate: '' };
+    return {
+      taskText: progressStr_(item && (item.taskText || item.text)),
+      dueDate: formatIsoDateOnly_(item && item.dueDate)
+    };
+  }).filter(function (item) { return Boolean(item.taskText); });
+
+  if (!nonEmptyTodos.length) {
+    throw new Error('Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below');
+  }
+
+  const nowIso = new Date().toISOString();
+  const meetingDate = formatIsoDateOnly_(p.meetingDate) || nowIso.slice(0, 10);
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const noteId = 'NOTE-' + meetingDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+
+  const noteTab = getTab_(CONFIG.TABS.GPA_MEETING_NOTES);
+  const noteRowNum = appendTabObject_(CONFIG.TABS.GPA_MEETING_NOTES, {
+    Note_ID: noteId,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Meeting_Date: meetingDate,
+    Note_Text: noteText,
+    Created_By: actor,
+    Created_At: nowIso,
+    Updated_At: nowIso
+  });
+  setPlainTextDateCells_(noteTab, noteRowNum, SHEET_SCHEMAS_.GPA_Meeting_Notes, ['Meeting_Date']);
+
+  const todoTab = getTab_(CONFIG.TABS.GPA_TODO_ITEMS);
+  const createdTodoIds = [];
+  nonEmptyTodos.forEach(function (item, idx) {
+    const todoId = 'TODO-' + meetingDate.replace(/-/g, '') + '-' + netId + '-' + (idx + 1) + '-' + Math.floor(100 + Math.random() * 900);
+    const todoRowNum = appendTabObject_(CONFIG.TABS.GPA_TODO_ITEMS, {
+      Todo_ID: todoId,
+      Note_ID: noteId,
+      Student_Email: studentEmail,
+      Student_Name: studentName,
+      Task_Text: item.taskText,
+      Due_Date: item.dueDate,
+      Status: 'Not started',
+      Created_By: actor,
+      Created_At: nowIso,
+      Completed_At: '',
+      Updated_At: nowIso
+    });
+    setPlainTextDateCells_(todoTab, todoRowNum, SHEET_SCHEMAS_.GPA_Todo_Items, ['Due_Date']);
+    createdTodoIds.push(todoId);
+  });
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('SAVE_GPA_MEETING_NOTE', 'GPA_Meeting_Notes', noteId, '', createdTodoIds.length + ' todo(s)', {
+      studentEmail: studentEmail,
+      meetingDate: meetingDate,
+      actor: actor
+    });
+  }
+
+  const notes = buildStudentGpaMeetingLog_(
+    readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES),
+    readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS),
+    studentEmail
+  );
+  return { ok: true, noteId: noteId, todoIds: createdTodoIds, notes: notes };
+}
+
+function addGpaTodoForNote(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const noteId = progressStr_(p.noteId);
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  const taskText = progressStr_(p.taskText || p.text);
+  const dueDate = formatIsoDateOnly_(p.dueDate);
+  if (!noteId) throw new Error('noteId is required.');
+  if (!studentEmail) throw new Error('studentEmail is required.');
+  if (!taskText) throw new Error('Please enter a To-Do item.');
+
+  const nowIso = new Date().toISOString();
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const todoId = 'TODO-' + nowIso.slice(0, 10).replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+
+  const todoTab = getTab_(CONFIG.TABS.GPA_TODO_ITEMS);
+  const todoRowNum = appendTabObject_(CONFIG.TABS.GPA_TODO_ITEMS, {
+    Todo_ID: todoId,
+    Note_ID: noteId,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Task_Text: taskText,
+    Due_Date: dueDate,
+    Status: 'Not started',
+    Created_By: actor,
+    Created_At: nowIso,
+    Completed_At: '',
+    Updated_At: nowIso
+  });
+  setPlainTextDateCells_(todoTab, todoRowNum, SHEET_SCHEMAS_.GPA_Todo_Items, ['Due_Date']);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('ADD_GPA_TODO', 'GPA_Todo_Items', todoId, '', noteId, {
+      studentEmail: studentEmail,
+      actor: actor
+    });
+  }
+
+  const notes = buildStudentGpaMeetingLog_(
+    readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES),
+    readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS),
+    studentEmail
+  );
+  return { ok: true, todoId: todoId, noteId: noteId, notes: notes };
+}
+
+function loadMyGradLinksForProgress_() {
+  let prefillRows = [];
+  let incomingRows = [];
+  let gradStudentsRows = [];
+  try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
+  try { incomingRows = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS); } catch (e) {}
+  try {
+    const settings = getSettings_();
+    if (settings.GRAD_REVIEW_SPREADSHEET_ID) {
+      const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+      const sh = ss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students');
+      if (sh && sh.getLastRow() >= 2) {
+        const data = sh.getDataRange().getValues();
+        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
+        gradStudentsRows = data.map(function (r) {
+          const obj = {};
+          hdrs.forEach(function (h, i) { if (h) obj[h] = r[i]; });
+          return obj;
+        });
+      }
+    }
+  } catch (e) {}
+
+  if (typeof buildMyGradLinksMap_ === 'function') {
+    return buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
+  }
+  const base = 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=';
+  const map = {};
+  function reg(emRaw, idRaw) {
+    const em = String(emRaw || '').trim().toLowerCase();
+    const id = String(idRaw || '').trim();
+    if (!em || !id || map[em]) return;
+    map[em] = { mygradId: id, detailUrl: base + encodeURIComponent(id), studentUrl: base + encodeURIComponent(id) };
+  }
+  prefillRows.forEach(function (r) { if (r) reg(r.Student_Email, r.MyGrad_ID); });
+  incomingRows.forEach(function (r) { if (r) reg(r.Email_Or_Pending_ID || r.Student_Email, r.MyGrad_ID); });
+  gradStudentsRows.forEach(function (r) { if (r) reg(r.Email || r.Student_Email, r.MyGrad_ID || r.StudentID || r.SystemKey); });
+  return map;
+}
+
+function getGpaTodosPageData() {
+  const actor = assertGpaOrGpc_();
+  const settings = getSettings_();
+  const appUrl = getAppUrl_();
+  let todoRows = [];
+  let noteRows = [];
+  try { todoRows = readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS); } catch (e) {}
+  try { noteRows = readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES); } catch (e) {}
+  const mygradLinks = loadMyGradLinksForProgress_();
+  const list = buildGpaTodosList_(todoRows, noteRows, mygradLinks, appUrl);
+  const masterId = String(settings.MASTER_SPREADSHEET_ID || CONFIG.MASTER_SPREADSHEET_ID || '').trim();
+  const sheetUrl = masterId ? ('https://docs.google.com/spreadsheets/d/' + masterId + '/edit') : '';
+
+  return {
+    viewerEmail: actor,
+    appUrl: appUrl,
+    todos: list.todos,
+    counts: list.counts,
+    sheetUrl: sheetUrl,
+    mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
+  };
+}
+
+function updateGpaTodoStatus(todoId, newStatus) {
+  const actor = assertGpaOrGpc_();
+  const targetId = progressStr_(todoId);
+  if (!targetId) throw new Error('todoId is required.');
+  const statusStr = progressStr_(newStatus);
+  if (GPA_TODO_STATUSES_.indexOf(statusStr) === -1) {
+    throw new Error('Invalid status: ' + statusStr + '. Must be one of: ' + GPA_TODO_STATUSES_.join(', '));
+  }
+
+  const tab = getTab_(CONFIG.TABS.GPA_TODO_ITEMS);
+  const rows = readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS);
+  const match = rows.find(function (r) { return progressStr_(r.Todo_ID) === targetId; });
+  if (!match) throw new Error('To-Do item not found: ' + targetId);
+
+  const lastCol = tab.getLastColumn();
+  const liveHeaders = lastCol >= 1
+    ? tab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+    : SHEET_SCHEMAS_.GPA_Todo_Items;
+  const nowIso = new Date().toISOString();
+  const completedAt = statusStr === 'Completed' ? nowIso : '';
+
+  const stIdx = liveHeaders.indexOf('Status');
+  const compIdx = liveHeaders.indexOf('Completed_At');
+  const updIdx = liveHeaders.indexOf('Updated_At');
+  if (stIdx !== -1) tab.getRange(match._rowNumber, stIdx + 1).setValue(statusStr);
+  if (compIdx !== -1) tab.getRange(match._rowNumber, compIdx + 1).setValue(completedAt);
+  if (updIdx !== -1) tab.getRange(match._rowNumber, updIdx + 1).setValue(nowIso);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('UPDATE_GPA_TODO_STATUS', 'GPA_Todo_Items', targetId, progressStr_(match.Status), statusStr, {
+      studentEmail: progressStr_(match.Student_Email),
+      actor: actor
+    });
+  }
+
+  return { ok: true, todoId: targetId, status: statusStr, completedAt: completedAt };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    POLICY_37_URL_,
+    POLICY_37_STAGES_,
+    GPA_TODO_STATUSES_,
+    summarizeStudentPolicy37_,
+    composePolicy37Email_,
+    composePolicy37EmailPreview,
+    recordPolicy37Action,
+    resolvePolicy37Action,
+    isIgnoredNaTodoText_,
+    assertGpaOrGpc_,
+    buildStudentGpaMeetingLog_,
+    buildGpaTodosList_,
+    saveGpaMeetingNote,
+    addGpaTodoForNote,
+    getGpaTodosPageData,
+    updateGpaTodoStatus
+  };
+}

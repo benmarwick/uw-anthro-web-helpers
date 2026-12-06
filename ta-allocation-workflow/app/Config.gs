@@ -86,6 +86,9 @@ const CONFIG = {
     JOB_DESCRIPTIONS: 'Job_Descriptions',
     MID_QUARTER_CHECKINS: 'Mid_Quarter_CheckIns',
     TA_EVALUATIONS_SAFEMODE: 'TA_Evaluations_SafeMode',
+    ACADEMIC_PROGRESS_ACTIONS: 'Academic_Progress_Actions',
+    GPA_MEETING_NOTES: 'GPA_Meeting_Notes',
+    GPA_TODO_ITEMS: 'GPA_Todo_Items',
     AUDIT_LOG: 'Audit_Log',
     EMAIL_LOG: 'Email_Log'
   },
@@ -322,6 +325,21 @@ const SHEET_SCHEMAS_ = {
     'Timesheet_File_ID', 'Timesheet_URL', 'Timesheet_Source',
     'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes'
   ],
+  Academic_Progress_Actions: [
+    'Action_ID', 'Student_Email', 'Student_Name', 'Stage', 'Status_State',
+    'Effective_Date', 'Resolution_Deadline', 'Quarter', 'Policy_Basis',
+    'Conditions_For_Resolution', 'Email_Subject', 'Email_To', 'Email_CC',
+    'Email_Sender', 'Email_Full_Text', 'Email_Sent_At', 'Grad_School_Notified_At',
+    'Decision_Rationale', 'Recorded_By', 'Recorded_At', 'Resolution_Note', 'Resolved_At'
+  ],
+  GPA_Meeting_Notes: [
+    'Note_ID', 'Student_Email', 'Student_Name', 'Meeting_Date', 'Note_Text',
+    'Created_By', 'Created_At', 'Updated_At'
+  ],
+  GPA_Todo_Items: [
+    'Todo_ID', 'Note_ID', 'Student_Email', 'Student_Name', 'Task_Text',
+    'Due_Date', 'Status', 'Created_By', 'Created_At', 'Completed_At', 'Updated_At'
+  ],
   Email_Log: [
     'Timestamp', 'Template_Code', 'To_Email', 'CC_Email', 'Subject',
     'Cycle_ID', 'Entity_ID', 'Status', 'Error_Message'
@@ -443,6 +461,69 @@ function isAdminEmail_(email, settingsOverride) {
     ? settings.ADMIN_EMAILS
     : String(settings.ADMIN_EMAILS || '').split(/[,;\r\n]+/).filter(Boolean);
   return admins.some(function (a) { return String(a || '').trim().toLowerCase() === em; });
+}
+
+/**
+ * Pure helper (Wave AA5/AA6): returns true ONLY when email matches the
+ * Graduate Program Advisor (ADVISOR_EMAIL) or Graduate Program Coordinator (GPC_EMAIL).
+ */
+function isGpaOrGpcEmail_(email, settingsOverride) {
+  const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return false;
+  const gpc = String((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+  const advisor = String((settings && settings.ADVISOR_EMAIL) || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
+  return (Boolean(gpc) && em === gpc) || (Boolean(advisor) && em === advisor);
+}
+
+/**
+ * Pure helper (Wave AA4): evaluate append-only Academic_Progress_Actions rows
+ * per student in chronological order. ALERT, FINAL_ALERT, and DROP block TA
+ * eligibility (`blocksTaEligibility: true`); NOTIFICATION and RESOLVED leave
+ * the student TA-eligible (`blocksTaEligibility: false`).
+ */
+function getActivePolicy37BlockingAlerts_(actionsRows) {
+  const stageLabels = {
+    NOTIFICATION: 'Academic Notification',
+    ALERT: 'Academic Alert',
+    FINAL_ALERT: 'Final Academic Alert',
+    DROP: 'Academic Drop',
+    RESOLVED: 'Return to Satisfactory Progress'
+  };
+  const byEmail = {};
+  (actionsRows || []).forEach(function (r, idx) {
+    if (!r || typeof r !== 'object') return;
+    const em = String(r.Student_Email || r.studentEmail || '').trim().toLowerCase();
+    if (!em) return;
+    if (!byEmail[em]) byEmail[em] = [];
+    byEmail[em].push({ row: r, idx: idx });
+  });
+
+  const out = {};
+  Object.keys(byEmail).forEach(function (em) {
+    const list = byEmail[em].sort(function (a, b) {
+      const ka = String(a.row.Recorded_At || a.row.Effective_Date || '').trim();
+      const kb = String(b.row.Recorded_At || b.row.Effective_Date || '').trim();
+      const cmp = ka.localeCompare(kb);
+      return cmp !== 0 ? cmp : (a.idx - b.idx);
+    });
+    const latest = list[list.length - 1].row;
+    const rawStage = String(latest.Stage || '').trim().toUpperCase();
+    const rawState = String(latest.Status_State || '').trim().toUpperCase();
+    const isResolved = rawStage === 'RESOLVED' || rawState === 'RESOLVED';
+    const stage = isResolved ? 'RESOLVED' : rawStage;
+    const blocksTaEligibility = !isResolved && (stage === 'ALERT' || stage === 'FINAL_ALERT' || stage === 'DROP');
+    out[em] = {
+      stage: stage,
+      stageLabel: stageLabels[stage] || stage || '',
+      effectiveDate: String(latest.Effective_Date || '').trim(),
+      resolutionDeadline: String(latest.Resolution_Deadline || '').trim(),
+      quarter: String(latest.Quarter || '').trim(),
+      actionId: String(latest.Action_ID || '').trim(),
+      blocksTaEligibility: blocksTaEligibility
+    };
+  });
+  return out;
 }
 
 function assertAdmin_() {
@@ -684,6 +765,8 @@ if (typeof module !== 'undefined' && module.exports) {
     quarterEndDate_,
     SHEET_SCHEMAS_,
     isAdminEmail_,
+    isGpaOrGpcEmail_,
+    getActivePolicy37BlockingAlerts_,
     isSafeModeActive_,
     resolveExistingOrPromotedCycleId_,
     courseFillExclusionKey_,

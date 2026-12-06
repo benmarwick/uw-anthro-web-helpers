@@ -2192,9 +2192,6 @@
         if (grLinks.coordinatorUrl) {
           actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.coordinatorUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Subfield Coordinator Summary (?view=coordinator) in a new tab.') + '>Open Subfield Summary ↗</a>');
         }
-        if (grLinks.rosterUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Student Roster & Annual Review Launch Console (?view=roster) in a new tab.') + '>Open Student Roster &amp; Launch ↗</a>');
-        }
         if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
           resources.push({ label: 'Graduate Review Sheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
         }
@@ -2229,13 +2226,13 @@
         embeddedToolsHtml = buildStep7ToolsHtml(d);
       } else if (t.key === 'courseFeedback') {
         if (grLinks.releaseUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Course Feedback Review & Release Queue (?view=release) in a new tab to inspect follow-up flags and release instructor feedback.') + '>Open Review &amp; Release Queue ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Course Feedback Review & Release Queue (?view=release) in a new tab to inspect follow-up flags and release instructor feedback.') + '>Open Review &amp; Release Queue ↗</a>');
         }
         if (grLinks.rosterUrl) {
           actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Roster & Course Feedback Setup Console (?view=roster) in a new tab to manage quarters, schedules, and instructor requests.') + '>Open Roster &amp; Course Feedback Setup ↗</a>');
         }
         if (grLinks.homeUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Read-Only Home Portal (?view=home) in a new tab.') + '>Open Read-Only Portal ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Read-Only Course Feedback Portal (?view=advisor) in a new tab.') + '>Open Read-Only Portal ↗</a>');
         }
         if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
           resources.push({ label: 'Graduate Review Sheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
@@ -3471,6 +3468,7 @@
         { label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl, tag: 'Companion App' },
         { label: 'TA Evaluation System (Sheet)', url: res.taEvalSheetUrl, tag: 'TA_Evaluations' },
         { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
+        { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
         { label: 'Graduate Review Students Roster', url: res.gradReviewSheetUrl, tag: 'Students tab' },
         { label: 'Graduate Review Roster (Web App)', url: res.gradReviewRosterUrl, tag: 'Roster App' },
         { label: 'UW Academic Calendar', url: calUrl, tag: 'Registrar' },

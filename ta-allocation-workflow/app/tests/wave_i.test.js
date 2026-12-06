@@ -443,7 +443,7 @@ test('I4: WorkbenchPage.html wires 4th tab Job Descriptions with tally, filters,
 // ---------------------------------------------------------------------------
 test('I-GUARD-1: All 21 .gs files share a clean combined Apps Script V8 global scope with zero duplicate declarations', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files in ta-allocation-workflow/app/');
+  assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files in ta-allocation-workflow/app/');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });
@@ -467,7 +467,7 @@ test('I-GUARD-2: Zero double-tooltips, zero native title=, zero SVG <title> acro
 // ---------------------------------------------------------------------------
 test('I-GUARD-3: All 10 web HTML pages preserve Husky #4B2E83/#85754D, zero 999px pills, and zero <?= JSON.stringify ?>', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' must preserve UW Husky purple #4B2E83');

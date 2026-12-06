@@ -1948,7 +1948,12 @@
     function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
       const sel = document.getElementById(selectId);
       const slotIndex = sel ? Number(sel.value || 1) : 1;
-      if (!confirm('Assign ' + taName + ' to ' + courseCode + ' (' + quarter + ') Slot #' + slotIndex + '?')) return;
+      const p37Map = (WB && WB.policy37BlockingByEmail) || {};
+      const p37 = p37Map[String(taEmail || '').trim().toLowerCase()];
+      const p37Warn = (p37 && p37.blocksTaEligibility)
+        ? ('WARNING: This student has an active UW Policy 3.7 ' + (p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment.\n\n')
+        : '';
+      if (!confirm(p37Warn + 'Assign ' + taName + ' to ' + courseCode + ' (' + quarter + ') Slot #' + slotIndex + '?')) return;
       setBtnBusy(btn, true, 'Assigning...');
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
@@ -3410,6 +3415,13 @@
       if (!quarter || !courseCode) {
         if (statusEl) statusEl.textContent = 'Quarter and Course Code are required.';
         return;
+      }
+      const p37Map = (WB && WB.policy37BlockingByEmail) || {};
+      const p37 = taEmail ? p37Map[String(taEmail).trim().toLowerCase()] : null;
+      if (p37 && p37.blocksTaEligibility) {
+        if (!confirm('WARNING: This student has an active UW Policy 3.7 ' + (p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment.\n\nProceed with adding this manual assignment row anyway?')) {
+          return;
+        }
       }
       if (statusEl) statusEl.textContent = 'Adding row...';
       setBtnBusy(btn, true, 'Adding...');

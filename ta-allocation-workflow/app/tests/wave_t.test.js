@@ -356,7 +356,7 @@ test('T3 (Workbench): WorkbenchPage removes #checkInInviteQuarter, updates filte
 // ---------------------------------------------------------------------------
 test('T-GUARD-1: All 22 .gs files in ta-allocation-workflow/app/ compile cleanly in combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files in ta-allocation-workflow/app/');
+  assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files in ta-allocation-workflow/app/');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'ta_allocation_combined_wave_t_v8.gs' });
 });
@@ -366,7 +366,7 @@ test('T-GUARD-1: All 22 .gs files in ta-allocation-workflow/app/ compile cleanly
 // ---------------------------------------------------------------------------
 test('T-GUARD-2: All 12 TA HTML pages pass Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero Tufte, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

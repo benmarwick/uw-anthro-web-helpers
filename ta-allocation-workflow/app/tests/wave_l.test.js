@@ -614,7 +614,7 @@ test('L12 Wiring: WebApp routes ?view=ta-eval-sandbox, TaEvalSandboxPage renders
 // ---------------------------------------------------------------------------
 test('L-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Script V8 global scope', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gsFiles.length, 22, 'Expected 22 .gs files');
+  assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n;\n');
   new vm.Script(combined, { filename: 'combined_apps_script_v8_global.gs' });
 });
@@ -624,7 +624,7 @@ test('L-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Scri
 // ---------------------------------------------------------------------------
 test('L-GUARD-2: All 11 HTML pages pass single-tooltip, Husky palette, zero 999px pills, and zero <?= JSON.stringify ?> guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages (including TaEvalSandboxPage.html and MidQuarterCheckInPage.html)');
+  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages (including GpaTodosPage.html)');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

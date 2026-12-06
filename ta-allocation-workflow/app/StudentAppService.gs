@@ -1816,9 +1816,27 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
 
-  const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
+  let applications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
     return String(a.Cycle_ID) === String(targetCycle) && String(a.Status) === 'SUBMITTED';
   });
+
+  // Wave AA4: Overlay active UW Policy 3.7 TA-blocking alerts (ALERT, FINAL_ALERT, DROP; NOT NOTIFICATION)
+  let policy37BlockingByEmail = {};
+  try {
+    const pTab = (CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) || 'Academic_Progress_Actions';
+    const progressRows = readTabObjects_(pTab);
+    const p37Alerts = typeof getActivePolicy37BlockingAlerts_ === 'function'
+      ? getActivePolicy37BlockingAlerts_(progressRows)
+      : {};
+    Object.keys(p37Alerts || {}).forEach(function (em) {
+      if (p37Alerts[em] && p37Alerts[em].blocksTaEligibility) {
+        policy37BlockingByEmail[em] = p37Alerts[em];
+      }
+    });
+    if (typeof applyPolicy37EligibilityToApplications_ === 'function') {
+      applications = applyPolicy37EligibilityToApplications_(applications, p37Alerts);
+    }
+  } catch (e) {}
   const rawAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
     if (String(a.Cycle_ID) !== String(targetCycle)) return false;
     if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(a.Quarter, targetCycleObj)) return false;
@@ -2147,6 +2165,7 @@ function getWorkbenchData(cycleId) {
     midQuarterCheckIns: midQuarterCheckIns,
     midQuarterSummary: midQuarterSummary,
     bookmarkletLinks: bookmarkletLinks,
+    policy37BlockingByEmail: policy37BlockingByEmail,
     applications: applications,
     applicationEligibility: applicationEligibility,
     assignments: assignments,

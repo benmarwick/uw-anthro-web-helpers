@@ -588,6 +588,20 @@ In progress' need the same styling
 8. on united student view page, the OEA Adjusted Combined Median (ACM) chart should show one bar per quarter (course), not combine multiple quarters into a single year bar
 9 implement Z1
 
+Wave AB tasks
+
+1. 'Course Fill Rate & Click-to-Expand Ranked Applicants' -> 'Assign to Slot' needs more options 'move from assignment to waitlist', and 'remove from this course', because we often manually rearrange students as we get new information that the application process does not collect. 
+2. When there is a change in student status in the 'Assign to Slot' column, we need a popup to record a note giving the reason for the change, and a little note icon next to that student's row, only for that quarter, so we can easily inspect the record of decisions about their assignment. 
+3. All of these decisions about student assignments need to be version controlled, so we can find when and who they were made
+4. when there is a change in the 'Assign to Slot' column, make the 'Assign' button red and pulsing like we do on the workbench -> Editable Assignments table, exactly the same.
+5. Unified per student record: remove number before headings e.g. "1. Eligibility Status, Availability & Qualified Part II Courses", 
+6. Group all TA elgibility and activity related info into one consequtive set of headings, so combine : Eligibility Status, Availability & Qualified Part II Courses , Multi-Year Guaranteed Funding Ledger, Prior 10-Year UW Anthropology TA History, Multi-Year Guaranteed Funding & TA Teaching Timeline
+7. Put GPA Meeting Log directly below 'Degree Milestones & Quantitative Progress' and before the other headings.
+8. Put the little triangle 'click to unfold' that we see on 'Availability & Notes (AU: YES · WI: YES · SP: YES)' also on GPA Meeting Log  and Unsatisfactory Performance and Progress Documentation (keep this at the very bottom)
+9. Give me suggestions to ensure contents in the 'Meeting Note' box is never lost. For example, can we auto-save and give a little save status message? Can we prompt to save when the 'Meeting Note' box has some content and then loses focus? This box will be used by someone who does not like computers, so we have to make it effortless to add content without thinking about  
+10. To-Do List -> the date field, needs a header to say what this is, 'Complete task before' or something like that to nudge the user about how to use it
+11. I added a meeting note to a student, but don't see anything on the 'GPA Meeting To-Do List' after refreshing. Diagnose and prevent from ever happening again
+12. In this banner 'FUNDING GUARDRAIL ALERT: 8 uncovered funded student-quarter(s): Abigail Harward ⭐ (WIN27: UNASSIGNED); Jonathan Chu ⭐ (AUT26: UNASSIGNED); Leimamo Wase ⭐ (AUT26: UNASSIGNED); Leimamo Wase ⭐ (SPR27: UNASSIGNED); Zdena Porras ⭐ (WIN27: UNASSIGNED); Ben Marwick (Test) ⭐ (AUT26: UNASSIGNED); Ben Marwick (Test) ⭐ (WIN27: UNASSIGNED); Ben Marwick (Test) ⭐ (SPR27: UNASSIGNED)' I have a bunch of test subjeccts, guide me on how to remove them from the all
 
 
 

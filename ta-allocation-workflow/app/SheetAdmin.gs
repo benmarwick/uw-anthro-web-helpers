@@ -10,7 +10,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('TA Allocation & ASE')
     .addItem('Open GPC Launch Control Center (?view=launch)', 'showLaunchDashboardDialog')
-    .addItem('Initialize All 21 Tabs & Settings', 'initializeAllSheets')
+    .addItem('Initialize All Tabs & Settings', 'initializeAllSheets')
     .addItem('Bootstrap Workspace & Seed 2027-28 ASE Data', 'runBootstrapFromMenu')
     .addItem('Run Live Round-Trip Tests (Keep Rows so Email Links Work)', 'runRoundTripKeepFromMenu')
     .addItem('Run Live Round-Trip Tests (Auto-Cleanup)', 'runRoundTripFromMenu')
@@ -390,6 +390,18 @@ function runRankingAndPopulateAssignments() {
     eligByAppId[e.Application_ID].push(e.Criterion_ID);
   });
 
+  let progressActionRows = [];
+  try {
+    if (CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) {
+      progressActionRows = readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS);
+    }
+  } catch (e) {
+    progressActionRows = [];
+  }
+  const policy37Alerts = typeof getActivePolicy37BlockingAlerts_ === 'function'
+    ? getActivePolicy37BlockingAlerts_(progressActionRows)
+    : {};
+
   const preparedApps = appRows.map(function (a) {
     let priorCourses = [];
     try {
@@ -397,13 +409,14 @@ function runRankingAndPopulateAssignments() {
     } catch (e) {}
     const funded = effectiveFundedFlags_(a);
     const emailLower = String(a.Student_Email || '').trim().toLowerCase();
+    const p37 = policy37Alerts[emailLower] || null;
     return {
       applicationId: a.Application_ID,
       name: (String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim(),
       email: a.Student_Email,
       emailLower: emailLower,
       program: a.Program || '',
-      isEligible: String(a.Academic_Alert || '').toUpperCase().indexOf('YES') === -1,
+      isEligible: String(a.Academic_Alert || '').toUpperCase().indexOf('YES') === -1 && !(p37 && p37.blocksTaEligibility),
       guaranteedFunding: { AU: funded.AU, WI: funded.WI, SP: funded.SP },
       available: {
         AU: String(a.Avail_AU || 'YES').toUpperCase() !== 'NO',
