@@ -391,48 +391,72 @@
       border-left: 5px solid #8A5A00;
       color: #5C4A22;
     }
-    details.sec-acc {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      margin-bottom: 16px;
-      overflow: hidden;
+    .oea-parse-status { font-size: 11.5px; margin-top: 4px; line-height: 1.35; }
+    .oea-parse-status.ok { color: var(--ok-fg); font-weight: 600; }
+    .oea-parse-status.warn { color: var(--warn-fg); font-weight: 600; }
+    .oea-parse-status.alert { color: var(--alert-fg); font-weight: 600; }
+    .ledger-edit-guide {
+      background: var(--gold-tint);
+      border: 1px solid #DFD5BC;
+      border-left: 3px solid var(--accent);
+      border-radius: 3px;
+      padding: 8px 11px;
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.45;
     }
-    details.sec-acc > summary {
-      cursor: pointer;
-      padding: 13px 18px;
-      font-size: 16px;
-      font-weight: 700;
+    .ledger-edit-guide a { font-weight: 700; margin-left: 4px; }
+    .gpa-autosave-status { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .gpa-autosave-status.ok { color: var(--ok-fg); }
+    .gpa-autosave-status.warn { color: var(--warn-fg); }
+    .gpa-draft-restored {
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--primary);
+      border-radius: 3px;
+      padding: 6px 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
       color: var(--dark);
-      background: #FAF9FC;
-      display: flex;
+      font-weight: 600;
+    }
+    .gpa-nudge-box {
+      display: none;
+      background: var(--ok-bg);
+      border: 1px solid #B7DEC5;
+      border-left: 3px solid var(--ok-fg);
+      border-radius: 3px;
+      padding: 8px 11px;
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ok-fg);
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 8px;
-      list-style: none;
     }
-    details.sec-acc > summary::-webkit-details-marker { display: none; }
-    details.sec-acc[open] > summary {
-      border-bottom: 1px solid var(--rule);
-      background: var(--tint);
+    .gpa-nudge-box.open { display: flex; }
+    .gpa-attach-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
     }
-    .sec-title-wrap {
+    .gpa-attach-chip {
       display: inline-flex;
       align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--dark);
+      text-decoration: none;
     }
-    .sec-title-wrap::before {
-      content: '▸';
-      display: inline-block;
-      width: 14px;
-      color: var(--primary);
-      font-size: 13px;
-      margin-right: 4px;
-    }
-    details.sec-acc[open] > summary .sec-title-wrap::before {
-      content: '▾';
-    }
-    .sec-acc-body { padding: 16px 18px; }
+    .gpa-attach-chip:hover { background: #EAE4F5; color: var(--dark); }
     .pf-btn {
       display: inline-flex;
       align-items: center;
@@ -612,6 +636,12 @@
     let CURRENT_PROFILE = null;
     let HAS_UNSAVED_GPA_NOTE = false;
     let PENDING_P37_SEND_PAYLOAD = null;
+    let LAST_OEA_PARSE_MSG = '';
+    let LAST_OEA_PARSE_STATUS = '';
+    let ACTIVE_GPA_DRAFT_NOTE_ID = '';
+    let LAST_AUTOSAVED_GPA_KEY = '';
+    let GPA_AUTOSAVE_TIMER = null;
+    let GPA_AUTOSAVE_IN_FLIGHT = false;
 
     const DEFAULT_P37_GUIDANCE = {
       NOTIFICATION: {
@@ -836,11 +866,17 @@
         ? '<div style="margin-top:6px"><button type="button" id="btnReparseOea" class="btn-sm-verify" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button></div>'
         : '';
 
+      const _oeaStatus = typeof LAST_OEA_PARSE_STATUS !== 'undefined' ? LAST_OEA_PARSE_STATUS : '';
+      const _oeaMsg = typeof LAST_OEA_PARSE_MSG !== 'undefined' ? LAST_OEA_PARSE_MSG : '';
+      const parseStatusCls = _oeaStatus ? ('oea-parse-status ' + _oeaStatus) : 'muted';
+      const parseStatusHtml = '<div id="oeaParseStatus" class="' + parseStatusCls + '" style="font-size:11.5px;margin-top:4px">' + esc(_oeaMsg) + '</div>';
+
       if (!effectiveItems.length) {
         return '<div class="oea-spark-box" id="oeaSparkBox">' +
           '<div class="oea-spark-hdr"><span>OEA Adjusted Combined Median (ACM)</span><span class="num">No data</span></div>' +
           '<div class="muted" style="font-size:12px;padding:10px 0">No OEA Adjusted Combined Median (ACM) scores recorded yet.</div>' +
           reparseBtnHtml +
+          parseStatusHtml +
         '</div>';
       }
 
@@ -914,22 +950,46 @@
         svg +
         '<div class="muted" style="font-size:10.5px;margin-top:2px">' + esc(subNote) + '</div>' +
         (isFallbackOnly ? reparseBtnHtml : '') +
+        parseStatusHtml +
       '</div>';
+    }
+
+    function setOeaParseStatusUi(msg, statusCls) {
+      LAST_OEA_PARSE_MSG = String(msg || '');
+      LAST_OEA_PARSE_STATUS = String(statusCls || '');
+      const el = document.getElementById('oeaParseStatus');
+      if (el) {
+        el.className = LAST_OEA_PARSE_STATUS ? ('oea-parse-status ' + LAST_OEA_PARSE_STATUS) : 'muted';
+        el.textContent = LAST_OEA_PARSE_MSG;
+      }
     }
 
     function triggerReparseStudentOea(btn) {
       if (!TARGET_EMAIL) return;
       setBtnBusy(btn, true, 'Parsing OEA PDFs...');
+      setOeaParseStatusUi('Reading uploaded OEA PDF(s) via Drive OCR...', '');
       google.script.run
-        .withSuccessHandler(() => {
-          loadProfile();
+        .withSuccessHandler(res => {
+          const count = Number((res && res.count) || 0);
+          const hasOcrErr = Boolean(res && Array.isArray(res.ocrErrors) && res.ocrErrors.length > 0);
+          const msg = (res && res.message)
+            ? String(res.message)
+            : (count > 0 ? ('Parsed ' + count + ' per-quarter OEA evaluation(s).') : 'No per-quarter OEA evaluation scores could be parsed.');
+          if (count > 0) {
+            setOeaParseStatusUi(msg, 'ok');
+            loadProfile();
+          } else {
+            setBtnBusy(btn, false);
+            setOeaParseStatusUi(msg, hasOcrErr ? 'alert' : 'warn');
+          }
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not parse OEA PDFs: ' + (e && e.message ? e.message : String(e)));
+          setOeaParseStatusUi('Could not parse OEA PDFs: ' + (e && e.message ? e.message : String(e)), 'alert');
         })
         .reparseStudentOeaEvals(TARGET_EMAIL);
     }
+    const triggerReparseOea = triggerReparseStudentOea;
 
     /**
      * Minimalist SVG 2: ASE Section C.3 Prior TA Quarters (0..5 priority vs 6+ rule)
@@ -1319,15 +1379,28 @@
           '</details>' +
         '</div>';
 
-      // Section 2: Multi-Year Guaranteed Funding Ledger
+      // Section 2: Multi-Year Guaranteed Funding Ledger (AC2 + AC3)
+      const mLinks = p.masterSheetLinks || {};
+      const launchFundingUrl = p.launchFundingQueueUrl || (appUrl ? (appUrl + '?view=launch#fundingLedger') : '?view=launch#fundingLedger');
+      const appsSheetUrl = mLinks.applicationsUrl || mLinks.spreadsheetUrl || '';
+      const fundingLedgerSheetUrl = mLinks.fundingLedgerUrl || mLinks.spreadsheetUrl || launchFundingUrl;
+      const editAppsLinkHtml = appsSheetUrl
+        ? (' · <a target="_blank" rel="noopener" href="' + esc(appsSheetUrl) + '" data-tip="Opens the Master Spreadsheet Applications tab to manually edit Verified_Funded_AU/WI/SP or Funding_Verification_Status." aria-label="Edit active cycle verification in Applications sheet">Edit in Applications Sheet ↗</a>')
+        : '';
+
       const activeFundingLine = f
         ? '<p style="margin-top:0"><strong>Active Cycle Verification:</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '">' + esc(f.status) + '</span> ' +
           '<strong>Quarters:</strong> ' + (['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters && f.effectiveQuarters[q]).join(', ') || 'None') +
-          (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') + '</p>' +
+          (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') +
+          editAppsLinkHtml + '</p>' +
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
-        : '<p class="muted" style="margin-top:0">No active-cycle funding offer letter uploaded.</p>';
+        : '<p class="muted" style="margin-top:0">No active-cycle funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
 
-      const launchFundingUrl = p.launchFundingQueueUrl || (appUrl ? (appUrl + '?view=launch#fundingLedger') : '?view=launch#fundingLedger');
+      const fundingLedgerEditGuideHtml =
+        '<div id="fundingLedgerEditGuide" class="ledger-edit-guide">' +
+          'Need a complex multi-year edit or want to undo a Verify click? Open the <code>Student_Funding_Ledger</code> tab in the Master Spreadsheet to edit <code>Cycle_ID</code>, <code>Funded_AU/WI/SP</code>, or change <code>Verification_Status</code> back from <code>GPC_VERIFIED</code> to <code>NEEDS_REVIEW</code> (then refresh this page). ' +
+          '<a target="_blank" rel="noopener" href="' + esc(fundingLedgerSheetUrl) + '" data-tip="Opens the Master Spreadsheet Student_Funding_Ledger tab to edit rows or undo verification." aria-label="Edit in Student_Funding_Ledger">Edit in Student_Funding_Ledger ↗</a>' +
+        '</div>';
       const ledgerTable = ledger.length
         ? '<table><thead><tr><th>Cycle</th><th>Type</th><th>AU</th><th>WI</th><th>SP</th><th>Verification</th><th>Excerpt &amp; File</th></tr></thead><tbody>' +
             ledger.map((r, idx) => {
@@ -1363,7 +1436,7 @@
       const sec2Html =
         '<div class="card">' +
           '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
-          activeFundingLine + ledgerTable +
+          fundingLedgerEditGuideHtml + activeFundingLine + ledgerTable +
         '</div>';
 
       // Section 3: Offers Made & Accepted Ledger (with Decline_Reason)
@@ -1536,14 +1609,85 @@
         sec1Html + fundingTimelineCardHtml + sec2Html + sec6Html + sec3Html + sec4Html +
         sec5Html + policy37SecHtml;
 
+      restoreGpaDraftIfPresent();
       onPolicy37StageChange();
     }
 
-    // --- WAVE AA5 / AA6 / AA7: GPA MEETING LOG & TO-DO LIST ---
+    // --- WAVE AA5 / AA6 / AA7 + WAVE AC5 / AC6 / AC9: GPA MEETING LOG, AUTO-SAVE & ATTACHMENTS ---
     function todayIsoDate() {
       const d = new Date();
       const pad = n => String(n).padStart(2, '0');
       return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    function formatLocalTimeShort(isoStr) {
+      const d = isoStr ? new Date(isoStr) : new Date();
+      if (isNaN(d.getTime())) return 'just now';
+      let hr = d.getHours();
+      const min = String(d.getMinutes()).padStart(2, '0');
+      const ampm = hr >= 12 ? 'PM' : 'AM';
+      hr = hr % 12 || 12;
+      return hr + ':' + min + ' ' + ampm;
+    }
+
+    function gpaDraftStorageKey(email) {
+      const em = String(email || (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL || '').trim().toLowerCase();
+      return 'uw_gpa_note_draft_' + em;
+    }
+
+    function saveGpaDraftLocal(meetingDate, noteText) {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        const key = gpaDraftStorageKey();
+        const txt = String(noteText || '');
+        if (!txt.trim()) {
+          localStorage.removeItem(key);
+          return;
+        }
+        localStorage.setItem(key, JSON.stringify({
+          meetingDate: String(meetingDate || todayIsoDate()).trim(),
+          noteText: txt,
+          updatedAt: new Date().toISOString()
+        }));
+      } catch (_) {}
+    }
+
+    function clearGpaDraftLocal() {
+      try {
+        if (typeof localStorage === 'undefined') return;
+        localStorage.removeItem(gpaDraftStorageKey());
+      } catch (_) {}
+    }
+
+    function readGpaDraftLocal() {
+      try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(gpaDraftStorageKey());
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object' && String(obj.noteText || '').trim()) {
+          return obj;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function setGpaAutoSaveStatus(text, cls) {
+      const el = document.getElementById('gpaAutoSaveStatus');
+      if (!el) return;
+      el.className = 'gpa-autosave-status' + (cls ? (' ' + cls) : '');
+      el.textContent = text || '';
+    }
+
+    function showGpaTodoNudge(show) {
+      const box = document.getElementById('gpaTodoNudgeBox');
+      if (!box) return;
+      box.classList.toggle('open', Boolean(show));
+    }
+
+    function focusGpaTodoInput() {
+      const inp = document.querySelector('#gpaTodoInputs .gpa-todo-task');
+      if (inp && typeof inp.focus === 'function') inp.focus();
     }
 
     function markGpaNoteDirty(isDirty) {
@@ -1552,15 +1696,303 @@
       if (btn) btn.classList.toggle('btn-save-dirty', HAS_UNSAVED_GPA_NOTE);
     }
 
+    function hasTypedGpaTodos() {
+      let hasTodo = false;
+      document.querySelectorAll('#gpaTodoInputs .gpa-todo-task').forEach(inp => {
+        if (String(inp.value || '').trim()) hasTodo = true;
+      });
+      return hasTodo;
+    }
+
     function checkGpaNoteDirty() {
+      const dateEl = document.getElementById('gpaMeetingDate');
       const noteEl = document.getElementById('gpaNoteText');
-      let dirty = Boolean(noteEl && String(noteEl.value || '').trim());
-      if (!dirty) {
-        document.querySelectorAll('#gpaTodoInputs .gpa-todo-task').forEach(inp => {
-          if (String(inp.value || '').trim()) dirty = true;
-        });
-      }
+      const mDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      const nText = noteEl ? String(noteEl.value || '').trim() : '';
+      const currentKey = mDate + '\n' + nText;
+      const noteUnsaved = Boolean(nText) && !(ACTIVE_GPA_DRAFT_NOTE_ID && currentKey === LAST_AUTOSAVED_GPA_KEY);
+      const dirty = noteUnsaved || hasTypedGpaTodos();
       markGpaNoteDirty(dirty);
+    }
+
+    function onGpaNoteInput() {
+      const dateEl = document.getElementById('gpaMeetingDate');
+      const noteEl = document.getElementById('gpaNoteText');
+      const mDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      const rawText = noteEl ? String(noteEl.value || '') : '';
+      saveGpaDraftLocal(mDate, rawText);
+      checkGpaNoteDirty();
+      if (GPA_AUTOSAVE_TIMER) {
+        clearTimeout(GPA_AUTOSAVE_TIMER);
+        GPA_AUTOSAVE_TIMER = null;
+      }
+      if (!rawText.trim()) {
+        setGpaAutoSaveStatus('', '');
+        return;
+      }
+      setGpaAutoSaveStatus('Typing... auto-saves in 2s', '');
+      GPA_AUTOSAVE_TIMER = setTimeout(() => {
+        GPA_AUTOSAVE_TIMER = null;
+        triggerGpaDraftAutoSave('debounce');
+      }, 2000);
+    }
+
+    function onGpaNoteBlur() {
+      if (GPA_AUTOSAVE_TIMER) {
+        clearTimeout(GPA_AUTOSAVE_TIMER);
+        GPA_AUTOSAVE_TIMER = null;
+      }
+      triggerGpaDraftAutoSave('blur');
+    }
+
+    function triggerGpaDraftAutoSave(reason) {
+      if (!CURRENT_PROFILE || GPA_AUTOSAVE_IN_FLIGHT) return;
+      const dateEl = document.getElementById('gpaMeetingDate');
+      const noteEl = document.getElementById('gpaNoteText');
+      if (!noteEl) return;
+      const meetingDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      const noteText = String(noteEl.value || '').trim();
+      if (!noteText) return;
+      const draftKey = meetingDate + '\n' + noteText;
+      if (ACTIVE_GPA_DRAFT_NOTE_ID && draftKey === LAST_AUTOSAVED_GPA_KEY) return;
+
+      GPA_AUTOSAVE_IN_FLIGHT = true;
+      setGpaAutoSaveStatus('Auto-saving draft...', '');
+      google.script.run
+        .withSuccessHandler(res => {
+          GPA_AUTOSAVE_IN_FLIGHT = false;
+          if (res && res.noteId) ACTIVE_GPA_DRAFT_NOTE_ID = String(res.noteId);
+          LAST_AUTOSAVED_GPA_KEY = draftKey;
+          clearGpaDraftLocal();
+          const restBanner = document.getElementById('gpaDraftRestoredBanner');
+          if (restBanner) restBanner.style.display = 'none';
+          checkGpaNoteDirty();
+          if (res && Array.isArray(res.notes)) {
+            if (CURRENT_PROFILE.gpaMeetingLog) CURRENT_PROFILE.gpaMeetingLog.notes = res.notes;
+            const listEl = document.getElementById('gpaNotesList');
+            if (listEl) listEl.innerHTML = renderGpaNotesListHtml(res.notes);
+            const tagEl = document.getElementById('gpaNotesCountTag');
+            if (tagEl) tagEl.textContent = res.notes.length + ' note' + (res.notes.length === 1 ? '' : 's');
+          }
+          setGpaAutoSaveStatus('Saved automatically at ' + formatLocalTimeShort(res && res.savedAt), 'ok');
+          showGpaTodoNudge(true);
+        })
+        .withFailureHandler(e => {
+          GPA_AUTOSAVE_IN_FLIGHT = false;
+          const msg = e && e.message ? e.message : String(e);
+          setGpaAutoSaveStatus('Auto-save paused (' + msg + ') — kept locally in this browser.', 'warn');
+        })
+        .autoSaveGpaMeetingNoteDraft({
+          noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
+          studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+          studentName: CURRENT_PROFILE.studentName || '',
+          meetingDate: meetingDate,
+          noteText: noteText
+        });
+    }
+
+    function restoreGpaDraftIfPresent() {
+      const noteEl = document.getElementById('gpaNoteText');
+      if (!noteEl || String(noteEl.value || '').trim()) return;
+      const saved = readGpaDraftLocal();
+      if (!saved || !String(saved.noteText || '').trim()) return;
+      const dateEl = document.getElementById('gpaMeetingDate');
+      if (dateEl && saved.meetingDate) dateEl.value = saved.meetingDate;
+      noteEl.value = saved.noteText;
+      const banner = document.getElementById('gpaDraftRestoredBanner');
+      if (banner) {
+        banner.style.display = 'block';
+        banner.textContent = 'Restored unsaved draft from earlier — saved automatically as you type.';
+      }
+      checkGpaNoteDirty();
+      GPA_AUTOSAVE_TIMER = setTimeout(() => {
+        GPA_AUTOSAVE_TIMER = null;
+        triggerGpaDraftAutoSave('restore');
+      }, 1500);
+    }
+
+    function resetGpaComposerAfterFinalize() {
+      if (GPA_AUTOSAVE_TIMER) {
+        clearTimeout(GPA_AUTOSAVE_TIMER);
+        GPA_AUTOSAVE_TIMER = null;
+      }
+      ACTIVE_GPA_DRAFT_NOTE_ID = '';
+      LAST_AUTOSAVED_GPA_KEY = '';
+      clearGpaDraftLocal();
+      markGpaNoteDirty(false);
+      showGpaTodoNudge(false);
+      const restBanner = document.getElementById('gpaDraftRestoredBanner');
+      if (restBanner) restBanner.style.display = 'none';
+      const noteEl = document.getElementById('gpaNoteText');
+      if (noteEl) noteEl.value = '';
+      const fileEl = document.getElementById('gpaAttachFile');
+      if (fileEl) fileEl.value = '';
+      const upStatus = document.getElementById('gpaUploadStatus');
+      if (upStatus) upStatus.textContent = '';
+      const wrap = document.getElementById('gpaTodoInputs');
+      if (wrap) {
+        wrap.innerHTML = '<div class="gpa-todo-row"><input type="text" class="gpa-todo-task" oninput="checkGpaNoteDirty()" placeholder="Action item (or type NA if none)..."><input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)"></div>';
+      }
+    }
+
+    function markCurrentDraftNoTodosNa(btn) {
+      if (!CURRENT_PROFILE) return;
+      const dateEl = document.getElementById('gpaMeetingDate');
+      const noteEl = document.getElementById('gpaNoteText');
+      const meetingDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      const noteText = noteEl ? String(noteEl.value || '').trim() : '';
+      if (!ACTIVE_GPA_DRAFT_NOTE_ID && !noteText) return;
+      setBtnBusy(btn, true, 'Marking NA...');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          resetGpaComposerAfterFinalize();
+          if (res && Array.isArray(res.notes)) {
+            if (CURRENT_PROFILE.gpaMeetingLog) CURRENT_PROFILE.gpaMeetingLog.notes = res.notes;
+            const listEl = document.getElementById('gpaNotesList');
+            if (listEl) listEl.innerHTML = renderGpaNotesListHtml(res.notes);
+            const tagEl = document.getElementById('gpaNotesCountTag');
+            if (tagEl) tagEl.textContent = res.notes.length + ' note' + (res.notes.length === 1 ? '' : 's');
+          }
+          setGpaAutoSaveStatus('Note finalized (no To-Dos — marked NA).', 'ok');
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          alert('Could not mark note NA: ' + (e && e.message ? e.message : String(e)));
+        })
+        .markGpaNoteNoTodosNa({
+          noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
+          studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+          studentName: CURRENT_PROFILE.studentName || '',
+          meetingDate: meetingDate,
+          noteText: noteText
+        });
+    }
+
+    function readFileAsBase64(file, onDone, onErr) {
+      if (!file) { onErr('Please choose a file to upload.'); return; }
+      if (file.size && file.size > 10 * 1024 * 1024) {
+        onErr('File exceeds the 10 MB maximum upload limit.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function () {
+        const res = String(reader.result || '');
+        const idx = res.indexOf('base64,');
+        onDone(idx !== -1 ? res.slice(idx + 7) : res);
+      };
+      reader.onerror = function () {
+        onErr('Could not read the selected file.');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function uploadGpaDocFromComposer(btn) {
+      if (!CURRENT_PROFILE) return;
+      const noteEl = document.getElementById('gpaNoteText');
+      const dateEl = document.getElementById('gpaMeetingDate');
+      const fileEl = document.getElementById('gpaAttachFile');
+      const upStatus = document.getElementById('gpaUploadStatus');
+      const noteText = noteEl ? String(noteEl.value || '').trim() : '';
+      const meetingDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      if (!noteText) {
+        alert('Please enter a meeting note first. Every uploaded document must be associated with a note with content.');
+        return;
+      }
+      const file = fileEl && fileEl.files && fileEl.files[0];
+      if (!file) {
+        alert('Please choose a document to upload.');
+        return;
+      }
+      setBtnBusy(btn, true, 'Uploading...');
+      if (upStatus) upStatus.textContent = 'Uploading ' + file.name + '...';
+      readFileAsBase64(file, function (base64Data) {
+        google.script.run
+          .withSuccessHandler(res => {
+            setBtnBusy(btn, false);
+            if (res && res.noteId) ACTIVE_GPA_DRAFT_NOTE_ID = String(res.noteId);
+            LAST_AUTOSAVED_GPA_KEY = meetingDate + '\n' + noteText;
+            clearGpaDraftLocal();
+            checkGpaNoteDirty();
+            if (fileEl) fileEl.value = '';
+            if (res && Array.isArray(res.notes)) {
+              if (CURRENT_PROFILE.gpaMeetingLog) CURRENT_PROFILE.gpaMeetingLog.notes = res.notes;
+              const listEl = document.getElementById('gpaNotesList');
+              if (listEl) listEl.innerHTML = renderGpaNotesListHtml(res.notes);
+              const tagEl = document.getElementById('gpaNotesCountTag');
+              if (tagEl) tagEl.textContent = res.notes.length + ' note' + (res.notes.length === 1 ? '' : 's');
+            }
+            if (upStatus) upStatus.textContent = 'Attached: ' + file.name;
+            setGpaAutoSaveStatus('Saved automatically with attachment at ' + formatLocalTimeShort(), 'ok');
+            showGpaTodoNudge(true);
+          })
+          .withFailureHandler(e => {
+            setBtnBusy(btn, false);
+            const msg = e && e.message ? e.message : String(e);
+            if (upStatus) upStatus.textContent = 'Upload failed: ' + msg;
+            alert('Could not upload document: ' + msg);
+          })
+          .uploadGpaNoteAttachment({
+            noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
+            studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+            studentName: CURRENT_PROFILE.studentName || '',
+            meetingDate: meetingDate,
+            noteText: noteText,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            base64Data: base64Data
+          });
+      }, function (errMsg) {
+        setBtnBusy(btn, false);
+        if (upStatus) upStatus.textContent = errMsg;
+        alert(errMsg);
+      });
+    }
+
+    function submitInlineUploadDoc(noteId, boxId, btn) {
+      const box = document.getElementById(boxId);
+      if (!box || !CURRENT_PROFILE) return;
+      const fInp = box.querySelector('.inline-attach-file');
+      const file = fInp && fInp.files && fInp.files[0];
+      if (!file) {
+        alert('Please choose a document to attach.');
+        return;
+      }
+      const notesArr = (CURRENT_PROFILE.gpaMeetingLog && Array.isArray(CURRENT_PROFILE.gpaMeetingLog.notes)) ? CURRENT_PROFILE.gpaMeetingLog.notes : [];
+      const found = notesArr.find(x => String(x.noteId || x.Note_ID || '') === String(noteId));
+      const existingText = found ? String(found.noteText || found.Note_Text || '').trim() : '';
+      const existingDate = found ? String(found.meetingDate || found.Meeting_Date || '').slice(0, 10) : '';
+      setBtnBusy(btn, true, 'Uploading...');
+      readFileAsBase64(file, function (base64Data) {
+        google.script.run
+          .withSuccessHandler(res => {
+            setBtnBusy(btn, false);
+            if (res && Array.isArray(res.notes)) {
+              if (CURRENT_PROFILE.gpaMeetingLog) CURRENT_PROFILE.gpaMeetingLog.notes = res.notes;
+              const listEl = document.getElementById('gpaNotesList');
+              if (listEl) listEl.innerHTML = renderGpaNotesListHtml(res.notes);
+            } else {
+              loadProfile();
+            }
+          })
+          .withFailureHandler(e => {
+            setBtnBusy(btn, false);
+            alert('Could not attach document: ' + (e && e.message ? e.message : String(e)));
+          })
+          .uploadGpaNoteAttachment({
+            noteId: noteId,
+            studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+            studentName: CURRENT_PROFILE.studentName || '',
+            meetingDate: existingDate,
+            noteText: existingText,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            base64Data: base64Data
+          });
+      }, function (errMsg) {
+        setBtnBusy(btn, false);
+        alert(errMsg);
+      });
     }
 
     function addGpaTodoInputRow() {
@@ -1585,6 +2017,18 @@
         const mDate = String(n.meetingDate || n.Meeting_Date || n.createdAt || '').slice(0, 10) || 'No date';
         const author = String(n.createdBy || n.Created_By || '').trim();
         const todos = Array.isArray(n.todos) ? n.todos : [];
+        const attachments = Array.isArray(n.attachments) ? n.attachments : [];
+        const attachHtml = attachments.length
+          ? '<div class="gpa-attach-list">' +
+              attachments.map(att => {
+                const aUrl = String(att.url || (att.fileId ? ('https://drive.google.com/file/d/' + att.fileId + '/view') : '')).trim();
+                const aName = String(att.fileName || 'Document').trim();
+                return aUrl
+                  ? '<a class="gpa-attach-chip" target="_blank" rel="noopener" href="' + esc(aUrl) + '" data-tip="Open attached document in Drive" aria-label="Open attached document ' + esc(aName) + '">📎 ' + esc(aName) + ' ↗</a>'
+                  : '<span class="gpa-attach-chip">📎 ' + esc(aName) + '</span>';
+              }).join('') +
+            '</div>'
+          : '';
         const todoHtml = todos.length
           ? '<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px">' +
               todos.map(t => {
@@ -1598,16 +2042,30 @@
             '</ul>'
           : '<div class="muted" style="font-size:12px;margin-top:4px">No action items attached.</div>';
 
-        const inlineId = 'inlineTodoBox_' + nid.replace(/[^A-Za-z0-9_]/g, '');
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const inlineId = 'inlineTodoBox_' + safeNid;
+        const inlineAttachId = 'inlineAttachBox_' + safeNid;
         return '<div class="gpa-note-card">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">' +
             '<div><span class="gpa-date-badge">' + esc(mDate) + '</span>' +
               (author ? (' <span class="muted" style="margin-left:6px">Recorded by ' + esc(author) + '</span>') : '') + '</div>' +
-            (nid ? ('<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(inlineId) + '\')" data-tip="Attach another To-Do item to this meeting note" aria-label="Add To-Do to note">+ Add To-Do</button>') : '') +
+            (nid ? (
+              '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+                '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(inlineAttachId) + '\')" data-tip="Attach a document (such as a committee signature form) to this saved note" aria-label="Attach document to note">📎 Attach Document</button>' +
+                '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(inlineId) + '\')" data-tip="Attach another To-Do item to this meeting note" aria-label="Add To-Do to note">+ Add To-Do</button>' +
+              '</div>'
+            ) : '') +
           '</div>' +
           '<div style="white-space:pre-line;font-size:13px">' + esc(n.noteText || n.Note_Text || '') + '</div>' +
+          attachHtml +
           todoHtml +
           (nid ? (
+            '<div id="' + esc(inlineAttachId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
+              '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+                '<input type="file" class="inline-attach-file" aria-label="Choose document to attach to this meeting note">' +
+                '<button type="button" class="pf-btn sm" onclick="submitInlineUploadDoc(\'' + esc(nid) + '\', \'' + esc(inlineAttachId) + '\', this)">Upload Document</button>' +
+              '</div>' +
+            '</div>' +
             '<div id="' + esc(inlineId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
               '<div class="gpa-todo-hdr">' +
                 '<span class="gpa-todo-hdr-task">Action item</span>' +
@@ -1629,45 +2087,60 @@
       const notes = Array.isArray(gpaLog.notes) ? gpaLog.notes : [];
       const todosUrl = gpaLog.gpaTodosUrl || '?view=gpa-todos';
       const sheetUrl = gpaLog.sheetUrl || '';
-      return '<details class="sec-acc" id="secGpaMeetingLog">' +
-        '<summary data-tip="Click to unfold or collapse this section" aria-label="Toggle GPA Meeting Log section">' +
-          '<span class="sec-title-wrap">GPA Meeting Log <span class="tag" id="gpaNotesCountTag" style="margin-left:6px">' + notes.length + ' note' + (notes.length === 1 ? '' : 's') + '</span></span>' +
-          '<span style="display:flex;gap:6px;flex-wrap:wrap" onclick="event.stopPropagation()">' +
+      return '<div class="card" id="secGpaMeetingLog">' +
+        '<h2>' +
+          '<span>GPA Meeting Log <span class="tag" id="gpaNotesCountTag" style="margin-left:6px">' + notes.length + ' note' + (notes.length === 1 ? '' : 's') + '</span></span>' +
+          '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
             '<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(todosUrl) + '" data-tip="Opens the cross-student GPA Meeting To-Do List web app in a new tab" aria-label="Open My GPA To-Do List">Open My GPA To-Do List ↗</a>' +
             (sheetUrl ? ('<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(sheetUrl) + '" data-tip="Opens the Master Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items" aria-label="Open Notes Sheet">Open Notes Sheet ↗</a>') : '') +
           '</span>' +
-        '</summary>' +
-        '<div class="sec-acc-body">' +
-          '<div style="background:#FAF9FC;border:1px solid var(--border);border-radius:4px;padding:12px 14px;margin-bottom:14px">' +
-            '<div class="pf-grid-2">' +
-              '<div class="pf-field" style="max-width:220px"><label for="gpaMeetingDate">Meeting Date</label><input type="date" id="gpaMeetingDate" value="' + esc(todayIsoDate()) + '"></div>' +
-            '</div>' +
-            '<div class="pf-field">' +
-              '<label for="gpaNoteText">Meeting Note</label>' +
-              '<textarea id="gpaNoteText" rows="3" oninput="checkGpaNoteDirty()" placeholder="Summarize discussion topics, advising guidance, and follow-up decisions..."></textarea>' +
-            '</div>' +
-            '<div class="pf-field">' +
-              '<label>To-Do List (required — type NA if there are no action items)</label>' +
-              '<div class="gpa-todo-hdr">' +
-                '<span class="gpa-todo-hdr-task">Action item (type NA if none)</span>' +
-                '<span class="gpa-todo-hdr-due">Complete task before (optional)</span>' +
-              '</div>' +
-              '<div id="gpaTodoInputs">' +
-                '<div class="gpa-todo-row">' +
-                  '<input type="text" class="gpa-todo-task" oninput="checkGpaNoteDirty()" placeholder="Action item (or type NA if none)...">' +
-                  '<input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)">' +
-                '</div>' +
-              '</div>' +
-              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">' +
-                '<button type="button" class="pf-btn secondary sm" onclick="addGpaTodoInputRow()">+ Add another To-Do</button>' +
-                '<button type="button" id="btnSaveGpaNote" class="pf-btn" onclick="submitGpaMeetingNote(this)">Save Note</button>' +
-                '<span id="gpaSaveStatus" class="muted"></span>' +
-              '</div>' +
+        '</h2>' +
+        '<div id="gpaDraftRestoredBanner" class="gpa-draft-restored" style="display:none"></div>' +
+        '<div style="background:#FAF9FC;border:1px solid var(--border);border-radius:4px;padding:12px 14px;margin-bottom:14px">' +
+          '<div class="pf-grid-2" style="align-items:end">' +
+            '<div class="pf-field" style="max-width:220px"><label for="gpaMeetingDate">Meeting Date</label><input type="date" id="gpaMeetingDate" value="' + esc(todayIsoDate()) + '" onchange="onGpaNoteInput()"></div>' +
+            '<div style="text-align:right;padding-bottom:10px"><span id="gpaAutoSaveStatus" class="gpa-autosave-status"></span></div>' +
+          '</div>' +
+          '<div class="pf-field">' +
+            '<label for="gpaNoteText">Meeting Note</label>' +
+            '<textarea id="gpaNoteText" rows="3" oninput="onGpaNoteInput()" onblur="onGpaNoteBlur()" placeholder="Summarize discussion topics, advising guidance, and follow-up decisions (auto-saves as you type)..."></textarea>' +
+          '</div>' +
+          '<div id="gpaTodoNudgeBox" class="gpa-nudge-box">' +
+            '<span>Note saved! Any follow-up To-Do items from this meeting?</span>' +
+            '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="pf-btn secondary sm" onclick="focusGpaTodoInput()">+ Add a To-Do</button>' +
+              '<button type="button" id="btnGpaMarkNa" class="pf-btn secondary sm" onclick="markCurrentDraftNoTodosNa(this)">No To-Dos (Mark NA)</button>' +
+            '</span>' +
+          '</div>' +
+          '<div class="pf-field" id="gpaAttachBox" style="margin-top:8px">' +
+            '<label for="gpaAttachFile">Attach Document to This Note (optional — e.g. committee signature form)</label>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+              '<input type="file" id="gpaAttachFile" style="width:auto;max-width:300px;padding:4px">' +
+              '<button type="button" id="btnUploadGpaDoc" class="pf-btn secondary sm" onclick="uploadGpaDocFromComposer(this)" data-tip="Uploads the selected document to Drive and attaches it to this meeting note (requires non-empty note content)." aria-label="Upload document to this meeting note">Upload Document</button>' +
+              '<span id="gpaUploadStatus" class="muted" style="font-size:12px"></span>' +
             '</div>' +
           '</div>' +
-          '<div id="gpaNotesList">' + renderGpaNotesListHtml(notes) + '</div>' +
+          '<div class="pf-field">' +
+            '<label>To-Do List (required when clicking Save Note — type NA if there are no action items)</label>' +
+            '<div class="gpa-todo-hdr">' +
+              '<span class="gpa-todo-hdr-task">Action item (type NA if none)</span>' +
+              '<span class="gpa-todo-hdr-due">Complete task before (optional)</span>' +
+            '</div>' +
+            '<div id="gpaTodoInputs">' +
+              '<div class="gpa-todo-row">' +
+                '<input type="text" class="gpa-todo-task" oninput="checkGpaNoteDirty()" placeholder="Action item (or type NA if none)...">' +
+                '<input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)">' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">' +
+              '<button type="button" class="pf-btn secondary sm" onclick="addGpaTodoInputRow()">+ Add another To-Do</button>' +
+              '<button type="button" id="btnSaveGpaNote" class="pf-btn" onclick="submitGpaMeetingNote(this)">Save Note</button>' +
+              '<span id="gpaSaveStatus" class="muted"></span>' +
+            '</div>' +
+          '</div>' +
         '</div>' +
-      '</details>';
+        '<div id="gpaNotesList">' + renderGpaNotesListHtml(notes) + '</div>' +
+      '</div>';
     }
 
     function submitGpaMeetingNote(btn) {
@@ -1697,17 +2170,16 @@
         return;
       }
 
+      if (GPA_AUTOSAVE_TIMER) {
+        clearTimeout(GPA_AUTOSAVE_TIMER);
+        GPA_AUTOSAVE_TIMER = null;
+      }
       setBtnBusy(btn, true, 'Saving...');
       if (statusEl) statusEl.textContent = '';
       google.script.run
         .withSuccessHandler(res => {
           setBtnBusy(btn, false);
-          markGpaNoteDirty(false);
-          if (noteEl) noteEl.value = '';
-          const wrap = document.getElementById('gpaTodoInputs');
-          if (wrap) {
-            wrap.innerHTML = '<div class="gpa-todo-row"><input type="text" class="gpa-todo-task" oninput="checkGpaNoteDirty()" placeholder="Action item (or type NA if none)..."><input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)"></div>';
-          }
+          resetGpaComposerAfterFinalize();
           const updatedNotes = (res && Array.isArray(res.notes)) ? res.notes : (Array.isArray(res) ? res : []);
           if (CURRENT_PROFILE.gpaMeetingLog) CURRENT_PROFILE.gpaMeetingLog.notes = updatedNotes;
           const listEl = document.getElementById('gpaNotesList');
@@ -1715,12 +2187,14 @@
           const tagEl = document.getElementById('gpaNotesCountTag');
           if (tagEl) tagEl.textContent = updatedNotes.length + ' note' + (updatedNotes.length === 1 ? '' : 's');
           if (statusEl) statusEl.textContent = 'Saved.';
+          setGpaAutoSaveStatus('Saved at ' + formatLocalTimeShort(), 'ok');
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
           alert('Could not save GPA meeting note: ' + (e && e.message ? e.message : String(e)));
         })
         .saveGpaMeetingNote({
+          noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
           studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
           studentName: CURRENT_PROFILE.studentName || '',
           meetingDate: meetingDate,
@@ -1765,12 +2239,11 @@
         });
     }
 
-    // --- WAVE AA9: UW POLICY 3.7 UNSATISFACTORY PERFORMANCE & PROGRESS DOCUMENTATION ---
+    // --- WAVE AA9 + AC9: UW POLICY 3.7 UNSATISFACTORY PERFORMANCE & PROGRESS DOCUMENTATION ---
     function openPolicy37Section() {
-      const det = document.getElementById('secPolicy37');
-      if (det) {
-        det.open = true;
-        if (typeof det.scrollIntoView === 'function') det.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const sec = document.getElementById('secPolicy37');
+      if (sec && typeof sec.scrollIntoView === 'function') {
+        sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
 
@@ -1798,7 +2271,7 @@
           '<strong>UW Policy 3.7 Active Status: ' + esc(stageLbl) + '</strong> ' + taTag +
           (metaBits.length ? ('<div style="margin-top:3px;font-size:12.5px">' + esc(metaBits.join(' · ')) + '</div>') : '') +
         '</div>' +
-        '<button type="button" class="pf-btn secondary sm" onclick="openPolicy37Section()" data-tip="Unfolds the Unsatisfactory Performance and Progress Documentation section below" aria-label="Open Policy 3.7 documentation">Open Policy 3.7 Documentation ↓</button>' +
+        '<button type="button" class="pf-btn secondary sm" onclick="openPolicy37Section()" data-tip="Scrolls to the Unsatisfactory Performance and Progress Documentation section below" aria-label="Open Policy 3.7 documentation">Open Policy 3.7 Documentation ↓</button>' +
       '</div>';
     }
 
@@ -1855,13 +2328,12 @@
         ? ('<span class="tag ' + (p37.blocksTaEligibility ? 'alert' : 'gold') + '">' + esc(p37.latestActive.stageLabel || p37.latestActive.stage) + '</span>')
         : '<span class="tag ok">Satisfactory progress</span>';
       const defaultCc = [p.gpcEmail || ''].filter(Boolean).join(', ');
-      return '<details class="sec-acc" id="secPolicy37">' +
-        '<summary data-tip="Click to unfold or collapse this section" aria-label="Toggle Unsatisfactory Performance and Progress Documentation section">' +
-          '<span class="sec-title-wrap">Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
+      return '<div class="card" id="secPolicy37">' +
+        '<h2>' +
+          '<span>Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
           '<span>' + activeBadge + ' <span class="tag">' + hist.length + ' record' + (hist.length === 1 ? '' : 's') + '</span></span>' +
-        '</summary>' +
-        '<div class="sec-acc-body">' +
-          '<div class="p37-guidance-box" id="p37StageGuidanceBox">' +
+        '</h2>' +
+        '<div class="p37-guidance-box" id="p37StageGuidanceBox">' +
             '<strong>UW Graduate School Policy 3.7 Guidance</strong> (<a target="_blank" rel="noopener" href="' + esc(policyUrl) + '">Read Policy 3.7 ↗</a>): ' +
             '<span id="p37StageGuidanceText"></span>' +
           '</div>' +
@@ -1896,8 +2368,7 @@
           '</div>' +
           '<h3 style="margin-top:16px">Chronological Record &amp; Full Email Archive</h3>' +
           '<div id="p37HistoryList">' + renderPolicy37HistoryHtml(hist) + '</div>' +
-        '</div>' +
-      '</details>';
+      '</div>';
     }
 
     function onPolicy37StageChange() {

@@ -380,16 +380,44 @@ function parseMultiYearFundingLetter_(rawText, entryQuarterHint) {
     }
   }
 
+  const entryStartYear = parseAcademicStartYearHint_(entryQuarterHint);
+
+  // Wave AC4: Resolve explicit funding/matriculation start anchor early so pre-start
+  // administrative dates (visit day, reply deadline, degree conferral) never create phantom prior cycles.
+  const startAnchorMatch = text.match(
+    /\b(?:beginning|starting|commencing|effective|entering(?:\s+in)?|admitted(?:\s+(?:for|to|in))?)\s+(?:in\s+)?(?:the\s+)?(?:(?:academic\s+year|AY)\s+)?(?:(autumn|fall|aut|winter|wtr|win|spring|spr)\.?\s*(?:quarter\s+)?)?(20\d{2})(?:\s*[-–/]\s*(?:20)?\d{2})?(?:\s+academic\s+year)?\b/i
+  );
+  let explicitAnchorStartYear = null;
+  if (startAnchorMatch) {
+    const anchorQ = String(startAnchorMatch[1] || '').toUpperCase();
+    const anchorYr = parseInt(startAnchorMatch[2], 10);
+    explicitAnchorStartYear = /^(WI|WT|SP)/.test(anchorQ) ? (anchorYr - 1) : anchorYr;
+  }
+  const floorStartYear = entryStartYear || explicitAnchorStartYear;
+
   // 4. Quarter-specific mentions with years: e.g. "Autumn 2027 and Winter 2028" or "AUT27, WIN28"
-  const qYearRe = /\b(autumn|fall|aut|winter|wtr|win|spring|spr)\.?\s*'?(20\d{2}|\d{2})\b/gi;
+  // Wave AC4: Skip pre-enrollment administrative mentions (visit day, reply deadline, degree conferral)
+  // within the same sentence (+-60 chars) unless a funding cue appears there, and enforce floorStartYear.
+  const qYearRe = /\b(autumn|fall|aut|winter|wtr|win|spring|spr)\.?\s*(?:quarter\s+)?'?(20\d{2}|\d{2})\b/gi;
+  const adminQuarterCueRe = /\b(visit|respond\s+by|reply\s+by|accept\s+by|decision|deadline|conferred|graduation|transcript|application|dated)\b/i;
+  const localFundCueRe = /\b(funding|funded|TA|teaching\s+assistant(?:ship)?|fellowship|RA|research\s+assistant(?:ship)?|support|appointment|quarters?\s+of)\b/i;
   const qHitsByCycle = {};
   while ((m = qYearRe.exec(text)) !== null) {
+    const leftRaw = text.slice(Math.max(0, m.index - 60), m.index);
+    const rightRaw = text.slice(m.index + m[0].length, Math.min(text.length, m.index + m[0].length + 60));
+    const leftSentence = leftRaw.replace(/^[\s\S]*[.!?\n]/, '');
+    const rightSentence = rightRaw.replace(/[.!?\n][\s\S]*$/, '');
+    const ctxWin = leftSentence + m[0] + rightSentence;
+    if (adminQuarterCueRe.test(ctxWin) && !localFundCueRe.test(ctxWin)) {
+      continue;
+    }
     const qTok = m[1].toUpperCase();
     const yr = m[2].length === 2 ? parseInt('20' + m[2], 10) : parseInt(m[2], 10);
     const isAu = /^(AU|FA)/.test(qTok);
     const isWi = /^(WI|WT)/.test(qTok);
     const isSp = /^SP/.test(qTok);
     const startYear = isAu ? yr : (yr - 1);
+    if (floorStartYear && startYear < floorStartYear) continue;
     const cid = normalizeAcademicCycleId_(startYear);
     if (!cid) continue;
     if (!qHitsByCycle[cid]) qHitsByCycle[cid] = { startYear: startYear, au: false, wi: false, sp: false };
@@ -403,6 +431,7 @@ function parseMultiYearFundingLetter_(rawText, entryQuarterHint) {
     const y1 = m[1].length === 2 ? parseInt('20' + m[1], 10) : parseInt(m[1], 10);
     const y2 = m[2].length === 2 ? parseInt('20' + m[2], 10) : parseInt(m[2], 10);
     if (y2 === y1 + 1) {
+      if (floorStartYear && y1 < floorStartYear) continue;
       const cid = normalizeAcademicCycleId_(y1);
       if (cid) {
         if (!qHitsByCycle[cid]) qHitsByCycle[cid] = { startYear: y1, au: false, wi: false, sp: false };
@@ -417,23 +446,29 @@ function parseMultiYearFundingLetter_(rawText, entryQuarterHint) {
   }
   Object.keys(qHitsByCycle).forEach(function (cid) {
     const h = qHitsByCycle[cid];
+    if (floorStartYear && h.startYear < floorStartYear) return;
     if (!byCycle[cid]) {
       upsertCycle(h.startYear, h.au, h.wi, h.sp, overallFundingType, 'HIGH');
     }
   });
 
   // 5. Duration phrases: "four (4) years of funding", "5 years of guaranteed support", "12 quarters"
-  const startAnchorMatch = text.match(/\b(?:beginning|starting|commencing|effective|entering(?:\s+in)?)\s+(?:in\s+)?(?:(?:autumn|fall|aut|winter|win|spring|spr)\s+)?(20\d{2})\b/i);
-  let anchorStartYear = startAnchorMatch ? parseInt(startAnchorMatch[1], 10) : null;
+  let anchorStartYear = explicitAnchorStartYear;
   if (!anchorStartYear && explicitStartYears.length) {
-    anchorStartYear = Math.min.apply(null, explicitStartYears);
+    const validExplicit = entryStartYear
+      ? explicitStartYears.filter(function (y) { return y >= entryStartYear; })
+      : explicitStartYears;
+    if (validExplicit.length) anchorStartYear = Math.min.apply(null, validExplicit);
   }
   if (!anchorStartYear) {
-    const qStarts = Object.keys(qHitsByCycle).map(function (k) { return qHitsByCycle[k].startYear; });
+    const qStarts = Object.keys(qHitsByCycle)
+      .map(function (k) { return qHitsByCycle[k].startYear; })
+      .filter(function (y) { return !entryStartYear || y >= entryStartYear; });
     if (qStarts.length) anchorStartYear = Math.min.apply(null, qStarts);
   }
-  if (!anchorStartYear) {
-    anchorStartYear = parseAcademicStartYearHint_(entryQuarterHint);
+  // Matriculation Floor Guard: never anchor funding earlier than known entryStartYear
+  if (!anchorStartYear || (entryStartYear && anchorStartYear < entryStartYear)) {
+    anchorStartYear = entryStartYear || anchorStartYear;
   }
 
   let declaredYears = 0;
@@ -459,6 +494,15 @@ function parseMultiYearFundingLetter_(rawText, entryQuarterHint) {
       remQ -= qThisYear;
       upsertCycle(anchorStartYear + i, qThisYear >= 1, qThisYear >= 2, qThisYear >= 3, overallFundingType, 'HIGH');
     }
+  }
+
+  // Matriculation Floor Guard: drop any spurious pre-matriculation cycle rows
+  if (entryStartYear) {
+    Object.keys(byCycle).forEach(function (cid) {
+      if (byCycle[cid] && byCycle[cid].startYear < entryStartYear) {
+        delete byCycle[cid];
+      }
+    });
   }
 
   // 6. Apply year-index funding-type overrides (e.g. "Year 1: Fellowship; Years 2-4: TA")
@@ -528,16 +572,29 @@ function readGradReviewEntryQuarterMap_() {
     const settings = getSettings_();
     const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
     const sh = ss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
-    if (!sh || sh.getLastRow() < 2) return map;
-    const data = sh.getDataRange().getValues();
-    const headers = data[0].map(function (h) { return String(h || '').trim(); });
-    const emIdx = headers.indexOf('Email');
-    const eqIdx = headers.indexOf('Entry_Quarter');
-    if (emIdx === -1 || eqIdx === -1) return map;
-    for (let i = 1; i < data.length; i++) {
-      const em = String(data[i][emIdx] || '').trim().toLowerCase();
-      if (em) map[em] = String(data[i][eqIdx] || '').trim();
+    if (sh && sh.getLastRow() >= 2) {
+      const data = sh.getDataRange().getValues();
+      const headers = data[0].map(function (h) { return String(h || '').trim(); });
+      const emIdx = headers.indexOf('Email');
+      const eqIdx = headers.indexOf('Entry_Quarter');
+      if (emIdx !== -1 && eqIdx !== -1) {
+        for (let i = 1; i < data.length; i++) {
+          const em = String(data[i][emIdx] || '').trim().toLowerCase();
+          const eq = String(data[i][eqIdx] || '').trim();
+          if (em && eq) map[em] = eq;
+        }
+      }
     }
+  } catch (e) {}
+  // Fallback to Incoming_Students Entry_Quarter for students not yet in Graduate Review Students
+  try {
+    const incTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
+    const incRows = readTabObjects_(incTab);
+    incRows.forEach(function (r) {
+      const em = String(r.Email_Or_Pending_ID || r.Student_Email || r.Email || '').trim().toLowerCase();
+      const eq = String(r.Entry_Quarter || '').trim();
+      if (em && eq && !map[em]) map[em] = eq;
+    });
   } catch (e) {}
   return map;
 }

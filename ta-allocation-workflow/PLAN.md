@@ -635,6 +635,16 @@ Thank you for your cooperation in ensuring our program records are accurate and 
 8. I did a test run, got this email '[TA Allocation] Action Needed: Complete TA Job Description — ANTH 377 (WI28)', click on the link on the email, and page says 'Error: Job Description link not found.'  Diagnose and prevent from ever happening again. If instructor has already filled out the form, show that view of the completed form with message 'form completed on [date]'
 9. On the  Unified Per-Student TA & Graduate Record, no folding for GPA Meeting Log and Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)
 
+Wave AD tasks
+
+1. rename 'End-to-End Workflow Status' to 'GPC Task Table'
+2. Explain how some tasks get a ✓ mark, ensure the tool-tip describes why it does or does not, and what we need to do to get it. 
+3. Remove the list of links directly below "Click any task step above (▸) to view description, resources, actions, and status breakdown graphic." because we have them all at the very bottom of the page (ensure that we do)
+4. 'A5: Rank, Review & Send TA Offers' tells students only that they have a TA assignment, not the specific course and instructor. We need a new step in the Quarterly Operations, before Q1 (do not call it Q0), where students are notified of their specific course assignemnts with the course name and insrtructor name. Carefully split this workflow out of A5 so it simply informs students of their appointments for the coming year, then Q1 is a quartely step that follows up with the message telling the specific course/instructor. We currently have the email template for this in place, but it needs to be moved from an annual operation to a quarterly one. Make a plan for this modification, present options, and recommend the most efficient and simple implementation. 
+5. Implement AC7 plan for Advisor & Committee Audit, but make it A1 and renumber all others, "Post-MA" should trigger on UW MA/MS on record or Year 3+ PhD
+
+
+
 
 
 

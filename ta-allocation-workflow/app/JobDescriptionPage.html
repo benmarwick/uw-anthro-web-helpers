@@ -23,6 +23,8 @@
     .btn.secondary.active { background:var(--tint); border-color:var(--primary); color:var(--primary); }
     .role-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; padding:8px 10px; background:var(--gold-tint); border:1px solid var(--border); border-radius:6px; font-size:12.5px; }
     .signed-summary { background:#F9FAFB; border:1px solid #E5E7EB; border-radius:6px; padding:12px 14px; margin:12px 0; font-size:13.5px; }
+    .jd-done-banner { background:#EDF6F0; border:1px solid #B7DBC6; border-left:4px solid #166534; color:#14532D; padding:12px 14px; border-radius:6px; margin:12px 0; font-size:14px; font-weight:700; }
+    .jd-done-banner .jd-done-sub { display:block; font-size:12.5px; font-weight:500; color:#21543A; margin-top:3px; }
     .req { color:#85754D; font-weight:700; margin-left:2px; }
     .jd-err { display:none; margin:12px 0 0; padding:10px 12px; border:1px solid #F5C2C2; border-left:4px solid #991B1B; background:#FDF0F0; color:#991B1B; border-radius:4px; font-size:13px; font-weight:600; }
     .jd-err.show { display:block; }
@@ -65,7 +67,22 @@
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     let JD = null;
     let ACTIVE_ROLE = null;
+    let INSTRUCTOR_EDITING_DRAFT = false;
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function formatJdDate(isoStr) {
+      const raw = String(isoStr || '').trim();
+      if (!raw) return 'recorded date';
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return raw.slice(0, 10);
+      const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      return months[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
+    }
+
+    function enableInstructorDraftEdit() {
+      INSTRUCTOR_EDITING_DRAFT = true;
+      renderForm();
+    }
 
     function setBtnBusy(btnOrId, busy, busyLabel) {
       const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
@@ -85,6 +102,7 @@
 
     function setRoleView(role) {
       ACTIVE_ROLE = role;
+      INSTRUCTOR_EDITING_DRAFT = false;
       renderForm();
     }
 
@@ -171,10 +189,17 @@
         '<strong>Status:</strong> ' + esc(a.jobDescStatus) + '</p>';
 
       if (ex.Status === 'COMPLETED') {
+        const primaryDoneDate = formatJdDate(ex.Instructor_Signed_At || ex.TA_Signed_At);
+        const bothSignedDates = ex.Instructor_Signed_At && ex.TA_Signed_At
+          ? ('Instructor signed on ' + formatJdDate(ex.Instructor_Signed_At) + ' · TA countersigned on ' + formatJdDate(ex.TA_Signed_At) + '.')
+          : 'Signed by both parties and archived.';
         const adminResetHtml = d.isAdmin
           ? ' <button type="button" id="btnResetJd" class="btn secondary" style="margin-left:8px" onclick="resetJdDraft(this)">Reopen / Reset Draft (Admin)</button>'
           : '';
         document.getElementById('content').innerHTML = meta +
+          '<div class="jd-done-banner" role="status">Form completed on ' + esc(primaryDoneDate) +
+            '<span class="jd-done-sub">' + esc(bothSignedDates) + '</span>' +
+          '</div>' +
           '<h3 style="color:#166534;margin-bottom:6px">Completed &amp; Signed by Both Parties</h3>' +
           '<p style="margin-top:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px"><a class="btn ok" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="' + esc(ex.PDF_URL) + '">Download Signed Job Description PDF →</a>' + adminResetHtml + '</p>' +
           '<div class="signed-summary">' +
@@ -194,6 +219,23 @@
             '<button type="button" class="btn secondary' + (activeRole === 'TA' ? ' active' : '') + '" onclick="setRoleView(\'TA\')">Step 2: TA Review &amp; Sign</button>' +
           '</div>'
         : '';
+
+      if (activeRole === 'INSTRUCTOR' && ex.Status === 'TA_REVIEW_PENDING' && !INSTRUCTOR_EDITING_DRAFT) {
+        const instrSignedDate = formatJdDate(ex.Instructor_Signed_At);
+        document.getElementById('content').innerHTML = meta + roleSwitcher +
+          '<div class="jd-done-banner" role="status">Form completed on ' + esc(instrSignedDate) + ' (awaiting TA countersignature)' +
+            '<span class="jd-done-sub">Your completed draft has been sent to ' + esc(a.taName || a.taEmail || 'the TA') + ' for review and countersignature.</span>' +
+          '</div>' +
+          '<div class="signed-summary">' +
+            '<p style="margin-top:0"><strong>Weekly Hours:</strong> ' + esc(ex.Weekly_Hours) + ' hrs/wk · <strong>Meetings:</strong> ' + esc(ex.Meeting_Cadence || 'As scheduled') + '</p>' +
+            '<p><strong>Assigned Duties (' + savedDuties.length + '):</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+            '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
+            '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
+            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(String(ex.Instructor_Signed_At || '').slice(0, 19)) + '</p>' +
+          '</div>' +
+          '<div style="margin-top:12px"><button type="button" id="btnEditInstrDraft" class="btn secondary" onclick="enableInstructorDraftEdit()">Edit &amp; Resubmit Instructor Draft</button></div>';
+        return;
+      }
 
       if (activeRole === 'TA') {
         if (!d.existing) {
@@ -238,6 +280,7 @@
       google.script.run.withSuccessHandler(d => {
         JD = d;
         ACTIVE_ROLE = d.role;
+        INSTRUCTOR_EDITING_DRAFT = false;
         renderForm();
       }).withFailureHandler(e => {
         document.getElementById('content').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';

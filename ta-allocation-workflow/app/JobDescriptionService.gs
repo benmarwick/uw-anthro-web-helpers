@@ -271,15 +271,54 @@ function sendInstructorJobDescriptionInvite(assignmentId) {
 function getJobDescriptionData(token) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
-  const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+  const allAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const allJdRows = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
+
+  let asg = allAssignments.find(function (r) {
     return String(r.Job_Desc_Token || '').trim() === tok;
-  });
-  if (!asg) throw new Error('Job Description link not found.');
+  }) || null;
+  let existing = asg ? findActiveJobDescriptionRow_(allJdRows, asg) : null;
+
+  // Wave AC8 fallback: if token is not on Assignments, search Job_Descriptions directly
+  if (!asg && tok) {
+    const tokenMatches = allJdRows.filter(function (j) {
+      return j && String(j.Token || '').trim() === tok;
+    });
+    const nonSuperseded = tokenMatches.filter(function (j) {
+      return String(j.Status || '').trim().toUpperCase() !== 'SUPERSEDED';
+    });
+    const jdMatch = nonSuperseded.length
+      ? nonSuperseded[nonSuperseded.length - 1]
+      : (tokenMatches.length ? tokenMatches[tokenMatches.length - 1] : null);
+    if (jdMatch) {
+      const linkedAid = String(jdMatch.Assignment_ID || '').trim();
+      const linkedAsg = linkedAid
+        ? allAssignments.find(function (r) { return String(r.Assignment_ID || '').trim() === linkedAid; })
+        : null;
+      asg = linkedAsg || {
+        Assignment_ID: linkedAid || jdMatch.Job_Desc_ID || '',
+        Cycle_ID: jdMatch.Cycle_ID || '',
+        Quarter: jdMatch.Quarter || '',
+        Course_Code: jdMatch.Course_Code || '',
+        Meeting_Schedule: '',
+        Instructor_Name: jdMatch.Instructor_Email || 'Instructor',
+        Instructor_Email: jdMatch.Instructor_Email || '',
+        TA_Name: jdMatch.TA_Email || 'Teaching Assistant',
+        TA_Email: jdMatch.TA_Email || '',
+        Contract_Start_Date: '',
+        Job_Desc_Status: jdMatch.Status || 'INSTRUCTOR_PENDING'
+      };
+      existing = jdMatch;
+    }
+  }
+
+  if (!asg) {
+    throw new Error('Job Description link not found. This usually happens if the link was from an earlier auto-cleaned test run or if the assignment row was deleted or replaced; ask the Graduate Program Coordinator to resend a fresh JD Invite from the Allocation Workbench.');
+  }
 
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
   const admin = isAdminEmail_(email);
-  const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
   const effectiveJdStatus = (existing && existing.Status) || asg.Job_Desc_Status || 'INSTRUCTOR_PENDING';
   const roleInfo = resolveJobDescriptionViewerRole_(email, instrEmail, taEmail, effectiveJdStatus, admin);
 
@@ -316,11 +355,6 @@ function submitInstructorJobDescription(token, payload) {
   const checkedPayload = Object.assign({ meetingCadence: '' }, payload || {});
   const err = validateJobDescriptionDraft_(checkedPayload);
   if (err) throw new Error(err);
-
-  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
-  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
-    supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
-  }
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
@@ -461,10 +495,6 @@ function generateJobDescriptionPdf_(asg, jdRec) {
 
 function submitTaJobDescriptionSignoff(token, taNotes) {
   const email = assertUwUser_();
-  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
-  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
-    supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
-  }
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
@@ -577,6 +607,9 @@ if (typeof module !== 'undefined' && module.exports) {
     validateJobDescriptionDraft_,
     resolveJobDescriptionViewerRole_,
     findActiveJobDescriptionRow_,
-    composeInstructorJobDescriptionInviteEmail_
+    composeInstructorJobDescriptionInviteEmail_,
+    getJobDescriptionData,
+    submitInstructorJobDescription,
+    submitTaJobDescriptionSignoff
   };
 }

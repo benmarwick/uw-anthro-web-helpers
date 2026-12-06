@@ -335,7 +335,8 @@ const SHEET_SCHEMAS_ = {
   ],
   GPA_Meeting_Notes: [
     'Note_ID', 'Student_Email', 'Student_Name', 'Meeting_Date', 'Note_Text',
-    'Created_By', 'Created_At', 'Updated_At'
+    'Created_By', 'Created_At', 'Updated_At',
+    'Attachment_File_ID', 'Attachment_File_Name', 'Attachment_URL', 'Attachments_JSON'
   ],
   GPA_Todo_Items: [
     'Todo_ID', 'Note_ID', 'Student_Email', 'Student_Name', 'Task_Text',

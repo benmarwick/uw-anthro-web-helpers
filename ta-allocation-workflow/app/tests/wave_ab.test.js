@@ -411,9 +411,8 @@ test('AB1 + AB2 + AB3 + AB4 (Workbench UI): Extended dropdown, red pulsing .btn-
 test('AB5 + AB6 + AB7 + AB8 + AB10: StudentProfilePage unnumbered headings, exact section order, unfold triangles, Complete task before (optional)', () => {
   const spHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
 
-  // AB8 CSS triangle rules
-  assert(spHtml.includes('.sec-title-wrap::before') && spHtml.includes("'▸'"), 'AB8: must define collapsed triangle ▸ on .sec-title-wrap::before');
-  assert(spHtml.includes('details.sec-acc[open] > summary .sec-title-wrap::before') && spHtml.includes("'▾'"), 'AB8: must define open triangle ▾');
+  // AB8 superseded by AC9: #secGpaMeetingLog and #secPolicy37 are always-open <div class="card"> sections
+  assert(spHtml.includes('id="secGpaMeetingLog"') && spHtml.includes('id="secPolicy37"'), 'StudentProfilePage must include #secGpaMeetingLog and #secPolicy37');
 
   const elements = {};
   const getEl = (id) => {
@@ -531,13 +530,11 @@ test('AB5 + AB6 + AB7 + AB8 + AB10: StudentProfilePage unnumbered headings, exac
     prevIdx = pos;
   });
 
-  // AB8: Both #secGpaMeetingLog and #secPolicy37 have .sec-title-wrap and unfold tooltip
-  const gpaSecMatch = mainHtml.match(/<details[^>]*id="secGpaMeetingLog"[\s\S]*?<\/summary>/i);
-  const p37SecMatch = mainHtml.match(/<details[^>]*id="secPolicy37"[\s\S]*?<\/summary>/i);
-  assert(gpaSecMatch && gpaSecMatch[0].includes('sec-title-wrap') && gpaSecMatch[0].includes('Click to unfold or collapse this section'),
-    'AB8: #secGpaMeetingLog summary must wrap title in .sec-title-wrap with unfold tooltip');
-  assert(p37SecMatch && p37SecMatch[0].includes('sec-title-wrap') && p37SecMatch[0].includes('Click to unfold or collapse this section'),
-    'AB8: #secPolicy37 summary must wrap title in .sec-title-wrap with unfold tooltip');
+  // AB8 superseded by AC9: Both #secGpaMeetingLog and #secPolicy37 render as always-open <div class="card"> blocks with <h2>
+  assert(/<div[^>]*class="[^"]*\bcard\b[^"]*"[^>]*id="secGpaMeetingLog"/i.test(mainHtml),
+    'AC9: #secGpaMeetingLog must render as always-open <div class="card">');
+  assert(/<div[^>]*class="[^"]*\bcard\b[^"]*"[^>]*id="secPolicy37"/i.test(mainHtml),
+    'AC9: #secPolicy37 must render as always-open <div class="card">');
 
   // AB10: "Complete task before (optional)" header above both main To-Do inputs and inline + Add To-Do inputs
   const completeBeforeCount = (mainHtml.match(/Complete task before \(optional\)/g) || []).length;

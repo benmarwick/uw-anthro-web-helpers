@@ -604,8 +604,102 @@ function assertGpaOrGpc_() {
 }
 
 /**
- * Pure helper (Wave AA5): build a student's GPA Meeting Log sorted newest
- * Meeting_Date / Created_At first, with each note's attached To-Do items.
+ * Pure helper (Wave AC5): validate GPA meeting note document upload.
+ * Strictly requires non-empty meeting note content, fileName, base64Data,
+ * and decoded size <= 10 MB.
+ */
+function validateGpaNoteAttachment_(noteText, fileName, base64Data) {
+  if (!progressStr_(noteText)) {
+    throw new Error('Please enter a meeting note first. Every uploaded document must be associated with a note with content.');
+  }
+  const fname = progressStr_(fileName);
+  if (!fname) {
+    throw new Error('Please choose a document file to upload.');
+  }
+  const b64 = String(base64Data || '').replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '').trim();
+  if (!b64) {
+    throw new Error('Uploaded file content is empty.');
+  }
+  const padding = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+  const bytes = Math.floor((b64.length * 3) / 4) - padding;
+  if (bytes > 10 * 1024 * 1024) {
+    throw new Error('Uploaded document exceeds the 10 MB size limit.');
+  }
+  return { ok: true, fileName: fname, base64Clean: b64, bytes: bytes };
+}
+
+/**
+ * Pure helper (Wave AC5): parse a GPA_Meeting_Notes row's attachments from
+ * `Attachments_JSON` (falling back to single-file columns if present).
+ */
+function parseNoteAttachments_(noteRow) {
+  if (!noteRow || typeof noteRow !== 'object') return [];
+  const rawJson = noteRow.Attachments_JSON;
+  let parsed = null;
+  if (Array.isArray(rawJson)) {
+    parsed = rawJson;
+  } else if (typeof rawJson === 'string' && rawJson.trim()) {
+    try {
+      const arr = JSON.parse(rawJson);
+      if (Array.isArray(arr)) parsed = arr;
+    } catch (e) {}
+  }
+  if (Array.isArray(parsed) && parsed.length) {
+    return parsed.map(function (a) {
+      if (!a || typeof a !== 'object') return null;
+      const fid = progressStr_(a.fileId || a.Attachment_File_ID);
+      const url = progressStr_(a.url || a.Attachment_URL) || (fid ? ('https://drive.google.com/file/d/' + fid + '/view') : '');
+      const fname = progressStr_(a.fileName || a.Attachment_File_Name) || 'Document';
+      if (!fid && !url) return null;
+      return {
+        fileId: fid,
+        fileName: fname,
+        url: url,
+        uploadedAt: progressStr_(a.uploadedAt),
+        uploadedBy: progressStr_(a.uploadedBy)
+      };
+    }).filter(Boolean);
+  }
+  const singleId = progressStr_(noteRow.Attachment_File_ID);
+  const singleUrl = progressStr_(noteRow.Attachment_URL) || (singleId ? ('https://drive.google.com/file/d/' + singleId + '/view') : '');
+  const singleName = progressStr_(noteRow.Attachment_File_Name);
+  if (singleId || singleUrl) {
+    return [{
+      fileId: singleId,
+      fileName: singleName || 'Document',
+      url: singleUrl,
+      uploadedAt: progressStr_(noteRow.Updated_At || noteRow.Created_At),
+      uploadedBy: progressStr_(noteRow.Created_By)
+    }];
+  }
+  return [];
+}
+
+function ensureSheetHeaderColumns_(tab, requiredCols) {
+  const lastCol = typeof tab.getLastColumn === 'function' ? tab.getLastColumn() : 0;
+  let liveHeaders = [];
+  if (lastCol >= 1 && typeof tab.getRange === 'function') {
+    liveHeaders = tab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h || '').trim();
+    });
+  }
+  const missing = (requiredCols || []).filter(function (c) {
+    return liveHeaders.indexOf(c) === -1;
+  });
+  if (missing.length && typeof tab.getRange === 'function') {
+    const startCol = Math.max(1, liveHeaders.length + 1);
+    const rng = tab.getRange(1, startCol, 1, missing.length);
+    rng.setValues([missing]);
+    if (typeof rng.setFontWeight === 'function') rng.setFontWeight('bold');
+    if (typeof rng.setBackground === 'function') rng.setBackground('#FDECC8');
+    liveHeaders = liveHeaders.concat(missing);
+  }
+  return liveHeaders;
+}
+
+/**
+ * Pure helper (Wave AA5 + AC5): build a student's GPA Meeting Log sorted newest
+ * Meeting_Date / Created_At first, with each note's attached To-Do items and documents.
  */
 function buildStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
   const target = String(studentEmail || '').trim().toLowerCase();
@@ -647,6 +741,7 @@ function buildStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
       createdBy: progressStr_(n.Created_By),
       createdAt: progressStr_(n.Created_At),
       updatedAt: progressStr_(n.Updated_At),
+      attachments: parseNoteAttachments_(n),
       todos: todosByNote[nid] || []
     };
   });
@@ -764,6 +859,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       createdAt: progressStr_(n.Created_At),
       profileUrl: profileUrl,
       mygradStudentUrl: mygradStudentUrl,
+      attachments: parseNoteAttachments_(n),
       activeTodoCount: tc.active,
       naTodoCount: tc.na,
       totalTodoCount: tc.active + tc.na
@@ -790,6 +886,95 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
   };
 }
 
+function upsertGpaMeetingNoteDraft_(opts) {
+  const o = opts || {};
+  const studentEmail = progressStr_(o.studentEmail).toLowerCase();
+  const studentName = progressStr_(o.studentName) || studentEmail;
+  const noteText = progressStr_(o.noteText);
+  const actor = progressStr_(o.actor);
+  const nowIso = new Date().toISOString();
+  const meetingDate = formatIsoDateOnly_(o.meetingDate) || nowIso.slice(0, 10);
+  const reqNoteId = progressStr_(o.noteId);
+
+  const noteTab = getTab_(CONFIG.TABS.GPA_MEETING_NOTES);
+  const liveHeaders = ensureSheetHeaderColumns_(noteTab, SHEET_SCHEMAS_.GPA_Meeting_Notes);
+  const existingRows = readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES);
+  const match = reqNoteId
+    ? existingRows.find(function (r) {
+        return progressStr_(r.Note_ID) === reqNoteId &&
+          progressStr_(r.Student_Email).toLowerCase() === studentEmail;
+      })
+    : null;
+
+  if (match) {
+    const dateIdx = liveHeaders.indexOf('Meeting_Date');
+    const textIdx = liveHeaders.indexOf('Note_Text');
+    const updIdx = liveHeaders.indexOf('Updated_At');
+    const nameIdx = liveHeaders.indexOf('Student_Name');
+    if (dateIdx !== -1 && meetingDate) {
+      const rng = noteTab.getRange(match._rowNumber, dateIdx + 1);
+      if (typeof rng.setNumberFormat === 'function') rng.setNumberFormat('@');
+      rng.setValue(meetingDate);
+    }
+    if (textIdx !== -1 && noteText) {
+      noteTab.getRange(match._rowNumber, textIdx + 1).setValue(noteText);
+    }
+    if (nameIdx !== -1 && studentName && !progressStr_(match.Student_Name)) {
+      noteTab.getRange(match._rowNumber, nameIdx + 1).setValue(studentName);
+    }
+    if (updIdx !== -1) {
+      noteTab.getRange(match._rowNumber, updIdx + 1).setValue(nowIso);
+    }
+    return { noteId: reqNoteId, rowNumber: match._rowNumber, isNew: false, nowIso: nowIso, meetingDate: meetingDate, existingRow: match };
+  }
+
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const noteId = 'NOTE-' + meetingDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+  const noteRowNum = appendTabObject_(CONFIG.TABS.GPA_MEETING_NOTES, {
+    Note_ID: noteId,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Meeting_Date: meetingDate,
+    Note_Text: noteText,
+    Created_By: actor,
+    Created_At: nowIso,
+    Updated_At: nowIso,
+    Attachment_File_ID: '',
+    Attachment_File_Name: '',
+    Attachment_URL: '',
+    Attachments_JSON: ''
+  });
+  setPlainTextDateCells_(noteTab, noteRowNum, liveHeaders, ['Meeting_Date']);
+  return { noteId: noteId, rowNumber: noteRowNum, isNew: true, nowIso: nowIso, meetingDate: meetingDate, existingRow: null };
+}
+
+function autoSaveGpaMeetingNoteDraft(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  const noteText = progressStr_(p.noteText);
+  if (!studentEmail) throw new Error('studentEmail is required.');
+  if (!noteText) throw new Error('Please enter a meeting note before saving.');
+
+  const up = upsertGpaMeetingNoteDraft_({
+    noteId: p.noteId,
+    studentEmail: studentEmail,
+    studentName: studentName,
+    meetingDate: p.meetingDate,
+    noteText: noteText,
+    actor: actor
+  });
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const notes = buildStudentGpaMeetingLog_(
+    readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES),
+    readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS),
+    studentEmail
+  );
+  return { ok: true, noteId: up.noteId, savedAt: up.nowIso, isNew: up.isNew, notes: notes };
+}
+
 function saveGpaMeetingNote(payload) {
   const actor = assertGpaOrGpc_();
   const p = payload || {};
@@ -812,23 +997,18 @@ function saveGpaMeetingNote(payload) {
     throw new Error('Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below');
   }
 
-  const nowIso = new Date().toISOString();
-  const meetingDate = formatIsoDateOnly_(p.meetingDate) || nowIso.slice(0, 10);
-  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
-  const noteId = 'NOTE-' + meetingDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
-
-  const noteTab = getTab_(CONFIG.TABS.GPA_MEETING_NOTES);
-  const noteRowNum = appendTabObject_(CONFIG.TABS.GPA_MEETING_NOTES, {
-    Note_ID: noteId,
-    Student_Email: studentEmail,
-    Student_Name: studentName,
-    Meeting_Date: meetingDate,
-    Note_Text: noteText,
-    Created_By: actor,
-    Created_At: nowIso,
-    Updated_At: nowIso
+  const up = upsertGpaMeetingNoteDraft_({
+    noteId: p.noteId,
+    studentEmail: studentEmail,
+    studentName: studentName,
+    meetingDate: p.meetingDate,
+    noteText: noteText,
+    actor: actor
   });
-  setPlainTextDateCells_(noteTab, noteRowNum, SHEET_SCHEMAS_.GPA_Meeting_Notes, ['Meeting_Date']);
+  const noteId = up.noteId;
+  const nowIso = up.nowIso;
+  const meetingDate = up.meetingDate;
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
 
   const todoTab = getTab_(CONFIG.TABS.GPA_TODO_ITEMS);
   const createdTodoIds = [];
@@ -857,6 +1037,7 @@ function saveGpaMeetingNote(payload) {
     logAudit_('SAVE_GPA_MEETING_NOTE', 'GPA_Meeting_Notes', noteId, '', createdTodoIds.length + ' todo(s)', {
       studentEmail: studentEmail,
       meetingDate: meetingDate,
+      updatedExistingDraft: !up.isNew,
       actor: actor
     });
   }
@@ -867,6 +1048,177 @@ function saveGpaMeetingNote(payload) {
     studentEmail
   );
   return { ok: true, noteId: noteId, todoIds: createdTodoIds, notes: notes };
+}
+
+function markGpaNoteNoTodosNa(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  if (!studentEmail) throw new Error('studentEmail is required.');
+
+  const reqNoteId = progressStr_(p.noteId);
+  const noteText = progressStr_(p.noteText);
+  if (!reqNoteId && !noteText) {
+    throw new Error('Please enter a meeting note first.');
+  }
+
+  const up = upsertGpaMeetingNoteDraft_({
+    noteId: reqNoteId,
+    studentEmail: studentEmail,
+    studentName: studentName,
+    meetingDate: p.meetingDate,
+    noteText: noteText,
+    actor: actor
+  });
+  const noteId = up.noteId;
+  const nowIso = up.nowIso;
+  const meetingDate = up.meetingDate;
+
+  const existingTodos = readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS).filter(function (t) {
+    return progressStr_(t.Note_ID) === noteId;
+  });
+  const hasNaAlready = existingTodos.some(function (t) {
+    return isIgnoredNaTodoText_(t.Task_Text);
+  });
+
+  if (!hasNaAlready) {
+    const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+    const todoId = 'TODO-' + meetingDate.replace(/-/g, '') + '-' + netId + '-NA-' + Math.floor(100 + Math.random() * 900);
+    const todoTab = getTab_(CONFIG.TABS.GPA_TODO_ITEMS);
+    const todoRowNum = appendTabObject_(CONFIG.TABS.GPA_TODO_ITEMS, {
+      Todo_ID: todoId,
+      Note_ID: noteId,
+      Student_Email: studentEmail,
+      Student_Name: studentName,
+      Task_Text: 'NA',
+      Due_Date: '',
+      Status: 'Not started',
+      Created_By: actor,
+      Created_At: nowIso,
+      Completed_At: '',
+      Updated_At: nowIso
+    });
+    setPlainTextDateCells_(todoTab, todoRowNum, SHEET_SCHEMAS_.GPA_Todo_Items, ['Due_Date']);
+  }
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('MARK_GPA_NOTE_NA', 'GPA_Meeting_Notes', noteId, '', 'NA', {
+      studentEmail: studentEmail,
+      actor: actor
+    });
+  }
+
+  const notes = buildStudentGpaMeetingLog_(
+    readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES),
+    readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS),
+    studentEmail
+  );
+  return { ok: true, noteId: noteId, notes: notes };
+}
+
+function uploadGpaNoteAttachment(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const studentEmail = progressStr_(p.studentEmail).toLowerCase();
+  const studentName = progressStr_(p.studentName) || studentEmail;
+  if (!studentEmail) throw new Error('studentEmail is required.');
+
+  const reqNoteId = progressStr_(p.noteId);
+  const existingNotes = readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES);
+  const existingNote = reqNoteId
+    ? existingNotes.find(function (r) {
+        return progressStr_(r.Note_ID) === reqNoteId &&
+          progressStr_(r.Student_Email).toLowerCase() === studentEmail;
+      })
+    : null;
+  const effectiveNoteText = progressStr_(p.noteText) || (existingNote ? progressStr_(existingNote.Note_Text) : '');
+  const valid = validateGpaNoteAttachment_(effectiveNoteText, p.fileName, p.base64Data);
+
+  const up = upsertGpaMeetingNoteDraft_({
+    noteId: existingNote ? existingNote.Note_ID : '',
+    studentEmail: studentEmail,
+    studentName: studentName,
+    meetingDate: p.meetingDate || (existingNote && existingNote.Meeting_Date),
+    noteText: effectiveNoteText,
+    actor: actor
+  });
+
+  const bytes = Utilities.base64Decode(valid.base64Clean);
+  if (bytes.length > 10 * 1024 * 1024) {
+    throw new Error('Uploaded document exceeds the 10 MB size limit.');
+  }
+  const safeMime = progressStr_(p.mimeType) || 'application/octet-stream';
+  const safeFileName = valid.fileName.replace(/[\\/:*?"<>|]+/g, '_');
+  const blob = Utilities.newBlob(bytes, safeMime, safeFileName);
+
+  const settings = getSettings_();
+  let createdFile = null;
+  const folderId = progressStr_(settings.ARCHIVE_FOLDER_ID || settings.UPLOAD_FOLDER_ID);
+  if (folderId && typeof DriveApp !== 'undefined' && typeof DriveApp.getFolderById === 'function') {
+    try {
+      const rootFolder = DriveApp.getFolderById(folderId);
+      const subIter = rootFolder.getFoldersByName('GPA_Note_Attachments');
+      const targetFolder = subIter.hasNext() ? subIter.next() : rootFolder.createFolder('GPA_Note_Attachments');
+      createdFile = targetFolder.createFile(blob);
+    } catch (folderErr) {
+      createdFile = null;
+    }
+  }
+  if (!createdFile) {
+    createdFile = DriveApp.createFile(blob);
+  }
+
+  const fileId = String(createdFile.getId());
+  const rawUrl = typeof createdFile.getUrl === 'function' ? String(createdFile.getUrl() || '') : '';
+  const finalUrl = rawUrl || ('https://drive.google.com/file/d/' + fileId + '/view');
+  const nowIso = new Date().toISOString();
+  const attachment = {
+    fileId: fileId,
+    fileName: valid.fileName,
+    url: finalUrl,
+    uploadedAt: nowIso,
+    uploadedBy: actor
+  };
+
+  const noteTab = getTab_(CONFIG.TABS.GPA_MEETING_NOTES);
+  const liveHeaders = ensureSheetHeaderColumns_(noteTab, [
+    'Attachment_File_ID', 'Attachment_File_Name', 'Attachment_URL', 'Attachments_JSON'
+  ]);
+  const refreshedNote = readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES).find(function (r) {
+    return progressStr_(r.Note_ID) === up.noteId;
+  }) || up.existingRow || {};
+  const targetRowNum = refreshedNote._rowNumber || up.rowNumber;
+  const nextAttachments = parseNoteAttachments_(refreshedNote).concat([attachment]);
+
+  const idIdx = liveHeaders.indexOf('Attachment_File_ID');
+  const nameIdx = liveHeaders.indexOf('Attachment_File_Name');
+  const urlIdx = liveHeaders.indexOf('Attachment_URL');
+  const jsonIdx = liveHeaders.indexOf('Attachments_JSON');
+  const updIdx = liveHeaders.indexOf('Updated_At');
+  if (idIdx !== -1) noteTab.getRange(targetRowNum, idIdx + 1).setValue(fileId);
+  if (nameIdx !== -1) noteTab.getRange(targetRowNum, nameIdx + 1).setValue(valid.fileName);
+  if (urlIdx !== -1) noteTab.getRange(targetRowNum, urlIdx + 1).setValue(finalUrl);
+  if (jsonIdx !== -1) noteTab.getRange(targetRowNum, jsonIdx + 1).setValue(JSON.stringify(nextAttachments));
+  if (updIdx !== -1) noteTab.getRange(targetRowNum, updIdx + 1).setValue(nowIso);
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  if (typeof logAudit_ === 'function') {
+    logAudit_('UPLOAD_GPA_NOTE_ATTACHMENT', 'GPA_Meeting_Notes', up.noteId, '', valid.fileName, {
+      studentEmail: studentEmail,
+      fileId: fileId,
+      actor: actor
+    });
+  }
+
+  const notes = buildStudentGpaMeetingLog_(
+    readTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES),
+    readTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS),
+    studentEmail
+  );
+  return { ok: true, noteId: up.noteId, attachment: attachment, notes: notes };
 }
 
 function addGpaTodoForNote(payload) {
@@ -1033,10 +1385,15 @@ if (typeof module !== 'undefined' && module.exports) {
     recordPolicy37Action,
     resolvePolicy37Action,
     isIgnoredNaTodoText_,
+    validateGpaNoteAttachment_,
+    parseNoteAttachments_,
     assertGpaOrGpc_,
     buildStudentGpaMeetingLog_,
     buildGpaTodosList_,
+    autoSaveGpaMeetingNoteDraft,
     saveGpaMeetingNote,
+    markGpaNoteNoTodosNa,
+    uploadGpaNoteAttachment,
     addGpaTodoForNote,
     getGpaTodosPageData,
     updateGpaTodoStatus

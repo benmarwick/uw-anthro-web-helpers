@@ -1587,9 +1587,36 @@ function getUnifiedStudentProfile(studentEmail) {
   try {
     if (typeof getMasterSpreadsheet_ === 'function') {
       const mss = getMasterSpreadsheet_();
-      if (mss && typeof mss.getUrl === 'function') masterSheetUrl = mss.getUrl();
+      if (mss && typeof mss.getUrl === 'function') masterSheetUrl = String(mss.getUrl() || '').trim();
     }
   } catch (e) {}
+  if (!masterSheetUrl) {
+    const mId = String((settings && settings.MASTER_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.MASTER_SPREADSHEET_ID) || '').trim();
+    if (mId) masterSheetUrl = 'https://docs.google.com/spreadsheets/d/' + mId + '/edit';
+  }
+  const baseMasterUrl = masterSheetUrl ? masterSheetUrl.replace(/#.*$/, '') : '';
+  function resolveMasterTabUrl(tabName) {
+    if (!baseMasterUrl) return '';
+    try {
+      if (typeof getTab_ === 'function' && tabName) {
+        const sh = getTab_(tabName);
+        if (sh && typeof sh.getSheetId === 'function') {
+          const gid = sh.getSheetId();
+          if (gid !== null && gid !== undefined && gid !== '') {
+            return baseMasterUrl + '#gid=' + gid;
+          }
+        }
+      }
+    } catch (e) {}
+    return masterSheetUrl;
+  }
+  const applicationsTabName = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.APPLICATIONS) || 'Applications';
+  const fundingLedgerTabName = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+  const masterSheetLinks = {
+    spreadsheetUrl: masterSheetUrl,
+    applicationsUrl: resolveMasterTabUrl(applicationsTabName),
+    fundingLedgerUrl: resolveMasterTabUrl(fundingLedgerTabName)
+  };
 
   let activeCycle = null;
   try {
@@ -1602,6 +1629,7 @@ function getUnifiedStudentProfile(studentEmail) {
 
   profile.oeaFileIds = oeaFileIds;
   profile.policy37 = policy37;
+  profile.masterSheetLinks = masterSheetLinks;
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,
     notes: gpaNotes,
@@ -1615,9 +1643,10 @@ function getUnifiedStudentProfile(studentEmail) {
 }
 
 /**
- * Wave AA8: Admin-gated endpoint forcing re-parse of all uploaded OEA PDFs
- * (`OEA_File_IDs`) across a student's Applications rows and returning refreshed
- * per-quarter/per-course `oeaSparkSeries` and `oeaMeanAcm`.
+ * Wave AA8 + AC1: Admin-gated endpoint forcing re-parse of all uploaded OEA PDFs
+ * (`OEA_File_IDs`) across a student's Applications rows, returning clear diagnostic
+ * counts and message alongside refreshed per-quarter/per-course `oeaScoreSeries`
+ * and `oeaMeanAcm`.
  */
 function reparseStudentOeaEvals(studentEmail) {
   assertAdmin_();
@@ -1635,10 +1664,33 @@ function reparseStudentOeaEvals(studentEmail) {
 
   let parsedRows = 0;
   let parsedScores = 0;
+  let filesChecked = 0;
+  let filesSucceeded = 0;
+  const ocrErrors = [];
+  const noMatchFiles = [];
+
   stuApps.forEach(function (a) {
     if (!String(a.OEA_File_IDs || '').trim()) return;
-    if (typeof parseOeaEvaluationsForApplicationRow_ !== 'function') return;
-    const scores = parseOeaEvaluationsForApplicationRow_(a, appTab, liveHeaders);
+    let scores = [];
+    if (typeof parseOeaEvaluationsDetailedForRow_ === 'function') {
+      const det = parseOeaEvaluationsDetailedForRow_(a, appTab, liveHeaders);
+      scores = Array.isArray(det.scores) ? det.scores : [];
+      filesChecked += Number(det.filesChecked || 0);
+      filesSucceeded += Number(det.filesSucceeded || 0);
+      if (Array.isArray(det.ocrErrors) && det.ocrErrors.length) {
+        ocrErrors.push.apply(ocrErrors, det.ocrErrors);
+      }
+      if (Array.isArray(det.noMatchFiles) && det.noMatchFiles.length) {
+        noMatchFiles.push.apply(noMatchFiles, det.noMatchFiles);
+      }
+    } else if (typeof parseOeaEvaluationsForApplicationRow_ === 'function') {
+      const fids = String(a.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean);
+      filesChecked += fids.length;
+      scores = parseOeaEvaluationsForApplicationRow_(a, appTab, liveHeaders);
+      if (scores.length) filesSucceeded += fids.length;
+    } else {
+      return;
+    }
     parsedRows++;
     parsedScores += scores.length;
     if (scores.length) {
@@ -1664,9 +1716,34 @@ function reparseStudentOeaEvals(studentEmail) {
     ? parseFloat((scoredVals.reduce(function (acc, x) { return acc + Number(x.adjustedMedian); }, 0) / scoredVals.length).toFixed(2))
     : '';
 
-  logAudit_('REPARSE_STUDENT_OEA', 'Student', emailLower, '', parsedRows + ' row(s), ' + parsedScores + ' score(s)', {});
+  const count = parsedScores;
+  let message = '';
+  if (filesChecked === 0) {
+    message = 'No OEA evaluation PDFs are linked on this student\'s application(s).';
+  } else if (ocrErrors.length > 0 && filesSucceeded === 0) {
+    message = 'Could not read ' + ocrErrors.length + ' OEA PDF(s) via Drive OCR (' + ocrErrors[0].error + '). Check Drive file access permissions or verify the uploaded file is a valid PDF.';
+  } else if (filesSucceeded > 0 && count === 0) {
+    message = 'Read ' + filesSucceeded + ' OEA PDF(s), but no UW OEA Adjusted Combined Median (ACM) score block was recognized (the PDF may be a scanned image or non-OEA document).';
+  } else if (count > 0) {
+    message = 'Parsed ' + count + ' per-quarter OEA evaluation(s) from ' + filesSucceeded + ' of ' + filesChecked + ' PDF(s).';
+  } else {
+    message = 'Checked ' + filesChecked + ' OEA PDF(s), but no OEA scores were parsed.';
+  }
+
+  logAudit_('REPARSE_STUDENT_OEA', 'Student', emailLower, '', parsedRows + ' row(s), ' + parsedScores + ' score(s)', {
+    filesChecked: filesChecked,
+    filesSucceeded: filesSucceeded,
+    ocrErrorsCount: ocrErrors.length,
+    noMatchCount: noMatchFiles.length
+  });
   return {
     ok: true,
+    count: count,
+    filesChecked: filesChecked,
+    filesSucceeded: filesSucceeded,
+    ocrErrors: ocrErrors,
+    noMatchFiles: noMatchFiles,
+    message: message,
     parsedRows: parsedRows,
     parsedScores: parsedScores,
     oeaSparkSeries: oeaSparkSeries,
