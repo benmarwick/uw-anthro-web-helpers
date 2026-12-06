@@ -89,6 +89,7 @@ const CONFIG = {
     ACADEMIC_PROGRESS_ACTIONS: 'Academic_Progress_Actions',
     GPA_MEETING_NOTES: 'GPA_Meeting_Notes',
     GPA_TODO_ITEMS: 'GPA_Todo_Items',
+    ASSIGNMENT_DECISION_LOG: 'Assignment_Decision_Log',
     AUDIT_LOG: 'Audit_Log',
     EMAIL_LOG: 'Email_Log'
   },
@@ -339,6 +340,11 @@ const SHEET_SCHEMAS_ = {
   GPA_Todo_Items: [
     'Todo_ID', 'Note_ID', 'Student_Email', 'Student_Name', 'Task_Text',
     'Due_Date', 'Status', 'Created_By', 'Created_At', 'Completed_At', 'Updated_At'
+  ],
+  Assignment_Decision_Log: [
+    'Decision_ID', 'Cycle_ID', 'Quarter', 'Course_Code', 'Student_Email',
+    'Student_Name', 'Action_Type', 'Previous_State', 'New_State', 'Slot_Index',
+    'Reason_Note', 'Actor_Email', 'Recorded_At', 'Version_Number'
   ],
   Email_Log: [
     'Timestamp', 'Template_Code', 'To_Email', 'CC_Email', 'Subject',

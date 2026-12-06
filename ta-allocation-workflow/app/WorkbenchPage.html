@@ -213,6 +213,65 @@
       background:#DC2626;
       color:#000000;
     }
+    /* Wave AB4: Red pulsing Assign button matching dirty row Save button */
+    .btn.btn-pool-dirty {
+      background:#EF4444;
+      color:#000000;
+      font-weight:800;
+      border:4px solid #991B1B;
+      padding:1px 7px;
+      animation:uwDirtyBtnPulse 2.2s ease-in-out infinite;
+    }
+    .btn.btn-pool-dirty:hover {
+      background:#DC2626;
+      color:#000000;
+    }
+    /* Wave AB2/AB3: Quarter-scoped decision history button & modal styles */
+    .btn.act-btn.note-hist-btn {
+      padding:1px 5px;
+      font-size:12px;
+      line-height:1.2;
+      margin-left:3px;
+      background:var(--gold-tint);
+      border-color:#D4C7A3;
+      color:#5C4A22;
+      vertical-align:middle;
+    }
+    .btn.act-btn.note-hist-btn:hover {
+      background:#EFE6CE;
+      border-color:var(--accent);
+      color:var(--dark);
+    }
+    .dec-summary-box {
+      background:var(--tint);
+      border:1px solid var(--border);
+      border-left:3px solid var(--primary);
+      border-radius:4px;
+      padding:9px 12px;
+      margin-bottom:10px;
+      font-size:12.5px;
+    }
+    .dec-p37-warn {
+      background:#FDF2F2;
+      border:1px solid #E2B4B4;
+      border-left:4px solid #B91C1C;
+      border-radius:4px;
+      padding:8px 11px;
+      margin-bottom:10px;
+      font-size:12.5px;
+      color:#7F1D1D;
+    }
+    .dec-ver-badge {
+      display:inline-block;
+      padding:1px 5px;
+      border-radius:2px;
+      font-size:11px;
+      font-weight:700;
+      background:var(--tint);
+      color:var(--primary);
+      border:1px solid var(--border);
+      font-variant-numeric:tabular-nums;
+    }
     /* Wave Q9: Inline 5-second pending-delete countdown state */
     tr.row-pending-delete td { background-color:#FDF6EC; opacity:0.82; }
     .btn.act-btn.btn-del-undo {
@@ -262,6 +321,7 @@
       .uw-spin { animation-duration:2s; }
       td.cell-dirty { animation:none; box-shadow:inset 0 0 0 4px #DC2626; background-color:#FEF2F2; }
       tr.row-dirty .btn-save-row { animation:none; border:4px solid #991B1B; }
+      .btn.btn-pool-dirty { animation:none; border:4px solid #991B1B; }
     }
   </style>
 </head>
@@ -812,6 +872,46 @@
       </div>
       <div id="evalModalStatus" class="ts-bridge-status" role="status" aria-live="polite"></div>
       <div id="evalModalTableWrap" style="max-height:380px;overflow-y:auto"></div>
+    </div>
+  </div>
+
+  <!-- POOL CANDIDATE DECISION REASON MODAL (WAVE AB2/AB3) -->
+  <div id="poolDecisionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="poolDecisionModalTitle">
+    <div class="modal-box" style="max-width:580px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="poolDecisionModalTitle" style="margin:0;color:var(--primary)">Record Assignment Status Change &amp; Reason</h3>
+        <button type="button" class="btn secondary sm" onclick="closePoolDecisionModal()" data-tip="Close without recording a status change" aria-label="Close decision reason dialog">Close</button>
+      </div>
+      <div id="poolDecisionSummary" class="dec-summary-box"></div>
+      <div id="poolDecisionP37Warn" class="dec-p37-warn" style="display:none"></div>
+      <div class="form-field">
+        <label for="poolDecisionReason">Reason for this decision *</label>
+        <textarea id="poolDecisionReason" rows="3" placeholder="Explain why this TA is being assigned, moved to waitlist, or removed from this course (saved to versioned decision history)..."></textarea>
+      </div>
+      <div id="poolDecisionStatus" class="ts-bridge-status" style="margin-top:8px" role="status" aria-live="polite"></div>
+      <div class="row" style="margin-top:12px">
+        <span class="muted" style="font-size:11.5px">Saved to Assignment_Decision_Log with timestamp, actor, and version number.</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closePoolDecisionModal()" data-tip="Cancel without changing this candidate's status" aria-label="Cancel status change">Cancel</button>
+          <button type="button" class="btn ok" id="poolDecisionConfirmBtn" onclick="confirmPoolDecision(this)"
+                  data-tip="Applies the selected status change and appends a versioned record to Assignment_Decision_Log."
+                  aria-label="Confirm and record decision">Confirm &amp; Record Decision</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- VERSION-CONTROLLED QUARTER DECISION HISTORY MODAL (WAVE AB2/AB3) -->
+  <div id="decisionHistoryModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="decisionHistoryModalTitle">
+    <div class="modal-box" style="max-width:860px">
+      <div class="row" style="margin-bottom:8px">
+        <div>
+          <h3 id="decisionHistoryModalTitle" style="margin:0;color:var(--primary)">Assignment Decision History</h3>
+          <div id="decisionHistorySubtitle" class="muted" style="margin-top:2px"></div>
+        </div>
+        <button type="button" class="btn secondary sm" onclick="closeDecisionHistoryModal()" data-tip="Close decision history dialog" aria-label="Close decision history dialog">Close</button>
+      </div>
+      <div id="decisionHistoryBody" style="max-height:420px;overflow-y:auto"></div>
     </div>
   </div>
 
@@ -1945,15 +2045,246 @@
       }).sendInstructorJobDescriptionInvite(id);
     }
 
-    function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
+    let PENDING_POOL_DECISION = null;
+
+    function getQuarterDecisionsForStudent(quarter, email) {
+      if (!WB || !WB.assignmentDecisions || !WB.assignmentDecisions.byQuarterEmail) return [];
+      const qk = normQ(quarter);
+      const em = String(email || '').trim().toLowerCase();
+      if (!qk || !em) return [];
+      const list = WB.assignmentDecisions.byQuarterEmail[qk + '|' + em];
+      return Array.isArray(list) ? list : [];
+    }
+
+    function formatDecisionActionLabel(actionType) {
+      const a = String(actionType || '').trim().toUpperCase();
+      if (a === 'ASSIGN_TO_SLOT' || a === 'ASSIGN_SLOT') return 'Assign to Slot';
+      if (a === 'MOVE_TO_WAITLIST') return 'Move to Waitlist';
+      if (a === 'REMOVE_FROM_COURSE') return 'Remove from Course';
+      return a || 'Status Change';
+    }
+
+    function formatDecisionTimestamp(isoStr) {
+      const raw = String(isoStr || '').trim();
+      if (!raw) return '—';
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return raw;
+      try {
+        return d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return raw.replace('T', ' ').slice(0, 16);
+      }
+    }
+
+    function buildDecisionNoteIconHtml(quarter, email, name) {
+      const decisions = getQuarterDecisionsForStudent(quarter, email);
+      if (!decisions.length) return '';
+      const latest = decisions[decisions.length - 1];
+      const cnt = decisions.length;
+      const reasonSnippet = latest.Reason_Note ? (' — ' + String(latest.Reason_Note).slice(0, 110)) : '';
+      const tip = cnt + ' recorded assignment decision' + (cnt === 1 ? '' : 's') + ' in ' + quarter +
+        ' (latest v' + (latest.Version_Number || cnt) + ': ' + formatDecisionActionLabel(latest.Action_Type) +
+        reasonSnippet + '). Click to view full versioned history.';
+      return '<button type="button" class="btn act-btn note-hist-btn" ' +
+        'onclick="event.stopPropagation(); openDecisionHistoryModal(' +
+          '\'' + esc(quarter).replace(/'/g, "\\'") + '\',' +
+          '\'' + esc(email).replace(/'/g, "\\'") + '\',' +
+          '\'' + esc(name || email).replace(/'/g, "\\'") + '\'' +
+        ')" ' +
+        'data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">📝</button>';
+    }
+
+    function openDecisionHistoryModal(quarter, email, name) {
+      const decisions = getQuarterDecisionsForStudent(quarter, email);
+      const displayName = String(name || email || '').trim();
+      const titleEl = document.getElementById('decisionHistoryModalTitle');
+      const subEl = document.getElementById('decisionHistorySubtitle');
+      const bodyEl = document.getElementById('decisionHistoryBody');
+      if (titleEl) titleEl.textContent = 'Decision History: ' + displayName + ' (' + quarter + ')';
+      if (subEl) {
+        subEl.textContent = decisions.length + ' versioned decision record(s) for ' + quarter +
+          (email ? (' · ' + email) : '') + ' (scoped strictly to this quarter).';
+      }
+      if (bodyEl) {
+        if (!decisions.length) {
+          bodyEl.innerHTML = '<p class="muted">No assignment status decisions recorded for this student in ' + esc(quarter) + '.</p>';
+        } else {
+          bodyEl.innerHTML = '<table><thead><tr>' +
+            '<th>Ver.</th><th>Timestamp</th><th>Actor</th><th>Course</th><th>Action</th><th>Previous → New</th><th>Reason</th>' +
+            '</tr></thead><tbody>' +
+            decisions.map(d => {
+              const ver = 'v' + (Number(d.Version_Number || 1) || 1);
+              const transition = (d.Previous_State || '—') + ' → ' + (d.New_State || '—');
+              return '<tr>' +
+                '<td style="white-space:nowrap"><span class="dec-ver-badge">' + esc(ver) + '</span></td>' +
+                '<td style="white-space:nowrap">' + esc(formatDecisionTimestamp(d.Recorded_At)) + '</td>' +
+                '<td>' + esc(d.Actor_Email || '—') + '</td>' +
+                '<td>' + courseTipSpan(d.Course_Code || '', true) + '</td>' +
+                '<td style="white-space:nowrap">' + esc(formatDecisionActionLabel(d.Action_Type)) + '</td>' +
+                '<td>' + esc(transition) + '</td>' +
+                '<td style="white-space:pre-line;min-width:200px">' + esc(d.Reason_Note || '—') + '</td>' +
+                '</tr>';
+            }).join('') +
+            '</tbody></table>';
+        }
+      }
+      const modal = document.getElementById('decisionHistoryModal');
+      if (modal) modal.classList.add('open');
+    }
+
+    function closeDecisionHistoryModal() {
+      const modal = document.getElementById('decisionHistoryModal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function onPoolSlotSelectChange(sel, btnId) {
+      if (!sel) return;
+      const initialVal = String(sel.getAttribute('data-initial-val') || '');
+      const isDirty = String(sel.value || '') !== initialVal;
+      const btn = btnId ? document.getElementById(btnId) : (sel.parentElement ? sel.parentElement.querySelector('button') : null);
+      if (btn) btn.classList.toggle('btn-pool-dirty', isDirty);
+    }
+
+    function setPoolDecisionStatus(msg, tone) {
+      const el = document.getElementById('poolDecisionStatus');
+      if (!el) return;
+      el.classList.remove('ts-status-ok', 'ts-status-err', 'ts-status-info');
+      if (!msg) {
+        el.textContent = '';
+        el.classList.remove('show');
+        return;
+      }
+      el.textContent = msg;
+      const cls = tone === 'ok' ? 'ts-status-ok' : (tone === 'err' ? 'ts-status-err' : 'ts-status-info');
+      el.classList.add('show', cls);
+    }
+
+    function openPoolDecisionModal(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
       const sel = document.getElementById(selectId);
-      const slotIndex = sel ? Number(sel.value || 1) : 1;
+      const val = sel ? String(sel.value || '') : '';
+      const initialVal = sel ? String(sel.getAttribute('data-initial-val') || '') : '';
+      if (!val || val === '__CURRENT_WAITLIST__' || (initialVal && val === initialVal)) {
+        setActionBanner('info', 'Select a new slot or status action for ' + (taName || taEmail) + ' in ' + courseCode + ' (' + quarter + ') before clicking Assign.');
+        return;
+      }
+
+      let action = 'ASSIGN_SLOT';
+      let slotIndex = 1;
+      let actionSummary = '';
+      if (val === '__MOVE_TO_WAITLIST__') {
+        action = 'MOVE_TO_WAITLIST';
+        slotIndex = '';
+        actionSummary = 'Move from assignment to waitlist';
+      } else if (val === '__REMOVE_FROM_COURSE__') {
+        action = 'REMOVE_FROM_COURSE';
+        slotIndex = '';
+        actionSummary = 'Remove from this course';
+      } else {
+        action = 'ASSIGN_SLOT';
+        slotIndex = Math.max(1, Number(val || 1));
+        actionSummary = 'Assign to Slot #' + slotIndex;
+      }
+
       const p37Map = (WB && WB.policy37BlockingByEmail) || {};
       const p37 = p37Map[String(taEmail || '').trim().toLowerCase()];
-      const p37Warn = (p37 && p37.blocksTaEligibility)
-        ? ('WARNING: This student has an active UW Policy 3.7 ' + (p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment.\n\n')
-        : '';
-      if (!confirm(p37Warn + 'Assign ' + taName + ' to ' + courseCode + ' (' + quarter + ') Slot #' + slotIndex + '?')) return;
+      const p37Box = document.getElementById('poolDecisionP37Warn');
+      if (p37Box) {
+        if (action === 'ASSIGN_SLOT' && p37 && p37.blocksTaEligibility) {
+          p37Box.innerHTML = '<strong>UW Policy 3.7 Warning:</strong> This student has an active UW Policy 3.7 ' +
+            esc(p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment. Explain any policy override rationale below.';
+          p37Box.style.display = 'block';
+        } else {
+          p37Box.style.display = 'none';
+          p37Box.innerHTML = '';
+        }
+      }
+
+      const sumEl = document.getElementById('poolDecisionSummary');
+      if (sumEl) {
+        sumEl.innerHTML = '<div><strong>Student:</strong> ' + esc(taName || taEmail) + (taEmail ? (' <span class="muted">(' + esc(taEmail) + ')</span>') : '') + '</div>' +
+          '<div><strong>Quarter &amp; Course:</strong> ' + esc(quarter) + ' · ' + courseTipSpan(courseCode, true) + '</div>' +
+          '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>';
+      }
+
+      const reasonEl = document.getElementById('poolDecisionReason');
+      if (reasonEl) reasonEl.value = '';
+      setPoolDecisionStatus('', 'info');
+
+      PENDING_POOL_DECISION = {
+        cycleId: (WB && WB.cycle) ? WB.cycle.Cycle_ID : ACTIVE_CYCLE_ID,
+        courseCode: courseCode,
+        quarter: quarter,
+        taEmail: taEmail,
+        taName: taName,
+        taProgram: taProgram,
+        credentialStrength: credStrength,
+        guaranteedFundingQuarter: guaranteedFunding,
+        action: action,
+        slotIndex: slotIndex,
+        actionSummary: actionSummary,
+        selectId: selectId,
+        triggerBtn: btn
+      };
+
+      const modal = document.getElementById('poolDecisionModal');
+      if (modal) modal.classList.add('open');
+      if (reasonEl && reasonEl.focus) reasonEl.focus();
+    }
+
+    function closePoolDecisionModal() {
+      const modal = document.getElementById('poolDecisionModal');
+      if (modal) modal.classList.remove('open');
+      PENDING_POOL_DECISION = null;
+      setPoolDecisionStatus('', 'info');
+    }
+
+    function confirmPoolDecision(confirmBtn) {
+      if (!PENDING_POOL_DECISION) return;
+      const reasonEl = document.getElementById('poolDecisionReason');
+      const reasonNote = String((reasonEl && reasonEl.value) || '').trim();
+      if (!reasonNote) {
+        setPoolDecisionStatus('Reason for this decision is required before saving.', 'err');
+        if (reasonEl && reasonEl.focus) reasonEl.focus();
+        return;
+      }
+
+      const pending = PENDING_POOL_DECISION;
+      const btn = confirmBtn || document.getElementById('poolDecisionConfirmBtn');
+      setBtnBusy(btn, true, 'Saving...');
+      setPoolDecisionStatus('Recording status change and versioned decision...', 'info');
+
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        closePoolDecisionModal();
+        if (res && res.workbench) applyWorkbenchData(res.workbench);
+        else load();
+        const ver = (res && res.decision && res.decision.Version_Number) ? ('v' + res.decision.Version_Number + ' ') : '';
+        setActionBanner('ok', 'Recorded ' + ver + 'decision for ' + (pending.taName || pending.taEmail) + ' in ' + pending.courseCode + ' (' + pending.quarter + '): ' + pending.actionSummary + '.');
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        const msg = err && err.message ? err.message : String(err);
+        setPoolDecisionStatus('Could not save decision: ' + msg, 'err');
+      }).updateRankedCandidateStatus({
+        cycleId: pending.cycleId,
+        courseCode: pending.courseCode,
+        quarter: pending.quarter,
+        taEmail: pending.taEmail,
+        taName: pending.taName,
+        taProgram: pending.taProgram,
+        credentialStrength: pending.credentialStrength,
+        guaranteedFundingQuarter: pending.guaranteedFundingQuarter,
+        action: pending.action,
+        slotIndex: pending.slotIndex,
+        reasonNote: reasonNote
+      });
+    }
+
+    function assignFromPool(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
+      if (document.getElementById('poolDecisionModal')) {
+        return openPoolDecisionModal(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn);
+      }
+      const sel = document.getElementById(selectId);
+      const slotIndex = sel ? Number(sel.value || 1) : 1;
       setBtnBusy(btn, true, 'Assigning...');
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
@@ -2155,6 +2486,9 @@
         const profileIcon = a.TA_Email
           ? studentProfileLink('👤', a.TA_Email, false, 'Open Unified Per-Student TA & Graduate Record' + (a.TA_Name ? (' for ' + a.TA_Name) : ''), 'ta-icon-link')
           : '';
+        const decisionNoteIcon = a.TA_Email
+          ? buildDecisionNoteIconHtml(a.Quarter, a.TA_Email, a.TA_Name)
+          : '';
 
         const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)';
         const saveTip = 'Saves inline edits on this row (Instructor, Assigned TA, Status, and GPC Notes) to the Assignments sheet without sending any email.';
@@ -2174,7 +2508,7 @@
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
           '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
-          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + '</div>' +
+          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + decisionNoteIcon + '</div>' +
             '<input class="f-temail" style="margin-top:1px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
           '<td class="status-cell"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
@@ -2496,11 +2830,18 @@
             const dSummary = aseLink('D.1', 'D.1') + ' ' + esc(r.Readiness_D1 || '-') + ' · ' + aseLink('D.2', 'ACM') + ' ' + esc(r.ACM_Score_D2 !== '' && r.ACM_Score_D2 !== undefined ? r.ACM_Score_D2 : '—') + '<br>' + cvLink + ' · ' + trLink;
 
             const selId = 'slotSel_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + rIdx;
-            const slotOptsHtml = slotOptionsBase.map(o => '<option value="' + o.idx + '">' + esc(o.label) + '</option>').join('');
+            const btnId = 'poolAssignBtn_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + rIdx;
+            const initialVal = assignedHere ? String(assignedHere.Slot_Index || 1) : '__CURRENT_WAITLIST__';
+            const slotOptsHtml =
+              (!assignedHere ? '<option value="__CURRENT_WAITLIST__" selected>Current: Waitlist (no change)</option>' : '') +
+              slotOptionsBase.map(o => '<option value="' + o.idx + '"' + (String(o.idx) === initialVal ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') +
+              '<option value="__MOVE_TO_WAITLIST__">Move from assignment to waitlist</option>' +
+              '<option value="__REMOVE_FROM_COURSE__">Remove from this course</option>';
+            const decisionNoteIcon = em ? buildDecisionNoteIconHtml(c.quarter, r.Email, r.Applicant_Name) : '';
 
             return '<tr>' +
               '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn" data-tip="Tied on all ASE Part I criteria (B, C, D.1–D.4); ordered by submission timestamp." aria-label="Tied on all ASE Part I policy criteria">Tie</span>' : '') + '</td>' +
-              '<td>' + studentProfileLink(r.Applicant_Name, r.Email, true) + star + '</td>' +
+              '<td>' + studentProfileLink(r.Applicant_Name, r.Email, true) + star + decisionNoteIcon + '</td>' +
               '<td>' + esc(r.Program) + '</td>' +
               '<td class="' + liveClass + '">' + liveHtml + '</td>' +
               '<td class="' + typeClass + '">' + typeHtml + '</td>' +
@@ -2510,8 +2851,8 @@
               '<td>' + esc(r.Seniority) + '</td>' +
               '<td>' + dSummary + '</td>' +
               '<td><div class="assign-ctl">' +
-                '<select id="' + esc(selId) + '">' + slotOptsHtml + '</select>' +
-                '<button type="button" class="btn sm" data-tip="Assigns this ranked applicant to the selected course slot in Assignments as a Manual Override, creating a new slot row if needed." aria-label="Assign candidate to selected slot" onclick="event.stopPropagation(); assignFromPool(' +
+                '<select id="' + esc(selId) + '" data-initial-val="' + esc(initialVal) + '" onclick="event.stopPropagation();" onchange="onPoolSlotSelectChange(this, \'' + esc(btnId) + '\')">' + slotOptsHtml + '</select>' +
+                '<button type="button" id="' + esc(btnId) + '" class="btn sm" data-tip="Opens the decision reason dialog to assign this candidate to a slot, move them to waitlist, or remove them from this course (recorded in versioned decision history)." aria-label="Apply selected slot or status change" onclick="event.stopPropagation(); openPoolDecisionModal(' +
                   '\'' + esc(c.course).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(c.quarter).replace(/'/g, "\\'") + '\',' +
                   '\'' + esc(r.Email).replace(/'/g, "\\'") + '\',' +

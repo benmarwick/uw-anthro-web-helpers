@@ -193,6 +193,66 @@
     }
     .note-preview { font-size: 12.5px; color: var(--muted); white-space: pre-line; }
     .muted { color: var(--muted); font-size: 12.5px; }
+    .na-notice-banner {
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      background: var(--gold-tint);
+      border: 1px solid var(--gold-soft);
+      border-left: 4px solid var(--accent);
+      border-radius: 3px;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .na-notice-quiet {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    details.notes-acc {
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+    }
+    details.notes-acc > summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--dark);
+      background: var(--tint);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    details.notes-acc > summary::-webkit-details-marker { display: none; }
+    details.notes-acc > summary::before {
+      content: '▸';
+      display: inline-block;
+      width: 14px;
+      color: var(--primary);
+      font-size: 13px;
+    }
+    details.notes-acc[open] > summary::before { content: '▾'; }
+    details.notes-acc[open] > summary { border-bottom: 1px solid var(--rule); }
+    .notes-acc-body { padding: 12px 14px; }
+    .note-status-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--tint);
+      color: var(--dark);
+      white-space: nowrap;
+    }
+    .note-status-tag.na-tag {
+      background: var(--gold-tint);
+      border-color: var(--gold-soft);
+      color: #5B4E2D;
+    }
     #todoTooltip {
       display: none;
       position: fixed;
@@ -252,16 +312,18 @@
         </div>
         <input type="search" id="todoSearch" class="search-input" placeholder="Filter student, task, or meeting note..." oninput="renderTodosTable()" aria-label="Filter student, task, or meeting note">
       </div>
+      <div id="naSummaryNotice" style="display:none"></div>
       <div id="todoTableContainer">
         <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPA Meeting To-Do List...</p>
       </div>
+      <div id="recentNotesContainer"></div>
     </div>
   </main>
   <div id="todoTooltip" role="tooltip"></div>
 
   <script>
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
-    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, appUrl: '', sheetUrl: '', mygradListUrl: '' };
+    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], appUrl: '', sheetUrl: '', mygradListUrl: '' };
     let ACTIVE_STATUS_FILTER = 'ALL';
 
     function esc(s) {
@@ -426,8 +488,72 @@
         '</table></div>';
     }
 
+    function renderNaSummaryAndNotes() {
+      const noticeEl = document.getElementById('naSummaryNotice');
+      const notesBox = document.getElementById('recentNotesContainer');
+      const all = PAGE_DATA.todos || [];
+      const naIgnoredCount = Number(PAGE_DATA.naIgnoredCount || 0);
+      const recentNotes = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
+      const totalNotesCount = PAGE_DATA.totalNotesCount !== undefined ? Number(PAGE_DATA.totalNotesCount) : recentNotes.length;
+
+      if (noticeEl) {
+        if (all.length === 0 && totalNotesCount > 0) {
+          noticeEl.className = 'na-notice-banner';
+          noticeEl.style.display = 'block';
+          noticeEl.textContent = '0 active To-Do items right now. You have ' + totalNotesCount +
+            ' saved meeting note(s) recorded with "NA" (no action items) — NA entries are hidden from the active To-Do list automatically. Expand Recent Meeting Notes below to view them, or add an action item on a student profile.';
+        } else if (all.length > 0 && naIgnoredCount > 0) {
+          noticeEl.className = 'na-notice-quiet';
+          noticeEl.style.display = 'block';
+          noticeEl.textContent = '(Showing active To-Do items; ' + naIgnoredCount + ' entry/entries marked NA are hidden automatically.)';
+        } else {
+          noticeEl.style.display = 'none';
+          noticeEl.textContent = '';
+        }
+      }
+
+      if (!notesBox) return;
+      if (!recentNotes.length) {
+        notesBox.innerHTML = '';
+        return;
+      }
+
+      const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+      const defaultOpen = all.length === 0 && recentNotes.length > 0;
+      const rowsHtml = recentNotes.map(n => {
+        const mgHref = n.mygradStudentUrl || fallbackMgUrl;
+        const mgTip = n.mygradStudentUrl
+          ? ('Open ' + (n.studentName || n.studentEmail) + '\'s MyGrad Student Page in a new tab.')
+          : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
+        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const activeCnt = Number(n.activeTodoCount || 0);
+        const statusTag = activeCnt > 0
+          ? '<span class="note-status-tag">' + activeCnt + ' active To-Do(s)</span>'
+          : '<span class="note-status-tag na-tag">NA (no action items)</span>';
+        return '<tr>' +
+          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+          '<td class="student-cell" style="width:230px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+            '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+          '</td>' +
+          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + '</td>' +
+          '<td style="width:165px">' + statusTag + '</td>' +
+        '</tr>';
+      }).join('');
+
+      notesBox.innerHTML =
+        '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (defaultOpen ? ' open' : '') + '>' +
+          '<summary data-tip="Click to unfold or collapse saved GPA meeting notes, including notes recorded with NA." aria-label="Toggle Recent Meeting Notes">Recent Meeting Notes (' + recentNotes.length + ') — includes notes marked NA</summary>' +
+          '<div class="notes-acc-body"><div class="table-wrap"><table>' +
+            '<thead><tr><th>Meeting Date</th><th>Student</th><th>Meeting Note</th><th>To-Do Status</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table></div></div>' +
+        '</details>';
+    }
+
     function applyPageData(data) {
-      PAGE_DATA = data || { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 } };
+      PAGE_DATA = data || { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [] };
       if (PAGE_DATA.appUrl) {
         const lnkLaunch = document.getElementById('lnkLaunch');
         if (lnkLaunch) lnkLaunch.href = PAGE_DATA.appUrl + '?view=launch';
@@ -441,6 +567,7 @@
       }
       recomputeCounts();
       renderTodosTable();
+      renderNaSummaryAndNotes();
     }
 
     function loadTodos() {

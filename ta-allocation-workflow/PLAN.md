@@ -603,6 +603,38 @@ Wave AB tasks
 11. I added a meeting note to a student, but don't see anything on the 'GPA Meeting To-Do List' after refreshing. Diagnose and prevent from ever happening again
 12. In this banner 'FUNDING GUARDRAIL ALERT: 8 uncovered funded student-quarter(s): Abigail Harward ⭐ (WIN27: UNASSIGNED); Jonathan Chu ⭐ (AUT26: UNASSIGNED); Leimamo Wase ⭐ (AUT26: UNASSIGNED); Leimamo Wase ⭐ (SPR27: UNASSIGNED); Zdena Porras ⭐ (WIN27: UNASSIGNED); Ben Marwick (Test) ⭐ (AUT26: UNASSIGNED); Ben Marwick (Test) ⭐ (WIN27: UNASSIGNED); Ben Marwick (Test) ⭐ (SPR27: UNASSIGNED)' I have a bunch of test subjeccts, guide me on how to remove them from the all
 
+Wave AC tasks
+
+1. 'Parse OEA PDFs for per-quarter bars' doesn't seem to work, if it fails, give the user a message why (e.g. 'no PDFs found')
+2.  'Multi-Year Guaranteed Funding Ledger' needs instructions on how to manually edit in the spreadsheet in case there is a complex change needed, or to undo a verification click'
+3. In this row: "Active Cycle Verification: MISMATCH Quarters: AU, WI, SP · Offer Letter PDF" we need to see a link to the spreadsheet where we can manually edit the details"
+4. In case of Zdena Porras, her offer letter says the funding starts in 2022-23, but the 'Multi-Year Guaranteed Funding Ledger' shows it starting in 2021-22. Diagnose and prevent from ever happening again
+5. each GPA note needs an upload document tool, for example to archive committee signature forms. The file must be associated with a note. Ensure a file upload always has note with content. 
+6. Implement layers 1, 2, and 3 for GPA notes
+7. Make a plan to add a Workflow Task to Annual Cycle 'Advisor/Committee audit' where we will have a workflow that checks all grad students (on leave or active) to see if they have a faculty advisor name registered on MyGrad, and if they are post-MA, have an active committee registered on MyGrad (no false positives from disbanded committees). For those students without, we want to send them an email like this, ready to send to grad student and faculty email lists, present the draft to the user in the page, ready to copy-paste: "Hello PhD students and faculty in the Anthropology Department,
+
+I am writing as the Anthropology Graduate Program Coordinator as part of a routine check on our program milestones, specifically regarding PhD Chairs and Supervisory Committees.
+
+Our departmental policies require students to have a chair and formal committee structure in place well before the General Exam to ensure consistent mentorship. 
+
+A routine review of MyGrad records indicates that several graduate students currently lack an advisor/chair and/or formal committee. These are vital to ensuring that every doctoral student has the structural support and diverse faculty mentorship required for their research.
+
+If you are a PhD student at any stage in your program, here's what you need to do:
+
+- Verify: Please log in to your MyGrad portal this week to ensure your Advisor is listed, and if you are past the deadline for your program to have a committee formed, ensure that your Doctoral Supervisory Committee is listed.
+
+- Update: If your records are incomplete, please confirm with relevant faculty that they consent to serve, then email the names (and your GSR choice) to agp-advisor@uw.edu so we can update your MyGrad record.
+
+If you are a faculty advisor of a PhD student: please check with your student to confirm they have officially registered your on MyGrad as their advisor. Make it a high priority to help them form and register a committee if they are overdue. 
+
+To maintain compliance with Graduate School Policy 3.7, students who remain past these departmental milestones by the end of this quarter will be considered to be making unsatisfactory progress and will receive a formal Academic Notification in the next quarter. This is an administrative step to ensure all doctoral students are properly supported by the committee structure required by department and university policy.   
+
+Per Graduate School guidance, the GPC, GSA, and Department Chair remain available to assist students and advisors in the search for potential committee members if they are experiencing difficulties in committee formation. We want you to succeed, and we are here to help.
+
+Thank you for your cooperation in ensuring our program records are accurate and that we are in compliance with university milestones." Make a plan for how we can integrate this workflow into the Unsatisfactory Performance and Progress Documentation log in the Unified Per-Student TA & Graduate Record
+8. I did a test run, got this email '[TA Allocation] Action Needed: Complete TA Job Description — ANTH 377 (WI28)', click on the link on the email, and page says 'Error: Job Description link not found.'  Diagnose and prevent from ever happening again. If instructor has already filled out the form, show that view of the completed form with message 'form completed on [date]'
+9. On the  Unified Per-Student TA & Graduate Record, no folding for GPA Meeting Log and Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)
+
 
 
 

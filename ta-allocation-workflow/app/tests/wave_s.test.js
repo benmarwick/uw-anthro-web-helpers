@@ -127,7 +127,7 @@ test('S1: Config.gs defines MID_QUARTER_FORM_URL, 23 tabs, exact 20-col Mid_Quar
     'https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit'
   );
   assert.strictEqual(cfg.CONFIG.TABS.MID_QUARTER_CHECKINS, 'Mid_Quarter_CheckIns');
-  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 26, 'CONFIG.TABS must contain 26 tabs');
+  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 27, 'CONFIG.TABS must contain 27 tabs');
 
   const expectedCols = [
     'CheckIn_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',

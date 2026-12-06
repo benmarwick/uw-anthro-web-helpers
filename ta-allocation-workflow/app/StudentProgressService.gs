@@ -663,10 +663,10 @@ function buildStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
 }
 
 /**
- * Pure helper (Wave AA6): build the cross-student GPA To-Do list, strictly
- * excluding all NA / N/A / none placeholder rows, attaching Unified Student
- * Profile and MyGrad Student Page URLs, and sorting open items first then
- * newest meeting date.
+ * Pure helper (Wave AA6 + AB11): build the cross-student GPA To-Do list,
+ * strictly excluding all NA / N/A / none placeholder rows while tracking
+ * `naIgnoredCount` and returning `recentNotes` so the GPA can always see saved
+ * meeting notes even when all entries were marked NA.
  */
 function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
   const baseUrl = String(appUrl || '').replace(/\/+$/, '');
@@ -681,15 +681,23 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
   let notStarted = 0;
   let inProgress = 0;
   let completed = 0;
+  let naIgnoredCount = 0;
+  const todoCountsByNote = {};
 
   const todos = [];
   (todoRows || []).forEach(function (t) {
     if (!t || typeof t !== 'object') return;
+    const nid = progressStr_(t.Note_ID);
+    if (nid && !todoCountsByNote[nid]) todoCountsByNote[nid] = { active: 0, na: 0 };
     const taskText = progressStr_(t.Task_Text);
-    if (isIgnoredNaTodoText_(taskText)) return;
+    if (isIgnoredNaTodoText_(taskText)) {
+      naIgnoredCount++;
+      if (nid) todoCountsByNote[nid].na++;
+      return;
+    }
+    if (nid) todoCountsByNote[nid].active++;
 
     const em = progressStr_(t.Student_Email).toLowerCase();
-    const nid = progressStr_(t.Note_ID);
     const parent = noteById[nid] || {};
     const status = normalizeTodoStatus_(t.Status);
     if (status === 'Completed') completed++;
@@ -734,6 +742,40 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
     return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   });
 
+  const recentNotes = (noteRows || []).filter(function (n) {
+    return n && typeof n === 'object' && (progressStr_(n.Note_ID) || progressStr_(n.Note_Text));
+  }).map(function (n) {
+    const nid = progressStr_(n.Note_ID);
+    const em = progressStr_(n.Student_Email).toLowerCase();
+    const noteText = progressStr_(n.Note_Text);
+    const notePreview = noteText.length > 180 ? (noteText.slice(0, 177) + '...') : noteText;
+    const mg = mgMap[em] || null;
+    const mygradStudentUrl = progressStr_(mg && (mg.studentUrl || mg.detailUrl));
+    const profileUrl = (baseUrl ? baseUrl : '') + '?view=student-profile&email=' + encodeURIComponent(em);
+    const tc = (nid && todoCountsByNote[nid]) || { active: 0, na: 0 };
+    return {
+      noteId: nid,
+      studentEmail: em,
+      studentName: progressStr_(n.Student_Name) || em,
+      meetingDate: formatIsoDateOnly_(n.Meeting_Date),
+      noteText: noteText,
+      notePreview: notePreview,
+      createdBy: progressStr_(n.Created_By),
+      createdAt: progressStr_(n.Created_At),
+      profileUrl: profileUrl,
+      mygradStudentUrl: mygradStudentUrl,
+      activeTodoCount: tc.active,
+      naTodoCount: tc.na,
+      totalTodoCount: tc.active + tc.na
+    };
+  }).sort(function (a, b) {
+    const da = a.meetingDate || a.createdAt || '';
+    const db = b.meetingDate || b.createdAt || '';
+    const cmp = db.localeCompare(da);
+    if (cmp !== 0) return cmp;
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+
   return {
     todos: todos,
     counts: {
@@ -741,7 +783,10 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       inProgress: inProgress,
       completed: completed,
       total: todos.length
-    }
+    },
+    naIgnoredCount: naIgnoredCount,
+    totalNotesCount: recentNotes.length,
+    recentNotes: recentNotes
   };
 }
 
@@ -930,6 +975,9 @@ function getGpaTodosPageData() {
     appUrl: appUrl,
     todos: list.todos,
     counts: list.counts,
+    naIgnoredCount: list.naIgnoredCount,
+    totalNotesCount: list.totalNotesCount,
+    recentNotes: list.recentNotes,
     sheetUrl: sheetUrl,
     mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
   };

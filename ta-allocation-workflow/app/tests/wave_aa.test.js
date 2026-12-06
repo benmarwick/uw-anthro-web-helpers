@@ -88,7 +88,7 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
 // ---------------------------------------------------------------------------
 test('AA4: Config schema (26 tabs), getActivePolicy37BlockingAlerts_, applyPolicy37EligibilityToApplications_, RankingEngine exclusion, SheetAdmin & Workbench hooks', () => {
   // Schema & tabs check
-  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 26, 'Expected 26 tabs in CONFIG.TABS');
+  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 27, 'Expected 27 tabs in CONFIG.TABS');
   assert.strictEqual(cfg.CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS, 'Academic_Progress_Actions');
   assert.strictEqual(cfg.CONFIG.TABS.GPA_MEETING_NOTES, 'GPA_Meeting_Notes');
   assert.strictEqual(cfg.CONFIG.TABS.GPA_TODO_ITEMS, 'GPA_Todo_Items');
