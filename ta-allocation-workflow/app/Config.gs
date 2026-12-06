@@ -26,6 +26,7 @@ const CONFIG = {
   GRAD_REVIEW_SPREADSHEET_ID: '1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q',
   GRAD_REVIEW_STUDENTS_SHEET: 'Students',
   GRAD_REVIEW_WEB_APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec',
+  GRAD_REVIEW_README_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/grad-progress-review-workflow',
   MYGRAD_STUDENT_LIST_URL: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14',
   DEPARTMENT_DIRECTORY_URL: 'https://anthropology.washington.edu/people',
   LEGACY_RESPONSES_SPREADSHEET_ID: '1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw',
@@ -39,6 +40,7 @@ const CONFIG = {
   // Global Dry-Run / Safe-Mode Lock (TRUE redirects all email to GPC_EMAIL, strips CC, skips Drive sharing, blocks Eval pushes)
   SAFE_MODE_EMAIL_ONLY: 'FALSE',
   CYCLE_SCHEDULES_JSON: '',
+  EXCLUDED_COURSE_FILL_JSON: '',
 
   // Reference URLs included in assignment emails & web UI
   WORKING_TOGETHER_GUIDE_URL: 'https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8',
@@ -583,6 +585,68 @@ function resolveExistingOrPromotedCycleId_(requestedCycleId, allCycles, activeCy
   return { cycleId: req, promotedFromCycleId: '' };
 }
 
+/**
+ * Pure helper (Wave Z12): build a normalized quarter-prefix + alphanumeric
+ * course-code key (`AU|ANTH203`) so AUT26, AU26, and Autumn 2026 match cleanly.
+ */
+function courseFillExclusionKey_(courseCode, quarter) {
+  const normCourse = String(courseCode || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  const rawQ = String(quarter || '').trim().toUpperCase();
+  let normQ = '';
+  if (typeof normalizeQuarterKey_ === 'function') {
+    normQ = String(normalizeQuarterKey_(rawQ) || '').trim().toUpperCase();
+  } else if (/^(AUT|AU|FA)/.test(rawQ)) {
+    normQ = 'AU';
+  } else if (/^(WIN|WI|WT)/.test(rawQ)) {
+    normQ = 'WI';
+  } else if (/^(SPR|SP)/.test(rawQ)) {
+    normQ = 'SP';
+  } else if (/^(SUM|SU)/.test(rawQ)) {
+    normQ = 'SU';
+  } else {
+    normQ = rawQ.slice(0, 2);
+  }
+  return normQ + '|' + normCourse;
+}
+
+/**
+ * Pure helper (Wave Z12): parse Settings.EXCLUDED_COURSE_FILL_JSON safely,
+ * returning `{}` on empty or invalid JSON.
+ */
+function readExcludedCourseFillMap_(settings) {
+  const raw = settings && settings.EXCLUDED_COURSE_FILL_JSON;
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/**
+ * Pure helper (Wave Z12): filter out forecast rows whose normalized key is
+ * listed under Settings.EXCLUDED_COURSE_FILL_JSON[cycleId].
+ */
+function filterExcludedCourseFill_(forecastRows, cycleId, settings) {
+  const rows = Array.isArray(forecastRows) ? forecastRows : [];
+  const cid = String(cycleId || '').trim();
+  if (!rows.length || !cid) return rows;
+  const map = readExcludedCourseFillMap_(settings);
+  const cycleExcl = map[cid];
+  if (!cycleExcl || typeof cycleExcl !== 'object' || !Object.keys(cycleExcl).length) {
+    return rows;
+  }
+  return rows.filter(function (row) {
+    if (!row || typeof row !== 'object') return true;
+    const code = row.displayCode || row.course || row.Course_Code || '';
+    const qtr = row.quarterLabel || row.quarter || row.quarterKey || row.Quarter || '';
+    const key = courseFillExclusionKey_(code, qtr);
+    return !Boolean(cycleExcl[key]);
+  });
+}
+
 const UW_QUARTER_CALENDAR_ = {
   WIN2026: ['2026-01-05', '2026-03-13', '2026-03-20'],
   SPR2026: ['2026-03-30', '2026-06-05', '2026-06-12'],
@@ -621,6 +685,9 @@ if (typeof module !== 'undefined' && module.exports) {
     SHEET_SCHEMAS_,
     isAdminEmail_,
     isSafeModeActive_,
-    resolveExistingOrPromotedCycleId_
+    resolveExistingOrPromotedCycleId_,
+    courseFillExclusionKey_,
+    readExcludedCourseFillMap_,
+    filterExcludedCourseFill_
   };
 }

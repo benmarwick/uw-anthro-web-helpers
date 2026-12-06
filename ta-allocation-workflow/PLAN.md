@@ -575,8 +575,18 @@ Wave Z tasks
 12. in the table 'Course Fill Rate & Click-to-Expand Ranked Applicants' include a delete button following exactly the same way we have a delete button in each row of 'Editable Assignments (with Persistent GPC Notes)'
 13. In 'Allocation summary' include at the bottom a table of every applicant with their status, if assigned, the full details of the assignment, if not assigned, a summary of what courses they are eligble to TA for, and where they rank for each one. 
  
+Wave AA
 
-
+1. A6: Annual Review of Graduate Students includes 'Open Student Roster & Launch' but this is for 'Q3: Instructor Feedback on Graduate Students in Courses' only, so remove it from A6
+2. all the buttons in the unfold for 'Q3: Instructor Feedback on Graduate Students in Courses
+In progress' need the same styling
+3. Open Read-Only Portal  goes to 'page not found'
+4.  For Z2,  TA eligibility blocks on Academic Alert, Final Academic Alert, and Academic Drop only  (allowing informal Academic Notification to remain eligible)
+5. Go on  Option 1, and GPA Meeting Log + ?view=gpa-todos be accessible to both agp-advisor@uw.edu and GPC_EMAIL, when the GPA clicks 'save note' and there are no TODO items, pop up a notifications "Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below". 
+6. Ignore TODO items with NA in the  ?view=gpa-todos list, ensure this list has the student's name which links to their unifief view page, and a link direct to their MyGrad page also
+7. When the GPA starts typing in the Meeting Note text box, make the 'Save Note' button red and pulsing like we do on the workbench -> Editable Assignments table, exactly the same. If they try to leave the page with unsaved note text, pop up a box that reminds them to save.
+8. on united student view page, the OEA Adjusted Combined Median (ACM) chart should show one bar per quarter (course), not combine multiple quarters into a single year bar
+9 implement Z1
 
 
 

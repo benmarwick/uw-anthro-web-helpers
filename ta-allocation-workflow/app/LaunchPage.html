@@ -283,6 +283,23 @@
     @media (prefers-reduced-motion: reduce) {
       .uw-spin { animation-duration: 2s; }
     }
+    /* Wave Z4/Z4a: Pulsing live production indicator */
+    @keyframes uwLivePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.92); }
+    }
+    .live-dot-pulse {
+      display: inline-block;
+      font-size: 12px;
+      line-height: 1;
+      vertical-align: middle;
+      margin-left: 6px;
+      cursor: help;
+      animation: uwLivePulse 2.2s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live-dot-pulse { animation: none; }
+    }
     .task-chev {
       display: inline-block;
       width: 14px;
@@ -652,7 +669,7 @@
     #globalBanner.alert { display: block; background: #F8F6F0; border: 1px solid #D4C7A3; color: #5C4A22; }
     #globalBanner.ok { display: block; background: #EEF7F1; border: 1px solid #B7DEC5; color: var(--ok); }
     .stage-tip { border-bottom: 1px dotted var(--accent); cursor: help; }
-    /* Wave U3: Inline 8-step linear workflow progress graphic beside Live Status Monitors header */
+    /* Wave U3 + Z5: Two independent Annual (A1–A6) and Quarterly (Q1–Q4) workflow progress tracks */
     .monitors-hdr-row {
       display: flex;
       align-items: flex-end;
@@ -682,60 +699,78 @@
       line-height: 1.3;
     }
     .wf-inline-wrap {
-      flex: 1 1 520px;
-      max-width: 680px;
-      min-width: 300px;
+      flex: 1 1 560px;
+      max-width: 740px;
+      min-width: 320px;
     }
-    .wf-group-caps {
-      display: grid;
-      grid-template-columns: 5fr 3fr;
+    .wf-inline-tracks {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+      flex-wrap: nowrap;
+    }
+    @media (max-width: 700px) {
+      .wf-inline-tracks { flex-wrap: wrap; gap: 10px; }
+    }
+    .wf-track-group {
+      min-width: 0;
+      position: relative;
+    }
+    .wf-track-annual {
+      flex: 6 1 0;
+    }
+    .wf-track-quarterly {
+      flex: 4 1 0;
+    }
+    .wf-track-cap {
       margin-bottom: 2px;
       font-size: 9.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: .04em;
+      text-align: center;
     }
-    .wf-group-cap-annual {
+    .wf-track-cap-annual {
       color: var(--primary);
-      text-align: center;
-      padding-right: 6px;
     }
-    .wf-group-cap-quarterly {
+    .wf-track-cap-quarterly {
       color: #6B5B35;
-      text-align: center;
-      padding-left: 6px;
-      border-left: 1px dashed #C7B994;
     }
     .wf-track-grid {
       display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
       position: relative;
       padding-top: 22px;
     }
-    .wf-split-divider {
-      position: absolute;
-      left: 62.5%;
-      top: 16px;
-      bottom: 2px;
-      width: 0;
-      border-left: 1px dashed #C7B994;
-      pointer-events: none;
-      z-index: 1;
+    .wf-track-grid-annual {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .wf-track-grid-quarterly {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     .wf-track-rail {
       position: absolute;
-      left: 6.25%;
-      right: 6.25%;
       top: 33px;
       height: 2px;
       background: #DDD8E8;
       z-index: 0;
       pointer-events: none;
     }
+    .wf-track-grid-annual .wf-track-rail {
+      left: 8.33%;
+      right: 8.33%;
+    }
+    .wf-track-grid-quarterly .wf-track-rail {
+      left: 12.5%;
+      right: 12.5%;
+      background: #E5DEC8;
+    }
     .wf-track-fill {
       height: 100%;
       background: var(--primary);
       transition: width .2s ease;
+    }
+    .wf-track-grid-quarterly .wf-track-fill {
+      background: var(--accent);
     }
     .wf-col {
       display: flex;
@@ -937,7 +972,7 @@
         <div style="font-size:11.5px;white-space:nowrap">Signed in as <strong><?= viewerEmail ?></strong> · <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline;opacity:.92" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a></div>
       </div>
       <div class="hdr-title-row">
-        <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)<span id="hdrLiveIndicator"></span></h1>
         <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
       </div>
       <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
@@ -948,13 +983,13 @@
     <div id="safeModeBanner" role="alert"></div>
     <div id="globalBanner" role="status" aria-live="polite"></div>
 
-    <!-- 1B. LIVE STATUS MONITORS STRIP + INLINE 8-STEP WORKFLOW PROGRESS GRAPHIC (WAVE G7 / H6 / U3) -->
+    <!-- 1B. LIVE STATUS MONITORS STRIP + SEPARATE ANNUAL & QUARTERLY WORKFLOW PROGRESS TRACKS (WAVE G7 / H6 / U3 / Z5) -->
     <div class="monitors-hdr-row">
       <div class="monitors-hdr-left">
         <h2>Live Status Monitors</h2>
         <small>Continuous cycle indicators outside the numbered task sequence.</small>
       </div>
-      <div id="workflowProgressInline" class="wf-inline-wrap" role="navigation" aria-label="8-step workflow progress timeline"></div>
+      <div id="workflowProgressInline" class="wf-inline-wrap" role="navigation" aria-label="Annual and quarterly workflow progress timelines"></div>
     </div>
     <div class="monitors-grid" id="healthMonitorsStrip">
       <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
@@ -1083,10 +1118,12 @@
       forecastCoverage: 'Curation / ASE Doc',
       applicationsAndFunding: 'Apply / Workbench',
       rankAndSendOffers: 'Workbench',
+      annualGradReview: 'Annual Review',
       guaranteedCoverage: 'Workbench',
       offerYield: 'Workbench',
       jobDescriptions: 'Workbench',
       midQuarterCheckIn: 'Check-Ins / Workbench',
+      courseFeedback: 'Course Feedback',
       evaluationsAndTimesheets: 'Workbench'
     };
     let DASH = null;
@@ -1141,6 +1178,13 @@
     function tipAttrs(text) {
       const safe = esc(text || '');
       return ' data-tip="' + safe + '" aria-label="' + safe + '"';
+    }
+
+    function buildLiveIndicatorHtml(contextLabel) {
+      const ctx = String(contextLabel || 'Live Mode').trim();
+      const tip = ctx + ' is running in LIVE PRODUCTION mode: outgoing emails deliver directly to real faculty, students, and TAs, and Drive sharing / live companion spreadsheet writes are active.\n\n' +
+        'To switch to a dry run: set SAFE_MODE_EMAIL_ONLY = TRUE in the Master Spreadsheet Settings tab (redirects all emails to the GPC with CC stripped and blocks Drive sharing / live writes), or switch to / create a -DRYRUN cycle in the AY switcher above.';
+      return '<span class="live-dot-pulse"' + tipAttrs(tip) + '>🟢</span>';
     }
 
     function formatRelativeAgeClient(isoStr) {
@@ -1209,75 +1253,98 @@
       const steps = tl.steps;
       const curAy = tl.currentAcademicYear || null;
       const nextAy = tl.nextAcademicYear || null;
-      const total = steps.length;
-      let highestDoneIdx = -1;
-      steps.forEach((s, idx) => {
-        if (s.activityState === 'completed') highestDoneIdx = idx;
-      });
-      const fillPct = total > 1 && highestDoneIdx > 0
-        ? Math.round((highestDoneIdx / (total - 1)) * 100)
-        : 0;
+      const annualSteps = steps.filter(s => s && (s.cadence === 'annual' || (!s.cadence && Number(s.step) <= 6)));
+      const quarterlySteps = steps.filter(s => s && (s.cadence === 'quarterly' || (!s.cadence && Number(s.step) >= 7)));
 
-      const colsHtml = steps.map((s) => {
-        const stepNum = Number(s.step || 0);
-        const codeLbl = s.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)));
-        const stCls = s.activityState === 'completed'
-          ? 'completed'
-          : (s.activityState === 'in_progress' ? 'in-progress' : 'idle');
-        const markers = [];
-        const ayNotes = [];
-        if (curAy && Number(curAy.currentStep) === stepNum) {
-          const curTip = 'Current Academic Year (' + curAy.cycleId + '): on ' + codeLbl + ' (Step ' + curAy.currentStep + ')' +
-            ' — ' + curAy.currentTitle + ' (' + curAy.completedCount + '/' + curAy.totalSteps + ' complete). ' +
-            (curAy.summary ? (curAy.summary + ' ') : '') +
-            'Click to view ' + curAy.cycleId + ' and open ' + codeLbl + '.';
-          const curDim = curAy.isSelected ? '' : ' dim';
-          markers.push(
-            '<a class="wf-ay-tag cur' + curDim + '" href="#taskRow_' + esc(curAy.currentKey) + '" ' +
-            'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(curAy.cycleId) + '\',\'' + esc(curAy.currentKey) + '\')"' +
-            tipAttrs(curTip) + '>' + esc(curAy.cycleId) + '</a>'
-          );
-          ayNotes.push('Current AY ' + curAy.cycleId + ' is here');
-        }
-        if (nextAy && Number(nextAy.currentStep) === stepNum) {
-          const nextTip = 'Next Academic Year (' + nextAy.cycleId + '): on ' + codeLbl + ' (Step ' + nextAy.currentStep + ')' +
-            ' — ' + nextAy.currentTitle + ' (' + nextAy.completedCount + '/' + nextAy.totalSteps + ' complete). ' +
-            (nextAy.summary ? (nextAy.summary + ' ') : '') +
-            'Click to view ' + nextAy.cycleId + ' and open ' + codeLbl + '.';
-          const nextDim = nextAy.isSelected ? '' : ' dim';
-          markers.push(
-            '<a class="wf-ay-tag next' + nextDim + '" href="#taskRow_' + esc(nextAy.currentKey) + '" ' +
-            'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(nextAy.cycleId) + '\',\'' + esc(nextAy.currentKey) + '\')"' +
-            tipAttrs(nextTip) + '>' + esc(nextAy.cycleId) + '</a>'
-          );
-          ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
-        }
+      function computeTrackFillPct(list) {
+        if (!list.length) return 0;
+        let highestDoneIdx = -1;
+        list.forEach((s, idx) => {
+          if (s.activityState === 'completed') highestDoneIdx = idx;
+        });
+        return list.length > 1 && highestDoneIdx > 0
+          ? Math.round((highestDoneIdx / (list.length - 1)) * 100)
+          : 0;
+      }
 
-        const nodeTip = codeLbl + ' (Step ' + stepNum + '): ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
-          (s.detail ? (' · ' + s.detail) : '') +
-          (ayNotes.length ? (' [' + ayNotes.join('; ') + ']') : '') +
-          '. Click to expand ' + codeLbl + '.';
-        const colCls = 'wf-col' + (s.activityState === 'in_progress' || markers.length ? ' is-active' : '');
-        const markersHtml = markers.length ? ('<div class="wf-markers">' + markers.join('') + '</div>') : '';
+      function renderTrackCols(list, isQuarterly) {
+        return list.map((s, idx) => {
+          const stepNum = Number(s.step || 0);
+          const codeLbl = s.cadenceCode || (isQuarterly ? ('Q' + (idx + 1)) : ('A' + (idx + 1)));
+          const stCls = s.activityState === 'completed'
+            ? 'completed'
+            : (s.activityState === 'in_progress' ? 'in-progress' : 'idle');
+          const markers = [];
+          const ayNotes = [];
+          const matchesCur = curAy && ((curAy.currentKey && curAy.currentKey === s.key) || (!curAy.currentKey && Number(curAy.currentStep) === stepNum));
+          if (matchesCur) {
+            const curCode = curAy.currentCode || codeLbl;
+            const curTip = 'Current Academic Year (' + curAy.cycleId + '): on ' + curCode + ': ' +
+              curAy.currentTitle + ' (' + curAy.completedCount + '/' + curAy.totalSteps + ' complete). ' +
+              (curAy.summary ? (curAy.summary + ' ') : '') +
+              'Click to view ' + curAy.cycleId + ' and open ' + curCode + '.';
+            const curDim = curAy.isSelected ? '' : ' dim';
+            markers.push(
+              '<a class="wf-ay-tag cur' + curDim + '" href="#taskRow_' + esc(curAy.currentKey) + '" ' +
+              'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(curAy.cycleId) + '\',\'' + esc(curAy.currentKey) + '\')"' +
+              tipAttrs(curTip) + '>' + esc(curAy.cycleId) + '</a>'
+            );
+            ayNotes.push('Current AY ' + curAy.cycleId + ' is here');
+          }
+          const matchesNext = nextAy && ((nextAy.currentKey && nextAy.currentKey === s.key) || (!nextAy.currentKey && Number(nextAy.currentStep) === stepNum));
+          if (matchesNext) {
+            const nextCode = nextAy.currentCode || codeLbl;
+            const nextTip = 'Next Academic Year (' + nextAy.cycleId + '): on ' + nextCode + ': ' +
+              nextAy.currentTitle + ' (' + nextAy.completedCount + '/' + nextAy.totalSteps + ' complete). ' +
+              (nextAy.summary ? (nextAy.summary + ' ') : '') +
+              'Click to view ' + nextAy.cycleId + ' and open ' + nextCode + '.';
+            const nextDim = nextAy.isSelected ? '' : ' dim';
+            markers.push(
+              '<a class="wf-ay-tag next' + nextDim + '" href="#taskRow_' + esc(nextAy.currentKey) + '" ' +
+              'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(nextAy.cycleId) + '\',\'' + esc(nextAy.currentKey) + '\')"' +
+              tipAttrs(nextTip) + '>' + esc(nextAy.cycleId) + '</a>'
+            );
+            ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
+          }
 
-        return '<div class="' + colCls + '">' +
-          markersHtml +
-          '<a class="wf-node ' + stCls + '" href="#taskRow_' + esc(s.key) + '" ' +
-            'onclick="event.preventDefault();jumpToWorkflowStep(\'' + esc(s.key) + '\')"' +
-            tipAttrs(nodeTip) + '>' + esc(codeLbl) + '</a>' +
-          '<span class="wf-cap">' + esc(s.shortLabel) + '</span>' +
-        '</div>';
-      }).join('');
+          const nodeTip = codeLbl + ': ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
+            (s.detail ? (' · ' + s.detail) : '') +
+            (ayNotes.length ? (' [' + ayNotes.join('; ') + ']') : '') +
+            '. Click to expand ' + codeLbl + '.';
+          const colCls = 'wf-col' + (s.activityState === 'in_progress' || markers.length ? ' is-active' : '');
+          const markersHtml = markers.length ? ('<div class="wf-markers">' + markers.join('') + '</div>') : '';
 
-      return '<div class="wf-group-caps">' +
-          '<div class="wf-group-cap-annual">Annual (A1–A5)</div>' +
-          '<div class="wf-group-cap-quarterly">Quarterly (Q1–Q3)</div>' +
-        '</div>' +
-        '<div class="wf-track-grid">' +
-        '<div class="wf-track-rail"><div class="wf-track-fill" style="width:' + fillPct + '%"></div></div>' +
-        '<div class="wf-split-divider" aria-hidden="true"></div>' +
-        colsHtml +
-      '</div>';
+          return '<div class="' + colCls + '">' +
+            markersHtml +
+            '<a class="wf-node ' + stCls + '" href="#taskRow_' + esc(s.key) + '" ' +
+              'onclick="event.preventDefault();jumpToWorkflowStep(\'' + esc(s.key) + '\')"' +
+              tipAttrs(nodeTip) + '>' + esc(codeLbl) + '</a>' +
+            '<span class="wf-cap">' + esc(s.shortLabel) + '</span>' +
+          '</div>';
+        }).join('');
+      }
+
+      const annualHtml = annualSteps.length
+        ? '<div class="wf-track-group wf-track-annual">' +
+            '<div class="wf-track-cap wf-track-cap-annual">Annual (A1–A' + annualSteps.length + ')</div>' +
+            '<div class="wf-track-grid wf-track-grid-annual">' +
+              '<div class="wf-track-rail"><div class="wf-track-fill" style="width:' + computeTrackFillPct(annualSteps) + '%"></div></div>' +
+              renderTrackCols(annualSteps, false) +
+            '</div>' +
+          '</div>'
+        : '';
+
+      const quarterlyHtml = quarterlySteps.length
+        ? '<div class="wf-track-group wf-track-quarterly">' +
+            '<div class="wf-track-cap wf-track-cap-quarterly">Quarterly (Q1–Q' + quarterlySteps.length + ')</div>' +
+            '<div class="wf-track-grid wf-track-grid-quarterly">' +
+              '<div class="wf-track-rail"><div class="wf-track-fill" style="width:' + computeTrackFillPct(quarterlySteps) + '%"></div></div>' +
+              renderTrackCols(quarterlySteps, true) +
+            '</div>' +
+          '</div>'
+        : '';
+
+      return '<div class="wf-inline-tracks">' + annualHtml + quarterlyHtml + '</div>';
     }
 
     function studentProfileLink(name, email, appUrl) {
@@ -1717,7 +1784,9 @@
             '<span class="task-tool-title" style="font-size:12.5px">TA Evaluation Deadlines (Synced to <code>TA_Evaluations → Settings</code>)</span>' +
             (isSandbox
               ? '<span class="tag">Read-only in Safe Mode</span>'
-              : (dl.exists ? '<span class="tag ok">Synced · Settings tab</span>' : '<span class="tag">Defaults (Save creates Settings tab)</span>')) +
+              : (dl.exists
+                  ? ('<span style="display:inline-flex;align-items:center"><span class="tag ok">Synced · Settings tab</span>' + buildLiveIndicatorHtml('TA Evaluation Deadlines (Synced to TA_Evaluations → Settings)') + '</span>')
+                  : '<span class="tag">Defaults (Save creates Settings tab)</span>')) +
           '</div>' +
           '<div class="dates-grid" style="grid-template-columns:repeat(4,minmax(130px,1fr));gap:8px;max-width:780px">' +
             '<div>' +
@@ -1861,7 +1930,7 @@
           '<div class="task-tool-card" id="subEvalPush">' +
             '<div class="task-tool-hdr">' +
               '<span class="task-tool-title">Live TA Evaluations Control Panel</span>' +
-              '<span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'in-progress' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Live Mode')) + '</span>' +
+              '<span style="display:inline-flex;align-items:center"><span class="tag ' + (cal.isEvalWindow && cal.matchesActiveCycle ? 'in-progress' : '') + '">' + esc(cal.isEvalWindow && cal.matchesActiveCycle ? ('Eval Window: ' + cal.evalWindowQuarter) : (cal.headerSummary || 'Live Mode')) + '</span>' + buildLiveIndicatorHtml('Live TA Evaluations Control Panel') + '</span>' +
             '</div>' +
             '<p class="muted" style="margin:0 0 8px">' + (qSummaryLines || 'Push confirmed TA assignments to TA_Evaluations, launch instructor evaluation invites, send reminders, and sync signed PDFs back directly from here.') + '</p>' +
             '<div class="actions" style="margin-top:0;gap:6px">' +
@@ -1995,10 +2064,86 @@
       '</div>';
     }
 
+    function buildAnnualGradReviewToolsHtml(t, d) {
+      const gr = (d && d.gradReviewSummary) || {};
+      const ar = (gr.annualReview && typeof gr.annualReview === 'object') ? gr.annualReview : ((t && t.breakdown) || {});
+      const total = Number(ar.total || 0);
+      const cycleYr = gr.cycleYear || ar.cycleYear || '';
+      const cycleLbl = cycleYr ? ('Spring ' + cycleYr) : 'Current Review Cycle';
+      const errHtml = gr.error
+        ? '<p class="cf-alert" style="margin:0 0 6px;font-size:12px">Graduate Review read notice: ' + esc(gr.error) + '</p>'
+        : '';
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subAnnualGradReview">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Annual Review of Graduate Students (' + esc(cycleLbl) + ')</span>' +
+            '<span class="tag' + (total > 0 && Number(ar.completed || 0) >= total ? ' ok' : '') + '">' + Number(ar.completed || 0) + ' / ' + total + ' completed</span>' +
+          '</div>' +
+          errHtml +
+          '<p class="muted" style="margin:0 0 8px">Live counts synced read-only from the companion Graduate Progress Review spreadsheet (<code>Reviews</code> &amp; <code>Feedback_Records</code>; confidential student responses are never read here).</p>' +
+          '<table class="mini-table">' +
+            '<thead><tr><th>Completed</th><th>Program Stage (GPC)</th><th>Advisor Pending</th><th>Student Pending</th><th>Response Pending</th><th>Escalated</th><th>Records Released</th></tr></thead>' +
+            '<tbody><tr>' +
+              '<td class="num"><strong>' + Number(ar.completed || 0) + '</strong></td>' +
+              '<td class="num">' + Number(ar.programPending || 0) + '</td>' +
+              '<td class="num">' + Number(ar.advisorPending || 0) + '</td>' +
+              '<td class="num">' + Number(ar.studentPending || 0) + '</td>' +
+              '<td class="num">' + Number(ar.responsePending || 0) + '</td>' +
+              '<td class="num">' + Number(ar.escalated || 0) + '</td>' +
+              '<td class="num">' + Number(ar.recordsReleased || 0) + '</td>' +
+            '</tr></tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function buildCourseFeedbackToolsHtml(t, d) {
+      const gr = (d && d.gradReviewSummary) || {};
+      const cf = (gr.courseFeedback && typeof gr.courseFeedback === 'object') ? gr.courseFeedback : ((t && t.breakdown) || {});
+      const cyc = (d && d.cycle) || {};
+      const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
+      const byQ = cf.byQuarter || {};
+      const errHtml = gr.error
+        ? '<p class="cf-alert" style="margin:0 0 6px;font-size:12px">Graduate Review read notice: ' + esc(gr.error) + '</p>'
+        : '';
+      const rowsHtml = qList.map(qCode => {
+        const slice = byQ[qCode] || {};
+        const reqTotal = Number(slice.requestsTotal || 0);
+        const reqSub = Number(slice.requestsSubmitted || 0);
+        const recTotal = Number(slice.commentsTotal || 0);
+        const flagged = Number(slice.followupFlags || 0);
+        const released = Number(slice.commentsReleased || 0);
+        return '<tr>' +
+          '<td><strong>' + esc(qCode) + '</strong></td>' +
+          '<td class="num">' + reqSub + ' / ' + reqTotal + '</td>' +
+          '<td class="num">' + recTotal + '</td>' +
+          '<td class="num">' + flagged + '</td>' +
+          '<td class="num">' + released + '</td>' +
+          '<td class="num">' + esc(slice.due || '—') + '</td>' +
+          '<td class="num">' + esc(slice.release || '—') + '</td>' +
+        '</tr>';
+      }).join('');
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subCourseFeedback">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Instructor Feedback on Graduate Students in Courses</span>' +
+            '<span class="tag' + (Number(cf.requestsTotal || 0) > 0 && Number(cf.requestsSubmitted || 0) >= Number(cf.requestsTotal || 0) ? ' ok' : '') + '">' + Number(cf.requestsSubmitted || 0) + ' / ' + Number(cf.requestsTotal || 0) + ' submitted</span>' +
+          '</div>' +
+          errHtml +
+          '<p class="muted" style="margin:0 0 8px">Live counts synced read-only from the companion Graduate Progress Review spreadsheet (<code>Feedback_Requests</code>, <code>Course_Feedback</code> &amp; <code>CF_Schedule</code>).</p>' +
+          '<table class="mini-table">' +
+            '<thead><tr><th>Quarter</th><th>Requests Submitted</th><th>Feedback Records</th><th>Follow-ups Flagged</th><th>Released</th><th>Due Date</th><th>Release Date</th></tr></thead>' +
+            '<tbody>' + (rowsHtml || '<tr><td colspan="7" class="muted">No quarters configured for this cycle.</td></tr>') + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+    }
+
     function buildTaskExpandedHtml(t, d) {
       const appUrl = d.appUrl || '';
       const res = d.resourceLinks || {};
       const fr = d.freshness || {};
+      const grLinks = d.gradReviewLinks || {};
       const calUrl = d.academicCalendarUrl || res.academicCalendarUrl || 'https://www.washington.edu/students/reg/calendar.html';
 
       const actions = [];
@@ -2017,7 +2162,7 @@
         if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
       } else if (t.key === 'forecastCoverage') {
         const pubLbl = fr.asePublishedLabel || 'never published';
-        const pubTip = 'Merges the Part I Google Doc with active Part II courses and criteria into a frozen versioned Google Doc and PDF snapshot in Drive, records it in Cycle_Snapshots, updates Published_Version, and marks Step 3 complete (asks for confirmation first).';
+        const pubTip = 'Merges the Part I Google Doc with active Part II courses and criteria into a frozen versioned Google Doc and PDF snapshot in Drive, records it in Cycle_Snapshots, updates Published_Version, and marks A3 complete (asks for confirmation first).';
         actions.push('<button type="button" class="btn" id="publishAseBtn" onclick="publishAseFromLaunch()"' + tipAttrs(pubTip) + '>Publish Official ASE Document <span class="fresh-meta">· ' + esc(pubLbl) + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the GPC Curation Console in a new tab to review faculty proposals, inspect forecast mapping gaps, or publish with a custom release note.') + '>Open Curation Console →</a>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=ase-doc') + '"' + tipAttrs('Opens the public-facing ASE Document portal in a new tab showing Part I, Part II courses, and snapshot history.') + '>View Published ASE Document →</a>');
@@ -2028,7 +2173,7 @@
       } else if (t.key === 'applicationsAndFunding') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '"' + tipAttrs('Opens the Student TA Application Form in a new tab (useful for testing pre-fill behavior or previewing the student form).') + '>Open Student Application Form →</a>');
-        actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands Step 1 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
+        actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands A1 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
         if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review Sheet', url: res.gradReviewSheetUrl });
@@ -2040,6 +2185,23 @@
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         embeddedToolsHtml = buildStep4ToolsHtml(d);
+      } else if (t.key === 'annualGradReview') {
+        if (grLinks.programUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(grLinks.programUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Program Stage (?view=program) in a new tab to review advisor submissions and advance completed annual reviews.') + '>Open Program Stage (GPC Review) ↗</a>');
+        }
+        if (grLinks.coordinatorUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.coordinatorUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Subfield Coordinator Summary (?view=coordinator) in a new tab.') + '>Open Subfield Summary ↗</a>');
+        }
+        if (grLinks.rosterUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Student Roster & Annual Review Launch Console (?view=roster) in a new tab.') + '>Open Student Roster &amp; Launch ↗</a>');
+        }
+        if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
+          resources.push({ label: 'Graduate Review Sheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
+        }
+        if (grLinks.readmeUrl) {
+          resources.push({ label: 'Workflow Guide (README)', url: grLinks.readmeUrl });
+        }
+        embeddedToolsHtml = buildAnnualGradReviewToolsHtml(t, d);
       } else if (t.key === 'jobDescriptions') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to monitor Job Description completion status and resend instructor JD invite links if needed.') + '>Track Job Descriptions on Workbench →</a>');
@@ -2065,6 +2227,23 @@
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         embeddedToolsHtml = buildStep7ToolsHtml(d);
+      } else if (t.key === 'courseFeedback') {
+        if (grLinks.releaseUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Course Feedback Review & Release Queue (?view=release) in a new tab to inspect follow-up flags and release instructor feedback.') + '>Open Review &amp; Release Queue ↗</a>');
+        }
+        if (grLinks.rosterUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Roster & Course Feedback Setup Console (?view=roster) in a new tab to manage quarters, schedules, and instructor requests.') + '>Open Roster &amp; Course Feedback Setup ↗</a>');
+        }
+        if (grLinks.homeUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Read-Only Home Portal (?view=home) in a new tab.') + '>Open Read-Only Portal ↗</a>');
+        }
+        if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
+          resources.push({ label: 'Graduate Review Sheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
+        }
+        if (grLinks.readmeUrl) {
+          resources.push({ label: 'Workflow Guide (README)', url: grLinks.readmeUrl });
+        }
+        embeddedToolsHtml = buildCourseFeedbackToolsHtml(t, d);
       } else if (t.key === 'evaluationsAndTimesheets') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to push confirmed quarterly TA assignments to the TA Evaluation System and sync signed evaluation PDFs back.') + '>Sync TA Evaluations on Workbench → <span class="fresh-meta">· ' + esc(fr.taEvalsSyncedLabel || 'never synced') + '</span></a>');
@@ -2080,7 +2259,8 @@
           '</div>'
         : '';
 
-      const vizTip = 'Step ' + t.step + ' breakdown: ' + t.detail;
+      const codeLbl = t.cadenceCode || (Number(t.step) <= 6 ? ('A' + t.step) : ('Q' + (Number(t.step) - 6)));
+      const vizTip = codeLbl + ' breakdown: ' + t.detail;
       const detailGraphic = t.detailSvg
         ? enhanceMetricSvg(t.detailSvg, vizTip)
         : enhanceMetricSvg(t.bulletSvg, vizTip);
@@ -2093,7 +2273,7 @@
             (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
           '</div>' +
           '<div class="task-expand-viz">' +
-            '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
+            '<div class="task-viz-hdr"><span>' + esc(codeLbl) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
             detailGraphic +
           '</div>' +
           embeddedToolsHtml +
@@ -2109,7 +2289,7 @@
           (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
         '</div>' +
         '<div class="task-expand-viz">' +
-          '<div class="task-viz-hdr"><span>Step ' + esc(t.step) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
+          '<div class="task-viz-hdr"><span>' + esc(codeLbl) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
           detailGraphic +
         '</div>' +
         embeddedToolsHtml +
@@ -2590,7 +2770,7 @@
           const boxBorder = res.ready ? '#B7DEC5' : '#D4C7A3';
           const hdrColor = res.ready ? 'var(--ok)' : '#5C4A22';
           const badgeText = res.ready
-            ? ('READY FOR LIVE PUSH (' + esc(res.targetTerm || q) + ')')
+            ? ('READY FOR LIVE PUSH (' + esc(res.targetTerm || q) + ')' + buildLiveIndicatorHtml('TA Evaluations Ready for Live Push (' + (res.targetTerm || q) + ')'))
             : ('NOT READY (' + blockers.length + ' blocker' + (blockers.length === 1 ? '' : 's') + ')');
           const countsHtml =
             '<div class="muted" style="margin-top:4px;font-size:11.5px">' +
@@ -3049,6 +3229,12 @@
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      const hdrLiveEl = document.getElementById('hdrLiveIndicator');
+      if (hdrLiveEl) {
+        hdrLiveEl.innerHTML = (!d.safeModeActive && !d.isDryRunCycle)
+          ? buildLiveIndicatorHtml('Launch Control Center (' + String(d.cycle.Cycle_ID || '') + ')')
+          : '';
+      }
       const wfYrEl = document.getElementById('workflowYearLabel');
       if (wfYrEl) wfYrEl.textContent = d.cycle.Cycle_ID;
       const dtYrEl = document.getElementById('datesYearLabel');
@@ -3082,7 +3268,7 @@
           'DRY-RUN SAFE MODE ACTIVE (' + esc(d.cycle.Cycle_ID) + '): Outgoing emails redirect exclusively to ' +
           esc(d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and live TA Evaluation writes are blocked. ' +
           'To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open ' +
-          '<a href="#taskRow_evaluationsAndTimesheets" onclick="openTaskPanel(\'evaluationsAndTimesheets\', \'subEvalPush\'); return false;" style="color:#FFF8EB;text-decoration:underline">Step 8 (Promote to Live)</a> ' +
+          '<a href="#taskRow_evaluationsAndTimesheets" onclick="openTaskPanel(\'evaluationsAndTimesheets\', \'subEvalPush\'); return false;" style="color:#FFF8EB;text-decoration:underline">Q4 (Promote to Live)</a> ' +
           'for a -DRYRUN cycle, and confirm SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab.';
       } else {
         smBanner.className = '';
@@ -3200,7 +3386,7 @@
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status grouped into Annual (A1–A5) and Quarterly (Q1–Q3) sub-sections (Wave O5, P2, R4, Y4)
+      // 2. End-to-End Workflow Status grouped into Annual (A1–A6) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6/Z7/Z8)
       renderWorkflowStageTable(d);
 
       // Tight single-row quick portal links
@@ -3309,10 +3495,11 @@
       if (!tbody || !d) return;
       const appUrl = d.appUrl || '';
       const cyc = d.cycle || {};
+      const grLinks = d.gradReviewLinks || {};
       const wbUrlForCycle = workbenchUrl(appUrl, ACTIVE_CYCLE_ID || cyc.Cycle_ID);
       const taskList = (d.metrics && (d.metrics.tasks || d.metrics.stages)) || [];
-      const annualTasks = taskList.filter(t => t && (t.cadence === 'annual' || (!t.cadence && Number(t.step) <= 5)));
-      const quarterlyTasks = taskList.filter(t => t && (t.cadence === 'quarterly' || (!t.cadence && Number(t.step) >= 6)));
+      const annualTasks = taskList.filter(t => t && (t.cadence === 'annual' || (!t.cadence && Number(t.step) <= 6)));
+      const quarterlyTasks = taskList.filter(t => t && (t.cadence === 'quarterly' || (!t.cadence && Number(t.step) >= 7)));
 
       const qCodes = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
       const activeQ = (WORKFLOW_QUARTER_FILTER !== 'ALL' && qCodes.indexOf(WORKFLOW_QUARTER_FILTER) !== -1)
@@ -3331,7 +3518,7 @@
         const isOpen = Boolean(EXPANDED_TASKS[t.key]);
         const doneMark = actState === 'completed' ? '✓ ' : '';
         const stepNum = Number(t.step || 0);
-        const codeLbl = t.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)));
+        const codeLbl = t.cadenceCode || (stepNum <= 6 ? ('A' + stepNum) : ('Q' + (stepNum - 6)));
 
         const qSlice = (t.cadence === 'quarterly' && activeQ !== 'ALL' && t.byQuarter && t.byQuarter[activeQ])
           ? t.byQuarter[activeQ]
@@ -3344,19 +3531,26 @@
         const dispBullet = (qSlice && qSlice.bulletSvg) ? qSlice.bulletSvg : t.bulletSvg;
 
         const statusToggleHtml = actState === 'in_progress'
-          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for this step') + '><span class="tag in-progress">In progress</span></button>'
-          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark this step \'In progress\'') + '>Set in progress</button>';
+          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for ' + codeLbl) + '><span class="tag in-progress">In progress</span></button>'
+          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
         const stepTip = t.tooltip || (t.label + ': ' + dispDetail);
         const qSuffix = qSlice ? (' [' + activeQ + ']') : '';
-        const barTip = codeLbl + ' (Step ' + t.step + ') ' + t.label + qSuffix + ': ' + dispDone + ' of ' + dispTotal + ' (' + dispPct + '%)' +
+        const barTip = codeLbl + ': ' + t.label + qSuffix + ' — ' + dispDone + ' of ' + dispTotal + ' (' + dispPct + '%)' +
           (dispPending ? ', ' + dispPending + ' pending' : '') + ' · ' + dispDetail;
         const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
         const rowHref = t.key === 'midQuarterCheckIn'
           ? (wbUrlForCycle + '#checkins')
-          : (t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view));
+          : (t.key === 'annualGradReview'
+              ? (grLinks.programUrl || grLinks.rosterUrl || (appUrl + '?view=launch'))
+              : (t.key === 'courseFeedback'
+                  ? (grLinks.releaseUrl || grLinks.rosterUrl || (appUrl + '?view=launch'))
+                  : (t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view))));
+        const portalTip = (t.key === 'annualGradReview' || t.key === 'courseFeedback')
+          ? ('Opens ' + portalLbl + ' in the companion Graduate Progress Review app in a new tab.')
+          : ('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.');
         const portalHtml = t.view === 'launch'
-          ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A1 (Step 1) inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
-          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
+          ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A1 inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
+          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs(portalTip) + '>' + esc(portalLbl) + ' →</a>';
 
         return '<tr id="taskRow_' + esc(t.key) + '" class="task-row" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
           '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
@@ -3373,12 +3567,13 @@
 
       const annualDone = annualTasks.filter(isTaskCompleted).length;
       const quarterlyDone = quarterlyTasks.filter(isTaskCompleted).length;
+      const qSpanLbl = 'Q1–Q' + quarterlyTasks.length;
       const filterBtns = ['ALL'].concat(qCodes).map(q => {
         const lbl = q === 'ALL' ? 'All' : q;
         const isAct = activeQ === q;
         const tip = q === 'ALL'
-          ? 'Show combined AU, WI, and SP counts across Q1–Q3.'
-          : ('Filter Q1–Q3 progress bars and counts to ' + q + ' only.');
+          ? ('Show combined AU, WI, and SP counts across ' + qSpanLbl + '.')
+          : ('Filter ' + qSpanLbl + ' progress bars and counts to ' + q + ' only.');
         return '<button type="button" class="wf-q-btn' + (isAct ? ' active' : '') + '" data-wf-q="' + esc(q) + '" onclick="setWorkflowQuarterFilter(\'' + esc(q) + '\')"' + tipAttrs(tip) + '>' + esc(lbl) + '</button>';
       }).join('');
 
@@ -3387,8 +3582,8 @@
         html +=
           '<tr class="wf-group-row wf-group-annual"><td colspan="6">' +
             '<div class="wf-group-hdr">' +
-              '<div><span class="wf-group-title">Annual Cycle Setup</span><span class="wf-group-sub">Once per year · Spring planning for upcoming AY</span></div>' +
-              '<div class="wf-group-right"><span class="wf-group-meta">A1–A5 · ' + annualDone + '/' + annualTasks.length + ' complete</span></div>' +
+              '<div><span class="wf-group-title">Annual Cycle</span><span class="wf-group-sub">Once per year · Planning, offers &amp; annual student review</span></div>' +
+              '<div class="wf-group-right"><span class="wf-group-meta">A1–A' + annualTasks.length + ' · ' + annualDone + '/' + annualTasks.length + ' complete</span></div>' +
             '</div>' +
           '</td></tr>' +
           annualTasks.map(renderTaskRows).join('');
@@ -3400,7 +3595,7 @@
               '<div><span class="wf-group-title">Quarterly Operations</span><span class="wf-group-sub">Repeat every quarter · AU · WI · SP</span></div>' +
               '<div class="wf-group-right">' +
                 '<div id="wfQuarterlyFilterBar" class="wf-q-filter" role="group" aria-label="Filter quarterly workflow metrics by quarter">' + filterBtns + '</div>' +
-                '<span class="wf-group-meta">Q1–Q3 · ' + quarterlyDone + '/' + quarterlyTasks.length + ' complete</span>' +
+                '<span class="wf-group-meta">' + qSpanLbl + ' · ' + quarterlyDone + '/' + quarterlyTasks.length + ' complete</span>' +
               '</div>' +
             '</div>' +
           '</td></tr>' +
@@ -3419,8 +3614,8 @@
       const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP]
         .map(q => canonicalTaEvalQuarterName(q))
         .filter(Boolean);
-      const roTip = 'Read-only preview synced from TA_Evaluations → Settings (quarter end date minus STEP_DAYS_BEFORE_END offsets). Edit these dates in Step 8 (Q3) so both web apps stay in sync.';
-      const rowTipBase = 'Synced from TA_Evaluations Settings (Instructor Eval: ' + Number(offs.prof_eval || 14) + 'd before end, TA Response: ' + Number(offs.ta_respond || 7) + 'd before end, Sign-Off: ' + Number(offs.prof_sign || 0) + 'd before end). Click Edit in Step 8 to adjust.';
+      const roTip = 'Read-only preview synced from TA_Evaluations → Settings (quarter end date minus STEP_DAYS_BEFORE_END offsets). Edit these dates in Q4 so both web apps stay in sync.';
+      const rowTipBase = 'Synced from TA_Evaluations Settings (Instructor Eval: ' + Number(offs.prof_eval || 14) + 'd before end, TA Response: ' + Number(offs.ta_respond || 7) + 'd before end, Sign-Off: ' + Number(offs.prof_sign || 0) + 'd before end). Click Edit in Q4 to adjust.';
 
       const rowsHtml = qList.map(canon => {
         const isoEnd = String(endMap[canon] || '').trim();
@@ -3443,7 +3638,7 @@
             '<span style="font-size:12px;font-weight:700;color:var(--dark)">TA Evaluation Due Dates</span>' +
             '<span class="tag"' + tipAttrs(roTip) + '>Read-only</span>' +
           '</div>' +
-          '<a id="jumpEvalDatesStep8" href="#subEvalDeadlines" class="portal-link" style="font-size:11.5px" onclick="event.preventDefault();openTaskPanel(\'evaluationsAndTimesheets\',\'subEvalDeadlines\')" data-tip="Expands Q3 (Step 8) and scrolls directly to the TA Evaluation Deadlines editor." aria-label="Edit TA evaluation due dates in Step 8">Edit in Step 8 →</a>' +
+          '<a id="jumpEvalDatesStep8" href="#subEvalDeadlines" class="portal-link" style="font-size:11.5px" onclick="event.preventDefault();openTaskPanel(\'evaluationsAndTimesheets\',\'subEvalDeadlines\')" data-tip="Expands Q4 and scrolls directly to the TA Evaluation Deadlines editor." aria-label="Edit TA evaluation due dates in Q4">Edit in Q4 →</a>' +
         '</div>' +
         '<table class="mini-table">' +
           '<thead><tr><th>Quarter</th><th>Quarter End</th><th>Instructor Eval</th><th>TA Response</th><th>Sign-Off</th></tr></thead>' +

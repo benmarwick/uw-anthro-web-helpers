@@ -185,7 +185,7 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(!fillBlock.includes("sortTh('fill', 'slotsNeeded', 'Needed'"), 'Separate Needed column must be removed');
   assert(!fillBlock.includes("sortTh('fill', 'filled', 'Filled'"), 'Separate Filled column must be removed');
   assert(!fillBlock.includes("sortTh('fill', 'eligible', 'Eligible'"), 'Separate Eligible column must be removed');
-  assert(fillBlock.includes('colspan="6"'), 'Expanded & empty rows must use colspan="6"');
+  assert(fillBlock.includes('colspan="7"'), 'Expanded & empty rows must use colspan="7" (Wave Z12 added Actions column)');
   assert(!fillBlock.includes('colspan="8"'), 'No legacy colspan="8" should remain in renderFillTable');
   assert(fillBlock.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'), 'Must include concise inline bullet legend in #fillTallyLine');
 });
@@ -221,12 +221,12 @@ test('U3a: computeWorkflowTimelineSummary_ returns 8 steps with shortLabels and 
   });
 
   assert.strictEqual(tlDistinct.activeCycleId, '2026-27');
-  assert.strictEqual(tlDistinct.steps.length, 8);
+  assert.strictEqual(tlDistinct.steps.length, 10);
   assert.deepStrictEqual(
     tlDistinct.steps.map(s => s.shortLabel),
-    ['Prep', 'Faculty', 'ASE', 'Apply', 'Offers', 'JDs', 'Check-In', 'Evals']
+    ['Prep', 'Faculty', 'ASE', 'Apply', 'Offers', 'Annual Rev', 'JDs', 'Check-In', 'Course Fb', 'Evals']
   );
-  assert(tlDistinct.steps[6].portalUrl.includes('#checkins'), 'Step 7 portalUrl must link to Workbench #checkins');
+  assert(tlDistinct.steps[7].portalUrl.includes('#checkins'), 'Q2 midQuarterCheckIn portalUrl must link to Workbench #checkins');
   assert(tlDistinct.currentAcademicYear && tlDistinct.nextAcademicYear);
   assert.strictEqual(tlDistinct.currentAcademicYear.cycleId, '2026-27');
   assert.strictEqual(tlDistinct.currentAcademicYear.isSelected, true);

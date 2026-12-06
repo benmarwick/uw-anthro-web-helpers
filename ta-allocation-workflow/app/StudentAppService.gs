@@ -1882,6 +1882,32 @@ function getWorkbenchData(cycleId) {
     forecast = deriveForecastFromRankedAndAssignments_(ranked, assignments, targetCycleObj);
   }
 
+  // Wave Z12: Filter out any course+quarter rows explicitly excluded by the GPC for this cycle
+  if (typeof filterExcludedCourseFill_ === 'function') {
+    forecast = filterExcludedCourseFill_(forecast, targetCycle, settings);
+  } else if (settings && settings.EXCLUDED_COURSE_FILL_JSON) {
+    try {
+      const exclAll = JSON.parse(String(settings.EXCLUDED_COURSE_FILL_JSON));
+      const exclForCycle = exclAll && typeof exclAll === 'object' ? exclAll[String(targetCycle || '').trim()] : null;
+      if (exclForCycle && typeof exclForCycle === 'object') {
+        forecast = forecast.filter(function (row) {
+          const rawQ = String(row.quarterLabel || row.quarter || row.quarterKey || '').trim().toUpperCase();
+          const qk = /^(AUT|AU|FA)/.test(rawQ) ? 'AU' : (/^(WIN|WI|WT)/.test(rawQ) ? 'WI' : (/^(SPR|SP)/.test(rawQ) ? 'SP' : (/^(SUM|SU)/.test(rawQ) ? 'SU' : rawQ.slice(0, 2))));
+          const nc = String(row.displayCode || row.course || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+          return !exclForCycle[qk + '|' + nc];
+        });
+      }
+    } catch (e) {}
+  }
+
+  let applicationEligibility = [];
+  try {
+    const eligTab = (CONFIG.TABS && CONFIG.TABS.APPLICATION_ELIGIBILITY) || 'Application_Eligibility';
+    applicationEligibility = readTabObjects_(eligTab).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() === String(targetCycle).trim();
+    });
+  } catch (e) {}
+
   const analytics = computeWorkbenchAnalytics_(applications, assignments, forecast, targetCycleObj, ranked);
 
   // Q5 + Q6 guardrail closure: union GPC_VERIFIED Student_Funding_Ledger and funded Incoming_Students
@@ -2122,6 +2148,7 @@ function getWorkbenchData(cycleId) {
     midQuarterSummary: midQuarterSummary,
     bookmarkletLinks: bookmarkletLinks,
     applications: applications,
+    applicationEligibility: applicationEligibility,
     assignments: assignments,
     rankedApplicants: ranked,
     analytics: analytics,
@@ -3041,6 +3068,149 @@ function restoreDeletedAssignmentRow(rowObj) {
   }
 }
 
+/**
+ * Wave Z12: Admin-gated deletion of a course+quarter row from Course Fill &
+ * Ranked Pool. Removes all matching rows for that (Cycle_ID, Quarter, Course)
+ * from Assignments and Ranked_Applicants bottom-up, and records a cycle-scoped
+ * exclusion in Settings.EXCLUDED_COURSE_FILL_JSON so the course does not
+ * reappear from the read-only external Curriculum Forecast sheet.
+ */
+function deleteCourseFillRow(payload) {
+  const actor = assertAdmin_();
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const activeCycle = typeof getActiveCycleRow_ === 'function' ? getActiveCycleRow_() : { Cycle_ID: '' };
+  const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
+  const courseCode = String(p.courseCode || '').trim();
+  const quarter = String(p.quarter || '').trim();
+  if (!targetCycle) throw new Error('Missing cycleId for Course Fill deletion.');
+  if (!courseCode || !quarter) throw new Error('Both courseCode and quarter are required to delete a Course Fill row.');
+
+  function normExclKey(courseRaw, quarterRaw) {
+    if (typeof courseFillExclusionKey_ === 'function') {
+      return courseFillExclusionKey_(courseRaw, quarterRaw);
+    }
+    const q = String(quarterRaw || '').trim().toUpperCase();
+    const qk = /^(AUT|AU|FA)/.test(q) ? 'AU' : (/^(WIN|WI|WT)/.test(q) ? 'WI' : (/^(SPR|SP)/.test(q) ? 'SP' : (/^(SUM|SU)/.test(q) ? 'SU' : q.slice(0, 2))));
+    const nc = String(courseRaw || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    return qk + '|' + nc;
+  }
+
+  const targetKey = normExclKey(courseCode, quarter);
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    let deletedAssignmentsCount = 0;
+    let deletedRankedCount = 0;
+    const deletedAsgIds = [];
+
+    // 1. Delete matching rows from Assignments bottom-up
+    const asgRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() === targetCycle &&
+        normExclKey(r.Course_Code, r.Quarter) === targetKey &&
+        r._rowNumber;
+    }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
+    if (asgRows.length) {
+      const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+      asgRows.forEach(function (r) {
+        asgTab.deleteRow(r._rowNumber);
+        deletedAssignmentsCount++;
+        if (r.Assignment_ID) deletedAsgIds.push(String(r.Assignment_ID).trim());
+      });
+    }
+
+    if (deletedAsgIds.length) {
+      try {
+        let overridesMap = readManualStatusOverridesMap_();
+        let changed = false;
+        deletedAsgIds.forEach(function (aid) {
+          if (overridesMap[aid]) {
+            overridesMap = updateManualStatusOverridesMap_(overridesMap, aid, '', false, actor);
+            changed = true;
+          }
+        });
+        if (changed) writeManualStatusOverridesMap_(overridesMap);
+      } catch (e) {}
+    }
+
+    // 2. Delete matching rows from Ranked_Applicants bottom-up
+    const rankedRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() === targetCycle &&
+        normExclKey(r.Course, r.Quarter) === targetKey &&
+        r._rowNumber;
+    }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
+    if (rankedRows.length) {
+      const rankedTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+      rankedRows.forEach(function (r) {
+        rankedTab.deleteRow(r._rowNumber);
+        deletedRankedCount++;
+      });
+    }
+
+    // 3. Persist cycle-scoped forecast exclusion in Settings.EXCLUDED_COURSE_FILL_JSON
+    const settings = typeof getSettings_ === 'function' ? getSettings_() : {};
+    let exclMap = {};
+    if (typeof readExcludedCourseFillMap_ === 'function') {
+      exclMap = Object.assign({}, readExcludedCourseFillMap_(settings));
+    } else if (settings && settings.EXCLUDED_COURSE_FILL_JSON) {
+      try {
+        const parsed = JSON.parse(String(settings.EXCLUDED_COURSE_FILL_JSON));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) exclMap = parsed;
+      } catch (e) {}
+    }
+    if (!exclMap[targetCycle] || typeof exclMap[targetCycle] !== 'object') {
+      exclMap[targetCycle] = {};
+    }
+    exclMap[targetCycle][targetKey] = {
+      course: courseCode,
+      quarter: quarter,
+      excludedAt: new Date().toISOString(),
+      excludedBy: actor
+    };
+    if (typeof upsertSetting_ === 'function') {
+      upsertSetting_(
+        'EXCLUDED_COURSE_FILL_JSON',
+        JSON.stringify(exclMap),
+        'Cycle-scoped Course Fill rows deleted/excluded by GPC from external Curriculum Forecast'
+      );
+      if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+    }
+
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+      SpreadsheetApp.flush();
+    }
+
+    logAudit_(
+      'DELETE_COURSE_FILL_ROW',
+      'CourseFill',
+      targetCycle + ':' + targetKey,
+      courseCode + ' (' + quarter + ')',
+      'DELETED_AND_EXCLUDED',
+      {
+        actor: actor,
+        cycleId: targetCycle,
+        courseCode: courseCode,
+        quarter: quarter,
+        deletedAssignmentsCount: deletedAssignmentsCount,
+        deletedRankedCount: deletedRankedCount
+      }
+    );
+
+    return {
+      ok: true,
+      cycleId: targetCycle,
+      courseCode: courseCode,
+      quarter: quarter,
+      deletedAssignmentsCount: deletedAssignmentsCount,
+      deletedRankedCount: deletedRankedCount,
+      excludedFromForecast: true
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     PRIOR_TA_CRITERIA_MAP_,
@@ -3071,6 +3241,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateAssignmentsBatch,
     updateAssignmentManualEdit,
     deleteAssignmentRow,
-    restoreDeletedAssignmentRow
+    restoreDeletedAssignmentRow,
+    deleteCourseFillRow
   };
 }

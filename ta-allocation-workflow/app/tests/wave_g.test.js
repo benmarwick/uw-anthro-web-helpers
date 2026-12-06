@@ -296,7 +296,11 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
     assignments: [{ Cycle_ID: '2027-28', Assignment_Status: 'ACCEPTED', Job_Desc_Status: 'TA_REVIEW_PENDING', TA_Email: 'a@uw.edu', Quarter: 'AUT27', Course_Code: 'ANTH 213' }],
     guaranteedCoverage: { totalObligations: 1, coveredCount: 1, uncoveredCount: 0, doubleBookedCount: 0, allCovered: true, uncoveredItems: [] },
     roster: { gradReviewActiveCount: 30, incomingPendingCount: 3 },
-    transcriptPrefill: [{ Student_Email: 'a@uw.edu', Criterion_ID: '__MYGRAD_ID__', MyGrad_ID: '99999' }]
+    transcriptPrefill: [{ Student_Email: 'a@uw.edu', Criterion_ID: '__MYGRAD_ID__', MyGrad_ID: '99999' }],
+    gradReview: {
+      annualReview: { total: 1, completed: 1, programPending: 0, advisorPending: 0, studentPending: 0, responsePending: 0, escalated: 0, recordsReleased: 1 },
+      courseFeedback: { requestsTotal: 0, requestsSubmitted: 0, requestsPending: 0, commentsTotal: 0, commentsReleased: 0, followupFlags: 0, byQuarter: {} }
+    }
   });
 
   // 3 Live Health Monitors
@@ -306,12 +310,12 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
     ['guaranteedCoverage', 'offerYield', 'quarterFill']
   );
 
-  // 8 Core Workflow Tasks: Steps 1..8 (Wave S added Step 7 midQuarterCheckIn between Steps 6 and 8)
-  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 8, 'Must return 8 Core Workflow Tasks (Steps 1-8)');
-  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['1', '2', '3', '4', '5', '6', '7', '8']);
+  // 10 Core Workflow Tasks: A1..A6 Annual + Q1..Q4 Quarterly (Wave Z added A6 annualGradReview and Q3 courseFeedback)
+  assert(Array.isArray(metrics.tasks) && metrics.tasks.length === 10, 'Must return 10 Core Workflow Tasks (Steps 1-10)');
+  assert.deepStrictEqual(metrics.tasks.map(t => t.step), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
   assert.deepStrictEqual(
     metrics.tasks.map(t => t.key),
-    ['prepareCycle', 'facultyReview', 'forecastCoverage', 'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions', 'midQuarterCheckIn', 'evaluationsAndTimesheets']
+    ['prepareCycle', 'facultyReview', 'forecastCoverage', 'applicationsAndFunding', 'rankAndSendOffers', 'annualGradReview', 'jobDescriptions', 'midQuarterCheckIn', 'courseFeedback', 'evaluationsAndTimesheets']
   );
 
   // Every task carries description, completionCriteria, and detailSvg
@@ -324,13 +328,13 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
 
   // computeTaskLifecycleState_ classifies tasks cleanly
   const lc = lnc.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2027-28', Published_Version: 'v1.0', App_Due_Date: '2027-04-01' }, '2027-05-01', []);
-  assert.strictEqual(lc.tasks.length, 8);
+  assert.strictEqual(lc.tasks.length, 10);
   assert.strictEqual(lc.tasks[0].state, 'completed');
   assert.strictEqual(lc.tasks[1].state, 'completed');
   assert.strictEqual(lc.tasks[2].state, 'completed');
   assert.strictEqual(lc.tasks[3].state, 'completed');
   assert.strictEqual(lc.tasks[4].state, 'completed');
-  assert.strictEqual(lc.tasks[5].state, 'current'); // Job Descriptions still TA_REVIEW_PENDING
+  assert.strictEqual(lc.tasks[6].state, 'current'); // Job Descriptions (Q1, index 6) still TA_REVIEW_PENDING
   assert.strictEqual(lc.currentTask.key, 'jobDescriptions');
 });
 

@@ -518,19 +518,19 @@ test('S7: LaunchService numbers 8 steps (1..8) with Step 7 midQuarterCheckIn bet
     transcriptPrefill: [{ Student_Email: 'ta1@uw.edu', Criterion_ID: '__MYGRAD_ID__', MyGrad_ID: '99999' }]
   });
 
-  assert.strictEqual(metrics.tasks.length, 8, 'Must return 8 Core Workflow Tasks');
-  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8']);
-  assert.strictEqual(metrics.tasks[5].key, 'jobDescriptions');
-  assert.strictEqual(metrics.tasks[6].key, 'midQuarterCheckIn');
-  assert.strictEqual(metrics.tasks[7].key, 'evaluationsAndTimesheets');
-  assert.strictEqual(metrics.tasks[6].done, 1);
-  assert.strictEqual(metrics.tasks[6].total, 2);
-  assert(metrics.tasks[6].detailSvg.startsWith('<svg '), 'Step 7 midQuarterCheckIn must include detailSvg');
-  assert(metrics.tasks[6].bulletSvg.startsWith('<svg '), 'Step 7 midQuarterCheckIn must include bulletSvg');
+  assert.strictEqual(metrics.tasks.length, 10, 'Must return 10 Core Workflow Tasks (A1..A6 + Q1..Q4)');
+  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+  assert.strictEqual(metrics.tasks[6].key, 'jobDescriptions');
+  assert.strictEqual(metrics.tasks[7].key, 'midQuarterCheckIn');
+  assert.strictEqual(metrics.tasks[9].key, 'evaluationsAndTimesheets');
+  assert.strictEqual(metrics.tasks[7].done, 1);
+  assert.strictEqual(metrics.tasks[7].total, 2);
+  assert(metrics.tasks[7].detailSvg.startsWith('<svg '), 'Q2 midQuarterCheckIn must include detailSvg');
+  assert(metrics.tasks[7].bulletSvg.startsWith('<svg '), 'Q2 midQuarterCheckIn must include bulletSvg');
 
   const lc = ls.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2026-27', Published_Version: 'v1.0', Quarter_AU: 'AUT26', Quarter_WI: 'WIN27', Quarter_SP: 'SPR27', App_Due_Date: '2026-04-01' }, '2026-11-05', []);
-  assert.strictEqual(lc.tasks.length, 8);
-  assert(lc.currentTask.stepLabel.includes('of 8'), 'stepLabel must say "of 8" (got: ' + lc.currentTask.stepLabel + ')');
+  assert.strictEqual(lc.tasks.length, 10);
+  assert(lc.currentTask.stepLabel.includes('of 10') || /\bA[1-6]\b|\bQ[1-4]\b/.test(lc.currentTask.stepLabel), 'stepLabel must reflect 10-task cadence (got: ' + lc.currentTask.stepLabel + ')');
 
   const fr = ls.buildLaunchFreshness_({
     midQuarterCheckIns: [{ Submitted_At: '2026-11-05T10:00:00Z' }],

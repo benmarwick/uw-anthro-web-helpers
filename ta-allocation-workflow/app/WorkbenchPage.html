@@ -249,10 +249,16 @@
     .eval-ratings-tbl th, .eval-ratings-tbl td { border:1px solid var(--border); padding:4px 7px; }
     .eval-ratings-tbl th { background:var(--tint); color:var(--dark); font-weight:600; }
     .eval-meta-footer { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; justify-content:space-between; padding-top:6px; border-top:1px solid var(--border); font-size:12px; color:var(--muted); }
+    @keyframes uwLivePulse {
+      0%, 100% { opacity:1; transform:scale(1); }
+      50% { opacity:0.55; transform:scale(0.92); }
+    }
+    .live-dot-pulse { display:inline-block; cursor:help; animation:uwLivePulse 2.4s ease-in-out infinite; vertical-align:middle; }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
     @media (prefers-reduced-motion: reduce) {
+      .live-dot-pulse { animation:none; }
       .uw-spin { animation-duration:2s; }
       td.cell-dirty { animation:none; box-shadow:inset 0 0 0 4px #DC2626; background-color:#FEF2F2; }
       tr.row-dirty .btn-save-row { animation:none; border:4px solid #991B1B; }
@@ -277,7 +283,7 @@
             <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
             <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
           </div>
-          <h1 style="margin:4px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+          <h1 style="margin:4px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)<span id="hdrLiveIndicator" style="margin-left:6px"></span></h1>
         </div>
         <div class="hdr-actions">
         <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
@@ -351,7 +357,7 @@
             <span aria-label="Course staffed">🟢 Course staffed (<span id="keyStaffedCnt">0</span>)</span> ·
             <span aria-label="Course needs TA">🔴 Course needs TA (<span id="keyNeedsTaCnt">0</span>)</span> ·
             <span aria-label="Guaranteed funding">⭐ Guaranteed funding (<span id="keyFundedCnt">0</span>)</span> ·
-            Hover any course code or chart bar for details
+            Hover any course code or chart bar for details<span id="openCourseGapNotice"></span>
           </div>
           <div id="asgCountLabel" class="muted" style="font-size:11.5px;white-space:nowrap"></div>
         </div>
@@ -485,6 +491,26 @@
           <h3 style="font-size:16px" id="sumOpsTitle">6. First-Time TAs, Waitlist Depth &amp; Missing CV (D.3)</h3>
           <div id="sumOpsBox"></div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:6px">
+          <div>
+            <h3 style="font-size:16px;margin-bottom:2px">7. Complete Applicant Status, Assignments &amp; Eligible Courses</h3>
+            <p class="chart-note" style="margin-bottom:0">Every cycle applicant, their current placement status, active TA assignments, and ranked or eligible courses.</p>
+          </div>
+          <span id="dirCountNote" class="muted" style="font-size:11.5px"></span>
+        </div>
+        <div class="filter-bar" style="margin-top:8px">
+          <input type="search" id="dirSearch" style="min-width:220px" placeholder="Filter student, program, course, instructor..." oninput="renderApplicantDirectory()">
+          <select id="dirStatusFilter" onchange="renderApplicantDirectory()">
+            <option value="ALL">All Applicants</option>
+            <option value="ASSIGNED">Assigned</option>
+            <option value="UNASSIGNED">Unassigned</option>
+            <option value="ALERT">Academic Alert</option>
+          </select>
+        </div>
+        <div id="sumApplicantDirectory"></div>
       </div>
     </section>
 
@@ -794,7 +820,9 @@
     let ACTIVE_CYCLE_ID = String((document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent) || '').trim();
     let ACTIVE_TAB = 'assignments';
     const PENDING_DELETE_TIMERS = {};
+    const PENDING_FILL_DELETE_TIMERS = {};
     const DEL_ROW_TIP = 'Delete this assignment row (e.g., cancelled course or TA withdrawal). Includes a 5-second Undo option.';
+    const DEL_FILL_TIP = 'Delete this course row from Course Fill & Ranked Pool (removes its cycle Assignments & Ranked_Applicants rows and hides it from this cycle\'s forecast; starts a 5-second Undo countdown)';
     const EXPANDED_KEYS = new Set();
     const EXPANDED_EVAL_IDS = new Set();
     const DIRTY_IDS = new Set();
@@ -814,6 +842,11 @@
     };
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function buildLiveIndicatorHtml(contextLabel) {
+      const ctx = String(contextLabel || 'Live mode').trim();
+      const tip = ctx + ' is LIVE (real recipients, Drive sharing, and spreadsheet writes enabled). To switch to a dry run: set SAFE_MODE_EMAIL_ONLY = TRUE in the Master Spreadsheet Settings tab, or switch to / create a -DRYRUN cycle in the AY switcher above.';
+      return '<span class="live-dot-pulse" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">🟢</span>';
+    }
     function normCode(s) { return String(s || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); }
     function normQ(q) {
       const s = String(q || '').trim().toUpperCase();
@@ -1330,7 +1363,7 @@
       if (noteEl) {
         noteEl.innerHTML = isSafe
           ? '<div class="safe-warn-box"><strong>Safe-Mode Sandbox Active:</strong> Uses isolated Master Sheet tab <code>TA_Evaluations_SafeMode</code>. All launch and reminder emails redirect exclusively to the GPC; live production <code>TA_Evaluations</code> remains blocked.</div>'
-          : '<div class="ts-steps" style="margin-bottom:0"><strong>Live TA Evaluations Connected:</strong> Push active-cycle rows, send Stage 1 instructor invitations, send pending reminders, and sync completed PDFs back to Assignments.</div>';
+          : '<div class="ts-steps" style="margin-bottom:0">' + buildLiveIndicatorHtml('TA Evaluations Manager (' + cid + ')') + ' <strong>Live TA Evaluations Connected:</strong> Push active-cycle rows, send Stage 1 instructor invitations, send pending reminders, and sync completed PDFs back to Assignments.</div>';
       }
 
       const limEl = document.getElementById('evalModalLimit');
@@ -1694,6 +1727,87 @@
       });
     }
 
+    function clearAllPendingFillDeleteTimers() {
+      Object.keys(PENDING_FILL_DELETE_TIMERS).forEach(ck => {
+        const entry = PENDING_FILL_DELETE_TIMERS[ck];
+        if (entry && entry.timerId) clearInterval(entry.timerId);
+        delete PENDING_FILL_DELETE_TIMERS[ck];
+      });
+    }
+
+    function executeConfirmedDeleteFillRow(ck, courseCode, quarter, btn) {
+      const targetBtn = btn || document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"] .btn-del-row');
+      if (targetBtn) setBtnBusy(targetBtn, true, 'Deleting...');
+      google.script.run.withSuccessHandler(res => {
+        delete PENDING_FILL_DELETE_TIMERS[ck];
+        EXPANDED_KEYS.delete(ck);
+        const delAsg = Number((res && res.deletedAssignmentsCount) || 0);
+        const delRk = Number((res && res.deletedRankedCount) || 0);
+        setActionBanner('ok', 'Deleted ' + courseCode + ' (' + quarter + ') from Course Fill (' + delAsg + ' assignment row(s), ' + delRk + ' ranked row(s) removed; hidden from this cycle\'s forecast).');
+        if (Object.keys(PENDING_FILL_DELETE_TIMERS).length === 0) {
+          loadWorkbench(ACTIVE_CYCLE_ID);
+        }
+      }).withFailureHandler(e => {
+        delete PENDING_FILL_DELETE_TIMERS[ck];
+        const liveTr = document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"]');
+        const liveBtn = liveTr ? liveTr.querySelector('.btn-del-row') : targetBtn;
+        if (liveTr) liveTr.classList.remove('row-pending-delete');
+        if (liveBtn) {
+          setBtnBusy(liveBtn, false);
+          liveBtn.classList.remove('btn-del-undo');
+          liveBtn.textContent = '❌️';
+          liveBtn.setAttribute('data-tip', DEL_FILL_TIP);
+          liveBtn.setAttribute('aria-label', DEL_FILL_TIP);
+        }
+        setActionBanner('err', 'Could not delete Course Fill row: ' + (e && e.message ? e.message : String(e)));
+      }).deleteCourseFillRow({ cycleId: ACTIVE_CYCLE_ID, courseCode: courseCode, quarter: quarter });
+    }
+
+    function deleteCourseFillRowFromWorkbench(ck, courseCode, quarter, btn) {
+      if (!ck) return;
+      const existing = PENDING_FILL_DELETE_TIMERS[ck];
+      const tr = (btn && btn.closest) ? btn.closest('tr') : document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"]');
+      const delBtn = btn || (tr ? tr.querySelector('.btn-del-row') : null);
+
+      if (existing) {
+        if (existing.deleting) return;
+        if (existing.timerId) clearInterval(existing.timerId);
+        delete PENDING_FILL_DELETE_TIMERS[ck];
+        if (tr) tr.classList.remove('row-pending-delete');
+        if (delBtn) {
+          delBtn.classList.remove('btn-del-undo');
+          delBtn.textContent = '❌️';
+          delBtn.setAttribute('data-tip', DEL_FILL_TIP);
+          delBtn.setAttribute('aria-label', DEL_FILL_TIP);
+        }
+        return;
+      }
+
+      const entry = { secondsLeft: 5, timerId: null, deleting: false };
+      PENDING_FILL_DELETE_TIMERS[ck] = entry;
+      if (tr) tr.classList.add('row-pending-delete');
+      if (delBtn) {
+        delBtn.classList.add('btn-del-undo');
+        delBtn.textContent = 'Undo (5s)';
+        delBtn.setAttribute('data-tip', 'Cancel pending deletion and keep this course row');
+        delBtn.setAttribute('aria-label', 'Undo deletion');
+      }
+
+      entry.timerId = setInterval(function () {
+        entry.secondsLeft--;
+        const liveTr = document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"]');
+        const liveBtn = liveTr ? liveTr.querySelector('.btn-del-row') : null;
+        if (entry.secondsLeft <= 0) {
+          clearInterval(entry.timerId);
+          entry.timerId = null;
+          entry.deleting = true;
+          executeConfirmedDeleteFillRow(ck, courseCode, quarter, liveBtn);
+        } else if (liveBtn && !liveBtn.disabled) {
+          liveBtn.textContent = 'Undo (' + entry.secondsLeft + 's)';
+        }
+      }, 1000);
+    }
+
     function executeConfirmedDeleteRow(id, btn) {
       const targetBtn = btn || document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"] .btn-del-row');
       if (targetBtn) setBtnBusy(targetBtn, true, 'Deleting...');
@@ -1895,6 +2009,28 @@
     }
 
     // --- TAB 1: EDITABLE ASSIGNMENTS (SORT + FILTER + BATCH + AUTO-GROW GPC NOTES) ---
+    function isAssignmentSlotOpen(a) {
+      if (!a) return true;
+      const isDeclined = String(a.Assignment_Status || '').toUpperCase() === 'DECLINED';
+      const hasTa = Boolean(String(a.TA_Email || '').trim() || String(a.TA_Name || '').trim());
+      const slotNeedsTa = isDeclined || !hasTa;
+      return slotNeedsTa;
+    }
+
+    function formatKeyCount(inView, total, isFiltered) {
+      const t = Number(total || 0);
+      if (!isFiltered) return String(t);
+      if (t === 0) return '0';
+      return Number(inView || 0) + ' in view, total of ' + t;
+    }
+
+    function jumpToOpenCourseFillGaps() {
+      switchTab('fill');
+      const sf = document.getElementById('fillStatusFilter');
+      if (sf) sf.value = 'OPEN';
+      renderFillTable();
+    }
+
     function renderTable() {
       if (!WB) return;
       document.getElementById('assignHead').innerHTML = '<tr>' +
@@ -1943,9 +2079,35 @@
       const tabCntAsg = document.getElementById('tabCntAsg');
       if (tabCntAsg) tabCntAsg.textContent = formatTabCount(rows.length, allAsgs.length);
       document.getElementById('asgCountLabel').textContent = 'Showing ' + rows.length + ' of ' + allAsgs.length + ' assignment row(s)';
+
+      const isFiltered = (rows.length !== allAsgs.length || qf !== 'ALL' || pf !== 'ALL' || sf !== 'ALL' || fundedOnly || Boolean(qSearch));
+      const tOpen = allAsgs.filter(isAssignmentSlotOpen).length;
+      const tStaffed = allAsgs.length - tOpen;
+      const vOpen = rows.filter(isAssignmentSlotOpen).length;
+      const vStaffed = rows.length - vOpen;
+      const tFunded = allAsgs.filter(a => String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes').length;
+      const vFunded = rows.filter(a => String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes').length;
+
+      const keyStaffedEl = document.getElementById('keyStaffedCnt');
+      const keyNeedsTaEl = document.getElementById('keyNeedsTaCnt');
       const keyFundedEl = document.getElementById('keyFundedCnt');
-      if (keyFundedEl) {
-        keyFundedEl.textContent = String(allAsgs.filter(a => String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes').length);
+      if (keyStaffedEl) keyStaffedEl.textContent = formatKeyCount(vStaffed, tStaffed, isFiltered);
+      if (keyNeedsTaEl) keyNeedsTaEl.textContent = formatKeyCount(vOpen, tOpen, isFiltered);
+      if (keyFundedEl) keyFundedEl.textContent = formatKeyCount(vFunded, tFunded, isFiltered);
+
+      const gapNoticeEl = document.getElementById('openCourseGapNotice');
+      if (gapNoticeEl) {
+        const allFillCourses = (WB.analytics && WB.analytics.courseFill) || [];
+        const openFillCourses = allFillCourses.filter(c => Number(c.gap || 0) > 0);
+        const unrepresentedGaps = openFillCourses.filter(c => {
+          const ck = matchKey(c.course, c.quarter);
+          return !allAsgs.some(a => matchKey(a.Course_Code, a.Quarter) === ck && isAssignmentSlotOpen(a));
+        }).length;
+        if (unrepresentedGaps > 0) {
+          gapNoticeEl.innerHTML = ' <button type="button" class="btn secondary sm" style="padding:1px 6px;font-size:11px;margin-left:6px" onclick="jumpToOpenCourseFillGaps()" data-tip="Course Fill &amp; Ranked Pool has open course gap(s) with no open row in Editable Assignments yet. Click to view and assign or delete them." aria-label="View open course gaps in Course Fill">' + unrepresentedGaps + ' open course gap(s) in Course Fill →</button>';
+        } else {
+          gapNoticeEl.innerHTML = '';
+        }
       }
 
       const visibleReadyOrChangeCount = rows.filter(a => {
@@ -1966,8 +2128,7 @@
         const statuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','DECLINED','ACTIVE','COMPLETED'];
         const opts = statuses.map(s => '<option ' + (a.Assignment_Status === s ? 'selected' : '') + '>' + s + '</option>').join('');
         const isDeclined = String(a.Assignment_Status || '').toUpperCase() === 'DECLINED';
-        const hasTa = Boolean(String(a.TA_Email || '').trim() || String(a.TA_Name || '').trim());
-        const slotNeedsTa = isDeclined || !hasTa;
+        const slotNeedsTa = isAssignmentSlotOpen(a);
         const courseGap = fillGapByKey[matchKey(a.Course_Code, a.Quarter)] || 0;
         const staffedTip = courseGap > 0
           ? ('Slot staffed (course has ' + courseGap + ' additional open slot(s) in Course Fill)')
@@ -2152,11 +2313,6 @@
 
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
-      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench (click any row to inspect ranked candidates).';
-      const keyStaffedEl = document.getElementById('keyStaffedCnt');
-      const keyNeedsTaEl = document.getElementById('keyNeedsTaCnt');
-      if (keyStaffedEl) keyStaffedEl.textContent = String(staffedTotal);
-      if (keyNeedsTaEl) keyNeedsTaEl.textContent = String(openTotal);
 
       const activeStatuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','ACTIVE','COMPLETED'];
       const asgsByCourseQ = {};
@@ -2202,6 +2358,17 @@
       const tabCntFill = document.getElementById('tabCntFill');
       if (tabCntFill) tabCntFill.textContent = formatTabCount(visibleFill.length, allFill.length);
 
+      const fillIsFiltered = (visibleFill.length !== allFill.length || qf !== 'ALL' || pf !== 'ALL' || sf !== 'ALL' || Boolean(qSearch));
+      const visStaffed = visibleFill.filter(c => c.gap <= 0).length;
+      const visOpen = visibleFill.length - visStaffed;
+      const fillTallyEl = document.getElementById('fillTallyLine');
+      if (fillTallyEl) {
+        const prefix = fillIsFiltered ? ('Showing ' + visibleFill.length + ' of ' + allFill.length + ' courses · ') : '';
+        const stShow = fillIsFiltered ? visStaffed : staffedTotal;
+        const opShow = fillIsFiltered ? visOpen : openTotal;
+        fillTallyEl.textContent = prefix + '🟢 ' + stShow + ' staffed · 🔴 ' + opShow + ' open · Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench (click any row to inspect ranked candidates).';
+      }
+
       const fst = SORT.fill;
       visibleFill = visibleFill.slice().sort((a, b) => {
         let cmp = 0;
@@ -2239,14 +2406,23 @@
           gapTip = extra + ' extra TA slot(s) assigned beyond the ' + c.slotsNeeded + ' forecasted slot(s) (e.g., added slot or guaranteed-funding placement).';
         }
         const zeroTag = c.zeroBuffer ? ' <span class="tag warn">0 waitlist</span>' : '';
+        const pendingFillDel = PENDING_FILL_DELETE_TIMERS[ck] || null;
+        const delBtnClass = 'btn act-btn btn-del-row' + (pendingFillDel ? ' btn-del-undo' : '');
+        const delBtnTip = pendingFillDel ? 'Cancel pending deletion and keep this course row' : DEL_FILL_TIP;
+        const delBtnAria = pendingFillDel ? 'Undo deletion' : DEL_FILL_TIP;
+        const delBtnLabel = pendingFillDel
+          ? (pendingFillDel.deleting ? 'Deleting...' : ('Undo (' + pendingFillDel.secondsLeft + 's)'))
+          : '❌️';
+        const rowClass = 'expand-row' + (pendingFillDel ? ' row-pending-delete' : '');
 
-        let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + esc(ck) + '\')">' +
+        let html = '<tr class="' + rowClass + '" data-ck="' + esc(ck) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + esc(ck) + '\')">' +
           '<td style="width:42px;text-align:center">' + dot + '</td>' +
           '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
           '<td>' + buildCourseFillBulletSvg(c, fillScale) + '</td>' +
           '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
+          '<td style="white-space:nowrap;text-align:center"><button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingFillDel && pendingFillDel.deleting ? ' disabled' : '') + ' onclick="event.stopPropagation(); deleteCourseFillRowFromWorkbench(\'' + esc(ck).replace(/'/g, "\\'") + '\', \'' + esc(c.course).replace(/'/g, "\\'") + '\', \'' + esc(c.quarter).replace(/'/g, "\\'") + '\', this)">' + delBtnLabel + '</button></td>' +
           '</tr>';
 
         if (expanded) {
@@ -2344,7 +2520,7 @@
               '</tr>';
           }).join('');
 
-          html += '<tr class="ranked-detail-row"><td colspan="6">' +
+          html += '<tr class="ranked-detail-row"><td colspan="7">' +
             '<div class="ranked-sub">' +
             (candidates.length
               ? '<table><thead><tr><th>Rank</th><th>Applicant</th><th>Program</th><th>Live Status</th><th>Assignment Type</th><th>Credential Strength</th><th>' + aseLink('C.3', 'C-Group / Prior') + '</th><th>Seniority</th><th>' + aseLink('D', 'D.1–D.4') + '</th><th>Assign to Slot</th></tr></thead><tbody>' + subRows + '</tbody></table>'
@@ -2364,8 +2540,9 @@
         sortTh('fill', 'filled', 'Fill & Pool').replace('<th ', '<th data-tip="' + esc(bulletColTip) + '" aria-label="' + esc(bulletColTip) + '" ') +
         sortTh('fill', 'gap', 'Staffing').replace('<th ', '<th data-tip="' + esc(staffingTip) + '" aria-label="' + esc(staffingTip) + '" ') +
         sortTh('fill', 'waitlisted', 'Waitlisted', 'num') +
+        '<th>Actions</th>' +
         '</tr></thead><tbody>' +
-        (rowsHtml || '<tr><td colspan="6" class="muted">No forecasted TA courses match this filter.</td></tr>') +
+        (rowsHtml || '<tr><td colspan="7" class="muted">No forecasted TA courses match this filter.</td></tr>') +
         '</tbody></table>';
     }
 
@@ -2681,6 +2858,186 @@
         '</div>';
 
       document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml;
+      renderApplicantDirectory();
+    }
+
+    // --- SECTION 7: COMPLETE APPLICANT PLACEMENT & ELIGIBILITY DIRECTORY (WAVE Z13) ---
+    function buildApplicantDirectoryRows(wb) {
+      if (!wb) return [];
+      const byKey = {};
+      function getOrCreate(emailRaw, nameRaw, programRaw) {
+        const em = String(emailRaw || '').trim().toLowerCase();
+        const nm = String(nameRaw || '').trim();
+        if (!em && !nm) return null;
+        const key = em || ('name:' + nm.toLowerCase());
+        if (!byKey[key]) {
+          byKey[key] = {
+            email: em,
+            name: nm || em,
+            program: String(programRaw || '').trim(),
+            seniority: '',
+            guaranteedFunding: false,
+            academicAlert: false,
+            alertNote: '',
+            assignments: [],
+            rankedCourses: [],
+            eligibilityFallback: []
+          };
+        } else {
+          if (nm && (!byKey[key].name || byKey[key].name === byKey[key].email)) byKey[key].name = nm;
+          if (programRaw && !byKey[key].program) byKey[key].program = String(programRaw).trim();
+        }
+        return byKey[key];
+      }
+
+      (wb.applications || []).forEach(ap => {
+        const nm = (String(ap.First_Name || '').trim() + ' ' + String(ap.Last_Name || '').trim()).trim() || String(ap.Student_Name || '').trim();
+        const rec = getOrCreate(ap.Student_Email, nm, ap.Program);
+        if (!rec) return;
+        if (ap.Seniority && !rec.seniority) rec.seniority = String(ap.Seniority).trim();
+        const standing = String(ap.Academic_Alert || ap.Academic_Standing || ap.Eligibility_Status || '').trim();
+        if (/alert|inelig|probation|not\s+in\s+good/i.test(standing) || String(ap.Good_Standing || '').trim().toLowerCase() === 'no') {
+          rec.academicAlert = true;
+          rec.alertNote = standing || 'Academic Alert';
+        }
+        if (String(ap.Funding_AU || '').toLowerCase() === 'yes' || String(ap.Funding_WI || '').toLowerCase() === 'yes' || String(ap.Funding_SP || '').toLowerCase() === 'yes' || String(ap.Guaranteed_Funding || '').toLowerCase() === 'yes') {
+          rec.guaranteedFunding = true;
+        }
+      });
+
+      (wb.assignments || []).forEach(a => {
+        const em = String(a.TA_Email || '').trim().toLowerCase();
+        const nm = String(a.TA_Name || '').trim();
+        if (!em && !nm) return;
+        const rec = getOrCreate(em, nm, a.TA_Program);
+        if (!rec) return;
+        if (String(a.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes') rec.guaranteedFunding = true;
+        const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+        if (st !== 'DECLINED') {
+          rec.assignments.push({
+            quarter: String(a.Quarter || '').trim(),
+            courseCode: String(a.Course_Code || '').trim(),
+            courseTitle: courseTitleFor(a.Course_Code),
+            instructorName: String(a.Instructor_Name || '').trim(),
+            slotIndex: Number(a.Slot_Index || 1),
+            status: st,
+            hasTimesheet: Boolean(String(a.Timesheet_URL || '').trim()),
+            jobDescStatus: String(a.Job_Desc_Status || '').trim()
+          });
+        }
+      });
+
+      (wb.rankedApplicants || []).forEach(r => {
+        const rec = getOrCreate(r.Email, r.Applicant_Name, r.Program);
+        if (!rec) return;
+        if (r.Seniority && !rec.seniority) rec.seniority = String(r.Seniority).trim();
+        if (String(r.Guaranteed_Funding || '').toLowerCase() === 'yes') rec.guaranteedFunding = true;
+        rec.rankedCourses.push({
+          quarter: String(r.Quarter || '').trim(),
+          courseCode: String(r.Course || '').trim(),
+          rank: r.Rank !== '' && r.Rank !== undefined && r.Rank !== null ? Number(r.Rank) : null,
+          credentialStrength: String(r.Credential_Strength || '').trim()
+        });
+      });
+
+      (wb.applicationEligibility || []).forEach(el => {
+        const em = String(el.Student_Email || '').trim().toLowerCase();
+        if (!em || !byKey[em]) return;
+        const lbl = String(el.Rendered_Label || el.Criterion_ID || el.Subfield || '').trim();
+        if (lbl) {
+          byKey[em].eligibilityFallback.push({
+            subfield: String(el.Subfield || '').trim(),
+            criterionId: String(el.Criterion_ID || '').trim(),
+            label: lbl
+          });
+        }
+      });
+
+      return Object.keys(byKey).map(k => {
+        const rec = byKey[k];
+        rec.assignments.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
+        rec.rankedCourses.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || (a.rank === null ? 999 : a.rank) - (b.rank === null ? 999 : b.rank) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
+        const status = rec.academicAlert ? 'ALERT' : (rec.assignments.length > 0 ? 'ASSIGNED' : 'UNASSIGNED');
+        return Object.assign({}, rec, { status: status });
+      }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+    }
+
+    function renderApplicantDirectory() {
+      const box = document.getElementById('sumApplicantDirectory');
+      if (!box || !WB) return;
+      const allRows = buildApplicantDirectoryRows(WB);
+      const qSearch = ((document.getElementById('dirSearch') && document.getElementById('dirSearch').value) || '').trim().toLowerCase();
+      const sf = (document.getElementById('dirStatusFilter') && document.getElementById('dirStatusFilter').value) || 'ALL';
+
+      const rows = allRows.filter(r => {
+        if (sf !== 'ALL' && r.status !== sf) return false;
+        if (!qSearch) return true;
+        const asgTxt = r.assignments.map(a => [a.quarter, a.courseCode, a.courseTitle, a.instructorName, a.status].join(' ')).join(' ');
+        const rkTxt = r.rankedCourses.map(c => [c.quarter, c.courseCode, c.credentialStrength].join(' ')).join(' ');
+        const elTxt = r.eligibilityFallback.map(e => [e.subfield, e.criterionId, e.label].join(' ')).join(' ');
+        const hay = [r.name, r.email, r.program, r.seniority, r.status, asgTxt, rkTxt, elTxt].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      const cntEl = document.getElementById('dirCountNote');
+      if (cntEl) {
+        const asgCnt = allRows.filter(r => r.status === 'ASSIGNED').length;
+        const unCnt = allRows.filter(r => r.status === 'UNASSIGNED').length;
+        const alCnt = allRows.filter(r => r.status === 'ALERT').length;
+        const prefix = rows.length < allRows.length ? ('Showing ' + rows.length + ' of ' + allRows.length + ' · ') : (allRows.length + ' total · ');
+        cntEl.textContent = prefix + asgCnt + ' assigned · ' + unCnt + ' unassigned' + (alCnt > 0 ? (' · ' + alCnt + ' alert') : '');
+      }
+
+      const bodyHtml = rows.map(r => {
+        const star = r.guaranteedFunding ? ' <span data-tip="Guaranteed departmental funding" aria-label="Guaranteed funding">⭐</span>' : '';
+        const stClass = r.status === 'ASSIGNED' ? 'cf-ok' : (r.status === 'ALERT' ? 'cf-open' : 'cf-warn');
+        const stLabel = r.status === 'ASSIGNED' ? ('Assigned (' + r.assignments.length + ')') : (r.status === 'ALERT' ? 'Academic Alert' : 'Unassigned');
+
+        let detailsHtml = '';
+        if (r.status === 'ASSIGNED') {
+          const asgLines = r.assignments.map(a => {
+            const metaBits = ['Slot #' + a.slotIndex, a.status];
+            if (a.instructorName) metaBits.push('Instr: ' + a.instructorName);
+            if (a.hasTimesheet) metaBits.push('Timesheet');
+            if (a.jobDescStatus && a.jobDescStatus !== 'NOT_SENT') metaBits.push('JD: ' + a.jobDescStatus);
+            return '<div><strong>' + esc(a.quarter) + '</strong> ' + courseTipSpan(a.courseCode, true) +
+              (a.courseTitle ? (' <span class="muted">(' + esc(a.courseTitle) + ')</span>') : '') +
+              ' <span class="muted">· ' + esc(metaBits.join(' · ')) + '</span></div>';
+          }).join('');
+          const assignedKeys = new Set(r.assignments.map(a => matchKey(a.courseCode, a.quarter)));
+          const extraWait = r.rankedCourses.filter(c => !assignedKeys.has(matchKey(c.courseCode, c.quarter)));
+          const waitHtml = extraWait.length
+            ? ('<div class="muted" style="margin-top:4px">Additional ranked: ' +
+                extraWait.slice(0, 6).map(c => esc(c.quarter) + ' ' + esc(c.courseCode) + (c.rank !== null ? (' (#' + c.rank + ')') : '')).join('; ') +
+                (extraWait.length > 6 ? (' +' + (extraWait.length - 6) + ' more') : '') + '</div>')
+            : '';
+          detailsHtml = asgLines + waitHtml;
+        } else if (r.rankedCourses.length) {
+          detailsHtml = r.rankedCourses.map(c => {
+            const rkLbl = c.rank !== null ? ('#' + c.rank) : 'Ranked';
+            return '<div><strong>' + esc(c.quarter) + '</strong> ' + courseTipSpan(c.courseCode, true) +
+              ' <span class="tag">' + esc(rkLbl) + '</span>' +
+              (c.credentialStrength ? (' <span class="muted">' + esc(c.credentialStrength) + '</span>') : '') + '</div>';
+          }).join('');
+        } else if (r.eligibilityFallback.length) {
+          detailsHtml = '<div class="muted">Eligible criteria (pre-ranking): ' +
+            r.eligibilityFallback.slice(0, 8).map(e => esc(e.label)).join('; ') +
+            (r.eligibilityFallback.length > 8 ? (' +' + (r.eligibilityFallback.length - 8) + ' more') : '') + '</div>';
+        } else {
+          detailsHtml = '<span class="muted">' + (r.academicAlert ? esc(r.alertNote || 'Academic alert — ineligible') : 'No ranked or eligible courses recorded yet.') + '</span>';
+        }
+
+        return '<tr>' +
+          '<td>' + studentProfileLink(r.name, r.email, true) + star + (r.email ? ('<div class="muted">' + esc(r.email) + '</div>') : '') + '</td>' +
+          '<td>' + esc(r.program || '—') + (r.seniority ? ('<div class="muted">' + esc(r.seniority) + '</div>') : '') + '</td>' +
+          '<td class="' + stClass + '">' + esc(stLabel) + '</td>' +
+          '<td>' + detailsHtml + '</td>' +
+          '</tr>';
+      }).join('');
+
+      box.innerHTML = '<table><thead><tr><th>Applicant</th><th>Program</th><th>Status</th><th>Assignments / Eligible Courses</th></tr></thead><tbody>' +
+        (bodyHtml || '<tr><td colspan="4" class="muted">No cycle applicants match this filter.</td></tr>') +
+        '</tbody></table>';
     }
 
     // --- TAB 4: START-OF-QUARTER TA JOB DESCRIPTIONS SUMMARY TABLE (WAVE I4) ---
@@ -3233,8 +3590,15 @@
       const srcBadge = document.getElementById('evalSourceBadge');
       if (srcBadge) {
         const srcText = WB.taEvaluationsSourceLabel || (WB.safeModeActive ? 'Safe-Mode Sandbox' : 'Live TA Evaluations');
-        srcBadge.textContent = srcText;
-        srcBadge.style.display = srcText ? 'inline-block' : 'none';
+        const showLiveDot = (!WB.safeModeActive && !WB.isDryRunCycle) || Number((WB.taEvaluationsSummary && WB.taEvaluationsSummary.liveCount) || 0) > 0;
+        if (srcText) {
+          srcBadge.innerHTML = showLiveDot
+            ? (buildLiveIndicatorHtml('TA Evaluations (' + srcText + ')') + ' ' + esc(srcText))
+            : esc(srcText);
+          srcBadge.style.display = 'inline-block';
+        } else {
+          srcBadge.style.display = 'none';
+        }
       }
 
       const tallyEl = document.getElementById('evalTallyLine');
@@ -3408,6 +3772,7 @@
         }
       }
       clearAllPendingDeleteTimers();
+      clearAllPendingFillDeleteTimers();
       DIRTY_IDS.clear();
       SELECTED_ASG_IDS.clear();
       EXPANDED_KEYS.clear();
@@ -3440,6 +3805,10 @@
       populateTsQuarterOptions(d.cycle);
 
       const safeActive = Boolean(d.safeModeActive || d.isDryRunCycle);
+      const hdrLive = document.getElementById('hdrLiveIndicator');
+      if (hdrLive) {
+        hdrLive.innerHTML = !safeActive ? buildLiveIndicatorHtml('Workbench (' + (ACTIVE_CYCLE_ID || 'Live') + ')') : '';
+      }
       const safeBanner = document.getElementById('safeModeBanner');
       if (safeBanner) safeBanner.classList.toggle('show', safeActive);
       const safeBannerTxt = document.getElementById('safeModeBannerText');

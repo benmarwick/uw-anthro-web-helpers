@@ -548,6 +548,254 @@ function buildMetricSparklineSvg_(values, opts) {
     '</svg>';
 }
 
+function launchQuarterSeasonYearKey_(rawQ) {
+  const s = String(rawQ || '').trim().toUpperCase();
+  if (!s) return '';
+  const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(\d{2,4})?$/);
+  if (!m) return s;
+  const p = m[1];
+  const season = (p.indexOf('AU') === 0 || p.indexOf('FA') === 0) ? 'AU'
+    : (p.indexOf('WI') === 0 ? 'WI' : (p.indexOf('SP') === 0 ? 'SP' : 'SU'));
+  const yr = m[2] ? m[2].slice(-2) : '';
+  return season + yr;
+}
+
+/**
+ * Pure aggregator for non-confidential Graduate Progress Review metrics (Wave Z6 + Z8).
+ * Summarizes Annual Reviews (Reviews + Feedback_Records) and Quarterly Course Feedback
+ * (Feedback_Requests + Course_Feedback + CF_Schedule) for the target academic cycle.
+ * Never reads or processes the Confidential tab.
+ */
+function buildGradReviewLaunchMetrics_(gradData, cycle) {
+  const gd = gradData || {};
+  const cyc = cycle || {};
+  const cycleId = String(cyc.Cycle_ID || (typeof CONFIG !== 'undefined' ? CONFIG.ACTIVE_CYCLE_ID : '') || '').trim();
+  const baseCycleId = cycleId.replace(/-DRYRUN$/i, '').trim();
+  const defs = defaultCycleDatesFor_(cycleId || '2026-27');
+
+  // Derive Spring end year (e.g., "2026-27" -> "2027", "2027-2028" -> "2028")
+  let springEndYear = '';
+  const yrSpan = baseCycleId.match(/^(20\d{2})\s*[-–]\s*(\d{2,4})$/);
+  if (yrSpan) {
+    springEndYear = yrSpan[2].length === 2
+      ? String(parseInt(yrSpan[1], 10) + 1)
+      : yrSpan[2];
+  } else {
+    const singleYr = baseCycleId.match(/(20\d{2})/);
+    if (singleYr) springEndYear = singleYr[1];
+  }
+
+  const cycleQuarterCodes = [];
+  [cyc.Quarter_AU || defs.quarterAu, cyc.Quarter_WI || defs.quarterWi, cyc.Quarter_SP || defs.quarterSp].forEach(function (q) {
+    const clean = String(q || '').trim();
+    if (clean && cycleQuarterCodes.indexOf(clean) === -1) cycleQuarterCodes.push(clean);
+  });
+
+  function matchesAnnualCycle(val) {
+    const v = String(val || '').trim();
+    if (!v) return false;
+    if (springEndYear && v === springEndYear) return true;
+    const vl = v.toLowerCase();
+    if (baseCycleId && vl === baseCycleId.toLowerCase()) return true;
+    if (cycleId && vl === cycleId.toLowerCase()) return true;
+    return false;
+  }
+
+  // 1. Annual Review (Reviews + Feedback_Records)
+  const reviews = (Array.isArray(gd.reviews) ? gd.reviews : []).filter(function (r) {
+    return r && matchesAnnualCycle(r.Cycle);
+  });
+  let completed = 0;
+  let programPending = 0;
+  let advisorPending = 0;
+  let studentPending = 0;
+  let responsePending = 0;
+  let escalated = 0;
+  reviews.forEach(function (r) {
+    const st = String(r.Status || '').trim().toUpperCase();
+    if (st === 'COMPLETED') completed++;
+    else if (st === 'PROGRAM_PENDING') programPending++;
+    else if (st === 'ADVISOR_PENDING') advisorPending++;
+    else if (st === 'STUDENT_PENDING') studentPending++;
+    else if (st === 'RESPONSE_PENDING') responsePending++;
+    else if (st === 'ESCALATED') escalated++;
+  });
+
+  const feedbackRecords = (Array.isArray(gd.feedbackRecords) ? gd.feedbackRecords : []).filter(function (r) {
+    return r && matchesAnnualCycle(r.Feedback_Year || r.Cycle);
+  });
+  const recordsReleased = feedbackRecords.filter(function (r) {
+    return Boolean(String(r.Released_At || '').trim());
+  }).length;
+
+  // 2. Quarterly Course Feedback (Feedback_Requests + Course_Feedback + CF_Schedule)
+  const allReqs = Array.isArray(gd.feedbackRequests) ? gd.feedbackRequests : [];
+  const allComments = Array.isArray(gd.courseFeedback) ? gd.courseFeedback : [];
+  const allSched = Array.isArray(gd.cfSchedule) ? gd.cfSchedule : [];
+
+  const byQuarter = {};
+  let requestsTotal = 0;
+  let requestsSubmitted = 0;
+  let requestsPending = 0;
+  let commentsTotal = 0;
+  let commentsReleased = 0;
+  let followupFlags = 0;
+
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qNorm = launchQuarterSeasonYearKey_(qCode);
+    const qReqs = allReqs.filter(function (r) {
+      return r && launchQuarterSeasonYearKey_(r.Quarter) === qNorm;
+    });
+    const qComments = allComments.filter(function (c) {
+      return c && launchQuarterSeasonYearKey_(c.Quarter) === qNorm;
+    });
+    const qSchedRow = allSched.find(function (s) {
+      return s && launchQuarterSeasonYearKey_(s.Quarter) === qNorm;
+    }) || null;
+
+    const reqTot = qReqs.length;
+    const reqSub = qReqs.filter(function (r) {
+      return String(r.Status || '').trim().toUpperCase() === 'SUBMITTED';
+    }).length;
+    const reqPend = Math.max(0, reqTot - reqSub);
+    const cTot = qComments.length;
+    const cRel = qComments.filter(function (c) {
+      return Boolean(String(c.Released_At || '').trim()) || String(c.Status || '').trim().toUpperCase() === 'RELEASED';
+    }).length;
+    const fFlags = qComments.filter(function (c) {
+      const f = c.Followup_Flag;
+      if (f === true) return true;
+      const fs = String(f || '').trim().toUpperCase();
+      return fs === 'TRUE' || fs === 'YES' || fs === '1' || fs === 'Y';
+    }).length;
+
+    requestsTotal += reqTot;
+    requestsSubmitted += reqSub;
+    requestsPending += reqPend;
+    commentsTotal += cTot;
+    commentsReleased += cRel;
+    followupFlags += fFlags;
+
+    byQuarter[qCode] = {
+      quarter: qCode,
+      requestsTotal: reqTot,
+      requestsSubmitted: reqSub,
+      requestsPending: reqPend,
+      commentsTotal: cTot,
+      commentsReleased: cRel,
+      followupFlags: fFlags,
+      due: qSchedRow ? (toIsoDateOrEmpty_(qSchedRow.Due) || String(qSchedRow.Due || '').trim()) : '',
+      release: qSchedRow ? (toIsoDateOrEmpty_(qSchedRow.Release) || String(qSchedRow.Release || '').trim()) : ''
+    };
+  });
+
+  return {
+    cycleId: cycleId,
+    cycleYear: springEndYear,
+    annualReview: {
+      total: reviews.length,
+      completed: completed,
+      programPending: programPending,
+      advisorPending: advisorPending,
+      studentPending: studentPending,
+      responsePending: responsePending,
+      escalated: escalated,
+      recordsReleased: recordsReleased
+    },
+    courseFeedback: {
+      requestsTotal: requestsTotal,
+      requestsSubmitted: requestsSubmitted,
+      requestsPending: requestsPending,
+      commentsTotal: commentsTotal,
+      commentsReleased: commentsReleased,
+      followupFlags: followupFlags,
+      byQuarter: byQuarter
+    },
+    error: String(gd.error || '')
+  };
+}
+
+function readExternalSheetTabObjectsSafe_(ss, tabName) {
+  try {
+    const sh = ss && typeof ss.getSheetByName === 'function' ? ss.getSheetByName(tabName) : null;
+    if (!sh) return [];
+    const lastRow = sh.getLastRow();
+    const lastCol = sh.getLastColumn();
+    if (lastRow < 2 || lastCol < 1) return [];
+    const values = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    const headers = values[0].map(function (h) { return String(h || '').trim(); });
+    const rows = [];
+    for (let i = 1; i < values.length; i++) {
+      const obj = {};
+      let nonEmpty = false;
+      for (let c = 0; c < headers.length; c++) {
+        if (!headers[c]) continue;
+        const v = values[i][c];
+        if (v !== '' && v !== null && v !== undefined) nonEmpty = true;
+        obj[headers[c]] = v;
+      }
+      if (nonEmpty) rows.push(obj);
+    }
+    return rows;
+  } catch (_) {
+    return [];
+  }
+}
+
+function readGradReviewDataForLaunch_(settings) {
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const ssId = String(s.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_SPREADSHEET_ID : '') || '').trim();
+  if (!ssId || typeof SpreadsheetApp === 'undefined') {
+    return { reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
+  }
+  try {
+    const extSs = SpreadsheetApp.openById(ssId);
+    // Explicitly read ONLY non-confidential tabs (NEVER read Confidential!)
+    return {
+      reviews: readExternalSheetTabObjectsSafe_(extSs, 'Reviews'),
+      feedbackRecords: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Records'),
+      feedbackRequests: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Requests'),
+      courseFeedback: readExternalSheetTabObjectsSafe_(extSs, 'Course_Feedback'),
+      cfSchedule: readExternalSheetTabObjectsSafe_(extSs, 'CF_Schedule'),
+      error: ''
+    };
+  } catch (err) {
+    return {
+      reviews: [],
+      feedbackRecords: [],
+      feedbackRequests: [],
+      courseFeedback: [],
+      cfSchedule: [],
+      error: err && err.message ? err.message : String(err)
+    };
+  }
+}
+
+function buildGradReviewLinks_(settings) {
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const webApp = String(
+    s.GRAD_REVIEW_WEB_APP_URL ||
+    (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL) ||
+    'https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec'
+  ).replace(/\/+$/, '');
+  const ssId = String(s.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_SPREADSHEET_ID : '') || '').trim();
+  const readmeUrl = String(
+    s.GRAD_REVIEW_README_URL ||
+    (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_README_URL) ||
+    'https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/grad-progress-review-workflow'
+  ).trim();
+  return {
+    webAppUrl: webApp,
+    rosterUrl: webApp ? (webApp + '?view=roster') : '',
+    releaseUrl: webApp ? (webApp + '?view=release') : '',
+    programUrl: webApp ? (webApp + '?view=program') : '',
+    coordinatorUrl: webApp ? (webApp + '?view=coordinator') : '',
+    homeUrl: webApp ? (webApp + '?view=home') : '',
+    sheetUrl: ssId ? ('https://docs.google.com/spreadsheets/d/' + ssId + '/edit') : '',
+    readmeUrl: readmeUrl
+  };
+}
+
 /**
  * Pure aggregator powering the 7-stage workflow status strip, micro-sparklines,
  * 3-quarter small-multiple fill bars, and portal drilldown badges.
@@ -865,9 +1113,11 @@ function buildLaunchStageMetrics_(datasets) {
     applicationsAndFunding: 'Step 4 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
     guaranteedCoverage: 'Step 5 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
     offerYield: 'Step 5 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
-    jobDescriptions: 'Step 6 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
-    midQuarterCheckIn: 'Step 7 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
-    evaluationsAndTimesheets: 'Step 8 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+    jobDescriptions: 'Q1 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
+    annualGradReview: 'A6 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the companion Graduate Progress Review app.',
+    midQuarterCheckIn: 'Q2 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
+    courseFeedback: 'Q3 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the companion Graduate Progress Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
+    evaluationsAndTimesheets: 'Q4 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
   };
 
   const stages = [
@@ -1082,7 +1332,45 @@ function buildLaunchStageMetrics_(datasets) {
     }
   ];
 
-  // Wave G7 & G8 + Wave S: Actionable Core Workflow Tasks (Steps 1 through 8 ONLY)
+  // Wave G7 & G8 + Wave S + Wave Z: Actionable Core Workflow Tasks (10 tasks: A1-A6 Annual + Q1-Q4 Quarterly)
+  const gradReviewMetrics = (ds.gradReview && ds.gradReview.annualReview && ds.gradReview.courseFeedback)
+    ? ds.gradReview
+    : buildGradReviewLaunchMetrics_(ds.gradReviewData || {}, cycle);
+  const ar = gradReviewMetrics.annualReview || { total: 0, completed: 0, programPending: 0, advisorPending: 0, studentPending: 0, responsePending: 0, escalated: 0, recordsReleased: 0 };
+  const arPending = Math.max(0, Number(ar.total || 0) - Number(ar.completed || 0));
+  const arAdvisorOrStudent = Number(ar.advisorPending || 0) + Number(ar.studentPending || 0) + Number(ar.responsePending || 0);
+  const arPct = ar.total ? Math.round((ar.completed / ar.total) * 100) : 0;
+
+  const cf = gradReviewMetrics.courseFeedback || { requestsTotal: 0, requestsSubmitted: 0, requestsPending: 0, commentsTotal: 0, commentsReleased: 0, followupFlags: 0, byQuarter: {} };
+  const cfPct = cf.requestsTotal ? Math.round((cf.requestsSubmitted / cf.requestsTotal) * 100) : 0;
+  const cfByQuarter = {};
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qCf = (cf.byQuarter && cf.byQuarter[qCode]) || { quarter: qCode, requestsTotal: 0, requestsSubmitted: 0, requestsPending: 0, commentsTotal: 0, commentsReleased: 0, followupFlags: 0, due: '', release: '' };
+    const qTot = Number(qCf.requestsTotal || 0);
+    const qDone = Number(qCf.requestsSubmitted || 0);
+    const qPend = Number(qCf.requestsPending || 0);
+    const qPct = qTot ? Math.round((qDone / qTot) * 100) : 0;
+    const qDetail = qDone + '/' + qTot + ' forms submitted · ' + Number(qCf.commentsReleased || 0) + '/' + Number(qCf.commentsTotal || 0) + ' comments released' +
+      (Number(qCf.followupFlags || 0) ? (' · ' + qCf.followupFlags + ' follow-up flag(s)') : '');
+    cfByQuarter[qCode] = {
+      quarter: qCode,
+      done: qDone,
+      total: qTot,
+      pending: qPend,
+      pct: qPct,
+      detail: qDetail,
+      commentsTotal: Number(qCf.commentsTotal || 0),
+      commentsReleased: Number(qCf.commentsReleased || 0),
+      followupFlags: Number(qCf.followupFlags || 0),
+      due: String(qCf.due || ''),
+      release: String(qCf.release || ''),
+      bulletSvg: buildMetricBulletSvg_(qDone, qTot, {
+        pending: qPend,
+        alert: false,
+        ariaLabel: 'Q3 Course Feedback (' + qCode + '): ' + qDone + ' of ' + qTot + ' (' + qPct + '%)'
+      })
+    };
+  });
   const rosterData = ds.roster || {};
   const tpData = ds.transcriptPrefill || {};
   const rosterActiveCount = Number(rosterData.gradReviewActiveCount || 0);
@@ -1310,8 +1598,35 @@ function buildLaunchStageMetrics_(datasets) {
       ], { total: Math.max(1, acceptedOrActive + offersOut + proposedOrReady + (funnel.DECLINED || 0)), ariaLabel: 'Offers and staffing: ' + acceptedOrActive + ' accepted, ' + offersOut + ' sent, ' + proposedOrReady + ' proposed or ready, ' + (funnel.DECLINED || 0) + ' declined' })
     },
     {
-      key: 'jobDescriptions',
+      key: 'annualGradReview',
       step: '6',
+      cadence: 'annual',
+      cadenceCode: 'A6',
+      label: 'Annual Review of Graduate Students',
+      tooltip: stageTooltips.annualGradReview,
+      description: 'Runs in the companion Graduate Progress Review app each Spring: students submit annual self-reports, advisors complete evaluations, the GPC completes Program Stage review, students acknowledge or respond, and signed PDFs are archived.',
+      completionCriteria: 'Complete once all active graduate student annual reviews for the academic year are completed and feedback records released.',
+      done: Number(ar.completed || 0),
+      total: Number(ar.total || 0),
+      pending: arPending,
+      pct: arPct,
+      detail: ar.total
+        ? (ar.completed + ' completed · ' + ar.programPending + ' program stage · ' + arAdvisorOrStudent + ' advisor/student' + (ar.escalated ? (' · ' + ar.escalated + ' escalated') : ''))
+        : 'No annual review records yet for ' + (gradReviewMetrics.cycleYear || cycleId),
+      alert: Number(ar.escalated || 0) > 0,
+      view: 'grad-review-annual',
+      primaryActionLabel: 'Open Program Stage (GPC Review)',
+      breakdown: ar,
+      detailSvg: buildMetricStackedBarSvg_([
+        { label: 'Completed', value: Number(ar.completed || 0), color: '#1B5E38', showZero: true },
+        { label: 'Program Stage', value: Number(ar.programPending || 0), color: '#4B2E83', showZero: true },
+        { label: 'Advisor / Student', value: arAdvisorOrStudent, color: '#85754D', showZero: true },
+        { label: 'Escalated', value: Number(ar.escalated || 0), color: '#991B1B', showZero: false }
+      ], { total: Math.max(1, Number(ar.total || 0)), ariaLabel: 'Annual Review of Graduate Students: ' + ar.completed + ' completed, ' + ar.programPending + ' program stage, ' + arAdvisorOrStudent + ' advisor or student, ' + ar.escalated + ' escalated' })
+    },
+    {
+      key: 'jobDescriptions',
+      step: '7',
       cadence: 'quarterly',
       cadenceCode: 'Q1',
       byQuarter: jdByQuarter,
@@ -1341,7 +1656,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'midQuarterCheckIn',
-      step: '7',
+      step: '8',
       cadence: 'quarterly',
       cadenceCode: 'Q2',
       byQuarter: mqByQuarter,
@@ -1378,10 +1693,37 @@ function buildLaunchStageMetrics_(datasets) {
       ], { total: Math.max(1, mqTotalActive), ariaLabel: 'Mid-Quarter Check-Ins: ' + mqReviewed + ' reviewed, ' + mqSubmitted + ' submitted, ' + mqInvited + ' invited, ' + mqNotSent + ' not sent' })
     },
     {
-      key: 'evaluationsAndTimesheets',
-      step: '8',
+      key: 'courseFeedback',
+      step: '9',
       cadence: 'quarterly',
       cadenceCode: 'Q3',
+      byQuarter: cfByQuarter,
+      label: 'Instructor Feedback on Graduate Students in Courses',
+      tooltip: stageTooltips.courseFeedback,
+      description: 'Runs each quarter in the companion Graduate Progress Review app: import MyGrad enrollments, launch instructor feedback forms, review and release comments to students, and archive synthesis records.',
+      completionCriteria: 'Complete once instructor course feedback forms for active quarters are submitted and reviewed/released by the GPC.',
+      done: Number(cf.requestsSubmitted || 0),
+      total: Number(cf.requestsTotal || 0),
+      pending: Number(cf.requestsPending || 0),
+      pct: cfPct,
+      detail: cf.requestsTotal
+        ? (cf.requestsSubmitted + '/' + cf.requestsTotal + ' forms submitted · ' + cf.commentsReleased + '/' + cf.commentsTotal + ' comments released' + (cf.followupFlags ? (' · ' + cf.followupFlags + ' follow-up flag(s)') : ''))
+        : 'No quarterly course feedback requests yet for ' + cycleId,
+      alert: false,
+      view: 'grad-review-feedback',
+      primaryActionLabel: 'Open Review & Release Queue',
+      breakdown: cf,
+      detailSvg: buildMetricStackedBarSvg_([
+        { label: 'Submitted', value: Number(cf.requestsSubmitted || 0), color: '#1B5E38', showZero: true },
+        { label: 'Pending', value: Number(cf.requestsPending || 0), color: '#85754D', showZero: true },
+        { label: 'Released Comments', value: Number(cf.commentsReleased || 0), color: '#4B2E83', showZero: true }
+      ], { total: Math.max(1, Number(cf.requestsTotal || 0)), ariaLabel: 'Course feedback: ' + cf.requestsSubmitted + ' submitted, ' + cf.requestsPending + ' pending, ' + cf.commentsReleased + ' released comments' })
+    },
+    {
+      key: 'evaluationsAndTimesheets',
+      step: '10',
+      cadence: 'quarterly',
+      cadenceCode: 'Q4',
       byQuarter: evalByQuarter,
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
@@ -2104,7 +2446,11 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       }
       case 'jobDescriptions':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
+      case 'annualGradReview':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       case 'midQuarterCheckIn':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
+      case 'courseFeedback':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       case 'evaluationsAndTimesheets':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
@@ -2113,7 +2459,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     }
   }
 
-  // Wave J3 / Wave S: Spotlight Step 8 during the active cycle's end-of-quarter evaluation window
+  // Wave J3 / Wave S / Wave Z: Spotlight Q4 (TA Evaluations) during the active cycle's end-of-quarter evaluation window
   const cal = computeAcademicQuarterStatus_(today, cyc);
   const evalIdx = list.findIndex(function (t) { return t && t.key === 'evaluationsAndTimesheets'; });
   const evalTask = evalIdx !== -1 ? list[evalIdx] : null;
@@ -2153,8 +2499,12 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
         return (hasApps || hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'jobDescriptions':
         return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      case 'annualGradReview':
+        return (doneCount > 0 || pendCount > 0 || Number(tk.total || 0) > 0) ? 'in_progress' : 'idle';
       case 'midQuarterCheckIn':
         return (doneCount > 0 || pendCount > 0 || Number(tk.invitedCount || 0) > 0) ? 'in_progress' : 'idle';
+      case 'courseFeedback':
+        return (doneCount > 0 || pendCount > 0 || Number(tk.total || 0) > 0) ? 'in_progress' : 'idle';
       default:
         return (doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
     }
@@ -2170,6 +2520,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     return { activityState: computeActivityState(tk), manualOverride: false };
   }
 
+  const totalTaskCount = list.length || 10;
   if (evalSpotlightActive) {
     const evalAnnotated = list.map(function (tk, idx) {
       const state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
@@ -2179,11 +2530,14 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
       : '.';
+    const evalStepStr = String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1));
+    const evalCodeStr = String(evalTask.cadenceCode || 'Q4');
     return {
       tasks: evalAnnotated,
       currentTask: {
-        step: String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)),
-        stepLabel: 'Step ' + String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1)) + ' of 8 · End of ' + cal.evalWindowLabel,
+        step: evalStepStr,
+        cadenceCode: evalCodeStr,
+        stepLabel: evalCodeStr + ' (Step ' + evalStepStr + ' of ' + totalTaskCount + ') · End of ' + cal.evalWindowLabel,
         key: 'evaluationsAndTimesheets',
         title: 'End of ' + cal.evalWindowLabel + ' (' + cal.weekLabel + '): Send TA Evaluations',
         summary: 'Ready to push ' + cal.evalWindowQuarter + ' confirmed TA assignments to the TA Evaluation System and launch instructor and TA evaluations' + qNote,
@@ -2215,19 +2569,23 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   let currentTask;
   if (currentIdx === -1) {
     currentTask = {
-      step: '8',
+      step: String(totalTaskCount),
+      cadenceCode: 'Q4',
       stepLabel: 'Cycle Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
-      summary: 'All TA offers, job descriptions, mid-quarter check-ins, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      summary: 'All TA offers, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
       primaryActionLabel: 'Open Allocation Workbench',
       primaryActionView: 'workbench'
     };
   } else {
     const cur = annotated[currentIdx];
+    const curStepStr = String(cur.step !== undefined ? cur.step : (currentIdx + 1));
+    const curCodeStr = String(cur.cadenceCode || (Number(curStepStr) <= 6 ? ('A' + curStepStr) : ('Q' + (Number(curStepStr) - 6))));
     currentTask = {
-      step: String(cur.step !== undefined ? cur.step : (currentIdx + 1)),
-      stepLabel: 'Step ' + String(cur.step !== undefined ? cur.step : (currentIdx + 1)) + ' of 8',
+      step: curStepStr,
+      cadenceCode: curCodeStr,
+      stepLabel: 'Step ' + curStepStr + ' of ' + totalTaskCount,
       key: cur.key,
       title: cur.label,
       summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
@@ -2245,8 +2603,10 @@ const WORKFLOW_STEP_SHORT_LABELS_ = {
   forecastCoverage: 'ASE',
   applicationsAndFunding: 'Apply',
   rankAndSendOffers: 'Offers',
+  annualGradReview: 'Annual Rev',
   jobDescriptions: 'JDs',
   midQuarterCheckIn: 'Check-In',
+  courseFeedback: 'Course Fb',
   evaluationsAndTimesheets: 'Evals'
 };
 
@@ -2266,7 +2626,11 @@ function computeWorkflowTimelineSummary_(opts) {
   const allSnapshots = Array.isArray(o.allCycleSnapshots) ? o.allCycleSnapshots : (Array.isArray(o.cycleSnapshots) ? o.cycleSnapshots : []);
   const todayIso = o.todayIso || null;
 
+  const gradReviewLinks = o.gradReviewLinks || buildGradReviewLinks_(settings);
+
   function portalUrlForStep(tk, cid) {
+    if (tk.key === 'annualGradReview') return gradReviewLinks.programUrl || '';
+    if (tk.key === 'courseFeedback') return gradReviewLinks.releaseUrl || '';
     if (!appUrl) return '';
     const encCid = encodeURIComponent(cid || activeCycleId);
     if (tk.key === 'midQuarterCheckIn') {
@@ -2339,6 +2703,7 @@ function computeWorkflowTimelineSummary_(opts) {
       fundingLedger: o.fundingLedger || [],
       assignments: cycAsgs,
       midQuarterCheckIns: cycMq,
+      gradReviewData: o.gradReviewData || {},
       emailLog: o.emailLog || [],
       incomingStudents: o.incomingStudents || [],
       roster: o.roster || {},
@@ -2353,21 +2718,28 @@ function computeWorkflowTimelineSummary_(opts) {
     const cid = String(roleObj.cycleId).trim();
     const lc = evaluateCycleLifecycle(cid);
     if (!lc || !Array.isArray(lc.tasks)) return null;
-    const totalSteps = lc.tasks.length || 8;
+    const totalSteps = lc.tasks.length || 10;
     const completedCount = lc.tasks.filter(function (t) {
       return t && (t.activityState === 'completed' || t.state === 'completed');
     }).length;
     const cur = lc.currentTask || {};
     const stepNum = Math.max(1, Math.min(totalSteps, parseInt(cur.step || '1', 10) || 1));
+    const stepObj = lc.tasks[stepNum - 1] || null;
     const currentKey = (cur.key && cur.key !== 'completed')
       ? String(cur.key)
-      : (lc.tasks[stepNum - 1] ? String(lc.tasks[stepNum - 1].key) : 'evaluationsAndTimesheets');
-    const currentTitle = String(cur.title || (lc.tasks[stepNum - 1] && lc.tasks[stepNum - 1].label) || ('Step ' + stepNum)).trim();
+      : (stepObj ? String(stepObj.key) : 'evaluationsAndTimesheets');
+    const currentCode = String(
+      cur.cadenceCode ||
+      (stepObj && stepObj.cadenceCode) ||
+      (stepNum <= 6 ? ('A' + stepNum) : ('Q' + (stepNum - 6)))
+    );
+    const currentTitle = String(cur.title || (stepObj && stepObj.label) || currentCode).trim();
     const summary = String(cur.summary || '').trim();
     return {
       cycleId: cid,
       label: String(roleObj.label || cid).trim(),
       currentStep: stepNum,
+      currentCode: currentCode,
       currentKey: currentKey,
       currentTitle: currentTitle,
       summary: summary,
@@ -2381,12 +2753,14 @@ function computeWorkflowTimelineSummary_(opts) {
   const steps = (activeLc.tasks || []).map(function (t, idx) {
     const stepNum = parseInt(t.step || String(idx + 1), 10) || (idx + 1);
     const actState = String(t.activityState || (t.state === 'completed' ? 'completed' : (t.state === 'current' ? 'in_progress' : 'idle')));
+    const cadence = String(t.cadence || (stepNum <= 6 ? 'annual' : 'quarterly'));
+    const cadenceCode = String(t.cadenceCode || (cadence === 'annual' ? ('A' + stepNum) : ('Q' + (stepNum - 6))));
     return {
       step: stepNum,
       key: String(t.key || ''),
-      cadence: String(t.cadence || (stepNum <= 5 ? 'annual' : 'quarterly')),
-      cadenceCode: String(t.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)))),
-      shortLabel: WORKFLOW_STEP_SHORT_LABELS_[t.key] || ('Step ' + stepNum),
+      cadence: cadence,
+      cadenceCode: cadenceCode,
+      shortLabel: WORKFLOW_STEP_SHORT_LABELS_[t.key] || cadenceCode,
       label: String(t.label || ''),
       done: Number(t.done || 0),
       total: Number(t.total || 0),
@@ -2733,7 +3107,7 @@ function getLaunchDashboardData(cycleId) {
     : rawForecastAll;
   const forecastCoverage = checkForecastCoverage_(courses, mapRows, rawForecast);
 
-  const forecast = rawForecast.map(function (r) {
+  const forecastRaw = rawForecast.map(function (r) {
     const p = String(r.Prefix || '').trim();
     const n = String(r['Course #'] || '').trim();
     const q = String(r.Quarter || '').trim();
@@ -2747,6 +3121,9 @@ function getLaunchDashboardData(cycleId) {
       tasNeeded: Number(r['# TAs'] || 0)
     };
   }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+  const forecast = typeof filterExcludedCourseFill_ === 'function'
+    ? filterExcludedCourseFill_(forecastRaw, targetCycleId, settings)
+    : forecastRaw;
 
   const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS);
   const submittedApps = applications.filter(function (a) {
@@ -2781,6 +3158,9 @@ function getLaunchDashboardData(cycleId) {
 
   const roster = getRosterFreshnessSummary(targetCycleId);
   const appUrl = getAppUrl_();
+  const gradReviewData = readGradReviewDataForLaunch_(settings);
+  const gradReviewSummary = buildGradReviewLaunchMetrics_(gradReviewData, normalizedCycle);
+  const gradReviewLinks = buildGradReviewLinks_(settings);
 
   const distinctPrefillStudents = new Set(
     transcriptPrefill
@@ -2823,6 +3203,7 @@ function getLaunchDashboardData(cycleId) {
     fundingLedger: fundingLedger,
     assignments: assignments,
     midQuarterCheckIns: midQuarterCheckIns,
+    gradReview: gradReviewSummary,
     emailLog: emailLog,
     incomingStudents: incomingStudents,
     roster: roster,
@@ -2875,6 +3256,8 @@ function getLaunchDashboardData(cycleId) {
     incomingStudents: incomingStudents,
     allMidQuarterCheckIns: allMidQuarterCheckIns,
     allCycleSnapshots: allCycleSnapshots,
+    gradReviewData: gradReviewData,
+    gradReviewLinks: gradReviewLinks,
     emailLog: emailLog,
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
@@ -3031,6 +3414,8 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
+    gradReviewSummary: gradReviewSummary,
+    gradReviewLinks: gradReviewLinks,
     workflowTimeline: workflowTimeline,
     midQuarterInviteTemplate: typeof buildDefaultMidQuarterInviteTemplate_ === 'function'
       ? buildDefaultMidQuarterInviteTemplate_(settings)
@@ -3206,8 +3591,9 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
   const actor = assertAdmin_();
   const validKeys = [
     'prepareCycle', 'facultyReview', 'forecastCoverage',
-    'applicationsAndFunding', 'rankAndSendOffers', 'jobDescriptions',
-    'midQuarterCheckIn', 'evaluationsAndTimesheets'
+    'applicationsAndFunding', 'rankAndSendOffers', 'annualGradReview',
+    'jobDescriptions', 'midQuarterCheckIn', 'courseFeedback',
+    'evaluationsAndTimesheets'
   ];
   const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
   const tk = String(taskKey || '').trim();
@@ -4083,6 +4469,10 @@ if (typeof module !== 'undefined' && module.exports) {
     buildMetricBulletSvg_,
     buildMetricStackedBarSvg_,
     buildMetricSparklineSvg_,
+    WORKFLOW_STEP_SHORT_LABELS_,
+    launchQuarterSeasonYearKey_,
+    buildGradReviewLaunchMetrics_,
+    buildGradReviewLinks_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,
     buildCycleSwitcherInfo_,
