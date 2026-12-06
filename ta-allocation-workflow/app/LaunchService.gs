@@ -2780,6 +2780,41 @@ function getLaunchDashboardData(cycleId) {
     }
   }
 
+  // Load companion TA_Evaluations Settings tab deadlines (always read-only here; writes blocked in Safe Mode)
+  let taEvalDeadlines = null;
+  try {
+    if (typeof readExternalTaEvalSettings_ === 'function') {
+      const extSet = readExternalTaEvalSettings_(settings);
+      taEvalDeadlines = {
+        exists: Boolean(extSet && extSet.exists),
+        settingsTabGid: extSet ? extSet.settingsTabGid : null,
+        settingsTabUrl: (extSet && extSet.settingsTabUrl) || ('https://docs.google.com/spreadsheets/d/' + settings.TA_EVAL_SPREADSHEET_ID + '/edit'),
+        stepDaysBeforeEnd: (extSet && extSet.parsed && extSet.parsed.stepDaysBeforeEnd) || { prof_eval: 14, ta_respond: 7, prof_sign: 0 },
+        minStepDays: (extSet && extSet.parsed && extSet.parsed.minStepDays !== undefined) ? extSet.parsed.minStepDays : 3,
+        dueDays: (extSet && extSet.parsed && extSet.parsed.dueDays !== undefined) ? extSet.parsed.dueDays : 14,
+        reminderIntervalDays: (extSet && extSet.parsed && extSet.parsed.reminderIntervalDays !== undefined) ? extSet.parsed.reminderIntervalDays : 5,
+        maxReminders: (extSet && extSet.parsed && extSet.parsed.maxReminders !== undefined) ? extSet.parsed.maxReminders : 2,
+        tokenTtlDays: (extSet && extSet.parsed && extSet.parsed.tokenTtlDays !== undefined) ? extSet.parsed.tokenTtlDays : 30,
+        quarterEndDates: (extSet && extSet.parsed && extSet.parsed.quarterEndDates) || Object.assign({}, QUARTER_END_DATES_),
+        error: (extSet && extSet.error) || ''
+      };
+    }
+  } catch (extSetErr) {
+    taEvalDeadlines = {
+      exists: false,
+      settingsTabGid: null,
+      settingsTabUrl: 'https://docs.google.com/spreadsheets/d/' + settings.TA_EVAL_SPREADSHEET_ID + '/edit',
+      stepDaysBeforeEnd: { prof_eval: 14, ta_respond: 7, prof_sign: 0 },
+      minStepDays: 3,
+      dueDays: 14,
+      reminderIntervalDays: 5,
+      maxReminders: 2,
+      tokenTtlDays: 30,
+      quarterEndDates: Object.assign({}, QUARTER_END_DATES_),
+      error: extSetErr && extSetErr.message ? extSetErr.message : String(extSetErr)
+    };
+  }
+
   const gpcEmailNorm = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
   const advisorEmailNorm = String(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
   const rawAdminList = Array.isArray(settings.ADMIN_EMAILS) ? settings.ADMIN_EMAILS : (CONFIG.ADMIN_EMAILS || []);
@@ -2811,6 +2846,7 @@ function getLaunchDashboardData(cycleId) {
     isDryRunCycle: isDryRunCycle,
     safeModeEvaluations: safeModeEvaluations,
     liveTaEvaluations: liveTaEvaluations,
+    taEvalDeadlines: taEvalDeadlines,
     cyclesList: allCycles.map(function (c) { return String(c.Cycle_ID || '').trim(); }).filter(Boolean),
     cycle: normalizedCycle,
     cycleDefaults: defaults,

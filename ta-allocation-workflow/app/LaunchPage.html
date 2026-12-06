@@ -65,18 +65,23 @@
     .muted { color: var(--muted); font-size: 12px; }
     a { color: var(--primary); }
 
-    /* Academic Year Concurrent Switcher Bar inside Husky Header (Wave O2/O3 + Wave V1) */
-    .cycle-switcher-bar {
-      margin-top: 8px;
-      padding: 5px 10px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 4px;
+    /* Academic Year Concurrent Switcher inline with H1 inside Husky Header (Wave O2/O3 + V1 + W1) */
+    .hdr-title-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 6px 12px;
       flex-wrap: wrap;
-      gap: 6px;
+      margin-top: 2px;
+    }
+    .cycle-switcher-bar {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
     }
     .cycle-switcher-lbl {
       font-size: 10.5px;
@@ -86,7 +91,7 @@
       color: rgba(255, 255, 255, 0.85);
     }
     .cycle-switcher-btns {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       flex-wrap: wrap;
       gap: 5px;
@@ -95,10 +100,11 @@
       background: rgba(255, 255, 255, 0.12);
       color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.28);
-      padding: 3px 8px;
+      padding: 2px 8px;
       border-radius: 3px;
       font-weight: 600;
       font-size: 11px;
+      line-height: 1.3;
       cursor: pointer;
     }
     .cycle-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.55); }
@@ -119,9 +125,10 @@
     .cycle-btn:disabled { opacity: 0.65; cursor: not-allowed; }
     .cycle-switcher-bar select {
       width: auto;
-      min-width: 140px;
-      padding: 3px 7px;
+      min-width: 132px;
+      padding: 2px 6px;
       font-size: 11px;
+      line-height: 1.3;
       background: rgba(255, 255, 255, 0.12);
       color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.28);
@@ -804,24 +811,24 @@
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
   <header>
-    <div style="max-width:1160px;margin:0 auto">
-      <div class="row">
-        <div>
-          <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
-          <h1 style="margin:2px 0 0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
-          <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
-        </div>
-        <div style="text-align:right;font-size:12px">
-          Signed in as <strong><?= viewerEmail ?></strong>
-          <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
-            <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
+    <div style="max-width:1160px;margin:0 auto" class="row">
+      <div style="min-width:0;flex:1 1 560px">
+        <div style="font-size:10.5px;letter-spacing:.06em;opacity:.9;font-weight:600">UW ANTHROPOLOGY · TA ALLOCATION &amp; ASE POLICY</div>
+        <div class="hdr-title-row">
+          <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+          <!-- 1. COMPACT ACADEMIC YEAR CONCURRENT SWITCHER INLINE WITH H1 (WAVE O2/O3 + V1 + W1) -->
+          <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
+            <span class="cycle-switcher-lbl">AY:</span>
+            <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
           </div>
         </div>
+        <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
       </div>
-      <!-- 1. COMPACT ACADEMIC YEAR CONCURRENT SWITCHER IN HEADER (WAVE O2/O3 + V1) -->
-      <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
-        <span class="cycle-switcher-lbl">AY:</span>
-        <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
+      <div style="text-align:right;font-size:12px">
+        Signed in as <strong><?= viewerEmail ?></strong>
+        <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px">
+          <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
+        </div>
       </div>
     </div>
   </header>
@@ -1606,6 +1613,59 @@
       const liveRows = Array.isArray(liveEvals.rows) ? liveEvals.rows : [];
       const liveByStatus = liveEvals.byStatus || {};
 
+      const dl = d.taEvalDeadlines || {};
+      const dlOffsets = dl.stepDaysBeforeEnd || { prof_eval: 14, ta_respond: 7, prof_sign: 0 };
+      const dlQuarterDates = dl.quarterEndDates || {};
+      const defaultCanonTerm = canonicalTaEvalQuarterName(defaultPushQ) || defaultPushQ;
+      const defaultEndIso = dlQuarterDates[defaultCanonTerm] || '';
+      const dlTabUrl = dl.settingsTabUrl || (d.resourceLinks && d.resourceLinks.taEvalSheetUrl) || '';
+      const dlReadOnlyAttr = isSandbox ? ' disabled' : '';
+      const saveDeadlinesTip = isSandbox
+        ? 'Blocked in Safe Mode / Dry-Run cycles so sandbox tests never edit live production TA Evaluation deadlines.'
+        : 'Writes the selected quarter end date and the three STEP_DAYS_BEFORE_END offsets straight to the companion TA Evaluation spreadsheet Settings tab. Both apps use these values for upcoming invites, reminders, and escalations.';
+      const resetOffsetsTip = isSandbox
+        ? 'Disabled in Safe Mode / Dry-Run cycles.'
+        : 'Resets the three stage offset fields back to 14, 7, and 0 days before finals end (click Save Deadlines to apply).';
+      const allSettingsLinkTip = 'Opens the companion TA Evaluation spreadsheet Settings tab to edit reminder spacing, max reminders, CC email, and other advanced settings.';
+      const evalDeadlinesBoxHtml =
+        '<div id="subEvalDeadlines" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+          '<div class="task-tool-hdr" style="margin-bottom:4px">' +
+            '<span class="task-tool-title" style="font-size:12.5px">TA Evaluation Deadlines (Synced to <code>TA_Evaluations → Settings</code>)</span>' +
+            (isSandbox
+              ? '<span class="tag">Read-only in Safe Mode</span>'
+              : (dl.exists ? '<span class="tag ok">Synced · Settings tab</span>' : '<span class="tag">Defaults (Save creates Settings tab)</span>')) +
+          '</div>' +
+          '<div class="dates-grid" style="grid-template-columns:repeat(4,minmax(130px,1fr));gap:8px;max-width:780px">' +
+            '<div>' +
+              '<label for="taEvalQuarterEnd">Quarter End (<span id="taEvalQuarterLabel">' + esc(defaultCanonTerm) + '</span>)</label>' +
+              '<input type="date" id="taEvalQuarterEnd" value="' + esc(defaultEndIso) + '"' + dlReadOnlyAttr + ' oninput="updateTaEvalDeadlinePreviews()">' +
+              '<div class="muted" style="font-size:11px;margin-top:2px">Applies only to this quarter</div>' +
+            '</div>' +
+            '<div>' +
+              '<label for="taEvalDaysProfEval">Instructor Eval (days before)</label>' +
+              '<input type="number" id="taEvalDaysProfEval" min="-60" max="90" step="1" value="' + esc(dlOffsets.prof_eval) + '"' + dlReadOnlyAttr + ' oninput="updateTaEvalDeadlinePreviews()">' +
+              '<div class="muted" id="taEvalPrevProfEval" style="font-size:11px;margin-top:2px">Due: ' + esc(formatTaEvalPreviewDate(defaultEndIso, dlOffsets.prof_eval)) + '</div>' +
+            '</div>' +
+            '<div>' +
+              '<label for="taEvalDaysTaRespond">TA Response (days before)</label>' +
+              '<input type="number" id="taEvalDaysTaRespond" min="-60" max="90" step="1" value="' + esc(dlOffsets.ta_respond) + '"' + dlReadOnlyAttr + ' oninput="updateTaEvalDeadlinePreviews()">' +
+              '<div class="muted" id="taEvalPrevTaRespond" style="font-size:11px;margin-top:2px">Due: ' + esc(formatTaEvalPreviewDate(defaultEndIso, dlOffsets.ta_respond)) + '</div>' +
+            '</div>' +
+            '<div>' +
+              '<label for="taEvalDaysProfSign">Instructor Sign-off (days before)</label>' +
+              '<input type="number" id="taEvalDaysProfSign" min="-60" max="90" step="1" value="' + esc(dlOffsets.prof_sign) + '"' + dlReadOnlyAttr + ' oninput="updateTaEvalDeadlinePreviews()">' +
+              '<div class="muted" id="taEvalPrevProfSign" style="font-size:11px;margin-top:2px">Due: ' + esc(formatTaEvalPreviewDate(defaultEndIso, dlOffsets.prof_sign)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="actions" style="margin-top:6px;gap:6px;align-items:center">' +
+            '<button type="button" class="btn" id="saveTaEvalDeadlinesBtn" onclick="saveTaEvalDeadlinesFromLaunch()"' + dlReadOnlyAttr + tipAttrs(saveDeadlinesTip) + '>Save Deadlines to Settings</button>' +
+            '<button type="button" class="btn secondary" id="resetTaEvalOffsetsBtn" onclick="resetTaEvalOffsetsInForm()"' + dlReadOnlyAttr + tipAttrs(resetOffsetsTip) + '>Reset Offsets (14 / 7 / 0)</button>' +
+            (dlTabUrl ? ('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(dlTabUrl) + '"' + tipAttrs(allSettingsLinkTip) + '>All settings in TA_Evaluations → Settings tab ↗</a>') : '') +
+            renderStatusSpan('taEvalDeadlinesMsg') +
+          '</div>' +
+          '<p class="muted" style="margin:4px 0 0;font-size:11px">Updates upcoming invites, reminders, and escalations in both apps (negative numbers set days after quarter end). Quarter End affects only the selected quarter; day offsets apply to all quarters. Already-sent emails, existing <code>Token_Expiry</code> cells, and already-<code>ESCALATED</code> rows do not change automatically.</p>' +
+        '</div>';
+
       let evalPushCardHtml = '';
       if (isSandbox) {
         const safePushTip = 'Copies active-cycle assignments for the selected quarter into the isolated TA_Evaluations_SafeMode tab in the Master Spreadsheet (zero writes to live production TA_Evaluations).';
@@ -1669,6 +1729,7 @@
               '<button type="button" class="btn secondary" id="safeClearEvalBtn" onclick="cleanupSafeModeEvalsFromLaunch()"' + tipAttrs(safeClearTip) + '>Clear Safe-Mode Test Rows</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
+            evalDeadlinesBoxHtml +
             safeTableHtml +
             goLiveBarHtml +
           '</div>';
@@ -1733,6 +1794,7 @@
               '<button type="button" class="btn secondary" id="syncLiveEvalsBtn" onclick="syncLiveEvalsFromLaunch()"' + tipAttrs(liveSyncTip) + '>3. Sync Statuses &amp; PDFs Back</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
+            evalDeadlinesBoxHtml +
             liveTableHtml +
             goLiveBarHtml +
           '</div>';
@@ -2241,12 +2303,115 @@
       loadDashboard(cid, btn);
     }
 
+    function canonicalTaEvalQuarterName(raw) {
+      const m = String(raw || '').trim().match(/^(autumn|aut|au|fall|fa|winter|win|wi|spring|spr|sp|summer|sum|su)\.?\s*'?\s*(\d{4}|\d{2})$/i);
+      if (!m) return '';
+      const q = m[1].toLowerCase();
+      const name = /^(au|fa)/.test(q) ? 'Autumn' : (/^wi/.test(q) ? 'Winter' : (/^sp/.test(q) ? 'Spring' : 'Summer'));
+      return name + ' ' + (m[2].length === 2 ? ('20' + m[2]) : m[2]);
+    }
+
+    function formatTaEvalPreviewDate(isoEnd, daysBefore) {
+      const m = String(isoEnd || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return 'Set quarter end date';
+      const offset = Number(daysBefore);
+      if (!Number.isFinite(offset)) return 'Enter a whole number';
+      const baseMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+      const dt = new Date(baseMs - Math.trunc(offset) * 86400000);
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return days[dt.getUTCDay()] + ', ' + months[dt.getUTCMonth()] + ' ' + dt.getUTCDate() + ', ' + dt.getUTCFullYear();
+    }
+
+    function updateTaEvalDeadlinePreviews() {
+      const endEl = document.getElementById('taEvalQuarterEnd');
+      const pEl = document.getElementById('taEvalDaysProfEval');
+      const tEl = document.getElementById('taEvalDaysTaRespond');
+      const sEl = document.getElementById('taEvalDaysProfSign');
+      const endIso = endEl ? endEl.value : '';
+      const prevP = document.getElementById('taEvalPrevProfEval');
+      const prevT = document.getElementById('taEvalPrevTaRespond');
+      const prevS = document.getElementById('taEvalPrevProfSign');
+      if (prevP && pEl) prevP.textContent = 'Due: ' + formatTaEvalPreviewDate(endIso, pEl.value);
+      if (prevT && tEl) prevT.textContent = 'Due: ' + formatTaEvalPreviewDate(endIso, tEl.value);
+      if (prevS && sEl) prevS.textContent = 'Due: ' + formatTaEvalPreviewDate(endIso, sEl.value);
+    }
+
+    function syncTaEvalDeadlinesForQuarter() {
+      const sel = document.getElementById('evalPushQuarter');
+      const qRaw = sel ? sel.value : '';
+      const canon = canonicalTaEvalQuarterName(qRaw) || qRaw;
+      const lbl = document.getElementById('taEvalQuarterLabel');
+      if (lbl) lbl.textContent = canon;
+      const endEl = document.getElementById('taEvalQuarterEnd');
+      const map = (DASH && DASH.taEvalDeadlines && DASH.taEvalDeadlines.quarterEndDates) || {};
+      if (endEl) endEl.value = map[canon] || '';
+      updateTaEvalDeadlinePreviews();
+    }
+
+    function resetTaEvalOffsetsInForm() {
+      const pEl = document.getElementById('taEvalDaysProfEval');
+      const tEl = document.getElementById('taEvalDaysTaRespond');
+      const sEl = document.getElementById('taEvalDaysProfSign');
+      if (pEl) pEl.value = '14';
+      if (tEl) tEl.value = '7';
+      if (sEl) sEl.value = '0';
+      updateTaEvalDeadlinePreviews();
+      setMsg('taEvalDeadlinesMsg', 'Offsets reset to 14 / 7 / 0 in form. Click Save Deadlines to Settings to apply.', 'ok');
+    }
+
+    function saveTaEvalDeadlinesFromLaunch() {
+      if (DASH && (DASH.safeModeActive || DASH.isDryRunCycle)) {
+        setMsg('taEvalDeadlinesMsg', 'Blocked in Safe Mode / Dry-Run cycles.', 'bad');
+        return;
+      }
+      const sel = document.getElementById('evalPushQuarter');
+      const endEl = document.getElementById('taEvalQuarterEnd');
+      const pEl = document.getElementById('taEvalDaysProfEval');
+      const tEl = document.getElementById('taEvalDaysTaRespond');
+      const sEl = document.getElementById('taEvalDaysProfSign');
+      const q = sel ? String(sel.value || '').trim() : '';
+      const canon = canonicalTaEvalQuarterName(q) || q;
+      const payload = {
+        quarter: canon,
+        quarterEndDate: endEl ? String(endEl.value || '').trim() : '',
+        profEvalDays: pEl ? String(pEl.value || '').trim() : '',
+        taRespondDays: tEl ? String(tEl.value || '').trim() : '',
+        profSignDays: sEl ? String(sEl.value || '').trim() : ''
+      };
+      const btn = document.getElementById('saveTaEvalDeadlinesBtn');
+      setBtnBusy(btn, true);
+      setMsg('taEvalDeadlinesMsg', 'Saving deadlines to TA_Evaluations Settings...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          if (DASH && r) {
+            DASH.taEvalDeadlines = Object.assign({}, DASH.taEvalDeadlines || {}, {
+              exists: Boolean(r.exists),
+              settingsTabGid: r.settingsTabGid,
+              settingsTabUrl: r.settingsTabUrl || (DASH.taEvalDeadlines && DASH.taEvalDeadlines.settingsTabUrl),
+              stepDaysBeforeEnd: r.stepDaysBeforeEnd || (DASH.taEvalDeadlines && DASH.taEvalDeadlines.stepDaysBeforeEnd),
+              quarterEndDates: r.quarterEndDates || (DASH.taEvalDeadlines && DASH.taEvalDeadlines.quarterEndDates)
+            });
+          }
+          updateTaEvalDeadlinePreviews();
+          setMsg('taEvalDeadlinesMsg', 'Saved ' + canon + ' end (' + payload.quarterEndDate + ') and offsets (' + payload.profEvalDays + ' / ' + payload.taRespondDays + ' / ' + payload.profSignDays + ') to TA_Evaluations Settings.', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('taEvalDeadlinesMsg', 'Save failed: ' + e.message, 'bad');
+        })
+        .saveLiveTaEvalDeadlineSettings(payload);
+    }
+
     function updateSafeEvalPushBtnLabel() {
       const sel = document.getElementById('evalPushQuarter');
       const btn = document.getElementById('safePushEvalBtn');
       if (sel && btn && sel.value) {
         btn.textContent = '1. Push ' + sel.value + ' to Safe-Mode Sandbox';
       }
+      syncTaEvalDeadlinesForQuarter();
     }
 
     function updateLiveEvalPushBtnLabel() {
@@ -2255,6 +2420,7 @@
       if (sel && btn && sel.value) {
         btn.textContent = '1. Push ' + sel.value + ' to TA_Evaluations';
       }
+      syncTaEvalDeadlinesForQuarter();
     }
 
     function pushQuarterSafeModeFromLaunch(quarterCode) {

@@ -2000,7 +2000,11 @@ function getWorkbenchData(cycleId) {
 
   let evalBundle = {
     rows: [],
-    summary: { total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0, isSafeMode: Boolean(safeModeActive || isDryRunCycle) },
+    summary: {
+      total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0,
+      isSafeMode: Boolean(safeModeActive || isDryRunCycle),
+      liveCount: 0, sandboxCount: 0, otherCyclesTotal: 0, otherCyclesTerms: []
+    },
     sourceLabel: (safeModeActive || isDryRunCycle) ? 'Safe-Mode Sandbox (TA_Evaluations_SafeMode)' : 'Live TA Evaluation System (TA_Evaluations)',
     error: ''
   };
@@ -2025,7 +2029,11 @@ function getWorkbenchData(cycleId) {
     liveTaEvaluations: liveTaEvaluations,
     safeModeEvaluations: safeModeEvaluations,
     taEvaluations: Array.isArray(evalBundle.rows) ? evalBundle.rows : [],
-    taEvaluationsSummary: evalBundle.summary || { total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0, isSafeMode: Boolean(safeModeActive || isDryRunCycle) },
+    taEvaluationsSummary: evalBundle.summary || {
+      total: 0, completed: 0, inProgress: 0, notStarted: 0, escalated: 0,
+      isSafeMode: Boolean(safeModeActive || isDryRunCycle),
+      liveCount: 0, sandboxCount: 0, otherCyclesTotal: 0, otherCyclesTerms: []
+    },
     taEvaluationsSourceLabel: String(evalBundle.sourceLabel || ''),
     taEvaluationsError: String(evalBundle.error || ''),
     taEvalWebAppUrl: String(settings.TA_EVAL_WEB_APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim(),

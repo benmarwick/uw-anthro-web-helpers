@@ -5,24 +5,26 @@ const RATE_LIMIT_MAX_REQUESTS = 30;
 /* Sliding-window rate limit in the script cache. The identifier is hashed, so the cache key
    stays short whatever the caller sends. */
 function checkRateLimit_(identifier, action, maxRequests) {
-  const max = maxRequests || RATE_LIMIT_MAX_REQUESTS;
+  const sec = C_().SECURITY || {};
+  const windowMs = sec.RATE_LIMIT_WINDOW_MS || RATE_LIMIT_WINDOW_MS;
+  const max = maxRequests || sec.RATE_LIMIT_MAX_REQUESTS || RATE_LIMIT_MAX_REQUESTS;
   const cache = CacheService.getScriptCache();
   const digest = Utilities.base64EncodeWebSafe(
     Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(action) + '|' + String(identifier)));
   const key = 'rl_' + digest;
   const now = Date.now();
-  const windowStart = now - RATE_LIMIT_WINDOW_MS;
+  const windowStart = now - windowMs;
   let requests = [];
   const cached = cache.get(key);
   if (cached) {
     try { requests = JSON.parse(cached).filter(function(t) { return t > windowStart; }); } catch (e) { requests = []; }
   }
   if (requests.length >= max) {
-    const retryAfter = Math.ceil((Math.min.apply(null, requests) + RATE_LIMIT_WINDOW_MS - now) / 1000);
+    const retryAfter = Math.ceil((Math.min.apply(null, requests) + windowMs - now) / 1000);
     return { allowed: false, retryAfter: retryAfter, remaining: 0 };
   }
   requests.push(now);
-  cache.put(key, JSON.stringify(requests), Math.ceil(RATE_LIMIT_WINDOW_MS / 1000));
+  cache.put(key, JSON.stringify(requests), Math.ceil(windowMs / 1000));
   return { allowed: true, retryAfter: 0, remaining: max - requests.length };
 }
 
@@ -30,7 +32,8 @@ function checkRateLimit_(identifier, action, maxRequests) {
    Escaping happens on output (the pages use <?= ?>, the PDF is plain text, emails escape names). */
 function sanitizeInput_(input, options = {}) {
   if (input === null || input === undefined) return '';
-  const { maxLength = 10000, allowNewlines = true } = options;
+  const defaultMax = (C_().SECURITY && C_().SECURITY.SANITIZE_MAX_LENGTH) || 10000;
+  const { maxLength = defaultMax, allowNewlines = true } = options;
   let output = String(input).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
   if (!allowNewlines) output = output.replace(/[\n\t]+/g, ' ');
   if (output.length > maxLength) output = output.substring(0, maxLength);
@@ -64,7 +67,7 @@ function sanitizePayload_(payload) {
         }
       }
     } else if (key === 'feedback') {
-      sanitized[key] = sanitizeInput_(value, { maxLength: 10000, allowHtml: false, allowNewlines: true });
+      sanitized[key] = sanitizeInput_(value, { maxLength: (C_().SECURITY && C_().SECURITY.SANITIZE_MAX_LENGTH) || 10000, allowHtml: false, allowNewlines: true });
     } else if (key === 'signatureName' || key === 'taSignatureName' || key === 'profSignatureName') {
       sanitized[key] = sanitizeInput_(value, { maxLength: 200, allowHtml: false, allowNewlines: false });
     } else if (key === 'signatureTimestamp' || key === 'taSignatureTimestamp' || key === 'profSignatureTimestamp') {
@@ -113,6 +116,10 @@ function rotateToken_(evaluationId) {
 }
 
 function protectAdminSheets_() {
+  if (C_().SECURITY && C_().SECURITY.SHEET_PROTECTION_ENABLED === false) {
+    logInfo_('Security.protectAdminSheets', 'Sheet protection skipped (SECURITY.SHEET_PROTECTION_ENABLED is false)');
+    return false;
+  }
   const ss = getSpreadsheet_();
   const adminEmails = [C_().ADMIN_EMAIL];
 
@@ -120,7 +127,8 @@ function protectAdminSheets_() {
     C_().AUDIT_LOG_SHEET_NAME,
     C_().LOGS_SHEET_NAME,
     C_().DEAD_LETTER_SHEET_NAME,
-    C_().MASTER_SHEET_NAME
+    C_().MASTER_SHEET_NAME,
+    C_().SETTINGS_SHEET_NAME
   ];
 
   sheetsToProtect.forEach(sheetName => {
@@ -151,6 +159,7 @@ function protectAdminSheets_() {
   });
 
   logInfo_('Security.protectAdminSheets', 'Sheet protections applied', { sheets: sheetsToProtect });
+  return true;
 }
 
 function validateCspNonce_() {

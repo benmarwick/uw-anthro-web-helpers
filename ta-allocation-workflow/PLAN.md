@@ -529,6 +529,32 @@ Wave W tasks
 2. Course Fill Rate & Click-to-Expand Ranked Applicants > fill & pool, rethink the sparkbar to show eligible pool, needed, and filled all in one viz, deeply study elegant and data-rich small viz concept from Tufte and Few to get ideas. 
 3. I don't see any TA Evaluations in the table even though I know I can see some in the spreadhseet
 
+Wave X tasks
+
+1. Move Signed in as bmarwick@uw.edu to the same row as UW ANTHROPOLOGY · TA ALLOCATION & ASE POLICY
+2. 'Refresh Status · last refreshed just now' should be on the same row as 'GPC Launch Control Center' heading and AY buttons
+3. On workbench page, Editable Assignments (with Persistent GPC Notes),  button '+ Add TA / Course Row' should have same styling as other buttons on that row
+4. combine key and values into one:  Key: 🟢 Course staffed (31)· 🔴 Course needs TA (1)· ⭐ Guaranteed funding (25)· Hover any course code or chart bar for details
+5. Put 'Showing 40 of 40 assignment row(s)' on same row as key
+6. 'Course Fill Rate & Click-to-Expand Ranked Applicants' Tie flag seems wrongly applied, carefully check it. confirm it's correct or not, and if correct, and explain why we see it so many times.
+7. Fill & Pool viz is nearly right, but 2/2 and 1/1 are the same length. They should not be: 1/1 should be half the length of 2/2. Good that we can see the bench as the full length, keep that. But each unit of the bar should be equally scaled, seems like that's not the case currently
+8. TA Evaluations -> TA_RESPONSE_PENDING remove underscores and use sentence case for all values in Status & Dates 
+9. TA Evaluations: if the evaluation is live, we want to see the due dates on the same row as the table title, and link to where we can adjust it
+10. workbench page: delete Offers Sent, Double-Booked, replace with metrics on Mid-Quarter Check-Ins and TA Evaluations 
+11. Update email template for TA Evaluations to match the simple, elegant templates we are using for TA assignments
+12. buttons for AY: Current Academic Year (2026-27-DRYRUN · AU26–WI27–SP27) Next Academic Year (2027-28 · AU27–WI28–SP28) should be on same row as very top row of text, eg UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH & LIVE ANALYTICS and same on launch page
+13. this banner 'DRY-RUN SAFE MODE ACTIVE (2026-27-DRYRUN): Outgoing emails redirect exclusively to bmarwick@uw.edu with CC stripped; Drive sharing and live TA Evaluation writes are blocked.' should include instructions on how to disable dry-run mode.
+14. I tried to go live but saw this error: "Live promotion failed: Error: Target live cycle "2026-27" already has 42 assignment row(s). Pass overwriteExisting: true to replace them." how to proceed, give me detailed instructions.
+15. Cycle Dates & Contract Starts, could we also put the TA evaluation dates in there, maybe read-only with tool-tip giving instructions on how to change? or better to make them editable and auto-sync same as the date fields in 'Step 8: Weekly Timesheet Reminders & TA Evaluations
+In progress' What's your recommendation? 
+16. remove the 'Quick-Add a newly admitted student' section and the 'Bulk paste incoming cohort CSV / TSV' section 
+17. the steps on 'End-to-End Workflow Status' Workflow Task are a mix of annual cycle and quarterly cycle tasks. Steps 1-5 are on an annual cycle, we just do them once per year, and steps 6-8 are quarterly, we do them every quarter, so three times per year. So having all these in one numbered list is confusing. Give me suggestions about how to make this more clear to the user so the page is easier to navigate and interact with
+
+
+
+
+
+
 
 
 

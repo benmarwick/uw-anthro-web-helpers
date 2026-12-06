@@ -32,6 +32,7 @@ function initializeSheets() {
   ensureAuditLogSheet_();
   ensureLogsSheet_();
   ensureDeadLetterSheet_();
+  ensureSettingsSheet_();
   logInfo_('SheetAdmin.initializeSheets', 'All sheets initialized successfully.');
 }
 
@@ -147,7 +148,7 @@ function launchEvaluations() {
   const report = 'Launched ' + launched + ' evaluation(s).' + (skipped.length
     ? '\n\nNot launched (fix the row and launch again):\n' + skipped.join('\n')
     : '') + (unknownTerms.length
-    ? '\n\nLaunched, but the Term is not in the quarter-end table, so due dates are 14 days from each step (write it like "Autumn 2026", or add the quarter to QUARTER_END_DATES_ in Config.gs):\n' + unknownTerms.join('\n')
+    ? '\n\nLaunched, but the Term is not in the quarter-end table, so due dates are ' + C_().DUE_DAYS + ' days from each step (write it like "Autumn 2026", or add the quarter to the Settings sheet):\n' + unknownTerms.join('\n')
     : '');
   try { SpreadsheetApp.getUi().alert(report); } catch (e) {}
   return launched;
@@ -324,8 +325,11 @@ function createAllTriggers() {
 
 function protectAdminSheetsNow() {
   assertOwner_();
-  protectAdminSheets_();
-  try { SpreadsheetApp.getUi().alert('Admin sheet protection applied.'); } catch (e) {}
+  const applied = protectAdminSheets_();
+  const msg = applied === false
+    ? 'Sheet protection is disabled in Settings (SECURITY.SHEET_PROTECTION_ENABLED = FALSE).'
+    : 'Admin sheet protection applied.';
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
 }
 
 function regenerateTokenPrompt() {
@@ -352,7 +356,7 @@ function regenerateTokenPrompt() {
 
 function testSendEmail_() {
   try {
-    GmailApp.sendEmail('bmarwick@uw.edu', 'TA Evaluation Test', 'This is a test email from the TA Evaluation System at ' + new Date().toISOString());
+    GmailApp.sendEmail(C_().ADMIN_EMAIL, 'TA Evaluation Test', 'This is a test email from the TA Evaluation System at ' + new Date().toISOString());
     logInfo_('testSendEmail', 'Test email sent successfully');
     return 'OK: email sent';
   } catch (err) {

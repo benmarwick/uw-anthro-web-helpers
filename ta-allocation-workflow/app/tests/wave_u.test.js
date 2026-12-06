@@ -160,7 +160,7 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   const staffedHtml = bulletCtx.buildCourseFillBulletSvg(
     { quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 2, gap: 0, eligible: 8, waitlisted: 6 }
   );
-  assert(staffedHtml.includes('<svg ') && staffedHtml.includes('viewBox="0 0 148 22"'), 'Must render 148x22 bullet SVG');
+  assert(staffedHtml.includes('<svg ') && staffedHtml.includes('viewBox="0 0 164 22"'), 'Must render 164x22 two-zone bullet SVG');
   assert(staffedHtml.includes('#F2F0F7'), 'Must include #F2F0F7 per-course track');
   assert(staffedHtml.includes('#4B2E83'), 'Fully staffed bar must use Husky purple #4B2E83');
   assert(staffedHtml.includes('#1F2933'), 'Must include #1F2933 target marker tick');
@@ -187,7 +187,7 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(!fillBlock.includes("sortTh('fill', 'eligible', 'Eligible'"), 'Separate Eligible column must be removed');
   assert(fillBlock.includes('colspan="6"'), 'Expanded & empty rows must use colspan="6"');
   assert(!fillBlock.includes('colspan="8"'), 'No legacy colspan="8" should remain in renderFillTable');
-  assert(fillBlock.includes('Full bar = Needed TAs for this course · Purple = Staffed · Gold = Open/Extra'), 'Must include concise inline bullet legend in #fillTallyLine');
+  assert(fillBlock.includes('Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips'), 'Must include concise inline bullet legend in #fillTallyLine');
 });
 
 // ---------------------------------------------------------------------------

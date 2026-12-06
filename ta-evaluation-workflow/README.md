@@ -122,7 +122,7 @@ Every email shows the date the step is due. Due dates are tied to the end of the
 | TA's response           | 7 days before the last day of finals  |
 | Instructor's sign-off   | the last day of finals                |
 
-For Autumn 2026 (finals end Friday, December 18) that is December 4, December 11 and December 18. A step that starts late still gets at least 3 days. If the quarter has already ended when a step starts, or the `Term` is not in the quarter table, the step is due 14 days after it starts (`DUE_DAYS`). Write the term as `Autumn 2026`; `AUT 2026`, `AU26`, `Fall 2026` and similar also work. The quarter end dates are in `QUARTER_END_DATES_` in `Config.gs`, taken from the registrar's [academic calendar summaries](https://www.washington.edu/students/reg/begendcal.html), through Summer 2033 (for summer, the last day of instruction). Launch lists any row whose `Term` is not in the table.
+For Autumn 2026 (finals end Friday, December 18) that is December 4, December 11 and December 18. A step that starts late still gets at least 3 days (`MIN_STEP_DAYS`). If the quarter has already ended when a step starts, or the `Term` is not in the quarter table, the step is due 14 days after it starts (`DUE_DAYS`). Write the term as `Autumn 2026`; `AUT 2026`, `AU26`, `Fall 2026` and similar also work. The quarter end dates (taken from the registrar's [academic calendar summaries](https://www.washington.edu/students/reg/begendcal.html), through Summer 2033; for summer, the last day of instruction) and all schedule settings live in the **`Settings` tab** of the master spreadsheet, where you can edit or extend dates without touching code (see [§11. Configuration](#11-configuration-settings-sheet-and-configgs) for what updates immediately and which per-row fields still need manual updates). Launch lists any row whose `Term` is not in the table.
 
 Each email also says how long the form takes (about 10 minutes, `EVAL_MINUTES`) and why the evaluation matters, with links to UW Executive Order 28, Graduate School Policy 5.1 and Article 22 of the UAW ASE contract. It also says which UW account to sign in with, and includes a plain link under the button and a plain-text version of the message. The wording is in `EmailEngine.gs`.
 
@@ -291,6 +291,12 @@ Actions: `LAUNCH`, `PROF_EVAL_SUBMIT`, `TA_RESPONSE_SUBMIT`, `PROF_SIGN_SUBMIT`,
 `ID`, `Created_Timestamp`, `Action`, `Payload_JSON`, `Error_Message`, `Error_Stack`, `Retry_Count`, `Max_Retries`, `Next_Retry_Timestamp`, `Status`, `Last_Attempt_Timestamp`, `Last_Attempt_Error`.
 
 Actions: `SEND_EMAIL`, `GENERATE_PDF`, `SEND_REMINDER`, `SEND_ESCALATION`, `SEND_COMPLETION`.
+
+### 4.5 Settings: `Settings`
+
+`Section`, `Setting`, `Value`, `Description`.
+
+Stores live overrides for all editable settings from `Config.gs` (schedule offsets, reminder intervals, quarter end dates, emails, Drive folder ID, logging, alert thresholds, security, and PDF limits). `Initialize Sheets` creates this tab and appends any missing default rows without overwriting existing edits. See [§11](#11-configuration-settings-sheet-and-configgs) for details.
 
 All sheets are created automatically (`Initialize Sheets` menu) and can be protected so only the admin email can edit them.
 
@@ -481,7 +487,7 @@ Triggers with alerts found → consolidated email to `ADMIN_EMAIL` grouped by se
   "triggers": { "total": 0, "expected": [], "missing": [], "healthy": true },
   "quota": { "email": {}, "urlFetch": {}, "properties": {}, "maxUsagePct": 0 },
   "checks": { "masterSheet": true, "auditLogSheet": true, "logsSheet": true,
-              "deadLetterSheet": true, "templateDoc": true, "archiveFolder": true }
+              "deadLetterSheet": true, "settingsSheet": true, "templateDoc": true, "archiveFolder": true }
 }
 ```
 
@@ -512,7 +518,7 @@ Triggers with alerts found → consolidated email to `ADMIN_EMAIL` grouped by se
 
 Opening the spreadsheet adds a **TA Evaluation System** menu:
 
-- **Initialize Sheets** — creates/updates all four sheets and headers.
+- **Initialize Sheets** — creates/updates all five sheets (`TA_Evaluations`, `Audit_Log`, `Logs`, `Dead_Letter_Queue`, and `Settings`) and headers. On `Settings`, it appends any missing default rows without overwriting your edits.
 - **Launch Selected Evaluation(s)** — launches all `NOT_STARTED` rows (tokens, status, invites).
 - **Send Reminders / Check Escalations Now** — runs the reminder/escalation check manually.
 - **Generate Sample Data** — appends 3 sample `NOT_STARTED` rows with blank IDs. Both the instructor and TA email are the account running the menu item, so one person can test the whole flow.
@@ -520,36 +526,75 @@ Opening the spreadsheet adds a **TA Evaluation System** menu:
 - **Process Dead Letter Queue Now** — runs DLQ retries manually.
 - **Run Health Check** — renders the health check as a dialog.
 - **Check Alert Thresholds** — runs alerting and shows any triggered alerts.
-- **Protect Admin Sheets** — applies sheet-level edit protections.
+- **Protect Admin Sheets** — applies sheet-level edit protections to all five tabs (including `Settings`), unless `SECURITY.SHEET_PROTECTION_ENABLED` is `FALSE`.
 - **Regenerate Token for Evaluation** — prompts for an `Evaluation_ID` and issues a fresh token.
 - **Fix Corrupted Task Keys** — repairs `taskStatus` keys in `Data_Payload` that were mangled by HTML entity encoding (`&apos;`, `&#x2F;`, etc.).
 - **Create/Refresh All Triggers** — installs the daily reminder, 10-minute DLQ, and hourly alerting triggers.
 
 ------------------------------------------------------------------------
 
-## 11. Configuration (`Config.gs`)
+## 11. Configuration (`Settings` Sheet and `Config.gs`)
 
-Key settings (all in the `CONFIG` object):
+All editable settings from `Config.gs` appear in the **`Settings` tab** of the [master spreadsheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit) (`Section`, `Setting`, `Value`, `Description`). Every web request, menu action, and timed trigger reads `Settings` at runtime and falls back to the hardcoded defaults in `Config.gs` if the tab is missing or a cell is blank or invalid.
 
-| Setting | Default / Value |
-|------------------------------------|------------------------------------|
-| `SPREADSHEET_ID` | Master spreadsheet ID |
-| `TEMPLATE_DOC_ID` | Template doc (legacy; only health-checked) |
-| `ARCHIVE_FOLDER_ID` | Drive folder where final PDFs are saved |
-| `ADMIN_EMAIL` | Coordinator receiving escalations/alerts |
-| `COMPLETION_CC_EMAIL` | `agp-advisor@uw.edu` (copied on the final signed PDF email) |
-| `APP_URL` | Web App deployment URL (used to build email links) |
-| `REMINDER_INTERVAL_DAYS` / `MAX_REMINDERS` | `5` / `2` (reminders 5 days apart; escalation only after the step's due date) |
-| `DUE_DAYS` | `14` (fallback due date, counted from the start of a step, when its `Term` is unknown or already over) |
-| `QUARTER_END_DATES_`, `STEP_DAYS_BEFORE_END_`, `MIN_STEP_DAYS_` | Last day of finals for each quarter through Summer 2033; steps due 14 / 7 / 0 days before it; at least 3 days per step (constants below `CONFIG`) |
-| `EVAL_MINUTES` | `10` (time estimate shown in the emails) |
-| `TOKEN_TTL_DAYS` | `30` |
-| `LOG_RETENTION_DAYS` | `90` (the daily trigger deletes older `Logs` entries) |
-| `DEAD_LETTER_MAX_RETRIES` / `DEAD_LETTER_BASE_DELAY_MS` | `3` / `60000` |
-| `SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE` | `true` |
-| `SECURITY.CSP_NONCE_ENABLED` | `false` |
-| `PDF.MAX_RETRIES` / `PDF.BASE_RETRY_DELAY_MS` / `PDF.MAX_FILE_SIZE_MB` | `3` / `5000` / `10` |
-| `ALERT_THRESHOLDS` | PDF ≥ 5/hr, email ≥ 10/hr, triggers ≥ 3/day, quota \> 80% |
+If the `Settings` tab does not exist yet, choose **TA Evaluation System \> Initialize Sheets** to create and populate it with all defaults. Running **Initialize Sheets** again adds any newly introduced keys without overwriting values you have edited.
+
+### Changing and Extending Dates in the `Settings` Sheet
+
+You can edit dates and schedule rules directly in the `Settings` tab without touching Apps Script code or redeploying the web app:
+
+- **Shift or extend a quarter's deadlines:** Edit the `YYYY-MM-DD` date next to a quarter under `Quarter End Dates` (for example, changing `Autumn 2026` from `2026-12-18` to `2026-12-23`), or add new rows at the bottom for future quarters (such as `Autumn 2034`).
+- **Move an individual stage deadline:** Edit `STEP_DAYS_BEFORE_END.prof_eval` (`14`), `STEP_DAYS_BEFORE_END.ta_respond` (`7`), or `STEP_DAYS_BEFORE_END.prof_sign` (`0`). Negative numbers set the due date after the quarter's end (for example, `-3` puts sign-off 3 days after the last day of finals).
+- **Adjust late starts, unknown terms, and reminders:** Edit `MIN_STEP_DAYS` (`3`), `DUE_DAYS` (`14`), `REMINDER_INTERVAL_DAYS` (`5`), `MAX_REMINDERS` (`2`), `TOKEN_TTL_DAYS` (`30`), or `EVAL_MINUTES` (`10`).
+
+Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Step 8** of the companion TA Allocation [Launch Control Center](../ta-allocation-workflow/README.md#step-8-weekly-timesheet-reminders-and-end-of-quarter-ta-evaluations), which reads and writes this same `Settings` tab.
+
+**Limits to keep in mind when extending deadlines mid-quarter:**
+
+1. **Already-sent emails do not change retroactively.** Recipients keep the due date printed in emails that already went out; they see the new due date on their next reminder (or if you email them).
+2. **Already-issued links keep their existing `Token_Expiry`.** Each row's `Token_Expiry` cell in `TA_Evaluations` is stamped when that stage starts (`now + TOKEN_TTL_DAYS`). Extending a quarter end date or raising `TOKEN_TTL_DAYS` in `Settings` does not extend links that were already sent. If an extension pushes past a link's 30-day expiry, run **Regenerate Token for Evaluation** (or edit `Token_Expiry` on that row). Avoid changing `TOKEN_TTL_DAYS` while evaluations are in flight, because reminder emails infer each step's start date by subtracting `TOKEN_TTL_DAYS` from `Token_Expiry`.
+3. **Already-`ESCALATED` rows stay closed.** Pushing a deadline later prevents *pending* rows from escalating, but rows already marked `ESCALATED` remain locked until you change `Status` back to the pending stage and set `Reminder_Count` to `0`.
+4. **Reminder spacing is measured from `Last_Action_Date`, not from the due date.** Extending a quarter end date updates the due date in future emails and delays escalation, while reminders continue to fire every `REMINDER_INTERVAL_DAYS` (up to `MAX_REMINDERS`) unless you also increase `REMINDER_INTERVAL_DAYS` or `MAX_REMINDERS`.
+5. **Bootstrap and reference rows stay in `Config.gs`.** `SPREADSHEET_ID` and the five `*_SHEET_NAME` rows appear in `Settings` for reference only; the script reads them from `Config.gs` because it needs them to open the spreadsheet and locate the `Settings` tab.
+
+### All Settings Reference
+
+| Section | Setting | Default | Notes |
+|---|---|---|---|
+| Schedule & Deadlines | `STEP_DAYS_BEFORE_END.prof_eval` | `14` | Days before quarter end that instructor evaluation is due |
+| Schedule & Deadlines | `STEP_DAYS_BEFORE_END.ta_respond` | `7` | Days before quarter end that TA response is due |
+| Schedule & Deadlines | `STEP_DAYS_BEFORE_END.prof_sign` | `0` | Days before quarter end that sign-off is due (`0` = last day of finals; negative = days after) |
+| Schedule & Deadlines | `MIN_STEP_DAYS` | `3` | Minimum days given to any step that starts late |
+| Schedule & Deadlines | `DUE_DAYS` | `14` | Fallback due date (days from step start) when `Term` is unknown or already ended |
+| Schedule & Deadlines | `REMINDER_INTERVAL_DAYS` | `5` | Days without action before sending a reminder |
+| Schedule & Deadlines | `MAX_REMINDERS` | `2` | Automatic reminders per step before an overdue row can escalate |
+| Schedule & Deadlines | `TOKEN_TTL_DAYS` | `30` | Days before newly issued or rotated links expire |
+| Schedule & Deadlines | `EVAL_MINUTES` | `10` | Time estimate shown in emails (minutes) |
+| Quarter End Dates | `Autumn 2025` .. `Summer 2033` | `YYYY-MM-DD` | Last day of finals (summer: last day of full-term instruction); add new quarters as new rows |
+| Contacts & IDs | `ADMIN_EMAIL` | `bmarwick@uw.edu` | Coordinator receiving escalations/alerts, Reply-To, and admin access |
+| Contacts & IDs | `COMPLETION_CC_EMAIL` | `agp-advisor@uw.edu` | Copied on final signed PDF email (comma-separated for multiple; blank or `NONE` disables CC) |
+| Contacts & IDs | `APP_URL` | Web App URL | Deployment URL used to build email links |
+| Contacts & IDs | `ARCHIVE_FOLDER_ID` | Drive folder ID | Drive folder where final PDFs and `Time sheets` are saved |
+| Contacts & IDs | `TEMPLATE_DOC_ID` | Legacy doc ID | Checked for existence by Health Check only |
+| Contacts & IDs | `SPREADSHEET_ID` | Master sheet ID | Read-only reference (bootstrap setting; must be changed in `Config.gs`) |
+| Logging & Retries | `LOG_LEVEL` | `INFO` | Minimum log level (`DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`) |
+| Logging & Retries | `LOG_RETENTION_DAYS` | `90` | Days to keep `Logs` and finished `Dead_Letter_Queue` entries |
+| Logging & Retries | `DEAD_LETTER_MAX_RETRIES` | `3` | Max retry attempts in `Dead_Letter_Queue` |
+| Logging & Retries | `DEAD_LETTER_BASE_DELAY_MS` | `60000` | Initial DLQ retry delay in ms (doubles per retry) |
+| Alert Thresholds | `ALERT_THRESHOLDS.PDF_FAILURES_PER_HOUR` | `5` | PDF failures/hr before HIGH alert |
+| Alert Thresholds | `ALERT_THRESHOLDS.EMAIL_FAILURES_PER_HOUR` | `10` | Email failures/hr before HIGH alert |
+| Alert Thresholds | `ALERT_THRESHOLDS.TRIGGER_FAILURES_PER_DAY` | `3` | Trigger failures/24 hr before HIGH alert |
+| Alert Thresholds | `ALERT_THRESHOLDS.QUOTA_USAGE_PCT` | `80` | Daily email quota (%) before WARNING alert |
+| Security | `SECURITY.RATE_LIMIT_WINDOW_MS` | `3600000` | Rate-limit window in ms (1 hour) |
+| Security | `SECURITY.RATE_LIMIT_MAX_REQUESTS` | `30` | Max form submissions per UW account per window |
+| Security | `SECURITY.SANITIZE_MAX_LENGTH` | `10000` | Max character length for sanitized text fields |
+| Security | `SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE` | `TRUE` | Issue a fresh token on stage transitions |
+| Security | `SECURITY.CSP_NONCE_ENABLED` | `FALSE` | Add CSP nonce attribute on inline script |
+| Security | `SECURITY.SHEET_PROTECTION_ENABLED` | `TRUE` | Enable admin sheet protection in `Protect Admin Sheets` |
+| PDF | `PDF.MAX_RETRIES` | `3` | Immediate retries on transient PDF errors |
+| PDF | `PDF.BASE_RETRY_DELAY_MS` | `5000` | Base backoff delay in ms between immediate PDF retries |
+| PDF | `PDF.MAX_FILE_SIZE_MB` | `10` | Maximum generated PDF size in MB |
+| Sheet Names (Reference) | `MASTER_SHEET_NAME`, `AUDIT_LOG_SHEET_NAME`, `LOGS_SHEET_NAME`, `DEAD_LETTER_SHEET_NAME`, `SETTINGS_SHEET_NAME` | Tab names | Read-only reference (bootstrap settings; change in `Config.gs` if renaming tabs) |
 
 ------------------------------------------------------------------------
 

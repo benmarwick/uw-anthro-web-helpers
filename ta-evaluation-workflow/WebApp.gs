@@ -555,6 +555,7 @@ function handleHealthCheck_() {
       auditLogSheet: !!getAuditLogSheet_(),
       logsSheet: !!getLogsSheet_(),
       deadLetterSheet: !!getDeadLetterSheet_(),
+      settingsSheet: !!getSpreadsheet_().getSheetByName(CONFIG.SETTINGS_SHEET_NAME),
       templateDoc: checkTemplateDoc_(),
       archiveFolder: checkArchiveFolder_()
     }

@@ -2499,17 +2499,217 @@ function nextLiveEvaluationNumber_(evalRows) {
   return max + 1;
 }
 
-function liveTaEvalDueDate_(term, step, nowDate) {
+const TA_EVAL_SETTINGS_TAB_NAME_ = 'Settings';
+const TA_EVAL_SETTINGS_HEADERS_ = ['Section', 'Setting', 'Value', 'Description'];
+const TA_EVAL_DEFAULT_DEADLINES_ = {
+  prof_eval: 14,
+  ta_respond: 7,
+  prof_sign: 0,
+  minStepDays: 3,
+  dueDays: 14,
+  reminderIntervalDays: 5,
+  maxReminders: 2,
+  tokenTtlDays: 30,
+  evalMinutes: 10
+};
+
+function isValidTaEvalIsoDate_(iso) {
+  const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+function formatTaEvalIsoDateCell_(val, tz) {
+  if (val === null || val === undefined || val === '') return null;
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return null;
+    const zone = tz || 'America/Los_Angeles';
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(val, zone, 'yyyy-MM-dd');
+    }
+    return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(val);
+  }
+  const s = String(val).trim();
+  if (!s) return null;
+  if (isValidTaEvalIsoDate_(s)) return s;
+  const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (us) {
+    const iso = us[3] + '-' + String(us[1]).padStart(2, '0') + '-' + String(us[2]).padStart(2, '0');
+    return isValidTaEvalIsoDate_(iso) ? iso : null;
+  }
+  return null;
+}
+
+function parseTaEvalIntCell_(val, minVal, maxVal) {
+  if (val === null || val === undefined || val === '' || typeof val === 'boolean') return null;
+  const s = String(val).trim();
+  if (!s || !/^-?\d+$/.test(s)) return null;
+  const n = parseInt(s, 10);
+  if (isNaN(n)) return null;
+  if (minVal !== undefined && n < minVal) return null;
+  if (maxVal !== undefined && n > maxVal) return null;
+  return n;
+}
+
+function canonicalTaEvalSettingKey_(rawKey) {
+  const k = String(rawKey || '').trim();
+  if (!k) return '';
+  const stripped = k.indexOf('QUARTER_END.') === 0 ? k.slice('QUARTER_END.'.length).trim() : k;
+  const qk = typeof quarterKey_ === 'function' ? quarterKey_(stripped) : null;
+  if (qk) return 'QUARTER_END.' + qk;
+  return k;
+}
+
+/**
+ * Pure parser: reads rows from the companion TA Evaluation spreadsheet's `Settings` tab
+ * and merges deadline/schedule overrides over Config.gs defaults.
+ */
+function parseExternalTaEvalSettings_(rows, tz) {
+  const quarterEndDates = Object.assign({}, typeof QUARTER_END_DATES_ !== 'undefined' ? QUARTER_END_DATES_ : {});
+  const out = {
+    stepDaysBeforeEnd: {
+      prof_eval: TA_EVAL_DEFAULT_DEADLINES_.prof_eval,
+      ta_respond: TA_EVAL_DEFAULT_DEADLINES_.ta_respond,
+      prof_sign: TA_EVAL_DEFAULT_DEADLINES_.prof_sign
+    },
+    minStepDays: TA_EVAL_DEFAULT_DEADLINES_.minStepDays,
+    dueDays: TA_EVAL_DEFAULT_DEADLINES_.dueDays,
+    reminderIntervalDays: TA_EVAL_DEFAULT_DEADLINES_.reminderIntervalDays,
+    maxReminders: TA_EVAL_DEFAULT_DEADLINES_.maxReminders,
+    tokenTtlDays: TA_EVAL_DEFAULT_DEADLINES_.tokenTtlDays,
+    evalMinutes: TA_EVAL_DEFAULT_DEADLINES_.evalMinutes,
+    quarterEndDates: quarterEndDates
+  };
+  if (!Array.isArray(rows) || rows.length <= 1) return out;
+
+  const header = rows[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
+  let keyCol = header.indexOf('setting');
+  if (keyCol === -1) keyCol = header.indexOf('setting_key');
+  if (keyCol === -1) keyCol = header.indexOf('key');
+  let valCol = header.indexOf('value');
+  if (keyCol === -1 || valCol === -1) {
+    if (rows[0].length >= 3) { keyCol = 1; valCol = 2; }
+    else { keyCol = 0; valCol = 1; }
+  }
+
+  for (let r = 1; r < rows.length; r++) {
+    const rawKey = String(rows[r][keyCol] || '').trim();
+    if (!rawKey) continue;
+    const rawVal = rows[r][valCol];
+    const stripped = rawKey.indexOf('QUARTER_END.') === 0 ? rawKey.slice('QUARTER_END.'.length).trim() : rawKey;
+    const qk = typeof quarterKey_ === 'function' ? quarterKey_(stripped) : null;
+    if (qk) {
+      const iso = formatTaEvalIsoDateCell_(rawVal, tz);
+      if (iso) out.quarterEndDates[qk] = iso;
+      continue;
+    }
+
+    if (rawKey === 'STEP_DAYS_BEFORE_END.prof_eval') {
+      const n = parseTaEvalIntCell_(rawVal, -60, 90);
+      if (n !== null) out.stepDaysBeforeEnd.prof_eval = n;
+    } else if (rawKey === 'STEP_DAYS_BEFORE_END.ta_respond') {
+      const n = parseTaEvalIntCell_(rawVal, -60, 90);
+      if (n !== null) out.stepDaysBeforeEnd.ta_respond = n;
+    } else if (rawKey === 'STEP_DAYS_BEFORE_END.prof_sign') {
+      const n = parseTaEvalIntCell_(rawVal, -60, 90);
+      if (n !== null) out.stepDaysBeforeEnd.prof_sign = n;
+    } else if (rawKey === 'MIN_STEP_DAYS') {
+      const n = parseTaEvalIntCell_(rawVal, 0, 60);
+      if (n !== null) out.minStepDays = n;
+    } else if (rawKey === 'DUE_DAYS') {
+      const n = parseTaEvalIntCell_(rawVal, 1, 90);
+      if (n !== null) out.dueDays = n;
+    } else if (rawKey === 'REMINDER_INTERVAL_DAYS') {
+      const n = parseTaEvalIntCell_(rawVal, 1, 60);
+      if (n !== null) out.reminderIntervalDays = n;
+    } else if (rawKey === 'MAX_REMINDERS') {
+      const n = parseTaEvalIntCell_(rawVal, 0, 20);
+      if (n !== null) out.maxReminders = n;
+    } else if (rawKey === 'TOKEN_TTL_DAYS') {
+      const n = parseTaEvalIntCell_(rawVal, 1, 365);
+      if (n !== null) out.tokenTtlDays = n;
+    } else if (rawKey === 'EVAL_MINUTES') {
+      const n = parseTaEvalIntCell_(rawVal, 1, 180);
+      if (n !== null) out.evalMinutes = n;
+    }
+  }
+  return out;
+}
+
+/**
+ * Reads the companion TA Evaluation spreadsheet's `Settings` tab (read-only).
+ * Never fails hard if the Settings tab does not exist yet; falls back cleanly to defaults.
+ */
+function readExternalTaEvalSettings_(settingsOverride, evalSsOverride) {
+  const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const ssId = String((settings && settings.TA_EVAL_SPREADSHEET_ID) || CONFIG.TA_EVAL_SPREADSHEET_ID || '').trim();
+  const baseUrl = ssId ? ('https://docs.google.com/spreadsheets/d/' + ssId + '/edit') : '';
+  const fallback = {
+    exists: false,
+    settingsTabGid: null,
+    settingsTabUrl: baseUrl,
+    parsed: parseExternalTaEvalSettings_([], 'America/Los_Angeles'),
+    error: ''
+  };
+  if (!ssId && !evalSsOverride) return fallback;
+  try {
+    const evalSs = evalSsOverride || SpreadsheetApp.openById(ssId);
+    if (!evalSs) return fallback;
+    const sh = evalSs.getSheetByName(TA_EVAL_SETTINGS_TAB_NAME_);
+    if (!sh) return fallback;
+    const gid = typeof sh.getSheetId === 'function' ? sh.getSheetId() : null;
+    const tabUrl = (baseUrl && gid !== null && gid !== undefined)
+      ? (baseUrl + '#gid=' + gid)
+      : baseUrl;
+    const rows = sh.getLastRow() > 0 ? sh.getDataRange().getValues() : [];
+    const tz = typeof evalSs.getSpreadsheetTimeZone === 'function'
+      ? (evalSs.getSpreadsheetTimeZone() || 'America/Los_Angeles')
+      : 'America/Los_Angeles';
+    return {
+      exists: true,
+      settingsTabGid: gid,
+      settingsTabUrl: tabUrl,
+      parsed: parseExternalTaEvalSettings_(rows, tz),
+      error: ''
+    };
+  } catch (e) {
+    fallback.error = e && e.message ? e.message : String(e);
+    return fallback;
+  }
+}
+
+function liveTaEvalDueDate_(term, step, nowDate, evalSettings) {
   const begin = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
   const dayMs = 24 * 60 * 60 * 1000;
-  const fallback = new Date(begin.getTime() + 14 * dayMs);
-  const end = typeof quarterEndDate_ === 'function' ? quarterEndDate_(term) : null;
+  const es = evalSettings || {};
+  const dueDays = (es.dueDays !== undefined && es.dueDays !== null) ? Number(es.dueDays) : TA_EVAL_DEFAULT_DEADLINES_.dueDays;
+  const fallback = new Date(begin.getTime() + dueDays * dayMs);
+
+  let end = null;
+  const qKey = typeof quarterKey_ === 'function' ? quarterKey_(term) : null;
+  if (qKey && es.quarterEndDates && es.quarterEndDates[qKey]) {
+    const iso = String(es.quarterEndDates[qKey]).trim();
+    if (isValidTaEvalIsoDate_(iso)) {
+      const p = iso.split('-').map(Number);
+      end = new Date(Date.UTC(p[0], p[1] - 1, p[2], 20, 0, 0));
+    }
+  }
+  if (!end) {
+    end = typeof quarterEndDate_ === 'function' ? quarterEndDate_(term) : null;
+  }
   if (!end || isNaN(end.getTime()) || end.getTime() < begin.getTime()) {
     return fallback;
   }
-  const daysBefore = step === 'prof_eval' ? 14 : (step === 'ta_respond' ? 7 : 0);
+  const offsets = es.stepDaysBeforeEnd || {};
+  const defaultOffset = step === 'prof_eval' ? TA_EVAL_DEFAULT_DEADLINES_.prof_eval
+    : (step === 'ta_respond' ? TA_EVAL_DEFAULT_DEADLINES_.ta_respond : TA_EVAL_DEFAULT_DEADLINES_.prof_sign);
+  const daysBefore = (offsets[step] !== undefined && offsets[step] !== null) ? Number(offsets[step]) : defaultOffset;
+  const minStepDays = (es.minStepDays !== undefined && es.minStepDays !== null) ? Number(es.minStepDays) : TA_EVAL_DEFAULT_DEADLINES_.minStepDays;
   const target = end.getTime() - daysBefore * dayMs;
-  const earliest = begin.getTime() + 3 * dayMs;
+  const earliest = begin.getTime() + minStepDays * dayMs;
   return new Date(Math.max(target, earliest));
 }
 
@@ -2570,7 +2770,8 @@ function composeLiveTaEvalEmail_(stage, row, opts) {
   const isTaRecipient = action === 'ta_respond';
   const recipientEmail = isTaRecipient ? taEmail : profEmail;
   const greeting = isTaRecipient ? ('Dear ' + taFirst + ',') : ('Dear ' + profGreeting + ',');
-  const due = liveTaEvalDueDate_(term, action, o.now);
+  const due = liveTaEvalDueDate_(term, action, o.now, o.evalSettings);
+  const evalMinutes = (o.evalSettings && o.evalSettings.evalMinutes) ? Number(o.evalSettings.evalMinutes) : 10;
   const dueShort = formatLiveEvalDueDate_(due, 'short');
   const dueLong = formatLiveEvalDueDate_(due, 'long');
   const formUrl = o.formUrl || (baseUrl && token
@@ -2637,7 +2838,7 @@ function composeLiveTaEvalEmail_(stage, row, opts) {
         eb_(courseCode + ' (' + term + ')'),
         et_('. Open the '),
         formUrl ? el_('Start TA Evaluation Form', formUrl) : et_('Start TA Evaluation Form'),
-        et_(' to submit Stage 1. It takes about 10 minutes, and your draft saves automatically as you work.')
+        et_(' to submit Stage 1. It takes about ' + evalMinutes + ' minutes, and your draft saves automatically as you work.')
       ),
       epara_(
         et_('Why this matters: UW '),
@@ -2806,9 +3007,12 @@ function launchLiveTaEvaluationsFromApp(opts) {
   let nextNum = nextLiveEvaluationNumber_(allExistingIds);
 
   const extAuditSh = evalSs.getSheetByName('Audit_Log');
+  const extSettings = readExternalTaEvalSettings_(settings, evalSs);
+  const evalSettings = extSettings.parsed;
+  const tokenTtlDays = (evalSettings && evalSettings.tokenTtlDays) ? Number(evalSettings.tokenTtlDays) : 30;
   const now = new Date();
   const nowIso = now.toISOString();
-  const tokenExpiryIso = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const tokenExpiryIso = new Date(now.getTime() + tokenTtlDays * 24 * 60 * 60 * 1000).toISOString();
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function setCol(rowNumber, colName, value) {
@@ -2891,6 +3095,7 @@ function launchLiveTaEvaluationsFromApp(opts) {
       Status: 'PROF_EVAL_PENDING'
     }, {
       settings: settings,
+      evalSettings: evalSettings,
       token: token,
       now: now
     });
@@ -2981,6 +3186,9 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     throw new Error('Reminders can only be sent for pending evaluations (current status: ' + status + ').');
   }
 
+  const extSettings = readExternalTaEvalSettings_(settings, evalSs);
+  const evalSettings = extSettings.parsed;
+  const tokenTtlDays = (evalSettings && evalSettings.tokenTtlDays) ? Number(evalSettings.tokenTtlDays) : 30;
   const now = new Date();
   const nowIso = now.toISOString();
   let token = String(col.Secure_Token !== undefined ? row[col.Secure_Token] : '').trim();
@@ -2988,7 +3196,7 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     token = Utilities.getUuid();
     if (col.Secure_Token !== undefined) evalSh.getRange(rowNum, col.Secure_Token + 1).setValue(token);
     if (col.Token_Expiry !== undefined) {
-      evalSh.getRange(rowNum, col.Token_Expiry + 1).setValue(new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString());
+      evalSh.getRange(rowNum, col.Token_Expiry + 1).setValue(new Date(now.getTime() + tokenTtlDays * 24 * 60 * 60 * 1000).toISOString());
     }
   }
 
@@ -3006,6 +3214,7 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
 
   const mail = composeLiveTaEvalEmail_('REMINDER', rowObj, {
     settings: settings,
+    evalSettings: evalSettings,
     token: token,
     now: now
   });
@@ -3057,6 +3266,230 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     recipient: mail.to,
     status: status,
     reminderCount: nextCount
+  };
+}
+
+/**
+ * Pure validation helper for saving the 4 TA Evaluation deadline fields from Step 8
+ * (Quarter End Date for the selected quarter + 3 STEP_DAYS_BEFORE_END.* offsets).
+ */
+function validateTaEvalDeadlineUpdate_(payload) {
+  const p = payload || {};
+  const rawQuarter = String(p.quarter || p.term || '').trim();
+  const canonicalQuarter = typeof quarterKey_ === 'function' ? quarterKey_(rawQuarter) : normalizeTermForEval_(rawQuarter);
+  if (!canonicalQuarter || !/^(Autumn|Winter|Spring|Summer)\s+\d{4}$/.test(canonicalQuarter)) {
+    throw new Error('Select a valid quarter (for example, Autumn 2026 or AUT26).');
+  }
+  const quarterEndDate = String(p.quarterEndDate || '').trim();
+  if (!isValidTaEvalIsoDate_(quarterEndDate)) {
+    throw new Error('Quarter End Date must be a valid YYYY-MM-DD calendar date.');
+  }
+  const profEval = parseTaEvalIntCell_(p.profEvalDays, -60, 90);
+  const taRespond = parseTaEvalIntCell_(p.taRespondDays, -60, 90);
+  const profSign = parseTaEvalIntCell_(p.profSignDays, -60, 90);
+  if (profEval === null || taRespond === null || profSign === null) {
+    throw new Error('Step offsets must be whole numbers between -60 and 90 days.');
+  }
+  return {
+    quarter: canonicalQuarter,
+    quarterEndDate: quarterEndDate,
+    stepDaysBeforeEnd: {
+      prof_eval: profEval,
+      ta_respond: taRespond,
+      prof_sign: profSign
+    }
+  };
+}
+
+/**
+ * Admin endpoint: reads the companion TA Evaluation spreadsheet's `Settings` tab
+ * for Step 8 deadline controls.
+ */
+function getLiveTaEvalDeadlineSettings() {
+  assertAdmin_();
+  const settings = getSettings_();
+  const ext = readExternalTaEvalSettings_(settings);
+  return {
+    ok: true,
+    exists: ext.exists,
+    settingsTabGid: ext.settingsTabGid,
+    settingsTabUrl: ext.settingsTabUrl,
+    stepDaysBeforeEnd: ext.parsed.stepDaysBeforeEnd,
+    minStepDays: ext.parsed.minStepDays,
+    dueDays: ext.parsed.dueDays,
+    reminderIntervalDays: ext.parsed.reminderIntervalDays,
+    maxReminders: ext.parsed.maxReminders,
+    tokenTtlDays: ext.parsed.tokenTtlDays,
+    quarterEndDates: ext.parsed.quarterEndDates,
+    error: ext.error || ''
+  };
+}
+
+/**
+ * Admin endpoint: saves the selected quarter's end date and the 3 STEP_DAYS_BEFORE_END.*
+ * offsets directly into the companion TA Evaluation spreadsheet's `Settings` tab.
+ * Strictly blocked in Safe Mode / -DRYRUN cycles so sandbox testing never edits live deadlines.
+ */
+function saveLiveTaEvalDeadlineSettings(payload) {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  let activeCycle = null;
+  try { activeCycle = getActiveCycleRow_(); } catch (e) {}
+  assertCanPushToTaEvaluations_(settings, activeCycle);
+
+  const clean = validateTaEvalDeadlineUpdate_(payload);
+  const ssId = String(settings.TA_EVAL_SPREADSHEET_ID || CONFIG.TA_EVAL_SPREADSHEET_ID || '').trim();
+  if (!ssId) throw new Error('TA_EVAL_SPREADSHEET_ID is not configured.');
+
+  const evalSs = SpreadsheetApp.openById(ssId);
+  const beforeExt = readExternalTaEvalSettings_(settings, evalSs);
+  const beforeParsed = beforeExt.parsed;
+
+  let sh = evalSs.getSheetByName(TA_EVAL_SETTINGS_TAB_NAME_);
+  if (!sh) {
+    sh = evalSs.insertSheet(TA_EVAL_SETTINGS_TAB_NAME_);
+    sh.getRange(1, 1, 1, TA_EVAL_SETTINGS_HEADERS_.length)
+      .setValues([TA_EVAL_SETTINGS_HEADERS_])
+      .setFontWeight('bold')
+      .setBackground('#4B2E83')
+      .setFontColor('#FFFFFF');
+    if (typeof sh.setFrozenRows === 'function') sh.setFrozenRows(1);
+    if (typeof sh.setColumnWidth === 'function') {
+      sh.setColumnWidth(1, 185);
+      sh.setColumnWidth(2, 310);
+      sh.setColumnWidth(3, 280);
+      sh.setColumnWidth(4, 520);
+    }
+  } else if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, TA_EVAL_SETTINGS_HEADERS_.length)
+      .setValues([TA_EVAL_SETTINGS_HEADERS_])
+      .setFontWeight('bold')
+      .setBackground('#4B2E83')
+      .setFontColor('#FFFFFF');
+    if (typeof sh.setFrozenRows === 'function') sh.setFrozenRows(1);
+  }
+
+  const allValues = sh.getDataRange().getValues();
+  const header = (allValues[0] || []).map(function (h) { return String(h || '').trim().toLowerCase(); });
+  let keyCol = header.indexOf('setting');
+  if (keyCol === -1) keyCol = header.indexOf('setting_key');
+  if (keyCol === -1) keyCol = header.indexOf('key');
+  let valCol = header.indexOf('value');
+  if (keyCol === -1 || valCol === -1) {
+    if ((allValues[0] || []).length >= 3) { keyCol = 1; valCol = 2; }
+    else { keyCol = 0; valCol = 1; }
+  }
+
+  const rowIndexByCanonicalKey = {};
+  for (let r = 1; r < allValues.length; r++) {
+    const ck = canonicalTaEvalSettingKey_(allValues[r][keyCol]);
+    if (ck && rowIndexByCanonicalKey[ck] === undefined) {
+      rowIndexByCanonicalKey[ck] = r + 1;
+    }
+  }
+
+  const isSummer = clean.quarter.indexOf('Summer ') === 0;
+  const updates = [
+    {
+      section: 'Schedule & Deadlines',
+      setting: 'STEP_DAYS_BEFORE_END.prof_eval',
+      value: String(clean.stepDaysBeforeEnd.prof_eval),
+      description: 'Days before quarter end that instructor evaluation is due (negative = days after quarter end)'
+    },
+    {
+      section: 'Schedule & Deadlines',
+      setting: 'STEP_DAYS_BEFORE_END.ta_respond',
+      value: String(clean.stepDaysBeforeEnd.ta_respond),
+      description: 'Days before quarter end that TA response is due (negative = days after quarter end)'
+    },
+    {
+      section: 'Schedule & Deadlines',
+      setting: 'STEP_DAYS_BEFORE_END.prof_sign',
+      value: String(clean.stepDaysBeforeEnd.prof_sign),
+      description: 'Days before quarter end that instructor sign-off is due (0 = last day of finals; negative = days after)'
+    },
+    {
+      section: 'Quarter End Dates',
+      setting: clean.quarter,
+      value: clean.quarterEndDate,
+      description: isSummer ? 'Last day of full-term instruction (YYYY-MM-DD)' : 'Last day of finals (YYYY-MM-DD)'
+    }
+  ];
+
+  updates.forEach(function (u) {
+    const ck = canonicalTaEvalSettingKey_(u.setting);
+    const existingRow = rowIndexByCanonicalKey[ck];
+    if (existingRow) {
+      const cell = sh.getRange(existingRow, valCol + 1);
+      if (typeof cell.setNumberFormat === 'function') cell.setNumberFormat('@');
+      cell.setValue(u.value);
+    } else {
+      const nextRow = Math.max(2, sh.getLastRow() + 1);
+      const valCell = sh.getRange(nextRow, valCol + 1);
+      if (typeof valCell.setNumberFormat === 'function') valCell.setNumberFormat('@');
+      if (keyCol === 1 && valCol === 2) {
+        sh.getRange(nextRow, 1, 1, 4).setValues([[u.section, u.setting, u.value, u.description]]);
+      } else {
+        const rowArr = [];
+        const width = Math.max(keyCol, valCol) + 1;
+        for (let c = 0; c < width; c++) rowArr.push('');
+        rowArr[keyCol] = u.setting;
+        rowArr[valCol] = u.value;
+        sh.getRange(nextRow, 1, 1, width).setValues([rowArr]);
+      }
+      rowIndexByCanonicalKey[ck] = nextRow;
+    }
+  });
+
+  try { SpreadsheetApp.flush(); } catch (e) {}
+
+  const afterExt = readExternalTaEvalSettings_(settings, evalSs);
+  const beforeSummary = {
+    quarter: clean.quarter,
+    quarterEndDate: beforeParsed.quarterEndDates[clean.quarter] || '',
+    stepDaysBeforeEnd: beforeParsed.stepDaysBeforeEnd
+  };
+  const afterSummary = {
+    quarter: clean.quarter,
+    quarterEndDate: clean.quarterEndDate,
+    stepDaysBeforeEnd: clean.stepDaysBeforeEnd
+  };
+
+  const extAuditSh = evalSs.getSheetByName('Audit_Log');
+  if (extAuditSh) {
+    try {
+      extAuditSh.appendRow([
+        new Date().toISOString(),
+        actor,
+        'MANUAL_OVERRIDE',
+        'SETTINGS',
+        JSON.stringify(beforeSummary),
+        JSON.stringify(afterSummary),
+        JSON.stringify({ source: 'ta-allocation-workflow', updatedKeys: updates.map(function (u) { return u.setting; }) }),
+        ''
+      ]);
+    } catch (extAudErr) {}
+  }
+
+  logAudit_('UPDATE_TA_EVAL_DEADLINES', 'Settings', clean.quarter, JSON.stringify(beforeSummary), JSON.stringify(afterSummary), {
+    source: 'launch-step-8',
+    actor: actor
+  });
+
+  return {
+    ok: true,
+    exists: afterExt.exists,
+    settingsTabGid: afterExt.settingsTabGid,
+    settingsTabUrl: afterExt.settingsTabUrl,
+    quarter: clean.quarter,
+    quarterEndDate: clean.quarterEndDate,
+    stepDaysBeforeEnd: afterExt.parsed.stepDaysBeforeEnd,
+    minStepDays: afterExt.parsed.minStepDays,
+    dueDays: afterExt.parsed.dueDays,
+    reminderIntervalDays: afterExt.parsed.reminderIntervalDays,
+    maxReminders: afterExt.parsed.maxReminders,
+    tokenTtlDays: afterExt.parsed.tokenTtlDays,
+    quarterEndDates: afterExt.parsed.quarterEndDates
   };
 }
 
@@ -3293,9 +3726,12 @@ function normalizeTaEvaluationForWorkbench_(rawRow, opts) {
 }
 
 /**
- * Load and normalize TA Evaluations for the Workbench TA Evaluations tab
- * from TA_Evaluations_SafeMode (Safe Mode / Dry Run) or external TA_Evaluations
- * (Live Mode), wrapped in safe error handling so Workbench never crashes.
+ * Load and normalize TA Evaluations for the Workbench TA Evaluations tab.
+ * Reading external `TA_Evaluations` is strictly read-only, so live evaluation
+ * rows are ALWAYS read and matched to the active cycle (even when Safe Mode or
+ * a -DRYRUN cycle is active). When Safe Mode is active, sandbox rows from
+ * `TA_Evaluations_SafeMode` are also merged in, and live rows from other cycles
+ * are summarized via `otherCyclesTotal` and `otherCyclesTerms`.
  */
 function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) {
   const isSafe = Boolean(safeModeActive);
@@ -3304,67 +3740,137 @@ function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) 
   const cid = String(
     (cycleObj && typeof cycleObj === 'object' ? cycleObj.Cycle_ID : cycleObj) || ''
   ).trim();
-  const sourceLabel = isSafe
-    ? 'Safe-Mode Sandbox (TA_Evaluations_SafeMode)'
-    : 'Live TA Evaluation System (TA_Evaluations)';
-
-  let rawRows = [];
-  let error = '';
 
   function termMatchesCycle(termStr, cyc) {
-    if (!cyc || typeof cyc !== 'object') return true;
-    const hasCycleBounds = Boolean(cyc.Cycle_ID || cyc.Quarter_AU || cyc.Quarter_WI || cyc.Quarter_SP);
+    const cycObj = (cyc && typeof cyc === 'object')
+      ? cyc
+      : (cyc ? { Cycle_ID: String(cyc).trim() } : null);
+    if (!cycObj) return true;
+    const hasCycleBounds = Boolean(cycObj.Cycle_ID || cycObj.Quarter_AU || cycObj.Quarter_WI || cycObj.Quarter_SP);
     if (!hasCycleBounds) return true;
     if (typeof quarterBelongsToCycle_ === 'function') {
-      return Boolean(quarterBelongsToCycle_(termStr, cyc));
+      return Boolean(quarterBelongsToCycle_(termStr, cycObj));
     }
-    const baseCid = String(cyc.Cycle_ID || '').replace(/-DRYRUN$/i, '').trim();
+    const baseCid = String(cycObj.Cycle_ID || '').replace(/-DRYRUN$/i, '').trim();
     if (!baseCid) return true;
     const parsed = cycleFromQuarterTerm_(termStr);
-    if (!parsed || !parsed.cycleId) return true;
-    return parsed.cycleId === baseCid;
-  }
-
-  try {
-    if (isSafe) {
-      rawRows = readSafeModeEvalRows_().filter(function (r) {
-        return !cid || String(r.Cycle_ID || '').trim() === cid;
-      });
-    } else {
-      rawRows = readExternalTaEvaluations_().filter(function (r) {
-        return termMatchesCycle(r.Term, cycleObj);
-      });
+    if (parsed && parsed.cycleId) {
+      return parsed.cycleId === baseCid;
     }
-  } catch (e) {
-    rawRows = [];
-    error = String(e && e.message ? e.message : e);
+    const sumMatch = String(termStr || '').trim().match(/^(?:SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})$/i);
+    if (sumMatch) {
+      const yr = sumMatch[1].length === 2 ? parseInt('20' + sumMatch[1], 10) : parseInt(sumMatch[1], 10);
+      const sumCid = (yr - 1) + '-' + String(yr).slice(-2);
+      return sumCid === baseCid;
+    }
+    return true;
   }
 
-  const rows = rawRows.map(function (r) {
+  let allLiveRows = [];
+  let liveError = '';
+  try {
+    const loadedLive = readExternalTaEvaluations_();
+    if (Array.isArray(loadedLive)) allLiveRows = loadedLive;
+  } catch (e) {
+    allLiveRows = [];
+    liveError = String(e && e.message ? e.message : e);
+  }
+
+  const matchingLiveRaw = [];
+  const otherTermsSet = {};
+  let otherCyclesTotal = 0;
+  allLiveRows.forEach(function (r) {
+    if (termMatchesCycle(r.Term, cycleObj)) {
+      matchingLiveRaw.push(r);
+    } else {
+      otherCyclesTotal++;
+      const tLabel = String(r.Term || '').trim();
+      if (tLabel) otherTermsSet[tLabel] = true;
+    }
+  });
+  const otherCyclesTerms = Object.keys(otherTermsSet).sort();
+
+  const liveNormalized = matchingLiveRaw.map(function (r) {
     return normalizeTaEvaluationForWorkbench_(r, {
-      isSafeMode: isSafe,
+      isSafeMode: false,
       appUrl: baseUrl,
       settings: s
     });
-  }).sort(function (a, b) {
+  });
+
+  let sandboxNormalized = [];
+  let sandboxError = '';
+  if (isSafe) {
+    try {
+      const safeRaw = readSafeModeEvalRows_().filter(function (r) {
+        return !cid || String(r.Cycle_ID || '').trim() === cid;
+      });
+      sandboxNormalized = safeRaw.map(function (r) {
+        return normalizeTaEvaluationForWorkbench_(r, {
+          isSafeMode: true,
+          appUrl: baseUrl,
+          settings: s
+        });
+      });
+    } catch (e) {
+      sandboxNormalized = [];
+      sandboxError = String(e && e.message ? e.message : e);
+    }
+  }
+
+  const seenIds = {};
+  const rows = [];
+  sandboxNormalized.forEach(function (item) {
+    const idKey = item.evaluationId ? String(item.evaluationId).toUpperCase() : '';
+    if (idKey && seenIds[idKey]) return;
+    if (idKey) seenIds[idKey] = true;
+    rows.push(item);
+  });
+  liveNormalized.forEach(function (item) {
+    const idKey = item.evaluationId ? String(item.evaluationId).toUpperCase() : '';
+    if (idKey && seenIds[idKey]) return;
+    if (idKey) seenIds[idKey] = true;
+    rows.push(item);
+  });
+
+  rows.sort(function (a, b) {
     const tCmp = String(a.term || '').localeCompare(String(b.term || ''));
     if (tCmp !== 0) return tCmp;
     const cCmp = String(a.courseCode || '').localeCompare(String(b.courseCode || ''));
     if (cCmp !== 0) return cCmp;
-    return String(a.taName || a.taEmail || '').localeCompare(String(b.taName || b.taEmail || ''));
+    const nCmp = String(a.taName || a.taEmail || '').localeCompare(String(b.taName || b.taEmail || ''));
+    if (nCmp !== 0) return nCmp;
+    return String(a.evaluationId || '').localeCompare(String(b.evaluationId || ''));
   });
 
   let completed = 0;
   let inProgress = 0;
   let notStarted = 0;
   let escalated = 0;
+  let liveCount = 0;
+  let sandboxCount = 0;
   rows.forEach(function (r) {
+    if (r.isSafeMode) sandboxCount++;
+    else liveCount++;
     const st = String(r.status || '').toUpperCase().trim();
     if (st === 'COMPLETED' || st === 'PDF_GENERATING') completed++;
     else if (st === 'ESCALATED' || st === 'OVERDUE' || st === 'EXPIRED') escalated++;
     else if (st === 'NOT_STARTED' || !st) notStarted++;
     else inProgress++;
   });
+
+  let sourceLabel = 'Live TA Evaluation System (TA_Evaluations)';
+  if (liveCount > 0 && sandboxCount > 0) {
+    sourceLabel = 'Live TA_Evaluations + Safe-Mode Sandbox';
+  } else if (liveCount > 0) {
+    sourceLabel = 'Live TA Evaluation System (TA_Evaluations)';
+  } else if (sandboxCount > 0) {
+    sourceLabel = 'Safe-Mode Sandbox (TA_Evaluations_SafeMode)';
+  } else if (isSafe) {
+    sourceLabel = 'Live TA_Evaluations + Safe-Mode Sandbox';
+  }
+
+  const error = [liveError, sandboxError].filter(Boolean).join('; ');
 
   return {
     rows: rows,
@@ -3374,7 +3880,11 @@ function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) 
       inProgress: inProgress,
       notStarted: notStarted,
       escalated: escalated,
-      isSafeMode: isSafe
+      isSafeMode: isSafe,
+      liveCount: liveCount,
+      sandboxCount: sandboxCount,
+      otherCyclesTotal: otherCyclesTotal,
+      otherCyclesTerms: otherCyclesTerms
     },
     sourceLabel: sourceLabel,
     error: error
@@ -3416,6 +3926,12 @@ if (typeof module !== 'undefined' && module.exports) {
     sendSafeModeEvalReminder,
     cleanupSafeModeEvaluations,
     nextLiveEvaluationNumber_,
+    parseExternalTaEvalSettings_,
+    readExternalTaEvalSettings_,
+    liveTaEvalDueDate_,
+    validateTaEvalDeadlineUpdate_,
+    getLiveTaEvalDeadlineSettings,
+    saveLiveTaEvalDeadlineSettings,
     composeLiveTaEvalEmail_,
     summarizeLiveTaEvaluations_,
     getLiveTaEvaluationsSummary,

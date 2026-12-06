@@ -34,7 +34,9 @@ function ensureLogsSheet_() {
 }
 
 function log_(level, functionName, message, context = {}, extras = {}) {
-  if (LOG_LEVELS[level] < CURRENT_LOG_LEVEL) return;
+  const configured = LOG_LEVELS[String(C_().LOG_LEVEL || 'INFO').toUpperCase()];
+  const minLevel = configured !== undefined ? configured : CURRENT_LOG_LEVEL;
+  if (LOG_LEVELS[level] < minLevel) return;
   const sheet = ensureLogsSheet_();
   const timestamp = new Date().toISOString();
   const actorEmail = extras.actorEmail || getCurrentUserEmailSafe_();

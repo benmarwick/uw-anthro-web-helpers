@@ -386,24 +386,24 @@ test('V5: buildCourseFillBulletSvg scales independently per course (1/1 purple f
   };
   vm.runInNewContext(fnMatch[0], ctx);
 
-  // 1/1 -> 100% Husky purple bar (width 144), tick at x=144
+  // 1/1 -> 1 full Husky purple slot in Left Demand Zone (width 74), target tick at x=78
   const full1 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ANTH 101', slotsNeeded: 1, filled: 1, gap: 0, eligible: 4, waitlisted: 3 });
-  assert(full1.includes('width="144" height="10" fill="#4B2E83"'), '1/1 must fill 100% (144px) Husky purple');
-  assert(full1.includes('x="144" y="3" width="2.5" height="16" fill="#1F2933"'), '1/1 target tick must sit at right edge x=144');
+  assert(full1.includes('viewBox="0 0 164 22"') && full1.includes('width="74" height="10" fill="#4B2E83"'), '1/1 must fill full 74px Left Demand Zone in Husky purple');
+  assert(full1.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '1/1 target tick must sit at x=78');
 
-  // 1/2 -> 50% gold bar (width 72), tick at x=144
+  // 1/2 -> 1 filled purple slot + 1 hollow gold open slot in Left Demand Zone, target tick at x=78
   const half = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 5, waitlisted: 4 });
-  assert(half.includes('width="72" height="10" fill="#85754D"'), '1/2 must fill 50% (72px) UW gold');
-  assert(half.includes('x="144" y="3" width="2.5" height="16" fill="#1F2933"'), '1/2 target tick must sit at right edge x=144');
+  assert(half.includes('fill="#4B2E83"') && half.includes('fill="#FCF8EE" stroke="#85754D"'), '1/2 must render 1 purple filled slot + 1 gold hollow open slot');
+  assert(half.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '1/2 target tick must sit at x=78');
 
-  // 3/2 -> target tick at 2/3 of 144 = 96; purple 0..96 + gold extension 96..144 (width 48)
+  // 3/2 -> 2 filled purple slots left of tick + 1 gold extra-slot block right of tick (x=82)
   const extra = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ANTH 202', slotsNeeded: 2, filled: 3, gap: -1, eligible: 9, waitlisted: 6 });
-  assert(extra.includes('x="0" y="6" width="96" height="10" fill="#4B2E83"'), '3/2 must draw purple up to 2/3 tick (96px)');
-  assert(extra.includes('x="96" y="6" width="48" height="10" fill="#85754D"'), '3/2 must draw gold extension past tick (48px)');
-  assert(extra.includes('x="96" y="3" width="2.5" height="16" fill="#1F2933"'), '3/2 target tick must sit at x=96');
+  assert((extra.match(/fill="#4B2E83"/g) || []).length === 2, '3/2 must draw 2 purple slots left of tick');
+  assert(extra.includes('x="82" y="6" width="7" height="10" fill="#85754D"'), '3/2 must draw gold extra-slot block right of tick');
+  assert(extra.includes('x="78" y="2" width="2" height="18" fill="#1F2933"'), '3/2 target tick must sit at x=78');
   assert(extra.includes('+1 extra') && !/\stitle="/i.test(extra) && !/<title[\s>]/i.test(extra));
 
-  assert(wbHtml.includes('Full bar = Needed TAs for this course · Purple = Staffed · Gold = Open/Extra'), 'Updated V5 inline legend must appear in WorkbenchPage.html');
+  assert(wbHtml.includes('Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips'), 'Updated W2 inline legend must appear in WorkbenchPage.html');
 });
 
 // ---------------------------------------------------------------------------

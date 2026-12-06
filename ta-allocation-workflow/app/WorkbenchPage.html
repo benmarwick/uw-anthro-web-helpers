@@ -22,18 +22,18 @@
     .asg-header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px 14px; margin-bottom:8px; }
     .asg-inline-legend { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--muted); line-height:1.35; }
     .asg-inline-legend strong { color:#4B5563; font-weight:600; }
-    .cycle-switcher { display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.2); }
-    .cycle-switcher.show { display:flex; }
-    .cycle-switcher-btns { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .hdr-title-row { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin-top:3px; }
+    .cycle-switcher { display:none; align-items:center; gap:6px; flex-wrap:wrap; }
+    .cycle-switcher.show { display:inline-flex; }
+    .cycle-switcher-btns { display:flex; gap:5px; flex-wrap:wrap; align-items:center; }
     .cycle-switcher-lbl { font-size:11px; font-weight:700; color:rgba(255,255,255,0.88); text-transform:uppercase; letter-spacing:.04em; }
-    .cycle-switcher-note { font-size:11px; color:rgba(255,255,255,0.82); }
-    .year-btn, .cycle-btn { background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; line-height:1.3; }
+    .year-btn, .cycle-btn { background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; padding:2px 8px; font-size:11px; font-weight:600; cursor:pointer; line-height:1.3; }
     .year-btn:hover, .cycle-btn:hover { background:rgba(255,255,255,0.24); border-color:var(--gold-soft); }
     .year-btn.active, .cycle-btn.active { background:#fff; color:var(--dark); border-color:var(--gold-soft); font-weight:700; }
     .year-btn .uw-spin, .cycle-btn .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
     .year-btn.active .uw-spin, .cycle-btn.active .uw-spin { border-color:rgba(75,46,131,0.25); border-top-color:var(--primary); }
     .year-btn:disabled, .cycle-btn:disabled { opacity:.75; cursor:wait; }
-    .cycle-switcher select { width:auto; min-width:140px; font-size:11px; padding:3px 7px; background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; }
+    .cycle-switcher select { width:auto; min-width:130px; font-size:11px; padding:2px 7px; background:rgba(255,255,255,0.14); color:#fff; border:1px solid rgba(255,255,255,0.34); border-radius:4px; }
     .cycle-switcher select option { background:#fff; color:var(--text); }
     .tab-strip { display:flex; gap:6px; margin-bottom:14px; border-bottom:2px solid var(--border); padding-bottom:0; flex-wrap:wrap; }
     .tab-btn { background:transparent; border:1px solid transparent; border-bottom:none; padding:9px 16px; font-size:14px; font-weight:600; color:var(--muted); cursor:pointer; border-radius:6px 6px 0 0; margin-bottom:-2px; }
@@ -272,7 +272,10 @@
       <div class="row">
         <div>
           <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
-          <h1 style="margin:3px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+          <div class="hdr-title-row">
+            <h1 style="margin:0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+            <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
+          </div>
         </div>
         <div class="hdr-actions">
         <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
@@ -313,7 +316,6 @@
         </button>
         </div>
       </div>
-      <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
     </div>
   </header>
 
@@ -2019,32 +2021,62 @@
       updateBatchButtons();
     }
 
-    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + PER-COURSE BULLET CHART) ---
+    // --- TAB 2: COURSE FILL RATE & EXPANDABLE RANKED APPLICANTS (SORT + FILTER + TWO-ZONE SLOT-AND-RESERVE GLYPH) ---
     function buildCourseFillBulletSvg(c) {
       const needed = Math.max(1, Number(c.slotsNeeded || 1));
       const filled = Math.max(0, Number(c.filled || 0));
       const eligible = Math.max(0, Number(c.eligible || 0));
       const waitlisted = Math.max(0, Number(c.waitlisted || 0));
+      const reserve = Math.max(0, eligible - needed);
+      const extra = Math.max(0, filled - needed);
 
-      const W = 148;
+      const W = 164;
       const H = 22;
-      const innerW = 144;
-      let barsHtml = '';
-      let tickX = innerW;
+      const demandX = 2;
+      const demandW = 74;
+      const supplyW = eligible > 0 ? Math.round((Math.min(eligible, needed) / needed) * demandW * 10) / 10 : 0;
 
-      if (filled <= needed) {
-        const fillW = filled > 0 ? Math.max(2, Math.round((filled / needed) * innerW * 10) / 10) : 0;
-        const barFill = filled >= needed ? '#4B2E83' : '#85754D';
-        tickX = innerW;
-        if (fillW > 0) {
-          barsHtml = '<rect x="0" y="6" width="' + fillW + '" height="10" fill="' + barFill + '" rx="1.5"/>';
+      // Discrete unit slot segments inside Left Demand Zone (x=2..76)
+      const slotGap = needed > 1 ? Math.min(3, Math.max(1.5, Math.round((12 / needed) * 10) / 10)) : 0;
+      const slotW = Math.max(2, Math.round(((demandW - slotGap * (needed - 1)) / needed) * 10) / 10);
+      const filledInDemand = Math.min(filled, needed);
+      let slotsHtml = '';
+      for (let idx = 0; idx < needed; idx++) {
+        const sx = Math.round((demandX + idx * (slotW + slotGap)) * 10) / 10;
+        if (idx < filledInDemand) {
+          slotsHtml += '<rect x="' + sx + '" y="6" width="' + slotW + '" height="10" fill="#4B2E83" rx="1.5"/>';
+        } else {
+          slotsHtml += '<rect x="' + sx + '" y="6" width="' + slotW + '" height="10" fill="#FCF8EE" stroke="#85754D" stroke-width="1.2" rx="1.5"/>';
         }
-      } else {
-        tickX = Math.max(2, Math.min(innerW - 4, Math.round((needed / filled) * innerW * 10) / 10));
-        const extraW = Math.max(2, Math.round((innerW - tickX) * 10) / 10);
-        barsHtml =
-          '<rect x="0" y="6" width="' + tickX + '" height="10" fill="#4B2E83" rx="1.5"/>' +
-          '<rect x="' + tickX + '" y="6" width="' + extraW + '" height="10" fill="#85754D" rx="1.5"/>';
+      }
+
+      // Right Reserve Bench Zone (x=82..162): extra assigned slots (gold) + eligible reserve pips (lavender)
+      let rightHtml = '';
+      let rx = 82;
+      if (extra > 0) {
+        const showExtra = Math.min(extra, 3);
+        for (let ei = 0; ei < showExtra; ei++) {
+          rightHtml += '<rect x="' + rx + '" y="6" width="7" height="10" fill="#85754D" rx="1.5"/>';
+          rx += 9;
+        }
+        if (extra > 3) {
+          rightHtml += '<text x="' + rx + '" y="14.5" font-size="9.5" font-weight="700" fill="#85754D" font-family="system-ui,-apple-system,sans-serif">+' + (extra - 3) + '</text>';
+          rx += 16;
+        }
+        rx += 2;
+      }
+      if (reserve > 0) {
+        const maxBenchPips = extra === 0
+          ? (reserve > 10 ? 9 : reserve)
+          : Math.min(reserve > 10 ? 9 : reserve, Math.max(1, Math.floor((142 - rx) / 6)));
+        for (let pi = 0; pi < maxBenchPips; pi++) {
+          const px = rx + pi * 6;
+          rightHtml += '<rect x="' + px + '" y="6" width="4" height="10" fill="#B4A7CE" rx="1"/>';
+        }
+        if (reserve > maxBenchPips) {
+          const tx = rx + maxBenchPips * 6 + 1;
+          rightHtml += '<text x="' + tx + '" y="14.5" font-size="9.5" font-weight="600" fill="#5F6368" font-family="system-ui,-apple-system,sans-serif">+' + (reserve - maxBenchPips) + '</text>';
+        }
       }
 
       const gap = Number(c.gap !== undefined ? c.gap : (needed - filled));
@@ -2053,12 +2085,14 @@
       else if (gap < 0) gapText = '+' + Math.abs(gap) + ' extra';
 
       const tip = (c.quarter || '') + ' ' + (c.course || '') + ' — Filled: ' + filled + ' of ' + needed +
-        ' needed (' + gapText + ') · Eligible pool: ' + eligible + ' · Waitlisted: ' + waitlisted;
+        ' needed (' + gapText + ') · Eligible pool: ' + eligible + ' (spare bench reserve: ' + reserve + ') · Waitlisted: ' + waitlisted;
 
       const svg = '<svg class="fill-bullet-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-        '<rect x="0" y="4" width="' + innerW + '" height="14" fill="#F2F0F7" rx="2"/>' +
-        barsHtml +
-        '<rect x="' + tickX + '" y="3" width="2.5" height="16" fill="#1F2933" rx="0.5"/>' +
+        '<rect x="' + demandX + '" y="4" width="' + demandW + '" height="14" fill="#F2F0F7" rx="2"/>' +
+        (supplyW > 0 ? ('<rect x="' + demandX + '" y="4" width="' + supplyW + '" height="14" fill="#EAE6F3" rx="2"/>') : '') +
+        slotsHtml +
+        '<rect x="78" y="2" width="2" height="18" fill="#1F2933" rx="0.5"/>' +
+        rightHtml +
         '</svg>';
 
       return '<div class="fill-bullet-cell">' + svg +
@@ -2077,7 +2111,7 @@
 
       const staffedTotal = allFill.filter(c => c.gap <= 0).length;
       const openTotal = allFill.length - staffedTotal;
-      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Full bar = Needed TAs for this course · Purple = Staffed · Gold = Open/Extra (click any row to inspect ranked candidates).';
+      document.getElementById('fillTallyLine').textContent = '🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open · Left of tick = Filled (purple) vs Open (gold) slots of Needed · Right of tick = Eligible reserve pips (click any row to inspect ranked candidates).';
       const rankNote = (WB.actionTimestamps && WB.actionTimestamps.rankingRunLabel) ? (' · ' + WB.actionTimestamps.rankingRunLabel) : '';
       document.getElementById('fillSummaryBadge').textContent = 'Courses: 🟢 ' + staffedTotal + ' staffed · 🔴 ' + openTotal + ' open' + rankNote;
 
@@ -2272,7 +2306,7 @@
         return html;
       }).join('');
 
-      const bulletColTip = 'Per-course bullet bar: full bar = Needed TAs for this course; Husky purple = Staffed; gold = Open or extra slots past the target tick. Hover any bar for exact numbers.';
+      const bulletColTip = 'Per-course slot-and-reserve glyph: left of black tick = Filled (purple) vs Open (gold) slots of Needed; right of tick = Extra slots (gold) and Eligible reserve pips (lavender). Hover any glyph for exact numbers.';
       const staffingTip = 'Course staffing status: Need N = open TA slots to fill; Full = all requested slots filled; +N extra = extra TA slots assigned beyond forecast.';
       document.getElementById('fillTable').innerHTML =
         '<table><thead><tr>' +
@@ -3152,6 +3186,10 @@
 
       const tbody = document.getElementById('evalsBody');
       if (!tbody) return;
+      const sum = WB.taEvaluationsSummary || {};
+      const hasMixedSources = (allRows.some(r => r.isSafeMode) && allRows.some(r => !r.isSafeMode)) ||
+        (Number(sum.liveCount || 0) > 0 && Number(sum.sandboxCount || 0) > 0);
+
       const rowsHtml = rows.map(ev => {
         const eid = String(ev.evaluationId || (ev.term + '|' + ev.courseCode + '|' + ev.taEmail));
         const expanded = EXPANDED_EVAL_IDS.has(eid);
@@ -3181,9 +3219,13 @@
         if (ev.formUrl) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.formUrl) + '" onclick="event.stopPropagation()" data-tip="Open live TA Evaluation form" aria-label="Open TA Evaluation form">Form ↗</a>');
         if (!linkParts.length) linkParts.push('<span class="muted">—</span>');
 
+        const sandboxTag = (hasMixedSources && ev.isSafeMode)
+          ? ' <span class="tag warn" style="margin-left:4px">Sandbox</span>'
+          : '';
+
         let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleEvalExpand(\'' + esc(eid).replace(/'/g, "\\'") + '\')">' +
           '<td style="text-align:center"><button type="button" class="expand-btn" aria-label="Toggle full evaluation text">' + (expanded ? '▾' : '▸') + '</button></td>' +
-          '<td><strong>' + esc(ev.term || '—') + '</strong><br>' + courseTipSpan(ev.courseCode, true) + '</td>' +
+          '<td><strong>' + esc(ev.term || '—') + '</strong>' + sandboxTag + '<br>' + courseTipSpan(ev.courseCode, true) + '</td>' +
           '<td>' + taDisplay + '</td>' +
           '<td class="' + stClass + '"><strong>' + esc(ev.status || 'NOT_STARTED') + '</strong>' + dateNote + '</td>' +
           '<td>' + ratingBadge + tsBadge + '</td>' +
@@ -3195,7 +3237,20 @@
         return html;
       }).join('');
 
-      tbody.innerHTML = rowsHtml || '<tr><td colspan="6" class="muted">No TA evaluations match this filter for the selected academic cycle.</td></tr>';
+      let emptyMsg = 'No TA evaluations match this filter for the selected academic cycle.';
+      if (allRows.length === 0) {
+        if (Number(sum.otherCyclesTotal || 0) > 0) {
+          const otherTerms = Array.isArray(sum.otherCyclesTerms) && sum.otherCyclesTerms.length
+            ? sum.otherCyclesTerms.join(', ')
+            : 'other terms';
+          emptyMsg = 'No TA evaluations yet for ' + esc(ACTIVE_CYCLE_ID) + ' (' + Number(sum.otherCyclesTotal) +
+            ' live evaluation(s) exist for ' + esc(otherTerms) + ' — switch academic year in the header to view them).';
+        } else {
+          emptyMsg = 'No TA evaluations recorded yet for ' + esc(ACTIVE_CYCLE_ID) + '.';
+        }
+      }
+
+      tbody.innerHTML = rowsHtml || ('<tr><td colspan="6" class="muted">' + emptyMsg + '</td></tr>');
     }
 
     function renderCycleSwitcher(d) {
@@ -3244,8 +3299,7 @@
           '<span class="cycle-switcher-lbl">AY:</span>' +
           btnsHtml +
           extraHtml +
-        '</div>' +
-        '<span class="cycle-switcher-note">Viewing <strong>' + esc(curId) + '</strong> only</span>';
+        '</div>';
       bar.classList.add('show');
     }
 
