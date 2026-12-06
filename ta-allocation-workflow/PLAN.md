@@ -557,6 +557,25 @@ Wave Y tasks
 3.  show TA evaluation due dates in Cycle Dates & Contract Starts as read-only rows with a tooltip and jump link to Step 8 (rather than duplicating editable inputs in two places).
 4.  for Separating Annual Steps (1-5) from Quarterly Steps (6-8) do Option A: Two Grouped Sub-Sections Inside One Table
 
+Wave Z tasks
+
+1. On the Unified Per-Student View we want a section at the bottom on 'Unsatisfactory Performance and Progress Documentation' that we can unfold to allow us to track and keep detailed records relating to https://grad.uw.edu/policies/3-7-academic-performance-and-progress/ This has to be managed very carefully. We need to ensure we have extensive documentation and detailed decision recording and time stamps for all steps in chronological order.  Make a plan where we can generate the emails for Academic Notification/Alert/Drop, record the full text of the emails in the app, record deadlines for resolution, track the status and deadlines on the top part of the page with a banner indicating the status, date to resolve, and countdown. This all needs exact word guidance from this page https://grad.uw.edu/policies/3-7-academic-performance-and-progress/ to the GPC to ensure precise policy compliance. We need pop-ups like 'this is a potentially high-consequence action, please confirm you want to proceed.' before any emails are sent using this panel, clearly showing who will receive and who the sender is.
+2. If a student is on alert they are not eligible for a TA position, so connect the status on the unified per student view page to the TA eligibility processor. 
+3. On the Unified Per-Student View we want a section 'GPA meeting log' that unfolds to show a panel where the GPA can record some notes about a meeting with the student. Include a prominant date stamp on the notes. These should be visible with most recent at the top. Make a plan for a way for the GPA to record TODO items within or near the note, then make a page that only the GPA can see that lists the TODO items recorded across all notes in all students, and a way to change their status to something like 'not started', 'in progress', 'completed', and a filter to show items with just one status. Present multiple options for doing this, and recommend the most user-friendly, simple and elegant option for someone who is a beginner computer user. We should also have the notes stored in a google sheet that is the single source version of truth in case the GPA cannot access the website. 
+4. GPC Launch Control Center (2026-27) and Workbench should have a live indicator next to the page title, a subtle pulsing green traffic light emoji with a detailed tool-tip that includes instructions on how to switch to a dry run, eg. 'Live TA Evaluation System (TA_Evaluations)'
+4a. Where ever we have an indicator that some workflow is live, add this same subtle pulsing green traffic light emoji with a detailed tool-tip that includes instructions on how to switch to a dry run
+5. graphic devices for Annual (A1–A5) and Quarterly (Q1–Q3) workflows need to be separate, omit connecting line between A5 and Q1
+5a. tool-tips for these progress visual devices are stale, still shoe step numbers from table as it was before wave Y
+6. under 'Quarterly Operations' in the 'End-to-End Workflow Status ' table, add a row between Q2 and Q3 that is the 'instructor feedback on graduate students in courses' from here, and have it unfold with info and actions from here: https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/grad-progress-review-workflow
+7. change 'Annual Cycle Setup' to 'Annual Cycle'
+8. under 'Annual Cycle' in the 'End-to-End Workflow Status ' table, add a row after A5  that is the 'annual review of graduate students' from here, and have it unfold with info and actions from here: https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/grad-progress-review-workflow
+9. on the workbench -> Editable Assignments (with Persistent GPC Notes) I see '🔴 Course needs TA (1)' but in the table I don't see any courses like this. Diagnose and prevent from ever happening again
+10. on the workbench -> Editable Assignments (with Persistent GPC Notes), when a filter is applied, the key should change to show the count in view e.g. 'Key: 🟢 Course staffed (14 in view, total of 31) 🔴 Course needs TA (0) ⭐ Guaranteed funding (25 in view, totoa of 25 )
+11. on the workbench -> Editable Assignments (with Persistent GPC Notes) the numbers in the key don't agree with the numbers in table title eg "Course Fill & Ranked Pool (12/32)" vs 'Key: 🟢 Course staffed (31)' , so they are off by one.  Diagnose and prevent from ever happening again
+12. in the table 'Course Fill Rate & Click-to-Expand Ranked Applicants' include a delete button following exactly the same way we have a delete button in each row of 'Editable Assignments (with Persistent GPC Notes)'
+13. In 'Allocation summary' include at the bottom a table of every applicant with their status, if assigned, the full details of the assignment, if not assigned, a summary of what courses they are eligble to TA for, and where they rank for each one. 
+ 
+
 
 
 

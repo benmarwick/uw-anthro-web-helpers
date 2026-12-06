@@ -642,6 +642,32 @@ function buildLaunchStageMetrics_(datasets) {
     const st = String(a.Assignment_Status || '').toUpperCase().trim();
     return ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'].indexOf(st) !== -1;
   });
+  function launchQuarterNormKey_(rawQ) {
+    const s = String(rawQ || '').trim().toUpperCase();
+    if (!s) return '';
+    const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(\d{2,4})?$/);
+    if (!m) return s;
+    const p = m[1];
+    const season = (p.indexOf('AU') === 0 || p.indexOf('FA') === 0) ? 'AU'
+      : (p.indexOf('WI') === 0 ? 'WI' : (p.indexOf('SP') === 0 ? 'SP' : 'SU'));
+    const yr = m[2] ? m[2].slice(-2) : '';
+    return season + yr;
+  }
+  const cycleQuarterCodes = (function () {
+    const defs = defaultCycleDatesFor_(cycleId);
+    const list = [
+      cycle.Quarter_AU || defs.quarterAu,
+      cycle.Quarter_WI || defs.quarterWi,
+      cycle.Quarter_SP || defs.quarterSp
+    ].map(function (q) { return String(q || '').trim(); }).filter(Boolean);
+    const seenQ = {};
+    const out = [];
+    list.forEach(function (q) {
+      if (!seenQ[q]) { seenQ[q] = true; out.push(q); }
+    });
+    return out;
+  })();
+
   let jdCompleted = 0;
   let jdTaPending = 0;
   let jdInstrPending = 0;
@@ -650,6 +676,35 @@ function buildLaunchStageMetrics_(datasets) {
     if (js === 'COMPLETED' || js === 'SIGNED') jdCompleted++;
     else if (js === 'TA_REVIEW_PENDING') jdTaPending++;
     else jdInstrPending++;
+  });
+  const jdByQuarter = {};
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qNorm = launchQuarterNormKey_(qCode);
+    const qAsgs = activeAssignments.filter(function (a) { return launchQuarterNormKey_(a.Quarter) === qNorm; });
+    let qDone = 0;
+    let qTa = 0;
+    let qInstr = 0;
+    qAsgs.forEach(function (a) {
+      const js = String(a.Job_Desc_Status || '').toUpperCase().trim();
+      if (js === 'COMPLETED' || js === 'SIGNED') qDone++;
+      else if (js === 'TA_REVIEW_PENDING') qTa++;
+      else qInstr++;
+    });
+    const qTotal = qAsgs.length;
+    const qPct = qTotal ? Math.round((qDone / qTotal) * 100) : 0;
+    jdByQuarter[qCode] = {
+      quarter: qCode,
+      done: qDone,
+      total: qTotal,
+      pending: qTa,
+      pct: qPct,
+      detail: qDone + ' signed · ' + qTa + ' awaiting TA · ' + qInstr + ' awaiting instructor',
+      bulletSvg: buildMetricBulletSvg_(qDone, qTotal, {
+        pending: qTa,
+        alert: false,
+        ariaLabel: 'Q1 Job Descriptions (' + qCode + '): ' + qDone + ' of ' + qTotal + ' (' + qPct + '%)'
+      })
+    };
   });
 
   // Stage 7 (Wave S): Mid-Quarter TA Check-Ins
@@ -705,6 +760,38 @@ function buildLaunchStageMetrics_(datasets) {
   });
   const mqTotalActive = mqRows.length;
   const mqResponded = mqSubmitted + mqReviewed;
+  const mqByQuarter = {};
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qNorm = launchQuarterNormKey_(qCode);
+    const qRows = mqRows.filter(function (r) { return launchQuarterNormKey_(r.quarter) === qNorm; });
+    let qRev = 0;
+    let qSub = 0;
+    let qInv = 0;
+    let qNot = 0;
+    qRows.forEach(function (r) {
+      const st = String(r.status || 'NOT_SENT').toUpperCase();
+      if (st === 'REVIEWED') qRev++;
+      else if (st === 'SUBMITTED') qSub++;
+      else if (st === 'INVITED') qInv++;
+      else qNot++;
+    });
+    const qTotal = qRows.length;
+    const qResp = qRev + qSub;
+    const qPct = qTotal ? Math.round((qResp / qTotal) * 100) : 0;
+    mqByQuarter[qCode] = {
+      quarter: qCode,
+      done: qResp,
+      total: qTotal,
+      pending: qInv,
+      pct: qPct,
+      detail: qResp + ' responded (' + qRev + ' reviewed, ' + qSub + ' awaiting review) · ' + qInv + ' invited · ' + qNot + ' not sent',
+      bulletSvg: buildMetricBulletSvg_(qResp, qTotal, {
+        pending: qInv,
+        alert: false,
+        ariaLabel: 'Q2 Mid-Quarter Check-In (' + qCode + '): ' + qResp + ' of ' + qTotal + ' (' + qPct + '%)'
+      })
+    };
+  });
 
   // Stage 8: Synced TA Evaluations & Weekly Timesheets (+ per-quarter summary for Wave J3)
   let evalCompleted = 0;
@@ -1014,11 +1101,43 @@ function buildLaunchStageMetrics_(datasets) {
   const rankOfferTotal = totalNeededSlots || assignments.length;
   const evalInProgress = Math.max(0, evalStarted - evalCompleted);
   const evalNotStarted = Math.max(0, activeAssignments.length - evalStarted);
+  const evalByQuarter = {};
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qNorm = launchQuarterNormKey_(qCode);
+    const qAsgs = activeAssignments.filter(function (a) { return launchQuarterNormKey_(a.Quarter) === qNorm; });
+    let qEvalDone = 0;
+    let qEvalStart = 0;
+    let qTsUp = 0;
+    qAsgs.forEach(function (a) {
+      const es = String(a.Eval_Status || '').toUpperCase().trim();
+      if (es === 'COMPLETED') qEvalDone++;
+      if (es && es !== 'NOT_STARTED') qEvalStart++;
+      if (String(a.Eval_Timesheet_Uploaded || '').toUpperCase() === 'YES') qTsUp++;
+    });
+    const qTotal = qAsgs.length;
+    const qPend = Math.max(0, qEvalStart - qEvalDone);
+    const qPct = qTotal ? Math.round((qEvalDone / qTotal) * 100) : 0;
+    evalByQuarter[qCode] = {
+      quarter: qCode,
+      done: qEvalDone,
+      total: qTotal,
+      pending: qPend,
+      pct: qPct,
+      detail: qTsUp + '/' + qTotal + ' timesheets archived · ' + qEvalDone + '/' + qTotal + ' evals signed',
+      bulletSvg: buildMetricBulletSvg_(qEvalDone, qTotal, {
+        pending: qPend,
+        alert: false,
+        ariaLabel: 'Q3 Evaluations & Timesheets (' + qCode + '): ' + qEvalDone + ' of ' + qTotal + ' (' + qPct + '%)'
+      })
+    };
+  });
 
   const tasks = [
     {
       key: 'prepareCycle',
       step: '1',
+      cadence: 'annual',
+      cadenceCode: 'A1',
       label: 'Prepare Cycle, Roster & Pre-Fill',
       tooltip: 'Step 1 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
       description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
@@ -1050,6 +1169,8 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'facultyReview',
       step: '2',
+      cadence: 'annual',
+      cadenceCode: 'A2',
       label: 'Collect Faculty Course Updates',
       tooltip: stageTooltips.facultyReview,
       description: 'Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update Portal, confirming no changes or proposing edits and new courses for the upcoming cycle.',
@@ -1077,6 +1198,8 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'forecastCoverage',
       step: '3',
+      cadence: 'annual',
+      cadenceCode: 'A3',
       label: 'Curate & Publish ASE Document',
       tooltip: stageTooltips.forecastCoverage,
       description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the GPC Curation Console, then merge Part I and Part II to publish the official ASE Document snapshot. Courses without ASE criteria remain open to all eligible graduate students.',
@@ -1108,6 +1231,8 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'applicationsAndFunding',
       step: '4',
+      cadence: 'annual',
+      cadenceCode: 'A4',
       label: 'Collect Student Applications & Verify Funding',
       tooltip: stageTooltips.applicationsAndFunding,
       description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are verified via Drive OCR and the multi-year Student Funding Ledger.',
@@ -1149,6 +1274,8 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'rankAndSendOffers',
       step: '5',
+      cadence: 'annual',
+      cadenceCode: 'A5',
       label: 'Rank, Review & Send TA Offers',
       tooltip: 'Step 5 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
       description: 'Run the ASE Part I Sections C/D ranking engine, resolve any guaranteed-funding or staffing gaps in the Allocation Workbench, auto-fill instructor emails and schedules, and batch send TA-1/TA-2 offer emails with tokenized Confirm/Decline links and private weekly timesheets.',
@@ -1185,6 +1312,9 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'jobDescriptions',
       step: '6',
+      cadence: 'quarterly',
+      cadenceCode: 'Q1',
+      byQuarter: jdByQuarter,
       label: 'Complete Start-of-Quarter TA Job Descriptions',
       tooltip: stageTooltips.jobDescriptions,
       description: 'After a TA confirms an offer, the course instructor automatically receives a dedicated link to the 30-item UW Anthropology TA Job Description form to complete before the first day of class, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu.',
@@ -1212,6 +1342,9 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'midQuarterCheckIn',
       step: '7',
+      cadence: 'quarterly',
+      cadenceCode: 'Q2',
+      byQuarter: mqByQuarter,
       label: 'Mid-Quarter Check-In',
       tooltip: stageTooltips.midQuarterCheckIn,
       description: 'Send confidential mid-quarter check-in invites to active TAs so they can share what is going well, flag any support needs, and confirm their linked Google Sheet weekly timesheet (or upload a timesheet file). Review responses and record private GPC notes on the Allocation Workbench.',
@@ -1247,6 +1380,9 @@ function buildLaunchStageMetrics_(datasets) {
     {
       key: 'evaluationsAndTimesheets',
       step: '8',
+      cadence: 'quarterly',
+      cadenceCode: 'Q3',
+      byQuarter: evalByQuarter,
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
       description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the companion TA Evaluation System, syncing completed evaluations and archived timesheets back here.',
@@ -2248,6 +2384,8 @@ function computeWorkflowTimelineSummary_(opts) {
     return {
       step: stepNum,
       key: String(t.key || ''),
+      cadence: String(t.cadence || (stepNum <= 5 ? 'annual' : 'quarterly')),
+      cadenceCode: String(t.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)))),
       shortLabel: WORKFLOW_STEP_SHORT_LABELS_[t.key] || ('Step ' + stepNum),
       label: String(t.label || ''),
       done: Number(t.done || 0),
@@ -2489,7 +2627,30 @@ function getLaunchDashboardData(cycleId) {
   const email = assertAdmin_();
   const settings = getSettings_();
   const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
-  const targetCycleId = String(cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
+  const defaultActiveCycle = String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
+  const resolvedCycleInfo = typeof resolveExistingOrPromotedCycleId_ === 'function'
+    ? resolveExistingOrPromotedCycleId_(cycleId, allCycles, defaultActiveCycle)
+    : (function () {
+        const req = String(cycleId || '').trim();
+        if (!req) return { cycleId: defaultActiveCycle, promotedFromCycleId: '' };
+        const exact = allCycles.find(function (c) {
+          return String((c && c.Cycle_ID) || '').trim().toLowerCase() === req.toLowerCase();
+        });
+        if (exact) return { cycleId: String(exact.Cycle_ID).trim(), promotedFromCycleId: '' };
+        if (/-DRYRUN$/i.test(req)) {
+          const liveCand = req.replace(/-DRYRUN$/i, '');
+          const liveHit = allCycles.find(function (c) {
+            return String((c && c.Cycle_ID) || '').trim().toLowerCase() === liveCand.toLowerCase();
+          });
+          if (liveHit) return { cycleId: String(liveHit.Cycle_ID).trim(), promotedFromCycleId: req };
+          if (defaultActiveCycle && defaultActiveCycle.toLowerCase() === liveCand.toLowerCase()) {
+            return { cycleId: defaultActiveCycle, promotedFromCycleId: req };
+          }
+        }
+        return { cycleId: req, promotedFromCycleId: '' };
+      })();
+  const targetCycleId = String(resolvedCycleInfo.cycleId || defaultActiveCycle).trim();
+  const promotedFromCycleId = String(resolvedCycleInfo.promotedFromCycleId || '').trim();
 
   // Wave G6: auto-transition ACCEPTED -> ACTIVE and ACTIVE -> COMPLETED safely before reading Assignments
   try {
@@ -2844,6 +3005,7 @@ function getLaunchDashboardData(cycleId) {
     },
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
+    promotedFromCycleId: promotedFromCycleId,
     safeModeEvaluations: safeModeEvaluations,
     liveTaEvaluations: liveTaEvaluations,
     taEvalDeadlines: taEvalDeadlines,

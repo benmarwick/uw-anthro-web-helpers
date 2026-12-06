@@ -34,14 +34,26 @@ function doGet(e) {
     return HtmlService.createHtmlOutput(
       '<div style="font-family:system-ui,sans-serif;max-width:600px;margin:48px auto;padding:24px;border:1px solid #f5c6cb;background:#fff5f5;border-radius:8px">' +
       '<h2 style="color:#9b1c1c;margin-top:0">Restricted View</h2>' +
-      '<p>Signed in as <strong>' + email + '</strong>. This view is limited to the Graduate Program Coordinator and Graduate Student Administrator.</p>' +
+      '<p>Signed in as <strong>' + email + '</strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#4B2E83;text-decoration:underline">Sign out</a>. This view is limited to the Graduate Program Coordinator and Graduate Student Administrator.</p>' +
       '</div>'
     ).setTitle('Access Restricted');
   }
 
   const activeCycle = getSettings_().ACTIVE_CYCLE_ID;
   const requestedCycle = String((params && params.cycle) || '').trim();
-  const cycleId = ((view === 'workbench' || view === 'launch') && requestedCycle) ? requestedCycle : activeCycle;
+  let cycleId = activeCycle;
+  if ((view === 'workbench' || view === 'launch') && requestedCycle) {
+    let allCycles = [];
+    try {
+      allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+    } catch (err) {
+      allCycles = [];
+    }
+    const resolved = typeof resolveExistingOrPromotedCycleId_ === 'function'
+      ? resolveExistingOrPromotedCycleId_(requestedCycle, allCycles, activeCycle)
+      : { cycleId: requestedCycle, promotedFromCycleId: '' };
+    cycleId = resolved.cycleId || activeCycle;
+  }
   const routeMap = {
     'launch':          { file: 'LaunchPage',         title: 'UW Anthropology — GPC Launch & Status Dashboard (' + cycleId + ')' },
     'ase-doc':         { file: 'AseDocPage',         title: 'UW Anthropology — ASE Policy & Criteria (' + cycleId + ')' },

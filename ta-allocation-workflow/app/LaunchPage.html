@@ -686,17 +686,47 @@
       max-width: 680px;
       min-width: 300px;
     }
+    .wf-group-caps {
+      display: grid;
+      grid-template-columns: 5fr 3fr;
+      margin-bottom: 2px;
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .wf-group-cap-annual {
+      color: var(--primary);
+      text-align: center;
+      padding-right: 6px;
+    }
+    .wf-group-cap-quarterly {
+      color: #6B5B35;
+      text-align: center;
+      padding-left: 6px;
+      border-left: 1px dashed #C7B994;
+    }
     .wf-track-grid {
       display: grid;
       grid-template-columns: repeat(8, minmax(0, 1fr));
       position: relative;
       padding-top: 22px;
     }
+    .wf-split-divider {
+      position: absolute;
+      left: 62.5%;
+      top: 16px;
+      bottom: 2px;
+      width: 0;
+      border-left: 1px dashed #C7B994;
+      pointer-events: none;
+      z-index: 1;
+    }
     .wf-track-rail {
       position: absolute;
       left: 6.25%;
       right: 6.25%;
-      top: 32px;
+      top: 33px;
       height: 2px;
       background: #DDD8E8;
       z-index: 0;
@@ -764,13 +794,13 @@
     .wf-ay-tag.dim { opacity: 0.78; }
     .wf-ay-tag:hover, .wf-ay-tag:focus-visible { opacity: 1; filter: brightness(1.06); outline: none; }
     .wf-node {
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 11px;
+      font-size: 9.5px;
       font-weight: 700;
       text-decoration: none;
       background: #fff;
@@ -806,6 +836,75 @@
       max-width: 100%;
     }
     .wf-col.is-active .wf-cap { color: var(--primary); font-weight: 700; }
+    /* Wave Y4: Grouped Annual vs Quarterly sub-section header rows inside workflow-table */
+    .wf-group-row td {
+      padding: 6px 8px;
+      cursor: default;
+    }
+    .wf-group-row.wf-group-annual td {
+      background: #F5F2F9;
+      border-top: 2px solid #DCD8E6;
+      border-bottom: 2px solid #DCD8E6;
+    }
+    .wf-group-row.wf-group-quarterly td {
+      background: #F8F6F0;
+      border-top: 2px solid #D4C7A3;
+      border-bottom: 2px solid #D4C7A3;
+    }
+    .wf-group-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .wf-group-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--dark);
+    }
+    .wf-group-row.wf-group-quarterly .wf-group-title { color: #5C4A22; }
+    .wf-group-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+    .wf-group-right {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+    }
+    .wf-group-meta {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--dark);
+      font-variant-numeric: tabular-nums;
+    }
+    .wf-q-filter {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-wrap: wrap;
+    }
+    .wf-q-btn {
+      background: #fff;
+      color: #5C4A22;
+      border: 1px solid #C7B994;
+      border-radius: 3px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      line-height: 1.25;
+    }
+    .wf-q-btn:hover { background: #EFEAD8; border-color: var(--accent); }
+    .wf-q-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
     #launchTooltip {
       display: none;
       position: fixed;
@@ -835,7 +934,7 @@
             <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
           </div>
         </div>
-        <div style="font-size:11.5px;white-space:nowrap">Signed in as <strong><?= viewerEmail ?></strong></div>
+        <div style="font-size:11.5px;white-space:nowrap">Signed in as <strong><?= viewerEmail ?></strong> · <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline;opacity:.92" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a></div>
       </div>
       <div class="hdr-title-row">
         <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
@@ -920,6 +1019,7 @@
             <div><label for="dtEvalSp">Spring eval launch</label><input type="date" id="dtEvalSp"></div>
           </div>
         </details>
+        <div id="cycleEvalDatesReadOnly" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)"></div>
         <div class="actions">
           <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates <span id="saveDatesFreshMeta" class="fresh-meta"></span></button>
           <button type="button" class="btn secondary" id="resetDatesBtn" data-tip="Restores standard UW ASE 9-month contract start dates (Sep 16, Dec 16, Mar 16) and clears custom review, application, and evaluation cutoff overrides for the active cycle." aria-label="Reset cycle dates to UW defaults">Reset UW defaults</button>
@@ -1002,6 +1102,7 @@
     let INITIAL_AUTO_EXPANDED = false;
     let INITIAL_DEEP_LINK_HANDLED = false;
     let PENDING_JUMP_STEP = '';
+    let WORKFLOW_QUARTER_FILTER = 'ALL';
     let isDatesDirty = false;
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
@@ -1119,16 +1220,17 @@
 
       const colsHtml = steps.map((s) => {
         const stepNum = Number(s.step || 0);
+        const codeLbl = s.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)));
         const stCls = s.activityState === 'completed'
           ? 'completed'
           : (s.activityState === 'in_progress' ? 'in-progress' : 'idle');
         const markers = [];
         const ayNotes = [];
         if (curAy && Number(curAy.currentStep) === stepNum) {
-          const curTip = 'Current Academic Year (' + curAy.cycleId + '): on Step ' + curAy.currentStep +
+          const curTip = 'Current Academic Year (' + curAy.cycleId + '): on ' + codeLbl + ' (Step ' + curAy.currentStep + ')' +
             ' — ' + curAy.currentTitle + ' (' + curAy.completedCount + '/' + curAy.totalSteps + ' complete). ' +
             (curAy.summary ? (curAy.summary + ' ') : '') +
-            'Click to view ' + curAy.cycleId + ' and open Step ' + curAy.currentStep + '.';
+            'Click to view ' + curAy.cycleId + ' and open ' + codeLbl + '.';
           const curDim = curAy.isSelected ? '' : ' dim';
           markers.push(
             '<a class="wf-ay-tag cur' + curDim + '" href="#taskRow_' + esc(curAy.currentKey) + '" ' +
@@ -1138,10 +1240,10 @@
           ayNotes.push('Current AY ' + curAy.cycleId + ' is here');
         }
         if (nextAy && Number(nextAy.currentStep) === stepNum) {
-          const nextTip = 'Next Academic Year (' + nextAy.cycleId + '): on Step ' + nextAy.currentStep +
+          const nextTip = 'Next Academic Year (' + nextAy.cycleId + '): on ' + codeLbl + ' (Step ' + nextAy.currentStep + ')' +
             ' — ' + nextAy.currentTitle + ' (' + nextAy.completedCount + '/' + nextAy.totalSteps + ' complete). ' +
             (nextAy.summary ? (nextAy.summary + ' ') : '') +
-            'Click to view ' + nextAy.cycleId + ' and open Step ' + nextAy.currentStep + '.';
+            'Click to view ' + nextAy.cycleId + ' and open ' + codeLbl + '.';
           const nextDim = nextAy.isSelected ? '' : ' dim';
           markers.push(
             '<a class="wf-ay-tag next' + nextDim + '" href="#taskRow_' + esc(nextAy.currentKey) + '" ' +
@@ -1151,10 +1253,10 @@
           ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
         }
 
-        const nodeTip = 'Step ' + stepNum + ': ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
+        const nodeTip = codeLbl + ' (Step ' + stepNum + '): ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
           (s.detail ? (' · ' + s.detail) : '') +
           (ayNotes.length ? (' [' + ayNotes.join('; ') + ']') : '') +
-          '. Click to expand Step ' + stepNum + '.';
+          '. Click to expand ' + codeLbl + '.';
         const colCls = 'wf-col' + (s.activityState === 'in_progress' || markers.length ? ' is-active' : '');
         const markersHtml = markers.length ? ('<div class="wf-markers">' + markers.join('') + '</div>') : '';
 
@@ -1162,13 +1264,18 @@
           markersHtml +
           '<a class="wf-node ' + stCls + '" href="#taskRow_' + esc(s.key) + '" ' +
             'onclick="event.preventDefault();jumpToWorkflowStep(\'' + esc(s.key) + '\')"' +
-            tipAttrs(nodeTip) + '>' + esc(stepNum) + '</a>' +
+            tipAttrs(nodeTip) + '>' + esc(codeLbl) + '</a>' +
           '<span class="wf-cap">' + esc(s.shortLabel) + '</span>' +
         '</div>';
       }).join('');
 
-      return '<div class="wf-track-grid">' +
+      return '<div class="wf-group-caps">' +
+          '<div class="wf-group-cap-annual">Annual (A1–A5)</div>' +
+          '<div class="wf-group-cap-quarterly">Quarterly (Q1–Q3)</div>' +
+        '</div>' +
+        '<div class="wf-track-grid">' +
         '<div class="wf-track-rail"><div class="wf-track-fill" style="width:' + fillPct + '%"></div></div>' +
+        '<div class="wf-split-divider" aria-hidden="true"></div>' +
         colsHtml +
       '</div>';
     }
@@ -2276,6 +2383,7 @@
     function switchLaunchCycle(cycleId, btn) {
       const cid = String(cycleId || '').trim();
       if (!cid) return;
+      WORKFLOW_QUARTER_FILTER = 'ALL';
       UI_CACHE.evalReadinessHtml = '';
       loadDashboard(cid, btn);
     }
@@ -2981,12 +3089,15 @@
         smBanner.innerHTML = '';
       }
 
-      // Global alert banner for Curriculum Forecast gaps (funding coverage stays in Live Status Monitors)
+      // Global alert banner for Curriculum Forecast gaps or promoted-cycle redirect notice (Wave Y2)
       const gb = document.getElementById('globalBanner');
       const stFc = (d.metrics.tasks || d.metrics.stages || []).find(s => s.key === 'forecastCoverage');
       if (stFc && stFc.alert) {
         gb.className = 'alert';
         gb.textContent = 'Curriculum Forecast Gap: ' + stFc.detail + '. Open GPC Curation Console to map courses.';
+      } else if (d.promotedFromCycleId && !d.safeModeActive && !d.isDryRunCycle) {
+        gb.className = 'ok';
+        gb.textContent = 'Cycle ' + d.promotedFromCycleId + ' was promoted to live ' + ACTIVE_CYCLE_ID + '; Launch Control Center switched automatically to live ' + ACTIVE_CYCLE_ID + '.';
       } else {
         gb.className = '';
         gb.style.display = 'none';
@@ -3089,40 +3200,8 @@
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status (uniform crisp dark text, clickable 'In progress' toggle — Wave O5, P2 & R4)
-      const taskList = d.metrics.tasks || d.metrics.stages || [];
-      document.getElementById('workflowStageBody').innerHTML = taskList.map(t => {
-        const state = t.state || 'upcoming';
-        const actState = t.activityState || (state === 'current' ? 'in_progress' : (state === 'completed' ? 'completed' : 'idle'));
-        const rowCls = 'task-row';
-        const isOpen = Boolean(EXPANDED_TASKS[t.key]);
-        const doneMark = actState === 'completed' ? '✓ ' : '';
-        const statusToggleHtml = actState === 'in_progress'
-          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for this step') + '><span class="tag in-progress">In progress</span></button>'
-          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark this step \'In progress\'') + '>Set in progress</button>';
-        const stepTip = t.tooltip || (t.label + ': ' + t.detail);
-        const barTip = 'Step ' + t.step + ' ' + t.label + ': ' + t.done + ' of ' + t.total + ' (' + t.pct + '%)' +
-          (t.pending ? ', ' + t.pending + ' pending' : '') + ' · ' + t.detail;
-        const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
-        const rowHref = t.key === 'midQuarterCheckIn'
-          ? (wbUrlForCycle + '#checkins')
-          : (t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view));
-        const portalHtml = t.view === 'launch'
-          ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands Step 1 inline tools (Roster, Incoming Cohort, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
-          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
-
-        return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + 'Step ' + esc(t.step) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
-          '<td>' + enhanceMetricSvg(t.bulletSvg, barTip) + '</td>' +
-          '<td class="workflow-frac">' + t.done + ' / ' + t.total + '</td>' +
-          '<td class="workflow-pct">' + t.pct + '%</td>' +
-          '<td class="muted">' + esc(t.detail) + '</td>' +
-          '<td style="text-align:right;white-space:nowrap">' + portalHtml + '</td>' +
-          '</tr>' +
-          '<tr id="taskDetail_' + esc(t.key) + '" class="task-detail-row" style="' + (isOpen ? '' : 'display:none') + '">' +
-          '<td colspan="6">' + buildTaskExpandedHtml(t, d) + '</td>' +
-          '</tr>';
-      }).join('');
+      // 2. End-to-End Workflow Status grouped into Annual (A1–A5) and Quarterly (Q1–Q3) sub-sections (Wave O5, P2, R4, Y4)
+      renderWorkflowStageTable(d);
 
       // Tight single-row quick portal links
       document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p => {
@@ -3157,6 +3236,7 @@
       const db = document.getElementById('datesBadge');
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
+      renderCycleEvalDatesReadOnly(d);
 
       // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger) or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
       if (!INITIAL_DEEP_LINK_HANDLED) {
@@ -3217,6 +3297,158 @@
           '<span class="muted">' + esc(it.tag) + '</span>' +
         '</li>'
       ).join('');
+    }
+
+    function setWorkflowQuarterFilter(q) {
+      WORKFLOW_QUARTER_FILTER = String(q || 'ALL').trim() || 'ALL';
+      if (DASH) renderWorkflowStageTable(DASH);
+    }
+
+    function renderWorkflowStageTable(d) {
+      const tbody = document.getElementById('workflowStageBody');
+      if (!tbody || !d) return;
+      const appUrl = d.appUrl || '';
+      const cyc = d.cycle || {};
+      const wbUrlForCycle = workbenchUrl(appUrl, ACTIVE_CYCLE_ID || cyc.Cycle_ID);
+      const taskList = (d.metrics && (d.metrics.tasks || d.metrics.stages)) || [];
+      const annualTasks = taskList.filter(t => t && (t.cadence === 'annual' || (!t.cadence && Number(t.step) <= 5)));
+      const quarterlyTasks = taskList.filter(t => t && (t.cadence === 'quarterly' || (!t.cadence && Number(t.step) >= 6)));
+
+      const qCodes = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
+      const activeQ = (WORKFLOW_QUARTER_FILTER !== 'ALL' && qCodes.indexOf(WORKFLOW_QUARTER_FILTER) !== -1)
+        ? WORKFLOW_QUARTER_FILTER
+        : 'ALL';
+
+      function isTaskCompleted(t) {
+        const st = t.state || 'upcoming';
+        const act = t.activityState || (st === 'current' ? 'in_progress' : (st === 'completed' ? 'completed' : 'idle'));
+        return act === 'completed';
+      }
+
+      function renderTaskRows(t) {
+        const state = t.state || 'upcoming';
+        const actState = t.activityState || (state === 'current' ? 'in_progress' : (state === 'completed' ? 'completed' : 'idle'));
+        const isOpen = Boolean(EXPANDED_TASKS[t.key]);
+        const doneMark = actState === 'completed' ? '✓ ' : '';
+        const stepNum = Number(t.step || 0);
+        const codeLbl = t.cadenceCode || (stepNum <= 5 ? ('A' + stepNum) : ('Q' + (stepNum - 5)));
+
+        const qSlice = (t.cadence === 'quarterly' && activeQ !== 'ALL' && t.byQuarter && t.byQuarter[activeQ])
+          ? t.byQuarter[activeQ]
+          : null;
+        const dispDone = qSlice ? Number(qSlice.done || 0) : Number(t.done || 0);
+        const dispTotal = qSlice ? Number(qSlice.total || 0) : Number(t.total || 0);
+        const dispPending = qSlice ? Number(qSlice.pending || 0) : Number(t.pending || 0);
+        const dispPct = qSlice ? Number(qSlice.pct || 0) : Number(t.pct || 0);
+        const dispDetail = qSlice ? String(qSlice.detail || '') : String(t.detail || '');
+        const dispBullet = (qSlice && qSlice.bulletSvg) ? qSlice.bulletSvg : t.bulletSvg;
+
+        const statusToggleHtml = actState === 'in_progress'
+          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for this step') + '><span class="tag in-progress">In progress</span></button>'
+          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark this step \'In progress\'') + '>Set in progress</button>';
+        const stepTip = t.tooltip || (t.label + ': ' + dispDetail);
+        const qSuffix = qSlice ? (' [' + activeQ + ']') : '';
+        const barTip = codeLbl + ' (Step ' + t.step + ') ' + t.label + qSuffix + ': ' + dispDone + ' of ' + dispTotal + ' (' + dispPct + '%)' +
+          (dispPending ? ', ' + dispPending + ' pending' : '') + ' · ' + dispDetail;
+        const portalLbl = STAGE_PORTAL_LABELS[t.key] || 'Open';
+        const rowHref = t.key === 'midQuarterCheckIn'
+          ? (wbUrlForCycle + '#checkins')
+          : (t.view === 'workbench' ? wbUrlForCycle : (appUrl + '?view=' + t.view));
+        const portalHtml = t.view === 'launch'
+          ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A1 (Step 1) inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
+          : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.') + '>' + esc(portalLbl) + ' →</a>';
+
+        return '<tr id="taskRow_' + esc(t.key) + '" class="task-row" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
+          '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
+          '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
+          '<td class="workflow-pct">' + dispPct + '%</td>' +
+          '<td class="muted">' + esc(dispDetail) + '</td>' +
+          '<td style="text-align:right;white-space:nowrap">' + portalHtml + '</td>' +
+          '</tr>' +
+          '<tr id="taskDetail_' + esc(t.key) + '" class="task-detail-row" style="' + (isOpen ? '' : 'display:none') + '">' +
+          '<td colspan="6">' + buildTaskExpandedHtml(t, d) + '</td>' +
+          '</tr>';
+      }
+
+      const annualDone = annualTasks.filter(isTaskCompleted).length;
+      const quarterlyDone = quarterlyTasks.filter(isTaskCompleted).length;
+      const filterBtns = ['ALL'].concat(qCodes).map(q => {
+        const lbl = q === 'ALL' ? 'All' : q;
+        const isAct = activeQ === q;
+        const tip = q === 'ALL'
+          ? 'Show combined AU, WI, and SP counts across Q1–Q3.'
+          : ('Filter Q1–Q3 progress bars and counts to ' + q + ' only.');
+        return '<button type="button" class="wf-q-btn' + (isAct ? ' active' : '') + '" data-wf-q="' + esc(q) + '" onclick="setWorkflowQuarterFilter(\'' + esc(q) + '\')"' + tipAttrs(tip) + '>' + esc(lbl) + '</button>';
+      }).join('');
+
+      let html = '';
+      if (annualTasks.length) {
+        html +=
+          '<tr class="wf-group-row wf-group-annual"><td colspan="6">' +
+            '<div class="wf-group-hdr">' +
+              '<div><span class="wf-group-title">Annual Cycle Setup</span><span class="wf-group-sub">Once per year · Spring planning for upcoming AY</span></div>' +
+              '<div class="wf-group-right"><span class="wf-group-meta">A1–A5 · ' + annualDone + '/' + annualTasks.length + ' complete</span></div>' +
+            '</div>' +
+          '</td></tr>' +
+          annualTasks.map(renderTaskRows).join('');
+      }
+      if (quarterlyTasks.length) {
+        html +=
+          '<tr class="wf-group-row wf-group-quarterly"><td colspan="6">' +
+            '<div class="wf-group-hdr">' +
+              '<div><span class="wf-group-title">Quarterly Operations</span><span class="wf-group-sub">Repeat every quarter · AU · WI · SP</span></div>' +
+              '<div class="wf-group-right">' +
+                '<div id="wfQuarterlyFilterBar" class="wf-q-filter" role="group" aria-label="Filter quarterly workflow metrics by quarter">' + filterBtns + '</div>' +
+                '<span class="wf-group-meta">Q1–Q3 · ' + quarterlyDone + '/' + quarterlyTasks.length + ' complete</span>' +
+              '</div>' +
+            '</div>' +
+          '</td></tr>' +
+          quarterlyTasks.map(renderTaskRows).join('');
+      }
+      tbody.innerHTML = html;
+    }
+
+    function renderCycleEvalDatesReadOnly(d) {
+      const box = document.getElementById('cycleEvalDatesReadOnly');
+      if (!box) return;
+      const cyc = (d && d.cycle) || {};
+      const dl = (d && d.taEvalDeadlines) || {};
+      const endMap = dl.quarterEndDates || {};
+      const offs = dl.stepDaysBeforeEnd || { prof_eval: 14, ta_respond: 7, prof_sign: 0 };
+      const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP]
+        .map(q => canonicalTaEvalQuarterName(q))
+        .filter(Boolean);
+      const roTip = 'Read-only preview synced from TA_Evaluations → Settings (quarter end date minus STEP_DAYS_BEFORE_END offsets). Edit these dates in Step 8 (Q3) so both web apps stay in sync.';
+      const rowTipBase = 'Synced from TA_Evaluations Settings (Instructor Eval: ' + Number(offs.prof_eval || 14) + 'd before end, TA Response: ' + Number(offs.ta_respond || 7) + 'd before end, Sign-Off: ' + Number(offs.prof_sign || 0) + 'd before end). Click Edit in Step 8 to adjust.';
+
+      const rowsHtml = qList.map(canon => {
+        const isoEnd = String(endMap[canon] || '').trim();
+        const endDisp = isoEnd ? formatTaEvalPreviewDate(isoEnd, 0) : 'Not set';
+        const profDisp = isoEnd ? formatTaEvalPreviewDate(isoEnd, offs.prof_eval) : '—';
+        const taDisp = isoEnd ? formatTaEvalPreviewDate(isoEnd, offs.ta_respond) : '—';
+        const signDisp = isoEnd ? formatTaEvalPreviewDate(isoEnd, offs.prof_sign) : '—';
+        return '<tr' + tipAttrs(canon + ': ' + rowTipBase) + '>' +
+          '<td><strong>' + esc(canon) + '</strong></td>' +
+          '<td class="num">' + esc(endDisp) + '</td>' +
+          '<td class="num">' + esc(profDisp) + '</td>' +
+          '<td class="num">' + esc(taDisp) + '</td>' +
+          '<td class="num">' + esc(signDisp) + '</td>' +
+        '</tr>';
+      }).join('');
+
+      box.innerHTML =
+        '<div class="row" style="margin-bottom:5px">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+            '<span style="font-size:12px;font-weight:700;color:var(--dark)">TA Evaluation Due Dates</span>' +
+            '<span class="tag"' + tipAttrs(roTip) + '>Read-only</span>' +
+          '</div>' +
+          '<a id="jumpEvalDatesStep8" href="#subEvalDeadlines" class="portal-link" style="font-size:11.5px" onclick="event.preventDefault();openTaskPanel(\'evaluationsAndTimesheets\',\'subEvalDeadlines\')" data-tip="Expands Q3 (Step 8) and scrolls directly to the TA Evaluation Deadlines editor." aria-label="Edit TA evaluation due dates in Step 8">Edit in Step 8 →</a>' +
+        '</div>' +
+        '<table class="mini-table">' +
+          '<thead><tr><th>Quarter</th><th>Quarter End</th><th>Instructor Eval</th><th>TA Response</th><th>Sign-Off</th></tr></thead>' +
+          '<tbody>' + (rowsHtml || '<tr><td colspan="5" class="muted">No quarter end dates available.</td></tr>') + '</tbody>' +
+        '</table>';
     }
 
     function toggleWorkflowTaskInProgress(taskKey, nextStatus, btn) {

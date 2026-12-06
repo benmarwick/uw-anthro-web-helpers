@@ -547,6 +547,42 @@ function isSafeModeActive_(settings, cycleOrId) {
   return false;
 }
 
+/**
+ * Pure helper (Wave Y2): resolve a requested cycle ID against the Cycles tab,
+ * automatically redirecting a stale promoted `-DRYRUN` cycle ID (no longer in
+ * `allCycles`) to its live `YYYY-YY` counterpart when present in `allCycles`
+ * or equal to `activeCycleId`.
+ */
+function resolveExistingOrPromotedCycleId_(requestedCycleId, allCycles, activeCycleId) {
+  const req = String(requestedCycleId || '').trim();
+  const act = String(activeCycleId || '').trim();
+  const rows = Array.isArray(allCycles) ? allCycles : [];
+  if (!req) {
+    return { cycleId: act, promotedFromCycleId: '' };
+  }
+  const reqLower = req.toLowerCase();
+  const exactHit = rows.find(function (r) {
+    return r && String(r.Cycle_ID || '').trim().toLowerCase() === reqLower;
+  });
+  if (exactHit) {
+    return { cycleId: String(exactHit.Cycle_ID).trim(), promotedFromCycleId: '' };
+  }
+  if (/-DRYRUN$/i.test(req)) {
+    const liveCandidate = req.replace(/-DRYRUN$/i, '');
+    const liveLower = liveCandidate.toLowerCase();
+    const liveHit = rows.find(function (r) {
+      return r && String(r.Cycle_ID || '').trim().toLowerCase() === liveLower;
+    });
+    if (liveHit) {
+      return { cycleId: String(liveHit.Cycle_ID).trim(), promotedFromCycleId: req };
+    }
+    if (act && act.toLowerCase() === liveLower) {
+      return { cycleId: act, promotedFromCycleId: req };
+    }
+  }
+  return { cycleId: req, promotedFromCycleId: '' };
+}
+
 const UW_QUARTER_CALENDAR_ = {
   WIN2026: ['2026-01-05', '2026-03-13', '2026-03-20'],
   SPR2026: ['2026-03-30', '2026-06-05', '2026-06-12'],
@@ -584,6 +620,7 @@ if (typeof module !== 'undefined' && module.exports) {
     quarterEndDate_,
     SHEET_SCHEMAS_,
     isAdminEmail_,
-    isSafeModeActive_
+    isSafeModeActive_,
+    resolveExistingOrPromotedCycleId_
   };
 }

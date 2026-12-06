@@ -1733,13 +1733,47 @@ function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
 function getWorkbenchData(cycleId) {
   const email = assertAdmin_();
   const cycle = getActiveCycleRow_();
-  const targetCycle = cycleId || cycle.Cycle_ID;
   const settings = getSettings_();
 
   let allCycles = [];
   try {
     allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
   } catch (e) {}
+
+  const requestedCycle = String(cycleId || '').trim();
+  let resolvedCycle = null;
+  if (typeof resolveExistingOrPromotedCycleId_ === 'function') {
+    resolvedCycle = resolveExistingOrPromotedCycleId_(requestedCycle, allCycles, cycle.Cycle_ID);
+  } else {
+    const req = requestedCycle;
+    const act = String((cycle && cycle.Cycle_ID) || '').trim();
+    if (!req) {
+      resolvedCycle = { cycleId: act, promotedFromCycleId: '' };
+    } else {
+      const exactHit = allCycles.find(function (c) {
+        return String(c.Cycle_ID || '').trim().toLowerCase() === req.toLowerCase();
+      });
+      if (exactHit) {
+        resolvedCycle = { cycleId: String(exactHit.Cycle_ID).trim(), promotedFromCycleId: '' };
+      } else if (/-DRYRUN$/i.test(req)) {
+        const liveCandidate = req.replace(/-DRYRUN$/i, '');
+        const liveHit = allCycles.find(function (c) {
+          return String(c.Cycle_ID || '').trim().toLowerCase() === liveCandidate.toLowerCase();
+        });
+        if (liveHit) {
+          resolvedCycle = { cycleId: String(liveHit.Cycle_ID).trim(), promotedFromCycleId: req };
+        } else if (act && act.toLowerCase() === liveCandidate.toLowerCase()) {
+          resolvedCycle = { cycleId: act, promotedFromCycleId: req };
+        } else {
+          resolvedCycle = { cycleId: req, promotedFromCycleId: '' };
+        }
+      } else {
+        resolvedCycle = { cycleId: req, promotedFromCycleId: '' };
+      }
+    }
+  }
+  const targetCycle = (resolvedCycle && resolvedCycle.cycleId) || cycle.Cycle_ID;
+  const promotedFromCycleId = (resolvedCycle && resolvedCycle.promotedFromCycleId) || '';
 
   const canonForTarget = typeof deriveCanonicalCycleQuarters_ === 'function'
     ? deriveCanonicalCycleQuarters_(targetCycle)
@@ -2060,6 +2094,7 @@ function getWorkbenchData(cycleId) {
     viewerEmail: email,
     appUrl: appUrl,
     cycle: targetCycleObj,
+    promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
