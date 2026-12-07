@@ -1655,6 +1655,7 @@
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
+          '<p class="muted" style="margin:6px 0 0;font-size:12px">To include inactive students in the sync, open MyGrad\'s <strong>Choose Status to Display</strong> filter, check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under <strong>ENROLLMENT STATUS</strong>, then click the bookmarklet. Inactive rows are tagged <code>INACTIVE</code> (searchable in the Graduate Student Directory and GPA To-Do List, and excluded from active reviews, course feedback, and alerts).</p>' +
           '<div id="incomingTableBox">' + incomingTableHtml + '</div>' +
         '</div>' +
 
@@ -1666,7 +1667,8 @@
           '</div>' +
           '<p class="muted" style="margin:0 0 8px">' +
             '<strong>Sync MyGrad IDs:</strong> Reads student IDs and zero-cost enrollment/leave fields directly from the MyGrad student list grid (zero transcript fetches) to activate direct MyGrad Student &amp; Transcript links on Workbench and Student Profiles (<a id="aseD4Link" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=D.4') + '"' + tipAttrs('Open ASE Document Part I Section D.4 (Transcripts)') + '>ASE D.4 ↗</a>).<br>' +
-            '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' (' + installBookmarkletLink('install guide') + '); zero numeric grades leave MyGrad.' +
+            '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' (' + installBookmarkletLink('install guide') + '); zero numeric grades leave MyGrad.<br>' +
+            '<strong>Inactive students:</strong> Check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under MyGrad\'s <strong>Choose Status to Display</strong> filter before clicking the bookmarklet to capture their IDs, last enrolled quarter, and <code>INACTIVE</code> status.' +
           '</p>' +
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncMyGradIdsBtn" onclick="startMyGradIdsSync()"' + tipAttrs(syncMyGradIdsTip) + '>Sync MyGrad IDs <span class="fresh-meta">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></button>' +

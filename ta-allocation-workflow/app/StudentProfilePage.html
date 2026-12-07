@@ -1677,19 +1677,27 @@
       ].filter(Boolean).join(' · ');
       document.getElementById('hdrMeta').textContent = progLine || 'UW Anthropology Graduate Student';
 
+      const statusRawStr = String(g.status || '').trim();
+      const statusIsInactive = /inactive|not\s+(?:enrolled|registered)|enrolled\s+last\s+quarter|discontinued|graduated|withdrawn|dropped|\bleft\b|alumni/i.test(statusRawStr);
       const leaveInfo = g.leaveStatus || {
-        isOnApprovedLeave: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || '')),
+        isOnApprovedLeave: !statusIsInactive && /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(statusRawStr),
         leaveEnds: String(g.leaveEnds || '').trim(),
-        leaveState: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || '')) ? 'ON_LEAVE' : (g.leaveEnds ? 'PRIOR_LEAVE' : 'ACTIVE'),
-        leaveLabel: /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(String(g.status || ''))
-          ? (g.leaveEnds ? ('On Approved Leave (ends ' + g.leaveEnds + ')') : 'On Approved Leave')
-          : (g.leaveEnds ? ('Prior leave ended ' + g.leaveEnds) : 'Active (not on leave)')
+        leaveState: statusIsInactive ? 'INACTIVE' : (/ON[_\s-]*LEAVE|\bLEAVE\b/i.test(statusRawStr) ? 'ON_LEAVE' : (g.leaveEnds ? 'PRIOR_LEAVE' : 'ACTIVE')),
+        leaveLabel: statusIsInactive
+          ? (g.leaveEnds ? ('Inactive (prior leave ended ' + g.leaveEnds + ')') : 'Inactive (not enrolled or on leave)')
+          : (/ON[_\s-]*LEAVE|\bLEAVE\b/i.test(statusRawStr)
+            ? (g.leaveEnds ? ('On Approved Leave (ends ' + g.leaveEnds + ')') : 'On Approved Leave')
+            : (g.leaveEnds ? ('Prior leave ended ' + g.leaveEnds) : 'Active (not on leave)'))
       };
       const statusText = g.status ? String(g.status).toUpperCase() : (g.found ? 'ACTIVE' : 'NOT IN GRAD REVIEW');
       const isPlainActive = !leaveInfo.isOnApprovedLeave && statusText === 'ACTIVE';
+      const inactiveTip = (g.enrollmentStatus ? ('MyGrad status: ' + g.enrollmentStatus + '.') : 'Student is marked inactive in MyGrad / Graduate Review.') +
+        (g.lastEnrolledQtr ? (' Last enrolled: ' + g.lastEnrolledQtr + '.') : '');
       const leaveBannerHtml = leaveInfo.isOnApprovedLeave
         ? '<div style="display:inline-block;background:#FCF6E8;color:#7C5200;border:1px solid #B7A57A;border-radius:3px;padding:3px 9px;font-weight:700" data-tip="Student is currently on approved academic leave in MyGrad / Graduate Review." aria-label="Student is currently on approved academic leave">' + esc(leaveInfo.leaveLabel) + '</div>'
-        : (isPlainActive ? '' : ('<div style="font-weight:700">' + esc(statusText) + '</div>'));
+        : (leaveInfo.leaveState === 'INACTIVE' || statusIsInactive
+          ? '<div style="display:inline-block;background:#F3F4F6;color:#374151;border:1px solid #D1D5DB;border-radius:3px;padding:3px 9px;font-weight:700" data-tip="' + esc(inactiveTip) + '" aria-label="' + esc(inactiveTip) + '">' + esc(statusText) + (g.lastEnrolledQtr ? (' · Last enrolled ' + esc(g.lastEnrolledQtr)) : '') + '</div>'
+          : (isPlainActive ? '' : ('<div style="font-weight:700">' + esc(statusText) + '</div>')));
       const advisorDisplay = stripHtmlText(
         (Array.isArray(g.advisorNames)
           ? g.advisorNames.filter(Boolean).join(', ')
@@ -1798,8 +1806,8 @@
           '<h2>MyGrad Academic &amp; Enrollment Record <small>' + esc(g.mygradSnapshotSyncedAt ? ('Snapshot synced ' + String(g.mygradSnapshotSyncedAt).slice(0, 10)) : (g.updatedAt ? ('Grad Review synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review &amp; MyGrad')) + '</small></h2>' +
           '<table><tbody>' +
             '<tr>' +
-              '<th style="width:22%">Approved Leave Status</th>' +
-              '<td class="' + leaveCellCls + '" style="width:28%">' + esc(leaveInfo.leaveLabel) + '</td>' +
+              '<th style="width:22%">Enrollment &amp; Approved Leave Status</th>' +
+              '<td class="' + leaveCellCls + '" style="width:28%">' + esc(leaveInfo.leaveLabel) + (g.enrollmentStatus && leaveInfo.leaveState === 'INACTIVE' ? (' <span class="muted">(' + esc(g.enrollmentStatus) + ')</span>') : '') + (g.lastEnrolledQtr ? (' <span class="muted">· Last enrolled ' + esc(g.lastEnrolledQtr) + '</span>') : '') + '</td>' +
               '<th style="width:22%">Current Quarter Credits</th>' +
               '<td class="' + credCellCls + '" style="width:28%">' + esc(credCellText) + '</td>' +
             '</tr>' +

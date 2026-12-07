@@ -690,6 +690,63 @@ test('MUSTFIX #10: CoreDirectory.gs decodes numeric and accented HTML entities; 
   assert.match(rosterHtml, /toLowerCase\(\) === 'true'/);
 });
 
+test('Wave AO2: importMyGradPrefill stores INACTIVE status cleanly and launchAnnualCycle_ / launchMaCheckins_ exclude INACTIVE students', () => {
+  const h = makeSpreadsheetHarness();
+  h.addRow('Students', {
+    Email: 'active-to-inactive@uw.edu', Name: 'Turning Inactive', Preferred_First: 'Turn', Program: 'PHD',
+    Status: 'ACTIVE', Advisor_Emails: 'adv@uw.edu'
+  });
+  h.addRow('Students', {
+    Email: 'manual-left@uw.edu', Name: 'Manual Left', Preferred_First: 'Left', Program: 'PHD',
+    Status: 'LEFT', Advisor_Emails: 'adv@uw.edu'
+  });
+  h.addRow('Students', {
+    Email: 'active-phd@uw.edu', Name: 'Active PhD', Preferred_First: 'Act', Program: 'PHD',
+    Status: 'ACTIVE', Advisor_Emails: 'adv@uw.edu'
+  });
+  h.newRequest(ADMIN);
+  const res = plain(h.ctx.importMyGradPrefill({
+    type: 'mygrad-data',
+    mode: 'prefill',
+    students: [
+      {
+        email: 'active-to-inactive@uw.edu', name: 'Turning Inactive', preferredFirst: 'Turn', program: 'PHD',
+        enrollmentStatus: 'Inactive', status: 'INACTIVE'
+      },
+      {
+        email: 'manual-left@uw.edu', name: 'Manual Left', preferredFirst: 'Left', program: 'PHD',
+        enrollmentStatus: 'Enrolled', status: 'ACTIVE'
+      },
+      {
+        email: 'lapsed-new@uw.edu', name: 'Lapsed Student', preferredFirst: 'Lapsed', program: 'PHD',
+        enrollmentStatus: 'Enrolled last quarter, not enrolled or on-leave this quarter', status: 'INACTIVE'
+      },
+      {
+        email: 'lapsed-ma@uw.edu', name: 'Lapsed MA', preferredFirst: 'LapsedMA', program: 'MA',
+        enrollmentStatus: 'Enrolled last quarter, not enrolled or on-leave this quarter', status: 'INACTIVE'
+      }
+    ]
+  }));
+
+  assert.equal(res.inactiveCount, 3);
+  const rows = h.rows('Students');
+  assert.equal(rows.find(r => r.Email === 'active-to-inactive@uw.edu').Status, 'INACTIVE');
+  assert.equal(rows.find(r => r.Email === 'manual-left@uw.edu').Status, 'LEFT', 'Manual LEFT status must never be overwritten');
+  assert.equal(rows.find(r => r.Email === 'lapsed-new@uw.edu').Status, 'INACTIVE');
+  assert.equal(rows.find(r => r.Email === 'lapsed-ma@uw.edu').Status, 'INACTIVE');
+
+  // Verify launchAnnualCycle_ only launches for ACTIVE/ON_LEAVE PhD students, strictly excluding INACTIVE & LEFT
+  const launchedAnnual = h.ctx.launchAnnualCycle_(2027, ADMIN);
+  assert.equal(launchedAnnual, 1);
+  const reviews = h.rows('Reviews');
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].Student_Email, 'active-phd@uw.edu');
+
+  // Verify launchMaCheckins_ excludes INACTIVE MA students
+  const launchedMa = h.ctx.launchMaCheckins_('AUT2026', ADMIN);
+  assert.equal(launchedMa, 0);
+});
+
 test('all HTML page scripts parse cleanly', () => {
   ['Common.html', 'Index.html', 'Program.html', 'FeedbackForm.html', 'RosterPage.html', 'ReviewRelease.html', 'Home.html'].forEach(f => {
     const html = read(f);

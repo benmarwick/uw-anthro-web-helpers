@@ -57,8 +57,9 @@ function launchAnnualCycle_(year, actor) {
   let launched = 0;
   readTable_(S.STUDENTS).forEach(function(s) {
     const email = normEmail_(s.Email);
-    if (have[email] || s.Program === 'MA' || s.Status === 'LEFT') return;
-    if (s.Status === 'ON_LEAVE') {
+    const statusUp = String(s.Status || 'ACTIVE').trim().toUpperCase();
+    if (have[email] || s.Program === 'MA' || (statusUp !== 'ACTIVE' && statusUp !== 'ON_LEAVE')) return;
+    if (statusUp === 'ON_LEAVE') {
       createReviewRow_({ Cycle: year, Type: 'ANNUAL', Program: 'PHD', Student_Email: email, Advisor_Emails: s.Advisor_Emails, Chair_Email: s.Chair_Email, Status: 'ON_LEAVE' });
       return;
     }

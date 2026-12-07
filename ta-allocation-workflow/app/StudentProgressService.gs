@@ -2477,8 +2477,11 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
 
   function classifyStatus(statusRaw) {
     const st = progressStr_(statusRaw).toUpperCase();
+    if (/INACTIVE|NOT\s+(?:ENROLLED|REGISTERED)|ENROLLED\s+LAST\s+QUARTER|DISCONTINUED|GRADUATED|LEFT|WITHDRAWN|ALUMNI|DROPPED/.test(st)) {
+      const cleanLabel = /^(INACTIVE|GRADUATED|LEFT|WITHDRAWN|ALUMNI)$/.test(st) ? st : 'INACTIVE';
+      return { group: 'inactive', label: cleanLabel };
+    }
     if (/ON[_\s-]*LEAVE|\bLEAVE\b/.test(st)) return { group: 'on_leave', label: st || 'ON_LEAVE' };
-    if (/^(INACTIVE|GRADUATED|LEFT|WITHDRAWN|ALUMNI)$/.test(st)) return { group: 'inactive', label: st };
     return { group: 'active', label: st || 'ACTIVE' };
   }
 
@@ -2555,15 +2558,40 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
     });
   });
 
+  const snapByEmail = {};
+  (prefillRows || []).forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const em = progressStr_(r.Student_Email).toLowerCase();
+    if (!em) return;
+    const cid = progressStr_(r.Criterion_ID);
+    const mode = progressStr_(r.Prefill_Mode).toUpperCase();
+    if (cid === '__MYGRAD_SNAPSHOT__' || mode === 'MYGRAD_SNAPSHOT') {
+      try {
+        const parsed = typeof r.Evidence_Text === 'string'
+          ? JSON.parse(r.Evidence_Text || '{}')
+          : (r.Evidence_Text && typeof r.Evidence_Text === 'object' ? r.Evidence_Text : {});
+        if (parsed && typeof parsed === 'object') {
+          snapByEmail[em] = Object.assign({}, snapByEmail[em] || {}, parsed);
+        }
+      } catch (_) {}
+    }
+  });
+
   (prefillRows || []).forEach(function (r) {
     if (!r || typeof r !== 'object') return;
     const em = progressStr_(r.Student_Email).toLowerCase();
     if (!em || seenEmail[em]) return;
+    const snap = snapByEmail[em] || {};
+    const degRaw = progressStr_(snap.degLevel || r.Program);
+    const progNorm = /master/i.test(degRaw) ? 'MA' : (/doc|ph\.?d/i.test(degRaw) ? 'PHD' : degRaw);
     pushStudent({
       email: em,
-      name: progressStr_(r.Student_Name) || em,
-      program: r.Program,
-      status: r.Status || 'INACTIVE'
+      name: progressStr_(snap.name || r.Student_Name) || em,
+      program: progNorm,
+      entryQuarter: progressStr_(snap.entryQuarter),
+      leaveEnds: progressStr_(snap.leaveEnds),
+      advisorDisplay: progressStr_(snap.advisorChair),
+      status: progressStr_(snap.status || snap.enrollmentStatus || r.Status) || 'INACTIVE'
     });
   });
 

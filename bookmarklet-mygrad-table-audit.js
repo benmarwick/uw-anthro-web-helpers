@@ -11,7 +11,9 @@ if(typeof module !== 'undefined' && module.exports){
         evaluateTranscriptEligibilityRules: evaluateTranscriptEligibilityRules,
         defaultTaEligibilityRules: defaultTaEligibilityRules,
         extractMyGradIdRows: extractMyGradIdRows,
-        resolveActiveCommitteeFlag: resolveActiveCommitteeFlag
+        resolveActiveCommitteeFlag: resolveActiveCommitteeFlag,
+        normalizeMyGradEnrollmentStatus: normalizeMyGradEnrollmentStatus,
+        studentFields: studentFields
     };
     return;
 }
@@ -1297,11 +1299,28 @@ function splitCourse(cell){
 
 /* MyGrad's grid writes quarters as AUT, WTR, SPR, SUM, and a missing year as a single digit
    (checked 18 Nov 2026). 'WTR' + '2027' -> 'WIN2027'; anything incomplete -> ''. */
-const MYGRAD_QTR = {AUT:'AUT', WTR:'WIN', WIN:'WIN', SPR:'SPR', SUM:'SUM'};
 function quarterFromGrid(q, y){
-    const code = MYGRAD_QTR[norm(q).toUpperCase()];
+    const qMap = {AUT:'AUT', WTR:'WIN', WIN:'WIN', SPR:'SPR', SUM:'SUM'};
+    const code = qMap[norm(q).toUpperCase()];
     const year = norm(y);
     return code && /^\d{4}$/.test(year) ? code + year : '';
+}
+
+function normalizeMyGradEnrollmentStatus(rawStatus){
+    const raw = String(rawStatus == null ? '' : rawStatus).replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    if(!raw) return '';
+    /* Check inactive / not-enrolled phrases BEFORE on-leave because MyGrad's
+       "Enrolled last quarter, not enrolled or on-leave this quarter" contains "on-leave". */
+    if(/inactive|not\s+(?:enrolled|registered)|enrolled\s+last\s+quarter|discontinued|graduated|withdrawn|dropped/i.test(raw)){
+        return 'INACTIVE';
+    }
+    if(/on[\s_-]*leave|\bleave\b/i.test(raw)){
+        return 'ON_LEAVE';
+    }
+    if(/enrolled|active|registered/i.test(raw)){
+        return 'ACTIVE';
+    }
+    return '';
 }
 
 function stripHtmlField(s){
@@ -1358,6 +1377,9 @@ function extractDocCommStatus(d){
 function studentFields(d){
     const docCommStatus = extractDocCommStatus(d);
     const mastersCommStatus = stripHtmlField(d.MastersCommStatus || d.mastersCommStatus || d.CommitteeStatus || d.committeeStatus || '');
+    const enrollmentStatus = norm(d.Status || d.enrollmentStatus || '');
+    const status = normalizeMyGradEnrollmentStatus(enrollmentStatus);
+    const lastEnrolledQtr = norm(d.LastEnrolledQtr || d.lastEnrolledQtr || '') || quarterFromGrid(d.LastQtrEnrolled, d.LastYrEnrolled);
     return {
         email: norm(d.EmailUCS).toLowerCase(),
         mygradId: norm(d.SystemKey || d.StudentID || ''),
@@ -1365,6 +1387,9 @@ function studentFields(d){
         preferredFirst: norm(d.StudentPreferredName).split(/\s+/)[0] || nameParts(d.StudentName).first,
         program: norm(d.DegLevel) === "Master's" ? 'MA' : 'PHD',
         degLevel: norm(d.DegLevel),
+        enrollmentStatus: enrollmentStatus,
+        status: status,
+        lastEnrolledQtr: lastEnrolledQtr,
         currentCredits: d.CurrentCredits == null ? '' : String(d.CurrentCredits).trim(),
         advisorChair: stripHtmlField(d.AdvisorChair),
         entryQuarter: quarterFromGrid(d.GradAdmitQtr, d.GradAdmitYr),
@@ -1414,6 +1439,9 @@ function extractMyGradIdRows(gridRows){
         const mastersCommStatus = cleanHtml(d.MastersCommStatus || d.mastersCommStatus || d.CommitteeStatus || d.committeeStatus);
         const hasMastersComm = resolveActiveCommitteeFlag(d.HasMastersComm || d.hasMastersComm, mastersCommStatus);
         const hasReadingComm = normStr(d.HasReadingComm || d.hasReadingComm);
+        const enrollmentStatus = normStr(d.Status || d.enrollmentStatus);
+        const status = normalizeMyGradEnrollmentStatus(enrollmentStatus);
+        const lastEnrolledQtr = normStr(d.LastEnrolledQtr || d.lastEnrolledQtr) || qFrom(d.LastQtrEnrolled, d.LastYrEnrolled);
         if(currentCredits) rec.currentCredits = currentCredits;
         if(degLevel) rec.degLevel = degLevel;
         if(advisorChair) rec.advisorChair = advisorChair;
@@ -1426,6 +1454,9 @@ function extractMyGradIdRows(gridRows){
         if(docCommStatus) rec.docCommStatus = docCommStatus;
         if(hasMastersComm) rec.hasMastersComm = hasMastersComm;
         if(hasReadingComm) rec.hasReadingComm = hasReadingComm;
+        if(enrollmentStatus) rec.enrollmentStatus = enrollmentStatus;
+        if(status) rec.status = status;
+        if(lastEnrolledQtr) rec.lastEnrolledQtr = lastEnrolledQtr;
         out.push(rec);
     });
     return out;
@@ -1566,7 +1597,7 @@ function buildBridgePanel(){
                 const res = await collectForApp({mode:'prefill', quarters:qs}, (n, t) => bridgeStatus('Transcripts ' + n + ' / ' + t));
                 if(res.login){ bridgeStatus('Your MyGrad session has expired. Sign in again.'); return; }
                 const rows = res.students.map(s => Object.assign({}, s, {MyGrad_ID: s.mygradId || '', courses: s.courses !== undefined ? JSON.stringify(s.courses) : ''}));
-                downloadCsv('mygrad-prefill.csv', ['email', 'MyGrad_ID', 'name', 'preferredFirst', 'program', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
+                downloadCsv('mygrad-prefill.csv', ['email', 'MyGrad_ID', 'name', 'preferredFirst', 'program', 'enrollmentStatus', 'status', 'lastEnrolledQtr', 'entryQuarter', 'gpa', 'leaveEnds', 'hasAdvisor',
                              'hasDocComm', 'hasMastersComm', 'hasReadingComm', 'uwDegrees', 'candidacyDate', 'anth800Credits', 'courses'], rows);
                 bridgeStatus(rows.length + ' students exported' + (res.failures.length ? '; ' + res.failures.length + ' failed' : ''));
             };
@@ -1585,8 +1616,15 @@ function buildBridgePanel(){
         if(idsBtn){
             idsBtn.onclick = async () => {
                 const res = await collectForApp({mode:'mygrad-ids'}, (n, t) => bridgeStatus('MyGrad IDs ' + n + ' / ' + t));
-                const csvRows = (res.students || []).map(s => ({ Student_Email: s.email, MyGrad_ID: s.mygradId, Student_Name: s.name }));
-                downloadCsv('mygrad-ids.csv', ['Student_Email', 'MyGrad_ID', 'Student_Name'], csvRows);
+                const csvRows = (res.students || []).map(s => ({
+                    Student_Email: s.email,
+                    MyGrad_ID: s.mygradId,
+                    Student_Name: s.name,
+                    enrollmentStatus: s.enrollmentStatus || '',
+                    status: s.status || '',
+                    lastEnrolledQtr: s.lastEnrolledQtr || ''
+                }));
+                downloadCsv('mygrad-ids.csv', ['Student_Email', 'MyGrad_ID', 'Student_Name', 'enrollmentStatus', 'status', 'lastEnrolledQtr'], csvRows);
                 bridgeStatus(csvRows.length + ' MyGrad IDs exported (zero transcripts fetched)');
             };
         }
@@ -1658,7 +1696,12 @@ function startAppBridge(opts){
             return;
         }
         e.source.postMessage(res, e.origin);
-        bridgeStatus('Sent to the app: ' + res.students.length + ' students' +
+        const inactiveCnt = (res.students || []).filter(s => s && s.status === 'INACTIVE').length;
+        const onLeaveCnt = (res.students || []).filter(s => s && s.status === 'ON_LEAVE').length;
+        const statusBreakdown = inactiveCnt > 0
+            ? ' (' + Math.max(0, res.students.length - inactiveCnt - onLeaveCnt) + ' active, ' + onLeaveCnt + ' on leave, ' + inactiveCnt + ' inactive)'
+            : '';
+        bridgeStatus('Sent to the app: ' + res.students.length + ' students' + statusBreakdown +
             (config.mode === 'registrations' ? ', ' + res.registrations.length + ' registrations' : '') +
             (config.mode === 'ta-eligibility' ? ', ' + (res.rows || []).length + ' eligibility matches (no grades sent)' : '') +
             (config.mode === 'mygrad-ids' ? ' (MyGrad IDs only, zero transcripts fetched)' : '') +

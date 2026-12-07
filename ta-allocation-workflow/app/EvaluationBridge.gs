@@ -697,13 +697,19 @@ function evaluateStudentLeaveStatus_(statusStr, leaveEndsStr, todayIso) {
   const normLeave = normalizeMyGradQuarterCode_(rawLeave) || rawLeave;
   const leaveOrd = quarterOrderForLeave_(normLeave);
   const curOrd = quarterOrderForLeave_(currentUwQuarterCode_(todayIso));
-  const statusIndicatesLeave = /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(st);
+  /* Check inactive / not-enrolled phrases BEFORE on-leave because MyGrad's
+     "Enrolled last quarter, not enrolled or on-leave this quarter" contains "on-leave". */
+  const isInactiveStatus = /inactive|not\s+(?:enrolled|registered)|enrolled\s+last\s+quarter|discontinued|graduated|withdrawn|dropped|\bleft\b|alumni/i.test(st);
+  const statusIndicatesLeave = !isInactiveStatus && /ON[_\s-]*LEAVE|\bLEAVE\b/i.test(st);
   const leaveIsCurrentOrFuture = leaveOrd !== -1 && curOrd !== -1 && leaveOrd >= curOrd;
-  const isOnApprovedLeave = Boolean(statusIndicatesLeave || leaveIsCurrentOrFuture);
+  const isOnApprovedLeave = Boolean(!isInactiveStatus && (statusIndicatesLeave || leaveIsCurrentOrFuture));
 
   let leaveState = 'ACTIVE';
   let leaveLabel = 'Active (not on leave)';
-  if (isOnApprovedLeave) {
+  if (isInactiveStatus) {
+    leaveState = 'INACTIVE';
+    leaveLabel = normLeave ? ('Inactive (prior leave ended ' + normLeave + ')') : 'Inactive (not enrolled or on leave)';
+  } else if (isOnApprovedLeave) {
     leaveState = 'ON_LEAVE';
     leaveLabel = normLeave ? ('On Approved Leave (ends ' + normLeave + ')') : 'On Approved Leave';
   } else if (normLeave) {
@@ -1369,7 +1375,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   ).trim();
   const resolvedStatus = gradStudent
     ? String(gradStudent.Status || 'ACTIVE').trim()
-    : (incomingMatch ? 'INCOMING' : (mgSnap.found ? 'ACTIVE' : ''));
+    : (incomingMatch ? 'INCOMING' : (mgSnap.found ? String(mgSnap.status || mgSnap.enrollmentStatus || 'ACTIVE').trim() : ''));
   const leaveStatus = evaluateStudentLeaveStatus_(resolvedStatus, resolvedLeaveEnds, ds.nowDate);
   const resolvedProgram = String(
     (gradStudent && gradStudent.Program) ||
@@ -1382,6 +1388,8 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   const gradRecord = gradStudent ? {
     found: true,
     status: resolvedStatus,
+    enrollmentStatus: stripMyGradHtml_(mgSnap.enrollmentStatus || ''),
+    lastEnrolledQtr: stripMyGradHtml_(mgSnap.lastEnrolledQtr || ''),
     leaveEnds: stripMyGradHtml_(leaveStatus.leaveEnds || resolvedLeaveEnds),
     leaveStatus: leaveStatus,
     program: stripMyGradHtml_(gradStudent.Program || ''),
@@ -1415,6 +1423,8 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   } : {
     found: false,
     status: resolvedStatus,
+    enrollmentStatus: stripMyGradHtml_(mgSnap.enrollmentStatus || ''),
+    lastEnrolledQtr: stripMyGradHtml_(mgSnap.lastEnrolledQtr || ''),
     leaveEnds: stripMyGradHtml_(leaveStatus.leaveEnds || resolvedLeaveEnds),
     leaveStatus: leaveStatus,
     program: stripMyGradHtml_(resolvedProgram),

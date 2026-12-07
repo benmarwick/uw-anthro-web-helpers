@@ -119,6 +119,117 @@ test('AO4: All mismatch flags across Profile, Workbench, and Launch have detail 
     'LaunchPage A5 portal cycle mismatch tag must include detail and resolution tooltip');
 });
 
+test('AO2: Bookmarklet + LaunchService + EvaluationBridge + Directory preserve INACTIVE and Enrolled-last-quarter MyGrad statuses cleanly', () => {
+  const bm = require(path.resolve(appDir, '../../bookmarklet-mygrad-table-audit.js'));
+  assert.strictEqual(bm.normalizeMyGradEnrollmentStatus('Inactive'), 'INACTIVE');
+  assert.strictEqual(bm.normalizeMyGradEnrollmentStatus('Enrolled last quarter, not enrolled or on-leave this quarter'), 'INACTIVE',
+    'Must map Enrolled-last-quarter-not-enrolled-or-on-leave to INACTIVE, never ON_LEAVE');
+  assert.strictEqual(bm.normalizeMyGradEnrollmentStatus('On Leave'), 'ON_LEAVE');
+  assert.strictEqual(bm.normalizeMyGradEnrollmentStatus('Enrolled'), 'ACTIVE');
+
+  const gridRows = [
+    {
+      EmailUCS: 'inact1@uw.edu', SystemKey: '55001', StudentName: 'Doe, Inactive',
+      StudentPreferredName: 'Ina', DegLevel: 'Doctoral', Status: 'Inactive',
+      LastYrEnrolled: '2025', LastQtrEnrolled: 'SPR', GradAdmitYr: '2021', GradAdmitQtr: 'AUT',
+      AdvisorChair: 'Prof A', HasAdvisor: 'Yes', HasDocComm: 'No'
+    },
+    {
+      EmailUCS: 'lapsed@uw.edu', SystemKey: '55002', StudentName: 'Smith, Lapsed',
+      StudentPreferredName: 'Sam', DegLevel: "Master's",
+      Status: 'Enrolled last quarter, not enrolled or on-leave this quarter',
+      LastEnrolledQtr: 'WIN2026', GradAdmitYr: '2024', GradAdmitQtr: 'AUT',
+      AdvisorChair: 'Prof B', HasAdvisor: 'Yes', HasMastersComm: 'No'
+    }
+  ];
+
+  const sf0 = bm.studentFields(gridRows[0]);
+  assert.strictEqual(sf0.status, 'INACTIVE');
+  assert.strictEqual(sf0.enrollmentStatus, 'Inactive');
+  assert.strictEqual(sf0.lastEnrolledQtr, 'SPR2025');
+
+  const sf1 = bm.studentFields(gridRows[1]);
+  assert.strictEqual(sf1.status, 'INACTIVE');
+  assert.strictEqual(sf1.lastEnrolledQtr, 'WIN2026');
+
+  const idRows = bm.extractMyGradIdRows(gridRows);
+  assert.strictEqual(idRows.length, 2);
+  assert.strictEqual(idRows[0].status, 'INACTIVE');
+  assert.strictEqual(idRows[0].lastEnrolledQtr, 'SPR2025');
+  assert.strictEqual(idRows[1].status, 'INACTIVE');
+  assert.strictEqual(idRows[1].enrollmentStatus, 'Enrolled last quarter, not enrolled or on-leave this quarter');
+
+  // LaunchService: mergeContinuingStudentRow_ + MYGRAD_SNAPSHOT_FIELDS_ + A1 exclusion
+  const launch = require(path.join(appDir, 'LaunchService.gs'));
+  assert(launch.MYGRAD_SNAPSHOT_FIELDS_.includes('enrollmentStatus'));
+  assert(launch.MYGRAD_SNAPSHOT_FIELDS_.includes('status'));
+  assert(launch.MYGRAD_SNAPSHOT_FIELDS_.includes('lastEnrolledQtr'));
+  assert(launch.MYGRAD_SNAPSHOT_FIELDS_.includes('name'));
+
+  const mergedNewInactive = launch.mergeContinuingStudentRow_(null, sf1, '2026-04-15T12:00:00Z');
+  assert.strictEqual(mergedNewInactive.Status, 'INACTIVE');
+
+  const mergedBecameInactive = launch.mergeContinuingStudentRow_({ Email: 'inact1@uw.edu', Status: 'ACTIVE' }, sf0, '2026-04-15T12:00:00Z');
+  assert.strictEqual(mergedBecameInactive.Status, 'INACTIVE', 'Active student turning Inactive in MyGrad must update to INACTIVE');
+
+  const mergedKeepLeft = launch.mergeContinuingStudentRow_({ Email: 'left@uw.edu', Status: 'LEFT' }, { email: 'left@uw.edu', enrollmentStatus: 'Enrolled' }, '2026-04-15T12:00:00Z');
+  assert.strictEqual(mergedKeepLeft.Status, 'LEFT', 'Manual terminal status LEFT must be preserved');
+
+  const audit = launch.buildAdvisorCommitteeAudit_(
+    [
+      { Email: 'inact1@uw.edu', Name: 'Doe, Inactive', Program: 'PHD', Status: 'INACTIVE', Entry_Quarter: 'AUT2021', Has_Advisor: 'No' },
+      { Email: 'left1@uw.edu', Name: 'Left, Student', Program: 'PHD', Status: 'LEFT', Entry_Quarter: 'AUT2021', Has_Advisor: 'No' },
+      { Email: 'act1@uw.edu', Name: 'Act, Student', Program: 'PHD', Status: 'ACTIVE', Entry_Quarter: 'AUT2025', Has_Advisor: 'Yes', Advisor_Emails: 'adv@uw.edu' }
+    ],
+    [], [], [], { todayIso: '2026-04-15' }
+  );
+  assert.strictEqual(audit.totalEvaluated, 1, 'A1 Advisor & Committee Audit must exclude INACTIVE and LEFT students');
+  assert.strictEqual(audit.flaggedCount, 0);
+
+  // EvaluationBridge: evaluateStudentLeaveStatus_ never treats INACTIVE or Enrolled-last-quarter as ON_LEAVE or ACTIVE
+  const eb = require(path.join(appDir, 'EvaluationBridge.gs'));
+  const lsInact = eb.evaluateStudentLeaveStatus_('INACTIVE', '', '2026-04-15');
+  assert.strictEqual(lsInact.isOnApprovedLeave, false);
+  assert.strictEqual(lsInact.leaveState, 'INACTIVE');
+  const lsLapsed = eb.evaluateStudentLeaveStatus_('Enrolled last quarter, not enrolled or on-leave this quarter', '', '2026-04-15');
+  assert.strictEqual(lsLapsed.isOnApprovedLeave, false);
+  assert.strictEqual(lsLapsed.leaveState, 'INACTIVE');
+
+  // StudentProgressService: buildUnifiedStudentDirectory_ surfaces __MYGRAD_SNAPSHOT__ inactive students cleanly
+  const sp = require(path.join(appDir, 'StudentProgressService.gs'));
+  const dir = sp.buildUnifiedStudentDirectory_(
+    [],
+    [],
+    [],
+    {},
+    'https://script.google.com/exec',
+    'https://script.google.com/gpr?view=gpa-todos',
+    [],
+    [
+      {
+        Student_Email: 'lapsed@uw.edu',
+        Criterion_ID: '__MYGRAD_SNAPSHOT__',
+        Prefill_Mode: 'MYGRAD_SNAPSHOT',
+        Evidence_Text: JSON.stringify({
+          name: 'Smith, Lapsed',
+          degLevel: "Master's",
+          entryQuarter: 'AUT2024',
+          advisorChair: 'Prof B',
+          enrollmentStatus: 'Enrolled last quarter, not enrolled or on-leave this quarter',
+          status: 'INACTIVE',
+          lastEnrolledQtr: 'WIN2026'
+        })
+      }
+    ]
+  );
+  assert.strictEqual(dir.counts.inactive, 1);
+  assert.strictEqual(dir.counts.onLeave, 0);
+  assert.strictEqual(dir.students[0].name, 'Smith, Lapsed');
+  assert.strictEqual(dir.students[0].program, 'MA');
+  assert.strictEqual(dir.students[0].statusGroup, 'inactive');
+  assert.strictEqual(dir.students[0].status, 'INACTIVE');
+});
+
 test('AO-Guard: All 60 .gs files compile across 3 apps and all 18 HTML pages pass syntax & visual guards', () => {
   [
     { name: 'TA Allocation', dir: appDir },

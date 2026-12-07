@@ -37,7 +37,8 @@ function computeMetrics_() {
     const rating = parseJson_(r.Program_Payload).finalRating;
     if (rating !== 'Satisfactory with concerns' && rating !== 'Unsatisfactory') return;
     const s = students[normEmail_(r.Student_Email)] || {};
-    const k = s.Status === 'LEFT' ? 'Left the program' : 'Still enrolled';
+    const stUp = String(s.Status || '').trim().toUpperCase();
+    const k = stUp === 'LEFT' ? 'Left the program' : (stUp === 'INACTIVE' ? 'Inactive / not enrolled' : 'Still enrolled');
     left[k] = (left[k] || 0) + 1;
   });
   add('After a concern rating in ' + (year - 1), left);

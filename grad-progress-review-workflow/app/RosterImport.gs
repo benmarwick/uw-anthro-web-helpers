@@ -434,8 +434,38 @@ function launchReviewData(quarter) {
 
 /* ---------- MyGrad prefill ---------- */
 
+/* Maps MyGrad enrollment status (from Kendo grid Status) into Graduate Review Students.Status.
+   Preserves manual terminal statuses (LEFT, GRADUATED, WITHDRAWN, ALUMNI). Checks inactive /
+   not-enrolled phrases BEFORE on-leave because MyGrad's "Enrolled last quarter, not enrolled or
+   on-leave this quarter" contains "on-leave". */
+function resolveMyGradImportStatus_(studentRec, currentQ, existingStatus) {
+  const s = studentRec && typeof studentRec === 'object' ? studentRec : {};
+  const ex = String(existingStatus || '').trim();
+  const exUp = ex.toUpperCase();
+  if (/^(LEFT|GRADUATED|WITHDRAWN|ALUMNI)$/.test(exUp)) return exUp;
+
+  const raw = String(s.enrollmentStatus || s.status || s.Status || '').trim();
+  let mapped = '';
+  if (raw) {
+    if (/inactive|not\s+(?:enrolled|registered)|enrolled\s+last\s+quarter|discontinued|graduated|withdrawn|dropped/i.test(raw)) {
+      mapped = 'INACTIVE';
+    } else if (/on[\s_-]*leave|\bleave\b/i.test(raw)) {
+      mapped = 'ON_LEAVE';
+    } else if (/enrolled|active|registered/i.test(raw)) {
+      mapped = 'ACTIVE';
+    }
+  }
+
+  const leaveIsActive = Boolean(s.leaveEnds && currentQ && quarterOrder_(s.leaveEnds) >= quarterOrder_(currentQ));
+  if (mapped === 'INACTIVE') return 'INACTIVE';
+  if (mapped === 'ON_LEAVE') return 'ON_LEAVE';
+  if (mapped === 'ACTIVE') return leaveIsActive ? 'ON_LEAVE' : 'ACTIVE';
+  if (ex) return ex;
+  return leaveIsActive ? 'ON_LEAVE' : 'ACTIVE';
+}
+
 /* Updates Students from the bridge's prefill data. Columns the administrator maintains (subfield,
-   advisors, chair, GSR, alternate reviewer, status) are never overwritten. */
+   advisors, chair, GSR, alternate reviewer, and manual terminal statuses) are never overwritten. */
 function importMyGradPrefill(data) {
   const actor = assertAdminOrGpc_();
   if (!data || data.type !== 'mygrad-data' || data.mode !== 'prefill' || !Array.isArray(data.students)) throw new Error('Not MyGrad prefill data.');
@@ -443,11 +473,14 @@ function importMyGradPrefill(data) {
   const existing = {};
   readTable_(sheetName).forEach(function(r) { existing[normEmail_(r.Email)] = r; });
   const added = [], updated = [];
+  let inactiveCount = 0;
   const currentQ = quarterForDate_(todayIso_());
   data.students.forEach(function(s) {
     const email = normEmail_(s.email);
     if (!/^[^@\s]+@uw\.edu$/.test(email)) return;
     const row = existing[email];
+    const resolvedStatus = resolveMyGradImportStatus_(s, currentQ, row ? row.Status : '');
+    if (resolvedStatus === 'INACTIVE') inactiveCount++;
     const fields = {
       Name: sanitizeText_(s.name, 200, false), Preferred_First: sanitizeText_(s.preferredFirst, 60, false),
       Program: s.program === 'MA' ? 'MA' : 'PHD', Entry_Quarter: sanitizeText_(s.entryQuarter, 10, false),
@@ -463,10 +496,15 @@ function importMyGradPrefill(data) {
     else if (!row) fields.ANTH800_Credits = 0;
     if (s.courses !== undefined) fields.Courses_JSON = jsonCell_(sanitizeDeep_(s.courses || []));
     else if (!row) fields.Courses_JSON = '[]';
-    if (row) { updateRow_(sheetName, row._row, fields); updated.push(email); }
-    else {
+    if (row) {
+      if (resolvedStatus && resolvedStatus !== String(row.Status || '').trim()) {
+        fields.Status = resolvedStatus;
+      }
+      updateRow_(sheetName, row._row, fields);
+      updated.push(email);
+    } else {
       fields.Email = email;
-      fields.Status = s.leaveEnds && currentQ && quarterOrder_(s.leaveEnds) >= quarterOrder_(currentQ) ? 'ON_LEAVE' : 'ACTIVE';
+      fields.Status = resolvedStatus;
       appendObjects_(sheetName, [fields]);
       added.push(email);
     }
@@ -474,8 +512,8 @@ function importMyGradPrefill(data) {
   const inMyGrad = {};
   data.students.forEach(function(s) { inMyGrad[normEmail_(s.email)] = true; });
   const notInMyGrad = Object.keys(existing).filter(function(e) { return !inMyGrad[e] && existing[e].Status === 'ACTIVE'; });
-  logEvent_({ action: C_().ACTIONS.ROSTER_IMPORTED, evaluationId: 'Students', details: { added: added.length, updated: updated.length }, actorEmail: actor });
-  return { added: added.length, updated: updated.length, failures: (data.failures || []).length, notInMyGrad: notInMyGrad };
+  logEvent_({ action: C_().ACTIONS.ROSTER_IMPORTED, evaluationId: 'Students', details: { added: added.length, updated: updated.length, inactiveCount: inactiveCount }, actorEmail: actor });
+  return { added: added.length, updated: updated.length, inactiveCount: inactiveCount, failures: (data.failures || []).length, notInMyGrad: notInMyGrad };
 }
 
 /* quarterOrder_ is in CoreDates.gs. */

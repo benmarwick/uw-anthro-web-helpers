@@ -419,11 +419,12 @@
         <span class="muted" style="font-weight:400">Used by course feedback and spring annual review</span>
       </div>
       <div class="action-bar" style="margin-top:4px">
-        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active/on-leave status, candidacy, GPA, and coursework into the Students sheet (never overwrites manual columns)." aria-label="Update Students sheet from MyGrad">Update Students (MyGrad)</button>
+        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, GPA, and coursework into the Students sheet (never overwrites manual columns)." aria-label="Update Students sheet from MyGrad">Update Students (MyGrad)</button>
         <button type="button" id="btnPreviewAdvisorMatches" data-tip="Reads MyGrad AdvisorChair snapshots from TA Allocation and previews blank Advisor_Emails and Chair_Email matches without overwriting existing values." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
         <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
         <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
       </div>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">To include inactive students, open MyGrad's <strong>Choose Status to Display</strong> filter, check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under <strong>ENROLLMENT STATUS</strong>, then click the bookmarklet. They are stored as <code>INACTIVE</code> and excluded from reviews and course feedback.</p>
       <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
       <div id="preOut"></div>
       <div id="advisorMatchOut"></div>

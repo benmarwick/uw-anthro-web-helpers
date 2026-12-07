@@ -1030,7 +1030,7 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
     }
   });
 
-  const excludedStatusRe = /\b(GRADUATED|WITHDRAWN|INACTIVE|ALUMNI|DROPPED|DEFERRED)\b/i;
+  const excludedStatusRe = /\b(GRADUATED|WITHDRAWN|INACTIVE|ALUMNI|DROPPED|DEFERRED|LEFT)\b/i;
   const onLeaveRe = /ON[_\s-]*LEAVE|\bLEAVE\b/i;
   const blankAdvRe = /^(none|tbd|n\/?a|unassigned|null|undefined|-|—|not recorded)$/i;
   const noValRe = /^(n|no|false|0)$/i;
@@ -5428,6 +5428,7 @@ function importTranscriptPrefillFromBridge(payload) {
 }
 
 const MYGRAD_SNAPSHOT_FIELDS_ = [
+  'name', 'enrollmentStatus', 'status', 'lastEnrolledQtr',
   'currentCredits', 'degLevel', 'advisorChair', 'leaveEnds', 'gpa', 'entryQuarter',
   'uwDegrees', 'hasAdvisor', 'hasDocComm', 'docCommStatus', 'activeDocCommStatus',
   'hasMastersComm', 'hasReadingComm', 'candidacyDate', 'anth800Credits'
@@ -5642,13 +5643,45 @@ function isActiveLeaveEnds_(leaveEndsRaw, nowIso) {
 }
 
 /**
+ * Resolves Students.Status from MyGrad Kendo grid enrollment status (AO2).
+ * Preserves manual terminal statuses (LEFT, GRADUATED, WITHDRAWN, ALUMNI).
+ * Checks inactive / not-enrolled phrases BEFORE on-leave because MyGrad's
+ * "Enrolled last quarter, not enrolled or on-leave this quarter" contains "on-leave".
+ */
+function resolveMyGradContinuingStatus_(existingStatus, incomingStudent, mergedLeaveEnds, nowIso) {
+  const ex = String(existingStatus || '').trim();
+  const exUp = ex.toUpperCase();
+  if (/^(LEFT|GRADUATED|WITHDRAWN|ALUMNI)$/.test(exUp)) return exUp;
+
+  const inc = incomingStudent && typeof incomingStudent === 'object' ? incomingStudent : {};
+  const raw = String(inc.enrollmentStatus || inc.status || inc.Status || '').trim();
+  let mapped = '';
+  if (raw) {
+    if (/inactive|not\s+(?:enrolled|registered)|enrolled\s+last\s+quarter|discontinued|graduated|withdrawn|dropped/i.test(raw)) {
+      mapped = 'INACTIVE';
+    } else if (/on[\s_-]*leave|\bleave\b/i.test(raw)) {
+      mapped = 'ON_LEAVE';
+    } else if (/enrolled|active|registered/i.test(raw)) {
+      mapped = 'ACTIVE';
+    }
+  }
+
+  const leaveActive = isActiveLeaveEnds_(mergedLeaveEnds, nowIso);
+  if (mapped === 'INACTIVE') return 'INACTIVE';
+  if (mapped === 'ON_LEAVE') return 'ON_LEAVE';
+  if (mapped === 'ACTIVE') return leaveActive ? 'ON_LEAVE' : 'ACTIVE';
+  if (ex) return ex;
+  return leaveActive ? 'ON_LEAVE' : 'ACTIVE';
+}
+
+/**
  * Pure non-destructive merge of a MyGrad `prefill` student object into a Graduate
- * Review `Students` row (Wave I1 + Wave AH4).
+ * Review `Students` row (Wave I1 + Wave AH4 + Wave AO2).
  *
  * Strictly preserves manual Graduate Review columns (`Advisor_Emails`, `Chair_Email`,
- * `GSR_Email`, `Alternate_Reviewer`, `Subfield`, `Courses_JSON`, and any non-empty
- * `Preferred_First` or `Status`; defaults `Status` to 'ON_LEAVE' when a new student has
- * an active `leaveEnds`, otherwise 'ACTIVE').
+ * `GSR_Email`, `Alternate_Reviewer`, `Subfield`, `Courses_JSON`, manual terminal
+ * statuses, and any non-empty `Preferred_First`). Updates `Status` cleanly across
+ * `ACTIVE`, `ON_LEAVE`, and `INACTIVE` when MyGrad supplies `enrollmentStatus`.
  * Never overwrites `Candidacy_Date` or `ANTH800_Credits` when omitted (`undefined`)
  * due to a failed MyGrad fetch.
  */
@@ -5667,7 +5700,7 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
   const incomingPref = String(inc.preferredFirst !== undefined ? inc.preferredFirst : (inc.Preferred_First || '')).trim();
   const existingStatus = String(ex.Status || '').trim();
   const mergedLeaveEnds = pickIncoming(inc.leaveEnds !== undefined ? inc.leaveEnds : inc.Leave_Ends, ex.Leave_Ends);
-  const defaultNewStatus = isActiveLeaveEnds_(mergedLeaveEnds, ts) ? 'ON_LEAVE' : 'ACTIVE';
+  const resolvedStatus = resolveMyGradContinuingStatus_(existingStatus, inc, mergedLeaveEnds, ts);
 
   const mergedCandidacy = inc.candidacyDate !== undefined
     ? (inc.candidacyDate === null ? '' : String(inc.candidacyDate).trim())
@@ -5688,7 +5721,7 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
     Chair_Email: ex.Chair_Email !== undefined && ex.Chair_Email !== null ? String(ex.Chair_Email) : '',
     GSR_Email: ex.GSR_Email !== undefined && ex.GSR_Email !== null ? String(ex.GSR_Email) : '',
     Alternate_Reviewer: ex.Alternate_Reviewer !== undefined && ex.Alternate_Reviewer !== null ? String(ex.Alternate_Reviewer) : '',
-    Status: existingStatus || defaultNewStatus,
+    Status: resolvedStatus,
     GPA: pickIncoming(inc.gpa !== undefined ? inc.gpa : inc.GPA, ex.GPA),
     Leave_Ends: mergedLeaveEnds,
     Has_Advisor: pickIncoming(inc.hasAdvisor !== undefined ? inc.hasAdvisor : inc.Has_Advisor, ex.Has_Advisor),
@@ -5912,6 +5945,7 @@ if (typeof module !== 'undefined' && module.exports) {
     setActiveCycleId,
     parseIncomingStudentsCsv_,
     isActiveLeaveEnds_,
+    resolveMyGradContinuingStatus_,
     mergeContinuingStudentRow_,
     syncContinuingRosterFromMyGrad,
     extractMyGradSnapshotObject_
