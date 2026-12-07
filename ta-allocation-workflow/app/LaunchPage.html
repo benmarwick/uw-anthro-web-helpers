@@ -3743,6 +3743,9 @@
         if (cur.isEvalWindowActive || initSec === 'eval-deadlines' || initSec === 'evaluationsandtimesheets') {
           EXPANDED_TASKS.evaluationsAndTimesheets = true;
         }
+        if (initSec === 'mygrad-sync' || initSec === 'submygrad' || initSec === 'fundingledger') {
+          EXPANDED_TASKS.prepareCycle = true;
+        }
       }
 
       // 1B. Inline 8-step Workflow Progress Graphic + Live Status Monitors strip (Wave U3 / G7 / H6 / O8)
@@ -3831,16 +3834,22 @@
       renderActiveCycleControl(d);
       renderCycleEvalDatesReadOnly(d);
 
-      // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger) or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
+      // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger), MyGrad ID Sync (?section=mygrad-sync#subMyGrad), or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
       if (!INITIAL_DEEP_LINK_HANDLED) {
         INITIAL_DEEP_LINK_HANDLED = true;
         let wantFundingLedger = false;
+        let wantMyGradSync = false;
         let wantEvalDeadlines = false;
         try {
           const hashStr = String(window.location.hash || '').trim().toLowerCase();
           const spSec = String(new URLSearchParams(window.location.search || '').get('section') || '').trim().toLowerCase();
           const bodySec = String(document.body.getAttribute('data-section') || '').trim().toLowerCase();
           wantFundingLedger = (hashStr === '#fundingledger' || spSec === 'fundingledger' || bodySec === 'fundingledger');
+          wantMyGradSync = (
+            hashStr === '#mygrad-sync' || hashStr === '#submygrad' ||
+            spSec === 'mygrad-sync' || spSec === 'submygrad' ||
+            bodySec === 'mygrad-sync' || bodySec === 'submygrad'
+          );
           wantEvalDeadlines = (
             hashStr === '#eval-deadlines' || hashStr === '#evaluationsandtimesheets' ||
             spSec === 'eval-deadlines' || spSec === 'evaluationsandtimesheets' ||
@@ -3850,6 +3859,12 @@
         if (wantFundingLedger) {
           openTaskPanel('prepareCycle', 'subLegacy');
           loadLedgerQueue();
+        } else if (wantMyGradSync) {
+          openTaskPanel('prepareCycle', 'subMyGrad');
+          const syncBtn = document.getElementById('syncMyGradIdsBtn');
+          if (syncBtn && syncBtn.focus) {
+            try { syncBtn.focus({ preventScroll: true }); } catch (_) {}
+          }
         } else if (wantEvalDeadlines) {
           toggleTaskExpand('evaluationsAndTimesheets', true);
           const evalTarget = document.getElementById('subEvalDeadlines') ||

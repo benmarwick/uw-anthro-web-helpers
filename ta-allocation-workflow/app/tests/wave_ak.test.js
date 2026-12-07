@@ -120,6 +120,10 @@ test('AK1-3: StudentApplyPage.html renders #seniorityPrefillNote and WorkbenchPa
   const stuGs = fs.readFileSync(path.join(appDir, 'StudentAppService.gs'), 'utf8');
   assert(stuGs.includes('const seniorityAudit = buildSeniorityMismatchAudit_(applications, gradStudentsRows);'));
   assert(stuGs.includes('seniorityAudit: seniorityAudit,'));
+
+  const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert(launchHtml.includes("openTaskPanel('prepareCycle', 'subMyGrad')"), 'LaunchPage must support ?section=mygrad-sync#subMyGrad deep link');
+  assert(launchHtml.includes("spSec === 'mygrad-sync'") && launchHtml.includes("bodySec === 'mygrad-sync'"), 'LaunchPage must read mygrad-sync from query or data-section');
 });
 
 test('AK-Guard: All 60 .gs files compile across 3 apps and all 18 HTML pages pass syntax & visual guards', () => {

@@ -66,6 +66,14 @@ test('CF-1 editable email: RosterPage.html parses cleanly and wires editable sub
   assert(html.indexOf('id="studentsData"') > 0 && html.indexOf('id="studentsData"') < checkLaunchIdx);
   assert(html.indexOf('id="advisorAutoPopulateCard"') > 0 && html.indexOf('id="advisorAutoPopulateCard"') < checkLaunchIdx);
   assert(html.indexOf('id="blankAdvisorCountBadge"') > 0 && html.indexOf('id="blankAdvisorCountBadge"') < checkLaunchIdx);
+  // Uniform outline button styling inside Course feedback roster (no primary button override on #import or #btnApplyAdvisorMatches)
+  const rosterCardStart = html.indexOf('<h2>Course feedback roster</h2>');
+  const rosterCardHtml = html.slice(rosterCardStart, checkLaunchIdx);
+  assert(!/class="[^"]*\bprimary\b/.test(rosterCardHtml), 'All buttons inside Course feedback roster must share uniform outline styling');
+  assert(!html.includes('id="btnApplyAdvisorMatches" class="primary"'), '#btnApplyAdvisorMatches must share uniform outline styling');
+  assert(html.includes("function taLaunchMyGradSyncUrl()"));
+  assert(html.includes("section=mygrad-sync#subMyGrad"));
+  assert(html.includes("Sync MyGrad IDs in Launch Hub (Step A1 &rarr; B)"));
 
   const scripts = [];
   const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
