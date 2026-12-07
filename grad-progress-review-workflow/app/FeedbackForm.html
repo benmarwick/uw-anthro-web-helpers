@@ -235,12 +235,29 @@
     return { students: students, signature: document.getElementById('sig').value, minutes: document.getElementById('mins').value };
   }
 
+  function setBtnBusy(btn, busy, busyLabel) {
+    if (!btn) return;
+    if (busy) {
+      if (!btn.hasAttribute('data-orig-label')) {
+        btn.setAttribute('data-orig-label', btn.textContent || '');
+      }
+      btn.setAttribute('aria-busy', 'true');
+      btn.innerHTML = '<span class="uw-spin" aria-hidden="true"></span><span>' + esc(busyLabel || btn.getAttribute('data-orig-label') || 'Working…') + '</span>';
+    } else {
+      btn.removeAttribute('aria-busy');
+      if (btn.hasAttribute('data-orig-label')) {
+        btn.textContent = btn.getAttribute('data-orig-label');
+      }
+    }
+  }
+
   function send(final) {
     var saveBtn = document.getElementById('save');
     var submitBtn = document.getElementById('submit');
     var saveWasDisabled = saveBtn.disabled;
     saveBtn.disabled = true;
     submitBtn.disabled = true;
+    setBtnBusy(final ? submitBtn : saveBtn, true, final ? 'Submitting…' : 'Saving…');
     say(final ? 'Submitting…' : 'Saving…');
     call('saveFeedbackPage', DATA.token, gather(), final).then(function (res) {
       dirty = false;
@@ -258,6 +275,8 @@
       }
     }).catch(function (e) { say(e.message, 'bad'); })
       .then(function () {
+        setBtnBusy(submitBtn, false);
+        setBtnBusy(saveBtn, false);
         saveBtn.disabled = saveWasDisabled;
         submitBtn.disabled = false;
       });
@@ -279,11 +298,13 @@
       var btn = this;
       btn.disabled = true;
       if (backBtn) backBtn.disabled = true;
+      setBtnBusy(btn, true, 'Reporting…');
       say('Reporting…');
       call('notMyCourse', DATA.token, document.getElementById('who').value).then(function () {
         dirty = false;
         document.getElementById('main').innerHTML = '<div class="card"><p>Thank you. We have closed this Graduate Student Course Feedback page and will send it to the right instructor. There is nothing more you need to do.</p></div>';
       }).catch(function (e) {
+        setBtnBusy(btn, false);
         btn.disabled = false;
         if (backBtn) backBtn.disabled = false;
         say(e.message, 'bad');

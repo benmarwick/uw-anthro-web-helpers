@@ -82,4 +82,17 @@ test('CF-1 editable email: RosterPage.html parses cleanly and wires editable sub
     scripts.push(m[1].replace(/<\?!=\s*[\s\S]*?\?>/g, '{}').replace(/<\?=\s*[\s\S]*?\?>/g, '""'));
   }
   new vm.Script(scripts.join('\n'), { filename: 'RosterPage.html' });
+
+  const ffHtml = fs.readFileSync(path.join(appDir, 'FeedbackForm.html'), 'utf8');
+  const stylesHtml = fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8');
+  assert(stylesHtml.includes('.uw-spin') && stylesHtml.includes('@keyframes uwSpin') && stylesHtml.includes('button.primary .uw-spin'));
+  assert(ffHtml.includes('function setBtnBusy(btn, busy, busyLabel)'));
+  assert(ffHtml.includes("setBtnBusy(final ? submitBtn : saveBtn, true, final ? 'Submitting…' : 'Saving…')"));
+  assert(ffHtml.includes('setBtnBusy(submitBtn, false)') && ffHtml.includes('setBtnBusy(saveBtn, false)'));
+  const ffScripts = [];
+  let fm;
+  while ((fm = re.exec(ffHtml)) !== null) {
+    ffScripts.push(fm[1].replace(/<\?!=\s*[\s\S]*?\?>/g, '{}').replace(/<\?=\s*[\s\S]*?\?>/g, '""'));
+  }
+  new vm.Script(ffScripts.join('\n'), { filename: 'FeedbackForm.html' });
 });
