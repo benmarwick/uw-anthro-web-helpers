@@ -152,7 +152,8 @@ test('AJ3a & AJ3b: Funding letter upload hides & waives when already on file; Un
   const applyHtml = fs.readFileSync(path.join(appDir, 'StudentApplyPage.html'), 'utf8');
   assert(applyHtml.includes('id="fundingOnFileBanner"'), 'Step 4 must include #fundingOnFileBanner');
   assert(applyHtml.includes('Offer Letter with Details of Guaranteed Funding'), 'Step 4 must ask for offer letter with details of guaranteed funding');
-  assert(applyHtml.includes("document.getElementById('fundingUploadWrap').style.display = needsFundingUpload ? 'block' : 'none';"), 'Step 4 must hide upload box when letter already on file');
+  assert(applyHtml.includes("wrapEl.style.display = showFundingUpload ? 'block' : 'none';"), 'Step 4 must show upload box unless letter already on file');
+  assert(applyHtml.includes('Optional (only if funded)') && applyHtml.includes('Required for guaranteed funding'), 'Step 4 upload pill must adapt to Step 1 funding selection');
   assert(!/Unofficial\s+Transcript/i.test(applyHtml), 'AJ3b: Step 4 must not mention Unofficial Transcript');
 });
 

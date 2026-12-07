@@ -286,10 +286,11 @@
         <div id="verifiedFundingStep4Banner" class="tip ok" style="display:none;margin-bottom:10px"></div>
         <div class="upload-card-head">
           <label for="fileFunding" id="fundingUploadLabel">Offer Letter with Details of Guaranteed Funding (PDF or Word)</label>
-          <span class="pill amber">Required if funded</span>
+          <span id="fundingUploadPill" class="pill amber">Required if funded</span>
         </div>
         <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.doc" onchange="renderReviewSummary()">
         <div class="upload-help" id="fundingFileNote">Upload your offer letter with details of your guaranteed funding before submitting.</div>
+        <div id="fundingStep1Hint" class="confirm-note" style="display:none"></div>
       </div>
       <div class="grid2">
         <div class="upload-card" style="margin-bottom:0">
@@ -760,14 +761,41 @@
         document.getElementById('fundSP').checked ? APP.cycle.Quarter_SP : ''
       ].filter(Boolean);
       const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
-      const needsFundingUpload = funded.length > 0 && !alreadyHasLetter;
-      document.getElementById('fundingUploadWrap').style.display = needsFundingUpload ? 'block' : 'none';
+      const showFundingUpload = !alreadyHasLetter;
+      const cycleLabel = (APP && APP.cycle && APP.cycle.Cycle_ID) || 'this cycle';
+      const wrapEl = document.getElementById('fundingUploadWrap');
+      const pillEl = document.getElementById('fundingUploadPill');
+      const noteEl = document.getElementById('fundingFileNote');
+      const hintEl = document.getElementById('fundingStep1Hint');
+      const fFundFile = document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0];
+
+      if (wrapEl) {
+        wrapEl.style.display = showFundingUpload ? 'block' : 'none';
+        wrapEl.className = funded.length > 0 ? 'upload-card gold-card' : 'upload-card';
+      }
+      if (pillEl) {
+        pillEl.className = funded.length > 0 ? 'pill amber' : 'pill';
+        pillEl.textContent = funded.length > 0 ? 'Required for guaranteed funding' : 'Optional (only if funded)';
+      }
+      if (noteEl && showFundingUpload) {
+        noteEl.textContent = funded.length > 0
+          ? 'Please upload your offer letter with details of your guaranteed funding before submitting.'
+          : ('Upload your offer letter only if you have guaranteed departmental funding for ' + cycleLabel + ' (and check your funded quarters in Step 1).');
+      }
+      if (hintEl) {
+        if (showFundingUpload && fFundFile && funded.length === 0) {
+          hintEl.innerHTML = 'You selected a funding offer letter, but no guaranteed funding quarters are checked in Step 1. <a href="#" onclick="goStep(1);return false;" style="color:var(--primary);font-weight:600">Go to Step 1 to check your funded quarters</a>.';
+          hintEl.style.display = 'block';
+        } else {
+          hintEl.style.display = 'none';
+          hintEl.innerHTML = '';
+        }
+      }
       const bOnFile = document.getElementById('fundingOnFileBanner');
       if (bOnFile) {
-        bOnFile.style.display = (funded.length > 0 && alreadyHasLetter) ? 'block' : 'none';
+        bOnFile.style.display = alreadyHasLetter ? 'block' : 'none';
       }
 
-      const fFundFile = document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0];
       const fundingStatusPill = funded.length
         ? (alreadyHasLetter
             ? ' <span class="pill transcript">Offer letter already on file</span>'
@@ -1008,6 +1036,7 @@
         (d.priorHistory || []).forEach(h => addPriorRow(h.quarter, h.courseCode, 'Pre-filled'));
       }
       renderCriteria();
+      renderReviewSummary();
       document.getElementById('saveIndicator').textContent = d.existingApp ? ('Loaded ' + (d.existingApp.Status || 'draft')) : 'Draft autosave ready';
       checkAndOfferLocalDraft();
       const mainEl = document.querySelector('main');
