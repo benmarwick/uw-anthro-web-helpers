@@ -52,7 +52,53 @@ function activeEmail_() {
   try { return normEmail_(Session.getActiveUser().getEmail()); } catch (e) { return ''; }
 }
 
-function isAdmin_(email) { return !!email && email === normEmail_(C_().ADMIN_EMAIL); }
+function parseAdminEmailList_(raw) {
+  if (!raw) return [];
+  const arr = Array.isArray(raw) ? raw : String(raw).split(/[,;\r\n]+/);
+  return arr.map(function(s) { return normEmail_(s); }).filter(Boolean);
+}
+
+/* Wave AM5: Safely mirror TA Allocation Settings.ADVISOR_EMAIL (cached 5 min) so adding the
+   GPA's personal UW NetID alongside agp-advisor@uw.edu in Launch Hub grants read/write access
+   to Graduate Review's GPA Meeting To-Do List automatically. */
+function syncedAdvisorEmailsSafe_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      const cached = CacheService.getScriptCache().get('ta_advisor_emails_v1');
+      if (cached) return JSON.parse(cached);
+    }
+  } catch (e) {}
+  let list = [];
+  try {
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.openById) {
+      const taSsId = (typeof ROSTER_TA_ALLOC_SPREADSHEET_ID_ !== 'undefined' && ROSTER_TA_ALLOC_SPREADSHEET_ID_) || '1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw';
+      const ss = SpreadsheetApp.openById(taSsId);
+      const sh = ss && ss.getSheetByName ? ss.getSheetByName('Settings') : null;
+      if (sh && sh.getLastRow() >= 2) {
+        const vals = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
+        for (let i = 1; i < vals.length; i++) {
+          if (String(vals[i][0] || '').trim() === 'ADVISOR_EMAIL') {
+            list = parseAdminEmailList_(vals[i][1]);
+            break;
+          }
+        }
+      }
+    }
+    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      CacheService.getScriptCache().put('ta_advisor_emails_v1', JSON.stringify(list), 300);
+    }
+  } catch (e) { list = []; }
+  return list;
+}
+
+function isAdmin_(email) {
+  if (!email) return false;
+  const em = normEmail_(email);
+  if (!em) return false;
+  const cfgList = parseAdminEmailList_(C_().ADMIN_EMAIL).concat(parseAdminEmailList_(C_().ADDITIONAL_ADMIN_EMAILS));
+  if (cfgList.indexOf(em) !== -1) return true;
+  return syncedAdvisorEmailsSafe_().indexOf(em) !== -1;
+}
 function isGpc_(email) { return !!email && email === normEmail_(C_().GPC_EMAIL); }
 function isAlternate_(email) { return !!email && email === normEmail_(C_().ALTERNATE_EMAIL); }
 

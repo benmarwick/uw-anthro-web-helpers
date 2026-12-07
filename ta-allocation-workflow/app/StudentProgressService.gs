@@ -292,7 +292,8 @@ function normalizeEmailListStr_(raw) {
  */
 function ensurePolicy37AdvisorCc_(rawCc, settings) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
-  const advisorEmail = String((s && s.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || 'agp-advisor@uw.edu').trim().toLowerCase();
+  const rawAdv = String((s && s.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || 'agp-advisor@uw.edu').trim();
+  const advisorEmail = (rawAdv.split(/[,;\r\n]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean)[0]) || 'agp-advisor@uw.edu';
   const rawItems = Array.isArray(rawCc)
     ? rawCc.map(function (x) { return String(x || '').trim(); })
     : String(rawCc || '').split(/[,;\r\n]+/).map(function (x) { return x.trim(); });
@@ -1135,9 +1136,10 @@ function buildStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
  * `naIgnoredCount` and returning `recentNotes` so the GPA can always see saved
  * meeting notes even when all entries were marked NA.
  */
-function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
+function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl, studentStatusByEmail) {
   const baseUrl = String(appUrl || '').replace(/\/+$/, '');
   const mgMap = mygradLinksByEmail || {};
+  const stMap = studentStatusByEmail || {};
   const noteById = {};
   (noteRows || []).forEach(function (n) {
     if (!n || typeof n !== 'object') return;
@@ -1183,6 +1185,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       noteId: nid,
       studentEmail: em,
       studentName: progressStr_(t.Student_Name || parent.Student_Name) || em,
+      studentStatus: progressStr_(stMap[em]),
       taskText: taskText,
       dueDate: formatIsoDateOnly_(t.Due_Date),
       status: status,
@@ -1223,6 +1226,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       noteId: nid,
       studentEmail: em,
       studentName: progressStr_(n.Student_Name) || em,
+      studentStatus: progressStr_(stMap[em]),
       meetingDate: formatIsoDateOnly_(n.Meeting_Date),
       noteText: noteText,
       notePreview: notePreview,
@@ -2036,10 +2040,9 @@ function loadActiveStudentsForQuickAdd_(settings) {
   function addStu(emailRaw, nameRaw, programRaw, statusRaw) {
     const em = progressStr_(emailRaw).toLowerCase();
     if (!em || em.indexOf('@') === -1 || seen[em]) return;
-    const st = progressStr_(statusRaw).toUpperCase();
-    if (/^(LEFT|GRADUATED|WITHDRAWN|ALUMNI)$/i.test(st)) return;
+    const st = progressStr_(statusRaw).toUpperCase() || 'ACTIVE';
     seen[em] = true;
-    list.push({ email: em, name: progressStr_(nameRaw) || em, program: progressStr_(programRaw) });
+    list.push({ email: em, name: progressStr_(nameRaw) || em, program: progressStr_(programRaw), status: st });
   }
   try {
     const ss = getAdvisingSpreadsheet_(settings);
@@ -2076,7 +2079,12 @@ function getGpaTodosPageData() {
   try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
   try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
   const mygradLinks = loadMyGradLinksForProgress_();
-  const list = buildGpaTodosList_(todoRows, noteRows, mygradLinks, appUrl);
+  const studentsList = loadActiveStudentsForQuickAdd_(settings);
+  const studentStatusByEmail = {};
+  studentsList.forEach(function (s) {
+    if (s && s.email) studentStatusByEmail[s.email] = s.status || '';
+  });
+  const list = buildGpaTodosList_(todoRows, noteRows, mygradLinks, appUrl, studentStatusByEmail);
   const advisingId = String(settings.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
   const sheetUrl = advisingId ? ('https://docs.google.com/spreadsheets/d/' + advisingId + '/edit') : '';
 
@@ -2089,7 +2097,7 @@ function getGpaTodosPageData() {
     totalNotesCount: list.totalNotesCount,
     recentNotes: list.recentNotes,
     hiddenNotes: list.hiddenNotes || [],
-    studentsList: loadActiveStudentsForQuickAdd_(settings),
+    studentsList: studentsList,
     sheetUrl: sheetUrl,
     mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
   };
@@ -2466,7 +2474,7 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
   function classifyStatus(statusRaw) {
     const st = progressStr_(statusRaw).toUpperCase();
     if (/ON[_\s-]*LEAVE|\bLEAVE\b/.test(st)) return { group: 'on_leave', label: st || 'ON_LEAVE' };
-    if (/^(GRADUATED|LEFT|WITHDRAWN|ALUMNI)$/.test(st)) return { group: 'inactive', label: st };
+    if (/^(INACTIVE|GRADUATED|LEFT|WITHDRAWN|ALUMNI)$/.test(st)) return { group: 'inactive', label: st };
     return { group: 'active', label: st || 'ACTIVE' };
   }
 

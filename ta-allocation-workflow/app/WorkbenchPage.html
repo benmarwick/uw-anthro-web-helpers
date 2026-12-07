@@ -263,6 +263,82 @@
     }
     .dec-ver-badge {
       display:inline-block;
+    }
+    /* Wave AM6: Applications Received tab (left of Assignments) */
+    .app-summary-strip {
+      display:flex;
+      flex-wrap:wrap;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px 14px;
+      padding:8px 12px;
+      margin-bottom:10px;
+      background:var(--tint);
+      border:1px solid var(--border);
+      border-left:4px solid var(--primary);
+      border-radius:4px;
+      font-size:12.5px;
+    }
+    .app-detail-row td {
+      background:#FAF9FC;
+      padding:12px 16px;
+      border-top:none;
+    }
+    .app-detail-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));
+      gap:12px;
+    }
+    .app-detail-box {
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:4px;
+      padding:9px 11px;
+      font-size:12px;
+    }
+    .app-detail-box h4 {
+      margin:0 0 6px;
+      font-size:11.5px;
+      text-transform:uppercase;
+      letter-spacing:.04em;
+      color:var(--primary);
+      border-bottom:1px solid var(--rule);
+      padding-bottom:3px;
+    }
+    .app-detail-kv { margin:3px 0; line-height:1.45; }
+    .app-doc-links { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .app-doc-link {
+      display:inline-block;
+      padding:3px 8px;
+      font-size:11.5px;
+      font-weight:600;
+      border-radius:3px;
+      border:1px solid var(--border);
+      background:var(--tint);
+      color:var(--dark);
+      text-decoration:none;
+    }
+    .app-doc-link:hover { background:var(--primary); border-color:var(--primary); color:#fff; }
+    .app-doc-link.gold { background:var(--gold-tint); border-color:#D4C7A3; color:#5C4A22; }
+    .app-doc-link.gold:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .app-elig-list { margin:4px 0 0; padding-left:16px; font-size:11.5px; }
+    .app-elig-list li { margin:2px 0; }
+    .app-unfold-btn {
+      background:transparent;
+      border:1px solid var(--border);
+      border-radius:3px;
+      color:var(--primary);
+      font-weight:700;
+      font-size:12px;
+      width:24px;
+      height:24px;
+      cursor:pointer;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding:0;
+    }
+    .app-unfold-btn:hover { background:var(--tint); border-color:var(--primary); }
       padding:1px 5px;
       border-radius:2px;
       font-size:11px;
@@ -397,6 +473,7 @@
     <div class="kpi-grid" id="kpiGrid"></div>
 
     <div class="tab-strip" role="tablist">
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="applications" onclick="switchTab('applications')">Applications (<span id="tabCntApps">0</span>)</button>
       <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
@@ -404,6 +481,56 @@
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="checkins" onclick="switchTab('checkins')">Mid-Quarter Check-Ins (<span id="tabCntCheckIns">0</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="evals" onclick="switchTab('evals')">TA Evaluations (<span id="tabCntEvals">0</span>)</button>
     </div>
+
+    <!-- TAB 0: APPLICATIONS RECEIVED (WAVE AM6) -->
+    <section id="tab-applications" class="tab-panel">
+      <div class="card">
+        <div class="asg-header-row" style="margin-bottom:8px">
+          <h2 style="margin:0;font-size:17px">TA Applications Received (One Row per Student)</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(true)" data-tip="Unfold full application details for every visible student row." aria-label="Expand all application details">Expand All</button>
+            <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(false)" data-tip="Collapse all unfolded application detail panels." aria-label="Collapse all application details">Collapse All</button>
+          </div>
+        </div>
+        <div id="appsSummaryStrip" class="app-summary-strip">
+          <span id="appsSummaryCounts">Loading incoming applications...</span>
+          <span id="appsMatchCount" class="muted"></span>
+        </div>
+        <div class="filter-bar">
+          <input type="search" id="appSearch" style="min-width:230px" placeholder="Filter student, NetID, subfield, course, notes..." oninput="renderApplicationsTable()">
+          <select id="appStatusFilter" onchange="renderApplicationsTable()">
+            <option value="ALL">All Statuses (Submitted &amp; Draft)</option>
+            <option value="SUBMITTED">Submitted only</option>
+            <option value="DRAFT">Drafts only</option>
+          </select>
+          <select id="appFundingFilter" onchange="renderApplicationsTable()">
+            <option value="ALL">All Funding</option>
+            <option value="FUNDED">Guaranteed Funding ⭐</option>
+            <option value="NEEDS_REVIEW">Funding Needs Review</option>
+            <option value="VERIFIED">Funding Verified</option>
+            <option value="UNFUNDED">No Guaranteed Funding</option>
+          </select>
+          <select id="appQuarterFilter" onchange="renderApplicationsTable()">
+            <option value="ALL">Any Requested Quarter</option>
+            <option value="AU">Requested AU</option>
+            <option value="WI">Requested WI</option>
+            <option value="SP">Requested SP</option>
+          </select>
+          <select id="appFlagFilter" onchange="renderApplicationsTable()">
+            <option value="ALL">All Applicants</option>
+            <option value="SENIORITY_MISMATCH">Seniority Check vs. MyGrad</option>
+            <option value="POLICY_37">Policy 3.7 Alert</option>
+            <option value="HAS_NOTES">Has Additional Notes</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead id="appsHead"></thead>
+            <tbody id="appsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
 
     <!-- TAB 1: ASSIGNMENTS -->
     <section id="tab-assignments" class="tab-panel active">
@@ -955,6 +1082,7 @@
     const DEL_FILL_TIP = 'Delete this course row from Course Fill & Ranked Pool (removes its cycle Assignments & Ranked_Applicants rows and hides it from this cycle\'s forecast; starts a 5-second Undo countdown)';
     const EXPANDED_KEYS = new Set();
     const EXPANDED_EVAL_IDS = new Set();
+    const EXPANDED_APP_KEYS = new Set();
     const DIRTY_IDS = new Set();
     const SELECTED_ASG_IDS = new Set();
     let CURRENT_FILTERED_CHECKINS = [];
@@ -963,8 +1091,9 @@
       return filteredCount < totalCount ? (filteredCount + '/' + totalCount) : String(totalCount);
     }
 
-    // Independent sort states for all 4 sortable tables
+    // Independent sort states for all 5 sortable tables
     const SORT = {
+      apps: { col: 'submittedAt', dir: -1 },
       asg: { col: 'Quarter', dir: 1 },
       fill: { col: 'gap', dir: -1 },
       grid: { col: 'studentName', dir: 1 },
@@ -1236,7 +1365,8 @@
       if (!st) return;
       if (st.col === col) st.dir = -st.dir;
       else { st.col = col; st.dir = 1; }
-      if (tableKey === 'asg') renderTable();
+      if (tableKey === 'apps') renderApplicationsTable();
+      else if (tableKey === 'asg') renderTable();
       else if (tableKey === 'fill') renderFillTable();
       else if (tableKey === 'grid') renderFundingGrid();
       else if (tableKey === 'jd') renderJdTable();
@@ -4598,6 +4728,9 @@
         ['TA Evaluations', evDone + '/' + evTotal]
       ].map(k => '<div class="kpi"><div class="num">' + esc(k[1]) + '</div><div class="lbl">' + esc(k[0]) + '</div></div>').join('');
 
+      const wbAppsAll = Array.isArray(d.workbenchApplications) ? d.workbenchApplications : (d.applications || []);
+      const tabCntApps = document.getElementById('tabCntApps');
+      if (tabCntApps) tabCntApps.textContent = wbAppsAll.length;
       document.getElementById('tabCntAsg').textContent = (d.assignments || []).length;
       document.getElementById('tabCntFill').textContent = (an.courseFill || []).length;
       const jdSum = d.jobDescriptionSummary || { rows: [], counts: { total: 0 } };
@@ -4662,6 +4795,7 @@
       const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
       document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
 
+      renderApplicationsTable();
       renderTable();
       renderFillTable();
       renderAllocationSummary();
@@ -4672,6 +4806,260 @@
       if (evalModal && evalModal.classList.contains('open')) {
         renderTaEvalModalBody();
       }
+    }
+
+    function appRowKey(r, idx) {
+      return String((r && (r.applicationId || r.studentEmail)) || ('app_' + idx));
+    }
+
+    function toggleAppDetail(key) {
+      if (EXPANDED_APP_KEYS.has(key)) EXPANDED_APP_KEYS.delete(key);
+      else EXPANDED_APP_KEYS.add(key);
+      renderApplicationsTable();
+    }
+
+    function expandAllAppDetails(open) {
+      if (!open) {
+        EXPANDED_APP_KEYS.clear();
+        renderApplicationsTable();
+        return;
+      }
+      const rows = getFilteredWorkbenchApps();
+      rows.forEach((r, idx) => EXPANDED_APP_KEYS.add(appRowKey(r, idx)));
+      renderApplicationsTable();
+    }
+
+    function getFilteredWorkbenchApps() {
+      const all = (WB && Array.isArray(WB.workbenchApplications)) ? WB.workbenchApplications : [];
+      const q = String((document.getElementById('appSearch') && document.getElementById('appSearch').value) || '').trim().toLowerCase();
+      const stF = (document.getElementById('appStatusFilter') && document.getElementById('appStatusFilter').value) || 'ALL';
+      const fuF = (document.getElementById('appFundingFilter') && document.getElementById('appFundingFilter').value) || 'ALL';
+      const qtrF = (document.getElementById('appQuarterFilter') && document.getElementById('appQuarterFilter').value) || 'ALL';
+      const flgF = (document.getElementById('appFlagFilter') && document.getElementById('appFlagFilter').value) || 'ALL';
+
+      const filtered = all.filter(r => {
+        if (!r) return false;
+        if (stF !== 'ALL' && r.status !== stF) return false;
+        if (fuF === 'FUNDED' && !r.hasGuaranteedFunding) return false;
+        if (fuF === 'UNFUNDED' && r.hasGuaranteedFunding) return false;
+        if (fuF === 'NEEDS_REVIEW' && r.fundingStatus !== 'NEEDS_REVIEW') return false;
+        if (fuF === 'VERIFIED' && r.fundingStatus !== 'VERIFIED') return false;
+        if (qtrF !== 'ALL' && (!Array.isArray(r.availQuarters) || r.availQuarters.indexOf(qtrF) === -1)) return false;
+        if (flgF === 'SENIORITY_MISMATCH' && !r.seniorityMismatch) return false;
+        if (flgF === 'POLICY_37' && !r.policy37Alert) return false;
+        if (flgF === 'HAS_NOTES' && !r.additionalDetails) return false;
+        if (!q) return true;
+        const eligTxt = (r.eligibilityItems || []).map(e => (e.subfield || '') + ' ' + (e.label || '')).join(' ');
+        const hay = [
+          r.studentName, r.studentEmail, r.program, r.subfield, r.seniority, r.status,
+          (r.availQuarters || []).join(' '), (r.effectiveFundedQuarters || []).join(' '),
+          r.fundingStatus, r.fundingSnippet, r.additionalDetails, eligTxt
+        ].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+
+      const st = SORT.apps || { col: 'submittedAt', dir: -1 };
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (st.col === 'studentName') cmp = String(a.studentName || '').localeCompare(String(b.studentName || ''), undefined, { sensitivity: 'base' });
+        else if (st.col === 'status') cmp = String(a.status || '').localeCompare(String(b.status || ''));
+        else if (st.col === 'program') cmp = (String(a.program || '') + ' ' + String(a.subfield || '')).localeCompare(String(b.program || '') + ' ' + String(b.subfield || ''));
+        else if (st.col === 'seniority') cmp = String(a.seniority || '').localeCompare(String(b.seniority || ''));
+        else if (st.col === 'funding') cmp = (a.hasGuaranteedFunding ? 1 : 0) - (b.hasGuaranteedFunding ? 1 : 0);
+        else if (st.col === 'priorTa') cmp = Number(a.priorTaCount || 0) - Number(b.priorTaCount || 0);
+        else if (st.col === 'eligCount') cmp = (a.eligibilityItems || []).length - (b.eligibilityItems || []).length;
+        else cmp = String(a.submittedAt || a.updatedAt || '').localeCompare(String(b.submittedAt || b.updatedAt || ''));
+        return cmp * st.dir;
+      });
+      return filtered;
+    }
+
+    function formatAppTimestampShort(iso) {
+      const s = String(iso || '').trim();
+      if (!s) return '—';
+      return s.replace('T', ' ').slice(0, 16);
+    }
+
+    function renderApplicationDetailPanel(r) {
+      const eligItems = Array.isArray(r.eligibilityItems) ? r.eligibilityItems : [];
+      const eligBySub = {};
+      eligItems.forEach(it => {
+        const sub = String(it.subfield || 'General').trim() || 'General';
+        if (!eligBySub[sub]) eligBySub[sub] = [];
+        eligBySub[sub].push(it.label || it.criterionId || '');
+      });
+      const eligHtml = Object.keys(eligBySub).length
+        ? Object.keys(eligBySub).sort().map(sub =>
+            '<div style="margin-top:4px"><strong>' + esc(sub) + ' (' + eligBySub[sub].length + '):</strong>' +
+            '<ul class="app-elig-list">' + eligBySub[sub].map(lbl => '<li>' + esc(lbl) + '</li>').join('') + '</ul></div>'
+          ).join('')
+        : '<div class="muted">No course eligibility criteria checked.</div>';
+
+      const docLinks = [];
+      const profUrl = (WB && WB.appUrl ? WB.appUrl : '') + '?view=student-profile&email=' + encodeURIComponent(r.studentEmail || '');
+      if (r.studentEmail) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(profUrl) + '">Unified Student Profile ↗</a>');
+      if (r.mygradStudentUrl) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener" href="' + esc(r.mygradStudentUrl) + '">MyGrad Student Page ↗</a>');
+      if (r.fundingLetterUrl) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener" href="' + esc(r.fundingLetterUrl) + '">Funding Offer Letter PDF ↗</a>');
+      if (r.cvUrl) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(r.cvUrl) + '">CV PDF ↗</a>');
+      if (r.transcriptUrl) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(r.transcriptUrl) + '">Transcript PDF ↗</a>');
+      (r.oeaUrls || []).forEach((u, i) => {
+        docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(u) + '">OEA Eval PDF' + ((r.oeaUrls || []).length > 1 ? (' #' + (i + 1)) : '') + ' ↗</a>');
+      });
+
+      const priorListHtml = Array.isArray(r.priorTaCourses) && r.priorTaCourses.length
+        ? '<ul class="app-elig-list">' + r.priorTaCourses.map(c => {
+            if (typeof c === 'string') return '<li>' + esc(c) + '</li>';
+            const label = [c.quarter || c.Quarter, c.course || c.Course_Code || c.courseCode, c.instructor || c.Instructor].filter(Boolean).join(' · ');
+            return '<li>' + esc(label || JSON.stringify(c)) + '</li>';
+          }).join('') + '</ul>'
+        : '<span class="muted">None listed on application</span>';
+
+      const oeaHtml = Array.isArray(r.oeaEvals) && r.oeaEvals.length
+        ? '<ul class="app-elig-list">' + r.oeaEvals.map(ev => {
+            const label = [ev.quarter || ev.term, ev.course || ev.courseCode, ev.acm != null ? ('ACM ' + ev.acm) : (ev.score != null ? ('Score ' + ev.score) : '')].filter(Boolean).join(' · ');
+            return '<li>' + esc(label || JSON.stringify(ev)) + '</li>';
+          }).join('') + '</ul>'
+        : (r.oeaMeanAcm != null ? ('Mean ACM: <strong>' + esc(r.oeaMeanAcm) + '</strong>') : '<span class="muted">No OEA evaluations parsed</span>');
+
+      const curAsgHtml = Array.isArray(r.currentAssignments) && r.currentAssignments.length
+        ? r.currentAssignments.map(a => '<span class="tag ok" style="margin-right:4px">' + esc(a.quarter + ' ' + a.course + ' (' + a.status + ')') + '</span>').join('')
+        : '<span class="muted">None assigned yet for this cycle</span>';
+
+      const mismatchHtml = r.seniorityMismatch
+        ? '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px"><strong>Seniority Check vs. MyGrad:</strong> Self-reported <em>' + esc(r.seniorityMismatch.selfReported || r.seniority || '—') + '</em> vs. MyGrad inferred <em>' + esc(r.seniorityMismatch.inferred || '—') + '</em>' + (r.seniorityMismatch.reason ? (' (' + esc(r.seniorityMismatch.reason) + ')') : '') + '.</div>'
+        : '';
+      const p37Html = r.policy37Alert
+        ? '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px"><strong>UW Policy 3.7 Alert:</strong> ' + esc(r.policy37Alert.stage || 'ALERT') + (r.policy37Alert.quarter ? (' (' + esc(r.policy37Alert.quarter) + ')') : '') + ' — blocks TA eligibility until resolved.</div>'
+        : '';
+
+      return '<div class="app-detail-grid">' +
+        '<div class="app-detail-box">' +
+          '<h4>Profile, Standing &amp; Links</h4>' +
+          '<div class="app-detail-kv"><strong>Application ID:</strong> ' + esc(r.applicationId || '—') + ' · <strong>Status:</strong> ' + esc(r.status) + '</div>' +
+          '<div class="app-detail-kv"><strong>Submitted:</strong> ' + esc(formatAppTimestampShort(r.submittedAt)) + ' · <strong>Updated:</strong> ' + esc(formatAppTimestampShort(r.updatedAt)) + '</div>' +
+          '<div class="app-detail-kv"><strong>Program &amp; Subfield:</strong> ' + esc([r.program, r.subfield].filter(Boolean).join(' · ') || '—') + '</div>' +
+          '<div class="app-detail-kv"><strong>Seniority:</strong> ' + esc(r.seniority || '—') + '</div>' +
+          '<div class="app-detail-kv"><strong>UW Teaching Status:</strong> ' + esc(r.teachingUwStatus || '—') + ' · <strong>Self-Reported Alert:</strong> ' + esc(r.academicAlert || 'None') + '</div>' +
+          mismatchHtml + p37Html +
+          '<div class="app-doc-links" style="margin-top:8px">' + docLinks.join('') + '</div>' +
+        '</div>' +
+        '<div class="app-detail-box">' +
+          '<h4>Availability, Funding &amp; Assignments</h4>' +
+          '<div class="app-detail-kv"><strong>Requested Quarters:</strong> ' + esc((r.availQuarters || []).join(', ') || 'None') + '</div>' +
+          '<div class="app-detail-kv"><strong>Self-Reported Guaranteed Funding:</strong> ' + esc((r.selfFundedQuarters || []).join(', ') || 'None') + '</div>' +
+          '<div class="app-detail-kv"><strong>Verified Guaranteed Funding:</strong> ' + esc((r.verifiedFundedQuarters || []).join(', ') || 'Not yet verified') + '</div>' +
+          '<div class="app-detail-kv"><strong>Funding Verification Status:</strong> ' + esc(r.fundingStatus || 'NONE') + (r.fundingParsedQuarters ? (' · Parsed: ' + esc(r.fundingParsedQuarters)) : '') + '</div>' +
+          (r.fundingSnippet ? ('<div class="app-detail-kv"><strong>Funding Letter Snippet:</strong> <span class="muted">' + esc(r.fundingSnippet) + '</span></div>') : '') +
+          (r.fundingExceptionNote ? ('<div class="app-detail-kv"><strong>Funding Exception Note:</strong> ' + esc(r.fundingExceptionNote) + '</div>') : '') +
+          '<div class="app-detail-kv" style="margin-top:6px"><strong>Current Cycle Assignments:</strong> ' + curAsgHtml + '</div>' +
+        '</div>' +
+        '<div class="app-detail-box">' +
+          '<h4>Prior TA Experience &amp; OEA Evaluations</h4>' +
+          '<div class="app-detail-kv"><strong>Prior TA Quarters:</strong> ' + esc(r.priorTaCount) + '</div>' +
+          '<div class="app-detail-kv"><strong>Prior TA Courses:</strong> ' + priorListHtml + '</div>' +
+          '<div class="app-detail-kv" style="margin-top:6px"><strong>OEA Mean ACM:</strong> ' + (r.oeaMeanAcm != null ? ('<strong>' + esc(r.oeaMeanAcm) + '</strong>') : '<span class="muted">—</span>') + '</div>' +
+          '<div class="app-detail-kv">' + oeaHtml + '</div>' +
+        '</div>' +
+        '<div class="app-detail-box">' +
+          '<h4>Eligible Courses &amp; Criteria (' + eligItems.length + ')</h4>' +
+          eligHtml +
+        '</div>' +
+        '<div class="app-detail-box" style="grid-column:1 / -1">' +
+          '<h4>Additional Details &amp; Scheduling Constraints</h4>' +
+          '<div style="white-space:pre-line">' + (r.additionalDetails ? esc(r.additionalDetails) : '<span class="muted">No additional notes provided.</span>') + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderApplicationsTable() {
+      const head = document.getElementById('appsHead');
+      const body = document.getElementById('appsBody');
+      if (!head || !body) return;
+      const all = (WB && Array.isArray(WB.workbenchApplications)) ? WB.workbenchApplications : [];
+      const submittedCnt = all.filter(r => r && r.status === 'SUBMITTED').length;
+      const draftCnt = all.filter(r => r && r.status !== 'SUBMITTED').length;
+      const fundedCnt = all.filter(r => r && r.hasGuaranteedFunding).length;
+      const reviewCnt = all.filter(r => r && r.fundingStatus === 'NEEDS_REVIEW').length;
+      const mismatchCnt = all.filter(r => r && r.seniorityMismatch).length;
+      const sumEl = document.getElementById('appsSummaryCounts');
+      if (sumEl) {
+        sumEl.innerHTML =
+          '<strong>' + submittedCnt + ' submitted</strong> · ' +
+          draftCnt + ' draft' + (draftCnt === 1 ? '' : 's') + ' · ' +
+          fundedCnt + ' with guaranteed funding ⭐' +
+          (reviewCnt ? (' · <span style="color:#991B1B;font-weight:700">' + reviewCnt + ' funding letter(s) need review</span>') : '') +
+          (mismatchCnt ? (' · <span style="color:#7C5200;font-weight:700">' + mismatchCnt + ' seniority check(s) vs. MyGrad</span>') : '');
+      }
+
+      const filtered = getFilteredWorkbenchApps();
+      const tabCntApps = document.getElementById('tabCntApps');
+      if (tabCntApps) tabCntApps.textContent = formatTabCount(filtered.length, all.length);
+      const matchEl = document.getElementById('appsMatchCount');
+      if (matchEl) matchEl.textContent = 'Showing ' + filtered.length + ' of ' + all.length + ' student' + (all.length === 1 ? '' : 's') + ' · Click ▸ to unfold full details';
+
+      head.innerHTML = '<tr>' +
+        '<th style="width:34px"><span class="sr-only">Expand</span></th>' +
+        sortTh('apps', 'studentName', 'Applicant') +
+        sortTh('apps', 'status', 'Status & Submitted') +
+        sortTh('apps', 'program', 'Program & Subfield') +
+        sortTh('apps', 'seniority', 'Seniority') +
+        sortTh('apps', 'funding', 'Quarters & Funding') +
+        sortTh('apps', 'priorTa', 'Prior TAs / OEA') +
+        sortTh('apps', 'eligCount', 'Eligible Criteria') +
+        '<th>Docs &amp; Notes</th>' +
+      '</tr>';
+
+      if (!filtered.length) {
+        body.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">' +
+          (all.length ? 'No applications match the active filters.' : 'No TA applications received yet for ' + esc(ACTIVE_CYCLE_ID) + '. Incoming submissions and saved drafts will appear here automatically as students apply.') +
+        '</td></tr>';
+        return;
+      }
+
+      body.innerHTML = filtered.map((r, idx) => {
+        const key = appRowKey(r, idx);
+        const isOpen = EXPANDED_APP_KEYS.has(key);
+        const stCls = r.status === 'SUBMITTED' ? 'tag ok' : 'tag warn';
+        const qStr = (r.availQuarters || []).join(', ') || 'None';
+        const fQuarters = (r.effectiveFundedQuarters || []).join(', ');
+        const fundBadge = r.hasGuaranteedFunding
+          ? ('<span class="tag ' + (r.fundingStatus === 'VERIFIED' ? 'ok' : (r.fundingStatus === 'NEEDS_REVIEW' ? 'alert' : 'warn')) + '" data-tip="' + esc('Guaranteed funding: ' + fQuarters + ' · Verification: ' + (r.fundingStatus || 'NONE') + (r.fundingSnippet ? ('\n' + r.fundingSnippet) : '')) + '">⭐ ' + esc(fQuarters) + (r.fundingStatus && r.fundingStatus !== 'NONE' ? (' · ' + esc(r.fundingStatus)) : '') + '</span>')
+          : '<span class="muted">Unfunded</span>';
+        const mismatchTag = r.seniorityMismatch
+          ? '<div style="margin-top:3px"><span class="tag warn" data-tip="' + esc('Self-reported: ' + (r.seniorityMismatch.selfReported || r.seniority) + ' | MyGrad: ' + (r.seniorityMismatch.inferred || '') + (r.seniorityMismatch.reason ? (' (' + r.seniorityMismatch.reason + ')') : '')) + '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.inferred || '?') + ')</span></div>'
+          : '';
+        const p37Tag = r.policy37Alert
+          ? '<div style="margin-top:3px"><span class="tag alert" data-tip="Active UW Policy 3.7 alert blocks TA eligibility until resolved.">Policy 3.7 ' + esc(r.policy37Alert.stage || 'ALERT') + '</span></div>'
+          : '';
+        const eligItems = Array.isArray(r.eligibilityItems) ? r.eligibilityItems : [];
+        const eligTip = eligItems.length
+          ? eligItems.slice(0, 14).map(e => '• [' + (e.subfield || 'Gen') + '] ' + (e.label || e.criterionId)).join('\n') + (eligItems.length > 14 ? ('\n… and ' + (eligItems.length - 14) + ' more') : '')
+          : 'No course eligibility criteria checked';
+        const notesTip = r.additionalDetails
+          ? ('Additional details:\n' + r.additionalDetails)
+          : 'No additional notes submitted';
+        const docSummary = [
+          r.fundingLetterUrl ? 'Funding PDF' : '',
+          r.cvUrl ? 'CV' : '',
+          (r.oeaUrls && r.oeaUrls.length) ? ('OEA (' + r.oeaUrls.length + ')') : ''
+        ].filter(Boolean).join(' · ') || 'No uploads';
+        const oeaTip = (r.oeaEvals && r.oeaEvals.length)
+          ? r.oeaEvals.map(ev => [ev.quarter || ev.term, ev.course || ev.courseCode, ev.acm != null ? ('ACM ' + ev.acm) : ''].filter(Boolean).join(' · ')).join('\n')
+          : (r.oeaMeanAcm != null ? ('Mean ACM: ' + r.oeaMeanAcm) : 'No OEA evaluations on file');
+
+        return '<tr>' +
+          '<td style="text-align:center"><button type="button" class="app-unfold-btn" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="Toggle full application details for ' + esc(r.studentName) + '" data-tip="Click to unfold all application fields, documents, eligible criteria, and notes." onclick="toggleAppDetail(\'' + escJsAttr(key) + '\')">' + (isOpen ? '▾' : '▸') + '</button></td>' +
+          '<td>' + studentProfileLink(r.studentName, r.studentEmail, true) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>' + p37Tag + '</td>' +
+          '<td><span class="' + stCls + '">' + esc(r.status) + '</span><div class="muted" style="font-size:11px;margin-top:2px">' + esc(formatAppTimestampShort(r.submittedAt || r.updatedAt)) + '</div></td>' +
+          '<td><strong>' + esc(r.program || '—') + '</strong><div class="muted" style="font-size:11.5px">' + esc(r.subfield || '—') + '</div></td>' +
+          '<td>' + esc(r.seniority || '—') + mismatchTag + '</td>' +
+          '<td><div style="font-weight:600">' + esc(qStr) + '</div><div style="margin-top:2px">' + fundBadge + '</div></td>' +
+          '<td data-tip="' + esc(oeaTip) + '"><strong>' + esc(r.priorTaCount) + '</strong> qtr' + (r.priorTaCount === 1 ? '' : 's') + (r.oeaMeanAcm != null ? ('<div class="muted" style="font-size:11px">ACM ' + esc(r.oeaMeanAcm) + '</div>') : '') + '</td>' +
+          '<td data-tip="' + esc(eligTip) + '"><strong>' + eligItems.length + '</strong> checked</td>' +
+          '<td data-tip="' + esc(notesTip) + '"><div style="font-size:11.5px">' + esc(docSummary) + '</div>' + (r.additionalDetails ? '<div class="muted" style="font-size:11px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(r.additionalDetails) + '</div>' : '') + '</td>' +
+        '</tr>' +
+        (isOpen ? ('<tr class="app-detail-row"><td colspan="9">' + renderApplicationDetailPanel(r) + '</td></tr>') : '');
+      }).join('');
     }
 
     function loadWorkbench(cycleId, triggerBtn, onDone) {
@@ -4698,9 +5086,16 @@
       loadWorkbench(ACTIVE_CYCLE_ID);
     }
     const INIT_HASH = String(window.location.hash || '').toLowerCase();
-    if (INIT_HASH === '#checkins') {
+    const INIT_TAB_PARAM = (function () {
+      try {
+        return String(new URLSearchParams(window.location.search || '').get('tab') || '').trim().toLowerCase();
+      } catch (_) { return ''; }
+    })();
+    if (INIT_HASH === '#applications' || INIT_TAB_PARAM === 'applications') {
+      switchTab('applications');
+    } else if (INIT_HASH === '#checkins' || INIT_TAB_PARAM === 'checkins') {
       switchTab('checkins');
-    } else if (INIT_HASH === '#evals') {
+    } else if (INIT_HASH === '#evals' || INIT_TAB_PARAM === 'evals') {
       switchTab('evals');
     }
     load();

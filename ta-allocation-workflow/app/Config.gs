@@ -466,31 +466,52 @@ function getActiveUserEmail_() {
   return String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
 }
 
+function parseUwEmailList_(raw) {
+  if (!raw) return [];
+  const arr = Array.isArray(raw) ? raw : String(raw).split(/[,;\r\n]+/);
+  const seen = {};
+  const out = [];
+  arr.forEach(function (item) {
+    const em = String(item || '').trim().toLowerCase();
+    if (!em || seen[em]) return;
+    seen[em] = true;
+    out.push(em);
+  });
+  return out;
+}
+
+function primaryAdvisorEmail_(settingsOverride) {
+  const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const list = parseUwEmailList_((settings && settings.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || '');
+  return list.length ? list[0] : '';
+}
+
 function isAdminEmail_(email, settingsOverride) {
   const settings = settingsOverride || getSettings_();
   const em = String(email || '').trim().toLowerCase();
   if (!em) return false;
-  const gpc = String(settings.GPC_EMAIL || '').trim().toLowerCase();
-  if (gpc && em === gpc) return true;
-  const advisor = String(settings.ADVISOR_EMAIL || '').trim().toLowerCase();
-  if (advisor && em === advisor) return true;
-  const admins = Array.isArray(settings.ADMIN_EMAILS)
-    ? settings.ADMIN_EMAILS
-    : String(settings.ADMIN_EMAILS || '').split(/[,;\r\n]+/).filter(Boolean);
-  return admins.some(function (a) { return String(a || '').trim().toLowerCase() === em; });
+  const gpcList = parseUwEmailList_(settings.GPC_EMAIL);
+  if (gpcList.indexOf(em) !== -1) return true;
+  const advList = parseUwEmailList_(settings.ADVISOR_EMAIL);
+  if (advList.indexOf(em) !== -1) return true;
+  const admins = parseUwEmailList_(settings.ADMIN_EMAILS);
+  return admins.indexOf(em) !== -1;
 }
 
 /**
- * Pure helper (Wave AA5/AA6): returns true ONLY when email matches the
- * Graduate Program Advisor (ADVISOR_EMAIL) or Graduate Program Coordinator (GPC_EMAIL).
+ * Pure helper (Wave AA5/AA6 + AM5): returns true ONLY when email matches the
+ * Graduate Program Advisor (any email in ADVISOR_EMAIL, supporting both role alias
+ * such as agp-advisor@uw.edu and the GPA's personal UW NetID) or GPC_EMAIL.
+ * General ADMIN_EMAILS remain excluded from GPA advising logs.
  */
 function isGpaOrGpcEmail_(email, settingsOverride) {
   const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
   const em = String(email || '').trim().toLowerCase();
   if (!em) return false;
-  const gpc = String((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
-  const advisor = String((settings && settings.ADVISOR_EMAIL) || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
-  return (Boolean(gpc) && em === gpc) || (Boolean(advisor) && em === advisor);
+  const gpcList = parseUwEmailList_((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL);
+  if (gpcList.indexOf(em) !== -1) return true;
+  const advList = parseUwEmailList_((settings && settings.ADVISOR_EMAIL) || CONFIG.ADVISOR_EMAIL);
+  return advList.indexOf(em) !== -1;
 }
 
 /**

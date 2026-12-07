@@ -133,6 +133,41 @@
       letter-spacing: .03em;
       font-weight: 700;
     }
+    th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    th.sortable:hover { background: #EDE8F5; color: var(--primary); }
+    th.sort-active { color: var(--primary); background: #EFEAF7; }
+    .sort-arrow { margin-left: 4px; font-size: 10px; opacity: .75; }
+    tr.col-filter-row th {
+      background: #FAF9FC;
+      padding: 5px 6px;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 400;
+    }
+    .col-filter-input, .col-filter-select {
+      width: 100%;
+      padding: 4px 6px;
+      font-size: 12px;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      background: #fff;
+      color: var(--text);
+    }
+    .col-filter-input:focus, .col-filter-select:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .stu-status-pill {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 3px;
+      background: #EFEFF3;
+      color: #4B5563;
+      border: 1px solid #D1D5DB;
+      vertical-align: middle;
+    }
+    .stu-status-pill.leave { background: #FCF6E8; color: #7C5200; border-color: #D4C7A3; }
     .status-select {
       padding: 5px 8px;
       font-size: 13px;
@@ -292,15 +327,13 @@
     .gpa-manage-menu > summary::-webkit-details-marker { display: none; }
     .gpa-manage-menu > summary:hover { background: var(--tint); border-color: var(--primary); }
     .gpa-manage-popover {
-      position: absolute;
-      right: 0;
-      top: calc(100% + 4px);
-      z-index: 40;
-      min-width: 144px;
+      position: fixed;
+      z-index: 260;
+      min-width: 152px;
       background: #fff;
       border: 1px solid var(--border);
       border-radius: 4px;
-      box-shadow: 0 4px 12px rgba(31,41,51,0.14);
+      box-shadow: 0 6px 18px rgba(31,41,51,0.22);
       padding: 4px;
       display: flex;
       flex-direction: column;
@@ -725,7 +758,9 @@
       list.forEach(s => {
         const em = String(s.email || '').trim();
         if (!em) return;
-        const lbl = s.name ? (s.name + ' (' + em + ')') : em;
+        const stLbl = formatStudentStatusLabel(s.status);
+        const meta = [s.program, stLbl].filter(Boolean).join(' · ');
+        const lbl = (s.name ? (s.name + ' (' + em + ')') : em) + (meta ? (' · ' + meta) : '');
         opts.push('<option value="' + esc(em) + '" data-name="' + esc(s.name || '') + '">' + esc(lbl) + '</option>');
       });
       sel.innerHTML = opts.join('');
@@ -811,9 +846,62 @@
         tipEl.style.display = 'none';
       });
       if (typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
+        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; closeOpenManageMenus(); }, true);
+        window.addEventListener('resize', () => { closeOpenManageMenus(); });
       }
+      document.addEventListener('click', e => {
+        if (e && e.target && e.target.closest && e.target.closest('details.gpa-manage-menu')) return;
+        closeOpenManageMenus();
+      });
+      document.addEventListener('keydown', e => {
+        if (e && e.key === 'Escape') closeOpenManageMenus();
+      });
     })();
+
+    const TODO_SORT = { col: 'status', dir: 1 };
+    const TODO_COL_FILTERS = { status: 'ALL', student: '', task: '', due: '', meetingDate: '', note: '' };
+    const NOTES_SORT = { col: 'meetingDate', dir: -1 };
+    const NOTES_COL_FILTERS = { meetingDate: '', student: '', note: '', todoStatus: 'ALL' };
+
+    function formatStudentStatusLabel(stRaw) {
+      const st = String(stRaw || '').trim().toUpperCase();
+      if (!st || st === 'ACTIVE') return '';
+      if (/ON[_\s-]*LEAVE|\bLEAVE\b/.test(st)) return 'On Leave';
+      return st.charAt(0) + st.slice(1).toLowerCase();
+    }
+
+    function studentStatusPillHtml(stRaw) {
+      const lbl = formatStudentStatusLabel(stRaw);
+      if (!lbl) return '';
+      const cls = lbl === 'On Leave' ? 'stu-status-pill leave' : 'stu-status-pill';
+      return '<span class="' + cls + '">' + esc(lbl) + '</span>';
+    }
+
+    function onManageMenuToggle(detailsEl) {
+      if (!detailsEl || !detailsEl.open) return;
+      if (typeof document !== 'undefined' && document.querySelectorAll) {
+        document.querySelectorAll('details.gpa-manage-menu[open]').forEach(d => {
+          if (d !== detailsEl) d.open = false;
+        });
+      }
+      const sum = detailsEl.querySelector('summary');
+      const pop = detailsEl.querySelector('.gpa-manage-popover');
+      if (!sum || !pop || typeof sum.getBoundingClientRect !== 'function') return;
+      const rect = sum.getBoundingClientRect();
+      const popW = Math.max(pop.offsetWidth || 156, 152);
+      const popH = Math.max(pop.offsetHeight || 108, 96);
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+      let left = rect.right - popW;
+      if (left < 8) left = Math.max(8, rect.left);
+      if (left + popW > vw - 8) left = Math.max(8, vw - popW - 8);
+      let top = rect.bottom + 4;
+      if (top + popH > vh - 10 && rect.top - popH - 4 >= 8) {
+        top = rect.top - popH - 4;
+      }
+      pop.style.left = Math.round(left) + 'px';
+      pop.style.top = Math.round(top) + 'px';
+    }
 
     function statusSelectClass(status) {
       if (status === 'Completed') return 'st-completed';
@@ -881,37 +969,98 @@
         .updateGpaTodoStatus(todoId, nextStatus);
     }
 
-    function renderTodosTable() {
-      const container = document.getElementById('todoTableContainer');
+    function toggleTodoSort(col) {
+      if (TODO_SORT.col === col) TODO_SORT.dir = -TODO_SORT.dir;
+      else { TODO_SORT.col = col; TODO_SORT.dir = (col === 'meetingDate' || col === 'dueDate') ? -1 : 1; }
+      renderTodosTable();
+    }
+
+    function onTodoColFilter(col, val) {
+      TODO_COL_FILTERS[col] = String(val == null ? '' : val);
+      renderTodoRowsOnly();
+    }
+
+    function clearTodoColFilters() {
+      TODO_COL_FILTERS.status = 'ALL';
+      TODO_COL_FILTERS.student = '';
+      TODO_COL_FILTERS.task = '';
+      TODO_COL_FILTERS.due = '';
+      TODO_COL_FILTERS.meetingDate = '';
+      TODO_COL_FILTERS.note = '';
+      const qEl = document.getElementById('todoSearch');
+      if (qEl) qEl.value = '';
+      setStatusFilter('ALL');
+    }
+
+    function getFilteredSortedTodos() {
       const all = PAGE_DATA.todos || [];
       const qEl = document.getElementById('todoSearch');
       const q = (qEl && qEl.value ? qEl.value : '').trim().toLowerCase();
+      const f = TODO_COL_FILTERS;
+      const fStu = f.student.trim().toLowerCase();
+      const fTask = f.task.trim().toLowerCase();
+      const fDue = f.due.trim().toLowerCase();
+      const fMtg = f.meetingDate.trim().toLowerCase();
+      const fNote = f.note.trim().toLowerCase();
 
       const filtered = all.filter(t => {
         if (ACTIVE_STATUS_FILTER !== 'ALL' && t.status !== ACTIVE_STATUS_FILTER) return false;
+        if (f.status && f.status !== 'ALL' && t.status !== f.status) return false;
+        if (fStu && [t.studentName, t.studentEmail, t.studentStatus || 'ACTIVE'].join(' ').toLowerCase().indexOf(fStu) === -1) return false;
+        if (fTask && String(t.taskText || '').toLowerCase().indexOf(fTask) === -1) return false;
+        if (fDue && String(t.dueDate || '').toLowerCase().indexOf(fDue) === -1) return false;
+        if (fMtg && String(t.meetingDate || '').toLowerCase().indexOf(fMtg) === -1) return false;
+        if (fNote && [t.noteText, t.notePreview].join(' ').toLowerCase().indexOf(fNote) === -1) return false;
         if (!q) return true;
-        const hay = [t.studentName, t.studentEmail, t.taskText, t.noteText, t.meetingDate, t.dueDate].join(' ').toLowerCase();
+        const hay = [t.studentName, t.studentEmail, t.studentStatus || '', t.taskText, t.noteText, t.meetingDate, t.dueDate].join(' ').toLowerCase();
         return hay.indexOf(q) !== -1;
       });
 
-      if (!filtered.length) {
-        container.innerHTML = '<p class="muted" style="margin:6px 0">' +
-          (all.length ? 'No To-Do items match the selected filter.' : 'No action items recorded yet. Add meeting notes on any student profile to populate this list.') +
-          '</p>';
-        return;
-      }
+      const statusRank = { 'In progress': 0, 'Not started': 1, 'Completed': 2 };
+      const col = TODO_SORT.col;
+      const dir = TODO_SORT.dir;
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (col === 'status') {
+          cmp = (statusRank[a.status] !== undefined ? statusRank[a.status] : 1) - (statusRank[b.status] !== undefined ? statusRank[b.status] : 1);
+          if (cmp === 0) cmp = String(b.meetingDate || b.createdAt || '').localeCompare(String(a.meetingDate || a.createdAt || ''));
+        } else if (col === 'student') {
+          cmp = String(a.studentName || a.studentEmail || '').localeCompare(String(b.studentName || b.studentEmail || ''), undefined, { sensitivity: 'base' });
+        } else if (col === 'task') {
+          cmp = String(a.taskText || '').localeCompare(String(b.taskText || ''), undefined, { sensitivity: 'base' });
+        } else if (col === 'dueDate') {
+          cmp = String(a.dueDate || '9999-99-99').localeCompare(String(b.dueDate || '9999-99-99'));
+        } else if (col === 'meetingDate') {
+          cmp = String(a.meetingDate || '').localeCompare(String(b.meetingDate || ''));
+        } else if (col === 'note') {
+          cmp = String(a.noteText || a.notePreview || '').localeCompare(String(b.noteText || b.notePreview || ''), undefined, { sensitivity: 'base' });
+        }
+        return cmp * dir;
+      });
+      return filtered;
+    }
 
+    function todoSortTh(col, label) {
+      const active = TODO_SORT.col === col;
+      const arrow = active ? (TODO_SORT.dir > 0 ? '▲' : '▼') : '⇅';
+      return '<th class="sortable' + (active ? ' sort-active' : '') + '" onclick="toggleTodoSort(\'' + col + '\')">' +
+        esc(label) + '<span class="sort-arrow">' + arrow + '</span></th>';
+    }
+
+    function buildTodoRowsHtml() {
+      const filtered = getFilteredSortedTodos();
+      if (!filtered.length) {
+        return '<tr><td colspan="6" class="muted" style="text-align:center;padding:14px">No To-Do items match the current column filters. <button type="button" class="pf-btn secondary sm" style="margin-left:8px" onclick="clearTodoColFilters()">Clear filters</button></td></tr>';
+      }
       const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
-      const rowsHtml = filtered.map(t => {
+      return filtered.map(t => {
         const mgHref = t.mygradStudentUrl || fallbackMgUrl;
         const mgTip = t.mygradStudentUrl
           ? ('Open ' + (t.studentName || t.studentEmail) + '\'s MyGrad Student Page in a new tab.')
           : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
         const profTip = 'Open ' + (t.studentName || t.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
-        const dueHtml = t.dueDate ? '<div class="due-tag">Due ' + esc(t.dueDate) + '</div>' : '';
-        const dateStampHtml = t.meetingDate ? '<div class="meeting-date-stamp">' + esc(t.meetingDate) + '</div>' : '';
         return '<tr>' +
-          '<td style="width:155px">' +
+          '<td style="width:145px">' +
             '<select class="status-select ' + statusSelectClass(t.status) + '" aria-label="Status for ' + esc(t.taskText) + '" onchange="onTodoStatusChange(this, \'' + esc(t.todoId) + '\')">' +
               '<option value="Not started"' + (t.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +
               '<option value="In progress"' + (t.status === 'In progress' ? ' selected' : '') + '>In progress</option>' +
@@ -919,26 +1068,60 @@
             '</select>' +
             '<div class="save-state" id="saveState_' + esc(t.todoId) + '"></div>' +
           '</td>' +
-          '<td class="student-cell" style="width:230px">' +
+          '<td class="student-cell" style="width:225px">' +
             '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(t.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(t.studentName || t.studentEmail) + '</a>' +
+            studentStatusPillHtml(t.studentStatus) +
             '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
             '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(t.studentEmail) + '</div>' +
           '</td>' +
-          '<td>' +
-            '<div style="font-weight:600">' + esc(t.taskText) + '</div>' +
-            dueHtml +
-          '</td>' +
-          '<td style="width:320px">' +
-            dateStampHtml +
-            '<div class="note-preview">' + esc(t.notePreview || '—') + '</div>' +
-          '</td>' +
+          '<td><div style="font-weight:600">' + esc(t.taskText) + '</div></td>' +
+          '<td style="width:110px">' + (t.dueDate ? ('<span class="due-tag">' + esc(t.dueDate) + '</span>') : '<span class="muted">—</span>') + '</td>' +
+          '<td style="width:110px">' + (t.meetingDate ? ('<span class="meeting-date-stamp">' + esc(t.meetingDate) + '</span>') : '<span class="muted">—</span>') + '</td>' +
+          '<td style="width:280px"><div class="note-preview">' + esc(t.notePreview || '—') + '</div></td>' +
         '</tr>';
       }).join('');
+    }
 
+    function renderTodoRowsOnly() {
+      const tbody = document.getElementById('todoTableBody');
+      if (!tbody) { renderTodosTable(); return; }
+      tbody.innerHTML = buildTodoRowsHtml();
+    }
+
+    function renderTodosTable() {
+      const container = document.getElementById('todoTableContainer');
+      const all = PAGE_DATA.todos || [];
+      if (!all.length) {
+        container.innerHTML = '<p class="muted" style="margin:6px 0">No action items recorded yet. Add meeting notes on any student profile to populate this list.</p>';
+        return;
+      }
+      const f = TODO_COL_FILTERS;
       container.innerHTML =
         '<div class="table-wrap"><table>' +
-          '<thead><tr><th>Status</th><th>Student</th><th>To-Do Item &amp; Due Date</th><th>Meeting Date &amp; Note Preview</th></tr></thead>' +
-          '<tbody>' + rowsHtml + '</tbody>' +
+          '<thead>' +
+            '<tr>' +
+              todoSortTh('status', 'Status') +
+              todoSortTh('student', 'Student') +
+              todoSortTh('task', 'To-Do Item') +
+              todoSortTh('dueDate', 'Due Date') +
+              todoSortTh('meetingDate', 'Meeting Date') +
+              todoSortTh('note', 'Meeting Note Preview') +
+            '</tr>' +
+            '<tr class="col-filter-row">' +
+              '<th><select class="col-filter-select" aria-label="Filter by status" onchange="onTodoColFilter(\'status\', this.value)">' +
+                '<option value="ALL"' + (f.status === 'ALL' ? ' selected' : '') + '>All</option>' +
+                '<option value="Not started"' + (f.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +
+                '<option value="In progress"' + (f.status === 'In progress' ? ' selected' : '') + '>In progress</option>' +
+                '<option value="Completed"' + (f.status === 'Completed' ? ' selected' : '') + '>Completed</option>' +
+              '</select></th>' +
+              '<th><input type="search" class="col-filter-input" aria-label="Filter student or status" placeholder="Name, NetID, inactive..." value="' + esc(f.student) + '" oninput="onTodoColFilter(\'student\', this.value)"></th>' +
+              '<th><input type="search" class="col-filter-input" aria-label="Filter To-Do item" placeholder="Filter task..." value="' + esc(f.task) + '" oninput="onTodoColFilter(\'task\', this.value)"></th>' +
+              '<th><input type="search" class="col-filter-input" aria-label="Filter due date" placeholder="YYYY-MM..." value="' + esc(f.due) + '" oninput="onTodoColFilter(\'due\', this.value)"></th>' +
+              '<th><input type="search" class="col-filter-input" aria-label="Filter meeting date" placeholder="YYYY-MM..." value="' + esc(f.meetingDate) + '" oninput="onTodoColFilter(\'meetingDate\', this.value)"></th>' +
+              '<th><input type="search" class="col-filter-input" aria-label="Filter meeting note" placeholder="Filter note..." value="' + esc(f.note) + '" oninput="onTodoColFilter(\'note\', this.value)"></th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody id="todoTableBody">' + buildTodoRowsHtml() + '</tbody>' +
         '</table></div>';
     }
 
@@ -1261,7 +1444,107 @@
         '</details>';
     }
 
-    function renderNaSummaryAndNotes() {
+    function toggleNotesSort(col) {
+      if (NOTES_SORT.col === col) NOTES_SORT.dir = -NOTES_SORT.dir;
+      else { NOTES_SORT.col = col; NOTES_SORT.dir = col === 'meetingDate' ? -1 : 1; }
+      renderNaSummaryAndNotes(true);
+    }
+
+    function onNotesColFilter(col, val) {
+      NOTES_COL_FILTERS[col] = String(val == null ? '' : val);
+      renderRecentNotesRowsOnly();
+    }
+
+    function notesSortTh(col, label) {
+      const active = NOTES_SORT.col === col;
+      const arrow = active ? (NOTES_SORT.dir > 0 ? '▲' : '▼') : '⇅';
+      return '<th class="sortable' + (active ? ' sort-active' : '') + '" onclick="toggleNotesSort(\'' + col + '\')">' +
+        esc(label) + '<span class="sort-arrow">' + arrow + '</span></th>';
+    }
+
+    function buildRecentNotesRowsHtml() {
+      const recentNotes = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
+      const f = NOTES_COL_FILTERS;
+      const fDate = f.meetingDate.trim().toLowerCase();
+      const fStu = f.student.trim().toLowerCase();
+      const fNote = f.note.trim().toLowerCase();
+      const filtered = recentNotes.filter(n => {
+        if (fDate && String(n.meetingDate || '').toLowerCase().indexOf(fDate) === -1) return false;
+        if (fStu && [n.studentName, n.studentEmail, n.studentStatus || 'ACTIVE'].join(' ').toLowerCase().indexOf(fStu) === -1) return false;
+        if (fNote && [n.noteText, n.notePreview].join(' ').toLowerCase().indexOf(fNote) === -1) return false;
+        const activeCnt = Number(n.activeTodoCount || 0);
+        if (f.todoStatus === 'ACTIVE' && !(activeCnt > 0)) return false;
+        if (f.todoStatus === 'NA' && activeCnt > 0) return false;
+        return true;
+      });
+      const col = NOTES_SORT.col;
+      const dir = NOTES_SORT.dir;
+      filtered.sort((a, b) => {
+        let cmp = 0;
+        if (col === 'meetingDate') cmp = String(a.meetingDate || a.createdAt || '').localeCompare(String(b.meetingDate || b.createdAt || ''));
+        else if (col === 'student') cmp = String(a.studentName || a.studentEmail || '').localeCompare(String(b.studentName || b.studentEmail || ''), undefined, { sensitivity: 'base' });
+        else if (col === 'note') cmp = String(a.noteText || a.notePreview || '').localeCompare(String(b.noteText || b.notePreview || ''), undefined, { sensitivity: 'base' });
+        else if (col === 'todoStatus') cmp = Number(a.activeTodoCount || 0) - Number(b.activeTodoCount || 0);
+        return cmp * dir;
+      });
+      if (!filtered.length) {
+        return '<tr><td colspan="4" class="muted" style="text-align:center;padding:12px">No meeting notes match the current column filters.</td></tr>';
+      }
+      const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+      return filtered.map(n => {
+        const nid = String(n.noteId || n.Note_ID || '').trim();
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const revBoxId = 'revHist_' + safeNid;
+        const mgHref = n.mygradStudentUrl || fallbackMgUrl;
+        const mgTip = n.mygradStudentUrl
+          ? ('Open ' + (n.studentName || n.studentEmail) + '\'s MyGrad Student Page in a new tab.')
+          : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
+        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const activeCnt = Number(n.activeTodoCount || 0);
+        const statusTag = activeCnt > 0
+          ? '<span class="note-status-tag">' + activeCnt + ' active To-Do(s)</span>'
+          : '<span class="note-status-tag na-tag">NA (no action items)</span>';
+        const atts = Array.isArray(n.attachments) ? n.attachments : [];
+        const attHtml = atts.length
+          ? '<div class="note-attach-row">' + atts.map(a =>
+              '<a class="note-attach-link" target="_blank" rel="noopener" href="' + esc(a.url) + '" data-tip="Open attached document in Google Drive" aria-label="Open ' + esc(a.fileName || 'Document') + '">📎 ' + esc(a.fileName || 'Document') + ' ↗</a>'
+            ).join('') + '</div>'
+          : '';
+        const verNum = Number(n.version || 1);
+        const editedBadgeHtml = verNum > 1
+          ? '<button type="button" class="note-edited-badge" onclick="toggleBoxDisplay(\'' + esc(revBoxId) + '\')" data-tip="Click to view chronological revision history (' + verNum + ' versions stored in Master Spreadsheet)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</button>'
+          : '';
+        const manageMenuHtml = nid
+          ? '<div><details class="gpa-manage-menu" ontoggle="onManageMenuToggle(this)">' +
+              '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +
+              '<div class="gpa-manage-popover">' +
+                '<button type="button" class="gpa-manage-item" onclick="openGpaEditModal(\'' + esc(nid) + '\')">Edit Note</button>' +
+                '<button type="button" class="gpa-manage-item" onclick="openGpaHideModal(\'' + esc(nid) + '\')">Hide Note</button>' +
+                '<button type="button" class="gpa-manage-item danger-item" onclick="openGpaDeleteModal(\'' + esc(nid) + '\')">Delete Note</button>' +
+              '</div>' +
+            '</details></div>'
+          : '';
+        return '<tr>' +
+          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+          '<td class="student-cell" style="width:230px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+            studentStatusPillHtml(n.studentStatus) +
+            '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+          '</td>' +
+          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + buildNoteRevHistoryHtml(n, safeNid) + '</td>' +
+          '<td style="width:165px">' + statusTag + manageMenuHtml + '</td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    function renderRecentNotesRowsOnly() {
+      const tbody = document.getElementById('recentNotesBody');
+      if (!tbody) return;
+      tbody.innerHTML = buildRecentNotesRowsHtml();
+    }
+
+    function renderNaSummaryAndNotes(forceOpen) {
       const noticeEl = document.getElementById('naSummaryNotice');
       const notesBox = document.getElementById('recentNotesContainer');
       const all = PAGE_DATA.todos || [];
@@ -1289,59 +1572,32 @@
         if (!recentNotes.length) {
           notesBox.innerHTML = '';
         } else {
-          const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
-          const defaultOpen = all.length === 0 && recentNotes.length > 0;
-          const rowsHtml = recentNotes.map(n => {
-            const nid = String(n.noteId || n.Note_ID || '').trim();
-            const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
-            const revBoxId = 'revHist_' + safeNid;
-            const mgHref = n.mygradStudentUrl || fallbackMgUrl;
-            const mgTip = n.mygradStudentUrl
-              ? ('Open ' + (n.studentName || n.studentEmail) + '\'s MyGrad Student Page in a new tab.')
-              : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
-            const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
-            const activeCnt = Number(n.activeTodoCount || 0);
-            const statusTag = activeCnt > 0
-              ? '<span class="note-status-tag">' + activeCnt + ' active To-Do(s)</span>'
-              : '<span class="note-status-tag na-tag">NA (no action items)</span>';
-            const atts = Array.isArray(n.attachments) ? n.attachments : [];
-            const attHtml = atts.length
-              ? '<div class="note-attach-row">' + atts.map(a =>
-                  '<a class="note-attach-link" target="_blank" rel="noopener" href="' + esc(a.url) + '" data-tip="Open attached document in Google Drive" aria-label="Open ' + esc(a.fileName || 'Document') + '">📎 ' + esc(a.fileName || 'Document') + ' ↗</a>'
-                ).join('') + '</div>'
-              : '';
-            const verNum = Number(n.version || 1);
-            const editedBadgeHtml = verNum > 1
-              ? '<button type="button" class="note-edited-badge" onclick="toggleBoxDisplay(\'' + esc(revBoxId) + '\')" data-tip="Click to view chronological revision history (' + verNum + ' versions stored in Master Spreadsheet)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</button>'
-              : '';
-            const manageMenuHtml = nid
-              ? '<div><details class="gpa-manage-menu">' +
-                  '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +
-                  '<div class="gpa-manage-popover">' +
-                    '<button type="button" class="gpa-manage-item" onclick="openGpaEditModal(\'' + esc(nid) + '\')">Edit Note</button>' +
-                    '<button type="button" class="gpa-manage-item" onclick="openGpaHideModal(\'' + esc(nid) + '\')">Hide Note</button>' +
-                    '<button type="button" class="gpa-manage-item danger-item" onclick="openGpaDeleteModal(\'' + esc(nid) + '\')">Delete Note</button>' +
-                  '</div>' +
-                '</details></div>'
-              : '';
-            return '<tr>' +
-              '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
-              '<td class="student-cell" style="width:230px">' +
-                '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
-                '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
-                '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
-              '</td>' +
-              '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + buildNoteRevHistoryHtml(n, safeNid) + '</td>' +
-              '<td style="width:165px">' + statusTag + manageMenuHtml + '</td>' +
-            '</tr>';
-          }).join('');
-
+          const prevAcc = document.getElementById('recentNotesAcc');
+          const keepOpen = forceOpen || (prevAcc && prevAcc.open) || (all.length === 0 && recentNotes.length > 0);
+          const f = NOTES_COL_FILTERS;
           notesBox.innerHTML =
-            '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (defaultOpen ? ' open' : '') + '>' +
+            '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (keepOpen ? ' open' : '') + '>' +
               '<summary data-tip="Click to unfold or collapse saved GPA meeting notes, including notes recorded with NA." aria-label="Toggle Recent Meeting Notes">Recent Meeting Notes (' + recentNotes.length + ') — includes notes marked NA</summary>' +
               '<div class="notes-acc-body"><div class="table-wrap"><table>' +
-                '<thead><tr><th>Meeting Date</th><th>Student</th><th>Meeting Note</th><th>To-Do Status &amp; Manage</th></tr></thead>' +
-                '<tbody>' + rowsHtml + '</tbody>' +
+                '<thead>' +
+                  '<tr>' +
+                    notesSortTh('meetingDate', 'Meeting Date') +
+                    notesSortTh('student', 'Student') +
+                    notesSortTh('note', 'Meeting Note') +
+                    notesSortTh('todoStatus', 'To-Do Status & Manage') +
+                  '</tr>' +
+                  '<tr class="col-filter-row">' +
+                    '<th><input type="search" class="col-filter-input" aria-label="Filter notes by meeting date" placeholder="YYYY-MM..." value="' + esc(f.meetingDate) + '" oninput="onNotesColFilter(\'meetingDate\', this.value)"></th>' +
+                    '<th><input type="search" class="col-filter-input" aria-label="Filter notes by student or status" placeholder="Name, NetID, inactive..." value="' + esc(f.student) + '" oninput="onNotesColFilter(\'student\', this.value)"></th>' +
+                    '<th><input type="search" class="col-filter-input" aria-label="Filter meeting note text" placeholder="Filter note..." value="' + esc(f.note) + '" oninput="onNotesColFilter(\'note\', this.value)"></th>' +
+                    '<th><select class="col-filter-select" aria-label="Filter notes by To-Do status" onchange="onNotesColFilter(\'todoStatus\', this.value)">' +
+                      '<option value="ALL"' + (f.todoStatus === 'ALL' ? ' selected' : '') + '>All</option>' +
+                      '<option value="ACTIVE"' + (f.todoStatus === 'ACTIVE' ? ' selected' : '') + '>Has To-Dos</option>' +
+                      '<option value="NA"' + (f.todoStatus === 'NA' ? ' selected' : '') + '>No action items</option>' +
+                    '</select></th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody id="recentNotesBody">' + buildRecentNotesRowsHtml() + '</tbody>' +
               '</table></div></div>' +
             '</details>';
         }

@@ -848,7 +848,9 @@
     .dir-act-btn.gold { background: var(--gold-tint); border-color: var(--gold-soft); color: #5C4A22; }
     .dir-act-btn.gold:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
     .hdr-right-col { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-    .hdr-switch-wrap { position: relative; width: 255px; max-width: 100%; text-align: left; }
+    .hdr-name-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 3px 0 4px; }
+    .hdr-name-row h1 { margin: 0; }
+    .hdr-switch-wrap { position: relative; width: 240px; max-width: 100%; text-align: left; }
     .hdr-switch-input {
       width: 100%;
       padding: 5px 9px;
@@ -866,7 +868,7 @@
       display: none;
       position: absolute;
       top: calc(100% + 4px);
-      right: 0;
+      left: 0;
       width: 310px;
       max-width: 90vw;
       max-height: 300px;
@@ -899,15 +901,17 @@
 <body>
   <header>
     <div class="hdr-wrap">
-      <div>
+      <div style="flex:1 1 auto;min-width:280px">
         <div class="hdr-kicker">UW Anthropology · Unified Per-Student TA &amp; Graduate Record (GPC / Admin Only)</div>
-        <h1 id="hdrName">Loading Student Profile...</h1>
+        <div class="hdr-name-row">
+          <h1 id="hdrName">Loading Student Profile...</h1>
+          <div id="hdrSwitcherBox"></div>
+        </div>
         <div class="hdr-meta" id="hdrMeta"></div>
         <div class="hdr-links" id="hdrLinks"></div>
       </div>
       <div class="hdr-right-col">
         <div id="hdrStatusBox" style="text-align:right;font-size:12.5px"></div>
-        <div id="hdrSwitcherBox"></div>
       </div>
     </div>
   </header>

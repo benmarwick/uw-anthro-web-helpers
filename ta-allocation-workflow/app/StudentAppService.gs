@@ -2580,6 +2580,199 @@ function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
 /**
  * GPC Workbench data loader & manual edit persistence (with GPC_Notes).
  */
+/**
+ * Wave AM6: Pure helper building one richly detailed row per student for the
+ * Workbench "Applications" tab (submitted + draft rows for the active cycle),
+ * attaching eligibility items, Drive document URLs (including funding ledger
+ * fallback), prior TA courses, OEA breakdowns, seniority audit mismatches,
+ * Policy 3.7 alerts, and current-cycle assignments.
+ */
+function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRows, seniorityAudit, priorTaCountByEmail, mygradLinksByEmail, policy37ByEmail, assignments) {
+  function parseJsonSafe(raw, fallback) {
+    if (Array.isArray(raw) || (raw && typeof raw === 'object')) return raw;
+    const s = String(raw || '').trim();
+    if (!s) return fallback;
+    try { return JSON.parse(s); } catch (e) { return fallback; }
+  }
+  function driveUrlFromId(rawId) {
+    const id = String(rawId || '').trim();
+    if (!id) return '';
+    if (/^https?:\/\//i.test(id)) return id;
+    return 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
+  }
+  function parseDriveUrlList(rawIds) {
+    if (!rawIds) return [];
+    const arr = Array.isArray(rawIds) ? rawIds : String(rawIds).split(/[,;\r\n]+/);
+    const out = [];
+    const seen = {};
+    arr.forEach(function (v) {
+      const clean = String(v || '').trim();
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      out.push(driveUrlFromId(clean));
+    });
+    return out;
+  }
+  function isTruthyFlag(v) {
+    return v === true || String(v || '').trim().toUpperCase() === 'TRUE' || String(v || '').trim().toUpperCase() === 'YES' || String(v || '').trim() === '1';
+  }
+
+  const eligByApp = {};
+  (eligibilityRows || []).forEach(function (e) {
+    if (!e || typeof e !== 'object') return;
+    const aid = String(e.Application_ID || '').trim();
+    const em = String(e.Student_Email || '').trim().toLowerCase();
+    const item = {
+      criterionId: String(e.Criterion_ID || '').trim(),
+      subfield: String(e.Subfield || '').trim(),
+      label: String(e.Rendered_Label || e.Criterion_ID || '').trim()
+    };
+    if (aid) {
+      if (!eligByApp[aid]) eligByApp[aid] = [];
+      eligByApp[aid].push(item);
+    }
+    if (em) {
+      const emKey = '__em__' + em;
+      if (!eligByApp[emKey]) eligByApp[emKey] = [];
+      eligByApp[emKey].push(item);
+    }
+  });
+
+  const ledgerByEmail = {};
+  (ledgerRows || []).forEach(function (l) {
+    if (!l || typeof l !== 'object') return;
+    const em = String(l.Student_Email || '').trim().toLowerCase();
+    if (!em) return;
+    const prev = ledgerByEmail[em];
+    const st = String(l.Verification_Status || l.Funding_Verification_Status || '').trim().toUpperCase();
+    if (!prev || st === 'VERIFIED') ledgerByEmail[em] = l;
+  });
+
+  const asgByEmail = {};
+  (assignments || []).forEach(function (a) {
+    if (!a || typeof a !== 'object') return;
+    const em = String(a.TA_Email || '').trim().toLowerCase();
+    if (!em) return;
+    if (!asgByEmail[em]) asgByEmail[em] = [];
+    asgByEmail[em].push({
+      quarter: String(a.Quarter || '').trim(),
+      course: String(a.Course_Code || '').trim(),
+      status: String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase()
+    });
+  });
+
+  const auditByEmail = (seniorityAudit && seniorityAudit.byEmail) || {};
+  const priorMap = priorTaCountByEmail || {};
+  const mgMap = mygradLinksByEmail || {};
+  const p37Map = policy37ByEmail || {};
+
+  // Deduplicate per student email, preferring SUBMITTED over DRAFT and newest timestamp
+  const bestByEmail = {};
+  const extraNoEmail = [];
+  (cycleAppsAll || []).forEach(function (a) {
+    if (!a || typeof a !== 'object') return;
+    const em = String(a.Student_Email || '').trim().toLowerCase();
+    const st = String(a.Status || 'DRAFT').trim().toUpperCase();
+    const ts = String(a.Submitted_At || a.Updated_At || '').trim();
+    if (!em) { extraNoEmail.push(a); return; }
+    const prev = bestByEmail[em];
+    if (!prev) {
+      bestByEmail[em] = a;
+      return;
+    }
+    const prevSt = String(prev.Status || 'DRAFT').trim().toUpperCase();
+    const prevTs = String(prev.Submitted_At || prev.Updated_At || '').trim();
+    if ((st === 'SUBMITTED' && prevSt !== 'SUBMITTED') || (st === prevSt && ts.localeCompare(prevTs) > 0)) {
+      bestByEmail[em] = a;
+    }
+  });
+
+  const rows = Object.keys(bestByEmail).map(function (k) { return bestByEmail[k]; }).concat(extraNoEmail).map(function (a) {
+    const aid = String(a.Application_ID || '').trim();
+    const em = String(a.Student_Email || '').trim().toLowerCase();
+    const first = String(a.First_Name || '').trim();
+    const last = String(a.Last_Name || '').trim();
+    const fullName = [first, last].filter(Boolean).join(' ') || String(a.Student_Name || '').trim() || em;
+    const status = String(a.Status || 'DRAFT').trim().toUpperCase();
+
+    const availQuarters = [];
+    if (isTruthyFlag(a.Avail_AU)) availQuarters.push('AU');
+    if (isTruthyFlag(a.Avail_WI)) availQuarters.push('WI');
+    if (isTruthyFlag(a.Avail_SP)) availQuarters.push('SP');
+
+    const selfFundedQuarters = [];
+    if (isTruthyFlag(a.Self_Funded_AU)) selfFundedQuarters.push('AU');
+    if (isTruthyFlag(a.Self_Funded_WI)) selfFundedQuarters.push('WI');
+    if (isTruthyFlag(a.Self_Funded_SP)) selfFundedQuarters.push('SP');
+
+    const verifiedFundedQuarters = [];
+    if (isTruthyFlag(a.Verified_Funded_AU)) verifiedFundedQuarters.push('AU');
+    if (isTruthyFlag(a.Verified_Funded_WI)) verifiedFundedQuarters.push('WI');
+    if (isTruthyFlag(a.Verified_Funded_SP)) verifiedFundedQuarters.push('SP');
+
+    const led = ledgerByEmail[em] || null;
+    const fundingStatus = String(a.Funding_Verification_Status || (led && (led.Verification_Status || led.Funding_Verification_Status)) || 'NONE').trim().toUpperCase();
+    const effectiveFundedQuarters = verifiedFundedQuarters.length ? verifiedFundedQuarters : selfFundedQuarters;
+    const hasGuaranteedFunding = effectiveFundedQuarters.length > 0;
+
+    const fundingFileId = String(a.Funding_Letter_File_ID || (led && (led.Offer_Letter_File_ID || led.Funding_Letter_File_ID)) || '').trim();
+    const priorCourses = parseJsonSafe(a.Prior_TA_Courses_JSON, []);
+    const oeaEvals = parseJsonSafe(a.OEA_Evals_JSON, []);
+    const eligItems = (aid && eligByApp[aid]) ? eligByApp[aid] : (eligByApp['__em__' + em] || []);
+    const mg = mgMap[em] || null;
+    const priorCnt = a.Prior_TA_Count !== '' && a.Prior_TA_Count != null
+      ? Number(a.Prior_TA_Count)
+      : (priorMap[em] !== undefined ? Number(priorMap[em]) : (Array.isArray(priorCourses) ? priorCourses.length : 0));
+
+    return {
+      applicationId: aid,
+      status: status,
+      submittedAt: String(a.Submitted_At || '').trim(),
+      updatedAt: String(a.Updated_At || '').trim(),
+      studentEmail: em,
+      studentName: fullName,
+      program: String(a.Program || '').trim(),
+      subfield: String(a.Subfield || '').trim(),
+      seniority: String(a.Seniority || '').trim(),
+      academicAlert: String(a.Academic_Alert || '').trim(),
+      teachingUwStatus: String(a.Teaching_UW_Status || '').trim(),
+      availQuarters: availQuarters,
+      selfFundedQuarters: selfFundedQuarters,
+      verifiedFundedQuarters: verifiedFundedQuarters,
+      effectiveFundedQuarters: effectiveFundedQuarters,
+      hasGuaranteedFunding: hasGuaranteedFunding,
+      fundingStatus: fundingStatus,
+      fundingParsedQuarters: String(a.Funding_Letter_Parsed_Quarters || '').trim(),
+      fundingSnippet: String(a.Funding_Letter_Snippet || (led && led.Parsed_Snippet) || '').trim(),
+      fundingExceptionNote: String(a.Funding_Exception_Note || '').trim(),
+      fundingLetterUrl: driveUrlFromId(fundingFileId),
+      cvUrl: driveUrlFromId(a.CV_File_ID),
+      transcriptUrl: driveUrlFromId(a.Transcript_File_ID),
+      oeaUrls: parseDriveUrlList(a.OEA_File_IDs),
+      oeaMeanAcm: a.OEA_Mean_ACM !== '' && a.OEA_Mean_ACM != null ? Number(a.OEA_Mean_ACM) : null,
+      oeaEvals: Array.isArray(oeaEvals) ? oeaEvals : [],
+      priorTaCount: isNaN(priorCnt) ? 0 : priorCnt,
+      priorTaCourses: Array.isArray(priorCourses) ? priorCourses : [],
+      additionalDetails: String(a.Additional_Details || '').trim(),
+      eligibilityItems: eligItems,
+      seniorityMismatch: auditByEmail[em] || null,
+      policy37Alert: p37Map[em] || null,
+      mygradStudentUrl: String((mg && (mg.studentUrl || mg.detailUrl)) || '').trim(),
+      currentAssignments: asgByEmail[em] || []
+    };
+  });
+
+  rows.sort(function (a, b) {
+    if (a.status !== b.status) return a.status === 'SUBMITTED' ? -1 : 1;
+    const ta = a.submittedAt || a.updatedAt || '';
+    const tb = b.submittedAt || b.updatedAt || '';
+    const cmp = tb.localeCompare(ta);
+    if (cmp !== 0) return cmp;
+    return a.studentName.localeCompare(b.studentName, undefined, { sensitivity: 'base' });
+  });
+  return rows;
+}
+
 function getWorkbenchData(cycleId) {
   const email = assertAdmin_();
   const cycle = getActiveCycleRow_();
@@ -2666,8 +2859,11 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
 
-  let applications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
-    return String(a.Cycle_ID) === String(targetCycle) && String(a.Status) === 'SUBMITTED';
+  const allCycleApplications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
+    return String(a.Cycle_ID) === String(targetCycle);
+  });
+  let applications = allCycleApplications.filter(function (a) {
+    return String(a.Status) === 'SUBMITTED';
   });
 
   // Wave AA4: Overlay active UW Policy 3.7 TA-blocking alerts (ALERT, FINAL_ALERT, DROP; NOT NOTIFICATION)
@@ -3068,6 +3264,16 @@ function getWorkbenchData(cycleId) {
     policy37BlockingByEmail: policy37BlockingByEmail,
     assignmentDecisions: assignmentDecisions,
     applications: applications,
+    workbenchApplications: buildWorkbenchApplicationsRows_(
+      allCycleApplications,
+      applicationEligibility,
+      ledgerRows,
+      seniorityAudit,
+      priorTaCountByEmail,
+      mygradLinksByEmail,
+      policy37BlockingByEmail,
+      assignments
+    ),
     applicationEligibility: applicationEligibility,
     assignments: assignments,
     rankedApplicants: ranked,
@@ -4658,6 +4864,7 @@ if (typeof module !== 'undefined' && module.exports) {
     inferSeniorityFromRoster_,
     normalizeSeniorityTier_,
     buildSeniorityMismatchAudit_,
+    buildWorkbenchApplicationsRows_,
     enrichRosterProfile_,
     resolveVerifiedFundingForStudent_,
     resolveApplicationTargetCycle_,

@@ -216,9 +216,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     const mgId = advStr_(s.MyGrad_ID || s.StudentID || s.SystemKey);
     const mgUrl = mgId ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=' + encodeURIComponent(mgId)) : '';
     stuMap[em] = { email: em, name: name, status: status, program: advStr_(s.Program), mygradStudentUrl: mgUrl };
-    if (!/^(LEFT|GRADUATED|WITHDRAWN|ALUMNI)$/i.test(status)) {
-      studentsList.push({ email: em, name: name, program: advStr_(s.Program) });
-    }
+    studentsList.push({ email: em, name: name, program: advStr_(s.Program), status: status || 'ACTIVE' });
   });
   studentsList.sort(function (a, b) { return a.name.localeCompare(b.name); });
 
@@ -264,6 +262,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
       noteId: nid,
       studentEmail: em,
       studentName: advStr_(t.Student_Name || parent.Student_Name || stu.name) || em,
+      studentStatus: stu.status || '',
       taskText: taskText,
       dueDate: advIsoDate_(t.Due_Date),
       status: status,
@@ -300,6 +299,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
       noteId: nid,
       studentEmail: em,
       studentName: advStr_(n.Student_Name || stu.name) || em,
+      studentStatus: stu.status || '',
       meetingDate: advIsoDate_(n.Meeting_Date),
       noteText: noteText,
       notePreview: notePreview,

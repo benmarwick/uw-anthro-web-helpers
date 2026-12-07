@@ -1142,9 +1142,9 @@
           <div><label for="gpcEmail">GPC UW Email</label><input type="email" id="gpcEmail" placeholder="netid@uw.edu"></div>
         </div>
         <div style="margin-top:6px">
-          <label for="advisorEmail">Graduate Program Advisor UW Email</label>
-          <input type="email" id="advisorEmail" placeholder="agp-advisor@uw.edu">
-          <div class="muted" style="margin-top:2px;font-size:11px">Granted full GPC-level access to all admin pages.</div>
+          <label for="advisorEmail">Graduate Program Advisor UW Email(s)</label>
+          <input type="text" id="advisorEmail" placeholder="agp-advisor@uw.edu, netid@uw.edu">
+          <div class="muted" style="margin-top:2px;font-size:11px">Comma-separated if listing both agp-advisor@uw.edu and the GPA's personal UW NetID (first address is used for email CC; all listed addresses get full read/write access to GPA Meeting To-Dos and Unified Student Profiles).</div>
         </div>
         <div style="margin-top:6px">
           <label for="additionalAdminEmails">Additional Authorized Access Emails (Chair, Graduate School, Staff)</label>
@@ -1784,6 +1784,7 @@
           '</div>' +
           '<p class="muted" style="margin:0 0 6px">Direct application link for students: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></p>' +
           '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
+            '<a class="btn secondary" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=workbench&cycle=' + encodeURIComponent(cid) + '#applications') + '"' + tipAttrs('Opens the Allocation Workbench directly to the Applications tab showing every submitted and draft TA application for ' + cid + '.') + '>View Incoming Applications on Workbench ↗</a>' +
             '<button type="button" class="btn secondary" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the direct Student TA Application Form URL (?view=apply) to your clipboard.') + '>Copy Form Link</button>' +
             '<button type="button" class="btn secondary" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including cycle dates, ASE Document link, and Student Application link) to your clipboard.') + '>Copy Announcement</button>' +
             renderStatusSpan('callForAppsMsg') +

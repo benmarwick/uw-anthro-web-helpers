@@ -4727,10 +4727,16 @@ function saveGpcSettings(payload) {
   const hasAdvisorField = p.advisorEmail !== undefined;
   const hasAdditionalField = p.additionalAdminEmails !== undefined;
   let advisorEmail = '';
+  let advisorEmailList = [];
   if (hasAdvisorField) {
-    advisorEmail = String(p.advisorEmail || '').trim().toLowerCase();
-    if (advisorEmail && !/^[^\s@]+@uw\.edu$/i.test(advisorEmail)) {
-      throw new Error('Graduate Program Advisor email must be a valid @uw.edu address.');
+    const rawAdv = String(p.advisorEmail || '').trim();
+    if (rawAdv) {
+      advisorEmailList = rawAdv.split(/[,;\r\n]+/).map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean);
+      const invalidAdv = advisorEmailList.find(function (em) { return !/^[^\s@]+@uw\.edu$/i.test(em); });
+      if (invalidAdv) {
+        throw new Error('Graduate Program Advisor email must be valid @uw.edu address(es) (comma-separated if listing both agp-advisor@uw.edu and personal NetID). Invalid: ' + invalidAdv);
+      }
+      advisorEmail = advisorEmailList.join(', ');
     }
   }
   const parsedAdditional = hasAdditionalField ? parseAdditionalAdminEmails_(p.additionalAdminEmails) : null;
@@ -4742,11 +4748,14 @@ function saveGpcSettings(payload) {
     const effectiveAdvisor = hasAdvisorField
       ? advisorEmail
       : String(prev.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
+    const effectiveAdvisorList = effectiveAdvisor
+      ? effectiveAdvisor.split(/[,;\r\n]+/).map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean)
+      : [];
 
     upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
     upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
     if (hasAdvisorField) {
-      upsertSetting_('ADVISOR_EMAIL', advisorEmail, 'Graduate Program Advisor UW email (full admin access and archived PDF recipient)');
+      upsertSetting_('ADVISOR_EMAIL', advisorEmail, 'Graduate Program Advisor UW email(s) (comma-separated role alias and personal UW NetID)');
     }
 
     const admins = [];
@@ -4756,13 +4765,14 @@ function saveGpcSettings(payload) {
     }
 
     if (hasAdvisorField || hasAdditionalField) {
+      const prevAdvList = String(prev.ADVISOR_EMAIL || '').split(/[,;\r\n]+/).map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean);
       addAdmin(gpcEmail);
-      addAdmin(effectiveAdvisor);
+      effectiveAdvisorList.forEach(addAdmin);
       const extras = parsedAdditional !== null
         ? parsedAdditional
         : (Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS : []).filter(function (em) {
             const c = String(em || '').trim().toLowerCase();
-            return c && c !== String(prev.GPC_EMAIL || '').trim().toLowerCase() && c !== String(prev.ADVISOR_EMAIL || '').trim().toLowerCase();
+            return c && c !== String(prev.GPC_EMAIL || '').trim().toLowerCase() && prevAdvList.indexOf(c) === -1;
           });
       extras.forEach(addAdmin);
       upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
