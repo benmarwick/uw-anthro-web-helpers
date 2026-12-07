@@ -742,3 +742,12 @@ Wave AM tasks
 6. where can I view the applications coming in while this task is in progress "A5: Collect Student Applications & Verify Funding? On the workbench I want a tab to the left of "Assignments" that shows a table of applications received, one row per student, richly detailed with all info available on unfold or tool tip
 In progress""
 
+Wave AN tasks
+
+1. A5: Collect Student Applications & Verify Funding
+In progress -> 'View Incoming Applications on Workbench' button should take us directly to Applications tab on Workbench
+2. A6: Rank, Review & Send Annual TA Offers should have a button that triggers the action from ta-allocation that moves students from the Applications tab to the Assignments tab, follow the script that we already have. Make a plan for the best way to engage the filtering and ranking process to automatically assign students to courses according to the rules in the ASE document that we have encoded in the script.
+3. Unified Per-Student TA & Graduate Record  -> remove 'ACTIVE' from header banner, we already see it below in 'MyGrad Academic & Enrollment Record' 
+4. Graduate Student Directory needs to show 'inactive' students
+5. GPA Meeting To-Do List -> task status is 'completed' but still see '1 active To-Do(s)' on meeting note todo status. Diagnose and prevent from ever happening again 
+
