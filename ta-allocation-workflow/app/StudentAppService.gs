@@ -60,6 +60,169 @@ function normSimpleQuarterKey_(q) {
 }
 
 /**
+ * Wave AI4: Reads live Row 1 column headers from a Sheet tab so row updates
+ * always align with actual spreadsheet column positions, falling back to the
+ * schema array only when Row 1 is empty or mocked without headers.
+ */
+function readLiveTabHeaders_(sheet, fallbackSchema) {
+  const fallback = Array.isArray(fallbackSchema) ? fallbackSchema.slice() : [];
+  if (!sheet || typeof sheet.getLastColumn !== 'function' || typeof sheet.getRange !== 'function') {
+    return fallback;
+  }
+  try {
+    const lastCol = sheet.getLastColumn();
+    if (lastCol >= 1) {
+      const liveHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      if (liveHeaders.some(function (h) { return Boolean(h); })) {
+        return liveHeaders;
+      }
+    }
+  } catch (e) {}
+  return fallback;
+}
+
+/**
+ * Wave AI2: Normalizes a candidate email value, extracting `<user@domain>` if
+ * wrapped in display text, trimming whitespace, and lowercasing.
+ */
+function normalizeCandidateEmailValue_(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const angle = s.match(/<([^<>\s]+@[^<>\s]+)>/);
+  const candidate = (angle ? angle[1] : s).trim().toLowerCase();
+  return candidate.indexOf('@') !== -1 ? candidate : '';
+}
+
+/**
+ * Wave AI2/AI3: Normalizes a student name to a canonical lowercase key, folding
+ * "Last, First" into "first last" and collapsing punctuation and whitespace.
+ */
+function normalizeCandidateNameKey_(name) {
+  let s = String(name || '').trim();
+  if (!s) return '';
+  if (s.indexOf(',') !== -1) {
+    const parts = s.split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+    if (parts.length >= 2) {
+      s = parts.slice(1).join(' ') + ' ' + parts[0];
+    }
+  }
+  return s.toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Wave AI2: Builds a deterministic normalized-name -> email lookup map across
+ * workbook sources, prioritizing target-cycle rows and @uw.edu addresses.
+ */
+function buildNameToEmailLookup_(sources, targetCycle) {
+  const map = {};
+  const prio = {};
+  const target = String(targetCycle || '').trim();
+
+  function register(name, rawEmail, rowCycle, basePriority) {
+    const nk = normalizeCandidateNameKey_(name);
+    const em = normalizeCandidateEmailValue_(rawEmail);
+    if (!nk || !em) return;
+    let score = Number(basePriority || 0);
+    if (target && String(rowCycle || '').trim() === target) score += 20;
+    if (/@uw\.edu$/i.test(em)) score += 10;
+    if (!map[nk] || score > (prio[nk] || 0)) {
+      map[nk] = em;
+      prio[nk] = score;
+    }
+  }
+
+  const src = sources || {};
+  (Array.isArray(src.applications) ? src.applications : []).forEach(function (a) {
+    if (!a) return;
+    const fullName = (String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim() || String(a.Student_Name || '').trim();
+    register(fullName, a.Student_Email || a.Email, a.Cycle_ID, 60);
+  });
+  (Array.isArray(src.rankedApplicants) ? src.rankedApplicants : []).forEach(function (r) {
+    if (!r) return;
+    register(r.Applicant_Name || r.TA_Name, r.Email || r.TA_Email, r.Cycle_ID, 50);
+  });
+  (Array.isArray(src.assignments) ? src.assignments : []).forEach(function (a) {
+    if (!a) return;
+    register(a.TA_Name || a.Student_Name, a.TA_Email || a.Student_Email, a.Cycle_ID, 50);
+  });
+  (Array.isArray(src.fundingLedger) ? src.fundingLedger : []).forEach(function (l) {
+    if (!l) return;
+    register(l.Student_Name, l.Student_Email, l.Cycle_ID, 40);
+  });
+  (Array.isArray(src.taHistory) ? src.taHistory : []).forEach(function (h) {
+    if (!h) return;
+    register(h.Student_Name, h.Student_Email, '', 35);
+  });
+  (Array.isArray(src.incomingStudents) ? src.incomingStudents : []).forEach(function (inc) {
+    if (!inc) return;
+    const fullName = (String(inc.First_Name || '') + ' ' + String(inc.Last_Name || '')).trim();
+    const prefName = inc.Preferred_First ? (String(inc.Preferred_First || '') + ' ' + String(inc.Last_Name || '')).trim() : '';
+    register(fullName, inc.Email_Or_Pending_ID, inc.Cycle_ID, 30);
+    if (prefName) register(prefName, inc.Email_Or_Pending_ID, inc.Cycle_ID, 30);
+  });
+  (Array.isArray(src.gradStudents) ? src.gradStudents : []).forEach(function (g) {
+    if (!g) return;
+    const fullName = String(g.Name || g.Student_Name || g.Full_Name || ((String(g.First_Name || '') + ' ' + String(g.Last_Name || '')).trim())).trim();
+    const em = g.Email || g.UW_Email || g.Student_Email || '';
+    register(fullName, em, '', 25);
+  });
+  return map;
+}
+
+/**
+ * Wave AI2: Resolves a candidate email from explicit input or falls back to
+ * workbook tabs by normalized student name when legacy Ranked_Applicants rows
+ * omit the Email column.
+ */
+function resolveCandidateEmailFromWorkbook_(rawEmail, rawName, targetCycle, extraSources) {
+  const direct = normalizeCandidateEmailValue_(rawEmail);
+  if (direct) return direct;
+  const nk = normalizeCandidateNameKey_(rawName);
+  if (!nk) return '';
+
+  const sources = Object.assign({}, extraSources || {});
+  function safeReadTab(tabName) {
+    if (!tabName || typeof readTabObjects_ !== 'function') return [];
+    try { return readTabObjects_(tabName) || []; } catch (e) { return []; }
+  }
+  if (!sources.applications) sources.applications = safeReadTab(CONFIG && CONFIG.TABS && CONFIG.TABS.APPLICATIONS);
+  if (!sources.rankedApplicants) sources.rankedApplicants = safeReadTab(CONFIG && CONFIG.TABS && CONFIG.TABS.RANKED_APPLICANTS);
+  if (!sources.assignments) sources.assignments = safeReadTab(CONFIG && CONFIG.TABS && CONFIG.TABS.ASSIGNMENTS);
+  if (!sources.fundingLedger) sources.fundingLedger = safeReadTab((CONFIG && CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger');
+  if (!sources.taHistory) sources.taHistory = safeReadTab(CONFIG && CONFIG.TABS && CONFIG.TABS.STUDENT_TA_HISTORY);
+  if (!sources.incomingStudents) sources.incomingStudents = safeReadTab((CONFIG && CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students');
+
+  let lookup = buildNameToEmailLookup_(sources, targetCycle);
+  if (lookup[nk]) return lookup[nk];
+
+  // Final fallback: external Graduate Review Students tab when configured
+  if (!sources.gradStudents && typeof getSettings_ === 'function' && typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.openById) {
+    try {
+      const settings = getSettings_();
+      if (settings && settings.GRAD_REVIEW_SPREADSHEET_ID && settings.GRAD_REVIEW_STUDENTS_SHEET) {
+        const grSs = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+        const grSh = grSs && grSs.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
+        if (grSh && grSh.getLastRow() >= 2) {
+          const data = grSh.getDataRange().getValues();
+          const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
+          sources.gradStudents = data.map(function (r) {
+            const obj = {};
+            hdrs.forEach(function (h, i) { obj[h] = r[i]; });
+            return obj;
+          });
+          lookup = buildNameToEmailLookup_(sources, targetCycle);
+          if (lookup[nk]) return lookup[nk];
+        }
+      }
+    } catch (e) {}
+  }
+
+  return '';
+}
+
+/**
  * Wave AB2/AB3: Pure indexer building quarter-scoped and course+quarter-scoped
  * decision history maps from `Assignment_Decision_Log` rows for a target cycle.
  * Decisions are sorted chronologically (Version_Number asc, Recorded_At asc).
@@ -1445,7 +1608,7 @@ function buildManualSlotUpsertRecord_(existingRow, payload, context) {
   const quarter = String(p.quarter || (existingRow && existingRow.Quarter) || '').trim();
   const courseCode = String(p.courseCode || (existingRow && existingRow.Course_Code) || '').trim();
   const slotIndex = Math.max(1, Number(p.slotIndex || (existingRow && existingRow.Slot_Index) || 1));
-  const taEmail = String(p.taEmail || '').trim().toLowerCase();
+  const taEmail = normalizeCandidateEmailValue_(p.taEmail) || String(p.taEmail || '').trim().toLowerCase();
   const qKey = typeof normalizeQuarterKey_ === 'function'
     ? normalizeQuarterKey_(quarter)
     : quarter.slice(0, 2).toUpperCase();
@@ -1469,12 +1632,33 @@ function buildManualSlotUpsertRecord_(existingRow, payload, context) {
 
   if (existingRow) {
     const prevStatus = String(existingRow.Assignment_Status || 'PROPOSED').trim().toUpperCase();
-    const emailChanged = String(existingRow.TA_Email || '').trim().toLowerCase() !== taEmail;
+    const activeStatusSet = {
+      PROPOSED: 1, READY_TO_NOTIFY: 1, OFFER_SENT: 1,
+      CHANGE_PENDING: 1, CHANGE_SENT: 1, ACCEPTED: 1, ACTIVE: 1, COMPLETED: 1
+    };
+    const emailChanged = normalizeCandidateEmailValue_(existingRow.TA_Email) !== taEmail;
     const nextStatus = p.assignmentStatus
       ? String(p.assignmentStatus).trim().toUpperCase()
-      : (prevStatus === 'DECLINED' || emailChanged ? 'PROPOSED' : prevStatus);
+      : ((!activeStatusSet[prevStatus] || emailChanged) ? 'PROPOSED' : prevStatus);
 
-    return Object.assign({}, existingRow, {
+    const artifactReset = emailChanged
+      ? {
+          Offer_Token: '',
+          Timesheet_File_ID: '',
+          Timesheet_URL: '',
+          Job_Desc_Status: 'NOT_SENT',
+          Job_Desc_Token: '',
+          Job_Desc_PDF_URL: '',
+          Last_Email_Type: '',
+          Last_Email_Sent_At: ''
+        }
+      : {};
+
+    return Object.assign({}, existingRow, artifactReset, {
+      Cycle_ID: cycleId,
+      Quarter: quarter,
+      Course_Code: courseCode,
+      Slot_Index: slotIndex,
       TA_Name: taName,
       TA_Email: taEmail,
       TA_Program: taProgram || existingRow.TA_Program || '',
@@ -2134,32 +2318,71 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
   const rawAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (a) {
-    if (String(a.Cycle_ID) !== String(targetCycle)) return false;
+    if (String(a.Cycle_ID || '').trim() !== String(targetCycle).trim()) return false;
     if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(a.Quarter, targetCycleObj)) return false;
     return true;
   }).map(function (a) {
+    const patch = {
+      Cycle_ID: String(a.Cycle_ID || '').trim(),
+      Assignment_Status: String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase()
+    };
     if (typeof formatCanonicalQuarterCode_ === 'function' && a.Quarter) {
-      return Object.assign({}, a, { Quarter: formatCanonicalQuarterCode_(a.Quarter, targetCycleObj) });
+      patch.Quarter = formatCanonicalQuarterCode_(a.Quarter, targetCycleObj);
     }
-    return a;
+    return Object.assign({}, a, patch);
   });
-  const ranked = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
-    if (String(r.Cycle_ID) !== String(targetCycle)) return false;
+  let ranked = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+    if (String(r.Cycle_ID || '').trim() !== String(targetCycle).trim()) return false;
     if (typeof quarterBelongsToCycle_ === 'function' && !quarterBelongsToCycle_(r.Quarter, targetCycleObj)) return false;
     return true;
   }).map(function (r) {
+    const patch = { Cycle_ID: String(r.Cycle_ID || '').trim() };
     if (typeof formatCanonicalQuarterCode_ === 'function' && r.Quarter) {
-      return Object.assign({}, r, { Quarter: formatCanonicalQuarterCode_(r.Quarter, targetCycleObj) });
+      patch.Quarter = formatCanonicalQuarterCode_(r.Quarter, targetCycleObj);
     }
-    return r;
+    return Object.assign({}, r, patch);
   });
   let offersHistory = [];
   try {
     offersHistory = readTabObjects_(CONFIG.TABS.OFFERS_HISTORY).filter(function (o) {
-      return String(o.Cycle_ID) === String(targetCycle);
+      return String(o.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
   } catch (e) {}
   const assignments = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+
+  // Q5 + Q6 guardrail closure + AI2 email backfill sources
+  let ledgerRows = [];
+  let incomingRows = [];
+  try {
+    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+    ledgerRows = readTabObjects_(ledgerTab);
+  } catch (e) {}
+  try {
+    const incomingTab = (CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
+    incomingRows = readTabObjects_(incomingTab);
+  } catch (e) {}
+
+  // Wave AI2 + AI3: Backfill missing legacy Ranked_Applicants emails by normalized name,
+  // then deterministically deduplicate per (Course, Quarter) before analytics and UI render.
+  const nameToEmailMap = buildNameToEmailLookup_({
+    applications: applications,
+    rankedApplicants: ranked,
+    assignments: assignments,
+    fundingLedger: ledgerRows,
+    incomingStudents: incomingRows
+  }, targetCycle);
+  ranked = ranked.map(function (r) {
+    const existingEm = normalizeCandidateEmailValue_(r.Email);
+    if (existingEm) {
+      return existingEm === String(r.Email || '') ? r : Object.assign({}, r, { Email: existingEm });
+    }
+    const nk = normalizeCandidateNameKey_(r.Applicant_Name);
+    const resolved = nk ? nameToEmailMap[nk] : '';
+    return resolved ? Object.assign({}, r, { Email: resolved }) : r;
+  });
+  if (typeof dedupeRankedApplicantsByCourseQuarter_ === 'function') {
+    ranked = dedupeRankedApplicantsByCourseQuarter_(ranked, assignments);
+  }
 
   const rawForecast = readLiveForecastRows_();
   const cycleForecastRows = filterWorkbenchForecastRowsForCycle_(rawForecast, targetCycleObj);
@@ -2224,17 +2447,6 @@ function getWorkbenchData(cycleId) {
 
   const analytics = computeWorkbenchAnalytics_(applications, assignments, forecast, targetCycleObj, ranked);
 
-  // Q5 + Q6 guardrail closure: union GPC_VERIFIED Student_Funding_Ledger and funded Incoming_Students
-  let ledgerRows = [];
-  let incomingRows = [];
-  try {
-    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
-    ledgerRows = readTabObjects_(ledgerTab);
-  } catch (e) {}
-  try {
-    const incomingTab = (CONFIG.TABS && CONFIG.TABS.INCOMING_STUDENTS) || 'Incoming_Students';
-    incomingRows = readTabObjects_(incomingTab);
-  } catch (e) {}
   if (typeof computeGuaranteedFundingCoverage_ === 'function') {
     analytics.guaranteedCoverage = computeGuaranteedFundingCoverage_(applications, assignments, targetCycleObj, ledgerRows, incomingRows);
   }
@@ -2272,6 +2484,19 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
   const mygradLinksByEmail = buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
+
+  // Wave AI2: Backfill any still-blank Ranked_Applicants emails from Grad Review Students roster
+  if (gradStudentsRows.length && ranked.some(function (r) { return !normalizeCandidateEmailValue_(r.Email); })) {
+    const grNameMap = buildNameToEmailLookup_({ gradStudents: gradStudentsRows }, targetCycle);
+    ranked = ranked.map(function (r) {
+      if (normalizeCandidateEmailValue_(r.Email)) return r;
+      const nk = normalizeCandidateNameKey_(r.Applicant_Name);
+      return (nk && grNameMap[nk]) ? Object.assign({}, r, { Email: grNameMap[nk] }) : r;
+    });
+    if (typeof dedupeRankedApplicantsByCourseQuarter_ === 'function') {
+      ranked = dedupeRankedApplicantsByCourseQuarter_(ranked, assignments);
+    }
+  }
 
   const priorTaCountByEmail = {};
   try {
@@ -2932,22 +3157,37 @@ function upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targe
     ? formatCanonicalQuarterCode_(rawQuarter, targetCycleObj)
     : rawQuarter;
   const slotIndex = Math.max(1, Number((payload && payload.slotIndex) || 1));
-  const taEmail = String((payload && payload.taEmail) || '').trim().toLowerCase();
+  const rawTaName = String((payload && payload.taName) || '').trim();
+  const taEmail = resolveCandidateEmailFromWorkbook_(payload && payload.taEmail, rawTaName, targetCycle);
+  const taNameKey = normalizeCandidateNameKey_(rawTaName);
   const normQKey = normSimpleQuarterKey_(quarter);
   const normCKey = normSimpleCourseKey_(courseCode);
   const matchKey = normCKey + '|' + normQKey;
 
   // Enrich candidate details from Ranked_Applicants & Applications when omitted
-  const rankedRow = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).find(function (r) {
+  const allRankedRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS);
+  const matchingRankedRows = allRankedRows.filter(function (r) {
+    if (!r || !r._rowNumber) return false;
     const rk = normSimpleCourseKey_(r.Course) + '|' + normSimpleQuarterKey_(r.Quarter);
-    return String(r.Cycle_ID || '').trim() === targetCycle &&
-      rk === matchKey &&
-      String(r.Email || '').trim().toLowerCase() === taEmail;
-  }) || null;
+    if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey) return false;
+    const rEm = normalizeCandidateEmailValue_(r.Email);
+    const rNk = normalizeCandidateNameKey_(r.Applicant_Name);
+    if (taEmail && rEm && rEm === taEmail) return true;
+    if (taNameKey && rNk && rNk === taNameKey) return true;
+    return false;
+  });
+  const rankedRow = matchingRankedRows.find(function (r) { return Boolean(normalizeCandidateEmailValue_(r.Email)); }) ||
+    matchingRankedRows[0] || null;
 
   const appRow = readTabObjects_(CONFIG.TABS.APPLICATIONS).find(function (a) {
-    return String(a.Cycle_ID || '').trim() === targetCycle &&
-      String(a.Student_Email || '').trim().toLowerCase() === taEmail;
+    if (String(a.Cycle_ID || '').trim() !== targetCycle) return false;
+    const aEm = normalizeCandidateEmailValue_(a.Student_Email);
+    if (taEmail && aEm === taEmail) return true;
+    if (!taEmail && taNameKey) {
+      const aNk = normalizeCandidateNameKey_((String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim());
+      return aNk === taNameKey;
+    }
+    return false;
   }) || null;
 
   const qk = normQKey;
@@ -2959,25 +3199,30 @@ function upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targe
     derivedFunding = f[qk] ? 'Yes' : 'No';
   }
 
-  const derivedName = (rankedRow && rankedRow.Applicant_Name) ||
+  const derivedName = rawTaName || (rankedRow && rankedRow.Applicant_Name) ||
     (appRow ? (String(appRow.First_Name || '') + ' ' + String(appRow.Last_Name || '')).trim() : '') ||
     taEmail;
+  const derivedNameKey = normalizeCandidateNameKey_(derivedName);
   const derivedProgram = (rankedRow && rankedRow.Program) || (appRow && appRow.Program) || '';
   const derivedStrength = (rankedRow && rankedRow.Credential_Strength) || 'Manual Override';
 
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const headers = SHEET_SCHEMAS_.Assignments;
+  const headers = readLiveTabHeaders_(asgTab, SHEET_SCHEMAS_.Assignments);
   const existingRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const inactiveStatuses = { DECLINED: 1, CANCELLED: 1, CANCELED: 1 };
 
   // Capture candidate's prior state for this course+quarter before mutating
   const candidatePriorAsgs = existingRows.filter(function (r) {
     const rk = normSimpleCourseKey_(r.Course_Code) + '|' + normSimpleQuarterKey_(r.Quarter);
-    return String(r.Cycle_ID || '').trim() === targetCycle &&
-      rk === matchKey &&
-      String(r.TA_Email || '').trim().toLowerCase() === taEmail;
+    if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey) return false;
+    const rEm = normalizeCandidateEmailValue_(r.TA_Email);
+    const rNk = normalizeCandidateNameKey_(r.TA_Name);
+    if (taEmail && rEm && rEm === taEmail) return true;
+    if (!rEm && derivedNameKey && rNk && rNk === derivedNameKey) return true;
+    return false;
   });
   const activeCandidateAsg = candidatePriorAsgs.find(function (r) {
-    return String(r.Assignment_Status || '').trim().toUpperCase() !== 'DECLINED';
+    return !inactiveStatuses[String(r.Assignment_Status || '').trim().toUpperCase()];
   }) || null;
   let previousState = 'Unassigned';
   if (activeCandidateAsg) {
@@ -2988,14 +3233,36 @@ function upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targe
     previousState = String(rankedRow.Appointment_Status || 'Waitlist').trim() || 'Waitlist';
   }
 
-  const existing = existingRows.find(function (r) {
+  // Prefer an active Assignments row at the target slotIndex before reusing a DECLINED/CANCELLED row
+  const slotMatches = existingRows.filter(function (r) {
     const rk = normSimpleCourseKey_(r.Course_Code) + '|' + normSimpleQuarterKey_(r.Quarter);
     return String(r.Cycle_ID || '').trim() === targetCycle &&
       rk === matchKey &&
       Number(r.Slot_Index || 1) === slotIndex;
-  }) || null;
+  });
+  const existing = slotMatches.find(function (r) {
+    return !inactiveStatuses[String(r.Assignment_Status || '').trim().toUpperCase()];
+  }) || slotMatches[0] || null;
 
-  let enrichedPayload = Object.assign({}, payload, { quarter: quarter, slotIndex: slotIndex });
+  const displacedEmail = (existing && !inactiveStatuses[String(existing.Assignment_Status || '').trim().toUpperCase()])
+    ? normalizeCandidateEmailValue_(existing.TA_Email)
+    : '';
+  const displacedNameKey = (existing && !inactiveStatuses[String(existing.Assignment_Status || '').trim().toUpperCase()])
+    ? normalizeCandidateNameKey_(existing.TA_Name)
+    : '';
+  const isDifferentDisplacedTa = Boolean(
+    existing &&
+    ((displacedEmail && displacedEmail !== taEmail) ||
+     (!displacedEmail && displacedNameKey && displacedNameKey !== derivedNameKey))
+  );
+
+  let enrichedPayload = Object.assign({}, payload, {
+    courseCode: courseCode,
+    quarter: quarter,
+    slotIndex: slotIndex,
+    taEmail: taEmail,
+    taName: derivedName
+  });
   if (!existing && typeof extractForecastMetadata_ === 'function') {
     try {
       const rawForecast = readLiveForecastRows_();
@@ -3037,13 +3304,105 @@ function upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targe
     credentialStrength: derivedStrength
   });
 
-  if (existing) {
+  if (existing && existing._rowNumber) {
     asgTab.getRange(existing._rowNumber, 1, 1, headers.length).setValues([
-      headers.map(function (h) { return record[h] !== undefined && record[h] !== null ? record[h] : ''; })
+      headers.map(function (h) { return h && record[h] !== undefined && record[h] !== null ? record[h] : ''; })
     ]);
   } else {
     appendTabObject_(CONFIG.TABS.ASSIGNMENTS, record);
   }
+
+  // Wave AI3/AI4: Prevent duplicate active Assignments rows for the same candidate
+  // in the same course+quarter (for example when moving from Slot #2 to Slot #1).
+  const duplicateActiveRowsToDelete = candidatePriorAsgs.filter(function (r) {
+    if (!r || !r._rowNumber) return false;
+    if (existing && r._rowNumber === existing._rowNumber) return false;
+    return !inactiveStatuses[String(r.Assignment_Status || '').trim().toUpperCase()];
+  }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
+  duplicateActiveRowsToDelete.forEach(function (r) {
+    asgTab.deleteRow(r._rowNumber);
+  });
+
+  // Clear stale manual status pin if the TA on an existing slot changed
+  if (existing && isDifferentDisplacedTa && record.Assignment_ID) {
+    try {
+      let overridesMap = readManualStatusOverridesMap_();
+      if (overridesMap[record.Assignment_ID]) {
+        overridesMap = updateManualStatusOverridesMap_(overridesMap, record.Assignment_ID, '', false, actor, nowIso);
+        writeManualStatusOverridesMap_(overridesMap);
+      }
+    } catch (e) {}
+  }
+
+  // Wave AI3/AI4: Atomically synchronize Ranked_Applicants using live Row 1 headers
+  // so Appointment_Status, Assignment_Type, canonical Quarter, and backfilled Email
+  // persist cleanly and any duplicate Ranked_Applicants rows for this candidate are consolidated.
+  try {
+    const rankedTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+    const rankedHeaders = readLiveTabHeaders_(rankedTab, SHEET_SCHEMAS_.Ranked_Applicants);
+
+    if (matchingRankedRows.length) {
+      const sortedMatches = matchingRankedRows.slice().sort(function (a, b) { return a._rowNumber - b._rowNumber; });
+      const primaryRanked = Object.assign({}, sortedMatches[0]);
+      sortedMatches.slice(1).forEach(function (dup) {
+        Object.keys(dup).forEach(function (k) {
+          if (k === '_rowNumber') return;
+          if ((primaryRanked[k] === undefined || primaryRanked[k] === null || String(primaryRanked[k]).trim() === '') &&
+              dup[k] !== undefined && dup[k] !== null && String(dup[k]).trim() !== '') {
+            primaryRanked[k] = dup[k];
+          }
+        });
+      });
+      primaryRanked.Cycle_ID = targetCycle;
+      primaryRanked.Quarter = quarter;
+      primaryRanked.Email = taEmail;
+      if (!primaryRanked.Applicant_Name && derivedName) primaryRanked.Applicant_Name = derivedName;
+      primaryRanked.Appointment_Status = 'Appoint';
+      primaryRanked.Assignment_Type = 'Manual Override (Slot #' + slotIndex + ')';
+
+      rankedTab.getRange(sortedMatches[0]._rowNumber, 1, 1, rankedHeaders.length).setValues([
+        rankedHeaders.map(function (h) { return h && primaryRanked[h] !== undefined && primaryRanked[h] !== null ? primaryRanked[h] : ''; })
+      ]);
+      sortedMatches.slice(1).sort(function (a, b) { return b._rowNumber - a._rowNumber; }).forEach(function (dup) {
+        rankedTab.deleteRow(dup._rowNumber);
+      });
+    }
+
+    if (isDifferentDisplacedTa) {
+      const remainingAsgsAfter = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+      const displacedStillActive = remainingAsgsAfter.some(function (r) {
+        const rk = normSimpleCourseKey_(r.Course_Code) + '|' + normSimpleQuarterKey_(r.Quarter);
+        if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey) return false;
+        if (inactiveStatuses[String(r.Assignment_Status || '').trim().toUpperCase()]) return false;
+        const rEm = normalizeCandidateEmailValue_(r.TA_Email);
+        const rNk = normalizeCandidateNameKey_(r.TA_Name);
+        if (displacedEmail && rEm === displacedEmail) return true;
+        if (!displacedEmail && displacedNameKey && rNk === displacedNameKey) return true;
+        return false;
+      });
+      if (!displacedStillActive) {
+        const freshRanked = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS);
+        freshRanked.filter(function (r) {
+          if (!r || !r._rowNumber) return false;
+          const rk = normSimpleCourseKey_(r.Course) + '|' + normSimpleQuarterKey_(r.Quarter);
+          if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey) return false;
+          const rEm = normalizeCandidateEmailValue_(r.Email);
+          const rNk = normalizeCandidateNameKey_(r.Applicant_Name);
+          if (displacedEmail && rEm === displacedEmail) return true;
+          if (!rEm && displacedNameKey && rNk === displacedNameKey) return true;
+          return false;
+        }).forEach(function (r) {
+          const updatedDisplaced = Object.assign({}, r, {
+            Appointment_Status: 'Waitlist',
+            Assignment_Type: 'Waitlist (Displaced by Manual Override)'
+          });
+          rankedTab.getRange(r._rowNumber, 1, 1, rankedHeaders.length).setValues([
+            rankedHeaders.map(function (h) { return h && updatedDisplaced[h] !== undefined && updatedDisplaced[h] !== null ? updatedDisplaced[h] : ''; })
+          ]);
+        });
+      }
+    }
+  } catch (e) {}
 
   logAudit_('ASSIGN_CANDIDATE_SLOT', 'Assignment', record.Assignment_ID, existing ? existing.TA_Email : '', record.TA_Email, {
     course: courseCode,
@@ -3069,10 +3428,11 @@ function upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targe
 }
 
 /**
- * Wave C1 (Q2) + Wave AB2/AB3: Upserts a candidate from the expanded Ranked_Applicants
- * panel into a course slot in `Assignments` (creating a new row for 0-TA courses
- * without an initial proposal row), setting `Assignment_Source = 'Manual Override'`
- * and recording a versioned entry in `Assignment_Decision_Log`.
+ * Wave C1 (Q2) + Wave AB2/AB3 + Wave AI2/AI4: Upserts a candidate from the
+ * expanded Ranked_Applicants panel into a course slot in `Assignments` (creating
+ * a new row for 0-TA courses without an initial proposal row), setting
+ * `Assignment_Source = 'Manual Override'` and recording a versioned entry in
+ * `Assignment_Decision_Log`.
  */
 function assignCandidateToCourseSlot(payload) {
   const actor = assertAdmin_();
@@ -3082,10 +3442,18 @@ function assignCandidateToCourseSlot(payload) {
   }
   try {
     const cycle = getActiveCycleRow_();
-    const targetCycle = String((payload && payload.cycleId) || cycle.Cycle_ID).trim();
-    const targetCycleObj = targetCycle === String(cycle.Cycle_ID)
+    let allCycles = [];
+    try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
+    const requestedCycle = String((payload && payload.cycleId) || (cycle && cycle.Cycle_ID) || '').trim();
+    let targetCycle = requestedCycle;
+    if (typeof resolveExistingOrPromotedCycleId_ === 'function') {
+      const resolvedC = resolveExistingOrPromotedCycleId_(requestedCycle, allCycles, cycle && cycle.Cycle_ID);
+      if (resolvedC && typeof resolvedC === 'object' && resolvedC.cycleId) targetCycle = resolvedC.cycleId;
+      else if (typeof resolvedC === 'string' && resolvedC.trim()) targetCycle = resolvedC.trim();
+    }
+    const targetCycleObj = (cycle && String(cycle.Cycle_ID || '').trim() === targetCycle)
       ? cycle
-      : (readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) { return String(c.Cycle_ID) === targetCycle; }) || Object.assign({}, cycle, { Cycle_ID: targetCycle }));
+      : (allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycle; }) || Object.assign({}, cycle || {}, { Cycle_ID: targetCycle }));
 
     const result = upsertCandidateIntoCourseSlotLocked_(payload, actor, targetCycle, targetCycleObj);
 
@@ -3127,10 +3495,10 @@ function assignCandidateToCourseSlot(payload) {
 }
 
 /**
- * Wave AB1/AB2/AB3: Admin-gated endpoint for updating a ranked candidate's status
- * in a course+quarter (`ASSIGN_SLOT`, `MOVE_TO_WAITLIST`, `REMOVE_FROM_COURSE`)
- * with mandatory decision rationale logged as a versioned record in
- * `Assignment_Decision_Log`.
+ * Wave AB1/AB2/AB3 + Wave AI2/AI3/AI4: Admin-gated endpoint for updating a
+ * ranked candidate's status in a course+quarter (`ASSIGN_SLOT`, `MOVE_TO_WAITLIST`,
+ * `REMOVE_FROM_COURSE`) with mandatory decision rationale logged as a versioned
+ * record in `Assignment_Decision_Log`.
  */
 function updateRankedCandidateStatus(payload) {
   const actor = assertAdmin_();
@@ -3147,8 +3515,8 @@ function updateRankedCandidateStatus(payload) {
 
   const courseCode = String(p.courseCode || '').trim();
   const rawQuarter = String(p.quarter || '').trim();
-  const taEmail = String(p.taEmail || '').trim().toLowerCase();
-  if (!courseCode || !rawQuarter || !taEmail) {
+  const rawTaName = String(p.taName || '').trim();
+  if (!courseCode || !rawQuarter) {
     throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
   }
 
@@ -3158,13 +3526,28 @@ function updateRankedCandidateStatus(payload) {
   }
   try {
     const cycle = getActiveCycleRow_();
-    const targetCycle = String(p.cycleId || (cycle && cycle.Cycle_ID) || '').trim();
-    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
-
     let allCycles = [];
     try {
       allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
     } catch (e) {}
+    const requestedCycle = String(p.cycleId || (cycle && cycle.Cycle_ID) || '').trim();
+    let targetCycle = requestedCycle;
+    if (typeof resolveExistingOrPromotedCycleId_ === 'function') {
+      const resolvedC = resolveExistingOrPromotedCycleId_(requestedCycle, allCycles, cycle && cycle.Cycle_ID);
+      if (resolvedC && typeof resolvedC === 'object' && resolvedC.cycleId) targetCycle = resolvedC.cycleId;
+      else if (typeof resolvedC === 'string' && resolvedC.trim()) targetCycle = resolvedC.trim();
+    }
+    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+
+    const taEmail = resolveCandidateEmailFromWorkbook_(p.taEmail, rawTaName, targetCycle);
+    const taNameKey = normalizeCandidateNameKey_(rawTaName);
+    if (!taEmail) {
+      if (rawTaName) {
+        throw new Error('No UW email is on file for ' + rawTaName + '. Enter their @uw.edu email in the dialog before saving.');
+      }
+      throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
+    }
+
     const targetCycleObj = (cycle && String(cycle.Cycle_ID || '').trim() === targetCycle)
       ? cycle
       : (allCycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycle; }) || Object.assign({}, cycle || {}, { Cycle_ID: targetCycle }));
@@ -3180,7 +3563,14 @@ function updateRankedCandidateStatus(payload) {
     if (action === 'ASSIGN_SLOT') {
       const slotIndex = Math.max(1, Number(p.slotIndex || 1));
       const res = upsertCandidateIntoCourseSlotLocked_(
-        Object.assign({}, p, { cycleId: targetCycle, quarter: quarter, slotIndex: slotIndex }),
+        Object.assign({}, p, {
+          cycleId: targetCycle,
+          courseCode: courseCode,
+          quarter: quarter,
+          taEmail: taEmail,
+          taName: rawTaName,
+          slotIndex: slotIndex
+        }),
         actor,
         targetCycle,
         targetCycleObj
@@ -3206,23 +3596,28 @@ function updateRankedCandidateStatus(payload) {
         if (!r || !r._rowNumber) return false;
         const rk = normSimpleCourseKey_(r.Course_Code) + '|' + normSimpleQuarterKey_(r.Quarter);
         const st = String(r.Assignment_Status || '').trim().toUpperCase();
-        return String(r.Cycle_ID || '').trim() === targetCycle &&
-          rk === matchKey &&
-          String(r.TA_Email || '').trim().toLowerCase() === taEmail &&
-          st !== 'DECLINED';
+        if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey || st === 'DECLINED') return false;
+        const rEm = normalizeCandidateEmailValue_(r.TA_Email);
+        const rNk = normalizeCandidateNameKey_(r.TA_Name);
+        if (rEm && rEm === taEmail) return true;
+        if (!rEm && taNameKey && rNk === taNameKey) return true;
+        return false;
       }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
 
       const allRankedRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS);
       const matchingRankedRows = allRankedRows.filter(function (r) {
         if (!r || !r._rowNumber) return false;
         const rk = normSimpleCourseKey_(r.Course) + '|' + normSimpleQuarterKey_(r.Quarter);
-        return String(r.Cycle_ID || '').trim() === targetCycle &&
-          rk === matchKey &&
-          String(r.Email || '').trim().toLowerCase() === taEmail;
+        if (String(r.Cycle_ID || '').trim() !== targetCycle || rk !== matchKey) return false;
+        const rEm = normalizeCandidateEmailValue_(r.Email);
+        const rNk = normalizeCandidateNameKey_(r.Applicant_Name);
+        if (rEm && rEm === taEmail) return true;
+        if (taNameKey && rNk && rNk === taNameKey) return true;
+        return false;
       }).sort(function (a, b) { return b._rowNumber - a._rowNumber; });
 
       const resolvedName = String(
-        p.taName ||
+        rawTaName ||
         (matchingActiveAsgs[0] && matchingActiveAsgs[0].TA_Name) ||
         (matchingRankedRows[0] && matchingRankedRows[0].Applicant_Name) ||
         taEmail
@@ -3264,15 +3659,20 @@ function updateRankedCandidateStatus(payload) {
       if (action === 'MOVE_TO_WAITLIST') {
         if (matchingRankedRows.length) {
           const rankedTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
-          const rankedHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
-          matchingRankedRows.forEach(function (r) {
-            const updatedRow = Object.assign({}, r, {
-              Appointment_Status: 'Waitlist',
-              Assignment_Type: 'Waitlist (Manual Override)'
-            });
-            rankedTab.getRange(r._rowNumber, 1, 1, rankedHeaders.length).setValues([
-              rankedHeaders.map(function (h) { return updatedRow[h] !== undefined && updatedRow[h] !== null ? updatedRow[h] : ''; })
-            ]);
+          const rankedHeaders = readLiveTabHeaders_(rankedTab, SHEET_SCHEMAS_.Ranked_Applicants);
+          const ascMatches = matchingRankedRows.slice().sort(function (a, b) { return a._rowNumber - b._rowNumber; });
+          const primaryRow = Object.assign({}, ascMatches[0], {
+            Cycle_ID: targetCycle,
+            Quarter: quarter,
+            Email: taEmail,
+            Appointment_Status: 'Waitlist',
+            Assignment_Type: 'Waitlist (Manual Override)'
+          });
+          rankedTab.getRange(ascMatches[0]._rowNumber, 1, 1, rankedHeaders.length).setValues([
+            rankedHeaders.map(function (h) { return h && primaryRow[h] !== undefined && primaryRow[h] !== null ? primaryRow[h] : ''; })
+          ]);
+          ascMatches.slice(1).sort(function (a, b) { return b._rowNumber - a._rowNumber; }).forEach(function (dup) {
+            rankedTab.deleteRow(dup._rowNumber);
           });
         }
         decision = appendAssignmentDecisionRecord_({
@@ -3489,7 +3889,7 @@ function updateAssignmentsBatch(edits) {
   }
   try {
     const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-    const headers = SHEET_SCHEMAS_.Assignments;
+    const headers = readLiveTabHeaders_(tab, SHEET_SCHEMAS_.Assignments);
     const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
     const rowById = {};
     rows.forEach(function (r) { rowById[String(r.Assignment_ID || '').trim()] = r; });
@@ -3568,7 +3968,7 @@ function updateAssignmentManualEdit(payload) {
   }
   try {
     const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-    const headers = SHEET_SCHEMAS_.Assignments;
+    const headers = readLiveTabHeaders_(tab, SHEET_SCHEMAS_.Assignments);
     const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
     const row = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
     if (!row) throw new Error('Assignment not found: ' + assignmentId);
@@ -3590,7 +3990,8 @@ function updateAssignmentManualEdit(payload) {
 
     Object.keys(updatable).forEach(function (colName) {
       if (updatable[colName] !== undefined) {
-        tab.getRange(row._rowNumber, headers.indexOf(colName) + 1).setValue(updatable[colName]);
+        const colIdx = headers.indexOf(colName);
+        if (colIdx !== -1) tab.getRange(row._rowNumber, colIdx + 1).setValue(updatable[colName]);
       }
     });
     const taChanged = Boolean(
@@ -3599,15 +4000,18 @@ function updateAssignmentManualEdit(payload) {
     );
     if (taChanged) {
       if (String(payload.taEmail || '').trim()) {
-        tab.getRange(row._rowNumber, headers.indexOf('Assignment_Source') + 1).setValue('Manual Override');
+        const srcIdx = headers.indexOf('Assignment_Source');
+        if (srcIdx !== -1) tab.getRange(row._rowNumber, srcIdx + 1).setValue('Manual Override');
       }
       ['Timesheet_File_ID', 'Timesheet_URL', 'Offer_Token', 'Job_Desc_Status', 'Job_Desc_Token', 'Job_Desc_PDF_URL'].forEach(function (resetCol) {
         const idx = headers.indexOf(resetCol);
         if (idx !== -1) tab.getRange(row._rowNumber, idx + 1).setValue('');
       });
     }
-    tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(nowIso);
-    tab.getRange(row._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
+    const updAtIdx = headers.indexOf('Updated_At');
+    if (updAtIdx !== -1) tab.getRange(row._rowNumber, updAtIdx + 1).setValue(nowIso);
+    const updByIdx = headers.indexOf('Updated_By');
+    if (updByIdx !== -1) tab.getRange(row._rowNumber, updByIdx + 1).setValue(actor);
 
     let manualStatusPinned = false;
     if (payload.assignmentStatus !== undefined) {
@@ -3903,6 +4307,11 @@ if (typeof module !== 'undefined' && module.exports) {
     buildWorkbenchEvalTermDueDates_,
     buildWorkbenchRosterAndCourseOptions_,
     normSimpleQuarterKey_,
+    readLiveTabHeaders_,
+    normalizeCandidateEmailValue_,
+    normalizeCandidateNameKey_,
+    buildNameToEmailLookup_,
+    resolveCandidateEmailFromWorkbook_,
     buildAssignmentDecisionsIndex_,
     appendAssignmentDecisionRecord_,
     addManualAssignmentRow,

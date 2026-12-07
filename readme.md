@@ -11,7 +11,8 @@
 - [Time Schedule Sections Bookmarklet](#time-schedule-sections-bookmarklet)
 - [MyGrad Anthropology Department Student Summary Bookmarklet](#mygrad-anthropology-department-student-summary-bookmarklet)
 - [EARS Data Science Minor Bookmarklet](#ears-data-science-minor-bookmarklet)
-- [TA Allocation Google Apps Script](#ta-allocation-google-apps-script)
+- [Graduate Student Workflows (Apps Script Suite)](#graduate-student-workflows-apps-script-suite)
+- [TA Allocation and ASE Policy System Google Apps Script](#ta-allocation-and-ase-policy-system-google-apps-script)
 - [TA Evaluation System Google Apps Script](#ta-evaluation-system-google-apps-script)
 - [Graduate Review System Google Apps Script](#graduate-review-system-google-apps-script)
 - [License](#license)
@@ -202,7 +203,7 @@ One caveat worth knowing: the Anthropology MA test reads UW degrees only, so an 
 
 The script does not collect or use any information about the student outside of MyGrad. The script does not use or contain AI. The data collected by the script are protected by the Family Educational Rights and Privacy Act ([FERPA](https://registrar.washington.edu/staff-faculty/ferpa/)) of 1974 and must not be shared outside of the UW Anthropology advising office without written consent of the student.
 
-**Sending data to the graduate review app.** When the [graduate review app](grad-progress-review-workflow/README.md) opens the Current Student List in a new tab, the panel shows a "Graduate review app" section. The bookmarklet then reads every student's transcript and sends the result back to the app tab with `postMessage`. It answers only the app tab that opened MyGrad, and only from the exact Apps Script address you approved: the first time, it shows that address and sends nothing until you click OK. For course feedback it sends each student's courses for one quarter, with no grades; a withdrawal is sent only as `withdrawn: true`. For the annual review it sends the Current Student List fields, candidacy, ANTH 800 credits and the year's courses with grades, which the student then confirms in their own form. Without the app, the same panel can download either set as a CSV. Nothing leaves your browser unless the app asks for it or you download a CSV. 
+**Sending data to the Graduate Review and TA Allocation apps.** When either the [Graduate Review app](grad-progress-review-workflow/README.md) Roster page or the [TA Allocation](ta-allocation-workflow/README.md) Launch Control Center opens the Current Student List in a new tab, the panel connects to that opener tab and sends the requested data back via `postMessage` once the student grid finishes rendering. It answers only the app tab that opened MyGrad, and only from the exact Apps Script address you approved: the first time, it shows that address and sends nothing until you click OK. For Graduate Review course feedback it sends each student's courses for one quarter with no grades (a withdrawal is sent only as `withdrawn: true`); for annual review prefill it sends Current Student List fields, candidacy, ANTH 800 credits, and the year's courses for the student to confirm. For TA Allocation Launch Control Center it supports continuing student roster sync, 2-second MyGrad ID sync, and eligibility rule matching inside MyGrad without sending raw grades. Without an app opener, the same panel can download CSV files. Nothing leaves your browser unless the app asks for it or you download a CSV.
 
 #### Script for the bookmarklet:
 
@@ -238,7 +239,7 @@ javascript:(function(){
 
 #### Overview
 
-This script supplies the course feedback module of the [graduate review app](grad-progress-review-workflow/README.md) with the Time Schedule sections its students are registered in (see [Course feedback](grad-progress-review-workflow/README.md#course-feedback)). Run it on any UW Time Schedule page. When the app opened the tab, the app sends the quarter and the departments it needs; the script fetches only those departments' Time Schedule pages and sends back every section: SLN, section ID, credits or type (`QZ` marks a quiz section), instructor, the joint-listing flag (a `J` in the Other column) and the meeting time. It also reads each instructor's appointment type from the index of the [Course Evaluation Catalog](https://www.washington.edu/cec/), so the app can leave out graduate-student instructors. It answers only an Apps Script page (an `https://*-script.googleusercontent.com` origin). Run without the app, it asks for a quarter and departments and downloads a CSV. The Time Schedule and the CEC index contain no student data. The script does not use or contain AI. No data are collected from your computer.
+This script supplies both the course feedback Roster page of the [Graduate Review app](grad-progress-review-workflow/README.md) (see [Course feedback](grad-progress-review-workflow/README.md#course-feedback)) and the [TA Allocation Workbench](ta-allocation-workflow/README.md) (`Sync Time Schedule`) with live Time Schedule sections. Run it on any UW Time Schedule page. When an app opened the tab, the app sends the quarter and the departments it needs; the script fetches only those departments' Time Schedule pages and sends back every section: SLN, section ID, credits or type (`QZ` marks a quiz section), instructor, the joint-listing flag (a `J` in the Other column), and the meeting time. It also reads each instructor's appointment type from the index of the [Course Evaluation Catalog](https://www.washington.edu/cec/), so Graduate Review can exclude graduate-student instructors. It answers only an Apps Script page (an `https://*-script.googleusercontent.com` origin). Run without an app opener, it asks for a quarter and departments and downloads a CSV. The Time Schedule and the CEC index contain no student data. The script does not use or contain AI. No data are collected from your computer.
 
 #### Script for the bookmarklet:
 
@@ -342,69 +343,45 @@ javascript:(function(){
 -   You must manually verify the AI's report against the student's official EARS record before taking any advising action or corresponding with the student. This is important because Copilot may occasionally hallucinate or misinterpret policies or misread the student's data.
 -   Immediately delete the chat from Copilot after reviewing the report. Immediately copy to your clipboard a random word from this website to replace the student data and ensure you do not accidentally paste the student's FERPA-protected JSON data elsewhere.
 
+## Graduate Student Workflows (Apps Script Suite)
+
+Three connected Google Apps Script web apps run the UW Department of Anthropology's graduate student review and TA workflows inside UW Google Workspace, with zero AI at runtime and strict [FERPA](https://registrar.washington.edu/staff-faculty/ferpa/) boundaries.
+
+Start with the **[Master Graduate Student Workflows Guide](grad-students/README.md)** for the shared system map, master quick links, 5-workflow visual and email identity table, bookmarklet origin approval, and `clasp` deployment reference. Each app's own folder contains its operational runbook and privacy notice:
+
 ## TA Allocation and ASE Policy System Google Apps Script
 
-#### Overview
+Manages the full annual (`A1` to `A7`) and quarterly (`Q1` to `Q5`) Teaching Assistant lifecycle on the 12-task Launch Control Center and Allocation Workbench: versioned ASE Appointment Document curation and publishing, annual faculty course updates, graduate TA applications with MyGrad transcript pre-fill, guaranteed funding verification, ASE ranking, Annual TA Offers (`TA-0`) and Quarterly Course Notices (`TA-1`/`TA-2`) with auto-created private weekly timesheets, digital 30-item TA Job Descriptions, native Mid-Quarter TA Check-Ins, automated weekly timesheet reminders, Unified Student TA Profiles, and synced end-of-quarter TA Evaluation controls.
 
-This web app unites the end-to-end Teaching Assistant (TA) lifecycle in the UW Department of Anthropology inside UW Google Workspace (with zero AI at runtime). It manages the Academic Student Employee (ASE) Appointment Document with immutable version control, annual faculty course updates, graduate student TA applications (with MyGrad transcript rule pre-fill, prior TA history, and year-over-year rollover), multi-year guaranteed funding letter OCR verification, ASE Part I Section C/D ranking, a live-analytics manual editing workbench with auto-filled instructor emails and meeting schedules, assignment emails with auto-created private timesheets and structured offer responses, digital 30-item TA Job Description forms, automated weekly timesheet reminders, a GPC-only unified student profile, and a linked bridge to the TA Evaluation System. Web pages use a toned-back UW Husky purple and gold palette (`#4B2E83` / `#85754D`), while outgoing `[TA Allocation]` and `[ASE Policy]` emails keep their distinct warm-ochre accent (`#8A5A00`) so recipients can distinguish them immediately from purple `[TA Evaluation]` and forest-green or navy `[Grad Student ...]` emails. Student records are protected by [FERPA](https://registrar.washington.edu/staff-faculty/ferpa/) and remain inside UW Google Workspace.
-
-#### Scripts for the App
-
-[ta-allocation-workflow/](https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/ta-allocation-workflow), with full operating runbook, quick links, and privacy policy in its [README](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-allocation-workflow/README.md). The archived single-sheet 2026-27 script remains available at [google-apps-ta-allocation-workflow.gs](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/google-apps-ta-allocation-workflow.gs).
-
-#### How to use:
-
--   Open the **[GPC Launch Control Center (`?view=launch`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch)** to update GPC contact settings, set cycle dates, refresh continuing students from MyGrad, add incoming admits, launch zero-grade MyGrad transcript pre-fill, import legacy funding offer letters, and manage weekly timesheet reminders.
--   Open the **[GPC Allocation Workbench (`?view=workbench`)](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench)** to monitor guaranteed funding coverage, inspect Allocation Summary visualizations, expand Course Fill Rate rows to review full ranked pools, auto-fill instructor emails and schedules, edit assignments with persistent `GPC_Notes`, and send assignment emails with auto-created private timesheets.
--   Open the **[Master Spreadsheet](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit)** for the 22-tab source of truth and the **TA Allocation & ASE** menu (OCR batches, ASE ranking, safe-mode dry-run import and cleanup, and ASE Document publishing).
--   Follow the complete annual and quarterly runbook in [ta-allocation-workflow/README.md](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-allocation-workflow/README.md).
-
-#### Single Source of Truth for the ASE Appointment Document (Part I and Part II)
-
--   **Part I (`Departmental Policies and Procedures for Academic Student Employee (ASE) Appointments`):** The single source of truth is the linked Google Doc referenced by `Settings.PART1_DOC_ID` in the Master Spreadsheet and pinned on Launch under **Pinned Master Resources -> ASE Document Part I**. Editing that Google Doc updates the live `?view=ase-doc` portal right away and feeds the next published official snapshot, so future GPCs edit Part I directly in Google Docs without changing code.
--   **Part II (`Course-Specific Job Descriptions and Eligibility Criteria`):** The single source of truth is the Master Spreadsheet (`Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` tabs), maintained through `?view=faculty-update` and `?view=curation`.
+- **Hubs:** [Launch Control Center](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) · [Allocation Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench) · [Master Spreadsheet (28 tabs; academic advising logs stored in Graduate Review)](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit)
+- **Where the ASE Document Lives:** Part I policies live in the Google Doc linked by `Settings.PART1_DOC_ID` (pinned under **Pinned Master Resources** on Launch); Part II course criteria live in `Courses`, `Criteria_Catalog`, and `Course_Criteria_Map` in the Master Spreadsheet (full details in [ta-allocation-workflow/README.md](ta-allocation-workflow/README.md)).
+- **Code and runbook:** [ta-allocation-workflow/README.md](ta-allocation-workflow/README.md) (archived single-sheet 2026-27 script: [google-apps-ta-allocation-workflow.gs](google-apps-ta-allocation-workflow.gs))
 
 ## TA Evaluation System Google Apps Script
 
-#### Overview
+Digitizes the department's [Academic Student Employee (ASE) Evaluation Form](ta-evaluation-workflow/examples/Academic%20Student%20Employee%20%28ASE%29%20Evaluation%20Form.pdf) as a 3-stage tokenized web workflow: the instructor rates 30 job duties and writes feedback, the TA adds a self-evaluation and uploads a time sheet, and the instructor reviews and signs off. A signed UW-branded PDF is archived in Drive and emailed to the instructor, the TA, and `agp-advisor@uw.edu`. Deadlines and settings live in the master spreadsheet's `Settings` tab and sync directly with task `Q5` of the TA Allocation Launch Control Center.
 
-This app provides an online workflow the department's "[Academic Student Employee (ASE) Evaluation Form](ta-evaluation-workflow/examples/Academic%20Student%20Employee%20(ASE)%20Evaluation%20Form.pdf)". For each ASE (e.g. a teaching assistant), the app manages the evaluation workflow: the instructor rates the ASE's job duties and signs the evaluation, the ASE reviews the feedback and adds a self-evaluation, and the instructor reviews the ASE's self-evaluation and gives a final sign-off. The completed evaluation is rendered as a signed PDF that is emailed to both parties and archived in Google Drive. Each step is securely reached by the professor or the ASE through a unique, time-limited link emailed to them, and every transition is recorded in an audit log. The app runs entirely within UW's Google Workspace and does not use or contain AI. No data are collected from anyone's computers.
+- **Links:** [Web App](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec) · [Master Spreadsheet (5 tabs)](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit) · [ta-evaluation-workflow/README.md](ta-evaluation-workflow/README.md)
 
-#### Scripts for the App
-
-[ta-evaluation-workflow/](https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/ta-evaluation-workflow), with full documentation in its [README](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/ta-evaluation-workflow/README.md)
-
-#### How to use:
-
--   The app is deployed as a [Google Apps Script web app](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec) with its master [spreadsheet](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit). Set the coordinator email, archive Drive folder, and app URL in `Config.gs`.
--   Open the [Apps Script project](https://script.google.com/home/projects/1_PrgQr69MHSwukvT4HNUIdcA03iaYlBtogtrDWvjA8F2lojDMZHX2NTu), push the code with [clasp](https://developers.google.com/apps-script/guides/clasp) (`clasp push`), and deploy it as a Web App.
--   In the master spreadsheet, use the **TA Evaluation System** menu to run *Initialize Sheets*, mark rows `NOT_STARTED`, and run *Launch Selected Evaluation(s)* to email each instructor their `[TA Evaluation]` link.
--   The instructor completes and signs the TA evaluation, the ASE adds a self-evaluation and uploads a time sheet, and the instructor reviews the self-evaluation and gives a final sign-off; each step is emailed to the next party as a new tokenized link.
--   The completed evaluation is rendered as a signed PDF, emailed to both the instructor and the ASE, and archived in Google Drive. Every step is written to the audit log.
-
-Instructor sign-off view (showing the instructor's duty ratings and comments, the TA's self-evaluation, the uploaded time sheet, and final sign-off; sample data):
+Instructor sign-off view (sample data):
 
 ![TA Evaluation System instructor sign-off form showing the evaluation, TA self-evaluation, time sheet download, and final signature](ta-evaluation-workflow/screenshots/3-instructor-signoff.png)
 
 ## Graduate Review System Google Apps Script
 
-#### Overview
+Runs quarterly **Graduate Student Course Feedback** (forest green), **Graduate Student Annual Reviews and Progress Check-Ins** (deep navy for PhD annual reviews; deep teal for MA quarterly and PhD interim check-ins) under Graduate School [Policy 3.7](https://grad.uw.edu/policies/3-7-academic-performance-and-progress/), and the native **GPA Meeting To-Do List** (`?view=gpa-todos`). Stores all 16 main tabs (including separated academic advising tabs `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`) in the Graduate Review Master Spreadsheet, sharing `Students` and non-confidential review tabs with TA Allocation while isolating "Only for the GPC" notes in a separate owner-only `Confidential` spreadsheet.
 
-This web app runs two connected graduate-student academic progress processes in UW Anthropology under Graduate School [Policy 3.7](https://grad.uw.edu/policies/3-7-academic-performance-and-progress/): quarterly **Graduate Student Course Feedback** (forest-green emails and instructor forms for graduate students enrolled in courses for credit) and the **Graduate Student Annual Review and Progress Check-Ins** (deep-navy PhD annual reviews and deep-teal MA quarterly / PhD interim check-ins). Both use distinct sender names, `[Grad Student ...]` subject prefixes, color-coded email banners, and form scope boxes so faculty can tell them apart immediately from the purple `[TA Evaluation]` system. The app runs entirely within UW's Google Workspace and uses no AI.
+- **Links:** [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) · [GPA To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) · [Master Spreadsheet (16 main tabs)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) · [grad-progress-review-workflow/README.md](grad-progress-review-workflow/README.md)
 
-#### Scripts for the App
-
-[grad-progress-review-workflow/](https://github.com/benmarwick/uw-anthro-web-helpers/tree/main/grad-progress-review-workflow), with full documentation, quick links, and privacy notice in its [README](https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-progress-review-workflow/README.md).
-
-Course feedback instructor view (forest green; showing the two-column scope box, enrollment and advisee pills, candidacy status, stage-relative ratings, and comment fields; sample data):
+Course feedback instructor view (forest green; sample data):
 
 ![Graduate Student Course Feedback instructor page in forest green](grad-progress-review-workflow/screenshots/live-feedback-form.png)
 
-Advisor annual review view (deep navy; showing the two-column scope box, the student's self-report, the compiled Course Feedback Record, and the advisor evaluation form; sample data):
+Advisor annual review view (deep navy; sample data):
 
 ![Graduate Review System advisor annual review page in deep navy](grad-progress-review-workflow/screenshots/advisor-annual.png)
 
-Advisor MA quarterly check-in view (deep teal; showing the check-in scope box, the student's quarterly note, milestone determinations, action items, and verdict; sample data):
+Advisor MA quarterly check-in view (deep teal; sample data):
 
 ![Graduate Review System advisor MA quarterly check-in page in deep teal](grad-progress-review-workflow/screenshots/advisor-checkin.png)
 

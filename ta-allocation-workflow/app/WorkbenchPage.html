@@ -909,6 +909,10 @@
       </div>
       <div id="poolDecisionSummary" class="dec-summary-box"></div>
       <div id="poolDecisionP37Warn" class="dec-p37-warn" style="display:none"></div>
+      <div id="poolDecisionEmailField" class="form-field" style="display:none;margin-bottom:8px">
+        <label for="poolDecisionEmail">Student UW Email (missing from legacy ranked row) *</label>
+        <input type="email" id="poolDecisionEmail" placeholder="netid@uw.edu" autocomplete="off">
+      </div>
       <div class="form-field">
         <label for="poolDecisionReason">Reason for this decision *</label>
         <textarea id="poolDecisionReason" rows="3" placeholder="Explain why this TA is being assigned, moved to waitlist, or removed from this course (saved to versioned decision history)..."></textarea>
@@ -967,7 +971,136 @@
     };
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-    function escJsAttr(s) { return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")); }
+    function escJsAttr(s) { return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
+    function normalizeCandidateEmail(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      const angle = s.match(/<([^<>\s]+@[^<>\s]+)>/);
+      const candidate = (angle ? angle[1] : s).trim().toLowerCase();
+      return candidate.indexOf('@') !== -1 ? candidate : '';
+    }
+    function normalizeStudentNameKey(name) {
+      let s = String(name || '').trim();
+      if (!s) return '';
+      if (s.indexOf(',') !== -1) {
+        const parts = s.split(',').map(p => p.trim()).filter(Boolean);
+        if (parts.length >= 2) s = parts.slice(1).join(' ') + ' ' + parts[0];
+      }
+      return s.toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function buildClientNameEmailMap() {
+      const map = {};
+      if (!WB) return map;
+      function put(name, rawEm) {
+        const nk = normalizeStudentNameKey(name);
+        const em = normalizeCandidateEmail(rawEm);
+        if (nk && em && !map[nk]) map[nk] = em;
+      }
+      (WB.applications || []).forEach(a => put((String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim() || a.Student_Name, a.Student_Email || a.Email));
+      (WB.studentRosterOptions || []).forEach(s => put(s.name, s.email));
+      (WB.assignments || []).forEach(a => put(a.TA_Name, a.TA_Email));
+      (WB.rankedApplicants || []).forEach(r => put(r.Applicant_Name, r.Email));
+      return map;
+    }
+    function resolveCandidateEmail(rawEmail, rawName, nameEmailMap) {
+      const direct = normalizeCandidateEmail(rawEmail);
+      if (direct) return direct;
+      const nk = normalizeStudentNameKey(rawName);
+      if (!nk) return '';
+      const map = nameEmailMap || buildClientNameEmailMap();
+      return map[nk] || '';
+    }
+    function dedupeCourseRankedCandidates(rows, courseSlots, activeStatuses, nameEmailMap) {
+      const list = Array.isArray(rows) ? rows : [];
+      if (!list.length) return [];
+      const activeEmails = {};
+      const activeNames = {};
+      (courseSlots || []).forEach(x => {
+        const st = String(x.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+        if (activeStatuses.indexOf(st) === -1) return;
+        const em = normalizeCandidateEmail(x.TA_Email);
+        const nk = normalizeStudentNameKey(x.TA_Name);
+        if (em) activeEmails[em] = true;
+        if (nk) activeNames[nk] = true;
+      });
+      function scoreRow(r) {
+        let s = 0;
+        const em = resolveCandidateEmail(r.Email, r.Applicant_Name, nameEmailMap);
+        const nk = normalizeStudentNameKey(r.Applicant_Name);
+        if ((em && activeEmails[em]) || (nk && activeNames[nk])) s += 1000;
+        if (/^appoint/i.test(String(r.Appointment_Status || '').trim())) s += 500;
+        if (normalizeCandidateEmail(r.Email)) s += 100;
+        const rk = Number(r.Rank);
+        if (isFinite(rk) && rk > 0) s += Math.max(0, 60 - Math.min(60, rk));
+        const cs = String(r.Credential_Strength || '').trim().toLowerCase();
+        if (cs === 'prior ta history') s += 40;
+        else if (cs === 'satisfies') s += 30;
+        else if (cs === 'relevant to') s += 20;
+        else if (cs.indexOf('open eligibility') !== -1) s += 10;
+        return s;
+      }
+      const clusters = [];
+      const emToIdx = {};
+      const nkToIdx = {};
+      list.forEach((r, idx) => {
+        const em = resolveCandidateEmail(r.Email, r.Applicant_Name, nameEmailMap);
+        const nk = normalizeStudentNameKey(r.Applicant_Name);
+        const byEm = em ? emToIdx[em] : undefined;
+        const byNk = nk ? nkToIdx[nk] : undefined;
+        let tIdx = byEm !== undefined ? byEm : byNk;
+        if (byEm !== undefined && byNk !== undefined && byEm !== byNk) {
+          const keep = Math.min(byEm, byNk);
+          const drop = Math.max(byEm, byNk);
+          clusters[keep] = clusters[keep].concat(clusters[drop]);
+          clusters[drop] = null;
+          Object.keys(emToIdx).forEach(k => { if (emToIdx[k] === drop) emToIdx[k] = keep; });
+          Object.keys(nkToIdx).forEach(k => { if (nkToIdx[k] === drop) nkToIdx[k] = keep; });
+          tIdx = keep;
+        }
+        if (tIdx === undefined) {
+          tIdx = clusters.length;
+          clusters.push([]);
+        }
+        clusters[tIdx].push({ row: r, idx: idx });
+        if (em) emToIdx[em] = tIdx;
+        if (nk) nkToIdx[nk] = tIdx;
+      });
+      const out = [];
+      clusters.forEach(cl => {
+        if (!cl || !cl.length) return;
+        if (cl.length === 1) {
+          const r = cl[0].row;
+          const resolvedEm = resolveCandidateEmail(r.Email, r.Applicant_Name, nameEmailMap);
+          out.push(resolvedEm && !normalizeCandidateEmail(r.Email) ? Object.assign({}, r, { Email: resolvedEm }) : r);
+          return;
+        }
+        const sorted = cl.slice().sort((a, b) => scoreRow(b.row) - scoreRow(a.row) || a.idx - b.idx);
+        const merged = Object.assign({}, sorted[0].row);
+        const reasons = [];
+        sorted.forEach(entry => {
+          const src = entry.row;
+          Object.keys(src).forEach(k => {
+            if (k === '_rowNumber') return;
+            const cur = merged[k];
+            const cand = src[k];
+            if ((cur === undefined || cur === null || String(cur).trim() === '') &&
+                cand !== undefined && cand !== null && String(cand).trim() !== '') {
+              merged[k] = cand;
+            }
+          });
+          if (String(src.Guaranteed_Funding || '').trim().toLowerCase() === 'yes') merged.Guaranteed_Funding = 'Yes';
+          String(src.Eligibility_Reasons || '').split(/\s*\|\s*/).forEach(p => {
+            const clean = String(p || '').trim();
+            if (clean && reasons.indexOf(clean) === -1) reasons.push(clean);
+          });
+        });
+        const resolvedEm = resolveCandidateEmail(merged.Email, merged.Applicant_Name, nameEmailMap);
+        if (resolvedEm) merged.Email = resolvedEm;
+        if (reasons.length) merged.Eligibility_Reasons = reasons.join(' | ');
+        out.push(merged);
+      });
+      return out;
+    }
     function buildLiveIndicatorHtml(contextLabel) {
       const ctx = String(contextLabel || 'Live mode').trim();
       const tip = ctx + ' is LIVE (real recipients, Drive sharing, and spreadsheet writes enabled). To switch to a dry run: set SAFE_MODE_EMAIL_ONLY = TRUE in the Master Spreadsheet Settings tab, or switch to / create a -DRYRUN cycle in the AY switcher above.';
@@ -2343,11 +2476,20 @@
     }
 
     function openPoolDecisionModal(courseCode, quarter, taEmail, taName, taProgram, credStrength, guaranteedFunding, selectId, btn) {
+      const cleanCourse = String(courseCode || '').trim();
+      const cleanQuarter = String(quarter || '').trim();
+      const cleanName = String(taName || '').trim();
+      const resolvedEmail = resolveCandidateEmail(taEmail, cleanName);
+      if (!cleanCourse || !cleanQuarter) {
+        setActionBanner('err', 'Cannot open decision dialog: missing course code or quarter.');
+        return;
+      }
+
       const sel = document.getElementById(selectId);
       const val = sel ? String(sel.value || '') : '';
       const initialVal = sel ? String(sel.getAttribute('data-initial-val') || '') : '';
       if (!val || val === '__CURRENT_WAITLIST__' || (initialVal && val === initialVal)) {
-        setActionBanner('info', 'Select a new slot or status action for ' + (taName || taEmail) + ' in ' + courseCode + ' (' + quarter + ') before clicking Assign.');
+        setActionBanner('info', 'Select a new slot or status action for ' + (cleanName || resolvedEmail) + ' in ' + cleanCourse + ' (' + cleanQuarter + ') before clicking Assign.');
         return;
       }
 
@@ -2369,7 +2511,7 @@
       }
 
       const p37Map = (WB && WB.policy37BlockingByEmail) || {};
-      const p37 = p37Map[String(taEmail || '').trim().toLowerCase()];
+      const p37 = resolvedEmail ? p37Map[resolvedEmail] : null;
       const p37Box = document.getElementById('poolDecisionP37Warn');
       if (p37Box) {
         if (action === 'ASSIGN_SLOT' && p37 && p37.blocksTaEligibility) {
@@ -2384,10 +2526,15 @@
 
       const sumEl = document.getElementById('poolDecisionSummary');
       if (sumEl) {
-        sumEl.innerHTML = '<div><strong>Student:</strong> ' + esc(taName || taEmail) + (taEmail ? (' <span class="muted">(' + esc(taEmail) + ')</span>') : '') + '</div>' +
-          '<div><strong>Quarter &amp; Course:</strong> ' + esc(quarter) + ' · ' + courseTipSpan(courseCode, true) + '</div>' +
+        sumEl.innerHTML = '<div><strong>Student:</strong> ' + esc(cleanName || resolvedEmail) + (resolvedEmail ? (' <span class="muted">(' + esc(resolvedEmail) + ')</span>') : ' <span class="muted">(UW email missing)</span>') + '</div>' +
+          '<div><strong>Quarter &amp; Course:</strong> ' + esc(cleanQuarter) + ' · ' + courseTipSpan(cleanCourse, true) + '</div>' +
           '<div><strong>Action:</strong> <strong>' + esc(actionSummary) + '</strong></div>';
       }
+
+      const emailField = document.getElementById('poolDecisionEmailField');
+      const emailInput = document.getElementById('poolDecisionEmail');
+      if (emailInput) emailInput.value = resolvedEmail || '';
+      if (emailField) emailField.style.display = resolvedEmail ? 'none' : 'block';
 
       const reasonEl = document.getElementById('poolDecisionReason');
       if (reasonEl) reasonEl.value = '';
@@ -2395,10 +2542,10 @@
 
       PENDING_POOL_DECISION = {
         cycleId: (WB && WB.cycle) ? WB.cycle.Cycle_ID : ACTIVE_CYCLE_ID,
-        courseCode: courseCode,
-        quarter: quarter,
-        taEmail: taEmail,
-        taName: taName,
+        courseCode: cleanCourse,
+        quarter: cleanQuarter,
+        taEmail: resolvedEmail,
+        taName: cleanName,
         taProgram: taProgram,
         credentialStrength: credStrength,
         guaranteedFundingQuarter: guaranteedFunding,
@@ -2411,7 +2558,8 @@
 
       const modal = document.getElementById('poolDecisionModal');
       if (modal) modal.classList.add('open');
-      if (reasonEl && reasonEl.focus) reasonEl.focus();
+      if (!resolvedEmail && emailInput && emailInput.focus) emailInput.focus();
+      else if (reasonEl && reasonEl.focus) reasonEl.focus();
     }
 
     function closePoolDecisionModal() {
@@ -2423,7 +2571,16 @@
 
     function confirmPoolDecision(confirmBtn) {
       if (!PENDING_POOL_DECISION) return;
+      const emailEl = document.getElementById('poolDecisionEmail');
+      const emailField = document.getElementById('poolDecisionEmailField');
       const reasonEl = document.getElementById('poolDecisionReason');
+      const resolvedEmail = normalizeCandidateEmail(PENDING_POOL_DECISION.taEmail || (emailEl ? emailEl.value : ''));
+      if (!resolvedEmail) {
+        if (emailField) emailField.style.display = 'block';
+        setPoolDecisionStatus('Enter a valid @uw.edu student email before saving this decision.', 'err');
+        if (emailEl && emailEl.focus) emailEl.focus();
+        return;
+      }
       const reasonNote = String((reasonEl && reasonEl.value) || '').trim();
       if (!reasonNote) {
         setPoolDecisionStatus('Reason for this decision is required before saving.', 'err');
@@ -2431,7 +2588,7 @@
         return;
       }
 
-      const pending = PENDING_POOL_DECISION;
+      const pending = Object.assign({}, PENDING_POOL_DECISION, { taEmail: resolvedEmail });
       const btn = confirmBtn || document.getElementById('poolDecisionConfirmBtn');
       setBtnBusy(btn, true, 'Saving...');
       setPoolDecisionStatus('Recording status change and versioned decision...', 'info');
@@ -2837,13 +2994,14 @@
       const openTotal = allFill.length - staffedTotal;
 
       const activeStatuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','ACTIVE','COMPLETED'];
+      const clientNameEmailMap = buildClientNameEmailMap();
       const asgsByCourseQ = {};
       const activeByEmailQ = {};
       const declinedByCourseQEmail = {};
       (WB.assignments || []).forEach(a => {
         const ck = matchKey(a.Course_Code, a.Quarter);
-        const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
-        const em = String(a.TA_Email || '').trim().toLowerCase();
+        const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+        const em = resolveCandidateEmail(a.TA_Email, a.TA_Name, clientNameEmailMap);
         if (!asgsByCourseQ[ck]) asgsByCourseQ[ck] = [];
         asgsByCourseQ[ck].push(a);
         if (activeStatuses.indexOf(st) !== -1 && em) {
@@ -2948,36 +3106,49 @@
           '</tr>';
 
         if (expanded) {
-          const candidates = (rankedByCourseQ[ck] || []).slice().sort((a, b) => Number(a.Rank || 999) - Number(b.Rank || 999));
+          const courseSlots = asgsByCourseQ[ck] || [];
+          const candidates = dedupeCourseRankedCandidates(rankedByCourseQ[ck] || [], courseSlots, activeStatuses, clientNameEmailMap)
+            .slice()
+            .sort((a, b) => Number(a.Rank || 999) - Number(b.Rank || 999));
           const tieFlags = computePolicyTieFlags(candidates);
 
-          const courseSlots = asgsByCourseQ[ck] || [];
           const existingSlotIndexes = courseSlots.map(x => Number(x.Slot_Index || 1)).filter(n => n > 0);
           const maxSlot = Math.max(1, Number(c.slotsNeeded || 1), ...existingSlotIndexes);
           const slotOptionsBase = [];
           for (let sIdx = 1; sIdx <= maxSlot; sIdx++) {
-            const holder = courseSlots.find(x => Number(x.Slot_Index || 1) === sIdx);
-            const hStar = holder && String(holder.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes' ? ' ⭐' : '';
-            const hLabel = holder ? (holder.TA_Name + hStar + ' [' + holder.Assignment_Status + ']') : 'Open';
+            const slotRows = courseSlots.filter(x => Number(x.Slot_Index || 1) === sIdx);
+            const occupant = slotRows.find(x => activeStatuses.indexOf(String(x.Assignment_Status || 'PROPOSED').trim().toUpperCase()) !== -1) || slotRows[0] || null;
+            const hStar = occupant && String(occupant.Guaranteed_Funding_Quarter || '').toLowerCase() === 'yes' ? ' ⭐' : '';
+            const hStatus = occupant ? String(occupant.Assignment_Status || 'PROPOSED').trim().toUpperCase() : '';
+            const hLabel = occupant ? (occupant.TA_Name + hStar + ' [' + hStatus + ']') : 'Open';
             slotOptionsBase.push({ idx: sIdx, label: 'Slot #' + sIdx + ' (' + hLabel + ')' });
           }
           slotOptionsBase.push({ idx: maxSlot + 1, label: '+ Add Extra Slot #' + (maxSlot + 1) + ' (Open)' });
 
           const subRows = candidates.map((r, rIdx) => {
-            const em = String(r.Email || '').trim().toLowerCase();
+            const em = resolveCandidateEmail(r.Email, r.Applicant_Name, clientNameEmailMap);
+            const rNameKey = normalizeStudentNameKey(r.Applicant_Name);
             const isTied = Boolean(tieFlags[rIdx]);
             const isFunded = String(r.Guaranteed_Funding || '').toLowerCase() === 'yes';
             const star = isFunded ? ' <span data-tip="Guaranteed funding this quarter" aria-label="Guaranteed funding">⭐</span>' : '';
 
-            const assignedHere = courseSlots.find(x => String(x.TA_Email || '').trim().toLowerCase() === em && activeStatuses.indexOf(String(x.Assignment_Status || 'PROPOSED').toUpperCase()) !== -1);
-            const declinedHere = declinedByCourseQEmail[ck + '|' + em];
-            const elsewhere = (activeByEmailQ[em + '|' + normQ(c.quarter)] || []).filter(x => matchKey(x.Course_Code, x.Quarter) !== ck);
+            const assignedHere = courseSlots.find(x => {
+              const st = String(x.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+              if (activeStatuses.indexOf(st) === -1) return false;
+              const xEm = resolveCandidateEmail(x.TA_Email, x.TA_Name, clientNameEmailMap);
+              if (em && xEm && xEm === em) return true;
+              const xNk = normalizeStudentNameKey(x.TA_Name);
+              if ((!em || !xEm) && rNameKey && xNk && xNk === rNameKey) return true;
+              return false;
+            });
+            const declinedHere = em ? declinedByCourseQEmail[ck + '|' + em] : null;
+            const elsewhere = em ? (activeByEmailQ[em + '|' + normQ(c.quarter)] || []).filter(x => matchKey(x.Course_Code, x.Quarter) !== ck) : [];
 
             let liveClass = 'cf-muted';
             let liveHtml = 'Waitlist';
             if (assignedHere) {
               liveClass = 'cf-ok';
-              liveHtml = 'Assigned Slot #' + esc(assignedHere.Slot_Index || 1) + ' [' + esc(assignedHere.Assignment_Status) + ']';
+              liveHtml = 'Assigned Slot #' + esc(assignedHere.Slot_Index || 1) + ' [' + esc(String(assignedHere.Assignment_Status || 'PROPOSED').trim().toUpperCase()) + ']';
             } else if (declinedHere) {
               liveClass = 'cf-open';
               liveHtml = 'Declined' + (declinedHere.Decline_Reason ? '<div class="muted">' + esc(declinedHere.Decline_Reason) + '</div>' : '');
@@ -3020,11 +3191,12 @@
               slotOptionsBase.map(o => '<option value="' + o.idx + '"' + (String(o.idx) === initialVal ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') +
               '<option value="__MOVE_TO_WAITLIST__">Move from assignment to waitlist</option>' +
               '<option value="__REMOVE_FROM_COURSE__">Remove from this course</option>';
-            const decisionNoteIcon = em ? buildDecisionNoteIconHtml(c.quarter, r.Email, r.Applicant_Name) : '';
+            const displayEmail = em || r.Email || '';
+            const decisionNoteIcon = em ? buildDecisionNoteIconHtml(c.quarter, displayEmail, r.Applicant_Name) : '';
 
             return '<tr>' +
               '<td><strong>#' + esc(r.Rank) + '</strong>' + (isTied ? ' <span class="tag warn" data-tip="Tied on all ASE Part I criteria (B, C, D.1–D.4); ordered by submission timestamp." aria-label="Tied on all ASE Part I policy criteria">Tie</span>' : '') + '</td>' +
-              '<td>' + studentProfileLink(r.Applicant_Name, r.Email, true) + star + decisionNoteIcon + '</td>' +
+              '<td>' + studentProfileLink(r.Applicant_Name, displayEmail, true) + star + decisionNoteIcon + '</td>' +
               '<td>' + esc(r.Program) + '</td>' +
               '<td class="' + liveClass + '">' + liveHtml + '</td>' +
               '<td class="' + typeClass + '">' + typeHtml + '</td>' +
@@ -3038,7 +3210,7 @@
                 '<button type="button" id="' + esc(btnId) + '" class="btn sm" data-tip="Opens the decision reason dialog to assign this candidate to a slot, move them to waitlist, or remove them from this course (recorded in versioned decision history)." aria-label="Apply selected slot or status change" onclick="event.stopPropagation(); openPoolDecisionModal(' +
                   '\'' + escJsAttr(c.course) + '\',' +
                   '\'' + escJsAttr(c.quarter) + '\',' +
-                  '\'' + escJsAttr(r.Email) + '\',' +
+                  '\'' + escJsAttr(displayEmail) + '\',' +
                   '\'' + escJsAttr(r.Applicant_Name) + '\',' +
                   '\'' + escJsAttr(r.Program) + '\',' +
                   '\'' + escJsAttr(r.Credential_Strength) + '\',' +

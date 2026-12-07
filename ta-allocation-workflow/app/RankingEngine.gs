@@ -107,6 +107,208 @@ function courseQuarterMatchKey_(courseCode, quarter) {
   return normCodeKey_(courseCode) + '|' + normalizeQuarterKey_(quarter);
 }
 
+/**
+ * Wave AI3: Normalizes an email cell (trimming whitespace and extracting
+ * `<user@domain>` if wrapped in a display name) for canonical identity checks.
+ */
+function normalizeRankedEmailKey_(email) {
+  const s = String(email || '').trim();
+  if (!s) return '';
+  const angle = s.match(/<([^<>\s]+@[^<>\s]+)>/);
+  const candidate = angle ? angle[1] : s;
+  const cleaned = candidate.trim().toLowerCase();
+  return cleaned.indexOf('@') !== -1 ? cleaned : '';
+}
+
+/**
+ * Wave AI3: Normalizes a student name to a canonical lowercase key, folding
+ * "Last, First" into "first last" and collapsing punctuation/whitespace so
+ * legacy and live rows for the same student match reliably even when Email is blank.
+ */
+function normalizeRankedStudentNameKey_(name) {
+  let s = String(name || '').trim();
+  if (!s) return '';
+  if (s.indexOf(',') !== -1) {
+    const parts = s.split(',').map(function (p) { return p.trim(); }).filter(Boolean);
+    if (parts.length >= 2) {
+      s = parts.slice(1).join(' ') + ' ' + parts[0];
+    }
+  }
+  return s.toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Wave AI3: Deterministically deduplicates Ranked_Applicants rows within each
+ * (Course, Quarter) by canonical student identity (normalized email AND normalized
+ * student name fallback). Keeps the highest-priority row (active assignment >
+ * Appoint > non-empty email > lower numeric Rank > stronger credential) and merges
+ * non-empty metadata fields from duplicate rows so no detail is lost.
+ */
+function dedupeRankedApplicantsByCourseQuarter_(rankedRows, assignments) {
+  const rows = Array.isArray(rankedRows) ? rankedRows : [];
+  if (!rows.length) return [];
+
+  const activeStatuses = {
+    PROPOSED: 1, READY_TO_NOTIFY: 1, OFFER_SENT: 1,
+    CHANGE_PENDING: 1, CHANGE_SENT: 1, ACCEPTED: 1, ACTIVE: 1, COMPLETED: 1
+  };
+  const activeByCourseQEmail = {};
+  const activeByCourseQName = {};
+  (Array.isArray(assignments) ? assignments : []).forEach(function (a) {
+    if (!a) return;
+    const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    if (!activeStatuses[st]) return;
+    const ck = courseQuarterMatchKey_(a.Course_Code || a.Course, a.Quarter);
+    const em = normalizeRankedEmailKey_(a.TA_Email || a.Email);
+    const nk = normalizeRankedStudentNameKey_(a.TA_Name || a.Applicant_Name);
+    if (em) activeByCourseQEmail[ck + '|' + em] = a;
+    if (nk) activeByCourseQName[ck + '|' + nk] = a;
+  });
+
+  function credWeight(val) {
+    const s = String(val || '').trim().toLowerCase();
+    if (s === 'prior ta history') return 40;
+    if (s === 'satisfies') return 30;
+    if (s === 'relevant to') return 20;
+    if (s.indexOf('open eligibility') !== -1) return 10;
+    if (s.indexOf('manual') !== -1) return 5;
+    return s ? 2 : 0;
+  }
+
+  function rowPriorityScore(r, ck) {
+    let score = 0;
+    const em = normalizeRankedEmailKey_(r.Email);
+    const nk = normalizeRankedStudentNameKey_(r.Applicant_Name);
+    if ((em && activeByCourseQEmail[ck + '|' + em]) || (nk && activeByCourseQName[ck + '|' + nk])) {
+      score += 1000;
+    }
+    const appt = String(r.Appointment_Status || '').trim().toLowerCase();
+    if (/^appoint/.test(appt)) score += 500;
+    else if (appt) score += 20;
+    if (em) score += 100;
+    const rankNum = Number(r.Rank);
+    if (isFinite(rankNum) && rankNum > 0) {
+      score += Math.max(0, 60 - Math.min(60, rankNum));
+    }
+    score += credWeight(r.Credential_Strength);
+    const metaFields = [
+      'Applicant_Name', 'Email', 'Program', 'Credential_Strength', 'Guaranteed_Funding',
+      'C_Rank_Group', 'Seniority', 'TA_Quarters_History', 'Readiness_D1', 'ACM_Score_D2',
+      'CV_Status_D3', 'Transcript_Status_D4', 'Eligibility_Reasons', 'Assignment_Type'
+    ];
+    metaFields.forEach(function (f) {
+      if (r[f] !== undefined && r[f] !== null && String(r[f]).trim() !== '') score += 1;
+    });
+    return score;
+  }
+
+  const courseOrder = [];
+  const rowsByCourseQ = {};
+  rows.forEach(function (r, idx) {
+    if (!r || typeof r !== 'object') return;
+    const ck = courseQuarterMatchKey_(r.Course || r.Course_Code, r.Quarter);
+    if (!rowsByCourseQ[ck]) {
+      rowsByCourseQ[ck] = [];
+      courseOrder.push(ck);
+    }
+    rowsByCourseQ[ck].push({ row: r, idx: idx });
+  });
+
+  const out = [];
+  courseOrder.forEach(function (ck) {
+    const items = rowsByCourseQ[ck];
+    const clusters = [];
+    const emailToCluster = {};
+    const nameToCluster = {};
+
+    items.forEach(function (item) {
+      const r = item.row;
+      const em = normalizeRankedEmailKey_(r.Email);
+      const nk = normalizeRankedStudentNameKey_(r.Applicant_Name);
+      const cByEm = em ? emailToCluster[em] : undefined;
+      const cByName = nk ? nameToCluster[nk] : undefined;
+      let targetIdx = cByEm !== undefined ? cByEm : cByName;
+
+      if (cByEm !== undefined && cByName !== undefined && cByEm !== cByName) {
+        // Merge the two clusters into the earlier cluster index
+        const keepIdx = Math.min(cByEm, cByName);
+        const dropIdx = Math.max(cByEm, cByName);
+        clusters[keepIdx] = clusters[keepIdx].concat(clusters[dropIdx]);
+        clusters[dropIdx] = null;
+        Object.keys(emailToCluster).forEach(function (k) {
+          if (emailToCluster[k] === dropIdx) emailToCluster[k] = keepIdx;
+        });
+        Object.keys(nameToCluster).forEach(function (k) {
+          if (nameToCluster[k] === dropIdx) nameToCluster[k] = keepIdx;
+        });
+        targetIdx = keepIdx;
+      }
+
+      if (targetIdx === undefined) {
+        targetIdx = clusters.length;
+        clusters.push([]);
+      }
+      clusters[targetIdx].push(item);
+      if (em) emailToCluster[em] = targetIdx;
+      if (nk) nameToCluster[nk] = targetIdx;
+    });
+
+    const dedupedForCourse = [];
+    clusters.forEach(function (cluster) {
+      if (!cluster || !cluster.length) return;
+      if (cluster.length === 1) {
+        dedupedForCourse.push({ row: cluster[0].row, firstIdx: cluster[0].idx });
+        return;
+      }
+
+      const rankedCluster = cluster.slice().sort(function (a, b) {
+        const diff = rowPriorityScore(b.row, ck) - rowPriorityScore(a.row, ck);
+        if (diff !== 0) return diff;
+        return a.idx - b.idx;
+      });
+      const merged = Object.assign({}, rankedCluster[0].row);
+      const seenReasons = [];
+      rankedCluster.forEach(function (entry) {
+        const src = entry.row;
+        Object.keys(src).forEach(function (k) {
+          if (k === '_rowNumber') return;
+          const cur = merged[k];
+          const cand = src[k];
+          const curEmpty = (cur === undefined || cur === null || String(cur).trim() === '');
+          const candFilled = (cand !== undefined && cand !== null && String(cand).trim() !== '');
+          if (curEmpty && candFilled) {
+            merged[k] = cand;
+          }
+        });
+        // Preserve canonical positive rank (smallest positive rank) if winner had blank rank
+        const mRank = Number(merged.Rank);
+        const sRank = Number(src.Rank);
+        if ((!isFinite(mRank) || mRank <= 0) && isFinite(sRank) && sRank > 0) {
+          merged.Rank = sRank;
+        }
+        // Preserve Yes funding if any duplicate row carried guaranteed funding
+        if (String(src.Guaranteed_Funding || '').trim().toLowerCase() === 'yes') {
+          merged.Guaranteed_Funding = 'Yes';
+        }
+        String(src.Eligibility_Reasons || '').split(/\s*\|\s*/).forEach(function (part) {
+          const clean = String(part || '').trim();
+          if (clean && seenReasons.indexOf(clean) === -1) seenReasons.push(clean);
+        });
+      });
+      if (seenReasons.length) {
+        merged.Eligibility_Reasons = seenReasons.join(' | ');
+      }
+      const firstIdx = Math.min.apply(null, cluster.map(function (c) { return c.idx; }));
+      dedupedForCourse.push({ row: merged, firstIdx: firstIdx });
+    });
+
+    dedupedForCourse.sort(function (a, b) { return a.firstIdx - b.firstIdx; });
+    dedupedForCourse.forEach(function (d) { out.push(d.row); });
+  });
+
+  return out;
+}
+
 function expandCourseCodeKeys_(code) {
   const s = String(code || '').trim();
   const keys = [];
@@ -320,8 +522,72 @@ function compareApplicantsForCourse_(a, b, courseKey, quarterKey) {
  * { rankedResults, proposedAssignments, displacements, warnings }.
  */
 function runAllocationAlgorithm_(applicants, forecast) {
-  const activeForecast = (forecast || []).filter(function (c) { return Number(c.tasNeeded) > 0; });
-  const eligibleApps = (applicants || []).filter(function (a) { return a.isEligible; });
+  // Wave AI3: Deduplicate forecast entries by (normalizedCode, quarterKey) so
+  // multi-section rows for the same course+quarter never emit duplicate ranked rows.
+  const forecastByKey = {};
+  const activeForecast = [];
+  (forecast || []).filter(function (c) { return c && Number(c.tasNeeded) > 0; }).forEach(function (c) {
+    const qk = normalizeQuarterKey_(c.quarterKey || c.quarterLabel);
+    const nc = c.normalizedCode || normCodeKey_(c.displayCode || c.course);
+    if (!nc || !qk) return;
+    const key = nc + '|' + qk;
+    if (!forecastByKey[key]) {
+      const copy = Object.assign({}, c, { normalizedCode: nc, quarterKey: qk, tasNeeded: Number(c.tasNeeded) });
+      forecastByKey[key] = copy;
+      activeForecast.push(copy);
+    } else {
+      forecastByKey[key].tasNeeded += Number(c.tasNeeded);
+    }
+  });
+
+  // Wave AI3: Deduplicate eligible applicants by canonical emailLower and
+  // normalized name key so duplicate Applications rows cannot rank a student twice.
+  const rawEligibleApps = (applicants || []).filter(function (a) { return a && a.isEligible; });
+  const appClusters = [];
+  const appEmailToIdx = {};
+  const appNameToIdx = {};
+  rawEligibleApps.forEach(function (a) {
+    const em = normalizeRankedEmailKey_(a.emailLower || a.email);
+    const nk = normalizeRankedStudentNameKey_(a.name);
+    let idx = em && appEmailToIdx[em] !== undefined ? appEmailToIdx[em] : undefined;
+    if (idx === undefined && nk && appNameToIdx[nk] !== undefined) idx = appNameToIdx[nk];
+    if (idx === undefined) {
+      idx = appClusters.length;
+      const copy = Object.assign({}, a, {
+        emailLower: em || String(a.emailLower || a.email || '').trim().toLowerCase(),
+        eligibilityMap: Object.assign({}, a.eligibilityMap || {})
+      });
+      appClusters.push(copy);
+    } else {
+      const existing = appClusters[idx];
+      const preferIncoming = (Number(a.timestampMs || 0) > Number(existing.timestampMs || 0)) ||
+        (!normalizeRankedEmailKey_(existing.email) && Boolean(em));
+      const base = preferIncoming ? Object.assign({}, a) : Object.assign({}, existing);
+      const other = preferIncoming ? existing : a;
+      if (!base.email && other.email) base.email = other.email;
+      base.emailLower = normalizeRankedEmailKey_(base.emailLower || base.email) || other.emailLower || '';
+      if (!base.name && other.name) base.name = other.name;
+      if (!base.program && other.program) base.program = other.program;
+      // Merge eligibilityMap keeping the highest credential strength per course
+      const mergedElig = Object.assign({}, other.eligibilityMap || {});
+      Object.keys(base.eligibilityMap || {}).forEach(function (ck) {
+        const bEl = base.eligibilityMap[ck];
+        const oEl = mergedElig[ck];
+        if (!oEl || (bEl && bEl.strength >= oEl.strength)) {
+          const reasons = [];
+          ((bEl && bEl.reasons) || []).concat((oEl && oEl.reasons) || []).forEach(function (rs) {
+            if (rs && reasons.indexOf(rs) === -1) reasons.push(rs);
+          });
+          mergedElig[ck] = Object.assign({}, bEl, { reasons: reasons });
+        }
+      });
+      base.eligibilityMap = mergedElig;
+      appClusters[idx] = base;
+    }
+    if (em) appEmailToIdx[em] = idx;
+    if (nk) appNameToIdx[nk] = idx;
+  });
+  const eligibleApps = appClusters;
 
   const rankedResults = [];
   const proposedAssignments = [];
@@ -1071,13 +1337,42 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     })
   };
 
-  // --- Index rankedApplicants by course+quarter for courseFill & waitlistDepth ---
+  // --- Index deduplicated rankedApplicants by course+quarter for courseFill & waitlistDepth ---
+  const dedupedRanked = dedupeRankedApplicantsByCourseQuarter_(ranked, asgs);
   const rankedByCourseQ = {};
-  ranked.forEach(function (r) {
+  dedupedRanked.forEach(function (r) {
     const ck = courseQuarterMatchKey_(r.Course, r.Quarter);
     if (!rankedByCourseQ[ck]) rankedByCourseQ[ck] = [];
     rankedByCourseQ[ck].push(r);
   });
+
+  // Track actively assigned student identities per course+quarter so waitlisted counts
+  // stay aligned with live Assignments immediately after manual promotion/edits.
+  const activeAssignedIdentitiesByCourseQ = {};
+  asgs.forEach(function (a) {
+    const st = String(a.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    if (activeStatuses.indexOf(st) === -1) return;
+    const ck = courseQuarterMatchKey_(a.Course_Code, a.Quarter);
+    if (!activeAssignedIdentitiesByCourseQ[ck]) {
+      activeAssignedIdentitiesByCourseQ[ck] = { emails: {}, names: {} };
+    }
+    const em = normalizeRankedEmailKey_(a.TA_Email);
+    const nk = normalizeRankedStudentNameKey_(a.TA_Name);
+    if (em) activeAssignedIdentitiesByCourseQ[ck].emails[em] = true;
+    if (nk) activeAssignedIdentitiesByCourseQ[ck].names[nk] = true;
+  });
+
+  function isCandidateWaitlistedInCourse_(r, ck) {
+    const activeIds = activeAssignedIdentitiesByCourseQ[ck];
+    if (activeIds) {
+      const em = normalizeRankedEmailKey_(r.Email);
+      const nk = normalizeRankedStudentNameKey_(r.Applicant_Name);
+      if ((em && activeIds.emails[em]) || (nk && activeIds.names[nk])) {
+        return false;
+      }
+    }
+    return String(r.Appointment_Status || '').trim().toLowerCase() === 'waitlist';
+  }
 
   // --- Course Fill Rate & Waitlist Depth (legacy Sec 4 & 7, Wave K5 fallback, Wave R6 dedup) ---
   const activeFcByKey = {};
@@ -1096,8 +1391,8 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
       }
     }
   });
-  if (ranked.length || asgs.length) {
-    const derivedFc = deriveForecastFromRankedAndAssignments_(ranked, asgs, cycle);
+  if (dedupedRanked.length || asgs.length) {
+    const derivedFc = deriveForecastFromRankedAndAssignments_(dedupedRanked, asgs, cycle);
     derivedFc.forEach(function (dc) {
       const ck = courseQuarterMatchKey_(dc.displayCode, dc.quarterLabel || dc.quarterKey);
       if (!activeFcByKey[ck]) {
@@ -1116,7 +1411,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
     const rRows = rankedByCourseQ[ck] || [];
     const eligible = rRows.length;
     const waitlisted = rRows.filter(function (r) {
-      return String(r.Appointment_Status || '').toLowerCase() === 'waitlist';
+      return isCandidateWaitlistedInCourse_(r, ck);
     }).length;
     return {
       course: c.displayCode,
@@ -1137,7 +1432,7 @@ function computeWorkbenchAnalytics_(applications, assignments, forecast, cycle, 
   const waitlistDepth = courseFill.map(function (cf) {
     const ck = courseQuarterMatchKey_(cf.course, cf.quarter);
     const wRows = (rankedByCourseQ[ck] || []).filter(function (r) {
-      return String(r.Appointment_Status || '').toLowerCase() === 'waitlist';
+      return isCandidateWaitlistedInCourse_(r, ck);
     });
     return {
       course: cf.course,
@@ -1277,6 +1572,9 @@ if (typeof module !== 'undefined' && module.exports) {
     formatCanonicalQuarterCode_,
     quarterBelongsToCycle_,
     courseQuarterMatchKey_,
+    normalizeRankedEmailKey_,
+    normalizeRankedStudentNameKey_,
+    dedupeRankedApplicantsByCourseQuarter_,
     expandCourseCodeKeys_,
     isInDepartmentProgram_,
     seniorityScoreFromText_,

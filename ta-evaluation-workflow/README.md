@@ -17,14 +17,14 @@ The app digitizes the department's paper [Academic Student Employee (ASE) Evalua
 - **Master spreadsheet:** <https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit>
 - **Web app (deployment):** <https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec>
 - **Apps Script project:** <https://script.google.com/home/projects/1_PrgQr69MHSwukvT4HNUIdcA03iaYlBtogtrDWvjA8F2lojDMZHX2NTu>
-- **Companion TA Allocation Launch Control Center (Step 8):** [Step 8 runbook](../ta-allocation-workflow/README.md#step-8-weekly-timesheet-reminders-and-end-of-quarter-ta-evaluations) (pushes assignments, launches/reminds rows, edits `Settings` deadlines, and syncs signed PDFs)
+- **Companion TA Allocation Launch Control Center (Q5):** [TA Allocation Q5 (Weekly Timesheets and TA Evaluations)](../ta-allocation-workflow/README.md) (pushes assignments, launches/reminds rows, edits `Settings` deadlines, and syncs signed PDFs)
 - **Privacy policy:** [Privacy Policy](#privacy-policy)
 
 ------------------------------------------------------------------------
 
 ## Quick Start: Send Evaluations for a Quarter
 
-> **Using the TA Allocation system?** Most quarters you do not need to type rows manually here. In **Step 8** of the [TA Allocation Launch Control Center](../ta-allocation-workflow/README.md#step-8-weekly-timesheet-reminders-and-end-of-quarter-ta-evaluations), you can push confirmed assignments straight into `TA_Evaluations`, adjust the quarter's deadlines, launch pending invites, send reminders, and sync signed PDFs back. Use the spreadsheet steps below whenever you want to launch or troubleshoot directly in the master sheet.
+> **Using the TA Allocation system?** Most quarters you do not need to type rows manually here. In **Q5 (Weekly Timesheets and TA Evaluations)** of the [TA Allocation Launch Control Center](../ta-allocation-workflow/README.md), you can push confirmed assignments straight into `TA_Evaluations`, adjust the quarter's deadlines, launch pending invites, send reminders, and sync signed PDFs back. Use the spreadsheet steps below whenever you want to launch or troubleshoot directly in the master sheet.
 
 ### Step 0. Confirm the Script Is Attached
 
@@ -59,7 +59,7 @@ Leave columns I to R empty. For a first-time trial run, add one row with `ADMIN_
 3. The confirmation box reports how many rows launched, lists any skipped rows (non-`@uw.edu` address or identical instructor/TA address except for an `ADMIN_EMAIL` self-test), and flags any `Term` missing from the `Settings` quarter-end table.
 4. Each launched row moves to `PROF_EVAL_PENDING` and sends the instructor a minimalist plain-prose email (`[TA Evaluation]` subject, warm-ochre `#8A5A00` top rule, inline tokenized link, due date, time estimate `EVAL_MINUTES`, and policy links to UW EO 28, Graduate School Policy 5.1, and UAW ASE Contract Article 22). The web forms open with a UW purple (`#4B2E83`) banner and scope box.
 
-Due dates default to **14 / 7 / 0 days** before the quarter's last day of finals (`MIN_STEP_DAYS = 3` for late starts; `DUE_DAYS = 14` fallback for unknown or ended terms). Edit or extend dates anytime in the **`Settings`** tab or Step 8 of Launch Control Center; see [§9](#9-configuration-settings-sheet-and-configgs) for full rules and mid-quarter caveats.
+Due dates default to **14 / 7 / 0 days** before the quarter's last day of finals (`MIN_STEP_DAYS = 3` for late starts; `DUE_DAYS = 14` fallback for unknown or ended terms). Edit or extend dates anytime in the **`Settings`** tab or Q5 (Weekly Timesheets and TA Evaluations) of Launch Control Center; see [§9](#9-configuration-settings-sheet-and-configgs) for full rules and mid-quarter caveats.
 
 ### Step 4. Follow Progress and Handle Problems
 
@@ -81,7 +81,7 @@ Each row in `TA_Evaluations` moves through a strict state machine, logged to `Au
 
 | Status | Meaning / Next Action |
 |---|---|
-| `NOT_STARTED` | Queued; launches on next **Launch Selected Evaluation(s)** (or Step 8 launch) |
+| `NOT_STARTED` | Queued; launches on next **Launch Selected Evaluation(s)** (or Q5 launch) |
 | `PROF_EVAL_PENDING` | Waiting for instructor evaluation (`prof_eval`, §5) |
 | `TA_RESPONSE_PENDING` | Waiting for TA self-evaluation and time sheet upload (`ta_respond`, §5) |
 | `PROF_SIGN_PENDING` | Waiting for instructor final sign-off (`prof_sign`, §5) |
@@ -93,8 +93,8 @@ Each row in `TA_Evaluations` moves through a strict state machine, logged to `Au
 
 ## 2. Technical Stack and File Structure
 
-- **Platform:** Google Apps Script (V8), HTML Service (`Index.html`, `ErrorView.html`, `CompletedView.html`), Sheets, Docs (programmatic PDF builder, no template doc), Drive (archive folder + `Time sheets` subfolder), Gmail (`GmailApp`).
-- **OAuth scopes (`appsscript.json`):** spreadsheets, documents, drive, gmail.send, script.external_request, script.scriptapp, script.container.ui, userinfo.email.
+- **Platform:** Google Apps Script (V8; 16 pushed files: 12 `.gs`, 3 `.html`, `appsscript.json`), HTML Service (`Index.html`, `ErrorView.html`, `CompletedView.html`), Sheets (5 tabs), Docs (programmatic PDF builder, no template doc), Drive (archive folder + `Time sheets` subfolder), Gmail (`GmailApp`).
+- **OAuth scopes (`appsscript.json`):** `spreadsheets`, `documents`, `drive`, `gmail.send`, `script.send_mail` (`https://www.googleapis.com/auth/script.send_mail`), `script.external_request`, `script.scriptapp`, `script.container.ui`, `userinfo.email`.
 
 ```text
 ├── Config.gs             # Defaults, Settings sheet loader/seeder, quarter-end due-date logic, DUTY_LIST_
@@ -136,7 +136,7 @@ All five tabs are created and updated by **Initialize Sheets** and protected by 
 ### Entry Points
 
 - **`doGet`:** `ping` (`pong`, any UW user); `health`, `regen?evalId=...`, and `regen_pdf?evalId=...` (`ADMIN_EMAIL` only); tokenized requests (`?action=...&token=...`, stage decided from row `Status`, not URL `action`).
-- **Public `google.script.run` functions:** `submitForm`, `saveDraftData`, `loadDraftData`, `getTimesheetForSignoff`, plus `onOpen` and 14 owner-only menu items (`assertOwner_`) and 4 trigger handlers (`assertTriggerOrOwner_`). All other functions end in `_`.
+- **Public `google.script.run` functions:** `submitForm`, `saveDraftData`, `loadDraftData`, `getTimesheetForSignoff`, plus `onOpen` and 14 admin menu items (`assertOwner_`) and 4 trigger handlers (`assertTriggerOrOwner_`, which accepts either the script owner or `ADMIN_EMAIL` in addition to verified project trigger events, supporting GPC handoff). All other functions end in `_`.
 
 ### Server-Side Access and Integrity Checks
 
@@ -187,7 +187,7 @@ Single WCAG 2.1 AA page with the purple `TA / ASE Employment Evaluation (Personn
 
 - **Triggering:** Final sign-off schedules a one-off trigger (`generatePendingPdfs`, ~1 minute later). The 10-minute dead-letter trigger acts as a backup. Script cache claims (`pdf_claim_<EvalID>`) prevent duplicate builds.
 - **Build and Archive:** Creates a temporary Google Doc (trashed in `finally` even on failure), renders header, metadata, basis, 30-duty table, comments, TA self-evaluation, Time Sheet note, signatures (with UW account and timestamp), and 7 pt `Evaluation_ID` footer, exports `Evaluation_<EvalID>_<Course>_<TAName>.pdf`, checks `PDF.MAX_FILE_SIZE_MB`, archives to `ARCHIVE_FOLDER_ID`, and records `Final_PDF_Link` / `Final_PDF_File_ID` before emailing.
-- **Completion and Retry:** Emails the PDF to instructor and TA with `COMPLETION_CC_EMAIL` (`agp-advisor@uw.edu`) copied, marks `COMPLETED`, and clears the token. Transient failures retry up to `PDF.MAX_RETRIES` with exponential backoff; persistent failures revert status to `PROF_SIGN_PENDING`, alert `ADMIN_EMAIL`, and enqueue a `GENERATE_PDF` DLQ item.
+- **Completion and Retry:** Emails the PDF to instructor and TA with `COMPLETION_CC_EMAIL` (`agp-advisor@uw.edu`) copied, marks `COMPLETED`, and clears the token. Transient failures retry up to `PDF.MAX_RETRIES` with exponential backoff; persistent retryable failures keep status `PDF_GENERATING` while DLQ retries are queued (no longer reverting to `PROF_SIGN_PENDING`), alert `ADMIN_EMAIL`, and enqueue a `GENERATE_PDF` DLQ item. Only non-retryable or non-queued failures revert to `PROF_SIGN_PENDING`.
 
 ![The three pages of the signed PDF for the test evaluation: details and duty table, comments, and the TA's self-evaluation with both signature blocks](screenshots/5-signed-pdf.png)
 
@@ -195,8 +195,8 @@ Single WCAG 2.1 AA page with the purple `TA / ASE Employment Evaluation (Personn
 
 ## 6. Automation, Alerts, and Health Check
 
-- **Daily trigger (09:00, `Automation.gs`):** Runs `checkRemindersAndEscalations()`. Prunes `Logs` and finished `Dead_Letter_Queue` entries older than `LOG_RETENTION_DAYS` (90). Sends up to `MAX_REMINDERS` reminders spaced `REMINDER_INTERVAL_DAYS` apart; escalates to `ESCALATED` and emails `ADMIN_EMAIL` only once reminders are exhausted and the step is past its due date. Re-reads each row inside `LockService` before updating.
-- **10-minute trigger (`DeadLetterQueue.gs`):** Retries failed emails/PDFs with exponential backoff (`DEAD_LETTER_BASE_DELAY_MS`, up to `DEAD_LETTER_MAX_RETRIES`), clears `Payload_JSON` once finished, alerts `ADMIN_EMAIL` on `MAX_RETRIES_EXCEEDED`, and finishes any waiting `PDF_GENERATING` rows.
+- **Daily trigger (09:00, `Automation.gs`):** Runs `checkRemindersAndEscalations()`. Prunes `Logs` and finished `Dead_Letter_Queue` entries older than `LOG_RETENTION_DAYS` (90). Sends up to `MAX_REMINDERS` reminders spaced `REMINDER_INTERVAL_DAYS` apart; escalates to `ESCALATED` and emails `ADMIN_EMAIL` (with `daysOverdue` calculated from the step due date rather than `Last_Action_Date`) only once reminders are exhausted and the step is past its due date. Re-reads each row inside `LockService` before updating.
+- **10-minute trigger (`DeadLetterQueue.gs`):** Retries failed emails/PDFs with exponential backoff (`DEAD_LETTER_BASE_DELAY_MS`, up to `DEAD_LETTER_MAX_RETRIES`), clears `Payload_JSON` once `SUCCESS` is recorded, preserves `Payload_JSON` on `MAX_RETRIES_EXCEEDED` so `requeueDeadLetter_()` can replay failed jobs, alerts `ADMIN_EMAIL` on `MAX_RETRIES_EXCEEDED`, and finishes any waiting `PDF_GENERATING` rows.
 - **Hourly trigger (`Alerting.gs`):** Checks PDF failures/hr, email failures/hr, trigger failures/24 hr, missing triggers (`checkRemindersAndEscalations`, `processDeadLetterQueue`), daily email quota usage, DLQ backlog (>50 pending or >10 max-retries), and stale pending evaluations (>20 rows inactive >14 days). Sends a consolidated alert email to `ADMIN_EMAIL`.
 - **Health Check (`GET /?action=health` or menu item):** `ADMIN_EMAIL`-only JSON report summarizing evaluation counts, DLQ stats, trigger health, email quota, and checks (`masterSheet`, `auditLogSheet`, `logsSheet`, `deadLetterSheet`, `settingsSheet`, `templateDoc`, `archiveFolder`). `TEMPLATE_DOC_ID` is legacy and only health-checked.
 
@@ -244,7 +244,7 @@ You can edit dates and schedule rules directly in the `Settings` tab without tou
 - **Move an individual stage deadline:** Edit `STEP_DAYS_BEFORE_END.prof_eval` (`14`), `STEP_DAYS_BEFORE_END.ta_respond` (`7`), or `STEP_DAYS_BEFORE_END.prof_sign` (`0`). Negative numbers set the due date after the quarter's end (for example, `-3` puts sign-off 3 days after the last day of finals).
 - **Adjust late starts, unknown terms, and reminders:** Edit `MIN_STEP_DAYS` (`3`), `DUE_DAYS` (`14`), `REMINDER_INTERVAL_DAYS` (`5`), `MAX_REMINDERS` (`2`), `TOKEN_TTL_DAYS` (`30`), or `EVAL_MINUTES` (`10`).
 
-Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Step 8** of the companion TA Allocation [Launch Control Center](../ta-allocation-workflow/README.md#step-8-weekly-timesheet-reminders-and-end-of-quarter-ta-evaluations), which reads and writes this same `Settings` tab.
+Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Q5 (Weekly Timesheets and TA Evaluations)** of the companion TA Allocation [Launch Control Center](../ta-allocation-workflow/README.md), which reads and writes this same `Settings` tab.
 
 **Limits to keep in mind when extending deadlines mid-quarter:**
 
@@ -269,6 +269,7 @@ Every **new invitation**, **upcoming reminder**, and **daily escalation check** 
 | Schedule & Deadlines | `EVAL_MINUTES` | `10` | Time estimate shown in emails (minutes) |
 | Quarter End Dates | `Autumn 2025` .. `Summer 2033` | `YYYY-MM-DD` | Last day of finals (summer: last day of full-term instruction); add new quarters as new rows |
 | Contacts & IDs | `ADMIN_EMAIL` | `bmarwick@uw.edu` | Coordinator receiving escalations/alerts, Reply-To, and admin access |
+| Contacts & IDs | `GPC_NAME` | `Ben Marwick` | Graduate Program Coordinator display name used in `EmailEngine.gs` sender display name and sign-off |
 | Contacts & IDs | `COMPLETION_CC_EMAIL` | `agp-advisor@uw.edu` | Copied on final signed PDF email (comma-separated for multiple; blank or `NONE` disables CC) |
 | Contacts & IDs | `APP_URL` | Web App URL | Deployment URL used to build email links |
 | Contacts & IDs | `ARCHIVE_FOLDER_ID` | Drive folder ID | Drive folder where final PDFs and `Time sheets` are saved |
@@ -297,15 +298,13 @@ Every **new invitation**, **upcoming reminder**, and **daily escalation check** 
 
 ## 10. Setup and Deployment
 
-See the [Shared Maintainer, Testing, and Deployment Guide](../grad-students/README.md#shared-maintainer-testing-and-deployment-guide) for `clasp` prerequisites and release commands. For a fresh spreadsheet installation:
+See the [Shared Maintainer, Testing, and Deployment Guide](../grad-students/README.md#shared-maintainer-testing-and-deployment-guide) and [Deploying Updates with `clasp`](../grad-students/README.md#deploying-updates-with-clasp) for prerequisites, release commands (always updating the existing deployment in-place so the `/exec` URL and already-sent email links stay valid), and the full local test suite. For a fresh spreadsheet installation:
 
 1. Create the master spreadsheet and archive Drive folder; open **Extensions > Apps Script** from the spreadsheet so the script is container-bound (delete any older standalone script's triggers and deployment to avoid duplicate reminders).
-2. Set `SPREADSHEET_ID` in `Config.gs`, put the script ID in `.clasp.json`, and run `clasp push --force` (or paste all 12 `.gs`, 3 `.html`, and `appsscript.json` files manually in the editor and delete default `Code.gs`).
+2. Set `SPREADSHEET_ID` in `Config.gs`, configure `.clasp.json` with the script ID, and push all 16 files (`12 .gs`, `3 .html`, `appsscript.json`; or paste them manually in the editor and delete default `Code.gs`).
 3. Deploy as a **Web App** with **Execute as: Me** and **Who has access: University of Washington accounts only**. Copy the `/exec` URL into `APP_URL` in `Config.gs` (or `Settings` after initializing).
-4. Reload the spreadsheet, approve permissions, run **Initialize Sheets** (creating all five tabs including `Settings`), review `ADMIN_EMAIL`, `COMPLETION_CC_EMAIL`, `ARCHIVE_FOLDER_ID`, and `APP_URL` in the `Settings` tab, then run **Create/Refresh All Triggers** and **Run Health Check**.
+4. Reload the spreadsheet, approve permissions, run **Initialize Sheets** (creating all five tabs including `Settings`), review `ADMIN_EMAIL`, `GPC_NAME`, `COMPLETION_CC_EMAIL`, `ARCHIVE_FOLDER_ID`, and `APP_URL` in the `Settings` tab, then run **Create/Refresh All Triggers** and **Run Health Check**.
 5. Optional: run **Generate Sample Data** and **Launch Selected Evaluation(s)** for an end-to-end smoke test, then run **Protect Admin Sheets**.
-
-Always update the existing deployment (`clasp push --force && clasp deploy -i AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2 -d "what changed"`) so the `/exec` URL and already-sent email links stay valid.
 
 ------------------------------------------------------------------------
 
@@ -349,7 +348,7 @@ The system does not collect IP addresses (`Client_IP` is left blank), student nu
 |---|---|
 | Instructor | Their own evaluation; the TA's response and time sheet at sign-off; the signed PDF |
 | TA | The instructor's evaluation (read-only); their own response; the signed PDF naming their uploaded time sheet |
-| Graduate Program Coordinator, Graduate Program Advisor (`agp-advisor@uw.edu`), and system account | Master spreadsheet, `Settings` tab, archive folder, alerts/escalations, copies of each signed PDF email, and synced read/launch views inside the companion GPC/Advisor-only [TA Allocation System](../ta-allocation-workflow/README.md) (Step 8, Allocation Workbench **TA Evaluations** tab, and Unified Student TA Profile) |
+| Graduate Program Coordinator, Graduate Program Advisor (`agp-advisor@uw.edu`), and system account | Master spreadsheet, `Settings` tab, archive folder, alerts/escalations, copies of each signed PDF email, and synced read/launch views inside the companion GPC/Advisor-only [TA Allocation System](../ta-allocation-workflow/README.md) (Q5, Allocation Workbench **TA Evaluations** tab, and Unified Student TA Profile) |
 | Other UW faculty and staff | Only with a legitimate UW-related business need (such as reappointment review) |
 | Union (UAW 4121) | Only with the ASE's written consent (Article 22, Section 6) |
 | Google | Processes data as UW's service provider under [UW Google core services](https://uwconnect.uw.edu/it?id=kb_article_view&sysparm_article=KB0034358) |

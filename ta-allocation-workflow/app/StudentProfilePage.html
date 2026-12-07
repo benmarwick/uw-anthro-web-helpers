@@ -163,12 +163,17 @@
     }
     .milestones-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.45fr) minmax(240px, 1fr);
+      grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr);
       gap: 16px;
       align-items: start;
     }
     @media (max-width: 780px) {
       .milestones-grid { grid-template-columns: 1fr; }
+    }
+    .oea-chart-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .oea-spark-box {
       background: #FAF9FC;
@@ -1099,7 +1104,7 @@
     }
 
     /**
-     * Minimalist SVG 1 (Wave Q3 + AG9): Degree Milestone Track (Entered -> Advisor -> UW MA -> Committee -> Candidacy) + ANTH 800 Credits (X / 27)
+     * Minimalist SVG 1 (Wave Q3 + AG9 + AI1): Degree Milestone Track (Entered -> Advisor -> UW MA -> Committee -> Candidacy) with ANTH 800 Credits (X / 27) stacked cleanly beneath
      */
     function buildMilestoneTrackSvg(g, mygradDetailUrl) {
       const entry = (g && g.entryQuarter) || 'Entry';
@@ -1116,10 +1121,10 @@
       const advConcise = (function () {
         if (!hasValidAdvText) return hasAdvisorOrChair ? 'Recorded' : 'Missing';
         const firstPart = rawAdvText.split(',')[0].trim();
-        if (firstPart.length <= 14) return firstPart;
+        if (firstPart.length <= 16) return firstPart;
         const words = firstPart.split(/\s+/).filter(Boolean);
         const lastWord = words.length > 1 ? words[words.length - 1] : firstPart;
-        return lastWord.length <= 14 ? lastWord : (lastWord.slice(0, 13) + '…');
+        return lastWord.length <= 16 ? lastWord : (lastWord.slice(0, 15) + '…');
       })();
       const advTip = hasValidAdvText
         ? ('MyGrad Advisor / Chair: ' + rawAdvText + ' (from MyGrad Student Page)')
@@ -1142,20 +1147,21 @@
       const candFlagged = hasFlag('OVERDUE_CANDIDACY');
       const mgUrl = String(mygradDetailUrl || '').trim();
 
+      // Generous full-width horizontal spacing (116px between node centers) so labels never collide
       const steps = [
-        { x: 28, label: entry, sub: entryFlagged && g && g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram + ' (!)') : 'Entered', done: Boolean(g && g.entryQuarter), flagged: entryFlagged, tip: 'Program entry: ' + entry + (g && g.yearsInProgram != null ? ' (' + g.yearsInProgram + ' yrs in program)' : ''), href: '' },
-        { x: 114, label: 'Advisor', sub: advConcise, done: hasAdvisorOrChair && !advisorFlagged, flagged: advisorFlagged, tip: advTip, href: mgUrl },
-        { x: 200, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded'), href: '' },
-        { x: 286, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded'), href: '' },
-        { x: 372, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')), href: '' }
+        { x: 48, label: entry, sub: entryFlagged && g && g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram + ' (!)') : 'Entered', done: Boolean(g && g.entryQuarter), flagged: entryFlagged, tip: 'Program entry: ' + entry + (g && g.yearsInProgram != null ? ' (' + g.yearsInProgram + ' yrs in program)' : ''), href: '' },
+        { x: 164, label: 'Advisor', sub: advConcise, done: hasAdvisorOrChair && !advisorFlagged, flagged: advisorFlagged, tip: advTip, href: mgUrl },
+        { x: 280, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded'), href: '' },
+        { x: 396, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded'), href: '' },
+        { x: 512, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')), href: '' }
       ];
 
-      let svg = '<svg width="100%" height="84" viewBox="0 0 640 84" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:640px">';
-      svg += '<line x1="28" y1="26" x2="372" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
-      let lastDoneX = 28;
+      let svg = '<svg id="milestoneSvg" width="100%" height="142" viewBox="0 0 560 142" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:580px">';
+      svg += '<line x1="48" y1="24" x2="512" y2="24" stroke="#DCD8E6" stroke-width="2"/>';
+      let lastDoneX = 48;
       steps.forEach(st => { if (st.done) lastDoneX = st.x; });
-      if (lastDoneX > 28) {
-        svg += '<line x1="28" y1="26" x2="' + lastDoneX + '" y2="26" stroke="#4B2E83" stroke-width="2.5"/>';
+      if (lastDoneX > 48) {
+        svg += '<line x1="48" y1="24" x2="' + lastDoneX + '" y2="24" stroke="#4B2E83" stroke-width="2.5"/>';
       }
       steps.forEach(st => {
         const fill = st.flagged ? '#FEF2F2' : (st.done ? '#4B2E83' : '#FFFFFF');
@@ -1164,36 +1170,39 @@
         const subFill = st.flagged ? '#B91C1C' : '#5F6368';
         const fw = st.flagged ? '800' : '600';
         const gMarkup = '<g style="cursor:' + (st.href ? 'pointer' : 'help') + '" data-tip="' + esc(st.tip) + '" aria-label="' + esc(st.tip) + '">' +
-          '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (st.flagged ? '2.5' : '2') + '"/>' +
-          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '"' + (st.href ? ' text-decoration="underline"' : '') + '>' + esc(st.label) + '</text>' +
-          '<text x="' + st.x + '" y="63" text-anchor="middle" font-size="10.5" font-weight="' + (st.flagged ? '800' : '400') + '" fill="' + subFill + '">' + esc(st.sub) + '</text>' +
+          '<circle cx="' + st.x + '" cy="24" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (st.flagged ? '2.5' : '2') + '"/>' +
+          '<text x="' + st.x + '" y="46" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '"' + (st.href ? ' text-decoration="underline"' : '') + '>' + esc(st.label) + '</text>' +
+          '<text x="' + st.x + '" y="61" text-anchor="middle" font-size="10.5" font-weight="' + (st.flagged ? '800' : '400') + '" fill="' + subFill + '">' + esc(st.sub) + '</text>' +
           '</g>';
         svg += st.href
           ? ('<a href="' + esc(st.href) + '" target="_blank" rel="noopener">' + gMarkup + '</a>')
           : gMarkup;
       });
 
-      // ANTH 800 progress bar (right side)
-      const bx = 444, bw = 176, by = 21;
+      // Subtle divider separating milestone track above from ANTH 800 Credits bar beneath
+      svg += '<line x1="20" y1="76" x2="540" y2="76" stroke="#E5E7EB" stroke-width="1"/>';
+
+      // ANTH 800 progress bar (stacked cleanly beneath milestone line)
+      const bx = 20, bw = 520, by = 104;
       const fillW = Math.round(credPct * bw);
       const barFill = excessAnth800 ? '#C62828' : (credits >= 27 ? '#1B5E38' : '#85754D');
       const credTip = excessAnth800
         ? ('EXCESS ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (+' + (credits - 27) + ' excess credits beyond requirement).')
         : ('ANTH 800 Dissertation Credits: ' + credits + ' of 27 required (' + Math.round(credPct * 100) + '%)');
-      svg += '<g style="cursor:help" data-tip="' + esc(credTip) + '" aria-label="' + esc(credTip) + '">' +
-        '<text x="' + bx + '" y="13" font-size="11" font-weight="' + (excessAnth800 ? '800' : '600') + '" fill="' + (excessAnth800 ? '#C62828' : '#5F6368') + '">ANTH 800 CREDITS</text>' +
+      svg += '<g id="anth800BarGroup" style="cursor:help" data-tip="' + esc(credTip) + '" aria-label="' + esc(credTip) + '">' +
+        '<text x="' + bx + '" y="95" font-size="11" font-weight="' + (excessAnth800 ? '800' : '600') + '" fill="' + (excessAnth800 ? '#C62828' : '#5F6368') + '">ANTH 800 CREDITS</text>' +
+        '<text x="' + (bx + bw) + '" y="95" text-anchor="end" font-size="11.5" font-weight="' + (excessAnth800 ? '800' : '700') + '" fill="' + (excessAnth800 ? '#C62828' : '#1F2933') + '">' + credits + ' / 27 credits (' + Math.round((credits / 27) * 100) + '%)</text>' +
         '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="10" rx="1" fill="' + (excessAnth800 ? '#FEE2E2' : '#ECEAE4') + '"/>' +
         (fillW > 0 ? '<rect x="' + bx + '" y="' + by + '" width="' + fillW + '" height="10" rx="1" fill="' + barFill + '"/>' : '') +
-        '<line x1="' + (bx + bw) + '" y1="18" x2="' + (bx + bw) + '" y2="34" stroke="' + (excessAnth800 ? '#B91C1C' : '#331F5C') + '" stroke-width="1.5"/>' +
-        '<text x="' + bx + '" y="48" font-size="12" font-weight="' + (excessAnth800 ? '800' : '700') + '" fill="' + (excessAnth800 ? '#C62828' : '#1F2933') + '">' + credits + ' / 27 credits (' + Math.round((credits / 27) * 100) + '%)</text>' +
-        '<text x="' + bx + '" y="63" font-size="10.5" font-weight="' + (excessAnth800 ? '800' : '400') + '" fill="' + (excessAnth800 ? '#B91C1C' : '#5F6368') + '">' + (excessAnth800 ? ('Exceeds 27-credit requirement (+' + (credits - 27) + ')') : 'Dissertation requirement') + '</text>' +
+        '<line x1="' + (bx + bw) + '" y1="101" x2="' + (bx + bw) + '" y2="117" stroke="' + (excessAnth800 ? '#B91C1C' : '#331F5C') + '" stroke-width="1.5"/>' +
+        '<text x="' + bx + '" y="131" font-size="10.5" font-weight="' + (excessAnth800 ? '800' : '400') + '" fill="' + (excessAnth800 ? '#B91C1C' : '#5F6368') + '">' + (excessAnth800 ? ('Exceeds 27-credit requirement (+' + (credits - 27) + ')') : 'Dissertation requirement') + '</text>' +
         '</g>';
       svg += '</svg>';
       return svg;
     }
 
     /**
-     * Minimalist SVG 1b (Wave Q4 / Wave AA8 / Wave AG7): Chronological Per-Quarter / Per-Course OEA ACM Spark Bar Chart
+     * Minimalist SVG 1b (Wave Q4 / Wave AA8 / Wave AG7 / Wave AI1 / AI5): Chronological Per-Quarter / Per-Course OEA ACM Spark Bar Chart
      */
     function buildOeaSparkChartSvg(series, meanAcm, titlesMap, oeaFileIds) {
       const items = Array.isArray(series) ? series : [];
@@ -1203,19 +1212,21 @@
         ? items
         : (hasMean ? [{ quarterCode: 'Mean', barLabel: 'Mean', adjustedMedian: Number(meanAcm), hasScore: true, isGap: false, isAggregateFallback: true }] : []);
 
-      const pdfLinksHtml = files.length > 0
-        ? '<div class="oea-pdf-links">' +
-            files.map((fid, i) => {
-              const lbl = files.length > 1 ? ('OEA PDF ' + (i + 1) + ' ↗') : 'Open OEA PDF ↗';
-              const href = 'https://drive.google.com/file/d/' + encodeURIComponent(String(fid).trim()) + '/view';
-              return '<a class="oea-pdf-link" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="Open this student\'s uploaded OEA evaluation PDF in Google Drive" aria-label="' + esc(lbl) + '">' + esc(lbl) + '</a>';
-            }).join('') +
-          '</div>'
-        : '';
-
-      const reparseBtnHtml = files.length > 0
-        ? '<div style="margin-top:6px"><button type="button" id="btnReparseOea" class="btn-sm-verify" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button></div>'
-        : '';
+      function buildOeaActionsRowHtml(includeReparseBtn) {
+        if (!files.length) return '';
+        const linksHtml = files.map((fid, i) => {
+          const lbl = files.length > 1 ? ('OEA PDF ' + (i + 1) + ' ↗') : 'Open OEA PDF ↗';
+          const href = 'https://drive.google.com/file/d/' + encodeURIComponent(String(fid).trim()) + '/view';
+          return '<a class="oea-pdf-link" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="Open this student\'s uploaded OEA evaluation PDF in Google Drive" aria-label="' + esc(lbl) + '">' + esc(lbl) + '</a>';
+        }).join('');
+        const reparseBtn = includeReparseBtn
+          ? '<button type="button" id="btnReparseOea" class="btn-sm-verify" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button>'
+          : '';
+        return '<div class="oea-pdf-links oea-actions-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">' +
+          linksHtml +
+          reparseBtn +
+        '</div>';
+      }
 
       const _oeaStatus = typeof LAST_OEA_PARSE_STATUS !== 'undefined' ? LAST_OEA_PARSE_STATUS : '';
       const _oeaMsg = typeof LAST_OEA_PARSE_MSG !== 'undefined' ? LAST_OEA_PARSE_MSG : '';
@@ -1226,15 +1237,15 @@
         return '<div class="oea-spark-box" id="oeaSparkBox">' +
           '<div class="oea-spark-hdr"><span>OEA Adjusted Combined Median (ACM)</span><span class="num">No data</span></div>' +
           '<div class="muted" style="font-size:12px;padding:10px 0">No OEA Adjusted Combined Median (ACM) scores recorded yet.</div>' +
-          pdfLinksHtml +
-          reparseBtnHtml +
+          buildOeaActionsRowHtml(true) +
           parseStatusHtml +
         '</div>';
       }
 
       const n = effectiveItems.length;
-      const padL = 26, padR = 10, padT = 16, padB = 26;
-      const w = n > 6 ? Math.max(310, Math.min(620, padL + padR + n * 44)) : 310;
+      const padL = 26, padR = 10, padT = 13, padB = 30;
+      const minSlotW = 54;
+      const w = Math.max(310, padL + padR + n * minSlotW);
       const h = 94;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
@@ -1243,12 +1254,26 @@
       const baseY = padT + plotH;
 
       const slotW = plotW / Math.max(1, n);
-      const barW = Math.max(8, Math.min(28, Math.floor(slotW * 0.64)));
+      const barW = Math.max(10, Math.min(28, Math.floor(slotW * 0.56)));
       const scoredCount = effectiveItems.filter(x => x.hasScore).length;
       const isFallbackOnly = effectiveItems.every(x => x.isAggregateFallback);
-      const showValueLabels = n <= 10;
+      const showValueLabels = n <= 16;
 
-      let svg = '<svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="OEA Adjusted Combined Median (ACM) scores over time" style="display:block;max-width:' + Math.max(340, w) + 'px">';
+      function formatQuarterShort(q) {
+        const s = String(q || '').trim();
+        if (!s) return '';
+        const m = s.match(/^([A-Za-z]{2,4})\s*(\d{2,4})$/);
+        if (m) return m[1].toUpperCase() + ' ' + m[2].slice(-2);
+        return s;
+      }
+
+      function compactAxisText(s, maxLen) {
+        const txt = String(s || '').trim();
+        return txt.length > maxLen ? (txt.slice(0, maxLen - 1) + '…') : txt;
+      }
+
+      const minRenderW = n > 6 ? Math.min(w, 560) : 310;
+      let svg = '<div class="oea-chart-scroll"><svg width="100%" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="OEA Adjusted Combined Median (ACM) scores over time" style="display:block;min-width:' + minRenderW + 'px;max-width:' + Math.max(340, w) + 'px">';
       svg += '<line x1="' + padL + '" y1="' + baseY + '" x2="' + (padL + plotW) + '" y2="' + baseY + '" stroke="#D1D5DB" stroke-width="1"/>';
       svg += '<line x1="' + padL + '" y1="' + y4 + '" x2="' + (padL + plotW) + '" y2="' + y4 + '" stroke="#85754D" stroke-width="1" stroke-dasharray="2,2"/>';
       svg += '<text x="' + (padL - 4) + '" y="' + (padT + 4) + '" text-anchor="end" font-size="9" fill="#5F6368">5.0</text>';
@@ -1258,7 +1283,8 @@
       const scoredItems = effectiveItems.filter(x => x.hasScore);
       const hasMedianOnly = scoredItems.some(x => String(x.scoreType || '').toUpperCase() === 'MEDIAN');
       const hasAcmScore = scoredItems.some(x => String(x.scoreType || '').toUpperCase() !== 'MEDIAN');
-      const labelStride = n <= 8 ? 1 : (n <= 14 ? 2 : Math.ceil(n / 7));
+      const row1Y = baseY + 12;
+      const row2Y = baseY + 23;
       effectiveItems.forEach((pt, idx) => {
         const cx = padL + idx * slotW + slotW / 2;
         const bx = Math.round(cx - barW / 2);
@@ -1266,11 +1292,32 @@
         const cc = String(pt.courseCode || '').trim();
         const sec = String(pt.section || '').trim();
         const courseWithSec = cc ? (sec ? (cc + ' ' + sec) : cc) : '';
-        let xAxisLbl = String(pt.barLabel || qLabel || '').trim();
-        if (courseWithSec && sec && xAxisLbl.indexOf(sec) === -1) {
-          xAxisLbl = qLabel ? (qLabel + ' · ' + courseWithSec) : courseWithSec;
+        const qShort = formatQuarterShort(qLabel);
+
+        // Two-row x-axis labels (Row 1: course code, Row 2: quarter [+ section]) to eliminate horizontal overlap
+        let axisRow1 = '';
+        let axisRow2 = '';
+        if (pt.isAggregateFallback) {
+          axisRow1 = compactAxisText(String(pt.barLabel || qLabel || 'Mean'), 10);
+          axisRow2 = '';
+        } else if (pt.isGap || !pt.hasScore) {
+          axisRow1 = '';
+          axisRow2 = compactAxisText(qShort || String(pt.barLabel || ''), 10);
+        } else if (cc) {
+          axisRow1 = compactAxisText(cc, 10);
+          axisRow2 = compactAxisText(qShort ? (sec ? (qShort + ' ' + sec) : qShort) : sec, 10);
+        } else {
+          const rawBar = String(pt.barLabel || '').trim();
+          if (rawBar.indexOf('·') !== -1) {
+            const parts = rawBar.split('·').map(p => p.trim()).filter(Boolean);
+            axisRow1 = compactAxisText(parts[1] || parts[0] || '', 10);
+            axisRow2 = compactAxisText(formatQuarterShort(parts[0] || qLabel), 10);
+          } else {
+            axisRow1 = compactAxisText(qShort || rawBar, 10);
+            axisRow2 = '';
+          }
         }
-        const shortAxisLbl = xAxisLbl.length > 18 ? (xAxisLbl.slice(0, 17) + '…') : xAxisLbl;
+
         if (pt.isGap || !pt.hasScore) {
           const gapTip = (qLabel || 'Quarter') + ' · No TA appointment / OEA evaluation recorded';
           svg += '<g style="cursor:help" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' +
@@ -1299,14 +1346,17 @@
           const fillCol = pt.isAggregateFallback ? '#85754D' : '#4B2E83';
           svg += '<g style="cursor:help" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
             '<rect x="' + bx + '" y="' + topY + '" width="' + barW + '" height="' + bh + '" rx="1" fill="' + fillCol + '"/>' +
-            (showValueLabels ? ('<text x="' + Math.round(cx) + '" y="' + Math.max(10, topY - 3) + '" text-anchor="middle" font-size="8.5" font-weight="700" fill="' + fillCol + '">' + val.toFixed(1) + '</text>') : '') +
+            (showValueLabels ? ('<text x="' + Math.round(cx) + '" y="' + Math.max(9, topY - 2) + '" text-anchor="middle" font-size="8" font-weight="700" fill="' + fillCol + '">' + val.toFixed(1) + '</text>') : '') +
             '</g>';
         }
-        if (idx === 0 || idx === n - 1 || idx % labelStride === 0) {
-          svg += '<text x="' + Math.round(cx) + '" y="' + (h - 7) + '" text-anchor="middle" font-size="8.5" fill="#5F6368">' + esc(shortAxisLbl) + '</text>';
+        if (axisRow1) {
+          svg += '<text class="oea-axis-row1" x="' + Math.round(cx) + '" y="' + row1Y + '" text-anchor="middle" font-size="8" font-weight="600" fill="#374151">' + esc(axisRow1) + '</text>';
+        }
+        if (axisRow2) {
+          svg += '<text class="oea-axis-row2" x="' + Math.round(cx) + '" y="' + row2Y + '" text-anchor="middle" font-size="7.5" fill="#5F6368">' + esc(axisRow2) + '</text>';
         }
       });
-      svg += '</svg>';
+      svg += '</svg></div>';
 
       const rightStat = hasMean ? ('Mean ' + Number(meanAcm).toFixed(2) + ' / 5.0') : (scoredCount + ' eval(s)');
       const hdrTitle = (hasMedianOnly && !hasAcmScore)
@@ -1319,8 +1369,7 @@
         '<div class="oea-spark-hdr"><span>' + esc(hdrTitle) + '</span><span class="num">' + esc(rightStat) + '</span></div>' +
         svg +
         '<div class="muted" style="font-size:10.5px;margin-top:2px">' + esc(subNote) + '</div>' +
-        pdfLinksHtml +
-        (isFallbackOnly ? reparseBtnHtml : '') +
+        buildOeaActionsRowHtml(isFallbackOnly) +
         parseStatusHtml +
       '</div>';
     }
