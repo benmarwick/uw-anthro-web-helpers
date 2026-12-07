@@ -186,6 +186,7 @@
             <option value="Obtained UW MA">Priority 2: Obtained UW MA / passed comps</option>
             <option value="PhD Candidate">Priority 1: PhD Candidate (passed general exam)</option>
           </select>
+          <div id="seniorityPrefillNote" class="muted" style="font-size:12px;margin-top:4px"></div>
         </div>
       </div>
 
@@ -514,6 +515,29 @@
         badge.className = 'pill transcript';
       }
       bar.classList.add('show');
+    }
+
+    function formatSeniorityPriorityLabel(val) {
+      if (val === 'PhD Candidate') return 'Priority 1: PhD Candidate';
+      if (val === 'Obtained UW MA') return 'Priority 2: Obtained UW MA / passed comps';
+      if (val === 'Pre-comprehensive') return 'Priority 3: Pre-comprehensive';
+      return String(val || '');
+    }
+
+    function renderSeniorityPrefillNote(d) {
+      const el = document.getElementById('seniorityPrefillNote');
+      if (!el) return;
+      const inferred = d && d.rosterProfile && d.rosterProfile.inferredSeniority;
+      if (inferred) {
+        const lbl = formatSeniorityPriorityLabel(inferred);
+        if (d.existingApp) {
+          el.textContent = 'MyGrad record indicates ' + lbl + '. Update above only if your current standing differs (for example, recent comps, research competency paper, general exam, or external MA).';
+        } else {
+          el.textContent = 'Pre-filled from MyGrad (' + lbl + '). Confirm this matches your current standing, or update it if you recently passed comps, completed your research competency paper, passed your general exam, or entered with an external MA.';
+        }
+      } else {
+        el.textContent = 'Select your current ASE Part I-A-4 standing (contact the GPC if unsure).';
+      }
     }
 
     function hasFundingLetterAlreadyOnFile(d) {
@@ -927,6 +951,7 @@
       document.getElementById('qWiLbl').textContent = d.cycle.Quarter_WI || 'Winter';
       document.getElementById('qSpLbl').textContent = d.cycle.Quarter_SP || 'Spring';
       renderCycleWindow(d.cycle);
+      renderSeniorityPrefillNote(d);
       renderVerifiedFundingBanners(d);
       renderPrefillBanners(d);
 

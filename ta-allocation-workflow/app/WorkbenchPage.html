@@ -571,6 +571,7 @@
             <option value="ASSIGNED">Assigned</option>
             <option value="UNASSIGNED">Unassigned</option>
             <option value="ALERT">Academic Alert</option>
+            <option value="SENIORITY_MISMATCH">Seniority Mismatch vs. MyGrad</option>
           </select>
         </div>
         <div id="sumApplicantDirectory"></div>
@@ -3558,7 +3559,21 @@
         (zeroBuf.length ? zeroBuf.map(w => courseTipSpan(w.course, false) + ' ' + esc(w.quarter) + ' (' + w.eligible + '/' + w.slotsNeeded + ')').join('; ') : '<span class="muted">None</span>') +
         '</div>';
 
-      document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml;
+      const senAudit = (WB && WB.seniorityAudit) || { count: 0, items: [] };
+      const senItems = Array.isArray(senAudit.items) ? senAudit.items : [];
+      const senHtml = '<div id="sumSeniorityAuditBox" style="margin-top:10px"><strong style="font-size:12px">Seniority Check vs. MyGrad (' + senItems.length + '):</strong> ' +
+        (senItems.length
+          ? senItems.map(m => {
+              const tip = m.name + ': Self-reported ' + m.reportedSeniority + ' vs. MyGrad ' + m.mygradSeniority + '. ' + (m.evidence || '');
+              return '<span class="tip-cell" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+                studentProfileLink(m.name, m.email, false) +
+                ' <span class="tag" style="background:#FBF4E2;color:#7A5412;border-color:#D8BE86">Self: ' + esc(m.reportedSeniority) + ' vs. MyGrad: ' + esc(m.mygradSeniority) + '</span>' +
+              '</span>';
+            }).join('; ')
+          : '<span class="muted">All submitted applicants match MyGrad records.</span>') +
+        '</div>';
+
+      document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml + senHtml;
       renderApplicantDirectory();
     }
 
@@ -3654,12 +3669,14 @@
         }
       });
 
+      const senMismatchByEmail = (wb.seniorityAudit && wb.seniorityAudit.byEmail) || {};
       return Object.keys(byKey).map(k => {
         const rec = byKey[k];
         rec.assignments.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
         rec.rankedCourses.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || (a.rank === null ? 999 : a.rank) - (b.rank === null ? 999 : b.rank) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
         const status = rec.academicAlert ? 'ALERT' : (rec.assignments.length > 0 ? 'ASSIGNED' : 'UNASSIGNED');
-        return Object.assign({}, rec, { status: status });
+        const seniorityMismatch = rec.email ? (senMismatchByEmail[rec.email] || null) : null;
+        return Object.assign({}, rec, { status: status, seniorityMismatch: seniorityMismatch });
       }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
     }
 
@@ -3671,12 +3688,17 @@
       const sf = (document.getElementById('dirStatusFilter') && document.getElementById('dirStatusFilter').value) || 'ALL';
 
       const rows = allRows.filter(r => {
-        if (sf !== 'ALL' && r.status !== sf) return false;
+        if (sf === 'SENIORITY_MISMATCH') {
+          if (!r.seniorityMismatch) return false;
+        } else if (sf !== 'ALL' && r.status !== sf) {
+          return false;
+        }
         if (!qSearch) return true;
         const asgTxt = r.assignments.map(a => [a.quarter, a.courseCode, a.courseTitle, a.instructorName, a.status].join(' ')).join(' ');
         const rkTxt = r.rankedCourses.map(c => [c.quarter, c.courseCode, c.credentialStrength].join(' ')).join(' ');
         const elTxt = r.eligibilityFallback.map(e => [e.subfield, e.criterionId, e.label].join(' ')).join(' ');
-        const hay = [r.name, r.email, r.program, r.seniority, r.status, asgTxt, rkTxt, elTxt].join(' ').toLowerCase();
+        const smTxt = r.seniorityMismatch ? ('seniority mismatch ' + r.seniorityMismatch.mygradSeniority + ' ' + r.seniorityMismatch.evidence) : '';
+        const hay = [r.name, r.email, r.program, r.seniority, r.status, asgTxt, rkTxt, elTxt, smTxt].join(' ').toLowerCase();
         return hay.indexOf(qSearch) !== -1;
       });
 
@@ -3685,8 +3707,11 @@
         const asgCnt = allRows.filter(r => r.status === 'ASSIGNED').length;
         const unCnt = allRows.filter(r => r.status === 'UNASSIGNED').length;
         const alCnt = allRows.filter(r => r.status === 'ALERT').length;
+        const smCnt = allRows.filter(r => Boolean(r.seniorityMismatch)).length;
         const prefix = rows.length < allRows.length ? ('Showing ' + rows.length + ' of ' + allRows.length + ' · ') : (allRows.length + ' total · ');
-        cntEl.textContent = prefix + asgCnt + ' assigned · ' + unCnt + ' unassigned' + (alCnt > 0 ? (' · ' + alCnt + ' alert') : '');
+        cntEl.textContent = prefix + asgCnt + ' assigned · ' + unCnt + ' unassigned' +
+          (alCnt > 0 ? (' · ' + alCnt + ' alert') : '') +
+          (smCnt > 0 ? (' · ' + smCnt + ' seniority check') : '');
       }
 
       const bodyHtml = rows.map(r => {
@@ -3728,9 +3753,15 @@
           detailsHtml = '<span class="muted">' + (r.academicAlert ? esc(r.alertNote || 'Academic alert — ineligible') : 'No ranked or eligible courses recorded yet.') + '</span>';
         }
 
+        const senMismatchHtml = r.seniorityMismatch
+          ? '<div style="margin-top:3px"><span class="tag tip-cell" style="background:#FBF4E2;color:#7A5412;border-color:#D8BE86" data-tip="' +
+              esc('Self-reported ' + r.seniorityMismatch.reportedSeniority + ' vs. MyGrad ' + r.seniorityMismatch.mygradSeniority + '. ' + (r.seniorityMismatch.evidence || '')) +
+              '" aria-label="' + esc('Seniority mismatch: MyGrad shows ' + r.seniorityMismatch.mygradSeniority) +
+              '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.mygradSeniority) + ')</span></div>'
+          : '';
         return '<tr>' +
           '<td>' + studentProfileLink(r.name, r.email, true) + star + (r.email ? ('<div class="muted">' + esc(r.email) + '</div>') : '') + '</td>' +
-          '<td>' + esc(r.program || '—') + (r.seniority ? ('<div class="muted">' + esc(r.seniority) + '</div>') : '') + '</td>' +
+          '<td>' + esc(r.program || '—') + (r.seniority ? ('<div class="muted">' + esc(r.seniority) + '</div>') : '') + senMismatchHtml + '</td>' +
           '<td class="' + stClass + '">' + esc(stLabel) + '</td>' +
           '<td>' + detailsHtml + '</td>' +
           '</tr>';

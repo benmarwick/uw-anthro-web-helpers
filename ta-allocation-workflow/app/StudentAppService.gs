@@ -438,15 +438,118 @@ function inferProgramFromRoster_(row) {
 }
 
 /**
- * Q5: Infers ASE Part I-A-4 Seniority tier from Graduate Review Candidacy_Date
- * and UW_Degrees columns.
+ * Q5 / Wave AK1: Infers ASE Part I-A-4 Seniority tier from Graduate Review
+ * Candidacy_Date and UW_Degrees columns. Splits UW_Degrees into individual
+ * degree entries so non-Anthropology Master's degrees (e.g., Marine Affairs,
+ * MPH) and BA-Anthropology + non-Anthro Master's combinations never trigger
+ * false Priority 2 upgrades.
  */
 function inferSeniorityFromRoster_(row) {
   if (!row || typeof row !== 'object') return '';
   if (String(row.Candidacy_Date || '').trim()) return 'PhD Candidate';
-  const deg = String(row.UW_Degrees || '').trim();
-  if (/\bMA\b|\bM\.A\.|\bMPH\b|\bMS\b|\bMaster/i.test(deg)) return 'Obtained UW MA';
+  const rawDeg = String(row.UW_Degrees || '').trim();
+  if (rawDeg) {
+    const entries = rawDeg.split(/[;\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const hasAnthroMasters = entries.some(function (entry) {
+      if (/\bbachelor\b|\bb\.?\s*a\.?\b|\bb\.?\s*s\.?\b/i.test(entry) && !/\bmaster\b|\bm\.?\s*a\.?\b|\bm\.?\s*s\.?\b/i.test(entry)) {
+        return false;
+      }
+      const isMasters = /\b(?:master(?:\s+of\s+(?:arts|science))?|m\.?\s*a\.?|m\.?\s*s\.?)\b/i.test(entry) &&
+        !/\bbachelor\b/i.test(entry);
+      const isAnthro = /\b(?:anthropolog\w*|anth|archaeolog\w*|archy|bio\s*a|biological\s+anth\w*|sociocultural)\b/i.test(entry);
+      return isMasters && isAnthro;
+    });
+    if (hasAnthroMasters) return 'Obtained UW MA';
+  }
   return 'Pre-comprehensive';
+}
+
+/**
+ * Pure helper (Wave AK1): normalizes any seniority label into one of the three
+ * canonical ASE Part I-A-4 tiers ('PhD Candidate', 'Obtained UW MA', 'Pre-comprehensive').
+ */
+function normalizeSeniorityTier_(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (typeof canonicalSeniorityLabel_ === 'function') {
+    const canon = canonicalSeniorityLabel_(s);
+    if (canon === 'PhD Candidate' || canon === 'Obtained UW MA' || canon === 'Pre-comprehensive') return canon;
+  }
+  const low = s.toLowerCase();
+  if (/priority\s*1|phd\s*candidate|general\s*exam|candidacy/.test(low)) return 'PhD Candidate';
+  if (/priority\s*2|obtained\s*uw\s*ma|passed\s*comp|research\s*competency|\bma\b/.test(low)) return 'Obtained UW MA';
+  if (/priority\s*3|pre-?comp/.test(low)) return 'Pre-comprehensive';
+  return s;
+}
+
+/**
+ * Pure helper (Wave AK1): cross-checks submitted applications' self-reported
+ * Seniority against MyGrad Graduate Review `Students` records and flags
+ * discrepancies for GPC verification on the Allocation Workbench.
+ */
+function buildSeniorityMismatchAudit_(applications, gradStudentsRows) {
+  const apps = Array.isArray(applications) ? applications : [];
+  const roster = Array.isArray(gradStudentsRows) ? gradStudentsRows : [];
+  const rosterByEmail = {};
+  roster.forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const em = String(r.Email || r.Student_Email || '').trim().toLowerCase();
+    if (em) rosterByEmail[em] = r;
+  });
+
+  const items = [];
+  const byEmail = {};
+  apps.forEach(function (app) {
+    if (!app || typeof app !== 'object') return;
+    const em = String(app.Student_Email || '').trim().toLowerCase();
+    if (!em || !rosterByEmail[em]) return;
+    const rRow = rosterByEmail[em];
+    const reported = normalizeSeniorityTier_(app.Seniority);
+    const inferred = inferSeniorityFromRoster_(rRow);
+    if (!reported || !inferred || reported === inferred) return;
+
+    const candDate = String(rRow.Candidacy_Date || '').trim();
+    const uwDeg = String(rRow.UW_Degrees || '').trim();
+    const anth800 = Number(rRow.ANTH800_Credits || 0);
+    let evidence = '';
+    if (inferred === 'PhD Candidate') {
+      evidence = 'MyGrad shows Candidacy Date ' + candDate + ' (Priority 1: PhD Candidate).';
+    } else if (inferred === 'Obtained UW MA') {
+      evidence = 'MyGrad shows a UW Anthropology MA in UW_Degrees (Priority 2: Obtained UW MA).';
+    } else {
+      const notes = [];
+      if (uwDeg) notes.push('non-Anthro UW degree(s) on file');
+      if (anth800 > 0) notes.push(anth800 + ' ANTH 800 credits');
+      evidence = 'MyGrad has no Candidacy Date or UW Anthropology MA on record' +
+        (notes.length ? (' (' + notes.join('; ') + ')') : '') + '. Verify external MA, recent comps/RCP, or general exam.';
+    }
+
+    const name = (String(app.First_Name || '').trim() + ' ' + String(app.Last_Name || '').trim()).trim() ||
+      String(rRow.Name || em).trim();
+    const entry = {
+      email: em,
+      name: name,
+      applicationId: String(app.Application_ID || '').trim(),
+      program: String(app.Program || '').trim(),
+      reportedSeniority: reported,
+      mygradSeniority: inferred,
+      candidacyDate: candDate,
+      uwDegrees: uwDeg,
+      anth800Credits: isNaN(anth800) ? 0 : anth800,
+      evidence: evidence
+    };
+    items.push(entry);
+    byEmail[em] = entry;
+  });
+
+  items.sort(function (a, b) {
+    return String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+  });
+  return {
+    count: items.length,
+    items: items,
+    byEmail: byEmail
+  };
 }
 
 function enrichRosterProfile_(row, sourceTag) {
@@ -2751,6 +2854,7 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
   const mygradLinksByEmail = buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
+  const seniorityAudit = buildSeniorityMismatchAudit_(applications, gradStudentsRows);
 
   // Wave AI2: Backfill any still-blank Ranked_Applicants emails from Grad Review Students roster
   if (gradStudentsRows.length && ranked.some(function (r) { return !normalizeCandidateEmailValue_(r.Email); })) {
@@ -2954,6 +3058,7 @@ function getWorkbenchData(cycleId) {
     knownCourseOptions: rosterAndCourses.knownCourseOptions,
     courseTitles: courseTitles,
     mygradLinksByEmail: mygradLinksByEmail,
+    seniorityAudit: seniorityAudit,
     priorTaCountByEmail: priorTaCountByEmail,
     actionTimestamps: actionTimestamps,
     jobDescriptionSummary: jobDescriptionSummary,
@@ -4551,6 +4656,8 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMyGradName_,
     inferProgramFromRoster_,
     inferSeniorityFromRoster_,
+    normalizeSeniorityTier_,
+    buildSeniorityMismatchAudit_,
     enrichRosterProfile_,
     resolveVerifiedFundingForStudent_,
     resolveApplicationTargetCycle_,
