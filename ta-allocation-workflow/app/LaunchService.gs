@@ -4616,6 +4616,7 @@ function getLaunchDashboardData(cycleId) {
       academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
     },
     safeModeActive: safeModeActive,
+    safeModeEmailOnly: String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase().trim() === 'TRUE',
     isDryRunCycle: isDryRunCycle,
     activePortalCycleId: String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim(),
     promotedFromCycleId: promotedFromCycleId,
@@ -5105,6 +5106,9 @@ function setActiveCycleId(targetCycleId) {
     }
 
     SpreadsheetApp.flush();
+    if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+    const verifiedSettings = getSettings_();
+    const safeModeEmailOnly = String((verifiedSettings && verifiedSettings.SAFE_MODE_EMAIL_ONLY) || '').toUpperCase().trim() === 'TRUE';
 
     const appUrl = typeof getAppUrl_ === 'function' ? String(getAppUrl_() || '').replace(/\/+$/, '') : '';
     let publishedVersion = String(targetRow.Published_Version || 'v0.0').trim() || 'v0.0';
@@ -5125,7 +5129,8 @@ function setActiveCycleId(targetCycleId) {
       previousCycleId: previousCycleId,
       activeCycleId: canonicalCycleId,
       publishedVersion: publishedVersion,
-      isPublished: isPublished
+      isPublished: isPublished,
+      safeModeEmailOnly: safeModeEmailOnly
     });
 
     return {
@@ -5136,7 +5141,9 @@ function setActiveCycleId(targetCycleId) {
       facultyUpdateUrl: appUrl ? (appUrl + '?view=faculty-update') : '?view=faculty-update',
       aseDocUrl: appUrl ? (appUrl + '?view=ase-doc') : '?view=ase-doc',
       publishedVersion: publishedVersion,
-      isPublished: isPublished
+      isPublished: isPublished,
+      safeModeEmailOnly: safeModeEmailOnly,
+      safeModeActive: safeModeEmailOnly
     };
   } finally {
     lock.releaseLock();

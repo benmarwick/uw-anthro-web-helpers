@@ -313,7 +313,7 @@ test('E-TRANSCRIPT-1: StudentApplyPage removes #fileTranscript upload and Rankin
   assert(!applyHtml.includes('id="fileTranscript"'), 'StudentApplyPage must remove #fileTranscript input');
   assert(!applyHtml.includes("getElementById('fileTranscript')"), 'saveForm must not reference #fileTranscript');
   assert(applyHtml.includes('id="fileOea"') && applyHtml.includes('id="fileCv"'), 'OEA and CV uploads must remain intact');
-  assert(applyHtml.includes('accesses UW graduate transcripts directly via MyGrad'), 'Step 4 must explain MyGrad transcript access');
+  assert(!/Unofficial\s+Transcript/i.test(applyHtml), 'Step 4 must not mention Unofficial Transcript (removed in Wave AJ3b)');
 
   const analytics = rnk.computeWorkbenchAnalytics_(
     [

@@ -519,21 +519,25 @@ function lookupStudentFromGradReview_(email, activeCycleId) {
 function resolveVerifiedFundingForStudent_(email, cycleId, ledgerRows, incomingRow) {
   const target = String(email || '').trim().toLowerCase();
   const targetCycle = String(cycleId || '').trim();
-  const matches = (ledgerRows || []).filter(function (r) {
+  const cycleMatches = (ledgerRows || []).filter(function (r) {
     return r &&
       String(r.Student_Email || '').trim().toLowerCase() === target &&
-      String(r.Cycle_ID || '').trim() === targetCycle &&
-      String(r.Verification_Status || '').trim().toUpperCase() === 'GPC_VERIFIED';
+      String(r.Cycle_ID || '').trim() === targetCycle;
+  });
+  const verifiedMatches = cycleMatches.filter(function (r) {
+    return String(r.Verification_Status || '').trim().toUpperCase() === 'GPC_VERIFIED';
   });
 
-  if (matches.length) {
-    const row = matches[matches.length - 1];
+  if (verifiedMatches.length) {
+    const row = verifiedMatches[verifiedMatches.length - 1];
     const fundedAU = isTruthyYes_(row.Funded_AU);
     const fundedWI = isTruthyYes_(row.Funded_WI);
     const fundedSP = isTruthyYes_(row.Funded_SP);
     const anyFunded = fundedAU || fundedWI || fundedSP;
+    const archiveFileId = String(row.Archive_File_ID || row.Original_Legacy_File_ID || '').trim();
     return {
       verified: true,
+      hasLetterOnFile: true,
       anyFunded: anyFunded,
       ledgerId: String(row.Ledger_ID || ''),
       cycleId: targetCycle,
@@ -541,16 +545,47 @@ function resolveVerifiedFundingForStudent_(email, cycleId, ledgerRows, incomingR
       fundedWI: fundedWI,
       fundedSP: fundedSP,
       fundingType: String(row.Funding_Type || 'TA'),
-      archiveFileId: String(row.Archive_File_ID || '').trim(),
+      archiveFileId: archiveFileId,
       parsedExcerpt: String(row.Parsed_Excerpt || '').trim(),
       verifiedAt: String(row.Verified_At || ''),
       source: 'LEDGER'
     };
   }
 
+  // Wave AJ3a: Also detect any non-EXEMPT ledger entry for this cycle that already has an offer letter file archived
+  const letterFileMatches = cycleMatches.filter(function (r) {
+    const st = String(r.Verification_Status || '').trim().toUpperCase();
+    const fid = String(r.Archive_File_ID || r.Original_Legacy_File_ID || '').trim();
+    return st !== 'EXEMPT' && Boolean(fid);
+  });
+  if (letterFileMatches.length) {
+    const row = letterFileMatches[letterFileMatches.length - 1];
+    const fundedAU = isTruthyYes_(row.Funded_AU);
+    const fundedWI = isTruthyYes_(row.Funded_WI);
+    const fundedSP = isTruthyYes_(row.Funded_SP);
+    const anyFunded = fundedAU || fundedWI || fundedSP;
+    const archiveFileId = String(row.Archive_File_ID || row.Original_Legacy_File_ID || '').trim();
+    return {
+      verified: false,
+      hasLetterOnFile: true,
+      anyFunded: anyFunded,
+      ledgerId: String(row.Ledger_ID || ''),
+      cycleId: targetCycle,
+      fundedAU: fundedAU,
+      fundedWI: fundedWI,
+      fundedSP: fundedSP,
+      fundingType: String(row.Funding_Type || 'TA'),
+      archiveFileId: archiveFileId,
+      parsedExcerpt: String(row.Parsed_Excerpt || '').trim(),
+      verifiedAt: String(row.Verified_At || ''),
+      source: 'LEDGER_FILE'
+    };
+  }
+
   if (incomingRow && (isTruthyYes_(incomingRow.Funded_AU) || isTruthyYes_(incomingRow.Funded_WI) || isTruthyYes_(incomingRow.Funded_SP))) {
     return {
       verified: false,
+      hasLetterOnFile: false,
       hasIncomingFundingHint: true,
       anyFunded: true,
       ledgerId: '',
@@ -1128,9 +1163,66 @@ function buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows) {
   return map;
 }
 
-function getStudentApplicationData() {
+/**
+ * Pure helper (Wave AJ1): resolves which cycle ?view=apply serves.
+ * Regular students always receive Settings.ACTIVE_CYCLE_ID; admins opening
+ * ?view=apply&cycle=<cycleId> from Launch preview that exact requested cycle.
+ */
+function resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, allCycles) {
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const activePortalCycleId = String(s.ACTIVE_CYCLE_ID || (typeof CONFIG !== 'undefined' ? CONFIG.ACTIVE_CYCLE_ID : '') || '2027-28').trim();
+  const rows = Array.isArray(allCycles) ? allCycles : [];
+  const req = isAdmin ? String(requestedCycleId || '').trim() : '';
+  let targetCycleId = activePortalCycleId;
+  if (req) {
+    if (typeof resolveExistingOrPromotedCycleId_ === 'function') {
+      const resolved = resolveExistingOrPromotedCycleId_(req, rows, activePortalCycleId);
+      targetCycleId = String((resolved && resolved.cycleId) || req).trim();
+    } else {
+      targetCycleId = req;
+    }
+  }
+  const targetLower = targetCycleId.toLowerCase();
+  const matches = rows.filter(function (c) {
+    return c && String(c.Cycle_ID || '').trim().toLowerCase() === targetLower;
+  });
+  let cycle = matches.length ? matches[matches.length - 1] : null;
+  if (!cycle) {
+    const ym = targetCycleId.match(/^(\d{4})-(\d{2})/);
+    const sy2 = ym ? ym[1].slice(-2) : '27';
+    const ey2 = ym ? ym[2] : '28';
+    cycle = {
+      Cycle_ID: targetCycleId,
+      Status: /-DRYRUN$/i.test(targetCycleId) ? 'DRY_RUN' : 'DRAFT',
+      Quarter_AU: 'AUT' + sy2,
+      Quarter_WI: 'WIN' + ey2,
+      Quarter_SP: 'SPR' + ey2,
+      Contract_Start_AU: '16 Sep ' + sy2,
+      Contract_Start_WI: '16 Dec ' + sy2,
+      Contract_Start_SP: '16 Mar ' + ey2,
+      Faculty_Review_Open: '',
+      Faculty_Review_Due: '',
+      App_Open_Date: '',
+      App_Due_Date: ''
+    };
+  }
+  const canonicalCycleId = String(cycle.Cycle_ID || targetCycleId).trim();
+  const isCyclePreview = Boolean(isAdmin && activePortalCycleId && canonicalCycleId.toLowerCase() !== activePortalCycleId.toLowerCase());
+  return {
+    cycle: cycle,
+    activePortalCycleId: activePortalCycleId,
+    isCyclePreview: isCyclePreview
+  };
+}
+
+function getStudentApplicationData(requestedCycleId) {
   const email = assertUwUser_();
-  const cycle = getActiveCycleRow_();
+  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
+  const settings = getSettings_();
+  let allCycles = [];
+  try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
+  const targetInfo = resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, allCycles);
+  const cycle = targetInfo.cycle || getActiveCycleRow_();
   const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
 
   // Exclude Summer-only courses from academic-year eligibility display
@@ -1181,8 +1273,11 @@ function getStudentApplicationData() {
 
   return {
     viewerEmail: email,
+    isAdmin: isAdmin,
     appUrl: getAppUrl_(),
     cycle: cycle,
+    activePortalCycleId: targetInfo.activePortalCycleId,
+    isCyclePreview: targetInfo.isCyclePreview,
     rosterProfile: rosterProfile,
     priorHistory: priorHistory,
     criteriaBySubfield: ase.criteriaBySubfield,
@@ -1311,34 +1406,146 @@ function saveUploadedBlob_(folderName, filePrefix, fileObj) {
 }
 
 /**
- * Wave I2: Pure validator requiring a current-cycle funding offer letter upload
- * whenever a student submits a final application claiming any guaranteed funding
- * quarter (AU/WI/SP). Never waives upload based on prior-year Student_Funding_Ledger.
+ * Wave AJ3a: Pure validator requiring an offer letter with guaranteed funding
+ * details whenever a student submits a final application claiming guaranteed
+ * funding AND the department does not already have a funding offer letter on
+ * file for that student in this cycle (via existingApp or Student_Funding_Ledger).
  */
-function validateFundingLetterUploadRequirement_(payload, existingApp) {
+function validateFundingLetterUploadRequirement_(payload, existingApp, verifiedFunding) {
   const p = payload || {};
   if (!p.submitFinal) return { ok: true, error: '' };
   const anyFunded = Boolean(p.selfFundedAU || p.selfFundedWI || p.selfFundedSP);
   if (!anyFunded) return { ok: true, error: '' };
-  const hasCurrentCycleLetter = Boolean(
+  const hasLetterAlreadyOnFile = Boolean(
     String(p.fundingLetterFileId || '').trim() ||
     (p.uploads && p.uploads.fundingLetter) ||
-    (existingApp && String(existingApp.Funding_Letter_File_ID || '').trim())
+    (existingApp && String(existingApp.Funding_Letter_File_ID || '').trim()) ||
+    (verifiedFunding && (verifiedFunding.hasLetterOnFile || verifiedFunding.verified || String(verifiedFunding.archiveFileId || '').trim()))
   );
-  if (!hasCurrentCycleLetter) {
+  if (!hasLetterAlreadyOnFile) {
     return {
       ok: false,
-      error: 'Please upload your guaranteed funding offer letter PDF in Step 4 before submitting. A funding offer letter upload is required on every application claiming guaranteed funding.'
+      error: 'Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Step 4 before submitting.'
     };
   }
   return { ok: true, error: '' };
 }
 
+/**
+ * Pure helper (Wave AJ5): builds the automatic warm-ochre confirmation email
+ * sent to a graduate student right after submitting their TA application.
+ */
+function buildStudentApplicationConfirmationEmail_(opts) {
+  const o = opts || {};
+  const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const cycle = o.cycle || {};
+  const cycleId = String(cycle.Cycle_ID || o.cycleId || '').trim() || '2027-28';
+  const rec = o.record || {};
+  const isUpdate = Boolean(o.isUpdate);
+  const firstName = String(rec.First_Name || o.firstName || '').trim();
+  const greetingName = firstName || 'Graduate Student';
+  const appId = String(rec.Application_ID || o.applicationId || '').trim();
+  const appUrl = String(o.appUrl || settings.APP_URL || '').replace(/\/+$/, '');
+  const applyLinkUrl = appUrl ? (appUrl + '?view=apply') : '';
+  const dueDate = String(cycle.App_Due_Date || '').trim();
+
+  const qAU = String(cycle.Quarter_AU || 'Autumn').trim();
+  const qWI = String(cycle.Quarter_WI || 'Winter').trim();
+  const qSP = String(cycle.Quarter_SP || 'Spring').trim();
+  const availList = [
+    String(rec.Avail_AU || '').toUpperCase() === 'YES' ? qAU : '',
+    String(rec.Avail_WI || '').toUpperCase() === 'YES' ? qWI : '',
+    String(rec.Avail_SP || '').toUpperCase() === 'YES' ? qSP : ''
+  ].filter(Boolean);
+  const fundedList = [
+    String(rec.Self_Funded_AU || '').toUpperCase() === 'YES' ? qAU : '',
+    String(rec.Self_Funded_WI || '').toUpperCase() === 'YES' ? qWI : '',
+    String(rec.Self_Funded_SP || '').toUpperCase() === 'YES' ? qSP : ''
+  ].filter(Boolean);
+
+  const criteriaCount = Number(o.criteriaCount || 0);
+  const priorTaCount = Number(rec.Prior_TA_Count || 0);
+  const fileNotes = [];
+  if (fundedList.length) {
+    if (o.uploadedNewFundingLetter) fileNotes.push('guaranteed funding offer letter uploaded');
+    else if (o.reusedVerifiedFunding || rec.Funding_Letter_File_ID) fileNotes.push('guaranteed funding offer letter on file');
+  }
+  if (rec.CV_File_ID) fileNotes.push('CV on file');
+  const oeaCount = String(rec.OEA_File_IDs || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean).length;
+  if (oeaCount) fileNotes.push(oeaCount + ' OEA evaluation PDF(s) on file');
+
+  const prefix = (settings && settings.EMAIL_PREFIX_ALLOC) || '[TA Allocation]';
+  const subject = prefix + ' ' + (isUpdate ? 'Application Updated' : 'Application Received') +
+    ' — ' + cycleId + ' Graduate TA Application';
+
+  const summaryBits = [
+    'Program: ' + (rec.Program || 'Not specified'),
+    'Seniority: ' + (rec.Seniority || 'Not specified'),
+    'Available quarters: ' + (availList.length ? availList.join(', ') : 'None selected'),
+    'Guaranteed funding quarters: ' + (fundedList.length ? fundedList.join(', ') : 'None'),
+    'Prior TA quarters listed: ' + priorTaCount,
+    'Eligibility criteria checked: ' + criteriaCount
+  ];
+  if (fileNotes.length) {
+    summaryBits.push('Supporting documents: ' + fileNotes.join(', '));
+  }
+
+  const beforeParas = [
+    epara_(
+      et_('We have received your '),
+      eb_(cycleId + ' UW Anthropology Graduate TA Application'),
+      et_(' (Reference ID: ' + appId + ').')
+    ),
+    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
+  ];
+  const afterParas = [
+    applyLinkUrl
+      ? epara_(
+          et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + ' at the '),
+          el_('Graduate TA Application portal', applyLinkUrl),
+          et_('.')
+        )
+      : epara_(et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + '.')),
+    epara_(et_('If you notice anything that needs correction or have questions about guaranteed funding or course eligibility, simply reply to this email.'))
+  ];
+
+  const rendered = typeof renderTaAllocEmail_ === 'function'
+    ? renderTaAllocEmail_({
+        settings: settings,
+        greeting: 'Dear ' + greetingName + ',',
+        before: beforeParas,
+        after: afterParas,
+        signInNote: 'Sign in with your @uw.edu Google account when opening the application portal.',
+        referenceId: appId || ('APP-' + cycleId)
+      })
+    : {
+        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + cycleId + ' TA Application (' + appId + ').</p></div>',
+        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + cycleId + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
+        senderName: (settings.GPC_NAME || 'Ben Marwick') + ', Graduate Program Coordinator (UW Anthropology)',
+        replyTo: settings.GPC_EMAIL || 'bmarwick@uw.edu'
+      };
+
+  return {
+    to: String(rec.Student_Email || o.email || '').trim().toLowerCase(),
+    subject: subject,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo,
+    cycle: cycle,
+    cycleId: cycleId
+  };
+}
+
 function saveStudentApplication(rawPayload) {
   const email = assertUwUser_();
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
-  const cycle = getActiveCycleRow_();
+  const settings = getSettings_();
+  let allCycles = [];
+  try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
   const inputPayload = rawPayload || {};
+  const targetInfo = resolveApplicationTargetCycle_(inputPayload.cycleId, isAdmin, settings, allCycles);
+  const cycle = targetInfo.cycle || getActiveCycleRow_();
   const isFinal = Boolean(inputPayload.submitFinal);
   const now = new Date().toISOString();
 
@@ -1347,7 +1554,7 @@ function saveStudentApplication(rawPayload) {
     throw new Error('Another application save is in progress. Please retry in a few seconds.');
   }
   try {
-    // Check Q6 verified funding ledger for informational context & GPC cross-check (never waives upload per Wave I2)
+    // Check Student_Funding_Ledger for existing offer letter & verified funding for this cycle (Wave AJ3a)
     let verifiedFunding = null;
     try {
       const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
@@ -1395,7 +1602,7 @@ function saveStudentApplication(rawPayload) {
       if (!String(payload.program || '').trim()) {
         throw new Error('Please select your graduate program.');
       }
-      const fundingReq = validateFundingLetterUploadRequirement_(payload, existing);
+      const fundingReq = validateFundingLetterUploadRequirement_(payload, existing, verifiedFunding);
       if (!fundingReq.ok) {
         throw new Error(fundingReq.error);
       }
@@ -1406,9 +1613,12 @@ function saveStudentApplication(rawPayload) {
     const filePrefix = cycle.Cycle_ID + '_' + email.split('@')[0];
 
     const uploadedNewFundingLetter = Boolean(uploads.fundingLetter);
-    const fundingFileId = uploadedNewFundingLetter
+    let fundingFileId = uploadedNewFundingLetter
       ? saveUploadedBlob_('Funding_Letters', filePrefix + '_Funding', uploads.fundingLetter)
       : trustedFundingClientId;
+    if (!fundingFileId && verifiedFunding && verifiedFunding.archiveFileId && (payload.selfFundedAU || payload.selfFundedWI || payload.selfFundedSP)) {
+      fundingFileId = verifiedFunding.archiveFileId;
+    }
 
     const cvFileId = uploads.cv
       ? saveUploadedBlob_('CVs', filePrefix + '_CV', uploads.cv)
@@ -1426,7 +1636,7 @@ function saveStudentApplication(rawPayload) {
       oeaIds = saved.join(',');
     }
 
-    // Resolve funding verification fields when reusing Q6 verified ledger
+    // Resolve funding verification fields when reusing ledger offer letter on file
     const selfAU = Boolean(payload.selfFundedAU);
     const selfWI = Boolean(payload.selfFundedWI);
     const selfSP = Boolean(payload.selfFundedSP);
@@ -1458,6 +1668,7 @@ function saveStudentApplication(rawPayload) {
     }
 
     const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
+    const wasAlreadySubmitted = Boolean(existing && String(existing.Status || '').toUpperCase() === 'SUBMITTED');
     const record = {
       Application_ID: appId,
       Cycle_ID: cycle.Cycle_ID,
@@ -1538,14 +1749,70 @@ function saveStudentApplication(rawPayload) {
     }
 
     if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+
+    // Wave AJ5: Automatic warm-ochre confirmation email to student after final submission (best-effort; respects Safe Mode)
+    let confirmationEmailSent = false;
+    let confirmationEmailRedirected = false;
+    let confirmationEmailError = '';
+    if (isFinal && typeof sendFormattedTaEmail_ === 'function') {
+      try {
+        const mailParams = buildStudentApplicationConfirmationEmail_({
+          settings: settings,
+          cycle: cycle,
+          record: record,
+          email: email,
+          isUpdate: wasAlreadySubmitted,
+          criteriaCount: newRows.length,
+          uploadedNewFundingLetter: uploadedNewFundingLetter,
+          reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && (verifiedFunding.hasLetterOnFile || verifiedFunding.verified)),
+          appUrl: typeof getAppUrl_ === 'function' ? getAppUrl_() : (settings.APP_URL || '')
+        });
+        const mailRes = sendFormattedTaEmail_(mailParams);
+        confirmationEmailSent = true;
+        confirmationEmailRedirected = Boolean(mailRes && mailRes.redirected);
+        try {
+          appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+            Email_ID: 'EML-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900),
+            Timestamp: now,
+            Cycle_ID: cycle.Cycle_ID,
+            Assignment_ID: appId,
+            Email_Type: 'APPLICATION_CONFIRMATION',
+            To_Email: (mailRes && mailRes.to) || email,
+            CC_Email: (mailRes && mailRes.cc) || '',
+            Subject: (mailRes && mailRes.subject) || mailParams.subject,
+            Status: confirmationEmailRedirected ? 'SAFE_MODE_REDIRECTED' : 'SENT',
+            Notes: confirmationEmailRedirected ? ('Original recipient: ' + email) : 'Automatic student submission confirmation'
+          });
+        } catch (logErr) {}
+      } catch (mailErr) {
+        confirmationEmailError = mailErr && mailErr.message ? mailErr.message : String(mailErr);
+      }
+    }
+
     logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
+      cycleId: cycle.Cycle_ID,
       criteriaCount: newRows.length,
       priorTaCount: priorRows.length,
       prefillReviewed: Boolean(payload.prefillReviewed),
-      reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && verifiedFunding.verified)
+      reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && (verifiedFunding.hasLetterOnFile || verifiedFunding.verified)),
+      confirmationEmailSent: confirmationEmailSent,
+      confirmationEmailRedirected: confirmationEmailRedirected
     });
 
-    return { success: true, applicationId: appId, status: record.Status, savedAt: now };
+    return {
+      success: true,
+      applicationId: appId,
+      cycleId: cycle.Cycle_ID,
+      status: record.Status,
+      savedAt: now,
+      submittedAt: record.Submitted_At,
+      fundingLetterFileId: fundingFileId,
+      cvFileId: cvFileId,
+      oeaFileIds: oeaIds,
+      confirmationEmailSent: confirmationEmailSent,
+      confirmationEmailRedirected: confirmationEmailRedirected,
+      confirmationEmailError: confirmationEmailError
+    };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -4286,6 +4553,8 @@ if (typeof module !== 'undefined' && module.exports) {
     inferSeniorityFromRoster_,
     enrichRosterProfile_,
     resolveVerifiedFundingForStudent_,
+    resolveApplicationTargetCycle_,
+    buildStudentApplicationConfirmationEmail_,
     validateUploadedFile_,
     resolveTrustedApplicationFileId_,
     validateFundingLetterUploadRequirement_,

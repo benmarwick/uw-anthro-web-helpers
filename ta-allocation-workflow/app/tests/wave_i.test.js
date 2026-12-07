@@ -209,16 +209,17 @@ test('I1: LaunchPage.html wires #syncRosterMyGradBtn prefill protocol, 3-step ch
 });
 
 // ---------------------------------------------------------------------------
-// 5. I2: validateFundingLetterUploadRequirement_ enforces mandatory upload on every funded final submission
+// 5. I2 / AJ3a: validateFundingLetterUploadRequirement_ requires upload when funded
+//    and no funding letter is already on file; waives when already on file (Wave AJ3a)
 // ---------------------------------------------------------------------------
-test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload on every funded final submission (never waives via ledger)', () => {
-  // Funded final submission with no upload & no current-cycle draft file -> MUST FAIL
+test('I2/AJ3a: validateFundingLetterUploadRequirement_ requires upload when funded & missing, waives when already on file', () => {
+  // Funded final submission with no upload, no current-cycle draft file, and no ledger letter -> MUST FAIL
   const missing = stu.validateFundingLetterUploadRequirement_({
     submitFinal: true,
     selfFundedAU: true,
     selfFundedWI: false,
     selfFundedSP: false
-  }, null);
+  }, null, null);
   assert.strictEqual(missing.ok, false);
   assert(missing.error.toLowerCase().includes('upload'));
 
@@ -228,7 +229,7 @@ test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload 
       submitFinal: true,
       selfFundedWI: true,
       uploads: { fundingLetter: { name: 'offer.pdf', mimeType: 'application/pdf', base64: 'JVBERi0=' } }
-    }, null).ok,
+    }, null, null).ok,
     true
   );
 
@@ -237,7 +238,7 @@ test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload 
     stu.validateFundingLetterUploadRequirement_({
       submitFinal: true,
       selfFundedSP: true
-    }, { Funding_Letter_File_ID: 'drive-file-2027' }).ok,
+    }, { Funding_Letter_File_ID: 'drive-file-2027' }, null).ok,
     true
   );
 
@@ -247,7 +248,16 @@ test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload 
       submitFinal: true,
       selfFundedAU: true,
       fundingLetterFileId: 'drive-file-2027'
-    }, null).ok,
+    }, null, null).ok,
+    true
+  );
+
+  // Funded final submission with verifiedFunding letter already on file -> PASS (Wave AJ3a)
+  assert.strictEqual(
+    stu.validateFundingLetterUploadRequirement_({
+      submitFinal: true,
+      selfFundedAU: true
+    }, null, { verified: true, hasLetterOnFile: true, archiveFileId: 'arch-letter-1' }).ok,
     true
   );
 
@@ -256,7 +266,7 @@ test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload 
     stu.validateFundingLetterUploadRequirement_({
       submitFinal: false,
       selfFundedAU: true
-    }, null).ok,
+    }, null, null).ok,
     true
   );
 
@@ -267,25 +277,25 @@ test('I2: validateFundingLetterUploadRequirement_ requires current-cycle upload 
       selfFundedAU: false,
       selfFundedWI: false,
       selfFundedSP: false
-    }, null).ok,
+    }, null, null).ok,
     true
   );
 
-  // Verify saveStudentApplication() wires validator and never copies verifiedFunding.archiveFileId
+  // Verify saveStudentApplication() wires validator with verifiedFunding
   const stuGs = fs.readFileSync(path.join(appDir, 'StudentAppService.gs'), 'utf8');
-  assert(stuGs.includes('validateFundingLetterUploadRequirement_(payload, existing)'));
-  assert(!stuGs.includes('verifiedFunding.archiveFileId'), 'saveStudentApplication must not silently copy prior-year archiveFileId as current-cycle upload');
+  assert(stuGs.includes('validateFundingLetterUploadRequirement_(payload, existing, verifiedFunding)'));
 });
 
 // ---------------------------------------------------------------------------
-// 6. I2: StudentApplyPage.html enforces upload client-side & informs students of prior records
+// 6. I2 / AJ3a: StudentApplyPage.html hides upload box when letter is already on file,
+//    and requires upload client-side when funded and missing
 // ---------------------------------------------------------------------------
-test('I2: StudentApplyPage.html requires funding letter upload in Step 4 and blocks final submit when missing', () => {
+test('I2/AJ3a: StudentApplyPage.html hides funding upload when letter is on file and blocks final submit when missing', () => {
   const html = fs.readFileSync(path.join(appDir, 'StudentApplyPage.html'), 'utf8');
-  assert(!html.includes('optional — verified letter already on file'), 'Old optional-waiver label must be removed');
-  assert(!html.includes('verifiedFunding.archiveFileId'), 'Client saveForm must not substitute archiveFileId for current-cycle upload');
-  assert(html.includes('must still upload your current funding offer letter PDF in Step 4 before submitting'));
-  assert(html.includes('if (submitFinal && anyFunded && !fFund && !existingFundingFileId)'));
+  assert(html.includes('function hasFundingLetterAlreadyOnFile(d)'));
+  assert(html.includes('id="fundingOnFileBanner"'));
+  assert(html.includes('const needsFundingUpload = funded.length > 0 && !alreadyHasLetter;'));
+  assert(html.includes('if (submitFinal && anyFunded && !fFund && !alreadyHasLetter)'));
   assert(html.includes('goStep(4);'));
   assert(html.includes('id="fileFunding"') && html.includes('onchange="renderReviewSummary()"'));
 });

@@ -416,6 +416,7 @@ function upsertSetting_(key, value, description) {
   if (!k) return;
   const v = value !== undefined && value !== null ? String(value).trim() : '';
   const lastRow = sh.getLastRow();
+  let matched = false;
   if (lastRow > 1) {
     const rows = sh.getRange(2, 1, lastRow - 1, 3).getValues();
     for (let i = 0; i < rows.length; i++) {
@@ -424,12 +425,13 @@ function upsertSetting_(key, value, description) {
         if (description !== undefined && !String(rows[i][2] || '').trim()) {
           sh.getRange(i + 2, 3).setValue(String(description));
         }
-        SETTINGS_CACHE_ = null;
-        return;
+        matched = true;
       }
     }
   }
-  sh.appendRow([k, v, description !== undefined ? String(description) : '']);
+  if (!matched) {
+    sh.appendRow([k, v, description !== undefined ? String(description) : '']);
+  }
   SETTINGS_CACHE_ = null;
 }
 

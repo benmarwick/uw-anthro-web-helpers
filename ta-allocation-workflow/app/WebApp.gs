@@ -51,8 +51,9 @@ function doGet(e) {
 
   const activeCycle = getSettings_().ACTIVE_CYCLE_ID;
   const requestedCycle = String((params && params.cycle) || '').trim();
+  const viewerIsAdmin = isAdminEmail_(email);
   let cycleId = activeCycle;
-  if ((view === 'workbench' || view === 'launch') && requestedCycle) {
+  if ((view === 'workbench' || view === 'launch' || (view === 'apply' && viewerIsAdmin)) && requestedCycle) {
     let allCycles = [];
     try {
       allCycles = readTabObjects_(CONFIG.TABS.CYCLES);

@@ -131,7 +131,7 @@
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
   </style>
 </head>
-<body>
+<body data-cycle="<?= cycleId ?>">
   <header>
     <div style="max-width:980px;margin:0 auto" class="row">
       <div>
@@ -146,6 +146,7 @@
   </header>
 
   <main>
+    <div id="cyclePreviewBanner" class="tip warn" style="display:none" role="status"></div>
     <div id="cycleWindowBar" class="window-bar" role="status">
       <div id="cycleWindowText"></div>
       <div id="cycleWindowBadge" class="pill"></div>
@@ -163,7 +164,7 @@
     <section class="section active card" id="sec-1">
       <h2 style="margin-top:0;color:var(--primary)">Step 1: Applicant Profile, Standing &amp; Guaranteed Funding</h2>
       <div class="tip">
-        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, answer <strong>Yes</strong> below and upload your guaranteed funding offer letter PDF in Step 4 so the GPC can verify and protect your funded quarters.
+        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, check those quarters below. In Step 4, you will only be asked to upload your funding offer letter if the department does not already have one on file for you.
       </div>
       <div id="verifiedFundingStep1Banner" class="tip ok" style="display:none"></div>
       <div class="grid2">
@@ -279,14 +280,15 @@
       <div class="tip">
         <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted.
       </div>
+      <div id="fundingOnFileBanner" class="tip ok" style="display:none"></div>
       <div id="fundingUploadWrap" class="upload-card gold-card">
         <div id="verifiedFundingStep4Banner" class="tip ok" style="display:none;margin-bottom:10px"></div>
         <div class="upload-card-head">
-          <label for="fileFunding" id="fundingUploadLabel">Guaranteed Funding Offer Letter PDF</label>
+          <label for="fileFunding" id="fundingUploadLabel">Offer Letter with Details of Guaranteed Funding (PDF or Word)</label>
           <span class="pill amber">Required if funded</span>
         </div>
         <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.doc" onchange="renderReviewSummary()">
-        <div class="upload-help" id="fundingFileNote">Upload your guaranteed funding offer letter PDF before submitting (required on every funded application).</div>
+        <div class="upload-help" id="fundingFileNote">Upload your offer letter with details of your guaranteed funding before submitting.</div>
       </div>
       <div class="grid2">
         <div class="upload-card" style="margin-bottom:0">
@@ -305,10 +307,6 @@
           <input type="file" id="fileCv" class="upload-input" accept=".pdf,.docx" onchange="renderReviewSummary()">
           <div class="upload-help">PDF or Word document showing relevant coursework and teaching experience.</div>
         </div>
-      </div>
-      <div class="tip" style="margin-top:12px;margin-bottom:0">
-        <strong>Unofficial Transcript (<a class="ase-lnk" data-sec="D.4" target="_blank" href="#">Section D.4</a>):</strong>
-        No upload needed. UW Anthropology accesses UW graduate transcripts directly via MyGrad when reviewing applications.
       </div>
 
       <div id="reviewSummary" class="summary-card"></div>
@@ -332,6 +330,7 @@
 
   <script>
     let APP = null;
+    const REQUESTED_CYCLE_ID = String(document.body.getAttribute('data-cycle') || '').trim();
     let ACTIVE_SUB = 'ANTH';
     const SELECTED_IDS = new Set();
     let IS_DIRTY = false;
@@ -517,33 +516,51 @@
       bar.classList.add('show');
     }
 
+    function hasFundingLetterAlreadyOnFile(d) {
+      if (!d) return false;
+      if (d.existingApp && String(d.existingApp.Funding_Letter_File_ID || '').trim()) return true;
+      const vf = d.verifiedFunding;
+      if (vf && (vf.hasLetterOnFile || vf.verified || String(vf.archiveFileId || '').trim())) return true;
+      return false;
+    }
+
     function renderVerifiedFundingBanners(d) {
-      const hasDraftLetter = Boolean(d && d.existingApp && d.existingApp.Funding_Letter_File_ID);
-      if (hasDraftLetter) {
-        document.getElementById('fundingFileNote').textContent = 'A guaranteed funding offer letter is already attached to your current-cycle application. Upload a new file only to replace it.';
-      } else {
-        document.getElementById('fundingFileNote').textContent = 'Upload your current guaranteed funding offer letter PDF before submitting (required on every application claiming Guaranteed Funding).';
-      }
-
+      const hasLetter = hasFundingLetterAlreadyOnFile(d);
       const vf = d && d.verifiedFunding;
-      if (!vf || !vf.verified) return;
-      const qLabels = [
-        vf.fundedAU ? (d.cycle.Quarter_AU || 'Autumn') : '',
-        vf.fundedWI ? (d.cycle.Quarter_WI || 'Winter') : '',
-        vf.fundedSP ? (d.cycle.Quarter_SP || 'Spring') : ''
-      ].filter(Boolean);
-      const qText = qLabels.length ? qLabels.join(', ') : 'None';
-      const msg = '<strong>Prior department funding record on file for ' + esc(d.cycle.Cycle_ID) +
-        ' (' + esc(qText) + ')</strong> — we pre-checked your quarters for convenience, and you must still upload your current funding offer letter PDF in Step 4 before submitting.';
-
+      const cycleLabel = (d && d.cycle && d.cycle.Cycle_ID) || 'this cycle';
       const b1 = document.getElementById('verifiedFundingStep1Banner');
-      b1.innerHTML = msg;
-      b1.style.display = 'block';
+      const bOnFile = document.getElementById('fundingOnFileBanner');
 
-      const b4 = document.getElementById('verifiedFundingStep4Banner');
-      b4.innerHTML = msg;
-      b4.style.display = 'block';
-      document.getElementById('fundingUploadLabel').textContent = 'Guaranteed Funding Offer Letter PDF (required — please upload your current funding offer letter for this application)';
+      if (hasLetter) {
+        const qLabels = vf
+          ? [
+              vf.fundedAU ? (d.cycle.Quarter_AU || 'Autumn') : '',
+              vf.fundedWI ? (d.cycle.Quarter_WI || 'Winter') : '',
+              vf.fundedSP ? (d.cycle.Quarter_SP || 'Spring') : ''
+            ].filter(Boolean)
+          : [];
+        const qPart = qLabels.length ? (' (' + esc(qLabels.join(', ')) + ')') : '';
+        const msg = '<strong>Guaranteed funding offer letter already on file for ' + esc(cycleLabel) + qPart + ':</strong> ' +
+          'The department already has your funding offer letter on file, so you do not need to upload it again in Step 4.';
+        if (b1) {
+          b1.innerHTML = msg;
+          b1.style.display = 'block';
+        }
+        if (bOnFile) {
+          bOnFile.innerHTML = msg;
+        }
+      } else {
+        if (b1) {
+          b1.innerHTML = '';
+          b1.style.display = 'none';
+        }
+        if (bOnFile) {
+          bOnFile.innerHTML = '';
+          bOnFile.style.display = 'none';
+        }
+        document.getElementById('fundingUploadLabel').textContent = 'Offer Letter with Details of Guaranteed Funding (PDF or Word)';
+        document.getElementById('fundingFileNote').textContent = 'Please upload your offer letter with details of your guaranteed funding before submitting.';
+      }
     }
 
     function renderPrefillBanners(d) {
@@ -718,34 +735,35 @@
         document.getElementById('fundWI').checked ? APP.cycle.Quarter_WI : '',
         document.getElementById('fundSP').checked ? APP.cycle.Quarter_SP : ''
       ].filter(Boolean);
-      document.getElementById('fundingUploadWrap').style.display = funded.length ? 'block' : 'none';
-
-      const vf = APP && APP.verifiedFunding;
-      const hasFileNow = Boolean(
-        (document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0]) ||
-        (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID)
-      );
-      const fundingStatusPill = funded.length
-        ? (hasFileNow
-            ? ' <span class="pill transcript">Funding letter attached</span>'
-            : ' <span class="pill amber">Funding letter upload required</span>')
-        : '';
-      const ledgerHint = (funded.length && vf && vf.verified)
-        ? ' <span class="pill">Prior department record noted</span>'
-        : '';
-      const fundingLine = funded.length
-        ? (esc(funded.join(', ')) + fundingStatusPill + ledgerHint)
-        : 'None';
+      const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
+      const needsFundingUpload = funded.length > 0 && !alreadyHasLetter;
+      document.getElementById('fundingUploadWrap').style.display = needsFundingUpload ? 'block' : 'none';
+      const bOnFile = document.getElementById('fundingOnFileBanner');
+      if (bOnFile) {
+        bOnFile.style.display = (funded.length > 0 && alreadyHasLetter) ? 'block' : 'none';
+      }
 
       const fFundFile = document.getElementById('fileFunding').files && document.getElementById('fileFunding').files[0];
+      const fundingStatusPill = funded.length
+        ? (alreadyHasLetter
+            ? ' <span class="pill transcript">Offer letter already on file</span>'
+            : (fFundFile
+                ? ' <span class="pill transcript">Offer letter attached</span>'
+                : ' <span class="pill amber">Offer letter upload required</span>'))
+        : '';
+      const fundingLine = funded.length
+        ? (esc(funded.join(', ')) + fundingStatusPill)
+        : 'None';
+
       const fCvFile = document.getElementById('fileCv').files && document.getElementById('fileCv').files[0];
       const fOeaFiles = Array.from((document.getElementById('fileOea').files) || []);
       const uploadParts = [];
       if (fFundFile) uploadParts.push('Funding: ' + esc(fFundFile.name));
-      else if (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) uploadParts.push('Funding: on file');
+      else if (funded.length && alreadyHasLetter) uploadParts.push('Funding: already on file');
       if (fCvFile) uploadParts.push('CV: ' + esc(fCvFile.name));
       else if (APP && APP.existingApp && APP.existingApp.CV_File_ID) uploadParts.push('CV: on file');
       if (fOeaFiles.length) uploadParts.push('OEA: ' + fOeaFiles.length + ' file(s)');
+      else if (APP && APP.existingApp && APP.existingApp.OEA_File_IDs) uploadParts.push('OEA: on file');
       const uploadsLine = uploadParts.length ? uploadParts.join(' · ') : '<span class="muted">None selected yet</span>';
       const fullName = (document.getElementById('firstName').value + ' ' + document.getElementById('lastName').value).trim() || 'Not entered';
 
@@ -797,8 +815,9 @@
       );
       const fFund = document.getElementById('fileFunding').files[0];
       const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
-      if (submitFinal && anyFunded && !fFund && !existingFundingFileId) {
-        alert('Please upload your guaranteed funding offer letter PDF in Step 4 before submitting. A funding offer letter upload is required on every application claiming guaranteed funding.');
+      const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
+      if (submitFinal && anyFunded && !fFund && !alreadyHasLetter) {
+        alert('Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Step 4 before submitting.');
         goStep(4);
         return;
       }
@@ -823,13 +842,39 @@
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(targetBtn, false);
         clearLocalDraft();
+        if (APP) {
+          APP.existingApp = Object.assign({}, APP.existingApp || {}, {
+            Application_ID: res.applicationId,
+            Cycle_ID: res.cycleId || (APP.cycle && APP.cycle.Cycle_ID) || REQUESTED_CYCLE_ID,
+            Status: res.status,
+            Updated_At: res.savedAt,
+            Submitted_At: res.submittedAt || (APP.existingApp && APP.existingApp.Submitted_At) || '',
+            Funding_Letter_File_ID: res.fundingLetterFileId || (APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '',
+            CV_File_ID: res.cvFileId || (APP.existingApp && APP.existingApp.CV_File_ID) || '',
+            OEA_File_IDs: res.oeaFileIds || (APP.existingApp && APP.existingApp.OEA_File_IDs) || ''
+          });
+        }
+        ['fileFunding', 'fileCv', 'fileOea'].forEach(id => {
+          const inp = document.getElementById(id);
+          if (inp) inp.value = '';
+        });
+        renderVerifiedFundingBanners(APP);
+        renderReviewSummary();
         document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
-        if (submitFinal) alert('Your TA application (' + res.applicationId + ') has been submitted! You may update it anytime before the deadline.');
+        if (submitFinal) {
+          const emailNote = res.confirmationEmailSent
+            ? (res.confirmationEmailRedirected
+                ? '\n\nSafe Mode active: your confirmation email was routed to the GPC.'
+                : '\n\nA confirmation email has been sent to ' + (APP && APP.viewerEmail ? APP.viewerEmail : 'your @uw.edu address') + '.')
+            : '';
+          alert('Your TA application (' + res.applicationId + ') has been submitted! You may update it anytime before the deadline.' + emailNote);
+        }
       }).withFailureHandler(err => {
         setBtnBusy(targetBtn, false);
         document.getElementById('saveIndicator').textContent = 'Save failed';
         alert(err.message);
       }).saveStudentApplication({
+        cycleId: (APP && APP.cycle && APP.cycle.Cycle_ID) || REQUESTED_CYCLE_ID,
         submitFinal: submitFinal,
         prefillReviewed: confirmed,
         fundingLetterFileId: existingFundingFileId,
@@ -854,6 +899,24 @@
 
     google.script.run.withSuccessHandler(d => {
       APP = d;
+      const loadedCid = (d && d.cycle && d.cycle.Cycle_ID) || REQUESTED_CYCLE_ID;
+      if (loadedCid) {
+        const hdrCyc = document.getElementById('hdrCycle');
+        if (hdrCyc) hdrCyc.textContent = loadedCid;
+        document.title = 'UW Anthropology — Graduate TA Application (' + loadedCid + ')';
+      }
+      const prevBar = document.getElementById('cyclePreviewBanner');
+      if (prevBar) {
+        if (d.isCyclePreview) {
+          prevBar.innerHTML = '<strong>Admin Cycle Preview (' + esc(loadedCid) + '):</strong> You opened this form for ' +
+            esc(loadedCid) + ' from Launch. The default student link (<code>?view=apply</code>) currently serves <strong>' +
+            esc(d.activePortalCycleId || '') + '</strong> until you click <strong>Set ' + esc(loadedCid) + ' as Active Cycle</strong> on Launch.';
+          prevBar.style.display = 'block';
+        } else {
+          prevBar.style.display = 'none';
+          prevBar.innerHTML = '';
+        }
+      }
       if (d.appUrl) {
         document.querySelectorAll('a.ase-lnk[data-sec]').forEach(a => {
           a.href = d.appUrl + '?view=ase-doc&section=' + encodeURIComponent(a.dataset.sec);
@@ -932,7 +995,7 @@
       document.getElementById('saveIndicator').textContent = 'Load failed';
       document.getElementById('criteriaList').innerHTML = '<p class="muted">Could not load eligibility criteria.</p>';
       alert(err.message);
-    }).getStudentApplicationData();
+    }).getStudentApplicationData(REQUESTED_CYCLE_ID || null);
   </script>
 </body>
 </html>

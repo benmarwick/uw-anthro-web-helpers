@@ -500,11 +500,16 @@
       border: 1px solid var(--primary);
       padding: 5px 11px;
       border-radius: 3px;
+      font-family: inherit;
       font-weight: 600;
       font-size: 12px;
+      line-height: 1.35;
       cursor: pointer;
       text-decoration: none;
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
     }
     .btn:hover { background: var(--dark); border-color: var(--dark); }
     .btn.secondary { background: #fff; color: var(--dark); }
@@ -1185,6 +1190,7 @@
         <span>Target cycle: <strong id="sacToCycle">—</strong></span>
       </div>
       <div id="sacUnpublishedWarn" class="sac-warn" role="alert"></div>
+      <div id="sacSafeModeWarn" class="sac-warn" role="alert"></div>
       <p style="margin:8px 0 4px;font-size:12.5px;font-weight:600;color:var(--dark)">Portal links that will point to the target cycle:</p>
       <ul id="sacPortalLinks" class="sac-links"></ul>
       <div class="actions" style="margin-top:12px">
@@ -1712,13 +1718,14 @@
         '',
         'Submit your TA application online here (sign in with your @uw.edu Google account):',
         applyUrl,
+        '(Tip: if you are signed into a personal Gmail account in Chrome, open this link in your @uw.edu Chrome profile or an incognito window.)',
         '',
         'What to prepare and check in the application form:',
         '- Sign in with your @uw.edu Google account so your profile and pre-filled coursework load automatically.',
-        '- Confirm your availability for ' + qSpan + ' and indicate any guaranteed-funding quarters; upload your current funding offer letter PDF if applicable.',
+        '- Confirm your availability for ' + qSpan + ' and indicate any guaranteed-funding quarters; upload your offer letter with guaranteed funding details if the department does not already have one on file.',
         '- Review your pre-filled coursework eligibility items and check any additional courses or criteria you satisfy.',
-        '- Upload your current CV, unofficial UW transcript PDF, and OEA teaching evaluations (if you have taught previously).',
-        '- Click Submit Final Application before ' + dueDate + '.',
+        '- Upload your current CV and OEA teaching evaluations (if you have taught previously).',
+        '- Click Submit TA Application before ' + dueDate + ' (you will receive an automatic confirmation email).',
         '',
         'Questions about TA eligibility, funding guarantees, or course criteria? Reply directly to this email' + (gpcEmail ? (' (' + gpcEmail + ')') : '') + '.',
         '',
@@ -1762,16 +1769,23 @@
       ];
       const readyCount = checklistItems.filter(it => it.done).length;
       const checklistOpen = SUB_DETAILS_OPEN.subGoLiveAppsChecklist ? ' open' : '';
+      const activePortalCid = String(d.activePortalCycleId || '').trim();
+      const portalMismatchTag = (activePortalCid && cid && activePortalCid.toLowerCase() !== cid.toLowerCase())
+        ? '<span class="tag alert">Live ?view=apply currently serves ' + esc(activePortalCid) + '</span>'
+        : '';
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subCallForApps">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Call for Student TA Applications (' + esc(cid) + ')</span>' +
-            '<span class="tag">' + esc(cyc.App_Due_Date ? ('Due ' + cyc.App_Due_Date) : 'Due date not set') + '</span>' +
+            '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+              portalMismatchTag +
+              '<span class="tag">' + esc(cyc.App_Due_Date ? ('Due ' + cyc.App_Due_Date) : 'Due date not set') + '</span>' +
+            '</span>' +
           '</div>' +
           '<p class="muted" style="margin:0 0 6px">Direct application link for students: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></p>' +
           '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
             '<button type="button" class="btn secondary" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the direct Student TA Application Form URL (?view=apply) to your clipboard.') + '>Copy Form Link</button>' +
-            '<button type="button" class="btn" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including cycle dates, ASE Document link, and Student Application link) to your clipboard.') + '>Copy Announcement</button>' +
+            '<button type="button" class="btn secondary" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including cycle dates, ASE Document link, and Student Application link) to your clipboard.') + '>Copy Announcement</button>' +
             renderStatusSpan('callForAppsMsg') +
           '</div>' +
           '<label for="callForAppsDraft">Copy-Ready Email Announcement to Graduate Student Listserv</label>' +
@@ -2536,8 +2550,10 @@
         if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
         if (d.cycle && d.cycle.Published_PDF_URL) resources.push({ label: 'Published Cycle ASE PDF', url: d.cycle.Published_PDF_URL });
       } else if (t.key === 'applicationsAndFunding') {
-        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '"' + tipAttrs('Opens the Student TA Application Form in a new tab (useful for testing pre-fill behavior or previewing the student form).') + '>Open Student Application Form →</a>');
+        const viewedCid = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
+        const wbUrl = workbenchUrl(appUrl, viewedCid);
+        const applyPreviewUrl = appUrl + '?view=apply' + (viewedCid ? ('&cycle=' + encodeURIComponent(viewedCid)) : '');
+        actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(applyPreviewUrl) + '"' + tipAttrs('Opens the Student TA Application Form for ' + viewedCid + ' in a new tab (matches your selected Launch academic year).') + '>Open Student Application Form →</a>');
         actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands A2 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
@@ -3624,6 +3640,8 @@
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      const nextDocTitle = 'UW Anthropology — GPC Launch & Status Dashboard (' + d.cycle.Cycle_ID + ')';
+      document.title = nextDocTitle;
       const hdrLiveEl = document.getElementById('hdrLiveIndicator');
       if (hdrLiveEl) {
         hdrLiveEl.innerHTML = (!d.safeModeActive && !d.isDryRunCycle)
@@ -3918,6 +3936,7 @@
       const fromEl = document.getElementById('sacFromCycle');
       const toEl = document.getElementById('sacToCycle');
       const warnEl = document.getElementById('sacUnpublishedWarn');
+      const safeWarnEl = document.getElementById('sacSafeModeWarn');
       const linksEl = document.getElementById('sacPortalLinks');
       const msgEl = document.getElementById('setActiveCycleMsg');
       const confirmBtn = document.getElementById('confirmSetActiveCycleBtn');
@@ -3936,6 +3955,15 @@
         } else {
           warnEl.textContent = '';
           warnEl.className = 'sac-warn';
+        }
+      }
+      if (safeWarnEl) {
+        if (DASH.safeModeEmailOnly || DASH.safeModeActive) {
+          safeWarnEl.textContent = 'Safe Mode (SAFE_MODE_EMAIL_ONLY = TRUE) is currently active in Master Spreadsheet Settings. Switching the active cycle does not disable Safe Mode — set SAFE_MODE_EMAIL_ONLY = FALSE in Settings before going live.';
+          safeWarnEl.className = 'sac-warn show';
+        } else {
+          safeWarnEl.textContent = '';
+          safeWarnEl.className = 'sac-warn';
         }
       }
       if (linksEl) {
@@ -3966,15 +3994,28 @@
       google.script.run.withSuccessHandler(function (res) {
         if (btn) setBtnBusy(btn, false);
         const activeNow = (res && res.activeCycleId) || targetCycle;
+        ACTIVE_CYCLE_ID = activeNow;
+        document.body.setAttribute('data-cycle', activeNow);
+        const switchedTitle = 'UW Anthropology — GPC Launch & Status Dashboard (' + activeNow + ')';
+        document.title = switchedTitle;
+        if (DASH) {
+          DASH.activePortalCycleId = activeNow;
+          if (res && typeof res.safeModeEmailOnly === 'boolean') {
+            DASH.safeModeEmailOnly = res.safeModeEmailOnly;
+          }
+          renderActiveCycleControl(DASH);
+          renderWorkflowStageTable(DASH);
+        }
         if (msgEl) {
           msgEl.className = 'status-line ok';
-          msgEl.textContent = 'Active portal cycle switched to ' + activeNow + '.';
+          msgEl.textContent = 'Active portal cycle switched to ' + activeNow + '. Refreshing dashboard...';
         }
-        setMsg('datesMsg', 'Active portal cycle is now ' + activeNow + ' (?view=apply, ?view=faculty-update, ?view=ase-doc).', false);
-        setTimeout(function () {
-          closeSetActiveCycleModal();
-          loadDashboard(activeNow);
-        }, 500);
+        const safeNote = (res && res.safeModeEmailOnly)
+          ? ' (Note: SAFE_MODE_EMAIL_ONLY is still TRUE in Settings.)'
+          : '';
+        setMsg('datesMsg', 'Active portal cycle is now ' + activeNow + ' (?view=apply, ?view=faculty-update, ?view=ase-doc).' + safeNote, 'ok');
+        closeSetActiveCycleModal();
+        loadDashboard(activeNow);
       }).withFailureHandler(function (err) {
         if (btn) setBtnBusy(btn, false);
         const errText = err && err.message ? err.message : String(err);
