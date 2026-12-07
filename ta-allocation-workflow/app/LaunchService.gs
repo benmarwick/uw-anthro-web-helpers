@@ -745,13 +745,15 @@ function readExternalSheetTabObjectsSafe_(ss, tabName) {
 function readGradReviewDataForLaunch_(settings) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const ssId = String(s.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_SPREADSHEET_ID : '') || '').trim();
+  const studentsTabName = String(s.GRAD_REVIEW_STUDENTS_SHEET || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_STUDENTS_SHEET : '') || 'Students').trim();
   if (!ssId || typeof SpreadsheetApp === 'undefined') {
-    return { reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
+    return { students: [], reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
   }
   try {
     const extSs = SpreadsheetApp.openById(ssId);
     // Explicitly read ONLY non-confidential tabs (NEVER read Confidential!)
     return {
+      students: readExternalSheetTabObjectsSafe_(extSs, studentsTabName),
       reviews: readExternalSheetTabObjectsSafe_(extSs, 'Reviews'),
       feedbackRecords: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Records'),
       feedbackRequests: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Requests'),
@@ -761,6 +763,7 @@ function readGradReviewDataForLaunch_(settings) {
     };
   } catch (err) {
     return {
+      students: [],
       reviews: [],
       feedbackRecords: [],
       feedbackRequests: [],
@@ -768,6 +771,426 @@ function readGradReviewDataForLaunch_(settings) {
       cfSchedule: [],
       error: err && err.message ? err.message : String(err)
     };
+  }
+}
+
+/**
+ * Departmental notice template for A1 Advisor & Committee Audit (Wave AD5, PLAN.md lines 614-634).
+ */
+const ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_ = [
+  'Hello PhD students and faculty in the Anthropology Department,',
+  '',
+  'I am writing as the Anthropology Graduate Program Coordinator as part of a routine check on our program milestones, specifically regarding PhD Chairs and Supervisory Committees.',
+  '',
+  'Our departmental policies require students to have a chair and formal committee structure in place well before the General Exam to ensure consistent mentorship.',
+  '',
+  'A routine review of MyGrad records indicates that several graduate students currently lack an advisor/chair and/or formal committee. These are vital to ensuring that every doctoral student has the structural support and diverse faculty mentorship required for their research.',
+  '',
+  'If you are a PhD student at any stage in your program, here\'s what you need to do:',
+  '',
+  '- Verify: Please log in to your MyGrad portal this week to ensure your Advisor is listed, and if you are past the deadline for your program to have a committee formed, ensure that your Doctoral Supervisory Committee is listed.',
+  '',
+  '- Update: If your records are incomplete, please confirm with relevant faculty that they consent to serve, then email the names (and your GSR choice) to agp-advisor@uw.edu so we can update your MyGrad record.',
+  '',
+  'If you are a faculty advisor of a PhD student: please check with your student to confirm they have officially registered you on MyGrad as their advisor. Make it a high priority to help them form and register a committee if they are overdue.',
+  '',
+  'To maintain compliance with Graduate School Policy 3.7, students who remain past these departmental milestones by the end of this quarter will be considered to be making unsatisfactory progress and will receive a formal Academic Notification in the next quarter. This is an administrative step to ensure all doctoral students are properly supported by the committee structure required by department and university policy.',
+  '',
+  'Per Graduate School guidance, the GPC, GSA, and Department Chair remain available to assist students and advisors in the search for potential committee members if they are experiencing difficulties in committee formation. We want you to succeed, and we are here to help.',
+  '',
+  'Thank you for your cooperation in ensuring our program records are accurate and that we are in compliance with university milestones.'
+].join('\n');
+
+const DISBANDED_COMMITTEE_RE_ = /disband|dissolv|inactive|terminat|expired/i;
+
+function isDisbandedCommitteeText_(hasDocCommVal, docCommStatusVal) {
+  return DISBANDED_COMMITTEE_RE_.test(String(hasDocCommVal || '') + ' ' + String(docCommStatusVal || ''));
+}
+
+/**
+ * Pure active doctoral committee guard (Wave AD5).
+ * Returns true ONLY if hasDocCommVal is affirmative (Yes/true/1) AND neither value
+ * indicates a disbanded, dissolved, inactive, terminated, or expired committee.
+ */
+function isActiveDoctoralCommittee_(hasDocCommVal, docCommStatusVal) {
+  if (isDisbandedCommitteeText_(hasDocCommVal, docCommStatusVal)) return false;
+  if (hasDocCommVal === true || hasDocCommVal === 1) return true;
+  const s = String(hasDocCommVal || '').trim().toLowerCase();
+  return s === 'yes' || s === 'y' || s === 'true' || s === '1';
+}
+
+function parseAdvisorCommitteeAuditLog_(settings) {
+  let raw = settings && settings.ADVISOR_COMMITTEE_AUDIT_LOG_JSON;
+  if (!raw) return [];
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(function (x) { return x && typeof x === 'object'; })
+      .slice()
+      .sort(function (a, b) {
+        return String(b.sentAt || '').localeCompare(String(a.sentAt || ''));
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+function readAdvisorCommitteeAuditLogForLaunch_(settings) {
+  if (settings && settings.ADVISOR_COMMITTEE_AUDIT_LOG_JSON !== undefined) {
+    return parseAdvisorCommitteeAuditLog_(settings);
+  }
+  let rawFromTab = '';
+  try {
+    if (typeof readTabObjects_ === 'function' && CONFIG && CONFIG.TABS && CONFIG.TABS.SETTINGS) {
+      const rows = readTabObjects_(CONFIG.TABS.SETTINGS);
+      for (let i = 0; i < rows.length; i++) {
+        if (String(rows[i].Setting_Key || '').trim() === 'ADVISOR_COMMITTEE_AUDIT_LOG_JSON') {
+          rawFromTab = String(rows[i].Value || '').trim();
+          break;
+        }
+      }
+    }
+  } catch (_) {
+    rawFromTab = '';
+  }
+  return parseAdvisorCommitteeAuditLog_({ ADVISOR_COMMITTEE_AUDIT_LOG_JSON: rawFromTab });
+}
+
+function estimateYearsInProgramForAudit_(entryQuarter, nowDate) {
+  const s = String(entryQuarter || '').trim();
+  if (!s) return null;
+  const m = s.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})\b/i);
+  let entryStartYear = null;
+  if (m) {
+    const q = m[1].toUpperCase();
+    const yr = m[2].length === 2 ? parseInt('20' + m[2], 10) : parseInt(m[2], 10);
+    entryStartYear = /^(WI|WT|SP)/.test(q) ? (yr - 1) : yr;
+  } else {
+    const ym = s.match(/\b(20\d{2})\b/);
+    if (ym) entryStartYear = parseInt(ym[1], 10);
+  }
+  if (entryStartYear === null || isNaN(entryStartYear)) return null;
+  const ref = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  const refMonth = ref.getUTCMonth();
+  const curAcademicYear = refMonth >= 8 ? ref.getUTCFullYear() : (ref.getUTCFullYear() - 1);
+  return Math.max(0, curAcademicYear - entryStartYear);
+}
+
+/**
+ * Pure aggregator for A1 Advisor & Committee Audit (Wave AD5).
+ * Evaluates all Active and On-Leave graduate students (excluding Graduated, Withdrawn,
+ * Inactive, Alumni, Dropped, Deferred):
+ *   1. Missing Advisor/Chair on MyGrad (all active & on-leave students)
+ *   2. Post-MA PhD missing an active Doctoral Supervisory Committee (triggers on UW MA/MS
+ *      on record OR Year 3+ PhD; disbanded/inactive committees never count as active).
+ */
+function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents, auditLogEntries, academicCalendar, nowDate) {
+  const gsList = Array.isArray(gradStudents) ? gradStudents : [];
+  const pfList = Array.isArray(prefillRows) ? prefillRows : [];
+  const incList = Array.isArray(incomingStudents) ? incomingStudents : [];
+  const logList = Array.isArray(auditLogEntries)
+    ? auditLogEntries.slice().sort(function (a, b) {
+        return String((b && b.sentAt) || '').localeCompare(String((a && a.sentAt) || ''));
+      })
+    : [];
+  const cal = academicCalendar || {};
+
+  // Index MyGrad snapshots & MyGrad IDs from Student_Transcript_Prefill
+  const snapByEmail = {};
+  const mygradIdByEmail = {};
+  let latestSnapSyncedAt = '';
+  pfList.forEach(function (r) {
+    if (!r) return;
+    const em = String(r.Student_Email || r.email || '').trim().toLowerCase();
+    if (!em) return;
+    const mgid = String(r.MyGrad_ID || r.mygradId || '').trim();
+    if (mgid && !mygradIdByEmail[em]) mygradIdByEmail[em] = mgid;
+    const cid = String(r.Criterion_ID || '').trim();
+    if (cid === '__MYGRAD_SNAPSHOT__') {
+      const ts = String(r.Synced_At || '').trim();
+      if (ts && ts > latestSnapSyncedAt) latestSnapSyncedAt = ts;
+      try {
+        const parsed = typeof r.Evidence_Text === 'string'
+          ? JSON.parse(r.Evidence_Text || '{}')
+          : (r.Evidence_Text && typeof r.Evidence_Text === 'object' ? r.Evidence_Text : {});
+        if (parsed && typeof parsed === 'object') {
+          snapByEmail[em] = Object.assign({}, snapByEmail[em] || {}, parsed);
+        }
+      } catch (_) {}
+    }
+  });
+
+  const excludedStatusRe = /^(GRADUATED|WITHDRAWN|INACTIVE|ALUMNI|DROPPED|DEFERRED)$/i;
+  const onLeaveRe = /ON[_\s-]*LEAVE|\bLEAVE\b/i;
+  const blankAdvRe = /^(none|tbd|n\/?a|unassigned|null|undefined|-|—)$/i;
+  const noValRe = /^(n|no|false|0)$/i;
+
+  const rosterByEmail = {};
+  const orderedEmails = [];
+
+  gsList.forEach(function (stu) {
+    if (!stu) return;
+    const em = String(stu.Email || stu.email || '').trim().toLowerCase();
+    if (!em) return;
+    const rawStatus = String(stu.Status || '').trim();
+    const stUp = rawStatus.toUpperCase().replace(/\s+/g, '_');
+    if (stUp && excludedStatusRe.test(stUp)) return;
+    rosterByEmail[em] = {
+      email: em,
+      name: cleanMyGradText_(stu.Name || stu.Student_Name || ((stu.First_Name || '') + ' ' + (stu.Last_Name || '')) || em),
+      status: rawStatus || 'ACTIVE',
+      program: cleanMyGradText_(stu.Program || ''),
+      entryQuarter: cleanMyGradText_(stu.Entry_Quarter || ''),
+      uwDegrees: cleanMyGradText_(stu.UW_Degrees || ''),
+      hasAdvisor: stu.Has_Advisor,
+      advisorEmails: cleanMyGradText_(stu.Advisor_Emails || ''),
+      chairEmail: cleanMyGradText_(stu.Chair_Email || ''),
+      hasDocComm: stu.Has_Doc_Comm,
+      docCommStatus: cleanMyGradText_(stu.Doc_Comm_Status || stu.Active_Doc_Comm_Status || ''),
+      leaveEnds: cleanMyGradText_(stu.Leave_Ends || ''),
+      mygradId: String(stu.MyGrad_ID || '').trim()
+    };
+    orderedEmails.push(em);
+  });
+
+  // Include non-merged incoming students who already have a @uw.edu email
+  incList.forEach(function (inc) {
+    if (!inc || String(inc.Merged_To_GradReview_At || '').trim()) return;
+    const em = String(inc.Email_Or_Pending_ID || '').trim().toLowerCase();
+    if (!em || em.indexOf('@') === -1 || rosterByEmail[em]) return;
+    rosterByEmail[em] = {
+      email: em,
+      name: cleanMyGradText_(((inc.First_Name || '') + ' ' + (inc.Last_Name || '')).trim() || em),
+      status: 'ACTIVE',
+      program: cleanMyGradText_(inc.Program || ''),
+      entryQuarter: cleanMyGradText_(inc.Entry_Quarter || ''),
+      uwDegrees: '',
+      hasAdvisor: '',
+      advisorEmails: '',
+      chairEmail: '',
+      hasDocComm: '',
+      docCommStatus: '',
+      leaveEnds: '',
+      mygradId: String(inc.MyGrad_ID || '').trim()
+    };
+    orderedEmails.push(em);
+  });
+
+  const refDate = (nowDate instanceof Date && !isNaN(nowDate.getTime()))
+    ? nowDate
+    : (cal.todayIso ? new Date(cal.todayIso + 'T12:00:00Z') : new Date());
+
+  let activeCount = 0;
+  let onLeaveCount = 0;
+  let compliantCount = 0;
+  let missingAdvisorOnlyCount = 0;
+  let missingCommitteeOnlyCount = 0;
+  let missingBothCount = 0;
+  const flaggedStudents = [];
+  const evaluatedMap = {};
+
+  orderedEmails.forEach(function (em) {
+    const base = rosterByEmail[em];
+    const snap = snapByEmail[em] || null;
+    const hasSnap = Boolean(snap && Object.keys(snap).length > 0);
+    const leaveEnds = cleanMyGradText_((snap && snap.leaveEnds) || base.leaveEnds || '');
+    const isOnLeave = onLeaveRe.test(base.status) || Boolean(leaveEnds && cal.todayIso && toIsoDateOrEmpty_(leaveEnds) >= cal.todayIso);
+    if (isOnLeave) onLeaveCount++;
+    else activeCount++;
+
+    const program = cleanMyGradText_((snap && snap.degLevel) || base.program || '');
+    const entryQuarter = cleanMyGradText_((snap && snap.entryQuarter) || base.entryQuarter || '');
+    const uwDegrees = cleanMyGradText_((snap && snap.uwDegrees) || base.uwDegrees || '');
+    const yearsInProgram = estimateYearsInProgramForAudit_(entryQuarter, refDate);
+    const mygradId = String(mygradIdByEmail[em] || base.mygradId || '').trim();
+    const mygradCommitteeUrl = mygradId
+      ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=' + encodeURIComponent(mygradId))
+      : '';
+
+    // 1. Missing Advisor/Chair check (all active & on-leave students)
+    const snapHasAdv = hasSnap && snap.hasAdvisor !== undefined ? snap.hasAdvisor : undefined;
+    const snapAdvChair = hasSnap && snap.advisorChair !== undefined ? cleanMyGradText_(snap.advisorChair) : '';
+    const fallbackAdv = cleanMyGradText_(base.advisorEmails || base.chairEmail || '');
+    const resolvedAdv = hasSnap ? snapAdvChair : fallbackAdv;
+    const advFlagIsNo = snapHasAdv !== undefined
+      ? (snapHasAdv === false || noValRe.test(String(snapHasAdv).trim()))
+      : (base.hasAdvisor !== undefined && String(base.hasAdvisor).trim() !== '' && (base.hasAdvisor === false || noValRe.test(String(base.hasAdvisor).trim())));
+    const missingAdvisor = Boolean(advFlagIsNo || !resolvedAdv || blankAdvRe.test(resolvedAdv));
+
+    // 2. Post-MA Missing Active Doctoral Committee (PhD only; UW MA/MS on record OR Year 3+ PhD)
+    const isPhd = /ph\.?\s*d|doctor/i.test(program) && !/^\s*(m\.?\s*a\.?|m\.?\s*s\.?|master'?s?)\s*$/i.test(program);
+    const hasUwMaMs = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(uwDegrees);
+    const isPostMa = Boolean(isPhd && (hasUwMaMs || (yearsInProgram !== null && yearsInProgram >= 3)));
+    const hasDocCommVal = (hasSnap && snap.hasDocComm !== undefined && String(snap.hasDocComm).trim() !== '')
+      ? snap.hasDocComm
+      : base.hasDocComm;
+    const docCommStatusVal = cleanMyGradText_(
+      (hasSnap && (snap.docCommStatus || snap.activeDocCommStatus)) || base.docCommStatus || ''
+    );
+    const hasDisbandedCommittee = isDisbandedCommitteeText_(hasDocCommVal, docCommStatusVal);
+    const hasActiveCommittee = isActiveDoctoralCommittee_(hasDocCommVal, docCommStatusVal);
+    const missingActiveCommittee = Boolean(isPostMa && !hasActiveCommittee);
+
+    const gaps = [];
+    if (missingAdvisor) gaps.push('Missing Advisor/Chair on MyGrad');
+    if (missingActiveCommittee) {
+      gaps.push(hasDisbandedCommittee
+        ? 'Missing Active Doctoral Committee (prior committee disbanded/inactive)'
+        : 'Missing Active Doctoral Committee (Post-MA PhD)');
+    }
+
+    const isFlagged = missingAdvisor || missingActiveCommittee;
+    evaluatedMap[em] = {
+      email: em,
+      name: base.name,
+      isFlagged: isFlagged,
+      status: isOnLeave ? 'On Leave' : 'Active'
+    };
+
+    if (!isFlagged) {
+      compliantCount++;
+    } else {
+      if (missingAdvisor && missingActiveCommittee) missingBothCount++;
+      else if (missingAdvisor) missingAdvisorOnlyCount++;
+      else missingCommitteeOnlyCount++;
+      flaggedStudents.push({
+        email: em,
+        name: base.name,
+        status: isOnLeave ? 'On Leave' : 'Active',
+        isOnLeave: isOnLeave,
+        program: program || 'PhD',
+        entryQuarter: entryQuarter,
+        yearsInProgram: yearsInProgram,
+        isPostMa: isPostMa,
+        mygradId: mygradId,
+        mygradCommitteeUrl: mygradCommitteeUrl,
+        missingAdvisor: missingAdvisor,
+        missingActiveCommittee: missingActiveCommittee,
+        hasDisbandedCommittee: hasDisbandedCommittee,
+        gaps: gaps,
+        gapSummary: gaps.join('; ')
+      });
+    }
+  });
+
+  flaggedStudents.sort(function (a, b) {
+    const scoreA = (a.missingAdvisor && a.missingActiveCommittee) ? 0 : (a.missingAdvisor ? 1 : 2);
+    const scoreB = (b.missingAdvisor && b.missingActiveCommittee) ? 0 : (b.missingAdvisor ? 1 : 2);
+    if (scoreA !== scoreB) return scoreA - scoreB;
+    return String(a.name || a.email).localeCompare(String(b.name || b.email));
+  });
+
+  const latestAudit = logList.length ? logList[0] : null;
+  const resolvedSinceLastAudit = [];
+  if (latestAudit && Array.isArray(latestAudit.flaggedStudents)) {
+    latestAudit.flaggedStudents.forEach(function (prev) {
+      const em = String((prev && (prev.email || prev)) || '').trim().toLowerCase();
+      if (!em) return;
+      const cur = evaluatedMap[em];
+      if (cur && !cur.isFlagged) {
+        resolvedSinceLastAudit.push({
+          email: em,
+          name: (prev && prev.name) || cur.name || em,
+          previousGap: (prev && (prev.gapSummary || (Array.isArray(prev.gaps) ? prev.gaps.join('; ') : ''))) || ''
+        });
+      }
+    });
+  }
+
+  const totalEvaluated = orderedEmails.length;
+  const flaggedCount = flaggedStudents.length;
+  const pct = totalEvaluated ? Math.round((compliantCount / totalEvaluated) * 100) : 0;
+  const currentQuarterLabel = String(cal.quarterLabel || cal.quarterShort || '').trim() || 'Current Quarter';
+  let suggestedDeadline = '';
+  if (typeof QUARTER_END_DATES_ !== 'undefined' && QUARTER_END_DATES_ && currentQuarterLabel && QUARTER_END_DATES_[currentQuarterLabel]) {
+    suggestedDeadline = QUARTER_END_DATES_[currentQuarterLabel];
+  } else if (cal.quarterEndIso) {
+    suggestedDeadline = String(cal.quarterEndIso).trim();
+  }
+
+  return {
+    totalEvaluated: totalEvaluated,
+    activeCount: activeCount,
+    onLeaveCount: onLeaveCount,
+    compliantCount: compliantCount,
+    missingAdvisorOnlyCount: missingAdvisorOnlyCount,
+    missingCommitteeOnlyCount: missingCommitteeOnlyCount,
+    missingBothCount: missingBothCount,
+    flaggedCount: flaggedCount,
+    pct: pct,
+    flaggedStudents: flaggedStudents,
+    resolvedSinceLastAudit: resolvedSinceLastAudit,
+    latestAudit: latestAudit,
+    historyCount: logList.length,
+    mygradSnapshotSyncedAt: latestSnapSyncedAt,
+    noticeText: ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_,
+    currentQuarterLabel: currentQuarterLabel,
+    suggestedDeadline: suggestedDeadline
+  };
+}
+
+/**
+ * Admin-gated server endpoint to record that the A1 Advisor & Committee Audit
+ * departmental notice was sent (Wave AD5). Persists to Settings.ADVISOR_COMMITTEE_AUDIT_LOG_JSON.
+ */
+function recordAdvisorCommitteeAuditNotice(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const settings = getSettings_();
+  const cycleId = String(p.cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  const quarter = String(p.quarter || '').trim() || 'Current Quarter';
+  const resolutionDeadline = toIsoDateOrEmpty_(p.resolutionDeadline) || String(p.resolutionDeadline || '').trim();
+  const emailText = String(p.emailText || ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_).trim();
+  const rawFlagged = Array.isArray(p.flaggedStudents) ? p.flaggedStudents : [];
+  const compactFlagged = rawFlagged.map(function (s) {
+    return {
+      email: String((s && s.email) || '').trim().toLowerCase(),
+      name: String((s && s.name) || '').trim(),
+      gaps: Array.isArray(s && s.gaps) ? s.gaps.slice() : [],
+      gapSummary: String((s && s.gapSummary) || '').trim()
+    };
+  }).filter(function (s) { return Boolean(s.email); });
+
+  const nowIso = new Date().toISOString();
+  const auditId = 'AUDIT-' + nowIso.slice(0, 10).replace(/-/g, '') + '-' + Math.floor(100 + Math.random() * 900);
+  const entry = {
+    auditId: auditId,
+    cycleId: cycleId,
+    quarter: quarter,
+    sentAt: nowIso,
+    resolutionDeadline: resolutionDeadline,
+    sentBy: actor,
+    totalEvaluated: Number(p.totalEvaluated || 0),
+    flaggedCount: Number(p.flaggedCount !== undefined ? p.flaggedCount : compactFlagged.length),
+    flaggedStudents: compactFlagged,
+    emailText: emailText
+  };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const existing = readAdvisorCommitteeAuditLogForLaunch_(getSettings_());
+    const nextList = [entry].concat(existing).slice(0, 25);
+    upsertSetting_(
+      'ADVISOR_COMMITTEE_AUDIT_LOG_JSON',
+      JSON.stringify(nextList),
+      'Recorded A1 Advisor & Committee Audit departmental notices (Wave AD5)'
+    );
+    if (typeof invalidateSettingsCache_ === 'function') {
+      invalidateSettingsCache_();
+    } else if (typeof SETTINGS_CACHE_ !== 'undefined') {
+      SETTINGS_CACHE_ = null;
+    }
+    SpreadsheetApp.flush();
+    logAudit_('RECORD_ADVISOR_COMMITTEE_AUDIT', 'AdvisorCommitteeAudit', auditId, '', quarter + ' (' + entry.flaggedCount + ' flagged)', {
+      actor: actor,
+      cycleId: cycleId,
+      resolutionDeadline: resolutionDeadline
+    });
+    return { ok: true, audit: entry, historyCount: nextList.length };
+  } finally {
+    lock.releaseLock();
   }
 }
 
@@ -1108,13 +1531,14 @@ function buildLaunchStageMetrics_(datasets) {
   const isPublished = Boolean((effectivePubVer && effectivePubVer !== 'v0.0') || snapsForCycle.length > 0);
 
   const stageTooltips = {
-    facultyReview: 'Step 2 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
-    forecastCoverage: 'Step 3 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
-    applicationsAndFunding: 'Step 4 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
-    guaranteedCoverage: 'Step 5 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
-    offerYield: 'Step 5 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
+    advisorCommitteeAudit: 'A1 (GPC): Audits all active and on-leave graduate students on MyGrad to verify every student has an advisor/chair and every post-MA PhD student (UW MA/MS on record or Year 3+) has an active doctoral committee (excluding disbanded committees).',
+    facultyReview: 'A3 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
+    forecastCoverage: 'A4 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
+    applicationsAndFunding: 'A5 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
+    guaranteedCoverage: 'A6 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
+    offerYield: 'A6 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
     jobDescriptions: 'Q1 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
-    annualGradReview: 'A6 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the companion Graduate Progress Review app.',
+    annualGradReview: 'A7 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the companion Graduate Progress Review app.',
     midQuarterCheckIn: 'Q2 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
     courseFeedback: 'Q3 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the companion Graduate Progress Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
     evaluationsAndTimesheets: 'Q4 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
@@ -1415,19 +1839,74 @@ function buildLaunchStageMetrics_(datasets) {
       bulletSvg: buildMetricBulletSvg_(qEvalDone, qTotal, {
         pending: qPend,
         alert: false,
-        ariaLabel: 'Q3 Evaluations & Timesheets (' + qCode + '): ' + qEvalDone + ' of ' + qTotal + ' (' + qPct + '%)'
+        ariaLabel: 'Q4 Evaluations & Timesheets (' + qCode + '): ' + qEvalDone + ' of ' + qTotal + ' (' + qPct + '%)'
       })
     };
   });
 
+  const advisorAuditObj = (ds.advisorAudit && typeof ds.advisorAudit === 'object' && ds.advisorAudit.totalEvaluated !== undefined)
+    ? ds.advisorAudit
+    : buildAdvisorCommitteeAudit_(
+        (ds.gradReviewData && ds.gradReviewData.students) || ds.gradStudents || [],
+        ds.transcriptPrefillRows || [],
+        ds.incomingStudents || [],
+        ds.advisorAuditLog || [],
+        ds.academicCalendar || null
+      );
+  const advTotal = Number(advisorAuditObj.totalEvaluated || 0);
+  const advCompliant = Number(advisorAuditObj.compliantCount || 0);
+  const advFlagged = Number(advisorAuditObj.flaggedCount || 0);
+  const advPct = Number(advisorAuditObj.pct || 0);
+  const advDetail = advTotal > 0
+    ? (advFlagged === 0
+        ? ('All ' + advTotal + ' active/on-leave student(s) compliant on MyGrad')
+        : (advFlagged + ' flagged (' + Number(advisorAuditObj.missingAdvisorOnlyCount || 0) + ' advisor, ' + Number(advisorAuditObj.missingCommitteeOnlyCount || 0) + ' committee, ' + Number(advisorAuditObj.missingBothCount || 0) + ' both) · ' + advCompliant + '/' + advTotal + ' compliant'))
+    : 'Sync continuing student roster from MyGrad in A2 to run audit';
+
   const tasks = [
     {
-      key: 'prepareCycle',
+      key: 'advisorCommitteeAudit',
       step: '1',
       cadence: 'annual',
       cadenceCode: 'A1',
+      label: 'Advisor & Committee Audit',
+      tooltip: stageTooltips.advisorCommitteeAudit,
+      description: 'Checks all active and on-leave graduate students against MyGrad snapshots to confirm every student has a registered faculty advisor/chair and every post-MA PhD student (UW MA/MS on record or Year 3+ PhD) has an active Doctoral Supervisory Committee (excluding disbanded committees). Generates the copy-ready departmental email notice and links directly to UW Policy 3.7 documentation.',
+      completionCriteria: 'Complete once all active and on-leave graduate students have a registered advisor/chair and all post-MA PhD students have an active doctoral committee on MyGrad.',
+      done: advCompliant,
+      total: advTotal,
+      pending: advFlagged,
+      pct: advPct,
+      detail: advDetail,
+      alert: advFlagged > 0,
+      view: 'launch',
+      primaryActionLabel: 'Expand Audit Panel',
+      flaggedCount: advFlagged,
+      totalEvaluated: advTotal,
+      breakdown: {
+        totalEvaluated: advTotal,
+        activeCount: Number(advisorAuditObj.activeCount || 0),
+        onLeaveCount: Number(advisorAuditObj.onLeaveCount || 0),
+        compliantCount: advCompliant,
+        missingAdvisorOnlyCount: Number(advisorAuditObj.missingAdvisorOnlyCount || 0),
+        missingCommitteeOnlyCount: Number(advisorAuditObj.missingCommitteeOnlyCount || 0),
+        missingBothCount: Number(advisorAuditObj.missingBothCount || 0),
+        flaggedCount: advFlagged
+      },
+      detailSvg: buildMetricStackedBarSvg_([
+        { label: 'Compliant', value: advCompliant, color: '#1B5E38', showZero: true },
+        { label: 'Missing Advisor', value: Number(advisorAuditObj.missingAdvisorOnlyCount || 0), color: '#85754D', showZero: true },
+        { label: 'Missing Committee', value: Number(advisorAuditObj.missingCommitteeOnlyCount || 0), color: '#4B2E83', showZero: true },
+        { label: 'Missing Both', value: Number(advisorAuditObj.missingBothCount || 0), color: '#991B1B', showZero: false }
+      ], { total: Math.max(1, advTotal), ariaLabel: 'Advisor & Committee Audit: ' + advCompliant + ' compliant, ' + advFlagged + ' flagged of ' + advTotal })
+    },
+    {
+      key: 'prepareCycle',
+      step: '2',
+      cadence: 'annual',
+      cadenceCode: 'A2',
       label: 'Prepare Cycle, Roster & Pre-Fill',
-      tooltip: 'Step 1 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
+      tooltip: 'A2 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
       description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
       completionCriteria: 'Complete once cycle dates are confirmed, continuing and incoming rosters are checked, and MyGrad IDs are synced (or once the cycle advances to faculty updates and publication).',
       done: step0ReadyCount,
@@ -1438,7 +1917,7 @@ function buildLaunchStageMetrics_(datasets) {
         ' · ' + mygradIdCount + ' MyGrad IDs · ' + ledgerRows.length + ' ledger rows',
       alert: false,
       view: 'launch',
-      primaryActionLabel: 'Expand Step 1 Prep Panel',
+      primaryActionLabel: 'Expand Prep Panel',
       breakdown: {
         hasCycleDates: hasCycleDates,
         rosterActiveCount: rosterActiveCount,
@@ -1452,13 +1931,13 @@ function buildLaunchStageMetrics_(datasets) {
         { label: 'Roster Checked', value: (rosterActiveCount > 0 || incomingCount > 0) ? 1 : 0, color: '#1B5E38', showZero: true },
         { label: 'MyGrad Synced', value: (mygradIdCount > 0 || prefillStuCount > 0) ? 1 : 0, color: '#85754D', showZero: true },
         { label: 'Funding Ledger', value: ledgerRows.length > 0 ? 1 : 0, color: '#B7A57A', showZero: true }
-      ], { total: 4, ariaLabel: 'Step 1 readiness: ' + step0ReadyCount + ' of 4 prep checks ready' })
+      ], { total: 4, ariaLabel: 'A2 readiness: ' + step0ReadyCount + ' of 4 prep checks ready' })
     },
     {
       key: 'facultyReview',
-      step: '2',
+      step: '3',
       cadence: 'annual',
-      cadenceCode: 'A2',
+      cadenceCode: 'A3',
       label: 'Collect Faculty Course Updates',
       tooltip: stageTooltips.facultyReview,
       description: 'Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update Portal, confirming no changes or proposing edits and new courses for the upcoming cycle.',
@@ -1485,9 +1964,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'forecastCoverage',
-      step: '3',
+      step: '4',
       cadence: 'annual',
-      cadenceCode: 'A3',
+      cadenceCode: 'A4',
       label: 'Curate & Publish ASE Document',
       tooltip: stageTooltips.forecastCoverage,
       description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the GPC Curation Console, then merge Part I and Part II to publish the official ASE Document snapshot. Courses without ASE criteria remain open to all eligible graduate students.',
@@ -1518,9 +1997,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'applicationsAndFunding',
-      step: '4',
+      step: '5',
       cadence: 'annual',
-      cadenceCode: 'A4',
+      cadenceCode: 'A5',
       label: 'Collect Student Applications & Verify Funding',
       tooltip: stageTooltips.applicationsAndFunding,
       description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are verified via Drive OCR and the multi-year Student Funding Ledger.',
@@ -1561,11 +2040,11 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'rankAndSendOffers',
-      step: '5',
+      step: '6',
       cadence: 'annual',
-      cadenceCode: 'A5',
+      cadenceCode: 'A6',
       label: 'Rank, Review & Send TA Offers',
-      tooltip: 'Step 5 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
+      tooltip: 'A6 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
       description: 'Run the ASE Part I Sections C/D ranking engine, resolve any guaranteed-funding or staffing gaps in the Allocation Workbench, auto-fill instructor emails and schedules, and batch send TA-1/TA-2 offer emails with tokenized Confirm/Decline links and private weekly timesheets.',
       completionCriteria: 'Complete once guaranteed funding obligations are covered, active slots are staffed, and all offers are sent and accepted.',
       done: acceptedOrActive,
@@ -1599,9 +2078,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'annualGradReview',
-      step: '6',
+      step: '7',
       cadence: 'annual',
-      cadenceCode: 'A6',
+      cadenceCode: 'A7',
       label: 'Annual Review of Graduate Students',
       tooltip: stageTooltips.annualGradReview,
       description: 'Runs in the companion Graduate Progress Review app each Spring: students submit annual self-reports, advisors complete evaluations, the GPC completes Program Stage review, students acknowledge or respond, and signed PDFs are archived.',
@@ -1626,7 +2105,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'jobDescriptions',
-      step: '7',
+      step: '8',
       cadence: 'quarterly',
       cadenceCode: 'Q1',
       byQuarter: jdByQuarter,
@@ -1656,7 +2135,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'midQuarterCheckIn',
-      step: '8',
+      step: '9',
       cadence: 'quarterly',
       cadenceCode: 'Q2',
       byQuarter: mqByQuarter,
@@ -1694,7 +2173,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'courseFeedback',
-      step: '9',
+      step: '10',
       cadence: 'quarterly',
       cadenceCode: 'Q3',
       byQuarter: cfByQuarter,
@@ -1721,7 +2200,7 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'evaluationsAndTimesheets',
-      step: '10',
+      step: '11',
       cadence: 'quarterly',
       cadenceCode: 'Q4',
       byQuarter: evalByQuarter,
@@ -1763,7 +2242,7 @@ function buildLaunchStageMetrics_(datasets) {
     tk.bulletSvg = buildMetricBulletSvg_(tk.done, tk.total, {
       pending: tk.pending,
       alert: tk.alert,
-      ariaLabel: 'Step ' + tk.step + ' ' + tk.label + ': ' + tk.done + ' of ' + tk.total + ' (' + tk.pct + '%)'
+      ariaLabel: (tk.cadenceCode || ('Step ' + tk.step)) + ' ' + tk.label + ': ' + tk.done + ' of ' + tk.total + ' (' + tk.pct + '%)'
     });
   });
 
@@ -2395,11 +2874,250 @@ function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
 }
 
 /**
- * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 + Wave R4 + Wave S 8-step lifecycle).
- * Maps the 8 strictly actionable Core Workflow Tasks (Steps 1 through 8) to
- * state ('completed' | 'in_progress' | 'current' | 'upcoming') AND independent
- * activityState ('in_progress' | 'completed' | 'idle') so multiple tasks can be
- * concurrently active. Optional statusOverrides lets the GPC manually toggle any row.
+ * Pure checkmark explainer for every GPC Task Table row (Wave AD2).
+ * Explains WHY a task has or does not have ✓ using live counts/blockers and
+ * states the concrete next step required to earn ✓.
+ */
+function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
+  const t = tk || {};
+  const res = resolved || { activityState: isDone ? 'completed' : 'idle', manualOverride: false };
+  const c = ctx || {};
+  const earned = res.activityState === 'completed';
+  const done = Number(t.done || 0);
+  const total = Number(t.total || 0);
+  const pending = Number(t.pending || 0);
+  const bd = t.breakdown || {};
+  const pubVer = String(c.pubVer || t.publishedVersion || '').trim();
+  const isPublished = Boolean(c.isPublished);
+  const hasApps = Boolean(c.hasApps);
+  const hasAssignments = Boolean(c.hasAssignments);
+  const hasFacultyActivity = Boolean(c.hasFacultyActivity);
+  const appWindowOpen = Boolean(c.appWindowOpen);
+  const evalSpotlightActive = Boolean(c.evalSpotlightActive);
+
+  let reason = '';
+  let action = earned
+    ? 'Already marked ✓ (complete). Click Set in progress if work reopens.'
+    : 'Complete the remaining items in this step to earn ✓.';
+
+  if (res.manualOverride) {
+    if (earned) {
+      reason = 'Earned via manual GPC override.';
+      action = 'Already marked ✓ (complete). Click Set in progress if work reopens.';
+    } else if (res.activityState === 'in_progress') {
+      reason = 'Not earned: manually set to In progress by GPC override.';
+      action = 'Click In progress to return to automatic tracking once complete.';
+    } else {
+      reason = 'Not earned: manually set to Idle by GPC override.';
+      action = 'Clear the override or complete this step to earn ✓.';
+    }
+    return {
+      earned: earned,
+      reason: reason,
+      action: action,
+      tooltip: earned
+        ? ('✓ Complete: ' + reason + ' ' + action)
+        : ('No ✓ yet: ' + reason + ' To earn ✓: ' + action)
+    };
+  }
+
+  switch (t.key) {
+    case 'advisorCommitteeAudit': {
+      const flagged = Number(bd.flaggedCount !== undefined ? bd.flaggedCount : pending);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' active/on-leave graduate student(s) have a registered advisor and active post-MA committee on MyGrad.';
+      } else if (total === 0) {
+        reason = 'Not earned: no active or on-leave graduate student records loaded yet.';
+        action = 'Sync continuing students from MyGrad in A2 so the audit can verify advisors and committees.';
+      } else {
+        reason = 'Not earned: ' + flagged + ' active/on-leave student(s) still lack an advisor or active post-MA committee on MyGrad.';
+        action = 'Send the departmental notice in A1, update MyGrad records via agp-advisor@uw.edu, and re-sync from MyGrad until 0 students are flagged.';
+      }
+      break;
+    }
+    case 'prepareCycle': {
+      if (earned) {
+        if (done >= total && total > 0) {
+          reason = 'Earned: all 4 preparation checks (cycle dates, roster, MyGrad sync, and funding ledger) are ready.';
+        } else if (isPublished) {
+          reason = 'Earned: cycle has already advanced past prep (ASE Document ' + (pubVer || 'published') + ').';
+        } else if (hasAssignments || hasApps) {
+          reason = 'Earned: cycle has already advanced to student applications and assignments.';
+        } else {
+          reason = 'Earned: cycle has already advanced to faculty course updates.';
+        }
+      } else {
+        const missing = [];
+        if (!bd.hasCycleDates) missing.push('cycle dates');
+        if (!Number(bd.rosterActiveCount || 0) && !Number(bd.incomingCount || 0)) missing.push('student roster');
+        if (!Number(bd.mygradIdCount || 0) && !Number(bd.prefillStuCount || 0)) missing.push('MyGrad IDs/pre-fill');
+        if (!Number(bd.ledgerTotal || 0)) missing.push('funding ledger');
+        reason = 'Not earned: ' + done + ' of ' + (total || 4) + ' prep checks ready' + (missing.length ? (' (missing ' + missing.join(', ') + ')') : '') + '.';
+        action = 'Complete the missing checks in A2 (or advance to A3 faculty updates / A4 ASE publication).';
+      }
+      break;
+    }
+    case 'facultyReview': {
+      if (earned) {
+        if (isPublished) {
+          reason = 'Earned: ASE Document ' + (pubVer || 'snapshot') + ' is published.';
+        } else if (hasApps || hasAssignments) {
+          reason = 'Earned: cycle has advanced to student applications/assignments.';
+        } else {
+          reason = 'Earned: all ' + total + ' active Part II course(s) are confirmed with 0 pending requests.';
+        }
+      } else {
+        const unrev = Math.max(0, total - done - pending);
+        reason = 'Not earned: ' + pending + ' faculty change request(s) pending review and ' + unrev + ' course(s) unreviewed out of ' + total + '.';
+        action = 'Review pending requests in GPC Curation and confirm courses (or publish the official ASE Document in A4).';
+      }
+      break;
+    }
+    case 'forecastCoverage': {
+      if (earned) {
+        reason = isPublished
+          ? ('Earned: ASE Document ' + (pubVer || 'snapshot') + ' is published.')
+          : 'Earned: forecasted courses are mapped and student applications are underway.';
+      } else {
+        const gaps = Number(bd.openEligibilityCourses || 0);
+        reason = 'Not earned: official ASE Document for this cycle has not been published yet' + (gaps ? (' (' + gaps + ' forecasted course(s) lack ASE criteria)') : '') + '.';
+        action = 'Review course criteria in GPC Curation and click Publish Official ASE Document in A4.';
+      }
+      break;
+    }
+    case 'applicationsAndFunding': {
+      const subCnt = Number(t.submittedCount !== undefined ? t.submittedCount : done);
+      const flaggedApps = Number(t.fundingFlaggedApps || bd.fundingFlaggedApps || 0);
+      const ledgerNeed = Number(t.ledgerNeedsReview || bd.ledgerNeedsReview || 0);
+      if (earned) {
+        reason = 'Earned: ' + subCnt + ' student application(s) submitted and all funding letters/ledger rows verified.';
+      } else if (!hasApps) {
+        reason = 'Not earned: 0 student TA applications submitted for this cycle yet.';
+        action = 'Open the Call for Applications in A5 and collect submitted applications.';
+      } else if (flaggedApps > 0 || ledgerNeed > 0) {
+        reason = 'Not earned: ' + flaggedApps + ' application funding letter(s) and ' + ledgerNeed + ' ledger row(s) still need verification.';
+        action = 'Verify all flagged funding letters on the Allocation Workbench or Funding Ledger Queue.';
+      } else if (appWindowOpen) {
+        reason = 'Not earned: the student application window is still open (due ' + (c.appDue || 'upcoming') + ') and no assignments exist yet.';
+        action = 'Wait for the application due date to pass or begin ranking assignments on the Allocation Workbench.';
+      } else {
+        reason = 'Not earned: funding verification or application intake is still incomplete.';
+        action = 'Confirm all submitted applications and funding verifications on the Allocation Workbench.';
+      }
+      break;
+    }
+    case 'rankAndSendOffers': {
+      const accepted = Number(t.acceptedCount !== undefined ? t.acceptedCount : done);
+      const pendingOffers = Number(t.offersOutCount || 0) + Number(t.proposedOrReadyCount || 0);
+      const uncovered = Number(bd.uncoveredFunded || 0);
+      const declined = Number(t.declinedCount || bd.declined || 0);
+      if (earned) {
+        reason = 'Earned: all guaranteed funding obligations are covered and ' + accepted + ' TA offer(s) are accepted/active with 0 pending.';
+      } else if (!hasAssignments) {
+        reason = 'Not earned: no TA assignments have been ranked or created yet.';
+        action = 'Run ranking and create TA assignments on the Allocation Workbench.';
+      } else {
+        const parts = [];
+        if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
+        if (declined > 0) parts.push(declined + ' declined offer(s) need backfill');
+        if (pendingOffers > 0) parts.push(pendingOffers + ' offer(s) are still proposed or awaiting acceptance');
+        if (accepted === 0) parts.push('0 offers have been accepted yet');
+        reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'offers are not yet finalized') + '.';
+        action = 'Cover all guaranteed-funding quarters, backfill declines, and send/confirm all pending TA offers on the Allocation Workbench.';
+      }
+      break;
+    }
+    case 'annualGradReview': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' graduate student annual review(s) for this cycle are completed.';
+      } else if (total === 0) {
+        reason = 'Not earned: no annual review records exist yet for this cycle in Graduate Progress Review.';
+        action = 'Launch the annual review cycle in the companion Graduate Progress Review app.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' annual review(s) are still in progress' + (Number(bd.escalated || 0) ? (' (' + bd.escalated + ' escalated)') : '') + '.';
+        action = 'Complete Program Stage reviews and finalize remaining annual reviews in Graduate Progress Review.';
+      }
+      break;
+    }
+    case 'jobDescriptions': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' active TA assignment(s) have countersigned Job Description PDFs.';
+      } else if (total === 0) {
+        reason = 'Not earned: no confirmed/active TA assignments exist yet for Job Descriptions.';
+        action = 'Confirm TA offers in A6 so instructors receive Job Description links.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' active TA assignment(s) still await signed Job Description PDFs (' + Number(bd.awaitingTa || 0) + ' awaiting TA, ' + Number(bd.awaitingInstructor || 0) + ' awaiting instructor).';
+        action = 'Follow up with instructors and TAs from the Allocation Workbench until all Job Descriptions are signed.';
+      }
+      break;
+    }
+    case 'midQuarterCheckIn': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' active TA(s) have submitted their Mid-Quarter Check-In.';
+      } else if (total === 0) {
+        reason = 'Not earned: no active TA assignments are ready for Mid-Quarter Check-Ins yet.';
+        action = 'Send Mid-Quarter TA Check-In invites from Q2 once quarterly TA assignments are active.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' active TA(s) have not yet submitted their Mid-Quarter Check-In.';
+        action = 'Send invites or reminders in Q2 and collect remaining check-in responses.';
+      }
+      break;
+    }
+    case 'courseFeedback': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' instructor course feedback request(s) for this cycle are submitted.';
+      } else if (total === 0) {
+        reason = 'Not earned: no quarterly course feedback requests have been launched yet for this cycle.';
+        action = 'Launch quarterly course feedback in Graduate Progress Review (?view=roster) and review submissions in ?view=release.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' instructor course feedback form(s) are still pending submission.';
+        action = 'Collect remaining instructor feedback forms and release comments in Graduate Progress Review (?view=release).';
+      }
+      break;
+    }
+    case 'evaluationsAndTimesheets': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' active TA assignment(s) have completed end-of-quarter TA evaluations.';
+      } else if (evalSpotlightActive) {
+        reason = 'Not earned: end-of-quarter TA evaluation window is currently active with ' + rem + ' evaluation(s) still open.';
+        action = 'Push confirmed assignments to TA_Evaluations, launch instructor invites, and sync completed evaluations back in Q4.';
+      } else if (total === 0) {
+        reason = 'Not earned: no active TA assignments exist yet for end-of-quarter evaluations.';
+        action = 'Confirm TA assignments and push active quarters to the TA Evaluation System near finals week.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' active TA assignment(s) still await completed signed TA evaluations.';
+        action = 'Launch or remind pending evaluations in Q4 and sync signed evaluation PDFs back.';
+      }
+      break;
+    }
+    default: {
+      reason = earned
+        ? ('Earned: ' + done + ' of ' + total + ' completed.')
+        : ('Not earned: ' + done + ' of ' + total + ' completed.');
+      break;
+    }
+  }
+
+  return {
+    earned: earned,
+    reason: reason,
+    action: action,
+    tooltip: earned
+      ? ('✓ Complete: ' + reason + ' ' + action)
+      : ('No ✓ yet: ' + reason + ' To earn ✓: ' + action)
+  };
+}
+
+/**
+ * Pure core workflow task state classifier (Wave G7 & G8 + Wave J3 + Wave O2/O5 + Wave P2 + Wave R4 + Wave S + Wave Z + Wave AD 11-step lifecycle).
+ * Maps the 11 strictly actionable Core Workflow Tasks (A1-A7 Annual + Q1-Q4 Quarterly) to
+ * state ('completed' | 'in_progress' | 'current' | 'upcoming'), independent
+ * activityState ('in_progress' | 'completed' | 'idle'), and explicit checkmarkStatus explanations (AD2).
  */
 function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, statusOverrides) {
   const list = Array.isArray(tasks) ? tasks : [];
@@ -2429,6 +3147,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   function isTaskDone(tk) {
     if (!tk) return false;
     switch (tk.key) {
+      case 'advisorCommitteeAudit':
+        return Number(tk.total || 0) > 0 && Number(tk.pending || 0) === 0 && !tk.alert;
       case 'prepareCycle':
         return isPublished || hasFacultyActivity || hasApps || hasAssignments ||
           (Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0));
@@ -2459,7 +3179,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     }
   }
 
-  // Wave J3 / Wave S / Wave Z: Spotlight Q4 (TA Evaluations) during the active cycle's end-of-quarter evaluation window
+  // Wave J3 / Wave S / Wave Z / Wave AD: Spotlight Q4 (TA Evaluations) during the active cycle's end-of-quarter evaluation window
   const cal = computeAcademicQuarterStatus_(today, cyc);
   const evalIdx = list.findIndex(function (t) { return t && t.key === 'evaluationsAndTimesheets'; });
   const evalTask = evalIdx !== -1 ? list[evalIdx] : null;
@@ -2487,6 +3207,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     }
     if (isTaskDone(tk)) return 'completed';
     switch (tk.key) {
+      case 'advisorCommitteeAudit':
+        return (Number(tk.total || 0) > 0 && pendCount > 0) ? 'in_progress' : 'idle';
       case 'prepareCycle':
         return doneCount > 0 ? 'in_progress' : 'idle';
       case 'facultyReview':
@@ -2520,12 +3242,37 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     return { activityState: computeActivityState(tk), manualOverride: false };
   }
 
-  const totalTaskCount = list.length || 10;
+  const explainCtx = {
+    pubVer: pubVer,
+    isPublished: isPublished,
+    hasFacultyActivity: hasFacultyActivity,
+    hasApps: hasApps,
+    hasAssignments: hasAssignments,
+    appDue: appDue,
+    appWindowOpen: appWindowOpen,
+    evalSpotlightActive: evalSpotlightActive
+  };
+
+  function annotateTask(tk, state) {
+    const resolved = resolveActivityAndOverride(tk);
+    const cm = explainTaskCheckmark_(tk, isTaskDone(tk), resolved, explainCtx);
+    return Object.assign({}, tk, {
+      state: state,
+      activityState: resolved.activityState,
+      manualOverride: resolved.manualOverride,
+      checkmarkStatus: cm,
+      checkmarkTooltip: cm.tooltip
+    });
+  }
+
+  const totalTaskCount = list.length || 11;
   if (evalSpotlightActive) {
     const evalAnnotated = list.map(function (tk, idx) {
-      const state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
-      const resolved = resolveActivityAndOverride(tk);
-      return Object.assign({}, tk, { state: state, activityState: resolved.activityState, manualOverride: resolved.manualOverride });
+      let state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
+      if (tk && tk.key === 'advisorCommitteeAudit') {
+        state = isTaskDone(tk) ? 'completed' : 'upcoming';
+      }
+      return annotateTask(tk, state);
     });
     const qNote = qStats
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
@@ -2550,20 +3297,29 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     };
   }
 
+  const hasDownstreamActivity = isPublished || hasFacultyActivity || hasApps || hasAssignments;
   let currentIdx = -1;
   for (let i = 0; i < list.length; i++) {
-    if (!isTaskDone(list[i])) {
+    const tk = list[i];
+    if (tk && tk.key === 'advisorCommitteeAudit' && (hasDownstreamActivity || Number(tk.total || 0) === 0)) {
+      continue;
+    }
+    if (!isTaskDone(tk)) {
       currentIdx = i;
       break;
     }
   }
 
   const annotated = list.map(function (tk, idx) {
-    const state = currentIdx === -1
-      ? 'completed'
-      : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
-    const resolved = resolveActivityAndOverride(tk);
-    return Object.assign({}, tk, { state: state, activityState: resolved.activityState, manualOverride: resolved.manualOverride });
+    let state;
+    if (tk && tk.key === 'advisorCommitteeAudit') {
+      state = isTaskDone(tk) ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming');
+    } else {
+      state = currentIdx === -1
+        ? 'completed'
+        : (idx < currentIdx ? 'completed' : (idx === currentIdx ? 'current' : 'upcoming'));
+    }
+    return annotateTask(tk, state);
   });
 
   let currentTask;
@@ -2574,14 +3330,14 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       stepLabel: 'Cycle Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
-      summary: 'All TA offers, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      summary: 'All advisor audits, TA offers, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
       primaryActionLabel: 'Open Allocation Workbench',
       primaryActionView: 'workbench'
     };
   } else {
     const cur = annotated[currentIdx];
     const curStepStr = String(cur.step !== undefined ? cur.step : (currentIdx + 1));
-    const curCodeStr = String(cur.cadenceCode || (Number(curStepStr) <= 6 ? ('A' + curStepStr) : ('Q' + (Number(curStepStr) - 6))));
+    const curCodeStr = String(cur.cadenceCode || (Number(curStepStr) <= 7 ? ('A' + curStepStr) : ('Q' + (Number(curStepStr) - 7))));
     currentTask = {
       step: curStepStr,
       cadenceCode: curCodeStr,
@@ -2598,6 +3354,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
 }
 
 const WORKFLOW_STEP_SHORT_LABELS_ = {
+  advisorCommitteeAudit: 'Advisors',
   prepareCycle: 'Prep',
   facultyReview: 'Faculty',
   forecastCoverage: 'ASE',
@@ -2704,6 +3461,7 @@ function computeWorkflowTimelineSummary_(opts) {
       assignments: cycAsgs,
       midQuarterCheckIns: cycMq,
       gradReviewData: o.gradReviewData || {},
+      advisorAudit: o.advisorAudit || null,
       emailLog: o.emailLog || [],
       incomingStudents: o.incomingStudents || [],
       roster: o.roster || {},
@@ -2718,7 +3476,7 @@ function computeWorkflowTimelineSummary_(opts) {
     const cid = String(roleObj.cycleId).trim();
     const lc = evaluateCycleLifecycle(cid);
     if (!lc || !Array.isArray(lc.tasks)) return null;
-    const totalSteps = lc.tasks.length || 10;
+    const totalSteps = lc.tasks.length || 11;
     const completedCount = lc.tasks.filter(function (t) {
       return t && (t.activityState === 'completed' || t.state === 'completed');
     }).length;
@@ -2731,7 +3489,7 @@ function computeWorkflowTimelineSummary_(opts) {
     const currentCode = String(
       cur.cadenceCode ||
       (stepObj && stepObj.cadenceCode) ||
-      (stepNum <= 6 ? ('A' + stepNum) : ('Q' + (stepNum - 6)))
+      (stepNum <= 7 ? ('A' + stepNum) : ('Q' + (stepNum - 7)))
     );
     const currentTitle = String(cur.title || (stepObj && stepObj.label) || currentCode).trim();
     const summary = String(cur.summary || '').trim();
@@ -2753,8 +3511,8 @@ function computeWorkflowTimelineSummary_(opts) {
   const steps = (activeLc.tasks || []).map(function (t, idx) {
     const stepNum = parseInt(t.step || String(idx + 1), 10) || (idx + 1);
     const actState = String(t.activityState || (t.state === 'completed' ? 'completed' : (t.state === 'current' ? 'in_progress' : 'idle')));
-    const cadence = String(t.cadence || (stepNum <= 6 ? 'annual' : 'quarterly'));
-    const cadenceCode = String(t.cadenceCode || (cadence === 'annual' ? ('A' + stepNum) : ('Q' + (stepNum - 6))));
+    const cadence = String(t.cadence || (stepNum <= 7 ? 'annual' : 'quarterly'));
+    const cadenceCode = String(t.cadenceCode || (cadence === 'annual' ? ('A' + stepNum) : ('Q' + (stepNum - 7))));
     return {
       step: stepNum,
       key: String(t.key || ''),
@@ -2767,6 +3525,8 @@ function computeWorkflowTimelineSummary_(opts) {
       pct: Number(t.pct || 0),
       activityState: actState,
       detail: String(t.detail || ''),
+      checkmarkStatus: t.checkmarkStatus || null,
+      checkmarkTooltip: String(t.checkmarkTooltip || ''),
       view: String(t.view || 'workbench'),
       portalUrl: portalUrlForStep(t, activeCycleId)
     };
@@ -3190,6 +3950,16 @@ function getLaunchDashboardData(cycleId) {
     lastSyncedAt: lastPrefillSyncAt
   };
 
+  const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
+  const advisorAuditLog = readAdvisorCommitteeAuditLogForLaunch_(settings);
+  const advisorAudit = buildAdvisorCommitteeAudit_(
+    gradReviewData.students || [],
+    transcriptPrefill,
+    incomingStudents,
+    advisorAuditLog,
+    academicCalendar
+  );
+
   const analytics = computeWorkbenchAnalytics_(submittedApps, assignments, forecast, normalizedCycle);
   const fullCoverage = computeGuaranteedFundingCoverage_(submittedApps, assignments, normalizedCycle, fundingLedger, incomingStudents);
   analytics.guaranteedCoverage = fullCoverage;
@@ -3204,6 +3974,7 @@ function getLaunchDashboardData(cycleId) {
     assignments: assignments,
     midQuarterCheckIns: midQuarterCheckIns,
     gradReview: gradReviewSummary,
+    advisorAudit: advisorAudit,
     emailLog: emailLog,
     incomingStudents: incomingStudents,
     roster: roster,
@@ -3238,7 +4009,6 @@ function getLaunchDashboardData(cycleId) {
       ? Boolean(isSafeModeActive_(settings, normalizedCycle))
       : (String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase() === 'TRUE' || isDryRunCycle));
 
-  const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
   const cycleSwitcher = buildCycleSwitcherInfo_(allCycles, targetCycleId, academicCalendar);
   const workflowTimeline = computeWorkflowTimelineSummary_({
     activeCycleId: targetCycleId,
@@ -3258,6 +4028,7 @@ function getLaunchDashboardData(cycleId) {
     allCycleSnapshots: allCycleSnapshots,
     gradReviewData: gradReviewData,
     gradReviewLinks: gradReviewLinks,
+    advisorAudit: advisorAudit,
     emailLog: emailLog,
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
@@ -3414,6 +4185,7 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
+    advisorAudit: advisorAudit,
     gradReviewSummary: gradReviewSummary,
     gradReviewLinks: gradReviewLinks,
     workflowTimeline: workflowTimeline,
@@ -3586,13 +4358,13 @@ function saveGpcSettings(payload) {
 }
 
 /**
- * Admin-gated manual status override for any row in End-to-End Workflow Status (Wave P2).
+ * Admin-gated manual status override for any row in the GPC Task Table (Wave P2 / AD5).
  * Persists per-cycle overrides in Settings.WORKFLOW_STATUS_OVERRIDES_JSON.
  */
 function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
   const actor = assertAdmin_();
   const validKeys = [
-    'prepareCycle', 'facultyReview', 'forecastCoverage',
+    'advisorCommitteeAudit', 'prepareCycle', 'facultyReview', 'forecastCoverage',
     'applicationsAndFunding', 'rankAndSendOffers', 'annualGradReview',
     'jobDescriptions', 'midQuarterCheckIn', 'courseFeedback',
     'evaluationsAndTimesheets'
@@ -3625,7 +4397,7 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
     upsertSetting_(
       'WORKFLOW_STATUS_OVERRIDES_JSON',
       JSON.stringify(allMap),
-      'Per-cycle manual In-Progress / Idle / Completed overrides for End-to-End Workflow Status rows'
+      'Per-cycle manual In-Progress / Idle / Completed overrides for GPC Task Table rows'
     );
     if (typeof invalidateSettingsCache_ === 'function') {
       invalidateSettingsCache_();
@@ -4091,8 +4863,8 @@ function importTranscriptPrefillFromBridge(payload) {
 
 const MYGRAD_SNAPSHOT_FIELDS_ = [
   'currentCredits', 'degLevel', 'advisorChair', 'leaveEnds', 'gpa', 'entryQuarter',
-  'uwDegrees', 'hasAdvisor', 'hasDocComm', 'hasMastersComm', 'hasReadingComm',
-  'candidacyDate', 'anth800Credits'
+  'uwDegrees', 'hasAdvisor', 'hasDocComm', 'docCommStatus', 'activeDocCommStatus',
+  'hasMastersComm', 'hasReadingComm', 'candidacyDate', 'anth800Credits'
 ];
 
 function extractMyGradSnapshotObject_(stu) {
@@ -4472,6 +5244,15 @@ if (typeof module !== 'undefined' && module.exports) {
     buildMetricStackedBarSvg_,
     buildMetricSparklineSvg_,
     WORKFLOW_STEP_SHORT_LABELS_,
+    ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_,
+    isActiveDoctoralCommittee_,
+    isDisbandedCommitteeText_,
+    parseAdvisorCommitteeAuditLog_,
+    readAdvisorCommitteeAuditLogForLaunch_,
+    estimateYearsInProgramForAudit_,
+    buildAdvisorCommitteeAudit_,
+    recordAdvisorCommitteeAuditNotice,
+    explainTaskCheckmark_,
     launchQuarterSeasonYearKey_,
     buildGradReviewLaunchMetrics_,
     buildGradReviewLinks_,

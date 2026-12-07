@@ -10,7 +10,8 @@ if(typeof module !== 'undefined' && module.exports){
         isPassingTranscriptGrade: isPassingTranscriptGrade,
         evaluateTranscriptEligibilityRules: evaluateTranscriptEligibilityRules,
         defaultTaEligibilityRules: defaultTaEligibilityRules,
-        extractMyGradIdRows: extractMyGradIdRows
+        extractMyGradIdRows: extractMyGradIdRows,
+        resolveActiveCommitteeFlag: resolveActiveCommitteeFlag
     };
     return;
 }
@@ -267,11 +268,19 @@ function fromModel(d){
        doctoral committee. A pre-doctoral student holding only a
        leftover master's committee correctly reads as having no
        committee yet. */
-    const commField = isMasters ? 'HasMastersComm' : 'HasDocComm';
     const commLabel = isMasters ? "Master's committee" : 'Doctoral supervisory committee';
-    const commRaw = d[commField];
+    const docCommStatus = extractDocCommStatus(d);
+    const docCommFlag = (d.HasDocComm == null && !docCommStatus)
+        ? null
+        : resolveActiveCommitteeFlag(d.HasDocComm, docCommStatus);
+    const mastersCommStatus = stripHtmlField(d.MastersCommStatus || d.mastersCommStatus || d.CommitteeStatus || d.committeeStatus || '');
+    const mastersCommFlag = (d.HasMastersComm == null && !mastersCommStatus)
+        ? null
+        : resolveActiveCommitteeFlag(d.HasMastersComm, mastersCommStatus);
+    const commVal = isMasters ? mastersCommFlag : docCommFlag;
+    const commStatusNote = isMasters ? mastersCommStatus : docCommStatus;
 
-    const anyComm = d.HasDocComm === 'Yes' || d.HasMastersComm === 'Yes';
+    const anyComm = docCommFlag === 'Yes' || mastersCommFlag === 'Yes';
 
     /* A master's student with no committee of any kind. */
     const mastersNoComm = isMasters && !anyComm;
@@ -285,9 +294,11 @@ function fromModel(d){
             : (norm(uwDeg)
                 ? 'No Anthropology MA. Degrees on record:\n' + norm(uwDeg.replace(/<BR\s*\/?>/gi, '\n'))
                 : 'No UW degrees on record'),
-        comm: commRaw == null ? FAILED : (norm(commRaw) === 'Yes' ? YES : NO),
+        comm: commVal == null ? FAILED : (commVal === 'Yes' ? YES : NO),
         commTip: commLabel + ' on record: ' +
-                 (commRaw == null ? 'not reported' : norm(commRaw)),
+                 (commVal == null
+                    ? 'not reported'
+                    : (commVal + (commStatusNote && commVal === 'No' ? (' (' + commStatusNote + ')') : ''))),
         degLevel: degLevel,
         isMasters: isMasters,
         mastersNoComm: mastersNoComm
@@ -1302,7 +1313,51 @@ function stripHtmlField(s){
         .trim();
 }
 
+function resolveActiveCommitteeFlag(rawFlag, rawStatus){
+    const clean = s => String(s == null ? '' : s)
+        .replace(/<br\s*\/?>/gi, '; ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\u00A0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const flagStr = clean(rawFlag);
+    const statusStr = clean(rawStatus);
+    const disbandedRe = /disband|dissolv|inactive|terminat|expired/i;
+    if(disbandedRe.test(flagStr) || disbandedRe.test(statusStr)){
+        return 'No';
+    }
+    if(/^(yes|y|true|1|active)$/i.test(flagStr)){
+        return 'Yes';
+    }
+    return flagStr;
+}
+
+function extractDocCommStatus(d){
+    if(!d || typeof d !== 'object') return '';
+    const clean = s => String(s == null ? '' : s)
+        .replace(/<br\s*\/?>/gi, '; ')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\u00A0/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+        .replace(/^;\s*|;\s*$/g, '')
+        .trim();
+    const raw = d.DocCommStatus || d.docCommStatus ||
+        d.ActiveDocCommStatus || d.activeDocCommStatus ||
+        d.CommitteeStatus || d.committeeStatus ||
+        d.SupervisoryCommitteeStatus || d.supervisoryCommitteeStatus || '';
+    const cleaned = clean(raw);
+    if(cleaned) return cleaned;
+    const flagRaw = clean(d.HasDocComm != null ? d.HasDocComm : d.hasDocComm);
+    if(/disband|dissolv|inactive|terminat|expired/i.test(flagRaw)){
+        return flagRaw;
+    }
+    return '';
+}
+
 function studentFields(d){
+    const docCommStatus = extractDocCommStatus(d);
+    const mastersCommStatus = stripHtmlField(d.MastersCommStatus || d.mastersCommStatus || d.CommitteeStatus || d.committeeStatus || '');
     return {
         email: norm(d.EmailUCS).toLowerCase(),
         mygradId: norm(d.SystemKey || d.StudentID || ''),
@@ -1315,8 +1370,12 @@ function studentFields(d){
         entryQuarter: quarterFromGrid(d.GradAdmitQtr, d.GradAdmitYr),
         gpa: d.GPA == null ? '' : String(d.GPA).trim(),
         leaveEnds: quarterFromGrid(d.LeaveEndsQtr, d.LeaveEndsYr),
-        hasAdvisor: norm(d.HasAdvisor), hasDocComm: norm(d.HasDocComm), hasMastersComm: norm(d.HasMastersComm),
-        hasReadingComm: norm(d.HasReadingComm), uwDegrees: stripHtmlField(d.UWDegrees)
+        hasAdvisor: norm(d.HasAdvisor),
+        hasDocComm: resolveActiveCommitteeFlag(d.HasDocComm, docCommStatus),
+        docCommStatus: docCommStatus,
+        hasMastersComm: resolveActiveCommitteeFlag(d.HasMastersComm, mastersCommStatus),
+        hasReadingComm: norm(d.HasReadingComm),
+        uwDegrees: stripHtmlField(d.UWDegrees)
     };
 }
 
@@ -1350,8 +1409,10 @@ function extractMyGradIdRows(gridRows){
         const entryQuarter = qFrom(d.GradAdmitQtr, d.GradAdmitYr) || normStr(d.entryQuarter);
         const uwDegrees = cleanHtml(d.UWDegrees || d.uwDegrees);
         const hasAdvisor = normStr(d.HasAdvisor || d.hasAdvisor);
-        const hasDocComm = normStr(d.HasDocComm || d.hasDocComm);
-        const hasMastersComm = normStr(d.HasMastersComm || d.hasMastersComm);
+        const docCommStatus = extractDocCommStatus(d);
+        const hasDocComm = resolveActiveCommitteeFlag(d.HasDocComm || d.hasDocComm, docCommStatus);
+        const mastersCommStatus = cleanHtml(d.MastersCommStatus || d.mastersCommStatus || d.CommitteeStatus || d.committeeStatus);
+        const hasMastersComm = resolveActiveCommitteeFlag(d.HasMastersComm || d.hasMastersComm, mastersCommStatus);
         const hasReadingComm = normStr(d.HasReadingComm || d.hasReadingComm);
         if(currentCredits) rec.currentCredits = currentCredits;
         if(degLevel) rec.degLevel = degLevel;
@@ -1362,6 +1423,7 @@ function extractMyGradIdRows(gridRows){
         if(uwDegrees) rec.uwDegrees = uwDegrees;
         if(hasAdvisor) rec.hasAdvisor = hasAdvisor;
         if(hasDocComm) rec.hasDocComm = hasDocComm;
+        if(docCommStatus) rec.docCommStatus = docCommStatus;
         if(hasMastersComm) rec.hasMastersComm = hasMastersComm;
         if(hasReadingComm) rec.hasReadingComm = hasReadingComm;
         out.push(rec);

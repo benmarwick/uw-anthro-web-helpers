@@ -643,8 +643,20 @@ Wave AD tasks
 4. 'A5: Rank, Review & Send TA Offers' tells students only that they have a TA assignment, not the specific course and instructor. We need a new step in the Quarterly Operations, before Q1 (do not call it Q0), where students are notified of their specific course assignemnts with the course name and insrtructor name. Carefully split this workflow out of A5 so it simply informs students of their appointments for the coming year, then Q1 is a quartely step that follows up with the message telling the specific course/instructor. We currently have the email template for this in place, but it needs to be moved from an annual operation to a quarterly one. Make a plan for this modification, present options, and recommend the most efficient and simple implementation. 
 5. Implement AC7 plan for Advisor & Committee Audit, but make it A1 and renumber all others, "Post-MA" should trigger on UW MA/MS on record or Year 3+ PhD
 
+Wave AE tasks
 
-
+1. implement AD4 Option A
+2. On tool-tips for the GPC Task Table, put the tick mark detail below the basic description of the task for all tasks.
+3. A1: Advisor & Committee Audit: look on https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=2499218 for advisor name and look on https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=954769 for committe formed/not yet
+4. Many false postives in the 'Advisor & Post-MA Doctoral Committee Audit', Diagnose and prevent from ever happening again
+5. Any communication regarding policy 3.7 should also cc agp-advisor@uw.edu
+6. explain how to fix wave_d.test.js:401 from my pre-existing edit to ta-allocation-workflow/README.md.
+7. move 'Attach Document to This Note (optional — e.g. committee signature form)' up to be inline with Meeting Date
+8. put 'autosaving draft' and 'Saved automatically at 7:09 PM' directly next to and on the same line as 'Meeting Note'
+9. Now that we have the nice 'Any follow up to-do items' notice, hide the below 'Action item (type NA if none) Complete task before (optional)' unless '+ Add a To-Do' is clicked
+10. How can we improve th OEA parser? we want to get all the median values from https://drive.google.com/file/d/1l4shNDfwN2B3RhwuiJa7Gx1UpGnMHMAK/view, but clicking the button returns "Read 1 OEA PDF(s), but no UW OEA Adjusted Combined Median (ACM) score block was recognized (the PDF may be a scanned image or non-OEA document)." Some forms have ACM, other just have median, near text 'Overall Summative Rating'. Make a plan for the parser to be more robust. 
+10. on Unified Per-Student TA & Graduate Record  we see 'MyGrad Advisor / Chair	Ben Fitzhugh, Doc Chair Oct 22 2026' but 'Committee Formation	Advisor: No'. The second entry is wrong. Diagnose and prevent from ever happening again
+11. Propose a plan to edit/hide/delete GPA Meeting Notes. It should not be easy, but have protections, version control, and confirmation requests. 
 
 
 

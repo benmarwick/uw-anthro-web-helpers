@@ -585,6 +585,27 @@
       font-weight: 700;
       margin-bottom: 10px;
     }
+    .p37-audit-box {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      background: var(--gold-tint);
+      color: var(--text);
+      border-radius: 4px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+    .p37-audit-box.resolved {
+      border-color: #B7DEC5;
+      border-left-color: #1B5E38;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+    }
     @media (prefers-reduced-motion: reduce) {
       .uw-spin { animation: none; }
       .btn-save-dirty { animation: none; border: 4px solid #991B1B; }
@@ -604,7 +625,7 @@
     </div>
   </header>
 
-  <main id="main" data-email="<?= targetEmail ?>">
+  <main id="main" data-email="<?= targetEmail ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>">
     <div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading unified student profile...</div>
   </main>
   <div id="profileTooltip" role="tooltip"></div>
@@ -632,6 +653,27 @@
 
   <script>
     const TARGET_EMAIL = (document.getElementById('main').dataset.email || '').trim();
+    const INITIAL_SECTION = (function () {
+      const mEl = document.getElementById('main');
+      const dsSec = (mEl && mEl.dataset && mEl.dataset.section) ? String(mEl.dataset.section).trim() : '';
+      if (dsSec) return dsSec;
+      try {
+        if (typeof window !== 'undefined' && window.location && window.location.search) {
+          const sp = new URLSearchParams(window.location.search);
+          return String(sp.get('section') || '').trim();
+        }
+      } catch (_) {}
+      return '';
+    })();
+    const INITIAL_PREFILL_P37 = (function () {
+      try {
+        if (typeof window !== 'undefined' && window.location && window.location.search) {
+          return String(new URLSearchParams(window.location.search).get('prefillPolicy37') || '').trim();
+        }
+      } catch (_) {}
+      return '';
+    })();
+    let HAS_AUTO_PREFILLED_AUDIT = false;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     let CURRENT_PROFILE = null;
     let HAS_UNSAVED_GPA_NOTE = false;
@@ -1218,14 +1260,17 @@
       const credCellText = hasCurCreds
         ? (String(g.currentCredits) + ' cr' + (g.aseCreditEligibility ? (' · ' + g.aseCreditEligibility) : ''))
         : 'Not synced (run MyGrad sync on Launch)';
+      const docCommDisbanded = /disband|dissolv|inactive|terminat|expired/i.test(String(g.hasDocComm || '') + ' ' + String(g.docCommStatus || ''));
+      const docCommActive = isYes(g.hasDocComm) && !docCommDisbanded;
       const commItems = [
-        ['Advisor', isYes(g.hasAdvisor), noAdvisorFlag],
-        ['Doctoral', isYes(g.hasDocComm), noDocCommFlag],
-        ["Master's", isYes(g.hasMastersComm), noMaCommFlag],
-        ['Reading', isYes(g.hasReadingComm), false]
+        ['Advisor', isYes(g.hasAdvisor), noAdvisorFlag, ''],
+        ['Doctoral', docCommActive, noDocCommFlag, docCommDisbanded ? 'Disbanded' : ''],
+        ["Master's", isYes(g.hasMastersComm), noMaCommFlag, ''],
+        ['Reading', isYes(g.hasReadingComm), false, '']
       ].map(pair => {
         const cls = pair[1] ? 'ok' : (pair[2] ? 'flag-red-tag' : '');
-        return '<span class="tag ' + cls + '">' + esc(pair[0]) + ': ' + (pair[1] ? 'Yes' : 'No') + '</span>';
+        const valLbl = pair[1] ? 'Yes' : (pair[3] ? ('No (' + pair[3] + ')') : 'No');
+        return '<span class="tag ' + cls + '">' + esc(pair[0]) + ': ' + esc(valLbl) + '</span>';
       }).join(' ');
       const cleanMygradAdvisor = stripHtmlText(g.mygradAdvisorChair || '') || advisorDisplay || chairDisplay;
       const cleanUwDegrees = stripHtmlText(g.uwDegrees || '');
@@ -1611,6 +1656,10 @@
 
       restoreGpaDraftIfPresent();
       onPolicy37StageChange();
+      if (!HAS_AUTO_PREFILLED_AUDIT && (INITIAL_SECTION === 'policy37-audit' || INITIAL_PREFILL_P37 === 'advisor_committee_audit')) {
+        HAS_AUTO_PREFILLED_AUDIT = true;
+        prefillPolicy37FromAdvisorAudit(true);
+      }
     }
 
     // --- WAVE AA5 / AA6 / AA7 + WAVE AC5 / AC6 / AC9: GPA MEETING LOG, AUTO-SAVE & ATTACHMENTS ---
@@ -2320,10 +2369,72 @@
       }).join('');
     }
 
+    function buildPolicy37AuditNoticeHtml(audit) {
+      if (!audit || typeof audit !== 'object') return '';
+      const qtr = String(audit.auditQuarter || 'recent').trim();
+      const sentShort = String(audit.auditSentAt || '').slice(0, 10) || 'recorded date';
+      const dlShort = String(audit.resolutionDeadline || '').slice(0, 10) || 'specified deadline';
+      const liveGaps = Array.isArray(audit.liveGaps) ? audit.liveGaps.filter(Boolean) : [];
+      const auditGaps = Array.isArray(audit.auditGaps) ? audit.auditGaps.filter(Boolean) : [];
+      const gapTxt = (liveGaps.length ? liveGaps : auditGaps).join('; ') || 'advisor or active doctoral committee registration';
+
+      if (audit.wasFlaggedInAudit && audit.currentlyFlagged) {
+        return '<div id="p37AuditNoticeBox" class="p37-audit-box" role="status">' +
+          '<div>Flagged in <strong>' + esc(qtr) + ' Advisor &amp; Committee Audit</strong> (departmental notice sent ' + esc(sentShort) + '; deadline to register on MyGrad: ' + esc(dlShort) + '; gap: ' + esc(gapTxt) + ').</div>' +
+          '<button type="button" id="btnPrefillP37Audit" class="pf-btn secondary sm" onclick="prefillPolicy37FromAdvisorAudit()" data-tip="Pre-fills the Policy 3.7 Academic Notification form below from this student\'s Advisor &amp; Committee Audit gap (does not send any email automatically)." aria-label="Pre-fill Policy 3.7 Academic Notification">Pre-fill Policy 3.7 Academic Notification</button>' +
+        '</div>' +
+        '<div id="p37AuditPrefillMsg" class="muted" style="display:none;margin:-6px 0 10px;color:var(--ok-fg);font-weight:600"></div>';
+      }
+      if (audit.wasFlaggedInAudit && audit.resolvedInMyGrad) {
+        return '<div id="p37AuditNoticeBox" class="p37-audit-box resolved" role="status">' +
+          '<div><span class="tag ok">Resolved</span> Resolved in MyGrad since <strong>' + esc(qtr) + ' Advisor &amp; Committee Audit</strong> (notice sent ' + esc(sentShort) + ').</div>' +
+        '</div>' +
+        '<div id="p37AuditPrefillMsg" class="muted" style="display:none;margin:-6px 0 10px;color:var(--ok-fg);font-weight:600"></div>';
+      }
+      if (audit.currentlyFlagged) {
+        return '<div id="p37AuditNoticeBox" class="p37-audit-box" role="status">' +
+          '<div>MyGrad check indicates missing ' + esc(gapTxt) + '.</div>' +
+          '<button type="button" id="btnPrefillP37Audit" class="pf-btn secondary sm" onclick="prefillPolicy37FromAdvisorAudit()" data-tip="Pre-fills the Policy 3.7 Academic Notification form below from this student\'s MyGrad advisor or committee gap (does not send any email automatically)." aria-label="Pre-fill Policy 3.7 Academic Notification">Pre-fill Policy 3.7 Academic Notification</button>' +
+        '</div>' +
+        '<div id="p37AuditPrefillMsg" class="muted" style="display:none;margin:-6px 0 10px;color:var(--ok-fg);font-weight:600"></div>';
+      }
+      return '<div id="p37AuditPrefillMsg" class="muted" style="display:none;margin:-6px 0 10px;color:var(--ok-fg);font-weight:600"></div>';
+    }
+
+    function prefillPolicy37FromAdvisorAudit(scrollToSection) {
+      const audit = CURRENT_PROFILE && ((CURRENT_PROFILE.policy37 && CURRENT_PROFILE.policy37.advisorCommitteeAudit) || CURRENT_PROFILE.advisorCommitteeAudit);
+      const pre = (audit && audit.prefillPayload) ? audit.prefillPayload : {
+        stage: 'NOTIFICATION',
+        quarter: '',
+        resolutionDeadline: '',
+        decisionRationale: 'MyGrad advisor and supervisory committee review identified a missing Faculty Advisor/Chair or Active Doctoral Supervisory Committee.',
+        conditionsForResolution: 'Confirm your Faculty Advisor/Chair and/or Active Doctoral Supervisory Committee members and contact agp-advisor@uw.edu to register them on MyGrad.'
+      };
+      const stageEl = document.getElementById('p37Stage');
+      const qEl = document.getElementById('p37Quarter');
+      const dlEl = document.getElementById('p37Deadline');
+      const ratEl = document.getElementById('p37Rationale');
+      const condEl = document.getElementById('p37Conditions');
+      if (stageEl) stageEl.value = pre.stage || 'NOTIFICATION';
+      onPolicy37StageChange();
+      if (qEl && pre.quarter) qEl.value = pre.quarter;
+      if (dlEl && pre.resolutionDeadline) dlEl.value = pre.resolutionDeadline;
+      if (ratEl && pre.decisionRationale) ratEl.value = pre.decisionRationale;
+      if (condEl && pre.conditionsForResolution) condEl.value = pre.conditionsForResolution;
+      const msgEl = document.getElementById('p37AuditPrefillMsg');
+      if (msgEl) {
+        msgEl.textContent = 'Pre-filled Policy 3.7 Academic Notification from Advisor & Committee Audit. Review fields and click Preview Policy 3.7 Email before sending (nothing is sent automatically).';
+        msgEl.style.display = 'block';
+      }
+      if (scrollToSection) openPolicy37Section();
+    }
+
     function buildPolicy37SectionHtml(p) {
       const p37 = p.policy37 || { latestActive: null, blocksTaEligibility: false, history: [], policyUrl: 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/' };
       const policyUrl = p37.policyUrl || 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/';
       const hist = Array.isArray(p37.history) ? p37.history : [];
+      const audit = p37.advisorCommitteeAudit || p.advisorCommitteeAudit || null;
+      const auditNoticeHtml = buildPolicy37AuditNoticeHtml(audit);
       const activeBadge = p37.latestActive
         ? ('<span class="tag ' + (p37.blocksTaEligibility ? 'alert' : 'gold') + '">' + esc(p37.latestActive.stageLabel || p37.latestActive.stage) + '</span>')
         : '<span class="tag ok">Satisfactory progress</span>';
@@ -2333,6 +2444,7 @@
           '<span>Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
           '<span>' + activeBadge + ' <span class="tag">' + hist.length + ' record' + (hist.length === 1 ? '' : 's') + '</span></span>' +
         '</h2>' +
+        auditNoticeHtml +
         '<div class="p37-guidance-box" id="p37StageGuidanceBox">' +
             '<strong>UW Graduate School Policy 3.7 Guidance</strong> (<a target="_blank" rel="noopener" href="' + esc(policyUrl) + '">Read Policy 3.7 ↗</a>): ' +
             '<span id="p37StageGuidanceText"></span>' +

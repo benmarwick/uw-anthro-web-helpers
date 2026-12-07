@@ -811,14 +811,23 @@ function evaluateStudentMilestoneFlags_(gradRecord) {
     });
   }
 
-  const hasUwMa = /\bM\.?A\.?\b|Master/i.test(String(rec.uwDegrees || ''));
-  const isPostMaOrPhdYr2 = hasUwMa || (isPhd && years !== null && years >= 2);
-  if (isPostMaOrPhdYr2 && !isMaOnly && !isYesVal(rec.hasDocComm)) {
+  const disbandedCommRe = /disband|dissolv|inactive|terminat|expired/i;
+  const rawDocCommStr = String(rec.hasDocComm == null ? '' : rec.hasDocComm).trim();
+  const rawDocCommStatusStr = String(rec.docCommStatus || rec.activeDocCommStatus || '').trim();
+  const hasDisbandedDocComm = disbandedCommRe.test(rawDocCommStr) || disbandedCommRe.test(rawDocCommStatusStr);
+  const hasActiveDocComm = isYesVal(rec.hasDocComm) && !hasDisbandedDocComm;
+
+  const hasUwMa = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(String(rec.uwDegrees || ''));
+  const isPostMaOrPhdYr3 = hasUwMa || (isPhd && years !== null && years >= 3);
+  if (isPostMaOrPhdYr3 && !isMaOnly && !hasActiveDocComm) {
     flags.push({
       code: 'POST_MA_NO_DOC_COMM',
       severity: 'high',
-      label: 'No Doctoral Committee',
-      detail: (hasUwMa ? 'Post-MA student' : ('PhD Year ' + years)) + ' has no doctoral supervisory committee recorded in MyGrad.'
+      label: hasDisbandedDocComm ? 'Doctoral Committee Disbanded' : 'No Doctoral Committee',
+      detail: (hasUwMa ? 'Post-MA student' : ('PhD Year ' + years)) +
+        (hasDisbandedDocComm
+          ? ' has a disbanded or inactive doctoral committee in MyGrad; an active doctoral supervisory committee is required.'
+          : ' has no active doctoral supervisory committee recorded in MyGrad.')
     });
   }
 
@@ -1234,6 +1243,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     uwDegrees: stripMyGradHtml_(gradStudent.UW_Degrees || mgSnap.uwDegrees || ''),
     hasAdvisor: stripMyGradHtml_(gradStudent.Has_Advisor || mgSnap.hasAdvisor || ''),
     hasDocComm: stripMyGradHtml_(gradStudent.Has_Doc_Comm || mgSnap.hasDocComm || ''),
+    docCommStatus: stripMyGradHtml_(mgSnap.docCommStatus || mgSnap.activeDocCommStatus || ''),
     hasMastersComm: stripMyGradHtml_(gradStudent.Has_Masters_Comm || mgSnap.hasMastersComm || ''),
     hasReadingComm: stripMyGradHtml_(gradStudent.Has_Reading_Comm || mgSnap.hasReadingComm || ''),
     candidacyDate: stripMyGradHtml_(gradStudent.Candidacy_Date || mgSnap.candidacyDate || ''),
@@ -1264,6 +1274,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     uwDegrees: stripMyGradHtml_(mgSnap.uwDegrees || ''),
     hasAdvisor: stripMyGradHtml_(mgSnap.hasAdvisor || ''),
     hasDocComm: stripMyGradHtml_(mgSnap.hasDocComm || ''),
+    docCommStatus: stripMyGradHtml_(mgSnap.docCommStatus || mgSnap.activeDocCommStatus || ''),
     hasMastersComm: stripMyGradHtml_(mgSnap.hasMastersComm || ''),
     hasReadingComm: stripMyGradHtml_(mgSnap.hasReadingComm || ''),
     candidacyDate: stripMyGradHtml_(mgSnap.candidacyDate || ''),
@@ -1627,8 +1638,78 @@ function getUnifiedStudentProfile(studentEmail) {
     : (String((settings && settings.SAFE_MODE_EMAIL_ONLY) || '').trim().toUpperCase() === 'TRUE' ||
        /-DRYRUN$/i.test(String((activeCycle && activeCycle.Cycle_ID) || (settings && settings.ACTIVE_CYCLE_ID) || '')));
 
+  // Wave AD5: Advisor & Committee Audit context integrated with Policy 3.7
+  let rawAuditLogJson = String((settings && settings.ADVISOR_COMMITTEE_AUDIT_LOG_JSON) || '').trim();
+  if (!rawAuditLogJson) {
+    try {
+      const settingsTabName = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.SETTINGS) || 'Settings';
+      const settingRows = readTabObjects_(settingsTabName);
+      const hitRow = settingRows.find(function (r) {
+        return String(r.Setting_Key || '').trim() === 'ADVISOR_COMMITTEE_AUDIT_LOG_JSON';
+      });
+      if (hitRow && hitRow.Value !== undefined && hitRow.Value !== null) {
+        rawAuditLogJson = String(hitRow.Value).trim();
+      }
+    } catch (e) {}
+  }
+  let auditEntries = [];
+  if (typeof parseAdvisorAuditLogEntries_ === 'function') {
+    auditEntries = parseAdvisorAuditLogEntries_(rawAuditLogJson);
+  } else if (rawAuditLogJson) {
+    try {
+      const parsedLog = JSON.parse(rawAuditLogJson);
+      auditEntries = Array.isArray(parsedLog) ? parsedLog : [];
+    } catch (e) { auditEntries = []; }
+  }
+  const nowRef = new Date();
+  const calNow = typeof computeCurrentAcademicCalendar_ === 'function'
+    ? computeCurrentAcademicCalendar_(nowRef, activeCycle)
+    : null;
+  const currentQuarterLabel = (calNow && (calNow.quarterLabel || calNow.quarterCode)) ||
+    normalizeTermForEval_(currentUwQuarterCode_(nowRef)) || '';
+  const suggestedDeadline = new Date(nowRef.getTime() + 14 * 86400000).toISOString().slice(0, 10);
+  const gRec = (profile && profile.gradRecord) || {};
+  const liveAdvisorInfo = {
+    hasAdvisor: gRec.hasAdvisor || '',
+    advisorChair: gRec.mygradAdvisorChair || (Array.isArray(gRec.advisorNames) ? gRec.advisorNames.join(', ') : '') || gRec.chairName || '',
+    advisorEmails: gRec.advisorEmails || gRec.chairEmail || '',
+    hasDocComm: gRec.hasDocComm || '',
+    docCommStatus: gRec.docCommStatus || '',
+    uwDegrees: gRec.uwDegrees || '',
+    program: gRec.program || (profile && profile.program) || '',
+    degLevel: gRec.degLevel || '',
+    yearsInProgram: gRec.yearsInProgram,
+    mygradSyncedAt: gRec.mygradSnapshotSyncedAt || '',
+    currentQuarterLabel: currentQuarterLabel,
+    suggestedDeadline: suggestedDeadline
+  };
+  const advisorCommitteeAudit = typeof buildStudentAdvisorAuditContext_ === 'function'
+    ? buildStudentAdvisorAuditContext_(emailLower, auditEntries, liveAdvisorInfo)
+    : {
+        wasFlaggedInAudit: false,
+        currentlyFlagged: false,
+        resolvedInMyGrad: false,
+        auditQuarter: '',
+        auditSentAt: '',
+        resolutionDeadline: '',
+        auditGaps: [],
+        liveGaps: [],
+        hasDisbandedCommittee: false,
+        prefillPayload: {
+          stage: 'NOTIFICATION',
+          quarter: currentQuarterLabel,
+          resolutionDeadline: suggestedDeadline,
+          decisionRationale: '',
+          conditionsForResolution: ''
+        }
+      };
+  if (policy37 && typeof policy37 === 'object') {
+    policy37.advisorCommitteeAudit = advisorCommitteeAudit;
+  }
+
   profile.oeaFileIds = oeaFileIds;
   profile.policy37 = policy37;
+  profile.advisorCommitteeAudit = advisorCommitteeAudit;
   profile.masterSheetLinks = masterSheetLinks;
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,

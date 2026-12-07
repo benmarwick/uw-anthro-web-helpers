@@ -119,7 +119,7 @@ test('L3: Routine warnings use calm Husky Gold/Slate across Launch, Workbench, a
 test('L4 & L5: LaunchPage simplifies End-to-End Workflow Status heading and wires recheckRosterFreshnessFromLaunch()', () => {
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const bodyOnly = html.slice(0, html.indexOf('<script'));
-  assert(bodyOnly.includes('End-to-End Workflow Status (<span id="workflowYearLabel">'), 'Heading must show End-to-End Workflow Status with live academic year label (Wave P11)');
+  assert(bodyOnly.includes('GPC Task Table (<span id="workflowYearLabel">'), 'Heading must show GPC Task Table with live academic year label (Wave AD1)');
   assert(!bodyOnly.includes('(Core Tasks, Steps 0'), 'Must remove (Core Tasks, Steps 0-6) from visible heading');
   assert(html.includes('onclick="recheckRosterFreshnessFromLaunch()"'));
   assert(html.includes('function recheckRosterFreshnessFromLaunch()'));

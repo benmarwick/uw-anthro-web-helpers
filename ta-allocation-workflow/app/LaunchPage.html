@@ -699,8 +699,8 @@
       line-height: 1.3;
     }
     .wf-inline-wrap {
-      flex: 1 1 560px;
-      max-width: 740px;
+      flex: 1 1 600px;
+      max-width: 780px;
       min-width: 320px;
     }
     .wf-inline-tracks {
@@ -717,7 +717,7 @@
       position: relative;
     }
     .wf-track-annual {
-      flex: 6 1 0;
+      flex: 7 1 0;
     }
     .wf-track-quarterly {
       flex: 4 1 0;
@@ -742,7 +742,7 @@
       padding-top: 22px;
     }
     .wf-track-grid-annual {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(7, minmax(0, 1fr));
     }
     .wf-track-grid-quarterly {
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -756,8 +756,8 @@
       pointer-events: none;
     }
     .wf-track-grid-annual .wf-track-rail {
-      left: 8.33%;
-      right: 8.33%;
+      left: 7.14%;
+      right: 7.14%;
     }
     .wf-track-grid-quarterly .wf-track-rail {
       left: 12.5%;
@@ -995,9 +995,9 @@
       <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
     </div>
 
-    <!-- 2. COMPACT END-TO-END WORKFLOW STATUS (CLICK-TO-EXPAND) -->
+    <!-- 2. COMPACT GPC TASK TABLE (CLICK-TO-EXPAND, WAVE AD1/AD3) -->
     <h2 class="section-h" style="margin-top:10px">
-      <span>End-to-End Workflow Status (<span id="workflowYearLabel"><?= cycleId ?></span>)</span>
+      <span>GPC Task Table (<span id="workflowYearLabel"><?= cycleId ?></span>)</span>
       <small id="statusSubtitle">Loading live metrics... · click any step row to expand details</small>
     </h2>
     <div class="workflow-wrap">
@@ -1013,13 +1013,12 @@
           </tr>
         </thead>
         <tbody id="workflowStageBody">
-          <tr><td colspan="6" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading workflow status...</td></tr>
+          <tr><td colspan="6" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPC Task Table...</td></tr>
         </tbody>
       </table>
 
       <div class="qfill-strip" style="padding-top:7px;margin-top:6px;border-top:1px solid var(--rule)">
-        <div class="muted" style="font-size:11.5px">Click any task step above (▸) to view description, resources, actions, and status breakdown graphic.</div>
-        <div class="inline-nav" id="quickPortalNav"></div>
+        <div class="muted" style="font-size:11.5px">Click any task step above (▸) to view description, resources, actions, and status breakdown graphic. Hover any task title to see why it has or does not have ✓.</div>
       </div>
     </div>
 
@@ -1113,6 +1112,7 @@
       timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
     };
     const STAGE_PORTAL_LABELS = {
+      advisorCommitteeAudit: 'Expand Audit',
       prepareCycle: 'Expand Prep',
       facultyReview: 'Faculty / Curation',
       forecastCoverage: 'Curation / ASE Doc',
@@ -1253,8 +1253,8 @@
       const steps = tl.steps;
       const curAy = tl.currentAcademicYear || null;
       const nextAy = tl.nextAcademicYear || null;
-      const annualSteps = steps.filter(s => s && (s.cadence === 'annual' || (!s.cadence && Number(s.step) <= 6)));
-      const quarterlySteps = steps.filter(s => s && (s.cadence === 'quarterly' || (!s.cadence && Number(s.step) >= 7)));
+      const annualSteps = steps.filter(s => s && (s.cadence === 'annual' || (!s.cadence && Number(s.step) <= 7)));
+      const quarterlySteps = steps.filter(s => s && (s.cadence === 'quarterly' || (!s.cadence && Number(s.step) >= 8)));
 
       function computeTrackFillPct(list) {
         if (!list.length) return 0;
@@ -1307,10 +1307,12 @@
             ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
           }
 
+          const cmTip = String(s.checkmarkTooltip || (s.checkmarkStatus && s.checkmarkStatus.tooltip) || '').trim();
           const nodeTip = codeLbl + ': ' + s.label + ' — ' + s.done + '/' + s.total + ' (' + s.pct + '%)' +
             (s.detail ? (' · ' + s.detail) : '') +
             (ayNotes.length ? (' [' + ayNotes.join('; ') + ']') : '') +
-            '. Click to expand ' + codeLbl + '.';
+            (cmTip ? ('\n' + cmTip) : '') +
+            '\nClick to expand ' + codeLbl + '.';
           const colCls = 'wf-col' + (s.activityState === 'in_progress' || markers.length ? ' is-active' : '');
           const markersHtml = markers.length ? ('<div class="wf-markers">' + markers.join('') + '</div>') : '';
 
@@ -2139,6 +2141,146 @@
       '</div>';
     }
 
+    function buildAdvisorAuditToolsHtml(d) {
+      const appUrl = d.appUrl || '';
+      const audit = (d && d.advisorAudit) || {};
+      const flagged = Array.isArray(audit.flaggedStudents) ? audit.flaggedStudents : [];
+      const resolved = Array.isArray(audit.resolvedSinceLastAudit) ? audit.resolvedSinceLastAudit : [];
+      const latest = audit.latestAudit || null;
+      const snapAge = audit.mygradSnapshotSyncedAt ? formatRelativeAgeClient(audit.mygradSnapshotSyncedAt) : 'never synced';
+      const lastSentTxt = latest && latest.sentAt
+        ? ('Last notice recorded: ' + String(latest.sentAt).slice(0, 10) + (latest.quarter ? (' (' + latest.quarter + ')') : ''))
+        : 'No departmental notice recorded yet';
+      const badgeCls = flagged.length > 0 ? 'tag alert' : (Number(audit.totalEvaluated || 0) > 0 ? 'tag ok' : 'tag');
+      const badgeTxt = Number(audit.totalEvaluated || 0) > 0
+        ? (flagged.length === 0 ? ('All ' + audit.totalEvaluated + ' compliant') : (flagged.length + ' of ' + audit.totalEvaluated + ' flagged'))
+        : 'Sync MyGrad roster first';
+
+      const tableHtml = flagged.length
+        ? '<div style="overflow-x:auto;margin-top:8px">' +
+            '<table class="mini-table" id="advisorAuditTable">' +
+              '<thead><tr><th>Student</th><th>Status</th><th>Program / Year</th><th>Specific Gap</th><th>Actions</th></tr></thead>' +
+              '<tbody>' +
+                flagged.map(s => {
+                  const profHref = appUrl + '?view=student-profile&email=' + encodeURIComponent(s.email || '');
+                  const p37Href = appUrl + '?view=student-profile&email=' + encodeURIComponent(s.email || '') + '&section=' + encodeURIComponent('policy37-audit') + '&prefillPolicy37=advisor_committee_audit#secPolicy37';
+                  const yrStr = (s.yearsInProgram !== null && s.yearsInProgram !== undefined) ? (' · Yr ' + s.yearsInProgram) : '';
+                  const progCell = esc((s.program || 'PhD') + yrStr) + (s.isPostMa ? ' <span class="tag">Post-MA</span>' : '');
+                  const statusTag = s.isOnLeave ? '<span class="tag">On Leave</span>' : '<span class="tag ok">Active</span>';
+                  const gapHtml = esc(s.gapSummary || (Array.isArray(s.gaps) ? s.gaps.join('; ') : '')) +
+                    (s.hasDisbandedCommittee ? ' <span class="tag alert">Disbanded committee excluded</span>' : '');
+                  const acts = [];
+                  if (s.mygradCommitteeUrl) {
+                    acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(s.mygradCommitteeUrl) + '"' + tipAttrs('Open this student\'s supervisory committee page directly in MyGrad.') + '>MyGrad Committee ↗</a>');
+                  }
+                  acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(p37Href) + '"' + tipAttrs('Open this student\'s Unified Profile and pre-fill a UW Policy 3.7 Academic Notification.') + '>Draft Policy 3.7 Notice →</a>');
+                  return '<tr>' +
+                    '<td>' + studentProfileLink(s.name || s.email, s.email, appUrl) + '<div class="muted" style="font-size:11px">' + esc(s.email) + '</div></td>' +
+                    '<td>' + statusTag + '</td>' +
+                    '<td>' + progCell + '</td>' +
+                    '<td class="cf-alert" style="font-size:12px">' + gapHtml + '</td>' +
+                    '<td style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + acts.join('') + '</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>'
+        : '<p class="muted" style="margin:8px 0 0">' + (Number(audit.totalEvaluated || 0) > 0
+            ? 'All active and on-leave graduate students have a registered advisor and active post-MA doctoral committee on MyGrad.'
+            : 'No active or on-leave students loaded yet. Click Open A2 MyGrad Sync below to sync continuing students from MyGrad.') + '</p>';
+
+      const resolvedHtml = resolved.length
+        ? '<div class="preview-box" id="advisorAuditResolvedBox" style="border-left-color:var(--ok);background:#EEF7F1;margin-top:8px">' +
+            '<strong>Resolved in MyGrad since last audit (' + resolved.length + '):</strong> ' +
+            resolved.map(r => esc(r.name || r.email)).join(', ') +
+          '</div>'
+        : '';
+
+      const noticeText = String(audit.noticeText || '');
+      const copyEmailTip = 'Copies the departmental Advisor & Committee Audit email draft below to your clipboard ready to paste into your email client.';
+      const copyListTip = 'Copies the comma-separated @uw.edu email addresses of all currently flagged students to your clipboard.';
+      const recordTip = 'Records a timestamped snapshot of this departmental audit notice (flagged students and quarter deadline) in Settings so student profiles show audit status and Policy 3.7 pre-fill context.';
+
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subAdvisorAudit">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Advisor &amp; Post-MA Doctoral Committee Audit <span class="fresh-meta muted">· MyGrad snapshot: ' + esc(snapAge) + '</span></span>' +
+            '<span id="advisorAuditBadge" class="' + badgeCls + '">' + esc(badgeTxt) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 6px">Evaluates <strong>' + Number(audit.activeCount || 0) + '</strong> active and <strong>' + Number(audit.onLeaveCount || 0) + '</strong> on-leave graduate student(s) (post-MA triggers on UW MA/MS on record or Year 3+ PhD; disbanded committees are never counted as active). ' + esc(lastSentTxt) + '.</p>' +
+          '<div class="actions" style="margin-top:0;gap:6px">' +
+            '<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 so you can run Sync Continuing Roster from MyGrad before auditing.') + '>Open A2 MyGrad Sync ↓</button>' +
+            '<button type="button" class="btn secondary" onclick="loadDashboard()"' + tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>Refresh Audit</button>' +
+          '</div>' +
+          tableHtml +
+          resolvedHtml +
+        '</div>' +
+        '<div class="task-tool-card" id="subAdvisorAuditEmail">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Copy-Ready Departmental Notice Email (' + esc(audit.currentQuarterLabel || 'Current Quarter') + ')</span>' +
+            '<span class="tag">' + (audit.suggestedDeadline ? ('Deadline ' + esc(audit.suggestedDeadline)) : 'End of quarter deadline') + '</span>' +
+          '</div>' +
+          '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
+            '<button type="button" class="btn" id="copyAdvisorAuditEmailBtn" onclick="copyAdvisorAuditEmail()"' + tipAttrs(copyEmailTip) + '>Copy Email Text</button>' +
+            '<button type="button" class="btn secondary" id="copyAdvisorAuditListBtn" onclick="copyAdvisorAuditFlaggedEmails()"' + (flagged.length === 0 ? ' disabled' : '') + tipAttrs(copyListTip) + '>Copy Flagged Student Emails (' + flagged.length + ')</button>' +
+            '<button type="button" class="btn secondary" id="recordAdvisorAuditBtn" onclick="recordAdvisorAuditSentFromLaunch(this)"' + tipAttrs(recordTip) + '>Record Departmental Audit Sent</button>' +
+            renderStatusSpan('advisorAuditMsg') +
+          '</div>' +
+          '<label for="advisorAuditEmailDraft">Departmental Notice to PhD Students &amp; Faculty Email Lists</label>' +
+          '<textarea id="advisorAuditEmailDraft" rows="12" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(noticeText) + '</textarea>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function copyAdvisorAuditEmail() {
+      const ta = document.getElementById('advisorAuditEmailDraft');
+      const txt = ta ? ta.value : '';
+      copyTextToClipboard(txt, 'advisorAuditMsg', 'Copied Advisor & Committee Audit notice text.');
+    }
+
+    function copyAdvisorAuditFlaggedEmails() {
+      const list = (DASH && DASH.advisorAudit && Array.isArray(DASH.advisorAudit.flaggedStudents))
+        ? DASH.advisorAudit.flaggedStudents.map(s => s.email).filter(Boolean)
+        : [];
+      if (!list.length) {
+        setMsg('advisorAuditMsg', 'No flagged student emails to copy.', 'warn');
+        return;
+      }
+      copyTextToClipboard(list.join(', '), 'advisorAuditMsg', 'Copied ' + list.length + ' flagged student email(s).');
+    }
+
+    function recordAdvisorAuditSentFromLaunch(btn) {
+      const audit = (DASH && DASH.advisorAudit) || {};
+      const ta = document.getElementById('advisorAuditEmailDraft');
+      const emailText = ta ? String(ta.value || '').trim() : String(audit.noticeText || '');
+      const flagged = Array.isArray(audit.flaggedStudents) ? audit.flaggedStudents : [];
+      const qLbl = String(audit.currentQuarterLabel || 'Current Quarter');
+      if (!confirm('Record that the ' + qLbl + ' Advisor & Committee Audit notice was sent (' + flagged.length + ' flagged student(s))? This saves a timestamped audit snapshot for Policy 3.7 follow-up.')) {
+        return;
+      }
+      setBtnBusy(btn, true);
+      setMsg('advisorAuditMsg', 'Recording departmental audit notice...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(btn, false);
+          setMsg('advisorAuditMsg', 'Recorded ' + qLbl + ' audit (' + (r && r.audit ? r.audit.auditId : 'saved') + ').', 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('advisorAuditMsg', 'Record error: ' + e.message, 'bad');
+        })
+        .recordAdvisorCommitteeAuditNotice({
+          cycleId: ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '',
+          quarter: qLbl,
+          resolutionDeadline: audit.suggestedDeadline || '',
+          totalEvaluated: Number(audit.totalEvaluated || 0),
+          flaggedCount: flagged.length,
+          flaggedStudents: flagged,
+          emailText: emailText
+        });
+    }
+
     function buildTaskExpandedHtml(t, d) {
       const appUrl = d.appUrl || '';
       const res = d.resourceLinks || {};
@@ -2150,7 +2292,12 @@
       const resources = [];
       let embeddedToolsHtml = '';
 
-      if (t.key === 'prepareCycle') {
+      if (t.key === 'advisorCommitteeAudit') {
+        if (res.gradReviewRosterUrl) resources.push({ label: 'Graduate Review Students Roster', url: res.gradReviewRosterUrl });
+        if (res.masterSpreadsheetUrl) resources.push({ label: 'Master Spreadsheet', url: res.masterSpreadsheetUrl });
+        resources.push({ label: 'UW Graduate School Policy 3.7', url: 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/' });
+        embeddedToolsHtml = buildAdvisorAuditToolsHtml(d);
+      } else if (t.key === 'prepareCycle') {
         if (res.gradReviewRosterUrl) resources.push({ label: 'Graduate Review Students Roster', url: res.gradReviewRosterUrl });
         if (calUrl) resources.push({ label: 'UW Academic Calendar', url: calUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Master Spreadsheet', url: res.masterSpreadsheetUrl });
@@ -2162,7 +2309,7 @@
         if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
       } else if (t.key === 'forecastCoverage') {
         const pubLbl = fr.asePublishedLabel || 'never published';
-        const pubTip = 'Merges the Part I Google Doc with active Part II courses and criteria into a frozen versioned Google Doc and PDF snapshot in Drive, records it in Cycle_Snapshots, updates Published_Version, and marks A3 complete (asks for confirmation first).';
+        const pubTip = 'Merges the Part I Google Doc with active Part II courses and criteria into a frozen versioned Google Doc and PDF snapshot in Drive, records it in Cycle_Snapshots, updates Published_Version, and marks A4 complete (asks for confirmation first).';
         actions.push('<button type="button" class="btn" id="publishAseBtn" onclick="publishAseFromLaunch()"' + tipAttrs(pubTip) + '>Publish Official ASE Document <span class="fresh-meta">· ' + esc(pubLbl) + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the GPC Curation Console in a new tab to review faculty proposals, inspect forecast mapping gaps, or publish with a custom release note.') + '>Open Curation Console →</a>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=ase-doc') + '"' + tipAttrs('Opens the public-facing ASE Document portal in a new tab showing Part I, Part II courses, and snapshot history.') + '>View Published ASE Document →</a>');
@@ -2173,7 +2320,7 @@
       } else if (t.key === 'applicationsAndFunding') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(appUrl + '?view=apply') + '"' + tipAttrs('Opens the Student TA Application Form in a new tab (useful for testing pre-fill behavior or previewing the student form).') + '>Open Student Application Form →</a>');
-        actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands A1 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
+        actions.push('<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Expands A2 and loads the inline Student_Funding_Ledger Verification Queue so you can review legacy OCR funding letters and approve AU/WI/SP funding.') + '>Open Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Verify on Workbench →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
         if (res.gradReviewSheetUrl) resources.push({ label: 'Graduate Review Sheet', url: res.gradReviewSheetUrl });
@@ -2256,11 +2403,18 @@
           '</div>'
         : '';
 
-      const codeLbl = t.cadenceCode || (Number(t.step) <= 6 ? ('A' + t.step) : ('Q' + (Number(t.step) - 6)));
+      const codeLbl = t.cadenceCode || (Number(t.step) <= 7 ? ('A' + t.step) : ('Q' + (Number(t.step) - 7)));
       const vizTip = codeLbl + ' breakdown: ' + t.detail;
       const detailGraphic = t.detailSvg
         ? enhanceMetricSvg(t.detailSvg, vizTip)
         : enhanceMetricSvg(t.bulletSvg, vizTip);
+      const cmInfo = t.checkmarkStatus || null;
+      const cmLineText = cmInfo
+        ? ((cmInfo.earned ? '✓ Complete — ' : 'No ✓ yet — ') + cmInfo.reason + (cmInfo.earned ? '' : (' To earn ✓: ' + cmInfo.action)))
+        : String(t.checkmarkTooltip || '');
+      const cmLineHtml = cmLineText
+        ? '<p class="task-expand-crit"><strong>Checkmark status:</strong> ' + esc(cmLineText) + '</p>'
+        : '';
 
       const toolsAboveActions = t.key === 'applicationsAndFunding' || t.key === 'midQuarterCheckIn';
       if (toolsAboveActions) {
@@ -2268,6 +2422,7 @@
           '<div class="task-expand-meta">' +
             '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
             (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
+            cmLineHtml +
           '</div>' +
           '<div class="task-expand-viz">' +
             '<div class="task-viz-hdr"><span>' + esc(codeLbl) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
@@ -2283,6 +2438,7 @@
         '<div class="task-expand-meta">' +
           '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
           (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
+          cmLineHtml +
           (actions.length ? '<div class="task-expand-actions">' + actions.join('') + '</div>' : '') +
         '</div>' +
         '<div class="task-expand-viz">' +
@@ -3383,15 +3539,8 @@
         }).join('');
       }
 
-      // 2. End-to-End Workflow Status grouped into Annual (A1–A6) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6/Z7/Z8)
+      // 2. GPC Task Table grouped into Annual (A1–A7) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6-Z8, AD1/AD2/AD5)
       renderWorkflowStageTable(d);
-
-      // Tight single-row quick portal links
-      document.getElementById('quickPortalNav').innerHTML = (d.portalLinks || []).map(p => {
-        const pUrl = p.view === 'workbench' ? wbUrlForCycle : p.url;
-        const pTip = 'Open ' + p.label + ' (?view=' + p.view + ' · ' + p.badge + ') in a new tab.';
-        return '<a target="_blank" rel="noopener" href="' + esc(pUrl) + '"' + tipAttrs(pTip) + '>' + esc(p.label.replace('GPC ', '').replace(' & History', '')) + ' ↗</a>';
-      }).join('');
 
       // 3. GPC Identity, Portal Access & Cycle dates
       document.getElementById('gpcName').value = d.gpc.name || '';
@@ -3458,17 +3607,23 @@
         openTaskPanel(jumpKey);
       }
 
-      // 4. Pinned Master Resources
-      const res = d.resourceLinks;
+      // 4. Pinned Master Resources (Wave AD3: consolidates all portal links + master resources in one bottom section)
+      const res = d.resourceLinks || {};
       const items = [
-        { label: 'Master Spreadsheet (23 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
+        { label: 'Allocation Workbench', url: wbUrlForCycle, tag: 'GPC Portal' },
+        { label: 'ASE Document & History', url: appUrl + '?view=ase-doc', tag: 'Policy Portal' },
+        { label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', tag: 'Faculty Portal' },
+        { label: 'GPC Curation Console', url: appUrl + '?view=curation', tag: 'GPC Portal' },
+        { label: 'Student TA Application', url: appUrl + '?view=apply', tag: 'Student Form' },
+        { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
+        { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
+        { label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', tag: 'Diagnostics' },
+        { label: 'Master Spreadsheet (27 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
         { label: 'ASE Document Part I', url: res.part1DocUrl, tag: res.part1DocUrl ? 'Google Doc' : 'Set PART1_DOC_ID' },
         { label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl, tag: 'Editable Master' },
         { label: 'Anthropology Curriculum Forecast', url: res.forecastUrl, tag: 'TA needs' },
         { label: 'TA Evaluation System (Web App)', url: res.taEvalWebAppUrl, tag: 'Companion App' },
         { label: 'TA Evaluation System (Sheet)', url: res.taEvalSheetUrl, tag: 'TA_Evaluations' },
-        { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
-        { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
         { label: 'Graduate Review Students Roster', url: res.gradReviewSheetUrl, tag: 'Students tab' },
         { label: 'Graduate Review Roster (Web App)', url: res.gradReviewRosterUrl, tag: 'Roster App' },
         { label: 'UW Academic Calendar', url: calUrl, tag: 'Registrar' },
@@ -3496,8 +3651,8 @@
       const grLinks = d.gradReviewLinks || {};
       const wbUrlForCycle = workbenchUrl(appUrl, ACTIVE_CYCLE_ID || cyc.Cycle_ID);
       const taskList = (d.metrics && (d.metrics.tasks || d.metrics.stages)) || [];
-      const annualTasks = taskList.filter(t => t && (t.cadence === 'annual' || (!t.cadence && Number(t.step) <= 6)));
-      const quarterlyTasks = taskList.filter(t => t && (t.cadence === 'quarterly' || (!t.cadence && Number(t.step) >= 7)));
+      const annualTasks = taskList.filter(t => t && (t.cadence === 'annual' || (!t.cadence && Number(t.step) <= 7)));
+      const quarterlyTasks = taskList.filter(t => t && (t.cadence === 'quarterly' || (!t.cadence && Number(t.step) >= 8)));
 
       const qCodes = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
       const activeQ = (WORKFLOW_QUARTER_FILTER !== 'ALL' && qCodes.indexOf(WORKFLOW_QUARTER_FILTER) !== -1)
@@ -3516,7 +3671,7 @@
         const isOpen = Boolean(EXPANDED_TASKS[t.key]);
         const doneMark = actState === 'completed' ? '✓ ' : '';
         const stepNum = Number(t.step || 0);
-        const codeLbl = t.cadenceCode || (stepNum <= 6 ? ('A' + stepNum) : ('Q' + (stepNum - 6)));
+        const codeLbl = t.cadenceCode || (stepNum <= 7 ? ('A' + stepNum) : ('Q' + (stepNum - 7)));
 
         const qSlice = (t.cadence === 'quarterly' && activeQ !== 'ALL' && t.byQuarter && t.byQuarter[activeQ])
           ? t.byQuarter[activeQ]
@@ -3531,7 +3686,9 @@
         const statusToggleHtml = actState === 'in_progress'
           ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for ' + codeLbl) + '><span class="tag in-progress">In progress</span></button>'
           : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
-        const stepTip = t.tooltip || (t.label + ': ' + dispDetail);
+        const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
+        const baseStepTip = t.tooltip || (t.label + ': ' + dispDetail);
+        const stepTip = cmTip ? (cmTip + '\n\n' + baseStepTip) : baseStepTip;
         const qSuffix = qSlice ? (' [' + activeQ + ']') : '';
         const barTip = codeLbl + ': ' + t.label + qSuffix + ' — ' + dispDone + ' of ' + dispTotal + ' (' + dispPct + '%)' +
           (dispPending ? ', ' + dispPending + ' pending' : '') + ' · ' + dispDetail;
@@ -3547,7 +3704,9 @@
           ? ('Opens ' + portalLbl + ' in the companion Graduate Progress Review app in a new tab.')
           : ('Opens ' + portalLbl + ' (?view=' + t.view + ') in a new tab.');
         const portalHtml = t.view === 'launch'
-          ? '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A1 inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>'
+          ? (t.key === 'advisorCommitteeAudit'
+              ? '<a class="portal-link" href="#taskRow_advisorCommitteeAudit" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'advisorCommitteeAudit\',\'subAdvisorAudit\')"' + tipAttrs('Expands A1 Advisor & Committee Audit table and copy-ready departmental notice.') + '>' + esc(portalLbl) + ' ↓</a>'
+              : '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>')
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs(portalTip) + '>' + esc(portalLbl) + ' →</a>';
 
         return '<tr id="taskRow_' + esc(t.key) + '" class="task-row" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +

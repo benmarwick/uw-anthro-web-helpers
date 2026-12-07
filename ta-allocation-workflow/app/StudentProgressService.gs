@@ -1374,6 +1374,178 @@ function updateGpaTodoStatus(todoId, newStatus) {
   return { ok: true, todoId: targetId, status: statusStr, completedAt: completedAt };
 }
 
+/**
+ * Pure helper (Wave AD5): parse Settings.ADVISOR_COMMITTEE_AUDIT_LOG_JSON into
+ * a chronologically sorted array of departmental audit log entries (oldest first).
+ */
+function parseAdvisorAuditLogEntries_(rawVal) {
+  if (!rawVal) return [];
+  let parsed = rawVal;
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return [];
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (e) {
+      return [];
+    }
+  }
+  let list = [];
+  if (Array.isArray(parsed)) {
+    list = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    if (Array.isArray(parsed.entries)) list = parsed.entries;
+    else if (Array.isArray(parsed.logs)) list = parsed.logs;
+    else if (parsed.auditId || parsed.sentAt || parsed.flaggedStudents) list = [parsed];
+  }
+  return list
+    .filter(function (item) { return item && typeof item === 'object'; })
+    .slice()
+    .sort(function (a, b) {
+      const ka = progressStr_(a.sentAt || a.recordedAt);
+      const kb = progressStr_(b.sentAt || b.recordedAt);
+      return ka.localeCompare(kb);
+    });
+}
+
+/**
+ * Pure helper (Wave AD5): compute a student's Advisor & Committee Audit status,
+ * live MyGrad compliance gaps (enforcing Post-MA = UW MA/MS OR Year 3+ PhD and
+ * rejecting disbanded/inactive doctoral committees), resolution status since
+ * the latest departmental audit, and ready-to-apply Policy 3.7 Academic
+ * Notification prefill payload.
+ */
+function buildStudentAdvisorAuditContext_(studentEmail, auditEntries, liveInfo) {
+  const target = progressStr_(studentEmail).toLowerCase();
+  const entries = parseAdvisorAuditLogEntries_(auditEntries);
+  const info = (liveInfo && typeof liveInfo === 'object') ? liveInfo : {};
+
+  const disbandedRe = /disband|dissolv|inactive|terminat|expired/i;
+  const rawHasDoc = progressStr_(info.hasDocComm);
+  const rawDocStatus = progressStr_(info.docCommStatus || info.activeDocCommStatus);
+  const hasDisbandedCommittee = disbandedRe.test(rawHasDoc) || disbandedRe.test(rawDocStatus);
+  const hasActiveDocComm = /^(y|yes|true|1)$/i.test(rawHasDoc) && !hasDisbandedCommittee;
+
+  const rawHasAdv = progressStr_(info.hasAdvisor);
+  const advChair = progressStr_(info.advisorChair || info.mygradAdvisorChair);
+  const advEmails = progressStr_(info.advisorEmails);
+  const advPlaceholderRe = /^(none|tbd|n\/a|na|unassigned|null|-|—)$/i;
+  const advExplicitNo = /^(n|no|false|0)$/i.test(rawHasAdv);
+  const advExplicitYes = /^(y|yes|true|1)$/i.test(rawHasAdv);
+  const advChairIsPlaceholder = Boolean(advChair && advPlaceholderRe.test(advChair));
+  const hasValidAdvText = Boolean((advChair && !advPlaceholderRe.test(advChair)) || (advEmails && !advPlaceholderRe.test(advEmails)));
+  const missingAdvisor = Boolean(
+    advExplicitNo ||
+    advChairIsPlaceholder ||
+    (!advExplicitYes && !hasValidAdvText)
+  );
+
+  const progStr = progressStr_(info.program || info.degLevel);
+  const degStr = progressStr_(info.degLevel || info.program);
+  const isPhd = /ph\.?d|doctor/i.test(progStr) || /ph\.?d|doctor/i.test(degStr);
+  const isMaOnly = !isPhd && (/^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(progStr) || /^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(degStr));
+  const years = (info.yearsInProgram !== null && info.yearsInProgram !== undefined && info.yearsInProgram !== '' && !isNaN(Number(info.yearsInProgram)))
+    ? Number(info.yearsInProgram)
+    : null;
+  const hasUwMaster = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(progressStr_(info.uwDegrees));
+  const isPostMa = Boolean(!isMaOnly && (hasUwMaster || (isPhd && years !== null && years >= 3)));
+  const missingActiveCommittee = Boolean(isPostMa && !hasActiveDocComm);
+
+  const liveGaps = [];
+  if (missingAdvisor) {
+    liveGaps.push('Faculty Advisor / Chair not registered on MyGrad');
+  }
+  if (missingActiveCommittee) {
+    liveGaps.push(
+      hasDisbandedCommittee
+        ? 'Active Doctoral Supervisory Committee not registered on MyGrad (disbanded/inactive committee on file)'
+        : 'Active Doctoral Supervisory Committee not registered on MyGrad (Post-MA PhD)'
+    );
+  }
+  const currentlyFlagged = liveGaps.length > 0;
+
+  let wasFlaggedInAudit = false;
+  let auditQuarter = '';
+  let auditSentAt = '';
+  let resolutionDeadline = '';
+  let auditGaps = [];
+
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const ent = entries[i];
+    const flaggedList = Array.isArray(ent.flaggedStudents) ? ent.flaggedStudents : [];
+    const hit = flaggedList.find(function (fs) {
+      if (!fs) return false;
+      const em = typeof fs === 'string'
+        ? fs.trim().toLowerCase()
+        : progressStr_(fs.email || fs.studentEmail || fs.Student_Email).toLowerCase();
+      return Boolean(target && em === target);
+    });
+    if (hit) {
+      wasFlaggedInAudit = true;
+      auditQuarter = progressStr_(ent.quarter || ent.Quarter);
+      auditSentAt = progressStr_(ent.sentAt || ent.recordedAt);
+      resolutionDeadline = formatIsoDateOnly_(ent.resolutionDeadline);
+      if (typeof hit === 'object') {
+        if (Array.isArray(hit.gaps) && hit.gaps.length) {
+          auditGaps = hit.gaps.map(function (g) { return progressStr_(g); }).filter(Boolean);
+        } else if (progressStr_(hit.gapSummary)) {
+          auditGaps = [progressStr_(hit.gapSummary)];
+        }
+      }
+      if (!auditGaps.length && liveGaps.length) {
+        auditGaps = liveGaps.slice();
+      }
+      break;
+    }
+  }
+
+  const resolvedInMyGrad = Boolean(wasFlaggedInAudit && !currentlyFlagged);
+  const prefillQuarter = auditQuarter || progressStr_(info.currentQuarterLabel);
+  const prefillDeadline = resolutionDeadline || formatIsoDateOnly_(info.suggestedDeadline);
+  const effectiveGaps = liveGaps.length ? liveGaps : auditGaps;
+  const gapSummaryText = effectiveGaps.length
+    ? effectiveGaps.join('; ')
+    : 'Faculty Advisor/Chair or Active Doctoral Supervisory Committee not registered on MyGrad';
+
+  const sentDateShort = formatIsoDateOnly_(auditSentAt);
+  const decisionRationale = wasFlaggedInAudit
+    ? ('Flagged in ' + (auditQuarter || 'departmental') + ' Advisor & Committee Audit' +
+        (sentDateShort ? (' (departmental notice sent ' + sentDateShort + ')') : '') +
+        ': ' + gapSummaryText + '.' +
+        (hasDisbandedCommittee ? ' A disbanded or inactive doctoral committee on MyGrad does not satisfy active supervisory committee requirements.' : ''))
+    : ('MyGrad advisor and supervisory committee review indicates: ' + gapSummaryText + '.' +
+        (hasDisbandedCommittee ? ' A disbanded or inactive doctoral committee on MyGrad does not satisfy active supervisory committee requirements.' : ''));
+
+  const deadlineClause = prefillDeadline ? (' by ' + prefillDeadline) : '';
+  let conditionsForResolution = '';
+  if (missingAdvisor && missingActiveCommittee) {
+    conditionsForResolution = 'Confirm your Faculty Advisor/Chair and active Doctoral Supervisory Committee members, and contact the Graduate Program Advisor (agp-advisor@uw.edu) to have both registered on MyGrad' + deadlineClause + '.';
+  } else if (missingAdvisor) {
+    conditionsForResolution = 'Confirm your Faculty Advisor/Chair and contact the Graduate Program Advisor (agp-advisor@uw.edu) to have your advisor registered on MyGrad' + deadlineClause + '.';
+  } else {
+    conditionsForResolution = 'Confirm your active Doctoral Supervisory Committee members (replacing any disbanded committee) and contact the Graduate Program Advisor (agp-advisor@uw.edu) to have your active committee registered on MyGrad' + deadlineClause + '.';
+  }
+
+  return {
+    wasFlaggedInAudit: wasFlaggedInAudit,
+    currentlyFlagged: currentlyFlagged,
+    resolvedInMyGrad: resolvedInMyGrad,
+    auditQuarter: auditQuarter,
+    auditSentAt: auditSentAt,
+    resolutionDeadline: resolutionDeadline,
+    auditGaps: auditGaps,
+    liveGaps: liveGaps,
+    hasDisbandedCommittee: hasDisbandedCommittee,
+    prefillPayload: {
+      stage: 'NOTIFICATION',
+      quarter: prefillQuarter,
+      resolutionDeadline: prefillDeadline,
+      decisionRationale: decisionRationale,
+      conditionsForResolution: conditionsForResolution
+    }
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     POLICY_37_URL_,
@@ -1384,6 +1556,8 @@ if (typeof module !== 'undefined' && module.exports) {
     composePolicy37EmailPreview,
     recordPolicy37Action,
     resolvePolicy37Action,
+    parseAdvisorAuditLogEntries_,
+    buildStudentAdvisorAuditContext_,
     isIgnoredNaTodoText_,
     validateGpaNoteAttachment_,
     parseNoteAttachments_,

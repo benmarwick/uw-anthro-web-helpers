@@ -180,10 +180,10 @@ test('R4: LaunchService numbers tasks 1..7 ("Step X of 7") and LaunchPage contai
     jobDescriptions: [],
     evaluations: []
   });
-  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], 'All 10 workflow tasks must be numbered 1..10 (Wave Z added A6 annualGradReview & Q3 courseFeedback)');
+  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], 'All 11 workflow tasks must be numbered 1..11 (Wave AD added A1 advisorCommitteeAudit)');
 
   const lc = ls.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2027-28', Quarter_AU: 'AUT27', Quarter_WI: 'WIN28', Quarter_SP: 'SPR28' }, '2026-12-04', []);
-  assert(lc.currentTask.stepLabel.includes('of 10') || /\bA[1-6]\b|\bQ[1-4]\b/.test(lc.currentTask.stepLabel), 'stepLabel must reflect 10-task cadence (got: ' + lc.currentTask.stepLabel + ')');
+  assert(lc.currentTask.stepLabel.includes('of 11') || /\bA[1-7]\b|\bQ[1-4]\b/.test(lc.currentTask.stepLabel), 'stepLabel must reflect 11-task cadence (got: ' + lc.currentTask.stepLabel + ')');
   assert(!lc.currentTask.stepLabel.includes('Step 0') && !lc.currentTask.stepLabel.includes('of 6'));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
