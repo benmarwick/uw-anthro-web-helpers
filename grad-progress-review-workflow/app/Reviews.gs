@@ -283,19 +283,24 @@ function saveReviewStage(token, payload, final) {
     const current = parseJson_(r[target]);
     const dev = parseJson_(r.Development_Payload);
     const main = {};
+    const pendingConf = [];
     Object.keys(f).forEach(function(k) {
-      if (CONFIDENTIAL_STAGE_FIELDS_.indexOf(k) !== -1) writeConfidential_(r.Review_ID, stage, k, f[k]);
+      if (CONFIDENTIAL_STAGE_FIELDS_.indexOf(k) !== -1) pendingConf.push({ key: k, val: f[k] });
       else if (DEVELOPMENT_FIELDS_.indexOf(k) !== -1) dev[k] = f[k];
       else main[k] = f[k];
     });
     const merged = Object.assign({}, current, main);
     const updates = { Updated_At: nowIso_() };
+    /* Validate payload and cell-size limits BEFORE writing anything to Confidential. */
     updates[target] = jsonCell_(merged);
     updates.Development_Payload = jsonCell_(dev);
+    if (final) {
+      const msg = validateReviewStage_(stage, r.Type, r.Program, merged);
+      if (msg) throw new Error(msg);
+    }
+    pendingConf.forEach(function(item) { writeConfidential_(r.Review_ID, stage, item.key, item.val); });
     if (!final) { updateRow_(S.REVIEWS, r._row, updates); return { ok: true, final: false }; }
 
-    const msg = validateReviewStage_(stage, r.Type, r.Program, merged);
-    if (msg) throw new Error(msg);
     const student = studentByEmail_(r.Student_Email) || {};
     if (x.access.returned) {
       updates.Advisor_Return_Until = '';
@@ -401,7 +406,7 @@ function programViewData(subfield) {
   readTable_(S.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
   const rows = readTable_(S.REVIEWS).filter(function(r) {
     const s = students[normEmail_(r.Student_Email)];
-    return s && canReviewStudent_(email, s) && (!subfield || s.Subfield === subfield) &&
+    return s && canReviewStudent_(email, s, r) && (!subfield || s.Subfield === subfield) &&
       ((r.Type === 'ANNUAL' && Number(r.Cycle) === year) || (r.Type === 'INTERIM' && ['PROGRAM_PENDING', 'ESCALATED', 'ADVISOR_PENDING', 'STUDENT_PENDING'].indexOf(r.Status) !== -1));
   });
   if (!rows.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the GPC.');
@@ -454,7 +459,7 @@ function reviewForReviewer_(reviewId) {
   const r = reviewById_(reviewId);
   if (!r) throw new Error('Review not found.');
   const s = studentByEmail_(r.Student_Email) || {};
-  if (!canReviewStudent_(email, s)) throw new Error('You cannot open this review (recusal).');
+  if (!canReviewStudent_(email, s, r)) throw new Error('You cannot open this review (recusal).');
   return { r: r, s: s, email: email };
 }
 
@@ -467,11 +472,16 @@ function saveProgramStage(reviewId, payload) {
   if ((action === 'Alert' || action === 'Final Alert') && alertQuarter && !isKnownQuarter_(alertQuarter)) {
     throw new Error('The Alert quarter "' + alertQuarter + '" is not a quarter with dates in CoreDates.gs. Use a code like AUT2027 or SUM2027 (later years need adding to the calendar).');
   }
+  let hasCalibNotes = false;
+  let calibNotesVal = '';
   Object.keys(f).forEach(function(k) {
-    if (k === 'calibrationNotes') writeConfidential_(reviewId, 'program', k, f[k]);
+    if (k === 'calibrationNotes') { hasCalibNotes = true; calibNotesVal = f[k]; }
     else pp[k] = f[k];
   });
-  updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Program_Payload: jsonCell_(pp), Updated_At: nowIso_() });
+  /* Validate cell-size limit BEFORE writing anything to Confidential. */
+  const ppCell = jsonCell_(pp);
+  if (hasCalibNotes) writeConfidential_(reviewId, 'program', 'calibrationNotes', calibNotesVal);
+  updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Program_Payload: ppCell, Updated_At: nowIso_() });
   return true;
 }
 
@@ -634,7 +644,7 @@ function alertTracker() {
   const email = activeEmail_();
   return readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
     const s = studentByEmail_(r.Student_Email) || {};
-    return r.Alert_Quarter && canReviewStudent_(email, s);
+    return r.Alert_Quarter && canReviewStudent_(email, s, r);
   }).map(function(r) {
     const out = { reviewId: r.Review_ID, student: (studentByEmail_(r.Student_Email) || {}).Name, quarter: quarterLabel_(r.Alert_Quarter),
                   due: '', petitionUntil: '', sent: r.Alert_Sent_Date || '' };

@@ -61,20 +61,39 @@ function coordinatorSubfields_(email) {
   return Object.keys(map).filter(function(k) { return normEmail_(map[k]) === email; });
 }
 
-/* The GPC is recused from a student they advise, co-advise or chair (principle 5). */
-function gpcRecusedFor_(student) {
+/* The GPC is recused from a student they advise, co-advise or chair (principle 5).
+   Checks BOTH live Students fields AND snapshotted Reviews Advisor_Emails/Chair_Email so
+   mid-cycle roster edits cannot bypass recusal. */
+function gpcRecusedFor_(student, review) {
   const gpc = normEmail_(C_().GPC_EMAIL);
-  return splitList_(student.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(student.Chair_Email) === gpc;
+  if (!gpc) return false;
+  const s = student || {};
+  if (splitList_(s.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(s.Chair_Email) === gpc) return true;
+  if (review && typeof review === 'object') {
+    if (splitList_(review.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(review.Chair_Email) === gpc) return true;
+  }
+  const stuEmail = normEmail_(s.Email || (review && review.Student_Email));
+  if (stuEmail && typeof readTable_ === 'function') {
+    try {
+      const revRows = readTable_(C_().SHEETS.REVIEWS) || [];
+      for (let i = 0; i < revRows.length; i++) {
+        const r = revRows[i];
+        if (!r || normEmail_(r.Student_Email) !== stuEmail) continue;
+        if (splitList_(r.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(r.Chair_Email) === gpc) return true;
+      }
+    } catch (e) {}
+  }
+  return false;
 }
 
 /* Who does the GPC's work for this student. */
-function reviewerFor_(student) {
-  if (!gpcRecusedFor_(student)) return normEmail_(C_().GPC_EMAIL);
-  return normEmail_(student.Alternate_Reviewer) || normEmail_(C_().ALTERNATE_EMAIL);
+function reviewerFor_(student, review) {
+  if (!gpcRecusedFor_(student, review)) return normEmail_(C_().GPC_EMAIL);
+  return normEmail_((student && student.Alternate_Reviewer) || '') || normEmail_(C_().ALTERNATE_EMAIL);
 }
 
-function canReviewStudent_(email, student) {
-  return !!email && email === reviewerFor_(student);
+function canReviewStudent_(email, student, review) {
+  return !!email && email === reviewerFor_(student, review);
 }
 
 /* Menu items and the Roster page: the administrator, or the GPC. */

@@ -64,9 +64,14 @@
 </head>
 <body>
   <header>
-    <div style="max-width:680px;margin:0 auto">
-      <div id="hdrKicker" style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
-      <h1 id="hdrTitle" style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
+    <div style="max-width:680px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+      <div>
+        <div id="hdrKicker" style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
+        <h1 id="hdrTitle" style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
+      </div>
+      <div style="font-size:12.5px;text-align:right;opacity:.95">
+        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a>
+      </div>
     </div>
   </header>
   <main data-token="<?= token ?>">
@@ -84,7 +89,7 @@
     ];
 
     function esc(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function setBtnBusy(btnOrId, busy, busyLabel) {

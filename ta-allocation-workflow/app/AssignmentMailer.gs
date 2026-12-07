@@ -370,104 +370,114 @@ function sendAssignmentEmail(payload) {
   const actor = assertAdmin_();
   const assignmentId = String(payload.assignmentId || '').trim();
   const isChange = Boolean(payload.isChange);
-  const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const headers = SHEET_SCHEMAS_.Assignments;
-  const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
-  const asg = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
-  if (!asg) throw new Error('Assignment not found: ' + assignmentId);
-  if (!asg.TA_Email) throw new Error('TA email is required before sending an assignment email.');
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment email operation is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const asg = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
+    if (!asg) throw new Error('Assignment not found: ' + assignmentId);
+    if (!asg.TA_Email) throw new Error('TA email is required before sending an assignment email.');
 
-  const settings = getSettings_();
-  const ts = ensurePrivateTimesheetCopy_(asg);
-  const offerToken = asg.Offer_Token || Utilities.getUuid();
-  const jdToken = asg.Job_Desc_Token || Utilities.getUuid();
-  const appUrl = getAppUrl_();
-  const offerUrl = appUrl ? (appUrl + '?view=offer&token=' + encodeURIComponent(offerToken)) : '';
-  const jobDescUrl = appUrl ? (appUrl + '?view=job-description&token=' + encodeURIComponent(jdToken)) : '';
+    const settings = getSettings_();
+    const ts = ensurePrivateTimesheetCopy_(asg);
+    const offerToken = asg.Offer_Token || Utilities.getUuid();
+    const jdToken = asg.Job_Desc_Token || Utilities.getUuid();
+    const appUrl = getAppUrl_();
+    const offerUrl = appUrl ? (appUrl + '?view=offer&token=' + encodeURIComponent(offerToken)) : '';
 
-  const msg = composeAssignmentEmail_(asg, {
-    settings: settings,
-    isChange: isChange,
-    timesheetUrl: ts.url,
-    offerUrl: offerUrl,
-    jobDescUrl: ''
-  });
+    const msg = composeAssignmentEmail_(asg, {
+      settings: settings,
+      isChange: isChange,
+      timesheetUrl: ts.url,
+      offerUrl: offerUrl,
+      jobDescUrl: ''
+    });
 
-  const delivered = sendFormattedTaEmail_({
-    to: msg.to,
-    cc: msg.cc,
-    subject: msg.subject,
-    body: msg.body,
-    htmlBody: msg.htmlBody,
-    senderName: msg.senderName,
-    replyTo: msg.replyTo
-  });
+    const delivered = sendFormattedTaEmail_({
+      to: msg.to,
+      cc: msg.cc,
+      subject: msg.subject,
+      body: msg.body,
+      htmlBody: msg.htmlBody,
+      senderName: msg.senderName,
+      replyTo: msg.replyTo,
+      cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+      cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID
+    });
 
-  const now = new Date().toISOString();
-  const newStatus = isChange ? 'CHANGE_SENT' : 'OFFER_SENT';
-  const updates = {
-    Assignment_Status: newStatus,
-    Offer_Token: offerToken,
-    Timesheet_File_ID: ts.fileId,
-    Timesheet_URL: ts.url,
-    Job_Desc_Status: asg.Job_Desc_Status || 'INSTRUCTOR_PENDING',
-    Job_Desc_Token: jdToken,
-    Last_Email_Type: msg.templateCode,
-    Last_Email_Sent_At: now,
-    Updated_At: now,
-    Updated_By: actor
-  };
-  Object.keys(updates).forEach(function (k) {
-    tab.getRange(asg._rowNumber, headers.indexOf(k) + 1).setValue(updates[k]);
-  });
+    const now = new Date().toISOString();
+    const newStatus = isChange ? 'CHANGE_SENT' : 'OFFER_SENT';
+    const curJd = String(asg.Job_Desc_Status || '').trim();
+    const updates = {
+      Assignment_Status: newStatus,
+      Offer_Token: offerToken,
+      Timesheet_File_ID: ts.fileId,
+      Timesheet_URL: ts.url,
+      Job_Desc_Status: curJd && curJd !== 'NOT_SENT' ? curJd : 'AWAITING_TA_ACCEPT',
+      Job_Desc_Token: jdToken,
+      Last_Email_Type: msg.templateCode,
+      Last_Email_Sent_At: now,
+      Updated_At: now,
+      Updated_By: actor
+    };
+    Object.keys(updates).forEach(function (k) {
+      tab.getRange(asg._rowNumber, headers.indexOf(k) + 1).setValue(updates[k]);
+    });
 
-  // Record in Offers_History ledger
-  const offerId = 'OFR-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900);
-  appendTabObject_(CONFIG.TABS.OFFERS_HISTORY, {
-    Offer_ID: offerId,
-    Assignment_ID: assignmentId,
-    Cycle_ID: asg.Cycle_ID,
-    Quarter: asg.Quarter,
-    Course_Code: asg.Course_Code,
-    Student_Email: String(asg.TA_Email).trim().toLowerCase(),
-    Student_Name: asg.TA_Name,
-    Instructor_Email: asg.Instructor_Email,
-    Offer_Type: isChange ? 'CHANGE' : 'INITIAL',
-    Offered_At: now,
-    Offered_By: actor,
-    Response_Status: 'PENDING',
-    Responded_At: '',
-    Student_Note: '',
-    GPC_Notes: asg.GPC_Notes || ''
-  });
+    // Record in Offers_History ledger
+    const offerId = 'OFR-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900);
+    appendTabObject_(CONFIG.TABS.OFFERS_HISTORY, {
+      Offer_ID: offerId,
+      Assignment_ID: assignmentId,
+      Cycle_ID: asg.Cycle_ID,
+      Quarter: asg.Quarter,
+      Course_Code: asg.Course_Code,
+      Student_Email: String(asg.TA_Email).trim().toLowerCase(),
+      Student_Name: asg.TA_Name,
+      Instructor_Email: asg.Instructor_Email,
+      Offer_Type: isChange ? 'CHANGE' : 'INITIAL',
+      Offered_At: now,
+      Offered_By: actor,
+      Response_Status: 'PENDING',
+      Responded_At: '',
+      Student_Note: '',
+      GPC_Notes: asg.GPC_Notes || ''
+    });
 
-  appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
-    Timestamp: now,
-    Template_Code: msg.templateCode,
-    To_Email: delivered.to,
-    CC_Email: delivered.cc || '',
-    Subject: delivered.subject,
-    Cycle_ID: asg.Cycle_ID,
-    Entity_ID: assignmentId,
-    Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
-    Error_Message: ''
-  });
+    appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+      Timestamp: now,
+      Template_Code: msg.templateCode,
+      To_Email: delivered.to,
+      CC_Email: delivered.cc || '',
+      Subject: delivered.subject,
+      Cycle_ID: asg.Cycle_ID,
+      Entity_ID: assignmentId,
+      Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
+      Error_Message: ''
+    });
 
-  logAudit_('SEND_ASSIGNMENT_EMAIL', 'Assignment', assignmentId, asg.Assignment_Status, newStatus, {
-    offerId: offerId, timesheetFileId: ts.fileId, deliveredTo: delivered.to, redirected: Boolean(delivered.redirected)
-  });
+    logAudit_('SEND_ASSIGNMENT_EMAIL', 'Assignment', assignmentId, asg.Assignment_Status, newStatus, {
+      offerId: offerId, timesheetFileId: ts.fileId, deliveredTo: delivered.to, redirected: Boolean(delivered.redirected)
+    });
 
-  return {
-    success: true,
-    to: delivered.to,
-    cc: delivered.cc || '',
-    intendedTo: msg.to,
-    intendedCc: msg.cc,
-    redirected: Boolean(delivered.redirected),
-    offerId: offerId,
-    timesheetUrl: ts.url,
-    status: newStatus
-  };
+    return {
+      success: true,
+      to: delivered.to,
+      cc: delivered.cc || '',
+      intendedTo: msg.to,
+      intendedCc: msg.cc,
+      redirected: Boolean(delivered.redirected),
+      offerId: offerId,
+      timesheetUrl: ts.url,
+      status: newStatus
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 /**
@@ -589,13 +599,16 @@ function sendAssignmentEmailsBatch(items) {
 function getOfferViewData(token) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Assignment offer link is missing or invalid.');
+  }
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
     return String(r.Offer_Token || '').trim() === tok;
   });
   if (asg) {
     const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
     if (email !== taEmail && !isAdminEmail_(email)) {
-      throw new Error('This offer link belongs to ' + taEmail + '. You are signed in as ' + email + '.');
+      throw new Error('Access denied: you are not authorized to view this TA offer link.');
     }
     return {
       offerKind: 'COURSE',
@@ -627,7 +640,7 @@ function getOfferViewData(token) {
   if (!annualMatch) throw new Error('Assignment offer link not found or expired.');
   const stuEmail = String(annualMatch.Student_Email || '').trim().toLowerCase();
   if (email !== stuEmail && !isAdminEmail_(email)) {
-    throw new Error('This offer link belongs to ' + stuEmail + '. You are signed in as ' + email + '.');
+    throw new Error('Access denied: you are not authorized to view this TA offer link.');
   }
   const offeredQuarters = splitAnnualQuarterList_(annualMatch.Offered_Quarters);
   const guaranteedQuarters = splitAnnualQuarterList_(annualMatch.Guaranteed_Funding_Quarters);
@@ -647,7 +660,11 @@ function getOfferViewData(token) {
 }
 
 function getOfferByToken(token) {
-  return getOfferViewData(token);
+  const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Assignment offer link is missing or invalid.');
+  }
+  return getOfferViewData(tok);
 }
 
 /**
@@ -740,58 +757,142 @@ function composeDeclineAlertEmail_(asg, opts) {
 function respondToTaOffer(token, decision, studentNote, declineReason) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Assignment offer link is missing or invalid.');
+  }
   const dec = String(decision || '').toUpperCase().trim();
   const check = validateDeclinePayload_(dec, declineReason, studentNote);
   if (!check.ok) {
     throw new Error(check.error);
   }
 
-  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const asgHeaders = SHEET_SCHEMAS_.Assignments;
-  const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
-    return String(r.Offer_Token || '').trim() === tok;
-  });
-  if (!asg) {
-    // Wave AE1: Fall back to Annual_Offers.Offer_Token
-    let annualRows = [];
-    try {
-      if (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) {
-        annualRows = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
-      }
-    } catch (e) {
-      annualRows = [];
-    }
-    const ann = annualRows.find(function (r) {
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another offer response is being recorded. Please retry in a few seconds.');
+  }
+  try {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
       return String(r.Offer_Token || '').trim() === tok;
     });
-    if (!ann) throw new Error('Assignment offer not found.');
-    const stuEmail = String(ann.Student_Email || '').trim().toLowerCase();
-    if (email !== stuEmail && !isAdminEmail_(email)) {
-      throw new Error('Only the offered TA (' + stuEmail + ') or GPC can respond to this offer.');
+    if (!asg) {
+      // Wave AE1: Fall back to Annual_Offers.Offer_Token
+      let annualRows = [];
+      try {
+        if (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) {
+          annualRows = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+        }
+      } catch (e) {
+        annualRows = [];
+      }
+      const ann = annualRows.find(function (r) {
+        return String(r.Offer_Token || '').trim() === tok;
+      });
+      if (!ann) throw new Error('Assignment offer not found.');
+      const stuEmail = String(ann.Student_Email || '').trim().toLowerCase();
+      if (email !== stuEmail && !isAdminEmail_(email)) {
+        throw new Error('Access denied: you are not authorized to respond to this TA offer.');
+      }
+      const nowAnn = new Date().toISOString();
+      const annTab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
+      const lastCol = typeof annTab.getLastColumn === 'function' ? annTab.getLastColumn() : 0;
+      const annHeaders = (lastCol >= 1 && typeof annTab.getRange === 'function')
+        ? annTab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+        : SHEET_SCHEMAS_.Annual_Offers;
+      const annUpdates = {
+        Offer_Status: dec,
+        Responded_At: nowAnn,
+        Decline_Reason: check.declineReason,
+        Student_Note: check.studentNote,
+        Updated_At: nowAnn
+      };
+      Object.keys(annUpdates).forEach(function (col) {
+        const idx = annHeaders.indexOf(col);
+        if (idx !== -1) annTab.getRange(ann._rowNumber, idx + 1).setValue(annUpdates[col]);
+      });
+      if (dec === 'DECLINED') {
+        const settings = getSettings_();
+        try {
+          const alertMail = composeAnnualDeclineAlertEmail_(ann, {
+            settings: settings,
+            studentEmail: stuEmail,
+            declineReason: check.declineReason,
+            studentNote: check.studentNote,
+            workbenchUrl: getAppUrl_() + '?view=workbench'
+          });
+          sendFormattedTaEmail_({
+            to: alertMail.to,
+            subject: alertMail.subject,
+            body: alertMail.body,
+            htmlBody: alertMail.htmlBody,
+            senderName: alertMail.senderName,
+            replyTo: alertMail.replyTo,
+            cycleId: ann.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+            cycle: ann.Cycle_ID || settings.ACTIVE_CYCLE_ID
+          });
+        } catch (e) {}
+      }
+      logAudit_('TA_ANNUAL_OFFER_' + dec, 'Annual_Offer', ann.Annual_Offer_ID, ann.Offer_Status, dec, {
+        studentEmail: stuEmail,
+        cycleId: ann.Cycle_ID,
+        declineReason: check.declineReason,
+        note: check.studentNote
+      });
+      return {
+        success: true,
+        offerKind: 'ANNUAL',
+        annualOfferId: ann.Annual_Offer_ID,
+        status: dec,
+        declineReason: check.declineReason,
+        instructorJdInviteSent: false,
+        respondedAt: nowAnn
+      };
     }
-    const nowAnn = new Date().toISOString();
-    const annTab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
-    const lastCol = typeof annTab.getLastColumn === 'function' ? annTab.getLastColumn() : 0;
-    const annHeaders = (lastCol >= 1 && typeof annTab.getRange === 'function')
-      ? annTab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
-      : SHEET_SCHEMAS_.Annual_Offers;
-    const annUpdates = {
-      Offer_Status: dec,
-      Responded_At: nowAnn,
-      Decline_Reason: check.declineReason,
-      Student_Note: check.studentNote,
-      Updated_At: nowAnn
-    };
-    Object.keys(annUpdates).forEach(function (col) {
-      const idx = annHeaders.indexOf(col);
-      if (idx !== -1) annTab.getRange(ann._rowNumber, idx + 1).setValue(annUpdates[col]);
+    const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
+    if (email !== taEmail && !isAdminEmail_(email)) {
+      throw new Error('Access denied: you are not authorized to respond to this TA offer.');
+    }
+
+    const now = new Date().toISOString();
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Assignment_Status') + 1).setValue(dec);
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Updated_At') + 1).setValue(now);
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Updated_By') + 1).setValue(email);
+
+    // Update most recent matching Offers_History row
+    const offTab = getTab_(CONFIG.TABS.OFFERS_HISTORY);
+    const offHeaders = SHEET_SCHEMAS_.Offers_History;
+    const offers = readTabObjects_(CONFIG.TABS.OFFERS_HISTORY).filter(function (o) {
+      return String(o.Assignment_ID) === String(asg.Assignment_ID) &&
+        String(o.Student_Email || '').trim().toLowerCase() === taEmail;
     });
+    if (offers.length) {
+      const latest = offers[offers.length - 1];
+      offTab.getRange(latest._rowNumber, offHeaders.indexOf('Response_Status') + 1).setValue(dec);
+      offTab.getRange(latest._rowNumber, offHeaders.indexOf('Responded_At') + 1).setValue(now);
+      offTab.getRange(latest._rowNumber, offHeaders.indexOf('Student_Note') + 1).setValue(check.studentNote);
+      const reasonCol = offHeaders.indexOf('Decline_Reason');
+      if (reasonCol !== -1) {
+        offTab.getRange(latest._rowNumber, reasonCol + 1).setValue(check.declineReason);
+      }
+    }
+
+    // Automatically email the course instructor to complete the TA Job Description when the TA accepts
+    let instructorJdInviteSent = false;
+    if (dec === 'ACCEPTED' && typeof sendInstructorJobDescriptionInviteForRow_ === 'function') {
+      try {
+        const jdRes = sendInstructorJobDescriptionInviteForRow_(asg, { skipIfAlreadySent: true, trigger: 'TA_ACCEPTED' });
+        instructorJdInviteSent = Boolean(jdRes && jdRes.sent);
+      } catch (e) {}
+    }
+
+    // Notify GPC immediately if a TA declines so funding guardrails and backfill happen promptly
     if (dec === 'DECLINED') {
       const settings = getSettings_();
       try {
-        const alertMail = composeAnnualDeclineAlertEmail_(ann, {
+        const alertMail = composeDeclineAlertEmail_(asg, {
           settings: settings,
-          studentEmail: stuEmail,
+          taEmail: taEmail,
           declineReason: check.declineReason,
           studentNote: check.studentNote,
           workbenchUrl: getAppUrl_() + '?view=workbench'
@@ -802,91 +903,22 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
           body: alertMail.body,
           htmlBody: alertMail.htmlBody,
           senderName: alertMail.senderName,
-          replyTo: alertMail.replyTo
+          replyTo: alertMail.replyTo,
+          cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+          cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID
         });
       } catch (e) {}
     }
-    logAudit_('TA_ANNUAL_OFFER_' + dec, 'Annual_Offer', ann.Annual_Offer_ID, ann.Offer_Status, dec, {
-      studentEmail: stuEmail,
-      cycleId: ann.Cycle_ID,
+
+    logAudit_('TA_OFFER_' + dec, 'Assignment', asg.Assignment_ID, asg.Assignment_Status, dec, {
       declineReason: check.declineReason,
-      note: check.studentNote
+      note: check.studentNote,
+      instructorJdInviteSent: instructorJdInviteSent
     });
-    return {
-      success: true,
-      offerKind: 'ANNUAL',
-      annualOfferId: ann.Annual_Offer_ID,
-      status: dec,
-      declineReason: check.declineReason,
-      instructorJdInviteSent: false,
-      respondedAt: nowAnn
-    };
+    return { success: true, status: dec, declineReason: check.declineReason, instructorJdInviteSent: instructorJdInviteSent, respondedAt: now };
+  } finally {
+    if (lock) lock.releaseLock();
   }
-  const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
-  if (email !== taEmail && !isAdminEmail_(email)) {
-    throw new Error('Only the assigned TA (' + taEmail + ') or GPC can respond to this offer.');
-  }
-
-  const now = new Date().toISOString();
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Assignment_Status') + 1).setValue(dec);
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Updated_At') + 1).setValue(now);
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Updated_By') + 1).setValue(email);
-
-  // Update most recent matching Offers_History row
-  const offTab = getTab_(CONFIG.TABS.OFFERS_HISTORY);
-  const offHeaders = SHEET_SCHEMAS_.Offers_History;
-  const offers = readTabObjects_(CONFIG.TABS.OFFERS_HISTORY).filter(function (o) {
-    return String(o.Assignment_ID) === String(asg.Assignment_ID) &&
-      String(o.Student_Email || '').trim().toLowerCase() === taEmail;
-  });
-  if (offers.length) {
-    const latest = offers[offers.length - 1];
-    offTab.getRange(latest._rowNumber, offHeaders.indexOf('Response_Status') + 1).setValue(dec);
-    offTab.getRange(latest._rowNumber, offHeaders.indexOf('Responded_At') + 1).setValue(now);
-    offTab.getRange(latest._rowNumber, offHeaders.indexOf('Student_Note') + 1).setValue(check.studentNote);
-    const reasonCol = offHeaders.indexOf('Decline_Reason');
-    if (reasonCol !== -1) {
-      offTab.getRange(latest._rowNumber, reasonCol + 1).setValue(check.declineReason);
-    }
-  }
-
-  // Automatically email the course instructor to complete the TA Job Description when the TA accepts
-  let instructorJdInviteSent = false;
-  if (dec === 'ACCEPTED' && typeof sendInstructorJobDescriptionInviteForRow_ === 'function') {
-    try {
-      const jdRes = sendInstructorJobDescriptionInviteForRow_(asg, { skipIfAlreadySent: true, trigger: 'TA_ACCEPTED' });
-      instructorJdInviteSent = Boolean(jdRes && jdRes.sent);
-    } catch (e) {}
-  }
-
-  // Notify GPC immediately if a TA declines so funding guardrails and backfill happen promptly
-  if (dec === 'DECLINED') {
-    const settings = getSettings_();
-    try {
-      const alertMail = composeDeclineAlertEmail_(asg, {
-        settings: settings,
-        taEmail: taEmail,
-        declineReason: check.declineReason,
-        studentNote: check.studentNote,
-        workbenchUrl: getAppUrl_() + '?view=workbench'
-      });
-      sendFormattedTaEmail_({
-        to: alertMail.to,
-        subject: alertMail.subject,
-        body: alertMail.body,
-        htmlBody: alertMail.htmlBody,
-        senderName: alertMail.senderName,
-        replyTo: alertMail.replyTo
-      });
-    } catch (e) {}
-  }
-
-  logAudit_('TA_OFFER_' + dec, 'Assignment', asg.Assignment_ID, asg.Assignment_Status, dec, {
-    declineReason: check.declineReason,
-    note: check.studentNote,
-    instructorJdInviteSent: instructorJdInviteSent
-  });
-  return { success: true, status: dec, declineReason: check.declineReason, instructorJdInviteSent: instructorJdInviteSent, respondedAt: now };
 }
 
 // ============================================================================
@@ -1172,107 +1204,117 @@ function sendAnnualOfferEmail(payload) {
   const studentEmail = String(p.studentEmail || '').trim().toLowerCase();
   if (!studentEmail) throw new Error('studentEmail is required to send an annual TA appointment offer.');
 
-  const allAsgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
-  const allAnnual = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
-  const candidates = buildAnnualOfferCandidates_(allAsgs, allAnnual, targetCycle);
-  const cand = candidates.find(function (c) { return c.studentEmail === studentEmail; }) || null;
-
-  const offeredQuarters = splitAnnualQuarterList_(p.offeredQuarters || (cand && cand.offeredQuarters) || []);
-  if (!offeredQuarters.length) {
-    throw new Error('At least one offered quarter is required for ' + studentEmail + ' in cycle ' + targetCycle + '.');
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another annual offer operation is in progress. Please retry in a few seconds.');
   }
-  const guaranteedQuarters = splitAnnualQuarterList_(p.guaranteedQuarters || (cand && cand.guaranteedQuarters) || []);
-  const studentName = String(p.studentName || (cand && cand.studentName) || studentEmail).trim();
+  try {
+    const allAsgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const allAnnual = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+    const candidates = buildAnnualOfferCandidates_(allAsgs, allAnnual, targetCycle);
+    const cand = candidates.find(function (c) { return c.studentEmail === studentEmail; }) || null;
 
-  const existing = allAnnual.find(function (r) {
-    return String(r.Cycle_ID || '').trim() === targetCycle &&
-      String(r.Student_Email || '').trim().toLowerCase() === studentEmail;
-  }) || null;
+    const offeredQuarters = splitAnnualQuarterList_(p.offeredQuarters || (cand && cand.offeredQuarters) || []);
+    if (!offeredQuarters.length) {
+      throw new Error('At least one offered quarter is required for ' + studentEmail + ' in cycle ' + targetCycle + '.');
+    }
+    const guaranteedQuarters = splitAnnualQuarterList_(p.guaranteedQuarters || (cand && cand.guaranteedQuarters) || []);
+    const studentName = String(p.studentName || (cand && cand.studentName) || studentEmail).trim();
 
-  const now = new Date().toISOString();
-  const offerToken = (existing && String(existing.Offer_Token || '').trim()) || Utilities.getUuid();
-  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
-  const annualOfferId = (existing && String(existing.Annual_Offer_ID || '').trim()) ||
-    ('ANN-' + targetCycle + '-' + netId + '-' + Math.floor(100 + Math.random() * 900));
+    const existing = allAnnual.find(function (r) {
+      return String(r.Cycle_ID || '').trim() === targetCycle &&
+        String(r.Student_Email || '').trim().toLowerCase() === studentEmail;
+    }) || null;
 
-  const rowObj = {
-    Annual_Offer_ID: annualOfferId,
-    Cycle_ID: targetCycle,
-    Student_Email: studentEmail,
-    Student_Name: studentName,
-    Offered_Quarters: offeredQuarters.join(', '),
-    Guaranteed_Funding_Quarters: guaranteedQuarters.join(', '),
-    Offer_Status: 'OFFER_SENT',
-    Offer_Token: offerToken,
-    Sent_At: now,
-    Sent_By: actor,
-    Responded_At: existing ? String(existing.Responded_At || '') : '',
-    Decline_Reason: existing ? String(existing.Decline_Reason || '') : '',
-    Student_Note: existing ? String(existing.Student_Note || '') : '',
-    GPC_Notes: String(p.gpcNotes !== undefined ? p.gpcNotes : ((existing && existing.GPC_Notes) || '')),
-    Updated_At: now
-  };
+    const now = new Date().toISOString();
+    const offerToken = (existing && String(existing.Offer_Token || '').trim()) || Utilities.getUuid();
+    const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+    const annualOfferId = (existing && String(existing.Annual_Offer_ID || '').trim()) ||
+      ('ANN-' + targetCycle + '-' + netId + '-' + Math.floor(100 + Math.random() * 900));
 
-  const tab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
-  if (existing && existing._rowNumber) {
-    const lastCol = typeof tab.getLastColumn === 'function' ? tab.getLastColumn() : 0;
-    const liveHeaders = (lastCol >= 1 && typeof tab.getRange === 'function')
-      ? tab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
-      : SHEET_SCHEMAS_.Annual_Offers;
-    Object.keys(rowObj).forEach(function (k) {
-      const idx = liveHeaders.indexOf(k);
-      if (idx !== -1) tab.getRange(existing._rowNumber, idx + 1).setValue(rowObj[k]);
+    const rowObj = {
+      Annual_Offer_ID: annualOfferId,
+      Cycle_ID: targetCycle,
+      Student_Email: studentEmail,
+      Student_Name: studentName,
+      Offered_Quarters: offeredQuarters.join(', '),
+      Guaranteed_Funding_Quarters: guaranteedQuarters.join(', '),
+      Offer_Status: 'OFFER_SENT',
+      Offer_Token: offerToken,
+      Sent_At: now,
+      Sent_By: actor,
+      Responded_At: existing ? String(existing.Responded_At || '') : '',
+      Decline_Reason: existing ? String(existing.Decline_Reason || '') : '',
+      Student_Note: existing ? String(existing.Student_Note || '') : '',
+      GPC_Notes: String(p.gpcNotes !== undefined ? p.gpcNotes : ((existing && existing.GPC_Notes) || '')),
+      Updated_At: now
+    };
+
+    const tab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
+    if (existing && existing._rowNumber) {
+      const lastCol = typeof tab.getLastColumn === 'function' ? tab.getLastColumn() : 0;
+      const liveHeaders = (lastCol >= 1 && typeof tab.getRange === 'function')
+        ? tab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+        : SHEET_SCHEMAS_.Annual_Offers;
+      Object.keys(rowObj).forEach(function (k) {
+        const idx = liveHeaders.indexOf(k);
+        if (idx !== -1) tab.getRange(existing._rowNumber, idx + 1).setValue(rowObj[k]);
+      });
+    } else {
+      appendTabObject_(CONFIG.TABS.ANNUAL_OFFERS, rowObj);
+    }
+
+    const appUrl = getAppUrl_();
+    const msg = composeAnnualOfferEmail_(rowObj, { settings: settings, appUrl: appUrl });
+    const delivered = sendFormattedTaEmail_({
+      to: msg.to,
+      cc: '',
+      subject: msg.subject,
+      body: msg.body,
+      htmlBody: msg.htmlBody,
+      senderName: msg.senderName,
+      replyTo: msg.replyTo,
+      cycleId: targetCycle,
+      cycle: targetCycle
     });
-  } else {
-    appendTabObject_(CONFIG.TABS.ANNUAL_OFFERS, rowObj);
+
+    appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+      Timestamp: now,
+      Template_Code: 'TA-0',
+      To_Email: delivered.to,
+      CC_Email: delivered.cc || '',
+      Subject: delivered.subject,
+      Cycle_ID: targetCycle,
+      Entity_ID: annualOfferId,
+      Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
+      Error_Message: ''
+    });
+
+    logAudit_('SEND_ANNUAL_TA_OFFER', 'Annual_Offer', annualOfferId, existing ? existing.Offer_Status : 'NOT_SENT', 'OFFER_SENT', {
+      cycleId: targetCycle,
+      studentEmail: studentEmail,
+      offeredQuarters: offeredQuarters,
+      deliveredTo: delivered.to,
+      redirected: Boolean(delivered.redirected),
+      actor: actor
+    });
+
+    return {
+      success: true,
+      annualOfferId: annualOfferId,
+      cycleId: targetCycle,
+      studentEmail: studentEmail,
+      studentName: studentName,
+      offeredQuarters: offeredQuarters,
+      to: delivered.to,
+      intendedTo: msg.to,
+      redirected: Boolean(delivered.redirected),
+      status: 'OFFER_SENT',
+      offerToken: offerToken
+    };
+  } finally {
+    if (lock) lock.releaseLock();
   }
-
-  const appUrl = getAppUrl_();
-  const msg = composeAnnualOfferEmail_(rowObj, { settings: settings, appUrl: appUrl });
-  const delivered = sendFormattedTaEmail_({
-    to: msg.to,
-    cc: '',
-    subject: msg.subject,
-    body: msg.body,
-    htmlBody: msg.htmlBody,
-    senderName: msg.senderName,
-    replyTo: msg.replyTo
-  });
-
-  appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
-    Timestamp: now,
-    Template_Code: 'TA-0',
-    To_Email: delivered.to,
-    CC_Email: delivered.cc || '',
-    Subject: delivered.subject,
-    Cycle_ID: targetCycle,
-    Entity_ID: annualOfferId,
-    Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
-    Error_Message: ''
-  });
-
-  logAudit_('SEND_ANNUAL_TA_OFFER', 'Annual_Offer', annualOfferId, existing ? existing.Offer_Status : 'NOT_SENT', 'OFFER_SENT', {
-    cycleId: targetCycle,
-    studentEmail: studentEmail,
-    offeredQuarters: offeredQuarters,
-    deliveredTo: delivered.to,
-    redirected: Boolean(delivered.redirected),
-    actor: actor
-  });
-
-  return {
-    success: true,
-    annualOfferId: annualOfferId,
-    cycleId: targetCycle,
-    studentEmail: studentEmail,
-    studentName: studentName,
-    offeredQuarters: offeredQuarters,
-    to: delivered.to,
-    intendedTo: msg.to,
-    redirected: Boolean(delivered.redirected),
-    status: 'OFFER_SENT',
-    offerToken: offerToken
-  };
 }
 
 function sendAnnualOffersBatch(payload) {

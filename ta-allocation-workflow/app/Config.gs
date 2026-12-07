@@ -615,6 +615,21 @@ function logAudit_(action, entityType, entityId, oldVal, newVal, details) {
   });
 }
 
+function writeCellByHeader_(sheet, rowNum, colName, value) {
+  if (!sheet || !rowNum || !colName) return false;
+  const target = String(colName).trim();
+  if (!target) return false;
+  const lastCol = typeof sheet.getLastColumn === 'function' ? sheet.getLastColumn() : 0;
+  if (lastCol < 1 || typeof sheet.getRange !== 'function') return false;
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  const colIdx = headers.indexOf(target);
+  if (colIdx === -1) return false;
+  sheet.getRange(rowNum, colIdx + 1).setValue(value);
+  return true;
+}
+
 function isSafeModeActive_(settings, cycleOrId) {
   const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
   if (String((s && s.SAFE_MODE_EMAIL_ONLY) || '').toUpperCase().trim() === 'TRUE') {
@@ -629,12 +644,12 @@ function isSafeModeActive_(settings, cycleOrId) {
     cycleIdStr = cycleOrId.trim();
   } else {
     cycleIdStr = String((s && s.ACTIVE_CYCLE_ID) || CONFIG.ACTIVE_CYCLE_ID || '').trim();
-    if (typeof readTabObjects_ === 'function' && typeof SpreadsheetApp !== 'undefined') {
-      try {
-        const cycs = readTabObjects_(CONFIG.TABS.CYCLES);
-        cycleObj = cycs.find(function (c) { return String(c.Cycle_ID || '').trim() === cycleIdStr; }) || null;
-      } catch (e) {}
-    }
+  }
+  if (!cycleObj && cycleIdStr && typeof readTabObjects_ === 'function' && typeof SpreadsheetApp !== 'undefined') {
+    try {
+      const cycs = readTabObjects_(CONFIG.TABS.CYCLES);
+      cycleObj = cycs.find(function (c) { return String(c.Cycle_ID || '').trim() === cycleIdStr; }) || null;
+    } catch (e) {}
   }
   if (cycleObj && String(cycleObj.Status || '').toUpperCase().trim() === 'DRY_RUN') {
     return true;
@@ -783,6 +798,7 @@ if (typeof module !== 'undefined' && module.exports) {
     isGpaOrGpcEmail_,
     getActivePolicy37BlockingAlerts_,
     isSafeModeActive_,
+    writeCellByHeader_,
     resolveExistingOrPromotedCycleId_,
     courseFillExclusionKey_,
     readExcludedCourseFillMap_,

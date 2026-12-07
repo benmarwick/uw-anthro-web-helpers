@@ -182,6 +182,15 @@ function generateSampleData() {
   try { SpreadsheetApp.getUi().alert('Sample data generated.'); } catch (e) {}
 }
 
+function escapeAdminHtml_(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function viewRecentAuditLog() {
   assertOwner_();
   const entries = getRecentAuditLog_(50);
@@ -190,7 +199,7 @@ function viewRecentAuditLog() {
     return;
   }
 
-  const html = entries.map(e => `<tr><td>${e.Timestamp}</td><td>${e.Actor_Email}</td><td>${e.Action}</td><td>${e.Evaluation_ID}</td><td>${e.Old_Status}</td><td>${e.New_Status}</td><td>${e.Details}</td><td>${e.Client_IP}</td></tr>`).join('');
+  const html = entries.map(e => `<tr><td>${escapeAdminHtml_(e.Timestamp)}</td><td>${escapeAdminHtml_(e.Actor_Email)}</td><td>${escapeAdminHtml_(e.Action)}</td><td>${escapeAdminHtml_(e.Evaluation_ID)}</td><td>${escapeAdminHtml_(e.Old_Status)}</td><td>${escapeAdminHtml_(e.New_Status)}</td><td>${escapeAdminHtml_(e.Details)}</td><td>${escapeAdminHtml_(e.Client_IP)}</td></tr>`).join('');
   const output = HtmlService.createHtmlOutput(`
     <style>
       table { border-collapse: collapse; width: 100%; font-family: sans-serif; font-size: 12px; }
@@ -219,7 +228,7 @@ function viewRecentErrorLogs() {
     return;
   }
 
-  const html = entries.map(e => `<tr><td>${e.Timestamp}</td><td>${e.Level}</td><td>${e.Function}</td><td>${e.Message}</td><td>${e.Context_JSON}</td><td>${e.Actor_Email}</td><td>${e.Evaluation_ID}</td><td>${e.Duration_MS}</td></tr>`).join('');
+  const html = entries.map(e => `<tr><td>${escapeAdminHtml_(e.Timestamp)}</td><td>${escapeAdminHtml_(e.Level)}</td><td>${escapeAdminHtml_(e.Function)}</td><td>${escapeAdminHtml_(e.Message)}</td><td>${escapeAdminHtml_(e.Context_JSON)}</td><td>${escapeAdminHtml_(e.Actor_Email)}</td><td>${escapeAdminHtml_(e.Evaluation_ID)}</td><td>${escapeAdminHtml_(e.Duration_MS)}</td></tr>`).join('');
   const output = HtmlService.createHtmlOutput(`
     <style>
       table { border-collapse: collapse; width: 100%; font-family: sans-serif; font-size: 11px; }
@@ -250,12 +259,12 @@ function viewDeadLetterQueue() {
   headers.forEach((h, i) => { col[h] = i; });
 
   const rows = data.slice(1).slice(-50).reverse();
-  const html = rows.map(row => `<tr><td>${row[col.ID]}</td><td>${row[col.Created_Timestamp]}</td><td>${row[col.Action]}</td><td>${row[col.Status]}</td><td>${row[col.Retry_Count]}/${row[col.Max_Retries]}</td><td>${row[col.Next_Retry_Timestamp]}</td><td>${row[col.Error_Message]}</td><td>${row[col.Last_Attempt_Error]}</td></tr>`).join('');
+  const html = rows.map(row => `<tr><td>${escapeAdminHtml_(row[col.ID])}</td><td>${escapeAdminHtml_(row[col.Created_Timestamp])}</td><td>${escapeAdminHtml_(row[col.Action])}</td><td>${escapeAdminHtml_(row[col.Status])}</td><td>${escapeAdminHtml_(row[col.Retry_Count])}/${escapeAdminHtml_(row[col.Max_Retries])}</td><td>${escapeAdminHtml_(row[col.Next_Retry_Timestamp])}</td><td>${escapeAdminHtml_(row[col.Error_Message])}</td><td>${escapeAdminHtml_(row[col.Last_Attempt_Error])}</td></tr>`).join('');
 
   const output = HtmlService.createHtmlOutput(`
     <div style="padding:16px;font-family:sans-serif;">
       <h3>Dead Letter Queue Stats</h3>
-      <p>Pending: ${stats.pending} | Success: ${stats.success} | Max Retries Exceeded: ${stats.maxRetries} | Total: ${stats.total}</p>
+      <p>Pending: ${escapeAdminHtml_(stats.pending)} | Success: ${escapeAdminHtml_(stats.success)} | Max Retries Exceeded: ${escapeAdminHtml_(stats.maxRetries)} | Total: ${escapeAdminHtml_(stats.total)}</p>
       <h3>Recent Items (Last 50)</h3>
       <table style="border-collapse:collapse;width:100%;font-size:11px;">
         <tr style="background:#f5f5f5;"><th style="border:1px solid #ddd;padding:6px;">ID</th><th style="border:1px solid #ddd;padding:6px;">Created</th><th style="border:1px solid #ddd;padding:6px;">Action</th><th style="border:1px solid #ddd;padding:6px;">Status</th><th style="border:1px solid #ddd;padding:6px;">Retries</th><th style="border:1px solid #ddd;padding:6px;">Next Retry</th><th style="border:1px solid #ddd;padding:6px;">Error</th><th style="border:1px solid #ddd;padding:6px;">Last Error</th></tr>
@@ -279,16 +288,16 @@ function runHealthCheckNow() {
   const output = HtmlService.createHtmlOutput(`
     <div style="padding:16px;font-family:sans-serif;font-size:13px;">
       <h3>Health Check Result</h3>
-      <p><strong>Status:</strong> <span style="color:${health.status === 'healthy' ? '#28A745' : '#FD7E14'};font-weight:bold;">${health.status.toUpperCase()}</span></p>
-      <p><strong>Timestamp:</strong> ${health.timestamp}</p>
-      <p><strong>Total Evaluations:</strong> ${health.evaluations.total}</p>
-      <p><strong>By Status:</strong> ${JSON.stringify(health.evaluations.byStatus, null, 2)}</p>
-      <p><strong>DLQ:</strong> ${JSON.stringify(health.deadLetterQueue)}</p>
-      <p><strong>Triggers Healthy:</strong> ${health.triggers.healthy ? 'Yes' : 'No (Missing: ' + health.triggers.missing.join(', ') + ')'}</p>
-      <p><strong>Quota Max Usage:</strong> ${health.quota.maxUsagePct}%</p>
-      <p><strong>Checks:</strong> ${JSON.stringify(health.checks, null, 2)}</p>
-      ${health.warnings ? `<p style="color:#FD7E14;"><strong>Warnings:</strong> ${health.warnings.join('; ')}</p>` : ''}
-      ${health.degradedChecks ? `<p style="color:#FD7E14;"><strong>Degraded Checks:</strong> ${health.degradedChecks.join(', ')}</p>` : ''}
+      <p><strong>Status:</strong> <span style="color:${health.status === 'healthy' ? '#28A745' : '#FD7E14'};font-weight:bold;">${escapeAdminHtml_(String(health.status || '').toUpperCase())}</span></p>
+      <p><strong>Timestamp:</strong> ${escapeAdminHtml_(health.timestamp)}</p>
+      <p><strong>Total Evaluations:</strong> ${escapeAdminHtml_(health.evaluations.total)}</p>
+      <p><strong>By Status:</strong> ${escapeAdminHtml_(JSON.stringify(health.evaluations.byStatus, null, 2))}</p>
+      <p><strong>DLQ:</strong> ${escapeAdminHtml_(JSON.stringify(health.deadLetterQueue))}</p>
+      <p><strong>Triggers Healthy:</strong> ${health.triggers.healthy ? 'Yes' : 'No (Missing: ' + escapeAdminHtml_(health.triggers.missing.join(', ')) + ')'}</p>
+      <p><strong>Quota Max Usage:</strong> ${escapeAdminHtml_(health.quota.maxUsagePct)}%</p>
+      <p><strong>Checks:</strong> ${escapeAdminHtml_(JSON.stringify(health.checks, null, 2))}</p>
+      ${health.warnings ? `<p style="color:#FD7E14;"><strong>Warnings:</strong> ${escapeAdminHtml_(health.warnings.join('; '))}</p>` : ''}
+      ${health.degradedChecks ? `<p style="color:#FD7E14;"><strong>Degraded Checks:</strong> ${escapeAdminHtml_(health.degradedChecks.join(', '))}</p>` : ''}
     </div>
   `).setWidth(700).setHeight(600);
   try { SpreadsheetApp.getUi().showModalDialog(output, 'Health Check'); } catch (e) {}
@@ -302,7 +311,7 @@ function checkAlertThresholdsNow() {
     return;
   }
 
-  const html = alerts.map(a => `<tr><td>${a.type}</td><td style="color:${a.severity === 'CRITICAL' ? '#DC3545' : (a.severity === 'HIGH' ? '#FD7E14' : '#FFC107')}">${a.severity}</td><td>${a.message}</td></tr>`).join('');
+  const html = alerts.map(a => `<tr><td>${escapeAdminHtml_(a.type)}</td><td style="color:${a.severity === 'CRITICAL' ? '#DC3545' : (a.severity === 'HIGH' ? '#FD7E14' : '#FFC107')}">${escapeAdminHtml_(a.severity)}</td><td>${escapeAdminHtml_(a.message)}</td></tr>`).join('');
   const output = HtmlService.createHtmlOutput(`
     <div style="padding:16px;font-family:sans-serif;">
       <h3>Alerts Triggered (${alerts.length})</h3>

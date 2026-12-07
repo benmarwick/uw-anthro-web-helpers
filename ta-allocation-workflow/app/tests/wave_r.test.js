@@ -322,7 +322,7 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
 test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-workflow (24 .gs) compile cleanly in combined V8 global scope', () => {
   [
     { dir: appDir, expected: 23 },
-    { dir: gprAppDir, expected: 24 }
+    { dir: gprAppDir, expected: 25 }
   ].forEach(({ dir, expected }) => {
     const gsFiles = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort();
     assert.strictEqual(gsFiles.length, expected, 'Expected ' + expected + ' .gs files in ' + dir);

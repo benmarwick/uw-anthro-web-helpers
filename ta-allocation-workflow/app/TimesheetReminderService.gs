@@ -592,12 +592,42 @@ function previewWeeklyTimesheetReminders() {
   };
 }
 
+function isVerifiedTimesheetTriggerCall_(e) {
+  const uid = e && e.triggerUid ? String(e.triggerUid).trim() : '';
+  if (!uid) return false;
+  let activeEmail = '';
+  let effectiveEmail = '';
+  try {
+    activeEmail = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  } catch (err) {
+    activeEmail = '';
+  }
+  try {
+    effectiveEmail = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+  } catch (err) {
+    effectiveEmail = '';
+  }
+  // If an interactive non-admin user calls this with a spoofed triggerUid, reject immediately
+  if (activeEmail && activeEmail !== effectiveEmail && !isAdminEmail_(activeEmail)) {
+    return false;
+  }
+  try {
+    const triggers = ScriptApp.getProjectTriggers();
+    return triggers.some(function (t) {
+      return String(t.getUniqueId() || '').trim() === uid &&
+        t.getHandlerFunction() === TIMESHEET_REMINDER_HANDLER_;
+    });
+  } catch (err) {
+    return false;
+  }
+}
+
 /**
  * Weekly time-driven trigger handler (also callable manually by GPC/Admin).
- * Does not call assertAdmin_() when invoked by a genuine Apps Script trigger.
+ * Verifies genuine installed triggerUid + empty/admin/owner Session before bypassing assertAdmin_().
  */
 function sendWeeklyTimesheetReminders(e) {
-  const isTrigger = Boolean(e && e.triggerUid);
+  const isTrigger = isVerifiedTimesheetTriggerCall_(e);
   if (!isTrigger) {
     assertAdmin_();
   }
@@ -670,7 +700,8 @@ function sendWeeklyTimesheetReminders(e) {
           body: msg.body,
           htmlBody: msg.htmlBody,
           senderName: msg.senderName,
-          replyTo: msg.replyTo
+          replyTo: msg.replyTo,
+          cycleId: asg.Cycle_ID || (activeCycle && activeCycle.Cycle_ID) || settings.ACTIVE_CYCLE_ID
         });
         appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
           Timestamp: sentAt,
@@ -816,6 +847,8 @@ if (typeof module !== 'undefined' && module.exports) {
     composeTimesheetReminderEmail_,
     parseManualStatusOverrides_,
     evaluateAssignmentLifecycleTransition_,
-    syncAssignmentLifecycleStatuses_
+    syncAssignmentLifecycleStatuses_,
+    isVerifiedTimesheetTriggerCall_,
+    sendWeeklyTimesheetReminders
   };
 }

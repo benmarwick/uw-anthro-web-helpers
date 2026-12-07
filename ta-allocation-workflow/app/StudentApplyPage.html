@@ -139,7 +139,7 @@
         <h1 style="margin:4px 0 2px;font-size:22px">Teaching Assistant Application (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
       <div style="text-align:right;font-size:13px">
-        Signed in as <strong><?= viewerEmail ?></strong><br>
+        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a><br>
         <span id="saveIndicator" style="opacity:.9"><span class="uw-spin" aria-hidden="true"></span>Loading application...</span>
       </div>
     </div>
@@ -150,6 +150,7 @@
       <div id="cycleWindowText"></div>
       <div id="cycleWindowBadge" class="pill"></div>
     </div>
+    <div id="localDraftBanner" class="tip warn" style="display:none"></div>
 
     <div class="stepper">
       <div class="step active" data-step="1">1. Profile &amp; Funding</div>
@@ -284,7 +285,7 @@
           <label for="fileFunding" id="fundingUploadLabel">Guaranteed Funding Offer Letter PDF</label>
           <span class="pill amber">Required if funded</span>
         </div>
-        <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.png,.jpg,.jpeg" onchange="renderReviewSummary()">
+        <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.doc" onchange="renderReviewSummary()">
         <div class="upload-help" id="fundingFileNote">Upload your guaranteed funding offer letter PDF before submitting (required on every funded application).</div>
       </div>
       <div class="grid2">
@@ -333,8 +334,118 @@
     let APP = null;
     let ACTIVE_SUB = 'ANTH';
     const SELECTED_IDS = new Set();
+    let IS_DIRTY = false;
+    let DRAFT_TIMER = null;
 
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function getLocalDraftKey() {
+      const cyc = (APP && APP.cycle && APP.cycle.Cycle_ID) || (document.getElementById('hdrCycle') ? document.getElementById('hdrCycle').textContent.trim() : 'default');
+      const em = (APP && APP.viewerEmail) || 'student';
+      return 'uw_ta_apply_draft_' + cyc + '_' + String(em).toLowerCase();
+    }
+
+    function captureLocalDraft() {
+      return {
+        savedAt: new Date().toISOString(),
+        firstName: document.getElementById('firstName').value,
+        lastName: document.getElementById('lastName').value,
+        program: document.getElementById('program').value,
+        seniority: document.getElementById('seniority').value,
+        academicAlert: document.getElementById('academicAlert').value,
+        teachingUw: document.getElementById('teachingUw').value,
+        availAU: document.getElementById('availAU').checked,
+        availWI: document.getElementById('availWI').checked,
+        availSP: document.getElementById('availSP').checked,
+        fundAU: document.getElementById('fundAU').checked,
+        fundWI: document.getElementById('fundWI').checked,
+        fundSP: document.getElementById('fundSP').checked,
+        priorTaRows: readPriorRows(),
+        selectedCriteriaIds: Array.from(SELECTED_IDS),
+        additionalDetails: document.getElementById('additionalDetails').value
+      };
+    }
+
+    function scheduleLocalDraftSave() {
+      if (!APP) return;
+      IS_DIRTY = true;
+      if (DRAFT_TIMER) clearTimeout(DRAFT_TIMER);
+      DRAFT_TIMER = setTimeout(() => {
+        try {
+          const snap = captureLocalDraft();
+          localStorage.setItem(getLocalDraftKey(), JSON.stringify(snap));
+          const ind = document.getElementById('saveIndicator');
+          if (ind) ind.textContent = 'Local draft saved at ' + snap.savedAt.slice(11, 16);
+        } catch (e) {}
+      }, 600);
+    }
+
+    function clearLocalDraft() {
+      IS_DIRTY = false;
+      if (DRAFT_TIMER) { clearTimeout(DRAFT_TIMER); DRAFT_TIMER = null; }
+      try { localStorage.removeItem(getLocalDraftKey()); } catch (e) {}
+      const b = document.getElementById('localDraftBanner');
+      if (b) { b.style.display = 'none'; b.innerHTML = ''; }
+    }
+
+    function restoreLocalDraft() {
+      try {
+        const raw = localStorage.getItem(getLocalDraftKey());
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (!d || typeof d !== 'object') return;
+        if (d.firstName !== undefined) document.getElementById('firstName').value = d.firstName;
+        if (d.lastName !== undefined) document.getElementById('lastName').value = d.lastName;
+        if (d.program !== undefined) document.getElementById('program').value = d.program;
+        if (d.seniority !== undefined) document.getElementById('seniority').value = d.seniority;
+        if (d.academicAlert !== undefined) document.getElementById('academicAlert').value = d.academicAlert;
+        if (d.teachingUw !== undefined) document.getElementById('teachingUw').value = d.teachingUw;
+        if (d.availAU !== undefined) document.getElementById('availAU').checked = Boolean(d.availAU);
+        if (d.availWI !== undefined) document.getElementById('availWI').checked = Boolean(d.availWI);
+        if (d.availSP !== undefined) document.getElementById('availSP').checked = Boolean(d.availSP);
+        if (d.fundAU !== undefined) document.getElementById('fundAU').checked = Boolean(d.fundAU);
+        if (d.fundWI !== undefined) document.getElementById('fundWI').checked = Boolean(d.fundWI);
+        if (d.fundSP !== undefined) document.getElementById('fundSP').checked = Boolean(d.fundSP);
+        if (d.additionalDetails !== undefined) document.getElementById('additionalDetails').value = d.additionalDetails;
+        if (Array.isArray(d.priorTaRows)) {
+          document.getElementById('priorRows').innerHTML = '';
+          d.priorTaRows.forEach(r => addPriorRow(r.quarter, r.courseCode, 'Restored'));
+        }
+        if (Array.isArray(d.selectedCriteriaIds)) {
+          SELECTED_IDS.clear();
+          d.selectedCriteriaIds.forEach(id => SELECTED_IDS.add(id));
+        }
+        renderCriteria();
+        renderReviewSummary();
+        IS_DIRTY = true;
+        const b = document.getElementById('localDraftBanner');
+        if (b) { b.style.display = 'none'; b.innerHTML = ''; }
+        document.getElementById('saveIndicator').textContent = 'Restored unsaved local draft';
+      } catch (e) {}
+    }
+
+    function checkAndOfferLocalDraft() {
+      try {
+        const raw = localStorage.getItem(getLocalDraftKey());
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (!d || !d.savedAt) return;
+        const serverAt = APP && APP.existingApp && APP.existingApp.Updated_At ? String(APP.existingApp.Updated_At) : '';
+        if (serverAt && d.savedAt <= serverAt) return;
+        const b = document.getElementById('localDraftBanner');
+        if (!b) return;
+        b.style.display = 'block';
+        b.innerHTML = '<div class="row"><div><strong>Unsaved local draft found</strong> (saved ' + esc(d.savedAt.slice(0, 16).replace('T', ' ')) + ' UTC). Restore it to continue where you left off?</div>' +
+          '<div style="display:flex;gap:8px"><button type="button" class="btn" id="btnRestoreLocalDraft" onclick="restoreLocalDraft()">Restore Local Draft</button>' +
+          '<button type="button" class="btn secondary" onclick="clearLocalDraft()">Dismiss</button></div></div>';
+      } catch (e) {}
+    }
+
+    window.addEventListener('beforeunload', function (e) {
+      if (!IS_DIRTY) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
 
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
 
@@ -711,6 +822,7 @@
 
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(targetBtn, false);
+        clearLocalDraft();
         document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
         if (submitFinal) alert('Your TA application (' + res.applicationId + ') has been submitted! You may update it anytime before the deadline.');
       }).withFailureHandler(err => {
@@ -809,6 +921,13 @@
       }
       renderCriteria();
       document.getElementById('saveIndicator').textContent = d.existingApp ? ('Loaded ' + (d.existingApp.Status || 'draft')) : 'Draft autosave ready';
+      checkAndOfferLocalDraft();
+      const mainEl = document.querySelector('main');
+      if (mainEl && !mainEl.dataset.draftBound) {
+        mainEl.dataset.draftBound = '1';
+        mainEl.addEventListener('input', scheduleLocalDraftSave);
+        mainEl.addEventListener('change', scheduleLocalDraftSave);
+      }
     }).withFailureHandler(err => {
       document.getElementById('saveIndicator').textContent = 'Load failed';
       document.getElementById('criteriaList').innerHTML = '<p class="muted">Could not load eligibility criteria.</p>';

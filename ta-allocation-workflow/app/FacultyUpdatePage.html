@@ -84,7 +84,7 @@
         <div style="font-size:12px;letter-spacing:.04em;opacity:.9;font-weight:600">TA ALLOCATION &amp; ASE POLICY · ANNUAL FACULTY UPDATE</div>
         <h1 style="margin:4px 0 2px;font-size:22px">Review &amp; Update Course TA Eligibility (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
-      <div style="font-size:13px">Signed in as <strong><?= viewerEmail ?></strong></div>
+      <div style="font-size:13px">Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a></div>
     </div>
   </header>
 
@@ -103,6 +103,13 @@
     </div>
 
     <div class="card">
+      <div class="row" style="margin-bottom:10px" id="courseScopeBar">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn secondary" id="btnScopeMine" onclick="setCourseScope('MINE')">My Courses (<span id="cntMine">0</span>)</button>
+          <button type="button" class="btn" id="btnScopeAll" onclick="setCourseScope('ALL')">All Department Courses (<span id="cntAll">0</span>)</button>
+        </div>
+        <span class="muted" id="scopeHint"></span>
+      </div>
       <div class="row">
         <input type="search" id="searchBox" style="max-width:460px" placeholder="Search courses (e.g., ANTH 213, ARCHY 484, Osteology)...">
         <select id="subFilter" style="max-width:200px">
@@ -145,8 +152,63 @@
     let DATA = null;
     let LAST_BULK_MSG = '';
     let LAST_BULK_ERR = false;
+    let COURSE_SCOPE = null;
+    const OPEN_EDIT_COURSES = new Set();
+    const DRAFT_EDITS_BY_COURSE = {};
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function courseMatchesFaculty(c, viewerEmail) {
+      const lead = String((c && c.leadInstructors) || '').trim().toLowerCase();
+      const em = String(viewerEmail || '').trim().toLowerCase();
+      if (!lead || !em) return false;
+      if (lead.indexOf(em) !== -1) return true;
+      const local = em.split('@')[0].replace(/[^a-z0-9._-]/g, '');
+      if (local.length >= 3 && lead.indexOf(local) !== -1) return true;
+      // Match UW NetID suffix/surname (e.g., bmarwick -> marwick, or j.smith -> smith)
+      const tokens = local.split(/[._-]+/).filter(t => t.length >= 4);
+      if (local.length >= 5 && /^[a-z]+$/.test(local)) {
+        tokens.push(local.slice(1));
+      }
+      const leadWords = lead.split(/[^a-z0-9]+/).filter(Boolean);
+      return tokens.some(tok => leadWords.some(w => w === tok || (tok.length >= 5 && w.indexOf(tok) === 0)));
+    }
+
+    function setCourseScope(scope) {
+      COURSE_SCOPE = scope === 'MINE' ? 'MINE' : 'ALL';
+      render();
+    }
+
+    function snapshotOpenEditDrafts() {
+      document.querySelectorAll('.edit-box[data-course]').forEach(box => {
+        const code = box.dataset.course;
+        if (!code) return;
+        if (box.classList.contains('open')) OPEN_EDIT_COURSES.add(code);
+        else OPEN_EDIT_COURSES.delete(code);
+        const t = box.querySelector('.f-title');
+        const q = box.querySelector('.f-q');
+        const el = box.querySelector('.f-elig');
+        const d = box.querySelector('.f-desc');
+        const n = box.querySelector('.f-note');
+        if (OPEN_EDIT_COURSES.has(code) && t) {
+          DRAFT_EDITS_BY_COURSE[code] = {
+            title: t.value,
+            quarters: q ? q.value : '',
+            elig: el ? el.value : '',
+            desc: d ? d.value : '',
+            note: n ? n.value : ''
+          };
+        }
+      });
+    }
+
+    function toggleCourseEdit(courseCode) {
+      snapshotOpenEditDrafts();
+      if (OPEN_EDIT_COURSES.has(courseCode)) OPEN_EDIT_COURSES.delete(courseCode);
+      else OPEN_EDIT_COURSES.add(courseCode);
+      document.getElementById('st2').classList.add('active');
+      render();
+    }
     function setBtnBusy(btnOrId, busy, busyLabel) {
       const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
       if (!btn) return;
@@ -255,6 +317,8 @@
       setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
+        OPEN_EDIT_COURSES.delete(courseCode);
+        delete DRAFT_EDITS_BY_COURSE[courseCode];
         alert('Edit proposal submitted (' + res.requestId + ').');
         document.getElementById('st3').classList.add('active');
         loadData();
@@ -274,6 +338,28 @@
 
     function render() {
       if (!DATA) return;
+      snapshotOpenEditDrafts();
+      const viewerEmail = String(DATA.viewerEmail || '').trim().toLowerCase();
+      const allCourses = Array.isArray(DATA.courses) ? DATA.courses : [];
+      const myCourses = allCourses.filter(c => courseMatchesFaculty(c, viewerEmail));
+      if (COURSE_SCOPE === null) {
+        COURSE_SCOPE = myCourses.length > 0 ? 'MINE' : 'ALL';
+      }
+      const cntMineEl = document.getElementById('cntMine');
+      const cntAllEl = document.getElementById('cntAll');
+      const btnMine = document.getElementById('btnScopeMine');
+      const btnAll = document.getElementById('btnScopeAll');
+      const scopeHint = document.getElementById('scopeHint');
+      if (cntMineEl) cntMineEl.textContent = String(myCourses.length);
+      if (cntAllEl) cntAllEl.textContent = String(allCourses.length);
+      if (btnMine) btnMine.className = COURSE_SCOPE === 'MINE' ? 'btn' : 'btn secondary';
+      if (btnAll) btnAll.className = COURSE_SCOPE === 'ALL' ? 'btn' : 'btn secondary';
+      if (scopeHint) {
+        scopeHint.textContent = COURSE_SCOPE === 'MINE'
+          ? ('Showing courses matching ' + (viewerEmail || 'your account') + '.')
+          : 'Showing all department Part II courses.';
+      }
+
       const reqByCourse = {};
       (DATA.myRequests || []).forEach(r => { reqByCourse[r.Course_Code] = r; });
 
@@ -306,7 +392,8 @@
 
       const q = (document.getElementById('searchBox').value || '').toLowerCase().trim();
       const sub = document.getElementById('subFilter').value;
-      const list = DATA.courses.filter(c => {
+      const baseList = COURSE_SCOPE === 'MINE' ? myCourses : allCourses;
+      const list = baseList.filter(c => {
         if (sub !== 'ALL' && c.subfield !== sub) return false;
         if (!q) return true;
         return (
@@ -315,6 +402,13 @@
           (c.leadInstructors || '') + ' ' + (c.otherCriteria || '')
         ).toLowerCase().indexOf(q) !== -1;
       });
+
+      if (!list.length) {
+        document.getElementById('courseList').innerHTML = '<div class="card muted">No courses match your current filter.' +
+          (COURSE_SCOPE === 'MINE' ? ' Click <strong>All Department Courses</strong> above to browse all ' + allCourses.length + ' courses.' : '') +
+          '</div>';
+        return;
+      }
 
       document.getElementById('courseList').innerHTML = list.map((c, idx) => {
         const doneReq = reqByCourse[c.courseCode];
@@ -339,24 +433,26 @@
         if (c.leadInstructors) {
           metaParts.push('<span><strong>Lead Instructors:</strong> ' + esc(c.leadInstructors) + '</span>');
         }
+        const isOpen = OPEN_EDIT_COURSES.has(c.courseCode);
+        const draft = DRAFT_EDITS_BY_COURSE[c.courseCode] || {};
         return '<div class="card">' +
           '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
           '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
           '<div style="display:flex;gap:8px">' +
             '<button class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\', this)">No Changes Needed</button>' +
-            '<button class="btn secondary" onclick="document.getElementById(\'edit-' + idx + '\').classList.toggle(\'open\');document.getElementById(\'st2\').classList.add(\'active\')">Propose Edits</button>' +
+            '<button class="btn secondary" onclick="toggleCourseEdit(\'' + esc(c.courseCode) + '\')">Propose Edits</button>' +
           '</div></div>' +
           '<div class="course-meta-line">' + metaParts.join('') + '</div>' +
           '<div class="course-block"><strong>Current Job Description:</strong> <span class="course-block-text">' + esc(c.jobDescription || 'Not specified.') + '</span></div>' +
           '<div class="course-block"><strong>Current Course Eligibility:</strong> <span class="course-block-text">' + esc(c.rawCourseEligibility || 'Not specified.') + '</span></div>' +
           criteriaHtml +
           otherHtml +
-          '<div id="edit-' + idx + '" class="edit-box">' +
-            '<label>Updated Title</label><input class="f-title" value="' + esc(c.title) + '">' +
-            '<label>Quarters Usually Offered</label><input class="f-q" value="' + esc(c.quartersOffered) + '">' +
-            '<label>Updated Course Eligibility</label><textarea class="f-elig" rows="2">' + esc(c.rawCourseEligibility) + '</textarea>' +
-            '<label>Updated Job Description</label><textarea class="f-desc" rows="4">' + esc(c.jobDescription) + '</textarea>' +
-            '<label>Brief Reason for Change (required)</label><input class="f-note" placeholder="e.g., Added prerequisite software or updated lab duties">' +
+          '<div id="edit-' + idx + '" data-course="' + esc(c.courseCode) + '" class="edit-box' + (isOpen ? ' open' : '') + '">' +
+            '<label>Updated Title</label><input class="f-title" value="' + esc(draft.title !== undefined ? draft.title : c.title) + '">' +
+            '<label>Quarters Usually Offered</label><input class="f-q" value="' + esc(draft.quarters !== undefined ? draft.quarters : c.quartersOffered) + '">' +
+            '<label>Updated Course Eligibility</label><textarea class="f-elig" rows="2">' + esc(draft.elig !== undefined ? draft.elig : c.rawCourseEligibility) + '</textarea>' +
+            '<label>Updated Job Description</label><textarea class="f-desc" rows="4">' + esc(draft.desc !== undefined ? draft.desc : c.jobDescription) + '</textarea>' +
+            '<label>Brief Reason for Change (required)</label><input class="f-note" value="' + esc(draft.note || '') + '" placeholder="e.g., Added prerequisite software or updated lab duties">' +
             '<div style="margin-top:10px"><button class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\', this)">Submit Proposed Edits</button></div>' +
           '</div></div>';
       }).join('');

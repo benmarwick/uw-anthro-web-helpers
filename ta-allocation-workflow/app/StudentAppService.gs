@@ -1035,8 +1035,100 @@ function getStudentApplicationData() {
   };
 }
 
+const ALLOWED_UPLOAD_DOCS_ = {
+  exts: { pdf: true, docx: true, doc: true },
+  mimes: {
+    'application/pdf': true,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': true,
+    'application/msword': true,
+    'application/octet-stream': true
+  }
+};
+const ALLOWED_UPLOAD_TIMESHEET_EXTRA_ = {
+  exts: { xlsx: true, xls: true, csv: true },
+  mimes: {
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': true,
+    'application/vnd.ms-excel': true,
+    'text/csv': true,
+    'text/plain': true
+  }
+};
+const BLOCKED_UPLOAD_EXTS_ = {
+  html: true, htm: true, js: true, mjs: true, cjs: true, exe: true, svg: true,
+  sh: true, bat: true, cmd: true, php: true, xml: true, xhtml: true, msi: true, dll: true
+};
+
+function validateUploadedFile_(fileObj, folderName) {
+  if (!fileObj || !fileObj.name) {
+    return { ok: false, error: 'Missing uploaded file name.' };
+  }
+  const rawName = String(fileObj.name || '').trim();
+  const dotIdx = rawName.lastIndexOf('.');
+  const ext = dotIdx !== -1 ? rawName.slice(dotIdx + 1).toLowerCase().trim() : '';
+  const mime = String(fileObj.mimeType || '').split(';')[0].trim().toLowerCase();
+
+  if (!ext || BLOCKED_UPLOAD_EXTS_[ext]) {
+    return { ok: false, error: 'Unsupported or disallowed file type (.' + (ext || 'unknown') + '). Only PDF or Word (.pdf, .docx, .doc) files are allowed.' };
+  }
+  if (/^(text\/html|application\/javascript|text\/javascript|image\/svg\+xml|application\/x-msdownload|application\/x-sh)/i.test(mime)) {
+    return { ok: false, error: 'Disallowed MIME type (' + mime + '). Only PDF or Word (.pdf, .docx, .doc) files are allowed.' };
+  }
+
+  const isTimesheetFolder = String(folderName || '').trim() === 'Mid_Quarter_Timesheets';
+  const extAllowed = Boolean(ALLOWED_UPLOAD_DOCS_.exts[ext] || (isTimesheetFolder && ALLOWED_UPLOAD_TIMESHEET_EXTRA_.exts[ext]));
+  if (!extAllowed) {
+    return {
+      ok: false,
+      error: isTimesheetFolder
+        ? 'Unsupported timesheet file type (.' + ext + '). Please upload a PDF, Word, Excel, or CSV file.'
+        : 'Unsupported file type (.' + ext + '). Please upload a PDF or Word (.pdf, .docx, .doc) file.'
+    };
+  }
+  if (mime && !ALLOWED_UPLOAD_DOCS_.mimes[mime] && !(isTimesheetFolder && ALLOWED_UPLOAD_TIMESHEET_EXTRA_.mimes[mime])) {
+    return { ok: false, error: 'Unsupported MIME type (' + mime + ') for file "' + rawName + '".' };
+  }
+  return { ok: true, ext: ext, mimeType: mime || (ext === 'pdf' ? 'application/pdf' : 'application/octet-stream') };
+}
+
+function recordUploadReceipt_(ownerEmail, fileId) {
+  const em = String(ownerEmail || '').trim().toLowerCase();
+  const fid = String(fileId || '').trim();
+  if (!em || !fid) return;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      CacheService.getScriptCache().put('UPLOAD_RCPT_' + fid, em, 21600);
+    }
+  } catch (e) {}
+}
+
+function isUploadReceiptValidForUser_(ownerEmail, fileId) {
+  const em = String(ownerEmail || '').trim().toLowerCase();
+  const fid = String(fileId || '').trim();
+  if (!em || !fid) return false;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
+      const cached = CacheService.getScriptCache().get('UPLOAD_RCPT_' + fid);
+      if (cached && String(cached).trim().toLowerCase() === em) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function resolveTrustedApplicationFileId_(clientFileId, existingFileId, isReceiptValid, isAdmin) {
+  const cid = String(clientFileId || '').trim();
+  const eid = String(existingFileId || '').trim();
+  if (!cid) return eid;
+  if (eid && cid === eid) return cid;
+  if (isReceiptValid || isAdmin) return cid;
+  return eid;
+}
+
 function saveUploadedBlob_(folderName, filePrefix, fileObj) {
   if (!fileObj || !fileObj.data || !fileObj.name) return '';
+  const check = validateUploadedFile_(fileObj, folderName);
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
   const maxBytes = 10 * 1024 * 1024; // 10 MB cap
   const bytes = Utilities.base64Decode(fileObj.data);
   if (bytes.length > maxBytes) throw new Error('File "' + fileObj.name + '" exceeds the 10 MB upload limit.');
@@ -1045,9 +1137,14 @@ function saveUploadedBlob_(folderName, filePrefix, fileObj) {
   const subIter = root.getFoldersByName(folderName);
   const folder = subIter.hasNext() ? subIter.next() : root.createFolder(folderName);
   const safeName = filePrefix + '_' + String(fileObj.name).replace(/[^a-zA-Z0-9._-]/g, '_');
-  const blob = Utilities.newBlob(bytes, fileObj.mimeType || 'application/pdf', safeName);
+  const blob = Utilities.newBlob(bytes, check.mimeType || 'application/pdf', safeName);
   const created = folder.createFile(blob);
-  return created.getId();
+  const createdId = created.getId();
+  try {
+    const activeEm = typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '';
+    if (activeEm) recordUploadReceipt_(activeEm, createdId);
+  } catch (e) {}
+  return createdId;
 }
 
 /**
@@ -1074,177 +1171,221 @@ function validateFundingLetterUploadRequirement_(payload, existingApp) {
   return { ok: true, error: '' };
 }
 
-function saveStudentApplication(payload) {
+function saveStudentApplication(rawPayload) {
   const email = assertUwUser_();
+  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
   const cycle = getActiveCycleRow_();
-  const isFinal = Boolean(payload.submitFinal);
+  const inputPayload = rawPayload || {};
+  const isFinal = Boolean(inputPayload.submitFinal);
   const now = new Date().toISOString();
 
-  // Check Q6 verified funding ledger for informational context & GPC cross-check (never waives upload per Wave I2)
-  let verifiedFunding = null;
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another application save is in progress. Please retry in a few seconds.');
+  }
   try {
-    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
-    verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, readTabObjects_(ledgerTab), null);
-  } catch (e) {}
+    // Check Q6 verified funding ledger for informational context & GPC cross-check (never waives upload per Wave I2)
+    let verifiedFunding = null;
+    try {
+      const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+      verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, readTabObjects_(ledgerTab), null);
+    } catch (e) {}
 
-  const appTab = getTab_(CONFIG.TABS.APPLICATIONS);
-  const headers = SHEET_SCHEMAS_.Applications;
-  const existing = readTabObjects_(CONFIG.TABS.APPLICATIONS).find(function (a) {
-    return String(a.Cycle_ID) === String(cycle.Cycle_ID) &&
-      String(a.Student_Email || '').trim().toLowerCase() === email;
-  });
+    const appTab = getTab_(CONFIG.TABS.APPLICATIONS);
+    const liveAppLastCol = typeof appTab.getLastColumn === 'function' ? appTab.getLastColumn() : 0;
+    const headers = (liveAppLastCol >= 1 && typeof appTab.getRange === 'function')
+      ? appTab.getRange(1, 1, 1, liveAppLastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+      : SHEET_SCHEMAS_.Applications;
+    const existing = readTabObjects_(CONFIG.TABS.APPLICATIONS).find(function (a) {
+      return String(a.Cycle_ID) === String(cycle.Cycle_ID) &&
+        String(a.Student_Email || '').trim().toLowerCase() === email;
+    });
 
-  if (isFinal) {
-    if (!String(payload.firstName || '').trim() || !String(payload.lastName || '').trim()) {
-      throw new Error('First and last name are required.');
+    const trustedFundingClientId = resolveTrustedApplicationFileId_(
+      inputPayload.fundingLetterFileId,
+      existing ? existing.Funding_Letter_File_ID : '',
+      isUploadReceiptValidForUser_(email, inputPayload.fundingLetterFileId),
+      isAdmin
+    );
+    const trustedCvClientId = resolveTrustedApplicationFileId_(
+      inputPayload.cvFileId,
+      existing ? existing.CV_File_ID : '',
+      isUploadReceiptValidForUser_(email, inputPayload.cvFileId),
+      isAdmin
+    );
+    const trustedTranscriptClientId = resolveTrustedApplicationFileId_(
+      inputPayload.transcriptFileId,
+      existing ? existing.Transcript_File_ID : '',
+      isUploadReceiptValidForUser_(email, inputPayload.transcriptFileId),
+      isAdmin
+    );
+    const payload = Object.assign({}, inputPayload, {
+      fundingLetterFileId: trustedFundingClientId,
+      cvFileId: trustedCvClientId,
+      transcriptFileId: trustedTranscriptClientId
+    });
+
+    if (isFinal) {
+      if (!String(payload.firstName || '').trim() || !String(payload.lastName || '').trim()) {
+        throw new Error('First and last name are required.');
+      }
+      if (!String(payload.program || '').trim()) {
+        throw new Error('Please select your graduate program.');
+      }
+      const fundingReq = validateFundingLetterUploadRequirement_(payload, existing);
+      if (!fundingReq.ok) {
+        throw new Error(fundingReq.error);
+      }
     }
-    if (!String(payload.program || '').trim()) {
-      throw new Error('Please select your graduate program.');
+
+    const appId = existing ? existing.Application_ID : ('APP-' + cycle.Cycle_ID + '-' + email.split('@')[0] + '-' + Math.floor(100 + Math.random() * 900));
+    const uploads = payload.uploads || {};
+    const filePrefix = cycle.Cycle_ID + '_' + email.split('@')[0];
+
+    const uploadedNewFundingLetter = Boolean(uploads.fundingLetter);
+    const fundingFileId = uploadedNewFundingLetter
+      ? saveUploadedBlob_('Funding_Letters', filePrefix + '_Funding', uploads.fundingLetter)
+      : trustedFundingClientId;
+
+    const cvFileId = uploads.cv
+      ? saveUploadedBlob_('CVs', filePrefix + '_CV', uploads.cv)
+      : trustedCvClientId;
+
+    const transcriptFileId = uploads.transcript
+      ? saveUploadedBlob_('Transcripts', filePrefix + '_Transcript', uploads.transcript)
+      : trustedTranscriptClientId;
+
+    let oeaIds = existing ? String(existing.OEA_File_IDs || '') : '';
+    if (uploads.oeaFiles && uploads.oeaFiles.length) {
+      const saved = uploads.oeaFiles.map(function (f, i) {
+        return saveUploadedBlob_('OEA_Evaluations', filePrefix + '_OEA_' + (i + 1), f);
+      }).filter(Boolean);
+      oeaIds = saved.join(',');
     }
-    const fundingReq = validateFundingLetterUploadRequirement_(payload, existing);
-    if (!fundingReq.ok) {
-      throw new Error(fundingReq.error);
+
+    // Resolve funding verification fields when reusing Q6 verified ledger
+    const selfAU = Boolean(payload.selfFundedAU);
+    const selfWI = Boolean(payload.selfFundedWI);
+    const selfSP = Boolean(payload.selfFundedSP);
+    const anySelfFunded = selfAU || selfWI || selfSP;
+
+    let fundingVerificationStatus = existing ? existing.Funding_Verification_Status : (anySelfFunded ? 'PENDING_OCR' : '');
+    let verifiedAU = existing ? existing.Verified_Funded_AU : '';
+    let verifiedWI = existing ? existing.Verified_Funded_WI : '';
+    let verifiedSP = existing ? existing.Verified_Funded_SP : '';
+    let parsedQuarters = existing ? existing.Funding_Letter_Parsed_Quarters : '';
+    let parsedSnippet = existing ? existing.Funding_Letter_Snippet : '';
+
+    if (uploadedNewFundingLetter) {
+      fundingVerificationStatus = 'PENDING_OCR';
+    } else if (verifiedFunding && verifiedFunding.verified && !existing) {
+      const matchesLedger = (selfAU === verifiedFunding.fundedAU) &&
+        (selfWI === verifiedFunding.fundedWI) &&
+        (selfSP === verifiedFunding.fundedSP);
+      fundingVerificationStatus = matchesLedger ? 'GPC_VERIFIED' : 'MISMATCH';
+      verifiedAU = verifiedFunding.fundedAU ? 'YES' : 'NO';
+      verifiedWI = verifiedFunding.fundedWI ? 'YES' : 'NO';
+      verifiedSP = verifiedFunding.fundedSP ? 'YES' : 'NO';
+      parsedQuarters = [
+        verifiedFunding.fundedAU ? 'AU' : '',
+        verifiedFunding.fundedWI ? 'WI' : '',
+        verifiedFunding.fundedSP ? 'SP' : ''
+      ].filter(Boolean).join(',');
+      parsedSnippet = verifiedFunding.parsedExcerpt || ('Verified from Student_Funding_Ledger (' + verifiedFunding.ledgerId + ')');
     }
-  }
 
-  const appId = existing ? existing.Application_ID : ('APP-' + cycle.Cycle_ID + '-' + email.split('@')[0] + '-' + Math.floor(100 + Math.random() * 900));
-  const uploads = payload.uploads || {};
-  const filePrefix = cycle.Cycle_ID + '_' + email.split('@')[0];
-
-  const uploadedNewFundingLetter = Boolean(uploads.fundingLetter);
-  const fundingFileId = uploadedNewFundingLetter
-    ? saveUploadedBlob_('Funding_Letters', filePrefix + '_Funding', uploads.fundingLetter)
-    : (String(payload.fundingLetterFileId || '').trim() ||
-       (existing ? String(existing.Funding_Letter_File_ID || '').trim() : ''));
-
-  const cvFileId = uploads.cv
-    ? saveUploadedBlob_('CVs', filePrefix + '_CV', uploads.cv)
-    : (payload.cvFileId || (existing ? existing.CV_File_ID : ''));
-
-  const transcriptFileId = uploads.transcript
-    ? saveUploadedBlob_('Transcripts', filePrefix + '_Transcript', uploads.transcript)
-    : (payload.transcriptFileId || (existing ? existing.Transcript_File_ID : ''));
-
-  let oeaIds = existing ? String(existing.OEA_File_IDs || '') : '';
-  if (uploads.oeaFiles && uploads.oeaFiles.length) {
-    const saved = uploads.oeaFiles.map(function (f, i) {
-      return saveUploadedBlob_('OEA_Evaluations', filePrefix + '_OEA_' + (i + 1), f);
-    }).filter(Boolean);
-    oeaIds = saved.join(',');
-  }
-
-  // Resolve funding verification fields when reusing Q6 verified ledger
-  const selfAU = Boolean(payload.selfFundedAU);
-  const selfWI = Boolean(payload.selfFundedWI);
-  const selfSP = Boolean(payload.selfFundedSP);
-  const anySelfFunded = selfAU || selfWI || selfSP;
-
-  let fundingVerificationStatus = existing ? existing.Funding_Verification_Status : (anySelfFunded ? 'PENDING_OCR' : '');
-  let verifiedAU = existing ? existing.Verified_Funded_AU : '';
-  let verifiedWI = existing ? existing.Verified_Funded_WI : '';
-  let verifiedSP = existing ? existing.Verified_Funded_SP : '';
-  let parsedQuarters = existing ? existing.Funding_Letter_Parsed_Quarters : '';
-  let parsedSnippet = existing ? existing.Funding_Letter_Snippet : '';
-
-  if (uploadedNewFundingLetter) {
-    fundingVerificationStatus = 'PENDING_OCR';
-  } else if (verifiedFunding && verifiedFunding.verified && !existing) {
-    const matchesLedger = (selfAU === verifiedFunding.fundedAU) &&
-      (selfWI === verifiedFunding.fundedWI) &&
-      (selfSP === verifiedFunding.fundedSP);
-    fundingVerificationStatus = matchesLedger ? 'GPC_VERIFIED' : 'MISMATCH';
-    verifiedAU = verifiedFunding.fundedAU ? 'YES' : 'NO';
-    verifiedWI = verifiedFunding.fundedWI ? 'YES' : 'NO';
-    verifiedSP = verifiedFunding.fundedSP ? 'YES' : 'NO';
-    parsedQuarters = [
-      verifiedFunding.fundedAU ? 'AU' : '',
-      verifiedFunding.fundedWI ? 'WI' : '',
-      verifiedFunding.fundedSP ? 'SP' : ''
-    ].filter(Boolean).join(',');
-    parsedSnippet = verifiedFunding.parsedExcerpt || ('Verified from Student_Funding_Ledger (' + verifiedFunding.ledgerId + ')');
-  }
-
-  const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
-  const record = {
-    Application_ID: appId,
-    Cycle_ID: cycle.Cycle_ID,
-    Status: isFinal ? 'SUBMITTED' : 'DRAFT',
-    Submitted_At: isFinal ? (existing && existing.Submitted_At ? existing.Submitted_At : now) : (existing ? existing.Submitted_At : ''),
-    Updated_At: now,
-    Student_Email: email,
-    First_Name: String(payload.firstName || '').trim(),
-    Last_Name: String(payload.lastName || '').trim(),
-    Program: String(payload.program || '').trim(),
-    Subfield: String(payload.subfield || '').trim(),
-    Seniority: String(payload.seniority || '').trim(),
-    Academic_Alert: payload.academicAlert ? 'YES' : 'NO',
-    Teaching_UW_Status: String(payload.teachingUwStatus || '').trim(),
-    Avail_AU: payload.availAU ? 'YES' : 'NO',
-    Avail_WI: payload.availWI ? 'YES' : 'NO',
-    Avail_SP: payload.availSP ? 'YES' : 'NO',
-    Self_Funded_AU: selfAU ? 'YES' : 'NO',
-    Self_Funded_WI: selfWI ? 'YES' : 'NO',
-    Self_Funded_SP: selfSP ? 'YES' : 'NO',
-    Funding_Letter_File_ID: fundingFileId,
-    Funding_Letter_Parsed_Quarters: parsedQuarters,
-    Funding_Letter_Snippet: parsedSnippet,
-    Funding_Verification_Status: fundingVerificationStatus,
-    Verified_Funded_AU: verifiedAU,
-    Verified_Funded_WI: verifiedWI,
-    Verified_Funded_SP: verifiedSP,
-    Funding_Exception_Note: existing ? existing.Funding_Exception_Note : '',
-    Prior_TA_Count: priorRows.length,
-    Prior_TA_Courses_JSON: JSON.stringify(priorRows),
-    Additional_Details: String(payload.additionalDetails || '').trim(),
-    OEA_File_IDs: oeaIds,
-    OEA_Mean_ACM: existing ? existing.OEA_Mean_ACM : '',
-    CV_File_ID: cvFileId,
-    Transcript_File_ID: transcriptFileId
-  };
-
-  if (existing) {
-    appTab.getRange(existing._rowNumber, 1, 1, headers.length)
-      .setValues([headers.map(function (h) { return record[h] !== undefined ? record[h] : ''; })]);
-  } else {
-    appendTabObject_(CONFIG.TABS.APPLICATIONS, record);
-  }
-
-  // Replace Application_Eligibility rows for this Application_ID (preserving all prior-cycle rows)
-  const eligTab = getTab_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
-  const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
-  const kept = allElig.filter(function (e) { return String(e.Application_ID) !== String(appId); });
-  const catById = {};
-  readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).forEach(function (c) { catById[c.Criterion_ID] = c; });
-
-  const newRows = (payload.selectedCriteriaIds || []).map(function (cid) {
-    const cat = catById[cid] || {};
-    return {
+    const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
+    const record = {
       Application_ID: appId,
       Cycle_ID: cycle.Cycle_ID,
+      Status: isFinal ? 'SUBMITTED' : 'DRAFT',
+      Submitted_At: isFinal ? (existing && existing.Submitted_At ? existing.Submitted_At : now) : (existing ? existing.Submitted_At : ''),
+      Updated_At: now,
       Student_Email: email,
-      Criterion_ID: cid,
-      Subfield: cat.Subfield || '',
-      Rendered_Label: cat.Rendered_Label || ''
+      First_Name: String(payload.firstName || '').trim(),
+      Last_Name: String(payload.lastName || '').trim(),
+      Program: String(payload.program || '').trim(),
+      Subfield: String(payload.subfield || '').trim(),
+      Seniority: String(payload.seniority || '').trim(),
+      Academic_Alert: payload.academicAlert ? 'YES' : 'NO',
+      Teaching_UW_Status: String(payload.teachingUwStatus || '').trim(),
+      Avail_AU: payload.availAU ? 'YES' : 'NO',
+      Avail_WI: payload.availWI ? 'YES' : 'NO',
+      Avail_SP: payload.availSP ? 'YES' : 'NO',
+      Self_Funded_AU: selfAU ? 'YES' : 'NO',
+      Self_Funded_WI: selfWI ? 'YES' : 'NO',
+      Self_Funded_SP: selfSP ? 'YES' : 'NO',
+      Funding_Letter_File_ID: fundingFileId,
+      Funding_Letter_Parsed_Quarters: parsedQuarters,
+      Funding_Letter_Snippet: parsedSnippet,
+      Funding_Verification_Status: fundingVerificationStatus,
+      Verified_Funded_AU: verifiedAU,
+      Verified_Funded_WI: verifiedWI,
+      Verified_Funded_SP: verifiedSP,
+      Funding_Exception_Note: existing ? existing.Funding_Exception_Note : '',
+      Prior_TA_Count: priorRows.length,
+      Prior_TA_Courses_JSON: JSON.stringify(priorRows),
+      Additional_Details: String(payload.additionalDetails || '').trim(),
+      OEA_File_IDs: oeaIds,
+      OEA_Mean_ACM: existing ? existing.OEA_Mean_ACM : '',
+      OEA_Evals_JSON: existing ? (existing.OEA_Evals_JSON || '') : '',
+      CV_File_ID: cvFileId,
+      Transcript_File_ID: transcriptFileId
     };
-  });
-  const combined = kept.concat(newRows);
-  if (eligTab.getLastRow() > 1) eligTab.getRange(2, 1, eligTab.getLastRow() - 1, 6).clearContent();
-  if (combined.length) {
-    eligTab.getRange(2, 1, combined.length, 6).setValues(
-      combined.map(function (r) {
-        return [r.Application_ID, r.Cycle_ID, r.Student_Email, r.Criterion_ID, r.Subfield, r.Rendered_Label];
-      })
-    );
+
+    if (existing) {
+      appTab.getRange(existing._rowNumber, 1, 1, headers.length)
+        .setValues([headers.map(function (h) {
+          if (record[h] !== undefined) return record[h];
+          return existing[h] !== undefined ? existing[h] : '';
+        })]);
+    } else {
+      appendTabObject_(CONFIG.TABS.APPLICATIONS, record);
+    }
+
+    // Replace Application_Eligibility rows for this caller's Application_ID only (preserving all other students & prior-cycle rows)
+    const eligTab = getTab_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+    const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+    const kept = allElig.filter(function (e) {
+      return !(String(e.Application_ID) === String(appId) &&
+        String(e.Student_Email || '').trim().toLowerCase() === email);
+    });
+    const catById = {};
+    readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).forEach(function (c) { catById[c.Criterion_ID] = c; });
+
+    const newRows = (payload.selectedCriteriaIds || []).map(function (cid) {
+      const cat = catById[cid] || {};
+      return {
+        Application_ID: appId,
+        Cycle_ID: cycle.Cycle_ID,
+        Student_Email: email,
+        Criterion_ID: cid,
+        Subfield: cat.Subfield || '',
+        Rendered_Label: cat.Rendered_Label || ''
+      };
+    });
+    const combined = kept.concat(newRows);
+    if (eligTab.getLastRow() > 1) eligTab.getRange(2, 1, eligTab.getLastRow() - 1, 6).clearContent();
+    if (combined.length) {
+      eligTab.getRange(2, 1, combined.length, 6).setValues(
+        combined.map(function (r) {
+          return [r.Application_ID, r.Cycle_ID, r.Student_Email, r.Criterion_ID, r.Subfield, r.Rendered_Label];
+        })
+      );
+    }
+
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
+      criteriaCount: newRows.length,
+      priorTaCount: priorRows.length,
+      prefillReviewed: Boolean(payload.prefillReviewed),
+      reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && verifiedFunding.verified)
+    });
+
+    return { success: true, applicationId: appId, status: record.Status, savedAt: now };
+  } finally {
+    if (lock) lock.releaseLock();
   }
-
-  logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
-    criteriaCount: newRows.length,
-    priorTaCount: priorRows.length,
-    prefillReviewed: Boolean(payload.prefillReviewed),
-    reusedVerifiedFunding: Boolean(!uploadedNewFundingLetter && verifiedFunding && verifiedFunding.verified)
-  });
-
-  return { success: true, applicationId: appId, status: record.Status, savedAt: now };
 }
 
 /**
@@ -3245,8 +3386,21 @@ function applyAssignmentEditToRow_(row, edit, actor, nowIso) {
   Object.keys(updatable).forEach(function (colName) {
     if (updatable[colName] !== undefined) updated[colName] = updatable[colName];
   });
-  if (edit.taEmail && String(edit.taEmail).trim().toLowerCase() !== String(row.TA_Email || '').trim().toLowerCase()) {
-    updated.Assignment_Source = 'Manual Override';
+  const taChanged = Boolean(
+    edit.taEmail !== undefined &&
+    String(edit.taEmail || '').trim().toLowerCase() !== String(row.TA_Email || '').trim().toLowerCase()
+  );
+  if (taChanged) {
+    if (String(edit.taEmail || '').trim()) {
+      updated.Assignment_Source = 'Manual Override';
+    }
+    // Wave AH2: Never let TA 2 inherit TA 1's timesheet, offer token, or Job Description!
+    updated.Timesheet_File_ID = '';
+    updated.Timesheet_URL = '';
+    updated.Offer_Token = '';
+    updated.Job_Desc_Status = '';
+    updated.Job_Desc_Token = '';
+    updated.Job_Desc_PDF_URL = '';
   }
   updated.Updated_At = nowIso || new Date().toISOString();
   updated.Updated_By = actor || 'admin';
@@ -3408,68 +3562,88 @@ function updateAssignmentsBatch(edits) {
 function updateAssignmentManualEdit(payload) {
   const actor = assertAdmin_();
   const assignmentId = String(payload.assignmentId || '').trim();
-  const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const headers = SHEET_SCHEMAS_.Assignments;
-  const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
-  const row = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
-  if (!row) throw new Error('Assignment not found: ' + assignmentId);
-
-  const nowDate = new Date();
-  const nowIso = nowDate.toISOString();
-  const nextRow = applyAssignmentEditToRow_(row, payload, actor, nowIso);
-  const updatable = {
-    TA_Name: payload.taName,
-    TA_Email: payload.taEmail,
-    TA_Program: payload.taProgram,
-    Meeting_Schedule: payload.meetingSchedule,
-    Instructor_Name: payload.instructorName,
-    Instructor_Email: payload.instructorEmail,
-    Contract_Start_Date: payload.contractStartDate,
-    Assignment_Status: payload.assignmentStatus,
-    GPC_Notes: payload.gpcNotes
-  };
-
-  Object.keys(updatable).forEach(function (colName) {
-    if (updatable[colName] !== undefined) {
-      tab.getRange(row._rowNumber, headers.indexOf(colName) + 1).setValue(updatable[colName]);
-    }
-  });
-  if (payload.taEmail && String(payload.taEmail).toLowerCase() !== String(row.TA_Email || '').toLowerCase()) {
-    tab.getRange(row._rowNumber, headers.indexOf('Assignment_Source') + 1).setValue('Manual Override');
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
   }
-  tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(nowIso);
-  tab.getRange(row._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
+  try {
+    const tab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const headers = SHEET_SCHEMAS_.Assignments;
+    const rows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    const row = rows.find(function (r) { return String(r.Assignment_ID) === assignmentId; });
+    if (!row) throw new Error('Assignment not found: ' + assignmentId);
 
-  let manualStatusPinned = false;
-  if (payload.assignmentStatus !== undefined) {
-    let cycObj = null;
-    try {
-      cycObj = readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) {
-        return String(c.Cycle_ID || '').trim() === String(nextRow.Cycle_ID || '').trim();
-      }) || null;
-    } catch (e) {}
-    const shouldPin = wouldAutoLifecycleRevertStatus_(nextRow, cycObj, nowDate);
-    let overridesMap = readManualStatusOverridesMap_();
-    const beforeJson = JSON.stringify(overridesMap[assignmentId] || null);
-    overridesMap = updateManualStatusOverridesMap_(overridesMap, assignmentId, nextRow.Assignment_Status, shouldPin, actor, nowIso);
-    if (JSON.stringify(overridesMap[assignmentId] || null) !== beforeJson) {
-      writeManualStatusOverridesMap_(overridesMap);
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+    const nextRow = applyAssignmentEditToRow_(row, payload, actor, nowIso);
+    const updatable = {
+      TA_Name: payload.taName,
+      TA_Email: payload.taEmail,
+      TA_Program: payload.taProgram,
+      Meeting_Schedule: payload.meetingSchedule,
+      Instructor_Name: payload.instructorName,
+      Instructor_Email: payload.instructorEmail,
+      Contract_Start_Date: payload.contractStartDate,
+      Assignment_Status: payload.assignmentStatus,
+      GPC_Notes: payload.gpcNotes
+    };
+
+    Object.keys(updatable).forEach(function (colName) {
+      if (updatable[colName] !== undefined) {
+        tab.getRange(row._rowNumber, headers.indexOf(colName) + 1).setValue(updatable[colName]);
+      }
+    });
+    const taChanged = Boolean(
+      payload.taEmail !== undefined &&
+      String(payload.taEmail || '').trim().toLowerCase() !== String(row.TA_Email || '').trim().toLowerCase()
+    );
+    if (taChanged) {
+      if (String(payload.taEmail || '').trim()) {
+        tab.getRange(row._rowNumber, headers.indexOf('Assignment_Source') + 1).setValue('Manual Override');
+      }
+      ['Timesheet_File_ID', 'Timesheet_URL', 'Offer_Token', 'Job_Desc_Status', 'Job_Desc_Token', 'Job_Desc_PDF_URL'].forEach(function (resetCol) {
+        const idx = headers.indexOf(resetCol);
+        if (idx !== -1) tab.getRange(row._rowNumber, idx + 1).setValue('');
+      });
     }
-    manualStatusPinned = shouldPin;
-  }
+    tab.getRange(row._rowNumber, headers.indexOf('Updated_At') + 1).setValue(nowIso);
+    tab.getRange(row._rowNumber, headers.indexOf('Updated_By') + 1).setValue(actor);
 
-  SpreadsheetApp.flush();
-  logAudit_('MANUAL_EDIT_ASSIGNMENT', 'Assignment', assignmentId, row.TA_Email, payload.taEmail || row.TA_Email, {
-    status: nextRow.Assignment_Status,
-    manualStatusPinned: manualStatusPinned,
-    notes: payload.gpcNotes
-  });
-  return {
-    success: true,
-    assignmentId: assignmentId,
-    assignmentStatus: nextRow.Assignment_Status,
-    manualStatusPinned: manualStatusPinned
-  };
+    let manualStatusPinned = false;
+    if (payload.assignmentStatus !== undefined) {
+      let cycObj = null;
+      try {
+        cycObj = readTabObjects_(CONFIG.TABS.CYCLES).find(function (c) {
+          return String(c.Cycle_ID || '').trim() === String(nextRow.Cycle_ID || '').trim();
+        }) || null;
+      } catch (e) {}
+      const shouldPin = wouldAutoLifecycleRevertStatus_(nextRow, cycObj, nowDate);
+      let overridesMap = readManualStatusOverridesMap_();
+      const beforeJson = JSON.stringify(overridesMap[assignmentId] || null);
+      overridesMap = updateManualStatusOverridesMap_(overridesMap, assignmentId, nextRow.Assignment_Status, shouldPin, actor, nowIso);
+      if (JSON.stringify(overridesMap[assignmentId] || null) !== beforeJson) {
+        writeManualStatusOverridesMap_(overridesMap);
+      }
+      manualStatusPinned = shouldPin;
+    }
+
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    logAudit_('MANUAL_EDIT_ASSIGNMENT', 'Assignment', assignmentId, row.TA_Email, payload.taEmail || row.TA_Email, {
+      status: nextRow.Assignment_Status,
+      manualStatusPinned: manualStatusPinned,
+      taChangedResetArtifacts: taChanged,
+      notes: payload.gpcNotes
+    });
+    return {
+      success: true,
+      assignmentId: assignmentId,
+      assignmentStatus: nextRow.Assignment_Status,
+      manualStatusPinned: manualStatusPinned,
+      taChangedResetArtifacts: taChanged
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 /**
@@ -3708,7 +3882,10 @@ if (typeof module !== 'undefined' && module.exports) {
     inferSeniorityFromRoster_,
     enrichRosterProfile_,
     resolveVerifiedFundingForStudent_,
+    validateUploadedFile_,
+    resolveTrustedApplicationFileId_,
     validateFundingLetterUploadRequirement_,
+    saveStudentApplication,
     resolveApplicationCriteriaPrefill_,
     normalizeTranscriptPrefillInput_,
     normalizeMyGradIdRows_,

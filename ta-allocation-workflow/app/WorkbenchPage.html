@@ -966,7 +966,8 @@
       jd: { col: 'quarter', dir: 1 }
     };
 
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function escJsAttr(s) { return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")); }
     function buildLiveIndicatorHtml(contextLabel) {
       const ctx = String(contextLabel || 'Live mode').trim();
       const tip = ctx + ' is LIVE (real recipients, Drive sharing, and spreadsheet writes enabled). To switch to a dry run: set SAFE_MODE_EMAIL_ONLY = TRUE in the Master Spreadsheet Settings tab, or switch to / create a -DRYRUN cycle in the AY switcher above.';
@@ -1864,7 +1865,7 @@
         const q = String(a.Quarter || '').trim().toUpperCase();
         if (q) {
           rec.offeredQuarters.push(q);
-          if (String(a.Guaranteed_Funding_Flag || '').toUpperCase() === 'YES') rec.guaranteedQuarters.push(q);
+          if (String(a.Guaranteed_Funding_Quarter || '').toUpperCase() === 'YES') rec.guaranteedQuarters.push(q);
         }
       });
       existingAnnual.forEach(ao => {
@@ -2269,9 +2270,9 @@
         reasonSnippet + '). Click to view full versioned history.';
       return '<button type="button" class="btn act-btn note-hist-btn" ' +
         'onclick="event.stopPropagation(); openDecisionHistoryModal(' +
-          '\'' + esc(quarter).replace(/'/g, "\\'") + '\',' +
-          '\'' + esc(email).replace(/'/g, "\\'") + '\',' +
-          '\'' + esc(name || email).replace(/'/g, "\\'") + '\'' +
+          '\'' + escJsAttr(quarter) + '\',' +
+          '\'' + escJsAttr(email) + '\',' +
+          '\'' + escJsAttr(name || email) + '\'' +
         ')" ' +
         'data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">📝</button>';
     }
@@ -2936,14 +2937,14 @@
           : '❌️';
         const rowClass = 'expand-row' + (pendingFillDel ? ' row-pending-delete' : '');
 
-        let html = '<tr class="' + rowClass + '" data-ck="' + esc(ck) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + esc(ck) + '\')">' +
+        let html = '<tr class="' + rowClass + '" data-ck="' + esc(ck) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleFillExpand(\'' + escJsAttr(ck) + '\')">' +
           '<td style="width:42px;text-align:center">' + dot + '</td>' +
           '<td><button type="button" class="expand-btn" aria-label="Toggle ranked candidates">' + (expanded ? '▾' : '▸') + '</button><strong>' + esc(c.quarter) + '</strong></td>' +
           '<td>' + courseTipSpan(c.course, true) + zeroTag + '</td>' +
           '<td>' + buildCourseFillBulletSvg(c, fillScale) + '</td>' +
           '<td class="' + gapCellClass + ' tip-cell" data-tip="' + esc(gapTip) + '" aria-label="' + esc(gapTip) + '">' + esc(gapText) + '</td>' +
           '<td class="num">' + (c.waitlisted || 0) + '</td>' +
-          '<td style="white-space:nowrap;text-align:center"><button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingFillDel && pendingFillDel.deleting ? ' disabled' : '') + ' onclick="event.stopPropagation(); deleteCourseFillRowFromWorkbench(\'' + esc(ck).replace(/'/g, "\\'") + '\', \'' + esc(c.course).replace(/'/g, "\\'") + '\', \'' + esc(c.quarter).replace(/'/g, "\\'") + '\', this)">' + delBtnLabel + '</button></td>' +
+          '<td style="white-space:nowrap;text-align:center"><button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingFillDel && pendingFillDel.deleting ? ' disabled' : '') + ' onclick="event.stopPropagation(); deleteCourseFillRowFromWorkbench(\'' + escJsAttr(ck) + '\', \'' + escJsAttr(c.course) + '\', \'' + escJsAttr(c.quarter) + '\', this)">' + delBtnLabel + '</button></td>' +
           '</tr>';
 
         if (expanded) {
@@ -3035,14 +3036,14 @@
               '<td><div class="assign-ctl">' +
                 '<select id="' + esc(selId) + '" data-initial-val="' + esc(initialVal) + '" onclick="event.stopPropagation();" onchange="onPoolSlotSelectChange(this, \'' + esc(btnId) + '\')">' + slotOptsHtml + '</select>' +
                 '<button type="button" id="' + esc(btnId) + '" class="btn sm" data-tip="Opens the decision reason dialog to assign this candidate to a slot, move them to waitlist, or remove them from this course (recorded in versioned decision history)." aria-label="Apply selected slot or status change" onclick="event.stopPropagation(); openPoolDecisionModal(' +
-                  '\'' + esc(c.course).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(c.quarter).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(r.Email).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(r.Applicant_Name).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(r.Program).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(r.Credential_Strength).replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(r.Guaranteed_Funding || 'No').replace(/'/g, "\\'") + '\',' +
-                  '\'' + esc(selId) + '\', this' +
+                  '\'' + escJsAttr(c.course) + '\',' +
+                  '\'' + escJsAttr(c.quarter) + '\',' +
+                  '\'' + escJsAttr(r.Email) + '\',' +
+                  '\'' + escJsAttr(r.Applicant_Name) + '\',' +
+                  '\'' + escJsAttr(r.Program) + '\',' +
+                  '\'' + escJsAttr(r.Credential_Strength) + '\',' +
+                  '\'' + escJsAttr(r.Guaranteed_Funding || 'No') + '\',' +
+                  '\'' + escJsAttr(selId) + '\', this' +
                 ')">Assign</button>' +
               '</div></td>' +
               '</tr>';
@@ -4212,7 +4213,7 @@
           ? ' <span class="tag warn" style="margin-left:4px">Sandbox</span>'
           : '';
 
-        let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleEvalExpand(\'' + esc(eid).replace(/'/g, "\\'") + '\')">' +
+        let html = '<tr class="expand-row" aria-expanded="' + (expanded ? 'true' : 'false') + '" onclick="toggleEvalExpand(\'' + escJsAttr(eid) + '\')">' +
           '<td style="text-align:center"><button type="button" class="expand-btn" aria-label="Toggle full evaluation text">' + (expanded ? '▾' : '▸') + '</button></td>' +
           '<td><strong>' + esc(ev.term || '—') + '</strong>' + sandboxTag + '<br>' + courseTipSpan(ev.courseCode, true) + '</td>' +
           '<td>' + taDisplay + '</td>' +
@@ -4481,6 +4482,14 @@
         setActionBanner('err', 'Could not load Workbench data: ' + (e && e.message ? e.message : String(e)));
       }).getWorkbenchData(target);
     }
+
+    window.addEventListener('beforeunload', function (e) {
+      if (DIRTY_IDS && DIRTY_IDS.size > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    });
 
     function load() {
       loadWorkbench(ACTIVE_CYCLE_ID);

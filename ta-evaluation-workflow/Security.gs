@@ -207,11 +207,12 @@ function assertOwner_() {
   }
 }
 
-/* Trigger handlers: allow ADMIN_EMAIL, or a trigger event whose triggerUid is one of this
+/* Trigger handlers: allow ADMIN_EMAIL, script owner, or a trigger event whose triggerUid is one of this
    project's own triggers for this handler. A forged event object does not carry a real ID. */
 function assertTriggerOrOwner_(e, handlerName) {
   const active = activeEmail_();
-  if (active && active === normEmail_(C_().ADMIN_EMAIL)) return;
+  const owner = ownerEmail_();
+  if (active && (active === normEmail_(C_().ADMIN_EMAIL) || (owner && active === owner))) return;
   const uid = e && e.triggerUid ? String(e.triggerUid) : '';
   if (!active && uid) {
     const match = ScriptApp.getProjectTriggers().some(function(t) {

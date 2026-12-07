@@ -687,3 +687,27 @@ Wave AH tasks
 3. build  one-click auto-populate tool on ?view=roster to  Auto-Populate Students.Advisor_Emails
 4.  add a guarded Set as Active Cycle button inside Cycle Dates on ta-allocation-workflow/app/LaunchPage.html with a confirmation modal
   showing what ?view=apply will point to
+  
+Wave AI tasks
+
+1. Degree Milestones & Quantitative Progress -> some overlap in text in this panel, move ANTH 800 CREDITS device beneath program progress line, OEA Adjusted Combined Median (ACM) bar chart x-axis labels on two rows to prevent overlap
+2. issue with promoting a student from waitlist to slot #1 on 'Course Fill Rate & Click-to-Expand Ranked Applicants', for WIN 27 ANTH 215, I saw this message: 
+
+Record Assignment Status Change & Reason
+Close
+Student: Kelly Van Acker
+Quarter & Course: WIN27 · ANTH 215
+Action: Assign to Slot #1
+Reason for this decision *
+Recruited by BM because other eligible candidates declined
+Could not save decision: Error: courseCode, quarter, and taEmail are required to update candidate status.
+Saved to Assignment_Decision_Log with timestamp, actor, and version number.
+Cancel
+Confirm & Record Decision
+
+Diagnose and prevent from ever happening again
+
+3. for WIN27 ANTH 361, the same student, Leimamo Wase,  appears twice! Diagnose and prevent from ever happening again
+4. I tried to promote Zdena to slot 1 of ANTH 377, clicked 'assign' and typed a message, but the change was not visible on refresh, she is not shown as Assigned Slot #1 [PROPOSED]. The notes are recorded, but the status change is not visible in the table. Diagnose and prevent from ever happening again
+5. Unified student view, put the Open OEA PDF  button on the same line as the 'Parse OEA PDFs for per-quarter bars' button
+6. Check our three readmes for stale details and make a plan to update them, ensuring no repeated content

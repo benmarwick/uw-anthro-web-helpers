@@ -95,7 +95,7 @@ function processDeadLetterQueue_() {
     if (status !== 'PENDING') continue;
     if (retryCount >= maxRetries) {
       updateDeadLetterStatus_(r + 1, col, 'MAX_RETRIES_EXCEEDED', now, 'Max retries exceeded');
-      sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
+      // Wave AH2: Preserve Payload_JSON on MAX_RETRIES_EXCEEDED so requeueDeadLetter_() can recover emails/PDFs
       failed++;
       continue;
     }
@@ -147,7 +147,7 @@ function processDeadLetterQueue_() {
       sheet.getRange(r + 1, col.Last_Attempt_Timestamp + 1).setValue(now.toISOString());
       sheet.getRange(r + 1, col.Last_Attempt_Error + 1).setValue(err.message);
       sheet.getRange(r + 1, col.Status + 1).setValue(newStatus);
-      if (newStatus === 'MAX_RETRIES_EXCEEDED') sheet.getRange(r + 1, col.Payload_JSON + 1).setValue('');
+      // Wave AH2: Preserve Payload_JSON on MAX_RETRIES_EXCEEDED so requeueDeadLetter_() can recover failed items
 
       failed++;
       logError_('DeadLetterQueue.processDeadLetterQueue', `Retry failed for ${action}`, { id: row[col.ID], action, error: err.message, retryCount: newRetryCount, nextRetry: nextRetry.toISOString() }, { evaluationId: payload.evaluationId });

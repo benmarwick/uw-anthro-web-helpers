@@ -1408,7 +1408,7 @@ function buildLaunchAnnualOffersSummary_(assignments, annualOffers, cycleId) {
       const q = String(a.Quarter || '').trim().toUpperCase();
       if (q) {
         rec.offeredQuarters.push(q);
-        if (String(a.Guaranteed_Funding_Flag || '').toUpperCase() === 'YES') {
+        if (String(a.Guaranteed_Funding_Quarter || '').toUpperCase() === 'YES') {
           rec.guaranteedQuarters.push(q);
         }
       }
@@ -4617,6 +4617,7 @@ function getLaunchDashboardData(cycleId) {
     },
     safeModeActive: safeModeActive,
     isDryRunCycle: isDryRunCycle,
+    activePortalCycleId: String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim(),
     promotedFromCycleId: promotedFromCycleId,
     safeModeEvaluations: safeModeEvaluations,
     liveTaEvaluations: liveTaEvaluations,
@@ -5054,6 +5055,95 @@ function resetCycleScheduleDefaults(cycleId) {
 }
 
 /**
+ * Admin-gated active portal cycle switcher (Wave AH4).
+ * Validates targetCycleId exists in Cycles and is not a -DRYRUN / DRY_RUN cycle,
+ * updates Settings.ACTIVE_CYCLE_ID and the Cycles row Status = 'ACTIVE', logs
+ * SET_ACTIVE_CYCLE to Audit_Log, and returns resolved portal URLs and publish status.
+ */
+function setActiveCycleId(targetCycleId) {
+  const actor = assertAdmin_();
+  const requestedId = String(targetCycleId || '').trim();
+  if (!requestedId) {
+    throw new Error('Target cycle ID is required.');
+  }
+  if (/-DRYRUN$/i.test(requestedId)) {
+    throw new Error('Dry-run cycle "' + requestedId + '" cannot be set as the active live portal cycle.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const settings = getSettings_();
+    const previousCycleId = String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+    const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+    const reqLower = requestedId.toLowerCase();
+    const matchingRows = allCycles.filter(function (c) {
+      return String(c.Cycle_ID || '').trim().toLowerCase() === reqLower;
+    });
+    if (!matchingRows.length) {
+      throw new Error('Cycle "' + requestedId + '" was not found in the Cycles tab.');
+    }
+    const targetRow = matchingRows[matchingRows.length - 1];
+    const canonicalCycleId = String(targetRow.Cycle_ID || requestedId).trim();
+    if (String(targetRow.Status || '').toUpperCase().trim() === 'DRY_RUN' || /-DRYRUN$/i.test(canonicalCycleId)) {
+      throw new Error('Dry-run cycle "' + canonicalCycleId + '" cannot be set as the active live portal cycle.');
+    }
+
+    upsertSetting_('ACTIVE_CYCLE_ID', canonicalCycleId, 'Active academic cycle ID served by student, faculty, and ASE portals');
+    if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+
+    const cycTab = getTab_(CONFIG.TABS.CYCLES);
+    if (typeof writeCellByHeader_ === 'function') {
+      writeCellByHeader_(cycTab, targetRow._rowNumber, 'Status', 'ACTIVE');
+    } else {
+      const lastCol = Math.max(1, cycTab.getLastColumn ? cycTab.getLastColumn() : SHEET_SCHEMAS_.Cycles.length);
+      const liveHeaders = cycTab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); });
+      const statusIdx = liveHeaders.indexOf('Status');
+      if (statusIdx !== -1) {
+        cycTab.getRange(targetRow._rowNumber, statusIdx + 1).setValue('ACTIVE');
+      }
+    }
+
+    SpreadsheetApp.flush();
+
+    const appUrl = typeof getAppUrl_ === 'function' ? String(getAppUrl_() || '').replace(/\/+$/, '') : '';
+    let publishedVersion = String(targetRow.Published_Version || 'v0.0').trim() || 'v0.0';
+    if (publishedVersion === 'v0.0') {
+      try {
+        const snaps = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
+          return String(s.Cycle_ID || '').trim().toLowerCase() === canonicalCycleId.toLowerCase();
+        });
+        if (snaps.length && snaps[snaps.length - 1].Version_Label) {
+          publishedVersion = String(snaps[snaps.length - 1].Version_Label).trim() || 'v0.0';
+        }
+      } catch (_) {}
+    }
+    const isPublished = publishedVersion !== 'v0.0';
+
+    logAudit_('SET_ACTIVE_CYCLE', 'Cycle', canonicalCycleId, previousCycleId, 'ACTIVE', {
+      actor: actor,
+      previousCycleId: previousCycleId,
+      activeCycleId: canonicalCycleId,
+      publishedVersion: publishedVersion,
+      isPublished: isPublished
+    });
+
+    return {
+      success: true,
+      previousCycleId: previousCycleId,
+      activeCycleId: canonicalCycleId,
+      applyUrl: appUrl ? (appUrl + '?view=apply') : '?view=apply',
+      facultyUpdateUrl: appUrl ? (appUrl + '?view=faculty-update') : '?view=faculty-update',
+      aseDocUrl: appUrl ? (appUrl + '?view=ase-doc') : '?view=ase-doc',
+      publishedVersion: publishedVersion,
+      isPublished: isPublished
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * Updates weekly TA timesheet reminder preferences in Settings and syncs the
  * Apps Script time-driven trigger when TimesheetReminderService is loaded.
  */
@@ -5487,12 +5577,61 @@ const GRAD_REVIEW_STUDENTS_HEADERS_ = [
 ];
 
 /**
+ * Pure helper (Wave AH4): returns true when a MyGrad Leave_Ends value represents an
+ * active or future leave (non-empty, not a placeholder, and not a clearly past date/quarter).
+ */
+function isActiveLeaveEnds_(leaveEndsRaw, nowIso) {
+  const s = String(leaveEndsRaw == null ? '' : leaveEndsRaw).replace(/\s+/g, ' ').trim();
+  if (!s || /^(none|n\/?a|no|null|undefined|-+|—+)$/i.test(s)) return false;
+
+  const refDate = nowIso ? new Date(nowIso) : new Date();
+  const refMs = isNaN(refDate.getTime()) ? Date.now() : refDate.getTime();
+  const refDayStart = Date.UTC(
+    new Date(refMs).getUTCFullYear(),
+    new Date(refMs).getUTCMonth(),
+    new Date(refMs).getUTCDate()
+  );
+
+  // ISO date: YYYY-MM-DD
+  const isoM = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoM) {
+    const endMs = Date.UTC(Number(isoM[1]), Number(isoM[2]) - 1, Number(isoM[3]));
+    return endMs >= refDayStart;
+  }
+
+  // US date: M/D/YYYY or M/D/YY
+  const usM = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (usM) {
+    let yr = Number(usM[3]);
+    if (yr < 100) yr += 2000;
+    const endMs = Date.UTC(yr, Number(usM[1]) - 1, Number(usM[2]));
+    return endMs >= refDayStart;
+  }
+
+  // Quarter code or label: AUT2026 / Autumn 2026 / WIN 2027 / Spring 2027 / SUM2026
+  const qM = s.match(/^(AUT(?:UMN)?|FALL|WIN(?:TER)?|SPR(?:ING)?|SUM(?:MER)?)\s*(\d{4})$/i);
+  if (qM) {
+    const term = qM[1].toUpperCase().slice(0, 3);
+    const yr = Number(qM[2]);
+    let endMs;
+    if (term === 'WIN') endMs = Date.UTC(yr, 2, 31);
+    else if (term === 'SPR') endMs = Date.UTC(yr, 5, 30);
+    else if (term === 'SUM') endMs = Date.UTC(yr, 8, 15);
+    else endMs = Date.UTC(yr, 11, 31);
+    return endMs >= refDayStart;
+  }
+
+  return true;
+}
+
+/**
  * Pure non-destructive merge of a MyGrad `prefill` student object into a Graduate
- * Review `Students` row (Wave I1).
+ * Review `Students` row (Wave I1 + Wave AH4).
  *
  * Strictly preserves manual Graduate Review columns (`Advisor_Emails`, `Chair_Email`,
  * `GSR_Email`, `Alternate_Reviewer`, `Subfield`, `Courses_JSON`, and any non-empty
- * `Preferred_First` or `Status`; defaults `Status` to 'ACTIVE' for new students).
+ * `Preferred_First` or `Status`; defaults `Status` to 'ON_LEAVE' when a new student has
+ * an active `leaveEnds`, otherwise 'ACTIVE').
  * Never overwrites `Candidacy_Date` or `ANTH800_Credits` when omitted (`undefined`)
  * due to a failed MyGrad fetch.
  */
@@ -5510,6 +5649,8 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
   const existingPref = String(ex.Preferred_First || '').trim();
   const incomingPref = String(inc.preferredFirst !== undefined ? inc.preferredFirst : (inc.Preferred_First || '')).trim();
   const existingStatus = String(ex.Status || '').trim();
+  const mergedLeaveEnds = pickIncoming(inc.leaveEnds !== undefined ? inc.leaveEnds : inc.Leave_Ends, ex.Leave_Ends);
+  const defaultNewStatus = isActiveLeaveEnds_(mergedLeaveEnds, ts) ? 'ON_LEAVE' : 'ACTIVE';
 
   const mergedCandidacy = inc.candidacyDate !== undefined
     ? (inc.candidacyDate === null ? '' : String(inc.candidacyDate).trim())
@@ -5530,9 +5671,9 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
     Chair_Email: ex.Chair_Email !== undefined && ex.Chair_Email !== null ? String(ex.Chair_Email) : '',
     GSR_Email: ex.GSR_Email !== undefined && ex.GSR_Email !== null ? String(ex.GSR_Email) : '',
     Alternate_Reviewer: ex.Alternate_Reviewer !== undefined && ex.Alternate_Reviewer !== null ? String(ex.Alternate_Reviewer) : '',
-    Status: existingStatus || 'ACTIVE',
+    Status: existingStatus || defaultNewStatus,
     GPA: pickIncoming(inc.gpa !== undefined ? inc.gpa : inc.GPA, ex.GPA),
-    Leave_Ends: pickIncoming(inc.leaveEnds !== undefined ? inc.leaveEnds : inc.Leave_Ends, ex.Leave_Ends),
+    Leave_Ends: mergedLeaveEnds,
     Has_Advisor: pickIncoming(inc.hasAdvisor !== undefined ? inc.hasAdvisor : inc.Has_Advisor, ex.Has_Advisor),
     Has_Doc_Comm: pickIncoming(inc.hasDocComm !== undefined ? inc.hasDocComm : inc.Has_Doc_Comm, ex.Has_Doc_Comm),
     Has_Masters_Comm: pickIncoming(inc.hasMastersComm !== undefined ? inc.hasMastersComm : inc.Has_Masters_Comm, ex.Has_Masters_Comm),
@@ -5546,9 +5687,9 @@ function mergeContinuingStudentRow_(existingRow, incomingStudent, nowIso) {
 }
 
 /**
- * Admin-gated 1-click continuing student roster sync from MyGrad `prefill` bridge (Wave I1).
- * Opens Graduate Review (`GRAD_REVIEW_SPREADSHEET_ID` -> `Students`), non-destructively merges
- * every incoming student via `mergeContinuingStudentRow_()`, saves every student's `MyGrad_ID`
+ * Admin-gated 1-click continuing student roster sync from MyGrad `prefill` bridge (Wave I1 + AH4).
+ * Respects Safe Mode, validates @uw.edu email format, opens Graduate Review (`GRAD_REVIEW_SPREADSHEET_ID` -> `Students`),
+ * non-destructively merges every incoming student via `mergeContinuingStudentRow_()`, saves every student's `MyGrad_ID`
  * via `saveMyGradIdsBatch()` in the same pass, and logs `SYNC_CONTINUING_ROSTER` to `Audit_Log`.
  */
 function syncContinuingRosterFromMyGrad(payload) {
@@ -5563,12 +5704,26 @@ function syncContinuingRosterFromMyGrad(payload) {
   }
 
   const settings = getSettings_();
+  const requestedCycleId = String(p.cycleId || '').trim();
+  const isDryRunReq = /-DRYRUN$/i.test(requestedCycleId);
+  const safeModeActive = typeof resolveSafeModeActive_ === 'function'
+    ? resolveSafeModeActive_(settings, requestedCycleId || null)
+    : (typeof isSafeModeActive_ === 'function'
+      ? Boolean(isSafeModeActive_(settings, requestedCycleId || null))
+      : String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase() === 'TRUE');
+  if (safeModeActive || isDryRunReq) {
+    throw new Error('Safe Mode is active: live continuing-student roster writes to the Graduate Review spreadsheet are blocked.');
+  }
+
   const nowIso = new Date().toISOString();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   let added = 0;
   let updated = 0;
+  const skippedInvalidEmails = [];
   const idRows = [];
+  const validStudents = [];
+  const uwEmailRe = /^[^@\s]+@uw\.edu$/i;
 
   try {
     const gss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
@@ -5608,8 +5763,13 @@ function syncContinuingRosterFromMyGrad(payload) {
     list.forEach(function (stu) {
       if (!stu || typeof stu !== 'object') return;
       const em = String(stu.email || stu.Email || '').trim().toLowerCase();
-      if (!em || seenEmails[em]) return;
+      if (!em || !uwEmailRe.test(em)) {
+        if (em) skippedInvalidEmails.push(em);
+        return;
+      }
+      if (seenEmails[em]) return;
       seenEmails[em] = true;
+      validStudents.push(stu);
 
       const mgid = String(stu.mygradId || stu.MyGrad_ID || stu.StudentID || stu.SystemKey || '').trim();
       if (mgid) {
@@ -5657,7 +5817,7 @@ function syncContinuingRosterFromMyGrad(payload) {
   }
   let snapshotsSaved = 0;
   try {
-    snapshotsSaved = upsertMyGradSnapshots_(list, nowIso);
+    snapshotsSaved = upsertMyGradSnapshots_(validStudents, nowIso);
   } catch (snapErr) {
     Logger.log('MyGrad snapshot save during roster sync failed: ' + snapErr.message);
   }
@@ -5668,6 +5828,7 @@ function syncContinuingRosterFromMyGrad(payload) {
     total: total,
     added: added,
     updated: updated,
+    skippedInvalidCount: skippedInvalidEmails.length,
     mygradIdsSaved: mygradIdsSaved,
     snapshotsSaved: snapshotsSaved,
     failuresCount: failures.length
@@ -5678,6 +5839,7 @@ function syncContinuingRosterFromMyGrad(payload) {
     total: total,
     added: added,
     updated: updated,
+    skippedInvalidCount: skippedInvalidEmails.length,
     mygradIdsSaved: mygradIdsSaved,
     snapshotsSaved: snapshotsSaved,
     failuresCount: failures.length
@@ -5730,8 +5892,11 @@ if (typeof module !== 'undefined' && module.exports) {
     computeWorkflowTimelineSummary_,
     saveCycleSchedule,
     resetCycleScheduleDefaults,
+    setActiveCycleId,
     parseIncomingStudentsCsv_,
+    isActiveLeaveEnds_,
     mergeContinuingStudentRow_,
+    syncContinuingRosterFromMyGrad,
     extractMyGradSnapshotObject_
   };
 }

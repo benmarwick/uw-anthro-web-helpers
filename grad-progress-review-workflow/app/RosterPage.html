@@ -473,6 +473,18 @@
       <label for="preCsv" style="margin-top:6px">MyGrad prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv">
     </details>
     <div id="preOut"></div>
+    <div id="advisorAutoPopulateCard" class="card" style="margin-top:10px;background:#FAF9FC">
+      <div class="panel-title">
+        <span>Auto-Populate Advisor Emails from MyGrad</span>
+        <span class="pill">Non-destructive (blank cells only)</span>
+      </div>
+      <p class="muted" style="margin:0 0 6px">Reads MyGrad <code>AdvisorChair</code> snapshots from TA Allocation, resolves faculty names against the <code>Instructors</code> sheet and UW Anthropology directory, and fills only blank <code>Advisor_Emails</code> and <code>Chair_Email</code> cells in <code>Students</code>. Existing manual values are never overwritten.</p>
+      <div class="action-bar">
+        <button type="button" id="btnPreviewAdvisorMatches" class="primary" data-tip="Reads MyGrad AdvisorChair snapshots and previews blank Advisor_Emails and Chair_Email matches without writing to the sheet." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches</button>
+        <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
+      </div>
+      <div id="advisorMatchOut"></div>
+    </div>
   </div>
 </main>
 <div id="rosterTooltip" role="tooltip"></div>
@@ -989,11 +1001,14 @@
     var suggestTip = typeof tipAttrs === 'function'
       ? tipAttrs("Reads the department's public people page and fills in the emails it finds. Nothing is saved until you click Save.")
       : '';
+    var saveAllTip = typeof tipAttrs === 'function'
+      ? tipAttrs('Saves every row below that has a UW email filled in (or is marked graduate student) in one batch.')
+      : '';
     var saveTip = typeof tipAttrs === 'function'
       ? tipAttrs('Saves this instructor email and appointment type to the Instructors sheet and updates unsent pages.')
       : '';
     return '<h3>Instructors without an email</h3><p class="muted">Launch stays disabled until each has one. Check new names in the UW Directory. A graduate student is never asked: choose "graduate student" and leave the email blank.</p>' +
-      '<div class="action-bar" style="margin-bottom:8px"><button type="button" data-suggest="1"' + suggestTip + '>Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button><span id="suggestMsg" class="inline-status" role="status" aria-live="polite"></span></div>' +
+      '<div class="action-bar" style="margin-bottom:8px"><button type="button" data-suggest="1"' + suggestTip + '>Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button><button type="button" class="primary" data-save-all="1"' + saveAllTip + '>Save All Suggested Emails</button><span id="suggestMsg" class="inline-status" role="status" aria-live="polite"></span></div>' +
       names.map(function (n, i) {
         return '<div class="card"><strong>' + esc(n) + '</strong><div class="grid2"><div><label for="em' + i + '">UW email</label><input type="email" id="em' + i + '"></div>' +
           '<div><label for="ap' + i + '">Appointment</label><select id="ap' + i + '"><option value="">As found in the CEC</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
@@ -1069,6 +1084,50 @@
         if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', er.message, 'bad');
       }).then(function () {
         if (typeof setBtnBusy === 'function') setBtnBusy(btn, false); else btn.disabled = false;
+      });
+      return;
+    }
+    if (btn.getAttribute('data-save-all') === '1') {
+      var batch = [];
+      for (var k = 0; k < MISSING.length; k++) {
+        var emEl = document.getElementById('em' + k);
+        var apEl = document.getElementById('ap' + k);
+        var emVal = emEl ? String(emEl.value || '').trim() : '';
+        var apVal = apEl ? String(apEl.value || '').trim() : '';
+        if (emVal || apVal === 'graduate student') {
+          batch.push({ index: k, tsName: MISSING[k], email: emVal, appointment: apVal });
+        }
+      }
+      if (!batch.length) {
+        var noneMsg = 'Suggest or enter at least one @uw.edu email (or choose graduate student) first.';
+        say(noneMsg, 'bad');
+        if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', noneMsg, 'bad');
+        return;
+      }
+      say('Saving ' + batch.length + ' instructor(s)…');
+      if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', 'Saving ' + batch.length + ' instructor(s)…', 'busy');
+      if (typeof setBtnBusy === 'function') setBtnBusy(btn, true); else btn.disabled = true;
+      call('saveInstructorsBatch', batch.map(function (b) { return { tsName: b.tsName, email: b.email, appointment: b.appointment }; })).then(function (res) {
+        if (typeof setBtnBusy === 'function') setBtnBusy(btn, false); else btn.disabled = false;
+        if (typeof CLIENT_FRESH !== 'undefined') CLIENT_FRESH.saveInstructor = new Date().toISOString();
+        var results = (res && Array.isArray(res.results)) ? res.results : [];
+        results.forEach(function (r, idx) {
+          var b = batch[idx];
+          if (!b) return;
+          if (r.ok) {
+            if (typeof setInlineMsg === 'function') setInlineMsg('saveMsg_' + b.index, r.gradStudent ? 'Saved as graduate student.' : ('Saved ' + b.tsName + '.'), 'ok');
+          } else if (typeof setInlineMsg === 'function') {
+            setInlineMsg('saveMsg_' + b.index, r.error || 'Could not save.', 'bad');
+          }
+        });
+        var summaryMsg = 'Saved ' + ((res && res.saved) || 0) + ' of ' + batch.length + ' instructor(s)' + (res && res.failed ? (' (' + res.failed + ' failed)') : '') + '.';
+        say(summaryMsg, (res && res.failed) ? 'bad' : 'ok');
+        if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', summaryMsg, (res && res.failed) ? 'bad' : 'ok');
+        loadPages();
+      }).catch(function (er) {
+        if (typeof setBtnBusy === 'function') setBtnBusy(btn, false); else btn.disabled = false;
+        say(er.message, 'bad');
+        if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', er.message, 'bad');
       });
       return;
     }
@@ -1188,7 +1247,11 @@
           stEl.innerHTML = '<strong>Students sheet: 0 students.</strong> Load the Students sheet before importing course feedback registrations. <a href="#studentsData">Go to Students sheet: MyGrad data</a>';
         } else {
           stEl.className = 'note';
-          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong> <a href="#studentsData">Update Students sheet (MyGrad data)</a>';
+          var blankAdv = typeof c.blankAdvisorCount === 'number' ? c.blankAdvisorCount : 0;
+          var blankLink = blankAdv > 0
+            ? (' · <a href="#advisorAutoPopulateCard">Auto-populate ' + blankAdv + ' blank advisor email' + (blankAdv === 1 ? '' : 's') + '</a>')
+            : '';
+          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong> <a href="#studentsData">Update Students sheet (MyGrad data)</a>' + blankLink;
         }
       }
       if (c.sheetLinks) {
@@ -1334,6 +1397,106 @@
         setInlineMsg('reviewMsg', er.message, 'bad');
       });
     }
+  });
+
+  var ADVISOR_MATCH_PREVIEW = null;
+
+  function renderAdvisorMatchPreview(res) {
+    ADVISOR_MATCH_PREVIEW = res || null;
+    var out = document.getElementById('advisorMatchOut');
+    if (!out) return;
+    if (!res) { out.innerHTML = ''; return; }
+    var matched = Array.isArray(res.matched) ? res.matched : [];
+    var unresolved = Array.isArray(res.unresolved) ? res.unresolved : [];
+    var h = '<p style="margin:8px 0 6px;font-size:12.5px"><strong>' + matched.length + ' student(s) ready to auto-populate</strong> · ' +
+      esc(res.alreadyPopulated || 0) + ' already populated · ' +
+      esc(unresolved.length) + ' with unresolved names · ' +
+      esc(res.missingSnapshotCount || 0) + ' without MyGrad snapshot (of ' + esc(res.totalStudents || 0) + ' total).</p>';
+    if (res.directoryError) {
+      h += '<p class="warnbox" style="margin:6px 0">' + esc(res.directoryError) + ' Matched against the Instructors tab only.</p>';
+    }
+    if (matched.length) {
+      h += '<table class="rows"><thead><tr><th style="width:28px"><span class="sr-only">Select</span></th><th>Student</th><th>MyGrad Advisor / Chair</th><th>Will Fill (Blank Cells Only)</th></tr></thead><tbody>' +
+        matched.map(function (m, idx) {
+          var fills = [];
+          if (m.fillAdvisor && m.suggestedAdvisorEmails) fills.push('<span class="pill ok">Advisor_Emails</span> ' + esc(m.suggestedAdvisorEmails));
+          if (m.fillChair && m.suggestedChairEmail) fills.push('<span class="role-pill">Chair_Email</span> ' + esc(m.suggestedChairEmail));
+          return '<tr>' +
+            '<td style="text-align:center"><input type="checkbox" class="adv-match-cb" data-idx="' + idx + '" checked aria-label="Select ' + esc(m.name || m.email) + '"></td>' +
+            '<td>' + unifiedStudentLink(m.name, m.email) + '</td>' +
+            '<td class="muted">' + esc(m.advisorChairRaw) + '</td>' +
+            '<td>' + fills.join('<br>') + '</td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table>' +
+        '<div class="action-bar" style="margin-top:8px"><button type="button" id="btnApplyAdvisorMatches" class="primary"' +
+          tipAttrs('Writes the selected blank Advisor_Emails and Chair_Email cells into the Students sheet without overwriting any existing values.') +
+        '>Apply Matched Advisor Emails (' + matched.length + ')</button></div>';
+    } else {
+      h += '<p class="muted" style="margin:6px 0">No blank Advisor_Emails or Chair_Email cells matched a faculty email. Sync MyGrad snapshots from the Launch Hub if students are missing snapshots.</p>';
+    }
+    if (unresolved.length) {
+      h += '<details class="guide-acc" style="margin-top:8px" open><summary>Unresolved advisor / chair names (' + unresolved.length + ' student(s))</summary>' +
+        '<table class="rows"><thead><tr><th>Student</th><th>Unresolved Name(s)</th><th>MyGrad Raw Text</th></tr></thead><tbody>' +
+        unresolved.map(function (u) {
+          return '<tr><td>' + unifiedStudentLink(u.name, u.email) + '</td><td class="bad">' + esc((u.missingNames || []).join(', ')) + '</td><td class="muted">' + esc(u.advisorChairRaw) + '</td></tr>';
+        }).join('') + '</tbody></table></details>';
+    }
+    out.innerHTML = h;
+  }
+
+  document.getElementById('btnPreviewAdvisorMatches').onclick = function () {
+    var btn = this;
+    setBtnBusy(btn, true);
+    setInlineMsg('advisorMatchMsg', 'Scanning MyGrad snapshots and UW Anthropology directory…', 'busy');
+    say('Previewing advisor email matches from MyGrad…');
+    call('previewAutoPopulateAdvisorEmails').then(function (res) {
+      renderAdvisorMatchPreview(res);
+      var cnt = (res && Array.isArray(res.matched)) ? res.matched.length : 0;
+      var msg = cnt
+        ? ('Found ' + cnt + ' student(s) with blank advisor/chair email matches ready to apply.')
+        : 'Preview complete: no blank advisor/chair emails matched.';
+      setInlineMsg('advisorMatchMsg', msg, cnt ? 'ok' : '');
+      say(msg, cnt ? 'ok' : '');
+    }).catch(function (er) {
+      setInlineMsg('advisorMatchMsg', er.message, 'bad');
+      say(er.message, 'bad');
+    }).then(function () { setBtnBusy(btn, false); });
+  };
+
+  document.getElementById('advisorMatchOut').addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('#btnApplyAdvisorMatches') : null;
+    if (!btn) return;
+    if (!ADVISOR_MATCH_PREVIEW || !Array.isArray(ADVISOR_MATCH_PREVIEW.matched)) return;
+    var boxes = document.querySelectorAll('#advisorMatchOut .adv-match-cb');
+    var selected = [];
+    for (var j = 0; j < boxes.length; j++) {
+      if (boxes[j].checked) {
+        var idx = Number(boxes[j].getAttribute('data-idx'));
+        if (ADVISOR_MATCH_PREVIEW.matched[idx]) selected.push(ADVISOR_MATCH_PREVIEW.matched[idx]);
+      }
+    }
+    if (!selected.length) {
+      setInlineMsg('advisorMatchMsg', 'Select at least one student row to apply.', 'bad');
+      say('Select at least one student row to apply.', 'bad');
+      return;
+    }
+    setBtnBusy(btn, true);
+    setInlineMsg('advisorMatchMsg', 'Applying ' + selected.length + ' advisor email match(es)…', 'busy');
+    say('Applying matched advisor emails to Students sheet…');
+    call('applyAutoPopulateAdvisorEmails', selected).then(function (res) {
+      var okMsg = 'Updated ' + ((res && res.updated) || 0) + ' student row(s) (' +
+        ((res && res.updatedAdvisorCount) || 0) + ' Advisor_Emails, ' +
+        ((res && res.updatedChairCount) || 0) + ' Chair_Email; ' +
+        ((res && res.skipped) || 0) + ' skipped).';
+      setInlineMsg('advisorMatchMsg', okMsg, 'ok');
+      say(okMsg, 'ok');
+      document.getElementById('advisorMatchOut').innerHTML = '<p class="ok" style="margin:6px 0 0">' + esc(okMsg) + '</p>';
+      loadPages();
+    }).catch(function (er) {
+      setInlineMsg('advisorMatchMsg', er.message, 'bad');
+      say(er.message, 'bad');
+    }).then(function () { setBtnBusy(btn, false); });
   });
 
   ['qterm', 'qyear'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { setDatesMsg(''); if (q()) loadPages(); }); });

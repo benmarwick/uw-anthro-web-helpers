@@ -304,6 +304,9 @@ function rosterPageData(quarter) {
     };
   });
   const students = readTable_(C_().SHEETS.STUDENTS);
+  const blankAdvisorCount = students.filter(function(s) {
+    return !String(s.Advisor_Emails || '').trim();
+  }).length;
   const courseTitles = rosterCourseTitlesFor_(students);
   const buttonFreshness = computeRosterButtonFreshness_(q, {
     requestRows: allRequests,
@@ -314,6 +317,7 @@ function rosterPageData(quarter) {
     quarter: q,
     quarterLabel: quarterLabel_(q),
     studentCount: students.length,
+    blankAdvisorCount: blankAdvisorCount,
     sheetLinks: rosterSheetLinks_(),
     curriculaFilter: C_().CF_ALL_DEPARTMENTS ? null : C_().CF_CURRICULA_PHASE1,
     window: w,
@@ -605,10 +609,30 @@ function importCourseFeedback(quarter, mygrad, tsData) {
     const res = joinRegistrations_(mygrad.registrations, tsData.sections, studentsMap_(), instructorsMap_(),
       { curricula: C_().CF_ALL_DEPARTMENTS ? null : C_().CF_CURRICULA_PHASE1 });
 
-    /* Enrollments: replace the quarter's rows. */
+    /* Enrollments: replace the quarter's rows in a single batch rewrite instead of row-by-row deleteRow(). */
     const sheet = getSheetCached_(S.ENROLLMENTS);
-    const old = readTable_(S.ENROLLMENTS).filter(function(r) { return r.Quarter === quarter; }).map(function(r) { return r._row; }).sort(function(a, b) { return b - a; });
-    old.forEach(function(rowNum) { sheet.deleteRow(rowNum); });
+    if (sheet && typeof sheet.getDataRange === 'function' && typeof sheet.getRange === 'function' && typeof sheet.getLastRow === 'function') {
+      const lastRow = sheet.getLastRow();
+      if (lastRow > 1) {
+        const allVals = sheet.getDataRange().getValues();
+        const hdr = allVals[0] || [];
+        const qCol = hdr.indexOf('Quarter');
+        const kept = [];
+        for (let r = 1; r < allVals.length; r++) {
+          const rowQ = qCol !== -1 ? String(allVals[r][qCol] || '').trim() : '';
+          if (rowQ !== quarter) kept.push(allVals[r]);
+        }
+        if (kept.length !== allVals.length - 1) {
+          sheet.getRange(2, 1, lastRow - 1, Math.max(1, hdr.length)).clearContent();
+          if (kept.length) {
+            sheet.getRange(2, 1, kept.length, hdr.length).setValues(kept);
+          }
+        }
+      }
+    } else {
+      const old = readTable_(S.ENROLLMENTS).filter(function(r) { return r.Quarter === quarter; }).map(function(r) { return r._row; }).sort(function(a, b) { return b - a; });
+      old.forEach(function(rowNum) { sheet.deleteRow(rowNum); });
+    }
     invalidateTable_(S.ENROLLMENTS);
     const now = nowIso_();
     appendObjects_(S.ENROLLMENTS, res.enrollments.map(function(e) {
@@ -806,6 +830,435 @@ function addCoInstructor(requestId, email) {
   }
 }
 
+/* Batch-saves multiple missing instructors in one round-trip (Wave AH Quick Win). */
+function saveInstructorsBatch(items) {
+  assertAdminOrGpc_();
+  const list = Array.isArray(items) ? items : [];
+  let saved = 0;
+  let failed = 0;
+  let totalPages = 0;
+  const results = [];
+  list.slice(0, 200).forEach(function(item) {
+    if (!item || typeof item !== 'object') return;
+    const tsName = String(item.tsName || item.name || '').trim();
+    const email = String(item.email || '').trim();
+    const appointment = String(item.appointment || '').trim();
+    if (!tsName) return;
+    try {
+      const res = saveInstructor(tsName, email, appointment);
+      saved++;
+      totalPages += Number((res && res.pages) || 0);
+      results.push({ tsName: tsName, ok: true, pages: (res && res.pages) || 0, gradStudent: Boolean(res && res.gradStudent) });
+    } catch (err) {
+      failed++;
+      results.push({ tsName: tsName, ok: false, error: err && err.message ? err.message : String(err) });
+    }
+  });
+  return { saved: saved, failed: failed, pages: totalPages, results: results };
+}
+
+/* ---------- Wave AH3: Auto-Populate Students.Advisor_Emails / Chair_Email from MyGrad ---------- */
+
+var AH3_PLACEHOLDER_RE_ = /^(none|n\/?a|tbd|unassigned|not\s+recorded|no\s+advisor|unknown|-+|—+)$/i;
+
+/* Pure helper (Wave AH3): parses semicolon-separated MyGrad AdvisorChair strings
+   such as "Marwick, Ben, Advisor 10/1/2023; Fitzhugh, Ben, Doc Chair 5/15/2025" or
+   "Ben Marwick, Advisor 2023-10-01" into [{ name, role: 'advisor' | 'chair' }]. */
+function parseMyGradAdvisorChairEntries_(rawText) {
+  const raw = String(rawText == null ? '' : rawText).trim();
+  if (!raw || AH3_PLACEHOLDER_RE_.test(raw)) return [];
+  const segments = raw.split(/[;\n\r]+/);
+  const entries = [];
+  const seen = {};
+
+  segments.forEach(function(seg) {
+    let s = String(seg || '').replace(/\s+/g, ' ').trim();
+    if (!s || AH3_PLACEHOLDER_RE_.test(s)) return;
+
+    let role = 'advisor';
+    const roleMatch = s.match(/(?:,\s*|\s+\(|\s+)\b(doc(?:toral)?\s+chair|committee\s+chair|dissert(?:ation)?\s+chair|co-?chair|chair|graduate\s+advisor|faculty\s+advisor|interim\s+advisor|academic\s+advisor|advisor)\b.*$/i);
+    if (roleMatch) {
+      if (/chair/i.test(roleMatch[1])) role = 'chair';
+      s = s.slice(0, roleMatch.index).trim();
+    }
+
+    // Strip any trailing numeric or month-name date (e.g. "Oct 26 2026", "January 15, 2025", "10/26/2026", "2026-10-01")
+    s = s.replace(/,?\s*\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?\b.*$/i, '')
+      .replace(/,?\s*\b\d{1,2}\/\d{1,2}\/\d{2,4}\b.*$/, '')
+      .replace(/,?\s*\b\d{4}-\d{2}-\d{2}\b.*$/, '')
+      .replace(/[\s,;:–-]+$/, '')
+      .trim();
+
+    if (!s || AH3_PLACEHOLDER_RE_.test(s)) return;
+    const dedupKey = s.toLowerCase() + '|' + role;
+    if (seen[dedupKey]) return;
+    seen[dedupKey] = true;
+    entries.push({ name: s, role: role });
+  });
+
+  return entries;
+}
+
+/* Converts "First [Middle] Last" into "Last, First [Middle]" for CoreDirectory matching;
+   leaves existing "Last, First" unchanged. */
+function toLastFirstName_(rawName) {
+  const s = String(rawName == null ? '' : rawName).replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (s.indexOf(',') !== -1) return s;
+  const parts = s.split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return s;
+  const last = parts[parts.length - 1];
+  const firstParts = parts.slice(0, parts.length - 1).join(' ');
+  return last + ', ' + firstParts;
+}
+
+function normalizeAdvisorLookupToken_(s) {
+  if (typeof directoryNormalize_ === 'function') return directoryNormalize_(s);
+  return String(s == null ? '' : s)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9\s,]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function splitAdvisorNameParts_(rawName) {
+  const lf = toLastFirstName_(rawName);
+  if (typeof directorySplitName_ === 'function') {
+    const sp = directorySplitName_(lf);
+    if (sp && sp.last) return sp;
+  }
+  const parts = String(lf).split(',');
+  const last = normalizeAdvisorLookupToken_(parts[0] || '');
+  const firstTokens = normalizeAdvisorLookupToken_(parts.slice(1).join(' ')).split(/\s+/).filter(Boolean);
+  const first = firstTokens[0] || '';
+  return { last: last, first: first, initial: first ? first.charAt(0) : '' };
+}
+
+/* Pure helper (Wave AH3): matches parsed advisor/chair entries against Instructors tab
+   rows first, then falls back to CoreDirectory.gs matchDirectoryPerson_() after converting
+   "First Last" -> "Last, First". */
+function matchAdvisorNamesToEmails_(entries, instructorsList, directoryPeople) {
+  const list = Array.isArray(entries)
+    ? entries
+    : (entries && Array.isArray(entries.entries) ? entries.entries : []);
+  const instructors = Array.isArray(instructorsList) ? instructorsList : [];
+  const people = Array.isArray(directoryPeople) ? directoryPeople : [];
+
+  const instCandidates = [];
+  instructors.forEach(function(inst) {
+    if (!inst || typeof inst !== 'object') return;
+    const em = normEmail_(inst.Email || inst.email);
+    if (!em || !/^[^@\s]+@uw\.edu$/i.test(em)) return;
+    const tsName = String(inst.TS_Name || inst.name || '').trim();
+    if (!tsName) return;
+    instCandidates.push({
+      email: em,
+      tsName: tsName,
+      normFull: typeof normalizeInstructorName_ === 'function' ? normalizeInstructorName_(tsName) : normalizeAdvisorLookupToken_(tsName),
+      parts: splitAdvisorNameParts_(tsName)
+    });
+  });
+
+  function findInInstructors(rawName) {
+    const lf = toLastFirstName_(rawName);
+    const normRaw = typeof normalizeInstructorName_ === 'function' ? normalizeInstructorName_(rawName) : normalizeAdvisorLookupToken_(rawName);
+    const normLf = typeof normalizeInstructorName_ === 'function' ? normalizeInstructorName_(lf) : normalizeAdvisorLookupToken_(lf);
+    const targetParts = splitAdvisorNameParts_(rawName);
+
+    const exact = instCandidates.filter(function(c) {
+      return c.normFull === normRaw || c.normFull === normLf;
+    });
+    if (exact.length === 1) return exact[0].email;
+
+    if (targetParts.last) {
+      const sameLast = instCandidates.filter(function(c) {
+        return c.parts.last && c.parts.last === targetParts.last;
+      });
+      if (sameLast.length === 1 && (!targetParts.initial || !sameLast[0].parts.initial || sameLast[0].parts.initial === targetParts.initial)) {
+        return sameLast[0].email;
+      }
+      if (sameLast.length > 1 && targetParts.first) {
+        const fullFirst = sameLast.filter(function(c) { return c.parts.first === targetParts.first; });
+        if (fullFirst.length === 1) return fullFirst[0].email;
+        const initHit = sameLast.filter(function(c) { return c.parts.initial && c.parts.initial === targetParts.initial; });
+        if (initHit.length === 1) return initHit[0].email;
+      }
+    }
+    return '';
+  }
+
+  function findInDirectory(rawName) {
+    if (!people.length || typeof matchDirectoryPerson_ !== 'function') return '';
+    const lf = toLastFirstName_(rawName);
+    const m = matchDirectoryPerson_(lf, people);
+    if (m && m.status === 'found' && m.email && /^[^@\s]+@uw\.edu$/i.test(String(m.email).trim())) {
+      return normEmail_(m.email);
+    }
+    return '';
+  }
+
+  const advisorEmails = [];
+  const chairEmails = [];
+  const matched = [];
+  const missingNames = [];
+
+  list.forEach(function(entry) {
+    if (!entry) return;
+    const rawName = typeof entry === 'string' ? entry.trim() : String(entry.name || '').trim();
+    const role = (typeof entry === 'object' && String(entry.role || '').toLowerCase() === 'chair') ? 'chair' : 'advisor';
+    if (!rawName) return;
+
+    let email = findInInstructors(rawName);
+    let source = email ? 'instructors' : '';
+    if (!email) {
+      email = findInDirectory(rawName);
+      if (email) source = 'directory';
+    }
+
+    if (email) {
+      matched.push({ name: rawName, role: role, email: email, source: source });
+      if (role === 'chair') {
+        if (chairEmails.indexOf(email) === -1) chairEmails.push(email);
+      } else {
+        if (advisorEmails.indexOf(email) === -1) advisorEmails.push(email);
+      }
+    } else if (missingNames.indexOf(rawName) === -1) {
+      missingNames.push(rawName);
+    }
+  });
+
+  // If MyGrad listed only a Doc Chair (no separate Advisor line), the chair also serves as primary advisor.
+  if (!advisorEmails.length && chairEmails.length) {
+    chairEmails.forEach(function(ce) {
+      if (advisorEmails.indexOf(ce) === -1) advisorEmails.push(ce);
+    });
+  }
+
+  return {
+    advisorEmails: advisorEmails,
+    chairEmail: chairEmails[0] || '',
+    matched: matched,
+    missingNames: missingNames
+  };
+}
+
+/* Safe read-only lookup of MyGrad AdvisorChair snapshots from TA Allocation Student_Transcript_Prefill. */
+function readMyGradAdvisorChairMapSafe_() {
+  const out = {};
+  try {
+    if (typeof SpreadsheetApp === 'undefined' || !SpreadsheetApp.openById) return out;
+    const ss = SpreadsheetApp.openById(ROSTER_TA_ALLOC_SPREADSHEET_ID_);
+    if (!ss || !ss.getSheetByName) return out;
+    const sh = ss.getSheetByName('Student_Transcript_Prefill');
+    if (!sh || !sh.getDataRange) return out;
+    const vals = sh.getDataRange().getValues();
+    if (!vals || vals.length < 2) return out;
+    const hdr = vals[0].map(function(h) { return String(h || '').trim(); });
+    const emIdx = hdr.indexOf('Student_Email');
+    const cidIdx = hdr.indexOf('Criterion_ID');
+    const evIdx = hdr.indexOf('Evidence_Text');
+    if (emIdx === -1 || cidIdx === -1 || evIdx === -1) return out;
+    for (let i = 1; i < vals.length; i++) {
+      if (String(vals[i][cidIdx] || '').trim() !== '__MYGRAD_SNAPSHOT__') continue;
+      const em = normEmail_(vals[i][emIdx]);
+      if (!em) continue;
+      const rawJson = String(vals[i][evIdx] || '').trim();
+      if (!rawJson) continue;
+      try {
+        const snap = JSON.parse(rawJson);
+        const advText = String((snap && (snap.advisorChair || snap.AdvisorChair)) || '').trim();
+        if (advText) out[em] = advText;
+      } catch (e) {}
+    }
+  } catch (e) {
+    return out;
+  }
+  return out;
+}
+
+/* Admin-gated preview of blank Students.Advisor_Emails / Chair_Email values that can be
+   auto-populated from MyGrad AdvisorChair snapshots + Instructors + UW Anthropology Directory. */
+function previewAutoPopulateAdvisorEmails(opts) {
+  assertAdminOrGpc_();
+  const options = (opts && typeof opts === 'object') ? opts : {};
+  const students = readTable_(C_().SHEETS.STUDENTS);
+  const instructors = readTable_(C_().SHEETS.INSTRUCTORS);
+  const snapshots = options.snapshotsByEmail || readMyGradAdvisorChairMapSafe_();
+
+  let directoryPeople = Array.isArray(options.directoryPeople) ? options.directoryPeople : null;
+  let directoryError = '';
+  if (!directoryPeople) {
+    directoryPeople = [];
+    const url = C_().DEPARTMENT_DIRECTORY_URL;
+    if (url && typeof UrlFetchApp !== 'undefined' && UrlFetchApp.fetch && typeof parseDepartmentDirectory_ === 'function') {
+      try {
+        const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+        if (res && res.getResponseCode && res.getResponseCode() === 200) {
+          directoryPeople = parseDepartmentDirectory_(res.getContentText());
+        } else if (res && res.getResponseCode) {
+          directoryError = 'Department directory answered ' + res.getResponseCode() + '.';
+        }
+      } catch (err) {
+        directoryError = 'Department directory could not be read (' + (err && err.message ? err.message : String(err)) + ').';
+      }
+    }
+  }
+
+  let alreadyPopulated = 0;
+  let missingSnapshotCount = 0;
+  const matched = [];
+  const unresolved = [];
+
+  students.forEach(function(stu) {
+    const email = normEmail_(stu.Email);
+    if (!email) return;
+    const name = String(stu.Name || email).trim();
+    const hasAdvisor = Boolean(String(stu.Advisor_Emails || '').trim());
+    const hasChair = Boolean(String(stu.Chair_Email || '').trim());
+    if (hasAdvisor && hasChair) {
+      alreadyPopulated++;
+      return;
+    }
+
+    const advisorChairRaw = String(snapshots[email] || '').trim();
+    if (!advisorChairRaw) {
+      if (hasAdvisor) alreadyPopulated++;
+      else missingSnapshotCount++;
+      return;
+    }
+
+    const entries = parseMyGradAdvisorChairEntries_(advisorChairRaw);
+    if (!entries.length) {
+      if (hasAdvisor) alreadyPopulated++;
+      else missingSnapshotCount++;
+      return;
+    }
+
+    const res = matchAdvisorNamesToEmails_(entries, instructors, directoryPeople);
+    const suggestedAdvisorEmails = res.advisorEmails.join(', ');
+    const suggestedChairEmail = res.chairEmail || '';
+    const fillAdvisor = !hasAdvisor && Boolean(suggestedAdvisorEmails);
+    const fillChair = !hasChair && Boolean(suggestedChairEmail);
+
+    if (fillAdvisor || fillChair) {
+      matched.push({
+        email: email,
+        name: name,
+        advisorChairRaw: advisorChairRaw,
+        suggestedAdvisorEmails: suggestedAdvisorEmails,
+        suggestedChairEmail: suggestedChairEmail,
+        fillAdvisor: fillAdvisor,
+        fillChair: fillChair
+      });
+    } else if (hasAdvisor && !res.missingNames.length) {
+      alreadyPopulated++;
+    }
+
+    if (res.missingNames.length) {
+      unresolved.push({
+        email: email,
+        name: name,
+        advisorChairRaw: advisorChairRaw,
+        missingNames: res.missingNames
+      });
+    }
+  });
+
+  return {
+    totalStudents: students.length,
+    alreadyPopulated: alreadyPopulated,
+    matched: matched,
+    unresolved: unresolved,
+    missingSnapshotCount: missingSnapshotCount,
+    directoryError: directoryError
+  };
+}
+
+/* Admin-gated non-destructive apply: fills ONLY blank Advisor_Emails and/or blank Chair_Email
+   cells in Students under a script lock (never overwrites existing values). */
+function applyAutoPopulateAdvisorEmails(items) {
+  const actor = assertAdminOrGpc_();
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) {
+    return { updated: 0, skipped: 0, updatedAdvisorCount: 0, updatedChairCount: 0 };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const S = C_().SHEETS;
+    invalidateTable_(S.STUDENTS);
+    const students = readTable_(S.STUDENTS);
+    const byEmail = {};
+    students.forEach(function(s) {
+      const em = normEmail_(s.Email);
+      if (em) byEmail[em] = s;
+    });
+
+    let updated = 0;
+    let skipped = 0;
+    let updatedAdvisorCount = 0;
+    let updatedChairCount = 0;
+    const now = nowIso_();
+
+    list.forEach(function(item) {
+      if (!item || typeof item !== 'object') return;
+      const email = normEmail_(item.email || item.Email);
+      const row = byEmail[email];
+      if (!row) {
+        skipped++;
+        return;
+      }
+
+      const rawAdvisors = item.suggestedAdvisorEmails !== undefined ? item.suggestedAdvisorEmails : (item.advisorEmails || '');
+      const validAdvisors = [];
+      splitList_(rawAdvisors).forEach(function(em) {
+        if (/^[^@\s]+@uw\.edu$/i.test(em) && validAdvisors.indexOf(em) === -1) validAdvisors.push(em);
+      });
+
+      const rawChair = normEmail_(item.suggestedChairEmail !== undefined ? item.suggestedChairEmail : (item.chairEmail || ''));
+      const validChair = /^[^@\s]+@uw\.edu$/i.test(rawChair) ? rawChair : '';
+
+      const fields = {};
+      if (!String(row.Advisor_Emails || '').trim() && item.fillAdvisor !== false && validAdvisors.length) {
+        fields.Advisor_Emails = validAdvisors.join(', ');
+        updatedAdvisorCount++;
+      }
+      if (!String(row.Chair_Email || '').trim() && item.fillChair !== false && validChair) {
+        fields.Chair_Email = validChair;
+        updatedChairCount++;
+      }
+
+      if (Object.keys(fields).length) {
+        fields.Updated_At = now;
+        updateRow_(S.STUDENTS, row._row, fields);
+        updated++;
+      } else {
+        skipped++;
+      }
+    });
+
+    SpreadsheetApp.flush();
+    logEvent_({
+      action: 'AUTO_POPULATE_ADVISOR_EMAILS',
+      evaluationId: 'Students',
+      details: {
+        updated: updated,
+        skipped: skipped,
+        updatedAdvisorCount: updatedAdvisorCount,
+        updatedChairCount: updatedChairCount
+      },
+      actorEmail: actor
+    });
+    return {
+      updated: updated,
+      skipped: skipped,
+      updatedAdvisorCount: updatedAdvisorCount,
+      updatedChairCount: updatedChairCount
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeRosterCourseKey_,
@@ -814,6 +1267,11 @@ if (typeof module !== 'undefined' && module.exports) {
     formatDaysAgoLabel_,
     maxIsoTimestamp_,
     computeRosterButtonFreshness_,
+    parseMyGradAdvisorChairEntries_,
+    matchAdvisorNamesToEmails_,
+    previewAutoPopulateAdvisorEmails,
+    applyAutoPopulateAdvisorEmails,
+    saveInstructorsBatch,
     rosterPageData
   };
 }

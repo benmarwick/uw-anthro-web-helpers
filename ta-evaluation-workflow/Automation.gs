@@ -47,7 +47,7 @@ function checkRemindersAndEscalations_() {
         const due = dueDateForStep_(row.term, stageActionForStatus_(row.status), stepStartFromExpiry_(row.tokenExpiry));
         if (!isPastDue_(due)) return;
         updateRow_(row.rowNum, { status: C_().STATUSES.ESCALATED });
-        act = { kind: 'escalate', days: Math.floor((now - new Date(row.lastActionDate)) / dayMs) };
+        act = { kind: 'escalate', days: Math.max(1, Math.floor((now - due) / dayMs)) };
       }
     } finally {
       lock.releaseLock();

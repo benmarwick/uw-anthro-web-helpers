@@ -40,6 +40,7 @@
 <script>
   var DATA = <?!= dataJson ?> || {};
   var LAST_DATA = null;
+  var DIRTY_FIELDS = {};
   var COMMENT_STATUS = {
     SUBMITTED: 'Needs check',
     CHECKED: 'Checked',
@@ -87,9 +88,52 @@
     return pill;
   }
 
-  function load(keepMsg) {
+  function captureUnsavedReleaseDrafts(excludeId) {
+    var out = {};
+    Object.keys(DIRTY_FIELDS).forEach(function (eid) {
+      if (!DIRTY_FIELDS[eid]) return;
+      if (excludeId && (eid === 'r_' + excludeId || eid === 'n_' + excludeId || eid === 'o_' + excludeId || eid === 'd_' + excludeId || eid === 'i_' + excludeId || eid === 's_' + excludeId)) return;
+      var el = document.getElementById(eid);
+      if (!el) return;
+      out[eid] = el.type === 'checkbox' ? { checked: !!el.checked } : { value: el.value };
+    });
+    return out;
+  }
+
+  function restoreUnsavedReleaseDrafts(drafts) {
+    if (!drafts) return;
+    Object.keys(drafts).forEach(function (eid) {
+      var el = document.getElementById(eid);
+      if (!el || el.disabled) return;
+      var entry = drafts[eid];
+      if (el.type === 'checkbox') {
+        el.checked = !!entry.checked;
+      } else {
+        el.value = entry.value;
+        if (/^[rn]_/.test(eid) && String(entry.value || '').trim() && el.closest) {
+          var det = el.closest('details');
+          if (det) det.open = true;
+        }
+        if (/^o_/.test(eid)) {
+          var cb = document.getElementById('i_' + eid.slice(2));
+          if (cb) cb.disabled = el.value !== 'Raised as an interim check-in';
+        }
+      }
+      DIRTY_FIELDS[eid] = true;
+    });
+  }
+
+  function clearDirtyForCard(cardId) {
+    if (!cardId) return;
+    ['r_', 'n_', 'o_', 'd_', 'i_', 's_'].forEach(function (p) { delete DIRTY_FIELDS[p + cardId]; });
+  }
+
+  function load(keepMsg, excludeId) {
     var code = q();
     if (!code) { say('Choose a quarter and year first.', 'bad'); return; }
+    var savedDrafts = keepMsg ? captureUnsavedReleaseDrafts(excludeId || '') : {};
+    if (excludeId) clearDirtyForCard(excludeId);
+    if (!keepMsg) DIRTY_FIELDS = {};
     var loadBtn = document.getElementById('load');
     loadBtn.disabled = true;
     if (!keepMsg) say('Loading…');
@@ -148,11 +192,19 @@
         say('Releasing records…');
         call('releaseRecords', yr).then(function (n) { say(n + ' record(s) released.', 'ok'); load(true); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
       };
+      restoreUnsavedReleaseDrafts(savedDrafts);
     }).catch(function (e) { say(e.message, 'bad'); })
       .then(function () { loadBtn.disabled = false; });
   }
 
+  document.querySelector('main').addEventListener('input', function (e) {
+    var eid = e.target && e.target.id;
+    if (eid && /^(?:[rnodis]_|yr$)/.test(eid)) DIRTY_FIELDS[eid] = true;
+  });
+
   document.querySelector('main').addEventListener('change', function (e) {
+    var eid = e.target && e.target.id;
+    if (eid && /^(?:[rnodis]_|yr$)/.test(eid)) DIRTY_FIELDS[eid] = true;
     var fid = e.target.getAttribute && e.target.getAttribute('data-outcome');
     if (!fid) return;
     var cb = document.getElementById('i_' + fid);
@@ -166,26 +218,26 @@
     var t = e.target, id;
     if ((id = t.getAttribute('data-check'))) {
       t.disabled = true;
-      call('checkComment', id).then(function () { say('Marked as passing the check.', 'ok'); load(true); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+      call('checkComment', id).then(function () { say('Marked as passing the check.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
     }
     if ((id = t.getAttribute('data-resolve'))) {
       t.disabled = true;
-      call('resolveComment', id).then(function () { say('Resolved.', 'ok'); load(true); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+      call('resolveComment', id).then(function () { say('Resolved.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
     }
     if ((id = t.getAttribute('data-return'))) {
       t.disabled = true;
       call('returnComment', id, document.getElementById('r_' + id).value, document.getElementById('n_' + id).value)
-        .then(function (until) { say('Returned; the instructor can revise until ' + until + '.', 'ok'); load(true); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+        .then(function (until) { say('Returned; the instructor can revise until ' + until + '.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
     }
     if ((id = t.getAttribute('data-close'))) {
       t.disabled = true;
       call('closeFollowup', id, document.getElementById('o_' + id).value, document.getElementById('d_' + id).value, document.getElementById('i_' + id).checked)
-        .then(function () { say('Recorded.', 'ok'); load(true); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+        .then(function () { say('Recorded.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
     }
     if ((id = t.getAttribute('data-syn'))) {
       t.disabled = true;
       call('saveSynthesis', id, document.getElementById('s_' + id).value)
-        .then(function () { say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); })
+        .then(function () { delete DIRTY_FIELDS['s_' + id]; say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); })
         .then(function () { t.disabled = false; });
     }
   });

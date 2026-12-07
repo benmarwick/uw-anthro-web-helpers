@@ -16,6 +16,7 @@
 <?!= include_('Common') ?>
 <script>
   var D = null;
+  var DIRTY_CARDS = {};
   var GPC_NOTE_LABELS = {
     gpcOnly: 'Student note (GPC only)',
     gpcOnlyAdvising: 'Advising note (GPC only)',
@@ -79,18 +80,66 @@
 
   function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
 
-  function load() {
+  function cardIdFromControl(el) {
+    if (!el) return '';
+    var chk = el.getAttribute && el.getAttribute('data-chk');
+    if (chk) return chk;
+    var eid = el.id || '';
+    var m = /^(?:fr|sa|or|aq|td|lt|cn|rt|er|ed|as)_(.+)$/.exec(eid);
+    return m ? m[1] : '';
+  }
+
+  function captureUnsavedProgramDrafts(excludeId) {
+    var out = {};
+    Object.keys(DIRTY_CARDS).forEach(function (cid) {
+      if (!DIRTY_CARDS[cid] || cid === excludeId) return;
+      var fields = {};
+      ['fr_', 'sa_', 'or_', 'aq_', 'td_', 'lt_', 'cn_', 'rt_', 'er_', 'ed_', 'as_'].forEach(function (pref) {
+        var el = document.getElementById(pref + cid);
+        if (el) fields[pref] = el.value;
+      });
+      var chks = Array.prototype.map.call(document.querySelectorAll('[data-chk="' + cid + '"]'), function (c) { return !!c.checked; });
+      out[cid] = { fields: fields, chks: chks };
+    });
+    return out;
+  }
+
+  function restoreUnsavedProgramDrafts(drafts) {
+    if (!drafts) return;
+    Object.keys(drafts).forEach(function (cid) {
+      var d = drafts[cid];
+      if (!d) return;
+      var restoredAny = false;
+      Object.keys(d.fields || {}).forEach(function (pref) {
+        var el = document.getElementById(pref + cid);
+        if (el) { el.value = d.fields[pref]; restoredAny = true; }
+      });
+      var chkEls = document.querySelectorAll('[data-chk="' + cid + '"]');
+      if (chkEls && chkEls.length && Array.isArray(d.chks)) {
+        Array.prototype.forEach.call(chkEls, function (c, idx) {
+          if (idx < d.chks.length) { c.checked = !!d.chks[idx]; restoredAny = true; }
+        });
+      }
+      if (restoredAny) DIRTY_CARDS[cid] = true;
+    });
+  }
+
+  function load(excludeId) {
+    var savedDrafts = captureUnsavedProgramDrafts(excludeId || '');
+    if (excludeId) delete DIRTY_CARDS[excludeId];
     call('programViewData', document.getElementById('sf').value).then(function (d) {
       D = d;
       var sel = document.getElementById('sf');
       if (sel.options.length === 1) d.subfields.forEach(function (s) { sel.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>'); });
       document.getElementById('list').innerHTML = d.reviews.length ? d.reviews.map(card).join('') : '<p class="muted">No reviews to show.</p>';
+      restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) { say(e.message, 'bad'); });
     call('alertTracker').then(function (a) {
       document.getElementById('alerts').innerHTML = a.length ? '<table class="rows"><thead><tr><th>Student</th><th>Alert quarter</th><th>Due (10th business day)</th><th>Petition until</th><th>Sent</th></tr></thead><tbody>' +
         a.map(function (x) { return '<tr><td>' + esc(x.student) + '</td><td>' + esc(x.quarter) + '</td><td>' + esc(x.due) + '</td><td>' + esc(x.petitionUntil) + '</td><td>' +
           (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<p class="muted">No Alert recommendations.</p>';
+      restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) { document.getElementById('alerts').innerHTML = '<div class="warnbox">The Alert tracker could not load: ' + esc(e.message) + '</div>'; });
   }
 
@@ -101,9 +150,16 @@
     return p;
   }
 
+  function markCardDirty(e) {
+    var cid = cardIdFromControl(e && e.target);
+    if (cid) DIRTY_CARDS[cid] = true;
+  }
+  document.querySelector('main').addEventListener('input', markCardDirty);
+  document.querySelector('main').addEventListener('change', markCardDirty);
+
   document.querySelector('main').addEventListener('click', function (e) {
     var t = e.target, id;
-    if ((id = t.getAttribute('data-save'))) call('saveProgramStage', id, payload(id)).then(function () { say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); });
+    if ((id = t.getAttribute('data-save'))) call('saveProgramStage', id, payload(id)).then(function () { delete DIRTY_CARDS[id]; say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); });
     if ((id = t.getAttribute('data-gpconly'))) call('gpcOnlyNotes', id).then(function (n) {
       document.getElementById('g_' + id).innerHTML = '<div class="note">' + (Object.keys(n).length ? Object.keys(n).map(function (k) {
         return '<p><strong>' + esc(GPC_NOTE_LABELS[k] || humanizeKey(k)) + ':</strong> ' + nl2br(n[k]) + '</p>';
@@ -112,14 +168,14 @@
     if ((id = t.getAttribute('data-release'))) {
       var all = Array.prototype.every.call(document.querySelectorAll('[data-chk="' + id + '"]'), function (c) { return c.checked; });
       call('saveProgramStage', id, payload(id)).then(function () { return call('releaseLetter', id, all); })
-        .then(function () { say('Letter released to the student.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); });
+        .then(function () { say('Letter released to the student.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
     }
-    if ((id = t.getAttribute('data-return'))) call('returnToAdvisor', id, val('rt_' + id)).then(function (u) { say('Returned to the advisor until ' + u + '.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); });
+    if ((id = t.getAttribute('data-return'))) call('returnToAdvisor', id, val('rt_' + id)).then(function (u) { say('Returned to the advisor until ' + u + '.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
     if (t.getAttribute('data-esc')) { id = t.getAttribute('data-id'); call('resolveEscalationAction', id, t.getAttribute('data-esc'), val('er_' + id), val('ed_' + id))
-      .then(function (s) { say('Now ' + s + '.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); }); }
-    if ((id = t.getAttribute('data-asent'))) call('recordAlertSent', id, val('as_' + id)).then(function () { say('Recorded.', 'ok'); load(); }).catch(function (er) { say(er.message, 'bad'); });
+      .then(function (s) { say('Now ' + s + '.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); }); }
+    if ((id = t.getAttribute('data-asent'))) call('recordAlertSent', id, val('as_' + id)).then(function () { say('Recorded.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
   });
-  document.getElementById('sf').onchange = load;
+  document.getElementById('sf').onchange = function () { load(); };
   load();
 </script>
 </body>

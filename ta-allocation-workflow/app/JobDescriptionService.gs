@@ -59,7 +59,7 @@ function findActiveJobDescriptionRow_(jdRows, asg) {
   const asgTa = String(asg.TA_Email || '').trim().toLowerCase();
   const asgInstr = String(asg.Instructor_Email || '').trim().toLowerCase();
   const asgJdSt = String(asg.Job_Desc_Status || '').trim().toUpperCase();
-  const ignoreStaleCompleted = (!asgJdSt || asgJdSt === 'NOT_SENT' || asgJdSt === 'INSTRUCTOR_PENDING');
+  const ignoreStaleCompleted = (!asgJdSt || asgJdSt === 'NOT_SENT' || asgJdSt === 'AWAITING_TA_ACCEPT' || asgJdSt === 'INSTRUCTOR_PENDING');
 
   const matches = jdRows.filter(function (j) {
     if (!j) return false;
@@ -177,8 +177,8 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
     return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + curJdStatus + ').' };
   }
 
-  // Wave L11: when sending a fresh invite for NOT_SENT or INSTRUCTOR_PENDING, supersede any orphaned old JD rows
-  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'INSTRUCTOR_PENDING') {
+  // Wave L11: when sending a fresh invite for NOT_SENT/AWAITING_TA_ACCEPT/INSTRUCTOR_PENDING, supersede any orphaned old JD rows
+  if (!curJdStatus || curJdStatus === 'NOT_SENT' || curJdStatus === 'AWAITING_TA_ACCEPT' || curJdStatus === 'INSTRUCTOR_PENDING') {
     supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
   }
 
@@ -209,6 +209,7 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
     senderName: mail.senderName,
     replyTo: mail.replyTo,
     templateCode: mail.templateCode,
+    cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
     cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
     entityId: asg.Assignment_ID || ''
   });
@@ -271,6 +272,9 @@ function sendInstructorJobDescriptionInvite(assignmentId) {
 function getJobDescriptionData(token) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Job Description link is missing or invalid.');
+  }
   const allAssignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
   const allJdRows = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
 
@@ -323,7 +327,7 @@ function getJobDescriptionData(token) {
   const roleInfo = resolveJobDescriptionViewerRole_(email, instrEmail, taEmail, effectiveJdStatus, admin);
 
   if (!roleInfo.canActAsInstructor && !roleInfo.canActAsTa) {
-    throw new Error('This Job Description form is restricted to the course instructor (' + instrEmail + ') and assigned TA (' + taEmail + ').');
+    throw new Error('Access denied: you are not authorized to access this Job Description form.');
   }
 
   return {
@@ -350,100 +354,121 @@ function getJobDescriptionData(token) {
   };
 }
 
+function getJobDescriptionByToken(token) {
+  const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Job Description link is missing or invalid.');
+  }
+  return getJobDescriptionData(tok);
+}
+
 function submitInstructorJobDescription(token, payload) {
   const email = assertUwUser_();
+  const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Job Description link is missing or invalid.');
+  }
   const checkedPayload = Object.assign({ meetingCadence: '' }, payload || {});
   const err = validateJobDescriptionDraft_(checkedPayload);
   if (err) throw new Error(err);
 
-  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const asgHeaders = SHEET_SCHEMAS_.Assignments;
-  const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
-    return String(r.Job_Desc_Token || '').trim() === String(token || '').trim();
-  });
-  if (!asg) throw new Error('Assignment not found for this token.');
-  const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
-  if (email !== instrEmail && !isAdminEmail_(email)) {
-    throw new Error('Only the course instructor (' + instrEmail + ') or GPC can submit the instructor draft.');
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another Job Description update is in progress. Please retry in a few seconds.');
   }
-
-  const now = new Date().toISOString();
-  const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
-  const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
-  const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
-
-  const jdId = existing ? existing.Job_Desc_ID : ('JD-' + asg.Assignment_ID);
-  const rec = {
-    Job_Desc_ID: jdId,
-    Assignment_ID: asg.Assignment_ID,
-    Cycle_ID: asg.Cycle_ID,
-    Quarter: asg.Quarter,
-    Course_Code: asg.Course_Code,
-    Instructor_Email: instrEmail,
-    TA_Email: String(asg.TA_Email || '').trim().toLowerCase(),
-    Status: 'TA_REVIEW_PENDING',
-    Token: token,
-    Duties_JSON: JSON.stringify(payload.selectedDuties),
-    Weekly_Hours: Number(payload.weeklyHours),
-    Meeting_Cadence: String(payload.meetingCadence || '').trim(),
-    Expectations_Text: String(payload.expectationsText || '').trim(),
-    Feedback_Plan_Text: String(payload.feedbackPlanText || '').trim(),
-    Instructor_Signed_At: now,
-    TA_Signed_At: '',
-    TA_Notes: '',
-    PDF_File_ID: '',
-    PDF_URL: ''
-  };
-
-  if (existing) {
-    jdTab.getRange(existing._rowNumber, 1, 1, jdHeaders.length)
-      .setValues([jdHeaders.map(function (h) { return rec[h] !== undefined ? rec[h] : ''; })]);
-  } else {
-    appendTabObject_(CONFIG.TABS.JOB_DESCRIPTIONS, rec);
-  }
-
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('TA_REVIEW_PENDING');
-
-  // Notify TA to review and countersign (plain prose with inline link)
-  const appUrl = getAppUrl_();
-  const jdUrl = appUrl ? (appUrl + '?view=job-description&token=' + encodeURIComponent(token)) : '';
-  const settings = getSettings_();
-  const profName = typeof formatProfessorName_ === 'function'
-    ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
-    : String(asg.Instructor_Name || 'your course instructor').trim();
-  if (rec.TA_Email) {
-    const jdInvite = renderTaAllocEmail_({
-      settings: settings,
-      greeting: 'Dear ' + firstNameOf_(asg.TA_Name) + ',',
-      before: [
-        epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
-        epara_(
-          et_('Please '),
-          jdUrl ? el_('review and sign the Teaching Assistant Job Description form', jdUrl) : et_('review and sign the Teaching Assistant Job Description form'),
-          et_(' before the first day of class, confirming the selected duties, estimated weekly hours, expectations for satisfactory performance, and written feedback plan.')
-        )
-      ],
-      after: [
-        epara_(et_('Once you sign, a completed PDF copy is archived automatically and emailed to ' + settings.ADVISOR_EMAIL + ', ' + profName + ', and you.'))
-      ],
-      signInNote: 'Open this link while signed in to Google as ' + rec.TA_Email + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
-      referenceId: jdId
+  try {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+      return String(r.Job_Desc_Token || '').trim() === tok;
     });
-    sendFormattedTaEmail_({
-      to: rec.TA_Email,
-      subject: settings.EMAIL_PREFIX_ALLOC + ' Review & Sign TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
-      body: jdInvite.body,
-      htmlBody: jdInvite.htmlBody,
-      senderName: jdInvite.senderName,
-      replyTo: jdInvite.replyTo,
-      templateCode: 'JD-TA-INVITE',
-      cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
-      entityId: jdId
-    });
-  }
+    if (!asg) throw new Error('Assignment not found for this token.');
+    const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
+    if (email !== instrEmail && !isAdminEmail_(email)) {
+      throw new Error('Access denied: you are not authorized to submit this instructor Job Description.');
+    }
 
-  logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', { dutiesCount: payload.selectedDuties.length });
-  return { success: true, jobDescId: jdId, status: 'TA_REVIEW_PENDING' };
+    const now = new Date().toISOString();
+    const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
+    const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
+    const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
+
+    const jdId = existing ? existing.Job_Desc_ID : ('JD-' + asg.Assignment_ID);
+    const rec = {
+      Job_Desc_ID: jdId,
+      Assignment_ID: asg.Assignment_ID,
+      Cycle_ID: asg.Cycle_ID,
+      Quarter: asg.Quarter,
+      Course_Code: asg.Course_Code,
+      Instructor_Email: instrEmail,
+      TA_Email: String(asg.TA_Email || '').trim().toLowerCase(),
+      Status: 'TA_REVIEW_PENDING',
+      Token: tok,
+      Duties_JSON: JSON.stringify(payload.selectedDuties),
+      Weekly_Hours: Number(payload.weeklyHours),
+      Meeting_Cadence: String(payload.meetingCadence || '').trim(),
+      Expectations_Text: String(payload.expectationsText || '').trim(),
+      Feedback_Plan_Text: String(payload.feedbackPlanText || '').trim(),
+      Instructor_Signed_At: now,
+      TA_Signed_At: '',
+      TA_Notes: '',
+      PDF_File_ID: '',
+      PDF_URL: ''
+    };
+
+    if (existing) {
+      jdTab.getRange(existing._rowNumber, 1, 1, jdHeaders.length)
+        .setValues([jdHeaders.map(function (h) { return rec[h] !== undefined ? rec[h] : ''; })]);
+    } else {
+      appendTabObject_(CONFIG.TABS.JOB_DESCRIPTIONS, rec);
+    }
+
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('TA_REVIEW_PENDING');
+
+    // Notify TA to review and countersign (plain prose with inline link)
+    const appUrl = getAppUrl_();
+    const jdUrl = appUrl ? (appUrl + '?view=job-description&token=' + encodeURIComponent(tok)) : '';
+    const settings = getSettings_();
+    const profName = typeof formatProfessorName_ === 'function'
+      ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
+      : String(asg.Instructor_Name || 'your course instructor').trim();
+    if (rec.TA_Email) {
+      const jdInvite = renderTaAllocEmail_({
+        settings: settings,
+        greeting: 'Dear ' + firstNameOf_(asg.TA_Name) + ',',
+        before: [
+          epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
+          epara_(
+            et_('Please '),
+            jdUrl ? el_('review and sign the Teaching Assistant Job Description form', jdUrl) : et_('review and sign the Teaching Assistant Job Description form'),
+            et_(' before the first day of class, confirming the selected duties, estimated weekly hours, expectations for satisfactory performance, and written feedback plan.')
+          )
+        ],
+        after: [
+          epara_(et_('Once you sign, a completed PDF copy is archived automatically and emailed to ' + settings.ADVISOR_EMAIL + ', ' + profName + ', and you.'))
+        ],
+        signInNote: 'Open this link while signed in to Google as ' + rec.TA_Email + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
+        referenceId: jdId
+      });
+      sendFormattedTaEmail_({
+        to: rec.TA_Email,
+        subject: settings.EMAIL_PREFIX_ALLOC + ' Review & Sign TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
+        body: jdInvite.body,
+        htmlBody: jdInvite.htmlBody,
+        senderName: jdInvite.senderName,
+        replyTo: jdInvite.replyTo,
+        templateCode: 'JD-TA-INVITE',
+        cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+        cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+        entityId: jdId
+      });
+    }
+
+    logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', { dutiesCount: payload.selectedDuties.length });
+    return { success: true, jobDescId: jdId, status: 'TA_REVIEW_PENDING' };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 function generateJobDescriptionPdf_(asg, jdRec) {
@@ -495,76 +520,89 @@ function generateJobDescriptionPdf_(asg, jdRec) {
 
 function submitTaJobDescriptionSignoff(token, taNotes) {
   const email = assertUwUser_();
-
-  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
-  const asgHeaders = SHEET_SCHEMAS_.Assignments;
-  const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
-    return String(r.Job_Desc_Token || '').trim() === String(token || '').trim();
-  });
-  if (!asg) throw new Error('Assignment not found.');
-
-  const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
-  if (email !== taEmail && !isAdminEmail_(email)) {
-    throw new Error('Only the assigned TA (' + taEmail + ') or GPC can countersign this form.');
+  const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Job Description link is missing or invalid.');
   }
 
-  const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
-  const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
-  const jd = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
-  if (!jd) throw new Error('Instructor has not submitted the Job Description draft yet.');
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another Job Description update is in progress. Please retry in a few seconds.');
+  }
+  try {
+    const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+      return String(r.Job_Desc_Token || '').trim() === tok;
+    });
+    if (!asg) throw new Error('Assignment not found.');
 
-  const now = new Date().toISOString();
-  jd.TA_Signed_At = now;
-  jd.TA_Notes = String(taNotes || '').trim();
-  jd.Status = 'COMPLETED';
+    const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
+    if (email !== taEmail && !isAdminEmail_(email)) {
+      throw new Error('Access denied: you are not authorized to countersign this Job Description.');
+    }
 
-  const pdf = generateJobDescriptionPdf_(asg, jd);
-  jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('Status') + 1).setValue('COMPLETED');
-  jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('TA_Signed_At') + 1).setValue(now);
-  jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('TA_Notes') + 1).setValue(jd.TA_Notes);
-  jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('PDF_File_ID') + 1).setValue(pdf.fileId);
-  jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('PDF_URL') + 1).setValue(pdf.url);
+    const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
+    const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
+    const jd = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
+    if (!jd) throw new Error('Instructor has not submitted the Job Description draft yet.');
 
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('COMPLETED');
-  asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_PDF_URL') + 1).setValue(pdf.url);
+    const now = new Date().toISOString();
+    jd.TA_Signed_At = now;
+    jd.TA_Notes = String(taNotes || '').trim();
+    jd.Status = 'COMPLETED';
 
-  const settings = getSettings_();
-  const profName = typeof formatProfessorName_ === 'function'
-    ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
-    : String(asg.Instructor_Name || 'Instructor').trim();
-  const taFirst = typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name) : String(asg.TA_Name || 'TA').trim();
-  const recipients = [settings.ADVISOR_EMAIL, asg.Instructor_Email, asg.TA_Email].filter(Boolean).join(',');
-  const doneMail = renderTaAllocEmail_({
-    settings: settings,
-    greeting: 'Dear ' + profName + ' and ' + taFirst + ',',
-    before: [
-      epara_(
-        et_('Both parties have signed the Teaching Assistant Job Description form for '),
-        eb_(asg.Course_Code + ' (' + asg.Quarter + ')'),
-        et_('. The signed PDF is attached to this email, and you can also '),
-        pdf.url ? el_('open the archived Job Description PDF', pdf.url) : et_('view the archived Job Description PDF'),
-        et_(' in UW Anthropology Drive.')
-      ),
-      epara_(et_('Instructor: ' + profName + ' (' + asg.Instructor_Email + '). Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ').'))
-    ],
-    after: [epara_(et_('A copy has been delivered automatically to ' + settings.ADVISOR_EMAIL + '.'))],
-    referenceId: jd.Job_Desc_ID
-  });
-  sendFormattedTaEmail_({
-    to: recipients,
-    subject: settings.EMAIL_PREFIX_ALLOC + ' Completed TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
-    body: doneMail.body,
-    htmlBody: doneMail.htmlBody,
-    senderName: doneMail.senderName,
-    replyTo: doneMail.replyTo,
-    attachments: [pdf.blob],
-    templateCode: 'JD-COMPLETED',
-    cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
-    entityId: jd.Job_Desc_ID
-  });
+    const pdf = generateJobDescriptionPdf_(asg, jd);
+    jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('Status') + 1).setValue('COMPLETED');
+    jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('TA_Signed_At') + 1).setValue(now);
+    jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('TA_Notes') + 1).setValue(jd.TA_Notes);
+    jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('PDF_File_ID') + 1).setValue(pdf.fileId);
+    jdTab.getRange(jd._rowNumber, jdHeaders.indexOf('PDF_URL') + 1).setValue(pdf.url);
 
-  logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', { pdfFileId: pdf.fileId });
-  return { success: true, status: 'COMPLETED', pdfUrl: pdf.url };
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_Status') + 1).setValue('COMPLETED');
+    asgTab.getRange(asg._rowNumber, asgHeaders.indexOf('Job_Desc_PDF_URL') + 1).setValue(pdf.url);
+
+    const settings = getSettings_();
+    const profName = typeof formatProfessorName_ === 'function'
+      ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
+      : String(asg.Instructor_Name || 'Instructor').trim();
+    const taFirst = typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name) : String(asg.TA_Name || 'TA').trim();
+    const recipients = [settings.ADVISOR_EMAIL, asg.Instructor_Email, asg.TA_Email].filter(Boolean).join(',');
+    const doneMail = renderTaAllocEmail_({
+      settings: settings,
+      greeting: 'Dear ' + profName + ' and ' + taFirst + ',',
+      before: [
+        epara_(
+          et_('Both parties have signed the Teaching Assistant Job Description form for '),
+          eb_(asg.Course_Code + ' (' + asg.Quarter + ')'),
+          et_('. The signed PDF is attached to this email, and you can also '),
+          pdf.url ? el_('open the archived Job Description PDF', pdf.url) : et_('view the archived Job Description PDF'),
+          et_(' in UW Anthropology Drive.')
+        ),
+        epara_(et_('Instructor: ' + profName + ' (' + asg.Instructor_Email + '). Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ').'))
+      ],
+      after: [epara_(et_('A copy has been delivered automatically to ' + settings.ADVISOR_EMAIL + '.'))],
+      referenceId: jd.Job_Desc_ID
+    });
+    sendFormattedTaEmail_({
+      to: recipients,
+      subject: settings.EMAIL_PREFIX_ALLOC + ' Completed TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
+      body: doneMail.body,
+      htmlBody: doneMail.htmlBody,
+      senderName: doneMail.senderName,
+      replyTo: doneMail.replyTo,
+      attachments: [pdf.blob],
+      templateCode: 'JD-COMPLETED',
+      cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+      cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
+      entityId: jd.Job_Desc_ID
+    });
+
+    logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', { pdfFileId: pdf.fileId });
+    return { success: true, status: 'COMPLETED', pdfUrl: pdf.url };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 /**
@@ -574,6 +612,9 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
 function resetJobDescriptionForAssignment(token) {
   const actor = assertAdmin_();
   const tok = String(token || '').trim();
+  if (!tok) {
+    throw new Error('Job Description link is missing or invalid.');
+  }
   const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const asgHeaders = SHEET_SCHEMAS_.Assignments;
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
@@ -609,6 +650,7 @@ if (typeof module !== 'undefined' && module.exports) {
     findActiveJobDescriptionRow_,
     composeInstructorJobDescriptionInviteEmail_,
     getJobDescriptionData,
+    getJobDescriptionByToken,
     submitInstructorJobDescription,
     submitTaJobDescriptionSignoff
   };

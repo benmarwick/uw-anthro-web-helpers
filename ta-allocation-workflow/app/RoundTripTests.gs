@@ -37,13 +37,19 @@ function runLiveRoundTripTests(opts) {
     }
   }
 
-  // Ensure workspace is initialized & seeded
-  step('0. Bootstrap workspace, Drive archive folder, Part I Doc & 2027-28 seed', function () {
-    const res = bootstrapWorkspaceAndSeed2027_28();
-    if (!res.imported || res.imported.courses !== 40) {
-      throw new Error('Expected 40 seeded courses, got ' + JSON.stringify(res.imported));
+  // Ensure workspace sheets exist non-destructively (Wave AH2: never wipe live Courses/Criteria_Catalog!)
+  step('0. Verify workspace tabs, Drive archive folder, and Part I Doc (non-destructive)', function () {
+    initializeAllSheets();
+    const sNow = getSettings_();
+    if (!sNow.ARCHIVE_FOLDER_ID) {
+      throw new Error('ARCHIVE_FOLDER_ID is not configured in Settings. Run one-time bootstrap first.');
     }
-    return '40 courses, ' + res.imported.criteria + ' criteria, Part I Doc + Archive folder ready';
+    const courseCount = readTabObjects_(CONFIG.TABS.COURSES).length;
+    const critCount = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG).length;
+    if (courseCount < 1 || critCount < 1) {
+      throw new Error('Courses or Criteria_Catalog is empty (' + courseCount + ' courses, ' + critCount + ' criteria). Run initial seed first.');
+    }
+    return courseCount + ' courses, ' + critCount + ' criteria verified non-destructively';
   });
 
   const settings = getSettings_();

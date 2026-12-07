@@ -13,6 +13,86 @@
   var DATA = <?!= dataJson ?>;
   var page = null;
   var dirty = false;
+  var draftSaveTimer = null;
+
+  function draftStorageKey() {
+    return 'uw_anthro_cf_draft_' + String((DATA && DATA.token) || 'unknown');
+  }
+
+  function saveLocalDraftDebounced() {
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(function () {
+      draftSaveTimer = null;
+      try {
+        if (typeof localStorage === 'undefined') return;
+        var payload = gather();
+        payload._savedAt = new Date().toISOString();
+        localStorage.setItem(draftStorageKey(), JSON.stringify(payload));
+      } catch (e) {}
+    }, 600);
+  }
+
+  function clearLocalDraft() {
+    if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(draftStorageKey()); } catch (e) {}
+    var b = document.getElementById('draftRestoredBanner');
+    if (b) b.style.display = 'none';
+  }
+
+  function restoreLocalDraftIfPresent(isLocked) {
+    if (isLocked) return;
+    try {
+      if (typeof localStorage === 'undefined') return;
+      var raw = localStorage.getItem(draftStorageKey());
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return;
+      var restored = false;
+      if (saved.students && typeof saved.students === 'object') {
+        document.querySelectorAll('[data-student]').forEach(function (card) {
+          var em = card.getAttribute('data-student');
+          var st = saved.students[em];
+          if (!st || typeof st !== 'object') return;
+          card.querySelectorAll('[data-f]').forEach(function (el) {
+            if (el.disabled) return;
+            var k = el.getAttribute('data-f');
+            if (!Object.prototype.hasOwnProperty.call(st, k)) return;
+            if (el.type === 'radio') {
+              el.checked = (el.value === st[k]);
+              restored = true;
+            } else if (el.type === 'checkbox') {
+              el.checked = !!st[k];
+              restored = true;
+            } else {
+              el.value = String(st[k] == null ? '' : st[k]);
+              restored = true;
+            }
+          });
+          var isEnough = st.contact === 'enough';
+          var det = card.querySelector('[data-details]');
+          if (det) det.style.display = isEnough ? '' : 'none';
+          var fuBox = card.querySelector('[data-fu]');
+          if (fuBox) fuBox.style.display = (isEnough && st.followup) ? '' : 'none';
+        });
+      }
+      var sigEl = document.getElementById('sig');
+      if (sigEl && !sigEl.disabled && saved.signature !== undefined) { sigEl.value = String(saved.signature || ''); restored = true; }
+      var minsEl = document.getElementById('mins');
+      if (minsEl && !minsEl.disabled && saved.minutes !== undefined) { minsEl.value = String(saved.minutes || ''); restored = true; }
+      if (restored) {
+        dirty = true;
+        var b = document.getElementById('draftRestoredBanner');
+        if (b) {
+          b.style.display = 'block';
+          b.textContent = 'Restored unsaved local draft from this browser. Press Save draft or Submit Course Feedback to save to the server.';
+        }
+        document.querySelectorAll('textarea[maxlength]').forEach(function (t) {
+          var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
+          if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength');
+        });
+      }
+    } catch (e) {}
+  }
 
   window.addEventListener('beforeunload', function (e) {
     if (!dirty) return;
@@ -85,6 +165,7 @@
     } else if (page.status === 'SUBMITTED') {
       h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Submit Course Feedback again until ' + esc(page.due || 'the page closes') + '.</div>';
     }
+    h += '<div id="draftRestoredBanner" class="note" style="display:none"></div>';
     h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
     h += page.students.map(function (s, i) { return studentBlock(s, i, isReplaced); }).join('');
     var minOpts = [
@@ -93,7 +174,7 @@
       { value: 'over 15', label: 'over 15 minutes' }
     ];
     h += '<section class="card"><label for="sig">Type your name to sign this Graduate Student Course Feedback for ' + esc(page.offering) + '</label><input type="text" id="sig" value="' + esc(page.signature) + '">' +
-      '<label for="mins">How long did this take? <span class="help">Optional, for the pilot</span></label><select id="mins"><option value="">Choose…</option>' +
+      '<label for="mins">How long did this take? <span class="help">Optional</span></label><select id="mins"><option value="">Choose…</option>' +
       minOpts.map(function (m) { return '<option value="' + esc(m.value) + '"' + (m.value === page.minutes ? ' selected' : '') + '>' + esc(m.label) + '</option>'; }).join('') + '</select></section>';
     h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">Submit Course Feedback</button><div id="msg" role="status" aria-live="polite"></div></div>' +
       '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Submit Course Feedback again.</p>';
@@ -101,22 +182,24 @@
     var main = document.getElementById('main');
     var nmLink = document.getElementById('notMineLink');
     if (nmLink) nmLink.onclick = function (e) { e.preventDefault(); notMine(); };
-    main.oninput = function () { dirty = true; };
+    main.oninput = function () { dirty = true; if (!isFullyLocked) saveLocalDraftDebounced(); };
     main.onchange = function (e) {
       dirty = true;
       var card = e.target.closest('[data-student]');
-      if (!card) return;
-      if (e.target.getAttribute('data-f') === 'contact') {
-        var isEnough = e.target.value === 'enough';
-        card.querySelector('[data-details]').style.display = isEnough ? '' : 'none';
-        if (!isEnough) {
-          var fu = card.querySelector('[data-f="followup"]');
-          if (fu) fu.checked = false;
-          var fuBox = card.querySelector('[data-fu]');
-          if (fuBox) fuBox.style.display = 'none';
+      if (card) {
+        if (e.target.getAttribute('data-f') === 'contact') {
+          var isEnough = e.target.value === 'enough';
+          card.querySelector('[data-details]').style.display = isEnough ? '' : 'none';
+          if (!isEnough) {
+            var fu = card.querySelector('[data-f="followup"]');
+            if (fu) fu.checked = false;
+            var fuBox = card.querySelector('[data-fu]');
+            if (fuBox) fuBox.style.display = 'none';
+          }
         }
+        if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
       }
-      if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
+      if (!isFullyLocked) saveLocalDraftDebounced();
     };
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
       var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
@@ -133,6 +216,7 @@
     } else if (page.closed && hasEditable) {
       document.getElementById('save').disabled = true;
     }
+    restoreLocalDraftIfPresent(isFullyLocked);
   }
 
   function gather() {
@@ -160,6 +244,7 @@
     say(final ? 'Submitting…' : 'Saving…');
     call('saveFeedbackPage', DATA.token, gather(), final).then(function (res) {
       dirty = false;
+      clearLocalDraft();
       var skippedNote = res && res.skipped ? ' Changes to comments you had already submitted were not saved; press Submit Course Feedback to send them.' : '';
       if (final) {
         if (page.closed) {

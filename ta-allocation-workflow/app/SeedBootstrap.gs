@@ -56,8 +56,9 @@ function createPart1GoogleDoc_(folder) {
   return { id: doc.getId(), url: doc.getUrl() };
 }
 
-function bootstrapWorkspaceAndSeed2027_28() {
+function bootstrapWorkspaceAndSeed2027_28(opts) {
   const actor = assertAdmin_();
+  const forceOverwrite = Boolean(opts && opts.forceOverwrite === true);
   initializeAllSheets();
   if (!getSettings_().APP_URL) setSettingValue_('APP_URL', CONFIG.APP_URL);
   const ensureDefaults = [
@@ -92,11 +93,27 @@ function bootstrapWorkspaceAndSeed2027_28() {
     setSettingValue_('PART1_DOC_ID', part1DocInfo.id);
   }
 
-  const imported = importSeedBundleJson(JSON.stringify(SEED_BUNDLE_2027_28_));
+  const coursesTab = getTab_(CONFIG.TABS.COURSES);
+  const catTab = getTab_(CONFIG.TABS.CRITERIA_CATALOG);
+  const mapTab = getTab_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const hasExistingPolicyData =
+    (coursesTab && coursesTab.getLastRow() > 1) ||
+    (catTab && catTab.getLastRow() > 1) ||
+    (mapTab && mapTab.getLastRow() > 1);
+
+  if (hasExistingPolicyData && !forceOverwrite) {
+    throw new Error(
+      'Refusing to overwrite non-empty Courses, Criteria_Catalog, or Course_Criteria_Map tabs. ' +
+      'Pass { forceOverwrite: true } only if you intentionally want to reset policy data to the 2027-28 seed.'
+    );
+  }
+
+  const imported = importSeedBundleJson(JSON.stringify(SEED_BUNDLE_2027_28_), { forceOverwrite: forceOverwrite });
   logAudit_('BOOTSTRAP_2027_28', 'Workbook', getMasterSpreadsheet_().getId(), '', 'Seeded', {
     archiveFolderId: archiveFolder.getId(),
     part1DocId: part1DocInfo.id,
     imported: imported,
+    forceOverwrite: forceOverwrite,
     actor: actor
   });
 

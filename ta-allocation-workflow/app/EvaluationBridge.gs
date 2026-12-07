@@ -1679,35 +1679,15 @@ function getUnifiedStudentProfile(studentEmail) {
     return String(a.Student_Email || '').trim().toLowerCase() === emailLower;
   });
 
-  // Wave AA8: Auto-parse unparsed OEA PDFs on load so per-quarter/per-course bars populate automatically
-  const unparsedOeaApps = studentApps.filter(function (a) {
-    return String(a.OEA_File_IDs || '').trim() && !String(a.OEA_Evals_JSON || '').trim();
-  });
-  if (unparsedOeaApps.length && typeof parseOeaEvaluationsForApplicationRow_ === 'function') {
-    try {
-      const appTab = typeof getTab_ === 'function' ? getTab_(CONFIG.TABS.APPLICATIONS) : null;
-      const liveHeaders = (appTab && appTab.getLastColumn && appTab.getLastColumn() >= 1)
-        ? appTab.getRange(1, 1, 1, appTab.getLastColumn()).getValues()[0].map(function (h) { return String(h || '').trim(); })
-        : null;
-      unparsedOeaApps.forEach(function (a) {
-        try {
-          const parsed = parseOeaEvaluationsForApplicationRow_(a, appTab, liveHeaders);
-          if (parsed && parsed.length) {
-            a.OEA_Evals_JSON = JSON.stringify(parsed);
-            if ((a.OEA_Mean_ACM === '' || a.OEA_Mean_ACM === null || a.OEA_Mean_ACM === undefined) && typeof summarizeOeaScores_ === 'function') {
-              const s = summarizeOeaScores_(parsed);
-              if (s && s.meanAcm !== null) a.OEA_Mean_ACM = s.meanAcm;
-            }
-          }
-        } catch (parseErr) {}
-      });
-    } catch (e) {}
-  }
-
+  // Wave AH2: Never run synchronous Drive OCR inside getUnifiedStudentProfile()
+  // (on-demand reparseStudentOeaEvals() remains available via button click).
   const oeaFileIds = [];
   const seenOeaId = {};
   studentApps.forEach(function (a) {
-    String(a.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean).forEach(function (fid) {
+    const fids = typeof extractOeaDriveFileIds_ === 'function'
+      ? extractOeaDriveFileIds_(a.OEA_File_IDs)
+      : String(a.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean);
+    fids.forEach(function (fid) {
       if (!seenOeaId[fid]) {
         seenOeaId[fid] = true;
         oeaFileIds.push(fid);
@@ -1735,11 +1715,16 @@ function getUnifiedStudentProfile(studentEmail) {
     gradFeedbackRecords: gradTables.gradFeedbackRecords
   });
 
-  // Wave AA4 + AA9: Policy 3.7 Academic Performance and Progress documentation
+  // Wave AA4 + AA9 + AH2: Policy 3.7 Academic Performance and Progress documentation (stored in Grad Review advising spreadsheet)
+  const readAdvRows = function (tabName) {
+    return typeof readAdvisingTabObjects_ === 'function'
+      ? readAdvisingTabObjects_(tabName, settings)
+      : readTabObjects_(tabName);
+  };
   let progressRows = [];
   try {
     const pTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) || 'Academic_Progress_Actions';
-    progressRows = readTabObjects_(pTab);
+    progressRows = readAdvRows(pTab);
   } catch (e) {
     progressRows = [];
   }
@@ -1759,7 +1744,7 @@ function getUnifiedStudentProfile(studentEmail) {
     profile.eligibility.policy37BlocksTa = true;
   }
 
-  // Wave AA5: GPA Meeting Log & TODO items (strictly restricted to GPA + GPC)
+  // Wave AA5 + AH2: GPA Meeting Log & TODO items (strictly restricted to GPA + GPC; stored in Grad Review advising spreadsheet)
   let noteRows = [];
   let todoRows = [];
   const canAccessGpaLog = typeof isGpaOrGpcEmail_ === 'function'
@@ -1768,11 +1753,11 @@ function getUnifiedStudentProfile(studentEmail) {
   if (canAccessGpaLog) {
     try {
       const nTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.GPA_MEETING_NOTES) || 'GPA_Meeting_Notes';
-      noteRows = readTabObjects_(nTab);
+      noteRows = readAdvRows(nTab);
     } catch (e) { noteRows = []; }
     try {
       const tTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.GPA_TODO_ITEMS) || 'GPA_Todo_Items';
-      todoRows = readTabObjects_(tTab);
+      todoRows = readAdvRows(tTab);
     } catch (e) { todoRows = []; }
   }
   const gpaLogBundle = (canAccessGpaLog && typeof getStudentGpaMeetingLog_ === 'function')
@@ -1901,6 +1886,8 @@ function getUnifiedStudentProfile(studentEmail) {
     policy37.advisorCommitteeAudit = advisorCommitteeAudit;
   }
 
+  const advisingSheetId = String((settings && settings.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || '1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q').trim();
+  const advisingSheetUrl = advisingSheetId ? ('https://docs.google.com/spreadsheets/d/' + advisingSheetId + '/edit') : masterSheetUrl;
   profile.oeaFileIds = oeaFileIds;
   profile.policy37 = policy37;
   profile.advisorCommitteeAudit = advisorCommitteeAudit;
@@ -1910,7 +1897,7 @@ function getUnifiedStudentProfile(studentEmail) {
     notes: gpaLogBundle.notes,
     hiddenNotes: gpaLogBundle.hiddenNotes,
     gpaTodosUrl: appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos',
-    sheetUrl: masterSheetUrl
+    sheetUrl: advisingSheetUrl
   };
   profile.safeModeActive = safeModeActive;
   profile.viewerEmail = actor;

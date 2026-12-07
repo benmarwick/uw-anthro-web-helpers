@@ -1593,7 +1593,8 @@ function buildBridgePanel(){
     }
 }
 
-function startAppBridge(){
+function startAppBridge(opts){
+    const deferReady = Boolean(opts && opts.deferReady);
     buildBridgePanel();
     if(!window.opener) return;
     const state = window.__uwMygradAudit = window.__uwMygradAudit || {};
@@ -1666,7 +1667,9 @@ function startAppBridge(){
 
     state.onMessage = onMessage;
     window.addEventListener('message', onMessage);
-    window.opener.postMessage({ type: 'mygrad-ready', version: 2, modes: SUPPORTED_MODES }, '*');
+    if(!deferReady){
+        window.opener.postMessage({ type: 'mygrad-ready', version: 2, modes: SUPPORTED_MODES }, '*');
+    }
 }
 
 /* ============================================================
@@ -1676,7 +1679,8 @@ function startAppBridge(){
 injectStyle();
 buildPanel();
 loadCache();
-startAppBridge();
+// Register message listener immediately, but defer posting mygrad-ready until after await gridReady()
+startAppBridge({ deferReady: true });
 
 (async function init(){
     const g = await gridReady();
@@ -1690,6 +1694,8 @@ startAppBridge();
     g.bind('dataBound', formatRows);
     hideBaseColumns(g);
     formatRows();
+    // Wave AH2: Announce mygrad-ready strictly AFTER gridReady() so opener apps never race an empty grid
+    startAppBridge();
 
     const rows = Array.prototype.slice.call(g.dataSource.data());
     const pending = rows.filter(d => !results[d.SystemKey]).length;

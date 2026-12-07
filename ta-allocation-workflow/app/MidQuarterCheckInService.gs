@@ -497,9 +497,9 @@ function mq_serializeAssignment_(asg) {
   };
 }
 
-function mq_serializeCheckIn_(ci) {
+function mq_serializeCheckIn_(ci, isAdmin) {
   if (!ci) return null;
-  return {
+  const base = {
     CheckIn_ID: String(ci.CheckIn_ID || '').trim(),
     Assignment_ID: String(ci.Assignment_ID || '').trim(),
     Cycle_ID: String(ci.Cycle_ID || '').trim(),
@@ -509,18 +509,21 @@ function mq_serializeCheckIn_(ci) {
     TA_Name: String(ci.TA_Name || '').trim(),
     Instructor_Name: String(ci.Instructor_Name || '').trim(),
     Status: mq_normalizeStatus_(ci),
-    Token: String(ci.Token || '').trim(),
     Invited_At: String(ci.Invited_At || '').trim(),
     Submitted_At: String(ci.Submitted_At || '').trim(),
     Going_Well: String(ci.Going_Well || '').trim(),
     Could_Be_Improved: String(ci.Could_Be_Improved || '').trim(),
     Timesheet_File_ID: String(ci.Timesheet_File_ID || '').trim(),
     Timesheet_URL: String(ci.Timesheet_URL || '').trim(),
-    Timesheet_Source: String(ci.Timesheet_Source || '').trim(),
-    GPC_Reviewed_By: String(ci.GPC_Reviewed_By || '').trim(),
-    GPC_Reviewed_At: String(ci.GPC_Reviewed_At || '').trim(),
-    GPC_Notes: String(ci.GPC_Notes || '').trim()
+    Timesheet_Source: String(ci.Timesheet_Source || '').trim()
   };
+  if (isAdmin) {
+    base.Token = String(ci.Token || '').trim();
+    base.GPC_Reviewed_By = String(ci.GPC_Reviewed_By || '').trim();
+    base.GPC_Reviewed_At = String(ci.GPC_Reviewed_At || '').trim();
+    base.GPC_Notes = String(ci.GPC_Notes || '').trim();
+  }
+  return base;
 }
 
 /**
@@ -547,7 +550,7 @@ function getMidQuarterCheckInPageData(token) {
   const checkInByAid = {};
   allCheckIns.forEach(function (ci) {
     const aid = String(ci.Assignment_ID || '').trim();
-    if (aid) checkInByAid[aid] = mq_serializeCheckIn_(ci);
+    if (aid) checkInByAid[aid] = mq_serializeCheckIn_(ci, isAdmin);
   });
 
   // (a) Tokenized mode
@@ -564,8 +567,7 @@ function getMidQuarterCheckInPageData(token) {
     const namedTa = mq_normEmail_(matchedCi.TA_Email);
     if (!isAdmin && viewerEmail !== namedTa) {
       throw new Error(
-        'Access denied: this Mid-Quarter TA Check-In link is assigned to ' + namedTa +
-        ', but you are signed in as ' + viewerEmail + '.'
+        'Access denied: you are not authorized to open this Mid-Quarter TA Check-In link.'
       );
     }
 
@@ -598,6 +600,17 @@ function getMidQuarterCheckInPageData(token) {
       ? taAssignments.map(mq_serializeAssignment_)
       : [mq_serializeAssignment_(matchedAsg)];
 
+    // FERPA IDOR fix (Wave AH2): strictly scope existingCheckInsByAssignment to this TA's own Assignment_IDs
+    const scopedCheckInsMap = {};
+    serializedAvail.forEach(function (a) {
+      if (a && a.Assignment_ID && checkInByAid[a.Assignment_ID]) {
+        scopedCheckInsMap[a.Assignment_ID] = checkInByAid[a.Assignment_ID];
+      }
+    });
+    if (aid && checkInByAid[aid]) {
+      scopedCheckInsMap[aid] = checkInByAid[aid];
+    }
+
     return {
       viewerEmail: viewerEmail,
       isAdmin: isAdmin,
@@ -608,8 +621,8 @@ function getMidQuarterCheckInPageData(token) {
       cycleId: String(matchedAsg.Cycle_ID || cycleId).trim(),
       activeAssignment: mq_serializeAssignment_(matchedAsg),
       availableAssignments: serializedAvail,
-      existingCheckIn: mq_serializeCheckIn_(matchedCi),
-      existingCheckInsByAssignment: checkInByAid,
+      existingCheckIn: mq_serializeCheckIn_(matchedCi, isAdmin),
+      existingCheckInsByAssignment: scopedCheckInsMap,
       legacyFormUrl: legacyFormUrl
     };
   }
@@ -1102,6 +1115,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     mq_quarterMatchesFilter_,
     mq_normalizeStatus_,
+    mq_serializeCheckIn_,
     buildDefaultMidQuarterInviteTemplate_,
     buildMidQuarterSummaryRows_,
     composeMidQuarterCheckInInviteEmail_,

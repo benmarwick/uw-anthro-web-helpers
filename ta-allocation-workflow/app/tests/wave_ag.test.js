@@ -434,8 +434,8 @@ test('Guard 1: Combined V8 global scope compiles cleanly across all 23 TA Alloca
   new vm.Script(taGs.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n\n'), { filename: 'combined_ta_23_wave_ag.gs' });
 
   const gprGs = fs.readdirSync(gprAppDir).filter(f => f.endsWith('.gs')).sort();
-  assert.strictEqual(gprGs.length, 24, 'Expected 24 Grad Review .gs files');
-  new vm.Script(gprGs.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(gprAppDir, f), 'utf8')).join('\n\n'), { filename: 'combined_gpr_24_wave_ag.gs' });
+  assert.strictEqual(gprGs.length, 25, 'Expected 25 Grad Review .gs files');
+  new vm.Script(gprGs.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(gprAppDir, f), 'utf8')).join('\n\n'), { filename: 'combined_gpr_25_wave_ag.gs' });
 });
 
 // ---------------------------------------------------------------------------

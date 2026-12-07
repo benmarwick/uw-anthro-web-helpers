@@ -278,11 +278,11 @@ function renderTaAllocEmail_(opts) {
 
 function sendFormattedTaEmail_(params) {
   const settings = getSettings_();
-  let cycleObj = params && params.cycle ? params.cycle : null;
-  if (!cycleObj && typeof getActiveCycleRow_ === 'function') {
-    try { cycleObj = getActiveCycleRow_(); } catch (e) {}
+  let cycleOrId = (params && (params.cycle || params.cycleId)) || null;
+  if (!cycleOrId && typeof getActiveCycleRow_ === 'function') {
+    try { cycleOrId = getActiveCycleRow_(); } catch (e) {}
   }
-  const guarded = applySafeModeEmailGuard_(params, settings, cycleObj || settings.ACTIVE_CYCLE_ID);
+  const guarded = applySafeModeEmailGuard_(params, settings, cycleOrId || settings.ACTIVE_CYCLE_ID);
   const options = {
     name: guarded.senderName || senderDisplayName_(settings),
     replyTo: guarded.replyTo || settings.GPC_EMAIL,
@@ -312,6 +312,7 @@ if (typeof module !== 'undefined' && module.exports) {
     senderDisplayName_,
     resolveSafeModeActive_,
     applySafeModeEmailGuard_,
-    renderTaAllocEmail_
+    renderTaAllocEmail_,
+    sendFormattedTaEmail_
   };
 }

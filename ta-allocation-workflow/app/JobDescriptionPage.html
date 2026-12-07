@@ -12,7 +12,10 @@
     main { max-width:900px; margin:20px auto 64px; padding:0 18px; }
     .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:18px 20px; margin-bottom:16px; }
     .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:13px; }
-    .duty-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:6px; margin:10px 0; }
+    .duty-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:6px; margin:6px 0 12px; }
+    .duty-cat-hdr { margin:12px 0 4px; font-size:13px; font-weight:700; color:var(--dark); text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--border); padding-bottom:3px; }
+    .jd-toolbar { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin:8px 0 10px; }
+    .jd-draft-note { font-size:12px; color:var(--muted); }
     .duty-item { display:flex; gap:8px; align-items:flex-start; font-size:13px; padding:6px 8px; border:1px solid #F3F4F6; border-radius:5px; }
     label.fld { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
     input[type="text"], input[type="number"], textarea { width:100%; padding:8px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; }
@@ -68,7 +71,79 @@
     let JD = null;
     let ACTIVE_ROLE = null;
     let INSTRUCTOR_EDITING_DRAFT = false;
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    let JD_DRAFT_TIMER = null;
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function categorizeJdDuties(dutyList) {
+      const groups = [
+        { name: 'Teaching & Sections', items: [] },
+        { name: 'Grading & Exams', items: [] },
+        { name: 'Course Support & Canvas', items: [] },
+        { name: 'Labs & Fieldwork', items: [] },
+        { name: 'Meetings & Communication', items: [] }
+      ];
+      (dutyList || []).forEach(duty => {
+        const d = String(duty || '');
+        if (/lab|field|equipment|specimen|museum|studio|software|computer/i.test(d)) {
+          groups[3].items.push(d);
+        } else if (/grad|exam|quiz|test|proctor|rubric|score|paper|essay|homework|assignment/i.test(d)) {
+          groups[1].items.push(d);
+        } else if (/canvas|website|reading|syllabus|handout|copy|photocop|media|slide|record|attendance|library|reserve|material|upload/i.test(d)) {
+          groups[2].items.push(d);
+        } else if (/office hour|email|meet|communicat|advise|consult|correspond|evaluat|feedback|conference|coordinat/i.test(d)) {
+          groups[4].items.push(d);
+        } else {
+          groups[0].items.push(d);
+        }
+      });
+      return groups;
+    }
+
+    function getJdLocalDraftKey() {
+      return 'uw_ta_jd_draft_' + (TOKEN || 'default');
+    }
+
+    function saveJdLocalDraftDebounced() {
+      if (JD_DRAFT_TIMER) clearTimeout(JD_DRAFT_TIMER);
+      JD_DRAFT_TIMER = setTimeout(() => {
+        try {
+          const snap = {
+            savedAt: new Date().toISOString(),
+            selectedDuties: Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value),
+            weeklyHours: (document.getElementById('weeklyHours') || {}).value || '',
+            meetingCadence: (document.getElementById('meetingCadence') || {}).value || '',
+            expectationsText: (document.getElementById('expectations') || {}).value || '',
+            feedbackPlanText: (document.getElementById('feedbackPlan') || {}).value || ''
+          };
+          localStorage.setItem(getJdLocalDraftKey(), JSON.stringify(snap));
+          const el = document.getElementById('jdDraftStatus');
+          if (el) el.textContent = 'Local draft autosaved at ' + snap.savedAt.slice(11, 16);
+        } catch (e) {}
+      }, 500);
+    }
+
+    function clearJdLocalDraft() {
+      if (JD_DRAFT_TIMER) { clearTimeout(JD_DRAFT_TIMER); JD_DRAFT_TIMER = null; }
+      try { localStorage.removeItem(getJdLocalDraftKey()); } catch (e) {}
+      const el = document.getElementById('jdDraftStatus');
+      if (el) el.textContent = '';
+    }
+
+    function fillTypical50PctDuties() {
+      const typicalRe = /attend lecture|quiz section|discussion section|office hour|grade|exam|meeting|instructor|email|canvas|student/i;
+      let checkedCount = 0;
+      document.querySelectorAll('.duty-chk').forEach(chk => {
+        if (typicalRe.test(chk.value)) {
+          chk.checked = true;
+          checkedCount++;
+        }
+      });
+      const hrs = document.getElementById('weeklyHours');
+      if (hrs && !String(hrs.value || '').trim()) hrs.value = '20';
+      saveJdLocalDraftDebounced();
+      const el = document.getElementById('jdDraftStatus');
+      if (el) el.textContent = 'Selected ' + checkedCount + ' typical 50% TA duties (editable below).';
+    }
 
     function formatJdDate(isoStr) {
       const raw = String(isoStr || '').trim();
@@ -132,6 +207,7 @@
       setBtnBusy(targetBtn, true, 'Signing & emailing TA...');
       google.script.run.withSuccessHandler(() => {
         setBtnBusy(targetBtn, false);
+        clearJdLocalDraft();
         alert('Instructor draft signed and emailed to the TA for review and countersignature.');
         load();
       }).withFailureHandler(e => {
@@ -253,23 +329,51 @@
         return;
       }
 
-      const checks = d.dutyList.map(duty =>
-        '<label class="duty-item"><input type="checkbox" class="duty-chk" value="' + esc(duty) + '" ' +
-        (savedDuties.indexOf(duty) !== -1 ? 'checked' : '') + '><span>' + esc(duty) + '</span></label>'
-      ).join('');
+      let localDraft = null;
+      try {
+        const rawDraft = localStorage.getItem(getJdLocalDraftKey());
+        if (rawDraft) localDraft = JSON.parse(rawDraft);
+      } catch (e) {}
+      const activeDuties = (localDraft && Array.isArray(localDraft.selectedDuties) && !ex.Instructor_Signed_At)
+        ? localDraft.selectedDuties
+        : savedDuties;
+      const initHours = (localDraft && localDraft.weeklyHours && !ex.Instructor_Signed_At) ? localDraft.weeklyHours : (ex.Weekly_Hours || 20);
+      const initMeeting = (localDraft && localDraft.meetingCadence && !ex.Instructor_Signed_At) ? localDraft.meetingCadence : (ex.Meeting_Cadence || '');
+      const initExp = (localDraft && localDraft.expectationsText && !ex.Instructor_Signed_At) ? localDraft.expectationsText : (ex.Expectations_Text || '');
+      const initFb = (localDraft && localDraft.feedbackPlanText && !ex.Instructor_Signed_At) ? localDraft.feedbackPlanText : (ex.Feedback_Plan_Text || '');
+
+      const groups = categorizeJdDuties(d.dutyList || []);
+      const groupedHtml = groups.map(grp => {
+        if (!grp.items.length) return '';
+        return '<div class="duty-cat-hdr">' + esc(grp.name) + '</div>' +
+          '<div class="duty-grid">' +
+            grp.items.map(duty =>
+              '<label class="duty-item"><input type="checkbox" class="duty-chk" value="' + esc(duty) + '" ' +
+              (activeDuties.indexOf(duty) !== -1 ? 'checked' : '') + ' onchange="saveJdLocalDraftDebounced()"><span>' + esc(duty) + '</span></label>'
+            ).join('') +
+          '</div>';
+      }).join('');
+
+      const draftBannerNote = (localDraft && localDraft.savedAt && !ex.Instructor_Signed_At)
+        ? ('Restored unsaved local draft from ' + localDraft.savedAt.slice(11, 16) + ' UTC.')
+        : '';
 
       document.getElementById('content').innerHTML = meta + roleSwitcher +
-        '<h3>Select Assigned Duties (30-item UW Anthropology Checklist) <span class="req">*</span></h3>' +
-        '<div class="duty-grid">' + checks + '</div>' +
+        '<div class="jd-toolbar">' +
+          '<h3 style="margin:0">Select Assigned Duties (30-item UW Anthropology Checklist) <span class="req">*</span></h3>' +
+          '<button type="button" id="btnFillTypicalDuties" class="btn secondary" onclick="fillTypical50PctDuties()">Fill Typical 50% TA Duties</button>' +
+        '</div>' +
+        '<div id="jdDraftStatus" class="jd-draft-note">' + esc(draftBannerNote) + '</div>' +
+        groupedHtml +
         '<p style="font-size:12px;color:#5F6368;margin:8px 0 4px"><span class="req">*</span> All four fields below are required before signing.</p>' +
         '<label class="fld" for="weeklyHours">Estimated Average Weekly Hours (typically up to 20 hrs/wk for 50% FTE) <span class="req">*</span></label>' +
-        '<input type="number" id="weeklyHours" min="1" max="40" required value="' + esc(ex.Weekly_Hours || 20) + '">' +
+        '<input type="number" id="weeklyHours" min="1" max="40" required value="' + esc(initHours) + '" oninput="saveJdLocalDraftDebounced()">' +
         '<label class="fld" for="meetingCadence">Weekly Instructor–TA Meeting Schedule <span class="req">*</span></label>' +
-        '<input type="text" id="meetingCadence" required value="' + esc(ex.Meeting_Cadence || '') + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am">' +
+        '<input type="text" id="meetingCadence" required value="' + esc(initMeeting) + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am" oninput="saveJdLocalDraftDebounced()">' +
         '<label class="fld" for="expectations">Expectations for Satisfactory Performance <span class="req">*</span></label>' +
-        '<textarea id="expectations" rows="3" required>' + esc(ex.Expectations_Text || '') + '</textarea>' +
+        '<textarea id="expectations" rows="3" required oninput="saveJdLocalDraftDebounced()">' + esc(initExp) + '</textarea>' +
         '<label class="fld" for="feedbackPlan">How Written Feedback Will Be Provided <span class="req">*</span></label>' +
-        '<textarea id="feedbackPlan" rows="2" required>' + esc(ex.Feedback_Plan_Text || '') + '</textarea>' +
+        '<textarea id="feedbackPlan" rows="2" required oninput="saveJdLocalDraftDebounced()">' + esc(initFb) + '</textarea>' +
         '<div id="jdErr" class="jd-err" role="alert"></div>' +
         '<div style="margin-top:14px"><button type="button" id="btnSubmitInstr" class="btn" onclick="submitInstructor(this)">Sign Instructor Draft &amp; Send to TA</button></div>';
     }

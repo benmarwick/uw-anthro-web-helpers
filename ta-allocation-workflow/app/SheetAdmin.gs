@@ -622,17 +622,30 @@ function showMasterLinksDialog() {
 }
 
 /**
- * One-time helper: import JSON string from data/seed_2027_28_bundle.json
+ * One-time helper: import JSON string (or parsed object) from data/seed_2027_28_bundle.json
  * into Courses, Criteria_Catalog, Course_Criteria_Map, and ASE_Versions.
+ * Refuses to wipe non-empty policy tabs unless opts.forceOverwrite === true (Wave AH2).
  */
-function importSeedBundleJson(jsonString) {
+function importSeedBundleJson(jsonStringOrBundle, opts) {
   const actor = assertAdmin_();
-  const bundle = JSON.parse(jsonString);
+  const forceOverwrite = Boolean(opts && opts.forceOverwrite === true);
+  const bundle = typeof jsonStringOrBundle === 'string' ? JSON.parse(jsonStringOrBundle) : jsonStringOrBundle;
   const now = new Date().toISOString();
 
   const coursesTab = getTab_(CONFIG.TABS.COURSES);
   const catTab = getTab_(CONFIG.TABS.CRITERIA_CATALOG);
   const mapTab = getTab_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+
+  const hasExistingData =
+    (coursesTab && coursesTab.getLastRow() > 1) ||
+    (catTab && catTab.getLastRow() > 1) ||
+    (mapTab && mapTab.getLastRow() > 1);
+  if (hasExistingData && !forceOverwrite) {
+    throw new Error(
+      'Refusing to overwrite non-empty Courses, Criteria_Catalog, or Course_Criteria_Map tabs. ' +
+      'Pass { forceOverwrite: true } only when intentionally resetting curated policy data.'
+    );
+  }
 
   if (coursesTab.getLastRow() > 1) coursesTab.getRange(2, 1, coursesTab.getLastRow() - 1, coursesTab.getLastColumn()).clearContent();
   if (catTab.getLastRow() > 1) catTab.getRange(2, 1, catTab.getLastRow() - 1, catTab.getLastColumn()).clearContent();
@@ -698,6 +711,7 @@ function importSeedBundleJson(jsonString) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     parseCycleAcademicYears_,
-    filterForecastRowsForCycle_
+    filterForecastRowsForCycle_,
+    importSeedBundleJson
   };
 }

@@ -940,6 +940,73 @@
       color: #fff;
       border-color: var(--primary);
     }
+    #setActiveCycleModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 950;
+      background: rgba(25, 22, 36, 0.56);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #setActiveCycleModal.open { display: flex; }
+    .sac-dialog {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 4px;
+      max-width: 540px;
+      width: 100%;
+      padding: 16px 18px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+    }
+    .sac-dialog h3 { margin: 0 0 8px; font-size: 15px; color: var(--dark); }
+    .sac-transition {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 8px 10px;
+      margin: 8px 0;
+      font-size: 13px;
+    }
+    .sac-warn {
+      display: none;
+      background: #FFF6E5;
+      border: 1px solid #D4C7A3;
+      border-left: 4px solid #8A5300;
+      color: #5C3A00;
+      border-radius: 3px;
+      padding: 8px 10px;
+      margin: 10px 0;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .sac-warn.show { display: block; }
+    .sac-links {
+      margin: 6px 0 10px;
+      padding-left: 18px;
+      font-size: 12.5px;
+    }
+    .sac-links li { margin: 3px 0; }
+    .sac-links a { color: var(--dark); font-weight: 600; text-decoration: none; }
+    .sac-links a:hover { text-decoration: underline; }
+    .active-cycle-strip {
+      margin: 6px 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 6px 9px;
+      background: #FAF9FC;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
     #launchTooltip {
       display: none;
       position: fixed;
@@ -1036,6 +1103,7 @@
             <span id="datesBadge" class="tag">UW defaults</span>
           </div>
         </div>
+        <div id="activeCycleActionWrap" class="active-cycle-strip"></div>
         <div class="dates-grid">
           <div><label for="dtFacOpen">Faculty review opens</label><input type="date" id="dtFacOpen"></div>
           <div><label for="dtFacDue">Faculty review due</label><input type="date" id="dtFacDue"></div>
@@ -1100,7 +1168,32 @@
         <li class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading pinned resource links...</li>
       </ul>
     </div>
+    <details id="advancedToolsDrawer" class="panel" style="margin-top:10px;padding:8px 14px">
+      <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted)">Maintenance &amp; Testing (Advanced)</summary>
+      <p class="muted" style="margin:6px 0 6px;font-size:11.5px">Diagnostic tools for system maintainers. Routine GPC operations do not require opening these links.</p>
+      <ul class="res-list" id="advancedResourceList"></ul>
+    </details>
   </main>
+
+  <div id="setActiveCycleModal" role="dialog" aria-modal="true" aria-labelledby="setActiveCycleModalTitle" onclick="if(event.target===this) closeSetActiveCycleModal();">
+    <div class="sac-dialog">
+      <h3 id="setActiveCycleModalTitle">Switch Active Portal Cycle</h3>
+      <p class="muted" style="margin:0 0 6px;font-size:12.5px">Updating <code>Settings.ACTIVE_CYCLE_ID</code> changes which live academic year is served by default across all student, faculty, and policy web portals.</p>
+      <div class="sac-transition">
+        <span>Current active cycle: <strong id="sacFromCycle">—</strong></span>
+        <span>→</span>
+        <span>Target cycle: <strong id="sacToCycle">—</strong></span>
+      </div>
+      <div id="sacUnpublishedWarn" class="sac-warn" role="alert"></div>
+      <p style="margin:8px 0 4px;font-size:12.5px;font-weight:600;color:var(--dark)">Portal links that will point to the target cycle:</p>
+      <ul id="sacPortalLinks" class="sac-links"></ul>
+      <div class="actions" style="margin-top:12px">
+        <button type="button" class="btn" id="confirmSetActiveCycleBtn" onclick="confirmSetActiveCycle()">Confirm &amp; Set Active Cycle</button>
+        <button type="button" class="btn secondary" onclick="closeSetActiveCycleModal()">Cancel</button>
+        <span id="setActiveCycleMsg" class="status-line" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
   <div id="launchTooltip" role="tooltip"></div>
 
   <script>
@@ -1173,7 +1266,7 @@
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function tipAttrs(text) {
@@ -3717,6 +3810,7 @@
       const db = document.getElementById('datesBadge');
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
+      renderActiveCycleControl(d);
       renderCycleEvalDatesReadOnly(d);
 
       // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger) or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
@@ -3756,7 +3850,7 @@
         openTaskPanel(jumpKey);
       }
 
-      // 4. Pinned Master Resources (Wave AD3: consolidates all portal links + master resources in one bottom section)
+      // 4. Pinned Master Resources (Wave AD3 + Wave AH: Live Self-Test Runner moved into collapsed Maintenance & Testing drawer)
       const res = d.resourceLinks || {};
       const items = [
         { label: 'Allocation Workbench', url: wbUrlForCycle, tag: 'GPC Portal' },
@@ -3766,7 +3860,6 @@
         { label: 'Student TA Application', url: appUrl + '?view=apply', tag: 'Student Form' },
         { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
         { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
-        { label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', tag: 'Diagnostics' },
         { label: 'Master Spreadsheet (28 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
         { label: 'ASE Document Part I', url: res.part1DocUrl, tag: res.part1DocUrl ? 'Google Doc' : 'Set PART1_DOC_ID' },
         { label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl, tag: 'Editable Master' },
@@ -3785,7 +3878,113 @@
           '<span class="muted">' + esc(it.tag) + '</span>' +
         '</li>'
       ).join('');
+      const advListEl = document.getElementById('advancedResourceList');
+      if (advListEl) {
+        advListEl.innerHTML = '<li><a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=selftest') + '">Live Self-Test Runner ↗</a><span class="muted">Diagnostics</span></li>';
+      }
     }
+
+    function renderActiveCycleControl(d) {
+      const wrap = document.getElementById('activeCycleActionWrap');
+      if (!wrap || !d) return;
+      const activePortal = String(d.activePortalCycleId || '').trim();
+      const viewingCycle = String(ACTIVE_CYCLE_ID || (d.cycle && d.cycle.Cycle_ID) || '').trim();
+      const isPortalActive = Boolean(activePortal && viewingCycle && activePortal.toLowerCase() === viewingCycle.toLowerCase());
+      if (isPortalActive) {
+        wrap.innerHTML =
+          '<span class="tag ok" id="activePortalCycleBadge">Active portal cycle (?view=apply)</span>' +
+          '<span class="muted" style="font-size:11.5px">Live student, faculty, and ASE portals currently serve <strong>' + esc(viewingCycle) + '</strong>.</span>';
+      } else if (!d.isDryRunCycle) {
+        const tip = 'Switches Settings.ACTIVE_CYCLE_ID from ' + (activePortal || 'current cycle') + ' to ' + viewingCycle + ' so ?view=apply, ?view=faculty-update, and ?view=ase-doc serve ' + viewingCycle + '.';
+        wrap.innerHTML =
+          '<span class="muted" style="font-size:11.5px">Live portals currently serve <strong>' + esc(activePortal || 'another cycle') + '</strong>.</span>' +
+          '<button type="button" class="btn secondary" id="setActiveCycleBtn" onclick="openSetActiveCycleModal()"' + tipAttrs(tip) + '>Set ' + esc(viewingCycle) + ' as Active Cycle</button>';
+      } else {
+        wrap.innerHTML =
+          '<span class="tag custom">Dry-run cycle</span>' +
+          '<span class="muted" style="font-size:11.5px">Live portals remain on <strong>' + esc(activePortal || 'live cycle') + '</strong>. Promote to live in Q5 before switching active portal cycle.</span>';
+      }
+    }
+
+    function openSetActiveCycleModal() {
+      if (!DASH || DASH.isDryRunCycle) return;
+      const modal = document.getElementById('setActiveCycleModal');
+      if (!modal) return;
+      const fromCycle = String(DASH.activePortalCycleId || '').trim() || '—';
+      const toCycle = String(ACTIVE_CYCLE_ID || (DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
+      const pubVer = String((DASH.cycle && DASH.cycle.Published_Version) || 'v0.0').trim() || 'v0.0';
+      const appUrl = String(DASH.appUrl || '').replace(/\/+$/, '');
+
+      const fromEl = document.getElementById('sacFromCycle');
+      const toEl = document.getElementById('sacToCycle');
+      const warnEl = document.getElementById('sacUnpublishedWarn');
+      const linksEl = document.getElementById('sacPortalLinks');
+      const msgEl = document.getElementById('setActiveCycleMsg');
+      const confirmBtn = document.getElementById('confirmSetActiveCycleBtn');
+
+      if (fromEl) fromEl.textContent = fromCycle;
+      if (toEl) toEl.textContent = toCycle;
+      if (msgEl) { msgEl.className = 'status-line'; msgEl.textContent = ''; }
+      if (confirmBtn) {
+        setBtnBusy(confirmBtn, false);
+        confirmBtn.textContent = 'Set ' + toCycle + ' as Active Cycle';
+      }
+      if (warnEl) {
+        if (pubVer === 'v0.0') {
+          warnEl.textContent = 'ASE Document for ' + toCycle + ' is still ' + pubVer + ' (unpublished). Publish the ASE Document in A4 before emailing students.';
+          warnEl.className = 'sac-warn show';
+        } else {
+          warnEl.textContent = '';
+          warnEl.className = 'sac-warn';
+        }
+      }
+      if (linksEl) {
+        const portalItems = [
+          { label: 'Student TA Application (?view=apply)', url: appUrl ? (appUrl + '?view=apply') : '?view=apply' },
+          { label: 'Faculty Update Portal (?view=faculty-update)', url: appUrl ? (appUrl + '?view=faculty-update') : '?view=faculty-update' },
+          { label: 'ASE Document & History (?view=ase-doc)', url: appUrl ? (appUrl + '?view=ase-doc') : '?view=ase-doc' }
+        ];
+        linksEl.innerHTML = portalItems.map(function (it) {
+          return '<li><a target="_blank" rel="noopener" href="' + esc(it.url) + '">' + esc(it.label) + ' ↗</a></li>';
+        }).join('');
+      }
+      modal.classList.add('open');
+    }
+
+    function closeSetActiveCycleModal() {
+      const modal = document.getElementById('setActiveCycleModal');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function confirmSetActiveCycle() {
+      const targetCycle = String(ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
+      const btn = document.getElementById('confirmSetActiveCycleBtn');
+      const msgEl = document.getElementById('setActiveCycleMsg');
+      if (!targetCycle) return;
+      if (btn) setBtnBusy(btn, true);
+      if (msgEl) { msgEl.className = 'status-line'; msgEl.textContent = 'Updating active portal cycle...'; }
+      google.script.run.withSuccessHandler(function (res) {
+        if (btn) setBtnBusy(btn, false);
+        const activeNow = (res && res.activeCycleId) || targetCycle;
+        if (msgEl) {
+          msgEl.className = 'status-line ok';
+          msgEl.textContent = 'Active portal cycle switched to ' + activeNow + '.';
+        }
+        setMsg('datesMsg', 'Active portal cycle is now ' + activeNow + ' (?view=apply, ?view=faculty-update, ?view=ase-doc).', false);
+        setTimeout(function () {
+          closeSetActiveCycleModal();
+          loadDashboard(activeNow);
+        }, 500);
+      }).withFailureHandler(function (err) {
+        if (btn) setBtnBusy(btn, false);
+        const errText = err && err.message ? err.message : String(err);
+        if (msgEl) { msgEl.className = 'status-line err'; msgEl.textContent = errText; }
+      }).setActiveCycleId(targetCycle);
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeSetActiveCycleModal();
+    });
 
     function setWorkflowQuarterFilter(q) {
       WORKFLOW_QUARTER_FILTER = String(q || 'ALL').trim() || 'ALL';

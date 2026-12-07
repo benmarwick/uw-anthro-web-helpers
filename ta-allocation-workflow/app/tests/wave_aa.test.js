@@ -275,14 +275,13 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
   assert.throws(() => sandbox.saveGpaMeetingNote({ studentEmail: 'alice@uw.edu', noteText: 'Hi', todoItems: ['NA'] }), /Access denied/);
   assert.throws(() => sandbox.getGpaTodosPageData(), /Access denied/);
 
-  // GPA allowed, but empty todoItems must throw exact AA5 prompt
+  // GPA allowed: Wave AH allows saving routine notes with 0 To-Dos (auto-recording 'NA')
   activeEmail = 'gpa@uw.edu';
-  assert.throws(
-    () => sandbox.saveGpaMeetingNote({ studentEmail: 'alice@uw.edu', studentName: 'Alice A', noteText: 'Discussed dissertation timeline.', todoItems: [] }),
-    /Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below/
-  );
+  const naSaveRes = sandbox.saveGpaMeetingNote({ studentEmail: 'alice@uw.edu', studentName: 'Alice A', noteText: 'Discussed dissertation timeline.', todoItems: [] });
+  assert.strictEqual(naSaveRes.ok, true);
+  assert.strictEqual(tables.GPA_Todo_Items[tables.GPA_Todo_Items.length - 1].Task_Text, 'NA');
 
-  // Valid save with one real task + one NA task
+  // Valid save with one real task
   const saveRes = sandbox.saveGpaMeetingNote({
     studentEmail: 'alice@uw.edu',
     studentName: 'Alice A',
@@ -291,13 +290,13 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
     todoItems: [{ taskText: 'Email chair about reader', dueDate: '2026-12-01' }]
   });
   assert.strictEqual(saveRes.ok, true);
-  assert.strictEqual(tables.GPA_Meeting_Notes.length, 1);
-  assert.strictEqual(tables.GPA_Todo_Items.length, 1);
+  assert.strictEqual(tables.GPA_Meeting_Notes.length, 2);
+  assert.strictEqual(tables.GPA_Todo_Items.length, 2);
 
   // Add second todo + update status
   const addRes = sandbox.addGpaTodoForNote({ noteId: saveRes.noteId, studentEmail: 'alice@uw.edu', taskText: 'Submit fellowship letter' });
   assert.strictEqual(addRes.ok, true);
-  assert.strictEqual(tables.GPA_Todo_Items.length, 2);
+  assert.strictEqual(tables.GPA_Todo_Items.length, 3);
 
   assert.throws(() => sandbox.updateGpaTodoStatus(addRes.todoId, 'Invalid Status'), /Invalid status/);
   const updRes = sandbox.updateGpaTodoStatus(addRes.todoId, 'Completed');
@@ -314,8 +313,6 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(profHtml.includes('id="secGpaMeetingLog"') && profHtml.includes('id="btnSaveGpaNote"'), 'StudentProfilePage must render GPA Meeting Log section');
-  assert(profHtml.includes('Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below'),
-    'AA5: StudentProfilePage must contain exact required empty To-Do prompt');
   assert(profHtml.includes('@keyframes uwDirtyBtnPulse') && profHtml.includes('.btn-save-dirty') && profHtml.includes('beforeunload'),
     'AA7: StudentProfilePage must include dirty Save button pulse and beforeunload protection');
 });

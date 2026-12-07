@@ -382,7 +382,7 @@
     .pf-btn.sm { padding: 4px 9px; font-size: 12px; }
     .pf-field { margin-bottom: 10px; }
     .pf-field label { display: block; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
-    .pf-field input[type="text"], .pf-field input[type="date"], .pf-field textarea {
+    .pf-field input[type="text"], .pf-field input[type="date"], .pf-field select, .pf-field textarea {
       width: 100%;
       padding: 7px 9px;
       font-size: 13px;
@@ -392,6 +392,30 @@
       color: var(--text);
       background: #fff;
     }
+    details.quick-add-acc {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 4px;
+      background: #FAF9FC;
+      margin-bottom: 14px;
+    }
+    details.quick-add-acc > summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 9px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    details.quick-add-acc > summary::-webkit-details-marker { display: none; }
+    details.quick-add-acc > summary::before { content: '▸'; color: var(--accent); font-size: 13px; }
+    details.quick-add-acc[open] > summary::before { content: '▾'; }
+    details.quick-add-acc[open] > summary { border-bottom: 1px solid var(--rule); }
+    .quick-add-body { padding: 12px 14px; }
+    .qa-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
     .pf-check-row {
       display: flex;
       align-items: flex-start;
@@ -505,7 +529,7 @@
         <h1>GPA Meeting To-Do List</h1>
         <div class="hdr-actions" id="hdrActions">
           <a id="lnkLaunch" class="hdr-btn" href="?view=launch" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open Launch Control Center">Launch Control Center ↗</a>
-          <a id="lnkSheet" class="hdr-btn" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Master Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Master Sheet">Open Master Sheet ↗</a>
+          <a id="lnkSheet" class="hdr-btn" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
         </div>
       </div>
     </div>
@@ -513,6 +537,40 @@
 
   <main>
     <div class="card">
+      <details id="quickAddNoteDrawer" class="quick-add-acc">
+        <summary data-tip="Record a student advising meeting note directly from this page without opening the full student profile." aria-label="Toggle Quick Add Meeting Note">+ Quick Add Meeting Note</summary>
+        <div class="quick-add-body">
+          <div class="qa-grid">
+            <div class="pf-field" style="flex:1 1 280px">
+              <label for="qaStudentSelect">Student</label>
+              <select id="qaStudentSelect"><option value="">Loading students...</option></select>
+            </div>
+            <div class="pf-field" style="flex:0 0 180px">
+              <label for="qaMeetingDate">Meeting Date</label>
+              <input type="date" id="qaMeetingDate">
+            </div>
+          </div>
+          <div class="pf-field">
+            <label for="qaNoteText">Meeting Note</label>
+            <textarea id="qaNoteText" rows="3" placeholder="Summarize advising discussion, progress guidance, and decisions..."></textarea>
+          </div>
+          <div class="qa-grid">
+            <div class="pf-field" style="flex:1 1 280px">
+              <label for="qaTodoTask">Follow-Up To-Do Item (optional — leave blank if none)</label>
+              <input type="text" id="qaTodoTask" placeholder="Optional action item...">
+            </div>
+            <div class="pf-field" style="flex:0 0 180px">
+              <label for="qaTodoDue">Complete Before (optional)</label>
+              <input type="date" id="qaTodoDue">
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button type="button" id="btnQuickAddNote" class="pf-btn" onclick="submitQuickAddNote(this)">Save Meeting Note</button>
+            <span id="qaStatus" class="save-state" style="margin:0"></span>
+          </div>
+        </div>
+      </details>
+
       <div class="toolbar">
         <div class="filter-group" id="todoFilterBar" role="group" aria-label="Filter To-Do items by status">
           <button type="button" class="filter-btn" data-status="Not started" onclick="setStatusFilter('Not started')">Not started (<span id="cntNotStarted">0</span>)</button>
@@ -623,7 +681,7 @@
 
   <script>
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
-    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], hiddenNotes: [], appUrl: '', sheetUrl: '', mygradListUrl: '' };
+    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], hiddenNotes: [], studentsList: [], appUrl: '', sheetUrl: '', mygradListUrl: '' };
     let ACTIVE_STATUS_FILTER = 'ALL';
     let ACTIVE_GPA_MUTATION_NOTE_ID = '';
     let ACTIVE_GPA_MUTATION_EMAIL = '';
@@ -647,7 +705,84 @@
     function esc(s) {
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function todayIsoDate() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    function populateQuickAddStudents() {
+      const sel = document.getElementById('qaStudentSelect');
+      if (!sel) return;
+      const list = Array.isArray(PAGE_DATA.studentsList) ? PAGE_DATA.studentsList : [];
+      const prev = sel.value || '';
+      const opts = ['<option value="">Select a student...</option>'];
+      list.forEach(s => {
+        const em = String(s.email || '').trim();
+        if (!em) return;
+        const lbl = s.name ? (s.name + ' (' + em + ')') : em;
+        opts.push('<option value="' + esc(em) + '" data-name="' + esc(s.name || '') + '">' + esc(lbl) + '</option>');
+      });
+      sel.innerHTML = opts.join('');
+      if (prev) sel.value = prev;
+      const dateEl = document.getElementById('qaMeetingDate');
+      if (dateEl && !dateEl.value) dateEl.value = todayIsoDate();
+    }
+
+    function submitQuickAddNote(btn) {
+      const sel = document.getElementById('qaStudentSelect');
+      const dateEl = document.getElementById('qaMeetingDate');
+      const noteEl = document.getElementById('qaNoteText');
+      const taskEl = document.getElementById('qaTodoTask');
+      const dueEl = document.getElementById('qaTodoDue');
+      const stEl = document.getElementById('qaStatus');
+
+      const studentEmail = sel ? String(sel.value || '').trim() : '';
+      const studentName = (sel && sel.options && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex])
+        ? String(sel.options[sel.selectedIndex].getAttribute('data-name') || '').trim()
+        : '';
+      const meetingDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
+      const noteText = noteEl ? String(noteEl.value || '').trim() : '';
+      const todoTask = taskEl ? String(taskEl.value || '').trim() : '';
+      const todoDue = dueEl ? String(dueEl.value || '').trim() : '';
+
+      if (!studentEmail) {
+        if (stEl) { stEl.className = 'save-state err'; stEl.textContent = 'Please select a student.'; }
+        return;
+      }
+      if (!noteText) {
+        if (stEl) { stEl.className = 'save-state err'; stEl.textContent = 'Please enter a meeting note.'; }
+        return;
+      }
+      if (stEl) { stEl.className = 'save-state'; stEl.textContent = ''; }
+      setBtnBusy(btn, true, 'Saving...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          if (noteEl) noteEl.value = '';
+          if (taskEl) taskEl.value = '';
+          if (dueEl) dueEl.value = '';
+          if (stEl) { stEl.className = 'save-state ok'; stEl.textContent = 'Meeting note saved.'; }
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          if (stEl) {
+            stEl.className = 'save-state err';
+            stEl.textContent = 'Could not save note: ' + (e && e.message ? e.message : String(e));
+          }
+        })
+        .quickAddGpaMeetingNote({
+          studentEmail: studentEmail,
+          studentName: studentName,
+          meetingDate: meetingDate,
+          noteText: noteText,
+          todoItems: todoTask ? [{ taskText: todoTask, dueDate: todoDue }] : []
+        });
     }
 
     (function initTodoTooltips() {
@@ -1227,6 +1362,7 @@
         }
       }
       recomputeCounts();
+      populateQuickAddStudents();
       renderTodosTable();
       renderNaSummaryAndNotes();
     }

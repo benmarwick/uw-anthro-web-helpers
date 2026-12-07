@@ -161,8 +161,9 @@ function finishSavedPdf_(row, pdfBlob) {
 
 function handlePdfFailure_(row, err, attempts, isRetryable, opts) {
   var oldStatus = row.status || C_().STATUSES.PDF_GENERATING;
-  var newStatus = oldStatus === C_().STATUSES.COMPLETED
-    ? C_().STATUSES.COMPLETED
+  var willEnqueueRetry = Boolean(isRetryable && opts && opts.enqueue !== false);
+  var newStatus = (oldStatus === C_().STATUSES.COMPLETED || willEnqueueRetry)
+    ? oldStatus
     : C_().STATUSES.PROF_SIGN_PENDING;
   var evaluationId = row.evaluationId;
 
@@ -173,25 +174,27 @@ function handlePdfFailure_(row, err, attempts, isRetryable, opts) {
   logEvent_({
     action: C_().ACTIONS.PDF_FAILED, evaluationId: evaluationId,
     oldStatus: oldStatus, newStatus: newStatus,
-    details: { error: err.message, stack: err.stack, attempts: attempts, retryable: isRetryable },
+    details: { error: err.message, stack: err.stack, attempts: attempts, retryable: isRetryable, dlqQueued: willEnqueueRetry },
     actorEmail: 'SYSTEM'
   });
 
   logError_('PdfEngine.handlePdfFailure', 'PDF generation failed for ' + evaluationId, {
     evaluationId: evaluationId, error: err.message, stack: err.stack,
-    attempts: attempts, retryable: isRetryable, revertedTo: newStatus
+    attempts: attempts, retryable: isRetryable, revertedTo: newStatus, dlqQueued: willEnqueueRetry
   });
 
-  var statusNote = newStatus === oldStatus
-    ? 'Status kept as ' + newStatus + '.'
-    : 'Status reverted to ' + newStatus + ' for manual retry.';
+  var statusNote = willEnqueueRetry
+    ? 'Status kept as ' + newStatus + ' while Dead Letter Queue retry runs.'
+    : (newStatus === oldStatus
+        ? 'Status kept as ' + newStatus + '.'
+        : 'Status reverted to ' + newStatus + ' for manual retry.');
 
   sendAdminAlert_({
     subject: 'PDF generation failed for evaluation ' + evaluationId,
     body: 'Evaluation ID: ' + evaluationId + '\nCourse: ' + (row.courseCode || 'N/A') + ' (' + (row.term || 'N/A') + ')\nError: ' + err.message + '\nStack: ' + (err.stack || '') + '\nAttempts: ' + attempts + '\nRetryable: ' + isRetryable + '\n' + statusNote
   });
 
-  if (isRetryable && opts.enqueue !== false) {
+  if (willEnqueueRetry) {
     enqueueDeadLetter_(DLQ_ACTIONS.GENERATE_PDF, { evaluationId: evaluationId }, err);
   }
 

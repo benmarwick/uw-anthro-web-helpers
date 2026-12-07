@@ -18,6 +18,13 @@ function doGet(e) {
     if (view === 'roster') return page_('RosterPage', 'Grad Student Course Feedback: Roster', { quarter: String(p.q || '') });
     if (view === 'release') return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || '') });
     if (view === 'program') return page_('Program', 'Grad Student Annual Review: Program Stage', {});
+    if (view === 'gpa-todos') {
+      const eUser = activeEmail_();
+      if (!isAdmin_(eUser) && !isGpc_(eUser)) {
+        return message_('Access denied: the GPA Meeting To-Do List is restricted to the Graduate Student Administrator and Graduate Program Coordinator.');
+      }
+      return page_('GpaTodosPage', 'GPA Meeting To-Do List', { viewerEmail: eUser });
+    }
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
       const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';
       return page_('Home', homeTitle, { view: view });

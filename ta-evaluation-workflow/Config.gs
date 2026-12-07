@@ -2,6 +2,7 @@ const CONFIG = {
   TEMPLATE_DOC_ID: '1VHHpZR0YgQWLFgaOQJDFtjsdVdjDzt4DMxf5oIy4CFA',
   ARCHIVE_FOLDER_ID: '1bV7kjbGotyrnJlOau6PEW0uqEJeLLyHA',
   ADMIN_EMAIL: 'bmarwick@uw.edu',
+  GPC_NAME: 'Ben Marwick',
   COMPLETION_CC_EMAIL: 'agp-advisor@uw.edu',  // copied on the final signed PDF email (in addition to instructor and TA)
   SPREADSHEET_ID: '1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc',  // Create a Google Sheet and paste its ID here
   REMINDER_INTERVAL_DAYS: 5,   // reminders 5 days apart; a row escalates only once its step is past due
@@ -74,6 +75,7 @@ function cloneDefaultConfig_() {
     TEMPLATE_DOC_ID: CONFIG.TEMPLATE_DOC_ID,
     ARCHIVE_FOLDER_ID: CONFIG.ARCHIVE_FOLDER_ID,
     ADMIN_EMAIL: CONFIG.ADMIN_EMAIL,
+    GPC_NAME: CONFIG.GPC_NAME,
     COMPLETION_CC_EMAIL: CONFIG.COMPLETION_CC_EMAIL,
     SPREADSHEET_ID: CONFIG.SPREADSHEET_ID,
     REMINDER_INTERVAL_DAYS: CONFIG.REMINDER_INTERVAL_DAYS,
@@ -418,6 +420,10 @@ function parseSettingsRows_(rows, tz, baseConfig) {
         if (emailRe.test(strVal)) out.ADMIN_EMAIL = strVal;
         break;
       }
+      case 'GPC_NAME': {
+        if (strVal) out.GPC_NAME = strVal;
+        break;
+      }
       case 'COMPLETION_CC_EMAIL': {
         out.COMPLETION_CC_EMAIL = (!strVal || strVal.toUpperCase() === 'NONE') ? '' : strVal;
         break;
@@ -561,6 +567,7 @@ function defaultSettingsRows_() {
 
   rows.push(
     ['Contacts & IDs', 'ADMIN_EMAIL', CONFIG.ADMIN_EMAIL, 'Administrator email: receives escalations/alerts, Reply-To on emails, authorized for menus & admin URLs'],
+    ['Contacts & IDs', 'GPC_NAME', CONFIG.GPC_NAME, 'Graduate Program Coordinator display name used in outgoing email sender and sign-off'],
     ['Contacts & IDs', 'COMPLETION_CC_EMAIL', CONFIG.COMPLETION_CC_EMAIL, 'Copied on the final signed PDF email (comma-separated for multiple; leave blank or NONE for no CC)'],
     ['Contacts & IDs', 'APP_URL', CONFIG.APP_URL, 'Web app deployment URL used to build email links'],
     ['Contacts & IDs', 'ARCHIVE_FOLDER_ID', CONFIG.ARCHIVE_FOLDER_ID, 'Google Drive folder ID where final PDFs and the Time sheets subfolder are saved'],

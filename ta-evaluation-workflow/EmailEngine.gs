@@ -1,7 +1,5 @@
 function C_() { return getConfig_(); }
 
-const EMAIL_SENDER_NAME_ = 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)';
-
 const POLICY_LINKS_ = {
   eo28: 'https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/',
   gs51: 'https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/',

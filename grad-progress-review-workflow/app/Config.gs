@@ -43,7 +43,9 @@ const CONFIG = {
   SHEETS: {
     STUDENTS: 'Students', REVIEWS: 'Reviews', INSTRUCTORS: 'Instructors', ENROLLMENTS: 'Enrollments',
     REQUESTS: 'Feedback_Requests', COMMENTS: 'Course_Feedback', FOLLOWUPS: 'Followups', RECORDS: 'Feedback_Records',
-    SCHEDULE: 'CF_Schedule', METRICS: 'Metrics', CONFIDENTIAL: 'Confidential'
+    SCHEDULE: 'CF_Schedule', METRICS: 'Metrics', CONFIDENTIAL: 'Confidential',
+    GPA_MEETING_NOTES: 'GPA_Meeting_Notes', GPA_TODO_ITEMS: 'GPA_Todo_Items',
+    ACADEMIC_PROGRESS_ACTIONS: 'Academic_Progress_Actions'
   },
   AUDIT_LOG_SHEET_NAME: 'Audit_Log',
   LOGS_SHEET_NAME: 'Logs',
@@ -94,7 +96,24 @@ const SCHEMA_ = {
                      'PDF_File_ID'],
   CF_Schedule: ['Quarter', 'Opens', 'Reminder_1', 'Reminder_2', 'Due', 'Release', 'Updated_By', 'Updated_At'],
   Metrics: ['Metric', 'Group', 'Value', 'Computed_At'],
-  Confidential: ['Review_ID', 'Author_Role', 'Field', 'Text', 'Timestamp']
+  Confidential: ['Review_ID', 'Author_Role', 'Field', 'Text', 'Timestamp'],
+  GPA_Meeting_Notes: [
+    'Note_ID', 'Student_Email', 'Student_Name', 'Meeting_Date', 'Note_Text',
+    'Created_By', 'Created_At', 'Updated_At',
+    'Attachment_File_ID', 'Attachment_File_Name', 'Attachment_URL', 'Attachments_JSON',
+    'Record_Status', 'Version', 'Updated_By', 'Revision_History_JSON'
+  ],
+  GPA_Todo_Items: [
+    'Todo_ID', 'Note_ID', 'Student_Email', 'Student_Name', 'Task_Text',
+    'Due_Date', 'Status', 'Created_By', 'Created_At', 'Completed_At', 'Updated_At'
+  ],
+  Academic_Progress_Actions: [
+    'Action_ID', 'Student_Email', 'Student_Name', 'Stage', 'Status_State',
+    'Effective_Date', 'Resolution_Deadline', 'Quarter', 'Policy_Basis',
+    'Conditions_For_Resolution', 'Email_Subject', 'Email_To', 'Email_CC',
+    'Email_Sender', 'Email_Full_Text', 'Email_Sent_At', 'Grad_School_Notified_At',
+    'Decision_Rationale', 'Recorded_By', 'Recorded_At', 'Resolution_Note', 'Resolved_At'
+  ]
 };
 
 /* The rating scale for course feedback and the annual review rating. */
