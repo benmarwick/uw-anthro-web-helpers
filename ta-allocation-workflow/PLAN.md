@@ -751,3 +751,10 @@ In progress -> 'View Incoming Applications on Workbench' button should take us d
 4. Graduate Student Directory needs to show 'inactive' students
 5. GPA Meeting To-Do List -> task status is 'completed' but still see '1 active To-Do(s)' on meeting note todo status. Diagnose and prevent from ever happening again 
 
+Wave AO tasks
+
+1. on ' Unified Per-Student TA & Graduate Record' put a link to the GPA student list and todo page to the right of 'switch student' , remove '← Student Directory' button from the button row
+2. there is no mygrad inactive student list. We have to go to https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14 and then click the filter icon 'Choose Status to Display' in the 'ENROLLMENT STATUS' items, click 'Inactive' and 'Enrolled last quarter, not enrolled or on-leave this quarter', that's how we see inactive students. Make a plan to get those into our app.
+3. Implement AN2 plan
+4. whereever there is a 'mismatch' flag, have a tool-tip give the specific detail, and describe what to do to resolve it.
+
