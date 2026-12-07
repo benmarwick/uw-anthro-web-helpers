@@ -358,6 +358,7 @@ function getGpaTodosPageData() {
     viewerEmail: actor,
     appUrl: advStr_(C_().APP_URL),
     taLaunchUrl: ADV_TA_APP_BASE_URL_ + '?view=launch',
+    taStudentDirectoryUrl: ADV_TA_APP_BASE_URL_ + '?view=student-profile',
     taProfileBaseUrl: ADV_TA_APP_BASE_URL_ + '?view=student-profile&email=',
     todos: list.todos,
     counts: list.counts,

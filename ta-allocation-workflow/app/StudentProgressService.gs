@@ -2414,6 +2414,174 @@ function resolvePostMaDoctoralStatusProgress_(program, degLevel, uwDegrees, entr
   };
 }
 
+/**
+ * Pure helper: build a fast, searchable graduate student directory for the GSA/GPC
+ * entry point at `?view=student-profile` (no email param) and the profile header quick-switcher.
+ * Strictly reads non-confidential tables only (never touches Confidential).
+ */
+function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinksByEmail, appUrl, gpaTodosUrl) {
+  const baseUrl = String(appUrl || '').replace(/\/+$/, '');
+  const mgMap = mygradLinksByEmail || {};
+
+  const instByEmail = {};
+  (instructors || []).forEach(function (inst) {
+    if (!inst || typeof inst !== 'object') return;
+    const em = progressStr_(inst.Email).toLowerCase();
+    if (!em) return;
+    const label = progressStr_(inst.Display_Name || inst.Name || inst.TS_Name);
+    if (label && !instByEmail[em]) instByEmail[em] = label;
+  });
+
+  function resolveAdvisorDisplay(advEmailsRaw, chairEmailRaw) {
+    const combined = [progressStr_(advEmailsRaw), progressStr_(chairEmailRaw)].filter(Boolean).join(',');
+    if (!combined) return '';
+    const seen = {};
+    const names = [];
+    combined.split(/[,;\r\n]+/).forEach(function (part) {
+      const em = String(part || '').trim().toLowerCase();
+      if (!em || seen[em]) return;
+      seen[em] = true;
+      names.push(instByEmail[em] || em.replace(/@uw\.edu$/i, ''));
+    });
+    return names.join(', ');
+  }
+
+  const openTodoByEmail = {};
+  const todoNameByEmail = {};
+  let totalOpenTodos = 0;
+  (todoRows || []).forEach(function (t) {
+    if (!t || typeof t !== 'object') return;
+    const em = progressStr_(t.Student_Email).toLowerCase();
+    if (!em) return;
+    const nm = progressStr_(t.Student_Name);
+    if (nm && !todoNameByEmail[em]) todoNameByEmail[em] = nm;
+    const taskText = progressStr_(t.Task_Text);
+    if (isIgnoredNaTodoText_(taskText)) return;
+    const st = normalizeTodoStatus_(t.Status);
+    if (st === 'Completed' || st === 'Archived') return;
+    openTodoByEmail[em] = (openTodoByEmail[em] || 0) + 1;
+    totalOpenTodos++;
+  });
+
+  function classifyStatus(statusRaw) {
+    const st = progressStr_(statusRaw).toUpperCase();
+    if (/ON[_\s-]*LEAVE|\bLEAVE\b/.test(st)) return { group: 'on_leave', label: st || 'ON_LEAVE' };
+    if (/^(GRADUATED|LEFT|WITHDRAWN|ALUMNI)$/.test(st)) return { group: 'inactive', label: st };
+    return { group: 'active', label: st || 'ACTIVE' };
+  }
+
+  const seenEmail = {};
+  const students = [];
+  const counts = { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: totalOpenTodos };
+
+  function pushStudent(rec) {
+    const em = progressStr_(rec.email).toLowerCase();
+    if (!em || em.indexOf('@') === -1 || seenEmail[em]) return;
+    seenEmail[em] = true;
+    const cls = classifyStatus(rec.status);
+    const openCnt = openTodoByEmail[em] || 0;
+    const mg = mgMap[em] || null;
+    const mygradStudentUrl = progressStr_(mg && (mg.studentUrl || mg.detailUrl));
+    const profileUrl = (baseUrl ? baseUrl : '') + '?view=student-profile&email=' + encodeURIComponent(em);
+
+    counts.total++;
+    if (cls.group === 'on_leave') counts.onLeave++;
+    else if (cls.group === 'inactive') counts.inactive++;
+    else counts.active++;
+    if (openCnt > 0) counts.withOpenTodos++;
+
+    students.push({
+      email: em,
+      netId: em.replace(/@uw\.edu$/i, ''),
+      name: progressStr_(rec.name) || todoNameByEmail[em] || em,
+      program: progressStr_(rec.program),
+      subfield: progressStr_(rec.subfield),
+      entryQuarter: progressStr_(rec.entryQuarter),
+      status: cls.label,
+      statusGroup: cls.group,
+      leaveEnds: progressStr_(rec.leaveEnds),
+      advisorDisplay: progressStr_(rec.advisorDisplay),
+      openTodoCount: openCnt,
+      profileUrl: profileUrl,
+      mygradStudentUrl: mygradStudentUrl
+    });
+  }
+
+  (gradStudents || []).forEach(function (s) {
+    if (!s || typeof s !== 'object') return;
+    pushStudent({
+      email: s.Email || s.Student_Email,
+      name: s.Name || s.Student_Name,
+      program: s.Program,
+      subfield: s.Subfield,
+      entryQuarter: s.Entry_Quarter,
+      status: s.Status,
+      leaveEnds: s.Leave_Ends,
+      advisorDisplay: resolveAdvisorDisplay(s.Advisor_Emails, s.Chair_Email)
+    });
+  });
+
+  Object.keys(openTodoByEmail).forEach(function (em) {
+    if (!seenEmail[em]) {
+      pushStudent({
+        email: em,
+        name: todoNameByEmail[em] || em,
+        status: 'ACTIVE'
+      });
+    }
+  });
+
+  students.sort(function (a, b) {
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+
+  return {
+    students: students,
+    counts: counts,
+    appUrl: baseUrl,
+    gpaTodosUrl: progressStr_(gpaTodosUrl) || (baseUrl ? (baseUrl + '?view=gpa-todos') : '?view=gpa-todos'),
+    launchUrl: baseUrl ? (baseUrl + '?view=launch') : '?view=launch'
+  };
+}
+
+function getUnifiedStudentDirectory() {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  const appUrl = getAppUrl_();
+  let gradStudents = [];
+  let instructors = [];
+  try {
+    const ss = getAdvisingSpreadsheet_(settings);
+    if (ss) {
+      const readTab = function (tabName) {
+        const sh = ss.getSheetByName(tabName);
+        if (!sh || sh.getLastRow() < 2) return [];
+        const data = sh.getDataRange().getValues();
+        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
+        return data.map(function (r) {
+          const obj = {};
+          hdrs.forEach(function (h, i) {
+            if (!h) return;
+            obj[h] = r[i] instanceof Date ? r[i].toISOString() : r[i];
+          });
+          return obj;
+        });
+      };
+      gradStudents = readTab((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students');
+      instructors = readTab('Instructors');
+    }
+  } catch (e) {}
+
+  let todoRows = [];
+  try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
+  const mygradLinks = loadMyGradLinksForProgress_();
+  const gradWebAppBase = progressStr_(settings && settings.GRAD_REVIEW_WEBAPP_URL).replace(/\/+$/, '');
+  const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
+  const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl);
+  dir.viewerEmail = actor;
+  return dir;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     POLICY_37_URL_,
@@ -2442,6 +2610,8 @@ if (typeof module !== 'undefined' && module.exports) {
     getStudentGpaMeetingLog_,
     buildStudentGpaMeetingLog_,
     buildGpaTodosList_,
+    buildUnifiedStudentDirectory_,
+    getUnifiedStudentDirectory,
     autoSaveGpaMeetingNoteDraft,
     saveGpaMeetingNote,
     quickAddGpaMeetingNote,

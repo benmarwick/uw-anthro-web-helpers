@@ -794,6 +794,102 @@
       cursor: pointer;
     }
     .pf-check-row input[type="checkbox"] { margin-top: 2px; width: auto; flex: 0 0 auto; }
+    /* Graduate Student Directory & Header Quick-Switcher (Option A) */
+    .dir-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .dir-search {
+      flex: 1 1 300px;
+      max-width: 440px;
+      padding: 8px 11px;
+      font-size: 13.5px;
+      font-family: inherit;
+      border: 1.5px solid var(--border);
+      border-radius: 4px;
+      background: #fff;
+      color: var(--text);
+    }
+    .dir-search:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .dir-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dir-filter-btn {
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      color: var(--dark);
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .dir-filter-btn:hover { background: var(--tint); border-color: var(--primary); }
+    .dir-filter-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .dir-stu-link { color: var(--primary); font-weight: 700; text-decoration: none; }
+    .dir-stu-link:hover { text-decoration: underline; }
+    .dir-act-links { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .dir-act-btn {
+      display: inline-block;
+      padding: 3px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--tint);
+      color: var(--dark);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .dir-act-btn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .dir-act-btn.gold { background: var(--gold-tint); border-color: var(--gold-soft); color: #5C4A22; }
+    .dir-act-btn.gold:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .hdr-right-col { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .hdr-switch-wrap { position: relative; width: 255px; max-width: 100%; text-align: left; }
+    .hdr-switch-input {
+      width: 100%;
+      padding: 5px 9px;
+      font-size: 12.5px;
+      font-family: inherit;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,.45);
+      background: rgba(255,255,255,.15);
+      color: #fff;
+    }
+    .hdr-switch-input::placeholder { color: rgba(255,255,255,.82); }
+    .hdr-switch-input:focus { outline: 2px solid var(--gold-soft); background: #fff; color: var(--text); }
+    .hdr-switch-input:focus::placeholder { color: var(--muted); }
+    .hdr-switch-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      width: 310px;
+      max-width: 90vw;
+      max-height: 300px;
+      overflow-y: auto;
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      box-shadow: 0 6px 18px rgba(31,41,51,.18);
+      z-index: 60;
+    }
+    .hdr-switch-dropdown.open { display: block; }
+    .hdr-switch-item {
+      display: block;
+      padding: 7px 10px;
+      text-decoration: none;
+      color: var(--text);
+      border-bottom: 1px solid var(--rule);
+      font-size: 12.5px;
+    }
+    .hdr-switch-item:last-child { border-bottom: none; }
+    .hdr-switch-item:hover, .hdr-switch-item:focus { background: var(--tint); color: var(--primary); }
+    .hdr-switch-meta { font-size: 11px; color: var(--muted); display: block; }
     @media (prefers-reduced-motion: reduce) {
       .uw-spin { animation: none; }
       .btn-save-dirty { animation: none; border: 4px solid #991B1B; }
@@ -809,7 +905,10 @@
         <div class="hdr-meta" id="hdrMeta"></div>
         <div class="hdr-links" id="hdrLinks"></div>
       </div>
-      <div id="hdrStatusBox" style="text-align:right;font-size:12.5px"></div>
+      <div class="hdr-right-col">
+        <div id="hdrStatusBox" style="text-align:right;font-size:12.5px"></div>
+        <div id="hdrSwitcherBox"></div>
+      </div>
     </div>
   </header>
 
@@ -962,6 +1061,10 @@
     let GPA_AUTOSAVE_TIMER = null;
     let GPA_AUTOSAVE_IN_FLIGHT = false;
     let ACTIVE_GPA_MUTATION_NOTE_ID = '';
+    let DIRECTORY_DATA = null;
+    let DIRECTORY_LOADING = false;
+    let DIR_FILTER = 'active';
+    let DIR_QUERY = '';
 
     const DEFAULT_P37_GUIDANCE = {
       NOTIFICATION: {
@@ -1592,6 +1695,8 @@
 
       const quickLinks = [];
       const appUrl = p.appUrl || '';
+      const dirHref = appUrl ? (appUrl + '?view=student-profile') : '?view=student-profile';
+      quickLinks.push('<a class="hdr-btn" target="_top" href="' + esc(dirHref) + '" data-tip="Return to the searchable Graduate Student Directory to pick another student." aria-label="Return to Graduate Student Directory">&larr; Student Directory</a>');
       if (p.mygradId && p.mygradDetailUrl) {
         quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '" data-tip="Open this student\'s detail page directly in UW MyGrad" aria-label="Open MyGrad Student Page">MyGrad Student Page ↗</a>');
         if (p.mygradTranscriptUrl) {
@@ -1612,6 +1717,7 @@
       if (f && f.fileUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Funding Letter PDF ↗</a>');
       if (el.oeaPdfUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.oeaPdfUrl) + '">OEA Eval PDF ↗</a>');
       document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
+      renderHeaderQuickSwitcher();
 
       // Top KPI Strip
       const alertYes = String(el.academicAlert || '').toUpperCase().indexOf('YES') !== -1;
@@ -3405,7 +3511,258 @@
         });
     }
 
+    function ensureDirectoryLoaded(onReady) {
+      if (DIRECTORY_DATA) {
+        if (typeof onReady === 'function') onReady(DIRECTORY_DATA);
+        return;
+      }
+      if (DIRECTORY_LOADING) return;
+      if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+      DIRECTORY_LOADING = true;
+      const dirRunner = google.script.run
+        .withSuccessHandler(data => {
+          DIRECTORY_LOADING = false;
+          DIRECTORY_DATA = data || { students: [], counts: { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 } };
+          if (typeof onReady === 'function') onReady(DIRECTORY_DATA);
+          renderQuickSwitcherResults();
+        })
+        .withFailureHandler(() => {
+          DIRECTORY_LOADING = false;
+        });
+      if (typeof dirRunner.getUnifiedStudentDirectory === 'function') {
+        dirRunner.getUnifiedStudentDirectory();
+      } else {
+        DIRECTORY_LOADING = false;
+      }
+    }
+
+    function renderHeaderQuickSwitcher() {
+      const box = document.getElementById('hdrSwitcherBox');
+      if (!box) return;
+      box.innerHTML =
+        '<div class="hdr-switch-wrap" id="hdrQuickSwitchWrap">' +
+          '<input type="search" id="hdrQuickSwitchInput" class="hdr-switch-input" placeholder="Switch student..." ' +
+            'autocomplete="off" aria-label="Switch to another student profile" ' +
+            'data-tip="Type a student name or UW NetID to jump straight to another student\'s Unified Profile." ' +
+            'onfocus="onQuickSwitchFocus()" oninput="renderQuickSwitcherResults()" onkeydown="onQuickSwitchKeydown(event)">' +
+          '<div id="hdrQuickSwitchList" class="hdr-switch-dropdown" role="listbox" aria-label="Matching students"></div>' +
+        '</div>';
+    }
+
+    function onQuickSwitchFocus() {
+      const dd = document.getElementById('hdrQuickSwitchList');
+      if (dd) dd.classList.add('open');
+      if (!DIRECTORY_DATA) {
+        if (dd) dd.innerHTML = '<div class="hdr-switch-item muted"><span class="uw-spin" aria-hidden="true"></span>Loading students...</div>';
+        ensureDirectoryLoaded();
+      } else {
+        renderQuickSwitcherResults();
+      }
+    }
+
+    function renderQuickSwitcherResults() {
+      const inp = document.getElementById('hdrQuickSwitchInput');
+      const dd = document.getElementById('hdrQuickSwitchList');
+      if (!inp || !dd) return;
+      if (!DIRECTORY_DATA) return;
+      const q = String(inp.value || '').trim().toLowerCase();
+      const all = Array.isArray(DIRECTORY_DATA.students) ? DIRECTORY_DATA.students : [];
+      const curEm = String((CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL || '').trim().toLowerCase();
+      const matches = all.filter(s => {
+        if (!s || s.email === curEm) return false;
+        if (!q) return s.statusGroup !== 'inactive';
+        const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.advisorDisplay].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      }).slice(0, 12);
+      if (!matches.length) {
+        dd.innerHTML = '<div class="hdr-switch-item muted">No matching students found.</div>';
+        return;
+      }
+      dd.innerHTML = matches.map(s => {
+        const meta = [s.program, s.subfield, s.entryQuarter, s.statusGroup === 'on_leave' ? 'On Leave' : (s.statusGroup === 'inactive' ? s.status : '')].filter(Boolean).join(' · ');
+        return '<a class="hdr-switch-item" target="_top" href="' + esc(s.profileUrl) + '">' +
+          '<strong>' + esc(s.name) + '</strong> <span class="muted">(' + esc(s.netId) + ')</span>' +
+          (meta ? '<span class="hdr-switch-meta">' + esc(meta) + '</span>' : '') +
+        '</a>';
+      }).join('');
+    }
+
+    function onQuickSwitchKeydown(e) {
+      if (!e) return;
+      const dd = document.getElementById('hdrQuickSwitchList');
+      if (e.key === 'Escape') {
+        if (dd) dd.classList.remove('open');
+        return;
+      }
+      if (e.key === 'Enter') {
+        const firstLink = dd && dd.querySelector ? dd.querySelector('a.hdr-switch-item') : null;
+        if (firstLink && firstLink.href) {
+          e.preventDefault();
+          window.top.location.href = firstLink.href;
+        }
+      }
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('hdrQuickSwitchWrap');
+        const dd = document.getElementById('hdrQuickSwitchList');
+        if (wrap && dd && e && e.target && !wrap.contains(e.target)) {
+          dd.classList.remove('open');
+        }
+      });
+    }
+
+    function setDirectoryFilter(nextFilter) {
+      DIR_FILTER = nextFilter || 'active';
+      renderDirectoryTable();
+    }
+
+    function onDirectorySearchInput() {
+      const inp = document.getElementById('dirSearchInput');
+      DIR_QUERY = inp ? String(inp.value || '').trim() : '';
+      renderDirectoryTable();
+    }
+
+    function onDirectorySearchKeydown(e) {
+      if (!e || e.key !== 'Enter') return;
+      const rows = document.querySelectorAll('#dirTableBody a.dir-stu-link');
+      if (rows && rows.length === 1 && rows[0].href) {
+        e.preventDefault();
+        window.top.location.href = rows[0].href;
+      }
+    }
+
+    function getFilteredDirectoryStudents() {
+      const all = (DIRECTORY_DATA && Array.isArray(DIRECTORY_DATA.students)) ? DIRECTORY_DATA.students : [];
+      const q = String(DIR_QUERY || '').trim().toLowerCase();
+      return all.filter(s => {
+        if (!s) return false;
+        if (DIR_FILTER === 'active' && s.statusGroup !== 'active') return false;
+        if (DIR_FILTER === 'active_leave' && s.statusGroup === 'inactive') return false;
+        if (DIR_FILTER === 'open_todos' && !(s.openTodoCount > 0)) return false;
+        if (!q) return true;
+        const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.entryQuarter, s.advisorDisplay, s.status].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+
+    function renderDirectoryTable() {
+      const counts = (DIRECTORY_DATA && DIRECTORY_DATA.counts) || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
+      const bar = document.getElementById('dirFilterBar');
+      if (bar) {
+        const btns = [
+          { id: 'active', label: 'Active (' + counts.active + ')' },
+          { id: 'active_leave', label: 'Active + On Leave (' + (counts.active + counts.onLeave) + ')' },
+          { id: 'open_todos', label: 'Open Advising To-Dos (' + counts.withOpenTodos + ')' },
+          { id: 'all', label: 'All (' + counts.total + ')' }
+        ];
+        bar.innerHTML = btns.map(b =>
+          '<button type="button" class="dir-filter-btn' + (DIR_FILTER === b.id ? ' active' : '') + '" onclick="setDirectoryFilter(\'' + b.id + '\')">' + esc(b.label) + '</button>'
+        ).join('');
+      }
+      const list = getFilteredDirectoryStudents();
+      const cntEl = document.getElementById('dirMatchCount');
+      if (cntEl) {
+        cntEl.textContent = 'Showing ' + list.length + ' of ' + counts.total + ' student' + (counts.total === 1 ? '' : 's') +
+          (list.length === 1 && DIR_QUERY ? ' · press Enter to open profile' : '');
+      }
+      const tbody = document.getElementById('dirTableBody');
+      if (!tbody) return;
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">No graduate students match the current filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(s => {
+        const progSub = [s.program, s.subfield].filter(Boolean).join(' · ') || '—';
+        const statusCls = s.statusGroup === 'on_leave' ? 'tag warn' : (s.statusGroup === 'inactive' ? 'tag' : 'tag ok');
+        const statusLbl = s.statusGroup === 'on_leave'
+          ? ('On Leave' + (s.leaveEnds ? (' (ends ' + s.leaveEnds + ')') : ''))
+          : (s.statusGroup === 'inactive' ? s.status : 'Active');
+        const todoBadge = s.openTodoCount > 0
+          ? '<a class="tag warn" style="text-decoration:none" target="_top" href="' + esc(s.profileUrl + '#secGpaLog') + '" data-tip="Jump straight to this student\'s GPA Advising Meeting Log and open To-Dos." aria-label="Open GPA Advising Log">' + s.openTodoCount + ' open</a>'
+          : '<span class="muted">0</span>';
+        const mygradBtn = s.mygradStudentUrl
+          ? '<a class="dir-act-btn gold" target="_blank" rel="noopener" href="' + esc(s.mygradStudentUrl) + '" data-tip="Open this student directly in UW MyGrad." aria-label="Open MyGrad Student Page">MyGrad ↗</a>'
+          : '';
+        return '<tr>' +
+          '<td><a class="dir-stu-link" target="_top" href="' + esc(s.profileUrl) + '" data-tip="Open Unified Student Profile for ' + esc(s.name) + '." aria-label="Open Unified Student Profile for ' + esc(s.name) + '">' + esc(s.name) + '</a><div class="muted" style="font-size:11.5px">' + esc(s.email) + '</div></td>' +
+          '<td>' + esc(progSub) + '</td>' +
+          '<td class="num">' + esc(s.entryQuarter || '—') + '</td>' +
+          '<td><span class="' + statusCls + '">' + esc(statusLbl) + '</span></td>' +
+          '<td>' + (s.advisorDisplay ? esc(s.advisorDisplay) : '<span class="muted">Not listed</span>') + '</td>' +
+          '<td class="num">' + todoBadge + '</td>' +
+          '<td><div class="dir-act-links"><a class="dir-act-btn" target="_top" href="' + esc(s.profileUrl) + '">Unified Profile</a>' + mygradBtn + '</div></td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    function renderDirectoryPage(data) {
+      DIRECTORY_DATA = data || { students: [], counts: { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 } };
+      const nextDocTitle = 'Graduate Student Directory · UW Anthropology';
+      if (typeof document !== 'undefined') document.title = nextDocTitle;
+      const kickerEl = document.querySelector && document.querySelector('.hdr-kicker');
+      if (kickerEl) kickerEl.textContent = 'UW Anthropology · Graduate Student Directory & Advising Entry Point';
+      const hdrName = document.getElementById('hdrName');
+      if (hdrName) hdrName.textContent = 'Graduate Student Directory';
+      const counts = DIRECTORY_DATA.counts || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
+      const hdrMeta = document.getElementById('hdrMeta');
+      if (hdrMeta) {
+        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Click any student to open their Unified Profile';
+      }
+      const hdrStatus = document.getElementById('hdrStatusBox');
+      if (hdrStatus) {
+        hdrStatus.innerHTML = DIRECTORY_DATA.viewerEmail ? ('<div style="opacity:.9">Signed in as <strong>' + esc(DIRECTORY_DATA.viewerEmail) + '</strong></div>') : '';
+      }
+      const hdrLinks = document.getElementById('hdrLinks');
+      if (hdrLinks) {
+        const links = [];
+        if (DIRECTORY_DATA.gpaTodosUrl) {
+          links.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.gpaTodosUrl) + '" data-tip="Open the cross-student GPA Meeting To-Do List in a new tab." aria-label="Open GPA Meeting To-Do List">GPA Meeting To-Do List ↗</a>');
+        }
+        if (DIRECTORY_DATA.launchUrl) {
+          links.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.launchUrl) + '" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open Launch Control Center">Launch Control Center ↗</a>');
+        }
+        hdrLinks.innerHTML = links.join('');
+      }
+      const mainEl = document.getElementById('main');
+      if (mainEl) {
+        mainEl.innerHTML =
+          '<section class="card" id="studentDirectoryCard">' +
+            '<div class="dir-toolbar">' +
+              '<input type="search" id="dirSearchInput" class="dir-search" placeholder="Search by student name, UW NetID, advisor, subfield, or cohort..." autocomplete="off" aria-label="Search graduate students" oninput="onDirectorySearchInput()" onkeydown="onDirectorySearchKeydown(event)">' +
+              '<div class="dir-filter-bar" id="dirFilterBar" role="group" aria-label="Filter students by status"></div>' +
+            '</div>' +
+            '<div id="dirMatchCount" class="muted" style="margin-bottom:8px"></div>' +
+            '<div style="overflow-x:auto">' +
+              '<table>' +
+                '<thead><tr><th>Student</th><th>Program &amp; Subfield</th><th>Cohort</th><th>Status</th><th>Advisor / Chair</th><th>Advising To-Dos</th><th>Open</th></tr></thead>' +
+                '<tbody id="dirTableBody"></tbody>' +
+              '</table>' +
+            '</div>' +
+          '</section>';
+      }
+      renderDirectoryTable();
+      const searchEl = document.getElementById('dirSearchInput');
+      if (searchEl && typeof searchEl.focus === 'function') searchEl.focus();
+    }
+
     function loadProfile() {
+      if (!TARGET_EMAIL) {
+        const hdrName = document.getElementById('hdrName');
+        if (hdrName) hdrName.textContent = 'Graduate Student Directory';
+        const mainEl = document.getElementById('main');
+        if (mainEl) mainEl.innerHTML = '<div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading graduate student directory...</div>';
+        const runner = google.script.run
+          .withSuccessHandler(renderDirectoryPage)
+          .withFailureHandler(e => {
+            document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
+          });
+        if (typeof runner.getUnifiedStudentDirectory === 'function') {
+          runner.getUnifiedStudentDirectory();
+        }
+        return;
+      }
       google.script.run
         .withSuccessHandler(renderProfile)
         .withFailureHandler(e => {

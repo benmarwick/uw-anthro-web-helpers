@@ -126,6 +126,60 @@ test('AK1-3: StudentApplyPage.html renders #seniorityPrefillNote and WorkbenchPa
   assert(launchHtml.includes("spSec === 'mygrad-sync'") && launchHtml.includes("bodySec === 'mygrad-sync'"), 'LaunchPage must read mygrad-sync from query or data-section');
 });
 
+test('AK3: buildUnifiedStudentDirectory_ & StudentProfilePage directory + quick-switcher UI', () => {
+  const spMod = require(path.join(appDir, 'StudentProgressService.gs'));
+  assert(typeof spMod.buildUnifiedStudentDirectory_ === 'function', 'buildUnifiedStudentDirectory_ must be exported');
+
+  const dir = spMod.buildUnifiedStudentDirectory_(
+    [
+      { Email: 'zoe@uw.edu', Name: 'Zoe Alpha', Program: 'PhD', Subfield: 'Archaeology', Entry_Quarter: 'AUT2023', Status: 'ACTIVE', Advisor_Emails: 'prof1@uw.edu', Chair_Email: 'prof2@uw.edu' },
+      { Email: 'alex@uw.edu', Name: 'Alex Leave', Program: 'MA', Subfield: 'Biocultural', Entry_Quarter: 'AUT2024', Status: 'ON_LEAVE', Leave_Ends: 'SPR2027', Advisor_Emails: 'prof1@uw.edu' },
+      { Email: 'alum@uw.edu', Name: 'Pat Graduated', Program: 'PhD', Subfield: 'Sociocultural', Entry_Quarter: 'AUT2019', Status: 'GRADUATED' }
+    ],
+    [
+      { Email: 'prof1@uw.edu', Display_Name: 'Ben Marwick' },
+      { Email: 'prof2@uw.edu', TS_Name: 'Fitzhugh, Ben' }
+    ],
+    [
+      { Student_Email: 'zoe@uw.edu', Student_Name: 'Zoe Alpha', Task_Text: 'Form doctoral committee', Status: 'Not started' },
+      { Student_Email: 'zoe@uw.edu', Student_Name: 'Zoe Alpha', Task_Text: 'NA', Status: 'Not started' },
+      { Student_Email: 'zoe@uw.edu', Student_Name: 'Zoe Alpha', Task_Text: 'Done item', Status: 'Completed' },
+      { Student_Email: 'extra@uw.edu', Student_Name: 'Morgan Extra', Task_Text: 'Check leave paperwork', Status: 'In progress' }
+    ],
+    { 'zoe@uw.edu': { studentUrl: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=12345' } },
+    'https://script.google.com/a/macros/uw.edu/s/TEST/exec',
+    'https://script.google.com/a/macros/uw.edu/s/GRAD/exec?view=gpa-todos'
+  );
+
+  assert.strictEqual(dir.counts.total, 4);
+  assert.strictEqual(dir.counts.active, 2);
+  assert.strictEqual(dir.counts.onLeave, 1);
+  assert.strictEqual(dir.counts.inactive, 1);
+  assert.strictEqual(dir.counts.withOpenTodos, 2);
+  assert.strictEqual(dir.counts.openTodos, 2);
+  assert.strictEqual(dir.students[0].name, 'Alex Leave');
+  const zoe = dir.students.find(s => s.email === 'zoe@uw.edu');
+  assert(zoe && zoe.openTodoCount === 1, 'Zoe must have 1 open To-Do (excluding NA and Completed)');
+  assert.strictEqual(zoe.advisorDisplay, 'Ben Marwick, Fitzhugh, Ben');
+  assert.strictEqual(zoe.profileUrl, 'https://script.google.com/a/macros/uw.edu/s/TEST/exec?view=student-profile&email=zoe%40uw.edu');
+  assert(zoe.mygradStudentUrl.includes('12345'));
+
+  const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
+  assert(profHtml.includes('function renderDirectoryPage(data)'));
+  assert(profHtml.includes('function renderHeaderQuickSwitcher()'));
+  assert(profHtml.includes('id="dirSearchInput"') && profHtml.includes('id="hdrQuickSwitchInput"'));
+  assert(profHtml.includes('.getUnifiedStudentDirectory()'));
+
+  const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert(launchHtml.includes("Graduate Student Directory (Unified Profiles)") && launchHtml.includes("?view=student-profile"));
+
+  const gprAdv = fs.readFileSync(path.join(gprAppDir, 'AdvisingService.gs'), 'utf8');
+  const gprTodos = fs.readFileSync(path.join(gprAppDir, 'GpaTodosPage.html'), 'utf8');
+  const taTodos = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  assert(gprAdv.includes('taStudentDirectoryUrl:'));
+  assert(gprTodos.includes('id="lnkStudentDir"') && taTodos.includes('id="lnkStudentDir"'));
+});
+
 test('AK-Guard: All 60 .gs files compile across 3 apps and all 18 HTML pages pass syntax & visual guards', () => {
   [
     { name: 'TA Allocation', dir: appDir },

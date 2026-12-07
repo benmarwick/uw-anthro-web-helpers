@@ -478,6 +478,7 @@
       <div class="hdr-title-row">
         <h1>GPA Meeting To-Do List</h1>
         <div class="hdr-actions" id="hdrActions">
+          <a id="lnkStudentDir" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Open the searchable Graduate Student Directory to jump to any student's Unified Profile." aria-label="Open Graduate Student Directory">Student Directory ↗</a>
           <a id="lnkLaunch" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open Launch Control Center">Launch Control Center ↗</a>
           <a id="lnkSheet" class="hdr-btn" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
         </div>
@@ -1218,6 +1219,10 @@
       PAGE_DATA = data || { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], hiddenNotes: [], studentsList: [] };
       const emailEl = document.getElementById('hdrViewerEmail');
       if (emailEl) emailEl.textContent = PAGE_DATA.viewerEmail || INITIAL_DATA.viewerEmail || '';
+      if (PAGE_DATA.taStudentDirectoryUrl) {
+        const lnkDir = document.getElementById('lnkStudentDir');
+        if (lnkDir) lnkDir.href = PAGE_DATA.taStudentDirectoryUrl;
+      }
       if (PAGE_DATA.taLaunchUrl) {
         const lnkLaunch = document.getElementById('lnkLaunch');
         if (lnkLaunch) lnkLaunch.href = PAGE_DATA.taLaunchUrl;
