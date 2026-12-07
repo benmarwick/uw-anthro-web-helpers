@@ -724,3 +724,7 @@ Wave AJ tasks
 7. can we get a click on the year buttons in the header, e.g  "AY: Current: 2026-27 (AU26–WI27–SP27) Next: 2027-28 (AU27–WI28–SP28)" to do the same as clicking on ''Set 2027-28 as Active Cycle', is that a good idea?
 8.  fix the code rough edges before launch/
 
+Wave AK tasks
+
+1. Can we omit 'Seniority (ASE Part I-A-4)' from 'Step 1: Applicant Profile, Standing & Guaranteed Funding' since we can automatically get that from MyGrad? Can we do this reliably as part of the workflow?
+
