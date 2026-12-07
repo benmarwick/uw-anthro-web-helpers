@@ -45,38 +45,253 @@ function extractOeaDriveFileIds_(rawCell) {
   return ids;
 }
 
+function isValidOeaSummativeScore_(val) {
+  return typeof val === 'number' && !isNaN(val) && val >= 0 && val <= 5.0;
+}
+
+function extractOeaSummativeBlock_(chunk) {
+  const s = String(chunk || '');
+  const osrMatch = s.match(/Overall\s+Summative\s+Rating/i);
+  if (!osrMatch) return '';
+  const startIdx = osrMatch.index;
+  const afterStart = s.slice(startIdx + osrMatch[0].length);
+  const stopMatch = afterStart.match(/Challenge\s+and\s+Engagement\s+Index|\bCEI\s*[:=]|\bSTANDARD\s+FORMATIVE\s+ITEMS\b|\bSUMMATIVE\s+ITEMS\b/i);
+  if (!stopMatch) return s.slice(startIdx);
+  return s.slice(startIdx, startIdx + osrMatch[0].length + stopMatch.index);
+}
+
+function extractOeaCourseAndSection_(chunk) {
+  const text = String(chunk || '');
+  const osrIdx = text.search(/Overall\s+Summative\s+Rating/i);
+  const headerArea = osrIdx > 0 ? text.slice(0, Math.min(osrIdx, 900)) : text.slice(0, 900);
+  const lines = headerArea.split(/\r?\n/).map(function (ln) { return ln.trim(); }).filter(Boolean);
+
+  let courseCode = '';
+  let section = '';
+  let courseTitle = '';
+
+  const metadataLabelRe = /^(?:Course\s+type|Taught\s+by|Evaluation\s+Delivery|Evaluation\s+Form|Survey\s*(?:no|number|#)|Responses?|Term|Quarter|Instructor|Department|Overall\s+Summative|Enrollment|Section|Challenge\s+and\s+Engagement|CEI|STANDARD\s+FORMATIVE|SUMMATIVE\s+ITEMS)\b/i;
+
+  function normalizeAnthroPrefix_(rawPref) {
+    const p = String(rawPref || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    return p === 'BIOA' ? 'BIO A' : p;
+  }
+
+  // 1. Check labeled "Course:" / "Course Code:" line (never matches "Course type:" or "Course Title:")
+  const courseLineMatch = text.match(/(?:^|[\r\n])\s*Course(?:\s*(?:Code|Number|#))?\s*[:\-]\s*([^\r\n]+)/i);
+  if (courseLineMatch) {
+    const val = courseLineMatch[1].trim();
+    const anthroM = val.match(/\b(ANTH|ARCHY|BIO\s*A)\s+(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)?)\b/i);
+    const genericM = !anthroM ? val.match(/\b([A-Z]{2,6}(?:\s+[A-Z])?)\s+(\d{3}[A-Z]?)\b/) : null;
+    const codeM = anthroM || genericM;
+    if (codeM) {
+      courseCode = normalizeAnthroPrefix_(codeM[1]) + ' ' + codeM[2].replace(/\s+/g, '').toUpperCase();
+      let afterCode = val.slice(val.indexOf(codeM[0]) + codeM[0].length);
+      // Extract section token when uppercase 2-letter (e.g. AD, AA) or 1-letter followed by separator/EOL
+      const secM = afterCode.match(/^\s+([A-Z]{2})(?=\s|$|[:\-\u2013\u2014|])/) ||
+        afterCode.match(/^\s+([A-Z])(?=\s*(?:$|[:\-\u2013\u2014|]))/);
+      if (secM) {
+        section = secM[1];
+        afterCode = afterCode.slice(secM[0].length);
+      }
+      const cleanedTitle = afterCode
+        .replace(/^\s*[:\-\u2013\u2014|]*\s*/, '')
+        .replace(/\s+(?:Section|Instructor|Enrollment|Term)\b[\s\S]*$/i, '')
+        .trim();
+      if (cleanedTitle && cleanedTitle.length >= 3) {
+        courseTitle = cleanedTitle;
+      }
+    }
+  }
+
+  // 2. Label-free bare course + section line (Form F / IASystem layout: "ARCHY 205 AD" followed by title line)
+  if (!courseCode) {
+    for (let li = 0; li < Math.min(lines.length, 16); li++) {
+      const line = lines[li];
+      if (metadataLabelRe.test(line)) continue;
+      // Exact bare UW Anthro line: "ARCHY 205 AD", "ANTH 101 A", "BIO A 201 AA", "ARCHY 205"
+      const bareAnthro = line.match(/^(ANTH|ARCHY|BIO\s*A)\s+(\d{3})(?:\s+([A-Z]{1,2}))?(?:\s*\/\s*(?:(?:ANTH|ARCHY|BIO\s*A)\s+)?\d{3}(?:\s+[A-Z]{1,2})?)?$/i);
+      // Bare generic UW course line (uppercase prefix to avoid matching prose): "ESRM 150 A", "JSIS 200 AB"
+      const bareGeneric = !bareAnthro
+        ? line.match(/^(?!TERM\b|FORM\b|PAGE\b|ITEM\b|SURVEY\b|COURSE\b)([A-Z]{2,6}(?:\s+[A-Z])?)\s+(\d{3})(?:\s+([A-Z]{1,2}))?$/)
+        : null;
+      const bareM = bareAnthro || bareGeneric;
+      if (bareM) {
+        courseCode = normalizeAnthroPrefix_(bareM[1]) + ' ' + bareM[2].toUpperCase();
+        if (bareM[3]) section = bareM[3].toUpperCase();
+        const nextLine = lines[li + 1] || '';
+        if (nextLine && nextLine.length >= 3 && !metadataLabelRe.test(nextLine)) {
+          courseTitle = nextLine;
+        }
+        break;
+      }
+      // Inline bare UW Anthro course + title on one line (e.g. "ARCHY 205 Principles of Archaeology" or "ARCHY 205 AD - Principles")
+      const inlineAnthro = line.match(/^(ANTH|ARCHY|BIO\s*A)\s+(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)?)\b(.*)$/i);
+      if (inlineAnthro) {
+        courseCode = normalizeAnthroPrefix_(inlineAnthro[1]) + ' ' + inlineAnthro[2].replace(/\s+/g, '').toUpperCase();
+        let rest = inlineAnthro[3] || '';
+        const secM = rest.match(/^\s+([A-Z]{2})(?=\s|$|[:\-\u2013\u2014|])/) ||
+          rest.match(/^\s+([A-Z])(?=\s*(?:$|[:\-\u2013\u2014|]))/);
+        if (secM) {
+          section = secM[1];
+          rest = rest.slice(secM[0].length);
+        }
+        const cleaned = rest.replace(/^\s*[:\-\u2013\u2014|]*\s*/, '').trim();
+        if (cleaned && cleaned.length >= 3 && !metadataLabelRe.test(cleaned)) {
+          courseTitle = cleaned;
+        } else {
+          const nextLine = lines[li + 1] || '';
+          if (nextLine && nextLine.length >= 3 && !metadataLabelRe.test(nextLine)) {
+            courseTitle = nextLine;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // 3. Fallback anywhere in chunk for UW Anthro course code
+  if (!courseCode) {
+    const anyAnthro = text.match(/\b(ANTH|ARCHY|BIO\s*A)\s+(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)?)\b/i);
+    if (anyAnthro) {
+      courseCode = normalizeAnthroPrefix_(anyAnthro[1]) + ' ' + anyAnthro[2].replace(/\s+/g, '').toUpperCase();
+    }
+  }
+
+  // 4. Explicit Section: / Course Title: / Title: fallbacks
+  if (!section) {
+    const secLine = headerArea.match(/(?:^|[\r\n])\s*Section\s*[:\-]\s*([A-Z]{1,2})\b/);
+    if (secLine) section = secLine[1];
+  }
+  if (!courseTitle) {
+    const titleLineMatch = text.match(/(?:^|[\r\n])\s*(?:Course\s+Title|Title)\s*[:\-]\s*([^\r\n]+)/i);
+    if (titleLineMatch) {
+      courseTitle = titleLineMatch[1].trim();
+    }
+  }
+
+  return { courseCode: courseCode, section: section, courseTitle: courseTitle };
+}
+
 function extractOeaAcmScores_(fullText) {
   const results = [];
   const textStr = String(fullText || '');
-  let rawChunks = textStr.split(/Term:/i);
-  let hasSplit = rawChunks.length > 1;
-  if (!hasSplit) {
-    const qChunks = textStr.split(/(?:^|[\r\n])\s*Quarter\s*:/i);
-    if (qChunks.length > 1) {
-      rawChunks = qChunks;
-      hasSplit = true;
+
+  // Part 1: Section-aware splitting (COURSE SUMMARY REPORT first, else Term:, else Quarter:)
+  let rawChunks = textStr.split(/COURSE\s+SUMMARY\s+REPORT/i);
+  let splitMode = 'none';
+  if (rawChunks.length > 1) {
+    splitMode = 'report';
+  } else {
+    rawChunks = textStr.split(/Term:/i);
+    if (rawChunks.length > 1) {
+      splitMode = 'term';
+    } else {
+      const qChunks = textStr.split(/(?:^|[\r\n])\s*Quarter\s*:/i);
+      if (qChunks.length > 1) {
+        rawChunks = qChunks;
+        splitMode = 'quarter';
+      }
     }
   }
+  const hasSplit = splitMode !== 'none';
   const chunks = hasSplit ? rawChunks.slice(1) : [textStr];
 
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i];
-    const hasSummative = chunk.indexOf('Overall Summative Rating') !== -1;
-    const medianMatch = chunk.match(/(\d\.\d)[\s\n]+(\d\.\d)[\s\n]*\(0=lowest;\s*5=highest\)/i);
-    const inlineMatch = !medianMatch
-      ? chunk.match(/Adjusted\s+Combined\s+Median\s*[:=\-]?\s*(\d\.\d)/i)
-      : null;
-    if (!medianMatch && !inlineMatch) continue;
-    if (medianMatch && !hasSummative && hasSplit) continue;
+    const hasSummative = /Overall\s+Summative\s+Rating/i.test(chunk);
+    const hasInlineAcmLabel = /Adjusted\s+Combined\s+Median/i.test(chunk);
 
-    const acmVal = medianMatch ? parseFloat(medianMatch[2]) : parseFloat(inlineMatch[1]);
-    if (isNaN(acmVal)) continue;
+    // Skip formative-only continuation pages (e.g. Page 2 repeating Term: + STANDARD FORMATIVE ITEMS)
+    if (/STANDARD\s+FORMATIVE\s+ITEMS/i.test(chunk) && !hasSummative && !hasInlineAcmLabel) {
+      continue;
+    }
 
-    // Extract raw term immediately following "Term:" / "Quarter:" (or inline term near top)
+    // Part 2: 3-tier summative score extraction (strictly excluding CEI 1-7 scores)
+    const summativeBlock = hasSummative ? extractOeaSummativeBlock_(chunk) : '';
+    let scoreType = '';
+    let rawMedian = null;
+    let adjustedMedian = null;
+
+    // Priority 1: Two-value ACM reports (Forms A/B/C) or explicit Adjusted Combined Median
+    const p1Scope = hasSummative ? summativeBlock : chunk;
+    const twoValMatch = p1Scope.match(/(\d\.\d)[\s\n]+(\d\.\d)[\s\n]*\(0=lowest;\s*5=highest\)/i);
+    if (twoValMatch && (hasSummative || !hasSplit)) {
+      const v1 = parseFloat(twoValMatch[1]);
+      const v2 = parseFloat(twoValMatch[2]);
+      if (isValidOeaSummativeScore_(v1) && isValidOeaSummativeScore_(v2)) {
+        scoreType = 'ACM';
+        rawMedian = v1;
+        adjustedMedian = v2;
+      }
+    }
+    if (adjustedMedian === null && hasInlineAcmLabel) {
+      const inlineMatch = chunk.match(/Adjusted\s+Combined\s+Median\s*[:=\-]?\s*(\d\.\d)/i);
+      if (inlineMatch) {
+        const v2 = parseFloat(inlineMatch[1]);
+        if (isValidOeaSummativeScore_(v2)) {
+          const rawM = chunk.match(/(?:^|[\r\n])\s*(?:Combined|Raw)\s+Median\s*[:=\-]?\s*(\d\.\d)/i);
+          const v1 = rawM ? parseFloat(rawM[1]) : v2;
+          scoreType = 'ACM';
+          rawMedian = isValidOeaSummativeScore_(v1) ? v1 : v2;
+          adjustedMedian = v2;
+        }
+      }
+    }
+
+    // Priority 2: Single-value Median reports (Form F / small N) strictly inside Overall Summative Rating block
+    if (adjustedMedian === null && hasSummative && summativeBlock) {
+      const p2Match =
+        summativeBlock.match(/\bMedian[\s:\n]+(\d\.\d)(?=[\s\S]{0,80}\(0=lowest;\s*5=highest\))/i) ||
+        summativeBlock.match(/(\d\.\d)[\s\n]*\(0=lowest;\s*5=highest\)/i) ||
+        summativeBlock.match(/\bMedian[\s:\n]+(\d\.\d)\b/i);
+      if (p2Match) {
+        const v1 = parseFloat(p2Match[1]);
+        if (isValidOeaSummativeScore_(v1)) {
+          scoreType = 'MEDIAN';
+          rawMedian = v1;
+          adjustedMedian = v1;
+        }
+      }
+    }
+
+    // Priority 3: Scrambled OCR fallback (up to 350 chars after Overall Summative Rating, before CEI / SUMMATIVE ITEMS)
+    if (adjustedMedian === null && hasSummative && summativeBlock) {
+      const fallbackWin = summativeBlock.slice(0, 350);
+      const anchorMatch = fallbackWin.match(/\bMedian\b|\(0=lowest;\s*5=highest\)/i);
+      if (anchorMatch) {
+        const anchorIdx = anchorMatch.index;
+        const decRe = /(?:^|[^\d.])([0-4]\.\d|5\.0)(?!\d|%)/g;
+        let m;
+        let bestVal = null;
+        let bestDist = Infinity;
+        while ((m = decRe.exec(fallbackWin)) !== null) {
+          const cand = parseFloat(m[1]);
+          if (!isValidOeaSummativeScore_(cand)) continue;
+          const dist = Math.abs(m.index - anchorIdx);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestVal = cand;
+          }
+        }
+        if (bestVal !== null) {
+          scoreType = 'MEDIAN';
+          rawMedian = bestVal;
+          adjustedMedian = bestVal;
+        }
+      }
+    }
+
+    if (adjustedMedian === null || !isValidOeaSummativeScore_(adjustedMedian)) continue;
+
+    // Part 3: Term, quarterCode, label-free course + section + metadata extraction
     let term = '';
-    if (hasSplit) {
-      const termLineMatch = chunk.match(/^\s*([^\r\n|;]+?)(?=\s+(?:Course|Instructor|Enrollment|Section|Overall|Department|Form)\b|\r|\n|$)/i);
+    if (splitMode === 'term' || splitMode === 'quarter') {
+      const termLineMatch = chunk.match(/^\s*([^\r\n|;]+?)(?=\s+(?:Course|Instructor|Enrollment|Section|Overall|Department|Form|Survey|Evaluation)\b|\r|\n|$)/i);
       term = termLineMatch ? termLineMatch[1].trim() : '';
+    } else {
+      const labeledTerm = chunk.match(/(?:^|[\r\n])\s*(?:Term|Quarter)\s*:\s*([^\r\n|;]+?)(?=\s+(?:Course|Instructor|Enrollment|Section|Overall|Department|Form|Survey|Evaluation)\b|\r|\n|$)/i);
+      term = labeledTerm ? labeledTerm[1].trim() : '';
     }
     if (!term) {
       const topArea = chunk.slice(0, 450);
@@ -86,46 +301,27 @@ function extractOeaAcmScores_(fullText) {
     }
     const quarterCode = normalizeOeaQuarterCode_(term) || normalizeOeaQuarterCode_(chunk.slice(0, 450)) || normalizeOeaQuarterCode_(chunk);
 
-    // Extract course code (UW Anthropology prefixes first, then generic course pattern)
-    let courseCode = '';
-    let courseTitle = '';
-    const courseLineMatch = chunk.match(/(?:^|[\r\n])\s*Course(?:\s*(?:Code|Number|#))?\s*[:\-]\s*([^\r\n]+)/i);
-    const courseSearchArea = courseLineMatch ? courseLineMatch[1] : chunk.slice(0, 500);
-    const anthroMatch = courseSearchArea.match(/\b(ANTH|ARCHY|BIO\s*A)\s+(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)?)\b/i) ||
-      chunk.match(/\b(ANTH|ARCHY|BIO\s*A)\s+(\d{3}[A-Z]?(?:\s*\/\s*\d{3}[A-Z]?)?)\b/i);
-    const genericMatch = !anthroMatch && courseLineMatch
-      ? courseLineMatch[1].match(/\b([A-Z]{2,6}(?:\s+[A-Z])?)\s+(\d{3}[A-Z]?)\b/)
-      : null;
-    const codeMatch = anthroMatch || genericMatch;
-    if (codeMatch) {
-      let pref = codeMatch[1].replace(/\s+/g, ' ').trim().toUpperCase();
-      if (pref === 'BIOA') pref = 'BIO A';
-      courseCode = pref + ' ' + codeMatch[2].replace(/\s+/g, '').toUpperCase();
-    }
-
-    if (courseLineMatch && codeMatch && courseLineMatch[1].indexOf(codeMatch[0]) !== -1) {
-      const afterCode = courseLineMatch[1].slice(courseLineMatch[1].indexOf(codeMatch[0]) + codeMatch[0].length);
-      const cleanedTitle = afterCode
-        .replace(/^\s*(?:[A-Z]{1,2}\b)?\s*[:\-\u2013\u2014|]*\s*/, '')
-        .replace(/\s+(?:Section|Instructor|Enrollment|Term)\b[\s\S]*$/i, '')
-        .trim();
-      if (cleanedTitle && cleanedTitle.length >= 3) {
-        courseTitle = cleanedTitle;
-      }
-    }
-    if (!courseTitle) {
-      const titleLineMatch = chunk.match(/(?:^|[\r\n])\s*(?:Course\s+Title|Title)\s*[:\-]\s*([^\r\n]+)/i);
-      if (titleLineMatch) {
-        courseTitle = titleLineMatch[1].trim();
-      }
-    }
+    const courseMeta = extractOeaCourseAndSection_(chunk);
+    const surveyMatch = chunk.match(/Survey\s*(?:no|number|#)\.?\s*[:\-]?\s*(\d+)/i);
+    const surveyNo = surveyMatch ? surveyMatch[1].trim() : '';
+    const formMatch = chunk.match(/Evaluation\s+Form\s*[:\-]?\s*([A-Z0-9]+)/i) ||
+      chunk.match(/(?:^|[\r\n])\s*Form\s*[:\-]\s*([A-Z0-9]+)\b/i);
+    const evalForm = formMatch ? formMatch[1].trim().toUpperCase() : '';
+    const respMatch = chunk.match(/Responses?\s*[:\-]?\s*(\d+\s*\/\s*\d+(?:\s*\([^)]+\))?)/i);
+    const responses = respMatch ? respMatch[1].replace(/\s+/g, ' ').trim() : '';
 
     results.push({
       term: term,
       quarterCode: quarterCode,
-      courseCode: courseCode,
-      courseTitle: courseTitle,
-      adjustedMedian: acmVal
+      courseCode: courseMeta.courseCode,
+      section: courseMeta.section,
+      courseTitle: courseMeta.courseTitle,
+      surveyNo: surveyNo,
+      evalForm: evalForm,
+      responses: responses,
+      scoreType: scoreType,
+      rawMedian: rawMedian,
+      adjustedMedian: adjustedMedian
     });
   }
   return results;
@@ -248,7 +444,7 @@ function parseOeaEvaluationsBatch(cycleId) {
   rows.forEach(function (r) {
     const idsStr = String(r.OEA_File_IDs || '').trim();
     if (!idsStr) return;
-    const fileIds = idsStr.split(/[\s,]+/).filter(Boolean);
+    const fileIds = extractOeaDriveFileIds_(idsStr);
     const allScores = [];
     fileIds.forEach(function (fid) {
       try {
@@ -276,6 +472,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeOeaQuarterCode_,
     extractOeaDriveFileIds_,
+    isValidOeaSummativeScore_,
+    extractOeaSummativeBlock_,
+    extractOeaCourseAndSection_,
     extractOeaAcmScores_,
     parseOeaEvaluationsDetailedForRow_,
     parseOeaEvaluationsForApplicationRow_,

@@ -253,6 +253,19 @@
       border-color: var(--gold-soft);
       color: #5B4E2D;
     }
+    .note-edited-badge {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--tint);
+      color: var(--dark);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
     .note-attach-row {
       display: flex;
       flex-wrap: wrap;
@@ -554,6 +567,10 @@
               '<a class="note-attach-link" target="_blank" rel="noopener" href="' + esc(a.url) + '" data-tip="Open attached document in Google Drive" aria-label="Open ' + esc(a.fileName || 'Document') + '">📎 ' + esc(a.fileName || 'Document') + ' ↗</a>'
             ).join('') + '</div>'
           : '';
+        const verNum = Number(n.version || 1);
+        const editedBadgeHtml = verNum > 1
+          ? '<span class="note-edited-badge" data-tip="This meeting note has been edited (' + verNum + ' versions stored in Master Spreadsheet)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</span>'
+          : '';
         return '<tr>' +
           '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
           '<td class="student-cell" style="width:230px">' +
@@ -561,7 +578,7 @@
             '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
             '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
           '</td>' +
-          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + attHtml + '</td>' +
+          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + '</td>' +
           '<td style="width:165px">' + statusTag + '</td>' +
         '</tr>';
       }).join('');

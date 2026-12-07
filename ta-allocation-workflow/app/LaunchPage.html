@@ -2065,7 +2065,7 @@
                 '<option value="1">1 sample row</option>' +
                 '<option value="3">3 sample rows</option>' +
               '</select>' +
-              '<button type="button" class="btn ok" id="launchLiveEvalsBtn" onclick="launchLiveEvalsFromLaunch()"' + tipAttrs(liveLaunchTip) + '>2. Launch Pending Evaluations</button>' +
+              '<button type="button" class="btn" id="launchLiveEvalsBtn" onclick="launchLiveEvalsFromLaunch()"' + tipAttrs(liveLaunchTip) + '>2. Launch Pending Evaluations</button>' +
               '<button type="button" class="btn secondary" id="syncLiveEvalsBtn" onclick="syncLiveEvalsFromLaunch()"' + tipAttrs(liveSyncTip) + '>3. Sync Statuses &amp; PDFs Back</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
@@ -2503,14 +2503,14 @@
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         embeddedToolsHtml = buildStep7ToolsHtml(d);
       } else if (t.key === 'courseFeedback') {
-        if (grLinks.releaseUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Course Feedback Review & Release Queue (?view=release) in a new tab to inspect follow-up flags and release instructor feedback.') + '>Open Review &amp; Release Queue ↗</a>');
-        }
         if (grLinks.rosterUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Roster & Course Feedback Setup Console (?view=roster) in a new tab to manage quarters, schedules, and instructor requests.') + '>Open Roster &amp; Course Feedback Setup ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Roster & Course Feedback Setup Console (?view=roster) in a new tab to manage quarters, schedules, and instructor requests.') + '>Open Roster &amp; Course Feedback Setup ↗</a>');
+        }
+        if (grLinks.releaseUrl) {
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Course Feedback Review & Release Queue (?view=release) in a new tab to inspect follow-up flags and release instructor feedback.') + '>Open Review &amp; Release Queue ↗</a>');
         }
         if (grLinks.homeUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Read-Only Course Feedback Portal (?view=advisor) in a new tab.') + '>Open Read-Only Portal ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the Graduate Progress Review Read-Only Course Feedback Portal (?view=advisor) in a new tab.') + '>Open Read-Only Portal ↗</a>');
         }
         if (grLinks.sheetUrl || res.gradReviewSheetUrl) {
           resources.push({ label: 'Graduate Review Sheet', url: grLinks.sheetUrl || res.gradReviewSheetUrl });
@@ -2546,6 +2546,24 @@
       const cmLineHtml = cmLineText
         ? '<p class="task-expand-crit"><strong>Checkmark status:</strong> ' + esc(cmLineText) + '</p>'
         : '';
+
+      const singleLineFullWidthActions = t.key === 'courseFeedback';
+      if (singleLineFullWidthActions) {
+        return '<div class="task-expand-panel">' +
+          '<div class="task-expand-meta">' +
+            '<p class="task-expand-desc">' + esc(t.description || t.tooltip || '') + '</p>' +
+            (t.completionCriteria ? '<p class="task-expand-crit"><strong>Completion criterion:</strong> ' + esc(t.completionCriteria) + '</p>' : '') +
+            cmLineHtml +
+          '</div>' +
+          '<div class="task-expand-viz">' +
+            '<div class="task-viz-hdr"><span>' + esc(codeLbl) + ' Status Breakdown</span><span class="num">' + t.done + ' / ' + t.total + ' (' + t.pct + '%)</span></div>' +
+            detailGraphic +
+          '</div>' +
+          (actions.length ? '<div class="task-expand-meta" style="grid-column:1 / -1"><div class="task-expand-actions" style="flex-wrap:nowrap;overflow-x:auto">' + actions.join('') + '</div></div>' : '') +
+          embeddedToolsHtml +
+          resHtml +
+        '</div>';
+      }
 
       const toolsAboveActions = t.key === 'applicationsAndFunding' || t.key === 'midQuarterCheckIn';
       if (toolsAboveActions) {

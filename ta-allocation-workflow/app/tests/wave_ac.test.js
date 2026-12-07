@@ -196,7 +196,7 @@ test('AC1: extractOeaDriveFileIds_, broadened extractOeaAcmScores_, parseOeaEval
   const b3 = bridgeVm.reparseStudentOeaEvals('stu@uw.edu');
   assert.strictEqual(b3.count, 0);
   assert.strictEqual(b3.filesSucceeded, 1);
-  assert(b3.message.includes('no UW OEA Adjusted Combined Median (ACM) score block was recognized'), 'Branch 3 message mismatch: ' + b3.message);
+  assert(b3.message.includes('no UW OEA summative median or ACM score block was recognized'), 'Branch 3 message mismatch: ' + b3.message);
 
   // Branch 4: Success
   ocrImpl = () => qPrefixText;
@@ -233,7 +233,7 @@ test('AC1: extractOeaDriveFileIds_, broadened extractOeaAcmScores_, parseOeaEval
   });
   const btn = makeMockElement('btnReparseOea', 'BUTTON');
   spVm.triggerReparseStudentOea(btn);
-  assert(getEl('oeaParseStatus').textContent.includes('no UW OEA Adjusted Combined Median (ACM) score block was recognized'),
+  assert(getEl('oeaParseStatus').textContent.includes('no UW OEA summative median or ACM score block was recognized'),
     'AC1 UI: #oeaParseStatus must display diagnostic message when count === 0');
 });
 
@@ -342,7 +342,7 @@ test('AC4: Zdena-style Spring 2022 pre-enrollment letter starts at 2022-23..2026
 // 4. AC5 + AC6 Backend + GpaTodosPage: 12-Col Schema, Attachment Validation/Upload, Auto-Save Draft Upsert & Mark NA
 // ---------------------------------------------------------------------------
 test('AC5 + AC6 (Backend + GpaTodosPage): 12-col GPA_Meeting_Notes, validateGpaNoteAttachment_, uploadGpaNoteAttachment, autoSaveGpaMeetingNoteDraft upsert, markGpaNoteNoTodosNa idempotency, GpaTodosPage chips', () => {
-  assert.strictEqual(cfg.SHEET_SCHEMAS_.GPA_Meeting_Notes.length, 12, 'GPA_Meeting_Notes schema must have 12 columns');
+  assert.strictEqual(cfg.SHEET_SCHEMAS_.GPA_Meeting_Notes.length, 16, 'GPA_Meeting_Notes schema must have 16 unique columns');
   ['Attachment_File_ID', 'Attachment_File_Name', 'Attachment_URL', 'Attachments_JSON'].forEach(col => {
     assert(cfg.SHEET_SCHEMAS_.GPA_Meeting_Notes.includes(col), 'Missing column ' + col);
   });
@@ -476,7 +476,7 @@ test('AC5 + AC6 (Backend + GpaTodosPage): 12-col GPA_Meeting_Notes, validateGpaN
   });
   assert.strictEqual(up1.ok, true);
   assert.strictEqual(up1.noteId, d1.noteId);
-  assert.strictEqual(liveNoteHeaders.length, 12, 'Must auto-extend live 8-col header to 12 cols');
+  assert.strictEqual(liveNoteHeaders.length, 16, 'Must auto-extend live 8-col header to 16 cols');
   assert(auditEvents.some(e => e.action === 'UPLOAD_GPA_NOTE_ATTACHMENT'));
 
   const upNew = sb.uploadGpaNoteAttachment({

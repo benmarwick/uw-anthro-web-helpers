@@ -926,7 +926,15 @@ function buildOeaScoreSeries_(apps, courseTitles) {
       const qInfo = parseQInfo(qCode);
       const cc = String(item.courseCode || '').trim();
       const normCc = normProfileCourseKey_(cc);
-      const dedupKey = (qCode || String(item.term || '')) + '|' + normCc + '|' + val.toFixed(2);
+      const section = String(item.section || '').trim().toUpperCase();
+      const surveyNo = String(item.surveyNo || '').trim();
+      const evalForm = String(item.evalForm || '').trim().toUpperCase();
+      const responses = String(item.responses || '').trim();
+      const scoreType = String(item.scoreType || '').trim().toUpperCase() === 'MEDIAN' ? 'MEDIAN' : 'ACM';
+      const rawMedianNum = (item.rawMedian !== null && item.rawMedian !== undefined && item.rawMedian !== '' && !isNaN(Number(item.rawMedian)))
+        ? parseFloat(Number(item.rawMedian).toFixed(2))
+        : parseFloat(val.toFixed(2));
+      const dedupKey = (qCode || String(item.term || '')) + '|' + normCc + '|' + section + '|' + surveyNo + '|' + val.toFixed(2);
       if (seenKey[dedupKey]) return;
       seenKey[dedupKey] = true;
       const resolvedTitle = String(
@@ -937,6 +945,12 @@ function buildOeaScoreSeries_(apps, courseTitles) {
         sortKey: qInfo ? qInfo.sortKey : 0,
         qInfo: qInfo,
         courseCode: cc,
+        section: section,
+        surveyNo: surveyNo,
+        evalForm: evalForm,
+        responses: responses,
+        scoreType: scoreType,
+        rawMedian: rawMedianNum,
         courseTitle: resolvedTitle,
         adjustedMedian: parseFloat(val.toFixed(2)),
         hasScore: true,
@@ -951,11 +965,18 @@ function buildOeaScoreSeries_(apps, courseTitles) {
     const undated = rawEntries.filter(function (e) { return !e.qInfo; });
     if (!dated.length) {
       return undated.map(function (e) {
+        const courseWithSec = e.courseCode ? (e.section ? (e.courseCode + ' ' + e.section) : e.courseCode) : '';
         return {
           quarterCode: e.quarterCode,
-          barLabel: e.courseCode ? (e.quarterCode ? (e.quarterCode + ' · ' + e.courseCode) : e.courseCode) : e.quarterCode,
+          barLabel: courseWithSec ? (e.quarterCode ? (e.quarterCode + ' · ' + courseWithSec) : courseWithSec) : e.quarterCode,
           sortKey: 0,
           courseCode: e.courseCode,
+          section: e.section,
+          surveyNo: e.surveyNo,
+          evalForm: e.evalForm,
+          responses: e.responses,
+          scoreType: e.scoreType,
+          rawMedian: e.rawMedian,
           courseTitle: e.courseTitle,
           adjustedMedian: e.adjustedMedian,
           hasScore: true,
@@ -967,7 +988,11 @@ function buildOeaScoreSeries_(apps, courseTitles) {
 
     dated.sort(function (a, b) {
       if (a.sortKey !== b.sortKey) return a.sortKey - b.sortKey;
-      return String(a.courseCode).localeCompare(String(b.courseCode));
+      const cCmp = String(a.courseCode).localeCompare(String(b.courseCode));
+      if (cCmp !== 0) return cCmp;
+      const sCmp = String(a.section || '').localeCompare(String(b.section || ''));
+      if (sCmp !== 0) return sCmp;
+      return String(a.surveyNo || '').localeCompare(String(b.surveyNo || ''));
     });
 
     const byQCode = {};
@@ -992,11 +1017,18 @@ function buildOeaScoreSeries_(apps, courseTitles) {
         if (matches && matches.length) {
           const multiInQuarter = matches.length > 1;
           matches.forEach(function (m) {
+            const courseWithSec = m.courseCode ? (m.section ? (m.courseCode + ' ' + m.section) : m.courseCode) : '';
             out.push({
               quarterCode: m.quarterCode,
-              barLabel: (multiInQuarter && m.courseCode) ? (m.quarterCode + ' · ' + m.courseCode) : m.quarterCode,
+              barLabel: (multiInQuarter && courseWithSec) ? (m.quarterCode + ' · ' + courseWithSec) : m.quarterCode,
               sortKey: m.sortKey,
               courseCode: m.courseCode,
+              section: m.section,
+              surveyNo: m.surveyNo,
+              evalForm: m.evalForm,
+              responses: m.responses,
+              scoreType: m.scoreType,
+              rawMedian: m.rawMedian,
               courseTitle: m.courseTitle,
               adjustedMedian: m.adjustedMedian,
               hasScore: true,
@@ -1010,6 +1042,12 @@ function buildOeaScoreSeries_(apps, courseTitles) {
             barLabel: code,
             sortKey: sk,
             courseCode: '',
+            section: '',
+            surveyNo: '',
+            evalForm: '',
+            responses: '',
+            scoreType: '',
+            rawMedian: null,
             courseTitle: '',
             adjustedMedian: null,
             hasScore: false,
@@ -1020,11 +1058,18 @@ function buildOeaScoreSeries_(apps, courseTitles) {
       });
     }
     undated.forEach(function (e) {
+      const courseWithSec = e.courseCode ? (e.section ? (e.courseCode + ' ' + e.section) : e.courseCode) : '';
       out.push({
         quarterCode: e.quarterCode,
-        barLabel: e.courseCode ? (e.quarterCode ? (e.quarterCode + ' · ' + e.courseCode) : e.courseCode) : e.quarterCode,
+        barLabel: courseWithSec ? (e.quarterCode ? (e.quarterCode + ' · ' + courseWithSec) : courseWithSec) : e.quarterCode,
         sortKey: 0,
         courseCode: e.courseCode,
+        section: e.section,
+        surveyNo: e.surveyNo,
+        evalForm: e.evalForm,
+        responses: e.responses,
+        scoreType: e.scoreType,
+        rawMedian: e.rawMedian,
         courseTitle: e.courseTitle,
         adjustedMedian: e.adjustedMedian,
         hasScore: true,
@@ -1598,9 +1643,14 @@ function getUnifiedStudentProfile(studentEmail) {
       todoRows = readTabObjects_(tTab);
     } catch (e) { todoRows = []; }
   }
-  const gpaNotes = (canAccessGpaLog && typeof buildStudentGpaMeetingLog_ === 'function')
-    ? buildStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
-    : [];
+  const gpaLogBundle = (canAccessGpaLog && typeof getStudentGpaMeetingLog_ === 'function')
+    ? getStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
+    : {
+        notes: (canAccessGpaLog && typeof buildStudentGpaMeetingLog_ === 'function')
+          ? buildStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
+          : [],
+        hiddenNotes: []
+      };
 
   let masterSheetUrl = '';
   try {
@@ -1724,7 +1774,8 @@ function getUnifiedStudentProfile(studentEmail) {
   profile.masterSheetLinks = masterSheetLinks;
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,
-    notes: gpaNotes,
+    notes: gpaLogBundle.notes,
+    hiddenNotes: gpaLogBundle.hiddenNotes,
     gpaTodosUrl: appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos',
     sheetUrl: masterSheetUrl
   };
@@ -1816,11 +1867,11 @@ function reparseStudentOeaEvals(studentEmail) {
   } else if (ocrErrors.length > 0 && filesSucceeded === 0) {
     message = 'Could not read ' + ocrErrors.length + ' OEA PDF(s) via Drive OCR (' + ocrErrors[0].error + '). Check Drive file access permissions or verify the uploaded file is a valid PDF.';
   } else if (filesSucceeded > 0 && count === 0) {
-    message = 'Read ' + filesSucceeded + ' OEA PDF(s), but no UW OEA Adjusted Combined Median (ACM) score block was recognized (the PDF may be a scanned image or non-OEA document).';
+    message = 'Read ' + filesSucceeded + ' OEA PDF(s), but no UW OEA summative median or ACM score block was recognized (the PDF may be a scanned image or non-OEA document).';
   } else if (count > 0) {
     message = 'Parsed ' + count + ' per-quarter OEA evaluation(s) from ' + filesSucceeded + ' of ' + filesChecked + ' PDF(s).';
   } else {
-    message = 'Checked ' + filesChecked + ' OEA PDF(s), but no OEA scores were parsed.';
+    message = 'Checked ' + filesChecked + ' OEA PDF(s), but no OEA summative median or ACM scores were parsed.';
   }
 
   logAudit_('REPARSE_STUDENT_OEA', 'Student', emailLower, '', parsedRows + ' row(s), ' + parsedScores + ' score(s)', {

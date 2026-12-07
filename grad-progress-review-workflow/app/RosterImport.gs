@@ -3,6 +3,120 @@
    (or CSV) and sends it here.
    ============================================================ */
 
+var ROSTER_TA_ALLOC_SPREADSHEET_ID_ = '1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw';
+var ROSTER_TA_ALLOC_WEB_APP_URL_ = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec';
+
+/* Normalizes a UW course code or offering segment (e.g. "ARCHY 450 A", "BIO A 344 AB")
+   into canonical "PREFIX NNN" form for course-title lookup (Wave AF7). */
+function normalizeRosterCourseKey_(raw) {
+  const s = String(raw == null ? '' : raw).toUpperCase().replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  const m = s.match(/^([A-Z][A-Z\s&]{0,12}?)\s*(\d{3})\b/);
+  if (!m) return s;
+  return m[1].replace(/\s+/g, ' ').trim() + ' ' + m[2];
+}
+
+/* Pure helper (Wave AF7): builds a normalized courseCode -> full UW course title map
+   from Students.Courses_JSON plus optional TA Allocation Courses rows. */
+function buildRosterCourseTitleMap_(students, extraCourses) {
+  const map = {};
+  function record(rawCode, rawTitle) {
+    const key = normalizeRosterCourseKey_(rawCode);
+    const title = String(rawTitle == null ? '' : rawTitle).replace(/\s+/g, ' ').trim();
+    if (!key || !title) return;
+    if (!map[key] || title.length > map[key].length) {
+      map[key] = title;
+    }
+  }
+
+  (Array.isArray(extraCourses) ? extraCourses : []).forEach(function(c) {
+    if (!c || typeof c !== 'object') return;
+    const code = c.Course_Code || c.courseCode || c.course || c.code ||
+      ((c.Curric || c.curric) && (c.Course_Number || c.number) ? ((c.Curric || c.curric) + ' ' + (c.Course_Number || c.number)) : '');
+    const title = c.Title || c.Course_Title || c.title || c.courseTitle || '';
+    record(code, title);
+  });
+
+  (Array.isArray(students) ? students : []).forEach(function(stu) {
+    if (!stu || typeof stu !== 'object') return;
+    let list = stu.Courses_JSON !== undefined ? stu.Courses_JSON : stu.courses;
+    if (typeof list === 'string') {
+      const trimmed = list.trim();
+      if (!trimmed || trimmed === '[]') return;
+      try { list = JSON.parse(trimmed); } catch (e) { return; }
+    }
+    if (!Array.isArray(list)) return;
+    list.forEach(function(item) {
+      if (!item || typeof item !== 'object') return;
+      const code = item.course || item.courseCode || item.code || item.Course_Code ||
+        ((item.curric || item.Curric) && (item.number || item.Course_Number) ? ((item.curric || item.Curric) + ' ' + (item.number || item.Course_Number)) : '');
+      const title = item.title || item.Title || item.courseTitle || item.Course_Title || '';
+      record(code, title);
+    });
+  });
+
+  return map;
+}
+
+/* Pure helper (Wave AF7): resolves single or joint offerings (e.g. "ARCHY 450 A / ARCHY 550 A")
+   to their full UW course title(s) from titleMap, deduplicating shared joint titles. */
+function resolveOfferingTitle_(offering, titleMap) {
+  const raw = String(offering == null ? '' : offering).trim();
+  const map = (titleMap && typeof titleMap === 'object') ? titleMap : {};
+  if (!raw) return '';
+  const compactIndex = {};
+  Object.keys(map).forEach(function(k) {
+    const c = k.replace(/\s+/g, '');
+    if (c && !compactIndex[c]) compactIndex[c] = map[k];
+  });
+  const parts = raw.split(/\s*\/\s*/).filter(Boolean);
+  const titles = [];
+  const seen = {};
+  parts.forEach(function(seg) {
+    const key = normalizeRosterCourseKey_(seg);
+    if (!key) return;
+    const hit = map[key] || compactIndex[key.replace(/\s+/g, '')] || '';
+    if (hit) {
+      const normHit = hit.toLowerCase();
+      if (!seen[normHit]) {
+        seen[normHit] = true;
+        titles.push(hit);
+      }
+    }
+  });
+  return titles.join(' / ');
+}
+
+/* Safe read-only lookup of TA Allocation Master Sheet Courses tab (never throws). */
+function readTaAllocCoursesForTitlesSafe_() {
+  try {
+    if (typeof SpreadsheetApp === 'undefined' || !SpreadsheetApp.openById) return [];
+    const ss = SpreadsheetApp.openById(ROSTER_TA_ALLOC_SPREADSHEET_ID_);
+    if (!ss || !ss.getSheetByName) return [];
+    const sh = ss.getSheetByName('Courses');
+    if (!sh || !sh.getDataRange) return [];
+    const vals = sh.getDataRange().getValues();
+    if (!vals || vals.length < 2) return [];
+    const hdr = vals[0].map(function(h) { return String(h || '').trim(); });
+    const codeIdx = hdr.indexOf('Course_Code');
+    const titleIdx = hdr.indexOf('Title') !== -1 ? hdr.indexOf('Title') : hdr.indexOf('Course_Title');
+    if (codeIdx === -1 || titleIdx === -1) return [];
+    const out = [];
+    for (let i = 1; i < vals.length; i++) {
+      const code = String(vals[i][codeIdx] || '').trim();
+      const title = String(vals[i][titleIdx] || '').trim();
+      if (code && title) out.push({ Course_Code: code, Title: title });
+    }
+    return out;
+  } catch (e) {
+    return [];
+  }
+}
+
+function rosterCourseTitlesFor_(students) {
+  return buildRosterCourseTitleMap_(students, readTaAllocCoursesForTitlesSafe_());
+}
+
 /* Pure helper (Wave R2): format an ISO timestamp as "last updated today",
    "last updated 1 day ago", "last updated N days ago", or "never updated". */
 function formatDaysAgoLabel_(isoStr, nowDate) {
@@ -160,7 +274,7 @@ function computeRosterButtonFreshness_(quarter, opts) {
 /* What the Roster page needs to start. */
 /* quarter: the quarter chosen on the Roster page; without one, the active course feedback quarter. */
 function rosterPageData(quarter) {
-  assertAdminOrGpc_();
+  const viewerEmail = assertAdminOrGpc_() || '';
   const today = todayIso_();
   const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : activeCourseFeedbackQuarter_();
   const w = q ? cfWindowFor_(q) : null;
@@ -190,11 +304,13 @@ function rosterPageData(quarter) {
     };
   });
   const students = readTable_(C_().SHEETS.STUDENTS);
+  const courseTitles = rosterCourseTitlesFor_(students);
   const buttonFreshness = computeRosterButtonFreshness_(q, {
     requestRows: allRequests,
     studentRows: students
   });
   return {
+    viewerEmail: viewerEmail,
     quarter: q,
     quarterLabel: quarterLabel_(q),
     studentCount: students.length,
@@ -203,6 +319,9 @@ function rosterPageData(quarter) {
     window: w,
     missingEmails: missingEmails,
     requests: requests,
+    courseTitles: courseTitles,
+    taProfileBaseUrl: ROSTER_TA_ALLOC_WEB_APP_URL_ + '?view=student-profile&email=',
+    taLaunchUrl: ROSTER_TA_ALLOC_WEB_APP_URL_ + '?view=launch',
     buttonFreshness: buttonFreshness,
     opensLong: w ? dateLong_(w.opens) : '',
     launchOpen: w ? today >= w.opens : false,
@@ -230,7 +349,9 @@ function launchReviewData(quarter) {
   const S = C_().SHEETS;
   const w = cfWindowFor_(quarter);
   const students = {}, instByEmail = {};
-  readTable_(S.STUDENTS).forEach(function(r) { students[normEmail_(r.Email)] = r; });
+  const studentRows = readTable_(S.STUDENTS);
+  studentRows.forEach(function(r) { students[normEmail_(r.Email)] = r; });
+  const courseTitles = rosterCourseTitlesFor_(studentRows);
   readTable_(S.INSTRUCTORS).forEach(function(r) { if (r.Email) instByEmail[normEmail_(r.Email)] = r; });
   /* The greeting firstNameFor_ would use, from tables read once. */
   const greet = function(em) {
@@ -258,10 +379,11 @@ function launchReviewData(quarter) {
       recipients: instEmails.map(function(em) { em = normEmail_(em); return { email: em, greeting: greet(em) }; }),
       missing: pageMissingInstructors_(r, inst),
       students: rows.map(function(e) {
-        const s = students[normEmail_(e.Student_Email)] || {};
+        const email = normEmail_(e.Student_Email);
+        const s = students[email] || {};
         const advEmails = splitList_(s.Advisor_Emails);
         const advisee = instEmails.some(function(em) { return advEmails.indexOf(em) !== -1; });
-        return { name: s.Name || e.Student_Email, program: s.Program || '', section: e.Section || '', advisee: advisee };
+        return { name: s.Name || e.Student_Email, email: email, program: s.Program || '', section: e.Section || '', advisee: advisee };
       }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
     };
   }).sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
@@ -273,6 +395,7 @@ function launchReviewData(quarter) {
   return {
     quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), launchOpen: todayIso_() >= w.opens,
     pages: pages, excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
+    courseTitles: courseTitles,
     sample: sample ? { offering: first.offering, to: first.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
   };
 }
@@ -406,17 +529,35 @@ function previewCourseFeedback(quarter, mygrad, tsData) {
     if (!instructors[name]) instructors[name] = { email: '', appointment: appointment };
     else if (!instructors[name].appointment) instructors[name].appointment = appointment;
   });
+  const studentRows = readTable_(C_().SHEETS.STUDENTS);
+  const nameByEmail = {};
+  studentRows.forEach(function(s) {
+    const em = normEmail_(s.Email);
+    if (em) nameByEmail[em] = s.Name || em;
+  });
+  const courseTitles = rosterCourseTitlesFor_(studentRows);
   const res = joinRegistrations_(mygrad.registrations, tsData.sections, studentsMap_(), instructors,
     { curricula: C_().CF_ALL_DEPARTMENTS ? null : C_().CF_CURRICULA_PHASE1 });
   return {
     summary: joinSummary_(res.counts),
     counts: res.counts,
     missingInstructors: res.missingInstructors,
-    studentCount: readTable_(C_().SHEETS.STUDENTS).length,
+    studentCount: studentRows.length,
     canLaunch: res.canLaunch,
+    courseTitles: courseTitles,
     unmatched: res.enrollments.filter(function(e) { return e.exclusionReason === EXCLUSION_.NO_MATCH; })
       .map(function(e) { return e.curric + ' ' + e.number + ' ' + e.section; }),
-    pages: res.requests.map(function(r) { return { offering: r.offering, instructors: r.instructorNames.join(', '), students: r.studentEmails.length }; }),
+    pages: res.requests.map(function(r) {
+      return {
+        offering: r.offering,
+        instructors: r.instructorNames.join(', '),
+        students: r.studentEmails.length,
+        studentItems: (r.studentEmails || []).map(function(em) {
+          const norm = normEmail_(em);
+          return { name: nameByEmail[norm] || norm, email: norm };
+        }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
+      };
+    }),
     missingCurricula: tsData.missingCurricula || [],
     cecError: tsData.cecError || ''
   };
@@ -503,9 +644,34 @@ function importCourseFeedback(quarter, mygrad, tsData) {
     Object.keys(reqs).forEach(function(k) {
       if (['NOT_STARTED', 'SENT', 'DRAFT'].indexOf(reqs[k].Status) !== -1) updateRow_(S.REQUESTS, reqs[k]._row, { Status: 'CLOSED' });
     });
+    const studentRows = readTable_(S.STUDENTS);
+    const nameByEmail = {};
+    studentRows.forEach(function(s) {
+      const em = normEmail_(s.Email);
+      if (em) nameByEmail[em] = s.Name || em;
+    });
+    const courseTitles = rosterCourseTitlesFor_(studentRows);
     logEvent_({ action: C_().ACTIONS.ROSTER_IMPORTED, evaluationId: quarter, details: res.counts, actorEmail: actor });
     SpreadsheetApp.flush();   // commit every write before the lock is released and the page reloads its list
-    return { summary: joinSummary_(res.counts), created: created.length, invited: invited, missingInstructors: res.missingInstructors, canLaunch: res.canLaunch };
+    return {
+      summary: joinSummary_(res.counts),
+      created: created.length,
+      invited: invited,
+      missingInstructors: res.missingInstructors,
+      canLaunch: res.canLaunch,
+      courseTitles: courseTitles,
+      pages: res.requests.map(function(r) {
+        return {
+          offering: r.offering,
+          instructors: r.instructorNames.join(', '),
+          students: r.studentEmails.length,
+          studentItems: (r.studentEmails || []).map(function(em) {
+            const norm = normEmail_(em);
+            return { name: nameByEmail[norm] || norm, email: norm };
+          }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
+        };
+      })
+    };
   } finally {
     lock.releaseLock();
   }
@@ -628,6 +794,9 @@ function addCoInstructor(requestId, email) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    normalizeRosterCourseKey_,
+    buildRosterCourseTitleMap_,
+    resolveOfferingTitle_,
     formatDaysAgoLabel_,
     maxIsoTimestamp_,
     computeRosterButtonFreshness_,

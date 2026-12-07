@@ -658,7 +658,6 @@ Wave AE tasks
 10. on Unified Per-Student TA & Graduate Record  we see 'MyGrad Advisor / Chair	Ben Fitzhugh, Doc Chair Oct 22 2026' but 'Committee Formation	Advisor: No'. The second entry is wrong. Diagnose and prevent from ever happening again
 11. Propose a plan to edit/hide/delete GPA Meeting Notes. It should not be easy, but have protections, version control, and confirmation requests. 
 
-
 Wave AF tasks
 
 1. Fix wave_d.test.js:401 (AE6) using  Option 1
@@ -669,6 +668,16 @@ Wave AF tasks
 6. I want to go live on 'A5: Collect Student Applications & Verify Funding' and 'Q3: Instructor Feedback on Graduate Students in Courses'. Are we ready? What's blocking? What do we need to do to ensure those workflows succeed on their first live round?
 7. On the roster page: apply the same design concepts from the Launch page to make better use of the title bar and white space generally. All courses get a tool-tip with their full title, all student names get a link to their unified view. All buttons get a spinner while the action is completing. All actions give clear confirmation message of completion or failure
 
+Wave AG tasks
 
+1. Roster & Course Feedback Setup -> 'Instructor pages this quarter' table and 'Check before launch' tables can be combined, move status and add co-instructor from 'Instructor pages this quarter' to 'Check before launch', then delete 'Instructor pages this quarter'
+2.  Students.Advisor_Emails is blank for all 41 students -> how to auto-populate these from MyGrad?
+3. GPA Meeting Log has two buttons for adding todo: '+ Add another To-Do' '+ Add a To-Do'. Diagnose and prevent from ever happening again
+4. explain in detail how to ' Switch ACTIVE_CYCLE_ID to 2027-28', can I do this on the launch page?
+5. A1: Advisor & Committee Audit -> fix false positives, e.g. Emily Roberts flagged 
+6. GPA Meeting To-Do List -> include manage note button on the notes in this view
+7. Unified student view -> OEA Adjusted Combined Median (ACM) box -> include link to PDF of evals
+8. Unified student view -> OEA evals parsing failed for Zdena Porras. Diagnose and prevent from ever happening again
+9. Degree Milestones & Quantitative Progress -> graphic element should show 'Advisor' between entered and MA, details read from student page on MyGrad, e.g.  https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=2499218
 
 

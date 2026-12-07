@@ -2,122 +2,497 @@
 <html lang="en">
 <head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
 <body class="theme-cf">
-<header class="top"><div class="eyebrow">UW Anthropology · Graduate Student Review Administration</div><h1>Roster</h1><p>MyGrad registrations and Time Schedule sections for Graduate Student Course Feedback; MyGrad data for the Graduate Student Annual Review.</p><p id="sheetLinks" class="muted"></p></header>
+<style>
+  :root {
+    --primary: #4B2E83;
+    --dark: #331F5C;
+    --accent: #85754D;
+    --gold-soft: #B7A57A;
+    --tint: #F5F2F9;
+    --border: #DCD8E6;
+    --rule: #E5E7EB;
+    --text: #1F2933;
+    --muted: #5F6368;
+    --ok: #1B5E38;
+    --bad: #991B1B;
+    --warn: #8A5300;
+  }
+  body.theme-cf {
+    --theme: #4B2E83;
+    --theme-bg: #F5F2F9;
+    --gold: #85754D;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13.5px;
+    line-height: 1.44;
+    color: var(--text);
+    background: #F8F8FA;
+  }
+  header.top {
+    background: var(--primary);
+    color: #fff;
+    padding: 11px 20px 12px;
+    border-bottom: 3px solid var(--accent);
+  }
+  .hdr-inner { max-width: 1120px; margin: 0 auto; }
+  .hdr-eyebrow-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 11px;
+  }
+  .hdr-eyebrow-row .eyebrow {
+    margin: 0;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .hdr-meta-links {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .hdr-meta-links a { color: #fff; text-decoration: underline; }
+  .hdr-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 4px;
+  }
+  .hdr-title-row h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hdr-q-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #fff;
+  }
+  .hdr-right-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  button.hdr-btn {
+    margin: 0;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #fff;
+    color: var(--dark);
+    border: 1px solid var(--gold-soft);
+    border-radius: 3px;
+  }
+  button.hdr-btn:hover { background: var(--tint); }
+  .hdr-sub-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.88);
+  }
+  .hdr-sub-row p { margin: 0; font-size: 12px; color: rgba(255, 255, 255, 0.9); }
+  .hdr-sub-row a { color: #fff; text-decoration: underline; }
+  .hdr-status { font-size: 11.5px; color: #F3EFE4; font-weight: 600; }
+  .hdr-status.bad { color: #FECACA; }
+  .hdr-status.ok { color: #D1FAE5; }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 12px 18px 56px; }
+  h2 {
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--dark);
+    margin: 16px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #D1D5DB;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  h3 { font-size: 14px; font-weight: 600; margin: 12px 0 6px; color: var(--dark); }
+  .card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 11px 14px;
+    margin: 8px 0;
+  }
+  .top-setup-grid {
+    display: grid;
+    grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.55fr);
+    gap: 12px;
+    align-items: start;
+    margin-top: 6px;
+  }
+  @media (max-width: 820px) {
+    .top-setup-grid { grid-template-columns: 1fr; }
+  }
+  .panel-title {
+    margin: 0 0 6px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--dark);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  #msg { position: sticky; top: 0; z-index: 20; min-height: 0; }
+  #msg:not(:empty) {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--primary);
+    border-radius: 4px;
+    padding: 7px 12px;
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(0,0,0,.08);
+  }
+  #msg.ok:not(:empty) { background: #EEF7F1; border-color: #B7DEC5; border-left-color: var(--ok); color: var(--ok); }
+  #msg.bad:not(:empty) { background: #FDF2F2; border-color: #F5C2C7; border-left-color: var(--bad); color: var(--bad); }
+  .qpick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .qpick > div { flex: 1 1 115px; min-width: 110px; }
+  .qpick label, .dates-grid label { margin: 0 0 3px; font-size: 12px; font-weight: 600; color: var(--text); }
+  .dates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px 10px; }
+  .dates-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .dates-actions, .action-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
+  .dates-actions button, .action-bar button { margin: 0; }
+  input[type=text], input[type=email], input[type=date], input[type=number], select, textarea {
+    padding: 5px 8px;
+    font-size: 13px;
+    border: 1px solid #BFC3CA;
+    border-radius: 3px;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 3px;
+    border: 1px solid var(--primary);
+    background: #fff;
+    color: var(--primary);
+    cursor: pointer;
+    margin: 4px 6px 4px 0;
+  }
+  button:hover:not(:disabled) { background: var(--tint); }
+  button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button.primary:hover:not(:disabled) { background: var(--dark); }
+  .pill, .role-pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    margin-right: 4px;
+  }
+  .pill { background: #EFEFF3; color: var(--text); border: 1px solid var(--border); }
+  .pill.ok { background: #EEF7F1; color: var(--ok); border-color: #B7DEC5; }
+  .pill.warn { background: #F8F6F0; color: #5C4A22; border-color: #D4C7A3; }
+  .role-pill { background: var(--tint); color: var(--primary); border: 1px solid var(--primary); }
+  .note {
+    background: var(--tint);
+    border-left: 3px solid var(--primary);
+    padding: 7px 11px;
+    margin: 6px 0;
+    font-size: 12.5px;
+    border-radius: 0 3px 3px 0;
+  }
+  .warnbox {
+    background: #FFF6E5;
+    border-left: 3px solid var(--warn);
+    padding: 7px 11px;
+    margin: 6px 0;
+    font-size: 12.5px;
+    border-radius: 0 3px 3px 0;
+  }
+  details.guide-acc {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 6px 10px;
+    margin: 6px 0;
+    font-size: 12.5px;
+  }
+  details.guide-acc > summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--dark);
+    font-size: 12.5px;
+  }
+  ol.steps { margin: 6px 0 4px; padding-left: 20px; font-size: 12.5px; }
+  ol.steps li { margin: 3px 0; }
+  .tip {
+    background: #FFF6E5;
+    border-left: 3px solid var(--warn);
+    padding: 6px 10px;
+    margin: 6px 0;
+    font-size: 12.5px;
+    border-radius: 0 3px 3px 0;
+  }
+  .inline-status { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .inline-status.ok { color: var(--ok); }
+  .inline-status.bad { color: var(--bad); }
+  .inline-status.busy { color: var(--primary); }
+  .state-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 6px 0 4px;
+    font-size: 12.5px;
+  }
+  .state-strip p { margin: 0; }
+  .yearbox { position: relative; display: flex; gap: 4px; }
+  .yearbox input { width: 5.5em; }
+  .yearbox > button { margin: 0; padding: 5px 8px; }
+  #yearGrid { position: absolute; top: 100%; left: 0; z-index: 15; margin-top: 4px; background: #fff; border: 1px solid #8a8a8a; border-radius: 4px; padding: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.15); width: 228px; }
+  #yearGrid .yghead { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 12.5px; }
+  #yearGrid .yghead button { margin: 0; padding: 2px 9px; }
+  #yearGrid .ygyears { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
+  #yearGrid .ygyears button { margin: 0; padding: 5px 0; justify-content: center; }
+  #yearGrid .ygyears button.sel { background: var(--primary); color: #fff; }
+  .btn-fresh { font-size: 11px; font-weight: 400; opacity: 0.84; margin-left: 3px; white-space: nowrap; }
+  table.rows { width: 100%; border-collapse: collapse; margin: 6px 0; background: #fff; }
+  table.rows th { background: #F5F2F9; color: var(--dark); font-size: 12px; font-weight: 700; padding: 6px 8px; border: 1px solid var(--border); }
+  table.rows td { border: 1px solid var(--border); padding: 6px 8px; font-size: 12.5px; vertical-align: top; }
+  .course-tip { border-bottom: 1px dotted var(--accent); cursor: help; }
+  .stu-link { color: var(--dark); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .stu-link:hover { text-decoration: underline; color: var(--primary); }
+  .page-act-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .page-act-wrap input { flex: 1 1 150px; min-width: 140px; }
+  .page-act-wrap button { margin: 0; }
+  @keyframes uwSpin { to { transform: rotate(360deg); } }
+  .uw-spin {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(75, 46, 131, 0.22);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+    vertical-align: -2px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    animation: uwSpin 0.7s linear infinite;
+  }
+  button.primary .uw-spin {
+    border-color: rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .uw-spin { animation-duration: 2s; }
+  }
+  #rosterTooltip {
+    display: none;
+    position: fixed;
+    z-index: 999;
+    max-width: 340px;
+    background: #1F2933;
+    color: #fff;
+    font-size: 12px;
+    line-height: 1.45;
+    padding: 7px 10px;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+    pointer-events: none;
+    white-space: pre-line;
+  }
+</style>
+
+<header class="top">
+  <div class="hdr-inner">
+    <div class="hdr-eyebrow-row">
+      <div class="eyebrow">UW Anthropology · Graduate Student Review Administration</div>
+      <div class="hdr-meta-links">
+        <span id="viewerEmailBadge"></span>
+        <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a>
+        <span>·</span>
+        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open GPC Launch Control Center">Launch Hub ↗</a>
+      </div>
+    </div>
+    <div class="hdr-title-row">
+      <h1>Roster &amp; Course Feedback Setup <span id="hdrQuarterBadge" class="hdr-q-badge">Loading…</span></h1>
+      <div class="hdr-right-actions">
+        <span id="refreshMsg" class="hdr-status" role="status" aria-live="polite"></span>
+        <button type="button" id="refreshRosterBtn" class="hdr-btn" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data from the spreadsheet." aria-label="Refresh roster and course feedback data">Refresh</button>
+      </div>
+    </div>
+    <div class="hdr-sub-row">
+      <p>MyGrad registrations and Time Schedule sections for Graduate Student Course Feedback; MyGrad data for the Annual Review.</p>
+      <p id="sheetLinks" class="muted"></p>
+    </div>
+  </div>
+</header>
+
 <main>
   <div id="msg" role="status" aria-live="polite"></div>
-  <div class="note">Each button opens a tab. In that tab, click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Not installed yet? Click its name to open the install instructions in a new tab. The data comes back here by itself, and you can close the tab. If that ever fails, each bookmarklet can download a CSV instead, which you upload below.</div>
 
-  <h2>Quarter</h2>
-  <style>
-    #msg { position: sticky; top: 0; z-index: 10; min-height: 0; }
-    #msg:not(:empty) { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; margin: 0 0 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
-    #msg.ok:not(:empty) { background: #edf7f0; border-color: var(--ok); }
-    #msg.bad:not(:empty) { background: #fdecec; border-color: var(--bad); }
-    .qpick { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
-    .qpick > div { min-width: 160px; }
-    .dates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px 12px; }
-    .dates-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
-    .dates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-    .dates-actions button { margin: 0; }
-    ol.steps { margin: 8px 0 12px; padding-left: 22px; font-size: 15px; }
-    ol.steps li { margin: 4px 0; }
-    .tip { background: #fff6e5; border-left: 4px solid var(--warn); padding: 8px 12px; margin: 6px 0; font-size: 15px; }
-    .yearbox { position: relative; display: flex; gap: 6px; }
-    .yearbox input { width: 7em; }
-    .yearbox > button { margin: 0; padding: 6px 10px; }
-    #yearGrid { position: absolute; top: 100%; left: 0; z-index: 5; margin-top: 4px; background: #fff; border: 1px solid #8a8a8a; border-radius: 6px; padding: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.15); width: 240px; }
-    #yearGrid .yghead { display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
-    #yearGrid .yghead button { margin: 0; padding: 2px 10px; }
-    #yearGrid .ygyears { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
-    #yearGrid .ygyears button { margin: 0; padding: 6px 0; }
-    #yearGrid .ygyears button.sel { background: var(--uw); color: #fff; }
-    .btn-fresh { font-size: 0.8em; font-weight: 400; opacity: 0.82; margin-left: 4px; white-space: nowrap; }
-  </style>
-  <p class="muted" id="quarterHelp">Course feedback quarter. Autumn 2026 is the Autumn quarter of the 2026 to 2027 academic year; Winter 2027 comes after it.</p>
-  <div class="qpick">
-    <div><label for="qterm">Quarter</label>
-      <select id="qterm" aria-describedby="quarterHelp"><option value="">Choose…</option><option value="AUT">Autumn</option><option value="WIN">Winter</option><option value="SPR">Spring</option><option value="SUM">Summer</option></select></div>
-    <div><label for="qyear">Year</label>
-      <div class="yearbox">
-        <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" aria-describedby="quarterHelp">
-        <button type="button" id="yearBtn" aria-label="Pick a year from a calendar" aria-expanded="false" aria-controls="yearGrid"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
-        <div id="yearGrid" role="dialog" aria-label="Pick a year" hidden></div>
-      </div></div>
-  </div>
+  <div class="top-setup-grid">
+    <section class="card" style="margin:0">
+      <div class="panel-title">
+        <span>Quarter</span>
+        <span class="muted" style="font-size:11.5px;font-weight:400" id="quarterHelp">AUT 2026 starts AY 2026–27</span>
+      </div>
+      <div class="qpick">
+        <div>
+          <label for="qterm">Quarter</label>
+          <select id="qterm" aria-describedby="quarterHelp"><option value="">Choose…</option><option value="AUT">Autumn</option><option value="WIN">Winter</option><option value="SPR">Spring</option><option value="SUM">Summer</option></select>
+        </div>
+        <div>
+          <label for="qyear">Year</label>
+          <div class="yearbox">
+            <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" aria-describedby="quarterHelp">
+            <button type="button" id="yearBtn" data-tip="Open a 12-year picker calendar." aria-label="Pick a year from a calendar" aria-expanded="false" aria-controls="yearGrid"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
+            <div id="yearGrid" role="dialog" aria-label="Pick a year" hidden></div>
+          </div>
+        </div>
+      </div>
+      <div id="studentsCount" class="note" style="margin:8px 0 0">Students sheet: checking… <a href="#studentsData">Go to Students sheet: MyGrad data</a></div>
+    </section>
 
-  <h2>Course feedback dates</h2>
-  <div class="card">
-    <div class="dates-head">
-      <span id="datesBadge" class="pill">Calendar defaults</span>
-      <span id="datesHint" class="muted">Dates used for Launch, automated reminders, due date, and planned release for this quarter.</span>
-    </div>
-    <div class="dates-grid">
-      <div><label for="dtOpens">Pages open</label><input type="date" id="dtOpens"></div>
-      <div><label for="dtRem1">First reminder (CF-2)</label><input type="date" id="dtRem1"></div>
-      <div><label for="dtRem2">Final reminder (CF-3)</label><input type="date" id="dtRem2"></div>
-      <div><label for="dtDue">Due date</label><input type="date" id="dtDue"></div>
-      <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
-    </div>
-    <div class="dates-actions">
-      <button type="button" id="saveDates" class="primary">Save dates</button>
-      <button type="button" id="resetDates">Reset to calendar defaults</button>
-      <span id="datesMsg" role="status" aria-live="polite"></span>
-    </div>
+    <section class="card" style="margin:0">
+      <div class="panel-title">
+        <span>Course Feedback Dates</span>
+        <span id="datesBadge" class="pill">Calendar defaults</span>
+      </div>
+      <div class="dates-head" style="margin-bottom:6px">
+        <span id="datesHint" class="muted" style="font-size:12px">Dates used for Launch, automated reminders, due date, and planned release for this quarter.</span>
+      </div>
+      <div class="dates-grid">
+        <div><label for="dtOpens">Pages open</label><input type="date" id="dtOpens"></div>
+        <div><label for="dtRem1">First reminder (CF-2)</label><input type="date" id="dtRem1"></div>
+        <div><label for="dtRem2">Final reminder (CF-3)</label><input type="date" id="dtRem2"></div>
+        <div><label for="dtDue">Due date</label><input type="date" id="dtDue"></div>
+        <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
+      </div>
+      <div class="dates-actions">
+        <button type="button" id="saveDates" class="primary" data-tip="Saves custom course feedback schedule dates for this quarter and updates open request due dates." aria-label="Save custom course feedback dates">Save dates</button>
+        <button type="button" id="resetDates" data-tip="Restores standard UW calendar default dates for this quarter." aria-label="Reset dates to calendar defaults">Reset to calendar defaults</button>
+        <span id="datesMsg" class="inline-status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
   </div>
 
   <h2>Course feedback roster</h2>
-  <div id="studentsCount" class="note" style="margin:8px 0">Students sheet: checking… <a href="#studentsData">Go to Students sheet: MyGrad data</a></div>
-  <ol class="steps">
-    <li><strong>Get MyGrad registrations.</strong> MyGrad opens in a new tab (sign in, or connect to the UW VPN if it does not load). When the student list appears, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet in that tab and wait for "Sent to the app". Then close the tab.</li>
-    <li><strong>Get Time Schedule sections.</strong> In the Time Schedule tab, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a></em> bookmarklet (it shows only a small purple status box). You type nothing: this page sends it the quarter and the departments. Wait for "Sent to the app", then close the tab. If it asks you for a quarter or curricula, the tab was not opened by this button: cancel, and click the button again.</li>
-    <li>Check that both lines below the buttons show counts, then click <strong>Preview</strong>. If the list looks right, click <strong>Import</strong>.</li>
-    <li>Add any missing instructor emails, then check the list under "Check before launch". Launch turns on once every page has an email and the opening day (the first day of course feedback) has come.</li>
-  </ol>
-  <button id="getReg" class="primary" title="Opens MyGrad. In that tab, click the MyGrad Table Audit bookmarklet.">Get MyGrad registrations</button>
-  <button id="getTs" class="primary" title="Opens the Time Schedule. In that tab, click the Time Schedule Sections bookmarklet.">Get Time Schedule sections</button>
-  <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
-  <p id="regState" class="muted">MyGrad: not yet.</p>
-  <p id="tsState" class="muted">Time Schedule: not yet.</p>
-  <details><summary>Upload CSVs instead</summary>
-    <p class="muted">If a bookmarklet shows download buttons instead of "Sent to the app", download its CSV and upload it here.</p>
-    <label for="regCsv">MyGrad registrations CSV</label><input type="file" id="regCsv" accept=".csv,text/csv">
-    <label for="tsCsv">Time Schedule sections CSV</label><input type="file" id="tsCsv" accept=".csv,text/csv">
-  </details>
-  <button id="preview" title="Shows what Import would create. Nothing is saved.">Preview</button><button id="import" class="primary" title="Saves the instructor pages. Nothing is emailed until Launch.">Import</button>
-  <div id="previewOut"></div>
+  <div class="card">
+    <details class="guide-acc">
+      <summary>How to import MyGrad registrations &amp; Time Schedule sections (bookmarklet steps)</summary>
+      <p class="muted" style="margin:6px 0 4px">Each button opens a tab. In that tab, click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, upload the downloaded CSVs below.</p>
+      <ol class="steps">
+        <li><strong>Get MyGrad registrations.</strong> Sign in to MyGrad (or connect to UW VPN), click the <em>MyGrad Table Audit</em> bookmarklet, wait for "Sent to the app", and close the tab.</li>
+        <li><strong>Get Time Schedule sections.</strong> Click the <em>Time Schedule Sections</em> bookmarklet (purple status box; quarter and curricula are sent automatically), wait for "Sent to the app", and close the tab.</li>
+        <li>Click <strong>Preview</strong> to verify the join, then click <strong>Import</strong> to save pages (nothing is emailed until Launch).</li>
+        <li>Fill any missing instructor emails, verify "Check before launch", and click <strong>Launch course feedback</strong> once the opening date arrives.</li>
+      </ol>
+    </details>
+    <div class="action-bar">
+      <button type="button" id="getReg" class="primary" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send registrations back here." aria-label="Get MyGrad registrations">Get MyGrad registrations</button>
+      <button type="button" id="getTs" class="primary" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule sections">Get Time Schedule sections</button>
+      <button type="button" id="preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview course feedback pages">Preview</button>
+      <button type="button" id="import" class="primary" data-tip="Saves Enrollments and Feedback_Requests for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." aria-label="Import course feedback roster">Import</button>
+      <span id="rosterActionsMsg" class="inline-status" role="status" aria-live="polite"></span>
+    </div>
+    <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
+    <div class="state-strip">
+      <p id="regState" class="muted">MyGrad: not yet.</p>
+      <p id="tsState" class="muted">Time Schedule: not yet.</p>
+    </div>
+    <details class="guide-acc" style="margin-top:6px"><summary>Upload CSVs instead (offline fallback)</summary>
+      <p class="muted" style="margin:6px 0">If a bookmarklet shows download buttons instead of "Sent to the app", download its CSV and upload it here.</p>
+      <div class="grid2">
+        <div><label for="regCsv" style="margin-top:4px">MyGrad registrations CSV</label><input type="file" id="regCsv" accept=".csv,text/csv"></div>
+        <div><label for="tsCsv" style="margin-top:4px">Time Schedule sections CSV</label><input type="file" id="tsCsv" accept=".csv,text/csv"></div>
+      </div>
+    </details>
+    <div id="previewOut"></div>
+  </div>
 
-  <h2>Instructor pages this quarter</h2>
+  <h2>
+    <span>Instructor pages this quarter</span>
+    <span id="pagesMsg" class="inline-status" role="status" aria-live="polite"></span>
+  </h2>
   <div id="pages"></div>
-  <h2>Check before launch</h2>
-  <p class="muted">Nothing is emailed until you click Launch. The list below shows exactly what Launch would send: one email to each address, for each page not yet sent.</p>
-  <ol class="steps">
-    <li><strong>Addresses.</strong> Each address in "Email goes to" gets one email for that course. Check that each one belongs to someone who taught the course, and that the greeting name ("Dear …") is right. Graduate-student instructors are left out on purpose.</li>
-    <li><strong>Students.</strong> Check that the students listed are the Anthropology graduate students you expect in that course. "advisee" means an instructor on that page is the student's advisor (from <code>Advisor_Emails</code> in <code>Students</code>), so that instructor can answer "Covered in my annual review".</li>
-    <li><strong>Left out.</strong> The line under the table counts the registrations left out of every page, and why. A page with no students closes at launch and sends nothing.</li>
-    <li><strong>The email.</strong> Open "The email instructors receive" to read the text exactly as sent, with the first page's details.</li>
-    <li><strong>Fixing a wrong or extra address.</strong> Saving and importing only add addresses, so remove or correct it in the spreadsheet: the <code>Instructor_Emails</code> column of that course's row in <code>Feedback_Requests</code>, and the <code>Email</code> column in <code>Instructors</code> so the next import uses it. Then click <strong>Refresh the list</strong>.</li>
-    <li><strong>Wrong students or a missing course.</strong> Get the MyGrad and Time Schedule data again, then Preview and Import. Import replaces the quarter's student list and keeps the pages.</li>
-  </ol>
-  <button id="review">Refresh the list</button>
-  <div id="reviewOut"></div>
-  <button id="launch" class="primary" disabled>Launch course feedback</button>
-  <p id="launchNote" class="muted"></p>
 
-  <h2 id="studentsData">Students sheet: MyGrad data (used by course feedback and annual review)</h2>
-  <p class="muted">Loads active graduate students into the <code>Students</code> sheet (required for course feedback matching) along with milestones, leave, GPA, candidacy, ANTH 800 credits, and the year's courses for the annual review self-report. Students confirm or correct every value.</p>
-  <p class="muted">Click <strong>Get MyGrad data</strong>. In the MyGrad tab that opens, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet and wait for "Sent to the app". Then close the tab.</p>
-  <button id="getPre" title="Opens MyGrad. In that tab, click the MyGrad Table Audit bookmarklet.">Get MyGrad data</button>
-  <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
-  <label for="preCsv">Or upload the MyGrad prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv">
-  <div id="preOut"></div>
+  <h2>Check before launch</h2>
+  <div class="card">
+    <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review each unsent course page, recipient address, and linked student profile below.</p>
+    <details class="guide-acc">
+      <summary>Checklist &amp; troubleshooting before clicking Launch</summary>
+      <ol class="steps">
+        <li><strong>Addresses.</strong> Each address in "Email goes to" gets one email for that course. Graduate-student instructors are excluded on purpose.</li>
+        <li><strong>Students.</strong> "advisee" means an instructor on that page is listed in <code>Advisor_Emails</code> in <code>Students</code>, allowing "Covered in my annual review".</li>
+        <li><strong>Left out.</strong> Registrations excluded by rule are summarized below the table. A page with zero active students closes at launch with no email.</li>
+        <li><strong>Fixing a wrong or extra address.</strong> Edit <code>Instructor_Emails</code> in <code>Feedback_Requests</code> and <code>Email</code> in <code>Instructors</code>, then click <strong>Refresh the list</strong>.</li>
+        <li><strong>Wrong students or missing course.</strong> Re-run Get MyGrad registrations and Time Schedule sections, then Preview and Import.</li>
+      </ol>
+    </details>
+    <div class="action-bar" style="margin-bottom:8px">
+      <button type="button" id="review" data-tip="Reloads the pre-launch review table showing exact recipient addresses, greetings, students, and sample email text." aria-label="Refresh pre-launch list">Refresh the list</button>
+      <span id="reviewMsg" class="inline-status" role="status" aria-live="polite"></span>
+    </div>
+    <div id="reviewOut"></div>
+    <div class="action-bar" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)">
+      <button type="button" id="launch" class="primary" disabled data-tip="Sends CF-1 course feedback invitation emails to all NOT_STARTED pages once every instructor email is filled and the opening date has arrived." aria-label="Launch course feedback emails">Launch course feedback</button>
+      <span id="launchStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
+    </div>
+    <p id="launchNote" class="muted" style="margin:6px 0 0"></p>
+  </div>
+
+  <h2 id="studentsData">Students sheet: MyGrad data (course feedback &amp; annual review)</h2>
+  <div class="card">
+    <details class="guide-acc">
+      <summary>What "Get MyGrad data" imports into the Students sheet</summary>
+      <p class="muted" style="margin:6px 0 4px">Loads active graduate students into the <code>Students</code> sheet (required for course feedback matching) along with milestones, leave, GPA, candidacy, ANTH 800 credits, and coursework for the annual review self-report. Manual advisor, chair, GSR, and subfield columns are never overwritten.</p>
+      <p class="muted" style="margin:0">Click <strong>Get MyGrad data</strong>. In the MyGrad tab that opens, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet and wait for "Sent to the app", then close the tab.</p>
+    </details>
+    <div class="action-bar">
+      <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync continuing student data into the Students sheet." aria-label="Get MyGrad student data">Get MyGrad data</button>
+      <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
+    </div>
+    <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
+    <details class="guide-acc" style="margin-top:6px"><summary>Or upload the MyGrad prefill CSV</summary>
+      <label for="preCsv" style="margin-top:6px">MyGrad prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv">
+    </details>
+    <div id="preOut"></div>
+  </div>
 </main>
+<div id="rosterTooltip" role="tooltip"></div>
 <?!= include_('Common') ?>
 <script>
   var DATA = <?!= dataJson ?> || {};
   var MYGRAD = 'https://webappssecure.grad.uw.edu', TS = 'https://www.washington.edu';
+  var DEFAULT_TA_PROFILE_BASE = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile&email=';
+  var DEFAULT_TA_LAUNCH_URL = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
+  var COURSE_TITLES = {};
   var CLIENT_FRESH = {};
   var LAST_QUARTER_FOR_FRESH = '';
+  var BRIDGE_TIMERS = { getReg: null, getTs: null, getPre: null };
   var PAGE_STATUS = {
     NOT_STARTED: 'Not sent',
     SENT: 'Sent',
@@ -127,6 +502,140 @@
     REISSUED: 'Re-sent',
     CLOSED: 'Closed'
   };
+
+  function tipAttrs(text) {
+    var safe = esc(text || '');
+    return ' data-tip="' + safe + '" aria-label="' + safe + '"';
+  }
+
+  function setInlineMsg(id, text, cls) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.className = (id === 'refreshMsg' ? 'hdr-status' : 'inline-status') + (cls ? (' ' + cls) : '');
+    el.textContent = text || '';
+  }
+
+  function setBtnBusy(btnOrId, busy) {
+    var btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+    if (!btn) return;
+    btn.disabled = Boolean(busy);
+    var existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+    if (busy) {
+      if (!existing && btn.insertAdjacentHTML) {
+        btn.insertAdjacentHTML('afterbegin', '<span class="uw-spin" aria-hidden="true"></span>');
+      }
+    } else if (existing && existing.remove) {
+      existing.remove();
+    }
+  }
+
+  function armBridgeSpinner(btnId) {
+    clearBridgeSpinner(btnId);
+    setBtnBusy(btnId, true);
+    BRIDGE_TIMERS[btnId] = setTimeout(function () {
+      BRIDGE_TIMERS[btnId] = null;
+      setBtnBusy(btnId, false);
+    }, 120000);
+  }
+
+  function clearBridgeSpinner(btnId) {
+    if (BRIDGE_TIMERS[btnId]) {
+      clearTimeout(BRIDGE_TIMERS[btnId]);
+      BRIDGE_TIMERS[btnId] = null;
+    }
+    setBtnBusy(btnId, false);
+  }
+
+  function mergeCourseTitles(map) {
+    if (!map || typeof map !== 'object') return;
+    Object.keys(map).forEach(function (k) {
+      var val = String(map[k] || '').trim();
+      if (val && (!COURSE_TITLES[k] || val.length > COURSE_TITLES[k].length)) {
+        COURSE_TITLES[k] = val;
+      }
+    });
+  }
+
+  function normalizeClientCourseKey(raw) {
+    var s = String(raw == null ? '' : raw).toUpperCase().replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var m = s.match(/^([A-Z][A-Z\s&]{0,12}?)\s*(\d{3})\b/);
+    if (!m) return s;
+    return m[1].replace(/\s+/g, ' ').trim() + ' ' + m[2];
+  }
+
+  function resolveClientOfferingTitle(offering, extraMap) {
+    var raw = String(offering == null ? '' : offering).trim();
+    if (!raw) return '';
+    var combined = Object.assign({}, COURSE_TITLES, (extraMap && typeof extraMap === 'object') ? extraMap : {});
+    var compact = {};
+    Object.keys(combined).forEach(function (k) {
+      var ck = k.replace(/\s+/g, '');
+      if (ck && !compact[ck]) compact[ck] = combined[k];
+    });
+    var parts = raw.split(/\s*\/\s*/).filter(Boolean);
+    var titles = [];
+    var seen = {};
+    parts.forEach(function (seg) {
+      var key = normalizeClientCourseKey(seg);
+      if (!key) return;
+      var hit = combined[key] || compact[key.replace(/\s+/g, '')] || '';
+      if (hit) {
+        var norm = hit.toLowerCase();
+        if (!seen[norm]) {
+          seen[norm] = true;
+          titles.push(hit);
+        }
+      }
+    });
+    return titles.join(' / ');
+  }
+
+  function formatCourseWithTitleTip(offering, extraMap) {
+    var label = String(offering == null ? '' : offering).trim();
+    if (!label) return '';
+    var title = resolveClientOfferingTitle(label, extraMap);
+    var tipText = title ? (label + ': ' + title) : (label + ' (full course title not yet synced)');
+    return '<span class="course-tip"' + tipAttrs(tipText) + '><strong>' + esc(label) + '</strong></span>';
+  }
+
+  function unifiedStudentLink(name, email) {
+    var em = String(email || '').trim().toLowerCase();
+    var display = String(name || em || 'Unknown').trim();
+    var base = (CFG && CFG.taProfileBaseUrl) || DEFAULT_TA_PROFILE_BASE;
+    if (!em || em.indexOf('@') === -1) return '<span>' + esc(display) + '</span>';
+    var href = base + encodeURIComponent(em);
+    var tipText = 'Open Unified Student Profile (' + em + ')';
+    return '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(href) + '"' + tipAttrs(tipText) + '>' + esc(display) + ' ↗</a>';
+  }
+
+  (function initRosterTooltips() {
+    var tipEl = document.getElementById('rosterTooltip');
+    if (!tipEl || !document.addEventListener) return;
+    document.addEventListener('mouseover', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!target) return;
+      var txt = target.getAttribute('data-tip');
+      if (!txt) return;
+      tipEl.textContent = txt;
+      tipEl.style.display = 'block';
+    });
+    document.addEventListener('mousemove', function (e) {
+      if (tipEl.style.display !== 'block') return;
+      var x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
+      var y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
+      tipEl.style.left = Math.max(8, x) + 'px';
+      tipEl.style.top = Math.max(8, y) + 'px';
+    });
+    document.addEventListener('mouseout', function (e) {
+      var target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (!target) return;
+      tipEl.style.display = 'none';
+    });
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('scroll', function () { tipEl.style.display = 'none'; }, true);
+    }
+  })();
 
   function formatClientDaysAgo(isoStr) {
     var raw = String(isoStr == null ? '' : isoStr).trim();
@@ -175,8 +684,6 @@
     }
   }
 
-  /* The quarter code, for example AUT2026, from the Quarter and Year fields; empty until both are set. */
-  /* A reminder beside the button that was clicked, since the message line is at the top of the page. */
   /* Bookmarklet names in a reminder link to their install instructions in the repository readme. */
   var BM_LINKS = {
     'MyGrad Table Audit bookmarklet': 'https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet',
@@ -226,7 +733,6 @@
     if (q()) loadPages();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.getElementById('yearGrid').hidden) { showYears(false); document.getElementById('yearBtn').focus(); } });
-  /* Close on a click outside. drawYears replaces the arrow that was clicked, so skip targets no longer on the page. */
   document.addEventListener('click', function (e) { if (e.target.isConnected && !e.target.closest('.yearbox')) showYears(false); });
 
   function yearQuarters(code) {
@@ -246,38 +752,61 @@
     var d = e.data || {};
     if (e.origin === MYGRAD) {
       if (d.type === 'mygrad-ready' && pending.mygrad) e.source.postMessage(pending.mygrad, e.origin);
-      if (d.type === 'mygrad-error') { say(d.error, 'bad'); tip(pending.mygrad && pending.mygrad.mode === 'prefill' ? 'preTip' : 'bridgeTip', d.error); }
+      if (d.type === 'mygrad-error') {
+        var wasPrefill = Boolean(pending.mygrad && pending.mygrad.mode === 'prefill');
+        clearBridgeSpinner(wasPrefill ? 'getPre' : 'getReg');
+        say(d.error, 'bad');
+        setInlineMsg(wasPrefill ? 'preStatusMsg' : 'rosterActionsMsg', d.error, 'bad');
+        tip(wasPrefill ? 'preTip' : 'bridgeTip', d.error);
+      }
       if (d.type === 'mygrad-data' && d.mode === 'registrations') {
         REG = d; pending.mygrad = null;
+        clearBridgeSpinner('getReg');
         markClientFresh('getReg');
-        document.getElementById('regState').textContent = 'MyGrad: ' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter +
+        var regSummary = 'MyGrad: ' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter +
           (d.failures.length ? '; ' + d.failures.length + ' transcript(s) failed: ' + d.failures.map(function (f) { return f.email; }).join(', ') : '') + '.';
+        document.getElementById('regState').textContent = regSummary;
+        say('MyGrad registrations received (' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter + ').', 'ok');
+        setInlineMsg('rosterActionsMsg', 'Received ' + d.registrations.length + ' MyGrad registration(s).', 'ok');
         tip('bridgeTip', 'MyGrad data received. You can close the MyGrad tab. Next: click Get Time Schedule sections.');
       }
       if (d.type === 'mygrad-data' && d.mode === 'prefill') {
         pending.mygrad = null;
         tip('preTip', 'MyGrad data received. You can close the MyGrad tab. Saving to the Students sheet…');
-        call('importMyGradPrefill', d).then(showPrefill).catch(function (er) { say(er.message, 'bad'); });
+        setInlineMsg('preStatusMsg', 'Saving MyGrad data to Students sheet…', 'busy');
+        call('importMyGradPrefill', d).then(function (res) {
+          clearBridgeSpinner('getPre');
+          showPrefill(res);
+        }).catch(function (er) {
+          clearBridgeSpinner('getPre');
+          say(er.message, 'bad');
+          setInlineMsg('preStatusMsg', er.message, 'bad');
+        });
       }
     }
     if (e.origin === TS) {
       if (d.type === 'ts-ready' && pending.ts) e.source.postMessage(pending.ts, e.origin);
-      if (d.type === 'ts-error') { say(d.error, 'bad'); tip('bridgeTip', d.error); }
+      if (d.type === 'ts-error') {
+        clearBridgeSpinner('getTs');
+        say(d.error, 'bad');
+        setInlineMsg('rosterActionsMsg', d.error, 'bad');
+        tip('bridgeTip', d.error);
+      }
       if (d.type === 'ts-sections') {
         TSD = d; pending.ts = null;
+        clearBridgeSpinner('getTs');
         markClientFresh('getTs');
         document.getElementById('tsState').textContent = 'Time Schedule: ' + d.sections.length + ' sections for ' + d.quarter +
           (d.missingCurricula.length ? '; not found: ' + d.missingCurricula.join(', ') : '') + (d.cecError ? '; appointment types not read (' + d.cecError + ')' : '') + '.';
+        say('Time Schedule sections received (' + d.sections.length + ' sections for ' + d.quarter + ').', 'ok');
+        setInlineMsg('rosterActionsMsg', 'Received ' + d.sections.length + ' Time Schedule section(s).', 'ok');
         tip('bridgeTip', 'Time Schedule data received. You can close the Time Schedule tab. Next: click Preview, then Import if the list looks right.');
       }
     }
   });
 
   function setDatesMsg(text, cls) {
-    var m = document.getElementById('datesMsg');
-    if (!m) return;
-    m.className = cls || '';
-    m.textContent = text || '';
+    setInlineMsg('datesMsg', text, cls);
   }
   function showWindow(w) {
     var badge = document.getElementById('datesBadge');
@@ -300,9 +829,15 @@
       hint.textContent = 'Dates used for Launch, automated reminders, due date, and planned release for this quarter.';
     }
   }
-  function setDatesBusy(busy) {
+  function setDatesBusy(busy, activeBtnId) {
     document.getElementById('saveDates').disabled = busy;
     document.getElementById('resetDates').disabled = busy;
+    if (activeBtnId) {
+      setBtnBusy(activeBtnId, busy);
+    } else if (!busy) {
+      setBtnBusy('saveDates', false);
+      setBtnBusy('resetDates', false);
+    }
   }
   document.getElementById('saveDates').onclick = function () {
     var code = q();
@@ -319,8 +854,8 @@
       say('Enter all five dates before saving.', 'bad');
       return;
     }
-    setDatesBusy(true);
-    setDatesMsg('Saving…');
+    setDatesBusy(true, 'saveDates');
+    setDatesMsg('Saving…', 'busy');
     say('Saving course feedback dates…');
     call('saveCourseFeedbackWindow', code, dates).then(function (w) {
       if (w) showWindow(w);
@@ -336,8 +871,8 @@
   document.getElementById('resetDates').onclick = function () {
     var code = q();
     if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(code)) { setDatesMsg('Choose the quarter and year first.', 'bad'); say('Choose the quarter and year first.', 'bad'); return; }
-    setDatesBusy(true);
-    setDatesMsg('Resetting…');
+    setDatesBusy(true, 'resetDates');
+    setDatesMsg('Resetting…', 'busy');
     say('Restoring calendar defaults…');
     call('resetCourseFeedbackWindow', code).then(function (w) {
       if (w) showWindow(w);
@@ -354,32 +889,44 @@
   function showPrefill(res) {
     tip('preTip', '');
     markClientFresh('getPre');
-    document.getElementById('preOut').innerHTML = '<p class="ok">Students: ' + res.added + ' added, ' + res.updated + ' updated' + (res.failures ? ', ' + res.failures + ' failed' : '') + '.</p>' +
-      (res.notInMyGrad.length ? '<p class="warn">Active in the Students sheet but not on the MyGrad list (check whether they have left): ' + res.notInMyGrad.map(esc).join(', ') + '</p>' : '');
+    var summaryMsg = 'Students updated: ' + res.added + ' added, ' + res.updated + ' updated' + (res.failures ? ', ' + res.failures + ' failed' : '') + '.';
+    say(summaryMsg, res.failures ? 'bad' : 'ok');
+    setInlineMsg('preStatusMsg', summaryMsg, res.failures ? 'bad' : 'ok');
+    var notInLinks = (res.notInMyGrad || []).map(function (em) {
+      return unifiedStudentLink(em, em);
+    }).join(', ');
+    document.getElementById('preOut').innerHTML = '<p class="ok">' + esc(summaryMsg) + '</p>' +
+      (res.notInMyGrad && res.notInMyGrad.length ? '<p class="warn">Active in the Students sheet but not on the MyGrad list (check whether they have left): ' + notInLinks + '</p>' : '');
     loadPages();
   }
 
   document.getElementById('getReg').onclick = function () {
-    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q())) { say('Choose the quarter and year first.', 'bad'); return; }
+    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q())) { say('Choose the quarter and year first.', 'bad'); setInlineMsg('rosterActionsMsg', 'Choose the quarter and year first.', 'bad'); return; }
     pending.mygrad = { type: 'mygrad-config', mode: 'registrations', quarter: q() };
+    armBridgeSpinner('getReg');
     window.open(CFG.myGradUrl, '_blank');
     say('MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab.');
+    setInlineMsg('rosterActionsMsg', 'Waiting for MyGrad Table Audit bookmarklet…', 'busy');
     tip('bridgeTip', 'Now go to the MyGrad tab. When the student list appears, click the MyGrad Table Audit bookmarklet and wait for "Sent to the app". The MyGrad line below then shows the counts.');
   };
   document.getElementById('getTs').onclick = function () {
-    if (!REG) { say('Get the MyGrad registrations first; they decide which departments to read.', 'bad'); return; }
+    if (!REG) { say('Get the MyGrad registrations first; they decide which departments to read.', 'bad'); setInlineMsg('rosterActionsMsg', 'Get MyGrad registrations first.', 'bad'); return; }
     var cs = curriculaFromReg();
-    if (!cs.length) { say('No registrations in the departments for this phase.', 'bad'); return; }
+    if (!cs.length) { say('No registrations in the departments for this phase.', 'bad'); setInlineMsg('rosterActionsMsg', 'No registrations in phase departments.', 'bad'); return; }
     pending.ts = { type: 'ts-config', quarter: q(), curricula: cs };
+    armBridgeSpinner('getTs');
     window.open('https://www.washington.edu/students/timeschd/' + q() + '/', '_blank');
     say('Time Schedule opened for ' + cs.join(', ') + '. Click the Time Schedule Sections bookmarklet in that tab.');
+    setInlineMsg('rosterActionsMsg', 'Waiting for Time Schedule Sections bookmarklet…', 'busy');
     tip('bridgeTip', 'Now go to the Time Schedule tab and click the Time Schedule Sections bookmarklet. You type nothing: this page sends it ' + q() + ' and ' + cs.join(', ') + '. Wait for "Sent to the app"; the Time Schedule line below then shows the count.');
   };
   document.getElementById('getPre').onclick = function () {
     var code = q() || CFG.quarter;
     pending.mygrad = { type: 'mygrad-config', mode: 'prefill', quarters: yearQuarters(code) };
+    armBridgeSpinner('getPre');
     window.open(CFG.myGradUrl, '_blank');
     say('MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab.');
+    setInlineMsg('preStatusMsg', 'Waiting for MyGrad Table Audit bookmarklet…', 'busy');
     tip('preTip', 'Now go to the MyGrad tab. When the student list appears, click the MyGrad Table Audit bookmarklet and wait for "Sent to the app". The results then appear below.');
   };
 
@@ -409,6 +956,8 @@
         registrations: rows.map(function (r) { return { quarter: r.quarter, studentEmail: r.studentEmail, curric: r.curric, number: r.number, section: r.section, withdrawn: isCsvTrue(r.withdrawn) }; }) };
       markClientFresh('getReg');
       document.getElementById('regState').textContent = 'MyGrad (CSV): ' + REG.registrations.length + ' registrations for ' + REG.quarter + '.';
+      say('Loaded ' + REG.registrations.length + ' MyGrad registration(s) from CSV.', 'ok');
+      setInlineMsg('rosterActionsMsg', 'Loaded ' + REG.registrations.length + ' MyGrad registration(s) from CSV.', 'ok');
     });
   };
   document.getElementById('tsCsv').onchange = function () {
@@ -423,12 +972,16 @@
       TSD = { type: 'ts-sections', quarter: (rows[0] || {}).quarter || q(), sections: sections, missingCurricula: [], appointments: appts, cecError: '' };
       markClientFresh('getTs');
       document.getElementById('tsState').textContent = 'Time Schedule (CSV): ' + sections.length + ' sections for ' + TSD.quarter + '.';
+      say('Loaded ' + sections.length + ' Time Schedule section(s) from CSV.', 'ok');
+      setInlineMsg('rosterActionsMsg', 'Loaded ' + sections.length + ' Time Schedule section(s) from CSV.', 'ok');
     });
   };
   document.getElementById('preCsv').onchange = function () {
     readFile(this, function (rows) {
       var d = { type: 'mygrad-data', mode: 'prefill', students: rows.map(function (r) { var o = Object.assign({}, r); try { o.courses = JSON.parse(r.courses || '[]'); } catch (e) { o.courses = []; } return o; }), failures: [] };
-      call('importMyGradPrefill', d).then(showPrefill).catch(function (er) { say(er.message, 'bad'); });
+      setBtnBusy('getPre', true);
+      setInlineMsg('preStatusMsg', 'Importing Students CSV…', 'busy');
+      call('importMyGradPrefill', d).then(function (res) { setBtnBusy('getPre', false); showPrefill(res); }).catch(function (er) { setBtnBusy('getPre', false); say(er.message, 'bad'); setInlineMsg('preStatusMsg', er.message, 'bad'); });
     });
   };
 
@@ -439,20 +992,30 @@
     if (!names.length) return '<p class="ok">Every instructor has an email.</p>';
     var suggestFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('suggestEmails') : 'never updated'));
     var saveInstFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('saveInstructor') : 'never updated'));
+    var suggestTip = typeof tipAttrs === 'function'
+      ? tipAttrs("Reads the department's public people page and fills in the emails it finds. Nothing is saved until you click Save.")
+      : '';
+    var saveTip = typeof tipAttrs === 'function'
+      ? tipAttrs('Saves this instructor email and appointment type to the Instructors sheet and updates unsent pages.')
+      : '';
     return '<h3>Instructors without an email</h3><p class="muted">Launch stays disabled until each has one. Check new names in the UW Directory. A graduate student is never asked: choose "graduate student" and leave the email blank.</p>' +
-      '<p><button type="button" data-suggest="1" title="Reads the department\'s public people page and fills in the emails it finds. Nothing is saved until you click Save.">Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button></p>' +
+      '<div class="action-bar" style="margin-bottom:8px"><button type="button" data-suggest="1"' + suggestTip + '>Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button><span id="suggestMsg" class="inline-status" role="status" aria-live="polite"></span></div>' +
       names.map(function (n, i) {
-      return '<div class="card"><strong>' + esc(n) + '</strong><div class="grid2"><div><label for="em' + i + '">UW email</label><input type="email" id="em' + i + '"></div>' +
-        '<div><label for="ap' + i + '">Appointment</label><select id="ap' + i + '"><option value="">As found in the CEC</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
-        '<p class="muted" id="sg' + i + '"></p>' +
-        '<button data-save="' + i + '" data-name="' + esc(n) + '">Save <span class="btn-fresh">' + saveInstFresh + '</span></button></div>';
-    }).join('');
+        return '<div class="card"><strong>' + esc(n) + '</strong><div class="grid2"><div><label for="em' + i + '">UW email</label><input type="email" id="em' + i + '"></div>' +
+          '<div><label for="ap' + i + '">Appointment</label><select id="ap' + i + '"><option value="">As found in the CEC</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
+          '<p class="muted" id="sg' + i + '"></p>' +
+          '<div class="action-bar"><button type="button" data-save="' + i + '" data-name="' + esc(n) + '"' + saveTip + '>Save <span class="btn-fresh">' + saveInstFresh + '</span></button><span id="saveMsg_' + i + '" class="inline-status" role="status" aria-live="polite"></span></div></div>';
+      }).join('');
   }
 
   /* Fills each email box from the department directory, with a note saying where it came from.
      A box the administrator has already typed in is left alone. */
   function showSuggestions(res) {
-    if (res.error) { say(res.error + ' Enter the emails from the UW Directory instead.', 'bad'); return; }
+    if (res.error) {
+      say(res.error + ' Enter the emails from the UW Directory instead.', 'bad');
+      if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', res.error, 'bad');
+      return;
+    }
     var found = 0;
     MISSING.forEach(function (n, i) {
       var m = res.suggestions[n] || { status: 'not-found' };
@@ -471,16 +1034,25 @@
         note.textContent = 'Not in the department directory. Check the UW Directory.';
       }
     });
-    say(found + ' of ' + MISSING.length + ' email(s) suggested. Nothing is saved until you click Save for each one.', found ? 'ok' : 'bad');
+    var summary = found + ' of ' + MISSING.length + ' email(s) suggested. Nothing is saved until you click Save for each one.';
+    say(summary, found ? 'ok' : 'bad');
+    if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', summary, found ? 'ok' : 'bad');
   }
 
   function showPreview(p) {
-    var h = '<div class="card"><p><strong>' + esc(p.summary) + '</strong></p>';
+    if (p && p.courseTitles) mergeCourseTitles(p.courseTitles);
+    var h = '<div class="card" style="margin-top:8px"><p style="margin:0 0 6px"><strong>' + esc(p.summary) + '</strong></p>';
     if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Go to <a href="#studentsData">Students sheet: MyGrad data</a>, click <strong>Get MyGrad data</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
     if (p.unmatched && p.unmatched.length) h += '<p class="warn">No Time Schedule match: ' + p.unmatched.map(esc).join(', ') + '</p>';
     if (p.missingCurricula && p.missingCurricula.length) h += '<p class="warn">Departments not found in the Time Schedule: ' + p.missingCurricula.map(esc).join(', ') + '</p>';
-    if (p.pages) h += '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Students</th></tr></thead><tbody>' + p.pages.map(function (x) {
-      return '<tr><td>' + esc(x.offering) + '</td><td>' + esc(x.instructors) + '</td><td>' + esc(x.students) + '</td></tr>'; }).join('') + '</tbody></table>';
+    if (p.pages && p.pages.length) {
+      h += '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Students</th></tr></thead><tbody>' + p.pages.map(function (x) {
+        var stuCell = (Array.isArray(x.studentItems) && x.studentItems.length)
+          ? ('<strong>' + esc(x.students) + '</strong>: ' + x.studentItems.map(function (si) { return unifiedStudentLink(si.name, si.email); }).join(', '))
+          : esc(x.students);
+        return '<tr><td>' + formatCourseWithTitleTip(x.offering, p.courseTitles) + '</td><td>' + esc(x.instructors) + '</td><td>' + stuCell + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    }
     h += missingForm(p.missingInstructors || []) + '</div>';
     document.getElementById('previewOut').innerHTML = h;
   }
@@ -490,59 +1062,113 @@
     if (!btn) return;
     if (btn.getAttribute('data-suggest') !== null) {
       say('Reading the department directory…');
-      btn.disabled = true;
+      if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', 'Reading department directory…', 'busy');
+      if (typeof setBtnBusy === 'function') setBtnBusy(btn, true); else btn.disabled = true;
       call('suggestInstructorEmails', MISSING).then(function (res) {
         if (typeof CLIENT_FRESH !== 'undefined') CLIENT_FRESH.suggestEmails = new Date().toISOString();
         if (typeof setBtnFreshLabel === 'function' && typeof formatClientDaysAgo === 'function') {
           setBtnFreshLabel(btn, formatClientDaysAgo(typeof CLIENT_FRESH !== 'undefined' ? CLIENT_FRESH.suggestEmails : new Date().toISOString()));
         }
         showSuggestions(res);
-      }).catch(function (er) { say(er.message, 'bad'); })
-        .then(function () { btn.disabled = false; });
+      }).catch(function (er) {
+        say(er.message, 'bad');
+        if (typeof setInlineMsg === 'function') setInlineMsg('suggestMsg', er.message, 'bad');
+      }).then(function () {
+        if (typeof setBtnBusy === 'function') setBtnBusy(btn, false); else btn.disabled = false;
+      });
       return;
     }
     var i = btn.getAttribute('data-save');
     if (i === null) return;
-    btn.disabled = true;
+    if (typeof setBtnBusy === 'function') setBtnBusy(btn, true); else btn.disabled = true;
+    if (typeof setInlineMsg === 'function') setInlineMsg('saveMsg_' + i, 'Saving…', 'busy');
     call('saveInstructor', btn.getAttribute('data-name'), document.getElementById('em' + i).value, document.getElementById('ap' + i).value)
       .then(function (res) {
+        if (typeof setBtnBusy === 'function') setBtnBusy(btn, false);
         if (typeof CLIENT_FRESH !== 'undefined') CLIENT_FRESH.saveInstructor = new Date().toISOString();
         btn.textContent = 'Saved';
         if (typeof setBtnFreshLabel === 'function' && typeof formatClientDaysAgo === 'function') {
           setBtnFreshLabel(btn, formatClientDaysAgo(typeof CLIENT_FRESH !== 'undefined' ? CLIENT_FRESH.saveInstructor : new Date().toISOString()));
         }
         btn.disabled = true;
-        // Always replace the message line, so an earlier error (such as a mistyped address) does not linger.
-        if (res && res.gradStudent) say('Saved as a graduate student, who is never asked. Click Import again to update the pages.', 'ok');
-        else say('Saved ' + btn.getAttribute('data-name') + '.', 'ok');
+        var okText = (res && res.gradStudent)
+          ? 'Saved as a graduate student, who is never asked. Click Import again to update the pages.'
+          : ('Saved ' + btn.getAttribute('data-name') + '.');
+        say(okText, 'ok');
+        if (typeof setInlineMsg === 'function') setInlineMsg('saveMsg_' + i, okText, 'ok');
         loadPages();
-      }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
+      }).catch(function (er) {
+        if (typeof setBtnBusy === 'function') setBtnBusy(btn, false); else btn.disabled = false;
+        say(er.message, 'bad');
+        if (typeof setInlineMsg === 'function') setInlineMsg('saveMsg_' + i, er.message, 'bad');
+      });
   });
 
   document.getElementById('preview').onclick = function () {
     var btn = this;
-    btn.disabled = true;
+    setBtnBusy(btn, true);
     say('Running the join…');
-    call('previewCourseFeedback', q(), REG, TSD).then(function (p) { markClientFresh('preview'); showPreview(p); say('Preview ready. Nothing has been saved yet.', 'ok'); tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.'); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
+    setInlineMsg('rosterActionsMsg', 'Running preview join…', 'busy');
+    call('previewCourseFeedback', q(), REG, TSD).then(function (p) {
+      markClientFresh('preview');
+      showPreview(p);
+      say('Preview ready. Nothing has been saved yet.', 'ok');
+      setInlineMsg('rosterActionsMsg', 'Preview ready (nothing saved yet).', 'ok');
+      tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.');
+    }).catch(function (e) {
+      say(e.message, 'bad');
+      setInlineMsg('rosterActionsMsg', e.message, 'bad');
+    }).then(function () { setBtnBusy(btn, false); });
   };
+
   document.getElementById('import').onclick = function () {
     var btn = this;
-    btn.disabled = true;
+    setBtnBusy(btn, true);
     say('Importing…');
-    call('importCourseFeedback', q(), REG, TSD).then(function (p) { markClientFresh('import'); showPreview(p); say('Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : ''), 'ok'); tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructors without an email".'); loadPages(); }).catch(function (e) { say(e.message, 'bad'); }).then(function () { btn.disabled = false; });
+    setInlineMsg('rosterActionsMsg', 'Importing roster…', 'busy');
+    call('importCourseFeedback', q(), REG, TSD).then(function (p) {
+      markClientFresh('import');
+      showPreview(p);
+      var msg = 'Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : '');
+      say(msg, 'ok');
+      setInlineMsg('rosterActionsMsg', msg, 'ok');
+      tip('bridgeTip', 'Imported ' + p.created + ' new page(s). ' + (p.invited ? 'Only addresses added to pages already sent were emailed. ' : 'Nothing is emailed yet. ') + 'Next: add any missing instructor emails under "Instructors without an email".');
+      loadPages();
+    }).catch(function (e) {
+      say(e.message, 'bad');
+      setInlineMsg('rosterActionsMsg', e.message, 'bad');
+    }).then(function () { setBtnBusy(btn, false); });
   };
+
   document.getElementById('launch').onclick = function () {
     var waitingCount = CFG && CFG.requests ? CFG.requests.filter(function (r) { return r.status === 'NOT_STARTED'; }).length : 0;
     var qLabel = (CFG && CFG.quarterLabel) || q();
     if (!confirm('Send ' + waitingCount + ' new instructor page(s) for ' + qLabel + ' now?')) return;
     var btn = this;
-    btn.disabled = true;
+    setBtnBusy(btn, true);
     say('Sending instructor pages…');
-    call('launchCourseFeedbackFromPage', q()).then(function (n) { markClientFresh('launch'); say(n + ' instructor page(s) sent.', 'ok'); loadPages(); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
+    setInlineMsg('launchStatusMsg', 'Sending instructor pages…', 'busy');
+    call('launchCourseFeedbackFromPage', q()).then(function (n) {
+      setBtnBusy(btn, false);
+      markClientFresh('launch');
+      var okMsg = n + ' instructor page(s) sent.';
+      say(okMsg, 'ok');
+      setInlineMsg('launchStatusMsg', okMsg, 'ok');
+      loadPages();
+    }).catch(function (e) {
+      setBtnBusy(btn, false);
+      say(e.message, 'bad');
+      setInlineMsg('launchStatusMsg', e.message, 'bad');
+    });
   };
 
   function loadPages() {
-    call('rosterPageData', q()).then(function (c) {
+    var manualRefresh = arguments[0] === true;
+    if (manualRefresh) {
+      setBtnBusy('refreshRosterBtn', true);
+      setInlineMsg('refreshMsg', 'Refreshing…', 'busy');
+    }
+    return call('rosterPageData', q()).then(function (c) {
       if (LAST_QUARTER_FOR_FRESH && c.quarter && LAST_QUARTER_FOR_FRESH !== c.quarter) {
         ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'reissue', 'addCoInstructor'].forEach(function (k) {
           delete CLIENT_FRESH[k];
@@ -550,7 +1176,15 @@
       }
       if (c.quarter) LAST_QUARTER_FOR_FRESH = c.quarter;
       CFG = c;
+      if (c.courseTitles) mergeCourseTitles(c.courseTitles);
       if (!q()) setQ(c.quarter);
+      var qBadge = document.getElementById('hdrQuarterBadge');
+      if (qBadge) qBadge.textContent = c.quarterLabel || c.quarter || 'Choose Quarter';
+      var viewerEl = document.getElementById('viewerEmailBadge');
+      if (viewerEl) viewerEl.innerHTML = c.viewerEmail ? ('Signed in as <strong>' + esc(c.viewerEmail) + '</strong> · ') : '';
+      var taLaunchEl = document.getElementById('taLaunchLink');
+      if (taLaunchEl && c.taLaunchUrl) taLaunchEl.href = c.taLaunchUrl;
+
       showWindow(c.window);
       applyAllButtonFreshness();
       var stEl = document.getElementById('studentsCount');
@@ -563,11 +1197,10 @@
           stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong> <a href="#studentsData">Update Students sheet (MyGrad data)</a>';
         }
       }
-      // Where the saved data lives: the app's spreadsheet and the two tabs this page fills.
       if (c.sheetLinks) {
         var link = function (url, text) { return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + text + '</a>'; };
-        document.getElementById('sheetLinks').innerHTML = 'Saved data: ' + link(c.sheetLinks.spreadsheet, 'the app\'s spreadsheet') +
-          ', with its ' + link(c.sheetLinks.students, 'Students') + ' and ' + link(c.sheetLinks.instructors, 'Instructors') + ' tabs.';
+        document.getElementById('sheetLinks').innerHTML = 'Saved data: ' + link(c.sheetLinks.spreadsheet, 'Spreadsheet') +
+          ' · ' + link(c.sheetLinks.students, 'Students') + ' · ' + link(c.sheetLinks.instructors, 'Instructors');
       }
       var rows = c.requests;
       var previewEl = document.getElementById('previewOut');
@@ -580,7 +1213,6 @@
         }
       }
       var waiting = rows.filter(function (r) { return r.status === 'NOT_STARTED'; });
-      /* The server lists, for each unsent page, the instructors who should be asked but have no email (the launch applies the same rule). */
       var noEmail = waiting.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); });
       var missingNames = noEmail.map(function (r) { return (r.missing || []).join(', '); }).filter(Boolean).join('; ');
       document.getElementById('launch').disabled = !waiting.length || noEmail.length > 0 || !c.launchOpen;
@@ -588,50 +1220,83 @@
         : !c.launchOpen ? 'Launch opens on ' + c.opensLong + '. Until then you can import, add emails and check the list above; nothing is emailed.' + (noEmail.length ? ' ' + noEmail.length + ' page(s) still need an instructor email.' : '')
         : noEmail.length ? 'Launch is disabled: ' + noEmail.length + ' page(s) are missing an instructor email' + (missingNames ? ' (' + missingNames + ')' : '') + '. Add the emails above; they apply at once.'
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
-      loadReview();
+      loadReview(false);
       document.getElementById('pages').innerHTML = rows.length ? '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
         rows.map(function (r) {
           var statusText = PAGE_STATUS[r.status] || r.status;
           var pillCls = r.status === 'NOT_MY_COURSE' ? 'pill warn' : (r.status === 'SUBMITTED' ? 'pill ok' : 'pill');
           var reqFresh = esc('· ' + (r.lastUpdatedLabel || freshLabelFor(r.status === 'NOT_MY_COURSE' ? 'reissue' : 'addCoInstructor', r.lastUpdated)));
           var act = r.status === 'NOT_MY_COURSE'
-            ? '<label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button data-reissue="' + esc(r.requestId) + '">Re-send <span class="btn-fresh">' + reqFresh + '</span></button>'
+            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(r.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send <span class="btn-fresh">' + reqFresh + '</span></button></div>'
             : (r.status === 'CLOSED' || r.status === 'REISSUED')
               ? '<span class="muted">None</span>'
-              : '<label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button data-co="' + esc(r.requestId) + '">Add <span class="btn-fresh">' + reqFresh + '</span></button>';
-          return '<tr><td>' + esc(r.offering) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
+              : '<div class="page-act-wrap"><label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button type="button" data-co="' + esc(r.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add <span class="btn-fresh">' + reqFresh + '</span></button></div>';
+          return '<tr><td>' + formatCourseWithTitleTip(r.offering, c.courseTitles) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>' : '<p class="muted">No instructor pages yet for this quarter.</p>';
       applyAllButtonFreshness();
-    }).catch(function (e) { say(e.message, 'bad'); });
+      if (manualRefresh === true) {
+        setBtnBusy('refreshRosterBtn', false);
+        var refMsg = 'Refreshed ' + (c.quarterLabel || c.quarter || '') + ' (' + rows.length + ' page(s)).';
+        setInlineMsg('refreshMsg', refMsg, 'ok');
+        say(refMsg, 'ok');
+      }
+    }).catch(function (e) {
+      if (manualRefresh === true) {
+        setBtnBusy('refreshRosterBtn', false);
+        setInlineMsg('refreshMsg', e.message, 'bad');
+      }
+      say(e.message, 'bad');
+    });
   }
+
   function loadReview(manualClick) {
     var out = document.getElementById('reviewOut');
     if (!q()) { out.innerHTML = ''; return; }
+    if (manualClick === true) {
+      setBtnBusy('review', true);
+      setInlineMsg('reviewMsg', 'Refreshing pre-launch list…', 'busy');
+    }
     out.innerHTML = '<p class="muted">Loading the list…</p>';
     call('launchReviewData', q()).then(function (d) {
-      if (manualClick === true) markClientFresh('review');
+      if (d && d.courseTitles) mergeCourseTitles(d.courseTitles);
+      if (manualClick === true) {
+        setBtnBusy('review', false);
+        markClientFresh('review');
+        var rMsg = 'List refreshed (' + (d.pages ? d.pages.length : 0) + ' unsent page(s) for ' + (d.quarterLabel || q()) + ').';
+        setInlineMsg('reviewMsg', rMsg, 'ok');
+        say(rMsg, 'ok');
+      }
       if (!d.pages.length) { out.innerHTML = '<p class="muted">No pages waiting to be sent for ' + esc(d.quarterLabel) + '. Import first.</p>'; return; }
       var sending = d.pages.filter(function (p) { return p.students.length; });
       var emails = sending.reduce(function (n, p) { return n + p.recipients.length; }, 0);
       var closing = d.pages.length - sending.length;
-      var h = '<p><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
+      var h = '<p style="margin:0 0 6px"><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
         (closing ? ' ' + closing + ' page(s) have no students and will close without an email.' : '') + '</p>';
       h += '<table class="rows"><thead><tr><th>Course</th><th>Email goes to</th><th>Students on the page</th></tr></thead><tbody>' +
         d.pages.map(function (p) {
           var to = p.recipients.length ? p.recipients.map(function (r) { return esc(r.email) + '<br><span class="muted">Dear ' + esc(r.greeting) + '</span>'; }).join('<br>') : '<span class="bad">No address</span>';
           if (p.missing.length) to += '<br><span class="bad">Missing: ' + esc(p.missing.join(', ')) + '</span>';
           var st = p.students.length ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
-            return esc(x.name) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
+            return unifiedStudentLink(x.name, x.email) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
           }).join('; ') : '<span class="warn">None: closes at launch, no email</span>';
-          return '<tr><td>' + esc(p.offering) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td></tr>';
+          return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td></tr>';
         }).join('') + '</tbody></table>';
       h += d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
-      if (d.sample) h += '<details><summary>The email instructors receive (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ')</summary>' +
+      if (d.sample) h += '<details class="guide-acc"><summary>The email instructors receive (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ')</summary>' +
         (d.sample.senderName ? '<p><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
         '<p><strong>Subject:</strong> ' + esc(d.sample.subject) + '</p><pre style="white-space:pre-wrap;font:inherit;background:#f7f7f7;padding:10px;border-radius:4px">' + esc(d.sample.text) + '</pre></details>';
       out.innerHTML = h;
-    }).catch(function (e) { out.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) {
+      if (manualClick === true) {
+        setBtnBusy('review', false);
+        setInlineMsg('reviewMsg', e.message, 'bad');
+        say(e.message, 'bad');
+      }
+      out.innerHTML = '<p class="bad">' + esc(e.message) + '</p>';
+    });
   }
+
+  document.getElementById('refreshRosterBtn').onclick = function () { loadPages(true); };
   document.getElementById('review').onclick = function () { loadReview(true); };
 
   document.getElementById('pages').addEventListener('click', function (e) {
@@ -639,12 +1304,35 @@
     if (!btn) return;
     var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');
     if (co) {
-      btn.disabled = true;
-      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) { CLIENT_FRESH.addCoInstructor = new Date().toISOString(); say(res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.', 'ok'); loadPages(); }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
+      setBtnBusy(btn, true);
+      setInlineMsg('pagesMsg', 'Adding co-instructor…', 'busy');
+      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) {
+        setBtnBusy(btn, false);
+        CLIENT_FRESH.addCoInstructor = new Date().toISOString();
+        var okMsg = res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.';
+        say(okMsg, 'ok');
+        setInlineMsg('pagesMsg', okMsg, 'ok');
+        loadPages();
+      }).catch(function (er) {
+        setBtnBusy(btn, false);
+        say(er.message, 'bad');
+        setInlineMsg('pagesMsg', er.message, 'bad');
+      });
     }
     if (re) {
-      btn.disabled = true;
-      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () { CLIENT_FRESH.reissue = new Date().toISOString(); say('Page re-sent.', 'ok'); loadPages(); }).catch(function (er) { btn.disabled = false; say(er.message, 'bad'); });
+      setBtnBusy(btn, true);
+      setInlineMsg('pagesMsg', 'Re-sending page…', 'busy');
+      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () {
+        setBtnBusy(btn, false);
+        CLIENT_FRESH.reissue = new Date().toISOString();
+        say('Page re-sent.', 'ok');
+        setInlineMsg('pagesMsg', 'Page re-sent.', 'ok');
+        loadPages();
+      }).catch(function (er) {
+        setBtnBusy(btn, false);
+        say(er.message, 'bad');
+        setInlineMsg('pagesMsg', er.message, 'bad');
+      });
     }
   });
 
