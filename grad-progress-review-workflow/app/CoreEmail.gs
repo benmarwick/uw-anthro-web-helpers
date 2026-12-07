@@ -61,21 +61,61 @@ function senderNameForTemplate_(id) {
   return emailSystemForTemplate_(id).sender;
 }
 
+function defaultCf1EmailTemplate_() {
+  return {
+    subjectTemplate: '[Grad Student Course Feedback] Action needed by {{DUE_SHORT}}: enrolled grad students in {{COURSE}} ({{QUARTER}})',
+    bodyTemplate: [
+      'Thank you for teaching {{COURSE}} this quarter. {{STUDENT_COUNT_TEXT}} took it for academic credit, and we would be grateful for a short coursework note on each.',
+      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in {{COURSE}}. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
+      'For each student, please first say whether you saw enough of their work to comment. "Not enough contact" is a perfectly good answer for someone you barely got to know, for example in a large class. If you did see their work, please give three quick ratings, one thing they did well, and the one thing that would most strengthen their work next. It takes about 3 to 4 minutes for each student you comment on.',
+      'Students read these notes with your name on them and use them to plan their next steps. They become part of the student\'s FERPA education record, so please describe the coursework rather than the person, and do not include grades or TA/RA duties.',
+      'This form is due {{DUE_LONG}}. If you did not teach {{COURSE}}, {{NOT_MINE_LINK}} and we will send the page to the right instructor.'
+    ].join('\n\n')
+  };
+}
+
+function resolveCf1CustomText_(templateStr, p) {
+  var countText = sentenceNumber_(p.n) + ' Anthropology graduate ' + plural_(p.n, 'student', 'students');
+  var notMineLink = '[let us know](' + (p.notMineUrl || '') + ')';
+  return String(templateStr || '')
+    .replace(/\{\{\s*COURSE\s*\}\}/gi, String(p.course || ''))
+    .replace(/\{\{\s*QUARTER\s*\}\}/gi, String(p.quarter || ''))
+    .replace(/\{\{\s*STUDENT_COUNT_TEXT\s*\}\}/gi, countText)
+    .replace(/\{\{\s*STUDENT_COUNT\s*\}\}/gi, String(p.n == null ? '' : p.n))
+    .replace(/\{\{\s*DUE_LONG\s*\}\}/gi, String(p.dueLong || ''))
+    .replace(/\{\{\s*DUE_SHORT\s*\}\}/gi, String(p.dueShort || ''))
+    .replace(/\{\{\s*NOT_MINE_LINK\s*\}\}/gi, notMineLink)
+    .replace(/\{\{\s*NOT_MINE_URL\s*\}\}/gi, String(p.notMineUrl || ''))
+    .replace(/\{\{\s*GPC_NAME\s*\}\}/gi, String(p.gpcName || ''));
+}
+
 var EMAIL_TEMPLATES_ = {
   /* ---------- Course feedback ---------- */
   'CF-1': function(p) {
     var dueTag = p.dueShort ? ' by ' + p.dueShort : '';
+    var defaultSubject = '[Grad Student Course Feedback] Action needed' + dueTag + ': enrolled grad students in ' + p.course + ' (' + p.quarter + ')';
+    var defaultBody = [
+      'Thank you for teaching ' + p.course + ' this quarter. ' + sentenceNumber_(p.n) + ' Anthropology graduate ' + plural_(p.n, 'student', 'students') + ' took it for academic credit, and we would be grateful for a short coursework note on each.',
+      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in ' + p.course + '. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
+      'For each student, please first say whether you saw enough of their work to comment. "Not enough contact" is a perfectly good answer for someone you barely got to know, for example in a large class. If you did see their work, please give three quick ratings, one thing they did well, and the one thing that would most strengthen their work next. It takes about 3 to 4 minutes for each student you comment on.',
+      'Students read these notes with your name on them and use them to plan their next steps. They become part of the student\'s FERPA education record, so please describe the coursework rather than the person, and do not include grades or TA/RA duties.',
+      'This form is due ' + p.dueLong + '. If you did not teach ' + p.course + ', [let us know](' + p.notMineUrl + ') and we will send the page to the right instructor.'
+    ];
+    var customSub = String(p.customSubject || '').trim();
+    var customBodyRaw = String(p.customBody || '').trim();
+    var resolvedSubject = customSub ? resolveCf1CustomText_(customSub, p).trim() : defaultSubject;
+    var resolvedBody = defaultBody;
+    if (customBodyRaw) {
+      var paras = customBodyRaw.split(/\r?\n\s*\r?\n/).map(function(block) {
+        return resolveCf1CustomText_(block.replace(/\r?\n/g, ' ').trim(), p).trim();
+      }).filter(Boolean);
+      if (paras.length) resolvedBody = paras;
+    }
     return {
-      subject: '[Grad Student Course Feedback] Action needed' + dueTag + ': enrolled grad students in ' + p.course + ' (' + p.quarter + ')',
+      subject: resolvedSubject || defaultSubject,
       role: 'Course Instructor',
       scope: p.course + ' (' + p.quarter + ') · Academic coursework feedback (not a TA evaluation)',
-      body: [
-        'Thank you for teaching ' + p.course + ' this quarter. ' + sentenceNumber_(p.n) + ' Anthropology graduate ' + plural_(p.n, 'student', 'students') + ' took it for academic credit, and we would be grateful for a short coursework note on each.',
-        'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in ' + p.course + '. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
-        'For each student, please first say whether you saw enough of their work to comment. "Not enough contact" is a perfectly good answer for someone you barely got to know, for example in a large class. If you did see their work, please give three quick ratings, one thing they did well, and the one thing that would most strengthen their work next. It takes about 3 to 4 minutes for each student you comment on.',
-        'Students read these notes with your name on them and use them to plan their next steps. They become part of the student\'s FERPA education record, so please describe the coursework rather than the person, and do not include grades or TA/RA duties.',
-        'This form is due ' + p.dueLong + '. If you did not teach ' + p.course + ', [let us know](' + p.notMineUrl + ') and we will send the page to the right instructor.'
-      ],
+      body: resolvedBody,
       cta: { label: 'Open Course Feedback for ' + p.course, url: p.url },
       signoff: ['With thanks,', p.gpcName, 'Graduate Program Coordinator, Anthropology']
     };

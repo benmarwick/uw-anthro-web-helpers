@@ -408,12 +408,26 @@ function launchReviewData(quarter) {
     course: first.offering, quarter: quarterLabel_(quarter), n: first.students.length,
     url: '(link to the page, created at launch)', notMineUrl: 'https://link-created-at-launch', dueLong: dateLong_(w.due), dueShort: dateShort_(w.due)
   }, { firstName: first.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: first.requestId }) : null;
+  const cf1DefaultTemplate = typeof defaultCf1EmailTemplate_ === 'function' ? defaultCf1EmailTemplate_() : null;
   return {
-    quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), launchOpen: todayIso_() >= w.opens,
+    quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), launchOpen: todayIso_() >= w.opens,
     pages: pages,
     allPages: allPages,
     excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
     courseTitles: courseTitles,
+    cf1DefaultTemplate: cf1DefaultTemplate,
+    sampleMeta: first ? {
+      offering: first.offering,
+      to: first.recipients[0].email,
+      greeting: first.recipients[0].greeting,
+      quarter: quarterLabel_(quarter),
+      n: first.students.length,
+      dueLong: dateLong_(w.due),
+      dueShort: dateShort_(w.due),
+      gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator',
+      senderName: sample ? sample.senderName : '',
+      referenceId: first.requestId
+    } : null,
     sample: sample ? { offering: first.offering, to: first.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
   };
 }

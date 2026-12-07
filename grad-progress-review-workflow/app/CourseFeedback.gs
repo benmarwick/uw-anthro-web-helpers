@@ -190,7 +190,7 @@ function resetCourseFeedbackWindow(quarter) {
 /* ---------- Launch ---------- */
 
 /* Sends every NOT_STARTED page for the quarter. Refuses before the window opens and while any instructor has no email. */
-function launchCourseFeedback_(quarter, actor) {
+function launchCourseFeedback_(quarter, actor, customEmail) {
   const S = C_().SHEETS;
   if (C_().CF_QUARTERS_ON[quarter] === false) throw new Error(quarterLabel_(quarter) + ' is switched off in Config.gs (CF_QUARTERS_ON).');
   const w = cfWindowFor_(quarter);
@@ -200,6 +200,9 @@ function launchCourseFeedback_(quarter, actor) {
   const inst = instructorsMap_();
   const noEmail = pending.filter(function(r) { return pageMissingInstructors_(r, inst).length > 0 || !splitList_(r.Instructor_Emails).length; });
   if (noEmail.length) throw new Error(noEmail.length + ' page(s) are missing an instructor email. Add the missing emails on the Roster page first.');
+  const ce = (customEmail && typeof customEmail === 'object') ? customEmail : {};
+  const customSubject = sanitizeText_(ce.subject || '', 300, false);
+  const customBody = sanitizeText_(ce.body || '', 6000, true);
   let sent = 0;
   pending.forEach(function(r) {
     const t = newToken_();
@@ -210,20 +213,26 @@ function launchCourseFeedback_(quarter, actor) {
     splitList_(r.Instructor_Emails).forEach(function(em) {
       sendTemplate_('CF-1', em, firstNameFor_(em), {
         course: r.Offering, quarter: quarterLabel_(quarter), n: students.length, url: appUrl_({ f: t.token }),
-        notMineUrl: appUrl_({ f: t.token, nmc: 1 }), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due)
+        notMineUrl: appUrl_({ f: t.token, nmc: 1 }), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due),
+        customSubject: customSubject, customBody: customBody
       }, r.Request_ID);
     });
     sent++;
   });
-  logEvent_({ action: C_().ACTIONS.CF_LAUNCHED, evaluationId: quarter, details: { pages: sent }, actorEmail: actor || 'SYSTEM' });
+  logEvent_({
+    action: C_().ACTIONS.CF_LAUNCHED,
+    evaluationId: quarter,
+    details: { pages: sent, customEmailUsed: Boolean(customSubject || customBody) },
+    actorEmail: actor || 'SYSTEM'
+  });
   return sent;
 }
 
 /* The Roster page's Launch button. */
-function launchCourseFeedbackFromPage(quarter) {
+function launchCourseFeedbackFromPage(quarter, customEmail) {
   const actor = assertAdminOrGpc_();
   if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter))) throw new Error('Choose a quarter.');
-  return launchCourseFeedback_(quarter, actor);
+  return launchCourseFeedback_(quarter, actor, customEmail);
 }
 
 /* How many of the window's reminder dates fall on or before `today`. A page sent after a reminder date

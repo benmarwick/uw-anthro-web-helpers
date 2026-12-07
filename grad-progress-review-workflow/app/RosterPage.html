@@ -495,6 +495,9 @@
   var DEFAULT_TA_PROFILE_BASE = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile&email=';
   var DEFAULT_TA_LAUNCH_URL = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
+  var CF1_DEFAULT_TEMPLATE = null;
+  var CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
+  var CF1_SAMPLE_META = null;
   var COURSE_TITLES = {};
   var CLIENT_FRESH = {};
   var LAST_QUARTER_FOR_FRESH = '';
@@ -1193,18 +1196,94 @@
     }).then(function () { setBtnBusy(btn, false); });
   };
 
+  function cf1NumberWord(n) {
+    var words = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+    var k = Number(n);
+    return (k >= 0 && k < words.length) ? words[k] : String(n);
+  }
+
+  function resolveCf1PreviewStr(tpl, meta) {
+    if (!meta) return String(tpl || '');
+    var n = Number(meta.n || 0);
+    var countText = cf1NumberWord(n) + ' Anthropology graduate ' + (n === 1 ? 'student' : 'students');
+    return String(tpl || '')
+      .replace(/\{\{\s*COURSE\s*\}\}/gi, String(meta.offering || ''))
+      .replace(/\{\{\s*QUARTER\s*\}\}/gi, String(meta.quarter || ''))
+      .replace(/\{\{\s*STUDENT_COUNT_TEXT\s*\}\}/gi, countText)
+      .replace(/\{\{\s*STUDENT_COUNT\s*\}\}/gi, String(n))
+      .replace(/\{\{\s*DUE_LONG\s*\}\}/gi, String(meta.dueLong || ''))
+      .replace(/\{\{\s*DUE_SHORT\s*\}\}/gi, String(meta.dueShort || ''))
+      .replace(/\{\{\s*NOT_MINE_LINK\s*\}\}/gi, 'let us know <https://link-created-at-launch>')
+      .replace(/\{\{\s*NOT_MINE_URL\s*\}\}/gi, 'https://link-created-at-launch')
+      .replace(/\{\{\s*GPC_NAME\s*\}\}/gi, String(meta.gpcName || ''));
+  }
+
+  function getActiveCf1CustomPayload() {
+    var subEl = document.getElementById('cf1SubjectInput');
+    var bodyEl = document.getElementById('cf1BodyInput');
+    var curSub = subEl ? subEl.value.trim() : String(CF1_CUSTOM_DRAFT.subject || '').trim();
+    var curBody = bodyEl ? bodyEl.value.trim() : String(CF1_CUSTOM_DRAFT.body || '').trim();
+    var defSub = CF1_DEFAULT_TEMPLATE ? String(CF1_DEFAULT_TEMPLATE.subjectTemplate || '').trim() : '';
+    var defBody = CF1_DEFAULT_TEMPLATE ? String(CF1_DEFAULT_TEMPLATE.bodyTemplate || '').trim() : '';
+    var subChanged = Boolean(curSub && curSub !== defSub);
+    var bodyChanged = Boolean(curBody && curBody !== defBody);
+    if (!subChanged && !bodyChanged) return null;
+    return {
+      subject: subChanged ? curSub : '',
+      body: bodyChanged ? curBody : ''
+    };
+  }
+
+  function updateCf1LivePreview() {
+    var subEl = document.getElementById('cf1SubjectInput');
+    var bodyEl = document.getElementById('cf1BodyInput');
+    var badgeEl = document.getElementById('cf1EditStatusBadge');
+    var prevSubEl = document.getElementById('cf1PreviewSubject');
+    var prevBodyEl = document.getElementById('cf1PreviewBody');
+    if (!subEl || !bodyEl) return;
+    CF1_CUSTOM_DRAFT.subject = subEl.value;
+    CF1_CUSTOM_DRAFT.body = bodyEl.value;
+    CF1_CUSTOM_DRAFT.quarter = q();
+    var payload = getActiveCf1CustomPayload();
+    CF1_CUSTOM_DRAFT.modified = Boolean(payload);
+    if (badgeEl) {
+      badgeEl.className = payload ? 'role-pill' : 'pill';
+      badgeEl.textContent = payload ? 'Custom wording (used on Launch)' : 'Default wording';
+    }
+    if (CF1_SAMPLE_META && prevSubEl && prevBodyEl) {
+      prevSubEl.textContent = resolveCf1PreviewStr(subEl.value, CF1_SAMPLE_META);
+      var paras = bodyEl.value.split(/\r?\n\s*\r?\n/).map(function (b) {
+        return resolveCf1PreviewStr(b.replace(/\r?\n/g, ' ').trim(), CF1_SAMPLE_META)
+          .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1 <$2>');
+      }).filter(Boolean);
+      var previewLines = [
+        'Dear ' + (CF1_SAMPLE_META.greeting || 'colleague') + ',',
+        ''
+      ].concat(paras.reduce(function (acc, p) { acc.push(p, ''); return acc; }, []))
+       .concat([
+         'Open Course Feedback for ' + (CF1_SAMPLE_META.offering || 'Course') + ' <(link to the page, created at launch)>',
+         '',
+         'With thanks,',
+         CF1_SAMPLE_META.gpcName || 'The Graduate Program Coordinator'
+       ]);
+      prevBodyEl.textContent = previewLines.join('\n');
+    }
+  }
+
   document.getElementById('launch').onclick = function () {
     var waitingCount = CFG && CFG.requests ? CFG.requests.filter(function (r) { return r.status === 'NOT_STARTED'; }).length : 0;
     var qLabel = (CFG && CFG.quarterLabel) || q();
-    if (!confirm('Send ' + waitingCount + ' new instructor page(s) for ' + qLabel + ' now?')) return;
+    var customEmail = getActiveCf1CustomPayload();
+    var customNote = customEmail ? ' using your edited email text' : '';
+    if (!confirm('Send ' + waitingCount + ' new instructor page(s) for ' + qLabel + customNote + ' now?')) return;
     var btn = this;
     setBtnBusy(btn, true);
     say('Sending instructor pages…');
     setInlineMsg('launchStatusMsg', 'Sending instructor pages…', 'busy');
-    call('launchCourseFeedbackFromPage', q()).then(function (n) {
+    call('launchCourseFeedbackFromPage', q(), customEmail).then(function (n) {
       setBtnBusy(btn, false);
       markClientFresh('launch');
-      var okMsg = n + ' instructor page(s) sent.';
+      var okMsg = n + ' instructor page(s) sent' + (customEmail ? ' (with custom email text).' : '.');
       say(okMsg, 'ok');
       setInlineMsg('launchStatusMsg', okMsg, 'ok');
       loadPages();
@@ -1345,10 +1424,49 @@
           return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>';
       h += d.excluded && d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
-      if (d.sample) h += '<details class="guide-acc"><summary>The email instructors receive (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ')</summary>' +
-        (d.sample.senderName ? '<p><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
-        '<p><strong>Subject:</strong> ' + esc(d.sample.subject) + '</p><pre style="white-space:pre-wrap;font:inherit;background:#f7f7f7;padding:10px;border-radius:4px">' + esc(d.sample.text) + '</pre></details>';
+      if (d.cf1DefaultTemplate) CF1_DEFAULT_TEMPLATE = d.cf1DefaultTemplate;
+      CF1_SAMPLE_META = d.sampleMeta || null;
+      if (d.sample) {
+        var useSub = (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() && CF1_CUSTOM_DRAFT.subject)
+          ? CF1_CUSTOM_DRAFT.subject
+          : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.subjectTemplate) || d.sample.subject || '');
+        var useBody = (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() && CF1_CUSTOM_DRAFT.body)
+          ? CF1_CUSTOM_DRAFT.body
+          : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.bodyTemplate) || d.sample.text || '');
+        h += '<details class="guide-acc" id="cf1EmailDetails"><summary>The email instructors receive — edit before launch (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ') <span id="cf1EditStatusBadge" class="' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'role-pill' : 'pill') + '" style="margin-left:6px">' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'Custom wording (used on Launch)' : 'Default wording') + '</span></summary>' +
+          '<div style="margin-top:8px">' +
+          (d.sample.senderName ? '<p style="margin:0 0 6px;font-size:12.5px"><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
+          '<p class="muted" style="margin:0 0 8px;font-size:12px">Edit the subject or body below before clicking <strong>Launch course feedback</strong>. Separate paragraphs with a blank line. Keep placeholders so each instructor gets their own course details and secure link: <code>{{COURSE}}</code>, <code>{{QUARTER}}</code>, <code>{{STUDENT_COUNT_TEXT}}</code>, <code>{{DUE_LONG}}</code>, <code>{{DUE_SHORT}}</code>, <code>{{NOT_MINE_LINK}}</code>. The greeting, tokenized form button, sign-off, and footer are added automatically.</p>' +
+          '<label for="cf1SubjectInput" style="display:block;font-size:12px;font-weight:600;margin:0 0 3px">Subject template</label>' +
+          '<input type="text" id="cf1SubjectInput" style="width:100%;margin-bottom:8px" value="' + esc(useSub) + '">' +
+          '<label for="cf1BodyInput" style="display:block;font-size:12px;font-weight:600;margin:0 0 3px">Message body (blank line between paragraphs)</label>' +
+          '<textarea id="cf1BodyInput" rows="10" style="width:100%;font-family:inherit;line-height:1.45">' + esc(useBody) + '</textarea>' +
+          '<div class="action-bar" style="margin-top:6px">' +
+            '<button type="button" id="resetCf1EmailBtn"' + tipAttrs('Restores the default CF-1 subject and body wording.') + '>Reset to default email</button>' +
+          '</div>' +
+          '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">' +
+            '<p style="margin:0 0 4px;font-size:12px;font-weight:700;color:var(--dark)">Live preview for ' + esc(d.sample.offering) + ' (' + esc(d.sample.to) + ')</p>' +
+            '<p style="margin:0 0 4px;font-size:12.5px"><strong>Subject:</strong> <span id="cf1PreviewSubject">' + esc(d.sample.subject) + '</span></p>' +
+            '<pre id="cf1PreviewBody" style="white-space:pre-wrap;font:inherit;font-size:12.5px;background:#f7f7f7;padding:10px;border-radius:4px;margin:0">' + esc(d.sample.text) + '</pre>' +
+          '</div></div></details>';
+      }
       out.innerHTML = h;
+      var cf1Sub = document.getElementById('cf1SubjectInput');
+      var cf1Body = document.getElementById('cf1BodyInput');
+      var cf1Reset = document.getElementById('resetCf1EmailBtn');
+      if (cf1Sub) cf1Sub.addEventListener('input', updateCf1LivePreview);
+      if (cf1Body) cf1Body.addEventListener('input', updateCf1LivePreview);
+      if (cf1Reset) {
+        cf1Reset.addEventListener('click', function () {
+          if (CF1_DEFAULT_TEMPLATE && cf1Sub && cf1Body) {
+            cf1Sub.value = CF1_DEFAULT_TEMPLATE.subjectTemplate || '';
+            cf1Body.value = CF1_DEFAULT_TEMPLATE.bodyTemplate || '';
+            updateCf1LivePreview();
+            say('Restored default instructor email text.', 'ok');
+          }
+        });
+      }
+      if (cf1Sub && cf1Body) updateCf1LivePreview();
     }).catch(function (e) {
       if (manualClick === true) {
         setBtnBusy('review', false);
