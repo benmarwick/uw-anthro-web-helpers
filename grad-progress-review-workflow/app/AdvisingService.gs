@@ -237,7 +237,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
   (todoRows || []).forEach(function (t) {
     if (!t || typeof t !== 'object') return;
     const nid = advStr_(t.Note_ID);
-    if (nid && !todoCountsByNote[nid]) todoCountsByNote[nid] = { active: 0, na: 0 };
+    if (nid && !todoCountsByNote[nid]) todoCountsByNote[nid] = { open: 0, completed: 0, na: 0 };
     const taskText = advStr_(t.Task_Text);
     if (advIsIgnoredNaTodo_(taskText)) {
       naIgnoredCount++;
@@ -246,7 +246,10 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     }
     const status = advNormalizeTodoStatus_(t.Status);
     if (status === 'Archived') return;
-    if (nid) todoCountsByNote[nid].active++;
+    if (nid) {
+      if (status === 'Completed') todoCountsByNote[nid].completed++;
+      else todoCountsByNote[nid].open++;
+    }
 
     const em = advStr_(t.Student_Email).toLowerCase();
     const parent = noteById[nid] || {};
@@ -294,7 +297,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     const noteText = advStr_(n.Note_Text);
     const notePreview = noteText.length > 180 ? (noteText.slice(0, 177) + '...') : noteText;
     const stu = stuMap[em] || {};
-    const tc = (nid && todoCountsByNote[nid]) || { active: 0, na: 0 };
+    const tc = (nid && todoCountsByNote[nid]) || { open: 0, completed: 0, na: 0 };
     return {
       noteId: nid,
       studentEmail: em,
@@ -313,9 +316,10 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
       profileUrl: taBase + '?view=student-profile&email=' + encodeURIComponent(em),
       mygradStudentUrl: stu.mygradStudentUrl || '',
       attachments: advParseAttachments_(n),
-      activeTodoCount: tc.active,
+      activeTodoCount: tc.open,
+      completedTodoCount: tc.completed,
       naTodoCount: tc.na,
-      totalTodoCount: tc.active + tc.na
+      totalTodoCount: tc.open + tc.completed + tc.na
     };
   };
   const sortNewest = function (a, b) {

@@ -1067,7 +1067,7 @@
     let ACTIVE_GPA_MUTATION_NOTE_ID = '';
     let DIRECTORY_DATA = null;
     let DIRECTORY_LOADING = false;
-    let DIR_FILTER = 'active';
+    let DIR_FILTER = 'all';
     let DIR_QUERY = '';
 
     const DEFAULT_P37_GUIDANCE = {
@@ -1685,16 +1685,17 @@
           : (g.leaveEnds ? ('Prior leave ended ' + g.leaveEnds) : 'Active (not on leave)')
       };
       const statusText = g.status ? String(g.status).toUpperCase() : (g.found ? 'ACTIVE' : 'NOT IN GRAD REVIEW');
+      const isPlainActive = !leaveInfo.isOnApprovedLeave && statusText === 'ACTIVE';
       const leaveBannerHtml = leaveInfo.isOnApprovedLeave
         ? '<div style="display:inline-block;background:#FCF6E8;color:#7C5200;border:1px solid #B7A57A;border-radius:3px;padding:3px 9px;font-weight:700" data-tip="Student is currently on approved academic leave in MyGrad / Graduate Review." aria-label="Student is currently on approved academic leave">' + esc(leaveInfo.leaveLabel) + '</div>'
-        : '<div style="font-weight:700">' + esc(statusText + (leaveInfo.leaveEnds ? (' · ' + leaveInfo.leaveLabel) : '')) + '</div>';
+        : (isPlainActive ? '' : ('<div style="font-weight:700">' + esc(statusText) + '</div>'));
       const advisorDisplay = stripHtmlText(
         (Array.isArray(g.advisorNames)
           ? g.advisorNames.filter(Boolean).join(', ')
           : String(g.advisorNames || '').trim()) || String(g.advisorEmails || '').trim() || String(g.mygradAdvisorChair || '').trim()
       );
       const chairDisplay = stripHtmlText(String(g.chairName || '').trim() || String(g.chairEmail || '').trim());
-      // Q13: Top header status box shows ONLY active/leave status badge (advisor/chair lives in MyGrad Academic & Enrollment Record)
+      // Q13 + AN3: Omit redundant 'ACTIVE' label from header (already shown in MyGrad Academic & Enrollment Record); keep non-active / leave badge only
       document.getElementById('hdrStatusBox').innerHTML = leaveBannerHtml;
 
       const quickLinks = [];
@@ -3574,10 +3575,10 @@
       const curEm = String((CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL || '').trim().toLowerCase();
       const matches = all.filter(s => {
         if (!s || s.email === curEm) return false;
-        if (!q) return s.statusGroup !== 'inactive';
-        const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.advisorDisplay].join(' ').toLowerCase();
+        if (!q) return true;
+        const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.advisorDisplay, s.status].join(' ').toLowerCase();
         return hay.indexOf(q) !== -1;
-      }).slice(0, 12);
+      }).slice(0, 15);
       if (!matches.length) {
         dd.innerHTML = '<div class="hdr-switch-item muted">No matching students found.</div>';
         return;
@@ -3618,7 +3619,7 @@
     }
 
     function setDirectoryFilter(nextFilter) {
-      DIR_FILTER = nextFilter || 'active';
+      DIR_FILTER = nextFilter || 'all';
       renderDirectoryTable();
     }
 
@@ -3643,7 +3644,8 @@
       return all.filter(s => {
         if (!s) return false;
         if (DIR_FILTER === 'active' && s.statusGroup !== 'active') return false;
-        if (DIR_FILTER === 'active_leave' && s.statusGroup === 'inactive') return false;
+        if (DIR_FILTER === 'on_leave' && s.statusGroup !== 'on_leave') return false;
+        if (DIR_FILTER === 'inactive' && s.statusGroup !== 'inactive') return false;
         if (DIR_FILTER === 'open_todos' && !(s.openTodoCount > 0)) return false;
         if (!q) return true;
         const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.entryQuarter, s.advisorDisplay, s.status].join(' ').toLowerCase();
@@ -3656,10 +3658,11 @@
       const bar = document.getElementById('dirFilterBar');
       if (bar) {
         const btns = [
+          { id: 'all', label: 'All (' + counts.total + ')' },
           { id: 'active', label: 'Active (' + counts.active + ')' },
-          { id: 'active_leave', label: 'Active + On Leave (' + (counts.active + counts.onLeave) + ')' },
-          { id: 'open_todos', label: 'Open Advising To-Dos (' + counts.withOpenTodos + ')' },
-          { id: 'all', label: 'All (' + counts.total + ')' }
+          { id: 'on_leave', label: 'On Leave (' + counts.onLeave + ')' },
+          { id: 'inactive', label: 'Inactive (' + counts.inactive + ')' },
+          { id: 'open_todos', label: 'Open Advising To-Dos (' + counts.withOpenTodos + ')' }
         ];
         bar.innerHTML = btns.map(b =>
           '<button type="button" class="dir-filter-btn' + (DIR_FILTER === b.id ? ' active' : '') + '" onclick="setDirectoryFilter(\'' + b.id + '\')">' + esc(b.label) + '</button>'
@@ -3712,7 +3715,7 @@
       const counts = DIRECTORY_DATA.counts || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
       const hdrMeta = document.getElementById('hdrMeta');
       if (hdrMeta) {
-        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Click any student to open their Unified Profile';
+        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.inactive + ' inactive · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Click any student to open their Unified Profile';
       }
       const hdrStatus = document.getElementById('hdrStatusBox');
       if (hdrStatus) {

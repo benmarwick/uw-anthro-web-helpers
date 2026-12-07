@@ -401,7 +401,7 @@
     }
   </style>
 </head>
-<body>
+<body data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
   <div id="safeModeBanner" class="safe-banner" role="alert">
     <span id="safeModeBannerText">DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Step 8 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).</span>
     <button type="button" id="btnReimportLegacyManual" class="btn secondary sm" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
@@ -5085,17 +5085,19 @@
     function load() {
       loadWorkbench(ACTIVE_CYCLE_ID);
     }
+    const INIT_TAB_ATTR = String((document.body && document.body.getAttribute && document.body.getAttribute('data-tab')) || '').trim().toLowerCase();
     const INIT_HASH = String(window.location.hash || '').toLowerCase();
     const INIT_TAB_PARAM = (function () {
       try {
         return String(new URLSearchParams(window.location.search || '').get('tab') || '').trim().toLowerCase();
       } catch (_) { return ''; }
     })();
-    if (INIT_HASH === '#applications' || INIT_TAB_PARAM === 'applications') {
+    const INIT_TAB_TARGET = INIT_TAB_ATTR || INIT_TAB_PARAM || (INIT_HASH ? INIT_HASH.replace(/^#/, '') : '');
+    if (INIT_TAB_TARGET === 'applications') {
       switchTab('applications');
-    } else if (INIT_HASH === '#checkins' || INIT_TAB_PARAM === 'checkins') {
+    } else if (INIT_TAB_TARGET === 'checkins') {
       switchTab('checkins');
-    } else if (INIT_HASH === '#evals' || INIT_TAB_PARAM === 'evals') {
+    } else if (INIT_TAB_TARGET === 'evals') {
       switchTab('evals');
     }
     load();

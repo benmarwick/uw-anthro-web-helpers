@@ -89,6 +89,7 @@ function doGet(e) {
   tpl.token = String((e && e.parameter && e.parameter.token) || '').trim();
   tpl.targetEmail = String(params.email || '');
   tpl.initialSection = String(params.section || '').trim();
+  tpl.initialTab = String(params.tab || '').trim();
 
   return tpl.evaluate()
     .setTitle(target.title)

@@ -1157,7 +1157,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl, stud
   (todoRows || []).forEach(function (t) {
     if (!t || typeof t !== 'object') return;
     const nid = progressStr_(t.Note_ID);
-    if (nid && !todoCountsByNote[nid]) todoCountsByNote[nid] = { active: 0, na: 0 };
+    if (nid && !todoCountsByNote[nid]) todoCountsByNote[nid] = { open: 0, completed: 0, na: 0 };
     const taskText = progressStr_(t.Task_Text);
     if (isIgnoredNaTodoText_(taskText)) {
       naIgnoredCount++;
@@ -1166,7 +1166,10 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl, stud
     }
     const status = normalizeTodoStatus_(t.Status);
     if (status === 'Archived') return;
-    if (nid) todoCountsByNote[nid].active++;
+    if (nid) {
+      if (status === 'Completed') todoCountsByNote[nid].completed++;
+      else todoCountsByNote[nid].open++;
+    }
 
     const em = progressStr_(t.Student_Email).toLowerCase();
     const parent = noteById[nid] || {};
@@ -1221,7 +1224,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl, stud
     const mg = mgMap[em] || null;
     const mygradStudentUrl = progressStr_(mg && (mg.studentUrl || mg.detailUrl));
     const profileUrl = (baseUrl ? baseUrl : '') + '?view=student-profile&email=' + encodeURIComponent(em);
-    const tc = (nid && todoCountsByNote[nid]) || { active: 0, na: 0 };
+    const tc = (nid && todoCountsByNote[nid]) || { open: 0, completed: 0, na: 0 };
     return {
       noteId: nid,
       studentEmail: em,
@@ -1240,9 +1243,10 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl, stud
       profileUrl: profileUrl,
       mygradStudentUrl: mygradStudentUrl,
       attachments: parseNoteAttachments_(n),
-      activeTodoCount: tc.active,
+      activeTodoCount: tc.open,
+      completedTodoCount: tc.completed,
       naTodoCount: tc.na,
-      totalTodoCount: tc.active + tc.na
+      totalTodoCount: tc.open + tc.completed + tc.na
     };
   };
   const sortNotesNewest = function (a, b) {
@@ -2427,7 +2431,7 @@ function resolvePostMaDoctoralStatusProgress_(program, degLevel, uwDegrees, entr
  * entry point at `?view=student-profile` (no email param) and the profile header quick-switcher.
  * Strictly reads non-confidential tables only (never touches Confidential).
  */
-function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinksByEmail, appUrl, gpaTodosUrl) {
+function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinksByEmail, appUrl, gpaTodosUrl, noteRows, prefillRows) {
   const baseUrl = String(appUrl || '').replace(/\/+$/, '');
   const mgMap = mygradLinksByEmail || {};
 
@@ -2539,6 +2543,30 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
     }
   });
 
+  (noteRows || []).forEach(function (n) {
+    if (!n || typeof n !== 'object') return;
+    if (normalizeGpaNoteRecordStatus_(n.Record_Status) === 'DELETED') return;
+    const em = progressStr_(n.Student_Email).toLowerCase();
+    if (!em || seenEmail[em]) return;
+    pushStudent({
+      email: em,
+      name: progressStr_(n.Student_Name) || em,
+      status: 'INACTIVE'
+    });
+  });
+
+  (prefillRows || []).forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const em = progressStr_(r.Student_Email).toLowerCase();
+    if (!em || seenEmail[em]) return;
+    pushStudent({
+      email: em,
+      name: progressStr_(r.Student_Name) || em,
+      program: r.Program,
+      status: r.Status || 'INACTIVE'
+    });
+  });
+
   students.sort(function (a, b) {
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
   });
@@ -2581,11 +2609,15 @@ function getUnifiedStudentDirectory() {
   } catch (e) {}
 
   let todoRows = [];
+  let noteRows = [];
+  let prefillRows = [];
   try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
+  try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
+  try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
   const mygradLinks = loadMyGradLinksForProgress_();
   const gradWebAppBase = progressStr_(settings && settings.GRAD_REVIEW_WEBAPP_URL).replace(/\/+$/, '');
   const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
-  const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl);
+  const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
   dir.viewerEmail = actor;
   return dir;
 }

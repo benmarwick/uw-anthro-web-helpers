@@ -1784,7 +1784,7 @@
           '</div>' +
           '<p class="muted" style="margin:0 0 6px">Direct application link for students: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></p>' +
           '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
-            '<a class="btn secondary" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=workbench&cycle=' + encodeURIComponent(cid) + '#applications') + '"' + tipAttrs('Opens the Allocation Workbench directly to the Applications tab showing every submitted and draft TA application for ' + cid + '.') + '>View Incoming Applications on Workbench ↗</a>' +
+            '<a class="btn secondary" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=workbench&cycle=' + encodeURIComponent(cid) + '&tab=applications#applications') + '"' + tipAttrs('Opens the Allocation Workbench directly to the Applications tab showing every submitted and draft TA application for ' + cid + '.') + '>View Incoming Applications on Workbench ↗</a>' +
             '<button type="button" class="btn secondary" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the direct Student TA Application Form URL (?view=apply) to your clipboard.') + '>Copy Form Link</button>' +
             '<button type="button" class="btn secondary" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including cycle dates, ASE Document link, and Student Application link) to your clipboard.') + '>Copy Announcement</button>' +
             renderStatusSpan('callForAppsMsg') +
