@@ -857,24 +857,133 @@ function readAdvisorCommitteeAuditLogForLaunch_(settings) {
   return parseAdvisorCommitteeAuditLog_({ ADVISOR_COMMITTEE_AUDIT_LOG_JSON: rawFromTab });
 }
 
-function estimateYearsInProgramForAudit_(entryQuarter, nowDate) {
+function parseEntryStartYearForAudit_(entryQuarter) {
   const s = String(entryQuarter || '').trim();
   if (!s) return null;
   const m = s.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})\b/i);
-  let entryStartYear = null;
   if (m) {
     const q = m[1].toUpperCase();
     const yr = m[2].length === 2 ? parseInt('20' + m[2], 10) : parseInt(m[2], 10);
-    entryStartYear = /^(WI|WT|SP)/.test(q) ? (yr - 1) : yr;
-  } else {
-    const ym = s.match(/\b(20\d{2})\b/);
-    if (ym) entryStartYear = parseInt(ym[1], 10);
+    return /^(WI|WT|SP)/.test(q) ? (yr - 1) : yr;
   }
+  const ym = s.match(/\b(20\d{2})\b/);
+  return ym ? parseInt(ym[1], 10) : null;
+}
+
+function estimateYearsInProgramForAudit_(entryQuarter, nowDate) {
+  const entryStartYear = parseEntryStartYearForAudit_(entryQuarter);
   if (entryStartYear === null || isNaN(entryStartYear)) return null;
   const ref = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
   const refMonth = ref.getUTCMonth();
   const curAcademicYear = refMonth >= 8 ? ref.getUTCFullYear() : (ref.getUTCFullYear() - 1);
   return Math.max(0, curAcademicYear - entryStartYear);
+}
+
+/**
+ * Pure Post-MA Doctoral Committee classifier (Wave AG5).
+ * Distinguishes PhD-track UW Anthropology MA/MS from non-Anthropology UW Master's degrees
+ * (e.g. Master of Marine Affairs, MPH, Museology) and separate 2-year Archaeological Heritage
+ * MA degrees (< 2 full academic years post-conferral). For non-Anthropology Master's and
+ * recent separate Archaeological Heritage MAs, resets effectivePhdYears to start at
+ * Math.max(entryStartYear, priorMasterConferralYear).
+ */
+function classifyPostMaDoctoralStatus_(program, uwDegrees, entryQuarter, refDate) {
+  const progStr = String(program || '').trim();
+  const isPhd = /ph\.?\s*d|doctor/i.test(progStr) && !/^\s*(m\.?\s*a\.?|m\.?\s*s\.?|master'?s?|magh)\s*$/i.test(progStr);
+  const isMaOnly = !isPhd && /^\s*(m\.?\s*a\.?|m\.?\s*s\.?|master'?s?|magh)\b/i.test(progStr);
+
+  const ref = (refDate instanceof Date && !isNaN(refDate.getTime())) ? refDate : new Date();
+  const curAcademicYear = ref.getUTCMonth() >= 8 ? ref.getUTCFullYear() : (ref.getUTCFullYear() - 1);
+  const entryStartYear = parseEntryStartYearForAudit_(entryQuarter);
+  const rawYears = (entryStartYear !== null && !isNaN(entryStartYear))
+    ? Math.max(0, curAcademicYear - entryStartYear)
+    : null;
+
+  if (!isPhd) {
+    return {
+      isPhd: false,
+      isMaOnly: isMaOnly,
+      hasAnthroMa: false,
+      hasNonAnthroMaster: false,
+      hasRecentArchHeritageMa: false,
+      priorMasterConferralYear: null,
+      rawYearsInProgram: rawYears,
+      effectivePhdYears: rawYears,
+      isPostMa: false
+    };
+  }
+
+  const masterRe = /\b(M\.?\s*A\.?|M\.?\s*S\.?|M\.?\s*P\.?\s*H\.?|M\.?\s*M\.?\s*A\.?|M\.?\s*P\.?\s*A\.?|M\.?\s*B\.?\s*A\.?|M\.?\s*F\.?\s*A\.?|M\.?\s*S\.?\s*W\.?|M\.?\s*L\.?\s*I\.?\s*S\.?|M\.?\s*U\.?\s*P\.?|M\.?\s*Ed\.?|Master(?:'s)?)\b/i;
+  const archHeritageRe = /ARCHAEOLOGICAL\s+HERITAGE|\bMAGH\b/i;
+  const anthroWordRe = /\b(ANTHROPOLOG|ANTHRO|BIO[\s-]*ANTH|BIOCULTURAL|SOCIOCULTURAL|ARCHAEOLOG)/i;
+  const explicitNonAnthroRe = /\b(MASTER\s+OF\s+(?!ARTS\b|SCIENCE\b)[A-Z]+|M\.?\s*P\.?\s*H\.?|M\.?\s*M\.?\s*A\.?|M\.?\s*P\.?\s*A\.?|M\.?\s*B\.?\s*A\.?|M\.?\s*F\.?\s*A\.?|M\.?\s*S\.?\s*W\.?|M\.?\s*L\.?\s*I\.?\s*S\.?|M\.?\s*U\.?\s*P\.?|M\.?\s*Ed\.?|MARINE\s+AFFAIRS|PUBLIC\s+HEALTH|MUSEOLOGY|EPIDEMIOLOGY|GLOBAL\s+HEALTH|PUBLIC\s+ADMINISTRATION|SOCIAL\s+WORK|LIBRARY|INFORMATION|EDUCATION|NURSING|LAW|FOREST|ENVIRONMENTAL|GEOGRAPHY|HISTORY|SOCIOLOGY|LINGUISTICS|PSYCHOLOGY|INTERNATIONAL\s+STUDIES|DATA\s+SCIENCE|COMPUTER\s+SCIENCE|STATISTICS|COMMUNICATION|URBAN\s+PLANNING|ARCHITECTURE|FINE\s+ARTS|BUSINESS|ENGINEERING)\b/i;
+
+  const rawDegStr = String(uwDegrees || '').trim();
+  const segments = rawDegStr
+    ? rawDegStr
+        .split(/(?:[;\r\n|]+|\s+(?=(?:Autumn|Winter|Spring|Summer)\s*,?\s*(?:19|20)\d{2}\s*[-–—]))/i)
+        .map(function (s) { return s.trim(); })
+        .filter(Boolean)
+    : [];
+
+  let hasAnthroMa = false;
+  let hasNonAnthroMaster = false;
+  let hasRecentArchHeritageMa = false;
+  let priorMasterConferralYear = null;
+
+  segments.forEach(function (seg) {
+    if (!masterRe.test(seg)) return;
+    const yrMatch = seg.match(/\b(19\d{2}|20\d{2})\b/);
+    const conferralYear = yrMatch ? parseInt(yrMatch[1], 10) : null;
+
+    if (archHeritageRe.test(seg)) {
+      const yearsSince = conferralYear !== null ? (curAcademicYear - conferralYear) : null;
+      if (yearsSince !== null && yearsSince < 2) {
+        hasRecentArchHeritageMa = true;
+        if (priorMasterConferralYear === null || conferralYear > priorMasterConferralYear) {
+          priorMasterConferralYear = conferralYear;
+        }
+      } else {
+        hasAnthroMa = true;
+      }
+      return;
+    }
+
+    const parenMatch = seg.match(/MASTER\s+OF\s+(?:ARTS|SCIENCE)\s*\(([^)]+)\)/i);
+    const parenIsNonAnthro = Boolean(parenMatch && !anthroWordRe.test(parenMatch[1]));
+    const isNonAnthro = parenIsNonAnthro || (explicitNonAnthroRe.test(seg) && !anthroWordRe.test(seg));
+
+    if (isNonAnthro) {
+      hasNonAnthroMaster = true;
+      if (conferralYear !== null && (priorMasterConferralYear === null || conferralYear > priorMasterConferralYear)) {
+        priorMasterConferralYear = conferralYear;
+      }
+      return;
+    }
+
+    hasAnthroMa = true;
+  });
+
+  let effectivePhdYears = rawYears;
+  if (priorMasterConferralYear !== null && !hasAnthroMa) {
+    const effectiveStartYear = (entryStartYear !== null && !isNaN(entryStartYear))
+      ? Math.max(entryStartYear, priorMasterConferralYear)
+      : priorMasterConferralYear;
+    effectivePhdYears = Math.max(0, curAcademicYear - effectiveStartYear);
+  }
+
+  const isPostMa = Boolean(isPhd && (hasAnthroMa || (effectivePhdYears !== null && effectivePhdYears >= 3)));
+  return {
+    isPhd: true,
+    isMaOnly: false,
+    hasAnthroMa: hasAnthroMa,
+    hasNonAnthroMaster: hasNonAnthroMaster,
+    hasRecentArchHeritageMa: hasRecentArchHeritageMa,
+    priorMasterConferralYear: priorMasterConferralYear,
+    rawYearsInProgram: rawYears,
+    effectivePhdYears: effectivePhdYears,
+    isPostMa: isPostMa
+  };
 }
 
 /**
@@ -1002,7 +1111,8 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
     const program = cleanMyGradText_((snap && snap.degLevel) || base.program || '');
     const entryQuarter = cleanMyGradText_((snap && snap.entryQuarter) || base.entryQuarter || '');
     const uwDegrees = cleanMyGradText_((snap && snap.uwDegrees) || base.uwDegrees || '');
-    const yearsInProgram = estimateYearsInProgramForAudit_(entryQuarter, refDate);
+    const postMaInfo = classifyPostMaDoctoralStatus_(program, uwDegrees, entryQuarter, refDate);
+    const yearsInProgram = postMaInfo.effectivePhdYears !== null ? postMaInfo.effectivePhdYears : estimateYearsInProgramForAudit_(entryQuarter, refDate);
     const mygradId = String(mygradIdByEmail[em] || base.mygradId || '').trim();
     const mygradDetailUrl = mygradId
       ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=' + encodeURIComponent(mygradId))
@@ -1022,10 +1132,8 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
       : (/^(y|yes|true|1)$/i.test(String(base.hasAdvisor || '').trim()) || base.hasAdvisor === true));
     const missingAdvisor = !hasRecordedAdvisorName && !advFlagIsYes;
 
-    // 2. Post-MA Missing Active Doctoral Committee (PhD only; UW MA/MS on record OR Year 3+ PhD)
-    const isPhd = /ph\.?\s*d|doctor/i.test(program) && !/^\s*(m\.?\s*a\.?|m\.?\s*s\.?|master'?s?)\s*$/i.test(program);
-    const hasUwMaMs = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(uwDegrees);
-    const isPostMa = Boolean(isPhd && (hasUwMaMs || (yearsInProgram !== null && yearsInProgram >= 3)));
+    // 2. Post-MA Missing Active Doctoral Committee (Wave AG5: PhD-track Anthro MA/MS or effective PhD Year 3+; excludes non-Anthro Master's & recent Arch Heritage MA < 2 yrs)
+    const isPostMa = postMaInfo.isPostMa;
     const hasDocCommVal = (hasSnap && snap.hasDocComm !== undefined && String(snap.hasDocComm).trim() !== '')
       ? snap.hasDocComm
       : base.hasDocComm;
@@ -5601,6 +5709,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseAdvisorCommitteeAuditLog_,
     readAdvisorCommitteeAuditLogForLaunch_,
     estimateYearsInProgramForAudit_,
+    classifyPostMaDoctoralStatus_,
     buildAdvisorCommitteeAudit_,
     recordAdvisorCommitteeAuditNotice,
     explainTaskCheckmark_,

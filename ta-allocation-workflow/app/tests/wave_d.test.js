@@ -355,7 +355,7 @@ test('Q7 UI: StudentProfilePage.html handles MyGrad "No" committee flags and arr
   const yesCommSvg = sandbox.buildMilestoneTrackSvg({
     entryQuarter: 'AUT2023', hasAdvisor: 'Yes', hasDocComm: 'Yes', hasMastersComm: 'No', hasReadingComm: 'No', candidacyDate: '2026-05-01', anth800Credits: 18
   });
-  assert(yesCommSvg.includes('Advisor/Doctoral') && yesCommSvg.includes('18 / 27') && yesCommSvg.includes('data-tip=') && !yesCommSvg.includes('<title>'));
+  assert(yesCommSvg.includes('>Advisor<') && yesCommSvg.includes('>Doctoral<') && yesCommSvg.includes('18 / 27') && yesCommSvg.includes('data-tip=') && !yesCommSvg.includes('<title>'));
 
   // Regression guard: empty advisorNames [] must not render blank "Advisor: "
   sandbox.renderProfile({

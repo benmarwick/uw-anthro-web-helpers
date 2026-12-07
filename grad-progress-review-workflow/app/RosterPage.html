@@ -432,15 +432,9 @@
     <div id="previewOut"></div>
   </div>
 
-  <h2>
-    <span>Instructor pages this quarter</span>
-    <span id="pagesMsg" class="inline-status" role="status" aria-live="polite"></span>
-  </h2>
-  <div id="pages"></div>
-
   <h2>Check before launch</h2>
   <div class="card">
-    <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review each unsent course page, recipient address, and linked student profile below.</p>
+    <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review every course page for this quarter (status, recipient addresses, linked student profiles, and co-instructor or re-send actions) in one unified table below.</p>
     <details class="guide-acc">
       <summary>Checklist &amp; troubleshooting before clicking Launch</summary>
       <ol class="steps">
@@ -1221,18 +1215,6 @@
         : noEmail.length ? 'Launch is disabled: ' + noEmail.length + ' page(s) are missing an instructor email' + (missingNames ? ' (' + missingNames + ')' : '') + '. Add the emails above; they apply at once.'
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
       loadReview(false);
-      document.getElementById('pages').innerHTML = rows.length ? '<table class="rows"><thead><tr><th>Offering</th><th>Instructors</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
-        rows.map(function (r) {
-          var statusText = PAGE_STATUS[r.status] || r.status;
-          var pillCls = r.status === 'NOT_MY_COURSE' ? 'pill warn' : (r.status === 'SUBMITTED' ? 'pill ok' : 'pill');
-          var reqFresh = esc('· ' + (r.lastUpdatedLabel || freshLabelFor(r.status === 'NOT_MY_COURSE' ? 'reissue' : 'addCoInstructor', r.lastUpdated)));
-          var act = r.status === 'NOT_MY_COURSE'
-            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(r.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(r.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(r.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send <span class="btn-fresh">' + reqFresh + '</span></button></div>'
-            : (r.status === 'CLOSED' || r.status === 'REISSUED')
-              ? '<span class="muted">None</span>'
-              : '<div class="page-act-wrap"><label class="sr-only" for="co_' + esc(r.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(r.requestId) + '" placeholder="add a co-instructor"><button type="button" data-co="' + esc(r.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add <span class="btn-fresh">' + reqFresh + '</span></button></div>';
-          return '<tr><td>' + formatCourseWithTitleTip(r.offering, c.courseTitles) + '</td><td>' + esc(r.instructors) + '<br><span class="muted">' + esc(r.emails) + '</span></td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
-        }).join('') + '</tbody></table>' : '<p class="muted">No instructor pages yet for this quarter.</p>';
       applyAllButtonFreshness();
       if (manualRefresh === true) {
         setBtnBusy('refreshRosterBtn', false);
@@ -1259,29 +1241,47 @@
     out.innerHTML = '<p class="muted">Loading the list…</p>';
     call('launchReviewData', q()).then(function (d) {
       if (d && d.courseTitles) mergeCourseTitles(d.courseTitles);
+      var allRows = (Array.isArray(d.allPages) && d.allPages.length) ? d.allPages : (Array.isArray(d.pages) ? d.pages : []);
+      var unsent = Array.isArray(d.pages) ? d.pages : allRows.filter(function (p) { return (p.status || 'NOT_STARTED') === 'NOT_STARTED'; });
       if (manualClick === true) {
         setBtnBusy('review', false);
         markClientFresh('review');
-        var rMsg = 'List refreshed (' + (d.pages ? d.pages.length : 0) + ' unsent page(s) for ' + (d.quarterLabel || q()) + ').';
+        var rMsg = 'List refreshed (' + allRows.length + ' page(s) total, ' + unsent.length + ' unsent for ' + (d.quarterLabel || q()) + ').';
         setInlineMsg('reviewMsg', rMsg, 'ok');
         say(rMsg, 'ok');
       }
-      if (!d.pages.length) { out.innerHTML = '<p class="muted">No pages waiting to be sent for ' + esc(d.quarterLabel) + '. Import first.</p>'; return; }
-      var sending = d.pages.filter(function (p) { return p.students.length; });
-      var emails = sending.reduce(function (n, p) { return n + p.recipients.length; }, 0);
-      var closing = d.pages.length - sending.length;
-      var h = '<p style="margin:0 0 6px"><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
-        (closing ? ' ' + closing + ' page(s) have no students and will close without an email.' : '') + '</p>';
-      h += '<table class="rows"><thead><tr><th>Course</th><th>Email goes to</th><th>Students on the page</th></tr></thead><tbody>' +
-        d.pages.map(function (p) {
-          var to = p.recipients.length ? p.recipients.map(function (r) { return esc(r.email) + '<br><span class="muted">Dear ' + esc(r.greeting) + '</span>'; }).join('<br>') : '<span class="bad">No address</span>';
-          if (p.missing.length) to += '<br><span class="bad">Missing: ' + esc(p.missing.join(', ')) + '</span>';
-          var st = p.students.length ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
+      if (!allRows.length) { out.innerHTML = '<p class="muted">No pages yet for ' + esc(d.quarterLabel) + '. Import first.</p>'; return; }
+      var sending = unsent.filter(function (p) { return p.students && p.students.length; });
+      var emails = sending.reduce(function (n, p) { return n + (p.recipients ? p.recipients.length : 0); }, 0);
+      var closing = unsent.length - sending.length;
+      var otherCount = Math.max(0, allRows.length - unsent.length);
+      var summaryHtml = unsent.length
+        ? ('<p style="margin:0 0 6px"><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' unsent course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
+            (closing ? ' ' + closing + ' page(s) have no students and will close without an email.' : '') +
+            (otherCount ? ' <span class="muted">(' + otherCount + ' additional page(s) already sent, submitted, or closed.)</span>' : '') + '</p>')
+        : ('<p style="margin:0 0 6px"><strong>No unsent pages waiting to launch</strong> for ' + esc(d.quarterLabel) + ' <span class="muted">(' + allRows.length + ' page(s) already sent, submitted, or closed).</span></p>');
+      var h = summaryHtml;
+      h += '<table class="rows"><thead><tr><th>Course</th><th>Email goes to</th><th>Students on the page</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+        allRows.map(function (p) {
+          var stCode = p.status || 'NOT_STARTED';
+          var statusText = PAGE_STATUS[stCode] || stCode;
+          var pillCls = stCode === 'NOT_MY_COURSE' ? 'pill warn' : (stCode === 'SUBMITTED' ? 'pill ok' : 'pill');
+          var to = (p.recipients && p.recipients.length)
+            ? p.recipients.map(function (r) { return esc(r.email) + '<br><span class="muted">Dear ' + esc(r.greeting) + '</span>'; }).join('<br>')
+            : (p.emails ? esc(p.emails) : '<span class="bad">No address</span>');
+          if (p.missing && p.missing.length) to += '<br><span class="bad">Missing: ' + esc(p.missing.join(', ')) + '</span>';
+          var st = (p.students && p.students.length) ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
             return unifiedStudentLink(x.name, x.email) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
-          }).join('; ') : '<span class="warn">None: closes at launch, no email</span>';
-          return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td></tr>';
+          }).join('; ') : (stCode === 'NOT_STARTED' ? '<span class="warn">None: closes at launch, no email</span>' : '<span class="muted">None</span>');
+          var reqFresh = esc('· ' + (p.lastUpdatedLabel || freshLabelFor(stCode === 'NOT_MY_COURSE' ? 'reissue' : 'addCoInstructor', p.lastUpdated)));
+          var act = stCode === 'NOT_MY_COURSE'
+            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(p.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(p.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(p.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send <span class="btn-fresh">' + reqFresh + '</span></button></div>'
+            : (stCode === 'CLOSED' || stCode === 'REISSUED')
+              ? '<span class="muted">None</span>'
+              : '<div class="page-act-wrap"><label class="sr-only" for="co_' + esc(p.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(p.requestId) + '" placeholder="add a co-instructor"><button type="button" data-co="' + esc(p.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add <span class="btn-fresh">' + reqFresh + '</span></button></div>';
+          return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>';
-      h += d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
+      h += d.excluded && d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
       if (d.sample) h += '<details class="guide-acc"><summary>The email instructors receive (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ')</summary>' +
         (d.sample.senderName ? '<p><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
         '<p><strong>Subject:</strong> ' + esc(d.sample.subject) + '</p><pre style="white-space:pre-wrap;font:inherit;background:#f7f7f7;padding:10px;border-radius:4px">' + esc(d.sample.text) + '</pre></details>';
@@ -1299,39 +1299,39 @@
   document.getElementById('refreshRosterBtn').onclick = function () { loadPages(true); };
   document.getElementById('review').onclick = function () { loadReview(true); };
 
-  document.getElementById('pages').addEventListener('click', function (e) {
+  document.getElementById('reviewOut').addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : e.target;
     if (!btn) return;
     var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');
     if (co) {
       setBtnBusy(btn, true);
-      setInlineMsg('pagesMsg', 'Adding co-instructor…', 'busy');
+      setInlineMsg('reviewMsg', 'Adding co-instructor…', 'busy');
       call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) {
         setBtnBusy(btn, false);
         CLIENT_FRESH.addCoInstructor = new Date().toISOString();
         var okMsg = res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.';
         say(okMsg, 'ok');
-        setInlineMsg('pagesMsg', okMsg, 'ok');
+        setInlineMsg('reviewMsg', okMsg, 'ok');
         loadPages();
       }).catch(function (er) {
         setBtnBusy(btn, false);
         say(er.message, 'bad');
-        setInlineMsg('pagesMsg', er.message, 'bad');
+        setInlineMsg('reviewMsg', er.message, 'bad');
       });
     }
     if (re) {
       setBtnBusy(btn, true);
-      setInlineMsg('pagesMsg', 'Re-sending page…', 'busy');
+      setInlineMsg('reviewMsg', 'Re-sending page…', 'busy');
       call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () {
         setBtnBusy(btn, false);
         CLIENT_FRESH.reissue = new Date().toISOString();
         say('Page re-sent.', 'ok');
-        setInlineMsg('pagesMsg', 'Page re-sent.', 'ok');
+        setInlineMsg('reviewMsg', 'Page re-sent.', 'ok');
         loadPages();
       }).catch(function (er) {
         setBtnBusy(btn, false);
         say(er.message, 'bad');
-        setInlineMsg('pagesMsg', er.message, 'bad');
+        setInlineMsg('reviewMsg', er.message, 'bad');
       });
     }
   });

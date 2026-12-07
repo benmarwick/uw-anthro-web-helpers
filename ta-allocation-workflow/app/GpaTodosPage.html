@@ -258,13 +258,192 @@
       margin-left: 6px;
       padding: 1px 6px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
+      font-family: inherit;
       border-radius: 3px;
       border: 1px solid var(--border);
       background: var(--tint);
       color: var(--dark);
       white-space: nowrap;
       vertical-align: middle;
+      cursor: pointer;
+    }
+    .note-edited-badge:hover { background: #EBE5F5; border-color: var(--primary); }
+    .gpa-manage-menu {
+      position: relative;
+      display: inline-block;
+      margin-top: 6px;
+    }
+    .gpa-manage-menu > summary {
+      list-style: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--dark);
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      user-select: none;
+    }
+    .gpa-manage-menu > summary::-webkit-details-marker { display: none; }
+    .gpa-manage-menu > summary:hover { background: var(--tint); border-color: var(--primary); }
+    .gpa-manage-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 40;
+      min-width: 144px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      box-shadow: 0 4px 12px rgba(31,41,51,0.14);
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .gpa-manage-item {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      border: 0;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .gpa-manage-item:hover { background: var(--tint); color: var(--dark); }
+    .gpa-manage-item.danger-item { color: #991B1B; }
+    .gpa-manage-item.danger-item:hover { background: #FDF0F0; color: #7F1D1D; }
+    .gpa-rev-history {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #FAF9FC;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 3px;
+      font-size: 12px;
+      white-space: normal;
+    }
+    .gpa-rev-entry {
+      padding: 5px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    .gpa-rev-entry:last-child { border-bottom: 0; padding-bottom: 0; }
+    .gpa-hidden-acc {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #FAF9FC;
+    }
+    .gpa-hidden-acc > summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .gpa-hidden-acc > summary::-webkit-details-marker { display: none; }
+    .gpa-hidden-acc > summary::before { content: '▸'; color: var(--accent); }
+    .gpa-hidden-acc[open] > summary::before { content: '▾'; }
+    .gpa-hidden-body { padding: 10px 14px; border-top: 1px solid var(--rule); }
+    .pf-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      color: #fff;
+      background: var(--primary);
+      border: 1px solid var(--primary);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    .pf-btn:hover:not(:disabled) { background: var(--dark); }
+    .pf-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .pf-btn.secondary { color: var(--dark); background: #fff; border-color: var(--border); }
+    .pf-btn.secondary:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); }
+    .pf-btn.danger { background: #991B1B; border-color: #991B1B; color: #fff; }
+    .pf-btn.danger:hover:not(:disabled) { background: #7F1D1D; }
+    .pf-btn.sm { padding: 4px 9px; font-size: 12px; }
+    .pf-field { margin-bottom: 10px; }
+    .pf-field label { display: block; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
+    .pf-field input[type="text"], .pf-field input[type="date"], .pf-field textarea {
+      width: 100%;
+      padding: 7px 9px;
+      font-size: 13px;
+      font-family: inherit;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      color: var(--text);
+      background: #fff;
+    }
+    .pf-check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12.5px;
+      margin: 8px 0;
+      cursor: pointer;
+    }
+    .pf-check-row input[type="checkbox"] { margin-top: 2px; width: auto; flex: 0 0 auto; }
+    .pf-modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(31,41,51,0.58);
+      z-index: 950;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .pf-modal-backdrop.open { display: flex; }
+    .pf-modal-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-top: 4px solid #991B1B;
+      border-radius: 6px;
+      max-width: 580px;
+      width: 100%;
+      padding: 18px 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .pf-modal-box.husky { border-top-color: var(--primary); }
+    .pf-modal-box.gold { border-top-color: var(--accent); }
+    .pf-guidance-box {
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 4px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      font-size: 12.5px;
+    }
+    .pf-warn-box {
+      background: #FEF2F2;
+      border: 1.5px solid #DC2626;
+      border-left: 4px solid #991B1B;
+      border-radius: 4px;
+      padding: 10px 12px;
+      color: #7F1D1D;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
     }
     .note-attach-row {
       display: flex;
@@ -348,14 +527,122 @@
         <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPA Meeting To-Do List...</p>
       </div>
       <div id="recentNotesContainer"></div>
+      <div id="gpaHiddenNotesBox"></div>
     </div>
   </main>
   <div id="todoTooltip" role="tooltip"></div>
 
+  <!-- WAVE AG6: GPA MEETING NOTE PROTECTED EDIT MODAL -->
+  <div id="gpaEditModal" class="pf-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gpaEditModalTitle">
+    <div class="pf-modal-box husky">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <h3 id="gpaEditModalTitle" style="margin:0;color:#4B2E83">Edit GPA Meeting Note</h3>
+        <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaEditModal')" data-tip="Cancel editing and return" aria-label="Close edit dialog">Close</button>
+      </div>
+      <div id="gpaEditVersionPreview" class="pf-guidance-box"></div>
+      <div class="pf-field">
+        <label for="gpaEditDate">Meeting Date</label>
+        <input type="date" id="gpaEditDate" onchange="validateGpaEditModalInputs()">
+      </div>
+      <div class="pf-field">
+        <label for="gpaEditText">Meeting Note</label>
+        <textarea id="gpaEditText" rows="4" oninput="validateGpaEditModalInputs()"></textarea>
+      </div>
+      <div class="pf-field">
+        <label for="gpaEditReason">Reason for edit (required, at least 8 characters)</label>
+        <input type="text" id="gpaEditReason" placeholder="e.g., Corrected committee meeting date and added follow-up detail" oninput="validateGpaEditModalInputs()">
+      </div>
+      <div id="gpaEditError" class="muted" style="color:#991B1B;margin-bottom:8px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="pf-btn secondary" onclick="closeGpaMutationModal('gpaEditModal')">Cancel</button>
+        <button type="button" class="pf-btn" id="btnGpaEditSubmit" disabled onclick="submitGpaEditModal(this)">Save New Version</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WAVE AG6: GPA MEETING NOTE PROTECTED HIDE MODAL -->
+  <div id="gpaHideModal" class="pf-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gpaHideModalTitle">
+    <div class="pf-modal-box gold">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <h3 id="gpaHideModalTitle" style="margin:0;color:#5B4E2D">Hide GPA Meeting Note</h3>
+        <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaHideModal')" data-tip="Cancel hiding and return" aria-label="Close hide dialog">Close</button>
+      </div>
+      <div id="gpaHideSummary" class="pf-guidance-box"></div>
+      <div class="pf-field">
+        <label for="gpaHideReason">Reason for hiding (required, at least 8 characters)</label>
+        <input type="text" id="gpaHideReason" placeholder="e.g., Duplicate entry consolidated into later note" oninput="validateGpaHideModalInputs()">
+      </div>
+      <div class="pf-field">
+        <label for="gpaHideConfirmInput">Type HIDE to confirm:</label>
+        <input type="text" id="gpaHideConfirmInput" placeholder="HIDE" oninput="validateGpaHideModalInputs()">
+      </div>
+      <label class="pf-check-row">
+        <input type="checkbox" id="gpaHideArchiveTodos">
+        <span>Also archive linked open To-Do items <span class="muted">(attached Drive documents stay intact)</span></span>
+      </label>
+      <div id="gpaHideError" class="muted" style="color:#991B1B;margin-bottom:8px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="pf-btn secondary" onclick="closeGpaMutationModal('gpaHideModal')">Cancel</button>
+        <button type="button" class="pf-btn" id="btnGpaHideSubmit" disabled onclick="submitGpaHideModal(this)">Hide Note</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WAVE AG6: GPA MEETING NOTE PROTECTED SOFT-DELETE MODAL -->
+  <div id="gpaDeleteModal" class="pf-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gpaDeleteModalTitle">
+    <div class="pf-modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <h3 id="gpaDeleteModalTitle" style="margin:0;color:#991B1B">Delete GPA Meeting Note (Soft Delete)</h3>
+        <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaDeleteModal')" data-tip="Cancel deletion and return" aria-label="Close delete dialog">Close</button>
+      </div>
+      <div class="pf-warn-box">This removes the note from the student profile timeline and To-Do list. Prior text stays archived in the Master Spreadsheet and Drive attachments stay intact. Only the GPC or original note author may perform this action.</div>
+      <div id="gpaDeleteSummary" style="font-size:12.5px;margin-bottom:10px"></div>
+      <div class="pf-field">
+        <label for="gpaDeleteReason">Reason for deleting (required, at least 8 characters)</label>
+        <input type="text" id="gpaDeleteReason" placeholder="e.g., Entered on wrong student profile by mistake" oninput="validateGpaDeleteModalInputs()">
+      </div>
+      <label class="pf-check-row">
+        <input type="checkbox" id="gpaDeleteConfirmCheck" onchange="validateGpaDeleteModalInputs()">
+        <span>I confirm this note should be removed from the student profile timeline; prior text remains archived in the Master Spreadsheet</span>
+      </label>
+      <div class="pf-field">
+        <label for="gpaDeleteConfirmInput">Type DELETE to confirm:</label>
+        <input type="text" id="gpaDeleteConfirmInput" placeholder="DELETE" oninput="validateGpaDeleteModalInputs()">
+      </div>
+      <label class="pf-check-row">
+        <input type="checkbox" id="gpaDeleteArchiveTodos">
+        <span>Also archive linked open To-Do items <span class="muted">(attached Drive documents stay intact)</span></span>
+      </label>
+      <div id="gpaDeleteError" class="muted" style="color:#991B1B;margin-bottom:8px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="pf-btn secondary" onclick="closeGpaMutationModal('gpaDeleteModal')">Cancel</button>
+        <button type="button" class="pf-btn danger" id="btnGpaDeleteSubmit" disabled onclick="submitGpaDeleteModal(this)">Delete Note</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
-    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], appUrl: '', sheetUrl: '', mygradListUrl: '' };
+    let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], hiddenNotes: [], appUrl: '', sheetUrl: '', mygradListUrl: '' };
     let ACTIVE_STATUS_FILTER = 'ALL';
+    let ACTIVE_GPA_MUTATION_NOTE_ID = '';
+    let ACTIVE_GPA_MUTATION_EMAIL = '';
+
+    function setBtnBusy(btn, busy, label) {
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset) btn.dataset = {};
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(label || 'Working...');
+      } else {
+        btn.disabled = false;
+        if (btn.dataset && btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
+    }
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -519,6 +806,325 @@
         '</table></div>';
     }
 
+    function toggleBoxDisplay(boxId) {
+      const el = document.getElementById(boxId);
+      if (!el) return;
+      el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function buildNoteRevHistoryHtml(n, safeNid) {
+      const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
+      if (!revs.length) return '';
+      const revBoxId = 'revHist_' + safeNid;
+      const entriesHtml = revs.map(r => {
+        const ts = String(r.timestamp || '').replace('T', ' ').slice(0, 16);
+        return '<div class="gpa-rev-entry">' +
+          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(r.action || 'EDIT') + ')</strong>' +
+            (r.actor ? (' · ' + esc(r.actor)) : '') +
+            (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+          (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
+          (r.previousText ? ('<div style="white-space:pre-line;margin-top:3px;color:#374151">Previous text: ' + esc(r.previousText) + '</div>') : '') +
+        '</div>';
+      }).join('');
+      return '<div id="' + esc(revBoxId) + '" class="gpa-rev-history" style="display:none">' +
+        '<div style="font-weight:700;margin-bottom:4px;color:var(--dark)">Revision History (' + revs.length + ' prior version' + (revs.length === 1 ? '' : 's') + ')</div>' +
+        entriesHtml +
+      '</div>';
+    }
+
+    function findTodoPageNoteById(noteId) {
+      const target = String(noteId || '').trim();
+      if (!target) return null;
+      const active = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
+      const hidden = Array.isArray(PAGE_DATA.hiddenNotes) ? PAGE_DATA.hiddenNotes : [];
+      return active.concat(hidden).find(n => String(n.noteId || n.Note_ID || '').trim() === target) || null;
+    }
+
+    function closeOpenManageMenus() {
+      if (typeof document !== 'undefined' && document.querySelectorAll) {
+        document.querySelectorAll('details.gpa-manage-menu[open]').forEach(d => { d.open = false; });
+      }
+    }
+
+    function closeGpaMutationModal(modalId) {
+      const m = document.getElementById(modalId);
+      if (m && m.classList) m.classList.remove('open');
+      ACTIVE_GPA_MUTATION_NOTE_ID = '';
+      ACTIVE_GPA_MUTATION_EMAIL = '';
+    }
+
+    function openGpaEditModal(noteId) {
+      closeOpenManageMenus();
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      ACTIVE_GPA_MUTATION_NOTE_ID = String(note.noteId || note.Note_ID || '').trim();
+      ACTIVE_GPA_MUTATION_EMAIL = String(note.studentEmail || '').trim();
+      const curVer = Number(note.version || note.Version || 1);
+      const prevEl = document.getElementById('gpaEditVersionPreview');
+      if (prevEl) prevEl.textContent = 'Will save as Version ' + (curVer + 1) + ' (previous version preserved in history)';
+      const dateEl = document.getElementById('gpaEditDate');
+      if (dateEl) dateEl.value = String(note.meetingDate || '').slice(0, 10);
+      const txtEl = document.getElementById('gpaEditText');
+      if (txtEl) txtEl.value = String(note.noteText || '');
+      const rsnEl = document.getElementById('gpaEditReason');
+      if (rsnEl) rsnEl.value = '';
+      const errEl = document.getElementById('gpaEditError');
+      if (errEl) errEl.textContent = '';
+      validateGpaEditModalInputs();
+      const modal = document.getElementById('gpaEditModal');
+      if (modal && modal.classList) modal.classList.add('open');
+    }
+
+    function validateGpaEditModalInputs() {
+      const txtEl = document.getElementById('gpaEditText');
+      const rsnEl = document.getElementById('gpaEditReason');
+      const btn = document.getElementById('btnGpaEditSubmit');
+      const ok = Boolean(
+        txtEl && String(txtEl.value || '').trim().length > 0 &&
+        rsnEl && String(rsnEl.value || '').trim().length >= 8
+      );
+      if (btn) btn.disabled = !ok;
+      return ok;
+    }
+
+    function submitGpaEditModal(btn) {
+      if (!ACTIVE_GPA_MUTATION_NOTE_ID || !validateGpaEditModalInputs()) return;
+      const dateEl = document.getElementById('gpaEditDate');
+      const txtEl = document.getElementById('gpaEditText');
+      const rsnEl = document.getElementById('gpaEditReason');
+      const errEl = document.getElementById('gpaEditError');
+      if (errEl) errEl.textContent = '';
+      setBtnBusy(btn, true, 'Saving...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          closeGpaMutationModal('gpaEditModal');
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          if (errEl) errEl.textContent = (e && e.message) ? e.message : String(e);
+        })
+        .editGpaMeetingNote({
+          noteId: ACTIVE_GPA_MUTATION_NOTE_ID,
+          studentEmail: ACTIVE_GPA_MUTATION_EMAIL,
+          meetingDate: dateEl ? String(dateEl.value || '').trim() : '',
+          noteText: txtEl ? String(txtEl.value || '').trim() : '',
+          reason: rsnEl ? String(rsnEl.value || '').trim() : ''
+        });
+    }
+
+    function openGpaHideModal(noteId) {
+      closeOpenManageMenus();
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      ACTIVE_GPA_MUTATION_NOTE_ID = String(note.noteId || note.Note_ID || '').trim();
+      ACTIVE_GPA_MUTATION_EMAIL = String(note.studentEmail || '').trim();
+      const sumEl = document.getElementById('gpaHideSummary');
+      if (sumEl) {
+        sumEl.textContent = 'Hiding the ' + String(note.meetingDate || 'undated') + ' note for ' +
+          String(note.studentName || note.studentEmail || 'student') +
+          ' removes it from active lists and keeps it recoverable under "Show hidden notes". Attached Drive documents stay intact.';
+      }
+      const rsnEl = document.getElementById('gpaHideReason');
+      if (rsnEl) rsnEl.value = '';
+      const confEl = document.getElementById('gpaHideConfirmInput');
+      if (confEl) confEl.value = '';
+      const archEl = document.getElementById('gpaHideArchiveTodos');
+      if (archEl) archEl.checked = false;
+      const errEl = document.getElementById('gpaHideError');
+      if (errEl) errEl.textContent = '';
+      validateGpaHideModalInputs();
+      const modal = document.getElementById('gpaHideModal');
+      if (modal && modal.classList) modal.classList.add('open');
+    }
+
+    function validateGpaHideModalInputs() {
+      const rsnEl = document.getElementById('gpaHideReason');
+      const confEl = document.getElementById('gpaHideConfirmInput');
+      const btn = document.getElementById('btnGpaHideSubmit');
+      const ok = Boolean(
+        rsnEl && String(rsnEl.value || '').trim().length >= 8 &&
+        confEl && String(confEl.value || '').trim().toUpperCase() === 'HIDE'
+      );
+      if (btn) btn.disabled = !ok;
+      return ok;
+    }
+
+    function submitGpaHideModal(btn) {
+      if (!ACTIVE_GPA_MUTATION_NOTE_ID || !validateGpaHideModalInputs()) return;
+      const rsnEl = document.getElementById('gpaHideReason');
+      const confEl = document.getElementById('gpaHideConfirmInput');
+      const archEl = document.getElementById('gpaHideArchiveTodos');
+      const errEl = document.getElementById('gpaHideError');
+      if (errEl) errEl.textContent = '';
+      setBtnBusy(btn, true, 'Hiding...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          closeGpaMutationModal('gpaHideModal');
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          if (errEl) errEl.textContent = (e && e.message) ? e.message : String(e);
+        })
+        .hideGpaMeetingNote({
+          noteId: ACTIVE_GPA_MUTATION_NOTE_ID,
+          studentEmail: ACTIVE_GPA_MUTATION_EMAIL,
+          reason: rsnEl ? String(rsnEl.value || '').trim() : '',
+          confirmText: confEl ? String(confEl.value || '').trim() : '',
+          archiveLinkedTodos: Boolean(archEl && archEl.checked)
+        });
+    }
+
+    function submitUnhideGpaNote(noteId, studentEmail, boxId, btn) {
+      const box = document.getElementById(boxId);
+      const rsnEl = box ? box.querySelector('.unhide-reason-inp') : null;
+      const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
+      if (reason.length < 5) {
+        alert('Please enter a brief reason for restoring this note (at least 5 characters).');
+        return;
+      }
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          alert('Could not restore note: ' + (e && e.message ? e.message : String(e)));
+        })
+        .unhideGpaMeetingNote({
+          noteId: noteId,
+          studentEmail: studentEmail,
+          reason: reason
+        });
+    }
+
+    function openGpaDeleteModal(noteId) {
+      closeOpenManageMenus();
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      ACTIVE_GPA_MUTATION_NOTE_ID = String(note.noteId || note.Note_ID || '').trim();
+      ACTIVE_GPA_MUTATION_EMAIL = String(note.studentEmail || '').trim();
+      const sumEl = document.getElementById('gpaDeleteSummary');
+      if (sumEl) {
+        const preview = String(note.noteText || '').slice(0, 140);
+        sumEl.textContent = 'Student: ' + String(note.studentName || note.studentEmail || '') +
+          ' · Date: ' + String(note.meetingDate || 'No date') +
+          ' · Author: ' + String(note.createdBy || 'Unknown') +
+          (preview ? (' · "' + preview + '"') : '');
+      }
+      const rsnEl = document.getElementById('gpaDeleteReason');
+      if (rsnEl) rsnEl.value = '';
+      const chkEl = document.getElementById('gpaDeleteConfirmCheck');
+      if (chkEl) chkEl.checked = false;
+      const confEl = document.getElementById('gpaDeleteConfirmInput');
+      if (confEl) confEl.value = '';
+      const archEl = document.getElementById('gpaDeleteArchiveTodos');
+      if (archEl) archEl.checked = false;
+      const errEl = document.getElementById('gpaDeleteError');
+      if (errEl) errEl.textContent = '';
+      validateGpaDeleteModalInputs();
+      const modal = document.getElementById('gpaDeleteModal');
+      if (modal && modal.classList) modal.classList.add('open');
+    }
+
+    function validateGpaDeleteModalInputs() {
+      const rsnEl = document.getElementById('gpaDeleteReason');
+      const chkEl = document.getElementById('gpaDeleteConfirmCheck');
+      const confEl = document.getElementById('gpaDeleteConfirmInput');
+      const btn = document.getElementById('btnGpaDeleteSubmit');
+      const ok = Boolean(
+        rsnEl && String(rsnEl.value || '').trim().length >= 8 &&
+        chkEl && chkEl.checked === true &&
+        confEl && String(confEl.value || '').trim().toUpperCase() === 'DELETE'
+      );
+      if (btn) btn.disabled = !ok;
+      return ok;
+    }
+
+    function submitGpaDeleteModal(btn) {
+      if (!ACTIVE_GPA_MUTATION_NOTE_ID || !validateGpaDeleteModalInputs()) return;
+      const rsnEl = document.getElementById('gpaDeleteReason');
+      const chkEl = document.getElementById('gpaDeleteConfirmCheck');
+      const confEl = document.getElementById('gpaDeleteConfirmInput');
+      const archEl = document.getElementById('gpaDeleteArchiveTodos');
+      const errEl = document.getElementById('gpaDeleteError');
+      if (errEl) errEl.textContent = '';
+      setBtnBusy(btn, true, 'Deleting...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          closeGpaMutationModal('gpaDeleteModal');
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          if (errEl) errEl.textContent = (e && e.message) ? e.message : String(e);
+        })
+        .softDeleteGpaMeetingNote({
+          noteId: ACTIVE_GPA_MUTATION_NOTE_ID,
+          studentEmail: ACTIVE_GPA_MUTATION_EMAIL,
+          reason: rsnEl ? String(rsnEl.value || '').trim() : '',
+          confirmChecked: Boolean(chkEl && chkEl.checked),
+          confirmText: confEl ? String(confEl.value || '').trim() : '',
+          archiveLinkedTodos: Boolean(archEl && archEl.checked)
+        });
+    }
+
+    function renderHiddenNotesSection() {
+      const box = document.getElementById('gpaHiddenNotesBox');
+      if (!box) return;
+      const hiddenNotes = Array.isArray(PAGE_DATA.hiddenNotes) ? PAGE_DATA.hiddenNotes : [];
+      if (!hiddenNotes.length) {
+        box.innerHTML = '';
+        return;
+      }
+      const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+      const rowsHtml = hiddenNotes.map(n => {
+        const nid = String(n.noteId || n.Note_ID || '').trim();
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const unhideBoxId = 'unhideTodoBox_' + safeNid;
+        const mgHref = n.mygradStudentUrl || fallbackMgUrl;
+        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
+        const lastHide = revs.slice().reverse().find(r => r && r.action === 'HIDE');
+        return '<tr>' +
+          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+          '<td class="student-cell" style="width:220px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl || '#') + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+            '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="Open MyGrad Student Page" aria-label="Open MyGrad Student Page">MyGrad ↗</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+          '</td>' +
+          '<td>' +
+            '<div style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + '</div>' +
+            (lastHide && lastHide.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Hidden reason: ' + esc(lastHide.reason) + '</div>') : '') +
+            '<div id="' + esc(unhideBoxId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
+              '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+                '<input type="text" class="unhide-reason-inp" style="flex:1 1 220px;padding:5px 8px;font-size:12.5px;border:1px solid var(--border);border-radius:3px" placeholder="Reason for restoring (min 5 chars)...">' +
+                '<button type="button" class="pf-btn sm" onclick="submitUnhideGpaNote(\'' + esc(nid) + '\', \'' + esc(n.studentEmail || '') + '\', \'' + esc(unhideBoxId) + '\', this)">Confirm Restore</button>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td style="width:150px">' +
+            '<button type="button" class="pf-btn secondary sm" onclick="toggleBoxDisplay(\'' + esc(unhideBoxId) + '\')" data-tip="Restore this hidden note back to the active meeting timeline" aria-label="Restore hidden note">Restore / Unhide</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+
+      box.innerHTML =
+        '<details id="gpaHiddenNotesAcc" class="gpa-hidden-acc">' +
+          '<summary data-tip="Expand to view hidden meeting notes across students and restore any note back to active timelines" aria-label="Show hidden notes">Show hidden notes (' + hiddenNotes.length + ')</summary>' +
+          '<div class="gpa-hidden-body"><div class="table-wrap"><table>' +
+            '<thead><tr><th>Meeting Date</th><th>Student</th><th>Hidden Meeting Note</th><th>Action</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table></div></div>' +
+        '</details>';
+    }
+
     function renderNaSummaryAndNotes() {
       const noticeEl = document.getElementById('naSummaryNotice');
       const notesBox = document.getElementById('recentNotesContainer');
@@ -543,54 +1149,68 @@
         }
       }
 
-      if (!notesBox) return;
-      if (!recentNotes.length) {
-        notesBox.innerHTML = '';
-        return;
+      if (notesBox) {
+        if (!recentNotes.length) {
+          notesBox.innerHTML = '';
+        } else {
+          const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+          const defaultOpen = all.length === 0 && recentNotes.length > 0;
+          const rowsHtml = recentNotes.map(n => {
+            const nid = String(n.noteId || n.Note_ID || '').trim();
+            const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+            const revBoxId = 'revHist_' + safeNid;
+            const mgHref = n.mygradStudentUrl || fallbackMgUrl;
+            const mgTip = n.mygradStudentUrl
+              ? ('Open ' + (n.studentName || n.studentEmail) + '\'s MyGrad Student Page in a new tab.')
+              : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
+            const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+            const activeCnt = Number(n.activeTodoCount || 0);
+            const statusTag = activeCnt > 0
+              ? '<span class="note-status-tag">' + activeCnt + ' active To-Do(s)</span>'
+              : '<span class="note-status-tag na-tag">NA (no action items)</span>';
+            const atts = Array.isArray(n.attachments) ? n.attachments : [];
+            const attHtml = atts.length
+              ? '<div class="note-attach-row">' + atts.map(a =>
+                  '<a class="note-attach-link" target="_blank" rel="noopener" href="' + esc(a.url) + '" data-tip="Open attached document in Google Drive" aria-label="Open ' + esc(a.fileName || 'Document') + '">📎 ' + esc(a.fileName || 'Document') + ' ↗</a>'
+                ).join('') + '</div>'
+              : '';
+            const verNum = Number(n.version || 1);
+            const editedBadgeHtml = verNum > 1
+              ? '<button type="button" class="note-edited-badge" onclick="toggleBoxDisplay(\'' + esc(revBoxId) + '\')" data-tip="Click to view chronological revision history (' + verNum + ' versions stored in Master Spreadsheet)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</button>'
+              : '';
+            const manageMenuHtml = nid
+              ? '<div><details class="gpa-manage-menu">' +
+                  '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +
+                  '<div class="gpa-manage-popover">' +
+                    '<button type="button" class="gpa-manage-item" onclick="openGpaEditModal(\'' + esc(nid) + '\')">Edit Note</button>' +
+                    '<button type="button" class="gpa-manage-item" onclick="openGpaHideModal(\'' + esc(nid) + '\')">Hide Note</button>' +
+                    '<button type="button" class="gpa-manage-item danger-item" onclick="openGpaDeleteModal(\'' + esc(nid) + '\')">Delete Note</button>' +
+                  '</div>' +
+                '</details></div>'
+              : '';
+            return '<tr>' +
+              '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+              '<td class="student-cell" style="width:230px">' +
+                '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+                '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
+                '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+              '</td>' +
+              '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + buildNoteRevHistoryHtml(n, safeNid) + '</td>' +
+              '<td style="width:165px">' + statusTag + manageMenuHtml + '</td>' +
+            '</tr>';
+          }).join('');
+
+          notesBox.innerHTML =
+            '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (defaultOpen ? ' open' : '') + '>' +
+              '<summary data-tip="Click to unfold or collapse saved GPA meeting notes, including notes recorded with NA." aria-label="Toggle Recent Meeting Notes">Recent Meeting Notes (' + recentNotes.length + ') — includes notes marked NA</summary>' +
+              '<div class="notes-acc-body"><div class="table-wrap"><table>' +
+                '<thead><tr><th>Meeting Date</th><th>Student</th><th>Meeting Note</th><th>To-Do Status &amp; Manage</th></tr></thead>' +
+                '<tbody>' + rowsHtml + '</tbody>' +
+              '</table></div></div>' +
+            '</details>';
+        }
       }
-
-      const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
-      const defaultOpen = all.length === 0 && recentNotes.length > 0;
-      const rowsHtml = recentNotes.map(n => {
-        const mgHref = n.mygradStudentUrl || fallbackMgUrl;
-        const mgTip = n.mygradStudentUrl
-          ? ('Open ' + (n.studentName || n.studentEmail) + '\'s MyGrad Student Page in a new tab.')
-          : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
-        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
-        const activeCnt = Number(n.activeTodoCount || 0);
-        const statusTag = activeCnt > 0
-          ? '<span class="note-status-tag">' + activeCnt + ' active To-Do(s)</span>'
-          : '<span class="note-status-tag na-tag">NA (no action items)</span>';
-        const atts = Array.isArray(n.attachments) ? n.attachments : [];
-        const attHtml = atts.length
-          ? '<div class="note-attach-row">' + atts.map(a =>
-              '<a class="note-attach-link" target="_blank" rel="noopener" href="' + esc(a.url) + '" data-tip="Open attached document in Google Drive" aria-label="Open ' + esc(a.fileName || 'Document') + '">📎 ' + esc(a.fileName || 'Document') + ' ↗</a>'
-            ).join('') + '</div>'
-          : '';
-        const verNum = Number(n.version || 1);
-        const editedBadgeHtml = verNum > 1
-          ? '<span class="note-edited-badge" data-tip="This meeting note has been edited (' + verNum + ' versions stored in Master Spreadsheet)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</span>'
-          : '';
-        return '<tr>' +
-          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
-          '<td class="student-cell" style="width:230px">' +
-            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '" data-tip="' + esc(profTip) + '" aria-label="' + esc(profTip) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
-            '<a class="mygrad-link" target="_blank" rel="noopener" href="' + esc(mgHref) + '" data-tip="' + esc(mgTip) + '" aria-label="' + esc(mgTip) + '">MyGrad ↗</a>' +
-            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
-          '</td>' +
-          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + '</td>' +
-          '<td style="width:165px">' + statusTag + '</td>' +
-        '</tr>';
-      }).join('');
-
-      notesBox.innerHTML =
-        '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (defaultOpen ? ' open' : '') + '>' +
-          '<summary data-tip="Click to unfold or collapse saved GPA meeting notes, including notes recorded with NA." aria-label="Toggle Recent Meeting Notes">Recent Meeting Notes (' + recentNotes.length + ') — includes notes marked NA</summary>' +
-          '<div class="notes-acc-body"><div class="table-wrap"><table>' +
-            '<thead><tr><th>Meeting Date</th><th>Student</th><th>Meeting Note</th><th>To-Do Status</th></tr></thead>' +
-            '<tbody>' + rowsHtml + '</tbody>' +
-          '</table></div></div>' +
-        '</details>';
+      renderHiddenNotesSection();
     }
 
     function applyPageData(data) {

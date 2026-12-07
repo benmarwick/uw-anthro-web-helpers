@@ -55,9 +55,15 @@ function extractOeaSummativeBlock_(chunk) {
   if (!osrMatch) return '';
   const startIdx = osrMatch.index;
   const afterStart = s.slice(startIdx + osrMatch[0].length);
-  const stopMatch = afterStart.match(/Challenge\s+and\s+Engagement\s+Index|\bCEI\s*[:=]|\bSTANDARD\s+FORMATIVE\s+ITEMS\b|\bSUMMATIVE\s+ITEMS\b/i);
-  if (!stopMatch) return s.slice(startIdx);
-  return s.slice(startIdx, startIdx + osrMatch[0].length + stopMatch.index);
+  const ceiMatch = afterStart.match(/Challenge\s+and\s+Engagement\s+Index|\bCEI\s*[:=]/i);
+  const headingMatch = afterStart.match(/(?:^|[\r\n])\s*(?:SUMMATIVE\s+ITEMS|STANDARD\s+FORMATIVE\s+ITEMS)\b/);
+  let stopIdx = -1;
+  if (ceiMatch) stopIdx = ceiMatch.index;
+  if (headingMatch && (stopIdx === -1 || headingMatch.index < stopIdx)) {
+    stopIdx = headingMatch.index;
+  }
+  if (stopIdx === -1) return s.slice(startIdx);
+  return s.slice(startIdx, startIdx + osrMatch[0].length + stopIdx);
 }
 
 function extractOeaCourseAndSection_(chunk) {
@@ -87,14 +93,15 @@ function extractOeaCourseAndSection_(chunk) {
     if (codeM) {
       courseCode = normalizeAnthroPrefix_(codeM[1]) + ' ' + codeM[2].replace(/\s+/g, '').toUpperCase();
       let afterCode = val.slice(val.indexOf(codeM[0]) + codeM[0].length);
-      // Extract section token when uppercase 2-letter (e.g. AD, AA) or 1-letter followed by separator/EOL
-      const secM = afterCode.match(/^\s+([A-Z]{2})(?=\s|$|[:\-\u2013\u2014|])/) ||
-        afterCode.match(/^\s+([A-Z])(?=\s*(?:$|[:\-\u2013\u2014|]))/);
+      // Extract section token when uppercase 2-letter (e.g. AD, AA) or 1-letter followed by separator/comma/EOL
+      const secM = afterCode.match(/^\s+([A-Z]{2})(?=\s|$|,|[:\-\u2013\u2014|])/) ||
+        afterCode.match(/^\s+([A-Z])(?=\s*(?:$|,|[:\-\u2013\u2014|]))/);
       if (secM) {
         section = secM[1];
         afterCode = afterCode.slice(secM[0].length);
       }
       const cleanedTitle = afterCode
+        .replace(/^\s*,?\s*Joint\s+with\s+[^\r\n]+$/i, '')
         .replace(/^\s*[:\-\u2013\u2014|]*\s*/, '')
         .replace(/\s+(?:Section|Instructor|Enrollment|Term)\b[\s\S]*$/i, '')
         .trim();
@@ -104,16 +111,16 @@ function extractOeaCourseAndSection_(chunk) {
     }
   }
 
-  // 2. Label-free bare course + section line (Form F / IASystem layout: "ARCHY 205 AD" followed by title line)
+  // 2. Label-free bare course + section line (Form F / IASystem layout: "ARCHY 205 AD" or "ARCHY 212 AB, Joint with MELC 209 AB")
   if (!courseCode) {
     for (let li = 0; li < Math.min(lines.length, 16); li++) {
       const line = lines[li];
       if (metadataLabelRe.test(line)) continue;
-      // Exact bare UW Anthro line: "ARCHY 205 AD", "ANTH 101 A", "BIO A 201 AA", "ARCHY 205"
-      const bareAnthro = line.match(/^(ANTH|ARCHY|BIO\s*A)\s+(\d{3})(?:\s+([A-Z]{1,2}))?(?:\s*\/\s*(?:(?:ANTH|ARCHY|BIO\s*A)\s+)?\d{3}(?:\s+[A-Z]{1,2})?)?$/i);
-      // Bare generic UW course line (uppercase prefix to avoid matching prose): "ESRM 150 A", "JSIS 200 AB"
+      // Exact bare UW Anthro line: "ARCHY 205 AD", "ANTH 101 A", "BIO A 201 AA", "ARCHY 212 AB, Joint with MELC 209 AB"
+      const bareAnthro = line.match(/^(ANTH|ARCHY|BIO\s*A)\s+(\d{3})(?:\s+([A-Z]{1,2}))?(?:\s*\/\s*(?:(?:ANTH|ARCHY|BIO\s*A)\s+)?\d{3}(?:\s+[A-Z]{1,2})?)?(?:\s*,\s*Joint\s+with\s+[^\r\n]+)?$/i);
+      // Bare generic UW course line (uppercase prefix to avoid matching prose): "ESRM 150 A", "JSIS 200 AB, Joint with ..."
       const bareGeneric = !bareAnthro
-        ? line.match(/^(?!TERM\b|FORM\b|PAGE\b|ITEM\b|SURVEY\b|COURSE\b)([A-Z]{2,6}(?:\s+[A-Z])?)\s+(\d{3})(?:\s+([A-Z]{1,2}))?$/)
+        ? line.match(/^(?!TERM\b|FORM\b|PAGE\b|ITEM\b|SURVEY\b|COURSE\b)([A-Z]{2,6}(?:\s+[A-Z])?)\s+(\d{3})(?:\s+([A-Z]{1,2}))?(?:\s*,\s*Joint\s+with\s+[^\r\n]+)?$/)
         : null;
       const bareM = bareAnthro || bareGeneric;
       if (bareM) {
@@ -130,13 +137,16 @@ function extractOeaCourseAndSection_(chunk) {
       if (inlineAnthro) {
         courseCode = normalizeAnthroPrefix_(inlineAnthro[1]) + ' ' + inlineAnthro[2].replace(/\s+/g, '').toUpperCase();
         let rest = inlineAnthro[3] || '';
-        const secM = rest.match(/^\s+([A-Z]{2})(?=\s|$|[:\-\u2013\u2014|])/) ||
-          rest.match(/^\s+([A-Z])(?=\s*(?:$|[:\-\u2013\u2014|]))/);
+        const secM = rest.match(/^\s+([A-Z]{2})(?=\s|$|,|[:\-\u2013\u2014|])/) ||
+          rest.match(/^\s+([A-Z])(?=\s*(?:$|,|[:\-\u2013\u2014|]))/);
         if (secM) {
           section = secM[1];
           rest = rest.slice(secM[0].length);
         }
-        const cleaned = rest.replace(/^\s*[:\-\u2013\u2014|]*\s*/, '').trim();
+        const cleaned = rest
+          .replace(/^\s*,?\s*Joint\s+with\s+[^\r\n]+$/i, '')
+          .replace(/^\s*[:\-\u2013\u2014|]*\s*/, '')
+          .trim();
         if (cleaned && cleaned.length >= 3 && !metadataLabelRe.test(cleaned)) {
           courseTitle = cleaned;
         } else {
@@ -302,12 +312,18 @@ function extractOeaAcmScores_(fullText) {
     const quarterCode = normalizeOeaQuarterCode_(term) || normalizeOeaQuarterCode_(chunk.slice(0, 450)) || normalizeOeaQuarterCode_(chunk);
 
     const courseMeta = extractOeaCourseAndSection_(chunk);
+    const osrPos = chunk.search(/Overall\s+Summative\s+Rating/i);
+    const metaHeader = osrPos > 0 ? chunk.slice(0, Math.min(osrPos, 900)) : chunk.slice(0, 900);
     const surveyMatch = chunk.match(/Survey\s*(?:no|number|#)\.?\s*[:\-]?\s*(\d+)/i);
     const surveyNo = surveyMatch ? surveyMatch[1].trim() : '';
-    const formMatch = chunk.match(/Evaluation\s+Form\s*[:\-]?\s*([A-Z0-9]+)/i) ||
-      chunk.match(/(?:^|[\r\n])\s*Form\s*[:\-]\s*([A-Z0-9]+)\b/i);
+    const formMatch =
+      chunk.match(/Evaluation\s+Form[ \t]*[:\-][ \t]*([A-Z0-9]{1,3})\b/i) ||
+      chunk.match(/(?:^|[\r\n])[ \t]*Form[ \t]*[:\-][ \t]*([A-Z0-9]{1,3})\b/i) ||
+      metaHeader.match(/(?:^|[\r\n])[ \t]*([A-L])[ \t]*[\r\n]+[^\r\n]*\d+\s*\/\s*\d+[\s\S]{0,120}Evaluation\s+Form\s*:/i);
     const evalForm = formMatch ? formMatch[1].trim().toUpperCase() : '';
-    const respMatch = chunk.match(/Responses?\s*[:\-]?\s*(\d+\s*\/\s*\d+(?:\s*\([^)]+\))?)/i);
+    const respMatch =
+      chunk.match(/Responses?[ \t]*[:\-][ \t]*(\d+\s*\/\s*\d+(?:\s*\([^)]+\))?)/i) ||
+      metaHeader.match(/(?:^|[\r\n])[ \t]*(\d+\s*\/\s*\d+\s*\(\s*\d+%[^)]*\))/i);
     const responses = respMatch ? respMatch[1].replace(/\s+/g, ' ').trim() : '';
 
     results.push({

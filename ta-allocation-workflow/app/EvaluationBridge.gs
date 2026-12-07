@@ -825,14 +825,13 @@ function evaluateStudentMilestoneFlags_(gradRecord) {
   const hasDisbandedDocComm = disbandedCommRe.test(rawDocCommStr) || disbandedCommRe.test(rawDocCommStatusStr);
   const hasActiveDocComm = isYesVal(rec.hasDocComm) && !hasDisbandedDocComm;
 
-  const hasUwMa = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(String(rec.uwDegrees || ''));
-  const isPostMaOrPhdYr3 = hasUwMa || (isPhd && years !== null && years >= 3);
-  if (isPostMaOrPhdYr3 && !isMaOnly && !hasActiveDocComm) {
+  const postMaInfo = resolvePostMaDoctoralStatusBridge_(progStr, degStr, rec.uwDegrees, rec.entryQuarter, years, rec.nowDate);
+  if (postMaInfo.isPostMa && !isMaOnly && !hasActiveDocComm) {
     flags.push({
       code: 'POST_MA_NO_DOC_COMM',
       severity: 'high',
       label: hasDisbandedDocComm ? 'Doctoral Committee Disbanded' : 'No Doctoral Committee',
-      detail: (hasUwMa ? 'Post-MA student' : ('PhD Year ' + years)) +
+      detail: (postMaInfo.hasAnthroMa ? 'Post-MA student' : ('PhD Year ' + postMaInfo.effectivePhdYears)) +
         (hasDisbandedDocComm
           ? ' has a disbanded or inactive doctoral committee in MyGrad; an active doctoral supervisory committee is required.'
           : ' has no active doctoral supervisory committee recorded in MyGrad.')
@@ -880,6 +879,115 @@ function evaluateStudentMilestoneFlags_(gradRecord) {
   }
 
   return flags;
+}
+
+/**
+ * Pure helper (Wave AG5): classify Post-MA doctoral status while excluding
+ * non-Anthropology Master's degrees (e.g., Marine Affairs, MPH, Museology) and
+ * recent separate Archaeological Heritage MA transitions (< 2 full academic
+ * years post-conferral). Delegates to LaunchService.classifyPostMaDoctoralStatus_
+ * when loaded in the combined GAS runtime.
+ */
+function resolvePostMaDoctoralStatusBridge_(program, degLevel, uwDegrees, entryQuarter, yearsInProgram, refDate) {
+  const progStr = String(program || degLevel || '').trim();
+  const degStr = String(degLevel || program || '').trim();
+  const isPhd = /ph\.?d|doctor/i.test(progStr) || /ph\.?d|doctor/i.test(degStr);
+  const isMaOnly = !isPhd && (/^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(progStr) || /^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(degStr));
+  if (isMaOnly) {
+    return { isPhd: false, isMaOnly: true, hasAnthroMa: false, effectivePhdYears: yearsInProgram, isPostMa: false };
+  }
+
+  const ref = (refDate instanceof Date && !isNaN(refDate.getTime())) ? refDate : new Date();
+  const curAcademicYear = ref.getUTCMonth() >= 8 ? ref.getUTCFullYear() : (ref.getUTCFullYear() - 1);
+  const rawYears = (yearsInProgram !== null && yearsInProgram !== undefined && yearsInProgram !== '' && !isNaN(Number(yearsInProgram)))
+    ? Number(yearsInProgram)
+    : null;
+
+  if (typeof classifyPostMaDoctoralStatus_ === 'function' && String(entryQuarter || '').trim()) {
+    const cls = classifyPostMaDoctoralStatus_(progStr || degStr, uwDegrees, entryQuarter, ref);
+    if (cls && typeof cls === 'object') {
+      const effYrs = (cls.effectivePhdYears !== null && cls.effectivePhdYears !== undefined && !isNaN(Number(cls.effectivePhdYears)))
+        ? Number(cls.effectivePhdYears)
+        : rawYears;
+      return {
+        isPhd: Boolean(cls.isPhd !== undefined ? cls.isPhd : isPhd),
+        isMaOnly: Boolean(cls.isMaOnly),
+        hasAnthroMa: Boolean(cls.hasAnthroMa),
+        effectivePhdYears: effYrs,
+        isPostMa: Boolean(cls.isPostMa)
+      };
+    }
+  }
+
+  const masterRe = /\b(M\.?A\.?|M\.?S\.?|M\.?P\.?H\.?|M\.?P\.?A\.?|M\.?B\.?A\.?|M\.?F\.?A\.?|M\.?S\.?W\.?|M\.?L\.?I\.?S\.?|M\.?U\.?P\.?|M\.?Ed\.?|Master)\b/i;
+  const archHeritageRe = /ARCHAEOLOGICAL\s+HERITAGE|\bMAGH\b/i;
+  const anthroKeywordRe = /ANTHROPOLOG|\bANTHRO\b|BIOANTHRO|BIOCULTURAL|SOCIOCULTURAL|ARCHAEOLOG/i;
+  const nonAnthroRe = /\b(MARINE\s+AFFAIRS|PUBLIC\s+HEALTH|M\.?P\.?H\.?|MUSEOLOGY|M\.?P\.?A\.?|M\.?B\.?A\.?|M\.?F\.?A\.?|M\.?S\.?W\.?|M\.?L\.?I\.?S\.?|M\.?U\.?P\.?|M\.?Ed\.?|PUBLIC\s+ADMINISTRATION|SOCIAL\s+WORK|LIBRARY|INFORMATION|EDUCATION|NURSING|LAW|EPIDEMIOLOGY|GLOBAL\s+HEALTH|FOREST|ENVIRONMENTAL|GEOGRAPHY|HISTORY|SOCIOLOGY|LINGUISTICS|PSYCHOLOGY|INTERNATIONAL\s+STUDIES|DATA\s+SCIENCE|COMPUTER\s+SCIENCE|STATISTICS|COMMUNICATION|URBAN\s+PLANNING|ARCHITECTURE|FINE\s+ARTS|BUSINESS|ENGINEERING)\b/i;
+
+  let hasAnthroMa = false;
+  let priorMasterConferralYear = null;
+  const segs = String(uwDegrees || '').split(/[;\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  segs.forEach(function (seg) {
+    if (!masterRe.test(seg)) return;
+    const ym = seg.match(/\b(20\d{2}|19\d{2})\b/);
+    const confYear = ym ? parseInt(ym[1], 10) : null;
+    if (archHeritageRe.test(seg)) {
+      if (confYear !== null && (curAcademicYear - confYear) < 2) {
+        if (priorMasterConferralYear === null || confYear > priorMasterConferralYear) priorMasterConferralYear = confYear;
+      } else {
+        hasAnthroMa = true;
+      }
+      return;
+    }
+    const parenMatch = seg.match(/\(([^)]+)\)/);
+    const parenNonAnthro = Boolean(parenMatch && !anthroKeywordRe.test(parenMatch[1]));
+    const masterOfMatch = seg.match(/MASTER\s+OF\s+([A-Z][A-Z\s&-]+)/i);
+    const masterOfNonGeneric = Boolean(masterOfMatch && !/^(ARTS|SCIENCE)\b/i.test(masterOfMatch[1].trim()) && !anthroKeywordRe.test(masterOfMatch[1]));
+    if (nonAnthroRe.test(seg) || parenNonAnthro || masterOfNonGeneric) {
+      if (confYear !== null && (priorMasterConferralYear === null || confYear > priorMasterConferralYear)) {
+        priorMasterConferralYear = confYear;
+      }
+      return;
+    }
+    hasAnthroMa = true;
+  });
+
+  let entryStartYear = null;
+  const eqStr = String(entryQuarter || '').trim();
+  if (eqStr) {
+    const eqm = eqStr.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})\b/i);
+    if (eqm) {
+      const q = eqm[1].toUpperCase();
+      const yr = eqm[2].length === 2 ? parseInt('20' + eqm[2], 10) : parseInt(eqm[2], 10);
+      entryStartYear = /^(WI|WT|SP)/.test(q) ? (yr - 1) : yr;
+    } else {
+      const eym = eqStr.match(/\b(20\d{2})\b/);
+      if (eym) entryStartYear = parseInt(eym[1], 10);
+    }
+  }
+
+  let effectivePhdYears = rawYears;
+  if (priorMasterConferralYear !== null) {
+    if (entryStartYear !== null) {
+      const effStart = Math.max(entryStartYear, priorMasterConferralYear);
+      effectivePhdYears = Math.max(0, curAcademicYear - effStart);
+    } else if (rawYears !== null) {
+      effectivePhdYears = Math.min(rawYears, Math.max(0, curAcademicYear - priorMasterConferralYear));
+    } else {
+      effectivePhdYears = Math.max(0, curAcademicYear - priorMasterConferralYear);
+    }
+  } else if (effectivePhdYears === null && entryStartYear !== null) {
+    effectivePhdYears = Math.max(0, curAcademicYear - entryStartYear);
+  }
+
+  const isPostMa = Boolean(hasAnthroMa || (isPhd && effectivePhdYears !== null && effectivePhdYears >= 3));
+  return {
+    isPhd: isPhd,
+    isMaOnly: false,
+    hasAnthroMa: hasAnthroMa,
+    effectivePhdYears: effectivePhdYears,
+    isPostMa: isPostMa
+  };
 }
 
 /**
@@ -1338,7 +1446,30 @@ function aggregateStudentProfile_(studentEmail, datasets) {
   };
   gradRecord.milestoneFlags = evaluateStudentMilestoneFlags_(gradRecord);
 
-  const firstOeaId = latestApp ? (String(latestApp.OEA_File_IDs || '').split(/[\s,]+/).filter(Boolean)[0] || '') : '';
+  const oeaIdsSeen = {};
+  const oeaIds = [];
+  function collectOeaIdsFromVal(rawVal) {
+    if (!rawVal) return;
+    const list = typeof extractOeaDriveFileIds_ === 'function'
+      ? extractOeaDriveFileIds_(rawVal)
+      : String(rawVal || '').split(/[\s,]+/).filter(Boolean);
+    list.forEach(function (fid) {
+      const clean = String(fid || '').trim();
+      if (!clean || oeaIdsSeen[clean]) return;
+      oeaIdsSeen[clean] = true;
+      oeaIds.push(clean);
+    });
+  }
+  if (latestApp) collectOeaIdsFromVal(latestApp.OEA_File_IDs);
+  (apps || []).forEach(function (a) { if (a) collectOeaIdsFromVal(a.OEA_File_IDs); });
+  const firstOeaId = oeaIds[0] || '';
+  const oeaPdfFiles = oeaIds.map(function (id, i) {
+    return {
+      fileId: id,
+      url: driveViewUrl_(id),
+      label: oeaIds.length > 1 ? ('OEA PDF ' + (i + 1)) : 'Open OEA PDF'
+    };
+  });
   const eligibility = {
     academicAlert: latestApp ? String(latestApp.Academic_Alert || 'NO').trim() : 'NO',
     teachingUwStatus: latestApp ? String(latestApp.Teaching_UW_Status || '').trim() : '',
@@ -1350,6 +1481,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     cvUrl: latestApp ? driveViewUrl_(latestApp.CV_File_ID) : '',
     transcriptUrl: latestApp ? driveViewUrl_(latestApp.Transcript_File_ID) : '',
     oeaPdfUrl: driveViewUrl_(firstOeaId),
+    oeaPdfFiles: oeaPdfFiles,
     checkedCriteriaCount: latestAppElig.length,
     qualifiedCourses: resolveQualifiedCoursesForStudent_(latestAppElig, ds.courseCriteriaMap || [], courseTitles, history)
   };
@@ -1737,6 +1869,7 @@ function getUnifiedStudentProfile(studentEmail) {
     hasDocComm: gRec.hasDocComm || '',
     docCommStatus: gRec.docCommStatus || '',
     uwDegrees: gRec.uwDegrees || '',
+    entryQuarter: gRec.entryQuarter || '',
     program: gRec.program || (profile && profile.program) || '',
     degLevel: gRec.degLevel || '',
     yearsInProgram: gRec.yearsInProgram,

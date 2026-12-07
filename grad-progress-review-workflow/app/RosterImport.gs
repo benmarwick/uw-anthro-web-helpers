@@ -371,13 +371,20 @@ function launchReviewData(quarter) {
     (byKey[e.Request_Key] = byKey[e.Request_Key] || []).push(e);
   });
   const inst = instructorsMap_();
-  const pages = readTable_(S.REQUESTS).filter(function(r) { return r.Quarter === quarter && r.Status === 'NOT_STARTED'; }).map(function(r) {
+  const formatReviewPage = function(r) {
     const rows = byKey[r.Request_Key] || [];
     const instEmails = splitList_(r.Instructor_Emails);
+    const reqUpdated = maxIsoTimestamp_([r.Last_Action_Date, r.Sent_At, r.Submitted_At, r.Updated_At, r.Created_At]);
     return {
-      requestId: r.Request_ID, offering: r.Offering, instructors: r.Instructor_Names,
+      requestId: r.Request_ID,
+      offering: r.Offering,
+      instructors: r.Instructor_Names,
+      emails: r.Instructor_Emails,
+      status: r.Status || 'NOT_STARTED',
+      lastUpdated: reqUpdated,
+      lastUpdatedLabel: formatDaysAgoLabel_(reqUpdated),
       recipients: instEmails.map(function(em) { em = normEmail_(em); return { email: em, greeting: greet(em) }; }),
-      missing: pageMissingInstructors_(r, inst),
+      missing: r.Status === 'NOT_STARTED' ? pageMissingInstructors_(r, inst) : [],
       students: rows.map(function(e) {
         const email = normEmail_(e.Student_Email);
         const s = students[email] || {};
@@ -386,7 +393,12 @@ function launchReviewData(quarter) {
         return { name: s.Name || e.Student_Email, email: email, program: s.Program || '', section: e.Section || '', advisee: advisee };
       }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
     };
-  }).sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
+  };
+  const allPages = readTable_(S.REQUESTS)
+    .filter(function(r) { return r.Quarter === quarter; })
+    .map(formatReviewPage)
+    .sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
+  const pages = allPages.filter(function(p) { return p.status === 'NOT_STARTED'; });
   const first = pages.filter(function(p) { return p.students.length && p.recipients.length; })[0];
   const sample = first ? renderEmailTemplate_('CF-1', {
     course: first.offering, quarter: quarterLabel_(quarter), n: first.students.length,
@@ -394,7 +406,9 @@ function launchReviewData(quarter) {
   }, { firstName: first.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: first.requestId }) : null;
   return {
     quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), launchOpen: todayIso_() >= w.opens,
-    pages: pages, excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
+    pages: pages,
+    allPages: allPages,
+    excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
     courseTitles: courseTitles,
     sample: sample ? { offering: first.offering, to: first.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
   };

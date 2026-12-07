@@ -680,4 +680,10 @@ Wave AG tasks
 8. Unified student view -> OEA evals parsing failed for Zdena Porras. Diagnose and prevent from ever happening again
 9. Degree Milestones & Quantitative Progress -> graphic element should show 'Advisor' between entered and MA, details read from student page on MyGrad, e.g.  https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=2499218
 
+Wave AH tasks
 
+1. Exactly where is ' Setup / Repair Sheet Schema' in the the spreadsheet menu? I see nothing matching that
+2. Look at  ~/.gemini/antigravity-cli/brain/7b29abfe-9481-4caf-bb01-a79e6a84ba0f/grad-workflows-audit.md and fix all the most urgent findings, including  Biggest wins for people who dislike computers ; ensure visual styling stays consistent. We will proceed with using personal faculty ownership ; move GPA Meeting Notes, GPA To-Dos, and Policy 3.7 notices grad-progress-review-workflow so academic advising stays separated from paid ASE employment records 
+3. build  one-click auto-populate tool on ?view=roster to  Auto-Populate Students.Advisor_Emails
+4.  add a guarded Set as Active Cycle button inside Cycle Dates on ta-allocation-workflow/app/LaunchPage.html with a confirmation modal
+  showing what ?view=apply will point to

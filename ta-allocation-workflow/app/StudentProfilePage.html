@@ -140,6 +140,7 @@
       justify-content: space-between;
       align-items: baseline;
       gap: 8px;
+      flex-wrap: wrap;
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
@@ -147,6 +148,25 @@
       color: var(--muted);
       margin-bottom: 4px;
     }
+    .oea-pdf-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 6px;
+    }
+    .oea-pdf-link {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      text-decoration: none;
+    }
+    .oea-pdf-link:hover { background: #EBE5F5; border-color: var(--primary); }
     .ledger-verify-inline {
       display: flex;
       flex-wrap: wrap;
@@ -1037,14 +1057,33 @@
     }
 
     /**
-     * Minimalist SVG 1: Degree Milestone Track + ANTH 800 Credits (X / 27)
+     * Minimalist SVG 1 (Wave Q3 + AG9): Degree Milestone Track (Entered -> Advisor -> UW MA -> Committee -> Candidacy) + ANTH 800 Credits (X / 27)
      */
-    function buildMilestoneTrackSvg(g) {
+    function buildMilestoneTrackSvg(g, mygradDetailUrl) {
       const entry = (g && g.entryQuarter) || 'Entry';
       const uwDegClean = stripHtmlText(g && g.uwDegrees);
       const hasMa = Boolean(uwDegClean && /M\.?A\.?|Master/i.test(uwDegClean));
+      const advPlaceholderRe = /^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i;
+      const rawAdvText = stripHtmlText(
+        (g && g.mygradAdvisorChair) ||
+        (g && Array.isArray(g.advisorNames) ? g.advisorNames.filter(Boolean).join(', ') : (g && g.advisorNames)) ||
+        (g && g.chairName) || ''
+      );
+      const hasValidAdvText = Boolean(rawAdvText && !advPlaceholderRe.test(rawAdvText));
+      const hasAdvisorOrChair = Boolean((g && isYes(g.hasAdvisor)) || hasValidAdvText);
+      const advConcise = (function () {
+        if (!hasValidAdvText) return hasAdvisorOrChair ? 'Recorded' : 'Missing';
+        const firstPart = rawAdvText.split(',')[0].trim();
+        if (firstPart.length <= 14) return firstPart;
+        const words = firstPart.split(/\s+/).filter(Boolean);
+        const lastWord = words.length > 1 ? words[words.length - 1] : firstPart;
+        return lastWord.length <= 14 ? lastWord : (lastWord.slice(0, 13) + '…');
+      })();
+      const advTip = hasValidAdvText
+        ? ('MyGrad Advisor / Chair: ' + rawAdvText + ' (from MyGrad Student Page)')
+        : (hasAdvisorOrChair ? 'Faculty advisor or chair recorded in MyGrad.' : 'No faculty advisor or chair recorded in MyGrad.');
+
       const commParts = [];
-      if (g && isYes(g.hasAdvisor)) commParts.push('Advisor');
       if (g && isYes(g.hasMastersComm)) commParts.push('MA');
       if (g && isYes(g.hasDocComm)) commParts.push('Doctoral');
       if (g && isYes(g.hasReadingComm)) commParts.push('Reading');
@@ -1056,38 +1095,44 @@
       const flags = (g && Array.isArray(g.milestoneFlags)) ? g.milestoneFlags : [];
       const hasFlag = code => flags.some(fl => fl && fl.code === code);
       const entryFlagged = hasFlag('EXCESS_TIME_IN_PROGRAM');
-      const commFlagged = hasFlag('NO_ADVISOR') || hasFlag('POST_MA_NO_DOC_COMM') || hasFlag('MA_NO_MASTERS_COMM');
+      const advisorFlagged = hasFlag('NO_ADVISOR');
+      const commFlagged = hasFlag('POST_MA_NO_DOC_COMM') || hasFlag('MA_NO_MASTERS_COMM');
       const candFlagged = hasFlag('OVERDUE_CANDIDACY');
+      const mgUrl = String(mygradDetailUrl || '').trim();
 
       const steps = [
-        { x: 32, label: entry, sub: entryFlagged && g && g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram + ' (!)') : 'Entered', done: Boolean(g && g.entryQuarter), flagged: entryFlagged, tip: 'Program entry: ' + entry + (g && g.yearsInProgram != null ? ' (' + g.yearsInProgram + ' yrs in program)' : '') },
-        { x: 150, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded') },
-        { x: 268, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded') },
-        { x: 386, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')) }
+        { x: 28, label: entry, sub: entryFlagged && g && g.yearsInProgram != null ? ('Yr ' + g.yearsInProgram + ' (!)') : 'Entered', done: Boolean(g && g.entryQuarter), flagged: entryFlagged, tip: 'Program entry: ' + entry + (g && g.yearsInProgram != null ? ' (' + g.yearsInProgram + ' yrs in program)' : ''), href: '' },
+        { x: 114, label: 'Advisor', sub: advConcise, done: hasAdvisorOrChair && !advisorFlagged, flagged: advisorFlagged, tip: advTip, href: mgUrl },
+        { x: 200, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded'), href: '' },
+        { x: 286, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded'), href: '' },
+        { x: 372, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')), href: '' }
       ];
 
       let svg = '<svg width="100%" height="84" viewBox="0 0 640 84" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:640px">';
-      svg += '<line x1="32" y1="26" x2="386" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
-      let lastDoneX = 32;
+      svg += '<line x1="28" y1="26" x2="372" y2="26" stroke="#DCD8E6" stroke-width="2"/>';
+      let lastDoneX = 28;
       steps.forEach(st => { if (st.done) lastDoneX = st.x; });
-      if (lastDoneX > 32) {
-        svg += '<line x1="32" y1="26" x2="' + lastDoneX + '" y2="26" stroke="#4B2E83" stroke-width="2.5"/>';
+      if (lastDoneX > 28) {
+        svg += '<line x1="28" y1="26" x2="' + lastDoneX + '" y2="26" stroke="#4B2E83" stroke-width="2.5"/>';
       }
       steps.forEach(st => {
         const fill = st.flagged ? '#FEF2F2' : (st.done ? '#4B2E83' : '#FFFFFF');
         const stroke = st.flagged ? '#C62828' : (st.done ? '#4B2E83' : '#9CA3AF');
-        const lblFill = st.flagged ? '#C62828' : '#1F2933';
+        const lblFill = st.flagged ? '#C62828' : (st.href ? '#4B2E83' : '#1F2933');
         const subFill = st.flagged ? '#B91C1C' : '#5F6368';
         const fw = st.flagged ? '800' : '600';
-        svg += '<g style="cursor:help" data-tip="' + esc(st.tip) + '" aria-label="' + esc(st.tip) + '">' +
+        const gMarkup = '<g style="cursor:' + (st.href ? 'pointer' : 'help') + '" data-tip="' + esc(st.tip) + '" aria-label="' + esc(st.tip) + '">' +
           '<circle cx="' + st.x + '" cy="26" r="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (st.flagged ? '2.5' : '2') + '"/>' +
-          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '">' + esc(st.label) + '</text>' +
+          '<text x="' + st.x + '" y="48" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '"' + (st.href ? ' text-decoration="underline"' : '') + '>' + esc(st.label) + '</text>' +
           '<text x="' + st.x + '" y="63" text-anchor="middle" font-size="10.5" font-weight="' + (st.flagged ? '800' : '400') + '" fill="' + subFill + '">' + esc(st.sub) + '</text>' +
           '</g>';
+        svg += st.href
+          ? ('<a href="' + esc(st.href) + '" target="_blank" rel="noopener">' + gMarkup + '</a>')
+          : gMarkup;
       });
 
       // ANTH 800 progress bar (right side)
-      const bx = 456, bw = 164, by = 21;
+      const bx = 444, bw = 176, by = 21;
       const fillW = Math.round(credPct * bw);
       const barFill = excessAnth800 ? '#C62828' : (credits >= 27 ? '#1B5E38' : '#85754D');
       const credTip = excessAnth800
@@ -1106,7 +1151,7 @@
     }
 
     /**
-     * Minimalist SVG 1b (Wave Q4 / Wave AA8): Chronological Per-Quarter / Per-Course OEA ACM Spark Bar Chart
+     * Minimalist SVG 1b (Wave Q4 / Wave AA8 / Wave AG7): Chronological Per-Quarter / Per-Course OEA ACM Spark Bar Chart
      */
     function buildOeaSparkChartSvg(series, meanAcm, titlesMap, oeaFileIds) {
       const items = Array.isArray(series) ? series : [];
@@ -1115,6 +1160,16 @@
       const effectiveItems = items.length
         ? items
         : (hasMean ? [{ quarterCode: 'Mean', barLabel: 'Mean', adjustedMedian: Number(meanAcm), hasScore: true, isGap: false, isAggregateFallback: true }] : []);
+
+      const pdfLinksHtml = files.length > 0
+        ? '<div class="oea-pdf-links">' +
+            files.map((fid, i) => {
+              const lbl = files.length > 1 ? ('OEA PDF ' + (i + 1) + ' ↗') : 'Open OEA PDF ↗';
+              const href = 'https://drive.google.com/file/d/' + encodeURIComponent(String(fid).trim()) + '/view';
+              return '<a class="oea-pdf-link" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="Open this student\'s uploaded OEA evaluation PDF in Google Drive" aria-label="' + esc(lbl) + '">' + esc(lbl) + '</a>';
+            }).join('') +
+          '</div>'
+        : '';
 
       const reparseBtnHtml = files.length > 0
         ? '<div style="margin-top:6px"><button type="button" id="btnReparseOea" class="btn-sm-verify" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button></div>'
@@ -1129,6 +1184,7 @@
         return '<div class="oea-spark-box" id="oeaSparkBox">' +
           '<div class="oea-spark-hdr"><span>OEA Adjusted Combined Median (ACM)</span><span class="num">No data</span></div>' +
           '<div class="muted" style="font-size:12px;padding:10px 0">No OEA Adjusted Combined Median (ACM) scores recorded yet.</div>' +
+          pdfLinksHtml +
           reparseBtnHtml +
           parseStatusHtml +
         '</div>';
@@ -1221,6 +1277,7 @@
         '<div class="oea-spark-hdr"><span>' + esc(hdrTitle) + '</span><span class="num">' + esc(rightStat) + '</span></div>' +
         svg +
         '<div class="muted" style="font-size:10.5px;margin-top:2px">' + esc(subNote) + '</div>' +
+        pdfLinksHtml +
         (isFallbackOnly ? reparseBtnHtml : '') +
         parseStatusHtml +
       '</div>';
@@ -1592,7 +1649,7 @@
           '<h2>Degree Milestones &amp; Quantitative Progress <small>Hover any bar or node for details</small></h2>' +
           flagStripHtml +
           '<div class="milestones-grid">' +
-            '<div>' + buildMilestoneTrackSvg(g) + '</div>' +
+            '<div>' + buildMilestoneTrackSvg(g, p.mygradDetailUrl) + '</div>' +
             buildOeaSparkChartSvg(p.oeaScoreSeries, p.oeaMeanAcm, titlesMap, p.oeaFileIds) +
           '</div>' +
           '<div class="viz-row" style="margin-top:14px;margin-bottom:0">' +
@@ -1968,6 +2025,27 @@
 
     function openGpaTodoEditor() {
       const wrap = document.getElementById('gpaTodoEditorWrap');
+      const wasHidden = !wrap || wrap.style.display === 'none';
+      if (wrap) wrap.style.display = 'block';
+      if (wasHidden) {
+        const inputs = document.querySelectorAll('#gpaTodoInputs .gpa-todo-task');
+        let targetInp = null;
+        if (inputs && inputs.length) {
+          for (let i = 0; i < inputs.length; i++) {
+            if (!String(inputs[i].value || '').trim()) { targetInp = inputs[i]; break; }
+          }
+          if (!targetInp) targetInp = inputs[0];
+        } else {
+          targetInp = document.querySelector('#gpaTodoInputs .gpa-todo-task');
+        }
+        if (targetInp && typeof targetInp.focus === 'function') targetInp.focus();
+      } else {
+        addGpaTodoInputRow();
+      }
+    }
+
+    function revealGpaTodoEditorOnly() {
+      const wrap = document.getElementById('gpaTodoEditorWrap');
       if (wrap) wrap.style.display = 'block';
       const inp = document.querySelector('#gpaTodoInputs .gpa-todo-task');
       if (inp && typeof inp.focus === 'function') inp.focus();
@@ -2294,6 +2372,8 @@
         '<input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)">' +
         '<button type="button" class="pf-btn secondary sm" onclick="this.closest(\'.gpa-todo-row\').remove();checkGpaNoteDirty()" aria-label="Remove To-Do row">Remove</button>';
       wrap.appendChild(row);
+      const inp = row.querySelector ? row.querySelector('.gpa-todo-task') : null;
+      if (inp && typeof inp.focus === 'function') inp.focus();
     }
 
     function buildGpaRevHistoryHtml(n, safeNid) {
@@ -2752,12 +2832,9 @@
                 '<input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)">' +
               '</div>' +
             '</div>' +
-            '<div style="margin-top:6px">' +
-              '<button type="button" class="pf-btn secondary sm" onclick="addGpaTodoInputRow()">+ Add another To-Do</button>' +
-            '</div>' +
           '</div>' +
           '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">' +
-            '<button type="button" id="btnOpenGpaTodoEditor" class="pf-btn secondary sm" onclick="openGpaTodoEditor()" data-tip="Show the To-Do List inputs to attach follow-up action items to this meeting note" aria-label="Show To-Do List inputs">+ Add a To-Do</button>' +
+            '<button type="button" id="btnOpenGpaTodoEditor" class="pf-btn secondary sm" onclick="openGpaTodoEditor()" data-tip="Reveal the To-Do List inputs or append another To-Do row" aria-label="Add a To-Do item">+ Add a To-Do</button>' +
             '<button type="button" id="btnSaveGpaNote" class="pf-btn" onclick="submitGpaMeetingNote(this)">Save Note</button>' +
             '<span id="gpaSaveStatus" class="muted"></span>' +
           '</div>' +
@@ -2790,7 +2867,7 @@
       });
 
       if (!todoItems.length) {
-        openGpaTodoEditor();
+        revealGpaTodoEditorOnly();
         alert('Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below');
         return;
       }

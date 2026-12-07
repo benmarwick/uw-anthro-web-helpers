@@ -1044,11 +1044,7 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
     return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
   });
 
-  const recentNotes = (noteRows || []).filter(function (n) {
-    if (!n || typeof n !== 'object') return false;
-    if (normalizeGpaNoteRecordStatus_(n.Record_Status) !== 'ACTIVE') return false;
-    return Boolean(progressStr_(n.Note_ID) || progressStr_(n.Note_Text));
-  }).map(function (n) {
+  const buildNoteSummaryObj = function (n, recordStatusVal) {
     const nid = progressStr_(n.Note_ID);
     const em = progressStr_(n.Student_Email).toLowerCase();
     const noteText = progressStr_(n.Note_Text);
@@ -1068,8 +1064,9 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       createdAt: progressStr_(n.Created_At),
       updatedAt: progressStr_(n.Updated_At),
       updatedBy: progressStr_(n.Updated_By),
-      recordStatus: 'ACTIVE',
+      recordStatus: recordStatusVal,
       version: normalizeGpaNoteVersion_(n.Version),
+      revisionHistory: parseGpaRevisionHistory_(n.Revision_History_JSON),
       profileUrl: profileUrl,
       mygradStudentUrl: mygradStudentUrl,
       attachments: parseNoteAttachments_(n),
@@ -1077,13 +1074,30 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
       naTodoCount: tc.na,
       totalTodoCount: tc.active + tc.na
     };
-  }).sort(function (a, b) {
+  };
+  const sortNotesNewest = function (a, b) {
     const da = a.meetingDate || a.createdAt || '';
     const db = b.meetingDate || b.createdAt || '';
     const cmp = db.localeCompare(da);
     if (cmp !== 0) return cmp;
     return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
-  });
+  };
+
+  const recentNotes = (noteRows || []).filter(function (n) {
+    if (!n || typeof n !== 'object') return false;
+    if (normalizeGpaNoteRecordStatus_(n.Record_Status) !== 'ACTIVE') return false;
+    return Boolean(progressStr_(n.Note_ID) || progressStr_(n.Note_Text));
+  }).map(function (n) {
+    return buildNoteSummaryObj(n, 'ACTIVE');
+  }).sort(sortNotesNewest);
+
+  const hiddenNotes = (noteRows || []).filter(function (n) {
+    if (!n || typeof n !== 'object') return false;
+    if (normalizeGpaNoteRecordStatus_(n.Record_Status) !== 'HIDDEN') return false;
+    return Boolean(progressStr_(n.Note_ID) || progressStr_(n.Note_Text));
+  }).map(function (n) {
+    return buildNoteSummaryObj(n, 'HIDDEN');
+  }).sort(sortNotesNewest);
 
   return {
     todos: todos,
@@ -1095,7 +1109,8 @@ function buildGpaTodosList_(todoRows, noteRows, mygradLinksByEmail, appUrl) {
     },
     naIgnoredCount: naIgnoredCount,
     totalNotesCount: recentNotes.length,
-    recentNotes: recentNotes
+    recentNotes: recentNotes,
+    hiddenNotes: hiddenNotes
   };
 }
 
@@ -1846,6 +1861,7 @@ function getGpaTodosPageData() {
     naIgnoredCount: list.naIgnoredCount,
     totalNotesCount: list.totalNotesCount,
     recentNotes: list.recentNotes,
+    hiddenNotes: list.hiddenNotes || [],
     sheetUrl: sheetUrl,
     mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
   };
@@ -1963,8 +1979,8 @@ function buildStudentAdvisorAuditContext_(studentEmail, auditEntries, liveInfo) 
   const years = (info.yearsInProgram !== null && info.yearsInProgram !== undefined && info.yearsInProgram !== '' && !isNaN(Number(info.yearsInProgram)))
     ? Number(info.yearsInProgram)
     : null;
-  const hasUwMaster = /\b(M\.?A\.?|M\.?S\.?|Master)\b/i.test(progressStr_(info.uwDegrees));
-  const isPostMa = Boolean(!isMaOnly && (hasUwMaster || (isPhd && years !== null && years >= 3)));
+  const postMaInfo = resolvePostMaDoctoralStatusProgress_(progStr, degStr, progressStr_(info.uwDegrees), progressStr_(info.entryQuarter), years, info.refDate);
+  const isPostMa = Boolean(!isMaOnly && postMaInfo.isPostMa);
   const missingActiveCommittee = Boolean(isPostMa && !hasActiveDocComm);
 
   const liveGaps = [];
@@ -2059,6 +2075,112 @@ function buildStudentAdvisorAuditContext_(studentEmail, auditEntries, liveInfo) 
       decisionRationale: decisionRationale,
       conditionsForResolution: conditionsForResolution
     }
+  };
+}
+
+/**
+ * Pure helper (Wave AG5): classify Post-MA doctoral status aligned with
+ * LaunchService.classifyPostMaDoctoralStatus_ and EvaluationBridge.
+ */
+function resolvePostMaDoctoralStatusProgress_(program, degLevel, uwDegrees, entryQuarter, yearsInProgram, refDate) {
+  const progStr = progressStr_(program || degLevel);
+  const degStr = progressStr_(degLevel || program);
+  const isPhd = /ph\.?d|doctor/i.test(progStr) || /ph\.?d|doctor/i.test(degStr);
+  const isMaOnly = !isPhd && (/^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(progStr) || /^m\.?a\.?\b|\bm\.?s\.?\b|\bmaster|\bmagh\b/i.test(degStr));
+  if (isMaOnly) {
+    return { isPhd: false, isMaOnly: true, hasAnthroMa: false, effectivePhdYears: yearsInProgram, isPostMa: false };
+  }
+
+  const ref = (refDate instanceof Date && !isNaN(refDate.getTime())) ? refDate : new Date();
+  const curAcademicYear = ref.getUTCMonth() >= 8 ? ref.getUTCFullYear() : (ref.getUTCFullYear() - 1);
+  const rawYears = (yearsInProgram !== null && yearsInProgram !== undefined && yearsInProgram !== '' && !isNaN(Number(yearsInProgram)))
+    ? Number(yearsInProgram)
+    : null;
+
+  if (typeof classifyPostMaDoctoralStatus_ === 'function' && progressStr_(entryQuarter)) {
+    const cls = classifyPostMaDoctoralStatus_(progStr || degStr, uwDegrees, entryQuarter, ref);
+    if (cls && typeof cls === 'object') {
+      const effYrs = (cls.effectivePhdYears !== null && cls.effectivePhdYears !== undefined && !isNaN(Number(cls.effectivePhdYears)))
+        ? Number(cls.effectivePhdYears)
+        : rawYears;
+      return {
+        isPhd: Boolean(cls.isPhd !== undefined ? cls.isPhd : isPhd),
+        isMaOnly: Boolean(cls.isMaOnly),
+        hasAnthroMa: Boolean(cls.hasAnthroMa),
+        effectivePhdYears: effYrs,
+        isPostMa: Boolean(cls.isPostMa)
+      };
+    }
+  }
+
+  const masterRe = /\b(M\.?A\.?|M\.?S\.?|M\.?P\.?H\.?|M\.?P\.?A\.?|M\.?B\.?A\.?|M\.?F\.?A\.?|M\.?S\.?W\.?|M\.?L\.?I\.?S\.?|M\.?U\.?P\.?|M\.?Ed\.?|Master)\b/i;
+  const archHeritageRe = /ARCHAEOLOGICAL\s+HERITAGE|\bMAGH\b/i;
+  const anthroKeywordRe = /ANTHROPOLOG|\bANTHRO\b|BIOANTHRO|BIOCULTURAL|SOCIOCULTURAL|ARCHAEOLOG/i;
+  const nonAnthroRe = /\b(MARINE\s+AFFAIRS|PUBLIC\s+HEALTH|M\.?P\.?H\.?|MUSEOLOGY|M\.?P\.?A\.?|M\.?B\.?A\.?|M\.?F\.?A\.?|M\.?S\.?W\.?|M\.?L\.?I\.?S\.?|M\.?U\.?P\.?|M\.?Ed\.?|PUBLIC\s+ADMINISTRATION|SOCIAL\s+WORK|LIBRARY|INFORMATION|EDUCATION|NURSING|LAW|EPIDEMIOLOGY|GLOBAL\s+HEALTH|FOREST|ENVIRONMENTAL|GEOGRAPHY|HISTORY|SOCIOLOGY|LINGUISTICS|PSYCHOLOGY|INTERNATIONAL\s+STUDIES|DATA\s+SCIENCE|COMPUTER\s+SCIENCE|STATISTICS|COMMUNICATION|URBAN\s+PLANNING|ARCHITECTURE|FINE\s+ARTS|BUSINESS|ENGINEERING)\b/i;
+
+  let hasAnthroMa = false;
+  let priorMasterConferralYear = null;
+  const segs = String(uwDegrees || '').split(/[;\n|]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  segs.forEach(function (seg) {
+    if (!masterRe.test(seg)) return;
+    const ym = seg.match(/\b(20\d{2}|19\d{2})\b/);
+    const confYear = ym ? parseInt(ym[1], 10) : null;
+    if (archHeritageRe.test(seg)) {
+      if (confYear !== null && (curAcademicYear - confYear) < 2) {
+        if (priorMasterConferralYear === null || confYear > priorMasterConferralYear) priorMasterConferralYear = confYear;
+      } else {
+        hasAnthroMa = true;
+      }
+      return;
+    }
+    const parenMatch = seg.match(/\(([^)]+)\)/);
+    const parenNonAnthro = Boolean(parenMatch && !anthroKeywordRe.test(parenMatch[1]));
+    const masterOfMatch = seg.match(/MASTER\s+OF\s+([A-Z][A-Z\s&-]+)/i);
+    const masterOfNonGeneric = Boolean(masterOfMatch && !/^(ARTS|SCIENCE)\b/i.test(masterOfMatch[1].trim()) && !anthroKeywordRe.test(masterOfMatch[1]));
+    if (nonAnthroRe.test(seg) || parenNonAnthro || masterOfNonGeneric) {
+      if (confYear !== null && (priorMasterConferralYear === null || confYear > priorMasterConferralYear)) {
+        priorMasterConferralYear = confYear;
+      }
+      return;
+    }
+    hasAnthroMa = true;
+  });
+
+  let entryStartYear = null;
+  const eqStr = progressStr_(entryQuarter);
+  if (eqStr) {
+    const eqm = eqStr.match(/\b(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})\b/i);
+    if (eqm) {
+      const q = eqm[1].toUpperCase();
+      const yr = eqm[2].length === 2 ? parseInt('20' + eqm[2], 10) : parseInt(eqm[2], 10);
+      entryStartYear = /^(WI|WT|SP)/.test(q) ? (yr - 1) : yr;
+    } else {
+      const eym = eqStr.match(/\b(20\d{2})\b/);
+      if (eym) entryStartYear = parseInt(eym[1], 10);
+    }
+  }
+
+  let effectivePhdYears = rawYears;
+  if (priorMasterConferralYear !== null) {
+    if (entryStartYear !== null) {
+      const effStart = Math.max(entryStartYear, priorMasterConferralYear);
+      effectivePhdYears = Math.max(0, curAcademicYear - effStart);
+    } else if (rawYears !== null) {
+      effectivePhdYears = Math.min(rawYears, Math.max(0, curAcademicYear - priorMasterConferralYear));
+    } else {
+      effectivePhdYears = Math.max(0, curAcademicYear - priorMasterConferralYear);
+    }
+  } else if (effectivePhdYears === null && entryStartYear !== null) {
+    effectivePhdYears = Math.max(0, curAcademicYear - entryStartYear);
+  }
+
+  const isPostMa = Boolean(hasAnthroMa || (isPhd && effectivePhdYears !== null && effectivePhdYears >= 3));
+  return {
+    isPhd: isPhd,
+    isMaOnly: false,
+    hasAnthroMa: hasAnthroMa,
+    effectivePhdYears: effectivePhdYears,
+    isPostMa: isPostMa
   };
 }
 
