@@ -848,9 +848,10 @@
     .dir-act-btn.gold { background: var(--gold-tint); border-color: var(--gold-soft); color: #5C4A22; }
     .dir-act-btn.gold:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
     .hdr-right-col { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-    .hdr-name-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 3px 0 4px; }
+    .hdr-name-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin: 3px 0 4px; }
     .hdr-name-row h1 { margin: 0; }
-    .hdr-switch-wrap { position: relative; width: 240px; max-width: 100%; text-align: left; }
+    .hdr-switcher-inline { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .hdr-switch-wrap { position: relative; width: 220px; max-width: 100%; text-align: left; }
     .hdr-switch-input {
       width: 100%;
       padding: 5px 9px;
@@ -1700,8 +1701,6 @@
 
       const quickLinks = [];
       const appUrl = p.appUrl || '';
-      const dirHref = appUrl ? (appUrl + '?view=student-profile') : '?view=student-profile';
-      quickLinks.push('<a class="hdr-btn" target="_top" href="' + esc(dirHref) + '" data-tip="Return to the searchable Graduate Student Directory to pick another student." aria-label="Return to Graduate Student Directory">&larr; Student Directory</a>');
       if (p.mygradId && p.mygradDetailUrl) {
         quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '" data-tip="Open this student\'s detail page directly in UW MyGrad" aria-label="Open MyGrad Student Page">MyGrad Student Page ↗</a>');
         if (p.mygradTranscriptUrl) {
@@ -1722,7 +1721,7 @@
       if (f && f.fileUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Funding Letter PDF ↗</a>');
       if (el.oeaPdfUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.oeaPdfUrl) + '">OEA Eval PDF ↗</a>');
       document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
-      renderHeaderQuickSwitcher();
+      renderHeaderQuickSwitcher(p);
 
       // Top KPI Strip
       const alertYes = String(el.academicAlert || '').toUpperCase().indexOf('YES') !== -1;
@@ -1924,9 +1923,28 @@
         ? (' · <a target="_blank" rel="noopener" href="' + esc(appsSheetUrl) + '" data-tip="Opens the Master Spreadsheet Applications tab to manually edit Verified_Funded_AU/WI/SP or Funding_Verification_Status." aria-label="Edit active cycle verification in Applications sheet">Edit in Applications Sheet ↗</a>')
         : '';
 
+      const buildFundingStatusTip = (stCode, selfQ, parsedQ, effQ, snippet) => {
+        const up = String(stCode || '').toUpperCase().trim();
+        if (up === 'MISMATCH') {
+          return 'Funding Mismatch: Self-reported guaranteed quarters (' + (selfQ || 'None') + ') do not match the OCR-parsed offer letter / ledger (' + (parsedQ || effQ || 'None') + ').' +
+            (snippet ? (' Excerpt: "' + snippet.slice(0, 140) + '"') : '') +
+            ' To resolve: open the Offer Letter PDF, confirm the guaranteed quarters, and update Verified_Funded_AU/WI/SP and Funding_Verification_Status to GPC_VERIFIED in the Applications sheet (or click Verify in the Funding Ledger below).';
+        }
+        if (up === 'NEEDS_REVIEW' || up === 'AUTO_PARSED') {
+          return 'Needs GPC Verification: Offer letter quarters (' + (parsedQ || effQ || 'unspecified') + ') require manual confirmation. To resolve: open the Offer Letter PDF, check AU/WI/SP boxes in the Funding Ledger below, and click Verify.';
+        }
+        if (up === 'MISSING_LETTER') {
+          return 'Missing Funding Offer Letter: Student claimed guaranteed funding (' + (selfQ || 'unspecified') + ') without an offer letter on file. To resolve: request the offer letter PDF from the student or verify existing terms in Student_Funding_Ledger.';
+        }
+        return 'Active cycle funding verification status: ' + (stCode || 'NONE');
+      };
+      const fSelfStr = f && f.selfReportedQuarters ? ['AU', 'WI', 'SP'].filter(q => f.selfReportedQuarters[q]).join(', ') : '';
+      const fEffStr = f && f.effectiveQuarters ? ['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters[q]).join(', ') : '';
+      const fStatusTip = f ? buildFundingStatusTip(f.status, fSelfStr, f.parsedQuarters, fEffStr, f.snippet) : '';
+
       const activeFundingLine = f
-        ? '<p style="margin-top:0"><strong>Active Cycle Verification:</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '">' + esc(f.status) + '</span> ' +
-          '<strong>Quarters:</strong> ' + (['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters && f.effectiveQuarters[q]).join(', ') || 'None') +
+        ? '<p style="margin-top:0"><strong>Active Cycle Verification:</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '">' + esc(f.status) + '</span> ' +
+          '<strong>Quarters:</strong> ' + (fEffStr || 'None') +
           (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') +
           editAppsLinkHtml + '</p>' +
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
@@ -1956,13 +1974,17 @@
                     '<button type="button" class="btn-sm-verify" id="btnVerifyLedger_' + idx + '" onclick="verifyProfileLedgerRow(' + idx + ', this)" data-tip="Confirm AU/WI/SP quarters and mark this funding ledger row GPC_VERIFIED" aria-label="Verify funding ledger row">Verify</button>' +
                   '</div>'
                 : '';
+              const rowQStr = [fAuBool ? 'AU' : '', fWiBool ? 'WI' : '', fSpBool ? 'SP' : ''].filter(Boolean).join(', ') || 'None';
+              const rowVerTip = (stUp === 'MISMATCH' || stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED')
+                ? buildFundingStatusTip(r.verificationStatus, rowQStr, rowQStr, rowQStr, r.parsedSnippet || '')
+                : '';
               return '<tr>' +
                 '<td class="num"><strong>' + esc(r.cycleId) + '</strong></td>' +
                 '<td>' + esc(r.fundingType || 'TA') + '</td>' +
                 '<td class="' + (fAu === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fAu + '</td>' +
                 '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fWi + '</td>' +
                 '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fSp + '</td>' +
-                '<td class="' + statusCellClass(r.verificationStatus) + '">' + esc(r.verificationStatus) + verifyControlsHtml + '</td>' +
+                '<td class="' + statusCellClass(r.verificationStatus) + '"' + (rowVerTip ? (' data-tip="' + esc(rowVerTip) + '" aria-label="' + esc(rowVerTip) + '"') : '') + '>' + esc(r.verificationStatus) + verifyControlsHtml + '</td>' +
                 '<td class="muted">' + (r.fileUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.fileUrl) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
                 '</tr>';
             }).join('') +
@@ -3541,16 +3563,23 @@
       }
     }
 
-    function renderHeaderQuickSwitcher() {
+    function renderHeaderQuickSwitcher(p) {
       const box = document.getElementById('hdrSwitcherBox');
       if (!box) return;
+      const appUrl = (p && p.appUrl) || '';
+      const dirHref = appUrl ? (appUrl + '?view=student-profile') : '?view=student-profile';
+      const todosHref = (p && p.gpaMeetingLog && p.gpaMeetingLog.gpaTodosUrl) || (appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos');
       box.innerHTML =
-        '<div class="hdr-switch-wrap" id="hdrQuickSwitchWrap">' +
-          '<input type="search" id="hdrQuickSwitchInput" class="hdr-switch-input" placeholder="Switch student..." ' +
-            'autocomplete="off" aria-label="Switch to another student profile" ' +
-            'data-tip="Type a student name or UW NetID to jump straight to another student\'s Unified Profile." ' +
-            'onfocus="onQuickSwitchFocus()" oninput="renderQuickSwitcherResults()" onkeydown="onQuickSwitchKeydown(event)">' +
-          '<div id="hdrQuickSwitchList" class="hdr-switch-dropdown" role="listbox" aria-label="Matching students"></div>' +
+        '<div class="hdr-switcher-inline">' +
+          '<div class="hdr-switch-wrap" id="hdrQuickSwitchWrap">' +
+            '<input type="search" id="hdrQuickSwitchInput" class="hdr-switch-input" placeholder="Switch student..." ' +
+              'autocomplete="off" aria-label="Switch to another student profile" ' +
+              'data-tip="Type a student name or UW NetID to jump straight to another student\'s Unified Profile." ' +
+              'onfocus="onQuickSwitchFocus()" oninput="renderQuickSwitcherResults()" onkeydown="onQuickSwitchKeydown(event)">' +
+            '<div id="hdrQuickSwitchList" class="hdr-switch-dropdown" role="listbox" aria-label="Matching students"></div>' +
+          '</div>' +
+          '<a class="hdr-btn" id="hdrStudentDirLink" target="_top" href="' + esc(dirHref) + '" data-tip="Open the full searchable Graduate Student Directory (active, on-leave, and inactive students)." aria-label="Open Graduate Student Directory">Student Directory</a>' +
+          '<a class="hdr-btn gold" id="hdrGpaTodosLink" target="_blank" rel="noopener" href="' + esc(todosHref) + '" data-tip="Open the GPA Meeting To-Do List and advising notes page in a new tab." aria-label="Open GPA Meeting To-Do List">GPA To-Do List ↗</a>' +
         '</div>';
     }
 

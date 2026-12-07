@@ -344,187 +344,391 @@ function filterForecastRowsForCycle_(rawForecast, cycle) {
  * writes Ranked_Applicants + non-destructively merges proposed slots into
  * Assignments (preserving existing GPC_Notes, sent emails, and overrides).
  */
-function runRankingAndPopulateAssignments() {
+/**
+ * Wave AO3 (AN2): Pure helper classifying existing cycle assignment rows into
+ * protected slots (sent, accepted, declined, active, completed, manual edits,
+ * or rows with GPC_Notes) vs. replaceable un-sent PROPOSED slots without notes.
+ */
+function classifyExistingAssignmentSlots_(existingAsg, proposedAssignments) {
+  const norm = typeof normCodeKey_ === 'function'
+    ? normCodeKey_
+    : function (c) { return String(c || '').replace(/\s+/g, '').toUpperCase(); };
+  const protectedKeys = {};
+  const unsentProposedKeys = {};
+  const allExistingKeys = {};
+  const replaceableRows = [];
+
+  (existingAsg || []).forEach(function (x) {
+    if (!x || typeof x !== 'object') return;
+    const key = [x.Quarter, norm(x.Course_Code), String(x.Slot_Index)].join('|');
+    allExistingKeys[key] = true;
+    const st = String(x.Assignment_Status || 'PROPOSED').trim().toUpperCase();
+    const hasNotes = Boolean(String(x.GPC_Notes || '').trim());
+    const hasOffer = Boolean(String(x.Offer_Token || '').trim() || String(x.Offer_Sent_At || '').trim());
+    const isManualSource = /MANUAL|LEGACY/i.test(String(x.Assignment_Source || ''));
+    const isProtected = st !== 'PROPOSED' || hasNotes || hasOffer || isManualSource;
+    if (isProtected) {
+      protectedKeys[key] = true;
+    } else {
+      unsentProposedKeys[key] = true;
+      replaceableRows.push({ key: key, rowIndex: x._rowIndex || x._row || null, assignmentId: x.Assignment_ID || '' });
+    }
+  });
+
+  let newSlotsKeepAll = 0;
+  let newSlotsIfReplace = 0;
+  (proposedAssignments || []).forEach(function (p) {
+    if (!p || typeof p !== 'object') return;
+    const key = [p.Quarter, norm(p.Course_Code), String(p.Slot_Index)].join('|');
+    if (!allExistingKeys[key]) newSlotsKeepAll++;
+    if (!protectedKeys[key]) newSlotsIfReplace++;
+  });
+
+  return {
+    totalExisting: Object.keys(allExistingKeys).length,
+    protectedCount: Object.keys(protectedKeys).length,
+    replaceableProposedCount: Object.keys(unsentProposedKeys).length,
+    newSlotsKeepAll: newSlotsKeepAll,
+    newSlotsIfReplace: newSlotsIfReplace,
+    allExistingKeys: allExistingKeys,
+    protectedKeys: protectedKeys,
+    replaceableRows: replaceableRows
+  };
+}
+
+/**
+ * Wave AO3 (AN2): Cycle-scoped, script-locked ASE filtering and ranking engine
+ * supporting dry-run preview (`dryRun: true`) and live write (`dryRun: false`)
+ * from either Launch Hub Task A6 or the Master Spreadsheet menu.
+ * Reads Policy 3.7 alerts from Graduate Review advising tabs when available.
+ */
+function runRankingForCycle_(requestedCycleId, options) {
   const actor = assertAdmin_();
-  const cycle = getActiveCycleRow_();
-  const cycleYears = parseCycleAcademicYears_(cycle);
-  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
-  const eligRows = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY).filter(function (e) {
-    return String(e.Cycle_ID) === String(cycle.Cycle_ID);
-  });
-  const appRows = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
-    return String(a.Cycle_ID) === String(cycle.Cycle_ID) && String(a.Status) === 'SUBMITTED';
-  });
+  const opts = (options && typeof options === 'object') ? options : {};
+  const dryRun = Boolean(opts.dryRun);
+  const replaceUnsentProposed = Boolean(opts.replaceUnsentProposed);
+  const showUiAlert = Boolean(opts.showUiAlert);
 
-  const rawForecastAll = readLiveForecastRows_();
-  const rawForecast = filterForecastRowsForCycle_(rawForecastAll, cycle);
-  const forecast = rawForecast.map(function (r) {
-    const p = String(r.Prefix || '').trim();
-    const n = String(r['Course #'] || '').trim();
-    const q = String(r.Quarter || '').trim();
-    const y = String(r.Year || '').trim();
-    const qUp = q.toUpperCase();
-    const qKey = /^(AU|FA)/.test(qUp) ? 'AU' : /^(WI|WT)/.test(qUp) ? 'WI' : /^SP/.test(qUp) ? 'SP' : qUp.slice(0, 2);
-    return {
-      quarterKey: qKey,
-      quarterLabel: (cycleYears.labels && cycleYears.labels[qKey]) || (q + ' ' + y).trim(),
-      prefixKey: p.replace(/\s+/g, '').toUpperCase(),
-      displayCode: (p + ' ' + n).trim(),
-      normalizedCode: normCodeKey_(p + n),
-      tasNeeded: Number(r['# TAs'] || 0)
-    };
-  }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
-
-  const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
-  const unlistedKeys = typeof findUnlistedForecastCourseKeys_ === 'function'
-    ? findUnlistedForecastCourseKeys_(forecast, mapRows, catalogRows)
-    : Array.from(new Set(
-        forecast.filter(function (c) {
-          return !mapRows.some(function (m) { return expandCourseCodeKeys_(m.Course_Code).indexOf(c.normalizedCode) !== -1; });
-        }).map(function (c) { return c.normalizedCode; })
-      ));
-
-  const eligByAppId = {};
-  eligRows.forEach(function (e) {
-    if (!eligByAppId[e.Application_ID]) eligByAppId[e.Application_ID] = [];
-    eligByAppId[e.Application_ID].push(e.Criterion_ID);
-  });
-
-  let progressActionRows = [];
-  try {
-    if (CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) {
-      progressActionRows = readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS);
+  const execute = function () {
+    const reqCid = String(requestedCycleId || '').trim();
+    let cycle = null;
+    if (reqCid) {
+      const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
+      cycle = allCycles.find(function (c) {
+        return String(c.Cycle_ID || '').trim().toLowerCase() === reqCid.toLowerCase();
+      }) || null;
+      if (!cycle) throw new Error('Cycle not found in Cycles tab: ' + reqCid);
+    } else {
+      cycle = getActiveCycleRow_();
     }
-  } catch (e) {
-    progressActionRows = [];
-  }
-  const policy37Alerts = typeof getActivePolicy37BlockingAlerts_ === 'function'
-    ? getActivePolicy37BlockingAlerts_(progressActionRows)
-    : {};
 
-  const preparedApps = appRows.map(function (a) {
-    let priorCourses = [];
-    try {
-      priorCourses = JSON.parse(a.Prior_TA_Courses_JSON || '[]').map(function (p) { return p.courseCode; }).filter(Boolean);
-    } catch (e) {}
-    const funded = effectiveFundedFlags_(a);
-    const emailLower = String(a.Student_Email || '').trim().toLowerCase();
-    const p37 = policy37Alerts[emailLower] || null;
-    return {
-      applicationId: a.Application_ID,
-      name: (String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim(),
-      email: a.Student_Email,
-      emailLower: emailLower,
-      program: a.Program || '',
-      isEligible: String(a.Academic_Alert || '').toUpperCase().indexOf('YES') === -1 && !(p37 && p37.blocksTaEligibility),
-      guaranteedFunding: { AU: funded.AU, WI: funded.WI, SP: funded.SP },
-      available: {
-        AU: String(a.Avail_AU || 'YES').toUpperCase() !== 'NO',
-        WI: String(a.Avail_WI || 'YES').toUpperCase() !== 'NO',
-        SP: String(a.Avail_SP || 'YES').toUpperCase() !== 'NO'
-      },
-      taCount: Number(a.Prior_TA_Count || priorCourses.length || 0),
-      seniorityScore: seniorityScoreFromText_(a.Seniority),
-      seniorityText: a.Seniority || '',
-      isReady: /YES|INTEND/i.test(String(a.Teaching_UW_Status || '')),
-      acmScore: a.OEA_Mean_ACM !== '' && a.OEA_Mean_ACM !== null ? Number(a.OEA_Mean_ACM) : null,
-      cvSubmitted: Boolean(String(a.CV_File_ID || '').trim()),
-      transcriptSubmitted: Boolean(String(a.Transcript_File_ID || '').trim()),
-      timestampMs: a.Submitted_At ? new Date(a.Submitted_At).getTime() : 0,
-      eligibilityMap: buildStructuredEligibilityMap_(eligByAppId[a.Application_ID] || [], mapRows, priorCourses, unlistedKeys)
-    };
-  });
-
-  const out = runAllocationAlgorithm_(preparedApps, forecast);
-
-  // Write Ranked_Applicants for this cycle only (preserving any other cycles' ranked rows)
-  const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
-  const rankHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
-  const keptRankRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
-    return String(r.Cycle_ID || '').trim() !== String(cycle.Cycle_ID);
-  });
-  const newRankRows = out.rankedResults.map(function (r) {
-    r.Cycle_ID = cycle.Cycle_ID;
-    return r;
-  });
-  const allRankRows = keptRankRows.concat(newRankRows);
-  if (rankTab.getLastRow() > 1) rankTab.getRange(2, 1, rankTab.getLastRow() - 1, rankHeaders.length).clearContent();
-  if (allRankRows.length) {
-    rankTab.getRange(2, 1, allRankRows.length, rankHeaders.length).setValues(
-      allRankRows.map(function (r) {
-        return rankHeaders.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
-      })
-    );
-  }
-
-  // Non-destructively add new PROPOSED slots to Assignments (preserving existing manual edits & GPC_Notes)
-  const existingAsg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (x) {
-    return String(x.Cycle_ID) === String(cycle.Cycle_ID);
-  });
-  const existingSlotKeys = new Set(existingAsg.map(function (x) {
-    return [x.Quarter, normCodeKey_(x.Course_Code), String(x.Slot_Index)].join('|');
-  }));
-
-  const now = new Date().toISOString();
-  let forecastMeta = null;
-  let instDir = null;
-  try {
-    if (typeof extractForecastMetadata_ === 'function') {
-      forecastMeta = extractForecastMetadata_(rawForecast, readTabObjects_(CONFIG.TABS.COURSES));
-    }
-    if (typeof resolveInstructorDirectory_ === 'function') {
-      instDir = resolveInstructorDirectory_(false);
-    }
-  } catch (e) {}
-
-  let addedSlots = 0;
-  out.proposedAssignments.forEach(function (p) {
-    const slotKey = [p.Quarter, normCodeKey_(p.Course_Code), String(p.Slot_Index)].join('|');
-    if (existingSlotKeys.has(slotKey)) return;
-    const qShort = String(p.Quarter || '').slice(0, 2).toUpperCase();
-    const cStart = qShort === 'AU' ? cycle.Contract_Start_AU : (qShort === 'WI' ? cycle.Contract_Start_WI : cycle.Contract_Start_SP);
-    const meta = (forecastMeta && typeof lookupForecastMeta_ === 'function')
-      ? lookupForecastMeta_(forecastMeta, p.Quarter, p.Course_Code)
-      : null;
-    const instName = (meta && meta.instructorName) || '';
-    const sched = (meta && meta.schedule) || '';
-    const instEmail = (instName && instDir && typeof matchInstructorEmail_ === 'function')
-      ? matchInstructorEmail_(instName, instDir.gradReviewInstructors, instDir.peopleDirectory, instDir.extraInstructors).email
-      : '';
-    appendTabObject_(CONFIG.TABS.ASSIGNMENTS, {
-      Assignment_ID: 'ASG-' + cycle.Cycle_ID + '-' + normCodeKey_(p.Course_Code) + '-' + qShort + '-' + p.Slot_Index,
-      Cycle_ID: cycle.Cycle_ID,
-      Quarter: p.Quarter,
-      Course_Code: p.Course_Code,
-      Slot_Index: p.Slot_Index,
-      Meeting_Schedule: sched,
-      Instructor_Name: instName,
-      Instructor_Email: instEmail,
-      Contract_Start_Date: cStart || '',
-      TA_Name: p.TA_Name,
-      TA_Email: p.TA_Email,
-      TA_Program: p.TA_Program,
-      Guaranteed_Funding_Quarter: p.Guaranteed_Funding_Quarter,
-      Credential_Strength: p.Credential_Strength,
-      Assignment_Source: p.Assignment_Source,
-      Assignment_Status: 'PROPOSED',
-      Job_Desc_Status: 'NOT_SENT',
-      Updated_At: now,
-      Updated_By: actor
+    const cycleYears = parseCycleAcademicYears_(cycle);
+    const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+    const eligRows = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY).filter(function (e) {
+      return String(e.Cycle_ID) === String(cycle.Cycle_ID);
     });
-    addedSlots++;
-  });
+    const allCycleApps = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
+      return String(a.Cycle_ID) === String(cycle.Cycle_ID);
+    });
+    const appRows = allCycleApps.filter(function (a) {
+      return String(a.Status || '').trim().toUpperCase() === 'SUBMITTED';
+    });
+    const draftCount = allCycleApps.filter(function (a) {
+      return String(a.Status || '').trim().toUpperCase() !== 'SUBMITTED';
+    }).length;
+    const fundingFlaggedCount = appRows.filter(function (a) {
+      const st = String(a.Funding_Verification_Status || '').trim().toUpperCase();
+      return st === 'MISMATCH' || st === 'NEEDS_REVIEW' || st === 'MISSING_LETTER';
+    }).length;
 
-  logAudit_('RUN_RANKING', 'Cycle', cycle.Cycle_ID, '', out.rankedResults.length + ' ranked', {
-    addedSlots: addedSlots, displacements: out.displacements.length, warnings: out.warnings.length
-  });
+    let seniorityMismatchCount = 0;
+    try {
+      const gradStudents = (typeof readGradReviewStudentsSafe_ === 'function')
+        ? readGradReviewStudentsSafe_()
+        : [];
+      if (typeof buildSeniorityMismatchAudit_ === 'function' && gradStudents.length) {
+        seniorityMismatchCount = buildSeniorityMismatchAudit_(appRows, gradStudents).count || 0;
+      }
+    } catch (e) {}
+
+    const rawForecastAll = readLiveForecastRows_();
+    const rawForecast = filterForecastRowsForCycle_(rawForecastAll, cycle);
+    const forecast = rawForecast.map(function (r) {
+      const p = String(r.Prefix || '').trim();
+      const n = String(r['Course #'] || '').trim();
+      const q = String(r.Quarter || '').trim();
+      const y = String(r.Year || '').trim();
+      const qUp = q.toUpperCase();
+      const qKey = /^(AU|FA)/.test(qUp) ? 'AU' : /^(WI|WT)/.test(qUp) ? 'WI' : /^SP/.test(qUp) ? 'SP' : qUp.slice(0, 2);
+      return {
+        quarterKey: qKey,
+        quarterLabel: (cycleYears.labels && cycleYears.labels[qKey]) || (q + ' ' + y).trim(),
+        prefixKey: p.replace(/\s+/g, '').toUpperCase(),
+        displayCode: (p + ' ' + n).trim(),
+        normalizedCode: normCodeKey_(p + n),
+        tasNeeded: Number(r['# TAs'] || 0)
+      };
+    }).filter(function (c) { return c.normalizedCode && c.tasNeeded > 0; });
+    const forecastSlotCount = forecast.reduce(function (sum, c) { return sum + Number(c.tasNeeded || 0); }, 0);
+
+    const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+    const unlistedKeys = typeof findUnlistedForecastCourseKeys_ === 'function'
+      ? findUnlistedForecastCourseKeys_(forecast, mapRows, catalogRows)
+      : Array.from(new Set(
+          forecast.filter(function (c) {
+            return !mapRows.some(function (m) { return expandCourseCodeKeys_(m.Course_Code).indexOf(c.normalizedCode) !== -1; });
+          }).map(function (c) { return c.normalizedCode; })
+        ));
+
+    const eligByAppId = {};
+    eligRows.forEach(function (e) {
+      if (!eligByAppId[e.Application_ID]) eligByAppId[e.Application_ID] = [];
+      eligByAppId[e.Application_ID].push(e.Criterion_ID);
+    });
+
+    // Wave AO3 (AN2): Read Policy 3.7 alerts from separated Graduate Review advising spreadsheet first
+    let progressActionRows = [];
+    try {
+      if (CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) {
+        if (typeof readAdvisingTabObjects_ === 'function') {
+          progressActionRows = readAdvisingTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS, getSettings_());
+        } else {
+          progressActionRows = readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS);
+        }
+      }
+    } catch (e) {
+      try { progressActionRows = readTabObjects_(CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS); } catch (_) { progressActionRows = []; }
+    }
+    const policy37Alerts = typeof getActivePolicy37BlockingAlerts_ === 'function'
+      ? getActivePolicy37BlockingAlerts_(progressActionRows)
+      : {};
+
+    let policy37BlockedCount = 0;
+    const preparedApps = appRows.map(function (a) {
+      let priorCourses = [];
+      try {
+        priorCourses = JSON.parse(a.Prior_TA_Courses_JSON || '[]').map(function (p) { return p.courseCode; }).filter(Boolean);
+      } catch (e) {}
+      const funded = effectiveFundedFlags_(a);
+      const emailLower = String(a.Student_Email || '').trim().toLowerCase();
+      const p37 = policy37Alerts[emailLower] || null;
+      if (p37 && p37.blocksTaEligibility) policy37BlockedCount++;
+      return {
+        applicationId: a.Application_ID,
+        name: (String(a.First_Name || '') + ' ' + String(a.Last_Name || '')).trim(),
+        email: a.Student_Email,
+        emailLower: emailLower,
+        program: a.Program || '',
+        isEligible: String(a.Academic_Alert || '').toUpperCase().indexOf('YES') === -1 && !(p37 && p37.blocksTaEligibility),
+        guaranteedFunding: { AU: funded.AU, WI: funded.WI, SP: funded.SP },
+        available: {
+          AU: String(a.Avail_AU || 'YES').toUpperCase() !== 'NO',
+          WI: String(a.Avail_WI || 'YES').toUpperCase() !== 'NO',
+          SP: String(a.Avail_SP || 'YES').toUpperCase() !== 'NO'
+        },
+        taCount: Number(a.Prior_TA_Count || priorCourses.length || 0),
+        seniorityScore: seniorityScoreFromText_(a.Seniority),
+        seniorityText: a.Seniority || '',
+        isReady: /YES|INTEND/i.test(String(a.Teaching_UW_Status || '')),
+        acmScore: a.OEA_Mean_ACM !== '' && a.OEA_Mean_ACM !== null ? Number(a.OEA_Mean_ACM) : null,
+        cvSubmitted: Boolean(String(a.CV_File_ID || '').trim()),
+        transcriptSubmitted: Boolean(String(a.Transcript_File_ID || '').trim()),
+        timestampMs: a.Submitted_At ? new Date(a.Submitted_At).getTime() : 0,
+        eligibilityMap: buildStructuredEligibilityMap_(eligByAppId[a.Application_ID] || [], mapRows, priorCourses, unlistedKeys)
+      };
+    });
+
+    const out = runAllocationAlgorithm_(preparedApps, forecast);
+
+    const existingAsg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (x) {
+      return String(x.Cycle_ID) === String(cycle.Cycle_ID);
+    });
+    const slotPlan = classifyExistingAssignmentSlots_(existingAsg, out.proposedAssignments);
+
+    const readiness = {
+      submittedCount: appRows.length,
+      draftCount: draftCount,
+      fundingFlaggedCount: fundingFlaggedCount,
+      seniorityMismatchCount: seniorityMismatchCount,
+      policy37BlockedCount: policy37BlockedCount,
+      forecastCourseCount: forecast.length,
+      forecastSlotCount: forecastSlotCount
+    };
+
+    if (dryRun) {
+      return {
+        dryRun: true,
+        cycleId: cycle.Cycle_ID,
+        readiness: readiness,
+        summary: {
+          rankedRowCount: out.rankedResults.length,
+          proposedSlotCount: out.proposedAssignments.length,
+          newSlotsToAdd: replaceUnsentProposed ? slotPlan.newSlotsIfReplace : slotPlan.newSlotsKeepAll,
+          newSlotsKeepAll: slotPlan.newSlotsKeepAll,
+          newSlotsIfReplace: slotPlan.newSlotsIfReplace,
+          existingSlotCount: slotPlan.totalExisting,
+          preservedSlotCount: replaceUnsentProposed ? slotPlan.protectedCount : slotPlan.totalExisting,
+          protectedSlotCount: slotPlan.protectedCount,
+          replaceableProposedCount: slotPlan.replaceableProposedCount,
+          displacementCount: out.displacements.length,
+          warningCount: out.warnings.length
+        },
+        displacements: out.displacements.slice(0, 20),
+        warnings: out.warnings.slice(0, 20),
+        previewSlots: out.proposedAssignments.slice(0, 30).map(function (p) {
+          return {
+            quarter: p.Quarter,
+            course: p.Course_Code,
+            slotIndex: p.Slot_Index,
+            taName: p.TA_Name,
+            taEmail: p.TA_Email,
+            funded: p.Guaranteed_Funding_Quarter,
+            strength: p.Credential_Strength
+          };
+        })
+      };
+    }
+
+    // Write Ranked_Applicants for this cycle only (preserving any other cycles' ranked rows)
+    const rankTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
+    const rankHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
+    const keptRankRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
+      return String(r.Cycle_ID || '').trim() !== String(cycle.Cycle_ID);
+    });
+    const newRankRows = out.rankedResults.map(function (r) {
+      r.Cycle_ID = cycle.Cycle_ID;
+      return r;
+    });
+    const allRankRows = keptRankRows.concat(newRankRows);
+    if (rankTab.getLastRow() > 1) rankTab.getRange(2, 1, rankTab.getLastRow() - 1, rankHeaders.length).clearContent();
+    if (allRankRows.length) {
+      rankTab.getRange(2, 1, allRankRows.length, rankHeaders.length).setValues(
+        allRankRows.map(function (r) {
+          return rankHeaders.map(function (h) { return r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        })
+      );
+    }
+
+    // Optionally remove un-sent PROPOSED slots without manual GPC_Notes before repopulating
+    let removedUnsentCount = 0;
+    if (replaceUnsentProposed && slotPlan.replaceableRows.length) {
+      const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
+      const rowNums = slotPlan.replaceableRows
+        .map(function (r) { return Number(r.rowIndex || 0); })
+        .filter(function (n) { return n >= 2; })
+        .sort(function (a, b) { return b - a; });
+      rowNums.forEach(function (rn) {
+        asgTab.deleteRow(rn);
+        removedUnsentCount++;
+      });
+    }
+
+    const activeSkipKeys = replaceUnsentProposed ? slotPlan.protectedKeys : slotPlan.allExistingKeys;
+    const now = new Date().toISOString();
+    let forecastMeta = null;
+    let instDir = null;
+    try {
+      if (typeof extractForecastMetadata_ === 'function') {
+        forecastMeta = extractForecastMetadata_(rawForecast, readTabObjects_(CONFIG.TABS.COURSES));
+      }
+      if (typeof resolveInstructorDirectory_ === 'function') {
+        instDir = resolveInstructorDirectory_(false);
+      }
+    } catch (e) {}
+
+    let addedSlots = 0;
+    out.proposedAssignments.forEach(function (p) {
+      const slotKey = [p.Quarter, normCodeKey_(p.Course_Code), String(p.Slot_Index)].join('|');
+      if (activeSkipKeys[slotKey]) return;
+      const qShort = String(p.Quarter || '').slice(0, 2).toUpperCase();
+      const cStart = qShort === 'AU' ? cycle.Contract_Start_AU : (qShort === 'WI' ? cycle.Contract_Start_WI : cycle.Contract_Start_SP);
+      const meta = (forecastMeta && typeof lookupForecastMeta_ === 'function')
+        ? lookupForecastMeta_(forecastMeta, p.Quarter, p.Course_Code)
+        : null;
+      const instName = (meta && meta.instructorName) || '';
+      const sched = (meta && meta.schedule) || '';
+      const instEmail = (instName && instDir && typeof matchInstructorEmail_ === 'function')
+        ? matchInstructorEmail_(instName, instDir.gradReviewInstructors, instDir.peopleDirectory, instDir.extraInstructors).email
+        : '';
+      appendTabObject_(CONFIG.TABS.ASSIGNMENTS, {
+        Assignment_ID: 'ASG-' + cycle.Cycle_ID + '-' + normCodeKey_(p.Course_Code) + '-' + qShort + '-' + p.Slot_Index,
+        Cycle_ID: cycle.Cycle_ID,
+        Quarter: p.Quarter,
+        Course_Code: p.Course_Code,
+        Slot_Index: p.Slot_Index,
+        Meeting_Schedule: sched,
+        Instructor_Name: instName,
+        Instructor_Email: instEmail,
+        Contract_Start_Date: cStart || '',
+        TA_Name: p.TA_Name,
+        TA_Email: p.TA_Email,
+        TA_Program: p.TA_Program,
+        Guaranteed_Funding_Quarter: p.Guaranteed_Funding_Quarter,
+        Credential_Strength: p.Credential_Strength,
+        Assignment_Source: p.Assignment_Source,
+        Assignment_Status: 'PROPOSED',
+        Job_Desc_Status: 'NOT_SENT',
+        Updated_At: now,
+        Updated_By: actor
+      });
+      addedSlots++;
+    });
+
+    logAudit_('RUN_RANKING', 'Cycle', cycle.Cycle_ID, '', out.rankedResults.length + ' ranked', {
+      addedSlots: addedSlots,
+      removedUnsentCount: removedUnsentCount,
+      replaceUnsentProposed: replaceUnsentProposed,
+      displacements: out.displacements.length,
+      warnings: out.warnings.length
+    });
+    if (showUiAlert) {
+      try {
+        SpreadsheetApp.getUi().alert(
+          'Ranking complete (' + cycle.Cycle_ID + '): ' + out.rankedResults.length + ' ranked rows, ' + addedSlots + ' new proposed assignment slots added, ' +
+          out.displacements.length + ' Pass 1B displacement(s), ' + out.warnings.length + ' warning(s).'
+        );
+      } catch (e) {}
+    }
+    return {
+      dryRun: false,
+      cycleId: cycle.Cycle_ID,
+      readiness: readiness,
+      summary: {
+        rankedRowCount: out.rankedResults.length,
+        proposedSlotCount: out.proposedAssignments.length,
+        addedSlots: addedSlots,
+        removedUnsentCount: removedUnsentCount,
+        preservedSlotCount: replaceUnsentProposed ? slotPlan.protectedCount : slotPlan.totalExisting,
+        displacementCount: out.displacements.length,
+        warningCount: out.warnings.length
+      },
+      displacements: out.displacements,
+      warnings: out.warnings,
+      rankedResults: out.rankedResults,
+      proposedAssignments: out.proposedAssignments
+    };
+  };
+
+  if (dryRun) return execute();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
   try {
-    SpreadsheetApp.getUi().alert(
-      'Ranking complete: ' + out.rankedResults.length + ' ranked rows, ' + addedSlots + ' new proposed assignment slots added, ' +
-      out.displacements.length + ' Pass 1B displacement(s), ' + out.warnings.length + ' warning(s).'
-    );
-  } catch (e) {}
-  return out;
+    return execute();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function previewRankingForCycle(cycleId, options) {
+  return runRankingForCycle_(cycleId, Object.assign({}, options || {}, { dryRun: true, showUiAlert: false }));
+}
+
+function runRankingForCycleFromLaunch(cycleId, options) {
+  return runRankingForCycle_(cycleId, Object.assign({}, options || {}, { dryRun: false, showUiAlert: false }));
+}
+
+function runRankingAndPopulateAssignments() {
+  return runRankingForCycle_(null, { dryRun: false, replaceUnsentProposed: false, showUiAlert: true });
 }
 
 function initializeAllSheets() {
@@ -712,6 +916,10 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     parseCycleAcademicYears_,
     filterForecastRowsForCycle_,
+    classifyExistingAssignmentSlots_,
+    runRankingForCycle_,
+    previewRankingForCycle,
+    runRankingForCycleFromLaunch,
     importSeedBundleJson
   };
 }

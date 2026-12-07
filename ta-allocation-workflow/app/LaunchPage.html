@@ -1770,8 +1770,11 @@
       const readyCount = checklistItems.filter(it => it.done).length;
       const checklistOpen = SUB_DETAILS_OPEN.subGoLiveAppsChecklist ? ' open' : '';
       const activePortalCid = String(d.activePortalCycleId || '').trim();
+      const portalMismatchTip = (activePortalCid && cid && activePortalCid.toLowerCase() !== cid.toLowerCase())
+        ? ('Cycle Mismatch: You are viewing cycle ' + cid + ', but live student and faculty portals (?view=apply, ?view=faculty-update, ?view=ase-doc) currently serve ' + activePortalCid + '. How to resolve: click "Set as Active Cycle" in the Launch Control Center header to switch live portals to ' + cid + ', or switch the cycle selector back to ' + activePortalCid + '.')
+        : '';
       const portalMismatchTag = (activePortalCid && cid && activePortalCid.toLowerCase() !== cid.toLowerCase())
-        ? '<span class="tag alert">Live ?view=apply currently serves ' + esc(activePortalCid) + '</span>'
+        ? '<span class="tag alert"' + tipAttrs(portalMismatchTip) + '>Live ?view=apply currently serves ' + esc(activePortalCid) + '</span>'
         : '';
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subCallForApps">' +
@@ -1844,7 +1847,22 @@
         : '<p class="muted" style="margin:6px 0 0">Rank and create student TA assignments on the Allocation Workbench first, then send Annual TA Appointment Offers (TA-0) here or from the Workbench.</p>';
 
       const autoFillTip = 'Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from 5 UW sources (Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages) without overwriting manual edits.';
+      const wbUrlA6 = (d && d.appUrl ? d.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
+      const rankPreviewTip = 'Runs the ASE Part I Section C filtering and ranking algorithm in dry-run preview mode for ' + cid + ' (writes nothing) so you can inspect readiness, new proposed slots, displacements, and warnings before populating Assignments.';
       return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subRunRanking">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">ASE Filtering &amp; Ranking (Applications &rarr; Assignments)</span>' +
+            '<span id="rankingEngineBadge" class="tag">ASE Part I &sect;C Engine</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">Filters submitted applications for <code>' + esc(cid) + '</code> (enforcing UW Policy 3.7 alerts from Graduate Review), ranks candidates per course by ASE priority rules (guaranteed funding with Pass 1B displacement protection, course eligibility, seniority, prior TA count, readiness, OEA ACM), and populates <code>Ranked_Applicants</code> and non-destructive <code>PROPOSED</code> rows in <code>Assignments</code>.</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<button type="button" class="btn" id="btnPreviewRanking" onclick="previewRankingFromLaunch(this)"' + tipAttrs(rankPreviewTip) + '>Preview &amp; Run ASE Ranking (' + esc(cid) + ')</button>' +
+            '<a class="btn secondary" target="_blank" rel="noopener" href="' + esc(wbUrlA6) + '"' + tipAttrs('Opens the Allocation Workbench Assignments tab for ' + cid + '.') + '>Open Workbench Assignments ↗</a>' +
+            renderStatusSpan('rankingRunMsg') +
+          '</div>' +
+          '<div id="rankingPreviewBox" style="margin-top:8px"></div>' +
+        '</div>' +
         '<div class="task-tool-card" id="subAnnualOffers">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Annual TA Appointment Offers (TA-0)</span>' +
@@ -1869,6 +1887,129 @@
           '</div>' +
         '</div>' +
       '</div>';
+    }
+
+    let LAST_RANKING_PREVIEW = null;
+
+    function renderRankingPreviewBox(res) {
+      LAST_RANKING_PREVIEW = res || null;
+      const box = document.getElementById('rankingPreviewBox');
+      if (!box) return;
+      if (!res) { box.innerHTML = ''; return; }
+      const rd = res.readiness || {};
+      const sm = res.summary || {};
+      const cid = String(res.cycleId || ACTIVE_CYCLE_ID || '').trim();
+      const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
+      const wbAppsUrl = wbUrl + '&tab=applications#applications';
+
+      const flags = [];
+      if (rd.draftCount > 0) flags.push('<span class="tag warn">' + rd.draftCount + ' unsubmitted draft(s)</span>');
+      if (rd.fundingFlaggedCount > 0) flags.push('<span class="tag alert">' + rd.fundingFlaggedCount + ' funding letter(s) need review / mismatch</span>');
+      if (rd.seniorityMismatchCount > 0) flags.push('<span class="tag warn">' + rd.seniorityMismatchCount + ' seniority check(s) vs. MyGrad</span>');
+      if (rd.policy37BlockedCount > 0) flags.push('<span class="tag alert">' + rd.policy37BlockedCount + ' blocked by Policy 3.7</span>');
+
+      const warningsList = Array.isArray(res.warnings) && res.warnings.length
+        ? '<div class="warnbox" style="margin-top:6px;padding:7px 10px;background:#FFF6E5;border-left:3px solid #8A5A00;font-size:12px"><strong>Warnings (' + res.warnings.length + '):</strong><ul style="margin:4px 0 0;padding-left:18px">' +
+            res.warnings.slice(0, 8).map(w => '<li>' + esc(typeof w === 'string' ? w : JSON.stringify(w)) + '</li>').join('') +
+          '</ul></div>'
+        : '';
+
+      const dispList = Array.isArray(res.displacements) && res.displacements.length
+        ? '<div style="margin-top:6px;font-size:12px;color:var(--dark)"><strong>Pass 1B Guaranteed-Funding Displacements (' + res.displacements.length + '):</strong> ' +
+            res.displacements.slice(0, 6).map(d => esc(typeof d === 'string' ? d : (d.course || d.student || JSON.stringify(d)))).join('; ') + '</div>'
+        : '';
+
+      const replaceChkHtml = Number(sm.replaceableProposedCount || 0) > 0
+        ? '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;cursor:pointer">' +
+            '<input type="checkbox" id="chkReplaceUnsentProposed" onchange="updateRankingConfirmCount()">' +
+            '<span>Replace <strong>' + Number(sm.replaceableProposedCount) + '</strong> un-sent <code>PROPOSED</code> slot(s) without GPC notes (keeps all ' + Number(sm.protectedSlotCount || 0) + ' sent/accepted/manual slot(s) untouched)</span>' +
+          '</label>'
+        : '';
+
+      const previewTableHtml = Array.isArray(res.previewSlots) && res.previewSlots.length
+        ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--primary)">Preview proposed assignments (' + Number(sm.proposedSlotCount || res.previewSlots.length) + ' total; showing first ' + res.previewSlots.length + ')</summary>' +
+            '<div style="overflow-x:auto;margin-top:6px"><table class="mini-table"><thead><tr><th>Quarter</th><th>Course</th><th>Slot</th><th>Proposed TA</th><th>Funding</th><th>Strength</th></tr></thead><tbody>' +
+              res.previewSlots.map(p =>
+                '<tr><td>' + esc(p.quarter) + '</td><td><strong>' + esc(p.course) + '</strong></td><td>#' + esc(p.slotIndex) + '</td><td>' + esc(p.taName || p.taEmail) + '</td><td>' + esc(p.funded || 'No') + '</td><td>' + esc(p.strength || '—') + '</td></tr>'
+              ).join('') +
+            '</tbody></table></div></details>'
+        : '';
+
+      box.innerHTML =
+        '<div style="border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:4px;padding:10px 12px;background:#FAF9FC">' +
+          '<div style="font-size:12.5px;margin-bottom:4px"><strong>Dry-Run Readiness (' + esc(cid) + '):</strong> ' +
+            '<strong>' + Number(rd.submittedCount || 0) + '</strong> submitted application(s) · ' +
+            '<strong>' + Number(rd.forecastCourseCount || 0) + '</strong> forecast course(s) (' + Number(rd.forecastSlotCount || 0) + ' TA slot(s))' +
+            (flags.length ? (' · ' + flags.join(' ') + ' <a target="_blank" rel="noopener" href="' + esc(wbAppsUrl) + '" style="font-size:11.5px;margin-left:4px">Review Applications ↗</a>') : '') +
+          '</div>' +
+          '<div id="rankingImpactLine" style="font-size:12.5px"><strong>Will write:</strong> ' +
+            '<strong>' + Number(sm.rankedRowCount || 0) + '</strong> ranked row(s) to <code>Ranked_Applicants</code>, add <strong>' + Number(sm.newSlotsKeepAll || 0) + '</strong> new <code>PROPOSED</code> slot(s) to <code>Assignments</code>, and preserve <strong>' + Number(sm.existingSlotCount || 0) + '</strong> existing slot(s) untouched.' +
+          '</div>' +
+          warningsList + dispList + replaceChkHtml + previewTableHtml +
+          '<div class="actions" style="margin-top:10px">' +
+            '<button type="button" class="btn" id="btnConfirmRunRanking" onclick="confirmRunRankingFromLaunch(this)"' + (Number(rd.submittedCount || 0) === 0 ? ' disabled' : '') + tipAttrs('Runs locked ASE ranking and writes Ranked_Applicants + non-destructive PROPOSED Assignments for ' + cid + '.') + '>Confirm &amp; Populate Assignments</button>' +
+            '<button type="button" class="btn secondary" onclick="renderRankingPreviewBox(null)"' + tipAttrs('Closes the dry-run preview without writing to the spreadsheet.') + '>Cancel</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function updateRankingConfirmCount() {
+      if (!LAST_RANKING_PREVIEW) return;
+      const sm = LAST_RANKING_PREVIEW.summary || {};
+      const chk = document.getElementById('chkReplaceUnsentProposed');
+      const replaceOn = Boolean(chk && chk.checked);
+      const line = document.getElementById('rankingImpactLine');
+      if (!line) return;
+      const addCnt = replaceOn ? Number(sm.newSlotsIfReplace || 0) : Number(sm.newSlotsKeepAll || 0);
+      const keepCnt = replaceOn ? Number(sm.protectedSlotCount || 0) : Number(sm.existingSlotCount || 0);
+      line.innerHTML = '<strong>Will write:</strong> ' +
+        '<strong>' + Number(sm.rankedRowCount || 0) + '</strong> ranked row(s) to <code>Ranked_Applicants</code>' +
+        (replaceOn ? (', replace <strong>' + Number(sm.replaceableProposedCount || 0) + '</strong> un-sent <code>PROPOSED</code> slot(s)') : '') +
+        ', add <strong>' + addCnt + '</strong> <code>PROPOSED</code> slot(s) to <code>Assignments</code>, and preserve <strong>' + keepCnt + '</strong> existing slot(s) untouched.';
+    }
+
+    function previewRankingFromLaunch(btn) {
+      const cyc = (DASH && DASH.cycle) || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
+      const targetBtn = btn || document.getElementById('btnPreviewRanking');
+      setBtnBusy(targetBtn, true);
+      setMsg('rankingRunMsg', 'Running dry-run ASE ranking preview for ' + cid + '...', 'busy');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(targetBtn, false);
+          renderRankingPreviewBox(res);
+          const sm = (res && res.summary) || {};
+          setMsg('rankingRunMsg', 'Preview ready: ' + Number(sm.rankedRowCount || 0) + ' ranked rows, ' + Number(sm.newSlotsKeepAll || 0) + ' new proposed slot(s). Review below before confirming.', 'ok');
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(targetBtn, false);
+          setMsg('rankingRunMsg', 'Preview error: ' + (e && e.message ? e.message : String(e)), 'bad');
+        })
+        .previewRankingForCycle(cid, { replaceUnsentProposed: false });
+    }
+
+    function confirmRunRankingFromLaunch(btn) {
+      const cyc = (DASH && DASH.cycle) || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
+      const chk = document.getElementById('chkReplaceUnsentProposed');
+      const replaceOn = Boolean(chk && chk.checked);
+      const targetBtn = btn || document.getElementById('btnConfirmRunRanking');
+      setBtnBusy(targetBtn, true);
+      setMsg('rankingRunMsg', 'Populating Ranked_Applicants & Assignments for ' + cid + '...', 'busy');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(targetBtn, false);
+          const sm = (res && res.summary) || {};
+          const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
+          setMsgHtml('rankingRunMsg', 'Ranking complete (' + esc(cid) + '): ' + Number(sm.rankedRowCount || 0) + ' ranked row(s), ' + Number(sm.addedSlots || 0) + ' proposed slot(s) added, ' + Number(sm.preservedSlotCount || 0) + ' preserved. <a target="_blank" rel="noopener" href="' + esc(wbUrl) + '">Open Workbench Assignments ↗</a>', 'ok');
+          renderRankingPreviewBox(null);
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(targetBtn, false);
+          setMsg('rankingRunMsg', 'Ranking error: ' + (e && e.message ? e.message : String(e)), 'bad');
+        })
+        .runRankingForCycleFromLaunch(cid, { replaceUnsentProposed: replaceOn });
     }
 
     function sendAnnualOffersFromLaunch(btn) {

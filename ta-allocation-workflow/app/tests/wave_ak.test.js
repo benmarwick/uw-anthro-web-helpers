@@ -166,7 +166,7 @@ test('AK3: buildUnifiedStudentDirectory_ & StudentProfilePage directory + quick-
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(profHtml.includes('function renderDirectoryPage(data)'));
-  assert(profHtml.includes('function renderHeaderQuickSwitcher()'));
+  assert(profHtml.includes('function renderHeaderQuickSwitcher('));
   assert(profHtml.includes('id="dirSearchInput"') && profHtml.includes('id="hdrQuickSwitchInput"'));
   assert(profHtml.includes('.getUnifiedStudentDirectory()'));
 

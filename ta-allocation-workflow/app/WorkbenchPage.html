@@ -3694,7 +3694,7 @@
       const senHtml = '<div id="sumSeniorityAuditBox" style="margin-top:10px"><strong style="font-size:12px">Seniority Check vs. MyGrad (' + senItems.length + '):</strong> ' +
         (senItems.length
           ? senItems.map(m => {
-              const tip = m.name + ': Self-reported ' + m.reportedSeniority + ' vs. MyGrad ' + m.mygradSeniority + '. ' + (m.evidence || '');
+              const tip = buildSeniorityMismatchTip(m);
               return '<span class="tip-cell" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
                 studentProfileLink(m.name, m.email, false) +
                 ' <span class="tag" style="background:#FBF4E2;color:#7A5412;border-color:#D8BE86">Self: ' + esc(m.reportedSeniority) + ' vs. MyGrad: ' + esc(m.mygradSeniority) + '</span>' +
@@ -3885,9 +3885,9 @@
 
         const senMismatchHtml = r.seniorityMismatch
           ? '<div style="margin-top:3px"><span class="tag tip-cell" style="background:#FBF4E2;color:#7A5412;border-color:#D8BE86" data-tip="' +
-              esc('Self-reported ' + r.seniorityMismatch.reportedSeniority + ' vs. MyGrad ' + r.seniorityMismatch.mygradSeniority + '. ' + (r.seniorityMismatch.evidence || '')) +
-              '" aria-label="' + esc('Seniority mismatch: MyGrad shows ' + r.seniorityMismatch.mygradSeniority) +
-              '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.mygradSeniority) + ')</span></div>'
+              esc(buildSeniorityMismatchTip(r.seniorityMismatch)) +
+              '" aria-label="' + esc(buildSeniorityMismatchTip(r.seniorityMismatch)) +
+              '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.mygradSeniority || '?') + ')</span></div>'
           : '';
         return '<tr>' +
           '<td>' + studentProfileLink(r.name, r.email, true) + star + (r.email ? ('<div class="muted">' + esc(r.email) + '</div>') : '') + '</td>' +
@@ -4874,6 +4874,38 @@
       return filtered;
     }
 
+    function buildSeniorityMismatchTip(m) {
+      if (!m) return '';
+      const rep = m.reportedSeniority || m.selfReported || 'unspecified';
+      const mg = m.mygradSeniority || m.inferred || 'unspecified';
+      const ev = m.evidence || m.reason || '';
+      const who = m.name ? (m.name + ': ') : '';
+      return who + 'Self-reported "' + rep + '" vs. MyGrad inferred "' + mg + '".' +
+        (ev ? (' Detail: ' + ev) : '') +
+        ' How to resolve: open the student\'s Unified Profile / MyGrad record to verify candidacy, UW Anthropology MA, external MA, or comps/general exam; if self-reported seniority is inaccurate, edit Applications.Seniority in the Master Spreadsheet before running ASE Ranking (otherwise leave as reported).';
+    }
+
+    function buildAppFundingMismatchTip(r) {
+      const fSelf = (r.selfFundedQuarters || []).join(', ') || 'None';
+      const fVer = (r.verifiedFundedQuarters || []).join(', ') || 'None';
+      const fParsed = r.fundingParsedQuarters || fVer || 'None';
+      const st = String(r.fundingStatus || 'NONE').toUpperCase();
+      if (st === 'MISMATCH') {
+        return 'Funding Mismatch: Self-reported guaranteed funding (' + fSelf + ') does not match the OCR-parsed offer letter / ledger (' + fParsed + ').' +
+          (r.fundingSnippet ? (' Excerpt: "' + r.fundingSnippet.slice(0, 140) + '"') : '') +
+          ' How to resolve: unfold this row (or open Unified Student Profile) to inspect the Funding Offer Letter PDF, confirm the guaranteed quarters, and update Verified_Funded_AU/WI/SP and Funding_Verification_Status to GPC_VERIFIED in Applications (or verify in the Funding Ledger Queue).';
+      }
+      if (st === 'NEEDS_REVIEW' || st === 'AUTO_PARSED') {
+        return 'Funding Needs Review: Self-reported (' + fSelf + '); parsed/ledger (' + fParsed + ').' +
+          (r.fundingSnippet ? (' Excerpt: "' + r.fundingSnippet.slice(0, 140) + '"') : '') +
+          ' How to resolve: open the Funding Offer Letter PDF from this row or the student\'s Unified Profile and click Verify to confirm guaranteed quarters.';
+      }
+      if (st === 'MISSING_LETTER') {
+        return 'Missing Funding Letter: Student claimed guaranteed funding (' + fSelf + ') with no letter uploaded or on file in Student_Funding_Ledger. How to resolve: request the offer letter PDF from the student or confirm existing funding in Student_Funding_Ledger.';
+      }
+      return 'Guaranteed funding: ' + ((r.effectiveFundedQuarters || []).join(', ') || 'None') + ' · Verification: ' + st + (r.fundingSnippet ? ('\n' + r.fundingSnippet) : '');
+    }
+
     function formatAppTimestampShort(iso) {
       const s = String(iso || '').trim();
       if (!s) return '—';
@@ -4926,7 +4958,7 @@
         : '<span class="muted">None assigned yet for this cycle</span>';
 
       const mismatchHtml = r.seniorityMismatch
-        ? '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px"><strong>Seniority Check vs. MyGrad:</strong> Self-reported <em>' + esc(r.seniorityMismatch.selfReported || r.seniority || '—') + '</em> vs. MyGrad inferred <em>' + esc(r.seniorityMismatch.inferred || '—') + '</em>' + (r.seniorityMismatch.reason ? (' (' + esc(r.seniorityMismatch.reason) + ')') : '') + '.</div>'
+        ? '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px" data-tip="' + esc(buildSeniorityMismatchTip(r.seniorityMismatch)) + '" aria-label="' + esc(buildSeniorityMismatchTip(r.seniorityMismatch)) + '"><strong>Seniority Check vs. MyGrad:</strong> Self-reported <em>' + esc(r.seniorityMismatch.reportedSeniority || r.seniority || '—') + '</em> vs. MyGrad inferred <em>' + esc(r.seniorityMismatch.mygradSeniority || '—') + '</em>.' + (r.seniorityMismatch.evidence ? (' ' + esc(r.seniorityMismatch.evidence)) : '') + ' <strong>To resolve:</strong> verify candidacy / MA / external MA in MyGrad and update <code>Applications.Seniority</code> in the Master Spreadsheet if needed before running ASE Ranking.</div>'
         : '';
       const p37Html = r.policy37Alert
         ? '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px"><strong>UW Policy 3.7 Alert:</strong> ' + esc(r.policy37Alert.stage || 'ALERT') + (r.policy37Alert.quarter ? (' (' + esc(r.policy37Alert.quarter) + ')') : '') + ' — blocks TA eligibility until resolved.</div>'
@@ -5022,11 +5054,13 @@
         const stCls = r.status === 'SUBMITTED' ? 'tag ok' : 'tag warn';
         const qStr = (r.availQuarters || []).join(', ') || 'None';
         const fQuarters = (r.effectiveFundedQuarters || []).join(', ');
+        const fundTip = buildAppFundingMismatchTip(r);
         const fundBadge = r.hasGuaranteedFunding
-          ? ('<span class="tag ' + (r.fundingStatus === 'VERIFIED' ? 'ok' : (r.fundingStatus === 'NEEDS_REVIEW' ? 'alert' : 'warn')) + '" data-tip="' + esc('Guaranteed funding: ' + fQuarters + ' · Verification: ' + (r.fundingStatus || 'NONE') + (r.fundingSnippet ? ('\n' + r.fundingSnippet) : '')) + '">⭐ ' + esc(fQuarters) + (r.fundingStatus && r.fundingStatus !== 'NONE' ? (' · ' + esc(r.fundingStatus)) : '') + '</span>')
+          ? ('<span class="tag ' + (r.fundingStatus === 'VERIFIED' || r.fundingStatus === 'GPC_VERIFIED' || r.fundingStatus === 'AUTO_MATCHED' ? 'ok' : (r.fundingStatus === 'MISMATCH' || r.fundingStatus === 'NEEDS_REVIEW' || r.fundingStatus === 'MISSING_LETTER' ? 'alert' : 'warn')) + '" data-tip="' + esc(fundTip) + '" aria-label="' + esc(fundTip) + '">⭐ ' + esc(fQuarters) + (r.fundingStatus && r.fundingStatus !== 'NONE' ? (' · ' + esc(r.fundingStatus)) : '') + '</span>')
           : '<span class="muted">Unfunded</span>';
+        const senTip = r.seniorityMismatch ? buildSeniorityMismatchTip(r.seniorityMismatch) : '';
         const mismatchTag = r.seniorityMismatch
-          ? '<div style="margin-top:3px"><span class="tag warn" data-tip="' + esc('Self-reported: ' + (r.seniorityMismatch.selfReported || r.seniority) + ' | MyGrad: ' + (r.seniorityMismatch.inferred || '') + (r.seniorityMismatch.reason ? (' (' + r.seniorityMismatch.reason + ')') : '')) + '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.inferred || '?') + ')</span></div>'
+          ? '<div style="margin-top:3px"><span class="tag warn" data-tip="' + esc(senTip) + '" aria-label="' + esc(senTip) + '">Check seniority (MyGrad: ' + esc(r.seniorityMismatch.mygradSeniority || '?') + ')</span></div>'
           : '';
         const p37Tag = r.policy37Alert
           ? '<div style="margin-top:3px"><span class="tag alert" data-tip="Active UW Policy 3.7 alert blocks TA eligibility until resolved.">Policy 3.7 ' + esc(r.policy37Alert.stage || 'ALERT') + '</span></div>'

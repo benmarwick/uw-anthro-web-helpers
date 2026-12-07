@@ -1583,6 +1583,17 @@ function aggregateStudentProfile_(studentEmail, datasets) {
     fundingSummary: latestApp ? {
       status: latestApp.Funding_Verification_Status || 'NONE',
       snippet: latestApp.Funding_Letter_Snippet || '',
+      parsedQuarters: latestApp.Funding_Letter_Parsed_Quarters || '',
+      selfReportedQuarters: {
+        AU: latestApp.Self_Funded_AU === true || String(latestApp.Self_Funded_AU || '').toUpperCase() === 'TRUE' || String(latestApp.Self_Funded_AU || '').toUpperCase() === 'YES',
+        WI: latestApp.Self_Funded_WI === true || String(latestApp.Self_Funded_WI || '').toUpperCase() === 'TRUE' || String(latestApp.Self_Funded_WI || '').toUpperCase() === 'YES',
+        SP: latestApp.Self_Funded_SP === true || String(latestApp.Self_Funded_SP || '').toUpperCase() === 'TRUE' || String(latestApp.Self_Funded_SP || '').toUpperCase() === 'YES'
+      },
+      verifiedQuarters: {
+        AU: latestApp.Verified_Funded_AU === true || String(latestApp.Verified_Funded_AU || '').toUpperCase() === 'TRUE' || String(latestApp.Verified_Funded_AU || '').toUpperCase() === 'YES',
+        WI: latestApp.Verified_Funded_WI === true || String(latestApp.Verified_Funded_WI || '').toUpperCase() === 'TRUE' || String(latestApp.Verified_Funded_WI || '').toUpperCase() === 'YES',
+        SP: latestApp.Verified_Funded_SP === true || String(latestApp.Verified_Funded_SP || '').toUpperCase() === 'TRUE' || String(latestApp.Verified_Funded_SP || '').toUpperCase() === 'YES'
+      },
       fileUrl: driveViewUrl_(latestApp.Funding_Letter_File_ID),
       effectiveQuarters: effectiveFundedFlags_(latestApp)
     } : null,
@@ -1892,11 +1903,12 @@ function getUnifiedStudentProfile(studentEmail) {
   profile.policy37 = policy37;
   profile.advisorCommitteeAudit = advisorCommitteeAudit;
   profile.masterSheetLinks = masterSheetLinks;
+  const gradWebAppBase = String((settings && settings.GRAD_REVIEW_WEBAPP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEBAPP_URL) || '').trim().replace(/\/+$/, '');
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,
     notes: gpaLogBundle.notes,
     hiddenNotes: gpaLogBundle.hiddenNotes,
-    gpaTodosUrl: appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos',
+    gpaTodosUrl: gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos'),
     sheetUrl: advisingSheetUrl
   };
   profile.safeModeActive = safeModeActive;
