@@ -728,3 +728,17 @@ Wave AK tasks
 
 1. Can we omit 'Seniority (ASE Part I-A-4)' from 'Step 1: Applicant Profile, Standing & Guaranteed Funding' since we can automatically get that from MyGrad? Can we do this reliably as part of the workflow?
 
+Wave AL tasks
+
+1. Roster & Course Feedback Setup. -> "Sync MyGrad snapshots from the Launch Hub if students are missing snapshots." can this text include the link that does the actual sync? Or link to the eaxt launch step where we see the sync button?
+
+Wave AM tasks
+
+1. GPA Meeting To-Do List, Need to show  names with mygrad status 'inactive' also
+2. filter and sort all columns on GPA Meeting To-Do List
+3. Unified Per-Student TA & Graduate Record -> move 'switch student' to be on the same line as the student's name
+4. GPA Meeting To-Do List -> manage button menu not visible when only one item in list
+5. Confirm that the GPA can log in and read and write the GPA Meeting To-Do List and Unified Per-Student TA & Graduate Record with their UW net id
+6. where can I view the applications coming in while this task is in progress "A5: Collect Student Applications & Verify Funding? On the workbench I want a tab to the left of "Assignments" that shows a table of applications received, one row per student, richly detailed with all info available on unfold or tool tip
+In progress""
+
