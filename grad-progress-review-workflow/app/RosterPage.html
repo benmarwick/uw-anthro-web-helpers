@@ -181,6 +181,9 @@
   .dates-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
   .dates-actions, .action-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
   .dates-actions button, .action-bar button { margin: 0; }
+  .roster-group { padding: 8px 0; }
+  .roster-group + .roster-group { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 10px; }
+  .roster-group-lbl { font-size: 12px; font-weight: 700; color: var(--dark); margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   input[type=text], input[type=email], input[type=date], input[type=number], select, textarea {
     padding: 5px 8px;
     font-size: 13px;
@@ -372,7 +375,7 @@
           </div>
         </div>
       </div>
-      <div id="studentsCount" class="note" style="margin:8px 0 0">Students sheet: checking… <a href="#studentsData">Go to Students sheet: MyGrad data</a></div>
+      <div id="studentsCount" class="note" style="margin:8px 0 0">Students sheet: checking… <a href="#studentsData">Update Students</a></div>
     </section>
 
     <section class="card" style="margin:0">
@@ -401,30 +404,54 @@
   <h2>Course feedback roster</h2>
   <div class="card">
     <details class="guide-acc">
-      <summary>How to import MyGrad registrations &amp; Time Schedule sections (bookmarklet steps)</summary>
-      <p class="muted" style="margin:6px 0 4px">Each button opens a tab. In that tab, click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, upload the downloaded CSVs below.</p>
+      <summary>How to update Students &amp; import quarter registrations (bookmarklet steps)</summary>
+      <p class="muted" style="margin:6px 0 4px">Each MyGrad or Time Schedule button opens a tab. Click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, upload the downloaded CSVs below.</p>
       <ol class="steps">
-        <li><strong>Get MyGrad registrations.</strong> Sign in to MyGrad (or connect to UW VPN), click the <em>MyGrad Table Audit</em> bookmarklet, wait for "Sent to the app", and close the tab.</li>
-        <li><strong>Get Time Schedule sections.</strong> Click the <em>Time Schedule Sections</em> bookmarklet (purple status box; quarter and curricula are sent automatically), wait for "Sent to the app", and close the tab.</li>
-        <li>Click <strong>Preview</strong> to verify the join, then click <strong>Import</strong> to save pages (nothing is emailed until Launch).</li>
-        <li>Fill any missing instructor emails, verify "Check before launch", and click <strong>Launch course feedback</strong> once the opening date arrives.</li>
+        <li><strong>Student roster (once per quarter):</strong> Click <strong>Update Students (MyGrad)</strong> to refresh active/on-leave status, candidacy, GPA, and coursework (never overwrites manual advisor, chair, GSR, or subfield columns). Click <strong>Preview Advisor Matches</strong> to fill blank <code>Advisor_Emails</code> and <code>Chair_Email</code> cells non-destructively.</li>
+        <li><strong>Quarter courses:</strong> Click <strong>Get MyGrad registrations</strong>, then <strong>Get Time Schedule sections</strong>, click <strong>Preview</strong> to verify the join, and click <strong>Import</strong> to save pages (nothing is emailed until Launch).</li>
+        <li>Fill any missing instructor emails, verify "Check before launch" (and edit the instructor email if needed), and click <strong>Launch course feedback</strong> once the opening date arrives.</li>
       </ol>
     </details>
-    <div class="action-bar">
-      <button type="button" id="getReg" class="primary" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send registrations back here." aria-label="Get MyGrad registrations">Get MyGrad registrations</button>
-      <button type="button" id="getTs" class="primary" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule sections">Get Time Schedule sections</button>
-      <button type="button" id="preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview course feedback pages">Preview</button>
-      <button type="button" id="import" class="primary" data-tip="Saves Enrollments and Feedback_Requests for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." aria-label="Import course feedback roster">Import</button>
-      <span id="rosterActionsMsg" class="inline-status" role="status" aria-live="polite"></span>
+
+    <div class="roster-group" id="studentsData">
+      <div class="roster-group-lbl" id="advisorAutoPopulateCard">
+        <span>1. Student Roster (<code>Students</code> sheet, run once per quarter)</span>
+        <span class="muted" style="font-weight:400">Used by course feedback and spring annual review</span>
+      </div>
+      <div class="action-bar" style="margin-top:4px">
+        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active/on-leave status, candidacy, GPA, and coursework into the Students sheet (never overwrites manual columns)." aria-label="Update Students sheet from MyGrad">Update Students (MyGrad)</button>
+        <button type="button" id="btnPreviewAdvisorMatches" data-tip="Reads MyGrad AdvisorChair snapshots from TA Allocation and previews blank Advisor_Emails and Chair_Email matches without overwriting existing values." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
+        <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
+        <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
+      </div>
+      <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
+      <div id="preOut"></div>
+      <div id="advisorMatchOut"></div>
     </div>
-    <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
-    <div class="state-strip">
-      <p id="regState" class="muted">MyGrad: not yet.</p>
-      <p id="tsState" class="muted">Time Schedule: not yet.</p>
+
+    <div class="roster-group">
+      <div class="roster-group-lbl">
+        <span>2. This Quarter's Courses &amp; Registrations</span>
+        <span class="muted" style="font-weight:400">Joins MyGrad registrations with UW Time Schedule sections</span>
+      </div>
+      <div class="action-bar" style="margin-top:4px">
+        <button type="button" id="getReg" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send this quarter's course registrations back here." aria-label="Get MyGrad registrations">Get MyGrad registrations</button>
+        <button type="button" id="getTs" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule sections">Get Time Schedule sections</button>
+        <button type="button" id="preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview course feedback pages">Preview</button>
+        <button type="button" id="import" class="primary" data-tip="Saves Enrollments and Feedback_Requests for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." aria-label="Import course feedback roster">Import</button>
+        <span id="rosterActionsMsg" class="inline-status" role="status" aria-live="polite"></span>
+      </div>
+      <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
+      <div class="state-strip">
+        <p id="regState" class="muted">MyGrad: not yet.</p>
+        <p id="tsState" class="muted">Time Schedule: not yet.</p>
+      </div>
     </div>
+
     <details class="guide-acc" style="margin-top:6px"><summary>Upload CSVs instead (offline fallback)</summary>
       <p class="muted" style="margin:6px 0">If a bookmarklet shows download buttons instead of "Sent to the app", download its CSV and upload it here.</p>
       <div class="grid2">
+        <div><label for="preCsv" style="margin-top:4px">MyGrad Students prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv"></div>
         <div><label for="regCsv" style="margin-top:4px">MyGrad registrations CSV</label><input type="file" id="regCsv" accept=".csv,text/csv"></div>
         <div><label for="tsCsv" style="margin-top:4px">Time Schedule sections CSV</label><input type="file" id="tsCsv" accept=".csv,text/csv"></div>
       </div>
@@ -455,36 +482,6 @@
       <span id="launchStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
     </div>
     <p id="launchNote" class="muted" style="margin:6px 0 0"></p>
-  </div>
-
-  <h2 id="studentsData">Students sheet: MyGrad data (course feedback &amp; annual review)</h2>
-  <div class="card">
-    <details class="guide-acc">
-      <summary>What "Get MyGrad data" imports into the Students sheet</summary>
-      <p class="muted" style="margin:6px 0 4px">Loads active graduate students into the <code>Students</code> sheet (required for course feedback matching) along with milestones, leave, GPA, candidacy, ANTH 800 credits, and coursework for the annual review self-report. Manual advisor, chair, GSR, and subfield columns are never overwritten.</p>
-      <p class="muted" style="margin:0">Click <strong>Get MyGrad data</strong>. In the MyGrad tab that opens, click the <em><a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a></em> bookmarklet and wait for "Sent to the app", then close the tab.</p>
-    </details>
-    <div class="action-bar">
-      <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync continuing student data into the Students sheet." aria-label="Get MyGrad student data">Get MyGrad data</button>
-      <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
-    </div>
-    <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
-    <details class="guide-acc" style="margin-top:6px"><summary>Or upload the MyGrad prefill CSV</summary>
-      <label for="preCsv" style="margin-top:6px">MyGrad prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv">
-    </details>
-    <div id="preOut"></div>
-    <div id="advisorAutoPopulateCard" class="card" style="margin-top:10px;background:#FAF9FC">
-      <div class="panel-title">
-        <span>Auto-Populate Advisor Emails from MyGrad</span>
-        <span class="pill">Non-destructive (blank cells only)</span>
-      </div>
-      <p class="muted" style="margin:0 0 6px">Reads MyGrad <code>AdvisorChair</code> snapshots from TA Allocation, resolves faculty names against the <code>Instructors</code> sheet and UW Anthropology directory, and fills only blank <code>Advisor_Emails</code> and <code>Chair_Email</code> cells in <code>Students</code>. Existing manual values are never overwritten.</p>
-      <div class="action-bar">
-        <button type="button" id="btnPreviewAdvisorMatches" class="primary" data-tip="Reads MyGrad AdvisorChair snapshots and previews blank Advisor_Emails and Chair_Email matches without writing to the sheet." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches</button>
-        <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
-      </div>
-      <div id="advisorMatchOut"></div>
-    </div>
   </div>
 </main>
 <div id="rosterTooltip" role="tooltip"></div>
@@ -1319,18 +1316,24 @@
 
       showWindow(c.window);
       applyAllButtonFreshness();
+      var blankBadge = document.getElementById('blankAdvisorCountBadge');
+      if (blankBadge && typeof c.blankAdvisorCount === 'number') {
+        blankBadge.textContent = c.blankAdvisorCount > 0
+          ? ('· ' + c.blankAdvisorCount + ' blank')
+          : '· all filled';
+      }
       var stEl = document.getElementById('studentsCount');
       if (stEl && typeof c.studentCount === 'number') {
         if (c.studentCount === 0) {
           stEl.className = 'warnbox';
-          stEl.innerHTML = '<strong>Students sheet: 0 students.</strong> Load the Students sheet before importing course feedback registrations. <a href="#studentsData">Go to Students sheet: MyGrad data</a>';
+          stEl.innerHTML = '<strong>Students sheet: 0 students.</strong> Load the Students sheet before importing course feedback registrations. <a href="#studentsData">Update Students</a>';
         } else {
           stEl.className = 'note';
           var blankAdv = typeof c.blankAdvisorCount === 'number' ? c.blankAdvisorCount : 0;
           var blankLink = blankAdv > 0
-            ? (' · <a href="#advisorAutoPopulateCard">Auto-populate ' + blankAdv + ' blank advisor email' + (blankAdv === 1 ? '' : 's') + '</a>')
+            ? (' · <a href="#advisorAutoPopulateCard">' + blankAdv + ' blank advisor email' + (blankAdv === 1 ? '' : 's') + '</a>')
             : '';
-          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong> <a href="#studentsData">Update Students sheet (MyGrad data)</a>' + blankLink;
+          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong>' + blankLink;
         }
       }
       if (c.sheetLinks) {

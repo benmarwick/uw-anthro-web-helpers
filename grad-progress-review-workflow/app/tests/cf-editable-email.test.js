@@ -60,6 +60,12 @@ test('CF-1 editable email: RosterPage.html parses cleanly and wires editable sub
   assert(html.includes('id="resetCf1EmailBtn"'));
   assert(html.includes('id="cf1PreviewSubject"') && html.includes('id="cf1PreviewBody"'));
   assert(html.includes("call('launchCourseFeedbackFromPage', q(), customEmail)"));
+  assert(!html.includes('Students sheet: MyGrad data (course feedback &amp; annual review)'));
+  const checkLaunchIdx = html.indexOf('<h2>Check before launch</h2>');
+  assert(checkLaunchIdx > 0);
+  assert(html.indexOf('id="studentsData"') > 0 && html.indexOf('id="studentsData"') < checkLaunchIdx);
+  assert(html.indexOf('id="advisorAutoPopulateCard"') > 0 && html.indexOf('id="advisorAutoPopulateCard"') < checkLaunchIdx);
+  assert(html.indexOf('id="blankAdvisorCountBadge"') > 0 && html.indexOf('id="blankAdvisorCountBadge"') < checkLaunchIdx);
 
   const scripts = [];
   const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
