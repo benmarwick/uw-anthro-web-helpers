@@ -87,7 +87,10 @@ test('CF-1 editable email: RosterPage.html parses cleanly and wires editable sub
   const stylesHtml = fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8');
   assert(stylesHtml.includes('.uw-spin') && stylesHtml.includes('@keyframes uwSpin') && stylesHtml.includes('button.primary .uw-spin'));
   assert(ffHtml.includes('function setBtnBusy(btn, busy, busyLabel)'));
-  assert(ffHtml.includes("setBtnBusy(final ? submitBtn : saveBtn, true, final ? 'Submitting…' : 'Saving…')"));
+  assert(ffHtml.includes('function submitBtnLabel()'));
+  assert(ffHtml.includes('Update Previous Submission'));
+  assert(ffHtml.includes("submitBtn.setAttribute('data-orig-label', submitBtnLabel())"));
+  assert(ffHtml.includes('setBtnBusy(final ? submitBtn : saveBtn, true, busyLabel)'));
   assert(ffHtml.includes('setBtnBusy(submitBtn, false)') && ffHtml.includes('setBtnBusy(saveBtn, false)'));
   const ffScripts = [];
   let fm;

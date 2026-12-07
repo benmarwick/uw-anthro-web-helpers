@@ -84,7 +84,7 @@
         var b = document.getElementById('draftRestoredBanner');
         if (b) {
           b.style.display = 'block';
-          b.textContent = 'Restored unsaved local draft from this browser. Press Save draft or Submit Course Feedback to save to the server.';
+          b.textContent = 'Restored unsaved local draft from this browser. Press Save draft or ' + submitBtnLabel() + ' to save to the server.';
         }
         document.querySelectorAll('textarea[maxlength]').forEach(function (t) {
           var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
@@ -146,6 +146,11 @@
       '</div></section>';
   }
 
+  function submitBtnLabel() {
+    if (!page) return 'Submit Course Feedback';
+    return (page.status === 'SUBMITTED' || page.closed) ? 'Update Previous Submission' : 'Submit Course Feedback';
+  }
+
   function render() {
     dirty = false;
     document.title = 'Grad Student Course Feedback: ' + page.offering + ' · UW Anthropology';
@@ -163,7 +168,9 @@
     } else if (page.closed) {
       h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the GPC returned to you.' : 'This page has closed.') + '</div>';
     } else if (page.status === 'SUBMITTED') {
-      h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Submit Course Feedback again until ' + esc(page.due || 'the page closes') + '.</div>';
+      h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Update Previous Submission until ' + esc(page.due || 'the page closes') + '.</div>';
+    } else {
+      h += '<div class="note" id="submittedBanner" style="display:none"></div>';
     }
     h += '<div id="draftRestoredBanner" class="note" style="display:none"></div>';
     h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
@@ -176,8 +183,8 @@
     h += '<section class="card"><label for="sig">Type your name to sign this Graduate Student Course Feedback for ' + esc(page.offering) + '</label><input type="text" id="sig" value="' + esc(page.signature) + '">' +
       '<label for="mins">How long did this take? <span class="help">Optional</span></label><select id="mins"><option value="">Choose…</option>' +
       minOpts.map(function (m) { return '<option value="' + esc(m.value) + '"' + (m.value === page.minutes ? ' selected' : '') + '>' + esc(m.label) + '</option>'; }).join('') + '</select></section>';
-    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">Submit Course Feedback</button><div id="msg" role="status" aria-live="polite"></div></div>' +
-      '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Submit Course Feedback again.</p>';
+    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(submitBtnLabel()) + '</button><div id="msg" role="status" aria-live="polite"></div></div>' +
+      '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Update Previous Submission.</p>';
     document.getElementById('main').innerHTML = h;
     var main = document.getElementById('main');
     var nmLink = document.getElementById('notMineLink');
@@ -255,21 +262,29 @@
     var saveBtn = document.getElementById('save');
     var submitBtn = document.getElementById('submit');
     var saveWasDisabled = saveBtn.disabled;
+    var isUpdate = !!(page && (page.status === 'SUBMITTED' || page.closed));
+    var busyLabel = final ? (isUpdate ? 'Updating…' : 'Submitting…') : 'Saving…';
     saveBtn.disabled = true;
     submitBtn.disabled = true;
-    setBtnBusy(final ? submitBtn : saveBtn, true, final ? 'Submitting…' : 'Saving…');
-    say(final ? 'Submitting…' : 'Saving…');
+    setBtnBusy(final ? submitBtn : saveBtn, true, busyLabel);
+    say(busyLabel);
     call('saveFeedbackPage', DATA.token, gather(), final).then(function (res) {
       dirty = false;
       clearLocalDraft();
-      var skippedNote = res && res.skipped ? ' Changes to comments you had already submitted were not saved; press Submit Course Feedback to send them.' : '';
+      var skippedNote = res && res.skipped ? (' Changes to comments you had already submitted were not saved; press ' + submitBtnLabel() + ' to send them.') : '';
       if (final) {
         if (page.closed) {
           say('Thank you. Your revised Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is submitted.', 'ok');
         } else {
           page.status = 'SUBMITTED';
-          say('Thank you. Your Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is submitted. You can edit it until ' + (page.due || 'the page closes') + '.', 'ok');
+          var sb = document.getElementById('submittedBanner');
+          if (sb) {
+            sb.style.display = 'block';
+            sb.textContent = 'Your feedback for ' + page.offering + ' is submitted. You can edit and press Update Previous Submission until ' + (page.due || 'the page closes') + '.';
+          }
+          say('Thank you. Your Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is ' + (isUpdate ? 'updated' : 'submitted') + '. You can edit it until ' + (page.due || 'the page closes') + '.', 'ok');
         }
+        submitBtn.setAttribute('data-orig-label', submitBtnLabel());
       } else {
         say('Draft saved.' + skippedNote, 'ok');
       }
