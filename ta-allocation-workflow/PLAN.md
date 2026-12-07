@@ -711,3 +711,16 @@ Diagnose and prevent from ever happening again
 4. I tried to promote Zdena to slot 1 of ANTH 377, clicked 'assign' and typed a message, but the change was not visible on refresh, she is not shown as Assigned Slot #1 [PROPOSED]. The notes are recorded, but the status change is not visible in the table. Diagnose and prevent from ever happening again
 5. Unified student view, put the Open OEA PDF  button on the same line as the 'Parse OEA PDFs for per-quarter bars' button
 6. Check our three readmes for stale details and make a plan to update them, ensuring no repeated content
+
+Wave AJ tasks
+
+1. On the launch page I have toggled AY27-28, I click 'A5: Collect Student Applications & Verify Funding' then 'Open Student Application Form' but form date at the top says 'Teaching Assistant Application (2026-27)'. But I'm expecting it to say 'Teaching Assistant Application (2027-28)' to match the setting on the launch page
+2. 'A5: Collect Student Applications & Verify Funding' buttons need same styling
+3. 'Teaching Assistant Application' -> 'Step 4: Supporting Documents & Final Submission' page needs to ask to upload offer letter with details of guaranteed funding, if relevant, and if we don't already have one for that student. If we already have one, don't show that upload box
+3. 'Teaching Assistant Application' -> 'Step 4: Supporting Documents & Final Submission' delete mention of Unofficial transcript
+4. give me detailed instructions to sign into the  gsheets CLI
+5. A5: send Automatic Email Confirmation to Students After Submitting 
+6. I clicked 'Set 2027-28 as Active Cycle' and then had to refresh the page to see the change. Can we get an auto-refresh here?
+7. can we get a click on the year buttons in the header, e.g  "AY: Current: 2026-27 (AU26–WI27–SP27) Next: 2027-28 (AU27–WI28–SP28)" to do the same as clicking on ''Set 2027-28 as Active Cycle', is that a good idea?
+8.  fix the code rough edges before launch/
+

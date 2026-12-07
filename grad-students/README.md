@@ -39,7 +39,7 @@ flowchart LR
 The Launch Control Center organizes operations into a 12-task GPC Task Table split into Annual (`A1` to `A7`) and Quarterly (`Q1` to `Q5`) tracks:
 
 | When | Graduate Review System | TA Allocation System | TA Evaluation System |
-|------------------|------------------|------------------|------------------|
+|----|----|----|----|
 | **Winter / Early Spring** | Maintain `Students` roster (including AH3 MyGrad Advisor Auto-Populate) | Annual tasks `A1` to `A5`: Advisor & Committee Audit (`A1`), prepare cycle and sync rosters (`A2`), Faculty Course Review (`A3`), Forecast check and ASE Document publish (`A4`), Student Applications and Funding Verification (`A5`) | Inactive |
 | **Spring** | Annual Review (PhD, weeks 1 to 9), Course Feedback Record (week 2), Spring Course Feedback and MA Check-Ins | Annual tasks `A6` to `A7`: rank applicants, edit assignments on Workbench, send Annual TA Offers (`TA-0`, `A6`), and track Annual Graduate Review (`A7`); switch active live portal cycle via guarded `Set as Active Cycle` modal when ready | End-of-Spring TA evaluations |
 | **Start of Each Quarter** | Refresh `Students` status (`ACTIVE`, `ON_LEAVE`, `LEFT`) | Quarterly tasks `Q1` to `Q2`: send Quarterly Course Notices (`TA-1`/`TA-2`, creating private weekly timesheets, `Q1`), and complete 30-item digital TA Job Descriptions (`Q2`) | Inactive |
@@ -58,7 +58,7 @@ The Launch Control Center organizes operations into a 12-task GPC Task Table spl
 ## Master Quick Links
 
 | System | Main Web App Hub(s) | Master Spreadsheet | Apps Script Project | Pushed Files / Live Version | Workflow README |
-|------------|------------|------------|------------|------------|------------|
+|----|----|----|----|----|----|
 | **TA Allocation & ASE Policy** | [Launch Control Center](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) · [Allocation Workbench](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=workbench) | [TA Allocation Master (28 tabs)](https://docs.google.com/spreadsheets/d/1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw/edit) | [Script Editor](https://script.google.com/d/1t4ZVkuxO3V6HrS3iMQwB0Hv7kugLQPZMIBdnS7i-ICkXDmq8fRL-aC7g/edit) | 37 files (23 `.gs`, 13 `.html`, `appsscript.json`) · `@44` | [ta-allocation-workflow/README.md](../ta-allocation-workflow/README.md) |
 | **TA Evaluation System** | [Web App](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec) (tokenized links) | [TA Evaluation Master (5 tabs)](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit) | [Script Editor](https://script.google.com/home/projects/1_PrgQr69MHSwukvT4HNUIdcA03iaYlBtogtrDWvjA8F2lojDMZHX2NTu) | 16 files (12 `.gs`, 3 `.html`, `appsscript.json`) · `@18` | [ta-evaluation-workflow/README.md](../ta-evaluation-workflow/README.md) |
 | **Graduate Review System** | [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) · [Review and Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) · [Program Stage](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) · [GPA To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) | [Grad Review Master (16 main tabs)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) · [Confidential (Owner only)](https://docs.google.com/spreadsheets/d/1cHgReD-TfNRXBQzQw8RySnBp-KxxZYCJhd8awqIsz6Y/edit) | [Script Editor](https://script.google.com/d/1tENrIKuOq5vag5eiD6m273r1NBr83XkVYSsEimfiXzICtmn6qrPexeJl/edit) | 36 files (25 `.gs`, 10 `.html`, `appsscript.json`) · `@33` | [grad-progress-review-workflow/README.md](../grad-progress-review-workflow/README.md) |
@@ -77,7 +77,7 @@ The Launch Control Center organizes operations into a 12-task GPC Task Table spl
 Faculty and graduate students receive emails from all three systems during the same weeks of each quarter. Each workflow uses a distinct sender name, subject prefix, color banner, and two-column form scope box so recipients can tell employment tasks apart from academic progress reviews at a glance:
 
 | Workflow | System | Sender Display Name | Subject Prefix | Accent / Banner Color |
-|---------------|---------------|---------------|---------------|---------------|
+|----|----|----|----|----|
 | **TA Allocation & ASE Policy** | `ta-allocation-workflow` | `<GPC_NAME>, Graduate Program Coordinator (UW Anthropology)` | `[TA Allocation]` or `[ASE Policy]` | Warm ochre (`#8A5A00`) email top rule; Husky purple (`#4B2E83`) / gold (`#85754D`) sans-serif web pages |
 | **TA / ASE Employment Evaluation** | `ta-evaluation-workflow` | `<GPC_NAME>, Graduate Program Coordinator (UW Anthropology)` (configured via `Settings.GPC_NAME`) | `[TA Evaluation]` | Minimalist plain-prose email with warm-ochre (`#8A5A00`) top rule and inline link; UW Purple (`#4B2E83`) web forms |
 | **Graduate Student Course Feedback** | `grad-progress-review-workflow` | `UW Anthropology: Grad Student Course Feedback` | `[Grad Student Course Feedback]` | Forest green (`#1E5631`) on instructor/student feedback views; Husky purple (`#4B2E83`) / gold (`#85754D`) on Roster and GPA To-Dos admin hubs |
@@ -89,7 +89,7 @@ Faculty and graduate students receive emails from all three systems during the s
 ## Roles Across All Three Workflows
 
 | Role | Primary Responsibilities |
-|------------------------------------|------------------------------------|
+|----|----|
 | **Graduate Program Coordinator (GPC)** (`bmarwick@uw.edu`) | Owns the three Apps Script projects, spreadsheets, Drive archive folders, and triggers. Runs TA allocation, guarded active-cycle switching, mid-quarter check-ins, TA evaluation launches and deadlines (`ADMIN_EMAIL` trigger handoff supported), course feedback checks and releases, annual review program stage, GPA meeting logs, and Policy 3.7 alerts. |
 | **Graduate Program Advisor (GPA)** (`agp-advisor@uw.edu`) | Has full GPC-level access in TA Allocation and `?view=gpa-todos` in Graduate Review; runs the Graduate Review course feedback roster (including MyGrad advisor email auto-populate and batch instructor saves); receives copies of signed TA Job Description PDFs and completed TA Evaluation PDFs; acts as custodian of ASE personnel files. |
 | **Alternate Reviewer** (default: Department Chair) | Steps in for the GPC in the Graduate Review System for the GPC's own advisees, co-advisees, and committee-chair students (checked against both live `Students` and snapshotted `Reviews` records). |
@@ -149,7 +149,7 @@ node --test "grad-progress-review-workflow/app/tests/*.test.js"
 Always update the existing canonical deployment ID in-place so the `/exec` URL never changes and links already sent in emails keep working (never push test files; `.claspignore` excludes `tests/**` in TA Allocation and Graduate Review):
 
 | Workflow | Working Directory | Pushed Files | Live Version | Canonical Deployment ID (`-i`) | Command |
-|------------|------------|------------|------------|------------|------------|
+|----|----|----|----|----|----|
 | **TA Allocation** | `ta-allocation-workflow/app` | 37 (`23 .gs`, `13 .html`, `appsscript.json`) | `@44` | `AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp` | `clasp push --force && clasp deploy -i AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp --description "Release note"` |
 | **TA Evaluation** | `ta-evaluation-workflow` | 16 (`12 .gs`, `3 .html`, `appsscript.json`) | `@18` | `AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2` | `clasp push --force && clasp deploy -i AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2 --description "Release note"` |
 | **Graduate Review** | `grad-progress-review-workflow/app` | 36 (`25 .gs`, `10 .html`, `appsscript.json`) | `@33` | `AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn` | `clasp push --force && clasp deploy -i AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn --description "Release note"` |
