@@ -720,7 +720,7 @@
       flex: 7 1 0;
     }
     .wf-track-quarterly {
-      flex: 4 1 0;
+      flex: 5 1 0;
     }
     .wf-track-cap {
       margin-bottom: 2px;
@@ -745,7 +745,7 @@
       grid-template-columns: repeat(7, minmax(0, 1fr));
     }
     .wf-track-grid-quarterly {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
     .wf-track-rail {
       position: absolute;
@@ -760,8 +760,8 @@
       right: 7.14%;
     }
     .wf-track-grid-quarterly .wf-track-rail {
-      left: 12.5%;
-      right: 12.5%;
+      left: 10%;
+      right: 10%;
       background: #E5DEC8;
     }
     .wf-track-fill {
@@ -1119,6 +1119,7 @@
       applicationsAndFunding: 'Apply / Workbench',
       rankAndSendOffers: 'Workbench',
       annualGradReview: 'Annual Review',
+      quarterlyCourseNotices: 'Workbench',
       guaranteedCoverage: 'Workbench',
       offerYield: 'Workbench',
       jobDescriptions: 'Workbench',
@@ -1698,8 +1699,56 @@
 
     function buildStep4ToolsHtml(d) {
       const fr = d.freshness || {};
+      const cyc = (d && d.cycle) || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
+      const tasks = (d && d.metrics && d.metrics.tasks) || [];
+      const a6Task = tasks.find(x => x && x.key === 'rankAndSendOffers') || null;
+      const ao = (d && d.annualOffers) || (a6Task && a6Task.annualSummary) || {
+        totalStudents: 0, acceptedCount: 0, sentCount: 0, notSentCount: 0, declinedCount: 0, candidates: []
+      };
+      const cands = Array.isArray(ao.candidates) ? ao.candidates : [];
+      const unsentCands = cands.filter(c => String((c && c.offerStatus) || 'NOT_SENT').toUpperCase() === 'NOT_SENT');
+      const aoBadgeCls = ao.declinedCount > 0 ? 'tag alert' : (ao.totalStudents > 0 && ao.acceptedCount >= ao.totalStudents ? 'tag ok' : 'tag');
+      const aoBadgeTxt = ao.totalStudents > 0
+        ? (ao.acceptedCount + ' accepted · ' + ao.sentCount + ' sent · ' + ao.notSentCount + ' not sent' + (ao.declinedCount ? (' · ' + ao.declinedCount + ' declined') : ''))
+        : 'No student assignments yet';
+      const sendAoTip = 'Sends Annual TA Appointment Offer (TA-0) emails to unsent students for ' + cid + ', listing their offered TA quarters for the academic year without course or instructor names (respects Safe Mode; asks for confirmation first).';
+      const candRowsHtml = cands.length
+        ? '<div style="margin-top:8px;overflow-x:auto">' +
+            '<table class="mini-table" id="annualOffersLaunchTable">' +
+              '<thead><tr><th>Student</th><th>Offered Quarters</th><th>Guaranteed Funding</th><th>Annual Offer Status</th></tr></thead>' +
+              '<tbody>' +
+                cands.map(c => {
+                  const st = String(c.offerStatus || 'NOT_SENT').toUpperCase();
+                  const stCls = st === 'ACCEPTED' ? 'tag ok' : (st === 'DECLINED' ? 'tag alert' : (st === 'OFFER_SENT' ? 'tag in-progress' : 'tag'));
+                  const qList = Array.isArray(c.offeredQuarters) ? c.offeredQuarters.join(', ') : String(c.offeredQuarters || '—');
+                  const gList = Array.isArray(c.guaranteedQuarters) && c.guaranteedQuarters.length ? c.guaranteedQuarters.join(', ') : 'None';
+                  return '<tr>' +
+                    '<td>' + studentProfileLink(c.studentName || c.studentEmail, c.studentEmail, d && d.appUrl) + '<div class="muted" style="font-size:11px">' + esc(c.studentEmail) + '</div></td>' +
+                    '<td><strong>' + esc(qList || '—') + '</strong></td>' +
+                    '<td class="muted">' + esc(gList) + '</td>' +
+                    '<td><span class="' + stCls + '">' + esc(st) + '</span></td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>'
+        : '<p class="muted" style="margin:6px 0 0">Rank and create student TA assignments on the Allocation Workbench first, then send Annual TA Appointment Offers (TA-0) here or from the Workbench.</p>';
+
       const autoFillTip = 'Populates blank Instructor Name, Instructor Email, and Meeting Schedule fields on current-cycle assignments from 5 UW sources (Curriculum Forecast, Courses Lead Instructors, Graduate Review directories, TA Evaluations, and UW Anthropology People pages) without overwriting manual edits.';
       return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subAnnualOffers">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Annual TA Appointment Offers (TA-0)</span>' +
+            '<span id="annualOffersBadge" class="' + aoBadgeCls + '">' + esc(aoBadgeTxt) + '</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">Sends one plain-prose annual appointment offer (<code>TA-0</code>) per student listing their offered TA quarters for <code>' + esc(cid) + '</code> (no course codes or instructor names; specific quarterly course notices run in <strong>Q1</strong>). <strong>' + Number(ao.acceptedCount || 0) + '</strong> accepted · <strong>' + Number(ao.sentCount || 0) + '</strong> sent · <strong>' + Number(ao.notSentCount || 0) + '</strong> not sent' + (ao.declinedCount ? (' · <strong>' + Number(ao.declinedCount || 0) + '</strong> declined') : '') + '.</p>' +
+          '<div class="actions" style="margin-top:0">' +
+            '<button type="button" class="btn" id="sendAnnualOffersBtn" onclick="sendAnnualOffersFromLaunch(this)"' + (unsentCands.length === 0 ? ' disabled' : '') + tipAttrs(sendAoTip) + '>Send Annual TA Offers (TA-0)' + (unsentCands.length ? (' (' + unsentCands.length + ' unsent)') : '') + '</button>' +
+            renderStatusSpan('annualOffersMsg') +
+          '</div>' +
+          candRowsHtml +
+        '</div>' +
         '<div class="task-tool-card" id="subAutoFill">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Data Sync: Auto-Fill Instructors &amp; Emails <span class="fresh-meta muted">· ' + esc(fr.instructorsLabel || 'never synced') + '</span></span>' +
@@ -1710,6 +1759,77 @@
             '<button type="button" class="btn secondary" id="autoFillInstrBtn" onclick="runAutoFillInstructors()"' + tipAttrs(autoFillTip) + '>Auto-Fill Instructors &amp; Emails <span class="fresh-meta">· ' + esc(fr.instructorsLabel || 'never synced') + '</span></button>' +
             renderStatusSpan('autoFillMsg') +
           '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function sendAnnualOffersFromLaunch(btn) {
+      const cyc = (DASH && DASH.cycle) || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
+      const ao = (DASH && DASH.annualOffers) || {};
+      const cands = Array.isArray(ao.candidates) ? ao.candidates : [];
+      const unsent = cands.filter(c => String((c && c.offerStatus) || 'NOT_SENT').toUpperCase() === 'NOT_SENT');
+      if (!unsent.length) {
+        setMsg('annualOffersMsg', 'No unsent annual TA offers remaining for ' + cid + '.', 'ok');
+        return;
+      }
+      const isSafe = Boolean(DASH && (DASH.safeModeActive || DASH.isDryRunCycle));
+      const safePrefix = isSafe ? '[SAFE MODE: emails redirect to GPC only] ' : '';
+      if (!confirm(safePrefix + 'Send Annual TA Appointment Offer (TA-0) emails to ' + unsent.length + ' student(s) for ' + cid + '? Emails list offered TA quarters only (no course codes or instructor names).')) {
+        return;
+      }
+      const targetBtn = btn || document.getElementById('sendAnnualOffersBtn');
+      setBtnBusy(targetBtn, true);
+      setMsg('annualOffersMsg', 'Sending ' + unsent.length + ' Annual TA Appointment Offer email(s)...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setBtnBusy(targetBtn, false);
+          const sent = Number((r && r.sent) || 0);
+          const failed = Number((r && r.failed) || 0);
+          const modeNote = (r && r.safeModeActive) ? ' (Safe Mode redirected to GPC)' : '';
+          setMsg('annualOffersMsg', 'Sent ' + sent + ' annual offer(s)' + (failed ? (', ' + failed + ' failed') : '') + modeNote + '.', failed ? 'warn' : 'ok');
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(targetBtn, false);
+          setMsg('annualOffersMsg', 'Annual offer error: ' + e.message, 'bad');
+        })
+        .sendAnnualOffersBatch({
+          cycleId: cid,
+          studentEmails: unsent.map(c => c.studentEmail).filter(Boolean)
+        });
+    }
+
+    function buildQuarterlyNoticesToolsHtml(t, d) {
+      const cyc = (d && d.cycle) || {};
+      const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
+      const byQ = (t && t.byQuarter) || {};
+      const rowsHtml = qList.map(qCode => {
+        const sl = byQ[qCode] || {};
+        const qDone = Number(sl.done || 0);
+        const qTot = Number(sl.total || 0);
+        const qReady = Number(sl.readyToSend || 0);
+        const qProp = Number(sl.proposed || 0);
+        const qPct = Number(sl.pct || 0);
+        return '<tr>' +
+          '<td><strong>' + esc(qCode) + '</strong></td>' +
+          '<td class="num"><strong>' + qDone + ' / ' + qTot + '</strong> (' + qPct + '%)</td>' +
+          '<td class="num">' + qReady + '</td>' +
+          '<td class="num">' + qProp + '</td>' +
+          '<td class="muted">' + esc(sl.detail || 'No planned assignments') + '</td>' +
+        '</tr>';
+      }).join('');
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="subQuarterlyNotices">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Quarterly Course &amp; Instructor Notices (TA-1 / TA-2) by Quarter</span>' +
+            '<span class="tag' + (Number(t.total || 0) > 0 && Number(t.done || 0) >= Number(t.total || 0) ? ' ok' : '') + '">' + Number(t.done || 0) + ' / ' + Number(t.total || 0) + ' sent</span>' +
+          '</div>' +
+          '<p class="muted" style="margin:0 0 8px">Run before each quarter begins: select the quarter\'s rows on the Allocation Workbench and click <strong>Send Q1 Course Notices (TA-1/TA-2)</strong> to email each TA and instructor (CC instructor) with the course assignment and private weekly TA timesheet link.</p>' +
+          '<table class="mini-table">' +
+            '<thead><tr><th>Quarter</th><th>Notices Sent</th><th>Ready to Notify</th><th>Proposed</th><th>Status</th></tr></thead>' +
+            '<tbody>' + (rowsHtml || '<tr><td colspan="5" class="muted">No quarters configured for this cycle.</td></tr>') + '</tbody>' +
+          '</table>' +
         '</div>' +
       '</div>';
     }
@@ -2170,8 +2290,13 @@
                   const gapHtml = esc(s.gapSummary || (Array.isArray(s.gaps) ? s.gaps.join('; ') : '')) +
                     (s.hasDisbandedCommittee ? ' <span class="tag alert">Disbanded committee excluded</span>' : '');
                   const acts = [];
-                  if (s.mygradCommitteeUrl) {
-                    acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(s.mygradCommitteeUrl) + '"' + tipAttrs('Open this student\'s supervisory committee page directly in MyGrad.') + '>MyGrad Committee ↗</a>');
+                  const detailUrl = s.mygradDetailUrl || (s.mygradId ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=' + encodeURIComponent(s.mygradId)) : '');
+                  const commUrl = s.mygradCommitteeUrl || (s.mygradId ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=' + encodeURIComponent(s.mygradId)) : '');
+                  if (detailUrl) {
+                    acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(detailUrl) + '"' + tipAttrs('Open this student\'s detail page in MyGrad to check advisor name.') + '>MyGrad Advisor ↗</a>');
+                  }
+                  if (commUrl) {
+                    acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(commUrl) + '"' + tipAttrs('Open this student\'s supervisory committee page directly in MyGrad.') + '>MyGrad Committee ↗</a>');
                   }
                   acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(p37Href) + '"' + tipAttrs('Open this student\'s Unified Profile and pre-fill a UW Policy 3.7 Academic Notification.') + '>Draft Policy 3.7 Notice →</a>');
                   return '<tr>' +
@@ -2327,7 +2452,7 @@
         embeddedToolsHtml = buildStep3ToolsHtml(d);
       } else if (t.key === 'rankAndSendOffers') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
-        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and batch send TA-1/TA-2 offer emails.') + '>Open Allocation Workbench →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to review ranked applicants, check guaranteed funding guardrails, make manual edits, and send Annual TA Offers (TA-0).') + '>Open Allocation Workbench →</a>');
         resources.push({ label: 'ASE Ranking Rules (Section C)', url: appUrl + '?view=ase-doc&section=C' });
         if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
@@ -2346,6 +2471,12 @@
           resources.push({ label: 'Workflow Guide (README)', url: grLinks.readmeUrl });
         }
         embeddedToolsHtml = buildAnnualGradReviewToolsHtml(t, d);
+      } else if (t.key === 'quarterlyCourseNotices') {
+        const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
+        actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to filter by quarter, select planned rows, and batch send Q1 Course Notices (TA-1/TA-2) to TAs and instructors.') + '>Open Workbench to Batch Send TA-1/TA-2 →</a>');
+        if (res.masterTimesheetUrl) resources.push({ label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl });
+        if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
+        embeddedToolsHtml = buildQuarterlyNoticesToolsHtml(t, d);
       } else if (t.key === 'jobDescriptions') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID);
         actions.push('<a target="_blank" rel="noopener" class="btn" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Allocation Workbench in a new tab to monitor Job Description completion status and resend instructor JD invite links if needed.') + '>Track Job Descriptions on Workbench →</a>');
@@ -3421,7 +3552,7 @@
           'DRY-RUN SAFE MODE ACTIVE (' + esc(d.cycle.Cycle_ID) + '): Outgoing emails redirect exclusively to ' +
           esc(d.gpc.email || 'the GPC') + ' with CC stripped; Drive sharing and live TA Evaluation writes are blocked. ' +
           'To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open ' +
-          '<a href="#taskRow_evaluationsAndTimesheets" onclick="openTaskPanel(\'evaluationsAndTimesheets\', \'subEvalPush\'); return false;" style="color:#FFF8EB;text-decoration:underline">Q4 (Promote to Live)</a> ' +
+          '<a href="#taskRow_evaluationsAndTimesheets" onclick="openTaskPanel(\'evaluationsAndTimesheets\', \'subEvalPush\'); return false;" style="color:#FFF8EB;text-decoration:underline">Q5 (Promote to Live)</a> ' +
           'for a -DRYRUN cycle, and confirm SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab.';
       } else {
         smBanner.className = '';
@@ -3618,7 +3749,7 @@
         { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
         { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
         { label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', tag: 'Diagnostics' },
-        { label: 'Master Spreadsheet (27 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
+        { label: 'Master Spreadsheet (28 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
         { label: 'ASE Document Part I', url: res.part1DocUrl, tag: res.part1DocUrl ? 'Google Doc' : 'Set PART1_DOC_ID' },
         { label: 'Master TA Timesheet Template', url: res.masterTimesheetUrl, tag: 'Editable Master' },
         { label: 'Anthropology Curriculum Forecast', url: res.forecastUrl, tag: 'TA needs' },
@@ -3688,7 +3819,7 @@
           : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
         const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
         const baseStepTip = t.tooltip || (t.label + ': ' + dispDetail);
-        const stepTip = cmTip ? (cmTip + '\n\n' + baseStepTip) : baseStepTip;
+        const stepTip = cmTip ? (baseStepTip + '\n\n' + cmTip) : baseStepTip;
         const qSuffix = qSlice ? (' [' + activeQ + ']') : '';
         const barTip = codeLbl + ': ' + t.label + qSuffix + ' — ' + dispDone + ' of ' + dispTotal + ' (' + dispPct + '%)' +
           (dispPending ? ', ' + dispPending + ' pending' : '') + ' · ' + dispDetail;
@@ -3771,8 +3902,8 @@
       const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP]
         .map(q => canonicalTaEvalQuarterName(q))
         .filter(Boolean);
-      const roTip = 'Read-only preview synced from TA_Evaluations → Settings (quarter end date minus STEP_DAYS_BEFORE_END offsets). Edit these dates in Q4 so both web apps stay in sync.';
-      const rowTipBase = 'Synced from TA_Evaluations Settings (Instructor Eval: ' + Number(offs.prof_eval || 14) + 'd before end, TA Response: ' + Number(offs.ta_respond || 7) + 'd before end, Sign-Off: ' + Number(offs.prof_sign || 0) + 'd before end). Click Edit in Q4 to adjust.';
+      const roTip = 'Read-only preview synced from TA_Evaluations → Settings (quarter end date minus STEP_DAYS_BEFORE_END offsets). Edit these dates in Q5 so both web apps stay in sync.';
+      const rowTipBase = 'Synced from TA_Evaluations Settings (Instructor Eval: ' + Number(offs.prof_eval || 14) + 'd before end, TA Response: ' + Number(offs.ta_respond || 7) + 'd before end, Sign-Off: ' + Number(offs.prof_sign || 0) + 'd before end). Click Edit in Q5 to adjust.';
 
       const rowsHtml = qList.map(canon => {
         const isoEnd = String(endMap[canon] || '').trim();
@@ -3795,7 +3926,7 @@
             '<span style="font-size:12px;font-weight:700;color:var(--dark)">TA Evaluation Due Dates</span>' +
             '<span class="tag"' + tipAttrs(roTip) + '>Read-only</span>' +
           '</div>' +
-          '<a id="jumpEvalDatesStep8" href="#subEvalDeadlines" class="portal-link" style="font-size:11.5px" onclick="event.preventDefault();openTaskPanel(\'evaluationsAndTimesheets\',\'subEvalDeadlines\')" data-tip="Expands Q4 and scrolls directly to the TA Evaluation Deadlines editor." aria-label="Edit TA evaluation due dates in Q4">Edit in Q4 →</a>' +
+          '<a id="jumpEvalDatesStep8" href="#subEvalDeadlines" class="portal-link" style="font-size:11.5px" onclick="event.preventDefault();openTaskPanel(\'evaluationsAndTimesheets\',\'subEvalDeadlines\')" data-tip="Expands Q5 and scrolls directly to the TA Evaluation Deadlines editor." aria-label="Edit TA evaluation due dates in Q5">Edit in Q5 →</a>' +
         '</div>' +
         '<table class="mini-table">' +
           '<thead><tr><th>Quarter</th><th>Quarter End</th><th>Instructor Eval</th><th>TA Response</th><th>Sign-Off</th></tr></thead>' +

@@ -921,9 +921,9 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
     }
   });
 
-  const excludedStatusRe = /^(GRADUATED|WITHDRAWN|INACTIVE|ALUMNI|DROPPED|DEFERRED)$/i;
+  const excludedStatusRe = /\b(GRADUATED|WITHDRAWN|INACTIVE|ALUMNI|DROPPED|DEFERRED)\b/i;
   const onLeaveRe = /ON[_\s-]*LEAVE|\bLEAVE\b/i;
-  const blankAdvRe = /^(none|tbd|n\/?a|unassigned|null|undefined|-|—)$/i;
+  const blankAdvRe = /^(none|tbd|n\/?a|unassigned|null|undefined|-|—|not recorded)$/i;
   const noValRe = /^(n|no|false|0)$/i;
 
   const rosterByEmail = {};
@@ -935,7 +935,7 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
     if (!em) return;
     const rawStatus = String(stu.Status || '').trim();
     const stUp = rawStatus.toUpperCase().replace(/\s+/g, '_');
-    if (stUp && excludedStatusRe.test(stUp)) return;
+    if (rawStatus && (excludedStatusRe.test(rawStatus) || excludedStatusRe.test(stUp.replace(/_/g, ' ')))) return;
     rosterByEmail[em] = {
       email: em,
       name: cleanMyGradText_(stu.Name || stu.Student_Name || ((stu.First_Name || '') + ' ' + (stu.Last_Name || '')) || em),
@@ -1004,19 +1004,23 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
     const uwDegrees = cleanMyGradText_((snap && snap.uwDegrees) || base.uwDegrees || '');
     const yearsInProgram = estimateYearsInProgramForAudit_(entryQuarter, refDate);
     const mygradId = String(mygradIdByEmail[em] || base.mygradId || '').trim();
+    const mygradDetailUrl = mygradId
+      ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentdetail?id=' + encodeURIComponent(mygradId))
+      : '';
     const mygradCommitteeUrl = mygradId
       ? ('https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/committee/index?id=' + encodeURIComponent(mygradId))
       : '';
 
-    // 1. Missing Advisor/Chair check (all active & on-leave students)
+    // 1. Missing Advisor/Chair check (all active & on-leave students; AE4: recorded advisor/Doc Chair name satisfies check even if MyGrad HasAdvisor="No")
     const snapHasAdv = hasSnap && snap.hasAdvisor !== undefined ? snap.hasAdvisor : undefined;
     const snapAdvChair = hasSnap && snap.advisorChair !== undefined ? cleanMyGradText_(snap.advisorChair) : '';
     const fallbackAdv = cleanMyGradText_(base.advisorEmails || base.chairEmail || '');
-    const resolvedAdv = hasSnap ? snapAdvChair : fallbackAdv;
-    const advFlagIsNo = snapHasAdv !== undefined
-      ? (snapHasAdv === false || noValRe.test(String(snapHasAdv).trim()))
-      : (base.hasAdvisor !== undefined && String(base.hasAdvisor).trim() !== '' && (base.hasAdvisor === false || noValRe.test(String(base.hasAdvisor).trim())));
-    const missingAdvisor = Boolean(advFlagIsNo || !resolvedAdv || blankAdvRe.test(resolvedAdv));
+    const resolvedAdv = snapAdvChair || fallbackAdv;
+    const hasRecordedAdvisorName = Boolean(resolvedAdv && !blankAdvRe.test(resolvedAdv));
+    const advFlagIsYes = (snapHasAdv !== undefined
+      ? (/^(y|yes|true|1)$/i.test(String(snapHasAdv).trim()) || snapHasAdv === true)
+      : (/^(y|yes|true|1)$/i.test(String(base.hasAdvisor || '').trim()) || base.hasAdvisor === true));
+    const missingAdvisor = !hasRecordedAdvisorName && !advFlagIsYes;
 
     // 2. Post-MA Missing Active Doctoral Committee (PhD only; UW MA/MS on record OR Year 3+ PhD)
     const isPhd = /ph\.?\s*d|doctor/i.test(program) && !/^\s*(m\.?\s*a\.?|m\.?\s*s\.?|master'?s?)\s*$/i.test(program);
@@ -1064,6 +1068,7 @@ function buildAdvisorCommitteeAudit_(gradStudents, prefillRows, incomingStudents
         yearsInProgram: yearsInProgram,
         isPostMa: isPostMa,
         mygradId: mygradId,
+        mygradDetailUrl: mygradDetailUrl,
         mygradCommitteeUrl: mygradCommitteeUrl,
         missingAdvisor: missingAdvisor,
         missingActiveCommittee: missingActiveCommittee,
@@ -1220,7 +1225,158 @@ function buildGradReviewLinks_(settings) {
 }
 
 /**
- * Pure aggregator powering the 7-stage workflow status strip, micro-sparklines,
+ * Pure aggregator for Annual TA Appointment Offers (TA-0, Wave AE1).
+ * Delegates to AssignmentMailer.buildAnnualOfferCandidates_() when loaded,
+ * with a standalone fallback so isolated LaunchService unit tests stay green.
+ */
+function buildLaunchAnnualOffersSummary_(assignments, annualOffers, cycleId) {
+  const cid = String(cycleId || '').trim();
+  const cidLower = cid.toLowerCase();
+  const rawAsgs = Array.isArray(assignments) ? assignments : [];
+  const rawAnnual = Array.isArray(annualOffers) ? annualOffers : [];
+  const cycleAnnual = rawAnnual.filter(function (row) {
+    if (!row) return false;
+    const rowCid = String(row.Cycle_ID || '').trim().toLowerCase();
+    return !cidLower || !rowCid || rowCid === cidLower;
+  });
+
+  function sortQuarters(list) {
+    const order = { AU: 1, WI: 2, SP: 3, SU: 4 };
+    const seen = {};
+    const out = [];
+    (list || []).forEach(function (q) {
+      const clean = String(q || '').trim().toUpperCase();
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      out.push(clean);
+    });
+    out.sort(function (a, b) {
+      const oa = order[a.slice(0, 2)] || 9;
+      const ob = order[b.slice(0, 2)] || 9;
+      if (oa !== ob) return oa - ob;
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+    return out;
+  }
+
+  function splitQ(val) {
+    if (Array.isArray(val)) return sortQuarters(val);
+    return sortQuarters(String(val || '').split(/[,;\s]+/));
+  }
+
+  let candidates;
+  if (typeof buildAnnualOfferCandidates_ === 'function') {
+    candidates = buildAnnualOfferCandidates_(rawAsgs, cycleAnnual, cid) || [];
+  } else {
+    const byEmail = {};
+    rawAsgs.forEach(function (a) {
+      if (!a) return;
+      const rowCid = String(a.Cycle_ID || '').trim().toLowerCase();
+      if (cidLower && rowCid && rowCid !== cidLower) return;
+      const st = String(a.Assignment_Status || '').toUpperCase().trim();
+      if (st === 'DECLINED' || st === 'CANCELLED' || st === 'CANCELED') return;
+      const em = String(a.TA_Email || '').trim().toLowerCase();
+      if (!em) return;
+      if (!byEmail[em]) {
+        byEmail[em] = {
+          studentEmail: em,
+          studentName: String(a.TA_Name || '').trim() || em,
+          offeredQuarters: [],
+          guaranteedQuarters: [],
+          assignmentCount: 0,
+          offerStatus: 'NOT_SENT',
+          annualOfferId: '',
+          offerToken: '',
+          sentAt: '',
+          respondedAt: '',
+          declineReason: '',
+          studentNote: ''
+        };
+      }
+      const rec = byEmail[em];
+      if (!rec.studentName || rec.studentName === em) {
+        rec.studentName = String(a.TA_Name || '').trim() || rec.studentName;
+      }
+      const q = String(a.Quarter || '').trim().toUpperCase();
+      if (q) {
+        rec.offeredQuarters.push(q);
+        if (String(a.Guaranteed_Funding_Flag || '').toUpperCase() === 'YES') {
+          rec.guaranteedQuarters.push(q);
+        }
+      }
+      rec.assignmentCount++;
+    });
+
+    cycleAnnual.forEach(function (ao) {
+      const em = String(ao.Student_Email || ao.studentEmail || '').trim().toLowerCase();
+      if (!em) return;
+      const rowOffered = splitQ(ao.Offered_Quarters || ao.offeredQuarters);
+      const rowGuar = splitQ(ao.Guaranteed_Funding_Quarters || ao.guaranteedQuarters);
+      if (!byEmail[em]) {
+        byEmail[em] = {
+          studentEmail: em,
+          studentName: String(ao.Student_Name || ao.studentName || '').trim() || em,
+          offeredQuarters: rowOffered,
+          guaranteedQuarters: rowGuar,
+          assignmentCount: 0,
+          offerStatus: String(ao.Offer_Status || ao.offerStatus || 'NOT_SENT').toUpperCase().trim() || 'NOT_SENT',
+          annualOfferId: String(ao.Annual_Offer_ID || ao.annualOfferId || '').trim(),
+          offerToken: String(ao.Offer_Token || ao.offerToken || '').trim(),
+          sentAt: String(ao.Sent_At || ao.sentAt || '').trim(),
+          respondedAt: String(ao.Responded_At || ao.respondedAt || '').trim(),
+          declineReason: String(ao.Decline_Reason || ao.declineReason || '').trim(),
+          studentNote: String(ao.Student_Note || ao.studentNote || '').trim()
+        };
+      } else {
+        const rec = byEmail[em];
+        if (!rec.offeredQuarters.length && rowOffered.length) rec.offeredQuarters = rowOffered;
+        if (!rec.guaranteedQuarters.length && rowGuar.length) rec.guaranteedQuarters = rowGuar;
+        rec.offerStatus = String(ao.Offer_Status || ao.offerStatus || rec.offerStatus || 'NOT_SENT').toUpperCase().trim() || 'NOT_SENT';
+        rec.annualOfferId = String(ao.Annual_Offer_ID || ao.annualOfferId || '').trim();
+        rec.offerToken = String(ao.Offer_Token || ao.offerToken || '').trim();
+        rec.sentAt = String(ao.Sent_At || ao.sentAt || '').trim();
+        rec.respondedAt = String(ao.Responded_At || ao.respondedAt || '').trim();
+        rec.declineReason = String(ao.Decline_Reason || ao.declineReason || '').trim();
+        rec.studentNote = String(ao.Student_Note || ao.studentNote || '').trim();
+      }
+    });
+
+    candidates = Object.keys(byEmail).map(function (em) {
+      const rec = byEmail[em];
+      rec.offeredQuarters = sortQuarters(rec.offeredQuarters);
+      rec.guaranteedQuarters = sortQuarters(rec.guaranteedQuarters);
+      return rec;
+    }).sort(function (a, b) {
+      return String(a.studentName || a.studentEmail).localeCompare(String(b.studentName || b.studentEmail));
+    });
+  }
+
+  let acceptedCount = 0;
+  let sentCount = 0;
+  let declinedCount = 0;
+  let notSentCount = 0;
+  candidates.forEach(function (c) {
+    const st = String((c && c.offerStatus) || 'NOT_SENT').toUpperCase().trim();
+    if (st === 'ACCEPTED') acceptedCount++;
+    else if (st === 'OFFER_SENT') sentCount++;
+    else if (st === 'DECLINED') declinedCount++;
+    else notSentCount++;
+  });
+
+  return {
+    cycleId: cid,
+    hasAnnualRows: cycleAnnual.length > 0,
+    totalStudents: candidates.length,
+    acceptedCount: acceptedCount,
+    sentCount: sentCount,
+    declinedCount: declinedCount,
+    notSentCount: notSentCount,
+    candidates: candidates
+  };
+}
+
+/**
+ * Pure aggregator powering the workflow status strip, micro-sparklines,
  * 3-quarter small-multiple fill bars, and portal drilldown badges.
  */
 function buildLaunchStageMetrics_(datasets) {
@@ -1339,6 +1495,71 @@ function buildLaunchStageMetrics_(datasets) {
     return out;
   })();
 
+  // Wave AE1: Annual TA Appointment Offers (A6, TA-0) & Quarterly Course Notices (Q1, TA-1/TA-2)
+  const annualSummary = buildLaunchAnnualOffersSummary_(assignments, ds.annualOffers || [], cycleId);
+  const q1NotifiedStatuses = { OFFER_SENT: true, CHANGE_SENT: true, ACCEPTED: true, ACTIVE: true, COMPLETED: true };
+  function isQ1CourseNotified(a) {
+    const et = String((a && a.Last_Email_Type) || '').toUpperCase().trim();
+    const st = String((a && a.Assignment_Status) || '').toUpperCase().trim();
+    return et === 'TA-1' || et === 'TA-2' || Boolean(q1NotifiedStatuses[st]);
+  }
+  const q1PlannedAssignments = assignments.filter(function (a) {
+    const st = String((a && a.Assignment_Status) || '').toUpperCase().trim();
+    return st !== 'DECLINED' && st !== 'CANCELLED' && st !== 'CANCELED';
+  });
+  let q1NotifiedCount = 0;
+  let q1ReadyCount = 0;
+  let q1ProposedCount = 0;
+  q1PlannedAssignments.forEach(function (a) {
+    if (isQ1CourseNotified(a)) {
+      q1NotifiedCount++;
+    } else {
+      const st = String(a.Assignment_Status || '').toUpperCase().trim();
+      if (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING') q1ReadyCount++;
+      else q1ProposedCount++;
+    }
+  });
+  const q1TotalCount = q1PlannedAssignments.length;
+  const q1UnsentCount = Math.max(0, q1TotalCount - q1NotifiedCount);
+  const q1Pct = q1TotalCount ? Math.round((q1NotifiedCount / q1TotalCount) * 100) : 0;
+  const q1ByQuarter = {};
+  cycleQuarterCodes.forEach(function (qCode) {
+    const qNorm = launchQuarterNormKey_(qCode);
+    const qAsgs = q1PlannedAssignments.filter(function (a) { return launchQuarterNormKey_(a.Quarter) === qNorm; });
+    let qSent = 0;
+    let qReady = 0;
+    let qProp = 0;
+    qAsgs.forEach(function (a) {
+      if (isQ1CourseNotified(a)) {
+        qSent++;
+      } else {
+        const st = String(a.Assignment_Status || '').toUpperCase().trim();
+        if (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING') qReady++;
+        else qProp++;
+      }
+    });
+    const qTot = qAsgs.length;
+    const qPend = Math.max(0, qTot - qSent);
+    const qP = qTot ? Math.round((qSent / qTot) * 100) : 0;
+    q1ByQuarter[qCode] = {
+      quarter: qCode,
+      done: qSent,
+      total: qTot,
+      pending: qPend,
+      readyToSend: qReady,
+      proposed: qProp,
+      pct: qP,
+      detail: qSent + '/' + qTot + ' course notices sent' +
+        (qReady ? (' · ' + qReady + ' ready to notify') : '') +
+        (qProp ? (' · ' + qProp + ' proposed') : ''),
+      bulletSvg: buildMetricBulletSvg_(qSent, qTot, {
+        pending: qPend,
+        alert: false,
+        ariaLabel: 'Q1 Quarterly Course Notices (' + qCode + '): ' + qSent + ' of ' + qTot + ' (' + qP + '%)'
+      })
+    };
+  });
+
   let jdCompleted = 0;
   let jdTaPending = 0;
   let jdInstrPending = 0;
@@ -1373,7 +1594,7 @@ function buildLaunchStageMetrics_(datasets) {
       bulletSvg: buildMetricBulletSvg_(qDone, qTotal, {
         pending: qTa,
         alert: false,
-        ariaLabel: 'Q1 Job Descriptions (' + qCode + '): ' + qDone + ' of ' + qTotal + ' (' + qPct + '%)'
+        ariaLabel: 'Q2 Job Descriptions (' + qCode + '): ' + qDone + ' of ' + qTotal + ' (' + qPct + '%)'
       })
     };
   });
@@ -1459,7 +1680,7 @@ function buildLaunchStageMetrics_(datasets) {
       bulletSvg: buildMetricBulletSvg_(qResp, qTotal, {
         pending: qInv,
         alert: false,
-        ariaLabel: 'Q2 Mid-Quarter Check-In (' + qCode + '): ' + qResp + ' of ' + qTotal + ' (' + qPct + '%)'
+        ariaLabel: 'Q3 Mid-Quarter Check-In (' + qCode + '): ' + qResp + ' of ' + qTotal + ' (' + qPct + '%)'
       })
     };
   });
@@ -1536,12 +1757,13 @@ function buildLaunchStageMetrics_(datasets) {
     forecastCoverage: 'A4 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
     applicationsAndFunding: 'A5 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
     guaranteedCoverage: 'A6 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
-    offerYield: 'A6 (GPC & TAs): Sends initial (TA-1) or change (TA-2) assignment emails with auto-created private timesheet copies and tokenized Confirm/Decline links. Tracks acceptances and immediate backfill for any declines. Completes once all active offers are accepted.',
-    jobDescriptions: 'Q1 (Instructors & TAs): After a TA confirms an offer, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
+    offerYield: 'A6 (GPC & TAs): Sends annual TA appointment offers (TA-0) informing graduate students of their offered TA quarters for the academic year (without course or instructor names) and tracks acceptances and guaranteed funding coverage.',
+    quarterlyCourseNotices: 'Q1 (GPC, TAs & Instructors): Sends course-specific quarterly assignment emails (TA-1 initial / TA-2 change) naming the course, quarter, and instructor (CC instructor) with an auto-created private weekly TA timesheet copy before each quarter begins.',
+    jobDescriptions: 'Q2 (Instructors & TAs): After a TA confirms an offer and receives a quarterly course notice, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
     annualGradReview: 'A7 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the companion Graduate Progress Review app.',
-    midQuarterCheckIn: 'Q2 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
-    courseFeedback: 'Q3 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the companion Graduate Progress Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
-    evaluationsAndTimesheets: 'Q4 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+    midQuarterCheckIn: 'Q3 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
+    courseFeedback: 'Q4 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the companion Graduate Progress Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
+    evaluationsAndTimesheets: 'Q5 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
   };
 
   const stages = [
@@ -1791,7 +2013,7 @@ function buildLaunchStageMetrics_(datasets) {
       bulletSvg: buildMetricBulletSvg_(qDone, qTot, {
         pending: qPend,
         alert: false,
-        ariaLabel: 'Q3 Course Feedback (' + qCode + '): ' + qDone + ' of ' + qTot + ' (' + qPct + '%)'
+        ariaLabel: 'Q4 Course Feedback (' + qCode + '): ' + qDone + ' of ' + qTot + ' (' + qPct + '%)'
       })
     };
   });
@@ -1839,7 +2061,7 @@ function buildLaunchStageMetrics_(datasets) {
       bulletSvg: buildMetricBulletSvg_(qEvalDone, qTotal, {
         pending: qPend,
         alert: false,
-        ariaLabel: 'Q4 Evaluations & Timesheets (' + qCode + '): ' + qEvalDone + ' of ' + qTotal + ' (' + qPct + '%)'
+        ariaLabel: 'Q5 Evaluations & Timesheets (' + qCode + '): ' + qEvalDone + ' of ' + qTotal + ' (' + qPct + '%)'
       })
     };
   });
@@ -2043,38 +2265,60 @@ function buildLaunchStageMetrics_(datasets) {
       step: '6',
       cadence: 'annual',
       cadenceCode: 'A6',
-      label: 'Rank, Review & Send TA Offers',
-      tooltip: 'A6 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, apply manual overrides or extra slots, and batch send TA-1/TA-2 offer emails with private weekly timesheets.',
-      description: 'Run the ASE Part I Sections C/D ranking engine, resolve any guaranteed-funding or staffing gaps in the Allocation Workbench, auto-fill instructor emails and schedules, and batch send TA-1/TA-2 offer emails with tokenized Confirm/Decline links and private weekly timesheets.',
-      completionCriteria: 'Complete once guaranteed funding obligations are covered, active slots are staffed, and all offers are sent and accepted.',
-      done: acceptedOrActive,
-      total: rankOfferTotal,
-      pending: offersOut + proposedOrReady,
-      pct: rankOfferTotal ? Math.round((acceptedOrActive / rankOfferTotal) * 100) : 0,
-      detail: acceptedOrActive + ' accepted · ' + offersOut + ' sent · ' + proposedOrReady + ' proposed/ready' +
-        ((funnel.DECLINED || 0) ? (' · ' + funnel.DECLINED + ' declined') : '') +
-        (!gCov.allCovered ? (' · ' + gCov.uncoveredCount + ' funded uncovered') : ''),
-      alert: !gCov.allCovered || (funnel.DECLINED || 0) > 0,
+      label: 'Rank, Review & Send Annual TA Offers',
+      tooltip: 'A6 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, and send Annual TA Appointment Offers (TA-0) informing students of their offered TA quarters for the coming year (without course or instructor names; specific quarterly course notices run in Q1).',
+      description: 'Run the ASE Part I Sections C/D ranking engine, resolve guaranteed-funding or staffing gaps in the Allocation Workbench, and batch send Annual TA Appointment Offers (TA-0) listing each student\'s offered TA quarters for the academic year without course or instructor names. Specific quarterly course and instructor notices (TA-1/TA-2) run separately in Q1.',
+      completionCriteria: 'Complete once guaranteed funding obligations are covered and all annual TA appointment offers (TA-0) are sent and accepted (or all active TA offers are confirmed).',
+      done: annualSummary.hasAnnualRows ? annualSummary.acceptedCount : acceptedOrActive,
+      total: annualSummary.hasAnnualRows ? annualSummary.totalStudents : rankOfferTotal,
+      pending: annualSummary.hasAnnualRows ? (annualSummary.sentCount + annualSummary.notSentCount) : (offersOut + proposedOrReady),
+      pct: annualSummary.hasAnnualRows
+        ? (annualSummary.totalStudents ? Math.round((annualSummary.acceptedCount / annualSummary.totalStudents) * 100) : 0)
+        : (rankOfferTotal ? Math.round((acceptedOrActive / rankOfferTotal) * 100) : 0),
+      detail: annualSummary.hasAnnualRows
+        ? (annualSummary.acceptedCount + ' accepted · ' + annualSummary.sentCount + ' sent · ' + annualSummary.notSentCount + ' not sent' +
+            (annualSummary.declinedCount ? (' · ' + annualSummary.declinedCount + ' declined') : '') +
+            (!gCov.allCovered ? (' · ' + gCov.uncoveredCount + ' funded uncovered') : ''))
+        : (acceptedOrActive + ' accepted · ' + offersOut + ' sent · ' + proposedOrReady + ' proposed/ready' +
+            ((funnel.DECLINED || 0) ? (' · ' + funnel.DECLINED + ' declined') : '') +
+            (!gCov.allCovered ? (' · ' + gCov.uncoveredCount + ' funded uncovered') : '')),
+      alert: annualSummary.hasAnnualRows
+        ? (!gCov.allCovered || annualSummary.declinedCount > 0)
+        : (!gCov.allCovered || (funnel.DECLINED || 0) > 0),
       view: 'workbench',
       primaryActionLabel: 'Open Allocation Workbench',
       acceptedCount: acceptedOrActive,
       offersOutCount: offersOut,
       proposedOrReadyCount: proposedOrReady,
       declinedCount: funnel.DECLINED || 0,
+      annualSummary: annualSummary,
       breakdown: {
         accepted: acceptedOrActive,
         offersOut: offersOut,
         proposedOrReady: proposedOrReady,
         declined: funnel.DECLINED || 0,
         offersSentOrAccepted: offersSentOrAccepted,
-        uncoveredFunded: Number(gCov.uncoveredCount || 0)
+        uncoveredFunded: Number(gCov.uncoveredCount || 0),
+        hasAnnualRows: annualSummary.hasAnnualRows,
+        annualTotalStudents: annualSummary.totalStudents,
+        annualAccepted: annualSummary.acceptedCount,
+        annualSent: annualSummary.sentCount,
+        annualNotSent: annualSummary.notSentCount,
+        annualDeclined: annualSummary.declinedCount
       },
-      detailSvg: buildMetricStackedBarSvg_([
-        { label: 'Accepted / Active', value: acceptedOrActive, color: '#1B5E38', showZero: true },
-        { label: 'Offer Sent', value: offersOut, color: '#4B2E83', showZero: true },
-        { label: 'Proposed / Ready', value: proposedOrReady, color: '#B7A57A', showZero: true },
-        { label: 'Declined', value: funnel.DECLINED || 0, color: '#6B7280', showZero: false }
-      ], { total: Math.max(1, acceptedOrActive + offersOut + proposedOrReady + (funnel.DECLINED || 0)), ariaLabel: 'Offers and staffing: ' + acceptedOrActive + ' accepted, ' + offersOut + ' sent, ' + proposedOrReady + ' proposed or ready, ' + (funnel.DECLINED || 0) + ' declined' })
+      detailSvg: annualSummary.hasAnnualRows
+        ? buildMetricStackedBarSvg_([
+            { label: 'Annual Accepted', value: annualSummary.acceptedCount, color: '#1B5E38', showZero: true },
+            { label: 'Annual Offer Sent', value: annualSummary.sentCount, color: '#4B2E83', showZero: true },
+            { label: 'Not Sent', value: annualSummary.notSentCount, color: '#B7A57A', showZero: true },
+            { label: 'Declined', value: annualSummary.declinedCount, color: '#6B7280', showZero: false }
+          ], { total: Math.max(1, annualSummary.totalStudents), ariaLabel: 'Annual TA offers: ' + annualSummary.acceptedCount + ' accepted, ' + annualSummary.sentCount + ' sent, ' + annualSummary.notSentCount + ' not sent, ' + annualSummary.declinedCount + ' declined' })
+        : buildMetricStackedBarSvg_([
+            { label: 'Accepted / Active', value: acceptedOrActive, color: '#1B5E38', showZero: true },
+            { label: 'Offer Sent', value: offersOut, color: '#4B2E83', showZero: true },
+            { label: 'Proposed / Ready', value: proposedOrReady, color: '#B7A57A', showZero: true },
+            { label: 'Declined', value: funnel.DECLINED || 0, color: '#6B7280', showZero: false }
+          ], { total: Math.max(1, acceptedOrActive + offersOut + proposedOrReady + (funnel.DECLINED || 0)), ariaLabel: 'Offers and staffing: ' + acceptedOrActive + ' accepted, ' + offersOut + ' sent, ' + proposedOrReady + ' proposed or ready, ' + (funnel.DECLINED || 0) + ' declined' })
     },
     {
       key: 'annualGradReview',
@@ -2104,10 +2348,45 @@ function buildLaunchStageMetrics_(datasets) {
       ], { total: Math.max(1, Number(ar.total || 0)), ariaLabel: 'Annual Review of Graduate Students: ' + ar.completed + ' completed, ' + ar.programPending + ' program stage, ' + arAdvisorOrStudent + ' advisor or student, ' + ar.escalated + ' escalated' })
     },
     {
-      key: 'jobDescriptions',
+      key: 'quarterlyCourseNotices',
       step: '8',
       cadence: 'quarterly',
       cadenceCode: 'Q1',
+      byQuarter: q1ByQuarter,
+      label: 'Notify TAs & Instructors of Quarterly Course Assignments',
+      tooltip: stageTooltips.quarterlyCourseNotices,
+      description: 'Before each quarter begins, send course-specific assignment emails (TA-1 Initial or TA-2 Change) from the Allocation Workbench notifying each TA and course instructor (CC instructor) of the exact course, schedule, and auto-created private weekly TA timesheet copy.',
+      completionCriteria: 'Complete once all planned and active TA assignments have received quarterly course and instructor notices (TA-1/TA-2).',
+      done: q1NotifiedCount,
+      total: q1TotalCount,
+      pending: q1UnsentCount,
+      pct: q1Pct,
+      detail: q1TotalCount
+        ? (q1NotifiedCount + '/' + q1TotalCount + ' course notices sent' +
+            (q1ReadyCount ? (' · ' + q1ReadyCount + ' ready to notify') : '') +
+            (q1ProposedCount ? (' · ' + q1ProposedCount + ' proposed') : ''))
+        : 'No planned TA course assignments yet for ' + cycleId,
+      alert: false,
+      view: 'workbench',
+      primaryActionLabel: 'Send Q1 Course Notices',
+      breakdown: {
+        notified: q1NotifiedCount,
+        readyToSend: q1ReadyCount,
+        proposed: q1ProposedCount,
+        unsent: q1UnsentCount,
+        totalPlanned: q1TotalCount
+      },
+      detailSvg: buildMetricStackedBarSvg_([
+        { label: 'Course Notice Sent', value: q1NotifiedCount, color: '#1B5E38', showZero: true },
+        { label: 'Ready to Notify', value: q1ReadyCount, color: '#4B2E83', showZero: true },
+        { label: 'Proposed', value: q1ProposedCount, color: '#B7A57A', showZero: true }
+      ], { total: Math.max(1, q1TotalCount), ariaLabel: 'Quarterly course notices: ' + q1NotifiedCount + ' sent, ' + q1ReadyCount + ' ready to notify, ' + q1ProposedCount + ' proposed' })
+    },
+    {
+      key: 'jobDescriptions',
+      step: '9',
+      cadence: 'quarterly',
+      cadenceCode: 'Q2',
       byQuarter: jdByQuarter,
       label: 'Complete Start-of-Quarter TA Job Descriptions',
       tooltip: stageTooltips.jobDescriptions,
@@ -2135,9 +2414,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'midQuarterCheckIn',
-      step: '9',
+      step: '10',
       cadence: 'quarterly',
-      cadenceCode: 'Q2',
+      cadenceCode: 'Q3',
       byQuarter: mqByQuarter,
       label: 'Mid-Quarter Check-In',
       tooltip: stageTooltips.midQuarterCheckIn,
@@ -2173,9 +2452,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'courseFeedback',
-      step: '10',
+      step: '11',
       cadence: 'quarterly',
-      cadenceCode: 'Q3',
+      cadenceCode: 'Q4',
       byQuarter: cfByQuarter,
       label: 'Instructor Feedback on Graduate Students in Courses',
       tooltip: stageTooltips.courseFeedback,
@@ -2200,9 +2479,9 @@ function buildLaunchStageMetrics_(datasets) {
     },
     {
       key: 'evaluationsAndTimesheets',
-      step: '11',
+      step: '12',
       cadence: 'quarterly',
-      cadenceCode: 'Q4',
+      cadenceCode: 'Q5',
       byQuarter: evalByQuarter,
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
@@ -2251,6 +2530,7 @@ function buildLaunchStageMetrics_(datasets) {
     stages: stages,
     monitors: monitors,
     tasks: tasks,
+    annualOffers: annualSummary,
     evalQuarterSummary: evalQuarterSummary,
     cadence: {
       faculty14d: faculty14d,
@@ -3007,23 +3287,44 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
       break;
     }
     case 'rankAndSendOffers': {
-      const accepted = Number(t.acceptedCount !== undefined ? t.acceptedCount : done);
-      const pendingOffers = Number(t.offersOutCount || 0) + Number(t.proposedOrReadyCount || 0);
+      const ao = t.annualSummary || null;
       const uncovered = Number(bd.uncoveredFunded || 0);
-      const declined = Number(t.declinedCount || bd.declined || 0);
-      if (earned) {
-        reason = 'Earned: all guaranteed funding obligations are covered and ' + accepted + ' TA offer(s) are accepted/active with 0 pending.';
-      } else if (!hasAssignments) {
-        reason = 'Not earned: no TA assignments have been ranked or created yet.';
-        action = 'Run ranking and create TA assignments on the Allocation Workbench.';
+      if (ao && ao.hasAnnualRows) {
+        const aoTot = Number(ao.totalStudents || 0);
+        const aoAcc = Number(ao.acceptedCount || 0);
+        const aoSent = Number(ao.sentCount || 0);
+        const aoNotSent = Number(ao.notSentCount || 0);
+        const aoDec = Number(ao.declinedCount || 0);
+        if (earned) {
+          reason = 'Earned: all guaranteed funding obligations are covered and all ' + aoAcc + ' annual TA appointment offer(s) (TA-0) are accepted.';
+        } else {
+          const parts = [];
+          if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
+          if (aoDec > 0) parts.push(aoDec + ' declined annual offer(s) need backfill');
+          if (aoNotSent > 0) parts.push(aoNotSent + ' student(s) have not been sent an annual TA-0 offer yet');
+          if (aoSent > 0) parts.push(aoSent + ' annual TA-0 offer(s) are awaiting student response');
+          if (aoTot === 0) parts.push('no annual TA offers have been created yet');
+          reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'annual TA offers are not yet finalized') + '.';
+          action = 'Cover all guaranteed-funding quarters and send/confirm all Annual TA Appointment Offers (TA-0) in A6 or on the Allocation Workbench.';
+        }
       } else {
-        const parts = [];
-        if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
-        if (declined > 0) parts.push(declined + ' declined offer(s) need backfill');
-        if (pendingOffers > 0) parts.push(pendingOffers + ' offer(s) are still proposed or awaiting acceptance');
-        if (accepted === 0) parts.push('0 offers have been accepted yet');
-        reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'offers are not yet finalized') + '.';
-        action = 'Cover all guaranteed-funding quarters, backfill declines, and send/confirm all pending TA offers on the Allocation Workbench.';
+        const accepted = Number(t.acceptedCount !== undefined ? t.acceptedCount : done);
+        const pendingOffers = Number(t.offersOutCount || 0) + Number(t.proposedOrReadyCount || 0);
+        const declined = Number(t.declinedCount || bd.declined || 0);
+        if (earned) {
+          reason = 'Earned: all guaranteed funding obligations are covered and ' + accepted + ' TA offer(s) are accepted/active with 0 pending.';
+        } else if (!hasAssignments) {
+          reason = 'Not earned: no TA assignments have been ranked or created yet.';
+          action = 'Run ranking and create TA assignments on the Allocation Workbench.';
+        } else {
+          const parts = [];
+          if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
+          if (declined > 0) parts.push(declined + ' declined offer(s) need backfill');
+          if (pendingOffers > 0) parts.push(pendingOffers + ' offer(s) are still proposed or awaiting acceptance');
+          if (accepted === 0) parts.push('0 offers have been accepted yet');
+          reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'offers are not yet finalized') + '.';
+          action = 'Cover all guaranteed-funding quarters, backfill declines, and send/confirm all annual TA offers (TA-0) in A6 or on the Allocation Workbench.';
+        }
       }
       break;
     }
@@ -3040,13 +3341,26 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
       }
       break;
     }
+    case 'quarterlyCourseNotices': {
+      const rem = Math.max(0, total - done);
+      if (earned) {
+        reason = 'Earned: all ' + total + ' planned/active TA assignment(s) have received quarterly course and instructor notices (TA-1/TA-2).';
+      } else if (total === 0) {
+        reason = 'Not earned: no planned or active TA assignments exist yet for quarterly course notices.';
+        action = 'Rank and create TA assignments on the Allocation Workbench in A6 before sending Q1 course notices.';
+      } else {
+        reason = 'Not earned: ' + rem + ' of ' + total + ' planned assignment(s) have not yet received a quarterly course & instructor notice (TA-1/TA-2).';
+        action = 'Open the Allocation Workbench, select rows for the upcoming quarter, and click Send Q1 Course Notices (TA-1/TA-2).';
+      }
+      break;
+    }
     case 'jobDescriptions': {
       const rem = Math.max(0, total - done);
       if (earned) {
         reason = 'Earned: all ' + total + ' active TA assignment(s) have countersigned Job Description PDFs.';
       } else if (total === 0) {
         reason = 'Not earned: no confirmed/active TA assignments exist yet for Job Descriptions.';
-        action = 'Confirm TA offers in A6 so instructors receive Job Description links.';
+        action = 'Confirm TA offers in A6 and send Q1 course notices so instructors receive Job Description links.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' active TA assignment(s) still await signed Job Description PDFs (' + Number(bd.awaitingTa || 0) + ' awaiting TA, ' + Number(bd.awaitingInstructor || 0) + ' awaiting instructor).';
         action = 'Follow up with instructors and TAs from the Allocation Workbench until all Job Descriptions are signed.';
@@ -3059,10 +3373,10 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         reason = 'Earned: all ' + total + ' active TA(s) have submitted their Mid-Quarter Check-In.';
       } else if (total === 0) {
         reason = 'Not earned: no active TA assignments are ready for Mid-Quarter Check-Ins yet.';
-        action = 'Send Mid-Quarter TA Check-In invites from Q2 once quarterly TA assignments are active.';
+        action = 'Send Mid-Quarter TA Check-In invites from Q3 once quarterly TA assignments are active.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' active TA(s) have not yet submitted their Mid-Quarter Check-In.';
-        action = 'Send invites or reminders in Q2 and collect remaining check-in responses.';
+        action = 'Send invites or reminders in Q3 and collect remaining check-in responses.';
       }
       break;
     }
@@ -3085,13 +3399,13 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         reason = 'Earned: all ' + total + ' active TA assignment(s) have completed end-of-quarter TA evaluations.';
       } else if (evalSpotlightActive) {
         reason = 'Not earned: end-of-quarter TA evaluation window is currently active with ' + rem + ' evaluation(s) still open.';
-        action = 'Push confirmed assignments to TA_Evaluations, launch instructor invites, and sync completed evaluations back in Q4.';
+        action = 'Push confirmed assignments to TA_Evaluations, launch instructor invites, and sync completed evaluations back in Q5.';
       } else if (total === 0) {
         reason = 'Not earned: no active TA assignments exist yet for end-of-quarter evaluations.';
         action = 'Confirm TA assignments and push active quarters to the TA Evaluation System near finals week.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' active TA assignment(s) still await completed signed TA evaluations.';
-        action = 'Launch or remind pending evaluations in Q4 and sync signed evaluation PDFs back.';
+        action = 'Launch or remind pending evaluations in Q5 and sync signed evaluation PDFs back.';
       }
       break;
     }
@@ -3135,12 +3449,13 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   const t2 = byKey.forecastCoverage || {};
   const t3 = byKey.applicationsAndFunding || {};
   const t4 = byKey.rankAndSendOffers || {};
+  const tQ1 = byKey.quarterlyCourseNotices || {};
   const t5 = byKey.jobDescriptions || {};
 
   const isPublished = Boolean((pubVer && pubVer !== 'v0.0') || hasCycleSnapshot || Boolean(t2.isPublished));
   const hasFacultyActivity = Number(t1.done || 0) > 0 || Number(t1.pending || 0) > 0;
   const hasApps = Number(t3.submittedCount !== undefined ? t3.submittedCount : (t3.done || 0)) > 0;
-  const hasAssignments = Number(t4.total || 0) > 0 || Number(t5.total || 0) > 0;
+  const hasAssignments = Number(t4.total || 0) > 0 || Number(tQ1.total || 0) > 0 || Number(t5.total || 0) > 0;
   const appDue = toIsoDateOrEmpty_(cyc.App_Due_Date);
   const appWindowOpen = Boolean(appDue && today <= appDue);
 
@@ -3160,10 +3475,18 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       case 'applicationsAndFunding':
         return hasApps && !tk.alert && (hasAssignments || !appWindowOpen);
       case 'rankAndSendOffers': {
+        if (tk.annualSummary && tk.annualSummary.hasAnnualRows) {
+          const ao = tk.annualSummary;
+          return !tk.alert && Number(ao.totalStudents || 0) > 0 &&
+            Number(ao.acceptedCount || 0) >= Number(ao.totalStudents || 0) &&
+            Number(ao.sentCount || 0) === 0 && Number(ao.notSentCount || 0) === 0;
+        }
         const accepted = Number(tk.acceptedCount !== undefined ? tk.acceptedCount : (tk.done || 0));
         const pendingOffers = Number(tk.offersOutCount || 0) + Number(tk.proposedOrReadyCount || 0);
         return hasAssignments && !tk.alert && accepted > 0 && pendingOffers === 0;
       }
+      case 'quarterlyCourseNotices':
+        return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       case 'jobDescriptions':
         return Number(tk.total || 0) > 0 && Number(tk.done || 0) >= Number(tk.total || 0);
       case 'annualGradReview':
@@ -3219,6 +3542,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
         return (appDateWindowOpen || hasApps || doneCount > 0 || pendCount > 0 || Number(tk.ledgerNeedsReview || 0) > 0) ? 'in_progress' : 'idle';
       case 'rankAndSendOffers':
         return (hasApps || hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+      case 'quarterlyCourseNotices':
+        return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'jobDescriptions':
         return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'annualGradReview':
@@ -3265,7 +3590,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     });
   }
 
-  const totalTaskCount = list.length || 11;
+  const totalTaskCount = list.length || 12;
   if (evalSpotlightActive) {
     const evalAnnotated = list.map(function (tk, idx) {
       let state = idx === evalIdx ? 'current' : (idx < evalIdx ? 'completed' : 'upcoming');
@@ -3278,7 +3603,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       ? (' (' + qStats.activeAssignments + ' active ' + cal.evalWindowQuarter + ' assignment(s); ' + qStats.readyToPush + ' ready to push, ' + qStats.evalCompleted + ' completed).')
       : '.';
     const evalStepStr = String(evalTask.step !== undefined ? evalTask.step : (evalIdx + 1));
-    const evalCodeStr = String(evalTask.cadenceCode || 'Q4');
+    const evalCodeStr = String(evalTask.cadenceCode || 'Q5');
     return {
       tasks: evalAnnotated,
       currentTask: {
@@ -3326,11 +3651,11 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   if (currentIdx === -1) {
     currentTask = {
       step: String(totalTaskCount),
-      cadenceCode: 'Q4',
+      cadenceCode: 'Q5',
       stepLabel: 'Cycle Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
-      summary: 'All advisor audits, TA offers, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
+      summary: 'All advisor audits, annual TA offers, quarterly course notices, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
       primaryActionLabel: 'Open Allocation Workbench',
       primaryActionView: 'workbench'
     };
@@ -3361,6 +3686,7 @@ const WORKFLOW_STEP_SHORT_LABELS_ = {
   applicationsAndFunding: 'Apply',
   rankAndSendOffers: 'Offers',
   annualGradReview: 'Annual Rev',
+  quarterlyCourseNotices: 'Notify',
   jobDescriptions: 'JDs',
   midQuarterCheckIn: 'Check-In',
   courseFeedback: 'Course Fb',
@@ -3379,6 +3705,7 @@ function computeWorkflowTimelineSummary_(opts) {
   const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const allCycles = Array.isArray(o.allCycles) ? o.allCycles : [];
   const allAssignments = Array.isArray(o.allAssignments) ? o.allAssignments : (Array.isArray(o.assignments) ? o.assignments : []);
+  const allAnnualOffers = Array.isArray(o.allAnnualOffers) ? o.allAnnualOffers : (Array.isArray(o.annualOffers) ? o.annualOffers : []);
   const allMidQuarter = Array.isArray(o.allMidQuarterCheckIns) ? o.allMidQuarterCheckIns : (Array.isArray(o.midQuarterCheckIns) ? o.midQuarterCheckIns : []);
   const allSnapshots = Array.isArray(o.allCycleSnapshots) ? o.allCycleSnapshots : (Array.isArray(o.cycleSnapshots) ? o.cycleSnapshots : []);
   const todayIso = o.todayIso || null;
@@ -3447,6 +3774,9 @@ function computeWorkflowTimelineSummary_(opts) {
     const cycAsgs = allAssignments.filter(function (a) {
       return String((a && a.Cycle_ID) || '').trim().toLowerCase() === cidLower;
     });
+    const cycAnnualOffers = allAnnualOffers.filter(function (ao) {
+      return String((ao && ao.Cycle_ID) || '').trim().toLowerCase() === cidLower;
+    });
     const cycMq = allMidQuarter.filter(function (ci) {
       return String((ci && ci.Cycle_ID) || '').trim().toLowerCase() === cidLower;
     });
@@ -3459,6 +3789,7 @@ function computeWorkflowTimelineSummary_(opts) {
       applications: o.applications || [],
       fundingLedger: o.fundingLedger || [],
       assignments: cycAsgs,
+      annualOffers: cycAnnualOffers,
       midQuarterCheckIns: cycMq,
       gradReviewData: o.gradReviewData || {},
       advisorAudit: o.advisorAudit || null,
@@ -3476,7 +3807,7 @@ function computeWorkflowTimelineSummary_(opts) {
     const cid = String(roleObj.cycleId).trim();
     const lc = evaluateCycleLifecycle(cid);
     if (!lc || !Array.isArray(lc.tasks)) return null;
-    const totalSteps = lc.tasks.length || 11;
+    const totalSteps = lc.tasks.length || 12;
     const completedCount = lc.tasks.filter(function (t) {
       return t && (t.activityState === 'completed' || t.state === 'completed');
     }).length;
@@ -3898,6 +4229,23 @@ function getLaunchDashboardData(cycleId) {
   const emailLog = readTabObjects_(CONFIG.TABS.EMAIL_LOG);
   const auditLog = readTabObjects_(CONFIG.TABS.AUDIT_LOG);
   const transcriptPrefill = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+  let allAnnualOffers = [];
+  let annualOffers = [];
+  try {
+    const aoTab = (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) || 'Annual_Offers';
+    if (aoTab) {
+      const ss = getMasterSpreadsheet_();
+      if (ss && ss.getSheetByName && ss.getSheetByName(aoTab)) {
+        allAnnualOffers = readTabObjects_(aoTab);
+        annualOffers = allAnnualOffers.filter(function (ao) {
+          return !ao.Cycle_ID || String(ao.Cycle_ID).trim() === targetCycleId;
+        });
+      }
+    }
+  } catch (_) {
+    allAnnualOffers = [];
+    annualOffers = [];
+  }
   let allMidQuarterCheckIns = [];
   let midQuarterCheckIns = [];
   try {
@@ -3972,6 +4320,7 @@ function getLaunchDashboardData(cycleId) {
     applications: applications,
     fundingLedger: fundingLedger,
     assignments: assignments,
+    annualOffers: annualOffers,
     midQuarterCheckIns: midQuarterCheckIns,
     gradReview: gradReviewSummary,
     advisorAudit: advisorAudit,
@@ -4022,6 +4371,7 @@ function getLaunchDashboardData(cycleId) {
     forecastCoverage: forecastCoverage,
     applications: applications,
     allAssignments: allAssignments,
+    allAnnualOffers: allAnnualOffers,
     fundingLedger: fundingLedger,
     incomingStudents: incomingStudents,
     allMidQuarterCheckIns: allMidQuarterCheckIns,
@@ -4185,6 +4535,7 @@ function getLaunchDashboardData(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     metrics: metrics,
+    annualOffers: metrics.annualOffers,
     advisorAudit: advisorAudit,
     gradReviewSummary: gradReviewSummary,
     gradReviewLinks: gradReviewLinks,
@@ -4366,7 +4717,7 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
   const validKeys = [
     'advisorCommitteeAudit', 'prepareCycle', 'facultyReview', 'forecastCoverage',
     'applicationsAndFunding', 'rankAndSendOffers', 'annualGradReview',
-    'jobDescriptions', 'midQuarterCheckIn', 'courseFeedback',
+    'quarterlyCourseNotices', 'jobDescriptions', 'midQuarterCheckIn', 'courseFeedback',
     'evaluationsAndTimesheets'
   ];
   const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
@@ -5256,6 +5607,7 @@ if (typeof module !== 'undefined' && module.exports) {
     launchQuarterSeasonYearKey_,
     buildGradReviewLaunchMetrics_,
     buildGradReviewLinks_,
+    buildLaunchAnnualOffersSummary_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,
     buildCycleSwitcherInfo_,

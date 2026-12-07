@@ -83,6 +83,7 @@ const CONFIG = {
     ALLOCATION_SUMMARY: 'Allocation_Summary',
     ASSIGNMENTS: 'Assignments',
     OFFERS_HISTORY: 'Offers_History',
+    ANNUAL_OFFERS: 'Annual_Offers',
     JOB_DESCRIPTIONS: 'Job_Descriptions',
     MID_QUARTER_CHECKINS: 'Mid_Quarter_CheckIns',
     TA_EVALUATIONS_SAFEMODE: 'TA_Evaluations_SafeMode',
@@ -300,6 +301,12 @@ const SHEET_SCHEMAS_ = {
     'Student_Email', 'Student_Name', 'Instructor_Email',
     'Offer_Type', 'Offered_At', 'Offered_By',
     'Response_Status', 'Responded_At', 'Student_Note', 'GPC_Notes', 'Decline_Reason'
+  ],
+  Annual_Offers: [
+    'Annual_Offer_ID', 'Cycle_ID', 'Student_Email', 'Student_Name',
+    'Offered_Quarters', 'Guaranteed_Funding_Quarters', 'Offer_Status',
+    'Offer_Token', 'Sent_At', 'Sent_By', 'Responded_At',
+    'Decline_Reason', 'Student_Note', 'GPC_Notes', 'Updated_At'
   ],
   Job_Descriptions: [
     'Job_Desc_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',

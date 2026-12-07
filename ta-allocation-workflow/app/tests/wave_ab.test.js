@@ -87,7 +87,7 @@ console.log('Running Wave AB Verification Suite...\n');
 // ---------------------------------------------------------------------------
 test('AB1 + AB2 + AB3 (Backend): 27th tab Assignment_Decision_Log, buildAssignmentDecisionsIndex_, auto-versioned log, updateRankedCandidateStatus (all 3 actions)', () => {
   // Config 27 tabs & 14-column schema
-  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 27, 'CONFIG.TABS must have 27 tabs');
+  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 28, 'CONFIG.TABS must have 28 tabs');
   assert.strictEqual(cfg.CONFIG.TABS.ASSIGNMENT_DECISION_LOG, 'Assignment_Decision_Log');
   assert.deepStrictEqual(cfg.SHEET_SCHEMAS_.Assignment_Decision_Log, [
     'Decision_ID', 'Cycle_ID', 'Quarter', 'Course_Code',

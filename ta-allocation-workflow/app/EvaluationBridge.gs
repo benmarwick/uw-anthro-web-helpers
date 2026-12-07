@@ -795,14 +795,22 @@ function evaluateStudentMilestoneFlags_(gradRecord) {
     });
   }
 
+  const advPlaceholderRe = /^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i;
+  const isRealAdvVal = function (v) {
+    const s = String(v == null ? '' : v).trim();
+    return Boolean(s && !advPlaceholderRe.test(s));
+  };
+  const advisorNamesValid = Array.isArray(rec.advisorNames)
+    ? rec.advisorNames.some(isRealAdvVal)
+    : isRealAdvVal(rec.advisorNames);
   const hasAdvisorRecorded = Boolean(
-    String(rec.mygradAdvisorChair || '').trim() ||
-    String(rec.advisorEmails || '').trim() ||
-    (Array.isArray(rec.advisorNames) && rec.advisorNames.filter(Boolean).length > 0) ||
-    (!Array.isArray(rec.advisorNames) && String(rec.advisorNames || '').trim())
+    isRealAdvVal(rec.mygradAdvisorChair) ||
+    isRealAdvVal(rec.advisorEmails) ||
+    isRealAdvVal(rec.chairName) ||
+    isRealAdvVal(rec.chairEmail) ||
+    advisorNamesValid
   );
-  const hasAdvisorNoOrEmpty = !isYesVal(rec.hasAdvisor) && (isNoVal(rec.hasAdvisor) || String(rec.hasAdvisor || '').trim() === '');
-  if (hasAdvisorNoOrEmpty && !hasAdvisorRecorded) {
+  if (!isYesVal(rec.hasAdvisor) && !hasAdvisorRecorded) {
     flags.push({
       code: 'NO_ADVISOR',
       severity: 'high',
@@ -1673,6 +1681,9 @@ function getUnifiedStudentProfile(studentEmail) {
     hasAdvisor: gRec.hasAdvisor || '',
     advisorChair: gRec.mygradAdvisorChair || (Array.isArray(gRec.advisorNames) ? gRec.advisorNames.join(', ') : '') || gRec.chairName || '',
     advisorEmails: gRec.advisorEmails || gRec.chairEmail || '',
+    advisorNames: gRec.advisorNames || [],
+    chairName: gRec.chairName || '',
+    chairEmail: gRec.chairEmail || '',
     hasDocComm: gRec.hasDocComm || '',
     docCommStatus: gRec.docCommStatus || '',
     uwDegrees: gRec.uwDegrees || '',
@@ -1720,6 +1731,7 @@ function getUnifiedStudentProfile(studentEmail) {
   profile.safeModeActive = safeModeActive;
   profile.viewerEmail = actor;
   profile.gpcEmail = String((settings && settings.GPC_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_EMAIL) || '').trim();
+  profile.advisorEmail = String((settings && settings.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || 'agp-advisor@uw.edu').trim().toLowerCase();
   return profile;
 }
 

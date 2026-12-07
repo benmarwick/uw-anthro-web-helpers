@@ -221,12 +221,12 @@ test('U3a: computeWorkflowTimelineSummary_ returns 8 steps with shortLabels and 
   });
 
   assert.strictEqual(tlDistinct.activeCycleId, '2026-27');
-  assert.strictEqual(tlDistinct.steps.length, 11);
+  assert.strictEqual(tlDistinct.steps.length, 12);
   assert.deepStrictEqual(
     tlDistinct.steps.map(s => s.shortLabel),
-    ['Advisors', 'Prep', 'Faculty', 'ASE', 'Apply', 'Offers', 'Annual Rev', 'JDs', 'Check-In', 'Course Fb', 'Evals']
+    ['Advisors', 'Prep', 'Faculty', 'ASE', 'Apply', 'Offers', 'Annual Rev', 'Notify', 'JDs', 'Check-In', 'Course Fb', 'Evals']
   );
-  assert(tlDistinct.steps[8].portalUrl.includes('#checkins'), 'Q2 midQuarterCheckIn portalUrl must link to Workbench #checkins');
+  assert(tlDistinct.steps[9].portalUrl.includes('#checkins'), 'Q3 midQuarterCheckIn portalUrl must link to Workbench #checkins');
   assert(tlDistinct.currentAcademicYear && tlDistinct.nextAcademicYear);
   assert.strictEqual(tlDistinct.currentAcademicYear.cycleId, '2026-27');
   assert.strictEqual(tlDistinct.currentAcademicYear.isSelected, true);

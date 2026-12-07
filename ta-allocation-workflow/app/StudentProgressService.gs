@@ -127,6 +127,34 @@ function normalizeEmailListStr_(raw) {
     .join(', ');
 }
 
+/**
+ * Pure helper (Wave AE5): guarantees that the Graduate Program Advisor
+ * (`settings.ADVISOR_EMAIL` / `CONFIG.ADVISOR_EMAIL`, default `agp-advisor@uw.edu`)
+ * is always included in Policy 3.7 CC lists, deduplicated case-insensitively.
+ */
+function ensurePolicy37AdvisorCc_(rawCc, settings) {
+  const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const advisorEmail = String((s && s.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || 'agp-advisor@uw.edu').trim().toLowerCase();
+  const rawItems = Array.isArray(rawCc)
+    ? rawCc.map(function (x) { return String(x || '').trim(); })
+    : String(rawCc || '').split(/[,;\r\n]+/).map(function (x) { return x.trim(); });
+  const seen = {};
+  const out = [];
+  rawItems.forEach(function (em) {
+    if (!em) return;
+    const low = em.toLowerCase();
+    if (!seen[low]) {
+      seen[low] = true;
+      out.push(em);
+    }
+  });
+  if (advisorEmail && !seen[advisorEmail]) {
+    seen[advisorEmail] = true;
+    out.push(advisorEmail);
+  }
+  return out.join(', ');
+}
+
 function progressFirstName_(rawName, fallback) {
   const s = String(rawName || '').trim();
   if (!s) return fallback || 'Student';
@@ -234,7 +262,7 @@ function composePolicy37Email_(payload, settings) {
   const studentName = progressStr_(p.studentName) || progressStr_(p.studentEmail) || 'Student';
   const firstName = progressFirstName_(studentName, 'Student');
   const to = progressStr_(p.emailTo || p.studentEmail);
-  const cc = normalizeEmailListStr_(p.emailCc !== undefined ? p.emailCc : p.cc);
+  const cc = ensurePolicy37AdvisorCc_(p.emailCc !== undefined ? p.emailCc : p.cc, s);
   const quarter = progressStr_(p.quarter);
   const effectiveDate = formatIsoDateOnly_(p.effectiveDate) || new Date().toISOString().slice(0, 10);
   const deadline = formatIsoDateOnly_(p.resolutionDeadline);
@@ -410,7 +438,7 @@ function recordPolicy37Action(payload) {
   if (sendEmail) {
     const mailRes = sendFormattedTaEmail_({
       to: emailDraft.to,
-      cc: emailDraft.cc,
+      cc: ensurePolicy37AdvisorCc_(emailDraft.cc, settings),
       subject: emailDraft.subject,
       body: emailDraft.body,
       htmlBody: emailDraft.htmlBody,
@@ -514,7 +542,7 @@ function resolvePolicy37Action(payload) {
   if (sendEmail) {
     const mailRes = sendFormattedTaEmail_({
       to: emailDraft.to,
-      cc: emailDraft.cc,
+      cc: ensurePolicy37AdvisorCc_(emailDraft.cc, settings),
       subject: emailDraft.subject,
       body: emailDraft.body,
       htmlBody: emailDraft.htmlBody,
@@ -1429,16 +1457,16 @@ function buildStudentAdvisorAuditContext_(studentEmail, auditEntries, liveInfo) 
   const rawHasAdv = progressStr_(info.hasAdvisor);
   const advChair = progressStr_(info.advisorChair || info.mygradAdvisorChair);
   const advEmails = progressStr_(info.advisorEmails);
-  const advPlaceholderRe = /^(none|tbd|n\/a|na|unassigned|null|-|—)$/i;
-  const advExplicitNo = /^(n|no|false|0)$/i.test(rawHasAdv);
+  const advNames = Array.isArray(info.advisorNames)
+    ? info.advisorNames.map(function (x) { return progressStr_(x); }).filter(Boolean).join(', ')
+    : progressStr_(info.advisorNames);
+  const chairName = progressStr_(info.chairName);
+  const chairEmail = progressStr_(info.chairEmail);
+  const advPlaceholderRe = /^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i;
   const advExplicitYes = /^(y|yes|true|1)$/i.test(rawHasAdv);
-  const advChairIsPlaceholder = Boolean(advChair && advPlaceholderRe.test(advChair));
-  const hasValidAdvText = Boolean((advChair && !advPlaceholderRe.test(advChair)) || (advEmails && !advPlaceholderRe.test(advEmails)));
-  const missingAdvisor = Boolean(
-    advExplicitNo ||
-    advChairIsPlaceholder ||
-    (!advExplicitYes && !hasValidAdvText)
-  );
+  const isRealAdv = function (v) { return Boolean(v && !advPlaceholderRe.test(v)); };
+  const hasValidAdvText = isRealAdv(advChair) || isRealAdv(advEmails) || isRealAdv(advNames) || isRealAdv(chairName) || isRealAdv(chairEmail);
+  const missingAdvisor = Boolean(!hasValidAdvText && !advExplicitYes);
 
   const progStr = progressStr_(info.program || info.degLevel);
   const degStr = progressStr_(info.degLevel || info.program);
@@ -1551,6 +1579,7 @@ if (typeof module !== 'undefined' && module.exports) {
     POLICY_37_URL_,
     POLICY_37_STAGES_,
     GPA_TODO_STATUSES_,
+    ensurePolicy37AdvisorCc_,
     summarizeStudentPolicy37_,
     composePolicy37Email_,
     composePolicy37EmailPreview,

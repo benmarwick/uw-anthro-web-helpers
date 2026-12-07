@@ -1260,10 +1260,13 @@
       const credCellText = hasCurCreds
         ? (String(g.currentCredits) + ' cr' + (g.aseCreditEligibility ? (' · ' + g.aseCreditEligibility) : ''))
         : 'Not synced (run MyGrad sync on Launch)';
+      const cleanMygradAdvisor = stripHtmlText(g.mygradAdvisorChair || '') || advisorDisplay || chairDisplay;
+      const hasAdvisorOrChair = isYes(g.hasAdvisor) ||
+        Boolean(cleanMygradAdvisor && !/^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i.test(cleanMygradAdvisor));
       const docCommDisbanded = /disband|dissolv|inactive|terminat|expired/i.test(String(g.hasDocComm || '') + ' ' + String(g.docCommStatus || ''));
       const docCommActive = isYes(g.hasDocComm) && !docCommDisbanded;
       const commItems = [
-        ['Advisor', isYes(g.hasAdvisor), noAdvisorFlag, ''],
+        ['Advisor', hasAdvisorOrChair, noAdvisorFlag, ''],
         ['Doctoral', docCommActive, noDocCommFlag, docCommDisbanded ? 'Disbanded' : ''],
         ["Master's", isYes(g.hasMastersComm), noMaCommFlag, ''],
         ['Reading', isYes(g.hasReadingComm), false, '']
@@ -1272,7 +1275,6 @@
         const valLbl = pair[1] ? 'Yes' : (pair[3] ? ('No (' + pair[3] + ')') : 'No');
         return '<span class="tag ' + cls + '">' + esc(pair[0]) + ': ' + esc(valLbl) + '</span>';
       }).join(' ');
-      const cleanMygradAdvisor = stripHtmlText(g.mygradAdvisorChair || '') || advisorDisplay || chairDisplay;
       const cleanUwDegrees = stripHtmlText(g.uwDegrees || '');
       const degEntryParts = [
         esc(g.degLevel || g.program || p.program || '—'),
@@ -1734,9 +1736,15 @@
       box.classList.toggle('open', Boolean(show));
     }
 
-    function focusGpaTodoInput() {
+    function openGpaTodoEditor() {
+      const wrap = document.getElementById('gpaTodoEditorWrap');
+      if (wrap) wrap.style.display = 'block';
       const inp = document.querySelector('#gpaTodoInputs .gpa-todo-task');
       if (inp && typeof inp.focus === 'function') inp.focus();
+    }
+
+    function focusGpaTodoInput() {
+      openGpaTodoEditor();
     }
 
     function markGpaNoteDirty(isDirty) {
@@ -1882,6 +1890,8 @@
       if (wrap) {
         wrap.innerHTML = '<div class="gpa-todo-row"><input type="text" class="gpa-todo-task" oninput="checkGpaNoteDirty()" placeholder="Action item (or type NA if none)..."><input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)"></div>';
       }
+      const todoEditorWrap = document.getElementById('gpaTodoEditorWrap');
+      if (todoEditorWrap) todoEditorWrap.style.display = 'none';
     }
 
     function markCurrentDraftNoTodosNa(btn) {
@@ -2146,30 +2156,32 @@
         '</h2>' +
         '<div id="gpaDraftRestoredBanner" class="gpa-draft-restored" style="display:none"></div>' +
         '<div style="background:#FAF9FC;border:1px solid var(--border);border-radius:4px;padding:12px 14px;margin-bottom:14px">' +
-          '<div class="pf-grid-2" style="align-items:end">' +
-            '<div class="pf-field" style="max-width:220px"><label for="gpaMeetingDate">Meeting Date</label><input type="date" id="gpaMeetingDate" value="' + esc(todayIsoDate()) + '" onchange="onGpaNoteInput()"></div>' +
-            '<div style="text-align:right;padding-bottom:10px"><span id="gpaAutoSaveStatus" class="gpa-autosave-status"></span></div>' +
+          '<div class="gpa-top-row" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">' +
+            '<div class="pf-field" style="flex:0 0 180px;margin-bottom:0"><label for="gpaMeetingDate">Meeting Date</label><input type="date" id="gpaMeetingDate" value="' + esc(todayIsoDate()) + '" onchange="onGpaNoteInput()"></div>' +
+            '<div class="pf-field" id="gpaAttachBox" style="flex:1 1 320px;margin-bottom:0">' +
+              '<label for="gpaAttachFile">Attach Document to This Note (optional — e.g. committee signature form)</label>' +
+              '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+                '<input type="file" id="gpaAttachFile" style="width:auto;max-width:260px;padding:4px">' +
+                '<button type="button" id="btnUploadGpaDoc" class="pf-btn secondary sm" onclick="uploadGpaDocFromComposer(this)" data-tip="Uploads the selected document to Drive and attaches it to this meeting note (requires non-empty note content)." aria-label="Upload document to this meeting note">Upload Document</button>' +
+                '<span id="gpaUploadStatus" class="muted" style="font-size:12px"></span>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
           '<div class="pf-field">' +
-            '<label for="gpaNoteText">Meeting Note</label>' +
+            '<div class="gpa-note-label-row" style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px">' +
+              '<label for="gpaNoteText" style="margin-bottom:0">Meeting Note</label>' +
+              '<span id="gpaAutoSaveStatus" class="gpa-autosave-status"></span>' +
+            '</div>' +
             '<textarea id="gpaNoteText" rows="3" oninput="onGpaNoteInput()" onblur="onGpaNoteBlur()" placeholder="Summarize discussion topics, advising guidance, and follow-up decisions (auto-saves as you type)..."></textarea>' +
           '</div>' +
           '<div id="gpaTodoNudgeBox" class="gpa-nudge-box">' +
             '<span>Note saved! Any follow-up To-Do items from this meeting?</span>' +
             '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
-              '<button type="button" class="pf-btn secondary sm" onclick="focusGpaTodoInput()">+ Add a To-Do</button>' +
+              '<button type="button" class="pf-btn secondary sm" onclick="openGpaTodoEditor()">+ Add a To-Do</button>' +
               '<button type="button" id="btnGpaMarkNa" class="pf-btn secondary sm" onclick="markCurrentDraftNoTodosNa(this)">No To-Dos (Mark NA)</button>' +
             '</span>' +
           '</div>' +
-          '<div class="pf-field" id="gpaAttachBox" style="margin-top:8px">' +
-            '<label for="gpaAttachFile">Attach Document to This Note (optional — e.g. committee signature form)</label>' +
-            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-              '<input type="file" id="gpaAttachFile" style="width:auto;max-width:300px;padding:4px">' +
-              '<button type="button" id="btnUploadGpaDoc" class="pf-btn secondary sm" onclick="uploadGpaDocFromComposer(this)" data-tip="Uploads the selected document to Drive and attaches it to this meeting note (requires non-empty note content)." aria-label="Upload document to this meeting note">Upload Document</button>' +
-              '<span id="gpaUploadStatus" class="muted" style="font-size:12px"></span>' +
-            '</div>' +
-          '</div>' +
-          '<div class="pf-field">' +
+          '<div class="pf-field" id="gpaTodoEditorWrap" style="display:none;margin-top:8px">' +
             '<label>To-Do List (required when clicking Save Note — type NA if there are no action items)</label>' +
             '<div class="gpa-todo-hdr">' +
               '<span class="gpa-todo-hdr-task">Action item (type NA if none)</span>' +
@@ -2181,11 +2193,14 @@
                 '<input type="date" class="gpa-todo-due" aria-label="Complete task before (optional)">' +
               '</div>' +
             '</div>' +
-            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">' +
+            '<div style="margin-top:6px">' +
               '<button type="button" class="pf-btn secondary sm" onclick="addGpaTodoInputRow()">+ Add another To-Do</button>' +
-              '<button type="button" id="btnSaveGpaNote" class="pf-btn" onclick="submitGpaMeetingNote(this)">Save Note</button>' +
-              '<span id="gpaSaveStatus" class="muted"></span>' +
             '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">' +
+            '<button type="button" id="btnOpenGpaTodoEditor" class="pf-btn secondary sm" onclick="openGpaTodoEditor()" data-tip="Show the To-Do List inputs to attach follow-up action items to this meeting note" aria-label="Show To-Do List inputs">+ Add a To-Do</button>' +
+            '<button type="button" id="btnSaveGpaNote" class="pf-btn" onclick="submitGpaMeetingNote(this)">Save Note</button>' +
+            '<span id="gpaSaveStatus" class="muted"></span>' +
           '</div>' +
         '</div>' +
         '<div id="gpaNotesList">' + renderGpaNotesListHtml(notes) + '</div>' +
@@ -2215,6 +2230,7 @@
       });
 
       if (!todoItems.length) {
+        openGpaTodoEditor();
         alert('Please record any action items emerging from the meeting, or if there are none, put NA in the To-Do List below');
         return;
       }
@@ -2438,7 +2454,17 @@
       const activeBadge = p37.latestActive
         ? ('<span class="tag ' + (p37.blocksTaEligibility ? 'alert' : 'gold') + '">' + esc(p37.latestActive.stageLabel || p37.latestActive.stage) + '</span>')
         : '<span class="tag ok">Satisfactory progress</span>';
-      const defaultCc = [p.gpcEmail || ''].filter(Boolean).join(', ');
+      const defaultCcList = [];
+      const seenCcMap = {};
+      [p.advisorEmail || 'agp-advisor@uw.edu', p.gpcEmail || ''].forEach(em => {
+        const s = String(em || '').trim();
+        const low = s.toLowerCase();
+        if (s && !seenCcMap[low]) {
+          seenCcMap[low] = true;
+          defaultCcList.push(s);
+        }
+      });
+      const defaultCc = defaultCcList.join(', ');
       return '<div class="card" id="secPolicy37">' +
         '<h2>' +
           '<span>Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
@@ -2463,7 +2489,7 @@
           '</div>' +
           '<div class="pf-field"><label for="p37Rationale">Decision Rationale (internal record)</label><textarea id="p37Rationale" rows="2" placeholder="Document objective academic progress basis and faculty/committee consultation..."></textarea></div>' +
           '<div class="pf-field"><label for="p37Conditions">Conditions for Resolution / Return to Good Standing</label><textarea id="p37Conditions" rows="3" placeholder="Specify clear, measurable steps required to return to satisfactory progress..."></textarea></div>' +
-          '<div class="pf-field"><label for="p37Cc">CC Emails (comma-separated, e.g. advisor, GPA, GPC)</label><input type="text" id="p37Cc" value="' + esc(defaultCc) + '" placeholder="advisor@uw.edu, agp-advisor@uw.edu"></div>' +
+          '<div class="pf-field"><label for="p37Cc">CC Emails (agp-advisor@uw.edu is always CC\'d)</label><input type="text" id="p37Cc" value="' + esc(defaultCc) + '" placeholder="advisor@uw.edu, agp-advisor@uw.edu"></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
             '<button type="button" id="btnP37Preview" class="pf-btn" onclick="previewPolicy37Email(this)">Preview Policy 3.7 Email</button>' +
             '<button type="button" id="btnP37RecordOnly" class="pf-btn secondary" onclick="recordPolicy37WithoutEmail(this)">Record Without Sending Email</button>' +

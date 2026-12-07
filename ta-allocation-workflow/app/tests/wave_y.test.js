@@ -264,7 +264,7 @@ test('Y3: LaunchPage renders read-only #cycleEvalDatesReadOnly mini-table (zero 
   assert(box.innerHTML.includes('<table class="mini-table">'));
   assert(box.innerHTML.includes('Autumn 2026') && box.innerHTML.includes('Winter 2027') && box.innerHTML.includes('Spring 2027'));
   assert(box.innerHTML.includes('Dec 18') && box.innerHTML.includes('Dec 4') && box.innerHTML.includes('Dec 11'));
-  assert(box.innerHTML.includes('id="jumpEvalDatesStep8"') && box.innerHTML.includes("openTaskPanel('evaluationsAndTimesheets','subEvalDeadlines')") && (box.innerHTML.includes('Edit in Q4 →') || box.innerHTML.includes('Edit in Step 8 →')));
+  assert(box.innerHTML.includes('id="jumpEvalDatesStep8"') && box.innerHTML.includes("openTaskPanel('evaluationsAndTimesheets','subEvalDeadlines')") && (box.innerHTML.includes('Edit in Q5 →') || box.innerHTML.includes('Edit in Q4 →') || box.innerHTML.includes('Edit in Step 8 →')));
   assert(!/\stitle="/i.test(box.innerHTML));
 });
 
@@ -292,14 +292,14 @@ test('Y4a: LaunchService tags A1..A5 annual and Q1..Q3 quarterly, computes accur
     midQuarterCheckIns: checkIns
   });
 
-  assert.strictEqual(metrics.tasks.length, 11);
-  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
-  assert.deepStrictEqual(metrics.tasks.map(t => t.cadence), ['annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'quarterly', 'quarterly', 'quarterly', 'quarterly']);
-  assert.deepStrictEqual(metrics.tasks.map(t => t.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4']);
+  assert.strictEqual(metrics.tasks.length, 12);
+  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+  assert.deepStrictEqual(metrics.tasks.map(t => t.cadence), ['annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'quarterly', 'quarterly', 'quarterly', 'quarterly', 'quarterly']);
+  assert.deepStrictEqual(metrics.tasks.map(t => t.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
 
-  const jdTask = metrics.tasks[7];
-  const mqTask = metrics.tasks[8];
-  const evTask = metrics.tasks[10];
+  const jdTask = metrics.tasks[8];
+  const mqTask = metrics.tasks[9];
+  const evTask = metrics.tasks[11];
   // Q1 Job Descriptions: AUT26 has 1/2 signed, WIN27 has 0/1, SPR27 has 0/0
   assert.strictEqual(jdTask.byQuarter.AUT26.done, 1);
   assert.strictEqual(jdTask.byQuarter.AUT26.total, 2);
@@ -328,8 +328,8 @@ test('Y4a: LaunchService tags A1..A5 annual and Q1..Q3 quarterly, computes accur
     allCycles: [cycle],
     cycleSwitcher: { currentAcademicYear: { cycleId: '2026-27', label: '2026-27' }, nextAcademicYear: null }
   });
-  assert.deepStrictEqual(tl.steps.map(s => s.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4']);
-  assert.deepStrictEqual(tl.steps.map(s => s.cadence), ['annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'quarterly', 'quarterly', 'quarterly', 'quarterly']);
+  assert.deepStrictEqual(tl.steps.map(s => s.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
+  assert.deepStrictEqual(tl.steps.map(s => s.cadence), ['annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'annual', 'quarterly', 'quarterly', 'quarterly', 'quarterly', 'quarterly']);
 });
 
 // ---------------------------------------------------------------------------

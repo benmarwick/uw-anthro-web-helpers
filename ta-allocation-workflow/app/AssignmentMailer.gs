@@ -592,25 +592,62 @@ function getOfferViewData(token) {
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
     return String(r.Offer_Token || '').trim() === tok;
   });
-  if (!asg) throw new Error('Assignment offer link not found or expired.');
-  const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
-  if (email !== taEmail && !isAdminEmail_(email)) {
-    throw new Error('This offer link belongs to ' + taEmail + '. You are signed in as ' + email + '.');
+  if (asg) {
+    const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
+    if (email !== taEmail && !isAdminEmail_(email)) {
+      throw new Error('This offer link belongs to ' + taEmail + '. You are signed in as ' + email + '.');
+    }
+    return {
+      offerKind: 'COURSE',
+      viewerEmail: email,
+      assignmentId: asg.Assignment_ID,
+      cycleId: asg.Cycle_ID,
+      quarter: asg.Quarter,
+      courseCode: asg.Course_Code,
+      meetingSchedule: asg.Meeting_Schedule,
+      instructorName: asg.Instructor_Name,
+      instructorEmail: asg.Instructor_Email,
+      taName: asg.TA_Name,
+      contractStartDate: asg.Contract_Start_Date,
+      status: asg.Assignment_Status,
+      timesheetUrl: asg.Timesheet_URL
+    };
   }
+
+  let annualMatch = null;
+  try {
+    if (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) {
+      annualMatch = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS).find(function (r) {
+        return String(r.Offer_Token || '').trim() === tok;
+      }) || null;
+    }
+  } catch (e) {
+    annualMatch = null;
+  }
+  if (!annualMatch) throw new Error('Assignment offer link not found or expired.');
+  const stuEmail = String(annualMatch.Student_Email || '').trim().toLowerCase();
+  if (email !== stuEmail && !isAdminEmail_(email)) {
+    throw new Error('This offer link belongs to ' + stuEmail + '. You are signed in as ' + email + '.');
+  }
+  const offeredQuarters = splitAnnualQuarterList_(annualMatch.Offered_Quarters);
+  const guaranteedQuarters = splitAnnualQuarterList_(annualMatch.Guaranteed_Funding_Quarters);
   return {
+    offerKind: 'ANNUAL',
     viewerEmail: email,
-    assignmentId: asg.Assignment_ID,
-    cycleId: asg.Cycle_ID,
-    quarter: asg.Quarter,
-    courseCode: asg.Course_Code,
-    meetingSchedule: asg.Meeting_Schedule,
-    instructorName: asg.Instructor_Name,
-    instructorEmail: asg.Instructor_Email,
-    taName: asg.TA_Name,
-    contractStartDate: asg.Contract_Start_Date,
-    status: asg.Assignment_Status,
-    timesheetUrl: asg.Timesheet_URL
+    annualOfferId: String(annualMatch.Annual_Offer_ID || '').trim(),
+    cycleId: String(annualMatch.Cycle_ID || '').trim(),
+    studentName: String(annualMatch.Student_Name || '').trim(),
+    studentEmail: stuEmail,
+    offeredQuarters: offeredQuarters,
+    offeredQuartersDisplay: formatAnnualQuartersDisplay_(offeredQuarters),
+    guaranteedQuarters: guaranteedQuarters,
+    status: String(annualMatch.Offer_Status || 'OFFER_SENT').trim(),
+    respondedAt: String(annualMatch.Responded_At || '').trim()
   };
+}
+
+function getOfferByToken(token) {
+  return getOfferViewData(token);
 }
 
 /**
@@ -714,7 +751,77 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
     return String(r.Offer_Token || '').trim() === tok;
   });
-  if (!asg) throw new Error('Assignment offer not found.');
+  if (!asg) {
+    // Wave AE1: Fall back to Annual_Offers.Offer_Token
+    let annualRows = [];
+    try {
+      if (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) {
+        annualRows = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+      }
+    } catch (e) {
+      annualRows = [];
+    }
+    const ann = annualRows.find(function (r) {
+      return String(r.Offer_Token || '').trim() === tok;
+    });
+    if (!ann) throw new Error('Assignment offer not found.');
+    const stuEmail = String(ann.Student_Email || '').trim().toLowerCase();
+    if (email !== stuEmail && !isAdminEmail_(email)) {
+      throw new Error('Only the offered TA (' + stuEmail + ') or GPC can respond to this offer.');
+    }
+    const nowAnn = new Date().toISOString();
+    const annTab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
+    const lastCol = typeof annTab.getLastColumn === 'function' ? annTab.getLastColumn() : 0;
+    const annHeaders = (lastCol >= 1 && typeof annTab.getRange === 'function')
+      ? annTab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+      : SHEET_SCHEMAS_.Annual_Offers;
+    const annUpdates = {
+      Offer_Status: dec,
+      Responded_At: nowAnn,
+      Decline_Reason: check.declineReason,
+      Student_Note: check.studentNote,
+      Updated_At: nowAnn
+    };
+    Object.keys(annUpdates).forEach(function (col) {
+      const idx = annHeaders.indexOf(col);
+      if (idx !== -1) annTab.getRange(ann._rowNumber, idx + 1).setValue(annUpdates[col]);
+    });
+    if (dec === 'DECLINED') {
+      const settings = getSettings_();
+      try {
+        const alertMail = composeAnnualDeclineAlertEmail_(ann, {
+          settings: settings,
+          studentEmail: stuEmail,
+          declineReason: check.declineReason,
+          studentNote: check.studentNote,
+          workbenchUrl: getAppUrl_() + '?view=workbench'
+        });
+        sendFormattedTaEmail_({
+          to: alertMail.to,
+          subject: alertMail.subject,
+          body: alertMail.body,
+          htmlBody: alertMail.htmlBody,
+          senderName: alertMail.senderName,
+          replyTo: alertMail.replyTo
+        });
+      } catch (e) {}
+    }
+    logAudit_('TA_ANNUAL_OFFER_' + dec, 'Annual_Offer', ann.Annual_Offer_ID, ann.Offer_Status, dec, {
+      studentEmail: stuEmail,
+      cycleId: ann.Cycle_ID,
+      declineReason: check.declineReason,
+      note: check.studentNote
+    });
+    return {
+      success: true,
+      offerKind: 'ANNUAL',
+      annualOfferId: ann.Annual_Offer_ID,
+      status: dec,
+      declineReason: check.declineReason,
+      instructorJdInviteSent: false,
+      respondedAt: nowAnn
+    };
+  }
   const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
   if (email !== taEmail && !isAdminEmail_(email)) {
     throw new Error('Only the assigned TA (' + taEmail + ') or GPC can respond to this offer.');
@@ -782,6 +889,475 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
   return { success: true, status: dec, declineReason: check.declineReason, instructorJdInviteSent: instructorJdInviteSent, respondedAt: now };
 }
 
+// ============================================================================
+// Wave AE1: Annual TA Appointment Offers (A6, Template TA-0: NO Courses/Profs)
+// ============================================================================
+
+function annualQuarterSortOrder_(q) {
+  const s = String(q || '').trim().toUpperCase();
+  if (/^(AUT|AU|FA)/.test(s)) return 1;
+  if (/^(WIN|WI|WT)/.test(s)) return 2;
+  if (/^(SPR|SP)/.test(s)) return 3;
+  if (/^(SUM|SU)/.test(s)) return 4;
+  return 9;
+}
+
+function splitAnnualQuarterList_(raw) {
+  const arr = Array.isArray(raw)
+    ? raw
+    : String(raw == null ? '' : raw).split(/[,;\n]+/);
+  const seen = {};
+  const out = [];
+  arr.forEach(function (item) {
+    const q = String(item || '').trim();
+    if (!q) return;
+    const key = q.toUpperCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    out.push(q);
+  });
+  out.sort(function (a, b) {
+    const oa = annualQuarterSortOrder_(a);
+    const ob = annualQuarterSortOrder_(b);
+    return oa !== ob ? (oa - ob) : a.localeCompare(b);
+  });
+  return out;
+}
+
+function formatAnnualQuartersDisplay_(quarters) {
+  const list = splitAnnualQuarterList_(quarters).map(function (q) {
+    return quarterDisplayName_(q) || q;
+  });
+  if (!list.length) return '';
+  if (list.length === 1) return list[0];
+  if (list.length === 2) return list[0] + ' and ' + list[1];
+  return list.slice(0, -1).join(', ') + ', and ' + list[list.length - 1];
+}
+
+/**
+ * Pure helper (Wave AE1): group non-declined assignments in `cycleId` by TA_Email
+ * into one annual TA appointment candidate per student, merging existing
+ * `Annual_Offers` rows and retaining any annual offer without course rows yet.
+ */
+function buildAnnualOfferCandidates_(assignments, annualOffers, cycleId) {
+  const targetCycle = String(cycleId || '').trim();
+  const byEmail = {};
+
+  function ensureEntry(emailLower, studentName) {
+    if (!byEmail[emailLower]) {
+      byEmail[emailLower] = {
+        studentEmail: emailLower,
+        studentName: String(studentName || '').trim() || emailLower,
+        cycleId: targetCycle,
+        offeredQuarters: [],
+        guaranteedQuarters: [],
+        assignmentCount: 0,
+        offerStatus: 'NOT_SENT',
+        annualOfferId: '',
+        offerToken: '',
+        sentAt: '',
+        respondedAt: '',
+        declineReason: '',
+        studentNote: ''
+      };
+    } else if (studentName && byEmail[emailLower].studentName === emailLower) {
+      byEmail[emailLower].studentName = String(studentName).trim();
+    }
+    return byEmail[emailLower];
+  }
+
+  (assignments || []).forEach(function (a) {
+    if (!a || typeof a !== 'object') return;
+    if (targetCycle && String(a.Cycle_ID || '').trim() !== targetCycle) return;
+    const st = String(a.Assignment_Status || '').toUpperCase().trim();
+    if (st === 'DECLINED') return;
+    const em = String(a.TA_Email || '').trim().toLowerCase();
+    if (!em) return;
+    const entry = ensureEntry(em, a.TA_Name);
+    const q = String(a.Quarter || '').trim();
+    if (q) {
+      entry.offeredQuarters.push(q);
+      if (String(a.Guaranteed_Funding_Quarter || '').toUpperCase().trim() === 'YES') {
+        entry.guaranteedQuarters.push(q);
+      }
+    }
+    entry.assignmentCount++;
+  });
+
+  (annualOffers || []).forEach(function (o) {
+    if (!o || typeof o !== 'object') return;
+    if (targetCycle && String(o.Cycle_ID || '').trim() !== targetCycle) return;
+    const em = String(o.Student_Email || '').trim().toLowerCase();
+    if (!em) return;
+    const entry = ensureEntry(em, o.Student_Name);
+    if (!entry.cycleId && o.Cycle_ID) entry.cycleId = String(o.Cycle_ID).trim();
+    if (!entry.offeredQuarters.length && o.Offered_Quarters) {
+      entry.offeredQuarters = splitAnnualQuarterList_(o.Offered_Quarters);
+    }
+    if (!entry.guaranteedQuarters.length && o.Guaranteed_Funding_Quarters) {
+      entry.guaranteedQuarters = splitAnnualQuarterList_(o.Guaranteed_Funding_Quarters);
+    }
+    entry.offerStatus = String(o.Offer_Status || 'NOT_SENT').toUpperCase().trim() || 'NOT_SENT';
+    entry.annualOfferId = String(o.Annual_Offer_ID || '').trim();
+    entry.offerToken = String(o.Offer_Token || '').trim();
+    entry.sentAt = String(o.Sent_At || '').trim();
+    entry.respondedAt = String(o.Responded_At || '').trim();
+    entry.declineReason = String(o.Decline_Reason || '').trim();
+    entry.studentNote = String(o.Student_Note || '').trim();
+  });
+
+  return Object.keys(byEmail).map(function (em) {
+    const rec = byEmail[em];
+    rec.offeredQuarters = splitAnnualQuarterList_(rec.offeredQuarters);
+    rec.guaranteedQuarters = splitAnnualQuarterList_(rec.guaranteedQuarters);
+    return rec;
+  }).sort(function (a, b) {
+    const nCmp = String(a.studentName || '').localeCompare(String(b.studentName || ''));
+    return nCmp !== 0 ? nCmp : String(a.studentEmail || '').localeCompare(String(b.studentEmail || ''));
+  });
+}
+
+/**
+ * Pure email builder for Annual TA Appointment Offers (A6, Template TA-0).
+ * Minimalist plain prose via renderTaAllocEmail_() with NO instructor CC,
+ * NO course codes, and NO instructor names.
+ */
+function composeAnnualOfferEmail_(offerRow, opts) {
+  const row = offerRow || {};
+  const o = opts || {};
+  const settings = o.settings || CONFIG;
+  const studentEmail = String(row.Student_Email || row.studentEmail || '').trim();
+  const studentName = String(row.Student_Name || row.studentName || studentEmail).trim();
+  const taFirst = firstNameOf_(studentName);
+  const cycleId = String(row.Cycle_ID || row.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const offeredQuarters = splitAnnualQuarterList_(row.Offered_Quarters || row.offeredQuarters);
+  const guaranteedQuarters = splitAnnualQuarterList_(row.Guaranteed_Funding_Quarters || row.guaranteedQuarters);
+  const quartersDisplay = formatAnnualQuartersDisplay_(offeredQuarters) || ('the ' + cycleId + ' academic year');
+  const guaranteedDisplay = formatAnnualQuartersDisplay_(guaranteedQuarters);
+  const token = String(row.Offer_Token || row.offerToken || '').trim();
+  const appUrl = String(o.appUrl || (typeof getAppUrl_ === 'function' ? getAppUrl_() : settings.APP_URL) || '').replace(/\/+$/, '');
+  const offerUrl = o.offerUrl || (token && appUrl ? (appUrl + '?view=offer&type=annual&token=' + encodeURIComponent(token)) : '');
+
+  const subject = (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') +
+    ' Annual TA Appointment Offer for ' + cycleId;
+
+  const openingPara = epara_(
+    et_('I am pleased to offer you a Teaching Assistant (TA) appointment in the UW Department of Anthropology for the '),
+    eb_(cycleId),
+    et_(' academic year for the following quarter(s): '),
+    eb_(quartersDisplay),
+    et_('.')
+  );
+
+  const separateNoticePara = epara_(
+    et_('Specific course and instructor assignments will be sent separately before each quarter begins.'),
+    guaranteedDisplay
+      ? et_(' Quarters fulfilling departmental guaranteed funding: ' + guaranteedDisplay + '.')
+      : et_('')
+  );
+
+  const actionPara = offerUrl
+    ? epara_(
+        eb_(taFirst + ': '),
+        el_('Formally confirm or decline your annual TA appointment offer by clicking here', offerUrl),
+        et_('. Confirming lets the department finalize staffing for the upcoming academic year.')
+      )
+    : epara_(
+        et_('Please reply to this email to confirm or decline your annual TA appointment offer.')
+      );
+
+  const resourcesPara = epara_(
+    et_('Before your appointment begins, please review '),
+    el_('Working Together for Student Success', settings.WORKING_TOGETHER_GUIDE_URL || CONFIG.WORKING_TOGETHER_GUIDE_URL),
+    et_(' and the '),
+    el_('UW / UAW Local 4121 ASE Contract', settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL),
+    et_('.')
+  );
+
+  const rendered = renderTaAllocEmail_({
+    settings: settings,
+    greeting: 'Dear ' + taFirst + ',',
+    before: [openingPara, separateNoticePara, actionPara, resourcesPara],
+    after: [
+      epara_(et_('Please reply directly to this email if you have any questions about your TA appointment or funding schedule.'))
+    ],
+    signInNote: 'Open portal links while signed in to Google with your @uw.edu account (' + studentEmail + '). If you see a sign-in prompt, try a private browser window.',
+    referenceId: String(row.Annual_Offer_ID || row.annualOfferId || ('ANNUAL-' + cycleId))
+  });
+
+  return {
+    templateCode: 'TA-0',
+    to: studentEmail,
+    cc: '',
+    subject: subject,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo
+  };
+}
+
+/**
+ * Pure builder for the GPC alert email sent when a student declines an Annual TA Offer.
+ */
+function composeAnnualDeclineAlertEmail_(offerRow, opts) {
+  const row = offerRow || {};
+  const o = opts || {};
+  const settings = o.settings || CONFIG;
+  const studentEmail = String(o.studentEmail || row.Student_Email || row.studentEmail || '').trim().toLowerCase();
+  const studentName = String(row.Student_Name || row.studentName || studentEmail).trim();
+  const cycleId = String(row.Cycle_ID || row.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const quartersDisplay = formatAnnualQuartersDisplay_(row.Offered_Quarters || row.offeredQuarters) || 'unspecified quarters';
+  const guaranteedDisplay = formatAnnualQuartersDisplay_(row.Guaranteed_Funding_Quarters || row.guaranteedQuarters) || 'None';
+  const declineReason = String(o.declineReason || row.Decline_Reason || '').trim() || '(not specified)';
+  const studentNote = String(o.studentNote || row.Student_Note || '').trim() || '(none provided)';
+  const isExternalFunding = /funding from elsewhere/i.test(declineReason);
+  const workbenchUrl = o.workbenchUrl || (typeof getAppUrl_ === 'function' ? (getAppUrl_() + '?view=workbench') : '');
+
+  const bodyParas = [
+    epara_(
+      eb_(studentName),
+      et_(' (' + studentEmail + ') declined the annual TA appointment offer for '),
+      eb_(cycleId),
+      et_(' (' + quartersDisplay + ').')
+    ),
+    epara_(
+      eb_('Decline reason: '), et_(declineReason + '. '),
+      eb_('Details / note: '), et_(studentNote + '. '),
+      eb_('Guaranteed funding quarters: '), et_(guaranteedDisplay + '.')
+    )
+  ];
+
+  const afterParas = [
+    epara_(
+      et_('Open the '),
+      workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+      et_(' to reassign affected slots and review guaranteed-funding coverage.')
+    )
+  ];
+  if (isExternalFunding) {
+    afterParas.unshift(
+      epara_(
+        eb_('External funding noted: '),
+        et_('Review and update Funding_Exception_Note in the '),
+        workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+        et_(' so guaranteed-funding coverage reflects this exception.')
+      )
+    );
+  }
+
+  const rendered = renderTaAllocEmail_({
+    settings: settings,
+    greeting: 'Hello ' + firstNameOf_(settings.GPC_NAME || 'Ben') + ',',
+    before: bodyParas,
+    after: afterParas,
+    referenceId: String(row.Annual_Offer_ID || row.annualOfferId || ('ANNUAL-' + cycleId))
+  });
+
+  return {
+    to: settings.GPC_EMAIL,
+    subject: (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') + ' Annual TA Offer Declined (' + cycleId + '): ' + studentName,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo
+  };
+}
+
+function sendAnnualOfferEmail(payload) {
+  const actor = assertAdmin_();
+  const p = payload || {};
+  const settings = getSettings_();
+  const targetCycle = String(p.cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  const studentEmail = String(p.studentEmail || '').trim().toLowerCase();
+  if (!studentEmail) throw new Error('studentEmail is required to send an annual TA appointment offer.');
+
+  const allAsgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const allAnnual = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+  const candidates = buildAnnualOfferCandidates_(allAsgs, allAnnual, targetCycle);
+  const cand = candidates.find(function (c) { return c.studentEmail === studentEmail; }) || null;
+
+  const offeredQuarters = splitAnnualQuarterList_(p.offeredQuarters || (cand && cand.offeredQuarters) || []);
+  if (!offeredQuarters.length) {
+    throw new Error('At least one offered quarter is required for ' + studentEmail + ' in cycle ' + targetCycle + '.');
+  }
+  const guaranteedQuarters = splitAnnualQuarterList_(p.guaranteedQuarters || (cand && cand.guaranteedQuarters) || []);
+  const studentName = String(p.studentName || (cand && cand.studentName) || studentEmail).trim();
+
+  const existing = allAnnual.find(function (r) {
+    return String(r.Cycle_ID || '').trim() === targetCycle &&
+      String(r.Student_Email || '').trim().toLowerCase() === studentEmail;
+  }) || null;
+
+  const now = new Date().toISOString();
+  const offerToken = (existing && String(existing.Offer_Token || '').trim()) || Utilities.getUuid();
+  const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+  const annualOfferId = (existing && String(existing.Annual_Offer_ID || '').trim()) ||
+    ('ANN-' + targetCycle + '-' + netId + '-' + Math.floor(100 + Math.random() * 900));
+
+  const rowObj = {
+    Annual_Offer_ID: annualOfferId,
+    Cycle_ID: targetCycle,
+    Student_Email: studentEmail,
+    Student_Name: studentName,
+    Offered_Quarters: offeredQuarters.join(', '),
+    Guaranteed_Funding_Quarters: guaranteedQuarters.join(', '),
+    Offer_Status: 'OFFER_SENT',
+    Offer_Token: offerToken,
+    Sent_At: now,
+    Sent_By: actor,
+    Responded_At: existing ? String(existing.Responded_At || '') : '',
+    Decline_Reason: existing ? String(existing.Decline_Reason || '') : '',
+    Student_Note: existing ? String(existing.Student_Note || '') : '',
+    GPC_Notes: String(p.gpcNotes !== undefined ? p.gpcNotes : ((existing && existing.GPC_Notes) || '')),
+    Updated_At: now
+  };
+
+  const tab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
+  if (existing && existing._rowNumber) {
+    const lastCol = typeof tab.getLastColumn === 'function' ? tab.getLastColumn() : 0;
+    const liveHeaders = (lastCol >= 1 && typeof tab.getRange === 'function')
+      ? tab.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h || '').trim(); })
+      : SHEET_SCHEMAS_.Annual_Offers;
+    Object.keys(rowObj).forEach(function (k) {
+      const idx = liveHeaders.indexOf(k);
+      if (idx !== -1) tab.getRange(existing._rowNumber, idx + 1).setValue(rowObj[k]);
+    });
+  } else {
+    appendTabObject_(CONFIG.TABS.ANNUAL_OFFERS, rowObj);
+  }
+
+  const appUrl = getAppUrl_();
+  const msg = composeAnnualOfferEmail_(rowObj, { settings: settings, appUrl: appUrl });
+  const delivered = sendFormattedTaEmail_({
+    to: msg.to,
+    cc: '',
+    subject: msg.subject,
+    body: msg.body,
+    htmlBody: msg.htmlBody,
+    senderName: msg.senderName,
+    replyTo: msg.replyTo
+  });
+
+  appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
+    Timestamp: now,
+    Template_Code: 'TA-0',
+    To_Email: delivered.to,
+    CC_Email: delivered.cc || '',
+    Subject: delivered.subject,
+    Cycle_ID: targetCycle,
+    Entity_ID: annualOfferId,
+    Status: delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT',
+    Error_Message: ''
+  });
+
+  logAudit_('SEND_ANNUAL_TA_OFFER', 'Annual_Offer', annualOfferId, existing ? existing.Offer_Status : 'NOT_SENT', 'OFFER_SENT', {
+    cycleId: targetCycle,
+    studentEmail: studentEmail,
+    offeredQuarters: offeredQuarters,
+    deliveredTo: delivered.to,
+    redirected: Boolean(delivered.redirected),
+    actor: actor
+  });
+
+  return {
+    success: true,
+    annualOfferId: annualOfferId,
+    cycleId: targetCycle,
+    studentEmail: studentEmail,
+    studentName: studentName,
+    offeredQuarters: offeredQuarters,
+    to: delivered.to,
+    intendedTo: msg.to,
+    redirected: Boolean(delivered.redirected),
+    status: 'OFFER_SENT',
+    offerToken: offerToken
+  };
+}
+
+function sendAnnualOffersBatch(payload) {
+  const actor = assertAdmin_();
+  const settings = getSettings_();
+  const isArr = Array.isArray(payload);
+  const p = isArr ? { studentEmails: payload } : (payload || {});
+  const targetCycle = String(p.cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  const safeModeActive = typeof resolveSafeModeActive_ === 'function'
+    ? resolveSafeModeActive_(settings, targetCycle)
+    : false;
+
+  const allAsgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+  const allAnnual = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+  const candidates = buildAnnualOfferCandidates_(allAsgs, allAnnual, targetCycle);
+
+  let targetEmails = [];
+  if (Array.isArray(p.studentEmails) && p.studentEmails.length) {
+    const seen = {};
+    p.studentEmails.forEach(function (em) {
+      const norm = String(em || '').trim().toLowerCase();
+      if (norm && !seen[norm]) {
+        seen[norm] = true;
+        targetEmails.push(norm);
+      }
+    });
+  } else {
+    targetEmails = candidates
+      .filter(function (c) { return c.offerStatus === 'NOT_SENT' && c.offeredQuarters.length > 0; })
+      .map(function (c) { return c.studentEmail; });
+  }
+
+  const candByEmail = {};
+  candidates.forEach(function (c) { candByEmail[c.studentEmail] = c; });
+
+  let sent = 0;
+  let failed = 0;
+  const results = [];
+
+  targetEmails.forEach(function (em) {
+    const c = candByEmail[em] || null;
+    try {
+      const r = sendAnnualOfferEmail({
+        cycleId: targetCycle,
+        studentEmail: em,
+        studentName: c ? c.studentName : em,
+        offeredQuarters: c ? c.offeredQuarters : [],
+        guaranteedQuarters: c ? c.guaranteedQuarters : []
+      });
+      sent++;
+      results.push({
+        studentEmail: em,
+        studentName: r.studentName,
+        annualOfferId: r.annualOfferId,
+        ok: true,
+        templateCode: 'TA-0',
+        to: r.to,
+        status: r.status
+      });
+    } catch (err) {
+      failed++;
+      results.push({
+        studentEmail: em,
+        ok: false,
+        templateCode: 'TA-0',
+        error: err && err.message ? err.message : String(err)
+      });
+    }
+  });
+
+  logAudit_('SEND_ANNUAL_TA_OFFERS_BATCH', 'Annual_Offers', targetCycle, '', sent + ' sent, ' + failed + ' failed', {
+    actor: actor,
+    safeModeActive: safeModeActive,
+    requestedCount: targetEmails.length
+  });
+
+  return {
+    success: failed === 0,
+    sent: sent,
+    failed: failed,
+    safeModeActive: safeModeActive,
+    results: results
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     DECLINE_REASONS_,
@@ -793,6 +1369,14 @@ if (typeof module !== 'undefined' && module.exports) {
     composeAssignmentEmail_,
     planBatchEmailSend_,
     formatTimesheetTaName_,
-    prefillTimesheetHeaderFields_
+    prefillTimesheetHeaderFields_,
+    buildAnnualOfferCandidates_,
+    composeAnnualOfferEmail_,
+    composeAnnualDeclineAlertEmail_,
+    getOfferViewData,
+    getOfferByToken,
+    respondToTaOffer,
+    sendAnnualOfferEmail,
+    sendAnnualOffersBatch
   };
 }

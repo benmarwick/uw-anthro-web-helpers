@@ -65,8 +65,8 @@
 <body>
   <header>
     <div style="max-width:680px;margin:0 auto">
-      <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
-      <h1 style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
+      <div id="hdrKicker" style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
+      <h1 id="hdrTitle" style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
     </div>
   </header>
   <main data-token="<?= token ?>">
@@ -183,6 +183,14 @@
     }
 
     google.script.run.withSuccessHandler(d => {
+      const isAnnual = Boolean(d && d.offerKind === 'ANNUAL');
+      const hdrKicker = document.getElementById('hdrKicker');
+      const hdrTitle = document.getElementById('hdrTitle');
+      if (isAnnual) {
+        if (hdrKicker) hdrKicker.textContent = 'UW ANTHROPOLOGY · ANNUAL TA APPOINTMENT OFFER';
+        if (hdrTitle) hdrTitle.textContent = 'Annual TA Appointment Offer';
+      }
+
       const radiosHtml = DECLINE_REASONS.map((r, idx) =>
         '<label class="reason-opt">' +
           '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
@@ -190,22 +198,45 @@
         '</label>'
       ).join('');
 
+      const qListText = isAnnual
+        ? (d.offeredQuartersDisplay || (Array.isArray(d.offeredQuarters) ? d.offeredQuarters.join(', ') : String(d.offeredQuarters || '')))
+        : '';
+      const guarText = isAnnual && Array.isArray(d.guaranteedQuarters) && d.guaranteedQuarters.length
+        ? d.guaranteedQuarters.join(', ')
+        : '';
+
+      const detailsHtml = isAnnual
+        ? '<h2 style="margin:0 0 10px;color:#331F5C;font-size:18px">Annual TA Appointment Offer</h2>' +
+          '<p><strong>Academic Year:</strong> ' + esc(d.cycleId) + '<br>' +
+          '<strong>Student:</strong> ' + esc(d.studentName || d.studentEmail) + '<br>' +
+          '<strong>Offered Quarters:</strong> ' + esc(qListText) + '<br>' +
+          (guarText ? '<strong>Guaranteed Funding Quarters:</strong> ' + esc(guarText) + '<br>' : '') +
+          '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
+          '<div style="margin:12px 0;padding:10px 14px;background:#F5F2F9;border:1px solid #DCD8E6;border-left:4px solid #4B2E83;border-radius:4px;font-size:13.5px">' +
+            'Specific course and instructor assignments will be sent separately before each quarter begins.' +
+          '</div>'
+        : '<p><strong>Quarter:</strong> ' + esc(d.quarter) + '<br>' +
+          '<strong>Course:</strong> ' + esc(d.courseCode) + (d.meetingSchedule ? ' (' + esc(d.meetingSchedule) + ')' : '') + '<br>' +
+          '<strong>Instructor:</strong> ' + esc(d.instructorName) + ' (' + esc(d.instructorEmail) + ')<br>' +
+          '<strong>Contract Start:</strong> ' + esc(d.contractStartDate) + '<br>' +
+          '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
+          (d.timesheetUrl ? '<p><a target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '">Open your private weekly TA timesheet copy →</a></p>' : '');
+
+      const acceptLabel = isAnnual ? 'Confirm &amp; Accept Annual TA Offer' : 'Confirm &amp; Accept Assignment';
+      const declineLabel = isAnnual ? 'Decline Annual Offer' : 'Decline Assignment';
+      const declineHeading = isAnnual ? 'Reason for Declining Annual TA Appointment Offer' : 'Reason for Declining TA Assignment';
+
       document.getElementById('box').innerHTML =
-        '<p><strong>Quarter:</strong> ' + esc(d.quarter) + '<br>' +
-        '<strong>Course:</strong> ' + esc(d.courseCode) + (d.meetingSchedule ? ' (' + esc(d.meetingSchedule) + ')' : '') + '<br>' +
-        '<strong>Instructor:</strong> ' + esc(d.instructorName) + ' (' + esc(d.instructorEmail) + ')<br>' +
-        '<strong>Contract Start:</strong> ' + esc(d.contractStartDate) + '<br>' +
-        '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
-        (d.timesheetUrl ? '<p><a target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '">Open your private weekly TA timesheet copy →</a></p>' : '') +
+        detailsHtml +
         '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the GPC (when accepting)</label>' +
         '<textarea id="note" rows="2" placeholder="Optional scheduling note or question..."></textarea>' +
         '<div id="primaryActions" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">' +
-          '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">Confirm &amp; Accept Assignment</button>' +
-          '<button id="openDeclineBtn" class="btn danger" onclick="openDeclinePanel()">Decline Assignment</button>' +
+          '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">' + acceptLabel + '</button>' +
+          '<button id="openDeclineBtn" class="btn danger" onclick="openDeclinePanel()">' + declineLabel + '</button>' +
         '</div>' +
         '<div id="declinePanel" class="decline-panel" role="region" aria-label="Decline reason form">' +
-          '<h3 style="margin:0 0 6px;color:#991B1B;font-size:16px">Reason for Declining TA Assignment</h3>' +
-          '<p class="muted" style="margin:0 0 8px">Sharing why you are declining helps the department update our TA records and reassign this course promptly.</p>' +
+          '<h3 style="margin:0 0 6px;color:#991B1B;font-size:16px">' + declineHeading + '</h3>' +
+          '<p class="muted" style="margin:0 0 8px">Sharing why you are declining helps the department update our TA records and plan staffing promptly.</p>' +
           radiosHtml +
           '<label id="declineDetailsLabel" for="declineDetails" style="display:block;font-weight:600;margin:10px 0 4px">Details</label>' +
           '<textarea id="declineDetails" rows="3" placeholder="Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot..."></textarea>' +

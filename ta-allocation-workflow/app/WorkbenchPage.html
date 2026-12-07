@@ -457,9 +457,12 @@
             <button type="button" class="btn secondary sm" id="batchSaveBtn" onclick="saveAllEditedRows()"
                     data-tip="Writes all inline edits (instructor, TA, status, and GPC Notes) from highlighted dirty rows to the Assignments sheet in one locked batch pass."
                     aria-label="Save all edited assignment rows">Save All Edited Rows (0)</button>
+            <button type="button" class="btn secondary sm" id="annualOffersBtn" onclick="openAnnualOffersModal()"
+                    data-tip="Opens a confirmation modal listing each student and their offered TA quarters for the academic year (without course codes or instructor names) to send Annual TA Appointment Offer (TA-0) emails."
+                    aria-label="Open Annual TA Appointment Offers confirmation modal">Send Annual Offers (TA-0)</button>
             <button type="button" class="btn secondary sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
-                    data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) email type, create private TA timesheet copies if needed, and send all selected emails."
-                    aria-label="Open batch email preview modal">Batch Send Emails (0 selected)</button>
+                    data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) quarterly course and instructor notice emails, create private TA timesheet copies if needed, and send all selected emails."
+                    aria-label="Open Q1 quarterly course notices preview modal">Send Q1 Course Notices (TA-1/TA-2) (0 selected)</button>
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
@@ -823,7 +826,7 @@
   <div id="batchEmailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="batchEmailTitle">
     <div class="modal-box" style="max-width:740px">
       <div class="row" style="margin-bottom:8px">
-        <h3 id="batchEmailTitle" style="margin:0;color:var(--primary)">Confirm Batch Assignment Emails</h3>
+        <h3 id="batchEmailTitle" style="margin:0;color:var(--primary)">Confirm Q1 Course &amp; Instructor Notices (TA-1 / TA-2)</h3>
         <button type="button" class="btn secondary sm" onclick="closeBatchEmailModal()" data-tip="Close this preview modal without sending any emails" aria-label="Close batch email preview">Close</button>
       </div>
       <div id="batchEmailSafeWarn" class="safe-warn-box" style="display:none;margin-bottom:10px;font-weight:600">
@@ -836,6 +839,28 @@
         <div style="display:flex;gap:8px">
           <button type="button" class="btn secondary" onclick="closeBatchEmailModal()" data-tip="Cancel and return to the Assignments table without sending" aria-label="Cancel batch email send">Cancel</button>
           <button type="button" class="btn ok" id="confirmBatchSendBtn" onclick="confirmBatchEmailSend()" data-tip="Sends all listed Initial (TA-1) and Change (TA-2) assignment emails and creates private weekly TA timesheet copies where needed." aria-label="Confirm and send batch assignment emails">Confirm &amp; Send Batch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANNUAL TA APPOINTMENT OFFERS MODAL (WAVE AE1: TA-0) -->
+  <div id="annualOffersModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="annualOffersModalTitle">
+    <div class="modal-box" style="max-width:740px">
+      <div class="row" style="margin-bottom:8px">
+        <h3 id="annualOffersModalTitle" style="margin:0;color:var(--primary)">Send Annual TA Appointment Offers (TA-0)</h3>
+        <button type="button" class="btn secondary sm" onclick="closeAnnualOffersModal()" data-tip="Close this confirmation modal without sending any annual offer emails" aria-label="Close annual offers confirmation modal">Close</button>
+      </div>
+      <div id="annualOffersSafeWarn" class="safe-warn-box" style="display:none;margin-bottom:10px;font-weight:600">
+        DRY-RUN SAFE MODE ACTIVE: Every Annual TA Appointment Offer (TA-0) email below will redirect to the GPC only (CC stripped).
+      </div>
+      <p class="muted" style="margin-top:0">Lists each graduate student and their offered TA appointment quarters for the academic year. No course codes or instructor names are included; specific quarterly course notices (TA-1/TA-2) are sent separately in Q1 before each quarter begins.</p>
+      <div id="annualOffersPreviewTable" style="max-height:320px;overflow-y:auto;margin-bottom:12px"></div>
+      <div class="row">
+        <span id="annualOffersModalStatus" class="muted"></span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn secondary" onclick="closeAnnualOffersModal()" data-tip="Cancel and return to the Assignments table without sending" aria-label="Cancel annual TA offers send">Cancel</button>
+          <button type="button" class="btn ok" id="confirmAnnualOffersBtn" onclick="confirmSendAnnualOffers()" data-tip="Sends Annual TA Appointment Offer (TA-0) emails to every checked student below, listing offered quarters only without course or instructor names." aria-label="Confirm and send Annual TA Appointment Offer emails">Confirm &amp; Send Annual Offers (TA-0)</button>
         </div>
       </div>
     </div>
@@ -1683,7 +1708,7 @@
       const saveBtn = document.getElementById('batchSaveBtn');
       const emailBtn = document.getElementById('batchEmailBtn');
       if (saveBtn) saveBtn.textContent = 'Save All Edited Rows (' + DIRTY_IDS.size + ')';
-      if (emailBtn) emailBtn.textContent = 'Batch Send Emails (' + SELECTED_ASG_IDS.size + ' selected)';
+      if (emailBtn) emailBtn.textContent = 'Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)';
     }
 
     function markRowDirty(id, tr, el) {
@@ -1788,6 +1813,163 @@
 
     function closeBatchEmailModal() {
       document.getElementById('batchEmailModal').classList.remove('open');
+    }
+
+    function formatAnnualQuarterLabel(qCode) {
+      const m = String(qCode || '').trim().toUpperCase().match(/^(AUT|AU|WIN|WI|SPR|SP|SUM|SU)(\d{2,4})$/);
+      if (!m) return String(qCode || '').trim();
+      const map = { AUT: 'Autumn', AU: 'Autumn', WIN: 'Winter', WI: 'Winter', SPR: 'Spring', SP: 'Spring', SUM: 'Summer', SU: 'Summer' };
+      const yr = m[2].length === 2 ? ('20' + m[2]) : m[2];
+      return (map[m[1]] || m[1]) + ' ' + yr;
+    }
+
+    function buildWorkbenchAnnualOfferRows() {
+      const asgs = (WB && WB.assignments) || [];
+      const existingAnnual = (WB && Array.isArray(WB.annualOffers)) ? WB.annualOffers : [];
+      const order = { AU: 1, WI: 2, SP: 3, SU: 4 };
+      function sortQ(list) {
+        const seen = {};
+        const out = [];
+        (list || []).forEach(q => {
+          const clean = String(q || '').trim().toUpperCase();
+          if (!clean || seen[clean]) return;
+          seen[clean] = true;
+          out.push(clean);
+        });
+        out.sort((a, b) => {
+          const oa = order[a.slice(0, 2)] || 9;
+          const ob = order[b.slice(0, 2)] || 9;
+          if (oa !== ob) return oa - ob;
+          return a < b ? -1 : (a > b ? 1 : 0);
+        });
+        return out;
+      }
+      const byEmail = {};
+      asgs.forEach(a => {
+        const st = String(a.Assignment_Status || '').toUpperCase().trim();
+        if (st === 'DECLINED' || st === 'CANCELLED' || st === 'CANCELED') return;
+        const em = String(a.TA_Email || '').trim().toLowerCase();
+        if (!em) return;
+        if (!byEmail[em]) {
+          byEmail[em] = {
+            studentEmail: em,
+            studentName: String(a.TA_Name || '').trim() || em,
+            offeredQuarters: [],
+            guaranteedQuarters: [],
+            offerStatus: 'NOT_SENT'
+          };
+        }
+        const rec = byEmail[em];
+        if (!rec.studentName || rec.studentName === em) rec.studentName = String(a.TA_Name || '').trim() || rec.studentName;
+        const q = String(a.Quarter || '').trim().toUpperCase();
+        if (q) {
+          rec.offeredQuarters.push(q);
+          if (String(a.Guaranteed_Funding_Flag || '').toUpperCase() === 'YES') rec.guaranteedQuarters.push(q);
+        }
+      });
+      existingAnnual.forEach(ao => {
+        const em = String(ao.Student_Email || ao.studentEmail || '').trim().toLowerCase();
+        if (!em) return;
+        const rowQ = Array.isArray(ao.offeredQuarters) ? ao.offeredQuarters : String(ao.Offered_Quarters || '').split(/[,;\s]+/);
+        const rowG = Array.isArray(ao.guaranteedQuarters) ? ao.guaranteedQuarters : String(ao.Guaranteed_Funding_Quarters || '').split(/[,;\s]+/);
+        const st = String(ao.Offer_Status || ao.offerStatus || 'NOT_SENT').toUpperCase().trim() || 'NOT_SENT';
+        if (!byEmail[em]) {
+          byEmail[em] = {
+            studentEmail: em,
+            studentName: String(ao.Student_Name || ao.studentName || '').trim() || em,
+            offeredQuarters: rowQ,
+            guaranteedQuarters: rowG,
+            offerStatus: st
+          };
+        } else {
+          if (!byEmail[em].offeredQuarters.length) byEmail[em].offeredQuarters = rowQ;
+          if (!byEmail[em].guaranteedQuarters.length) byEmail[em].guaranteedQuarters = rowG;
+          byEmail[em].offerStatus = st;
+        }
+      });
+      return Object.keys(byEmail).map(em => {
+        const r = byEmail[em];
+        r.offeredQuarters = sortQ(r.offeredQuarters);
+        r.guaranteedQuarters = sortQ(r.guaranteedQuarters);
+        return r;
+      }).sort((a, b) => String(a.studentName || a.studentEmail).localeCompare(String(b.studentName || b.studentEmail)));
+    }
+
+    function openAnnualOffersModal() {
+      const rows = buildWorkbenchAnnualOfferRows();
+      if (!rows.length) {
+        alert('No non-declined student assignments with TA emails exist for this cycle yet.');
+        return;
+      }
+      document.getElementById('annualOffersSafeWarn').style.display = (WB && (WB.safeModeActive || WB.isDryRunCycle)) ? 'block' : 'none';
+      const defaultCheckedCount = rows.filter(r => r.offerStatus === 'NOT_SENT').length;
+      document.getElementById('annualOffersModalStatus').textContent =
+        defaultCheckedCount + ' of ' + rows.length + ' student(s) selected for Annual TA Offer (TA-0).';
+      document.getElementById('annualOffersPreviewTable').innerHTML =
+        '<table><thead><tr><th style="width:28px"><input type="checkbox" id="annualOfferChkAll" onchange="toggleAllAnnualOffers(this.checked)"' + (defaultCheckedCount === rows.length ? ' checked' : '') + ' aria-label="Select all students for annual offer"></th><th>Student</th><th>Offered TA Quarters</th><th>Guaranteed Funding</th><th>Status</th></tr></thead><tbody>' +
+        rows.map(r => {
+          const isChecked = r.offerStatus === 'NOT_SENT';
+          const qDisp = r.offeredQuarters.map(formatAnnualQuarterLabel).join(', ') || '—';
+          const gDisp = r.guaranteedQuarters.length ? r.guaranteedQuarters.map(formatAnnualQuarterLabel).join(', ') : 'None';
+          return '<tr data-annual-email="' + esc(r.studentEmail) + '">' +
+            '<td><input type="checkbox" class="annual-offer-chk" value="' + esc(r.studentEmail) + '"' + (isChecked ? ' checked' : '') + ' onchange="updateAnnualOffersModalCount()" aria-label="Include ' + esc(r.studentName) + '"></td>' +
+            '<td><strong>' + esc(r.studentName) + '</strong><br><span class="muted">' + esc(r.studentEmail) + '</span></td>' +
+            '<td><strong>' + esc(qDisp) + '</strong></td>' +
+            '<td class="muted">' + esc(gDisp) + '</td>' +
+            '<td><span class="muted">' + esc(r.offerStatus) + '</span></td>' +
+          '</tr>';
+        }).join('') +
+        '</tbody></table>';
+      document.getElementById('annualOffersModal').classList.add('open');
+    }
+
+    function closeAnnualOffersModal() {
+      document.getElementById('annualOffersModal').classList.remove('open');
+    }
+
+    function toggleAllAnnualOffers(checked) {
+      document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk').forEach(chk => {
+        chk.checked = Boolean(checked);
+      });
+      updateAnnualOffersModalCount();
+    }
+
+    function updateAnnualOffersModalCount() {
+      const all = document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk');
+      const sel = document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk:checked');
+      const st = document.getElementById('annualOffersModalStatus');
+      if (st) st.textContent = sel.length + ' of ' + all.length + ' student(s) selected for Annual TA Offer (TA-0).';
+    }
+
+    function confirmSendAnnualOffers() {
+      const emails = [];
+      document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk:checked').forEach(chk => {
+        const em = String(chk.value || '').trim().toLowerCase();
+        if (em) emails.push(em);
+      });
+      if (!emails.length) {
+        alert('Select at least one student to receive an Annual TA Appointment Offer (TA-0).');
+        return;
+      }
+      const btn = document.getElementById('confirmAnnualOffersBtn');
+      const cycleId = (WB && WB.cycleId) || (WB && WB.cycle && WB.cycle.Cycle_ID) || '';
+      setBtnBusy(btn, true, 'Sending...');
+      document.getElementById('annualOffersModalStatus').textContent = 'Sending ' + emails.length + ' Annual TA Offer email(s)...';
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        closeAnnualOffersModal();
+        const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => (r.studentEmail || r.email || '') + ': ' + (r.error || 'failed'));
+        alert(
+          'Annual TA Appointment Offers (TA-0) complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') + ':\n' +
+          'Sent: ' + (res && res.sent || 0) + '\n' +
+          'Failed: ' + (res && res.failed || 0) +
+          (failLines.length ? ('\n\nErrors:\n' + failLines.join('\n')) : '')
+        );
+        load();
+      }).withFailureHandler(e => {
+        setBtnBusy(btn, false);
+        document.getElementById('annualOffersModalStatus').textContent = 'Error: ' + e.message;
+      }).sendAnnualOffersBatch({ cycleId: cycleId, studentEmails: emails });
     }
 
     function confirmBatchEmailSend() {

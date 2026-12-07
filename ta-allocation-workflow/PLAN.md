@@ -659,6 +659,16 @@ Wave AE tasks
 11. Propose a plan to edit/hide/delete GPA Meeting Notes. It should not be easy, but have protections, version control, and confirmation requests. 
 
 
+Wave AF tasks
+
+1. Fix wave_d.test.js:401 (AE6) using  Option 1
+2. execute the plan for AE10a, do the 4-part upgrade
+3. execute the plan for  AE11, do the 3 part plan
+4. these buttons Open Review & Release Queue ↗ Open Roster & Course Feedback Setup ↗ Open Read-Only Portal ↗ should all be on one line, first button should be 'open roster' to start the process
+5. '2. Launch Pending Evaluations' button style should be same as other buttons on that panel
+6. I want to go live on 'A5: Collect Student Applications & Verify Funding' and 'Q3: Instructor Feedback on Graduate Students in Courses'. Are we ready? What's blocking? What do we need to do to ensure those workflows succeed on their first live round?
+7. On the roster page: apply the same design concepts from the Launch page to make better use of the title bar and white space generally. All courses get a tool-tip with their full title, all student names get a link to their unified view. All buttons get a spinner while the action is completing. All actions give clear confirmation message of completion or failure
+
 
 
 

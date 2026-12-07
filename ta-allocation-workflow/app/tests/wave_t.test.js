@@ -335,7 +335,7 @@ test('T3 (Workbench): WorkbenchPage removes #checkInInviteQuarter, updates filte
     'id="btnSendCheckInInvites"',
     'id="btnSelectReadyChange"',
     "Select Ready / Change Pending (' + visibleReadyOrChangeCount + ' visible)'",
-    "Batch Send Emails (' + SELECTED_ASG_IDS.size + ' selected)'",
+    "Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)'",
     'Filtered view (',
     'sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, null, { assignmentIds: assignmentIds })'
   ].forEach(tok => {

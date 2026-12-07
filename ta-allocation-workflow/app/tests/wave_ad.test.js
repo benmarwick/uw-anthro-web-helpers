@@ -127,9 +127,9 @@ test('AD2: explainTaskCheckmark_ explains earned/unearned/override for all 11 ta
   assert(/manual/i.test(manualExp.reason), 'Manual override reason must note manual override');
   assert(manualExp.tooltip.includes('✓') && manualExp.action.length > 10);
 
-  // Check lifecycle propagation across all 11 tasks
+  // Check lifecycle propagation across all 12 tasks
   const lc = ls.computeTaskLifecycleState_(metrics.tasks, cycle, '2026-10-15', []);
-  assert.strictEqual(lc.tasks.length, 11);
+  assert.strictEqual(lc.tasks.length, 12);
   lc.tasks.forEach(tk => {
     assert(tk.checkmarkStatus && typeof tk.checkmarkStatus.earned === 'boolean', tk.key + ' missing checkmarkStatus');
     assert(typeof tk.checkmarkStatus.reason === 'string' && tk.checkmarkStatus.reason.length > 10, tk.key + ' missing checkmarkStatus.reason');
@@ -153,7 +153,7 @@ test('AD2: explainTaskCheckmark_ explains earned/unearned/override for all 11 ta
     allCycles: [cycle],
     cycleSwitcher: { currentAcademicYear: { cycleId: '2026-27', label: '2026-27' }, nextAcademicYear: null }
   });
-  assert.strictEqual(tl.steps.length, 11);
+  assert.strictEqual(tl.steps.length, 12);
   tl.steps.forEach(s => {
     assert(s.checkmarkStatus && typeof s.checkmarkTooltip === 'string' && s.checkmarkTooltip.length > 20,
       'Timeline step ' + s.key + ' missing propagated checkmarkTooltip');
@@ -173,8 +173,8 @@ test('AD3: LaunchPage removes #quickPortalNav and lists all 8 portal links + Mas
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('id="quickPortalNav"') && !launchHtml.includes('quickPortalNav'),
     'AD3: LaunchPage.html must remove #quickPortalNav and its JS population code');
-  assert(launchHtml.includes('Master Spreadsheet (27 tabs)'),
-    'AD3: LaunchPage.html must update Master Spreadsheet label to (27 tabs)');
+  assert(launchHtml.includes('Master Spreadsheet (28 tabs)'),
+    'AD3: LaunchPage.html must update Master Spreadsheet label to (28 tabs)');
 
   // Verify all 8 portal links exist in the Pinned Master Resources rendering block
   const resIdx = launchHtml.indexOf("document.getElementById('resourceList')");

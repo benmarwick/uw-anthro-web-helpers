@@ -127,7 +127,7 @@ test('S1: Config.gs defines MID_QUARTER_FORM_URL, 23 tabs, exact 20-col Mid_Quar
     'https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit'
   );
   assert.strictEqual(cfg.CONFIG.TABS.MID_QUARTER_CHECKINS, 'Mid_Quarter_CheckIns');
-  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 27, 'CONFIG.TABS must contain 27 tabs');
+  assert.strictEqual(Object.keys(cfg.CONFIG.TABS).length, 28, 'CONFIG.TABS must contain 28 tabs');
 
   const expectedCols = [
     'CheckIn_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
@@ -518,19 +518,19 @@ test('S7: LaunchService numbers 8 steps (1..8) with Step 7 midQuarterCheckIn bet
     transcriptPrefill: [{ Student_Email: 'ta1@uw.edu', Criterion_ID: '__MYGRAD_ID__', MyGrad_ID: '99999' }]
   });
 
-  assert.strictEqual(metrics.tasks.length, 11, 'Must return 11 Core Workflow Tasks (A1..A7 + Q1..Q4)');
-  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
-  assert.strictEqual(metrics.tasks[7].key, 'jobDescriptions');
-  assert.strictEqual(metrics.tasks[8].key, 'midQuarterCheckIn');
-  assert.strictEqual(metrics.tasks[10].key, 'evaluationsAndTimesheets');
-  assert.strictEqual(metrics.tasks[8].done, 1);
-  assert.strictEqual(metrics.tasks[8].total, 2);
-  assert(metrics.tasks[8].detailSvg.startsWith('<svg '), 'Q2 midQuarterCheckIn must include detailSvg');
-  assert(metrics.tasks[8].bulletSvg.startsWith('<svg '), 'Q2 midQuarterCheckIn must include bulletSvg');
+  assert.strictEqual(metrics.tasks.length, 12, 'Must return 12 Core Workflow Tasks (A1..A7 + Q1..Q5)');
+  assert.deepStrictEqual(metrics.tasks.map(t => String(t.step)), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+  assert.strictEqual(metrics.tasks[8].key, 'jobDescriptions');
+  assert.strictEqual(metrics.tasks[9].key, 'midQuarterCheckIn');
+  assert.strictEqual(metrics.tasks[11].key, 'evaluationsAndTimesheets');
+  assert.strictEqual(metrics.tasks[9].done, 1);
+  assert.strictEqual(metrics.tasks[9].total, 2);
+  assert(metrics.tasks[9].detailSvg.startsWith('<svg '), 'Q3 midQuarterCheckIn must include detailSvg');
+  assert(metrics.tasks[9].bulletSvg.startsWith('<svg '), 'Q3 midQuarterCheckIn must include bulletSvg');
 
   const lc = ls.computeTaskLifecycleState_(metrics.tasks, { Cycle_ID: '2026-27', Published_Version: 'v1.0', Quarter_AU: 'AUT26', Quarter_WI: 'WIN27', Quarter_SP: 'SPR27', App_Due_Date: '2026-04-01' }, '2026-11-05', []);
-  assert.strictEqual(lc.tasks.length, 11);
-  assert(lc.currentTask.stepLabel.includes('of 11') || /\bA[1-7]\b|\bQ[1-4]\b/.test(lc.currentTask.stepLabel), 'stepLabel must reflect 11-task cadence (got: ' + lc.currentTask.stepLabel + ')');
+  assert.strictEqual(lc.tasks.length, 12);
+  assert(lc.currentTask.stepLabel.includes('of 12') || /\bA[1-7]\b|\bQ[1-5]\b/.test(lc.currentTask.stepLabel), 'stepLabel must reflect 12-task cadence (got: ' + lc.currentTask.stepLabel + ')');
 
   const fr = ls.buildLaunchFreshness_({
     midQuarterCheckIns: [{ Submitted_At: '2026-11-05T10:00:00Z' }],
@@ -551,7 +551,7 @@ test('S7: LaunchService numbers 8 steps (1..8) with Step 7 midQuarterCheckIn bet
     '#checkins',
     'Open Check-In Form',
     'View Check-In Responses on Workbench',
-    'Master Spreadsheet (27 tabs)'
+    'Master Spreadsheet (28 tabs)'
   ].forEach(tok => {
     assert(launchHtml.includes(tok), 'LaunchPage.html missing Wave S token: ' + tok);
   });

@@ -181,16 +181,16 @@ test('Z6 + Z7 + Z8: Config exposes Grad Review URLs; LaunchService builds 10 tas
     'LaunchService.gs must NEVER read Confidential tab from Grad Review spreadsheet');
 
   const stageMetrics = ls.buildLaunchStageMetrics_({ cycle, gradReview: grMetrics });
-  assert.strictEqual(stageMetrics.tasks.length, 11);
-  assert.deepStrictEqual(stageMetrics.tasks.map(t => t.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4']);
+  assert.strictEqual(stageMetrics.tasks.length, 12);
+  assert.deepStrictEqual(stageMetrics.tasks.map(t => t.cadenceCode), ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5']);
   assert.strictEqual(stageMetrics.tasks[6].key, 'annualGradReview');
   assert.strictEqual(stageMetrics.tasks[6].done, 1);
   assert.strictEqual(stageMetrics.tasks[6].total, 4);
-  assert.strictEqual(stageMetrics.tasks[9].key, 'courseFeedback');
-  assert.strictEqual(stageMetrics.tasks[9].done, 1);
-  assert.strictEqual(stageMetrics.tasks[9].total, 3);
-  assert.strictEqual(stageMetrics.tasks[9].byQuarter.AUT26.done, 1);
-  assert.strictEqual(stageMetrics.tasks[9].byQuarter.AUT26.total, 2);
+  assert.strictEqual(stageMetrics.tasks[10].key, 'courseFeedback');
+  assert.strictEqual(stageMetrics.tasks[10].done, 1);
+  assert.strictEqual(stageMetrics.tasks[10].total, 3);
+  assert.strictEqual(stageMetrics.tasks[10].byQuarter.AUT26.done, 1);
+  assert.strictEqual(stageMetrics.tasks[10].byQuarter.AUT26.total, 2);
 
   // LaunchPage Z7 rename & Z6/Z8 unfolding panels
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
