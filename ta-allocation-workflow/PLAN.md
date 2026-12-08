@@ -758,3 +758,84 @@ Wave AO tasks
 3. Implement AN2 plan
 4. whereever there is a 'mismatch' flag, have a tool-tip give the specific detail, and describe what to do to resolve it.
 
+
+------------------------------------------------------------------------
+
+## UX Improvement Plan (Waves AP to AU, agreed 2026-12-08)
+
+Covers all three apps (TA Allocation, Graduate Review, TA Evaluation). Based on a code-reading audit of the interface pass deployed on 2026-12-08. One wave at a time: finish, run local tests, show the diff and a browser checklist, wait for go-ahead, then deploy.
+
+Decisions that apply to every wave:
+
+- Routine view serves both the Graduate Program Coordinator and the Graduate Program Advisor without turning on Advanced.
+- Role name: "Graduate Program Advisor", always spelled out, never "GPA", "GSA" or "administrator". Grade average is written "UW grade average".
+- Page names: Launch, Workbench, ASE Document Editor (bar label "ASE Editor"), Students, Advising To-Dos, Roster, Release, Annual Review. Per-student notes are "Advising Meeting Notes"; an item is a "to-do".
+- People see "academic year 2027-28" ("live academic year" / "planning academic year" on staff pages). "Cycle" stays only in the spreadsheet.
+- Task codes A1 to A7 and Q1 to Q5 appear only in the Launch task table. Other pages use plain names with a small "Launch task Q1" link back. TA-0 / TA-1 / TA-2 move into tooltips.
+- Risky controls stay in Routine but each needs a confirmation naming the student or course and the effect, with undo or restore where the code allows.
+- Admin pages first; participant pages last.
+
+Wave AP tasks (fix defects and access in the deployed pass)
+
+1. DONE 2026-12-08: top bar links and "Switch to active cycle" open in the top window (`target="_top"` in `renderTaAdminNav_` and `renderGprAdminNav_`). Still to check: other untargeted links (CurationPage header and post-publish card, SelfTestPage "Back to Launch", TaEvalSandboxPage Launch link).
+2. Reconcile the 8 failing TA Allocation suites (wave_aj, wave_e, wave_g, wave_l, wave_p, wave_q, wave_s, wave_v). For each, decide whether the test is stale or the interface pass removed something by mistake (for example the `#checkins` and `#evals` tab deep links, and the spinner on the MyGrad sync button), and fix whichever is wrong.
+3. Launch: errors never show after the first good load because `#globalBanner` gets inline `display:none` (LaunchPage.html:3887). Clear it whenever the banner is given a class.
+4. TA application: "Save Draft" on a submitted application sets Status to DRAFT and drops the student from ranking (StudentAppService.gs:1778, 2865). Never demote SUBMITTED; label the button "Save changes" and show "Submitted on [date]".
+5. Student profile, Policy 3.7 "Mark Resolved": Cancel ("Record Only") or Escape on the second dialog still records the resolution (StudentProfilePage.html:3606). Add a real cancel, require a note, and stop defaulting a new action to "Academic Alert".
+6. Workbench: unsaved row edits are dropped when the table is filtered, sorted or reloaded, and sends use saved data (WorkbenchPage.html:3082). Keep edited values in memory across redraws; block or auto-save before any send; name the TA and course in send confirmations.
+7. Setting name typo `GRAD_REVIEW_WEBAPP_URL` (EvaluationBridge.gs:1916, StudentProgressService.gs:2646) sends profile and directory to-do buttons to the old copy. Fix, then retire the TA Allocation copy of the to-do page: carry its overdue-row highlight to the Graduate Review copy, make `?view=gpa-todos` in TA Allocation forward there, delete `ta-allocation-workflow/app/GpaTodosPage.html`.
+8. Advising To-Dos (Graduate Review): "Show hidden notes" is Advanced-only although Hide promises recovery there (GpaTodosPage.html:614). Show it in Routine.
+9. Launch A5: "Open Funding Ledger Queue" and `?section=fundingledger` open an Advanced-only card (LaunchPage.html:1706, 2742). Make the queue reachable in Routine. Same for the Safe Mode banner's "Promote to Live" link.
+10. Launch: typed dates and identity fields are overwritten on refresh (`isDatesDirty` is set but never read). Preserve unsaved inputs, the two email drafts and the Q5 quarter picker across refreshes.
+11. Roster: "Add co-instructor", "Re-send", "Return to the instructor" and Import (late invitations) send email with no confirmation. Add confirmations that name the recipients. Auto-save synthesis text before "Release records".
+12. Student profile "Graduate Review Academic Progress" card: coordinator only, with the Graduate Review recusal rule, and never for the Graduate Program Advisor or extra admins (EvaluationBridge.gs:1685; today it shows unchecked and unreleased course feedback to every admin).
+13. Mid-quarter check-in wording becomes "Only the Graduate Program Coordinator and Graduate Program Advisor see your responses"; extra admins lose access to response text (MidQuarterCheckInPage.html:426, 564; MidQuarterCheckInService.gs:539, 727).
+14. Staff opening a participant's personal link (offer, mid-quarter check-in with token, job description): show a "You are viewing as staff, not as [name]" banner with a link back to Launch; actions need a confirmation naming the person and are logged as done by staff.
+15. Release: keep the rule that returned, unrevised comments go to the student only, but spell out the split in the bar and the confirmation (checked: student and advisor; returned and unrevised: student only; not enough contact: not sent).
+16. ASE Document Editor: Publish asks for confirmation; when requests are pending or coverage gaps exist it lists them and needs "Publish anyway". Fix the Launch anchor (`#task_openApplications` matches nothing).
+
+Wave AQ tasks (one top banner and shell)
+
+1. One banner on every admin page in both apps: three always-visible labelled groups (TA ALLOCATION: Launch, Workbench, ASE Editor; STUDENTS & ADVISING: Students, Advising To-Dos; GRADUATE REVIEW: Roster, Release, Annual Review), Advanced toggle, one account chip with Sign out and Switch account.
+2. Status strip under it: quarter and week (with a flag when a feedback or evaluation window is open); academic year viewed with "Live" or "Safe Mode (emails go to coordinator only)"; the single nearest deadline with days left. No counts.
+3. Remove what the banner replaces: the second "Signed in as", the repeated academic year in headings, the separate Advanced banner band, page headings that are not the page name (Workbench, ASE Document Editor).
+4. Hide links a person's role cannot use. Gate Roster, Release and Annual Review in Graduate Review `doGet`. One "not available to your role" page in both apps naming who to contact, with Switch Account. Add a role check to `alertTracker`.
+5. Keep the banner code identical in both apps with a parity test (same links, tooltips and wording); one shared status-label map (`uwHumanStatus`) with the same labels in both.
+6. Advanced is remembered per person on the server in each app and passed in links between the two apps.
+7. Admin landing: bare app addresses send staff to Launch (TA Allocation) or a role-appropriate hub (Graduate Review) instead of a participant page; participant pages give staff a way back.
+
+Wave AR tasks (names and wording)
+
+1. Apply the names in "Decisions" to every title, heading, button, tooltip, error message and email footer in the three apps and the READMEs.
+2. Replace raw status codes with plain labels everywhere through the shared map (add INVITED, REVIEWED, INSTRUCTOR_PENDING, REJECTED, EXEMPT, the PROF_ evaluation codes, NOT_SENT, READY_TO_NOTIFY); use participant wording on participant pages.
+3. Remove spreadsheet tab names, column names, setting keys, file names and function names from user-facing text (for example `SAFE_MODE_EMAIL_ONLY`, `Student_Funding_Ledger`, `Ranked_Applicants`, `Config.gs`, "Drive v3 OCR", "tokenized", "Pass 1B").
+4. One numbering scheme per page; make each tab label match its card title; one label per action (Save, Refresh, Send); one to-do status colour scheme on profiles and Advising To-Dos.
+5. Expand GPC and ASE at first use on each page.
+
+Wave AS tasks (what to do next, and status in place)
+
+1. A computed "next step" card on every admin page (Launch, Workbench, ASE Document Editor, Students, Advising To-Dos, Roster, Release, Annual Review), driven by saved state and the calendar. Launch Focus Now uses the server's current task and open windows, not list order. One primary button per task.
+2. Launch: who-is-outstanding lists with names and dates for A3, A5, Q1 to Q4 and A7; absolute dates beside "3 days ago"; prerequisites stated on each task (A1 needs A2); help text and an announcement draft for A3, A4 and Q2.
+3. Workbench: tabs in work order (Applications, Course Fill, Assignments, Summary, Job Descriptions, Mid-Quarter Check-Ins, TA Evaluations); open on the tab with work waiting for the time of year; link to Launch ranking from empty states; sent date, annual-offer, job-description and evaluation chips on assignment rows; funding and seniority verification in place instead of spreadsheet instructions; one feedback channel.
+4. Students: a "needs attention" strip on each profile (open and overdue to-dos, milestone flags, Policy 3.7, last meeting); to-do status editable on the profile; per-student filter on Advising To-Dos with a link back; "+ Add To-Do" attaches to the existing note; keep the open tab after a reload; legend for timeline colours.
+5. Graduate Review: steppers computed from real state and linked; persistent hand-off cards Roster to Release to Annual Review and back to Launch Q4; who has not submitted, on Release; outcome detail on non-pending Annual Review cards; honest PDF failure messages.
+6. ASE Document Editor: review step shows each proposer's UW account and whether they are a listed instructor for that course (flag graduate-student accounts and unmatched people); approve, reject (reason required) or modify before applying; show "No Changes Needed" confirmations with who gave them; submitted date and all proposed fields on each card; history of decided requests.
+
+Wave AT tasks (Routine and Advanced rebalanced)
+
+1. Move into Routine what ordinary weeks need: Workbench unassigned-applicant list and missing-CV check; Roster email preview and recipients before Launch; evaluation due dates and reminder status on Launch; criteria picker on ASE Document Editor.
+2. Confirmations with undo or restore for: Workbench course-row delete (wire `restoreDeletedAssignmentRow`), assignment status override, Policy 3.7 action, Set as Active Cycle, note Edit / Hide / Delete, ledger Verify, "Reset to defaults", "Save Identity & Access" (guard against locking yourself out).
+3. Make Advanced worth turning on: task override with auto / in progress / complete and a "manual" marker; Safe Mode switch; add and bulk-import incoming students (`addIncomingStudent` has no screen); decision-log and offers history views; un-release and reopen in Graduate Review; the spreadsheet-menu-only tools (build feedback records, launch annual cycle, launch MA check-ins, run daily tasks, dead-letter queue); persist the custom invitation wording.
+4. Advanced does something on every admin page, or the toggle is hidden on pages where it has nothing to show.
+
+Wave AU tasks (participant pages: students, TAs, faculty)
+
+1. One participant header in all three apps: app name, page title, academic year or quarter, deadline, signed-in account with Switch account.
+2. A used link opens a read-only receipt ("You submitted this on [date]. It is now with [next person].") with the person's own answers, in Graduate Review and TA Evaluation; link replacement stays. Fix the co-advisor case (both hold the same link).
+3. One wrong-account / invalid-link page: which account is expected, Switch account, contact, the person's open items.
+4. Deadlines: shown on Offer, Job Description and Mid-Quarter pages; late TA applications and faculty updates are accepted and labelled "Submitted late on [date]" to the person and on the Workbench.
+5. Faculty Course Update: data-driven "x of y of my courses reviewed"; correct label, coordinator note and dates for rejected requests.
+6. One stepper, one validation style, one save model (server autosave with a visible saved-at time) and one "what happens next and when" pattern; tooltips on TA Evaluation; sectioned advisor form with rating definitions.
+7. Keyboard and screen-reader fixes (labels bound to inputs, focusable tooltips, dialog focus) and mobile breakpoints.
+
+Still to verify in the live apps: whether a `GRAD_REVIEW_WEBAPP_URL` row exists in the Settings sheet; whether co-advisor and hash-anchor behaviour match the code reading; rendered layout, contrast, mobile and touch behaviour.
