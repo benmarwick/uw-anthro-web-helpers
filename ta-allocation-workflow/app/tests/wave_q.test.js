@@ -441,7 +441,8 @@ test('Q8 & Q10: WorkbenchPage removes 📄 transcriptIcon from Editable Assignme
   assert(!renderTableBody.includes('📄') && !renderTableBody.includes('transcriptIcon'));
 
   assert(!html.includes('class="legend-bar"'), 'Top .legend-bar must be removed');
-  const asgHdrStart = html.indexOf('class="asg-header-row"');
+  // The Applications tab also has an .asg-header-row; take the one that holds the Assignments heading.
+  const asgHdrStart = html.lastIndexOf('class="asg-header-row"', html.indexOf('Editable Assignments (with Persistent GPC Notes)'));
   assert(asgHdrStart !== -1, 'Editable Assignments heading row (.asg-header-row) must exist');
   const asgHdrChunk = html.slice(asgHdrStart, asgHdrStart + 1200);
   assert(asgHdrChunk.includes('Editable Assignments (with Persistent GPC Notes)'));

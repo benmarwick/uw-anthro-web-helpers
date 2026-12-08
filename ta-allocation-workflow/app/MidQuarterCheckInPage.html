@@ -423,9 +423,9 @@
         ? '<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary);font-weight:600">' + esc(gpcEmail) + '</a>'
         : '';
       introEl.innerHTML =
-        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator sees your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
-        'Your responses are confidential and shared only with <strong>' + esc(gpcName) + '</strong>' +
-        (mailLink ? ' (' + mailLink + ')' : '') + ', Graduate Program Coordinator, to support your teaching experience.';
+        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator and the Graduate Program Advisor see your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
+        'Your responses are confidential. Only the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
+        (mailLink ? ' (' + mailLink + ')' : '') + ', and the Graduate Program Advisor see them, to support your teaching experience.';
       introEl.style.display = 'block';
 
       const prevEl = document.getElementById('adminPreviewBanner');
@@ -434,9 +434,26 @@
           '<strong>GPC / Admin Preview Mode:</strong> You opened this page without a TA check-in token. ' +
           'You can preview the form layout and inspect any active assignment below. Submissions are disabled in preview mode unless opened via a TA token or your own assignment.';
         prevEl.style.display = 'block';
+      } else if (DATA.viewingAsStaff) {
+        // Wave AP9: a staff member has opened a TA personal link.
+        const participantLabel = DATA.participantName || 'this TA';
+        const cannotReadNote = DATA.canReadResponses
+          ? ' Anything you save here is recorded as saved by you on their behalf.'
+          : ' Their answers are visible only to the Graduate Program Coordinator and the Graduate Program Advisor, so they are not shown to you and you cannot save this form.';
+        const backLink = DATA.launchUrl
+          ? ' <a target="_top" href="' + esc(DATA.launchUrl) + '" style="font-weight:700">Back to Launch</a>'
+          : '';
+        prevEl.innerHTML =
+          '<strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' + cannotReadNote + backLink;
+        prevEl.style.display = 'block';
       } else {
         prevEl.style.display = 'none';
       }
+    }
+
+    // True when a staff member is looking at a TA personal link and may not save it.
+    function staffCannotSave() {
+      return Boolean(DATA && DATA.viewingAsStaff && !DATA.isAdminPreview && !DATA.canReadResponses);
     }
 
     function onAssignmentChange(val) {
@@ -561,7 +578,7 @@
           '<label class="fld" for="goingWell">1. What\'s going well in your TA work?<span class="req">*</span></label>' +
           '<textarea id="goingWell" rows="4" required placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
 
-          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <span class="uw-help-dot" tabindex="0" role="note" data-tip="Strictly confidential: only the GPC reads this response, and it is never shared with your instructor without your permission.">?</span></label>' +
+          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <span class="uw-help-dot" tabindex="0" role="note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</span></label>' +
           '<textarea id="couldBeImproved" rows="4" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the GPC can help with...">' + esc(improveVal) + '</textarea>' +
 
           '<div class="upload-card">' +
@@ -599,7 +616,7 @@
 
           '<div id="formErr" class="err-box" role="alert"></div>' +
           '<div class="actions">' +
-            '<button type="submit" id="btnSubmitCheckIn" class="btn"' + (DATA.isAdminPreview ? ' disabled' : '') + '>' +
+            '<button type="submit" id="btnSubmitCheckIn" class="btn"' + ((DATA.isAdminPreview || staffCannotSave()) ? ' disabled' : '') + '>' +
               (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') ? 'Update Mid-Quarter Check-In' : 'Submit Mid-Quarter Check-In') +
             '</button>' +
             (DATA.isAdminPreview ? '<span class="muted">Disabled in GPC preview mode.</span>' : '') +
@@ -609,9 +626,9 @@
       box.innerHTML = html;
     }
 
-    function submitCheckInForm(ev) {
+    async function submitCheckInForm(ev) {
       ev.preventDefault();
-      if (!DATA || DATA.isAdminPreview) return;
+      if (!DATA || DATA.isAdminPreview || staffCannotSave()) return;
       const asg = getCurrentAssignment();
       const goingWell = (document.getElementById('goingWell').value || '').trim();
       const couldBeImproved = (document.getElementById('couldBeImproved').value || '').trim();
@@ -624,6 +641,22 @@
       }
       showErr('');
 
+      // Wave AP9: staff saving on behalf of a TA confirm it first, by name.
+      let confirmedActingAsStaff = false;
+      if (DATA.viewingAsStaff) {
+        const participantLabel = DATA.participantName || 'this TA';
+        confirmedActingAsStaff = await uwConfirm({
+          title: 'Save on behalf of ' + participantLabel + '?',
+          message: 'You are signed in as staff, not as ' + participantLabel + '. Saving replaces their check-in answers with what is on this page and is recorded as saved by you on their behalf.',
+          okText: 'Save on their behalf',
+          danger: true
+        });
+        if (!confirmedActingAsStaff) {
+          notifyToast('Nothing was saved.', { type: 'info' });
+          return;
+        }
+      }
+
       const btn = document.getElementById('btnSubmitCheckIn');
       setBtnBusy(btn, true, 'Submitting check-in...');
 
@@ -633,7 +666,8 @@
         goingWell: goingWell,
         couldBeImproved: couldBeImproved,
         useLinkedTimesheet: useLinkedTimesheet,
-        timesheetFile: PENDING_FILE
+        timesheetFile: PENDING_FILE,
+        confirmedActingAsStaff: confirmedActingAsStaff
       };
 
       google.script.run
@@ -648,9 +682,9 @@
           const confirmEl = document.getElementById('confirmBox');
           confirmEl.innerHTML =
             '<strong>Thank you! Your Mid-Quarter TA Check-In has been saved.</strong>' +
-            ' Your confidential response is available only to <strong>' + esc(gpcName) + '</strong>' +
+            ' Your confidential response is available only to the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
             (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--ok);font-weight:600">' + esc(gpcEmail) + '</a>)' : '') +
-            '.' + tsNote;
+            ', and the Graduate Program Advisor.' + tsNote;
           confirmEl.style.display = 'block';
           confirmEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });

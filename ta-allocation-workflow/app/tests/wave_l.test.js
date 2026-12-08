@@ -150,7 +150,8 @@ test('L8: bookmarklet norm() and studentFields() coerce numeric Kendo Grid value
   // Execute norm() & studentFields() inside an isolated VM snippet against numeric Kendo row fields
   const startNorm = bkSrc.indexOf('function norm(s)');
   const endNorm = bkSrc.indexOf('function esc(');
-  const startSf = bkSrc.indexOf('const MYGRAD_QTR');
+  // studentFields() and its helpers now start at quarterFromGrid() (MYGRAD_QTR was replaced).
+  const startSf = bkSrc.indexOf('function quarterFromGrid(');
   const endSf = bkSrc.indexOf('function extractMyGradIdRows');
   assert(startNorm !== -1 && endNorm > startNorm && startSf !== -1 && endSf > startSf);
 

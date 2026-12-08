@@ -426,8 +426,8 @@ test('Q7 UI: OfferConfirmPage.html & StudentProfilePage.html wire inline 5-reaso
   const launchHtml = fs.readFileSync(path.resolve(__dirname, '../LaunchPage.html'), 'utf8');
 
   assert(offerHtml.includes('Obtained funding from elsewhere (fellowship, RA, grant, external TA)'));
-  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'ACCEPTED', note, '')"));
-  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'DECLINED', details, reason)"));
+  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'ACCEPTED', note, '', actingAsStaff)"));
+  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'DECLINED', details, reason, actingAsStaff)"));
   assert(profHtml.includes('Decline Reason') && profHtml.includes('o.Decline_Reason'));
   assert(launchHtml.includes('safeModeBanner') && launchHtml.includes('DRY-RUN SAFE MODE ACTIVE'));
 });

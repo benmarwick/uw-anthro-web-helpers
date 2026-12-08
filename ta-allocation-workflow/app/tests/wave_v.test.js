@@ -355,7 +355,7 @@ test('V4: EvaluationBridge normalizes Live & Safe-Mode evaluations and handles c
     'id="evalStatusFilter"',
     'id="evalsBody"',
     'class="eval-detail-row"',
-    "=== '#evals'",
+    "INIT_TAB_TARGET === 'evals'",
     "switchTab('evals')",
     'function buildEvalDetailHtml(ev)',
     'UW Policy 5.1'

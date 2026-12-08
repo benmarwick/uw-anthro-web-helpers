@@ -515,6 +515,43 @@ function isGpaOrGpcEmail_(email, settingsOverride) {
 }
 
 /**
+ * Pure helper (Wave AP7): returns true ONLY when email is a Graduate Program
+ * Coordinator (any email in GPC_EMAIL). The Graduate Program Advisor and
+ * general ADMIN_EMAILS are excluded.
+ */
+function isGpcEmail_(email, settingsOverride) {
+  const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return false;
+  const gpcList = parseUwEmailList_((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL);
+  return gpcList.indexOf(em) !== -1;
+}
+
+/**
+ * Pure helper (Wave AP8): who may read what a TA wrote in a Mid-Quarter Check-In.
+ * TAs are told: "Only the Graduate Program Coordinator and the Graduate Program
+ * Advisor see your responses." General ADMIN_EMAILS are therefore excluded.
+ */
+function canReadMidQuarterResponses_(email, settingsOverride) {
+  return Boolean(isGpaOrGpcEmail_(email, settingsOverride));
+}
+
+/**
+ * Pure helper (Wave AP8): copies of Mid_Quarter_CheckIns rows with the TA's answers,
+ * and the reviewer's notes about them, blanked out. Status, dates and timesheet
+ * links are kept so other administrators can still track completion.
+ */
+function withholdMidQuarterResponseText_(checkInRows) {
+  return (checkInRows || []).map(function (row) {
+    return Object.assign({}, row, {
+      Going_Well: '',
+      Could_Be_Improved: '',
+      GPC_Notes: ''
+    });
+  });
+}
+
+/**
  * Pure helper (Wave AA4): evaluate append-only Academic_Progress_Actions rows
  * per student in chronological order. ALERT, FINAL_ALERT, and DROP block TA
  * eligibility (`blocksTaEligibility: true`); NOTIFICATION and RESOLVED leave
@@ -819,6 +856,9 @@ if (typeof module !== 'undefined' && module.exports) {
     SHEET_SCHEMAS_,
     isAdminEmail_,
     isGpaOrGpcEmail_,
+    isGpcEmail_,
+    canReadMidQuarterResponses_,
+    withholdMidQuarterResponseText_,
     getActivePolicy37BlockingAlerts_,
     isSafeModeActive_,
     writeCellByHeader_,

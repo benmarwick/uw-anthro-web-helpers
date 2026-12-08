@@ -253,7 +253,43 @@
       renderForm();
     }
 
-    function submitInstructor(btn) {
+    // Wave AP9: the person whose step this is, when a staff member is doing it for them.
+    // Returns '' when the signed-in person is acting for themselves.
+    function staffActingForName(role) {
+      if (!JD) return '';
+      const a = JD.assignment || {};
+      if (role === 'INSTRUCTOR' && JD.staffActingAsInstructor) return a.instructorName || a.instructorEmail || 'the instructor';
+      if (role === 'TA' && JD.staffActingAsTa) return a.taName || a.taEmail || 'the TA';
+      return '';
+    }
+
+    function staffBannerHtml(role) {
+      const participantLabel = staffActingForName(role);
+      if (!participantLabel) return '';
+      const backLink = JD.launchUrl
+        ? ' <a target="_top" href="' + esc(JD.launchUrl) + '" style="font-weight:700">Back to Launch</a>'
+        : '';
+      return '<div class="role-bar" role="status"><span><strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' +
+        ' Signing here signs on their behalf and is recorded as done by you.' + backLink + '</span></div>';
+    }
+
+    // Resolves true when the signature may go ahead: always for the person themselves,
+    // and for staff only after they confirm, by name, that they are signing for that person.
+    async function confirmStaffSignature(role) {
+      const participantLabel = staffActingForName(role);
+      if (!participantLabel) return true;
+      const ok = await confirmDialog({
+        title: 'Sign on behalf of ' + participantLabel + '?',
+        message: 'You are signed in as staff, not as ' + participantLabel + '. This signs the Job Description for them, emails the other party, and is logged as done by you on their behalf.',
+        okText: 'Sign on their behalf',
+        cancelText: 'Cancel',
+        danger: true
+      });
+      if (!ok) notifyToast('Nothing was signed.', { type: 'info' });
+      return ok;
+    }
+
+    async function submitInstructor(btn) {
       const duties = Array.from(document.querySelectorAll('.duty-chk:checked')).map(c => c.value);
       const weeklyHours = (document.getElementById('weeklyHours').value || '').trim();
       const meetingCadence = (document.getElementById('meetingCadence').value || '').trim();
@@ -275,6 +311,8 @@
         return;
       }
       if (errEl) { errEl.textContent = ''; errEl.classList.remove('show'); }
+      const staffConfirmed = await confirmStaffSignature('INSTRUCTOR');
+      if (!staffConfirmed) return;
       const targetBtn = btn || document.getElementById('btnSubmitInstr');
       setBtnBusy(targetBtn, true, 'Signing & emailing TA...');
       google.script.run.withSuccessHandler(() => {
@@ -292,11 +330,14 @@
         weeklyHours: weeklyHours,
         meetingCadence: meetingCadence,
         expectationsText: expectationsText,
-        feedbackPlanText: feedbackPlanText
+        feedbackPlanText: feedbackPlanText,
+        confirmedActingAsStaff: Boolean(staffActingForName('INSTRUCTOR'))
       });
     }
 
-    function submitTa(btn) {
+    async function submitTa(btn) {
+      const staffConfirmed = await confirmStaffSignature('TA');
+      if (!staffConfirmed) return;
       const targetBtn = btn || document.getElementById('btnSubmitTa');
       setBtnBusy(targetBtn, true, 'Countersigning & generating PDF...');
       google.script.run.withSuccessHandler(res => {
@@ -309,7 +350,7 @@
       }).withFailureHandler(e => {
         setBtnBusy(targetBtn, false);
         notifyToast(e && e.message ? e.message : String(e), { type: 'bad' });
-      }).submitTaJobDescriptionSignoff(TOKEN, document.getElementById('taNotes').value);
+      }).submitTaJobDescriptionSignoff(TOKEN, document.getElementById('taNotes').value, Boolean(staffActingForName('TA')));
     }
 
     function resetJdDraft(btn) {
@@ -379,12 +420,12 @@
         return;
       }
 
-      const roleSwitcher = (d.canActAsInstructor && d.canActAsTa)
+      const roleSwitcher = staffBannerHtml(activeRole) + ((d.canActAsInstructor && d.canActAsTa)
         ? '<div class="role-bar"><span class="uw-wf-pill advising" data-tip="Visible only to Admin / Dual-Role accounts to switch between Instructor and TA steps.">Admin</span><strong>Role view (Admin / Dual-Role):</strong> ' +
             '<button type="button" class="btn secondary' + (activeRole === 'INSTRUCTOR' ? ' active' : '') + '" onclick="setRoleView(\'INSTRUCTOR\')">Step 1: Instructor Draft</button>' +
             '<button type="button" class="btn secondary' + (activeRole === 'TA' ? ' active' : '') + '" onclick="setRoleView(\'TA\')">Step 2: TA Review &amp; Sign</button>' +
           '</div>'
-        : '';
+        : '');
 
       if (activeRole === 'INSTRUCTOR' && ex.Status === 'TA_REVIEW_PENDING' && !INSTRUCTOR_EDITING_DRAFT) {
         updateJdStepper(2, false);

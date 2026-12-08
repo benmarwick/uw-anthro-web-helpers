@@ -296,7 +296,7 @@ test('I2/AJ3a: StudentApplyPage.html hides funding upload when letter is on file
   assert(html.includes('id="fundingOnFileBanner"'));
   assert(html.includes('const showFundingUpload = !alreadyHasLetter;'));
   assert(html.includes('id="fundingUploadPill"') && html.includes('id="fundingStep1Hint"'));
-  assert(html.includes('if (submitFinal && anyFunded && !fFund && !alreadyHasLetter)'));
+  assert(html.includes('if (mustBeComplete && anyFunded && !fFund && !alreadyHasLetter)'));
   assert(html.includes('goStep(4);'));
   assert(html.includes('id="fileFunding"') && html.includes('onchange="renderReviewSummary()"'));
 });

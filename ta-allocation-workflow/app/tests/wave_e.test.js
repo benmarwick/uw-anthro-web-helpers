@@ -119,6 +119,8 @@ test('E-ASE-2: WebApp passes initialSection and all 4 caller pages link only to 
       let code = m[1];
       if (f === 'StudentProfilePage.html' && m[2]) code = m[2];
       if (code === 'encodeURIComponent' || code.includes('+')) return;
+      // Launch has its own ?section= deep links (not ASE Document sections); skip those.
+      if (['mygrad-sync', 'submygrad', 'fundingledger', 'eval-deadlines'].includes(code)) return;
       const aid = ase.aseSectionAnchorId_(decodeURIComponent(code));
       const ok = anchorSet.has(aid) || (aid === 'ase-sec-ib' && anchorSet.has('ase-sec-c2'));
       assert(ok, f + ' links to unresolvable ASE section "' + code + '" -> ' + aid);

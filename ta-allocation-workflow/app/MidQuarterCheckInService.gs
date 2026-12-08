@@ -246,7 +246,7 @@ function buildDefaultMidQuarterInviteTemplate_(settings) {
       '',
       'If your hours are up to date in your linked Google Sheet weekly TA timesheet ({{TIMESHEET_URL}}), you can check the confirmation box on the form instead of uploading a separate file.',
       '',
-      'Your responses are confidential and shared only with me (' + gpcContact + ') as Graduate Program Coordinator so I can support you during the quarter.'
+      'Your responses are confidential. Only I (' + gpcContact + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them, so we can support you during the quarter.'
     ].join('\n')
   };
 }
@@ -386,7 +386,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
 
       afterParas = [
         epara_(
-          et_('Your responses are confidential and shared only with me (' + gpcName + ', ' + gpcEmail + ') as Graduate Program Coordinator so I can support you during the quarter.')
+          et_('Your responses are confidential. Only I (' + gpcName + ', ' + gpcEmail + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them, so we can support you during the quarter.')
         )
       ];
     }
@@ -426,7 +426,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
       '',
       'Please complete your Mid-Quarter TA Check-In for ' + courseCode + (qFull ? (' (' + qFull + ')') : '') + ': ' + checkInUrl,
       '',
-      'Your responses are confidential and shared only with ' + gpcName + ' (' + gpcEmail + ').',
+      'Your responses are confidential. Only the Graduate Program Coordinator (' + gpcName + ', ' + gpcEmail + ') and the Graduate Program Advisor see them.',
       '',
       'Warmly,',
       gpcName,
@@ -547,10 +547,27 @@ function getMidQuarterCheckInPageData(token) {
   const allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS);
   const allCheckIns = mq_readTabSafe_(CONFIG.TABS.MID_QUARTER_CHECKINS);
 
+  // Wave AP8: a TA's answers go to the TA, the Graduate Program Coordinator and the
+  // Graduate Program Advisor. Any other administrator sees that a check-in exists, not its text.
+  const canReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(viewerEmail, settings)
+    : false;
+  const serializeForViewer = function (ci) {
+    const serialized = mq_serializeCheckIn_(ci, isAdmin);
+    if (!serialized) return serialized;
+    const isOwnCheckIn = mq_normEmail_(ci.TA_Email) === viewerEmail;
+    if (isOwnCheckIn || canReadResponses) return serialized;
+    serialized.Going_Well = '';
+    serialized.Could_Be_Improved = '';
+    if (Object.prototype.hasOwnProperty.call(serialized, 'GPC_Notes')) serialized.GPC_Notes = '';
+    serialized.Responses_Withheld = true;
+    return serialized;
+  };
+
   const checkInByAid = {};
   allCheckIns.forEach(function (ci) {
     const aid = String(ci.Assignment_ID || '').trim();
-    if (aid) checkInByAid[aid] = mq_serializeCheckIn_(ci, isAdmin);
+    if (aid) checkInByAid[aid] = serializeForViewer(ci);
   });
 
   // (a) Tokenized mode
@@ -621,9 +638,14 @@ function getMidQuarterCheckInPageData(token) {
       cycleId: String(matchedAsg.Cycle_ID || cycleId).trim(),
       activeAssignment: mq_serializeAssignment_(matchedAsg),
       availableAssignments: serializedAvail,
-      existingCheckIn: mq_serializeCheckIn_(matchedCi, isAdmin),
+      existingCheckIn: serializeForViewer(matchedCi),
       existingCheckInsByAssignment: scopedCheckInsMap,
-      legacyFormUrl: legacyFormUrl
+      legacyFormUrl: legacyFormUrl,
+      // Wave AP9: a staff member has opened a TA's personal link.
+      viewingAsStaff: isAdmin && viewerEmail !== namedTa,
+      canReadResponses: canReadResponses || viewerEmail === namedTa,
+      participantName: String(matchedAsg.TA_Name || matchedCi.TA_Name || namedTa).trim(),
+      launchUrl: isAdmin ? (appUrl + '?view=launch') : ''
     };
   }
 
@@ -694,7 +716,12 @@ function getMidQuarterCheckInPageData(token) {
       availableAssignments: serializedPreview,
       existingCheckIn: firstCi,
       existingCheckInsByAssignment: checkInByAid,
-      legacyFormUrl: legacyFormUrl
+      legacyFormUrl: legacyFormUrl,
+      // Wave AP9: preview mode is always a staff member looking at TAs' forms.
+      viewingAsStaff: true,
+      canReadResponses: canReadResponses,
+      participantName: firstAsg ? String(firstAsg.TA_Name || firstAsg.TA_Email || '').trim() : '',
+      launchUrl: appUrl + '?view=launch'
     };
   }
 
@@ -781,6 +808,22 @@ function submitMidQuarterCheckIn(payload) {
       throw new Error('Access denied: you may only submit a Mid-Quarter TA Check-In for your own TA assignment.');
     }
 
+    // Wave AP8 + AP9: a staff member saving a check-in for a TA. The actor always comes
+    // from the signed-in account, never from the browser. Only someone who may read the
+    // answers may replace them, and only after confirming they are acting for the TA.
+    const actingAsStaff = Boolean(isAdmin && ownerEmail && viewerEmail !== ownerEmail);
+    if (actingAsStaff) {
+      const staffCanReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+        ? canReadMidQuarterResponses_(viewerEmail, settings)
+        : false;
+      if (!staffCanReadResponses) {
+        throw new Error('Only the Graduate Program Coordinator or the Graduate Program Advisor can save a Mid-Quarter Check-In on a TA\'s behalf.');
+      }
+      if (p.confirmedActingAsStaff !== true) {
+        throw new Error('Please confirm that you are saving this check-in as staff on the TA\'s behalf.');
+      }
+    }
+
     const cycleId = String((asg && asg.Cycle_ID) || (existingRow && existingRow.Cycle_ID) || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
     const quarter = String((asg && asg.Quarter) || (existingRow && existingRow.Quarter) || '').trim();
     const courseCode = String((asg && asg.Course_Code) || (existingRow && existingRow.Course_Code) || '').trim();
@@ -852,6 +895,8 @@ function submitMidQuarterCheckIn(payload) {
       'SUBMITTED',
       {
         actor: viewerEmail,
+        actedAsStaff: actingAsStaff,
+        onBehalfOf: actingAsStaff ? ownerEmail : '',
         assignmentId: assignmentId,
         cycleId: cycleId,
         quarter: quarter,
@@ -1055,6 +1100,13 @@ function sendMidQuarterCheckInInvites(cycleId, quarterFilter, options) {
  */
 function saveMidQuarterGpcNote(checkInId, gpcNotes, markReviewed) {
   const actor = assertAdmin_();
+  // Wave AP8: reviewing means reading the answers, so it is limited to the same two roles.
+  const actorCanReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(actor, getSettings_())
+    : false;
+  if (!actorCanReadResponses) {
+    throw new Error('Only the Graduate Program Coordinator or the Graduate Program Advisor can review Mid-Quarter Check-In responses.');
+  }
   const targetId = String(checkInId || '').trim();
   if (!targetId) throw new Error('CheckIn_ID is required.');
   const notesClean = String(gpcNotes !== undefined && gpcNotes !== null ? gpcNotes : '').trim();

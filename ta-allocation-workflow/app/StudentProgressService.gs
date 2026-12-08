@@ -686,6 +686,11 @@ function resolvePolicy37Action(payload) {
   if (sendEmail && p.confirmedHighConsequence !== true) {
     throw new Error('High-consequence confirmation is required before sending a Policy 3.7 resolution email.');
   }
+  // Wave AP4: a resolution is a formal record, so it always carries a note saying why.
+  const requiredResolutionNote = progressStr_(p.resolutionNote || p.decisionRationale);
+  if (!requiredResolutionNote) {
+    throw new Error('A resolution note is required to record Return to Satisfactory Progress.');
+  }
 
   const settings = getSettings_();
   return withProgressScriptLock_(function () {

@@ -31,6 +31,7 @@
  *           Husky / sans-serif / zero 999px / zero <?= JSON.stringify( across all 11 HTML pages.
  */
 
+require('./_normalize-eol');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

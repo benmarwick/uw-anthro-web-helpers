@@ -388,6 +388,7 @@ test('S5: sendMidQuarterCheckInInvites respects Safe Mode, quarter filter & skip
   const auditLogs = [];
   const saved = {
     assertAdmin_: global.assertAdmin_,
+    canReadMidQuarterResponses_: global.canReadMidQuarterResponses_,
     getSettings_: global.getSettings_,
     getAppUrl_: global.getAppUrl_,
     getMasterSpreadsheet_: global.getMasterSpreadsheet_,
@@ -403,6 +404,8 @@ test('S5: sendMidQuarterCheckInInvites respects Safe Mode, quarter filter & skip
   let uuidCounter = 0;
   try {
     global.assertAdmin_ = () => 'mayalin@uw.edu';
+    // Wave AP8: reviewing a check-in is limited to the coordinator and the advisor.
+    global.canReadMidQuarterResponses_ = cfg.canReadMidQuarterResponses_;
     global.getSettings_ = () => customSettings;
     global.getAppUrl_ = () => 'https://script.google.com/macros/s/exec';
     global.getMasterSpreadsheet_ = () => ({ getSheetByName: () => sh });
@@ -585,6 +588,9 @@ test('S8: StudentAppService buildMidQuarterSummaryRowsFallback_ & getWorkbenchDa
     CONFIG: cfg.CONFIG,
     SHEET_SCHEMAS_: cfg.SHEET_SCHEMAS_,
     BOOKMARKLET_README_URLS_: cfg.BOOKMARKLET_README_URLS_,
+    // Wave AP8: this sandbox has no coordinator or advisor check, so the viewer is treated as
+    // an administrator who may not read what TAs wrote.
+    withholdMidQuarterResponseText_: cfg.withholdMidQuarterResponseText_,
     isSafeModeActive_: cfg.isSafeModeActive_,
     buildMidQuarterSummaryRows_: mq.buildMidQuarterSummaryRows_,
     computeWorkbenchAnalytics_: rk.computeWorkbenchAnalytics_,
@@ -615,6 +621,13 @@ test('S8: StudentAppService buildMidQuarterSummaryRowsFallback_ & getWorkbenchDa
   const wb = wbSandbox.getWorkbenchData('2026-27');
   assert.strictEqual(wb.midQuarterCheckIns.length, 3);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(wb.midQuarterSummary)), { total: 3, submitted: 0, reviewed: 1, invited: 1, notSent: 1 });
+  // Wave AP8: status and counts stay visible, but the answers and review notes are withheld.
+  assert.strictEqual(wb.midQuarterResponsesVisible, false);
+  wb.midQuarterCheckIns.forEach(row => {
+    assert.strictEqual(row.goingWell, '', 'TA answers must be withheld from other administrators');
+    assert.strictEqual(row.couldBeImproved, '', 'TA answers must be withheld from other administrators');
+    assert.strictEqual(row.gpcNotes || '', '', 'Review notes must be withheld from other administrators');
+  });
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   [
@@ -628,7 +641,7 @@ test('S8: StudentAppService buildMidQuarterSummaryRowsFallback_ & getWorkbenchDa
     'Send Mid-Quarter Invites',
     'sendMidQuarterCheckInInvites',
     'saveMidQuarterGpcNote',
-    "=== '#checkins'",
+    "INIT_TAB_TARGET === 'checkins'",
     "switchTab('checkins')"
   ].forEach(tok => {
     assert(wbHtml.includes(tok), 'WorkbenchPage.html missing Wave S token: ' + tok);

@@ -1698,7 +1698,13 @@ function saveStudentApplication(rawPayload) {
       transcriptFileId: trustedTranscriptClientId
     });
 
-    if (isFinal) {
+    // Wave AP3: a submitted application is never demoted to DRAFT by a later save.
+    // "Save changes" on a submitted application keeps it SUBMITTED, so it stays in the
+    // ranking pool, and it must therefore pass the same checks as a first submission.
+    const wasAlreadySubmitted = Boolean(existing && String(existing.Status || '').toUpperCase() === 'SUBMITTED');
+    const willBeSubmitted = isFinal || wasAlreadySubmitted;
+
+    if (willBeSubmitted) {
       if (!String(payload.firstName || '').trim() || !String(payload.lastName || '').trim()) {
         throw new Error('First and last name are required.');
       }
@@ -1771,12 +1777,11 @@ function saveStudentApplication(rawPayload) {
     }
 
     const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
-    const wasAlreadySubmitted = Boolean(existing && String(existing.Status || '').toUpperCase() === 'SUBMITTED');
     const record = {
       Application_ID: appId,
       Cycle_ID: cycle.Cycle_ID,
-      Status: isFinal ? 'SUBMITTED' : 'DRAFT',
-      Submitted_At: isFinal ? (existing && existing.Submitted_At ? existing.Submitted_At : now) : (existing ? existing.Submitted_At : ''),
+      Status: willBeSubmitted ? 'SUBMITTED' : 'DRAFT',
+      Submitted_At: (existing && existing.Submitted_At) ? existing.Submitted_At : (willBeSubmitted ? now : ''),
       Updated_At: now,
       Student_Email: email,
       First_Name: String(payload.firstName || '').trim(),
@@ -1892,7 +1897,13 @@ function saveStudentApplication(rawPayload) {
       }
     }
 
-    logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
+    let auditAction = 'APPLICATION_DRAFT_SAVED';
+    if (isFinal) {
+      auditAction = 'APPLICATION_SUBMITTED';
+    } else if (wasAlreadySubmitted) {
+      auditAction = 'APPLICATION_UPDATED_AFTER_SUBMIT';
+    }
+    logAudit_(auditAction, 'Application', appId, existing ? existing.Status : '', record.Status, {
       cycleId: cycle.Cycle_ID,
       criteriaCount: newRows.length,
       priorTaCount: priorRows.length,
@@ -3101,6 +3112,16 @@ function getWorkbenchData(cycleId) {
       return String(r.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
   } catch (e) {}
+  // Wave AP8: only the Graduate Program Coordinator and Graduate Program Advisor read what
+  // a TA wrote. For any other administrator the text is removed here, on the server.
+  const midQuarterResponsesVisible = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(email, settings)
+    : false;
+  if (!midQuarterResponsesVisible) {
+    rawCheckIns = typeof withholdMidQuarterResponseText_ === 'function'
+      ? withholdMidQuarterResponseText_(rawCheckIns)
+      : [];
+  }
   const midQuarterCheckIns = typeof buildMidQuarterSummaryRows_ === 'function'
     ? buildMidQuarterSummaryRows_(assignments, rawCheckIns, appUrl)
     : buildMidQuarterSummaryRowsFallback_(assignments, rawCheckIns, appUrl);
@@ -3259,6 +3280,7 @@ function getWorkbenchData(cycleId) {
     actionTimestamps: actionTimestamps,
     jobDescriptionSummary: jobDescriptionSummary,
     midQuarterCheckIns: midQuarterCheckIns,
+    midQuarterResponsesVisible: midQuarterResponsesVisible,
     midQuarterSummary: midQuarterSummary,
     bookmarkletLinks: bookmarkletLinks,
     policy37BlockingByEmail: policy37BlockingByEmail,

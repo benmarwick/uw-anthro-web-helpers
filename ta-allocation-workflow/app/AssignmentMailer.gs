@@ -623,7 +623,11 @@ function getOfferViewData(token) {
       taName: asg.TA_Name,
       contractStartDate: asg.Contract_Start_Date,
       status: asg.Assignment_Status,
-      timesheetUrl: asg.Timesheet_URL
+      timesheetUrl: asg.Timesheet_URL,
+      // Wave AP9: a staff member has opened a TA personal link.
+      viewingAsStaff: Boolean(email !== taEmail && isAdminEmail_(email)),
+      participantName: String(asg.TA_Name || taEmail).trim(),
+      launchUrl: isAdminEmail_(email) ? (getAppUrl_() + '?view=launch') : ''
     };
   }
 
@@ -655,7 +659,11 @@ function getOfferViewData(token) {
     offeredQuartersDisplay: formatAnnualQuartersDisplay_(offeredQuarters),
     guaranteedQuarters: guaranteedQuarters,
     status: String(annualMatch.Offer_Status || 'OFFER_SENT').trim(),
-    respondedAt: String(annualMatch.Responded_At || '').trim()
+    respondedAt: String(annualMatch.Responded_At || '').trim(),
+    // Wave AP9: a staff member has opened a student personal link.
+    viewingAsStaff: Boolean(email !== stuEmail && isAdminEmail_(email)),
+    participantName: String(annualMatch.Student_Name || stuEmail).trim(),
+    launchUrl: isAdminEmail_(email) ? (getAppUrl_() + '?view=launch') : ''
   };
 }
 
@@ -754,7 +762,7 @@ function composeDeclineAlertEmail_(asg, opts) {
   };
 }
 
-function respondToTaOffer(token, decision, studentNote, declineReason) {
+function respondToTaOffer(token, decision, studentNote, declineReason, confirmedActingAsStaff) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
   if (!tok) {
@@ -793,6 +801,11 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
       const stuEmail = String(ann.Student_Email || '').trim().toLowerCase();
       if (email !== stuEmail && !isAdminEmail_(email)) {
         throw new Error('Access denied: you are not authorized to respond to this TA offer.');
+      }
+      // Wave AP9: staff answering for a student confirm it first; the actor is the signed-in account.
+      const annActingAsStaff = Boolean(email !== stuEmail && isAdminEmail_(email));
+      if (annActingAsStaff && confirmedActingAsStaff !== true) {
+        throw new Error('Please confirm that you are acting as staff on behalf of ' + String(ann.Student_Name || stuEmail).trim() + '.');
       }
       const nowAnn = new Date().toISOString();
       const annTab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
@@ -837,7 +850,10 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
         studentEmail: stuEmail,
         cycleId: ann.Cycle_ID,
         declineReason: check.declineReason,
-        note: check.studentNote
+        note: check.studentNote,
+        actor: email,
+        actedAsStaff: annActingAsStaff,
+        onBehalfOf: annActingAsStaff ? stuEmail : ''
       });
       return {
         success: true,
@@ -852,6 +868,11 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
     const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
     if (email !== taEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to respond to this TA offer.');
+    }
+    // Wave AP9: staff answering for a TA confirm it first; the actor is the signed-in account.
+    const actingAsStaff = Boolean(email !== taEmail && isAdminEmail_(email));
+    if (actingAsStaff && confirmedActingAsStaff !== true) {
+      throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.TA_Name || taEmail).trim() + '.');
     }
 
     const now = new Date().toISOString();
@@ -913,7 +934,10 @@ function respondToTaOffer(token, decision, studentNote, declineReason) {
     logAudit_('TA_OFFER_' + dec, 'Assignment', asg.Assignment_ID, asg.Assignment_Status, dec, {
       declineReason: check.declineReason,
       note: check.studentNote,
-      instructorJdInviteSent: instructorJdInviteSent
+      instructorJdInviteSent: instructorJdInviteSent,
+      actor: email,
+      actedAsStaff: actingAsStaff,
+      onBehalfOf: actingAsStaff ? taEmail : ''
     });
     return { success: true, status: dec, declineReason: check.declineReason, instructorJdInviteSent: instructorJdInviteSent, respondedAt: now };
   } finally {

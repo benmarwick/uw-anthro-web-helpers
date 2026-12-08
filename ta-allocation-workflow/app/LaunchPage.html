@@ -1289,6 +1289,125 @@
     let PENDING_JUMP_STEP = '';
     let WORKFLOW_QUARTER_FILTER = 'ALL';
     let isDatesDirty = false;
+
+    // Wave AP6: what the person has typed or picked but not saved yet survives a refresh.
+    // The dashboard redraws these fields from the server on every refresh, so the edit
+    // is remembered here and put back after each redraw. Switching academic year, or a
+    // successful save, forgets it.
+    const KEPT_FIELD_GROUPS = {
+      // Fixed inputs that the refresh overwrites.
+      dates: ['dtFacOpen', 'dtFacDue', 'dtAppOpen', 'dtAppDue', 'dtStartAu', 'dtStartWi', 'dtStartSp', 'dtEvalAu', 'dtEvalWi', 'dtEvalSp'],
+      identity: ['gpcName', 'gpcEmail', 'advisorEmail', 'additionalAdminEmails'],
+      // Fields inside task panels, rebuilt from scratch on every redraw.
+      drafts: ['callForAppsDraft', 'advisorAuditEmailDraft'],
+      pickers: ['evalPushQuarter']
+    };
+    const KEPT_FIELD_VALUES = {};
+    const GENERATED_FIELD_VALUES = {};
+    let KEPT_FIELDS_CYCLE_ID = '';
+
+    function allKeptFieldIds() {
+      return [].concat(KEPT_FIELD_GROUPS.dates, KEPT_FIELD_GROUPS.identity, KEPT_FIELD_GROUPS.drafts, KEPT_FIELD_GROUPS.pickers);
+    }
+
+    function rememberFieldEdit(el) {
+      if (!el || !el.id) return;
+      if (allKeptFieldIds().indexOf(el.id) === -1) return;
+      KEPT_FIELD_VALUES[el.id] = el.value;
+    }
+    document.addEventListener('input', ev => rememberFieldEdit(ev.target));
+    document.addEventListener('change', ev => rememberFieldEdit(ev.target));
+
+    function forgetFieldEdits(ids) {
+      ids.forEach(id => { delete KEPT_FIELD_VALUES[id]; });
+    }
+
+    // Edits belong to one academic year. Called at the start of every dashboard redraw.
+    function dropKeptFieldEditsIfCycleChanged(cycleId) {
+      const nextCycleId = String(cycleId || '').trim();
+      if (KEPT_FIELDS_CYCLE_ID && KEPT_FIELDS_CYCLE_ID !== nextCycleId) {
+        forgetFieldEdits(allKeptFieldIds());
+      }
+      KEPT_FIELDS_CYCLE_ID = nextCycleId;
+    }
+
+    function selectHasOption(selectEl, value) {
+      return Array.from(selectEl.options || []).some(option => option.value === value);
+    }
+
+    function showKeptDraftNote(el) {
+      const noteId = el.id + 'KeptNote';
+      const oldNote = document.getElementById(noteId);
+      if (oldNote) oldNote.remove();
+      const note = document.createElement('div');
+      note.id = noteId;
+      note.className = 'muted';
+      note.style.fontSize = '11.5px';
+      note.style.margin = '3px 0 6px';
+      note.appendChild(document.createTextNode('Showing your edited text, kept across refreshes. '));
+      const link = document.createElement('a');
+      link.href = '#';
+      link.textContent = 'Use the freshly generated text instead';
+      link.onclick = function (ev) {
+        ev.preventDefault();
+        delete KEPT_FIELD_VALUES[el.id];
+        el.value = GENERATED_FIELD_VALUES[el.id] || '';
+        note.remove();
+      };
+      note.appendChild(link);
+      el.insertAdjacentElement('afterend', note);
+    }
+
+    // Puts remembered edits back into freshly drawn fields. ids is one or more groups from KEPT_FIELD_GROUPS.
+    function restoreKeptFieldEdits(ids) {
+      let restoredCount = 0;
+      ids.forEach(id => {
+        if (!Object.prototype.hasOwnProperty.call(KEPT_FIELD_VALUES, id)) return;
+        const el = document.getElementById(id);
+        if (!el) return;
+        const keptValue = KEPT_FIELD_VALUES[id];
+        const generatedValue = el.value;
+        GENERATED_FIELD_VALUES[id] = generatedValue;
+        if (keptValue === generatedValue) {
+          // The saved value caught up with the edit, so there is nothing left to keep.
+          delete KEPT_FIELD_VALUES[id];
+          return;
+        }
+        if (el.tagName === 'SELECT') {
+          if (!selectHasOption(el, keptValue)) {
+            delete KEPT_FIELD_VALUES[id];
+            return;
+          }
+          el.value = keptValue;
+          // Let the picker's own handler update anything that depends on it (button labels).
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          el.value = keptValue;
+        }
+        if (el.tagName === 'TEXTAREA') showKeptDraftNote(el);
+        restoredCount++;
+      });
+      return restoredCount;
+    }
+
+    function restoreKeptStaticFieldEdits() {
+      const restoredDates = restoreKeptFieldEdits(KEPT_FIELD_GROUPS.dates);
+      if (restoredDates > 0) {
+        isDatesDirty = true;
+        setMsg('datesMsg', 'Unsaved date changes kept — click Save cycle dates.', 'warn');
+      }
+      const restoredIdentity = restoreKeptFieldEdits(KEPT_FIELD_GROUPS.identity);
+      if (restoredIdentity > 0) {
+        updateSenderPreview();
+        setMsg('gpcMsg', 'Unsaved changes kept — click Save to apply them.', 'warn');
+      }
+    }
+
+    function restoreKeptPanelFieldEdits() {
+      restoreKeptFieldEdits(KEPT_FIELD_GROUPS.drafts);
+      restoreKeptFieldEdits(KEPT_FIELD_GROUPS.pickers);
+    }
+
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
     const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', mygradIdsStepsHtml: '', evalReadinessHtml: '', mqCustomSubject: null, mqCustomBody: null, mqSelectedQuarter: 'ALL' };
@@ -3815,9 +3934,21 @@
         .getFundingLedgerQueue();
     }
 
+    // Single writer for the page banner. kind is 'alert', 'ok' or '' (hidden).
+    // The stylesheet hides the bare element, so no inline display is ever set:
+    // an inline display:none would keep every later error invisible.
+    function setGlobalBanner(kind, text) {
+      const banner = document.getElementById('globalBanner');
+      if (!banner) return;
+      banner.style.display = '';
+      banner.className = kind || '';
+      banner.textContent = text || '';
+    }
+
     function renderDashboard(d) {
       DASH = d;
       ACTIVE_CYCLE_ID = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
+      dropKeptFieldEditsIfCycleChanged(ACTIVE_CYCLE_ID);
       document.body.setAttribute('data-cycle', ACTIVE_CYCLE_ID);
       const appUrl = d.appUrl;
       const wbUrlForCycle = workbenchUrl(appUrl, ACTIVE_CYCLE_ID);
@@ -3874,17 +4005,13 @@
       }
 
       // Global alert banner for Curriculum Forecast gaps or promoted-cycle redirect notice (Wave Y2)
-      const gb = document.getElementById('globalBanner');
       const stFc = (d.metrics.tasks || d.metrics.stages || []).find(s => s.key === 'forecastCoverage');
       if (stFc && stFc.alert) {
-        gb.className = 'alert';
-        gb.textContent = 'Curriculum Forecast Gap: ' + stFc.detail + '. Open GPC Curation Console to map courses.';
+        setGlobalBanner('alert', 'Curriculum Forecast Gap: ' + stFc.detail + '. Open GPC Curation Console to map courses.');
       } else if (d.promotedFromCycleId && !d.safeModeActive && !d.isDryRunCycle) {
-        gb.className = 'ok';
-        gb.textContent = 'Cycle ' + d.promotedFromCycleId + ' was promoted to live ' + ACTIVE_CYCLE_ID + '; Launch Control Center switched automatically to live ' + ACTIVE_CYCLE_ID + '.';
+        setGlobalBanner('ok', 'Cycle ' + d.promotedFromCycleId + ' was promoted to live ' + ACTIVE_CYCLE_ID + '; Launch Control Center switched automatically to live ' + ACTIVE_CYCLE_ID + '.');
       } else {
-        gb.className = '';
-        gb.style.display = 'none';
+        setGlobalBanner('', '');
       }
 
       // 1. Compact Academic Year Concurrent Switcher inside Header (Wave O2/O3 + V1)
@@ -4014,6 +4141,7 @@
       document.getElementById('dtEvalWi').value = d.cycle.Eval_Launch_WI || '';
       document.getElementById('dtEvalSp').value = d.cycle.Eval_Launch_SP || '';
       isDatesDirty = false;
+      restoreKeptStaticFieldEdits();
       const db = document.getElementById('datesBadge');
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
@@ -4413,6 +4541,7 @@
           quarterlyTasks.map(renderTaskRows).join('');
       }
       tbody.innerHTML = html;
+      restoreKeptPanelFieldEdits();
     }
 
     function renderCycleEvalDatesReadOnly(d) {
@@ -4467,11 +4596,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          const gb = document.getElementById('globalBanner');
-          if (gb) {
-            gb.className = 'alert';
-            gb.textContent = 'Could not update workflow status: ' + e.message;
-          }
+          setGlobalBanner('alert', 'Could not update workflow status: ' + e.message);
         })
         .setWorkflowTaskStatusOverride(cid, taskKey, nextStatus);
     }
@@ -4489,9 +4614,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(busyTarget, false);
-          const gb = document.getElementById('globalBanner');
-          gb.className = 'alert';
-          gb.textContent = 'Error loading dashboard: ' + e.message;
+          setGlobalBanner('alert', 'Error loading dashboard: ' + e.message);
         })
         .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }
@@ -4506,6 +4629,7 @@
           setBtnBusy(btn, false);
           const count = Array.isArray(r && r.adminEmails) ? r.adminEmails.length : 0;
           setMsg('gpcMsg', 'Saved (' + r.gpcName + '; ' + count + ' authorized admin email(s)).', 'ok');
+          forgetFieldEdits(KEPT_FIELD_GROUPS.identity);
           loadDashboard();
         })
         .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('gpcMsg', e.message, 'bad'); })
@@ -4518,10 +4642,7 @@
     });
 
     // Save & Reset Cycle Dates (Wave Q6 dirty indicator + immediate field sync)
-    const DATE_INPUT_IDS = [
-      'dtFacOpen', 'dtFacDue', 'dtAppOpen', 'dtAppDue',
-      'dtStartAu', 'dtStartWi', 'dtStartSp', 'dtEvalAu', 'dtEvalWi', 'dtEvalSp'
-    ];
+    const DATE_INPUT_IDS = KEPT_FIELD_GROUPS.dates;
     DATE_INPUT_IDS.forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
@@ -4569,6 +4690,7 @@
         .withSuccessHandler(r => {
           setDatesBusy(false);
           isDatesDirty = false;
+          forgetFieldEdits(KEPT_FIELD_GROUPS.dates);
           if (r && r.saved) applySavedDatesToInputs(r.saved);
           const db = document.getElementById('datesBadge');
           if (db) {
@@ -4604,6 +4726,7 @@
         .withSuccessHandler(r => {
           setDatesBusy(false);
           isDatesDirty = false;
+          forgetFieldEdits(KEPT_FIELD_GROUPS.dates);
           if (r && r.saved) applySavedDatesToInputs(r.saved);
           const savedCycle = (r && r.cycleId) || cycleId;
           setMsg('datesMsg', 'UW defaults restored for ' + savedCycle + '.', 'ok');

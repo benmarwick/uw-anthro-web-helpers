@@ -243,7 +243,7 @@
       <div id="step1ValErr" class="val-err" role="alert"></div>
 
       <div class="row" style="margin-top:18px">
-        <button class="btn secondary" onclick="saveForm(false, this)">Save Draft</button>
+        <button class="btn secondary save-draft-btn" onclick="saveForm(false, this)">Save Draft</button>
         <button class="btn" onclick="goStep(2)">Next: Prior TA History →</button>
       </div>
     </section>
@@ -261,7 +261,7 @@
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="goStep(1)">← Back</button>
         <div style="display:flex;gap:8px">
-          <button class="btn secondary" onclick="saveForm(false, this)">Save Draft</button>
+          <button class="btn secondary save-draft-btn" onclick="saveForm(false, this)">Save Draft</button>
           <button class="btn" onclick="goStep(3)">Next: Course Eligibility →</button>
         </div>
       </div>
@@ -296,7 +296,7 @@
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="goStep(2)">← Back</button>
         <div style="display:flex;gap:8px">
-          <button class="btn secondary" onclick="saveForm(false, this)">Save Draft</button>
+          <button class="btn secondary save-draft-btn" onclick="saveForm(false, this)">Save Draft</button>
           <button class="btn" onclick="goStep(4)">Next: Uploads &amp; Review →</button>
         </div>
       </div>
@@ -353,7 +353,7 @@
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="goStep(3)">← Back</button>
         <div style="display:flex;gap:8px">
-          <button class="btn secondary" onclick="saveForm(false, this)">Save Draft</button>
+          <button class="btn secondary save-draft-btn" onclick="saveForm(false, this)">Save Draft</button>
           <button class="btn ok" id="submitBtn" onclick="saveForm(true, this)">Submit TA Application</button>
         </div>
       </div>
@@ -560,6 +560,44 @@
           delete btn.dataset.origHtml;
         }
       }
+    }
+
+    // Wave AP3: once an application is submitted it stays submitted. The secondary
+    // button then saves changes to the submitted application instead of a draft.
+    function isSubmittedApplication() {
+      const existingApp = APP && APP.existingApp;
+      if (!existingApp) return false;
+      return String(existingApp.Status || '').toUpperCase() === 'SUBMITTED';
+    }
+
+    function submittedOnLabel() {
+      const existingApp = (APP && APP.existingApp) || {};
+      const raw = String(existingApp.Submitted_At || '').trim();
+      const when = new Date(raw);
+      const isTimestamp = raw.indexOf('T') > -1 && !isNaN(when.getTime());
+      // A timestamp is shown as the Seattle calendar day it was submitted on.
+      const dateLabel = isTimestamp
+        ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' })
+        : formatIsoDateLabel(raw);
+      return dateLabel ? ('Submitted on ' + dateLabel) : 'Submitted';
+    }
+
+    function formatClockTime(isoString) {
+      const when = new Date(isoString);
+      if (isNaN(when.getTime())) return '';
+      return when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function refreshSaveLabels() {
+      const submitted = isSubmittedApplication();
+      const label = submitted ? 'Save changes' : 'Save Draft';
+      const tip = submitted
+        ? 'Saves your edits. Your application stays submitted.'
+        : 'Saves your progress without submitting. You can come back and finish later.';
+      document.querySelectorAll('.save-draft-btn').forEach(function (button) {
+        button.textContent = label;
+        button.setAttribute('data-tip', tip);
+      });
     }
 
     function formatIsoDateLabel(raw) {
@@ -1042,9 +1080,23 @@
         }
       }
 
-      if (submitFinal) {
+      // A submitted application stays submitted, so "Save changes" needs the same
+      // complete answers as a first submission.
+      const alreadySubmitted = isSubmittedApplication();
+      const mustBeComplete = submitFinal || alreadySubmitted;
+
+      // The Step 4 message is out of sight on Steps 1 to 3, so a refused
+      // "Save changes" also says so where the person is looking.
+      function tellChangesNotSaved(plainReason) {
+        if (submitFinal) return;
+        document.getElementById('saveIndicator').textContent = 'Not saved';
+        uwToast('Your changes were not saved. ' + plainReason + ' Your submitted application is unchanged.', { type: 'bad' });
+      }
+
+      if (mustBeComplete) {
         const missingProfile = validateStep1Fields(false);
         if (missingProfile.length) {
+          tellChangesNotSaved('Step 1 is missing: ' + missingProfile.join(', ') + '.');
           showStep4Err(
             'Missing required profile fields from Step 1 (' + esc(missingProfile.join(', ')) + '). ' +
             '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Step 1</a>'
@@ -1070,7 +1122,8 @@
       const fFund = document.getElementById('fileFunding').files[0];
       const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
       const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
-      if (submitFinal && anyFunded && !fFund && !alreadyHasLetter) {
+      if (mustBeComplete && anyFunded && !fFund && !alreadyHasLetter) {
+        tellChangesNotSaved('Guaranteed funding is ticked in Step 1, but no offer letter is uploaded.');
         if (CURRENT_STEP !== 4) goStep(4);
         showStep4Err(
           'You checked guaranteed funding in Step 1, so please upload your offer letter (PDF or Word) above before submitting — or ' +
@@ -1091,7 +1144,10 @@
 
       const targetBtn = btn || (submitFinal ? document.getElementById('submitBtn') : null);
       setBtnBusy(targetBtn, true, submitFinal ? 'Submitting...' : 'Saving...');
-      document.getElementById('saveIndicator').textContent = submitFinal ? 'Submitting...' : 'Saving draft...';
+      let savingText = 'Saving draft...';
+      if (submitFinal) savingText = 'Submitting...';
+      else if (alreadySubmitted) savingText = 'Saving changes...';
+      document.getElementById('saveIndicator').textContent = savingText;
       const uploads = {};
       try {
         if (fFund) uploads.fundingLetter = await readFileAsBase64(fFund);
@@ -1127,7 +1183,12 @@
         });
         renderVerifiedFundingBanners(APP);
         renderReviewSummary();
-        document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
+        refreshSaveLabels();
+        const savedClock = formatClockTime(res.savedAt);
+        const stillSubmitted = String(res.status || '').toUpperCase() === 'SUBMITTED';
+        document.getElementById('saveIndicator').textContent = stillSubmitted
+          ? (submittedOnLabel() + ' · last saved ' + savedClock)
+          : ('Draft saved ' + savedClock);
         if (submitFinal) {
           const cyc = (APP && APP.cycle) || {};
           const availQuarters = [
@@ -1166,8 +1227,10 @@
             }
           }
           notifyToast('TA application submitted (' + res.applicationId + ')!', { type: 'ok' });
+        } else if (stillSubmitted) {
+          notifyToast('Changes saved. Your application is still submitted.', { type: 'ok' });
         } else {
-          notifyToast('Draft saved!', { type: 'ok' });
+          notifyToast('Draft saved. It is not submitted yet.', { type: 'ok' });
         }
       }).withFailureHandler(err => {
         setBtnBusy(targetBtn, false);
@@ -1286,7 +1349,11 @@
       renderCriteria();
       updateQuarterAvailBadges();
       renderReviewSummary();
-      document.getElementById('saveIndicator').textContent = d.existingApp ? ('Loaded ' + (d.existingApp.Status || 'draft')) : 'Draft autosave ready';
+      let loadedText = 'Draft autosave ready';
+      if (isSubmittedApplication()) loadedText = submittedOnLabel();
+      else if (d.existingApp) loadedText = 'Draft loaded, not submitted yet';
+      document.getElementById('saveIndicator').textContent = loadedText;
+      refreshSaveLabels();
       checkAndOfferLocalDraft();
       const mainEl = document.querySelector('main');
       if (mainEl && !mainEl.dataset.draftBound) {

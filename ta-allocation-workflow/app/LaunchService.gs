@@ -4361,7 +4361,11 @@ function getLaunchDashboardData(cycleId) {
     if (mqTab) {
       const ss = getMasterSpreadsheet_();
       if (ss && ss.getSheetByName && ss.getSheetByName(mqTab)) {
-        allMidQuarterCheckIns = readTabObjects_(mqTab);
+        // Launch only counts check-ins. The answers and notes are blanked here so they can
+        // never reach the page, whoever is looking.
+        allMidQuarterCheckIns = readTabObjects_(mqTab).map(function (ci) {
+          return Object.assign({}, ci, { Going_Well: '', Could_Be_Improved: '', GPC_Notes: '' });
+        });
         midQuarterCheckIns = allMidQuarterCheckIns.filter(function (ci) {
           return !ci.Cycle_ID || String(ci.Cycle_ID).trim() === targetCycleId;
         });

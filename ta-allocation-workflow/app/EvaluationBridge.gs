@@ -1681,18 +1681,87 @@ function readGradReviewPublicTables_() {
   return out;
 }
 
+/**
+ * Pure helper (Wave AP7): who may see Graduate Review content (annual reviews and
+ * instructor course feedback) inside a student profile.
+ *
+ * Only a Graduate Program Coordinator, and never for a student they advise or chair.
+ * This is the same recusal rule as gpcRecusedFor_ in the Graduate Review app, which
+ * is a separate Apps Script project, so the rule is repeated here with the same
+ * email parsing (split on commas, semicolons and spaces; trimmed; lower case).
+ *
+ * Fails closed: if the student's Graduate Review roster row, or its advisor and
+ * chair columns, cannot be read, recusal cannot be checked and nothing is shown.
+ *
+ * Returns { allowed: boolean, reason: '' | 'NOT_COORDINATOR' | 'RECUSED' | 'RECUSAL_UNKNOWN' }.
+ */
+function resolveGradReviewProfileAccess_(viewerEmail, settings, studentEmail, gradTables) {
+  const viewer = String(viewerEmail || '').trim().toLowerCase();
+  const target = String(studentEmail || '').trim().toLowerCase();
+  const viewerIsCoordinator = typeof isGpcEmail_ === 'function' ? Boolean(isGpcEmail_(viewer, settings)) : false;
+  if (!viewer || !viewerIsCoordinator) {
+    return { allowed: false, reason: 'NOT_COORDINATOR' };
+  }
+
+  const tables = gradTables || {};
+  const splitEmailList = function (value) {
+    return String(value || '').split(/[,;\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+  };
+  const hasRecusalColumns = function (row) {
+    return Boolean(row) &&
+      Object.prototype.hasOwnProperty.call(row, 'Advisor_Emails') &&
+      Object.prototype.hasOwnProperty.call(row, 'Chair_Email');
+  };
+  const rowNamesViewer = function (row) {
+    if (splitEmailList(row.Advisor_Emails).indexOf(viewer) !== -1) return true;
+    return String(row.Chair_Email || '').trim().toLowerCase() === viewer;
+  };
+
+  const studentRow = (tables.gradStudents || []).find(function (s) {
+    return String(s.Email || '').trim().toLowerCase() === target;
+  }) || null;
+  if (!hasRecusalColumns(studentRow)) {
+    return { allowed: false, reason: 'RECUSAL_UNKNOWN' };
+  }
+  if (rowNamesViewer(studentRow)) {
+    return { allowed: false, reason: 'RECUSED' };
+  }
+
+  const reviewRows = (tables.gradReviews || []).filter(function (r) {
+    return String(r.Student_Email || '').trim().toLowerCase() === target;
+  });
+  const recusedByReview = reviewRows.some(rowNamesViewer);
+  if (recusedByReview) {
+    return { allowed: false, reason: 'RECUSED' };
+  }
+  return { allowed: true, reason: '' };
+}
+
 function getUnifiedStudentProfile(studentEmail) {
   const actor = assertAdmin_();
   const emailLower = String(studentEmail || '').trim().toLowerCase();
   const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const appUrl = typeof getAppUrl_ === 'function' ? getAppUrl_() : '';
   const gradTables = readGradReviewPublicTables_();
+  // Wave AP7: review content is withheld on the server, before the profile is built,
+  // so it never reaches the browser of anyone who may not see it.
+  const gradReviewAccess = resolveGradReviewProfileAccess_(actor, settings, emailLower, gradTables);
   let midQuarterCheckIns = [];
   try {
     const checkInTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) || '';
     if (checkInTab) midQuarterCheckIns = readTabObjects_(checkInTab);
   } catch (e) {
     midQuarterCheckIns = [];
+  }
+  // Wave AP8: only the Graduate Program Coordinator and Graduate Program Advisor read what
+  // a TA wrote. For any other administrator the text is removed here, on the server.
+  const midQuarterResponsesVisible = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(actor, settings)
+    : false;
+  if (!midQuarterResponsesVisible) {
+    midQuarterCheckIns = typeof withholdMidQuarterResponseText_ === 'function'
+      ? withholdMidQuarterResponseText_(midQuarterCheckIns)
+      : [];
   }
 
   const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS);
@@ -1731,10 +1800,12 @@ function getUnifiedStudentProfile(studentEmail) {
     taEvaluations: readExternalTaEvaluations_(),
     gradStudents: gradTables.gradStudents,
     gradInstructors: gradTables.gradInstructors,
-    gradReviews: gradTables.gradReviews,
-    gradCourseFeedback: gradTables.gradCourseFeedback,
-    gradFeedbackRecords: gradTables.gradFeedbackRecords
+    gradReviews: gradReviewAccess.allowed ? gradTables.gradReviews : [],
+    gradCourseFeedback: gradReviewAccess.allowed ? gradTables.gradCourseFeedback : [],
+    gradFeedbackRecords: gradReviewAccess.allowed ? gradTables.gradFeedbackRecords : []
   });
+  profile.gradReviewAccess = gradReviewAccess;
+  profile.midQuarterResponsesVisible = midQuarterResponsesVisible;
 
   // Wave AA4 + AA9 + AH2: Policy 3.7 Academic Performance and Progress documentation (stored in Grad Review advising spreadsheet)
   const readAdvRows = function (tabName) {
@@ -4646,6 +4717,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeYearsInProgram_,
     resolveQualifiedCoursesForStudent_,
     summarizeAnnualReviews_,
+    resolveGradReviewProfileAccess_,
     buildFundingTeachingTimeline_,
     validateSafeModeProfEval_,
     composeSafeModeEvalEmail_,

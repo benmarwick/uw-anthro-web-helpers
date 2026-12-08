@@ -19,6 +19,7 @@
  *   - Guard 2: Strict visual, a11y, security & vm.Script guards across 18 HTML pages
  */
 
+require('./_normalize-eol');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

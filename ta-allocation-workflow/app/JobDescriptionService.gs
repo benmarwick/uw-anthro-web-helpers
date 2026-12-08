@@ -336,6 +336,10 @@ function getJobDescriptionData(token) {
     canActAsInstructor: roleInfo.canActAsInstructor,
     canActAsTa: roleInfo.canActAsTa,
     isAdmin: admin,
+    // Wave AP9: a staff member has opened a link that belongs to the instructor or the TA.
+    staffActingAsInstructor: Boolean(admin && email !== instrEmail),
+    staffActingAsTa: Boolean(admin && email !== taEmail),
+    launchUrl: admin ? (getAppUrl_() + '?view=launch') : '',
     dutyList: DUTY_LIST_,
     assignment: {
       assignmentId: asg.Assignment_ID,
@@ -386,6 +390,11 @@ function submitInstructorJobDescription(token, payload) {
     const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
     if (email !== instrEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to submit this instructor Job Description.');
+    }
+    // Wave AP9: staff signing for the instructor confirm it first; the actor is the signed-in account.
+    const actingAsStaff = Boolean(email !== instrEmail && isAdminEmail_(email));
+    if (actingAsStaff && checkedPayload.confirmedActingAsStaff !== true) {
+      throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.Instructor_Name || instrEmail).trim() + '.');
     }
 
     const now = new Date().toISOString();
@@ -464,7 +473,12 @@ function submitInstructorJobDescription(token, payload) {
       });
     }
 
-    logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', { dutiesCount: payload.selectedDuties.length });
+    logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', {
+      dutiesCount: payload.selectedDuties.length,
+      actor: email,
+      actedAsStaff: actingAsStaff,
+      onBehalfOf: actingAsStaff ? instrEmail : ''
+    });
     return { success: true, jobDescId: jdId, status: 'TA_REVIEW_PENDING' };
   } finally {
     if (lock) lock.releaseLock();
@@ -518,7 +532,7 @@ function generateJobDescriptionPdf_(asg, jdRec) {
   return { fileId: pdfFile.getId(), url: pdfFile.getUrl(), blob: pdfBlob };
 }
 
-function submitTaJobDescriptionSignoff(token, taNotes) {
+function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
   if (!tok) {
@@ -540,6 +554,11 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
     const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
     if (email !== taEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to countersign this Job Description.');
+    }
+    // Wave AP9: staff countersigning for the TA confirm it first; the actor is the signed-in account.
+    const actingAsStaff = Boolean(email !== taEmail && isAdminEmail_(email));
+    if (actingAsStaff && confirmedActingAsStaff !== true) {
+      throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.TA_Name || taEmail).trim() + '.');
     }
 
     const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
@@ -598,7 +617,12 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
       entityId: jd.Job_Desc_ID
     });
 
-    logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', { pdfFileId: pdf.fileId });
+    logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', {
+      pdfFileId: pdf.fileId,
+      actor: email,
+      actedAsStaff: actingAsStaff,
+      onBehalfOf: actingAsStaff ? taEmail : ''
+    });
     return { success: true, status: 'COMPLETED', pdfUrl: pdf.url };
   } finally {
     if (lock) lock.releaseLock();

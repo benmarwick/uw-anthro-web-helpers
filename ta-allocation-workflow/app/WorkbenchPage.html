@@ -1195,6 +1195,10 @@
     const EXPANDED_EVAL_IDS = new Set();
     const EXPANDED_APP_KEYS = new Set();
     const DIRTY_IDS = new Set();
+    // Wave AP5: the edited values of every unsaved row, keyed by Assignment_ID.
+    // The table is rebuilt on every filter, sort and reload, so the edits live here
+    // and are put back into the row each time it is drawn.
+    const DIRTY_EDITS = {};
     const SELECTED_ASG_IDS = new Set();
     let CURRENT_FILTERED_CHECKINS = [];
 
@@ -1943,6 +1947,7 @@
     }
 
     function runEvalModalPush(btn) {
+      if (blockActionForAnyUnsavedEdits('the push to TA Evaluations')) return;
       const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
       const q = (document.getElementById('evalModalQuarter') && document.getElementById('evalModalQuarter').value) ||
         (WB && WB.cycle && WB.cycle.Quarter_AU) || 'Autumn 2026';
@@ -2111,8 +2116,112 @@
       }
     }
 
+    function forgetRowEdit(id) {
+      DIRTY_IDS.delete(id);
+      delete DIRTY_EDITS[id];
+      // Clear the unsaved highlight straight away, without waiting for the table to reload.
+      const tr = document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
+      if (tr) {
+        tr.classList.remove('row-dirty');
+        tr.querySelectorAll('td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
+      }
+    }
+
+    function forgetAllRowEdits() {
+      DIRTY_IDS.clear();
+      Object.keys(DIRTY_EDITS).forEach(id => { delete DIRTY_EDITS[id]; });
+    }
+
+    // The edited values for a row: the remembered edit if there is one, otherwise what is on screen.
+    function editPayloadForRow(id, tr) {
+      if (DIRTY_EDITS[id]) return DIRTY_EDITS[id];
+      return tr ? readEditPayloadFromRow(id, tr) : null;
+    }
+
+    function findAssignmentById(id) {
+      return ((WB && WB.assignments) || []).find(a => String(a.Assignment_ID) === String(id)) || null;
+    }
+
+    // A short human description of a row for confirmation dialogs: who and which course.
+    function describeAssignment(id) {
+      const a = findAssignmentById(id);
+      if (!a) return id;
+      const taLabel = a.TA_Name || a.TA_Email || 'no TA assigned';
+      return taLabel + ' for ' + (a.Course_Code || 'unknown course') + ', ' + (a.Quarter || 'unknown quarter');
+    }
+
+    // Emails are built from the saved sheet row, so an unsaved edit would be left out of them.
+    // Returns true (and tells the person) when a send must wait for a save.
+    function blockSendForUnsavedEdits(ids) {
+      const unsaved = ids.filter(id => DIRTY_IDS.has(id));
+      if (!unsaved.length) return false;
+      const message = unsaved.length === 1
+        ? 'Nothing was sent. ' + describeAssignment(unsaved[0]) + ' has unsaved edits, and the email uses the saved details. Save first, then send.'
+        : 'Nothing was sent. ' + unsaved.length + ' of these rows have unsaved edits, and the emails use the saved details. Save first, then send.';
+      uwToast(message, {
+        type: 'warn',
+        actions: [{ label: 'Save all edited rows', onClick: saveAllEditedRows }]
+      });
+      return true;
+    }
+
+    // For actions that cover a whole quarter or group (annual offers, pushing assignments to
+    // TA Evaluations): any unsaved row could be part of it, so every unsaved row blocks it.
+    function blockActionForAnyUnsavedEdits(actionLabel) {
+      if (!DIRTY_IDS.size) return false;
+      const rowWord = DIRTY_IDS.size === 1 ? 'row has' : 'rows have';
+      const message = 'Nothing was done. ' + DIRTY_IDS.size + ' assignment ' + rowWord + ' unsaved edits, and ' +
+        actionLabel + ' uses the saved details. Save first, then try again.';
+      uwToast(message, {
+        type: 'warn',
+        actions: [{ label: 'Save all edited rows', onClick: saveAllEditedRows }]
+      });
+      return true;
+    }
+
+    // After a reload, an edited row may be gone (deleted here or by someone else).
+    // Its edit can never be saved, so drop it and say so instead of leaving it stuck.
+    function dropEditsForMissingRows() {
+      // An empty list is more likely a loading problem than every row being deleted, so keep the edits.
+      if (!WB || !Array.isArray(WB.assignments) || !WB.assignments.length) return;
+      const missingIds = Array.from(DIRTY_IDS).filter(id => !findAssignmentById(id));
+      if (!missingIds.length) return;
+      missingIds.forEach(id => forgetRowEdit(id));
+      const rowWord = missingIds.length === 1 ? 'row no longer exists, so its unsaved edit was' : 'rows no longer exist, so their unsaved edits were';
+      uwToast(missingIds.length + ' edited assignment ' + rowWord + ' dropped.', { type: 'warn' });
+    }
+
+    // Only the fields the person changed are remembered and saved. A save then never
+    // writes back an old copy of a field they did not touch (for example an instructor
+    // that auto-fill added after the edit was made).
+    const EDIT_FIELD_COLUMNS = {
+      instructorName: 'Instructor_Name',
+      instructorEmail: 'Instructor_Email',
+      taName: 'TA_Name',
+      taEmail: 'TA_Email',
+      assignmentStatus: 'Assignment_Status',
+      gpcNotes: 'GPC_Notes'
+    };
+
+    function sameCellText(x, y) {
+      const xText = String(x === undefined || x === null ? '' : x);
+      const yText = String(y === undefined || y === null ? '' : y);
+      return xText === yText;
+    }
+
+    function changedFieldsOfEdit(fullEdit, savedRow) {
+      const changed = { assignmentId: fullEdit.assignmentId };
+      Object.keys(EDIT_FIELD_COLUMNS).forEach(field => {
+        if (fullEdit[field] === undefined) return;
+        const isChanged = !savedRow || !sameCellText(fullEdit[field], savedRow[EDIT_FIELD_COLUMNS[field]]);
+        if (isChanged) changed[field] = fullEdit[field];
+      });
+      return changed;
+    }
+
     function markRowDirty(id, tr, el) {
       DIRTY_IDS.add(id);
+      if (tr) DIRTY_EDITS[id] = changedFieldsOfEdit(readEditPayloadFromRow(id, tr), findAssignmentById(id));
       if (tr) tr.classList.add('row-dirty');
       if (el && el.closest) {
         const td = el.closest('td');
@@ -2158,22 +2267,43 @@
         uwToast('No edited rows to save. Modify any row first.', { type: 'info' });
         return;
       }
+      // Rows hidden by the current filter are saved too: their edits are remembered, not read from the screen.
       const edits = [];
       DIRTY_IDS.forEach(id => {
         const tr = document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
-        if (tr) edits.push(readEditPayloadFromRow(id, tr));
+        const edit = editPayloadForRow(id, tr);
+        if (edit) edits.push(edit);
       });
       if (!edits.length) return;
+      const sentSnapshots = {};
+      edits.forEach(edit => { sentSnapshots[edit.assignmentId] = JSON.stringify(edit); });
       const btn = document.getElementById('batchSaveBtn');
       setBtnBusy(btn, true, 'Saving...');
       document.getElementById('batchStatusNote').textContent = 'Saving ' + edits.length + ' edited row(s)...';
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
-        DIRTY_IDS.clear();
-        document.querySelectorAll('#assignBody td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
-        document.querySelectorAll('#assignBody tr.row-dirty').forEach(r => r.classList.remove('row-dirty'));
-        document.getElementById('batchStatusNote').textContent = 'Saved ' + (res.updated || edits.length) + ' edited row(s).';
-        uwToast('Saved ' + (res.updated || edits.length) + ' edited assignment row(s).', { type: 'ok' });
+        // The server reports each row. A row it could not save keeps its edit.
+        const failedReasonById = {};
+        ((res && res.results) || []).forEach(result => {
+          if (result && result.ok === false) failedReasonById[result.assignmentId] = result.error || 'not saved';
+        });
+        const failedIds = Object.keys(failedReasonById);
+        // Only forget a saved row if it was not edited again while the save was running.
+        Object.keys(sentSnapshots).forEach(id => {
+          if (failedReasonById[id]) return;
+          const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshots[id];
+          if (current === sentSnapshots[id]) forgetRowEdit(id);
+        });
+        const savedCount = edits.length - failedIds.length;
+        if (failedIds.length) {
+          const failedMessage = 'Saved ' + savedCount + ' row(s). ' + failedIds.length + ' row(s) were NOT saved: ' +
+            failedIds.map(id => describeAssignment(id) + ' (' + failedReasonById[id] + ')').join('; ') + '.';
+          document.getElementById('batchStatusNote').textContent = failedMessage;
+          uwToast(failedMessage, { type: 'bad' });
+        } else {
+          document.getElementById('batchStatusNote').textContent = 'Saved ' + savedCount + ' edited row(s).';
+          uwToast('Saved ' + savedCount + ' edited assignment row(s).', { type: 'ok' });
+        }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
@@ -2187,6 +2317,7 @@
         uwToast('Select one or more assignment rows using the checkboxes first.', { type: 'warn' });
         return;
       }
+      if (blockSendForUnsavedEdits(Array.from(SELECTED_ASG_IDS))) return;
       const asgMap = {};
       ((WB && WB.assignments) || []).forEach(a => { asgMap[a.Assignment_ID] = a; });
       const selectedRows = Array.from(SELECTED_ASG_IDS).map(id => asgMap[id]).filter(Boolean);
@@ -2352,6 +2483,7 @@
         uwToast('Select at least one student to receive an Annual TA Appointment Offer (TA-0).', { type: 'warn' });
         return;
       }
+      if (blockActionForAnyUnsavedEdits('the annual offer')) return;
       const btn = document.getElementById('confirmAnnualOffersBtn');
       const cycleId = (WB && WB.cycleId) || (WB && WB.cycle && WB.cycle.Cycle_ID) || '';
       setBtnBusy(btn, true, 'Sending...');
@@ -2381,6 +2513,7 @@
         if (aid) items.push({ assignmentId: aid, isChange: isChange });
       });
       if (!items.length) return;
+      if (blockSendForUnsavedEdits(items.map(item => item.assignmentId))) return;
       const btn = document.getElementById('confirmBatchSendBtn');
       setBtnBusy(btn, true, 'Sending...');
       document.getElementById('batchEmailModalStatus').textContent = 'Sending ' + items.length + ' email(s)...';
@@ -2497,7 +2630,7 @@
       const localRow = ((WB && WB.assignments) || []).find(a => a.Assignment_ID === id) || null;
       google.script.run.withSuccessHandler(res => {
         delete PENDING_DELETE_TIMERS[id];
-        DIRTY_IDS.delete(id);
+        forgetRowEdit(id);
         SELECTED_ASG_IDS.delete(id);
         if (WB && Array.isArray(WB.assignments)) {
           WB.assignments = WB.assignments.filter(a => a.Assignment_ID !== id);
@@ -2573,28 +2706,33 @@
     }
 
     function saveRow(id, tr, btn) {
+      const edit = editPayloadForRow(id, tr);
+      const sentSnapshot = JSON.stringify(edit);
       setBtnBusy(btn, true, 'Saving...');
       google.script.run.withSuccessHandler(() => {
         setBtnBusy(btn, false);
-        DIRTY_IDS.delete(id);
-        if (tr) {
-          tr.classList.remove('row-dirty');
-          tr.querySelectorAll('td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
-        }
+        // Only forget the row if it was not edited again while the save was running.
+        const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshot;
+        if (current === sentSnapshot) forgetRowEdit(id);
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
         uwToast(e.message, { type: 'bad' });
-      }).updateAssignmentManualEdit(readEditPayloadFromRow(id, tr));
+      }).updateAssignmentManualEdit(edit);
     }
 
     async function sendEmail(id, isChange, btn) {
+      if (blockSendForUnsavedEdits([id])) return;
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped, no Drive share]\n\n'
         : '';
+      const row = findAssignmentById(id) || {};
+      const instructorLabel = row.Instructor_Name || row.Instructor_Email || '';
       const ok = await uwConfirm({
         title: isChange ? 'Send Change Assignment Notice (TA-2)' : 'Send Initial Assignment Offer (TA-1)',
-        message: safePrefix + 'Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?',
+        message: safePrefix + 'Send the ' + (isChange ? 'change notice' : 'initial offer') + ' email to ' + describeAssignment(id) +
+          (instructorLabel ? (', copying ' + instructorLabel) : '') +
+          '? A private timesheet copy is created if needed. (' + id + ')',
         okText: isChange ? 'Send Change Notice' : 'Send Initial Notice'
       });
       if (!ok) return;
@@ -2618,9 +2756,13 @@
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped]\n\n'
         : '';
+      if (blockSendForUnsavedEdits([id])) return;
+      const jdRow = findAssignmentById(id) || {};
+      const jdInstructorLabel = jdRow.Instructor_Name || jdRow.Instructor_Email || 'the instructor';
       const ok = await uwConfirm({
         title: 'Send Instructor Job Description Invite',
-        message: safePrefix + 'Send or resend the Instructor Job Description invite email for ' + id + '?',
+        message: safePrefix + 'Send or resend the Job Description invite to ' + jdInstructorLabel + ' for ' +
+          (jdRow.Course_Code || 'this course') + ', ' + (jdRow.Quarter || 'this quarter') + '? (' + id + ')',
         okText: 'Send JD Invite'
       });
       if (!ok) return;
@@ -3081,7 +3223,21 @@
 
       document.getElementById('assignBody').innerHTML = rows.map(a => {
         const statuses = ['PROPOSED','READY_TO_NOTIFY','OFFER_SENT','CHANGE_PENDING','CHANGE_SENT','ACCEPTED','DECLINED','ACTIVE','COMPLETED'];
-        const opts = statuses.map(s => '<option ' + (a.Assignment_Status === s ? 'selected' : '') + '>' + s + '</option>').join('');
+        // Wave AP5: an unsaved edit is shown in place of the saved value, so a filter, sort or reload never drops it.
+        const edit = DIRTY_EDITS[a.Assignment_ID] || null;
+        const shownValue = (field) => (edit && edit[field] !== undefined) ? edit[field] : a[EDIT_FIELD_COLUMNS[field]];
+        const shownInstructorName = shownValue('instructorName');
+        const shownInstructorEmail = shownValue('instructorEmail');
+        const shownTaName = shownValue('taName');
+        const shownTaEmail = shownValue('taEmail');
+        const shownStatus = shownValue('assignmentStatus');
+        const shownNotes = shownValue('gpcNotes');
+        const sameText = sameCellText;
+        const instructorEdited = !sameText(shownInstructorName, a.Instructor_Name) || !sameText(shownInstructorEmail, a.Instructor_Email);
+        const taEdited = !sameText(shownTaName, a.TA_Name) || !sameText(shownTaEmail, a.TA_Email);
+        const statusEdited = !sameText(shownStatus, a.Assignment_Status);
+        const notesEdited = !sameText(shownNotes, a.GPC_Notes);
+        const opts = statuses.map(s => '<option ' + (shownStatus === s ? 'selected' : '') + '>' + s + '</option>').join('');
         const isDeclined = String(a.Assignment_Status || '').toUpperCase() === 'DECLINED';
         const slotNeedsTa = isAssignmentSlotOpen(a);
         const courseGap = fillGapByKey[matchKey(a.Course_Code, a.Quarter)] || 0;
@@ -3097,7 +3253,11 @@
           ? '<div class="decline-box"><strong>Declined:</strong> ' + esc(a.Decline_Reason || 'No reason selected') +
             (a.Decline_Note ? '<br><em>' + esc(a.Decline_Note) + '</em>' : '') + '</div>'
           : '';
-        const stFill = statusCellFillClass(a.Assignment_Status);
+        const stFill = statusCellFillClass(shownStatus);
+        // The status colour goes on the <select>; the cell itself only shows the unsaved highlight.
+        const statusCellOpen = statusEdited
+          ? '<td class="status-cell cell-dirty"><select class="f-status ' + stFill
+          : '<td class="status-cell"><select class="f-status ' + stFill;
         const isChecked = SELECTED_ASG_IDS.has(a.Assignment_ID);
         const isDirty = DIRTY_IDS.has(a.Assignment_ID);
         const pendingDel = PENDING_DELETE_TIMERS[a.Assignment_ID] || null;
@@ -3129,13 +3289,13 @@
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
-          '<td><input class="f-iname" value="' + esc(a.Instructor_Name) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(a.Instructor_Email) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
-          '<td><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(a.TA_Name) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + decisionNoteIcon + '</div>' +
-            '<input class="f-temail" style="margin-top:1px" value="' + esc(a.TA_Email) + '" oninput="' + dirtyHandler + '"></td>' +
-          '<td class="status-cell"><select class="f-status ' + stFill + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
+          '<td' + (instructorEdited ? ' class="cell-dirty"' : '') + '><input class="f-iname" value="' + esc(shownInstructorName) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(shownInstructorEmail) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
+          '<td' + (taEdited ? ' class="cell-dirty"' : '') + '><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(shownTaName) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + decisionNoteIcon + '</div>' +
+            '<input class="f-temail" style="margin-top:1px" value="' + esc(shownTaEmail) + '" oninput="' + dirtyHandler + '"></td>' +
+          statusCellOpen + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
             (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
             declineHtml + '</td>' +
-          '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
+          '<td style="min-width:190px"' + (notesEdited ? ' class="cell-dirty"' : '') + '><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(shownNotes) + '</textarea></td>' +
           '<td style="white-space:nowrap"><div class="act-btns">' +
             '<button type="button" class="btn act-btn btn-save-row" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button>' +
             '<button type="button" class="btn act-btn' + (emailPrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">' + (emailPrimary ? 'Send Offer' : 'Email') + '</button>' +
@@ -4241,12 +4401,17 @@
         const taDisplay = '<strong>' + esc(r.taName || r.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
           (r.instructorName ? ('<div class="muted">Instr: ' + esc(r.instructorName) + '</div>') : '');
 
-        const wellHtml = r.goingWell
-          ? '<div style="white-space:pre-line;max-width:260px">' + esc(r.goingWell) + '</div>'
-          : '<span class="muted">—</span>';
-        const impHtml = r.couldBeImproved
-          ? '<div style="white-space:pre-line;max-width:260px">' + esc(r.couldBeImproved) + '</div>'
-          : '<span class="muted">—</span>';
+        // Wave AP8: the server sends the TA's answers only to the Graduate Program Coordinator
+        // and the Graduate Program Advisor. Everyone else sees that an answer exists, not its text.
+        const responsesVisible = !WB || WB.midQuarterResponsesVisible !== false;
+        const hasResponse = (st === 'SUBMITTED' || st === 'REVIEWED');
+        const withheldHtml = '<span class="muted" data-tip="TAs are told that only the Graduate Program Coordinator and the Graduate Program Advisor see their responses.">Coordinator and advisor only</span>';
+        let wellHtml = '<span class="muted">—</span>';
+        if (r.goingWell) wellHtml = '<div style="white-space:pre-line;max-width:260px">' + esc(r.goingWell) + '</div>';
+        else if (!responsesVisible && hasResponse) wellHtml = withheldHtml;
+        let impHtml = '<span class="muted">—</span>';
+        if (r.couldBeImproved) impHtml = '<div style="white-space:pre-line;max-width:260px">' + esc(r.couldBeImproved) + '</div>';
+        else if (!responsesVisible && hasResponse) impHtml = withheldHtml;
 
         const tsUrl = r.timesheetUrl || r.assignmentTimesheetUrl || '';
         const tsIsUploaded = String(r.timesheetSource || '').toUpperCase().indexOf('UPLOAD') !== -1 || Boolean(r.timesheetFileId);
@@ -4256,7 +4421,9 @@
           : '<span class="muted">—</span>';
 
         let reviewHtml = '';
-        if ((st === 'SUBMITTED' || st === 'REVIEWED') && r.checkInId) {
+        if (!responsesVisible && hasResponse) {
+          reviewHtml = '<span class="muted">Reviewed by the coordinator or advisor</span>';
+        } else if ((st === 'SUBMITTED' || st === 'REVIEWED') && r.checkInId) {
           const btnLbl = st === 'REVIEWED' ? 'Save Note' : 'Mark Reviewed';
           const revDay = shortIsoDay(r.gpcReviewedAt);
           const revMeta = revDay
@@ -4292,6 +4459,7 @@
       });
       const assignmentIds = eligibleToInvite.map(r => r.assignmentId);
       if (!assignmentIds.length) return;
+      if (blockSendForUnsavedEdits(assignmentIds)) return;
 
       const qf = (document.getElementById('checkInQuarterFilter') && document.getElementById('checkInQuarterFilter').value) || 'ALL';
       const sf = (document.getElementById('checkInStatusFilter') && document.getElementById('checkInStatusFilter').value) || 'ALL';
@@ -4813,7 +4981,7 @@
       }
       clearAllPendingDeleteTimers();
       clearAllPendingFillDeleteTimers();
-      DIRTY_IDS.clear();
+      forgetAllRowEdits();
       SELECTED_ASG_IDS.clear();
       EXPANDED_KEYS.clear();
       EXPANDED_EVAL_IDS.clear();
@@ -4824,6 +4992,7 @@
 
     function applyWorkbenchData(d) {
       WB = d;
+      dropEditsForMissingRows();
       if (d.cycle && d.cycle.Cycle_ID) {
         ACTIVE_CYCLE_ID = String(d.cycle.Cycle_ID).trim();
         document.getElementById('hdrCycle').textContent = ACTIVE_CYCLE_ID;

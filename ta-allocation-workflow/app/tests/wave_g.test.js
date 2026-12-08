@@ -175,7 +175,8 @@ test('G4: WorkbenchPage removes Schedule & Sections column and StudentAppService
   assert(!wbHtml.includes('class="f-sched"'), 'Editable Assignments rows must not render .f-sched input');
   assert(!wbHtml.includes('meetingSchedule: tr.querySelector'), 'readEditPayloadFromRow must not read meetingSchedule');
   assert(wbHtml.includes('colspan="8"'), 'Loading/empty row colspan must be updated to 8');
-  assert(!wbHtml.includes('colspan="9"'), 'Stale colspan="9" must be removed');
+  // The 9-column Applications tab (added later) legitimately uses colspan="9"; only the Assignments table must not.
+  assert(!/colspan="9"[^<]*(Loading assignments|No matching assignments)/.test(wbHtml), 'Stale colspan="9" must be removed from the Assignments table');
 
   // StudentAppService preserves existing Meeting_Schedule when edit omits meetingSchedule
   const row = { Assignment_ID: 'ASG-1', Meeting_Schedule: 'TTh 1:30-3:20, sections AA, AB', TA_Email: 'a@uw.edu', Assignment_Status: 'ACCEPTED', GPC_Notes: '' };

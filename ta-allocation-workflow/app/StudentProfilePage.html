@@ -2059,8 +2059,15 @@
           '</tbody></table>'
         : '<p class="muted">No TA Evaluation System records linked yet.</p>';
 
+      // Wave AP8: the server sends what a TA wrote only to the Graduate Program Coordinator
+      // and the Graduate Program Advisor. Everyone else sees that an answer exists, not its text.
+      const checkInResponsesVisible = p.midQuarterResponsesVisible !== false;
+      const checkInWithheldCell = '<td class="cf-muted">Coordinator and advisor only</td>';
+      const checkInWithheldNote = checkInResponsesVisible
+        ? ''
+        : '<p class="muted" style="margin:0 0 6px">TAs are told that only the Graduate Program Coordinator and the Graduate Program Advisor see their responses, so the answers and review notes are not shown to you.</p>';
       const checkInsHtml = checkIns.length
-        ? '<table><thead><tr><th>Quarter</th><th>Course</th><th>Status</th><th>What\'s Going Well</th><th>What Could Be Improved</th><th>Timesheet</th><th>GPC Notes</th></tr></thead><tbody>' +
+        ? checkInWithheldNote + '<table><thead><tr><th>Quarter</th><th>Course</th><th>Status</th><th>What\'s Going Well</th><th>What Could Be Improved</th><th>Timesheet</th><th>GPC Notes</th></tr></thead><tbody>' +
             checkIns.map(c => {
               const subDate = String(c.submittedAt || '').slice(0, 10);
               const statusSub = subDate ? '<div class="muted" style="font-size:11px;font-weight:400">' + esc(subDate) + '</div>' : '';
@@ -2079,10 +2086,10 @@
                 '<td class="num">' + esc(c.quarter || c.cycleId || '—') + '</td>' +
                 '<td>' + courseSpan(c.courseCode, titlesMap) + '</td>' +
                 '<td class="' + statusCellClass(c.status) + '">' + esc(c.status || '—') + statusSub + '</td>' +
-                '<td>' + esc(c.goingWell || '—') + '</td>' +
-                '<td>' + esc(c.couldBeImproved || '—') + '</td>' +
+                (checkInResponsesVisible ? ('<td>' + esc(c.goingWell || '—') + '</td>') : checkInWithheldCell) +
+                (checkInResponsesVisible ? ('<td>' + esc(c.couldBeImproved || '—') + '</td>') : checkInWithheldCell) +
                 tsCell +
-                '<td>' + esc(c.gpcNotes || '—') + revMeta + '</td>' +
+                (checkInResponsesVisible ? ('<td>' + esc(c.gpcNotes || '—') + revMeta + '</td>') : checkInWithheldCell) +
               '</tr>';
             }).join('') +
           '</tbody></table>'
@@ -2098,6 +2105,14 @@
         '</div>';
 
       // Section 5: Graduate Review Academic Progress (GPC-only; strictly excludes Confidential notes)
+      // Wave AP7: the server withholds this content unless the viewer is the Graduate Program
+      // Coordinator and is not this student's advisor or chair. The card then says why it is empty.
+      const gradReviewAccess = p.gradReviewAccess || { allowed: false, reason: 'NOT_COORDINATOR' };
+      const gradReviewWithheldText = {
+        NOT_COORDINATOR: 'Annual reviews and instructor course feedback are shown to the Graduate Program Coordinator only.',
+        RECUSED: 'You are the advisor or committee chair of this student, so their Graduate Review record is handled by the alternate reviewer and is not shown to you here.',
+        RECUSAL_UNKNOWN: 'This student is not in the Graduate Review roster, or the roster could not be read, so their review record cannot be shown here.'
+      };
       const arCounts = ar.summaryCounts || {};
       const byRatingTags = Object.keys(arCounts.byRating || {}).map(k =>
         '<span class="summary-item"><strong>' + esc(k) + ':</strong> ' + esc(arCounts.byRating[k]) + '</span>'
@@ -2144,9 +2159,13 @@
           '</p>'
         : '';
 
-      const sec5Html =
-        '<div class="card" data-sp-tab="reviews">' +
-          '<h2>Graduate Review Academic Progress <small>GPC-only read-only view; confidential notes excluded</small></h2>' +
+      const sec5Html = !gradReviewAccess.allowed
+        ? '<div class="card" data-sp-tab="reviews" id="secGradReviewWithheld">' +
+            '<h2>Graduate Review Academic Progress <small>Graduate Program Coordinator only</small></h2>' +
+            '<p class="muted">' + esc(gradReviewWithheldText[gradReviewAccess.reason] || gradReviewWithheldText.NOT_COORDINATOR) + '</p>' +
+          '</div>'
+        : '<div class="card" data-sp-tab="reviews">' +
+          '<h2>Graduate Review Academic Progress <small>Graduate Program Coordinator only; read-only; confidential notes excluded</small></h2>' +
           '<h3>Annual Reviews</h3>' +
           '<div class="summary-bar">' +
             '<span class="summary-item"><strong>Total:</strong> ' + (arCounts.total || 0) + '</span>' +
@@ -3426,8 +3445,9 @@
           '<div class="pf-grid-2">' +
             '<div class="pf-field"><label for="p37Stage">Policy 3.7 Stage</label>' +
               '<select id="p37Stage" onchange="onPolicy37StageChange()">' +
+                '<option value="" selected disabled>Choose a stage…</option>' +
                 '<option value="NOTIFICATION">Academic Notification (Informal · TA-eligible)</option>' +
-                '<option value="ALERT" selected>Academic Alert (Formal · TA-ineligible)</option>' +
+                '<option value="ALERT">Academic Alert (Formal · TA-ineligible)</option>' +
                 '<option value="FINAL_ALERT">Final Academic Alert (Formal · TA-ineligible)</option>' +
                 '<option value="DROP">Academic Drop (Permanent Transcript · TA-ineligible)</option>' +
               '</select></div>' +
@@ -3462,7 +3482,12 @@
       const sel = document.getElementById('p37Stage');
       const txtEl = document.getElementById('p37StageGuidanceText');
       if (!sel || !txtEl) return;
-      const stage = String(sel.value || 'ALERT').toUpperCase();
+      const stage = String(sel.value || '').toUpperCase();
+      if (!stage) {
+        // Wave AP4: no stage is pre-selected, so a new action is never an Academic Alert by accident.
+        txtEl.textContent = 'Choose a stage to see what the policy requires for it.';
+        return;
+      }
       const map = (CURRENT_PROFILE && CURRENT_PROFILE.policy37 && CURRENT_PROFILE.policy37.stageGuidance && Object.keys(CURRENT_PROFILE.policy37.stageGuidance).length)
         ? CURRENT_PROFILE.policy37.stageGuidance
         : DEFAULT_P37_GUIDANCE;
@@ -3474,7 +3499,7 @@
       return {
         studentEmail: (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL,
         studentName: (CURRENT_PROFILE && CURRENT_PROFILE.studentName) || '',
-        stage: String((document.getElementById('p37Stage') && document.getElementById('p37Stage').value) || 'ALERT').trim(),
+        stage: String((document.getElementById('p37Stage') && document.getElementById('p37Stage').value) || '').trim(),
         quarter: String((document.getElementById('p37Quarter') && document.getElementById('p37Quarter').value) || '').trim(),
         effectiveDate: String((document.getElementById('p37EffectiveDate') && document.getElementById('p37EffectiveDate').value) || '').trim(),
         resolutionDeadline: String((document.getElementById('p37Deadline') && document.getElementById('p37Deadline').value) || '').trim(),
@@ -3484,8 +3509,18 @@
       };
     }
 
+    // Wave AP4: every Policy 3.7 action needs a stage the person chose themselves.
+    function hasChosenPolicy37Stage(payload) {
+      if (payload && payload.stage) return true;
+      spToast('Choose a Policy 3.7 stage first.', { type: 'bad' });
+      const stageEl = document.getElementById('p37Stage');
+      if (stageEl && typeof stageEl.focus === 'function') stageEl.focus();
+      return false;
+    }
+
     function previewPolicy37Email(btn) {
       const payload = collectPolicy37FormPayload();
+      if (!hasChosenPolicy37Stage(payload)) return;
       setBtnBusy(btn, true, 'Generating preview...');
       google.script.run
         .withSuccessHandler(res => {
@@ -3508,6 +3543,7 @@
 
     function openPolicy37ConfirmModal() {
       const payload = collectPolicy37FormPayload();
+      if (!hasChosenPolicy37Stage(payload)) return;
       payload.customSubject = String((document.getElementById('p37EmailSubject') && document.getElementById('p37EmailSubject').value) || '').trim();
       payload.customBody = String((document.getElementById('p37EmailBody') && document.getElementById('p37EmailBody').value) || '').trim();
       payload.sendEmail = true;
@@ -3574,6 +3610,7 @@
 
     async function recordPolicy37WithoutEmail(btn) {
       const payload = collectPolicy37FormPayload();
+      if (!hasChosenPolicy37Stage(payload)) return;
       const ok = await uwConfirm({
         title: 'Record Policy 3.7 Entry (No Email)',
         message: 'Record this UW Policy 3.7 ' + payload.stage + ' entry to the student record without sending an email?',
@@ -3602,21 +3639,37 @@
         placeholder: 'Describe conditions met for returning to good standing...',
         okText: 'Continue'
       });
+      // Wave AP4: Cancel and Escape always mean "do nothing". Nothing is recorded
+      // until the person presses a button that says what will be recorded.
       if (note === null) return;
+      const resolutionNote = String(note || '').trim();
+      if (!resolutionNote) {
+        spToast('Nothing was recorded. A resolution note is required to mark this resolved.', { type: 'bad' });
+        return;
+      }
+      const studentLabel = (CURRENT_PROFILE && (CURRENT_PROFILE.studentName || CURRENT_PROFILE.studentEmail)) || TARGET_EMAIL || 'this student';
       const sendConfirm = await uwConfirm({
-        title: 'Email Confirmation to Student?',
-        message: 'Send a Return to Satisfactory Progress confirmation email to the student as well? (Click "Record Only" to resolve without emailing.)',
-        okText: 'Send Email & Resolve',
-        cancelText: 'Record Only'
+        title: 'Email the student?',
+        message: 'Should ' + studentLabel + ' also get a Return to Satisfactory Progress email? You will confirm once more before anything is recorded.',
+        okText: 'Yes, email the student',
+        cancelText: 'No email'
       });
-      if (sendConfirm) {
-        const finalOk = await uwConfirm({
-          title: 'Confirm High-Consequence Action',
-          message: 'This will send an official Policy 3.7 Return to Satisfactory Progress email to the student and update their standing. Proceed?',
-          okText: 'Confirm & Send',
-          danger: true
-        });
-        if (!finalOk) return;
+      const finalOk = await uwConfirm(sendConfirm
+        ? {
+            title: 'Confirm: resolve and email',
+            message: 'This will record Return to Satisfactory Progress for ' + studentLabel + ' and send them the official Policy 3.7 email. Proceed?',
+            okText: 'Resolve and send email',
+            danger: true
+          }
+        : {
+            title: 'Confirm: resolve without email',
+            message: 'This will record Return to Satisfactory Progress for ' + studentLabel + '. No email will be sent. Proceed?',
+            okText: 'Resolve without email',
+            danger: true
+          });
+      if (!finalOk) {
+        spToast('Nothing was recorded.', { type: 'info' });
+        return;
       }
       setBtnBusy(btn, true, 'Resolving...');
       google.script.run
@@ -3632,7 +3685,7 @@
         .resolvePolicy37Action({
           studentEmail: (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL,
           studentName: (CURRENT_PROFILE && CURRENT_PROFILE.studentName) || '',
-          resolutionNote: String(note || '').trim(),
+          resolutionNote: resolutionNote,
           sendEmail: Boolean(sendConfirm),
           confirmedHighConsequence: Boolean(sendConfirm)
         });

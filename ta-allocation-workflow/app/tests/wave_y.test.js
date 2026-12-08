@@ -391,6 +391,7 @@ test('Y4b: LaunchPage renderWorkflowStageTable & setWorkflowQuarterFilter group 
     document: { getElementById: (id) => id === 'workflowStageBody' ? tbody : null },
     workbenchUrl: (u, c) => u + '?view=workbench&cycle=' + c,
     buildTaskExpandedHtml: () => '',
+    restoreKeptPanelFieldEdits: () => {},
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     tipAttrs: t => ' data-tip="' + String(t).replace(/"/g, '&quot;') + '" aria-label="' + String(t).replace(/"/g, '&quot;') + '"'
   };
