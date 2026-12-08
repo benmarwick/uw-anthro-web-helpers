@@ -16,6 +16,14 @@
     p { color: var(--uw-gray-500); margin-bottom: 24px; line-height: 1.6; }
     .btn { display: inline-block; padding: 12px 28px; background: var(--uw-purple); color: var(--uw-white); text-decoration: none; border-radius: 6px; font-weight: 600; transition: background 0.2s; }
     .btn:hover { background: #3d266b; }
+    .open-list { text-align: left; background: #F8F6FC; border: 1px solid #DFD7EE; border-radius: 6px; padding: 16px; margin-bottom: 20px; }
+    .open-list h2 { font-size: 0.95rem; color: var(--uw-purple); margin-bottom: 10px; }
+    .open-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #EAE4F3; }
+    .open-item:first-of-type { border-top: none; padding-top: 0; }
+    .open-meta { font-size: 0.88rem; color: var(--uw-dark); }
+    .open-meta small { display: block; color: var(--uw-gray-500); }
+    .open-btn { display: inline-block; padding: 7px 14px; background: var(--uw-purple); color: var(--uw-white); text-decoration: none; border-radius: 5px; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+    .open-btn:hover { background: #3d266b; }
     .privacy { margin: 24px 0 0; font-size: 0.85rem; }
     .privacy a { color: var(--uw-purple); }
   </style>
@@ -27,6 +35,20 @@
     </div>
     <h1>Unable to Access Evaluation</h1>
     <p><?= message ?></p>
+    <? if (typeof openLinks !== 'undefined' && openLinks && openLinks.length) { ?>
+    <div class="open-list" role="region" aria-label="Your open TA evaluations">
+      <h2>Your open TA evaluation<?= openLinks.length === 1 ? '' : 's' ?></h2>
+      <? openLinks.forEach(function(item) { ?>
+      <div class="open-item">
+        <div class="open-meta">
+          <strong><?= item.courseCode ?> (<?= item.term ?>)</strong> &middot; <?= item.taName ?>
+          <small><?= item.stageLabel ?></small>
+        </div>
+        <a href="<?= item.url ?>" class="open-btn">Open Form</a>
+      </div>
+      <? }); ?>
+    </div>
+    <? } ?>
     <a href="https://anthropology.washington.edu" class="btn">Return to Department Homepage</a>
     <p class="privacy"><a href="<?= privacyUrl ?>" target="_blank" rel="noopener">Privacy Policy</a></p>
   </div>

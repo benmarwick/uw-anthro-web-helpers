@@ -67,11 +67,8 @@ Automatic reminders go out every `REMINDER_INTERVAL_DAYS` (default `5`) up to `M
 
 - **Missing email:** Check spam, verify the address in the row, and inspect **View Error Logs (Last 50)** and **View Dead Letter Queue**.
 - **"This evaluation link is for the instructor / TA" or sign-in prompt:** The person is signed in with a different Google account. Have them open the link in a private window with the listed `@uw.edu` account, or fix the address in the sheet and regenerate the token.
-- **Wrong address at launch or expired link (30 days):** Correct the address if needed, choose **Regenerate Token for Evaluation**, enter `Evaluation_ID`, and send the new link:
-  - `PROF_EVAL_PENDING`: `<web app URL>?action=prof_eval&token=<token>`
-  - `TA_RESPONSE_PENDING`: `<web app URL>?action=ta_respond&token=<token>`
-  - `PROF_SIGN_PENDING`: `<web app URL>?action=prof_sign&token=<token>`
-- **Row is `ESCALATED`:** Forms stay closed while `ESCALATED`. Contact the responsible party; when they are ready, change `Status` back to the pending stage named in the escalation email and set `Reminder_Count` (column L) to `0`. Regenerate the token first if `Token_Expiry` has passed.
+- **Wrong address at launch or regenerated link:** Correct the address if needed, choose **Regenerate Token for Evaluation**, enter `Evaluation_ID`, and click **Yes** when prompted to email the new link (or copy the full URL displayed). To keep existing emailed links valid while extending expiry or unlocking legacy rows, run **Unlock & Extend Open Evaluations**.
+- **Overdue / escalated rows:** Escalation notifies `ADMIN_EMAIL` and records `escalatedAt` in `Data_Payload` **without closing the form**, so overdue instructors and TAs can still submit immediately using their existing link. Any legacy row previously marked `Status = ESCALATED` automatically reopens when the verified instructor/TA opens their link, when you send a reminder, when you save updated deadlines in Launch Control Center Q5, or when you run **Unlock & Extend Open Evaluations**.
 
 ------------------------------------------------------------------------
 
@@ -87,7 +84,7 @@ Each row in `TA_Evaluations` moves through a strict state machine, logged to `Au
 | `PROF_SIGN_PENDING` | Waiting for instructor final sign-off (`prof_sign`, §5) |
 | `PDF_GENERATING` | Background one-off trigger building and emailing the signed PDF (§6) |
 | `COMPLETED` | Signed PDF archived in Drive and emailed to instructor, TA, and `COMPLETION_CC_EMAIL` (`agp-advisor@uw.edu`); token cleared |
-| `ESCALATED` | Overdue after `MAX_REMINDERS`; admin notified by email (§7) |
+| `ESCALATED` | Legacy overdue status (new escalations keep `Status` open and store `escalatedAt` in `Data_Payload`; legacy `ESCALATED` rows auto-reopen on verified access, deadline save, reminder, or **Unlock & Extend Open Evaluations**) |
 
 ------------------------------------------------------------------------
 
@@ -141,7 +138,7 @@ All five tabs are created and updated by **Initialize Sheets** and protected by 
 ### Server-Side Access and Integrity Checks
 
 1. **Pre-checks (`precheckCaller_`):** valid UUID token shape, signed-in UW account (`Session.getActiveUser()`), and per-account sliding-window rate limit in `CacheService` (default 30 submissions/hr, 300 draft saves/hr, hashed keys).
-2. **Row authorization (`loadAuthorizedRow_` / `checkStageAccess_`):** matching token, unexpired `Token_Expiry`, open stage `Status`, valid `@uw.edu` addresses (distinct except for an `ADMIN_EMAIL` self-test), and signed-in account matching `Prof_Email` or `TA_Email`.
+2. **Row authorization (`loadAuthorizedRow_` / `checkStageAccess_`):** matching token, open stage `Status` (legacy `ESCALATED` rows map back to their pending stage), valid `@uw.edu` addresses (distinct except for an `ADMIN_EMAIL` self-test), and signed-in account matching `Prof_Email` or `TA_Email`. Once a verified UW participant passes `checkStageAccess_`, an expired `Token_Expiry` is automatically extended in-place (preserving `Secure_Token`) and legacy `ESCALATED` rows self-heal. If a signed-in UW user clicks an outdated/rotated link or visits the bare app URL, `ErrorView.html` lists only their own open evaluations with direct form links.
 3. **Field and content enforcement:** per-stage allowlist (`STAGE_FIELDS_`), sanitized plain text capped by `SECURITY.SANITIZE_MAX_LENGTH` and 45,000 total payload characters, required fields per stage (`validateStageFields_`), and server-recorded signer email and timestamp.
 4. **Concurrency and rotation:** `LockService` script lock wraps re-validation and partial cell writes (`updateRow_`) so autosaves cannot overwrite submissions. Stage transitions rotate the UUID token (`SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE`); completion clears it.
 
@@ -195,7 +192,7 @@ Single WCAG 2.1 AA page with the purple `TA / ASE Employment Evaluation (Personn
 
 ## 6. Automation, Alerts, and Health Check
 
-- **Daily trigger (09:00, `Automation.gs`):** Runs `checkRemindersAndEscalations()`. Prunes `Logs` and finished `Dead_Letter_Queue` entries older than `LOG_RETENTION_DAYS` (90). Sends up to `MAX_REMINDERS` reminders spaced `REMINDER_INTERVAL_DAYS` apart; escalates to `ESCALATED` and emails `ADMIN_EMAIL` (with `daysOverdue` calculated from the step due date rather than `Last_Action_Date`) only once reminders are exhausted and the step is past its due date. Re-reads each row inside `LockService` before updating.
+- **Daily trigger (09:00, `Automation.gs`):** Runs `checkRemindersAndEscalations()`. Prunes `Logs` and finished `Dead_Letter_Queue` entries older than `LOG_RETENTION_DAYS` (90). Sends up to `MAX_REMINDERS` reminders spaced `REMINDER_INTERVAL_DAYS` apart (automatically extending expiring `Token_Expiry` cells so reminders never mail dead links); once reminders are exhausted and the step is past its due date, emails `ADMIN_EMAIL` once per stage and records `escalatedAt` in `Data_Payload` while keeping `Status` open so the form remains accessible. Re-reads each row inside `LockService` before updating.
 - **10-minute trigger (`DeadLetterQueue.gs`):** Retries failed emails/PDFs with exponential backoff (`DEAD_LETTER_BASE_DELAY_MS`, up to `DEAD_LETTER_MAX_RETRIES`), clears `Payload_JSON` once `SUCCESS` is recorded, preserves `Payload_JSON` on `MAX_RETRIES_EXCEEDED` so `requeueDeadLetter_()` can replay failed jobs, alerts `ADMIN_EMAIL` on `MAX_RETRIES_EXCEEDED`, and finishes any waiting `PDF_GENERATING` rows.
 - **Hourly trigger (`Alerting.gs`):** Checks PDF failures/hr, email failures/hr, trigger failures/24 hr, missing triggers (`checkRemindersAndEscalations`, `processDeadLetterQueue`), daily email quota usage, DLQ backlog (>50 pending or >10 max-retries), and stale pending evaluations (>20 rows inactive >14 days). Sends a consolidated alert email to `ADMIN_EMAIL`.
 - **Health Check (`GET /?action=health` or menu item):** `ADMIN_EMAIL`-only JSON report summarizing evaluation counts, DLQ stats, trigger health, email quota, and checks (`masterSheet`, `auditLogSheet`, `logsSheet`, `deadLetterSheet`, `settingsSheet`, `templateDoc`, `archiveFolder`). `TEMPLATE_DOC_ID` is legacy and only health-checked.
@@ -224,7 +221,8 @@ Opening the spreadsheet adds the **TA Evaluation System** menu (14 owner-only it
 - **Process Dead Letter Queue Now**
 - **Run Health Check** / **Check Alert Thresholds**
 - **Protect Admin Sheets** (protects all five tabs unless `SECURITY.SHEET_PROTECTION_ENABLED` is `FALSE`)
-- **Regenerate Token for Evaluation**
+- **Regenerate Token for Evaluation** (rotates token, reopens legacy `ESCALATED` rows, displays the full URL, and optionally emails the participant)
+- **Unlock & Extend Open Evaluations** (reopens any legacy `ESCALATED` rows and extends `Token_Expiry` in-place across all open rows while preserving existing emailed links)
 - **Fix Corrupted Task Keys** (repairs HTML-entity-encoded `taskStatus` keys in `Data_Payload`)
 - **Create/Refresh All Triggers** (installs daily, 10-minute, and hourly triggers)
 
@@ -246,11 +244,11 @@ You can edit dates and schedule rules directly in the `Settings` tab without tou
 
 Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Q5 (Weekly Timesheets and TA Evaluations)** of the companion TA Allocation [Launch Control Center](../ta-allocation-workflow/README.md), which reads and writes this same `Settings` tab.
 
-**Limits to keep in mind when extending deadlines mid-quarter:**
+**Notes when extending deadlines mid-quarter:**
 
 1. **Already-sent emails do not change retroactively.** Recipients keep the due date printed in emails that already went out; they see the new due date on their next reminder (or if you email them).
-2. **Already-issued links keep their existing `Token_Expiry`.** Each row's `Token_Expiry` cell in `TA_Evaluations` is stamped when that stage starts (`now + TOKEN_TTL_DAYS`). Extending a quarter end date or raising `TOKEN_TTL_DAYS` in `Settings` does not extend links that were already sent. If an extension pushes past a link's 30-day expiry, run **Regenerate Token for Evaluation** (or edit `Token_Expiry` on that row). Avoid changing `TOKEN_TTL_DAYS` while evaluations are in flight, because reminder emails infer each step's start date by subtracting `TOKEN_TTL_DAYS` from `Token_Expiry`.
-3. **Already-`ESCALATED` rows stay closed.** Pushing a deadline later prevents *pending* rows from escalating, while rows already marked `ESCALATED` remain locked until you change `Status` back to the pending stage and set `Reminder_Count` to `0`.
+2. **Existing links stay alive automatically.** Newly launched and rotated links expire at `max(now + TOKEN_TTL_DAYS, quarterEndDate + 60 days)` (default `TOKEN_TTL_DAYS = 90`). Saving deadlines from Q5 automatically extends `Token_Expiry` in-place on all open rows for that quarter (and reopens any legacy `ESCALATED` rows). If you edit `Settings` directly in the spreadsheet, run **TA Evaluation System > Unlock & Extend Open Evaluations** (and even without running it, verified UW instructors/TAs who click an expired link auto-extend their expiry on sign-in). Step start dates are stored in `Data_Payload.stepStartedAt`, so extending `Token_Expiry` never shifts reminder counts or due dates.
+3. **Escalated rows stay open.** Automatic escalations notify `ADMIN_EMAIL` and stamp `Data_Payload.escalatedAt` without locking out the form, and any legacy `ESCALATED` rows auto-reopen on verified access, reminder send, Q5 deadline save, or **Unlock & Extend Open Evaluations**.
 4. **Reminder spacing is measured from `Last_Action_Date`, not from the due date.** Extending a quarter end date updates the due date in future emails and delays escalation, while reminders continue to fire every `REMINDER_INTERVAL_DAYS` (up to `MAX_REMINDERS`) unless you also increase `REMINDER_INTERVAL_DAYS` or `MAX_REMINDERS`.
 5. **Bootstrap and reference rows stay in `Config.gs`.** `SPREADSHEET_ID` and the five `*_SHEET_NAME` rows appear in `Settings` for reference only; the script reads them from `Config.gs` because it needs them to open the spreadsheet and locate the `Settings` tab.
 
@@ -265,7 +263,7 @@ Every **new invitation**, **upcoming reminder**, and **daily escalation check** 
 | Schedule & Deadlines | `DUE_DAYS` | `14` | Fallback due date (days from step start) when `Term` is unknown or already ended |
 | Schedule & Deadlines | `REMINDER_INTERVAL_DAYS` | `5` | Days without action before sending a reminder |
 | Schedule & Deadlines | `MAX_REMINDERS` | `2` | Automatic reminders per step before an overdue row can escalate |
-| Schedule & Deadlines | `TOKEN_TTL_DAYS` | `30` | Days before newly issued or rotated links expire |
+| Schedule & Deadlines | `TOKEN_TTL_DAYS` | `90` | Minimum days before newly issued/extended links expire (also valid >= 60 days past quarter end) |
 | Schedule & Deadlines | `EVAL_MINUTES` | `10` | Time estimate shown in emails (minutes) |
 | Quarter End Dates | `Autumn 2025` .. `Summer 2033` | `YYYY-MM-DD` | Last day of finals (summer: last day of full-term instruction); add new quarters as new rows |
 | Contacts & IDs | `ADMIN_EMAIL` | `bmarwick@uw.edu` | Coordinator receiving escalations/alerts, Reply-To, and admin access |

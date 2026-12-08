@@ -10,7 +10,7 @@ const CONFIG = {
   EVAL_MINUTES: 10,            // time estimate shown in the emails
   MAX_REMINDERS: 2,
   APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec',
-  TOKEN_TTL_DAYS: 30,
+  TOKEN_TTL_DAYS: 90,
   AUDIT_LOG_SHEET_NAME: 'Audit_Log',
   LOGS_SHEET_NAME: 'Logs',
   DEAD_LETTER_SHEET_NAME: 'Dead_Letter_Queue',
@@ -217,6 +217,7 @@ const STEP_DAYS_BEFORE_END_ = { prof_eval: 14, ta_respond: 7, prof_sign: 0 };
 const MIN_STEP_DAYS_ = 3;
 
 const DAY_MS_ = 24 * 60 * 60 * 1000;
+const TOKEN_GRACE_DAYS_AFTER_QUARTER_ = 60;
 
 /* "Autumn 2026", "AUT 2026", "AU26", "Fall 2026", "WI 2027", "Spr 2027" ... -> "Autumn 2026" etc., or null. */
 function quarterKey_(term) {
@@ -255,11 +256,45 @@ function dueDateForStep_(term, step, start) {
   return new Date(Math.max(target, earliest));
 }
 
-/* When the current step started: its link is issued then and expires TOKEN_TTL_DAYS later. */
+/* Computes a token expiry ISO string that is at least TOKEN_TTL_DAYS from `nowDate` AND
+   at least TOKEN_GRACE_DAYS_AFTER_QUARTER_ days after the term's quarter end date (if known),
+   so links never expire mid-quarter or during routine end-of-quarter deadline extensions. */
+function computeTokenExpiryIso_(term, nowDate, ttlDaysOverride) {
+  const cfg = C_();
+  const begin = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  const ttlDays = (ttlDaysOverride !== undefined && ttlDaysOverride !== null && Number(ttlDaysOverride) > 0)
+    ? Number(ttlDaysOverride)
+    : Number(cfg.TOKEN_TTL_DAYS || 90);
+  let expiryMs = begin.getTime() + ttlDays * DAY_MS_;
+  const end = quarterEndDate_(term);
+  if (end && !isNaN(end.getTime())) {
+    const graceMs = end.getTime() + TOKEN_GRACE_DAYS_AFTER_QUARTER_ * DAY_MS_;
+    if (graceMs > expiryMs) expiryMs = graceMs;
+  }
+  return new Date(expiryMs).toISOString();
+}
+
+/* When the current step started: prefers explicit stepStartedAt in Data_Payload, then stage
+   timestamps/Created_Date, falling back to Token_Expiry - TOKEN_TTL_DAYS for legacy rows. */
 function stepStartFromExpiry_(expiry) {
   const exp = new Date(expiry);
   if (isNaN(exp.getTime())) return new Date();
   return new Date(exp.getTime() - C_().TOKEN_TTL_DAYS * DAY_MS_);
+}
+
+function stepStartForRow_(row) {
+  const payload = (row && row.dataPayload && typeof row.dataPayload === 'object') ? row.dataPayload : {};
+  const candidates = [payload.stepStartedAt];
+  const st = String((row && row.status) || '').trim();
+  if (st === 'PROF_EVAL_PENDING') candidates.push(row && row.createdDate);
+  else if (st === 'TA_RESPONSE_PENDING') candidates.push(payload.signatureTimestamp);
+  else if (st === 'PROF_SIGN_PENDING') candidates.push(payload.taSignatureTimestamp);
+  for (let i = 0; i < candidates.length; i++) {
+    if (!candidates[i]) continue;
+    const d = new Date(candidates[i]);
+    if (!isNaN(d.getTime())) return d;
+  }
+  return stepStartFromExpiry_(row && row.tokenExpiry);
 }
 
 /* True once the due day has ended (Pacific time). */
@@ -552,7 +587,7 @@ function defaultSettingsRows_() {
     ['Schedule & Deadlines', 'DUE_DAYS', String(CONFIG.DUE_DAYS), 'Fallback due date (days from step start) when Term is unknown or the quarter already ended'],
     ['Schedule & Deadlines', 'REMINDER_INTERVAL_DAYS', String(CONFIG.REMINDER_INTERVAL_DAYS), 'Days without action before sending a reminder (measured from Last_Action_Date)'],
     ['Schedule & Deadlines', 'MAX_REMINDERS', String(CONFIG.MAX_REMINDERS), 'Automatic reminders sent per step before an overdue row can escalate'],
-    ['Schedule & Deadlines', 'TOKEN_TTL_DAYS', String(CONFIG.TOKEN_TTL_DAYS), 'Days before newly issued or rotated links expire (does not change already-issued Token_Expiry cells)'],
+    ['Schedule & Deadlines', 'TOKEN_TTL_DAYS', String(CONFIG.TOKEN_TTL_DAYS), 'Minimum days before newly issued or extended links expire (links also stay valid at least 60 days past quarter end and auto-extend for verified UW participants)'],
     ['Schedule & Deadlines', 'EVAL_MINUTES', String(CONFIG.EVAL_MINUTES), 'Estimated completion time shown in emails (minutes)']
   ];
 

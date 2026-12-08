@@ -3050,6 +3050,7 @@ function nextLiveEvaluationNumber_(evalRows) {
 
 const TA_EVAL_SETTINGS_TAB_NAME_ = 'Settings';
 const TA_EVAL_SETTINGS_HEADERS_ = ['Section', 'Setting', 'Value', 'Description'];
+const TA_EVAL_TOKEN_GRACE_DAYS_ = 60;
 const TA_EVAL_DEFAULT_DEADLINES_ = {
   prof_eval: 14,
   ta_respond: 7,
@@ -3058,9 +3059,69 @@ const TA_EVAL_DEFAULT_DEADLINES_ = {
   dueDays: 14,
   reminderIntervalDays: 5,
   maxReminders: 2,
-  tokenTtlDays: 30,
+  tokenTtlDays: 90,
   evalMinutes: 10
 };
+
+/**
+ * Pure helper: computes a token expiry ISO string that is at least tokenTtlDays from `nowDate`
+ * AND at least TA_EVAL_TOKEN_GRACE_DAYS_ (60) days past the term's quarter end date (if known),
+ * mirroring ta-evaluation-workflow/Config.gs computeTokenExpiryIso_().
+ */
+function computeTaEvalTokenExpiryIso_(term, nowDate, evalSettings) {
+  const begin = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const es = evalSettings || {};
+  const ttlDays = (es.tokenTtlDays !== undefined && es.tokenTtlDays !== null && Number(es.tokenTtlDays) > 0)
+    ? Number(es.tokenTtlDays)
+    : TA_EVAL_DEFAULT_DEADLINES_.tokenTtlDays;
+  let expiryMs = begin.getTime() + ttlDays * dayMs;
+
+  let end = null;
+  const qKey = typeof quarterKey_ === 'function' ? quarterKey_(term) : null;
+  if (qKey && es.quarterEndDates && es.quarterEndDates[qKey]) {
+    const iso = String(es.quarterEndDates[qKey]).trim();
+    if (isValidTaEvalIsoDate_(iso)) {
+      const p = iso.split('-').map(Number);
+      end = new Date(Date.UTC(p[0], p[1] - 1, p[2], 20, 0, 0));
+    }
+  }
+  if (!end && typeof quarterEndDate_ === 'function') {
+    end = quarterEndDate_(term);
+  }
+  if (end && !isNaN(end.getTime())) {
+    const graceMs = end.getTime() + TA_EVAL_TOKEN_GRACE_DAYS_ * dayMs;
+    if (graceMs > expiryMs) expiryMs = graceMs;
+  }
+  return new Date(expiryMs).toISOString();
+}
+
+/**
+ * Pure helper: recovers the active pending stage for a legacy ESCALATED row from its Data_Payload.
+ */
+function inferPendingStageForTaEvalPayload_(rawPayload) {
+  let payload = {};
+  if (rawPayload && typeof rawPayload === 'object') {
+    payload = rawPayload;
+  } else if (typeof rawPayload === 'string' && rawPayload.trim()) {
+    try {
+      const parsed = JSON.parse(rawPayload);
+      if (parsed && typeof parsed === 'object') payload = parsed;
+    } catch (e) {}
+  }
+  const savedStage = String(payload.escalatedStage || '').trim().toUpperCase();
+  if (savedStage === 'PROF_EVAL_PENDING' || savedStage === 'TA_RESPONSE_PENDING' || savedStage === 'PROF_SIGN_PENDING') {
+    return savedStage;
+  }
+  if (payload.taSignatureName || payload.taSignatureTimestamp ||
+      (payload.responses && (payload.responses.self_eval || payload.responses.context || payload.responses.looking_ahead))) {
+    return 'PROF_SIGN_PENDING';
+  }
+  if (payload.signatureName || payload.signatureTimestamp) {
+    return 'TA_RESPONSE_PENDING';
+  }
+  return 'PROF_EVAL_PENDING';
+}
 
 function isValidTaEvalIsoDate_(iso) {
   const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -3558,10 +3619,8 @@ function launchLiveTaEvaluationsFromApp(opts) {
   const extAuditSh = evalSs.getSheetByName('Audit_Log');
   const extSettings = readExternalTaEvalSettings_(settings, evalSs);
   const evalSettings = extSettings.parsed;
-  const tokenTtlDays = (evalSettings && evalSettings.tokenTtlDays) ? Number(evalSettings.tokenTtlDays) : 30;
   const now = new Date();
   const nowIso = now.toISOString();
-  const tokenExpiryIso = new Date(now.getTime() + tokenTtlDays * 24 * 60 * 60 * 1000).toISOString();
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function setCol(rowNumber, colName, value) {
@@ -3609,12 +3668,23 @@ function launchLiveTaEvaluationsFromApp(opts) {
     }
 
     const token = Utilities.getUuid();
+    const rowTokenExpiryIso = computeTaEvalTokenExpiryIso_(term, now, evalSettings);
+    let existingPayload = {};
+    if (col.Data_Payload !== undefined && row[col.Data_Payload]) {
+      try {
+        const parsedPayload = JSON.parse(String(row[col.Data_Payload]));
+        if (parsedPayload && typeof parsedPayload === 'object') existingPayload = parsedPayload;
+      } catch (e) {}
+    }
+    existingPayload.stepStartedAt = nowIso;
+
     setCol(rowNum, 'Secure_Token', token);
-    setCol(rowNum, 'Token_Expiry', tokenExpiryIso);
+    setCol(rowNum, 'Token_Expiry', rowTokenExpiryIso);
     setCol(rowNum, 'Status', 'PROF_EVAL_PENDING');
     setCol(rowNum, 'Created_Date', nowIso);
     setCol(rowNum, 'Last_Action_Date', nowIso);
     setCol(rowNum, 'Reminder_Count', 0);
+    setCol(rowNum, 'Data_Payload', JSON.stringify(existingPayload));
     setCol(rowNum, 'Payload_Version', 1);
 
     if (extAuditSh) {
@@ -3730,29 +3800,58 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
 
   const row = data[foundIdx];
   const rowNum = foundIdx + 1;
-  const status = String(col.Status !== undefined ? row[col.Status] : '').trim().toUpperCase();
+  const rawStatus = String(col.Status !== undefined ? row[col.Status] : '').trim().toUpperCase();
+  const rawPayloadVal = col.Data_Payload !== undefined ? row[col.Data_Payload] : '';
+  let status = rawStatus;
+  let reopenedFromEscalated = false;
+  if (rawStatus === 'ESCALATED') {
+    status = inferPendingStageForTaEvalPayload_(rawPayloadVal);
+    reopenedFromEscalated = true;
+  }
   if (['PROF_EVAL_PENDING', 'TA_RESPONSE_PENDING', 'PROF_SIGN_PENDING'].indexOf(status) === -1) {
-    throw new Error('Reminders can only be sent for pending evaluations (current status: ' + status + ').');
+    throw new Error('Reminders can only be sent for pending evaluations (current status: ' + rawStatus + ').');
   }
 
   const extSettings = readExternalTaEvalSettings_(settings, evalSs);
   const evalSettings = extSettings.parsed;
-  const tokenTtlDays = (evalSettings && evalSettings.tokenTtlDays) ? Number(evalSettings.tokenTtlDays) : 30;
   const now = new Date();
   const nowIso = now.toISOString();
+  const term = String(col.Term !== undefined ? row[col.Term] : '').trim();
+  const minExpiryIso = computeTaEvalTokenExpiryIso_(term, now, evalSettings);
+  const existingExpVal = col.Token_Expiry !== undefined ? row[col.Token_Expiry] : '';
+  const existingExpMs = existingExpVal ? new Date(existingExpVal).getTime() : NaN;
+  const fourteenDaysAheadMs = now.getTime() + 14 * 24 * 60 * 60 * 1000;
   let token = String(col.Secure_Token !== undefined ? row[col.Secure_Token] : '').trim();
+  let tokenExtended = false;
   if (!token) {
     token = Utilities.getUuid();
     if (col.Secure_Token !== undefined) evalSh.getRange(rowNum, col.Secure_Token + 1).setValue(token);
+    tokenExtended = true;
+  }
+  if (tokenExtended || isNaN(existingExpMs) || existingExpMs < fourteenDaysAheadMs) {
     if (col.Token_Expiry !== undefined) {
-      evalSh.getRange(rowNum, col.Token_Expiry + 1).setValue(new Date(now.getTime() + tokenTtlDays * 24 * 60 * 60 * 1000).toISOString());
+      evalSh.getRange(rowNum, col.Token_Expiry + 1).setValue(minExpiryIso);
     }
+    tokenExtended = true;
+  }
+  if (reopenedFromEscalated) {
+    let payloadObj = {};
+    if (rawPayloadVal && typeof rawPayloadVal === 'string') {
+      try {
+        const parsed = JSON.parse(rawPayloadVal);
+        if (parsed && typeof parsed === 'object') payloadObj = parsed;
+      } catch (e) {}
+    }
+    if (!payloadObj.escalatedAt) payloadObj.escalatedAt = nowIso;
+    if (!payloadObj.escalatedStage) payloadObj.escalatedStage = status;
+    if (col.Status !== undefined) evalSh.getRange(rowNum, col.Status + 1).setValue(status);
+    if (col.Data_Payload !== undefined) evalSh.getRange(rowNum, col.Data_Payload + 1).setValue(JSON.stringify(payloadObj));
   }
 
   const rowObj = {
     Evaluation_ID: targetId,
     Course_Code: String(col.Course_Code !== undefined ? row[col.Course_Code] : '').trim(),
-    Term: String(col.Term !== undefined ? row[col.Term] : '').trim(),
+    Term: term,
     Prof_Name: String(col.Prof_Name !== undefined ? row[col.Prof_Name] : '').trim(),
     Prof_Email: String(col.Prof_Email !== undefined ? row[col.Prof_Email] : '').trim(),
     TA_Name: String(col.TA_Name !== undefined ? row[col.TA_Name] : '').trim(),
@@ -3814,7 +3913,9 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     evalId: targetId,
     recipient: mail.to,
     status: status,
-    reminderCount: nextCount
+    reminderCount: nextCount,
+    tokenExtended: tokenExtended,
+    reopenedFromEscalated: reopenedFromEscalated
   };
 }
 
@@ -3993,6 +4094,70 @@ function saveLiveTaEvalDeadlineSettings(payload) {
   try { SpreadsheetApp.flush(); } catch (e) {}
 
   const afterExt = readExternalTaEvalSettings_(settings, evalSs);
+
+  // Sync open rows for the updated quarter: extend Token_Expiry in-place (preserving Secure_Token)
+  // and reopen any legacy ESCALATED rows so extending deadlines immediately restores instructor/TA access.
+  let extendedTokenCount = 0;
+  let reopenedEscalatedCount = 0;
+  const evalTabName = String(settings.TA_EVAL_SHEET_NAME || CONFIG.TA_EVAL_SHEET_NAME || 'TA_Evaluations').trim();
+  const evalSh = evalSs.getSheetByName(evalTabName);
+  if (evalSh && evalSh.getLastRow() > 1) {
+    const evalData = evalSh.getDataRange().getValues();
+    const evalHeaders = (evalData[0] || []).map(function (h) { return String(h || '').trim(); });
+    const eCol = {};
+    evalHeaders.forEach(function (h, i) { if (h) eCol[h] = i; });
+    if (eCol.Term !== undefined && eCol.Status !== undefined) {
+      const nowSync = new Date();
+      const nowSyncIso = nowSync.toISOString();
+      const targetMinExpiryIso = computeTaEvalTokenExpiryIso_(clean.quarter, nowSync, afterExt.parsed);
+      const targetMinExpiryMs = new Date(targetMinExpiryIso).getTime();
+      const openSet = {
+        PROF_EVAL_PENDING: true,
+        TA_RESPONSE_PENDING: true,
+        PROF_SIGN_PENDING: true,
+        ESCALATED: true
+      };
+      for (let r = 1; r < evalData.length; r++) {
+        const row = evalData[r];
+        const rowNum = r + 1;
+        const st = String(row[eCol.Status] || '').trim().toUpperCase();
+        if (!openSet[st]) continue;
+        const rowTermCanon = normalizeTermForEval_(row[eCol.Term]);
+        if (rowTermCanon !== clean.quarter) continue;
+
+        if (eCol.Token_Expiry !== undefined) {
+          const curExpVal = row[eCol.Token_Expiry];
+          const curExpMs = curExpVal ? new Date(curExpVal).getTime() : NaN;
+          if (isNaN(curExpMs) || curExpMs < targetMinExpiryMs) {
+            evalSh.getRange(rowNum, eCol.Token_Expiry + 1).setValue(targetMinExpiryIso);
+            extendedTokenCount++;
+          }
+        }
+        if (st === 'ESCALATED') {
+          const rawPayload = eCol.Data_Payload !== undefined ? row[eCol.Data_Payload] : '';
+          const recoveredStage = inferPendingStageForTaEvalPayload_(rawPayload);
+          let payloadObj = {};
+          if (rawPayload && typeof rawPayload === 'string') {
+            try {
+              const parsed = JSON.parse(rawPayload);
+              if (parsed && typeof parsed === 'object') payloadObj = parsed;
+            } catch (e) {}
+          }
+          if (!payloadObj.escalatedAt) payloadObj.escalatedAt = nowSyncIso;
+          if (!payloadObj.escalatedStage) payloadObj.escalatedStage = recoveredStage;
+          evalSh.getRange(rowNum, eCol.Status + 1).setValue(recoveredStage);
+          if (eCol.Reminder_Count !== undefined) evalSh.getRange(rowNum, eCol.Reminder_Count + 1).setValue(0);
+          if (eCol.Last_Action_Date !== undefined) evalSh.getRange(rowNum, eCol.Last_Action_Date + 1).setValue(nowSyncIso);
+          if (eCol.Data_Payload !== undefined) evalSh.getRange(rowNum, eCol.Data_Payload + 1).setValue(JSON.stringify(payloadObj));
+          reopenedEscalatedCount++;
+        }
+      }
+      if (extendedTokenCount > 0 || reopenedEscalatedCount > 0) {
+        try { SpreadsheetApp.flush(); } catch (e) {}
+      }
+    }
+  }
+
   const beforeSummary = {
     quarter: clean.quarter,
     quarterEndDate: beforeParsed.quarterEndDates[clean.quarter] || '',
@@ -4001,7 +4166,9 @@ function saveLiveTaEvalDeadlineSettings(payload) {
   const afterSummary = {
     quarter: clean.quarter,
     quarterEndDate: clean.quarterEndDate,
-    stepDaysBeforeEnd: clean.stepDaysBeforeEnd
+    stepDaysBeforeEnd: clean.stepDaysBeforeEnd,
+    extendedTokenCount: extendedTokenCount,
+    reopenedEscalatedCount: reopenedEscalatedCount
   };
 
   const extAuditSh = evalSs.getSheetByName('Audit_Log');
@@ -4014,7 +4181,12 @@ function saveLiveTaEvalDeadlineSettings(payload) {
         'SETTINGS',
         JSON.stringify(beforeSummary),
         JSON.stringify(afterSummary),
-        JSON.stringify({ source: 'ta-allocation-workflow', updatedKeys: updates.map(function (u) { return u.setting; }) }),
+        JSON.stringify({
+          source: 'ta-allocation-workflow',
+          updatedKeys: updates.map(function (u) { return u.setting; }),
+          extendedTokenCount: extendedTokenCount,
+          reopenedEscalatedCount: reopenedEscalatedCount
+        }),
         ''
       ]);
     } catch (extAudErr) {}
@@ -4022,7 +4194,9 @@ function saveLiveTaEvalDeadlineSettings(payload) {
 
   logAudit_('UPDATE_TA_EVAL_DEADLINES', 'Settings', clean.quarter, JSON.stringify(beforeSummary), JSON.stringify(afterSummary), {
     source: 'launch-step-8',
-    actor: actor
+    actor: actor,
+    extendedTokenCount: extendedTokenCount,
+    reopenedEscalatedCount: reopenedEscalatedCount
   });
 
   return {
@@ -4038,7 +4212,9 @@ function saveLiveTaEvalDeadlineSettings(payload) {
     reminderIntervalDays: afterExt.parsed.reminderIntervalDays,
     maxReminders: afterExt.parsed.maxReminders,
     tokenTtlDays: afterExt.parsed.tokenTtlDays,
-    quarterEndDates: afterExt.parsed.quarterEndDates
+    quarterEndDates: afterExt.parsed.quarterEndDates,
+    extendedTokenCount: extendedTokenCount,
+    reopenedEscalatedCount: reopenedEscalatedCount
   };
 }
 
@@ -4237,6 +4413,12 @@ function normalizeTaEvaluationForWorkbench_(rawRow, opts) {
     evalBasis
   );
 
+  const escalatedAt = strVal(payload.escalatedAt);
+  const isEscalated = Boolean(
+    status === 'ESCALATED' ||
+    (escalatedAt && ['PROF_EVAL_PENDING', 'TA_RESPONSE_PENDING', 'PROF_SIGN_PENDING'].indexOf(status) !== -1)
+  );
+
   return {
     evaluationId: evalId,
     sourceAssignmentId: strVal(row.Source_Assignment_ID || payload.sourceAssignmentId),
@@ -4247,6 +4429,8 @@ function normalizeTaEvaluationForWorkbench_(rawRow, opts) {
     taName: strVal(row.TA_Name || row.taName),
     taEmail: strVal(row.TA_Email || row.taEmail),
     status: status,
+    isEscalated: isEscalated,
+    escalatedAt: escalatedAt,
     isSafeMode: isSafeMode,
     reminderCount: Number(row.Reminder_Count || 0) || 0,
     createdDate: strVal(row.Created_Date),
@@ -4403,7 +4587,7 @@ function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) 
     else liveCount++;
     const st = String(r.status || '').toUpperCase().trim();
     if (st === 'COMPLETED' || st === 'PDF_GENERATING') completed++;
-    else if (st === 'ESCALATED' || st === 'OVERDUE' || st === 'EXPIRED') escalated++;
+    else if (st === 'ESCALATED' || st === 'OVERDUE' || st === 'EXPIRED' || r.isEscalated) escalated++;
     else if (st === 'NOT_STARTED' || !st) notStarted++;
     else inProgress++;
   });
@@ -4478,6 +4662,8 @@ if (typeof module !== 'undefined' && module.exports) {
     nextLiveEvaluationNumber_,
     parseExternalTaEvalSettings_,
     readExternalTaEvalSettings_,
+    computeTaEvalTokenExpiryIso_,
+    inferPendingStageForTaEvalPayload_,
     liveTaEvalDueDate_,
     validateTaEvalDeadlineUpdate_,
     getLiveTaEvalDeadlineSettings,

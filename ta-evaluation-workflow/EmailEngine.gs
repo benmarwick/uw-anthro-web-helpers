@@ -461,8 +461,9 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
 }
 
 function sendReminderEmail_(params) {
-  const { email, name, action, link, evaluationId, courseCode, term, reminderCount, taName, profName, tokenExpiry } = params;
-  const started = stepStartFromExpiry_(tokenExpiry);
+  const { email, name, action, link, evaluationId, courseCode, term, reminderCount, taName, profName, tokenExpiry, stepStartedAt } = params;
+  const parsedStart = stepStartedAt ? new Date(stepStartedAt) : null;
+  const started = (parsedStart && !isNaN(parsedStart.getTime())) ? parsedStart : stepStartFromExpiry_(tokenExpiry);
   const due = dueDateForStep_(term, stageActionForStatus_(action), started);
   const daysWaiting = Math.max(1, Math.floor((Date.now() - started.getTime()) / DAY_MS_));
   const last = reminderCount >= C_().MAX_REMINDERS;
@@ -552,7 +553,7 @@ function sendEscalationEmail_(params) {
       )
     ],
     after: [
-      t_('Please follow up directly with the responsible party to complete this evaluation.')
+      t_('Please follow up directly with the responsible party to complete this evaluation. Their form link remains open so they can submit immediately without needing a manual unlock.')
     ]
   });
 

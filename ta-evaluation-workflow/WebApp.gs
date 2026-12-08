@@ -34,15 +34,15 @@ function handleRequest_(e) {
   }
 
   if (!token) {
-    return renderError_('This link is incomplete. Open the link from your email again.');
+    return renderError_('This link is incomplete. Open the link from your email again, or choose one of your open evaluations below.', findOpenRowsForActiveUser_());
   }
   if (!isTokenShape_(token)) {
-    return renderError_('Invalid or expired evaluation link.');
+    return renderError_('This evaluation link is invalid or outdated. If you have an open evaluation, you can open it below.', findOpenRowsForActiveUser_());
   }
 
   const row = findRowByToken_(token);
   if (!row) {
-    return renderError_('Invalid or expired evaluation link.');
+    return renderError_('This evaluation link is outdated or has been replaced by a newer step link. If you have an open evaluation, you can open it below.', findOpenRowsForActiveUser_());
   }
   if (row.status === C_().STATUSES.COMPLETED) {
     return renderCompleted_('This evaluation is finalized. Check your email for the PDF copy.');
@@ -50,20 +50,22 @@ function handleRequest_(e) {
   if (row.status === C_().STATUSES.PDF_GENERATING) {
     return renderCompleted_('This evaluation is signed. The PDF will be emailed to the instructor, the TA, and the Graduate Program Coordinator within a few minutes.');
   }
-  if (isTokenExpired_(row.tokenExpiry)) {
-    return renderError_('This link has expired. Contact the coordinator for a new link.');
-  }
 
   // The stage comes from the row's status, not from the link's action parameter.
-  const stage = stageActionForStatus_(row.status);
+  // Legacy ESCALATED rows map back to their pending stage so overdue users are never locked out.
+  const effectiveStatus = effectiveStatusForAccess_(row);
+  const stage = stageActionForStatus_(effectiveStatus);
   if (!stage) {
-    return renderError_('This evaluation is not open for input right now. Contact the coordinator.');
+    return renderError_('This evaluation is not open for input right now. Contact the coordinator.', findOpenRowsForActiveUser_());
   }
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
-    return renderError_(access.error);
+    return renderError_(access.error, findOpenRowsForActiveUser_());
   }
+
+  // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens.
+  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
 
   const nonce = C_().SECURITY.CSP_NONCE_ENABLED ? validateCspNonce_() : null;
   const html = HtmlService.createTemplateFromFile('Index');
@@ -162,6 +164,9 @@ function submitForm(token, action, payload, timesheet) {
       if (action === 'prof_sign') { fields.profSignatureTimestamp = now; fields.profSignatureEmail = email; }
 
       updatedPayload = mergePayload_(row.dataPayload, fields);
+      updatedPayload.stepStartedAt = now;
+      updatedPayload.escalatedAt = '';
+      updatedPayload.escalatedStage = '';
       if (JSON.stringify(updatedPayload).length > MAX_PAYLOAD_CHARS_) {
         return { success: false, error: 'Your text is too long to save. Please shorten your answers and try again.' };
       }
@@ -169,7 +174,7 @@ function submitForm(token, action, payload, timesheet) {
       // Keep the existing token on prof_sign so the emailed link opens CompletedView while PDF_GENERATING or COMPLETED.
       if (shouldRotateToken) {
         row.secureToken = Utilities.getUuid();
-        row.tokenExpiry = new Date(Date.now() + C_().TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        row.tokenExpiry = computeTokenExpiryIso_(row.term, new Date(now));
       }
       updateRow_(row.rowNum, {
         status: nextStatus,
@@ -406,9 +411,49 @@ function jsonResponse_(obj, statusCode = 200) {
   return output;
 }
 
-function renderError_(message) {
+/* Finds open evaluations waiting on the currently signed-in UW user so stale/rotated links
+   can self-recover without exposing any other participant's rows or tokens. */
+function findOpenRowsForActiveUser_() {
+  const email = activeEmail_();
+  if (!email) return [];
+  try {
+    const m = readMasterRows_();
+    const out = [];
+    const stageLabels = {
+      prof_eval: 'Step 1: Instructor Evaluation',
+      ta_respond: 'Step 2: TA Response',
+      prof_sign: 'Step 3: Instructor Sign-Off'
+    };
+    const appUrl = C_().APP_URL;
+    for (let r = 1; r < m.data.length; r++) {
+      const row = rowObject_(m.data, m.col, r);
+      if (!row.evaluationId || !isTokenShape_(row.secureToken)) continue;
+      if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING || row.status === C_().STATUSES.NOT_STARTED) continue;
+      const effectiveStatus = effectiveStatusForAccess_(row);
+      const stage = stageActionForStatus_(effectiveStatus);
+      if (!stage) continue;
+      if (addressProblem_(row.profEmail, row.taEmail)) continue;
+      const expected = normEmail_(stage === 'ta_respond' ? row.taEmail : row.profEmail);
+      if (!expected || expected !== email) continue;
+      out.push({
+        evaluationId: row.evaluationId,
+        courseCode: row.courseCode,
+        term: row.term,
+        taName: row.taName,
+        stageLabel: stageLabels[stage] || stage,
+        url: appUrl + '?action=' + stage + '&token=' + row.secureToken
+      });
+    }
+    return out;
+  } catch (err) {
+    return [];
+  }
+}
+
+function renderError_(message, openLinks) {
   const html = HtmlService.createTemplateFromFile('ErrorView');
   html.message = message;
+  html.openLinks = Array.isArray(openLinks) ? openLinks : [];
   html.privacyUrl = POLICY_LINKS_.privacy;
   return html.evaluate().setTitle('Error').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -442,12 +487,14 @@ function handleRegenToken_(e) {
     if (data[r][col.Evaluation_ID] === evalId) {
       var rotated = rotateToken_(evalId);
       if (rotated) {
-        var status = data[r][col.Status];
-        var action = 'prof_eval';
-        if (status === 'TA_RESPONSE_PENDING') action = 'ta_respond';
-        else if (status === 'PROF_SIGN_PENDING') action = 'prof_sign';
-        var link = C_().APP_URL + '?action=' + action + '&token=' + rotated.token;
-        return ContentService.createTextOutput(JSON.stringify({success: true, token: rotated.token, link: link, status: status}))
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          token: rotated.token,
+          expiry: rotated.expiry,
+          link: rotated.link,
+          status: rotated.status,
+          reopened: rotated.reopened
+        }))
           .setMimeType(ContentService.MimeType.JSON);
       }
       return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Token rotation failed'}))

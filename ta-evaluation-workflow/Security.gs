@@ -91,28 +91,110 @@ function rotateToken_(evaluationId) {
 
   for (let r = 1; r < data.length; r++) {
     if (data[r][col.Evaluation_ID] === evaluationId) {
+      const row = rowObject_(data, col, r);
+      const now = new Date();
+      const nowIso = now.toISOString();
       const newToken = Utilities.getUuid();
-      const newExpiry = new Date(Date.now() + C_().TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+      const newExpiryIso = computeTokenExpiryIso_(row.term, now);
+      const oldStatus = row.status;
+      const effectiveStatus = effectiveStatusForAccess_(row);
+      const reopened = oldStatus === C_().STATUSES.ESCALATED && effectiveStatus !== oldStatus;
 
       sheet.getRange(r + 1, col.Secure_Token + 1).setValue(newToken);
-      sheet.getRange(r + 1, col.Token_Expiry + 1).setValue(newExpiry.toISOString());
+      sheet.getRange(r + 1, col.Token_Expiry + 1).setValue(newExpiryIso);
+
+      if (reopened) {
+        const updatedPayload = Object.assign({}, row.dataPayload || {});
+        if (!updatedPayload.escalatedAt) updatedPayload.escalatedAt = nowIso;
+        if (!updatedPayload.escalatedStage) updatedPayload.escalatedStage = effectiveStatus;
+        sheet.getRange(r + 1, col.Status + 1).setValue(effectiveStatus);
+        if (col.Reminder_Count !== undefined) sheet.getRange(r + 1, col.Reminder_Count + 1).setValue(0);
+        if (col.Last_Action_Date !== undefined) sheet.getRange(r + 1, col.Last_Action_Date + 1).setValue(nowIso);
+        if (col.Data_Payload !== undefined) sheet.getRange(r + 1, col.Data_Payload + 1).setValue(JSON.stringify(updatedPayload));
+      }
 
       logEvent_({
         action: C_().ACTIONS.TOKEN_REGENERATED,
         evaluationId,
-        oldStatus: data[r][col.Status],
-        newStatus: data[r][col.Status],
-        details: { reason: 'rotation' },
-        actorEmail: 'SYSTEM'
+        oldStatus: oldStatus,
+        newStatus: reopened ? effectiveStatus : oldStatus,
+        details: { reason: 'rotation', reopenedFromEscalated: reopened },
+        actorEmail: activeEmail_() || 'SYSTEM'
       });
 
-      logInfo_('Security.rotateToken', `Token rotated for ${evaluationId}`, { evaluationId });
+      logInfo_('Security.rotateToken', `Token rotated for ${evaluationId}`, { evaluationId, reopenedFromEscalated: reopened });
       SpreadsheetApp.flush();
 
-      return { token: newToken, expiry: newExpiry.toISOString() };
+      const finalStatus = reopened ? effectiveStatus : oldStatus;
+      const action = stageActionForStatus_(finalStatus) || 'prof_eval';
+      const link = C_().APP_URL + '?action=' + action + '&token=' + newToken;
+      return {
+        token: newToken,
+        expiry: newExpiryIso,
+        status: finalStatus,
+        action: action,
+        link: link,
+        reopened: reopened
+      };
     }
   }
   return null;
+}
+
+/* Extends Token_Expiry in-place (preserving Secure_Token so existing emailed links keep working)
+   and reopens legacy ESCALATED rows to their pending stage. */
+function extendTokenExpiryInPlace_(evaluationId, nowDate) {
+  const row = findRowByEvaluationId_(evaluationId);
+  if (!row) return null;
+  if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) return null;
+
+  const now = (nowDate instanceof Date && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  const nowIso = now.toISOString();
+  const effectiveStatus = effectiveStatusForAccess_(row);
+  const reopened = row.status === C_().STATUSES.ESCALATED && effectiveStatus !== row.status;
+  const minExpiryIso = computeTokenExpiryIso_(row.term, now);
+  const existingExpMs = row.tokenExpiry ? new Date(row.tokenExpiry).getTime() : NaN;
+  const minExpMs = new Date(minExpiryIso).getTime();
+  const needsExpiryUpdate = isNaN(existingExpMs) || existingExpMs < minExpMs;
+  const token = isTokenShape_(row.secureToken) ? row.secureToken : Utilities.getUuid();
+  const tokenCreated = token !== row.secureToken;
+
+  const updates = {};
+  if (tokenCreated) updates.secureToken = token;
+  if (needsExpiryUpdate || tokenCreated) updates.tokenExpiry = minExpiryIso;
+  if (reopened) {
+    const updatedPayload = Object.assign({}, row.dataPayload || {});
+    if (!updatedPayload.escalatedAt) updatedPayload.escalatedAt = nowIso;
+    if (!updatedPayload.escalatedStage) updatedPayload.escalatedStage = effectiveStatus;
+    updates.status = effectiveStatus;
+    updates.reminderCount = 0;
+    updates.lastActionDate = nowIso;
+    updates.dataPayload = updatedPayload;
+  }
+
+  if (Object.keys(updates).length > 0) {
+    updateRow_(row.rowNum, updates);
+    logEvent_({
+      action: C_().ACTIONS.TOKEN_REGENERATED,
+      evaluationId: row.evaluationId,
+      oldStatus: row.status,
+      newStatus: reopened ? effectiveStatus : row.status,
+      details: { reason: 'extend_in_place', tokenCreated: tokenCreated, reopenedFromEscalated: reopened },
+      actorEmail: activeEmail_() || 'SYSTEM'
+    });
+  }
+
+  const finalStatus = reopened ? effectiveStatus : row.status;
+  const action = stageActionForStatus_(finalStatus) || 'prof_eval';
+  return {
+    token: token,
+    expiry: updates.tokenExpiry || row.tokenExpiry,
+    status: finalStatus,
+    action: action,
+    link: C_().APP_URL + '?action=' + action + '&token=' + token,
+    reopened: reopened,
+    extended: needsExpiryUpdate || tokenCreated
+  };
 }
 
 function protectAdminSheets_() {
@@ -172,9 +254,19 @@ function generateCspHeader_(nonce) {
 }
 
 function isTokenExpired_(expiryStr) {
-  // A launched row always has an expiry; a missing one is treated as expired.
+  // A launched row always has an expiry; a missing or unparseable one is treated as expired.
   if (!expiryStr) return true;
-  return new Date(expiryStr) < new Date();
+  const t = new Date(expiryStr).getTime();
+  if (isNaN(t)) return true;
+  return t < Date.now();
+}
+
+function isTokenExpiringSoon_(expiryStr, minRemainingDays) {
+  if (!expiryStr) return true;
+  const t = new Date(expiryStr).getTime();
+  if (isNaN(t)) return true;
+  const days = (minRemainingDays !== undefined && minRemainingDays !== null) ? Number(minRemainingDays) : 14;
+  return t < (Date.now() + days * DAY_MS_);
 }
 
 function getCurrentUserEmailSafe_() {
@@ -245,6 +337,89 @@ function stageActionForStatus_(status) {
   return STAGE_ACTIONS_[status] || null;
 }
 
+/* Recovers the active pending stage for any legacy row whose Status was overwritten with ESCALATED. */
+function inferPendingStageForEscalatedRow_(row) {
+  const payload = (row && row.dataPayload && typeof row.dataPayload === 'object') ? row.dataPayload : {};
+  if (payload.escalatedStage && STAGE_ACTIONS_[payload.escalatedStage]) {
+    return payload.escalatedStage;
+  }
+  if (payload.taSignatureName || payload.taSignatureTimestamp ||
+      (payload.responses && (payload.responses.self_eval || payload.responses.context || payload.responses.looking_ahead))) {
+    return C_().STATUSES.PROF_SIGN_PENDING;
+  }
+  if (payload.signatureName || payload.signatureTimestamp) {
+    return C_().STATUSES.TA_RESPONSE_PENDING;
+  }
+  return C_().STATUSES.PROF_EVAL_PENDING;
+}
+
+/* Returns the effective workflow status for access control: legacy ESCALATED rows map back to
+   their open pending stage so overdue instructors/TAs are never locked out. */
+function effectiveStatusForAccess_(row) {
+  if (!row) return '';
+  if (row.status === C_().STATUSES.ESCALATED) {
+    return inferPendingStageForEscalatedRow_(row);
+  }
+  return row.status;
+}
+
+/* Self-heals an open row for a verified UW participant (checkStageAccess_ MUST already have passed):
+   1) Reopens legacy ESCALATED rows back to their active pending stage while preserving escalatedAt.
+   2) Auto-extends expired Token_Expiry in-place (preserving Secure_Token) so verified users are
+      never locked out after deadline extensions or long quarters. */
+function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail) {
+  if (!row) return false;
+  const wasEscalated = row.status === C_().STATUSES.ESCALATED && effectiveStatus && effectiveStatus !== row.status;
+  const wasExpired = isTokenExpired_(row.tokenExpiry);
+  if (!wasEscalated && !wasExpired) return false;
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const oldStatus = row.status;
+  const updates = {};
+
+  if (wasEscalated) {
+    const updatedPayload = Object.assign({}, row.dataPayload || {});
+    if (!updatedPayload.escalatedAt) updatedPayload.escalatedAt = nowIso;
+    if (!updatedPayload.escalatedStage) updatedPayload.escalatedStage = effectiveStatus;
+    updates.status = effectiveStatus;
+    updates.reminderCount = 0;
+    updates.lastActionDate = nowIso;
+    updates.dataPayload = updatedPayload;
+    row.status = effectiveStatus;
+    row.reminderCount = 0;
+    row.lastActionDate = nowIso;
+    row.dataPayload = updatedPayload;
+  }
+
+  if (wasExpired) {
+    const newExpiryIso = computeTokenExpiryIso_(row.term, now);
+    updates.tokenExpiry = newExpiryIso;
+    row.tokenExpiry = newExpiryIso;
+  }
+
+  try {
+    updateRow_(row.rowNum, updates);
+    logEvent_({
+      action: C_().ACTIONS.TOKEN_REGENERATED,
+      evaluationId: row.evaluationId,
+      oldStatus: oldStatus,
+      newStatus: row.status,
+      details: {
+        reason: 'auto_recovered_for_verified_user',
+        reopenedFromEscalated: wasEscalated,
+        autoExtendedExpiry: wasExpired
+      },
+      actorEmail: actorEmail || activeEmail_() || 'SYSTEM'
+    });
+  } catch (err) {
+    logWarn_('Security.ensureRowAccessibleForVerifiedUser', 'Could not persist auto-recovery', {
+      evaluationId: row.evaluationId, error: err.message
+    });
+  }
+  return true;
+}
+
 function pickStageFields_(action, payload) {
   const allowed = STAGE_FIELDS_[action] || [];
   const out = {};
@@ -277,7 +452,8 @@ function checkStageAccess_(row, action) {
   return { ok: true, email: email };
 }
 
-/* Loads the row for a token and checks expiry, stage and identity.
+/* Loads the row for a token and checks stage, identity, and auto-recovers expired/escalated access
+   for verified UW participants.
    requiredAction: the stage the caller wants to act on.
    Returns { row, email } or { error }. */
 function loadAuthorizedRow_(token, requiredAction) {
@@ -286,14 +462,15 @@ function loadAuthorizedRow_(token, requiredAction) {
   if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) {
     return { error: 'This evaluation has already been signed and is closed for input.' };
   }
-  if (isTokenExpired_(row.tokenExpiry)) return { error: 'This link has expired. Contact the coordinator for a new link.' };
-  const stage = stageActionForStatus_(row.status);
+  const effectiveStatus = effectiveStatusForAccess_(row);
+  const stage = stageActionForStatus_(effectiveStatus);
   if (!stage || stage !== requiredAction) return { error: 'This step is not open for input.' };
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
     logWarn_('Security.loadAuthorizedRow', 'Access refused', { evaluationId: row.evaluationId, action: requiredAction, user: activeEmail_() || 'ANONYMOUS' });
     return { error: access.error };
   }
+  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
   return { row: row, email: access.email };
 }
 

@@ -39,14 +39,41 @@ function checkRemindersAndEscalations_() {
       row = findRowByEvaluationId_(seen.evaluationId);
       if (!row || row.status !== seen.status || String(row.lastActionDate) !== String(seen.lastActionDate) || !isDue(row, now)) return;
       const count = Number(row.reminderCount) || 0;
+      const nowIso = now.toISOString();
+      const needsTokenRefresh = !isTokenShape_(row.secureToken) || isTokenExpiringSoon_(row.tokenExpiry, 14);
+      const refreshedToken = isTokenShape_(row.secureToken) ? row.secureToken : Utilities.getUuid();
+      const refreshedExpiry = needsTokenRefresh ? computeTokenExpiryIso_(row.term, now) : row.tokenExpiry;
+
       if (count < C_().MAX_REMINDERS) {
-        updateRow_(row.rowNum, { reminderCount: count + 1, lastActionDate: now.toISOString() });
+        const updates = { reminderCount: count + 1, lastActionDate: nowIso };
+        if (needsTokenRefresh) {
+          updates.secureToken = refreshedToken;
+          updates.tokenExpiry = refreshedExpiry;
+          row.secureToken = refreshedToken;
+          row.tokenExpiry = refreshedExpiry;
+        }
+        updateRow_(row.rowNum, updates);
         act = { kind: 'reminder', count: count + 1 };
       } else {
-        // Out of reminders: escalate only once the step is past its due date.
-        const due = dueDateForStep_(row.term, stageActionForStatus_(row.status), stepStartFromExpiry_(row.tokenExpiry));
+        // Out of reminders: escalate only once per stage, and only once the step is past its due date.
+        // Keep Status in its pending stage so the form remains open when the coordinator follows up.
+        const payload = (row.dataPayload && typeof row.dataPayload === 'object') ? row.dataPayload : {};
+        if (payload.escalatedAt && payload.escalatedStage === row.status) return;
+        const due = dueDateForStep_(row.term, stageActionForStatus_(row.status), stepStartForRow_(row));
         if (!isPastDue_(due)) return;
-        updateRow_(row.rowNum, { status: C_().STATUSES.ESCALATED });
+        const updatedPayload = Object.assign({}, payload, {
+          escalatedAt: nowIso,
+          escalatedStage: row.status
+        });
+        const updates = { dataPayload: updatedPayload };
+        if (needsTokenRefresh) {
+          updates.secureToken = refreshedToken;
+          updates.tokenExpiry = refreshedExpiry;
+          row.secureToken = refreshedToken;
+          row.tokenExpiry = refreshedExpiry;
+        }
+        updateRow_(row.rowNum, updates);
+        row.dataPayload = updatedPayload;
         act = { kind: 'escalate', days: Math.max(1, Math.floor((now - due) / dayMs)) };
       }
     } finally {
@@ -66,8 +93,8 @@ function checkRemindersAndEscalations_() {
     } else {
       logEvent_({
         action: C_().ACTIONS.ESCALATED, evaluationId: row.evaluationId,
-        oldStatus: row.status, newStatus: C_().STATUSES.ESCALATED,
-        details: { stage: row.status, adminNotified: true },
+        oldStatus: row.status, newStatus: row.status,
+        details: { stage: row.status, adminNotified: true, formKeptOpen: true },
         actorEmail: 'SYSTEM'
       });
       sendEscalationEmail_({
@@ -80,12 +107,13 @@ function checkRemindersAndEscalations_() {
 
 /* Reminder for the person whose turn it is, with the row's current link. */
 function sendReminderForRow_(row, reminderCount) {
-  const profTurn = row.status === C_().STATUSES.PROF_EVAL_PENDING || row.status === C_().STATUSES.PROF_SIGN_PENDING;
-  const action = stageActionForStatus_(row.status);
+  const effectiveStatus = effectiveStatusForAccess_(row);
+  const profTurn = effectiveStatus === C_().STATUSES.PROF_EVAL_PENDING || effectiveStatus === C_().STATUSES.PROF_SIGN_PENDING;
+  const action = stageActionForStatus_(effectiveStatus);
   sendReminderEmail_({
     email: profTurn ? row.profEmail : row.taEmail,
     name: profTurn ? row.profName : row.taName,
-    action: row.status,
+    action: effectiveStatus,
     link: C_().APP_URL + '?action=' + action + '&token=' + row.secureToken,
     evaluationId: row.evaluationId,
     courseCode: row.courseCode,
@@ -93,7 +121,8 @@ function sendReminderForRow_(row, reminderCount) {
     reminderCount: reminderCount,
     taName: row.taName,
     profName: row.profName,
-    tokenExpiry: row.tokenExpiry
+    tokenExpiry: row.tokenExpiry,
+    stepStartedAt: stepStartForRow_(row).toISOString()
   });
 }
 

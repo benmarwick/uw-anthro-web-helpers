@@ -2189,7 +2189,7 @@
             (dlTabUrl ? ('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(dlTabUrl) + '"' + tipAttrs(allSettingsLinkTip) + '>All settings in TA_Evaluations → Settings tab ↗</a>') : '') +
             renderStatusSpan('taEvalDeadlinesMsg') +
           '</div>' +
-          '<p class="muted" style="margin:4px 0 0;font-size:11px">Updates upcoming invites, reminders, and escalations in both apps (negative numbers set days after quarter end). Quarter End affects only the selected quarter; day offsets apply to all quarters. Already-sent emails, existing <code>Token_Expiry</code> cells, and already-<code>ESCALATED</code> rows do not change automatically.</p>' +
+          '<p class="muted" style="margin:4px 0 0;font-size:11px">Updates upcoming invites, reminders, and escalations in both apps (negative numbers set days after quarter end). Quarter End affects only the selected quarter; day offsets apply to all quarters. Saving automatically extends <code>Token_Expiry</code> on open rows for the selected quarter (keeping existing emailed links valid) and reopens any legacy <code>ESCALATED</code> rows.</p>' +
         '</div>';
 
       let evalPushCardHtml = '';
@@ -3215,7 +3215,10 @@
             });
           }
           updateTaEvalDeadlinePreviews();
-          setMsg('taEvalDeadlinesMsg', 'Saved ' + canon + ' end (' + payload.quarterEndDate + ') and offsets (' + payload.profEvalDays + ' / ' + payload.taRespondDays + ' / ' + payload.profSignDays + ') to TA_Evaluations Settings.', 'ok');
+          const syncNotes = [];
+          if (r && Number(r.extendedTokenCount || 0) > 0) syncNotes.push('extended ' + Number(r.extendedTokenCount) + ' open link expiry');
+          if (r && Number(r.reopenedEscalatedCount || 0) > 0) syncNotes.push('reopened ' + Number(r.reopenedEscalatedCount) + ' escalated row(s)');
+          setMsg('taEvalDeadlinesMsg', 'Saved ' + canon + ' end (' + payload.quarterEndDate + ') and offsets (' + payload.profEvalDays + ' / ' + payload.taRespondDays + ' / ' + payload.profSignDays + ') to TA_Evaluations Settings' + (syncNotes.length ? (' (' + syncNotes.join('; ') + ')') : '') + '.', 'ok');
           loadDashboard();
         })
         .withFailureHandler(e => {

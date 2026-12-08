@@ -20,6 +20,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Protect Admin Sheets', 'protectAdminSheetsNow')
     .addItem('Regenerate Token for Evaluation', 'regenerateTokenPrompt')
+    .addItem('Unlock & Extend Open Evaluations', 'unlockAndExtendOpenEvaluations')
     .addItem('Fix Corrupted Task Keys', 'fixCorruptedTaskKeys')
     .addSeparator()
     .addItem('Create/Refresh All Triggers', 'createAllTriggers')
@@ -85,7 +86,7 @@ function launchEvaluations() {
   headers.forEach((h, i) => { col[h] = i; });
 
   const now = new Date();
-  const tokenExpiry = new Date(now.getTime() + C_().TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const nowIso = now.toISOString();
   let launched = 0;
   const skipped = [];
   const unknownTerms = [];
@@ -112,13 +113,19 @@ function launchEvaluations() {
         sheet.getRange(r + 1, col.Evaluation_ID + 1).setValue(evaluationId);
       }
       const token = Utilities.getUuid();
+      const rowTokenExpiryIso = computeTokenExpiryIso_(row[col.Term], now);
+      const existingPayload = parsePayload_(col.Data_Payload !== undefined ? row[col.Data_Payload] : '');
+      existingPayload.stepStartedAt = nowIso;
 
       sheet.getRange(r + 1, col.Secure_Token + 1).setValue(token);
-      sheet.getRange(r + 1, col.Token_Expiry + 1).setValue(tokenExpiry.toISOString());
+      sheet.getRange(r + 1, col.Token_Expiry + 1).setValue(rowTokenExpiryIso);
       sheet.getRange(r + 1, col.Status + 1).setValue(C_().STATUSES.PROF_EVAL_PENDING);
-      sheet.getRange(r + 1, col.Created_Date + 1).setValue(now.toISOString());
-      sheet.getRange(r + 1, col.Last_Action_Date + 1).setValue(now.toISOString());
+      sheet.getRange(r + 1, col.Created_Date + 1).setValue(nowIso);
+      sheet.getRange(r + 1, col.Last_Action_Date + 1).setValue(nowIso);
       sheet.getRange(r + 1, col.Reminder_Count + 1).setValue(0);
+      if (col.Data_Payload !== undefined) {
+        sheet.getRange(r + 1, col.Data_Payload + 1).setValue(JSON.stringify(existingPayload));
+      }
       sheet.getRange(r + 1, col.Payload_Version + 1).setValue(C_().PAYLOAD_VERSION);
 
       logEvent_({
@@ -356,11 +363,59 @@ function regenerateTokenPrompt() {
 
     const rotated = rotateToken_(evaluationId);
     if (rotated) {
-      ui.alert(`Token regenerated for ${evaluationId}\nNew Token: ${rotated.token}\nExpires: ${rotated.expiry}`);
+      const note = rotated.reopened ? '\nStatus reopened from ESCALATED to: ' + rotated.status : '\nStatus: ' + rotated.status;
+      const sendChoice = ui.alert(
+        'Token Regenerated for ' + evaluationId,
+        'New Link:\n' + rotated.link + note + '\nExpires: ' + rotated.expiry +
+          '\n\nEmail this new link to the responsible participant now?',
+        ui.ButtonSet.YES_NO
+      );
+      if (sendChoice === ui.Button.YES) {
+        const freshRow = findRowByEvaluationId_(evaluationId);
+        if (freshRow && stageActionForStatus_(effectiveStatusForAccess_(freshRow))) {
+          sendReminderForRow_(freshRow, Number(freshRow.reminderCount) || 0);
+          ui.alert('Fresh link emailed for ' + evaluationId + '.');
+        }
+      }
     } else {
       ui.alert('Evaluation not found: ' + evaluationId);
     }
   } catch (e) {}
+}
+
+/* Reopens any legacy ESCALATED rows and extends Token_Expiry in-place (keeping existing emailed
+   links valid) across all open evaluations. Useful after editing deadlines in Settings. */
+function unlockAndExtendOpenEvaluations() {
+  assertOwner_();
+  const m = readMasterRows_();
+  const openStatuses = [
+    C_().STATUSES.PROF_EVAL_PENDING,
+    C_().STATUSES.TA_RESPONSE_PENDING,
+    C_().STATUSES.PROF_SIGN_PENDING,
+    C_().STATUSES.ESCALATED
+  ];
+  const now = new Date();
+  let extended = 0;
+  let reopened = 0;
+  let scanned = 0;
+
+  for (let r = 1; r < m.data.length; r++) {
+    const row = rowObject_(m.data, m.col, r);
+    if (!row.evaluationId || openStatuses.indexOf(row.status) === -1) continue;
+    scanned++;
+    const res = extendTokenExpiryInPlace_(row.evaluationId, now);
+    if (res) {
+      if (res.extended) extended++;
+      if (res.reopened) reopened++;
+    }
+  }
+
+  const msg = 'Checked ' + scanned + ' open evaluation(s).\nExtended Token_Expiry on: ' + extended +
+    '\nReopened from ESCALATED: ' + reopened +
+    '\n\nExisting emailed links remain valid.';
+  logInfo_('SheetAdmin.unlockAndExtendOpenEvaluations', msg, { scanned, extended, reopened });
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return { scanned: scanned, extended: extended, reopened: reopened };
 }
 
 function testSendEmail_() {
