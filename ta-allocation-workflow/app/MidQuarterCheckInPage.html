@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mid-Quarter TA Check-In — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root {
       --primary: #4B2E83;
@@ -324,7 +325,7 @@
         <h1>Anthropology Department Mid-Quarter TA Check-In</h1>
       </div>
       <div class="hdr-user">
-        Signed in as <strong><?= viewerEmail ?></strong>
+        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a>
       </div>
     </div>
   </header>
@@ -336,6 +337,7 @@
     <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading your Mid-Quarter TA Check-In form...</div>
   </main>
 
+  <?!= getTaUiCommonScript_() ?>
   <script>
     const TOKEN = (document.querySelector('main').dataset.token || '').trim();
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
@@ -351,6 +353,17 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function humanStatus(code) {
+      if (typeof uwHumanStatus === 'function') return uwHumanStatus(code);
+      const u = String(code || '').trim().toUpperCase();
+      if (u === 'NOT_SENT') return 'Not submitted yet';
+      return String(code || '');
     }
 
     function setBtnBusy(btnOrId, busy, busyLabel) {
@@ -410,7 +423,7 @@
         ? '<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary);font-weight:600">' + esc(gpcEmail) + '</a>'
         : '';
       introEl.innerHTML =
-        '<strong>Confidential Mid-Quarter Check-In:</strong> Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
+        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator sees your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
         'Your responses are confidential and shared only with <strong>' + esc(gpcName) + '</strong>' +
         (mailLink ? ' (' + mailLink + ')' : '') + ', Graduate Program Coordinator, to support your teaching experience.';
       introEl.style.display = 'block';
@@ -471,6 +484,16 @@
       reader.readAsDataURL(file);
     }
 
+    function handleUseLinkedTimesheetChange(chk) {
+      if (!chk || !chk.checked) return;
+      PENDING_FILE = null;
+      const fileInp = document.getElementById('fileTimesheet');
+      if (fileInp) fileInp.value = '';
+      const statusEl = document.getElementById('selectedFileStatus');
+      if (statusEl) statusEl.textContent = '';
+      showErr('');
+    }
+
     function renderForm() {
       const box = document.getElementById('content');
       const asg = getCurrentAssignment();
@@ -506,8 +529,9 @@
       }
 
       if (asg) {
-        const stLabel = ci ? (ci.Status || 'NOT_SENT') : 'NOT_SENT';
-        const stPillCls = (stLabel === 'SUBMITTED' || stLabel === 'REVIEWED') ? 'pill ok' : 'pill gold';
+        const stCode = ci ? (ci.Status || 'NOT_SENT') : 'NOT_SENT';
+        const stLabel = humanStatus(stCode);
+        const stPillCls = (stCode === 'SUBMITTED' || stCode === 'REVIEWED') ? 'pill ok' : 'pill gold';
         html +=
           '<div class="ctx-grid">' +
             '<div class="ctx-item"><div class="ctx-lbl">Course</div><div class="ctx-val">' + esc(asg.Course_Code || '—') + '</div></div>' +
@@ -537,7 +561,7 @@
           '<label class="fld" for="goingWell">1. What\'s going well in your TA work?<span class="req">*</span></label>' +
           '<textarea id="goingWell" rows="4" required placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
 
-          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience?</label>' +
+          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <span class="uw-help-dot" tabindex="0" role="note" data-tip="Strictly confidential: only the GPC reads this response, and it is never shared with your instructor without your permission.">?</span></label>' +
           '<textarea id="couldBeImproved" rows="4" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the GPC can help with...">' + esc(improveVal) + '</textarea>' +
 
           '<div class="upload-card">' +
@@ -551,7 +575,7 @@
           '<div class="linked-ts-box">' +
             '<div><a class="linked-ts-link" target="_blank" rel="noopener" href="' + esc(asg.Timesheet_URL) + '">Open My Weekly TA Timesheet ↗</a></div>' +
             '<label class="chk-line">' +
-              '<input type="checkbox" id="useLinkedTimesheet"' + (checkedLinked ? ' checked' : '') + '>' +
+              '<input type="checkbox" id="useLinkedTimesheet"' + (checkedLinked ? ' checked' : '') + ' onchange="handleUseLinkedTimesheetChange(this)">' +
               '<span>Use my linked Google Sheet weekly TA timesheet above (hours are up to date)</span>' +
             '</label>' +
           '</div>';
@@ -629,6 +653,7 @@
             '.' + tsNote;
           confirmEl.style.display = 'block';
           confirmEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });
           loadData(true);
         })
         .withFailureHandler(function (err) {

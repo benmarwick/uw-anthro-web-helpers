@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TA Allocation Workbench &amp; Live Analytics — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
@@ -263,6 +264,14 @@
     }
     .dec-ver-badge {
       display:inline-block;
+      padding:1px 5px;
+      border-radius:2px;
+      font-size:11px;
+      font-weight:700;
+      background:var(--tint);
+      color:var(--primary);
+      border:1px solid var(--border);
+      font-variant-numeric:tabular-nums;
     }
     /* Wave AM6: Applications Received tab (left of Assignments) */
     .app-summary-strip {
@@ -339,15 +348,94 @@
       padding:0;
     }
     .app-unfold-btn:hover { background:var(--tint); border-color:var(--primary); }
-      padding:1px 5px;
-      border-radius:2px;
-      font-size:11px;
-      font-weight:700;
-      background:var(--tint);
-      color:var(--primary);
-      border:1px solid var(--border);
-      font-variant-numeric:tabular-nums;
+    /* Calm Unsaved-Edits UI Overrides & Compact Contextual Header/Row Styling */
+    #uwGlobalTooltip { white-space:pre-line; }
+    body.uw-advanced-on #sumDeepDivePrompt { display:none; }
+    body td.cell-dirty { animation:none !important; box-shadow:inset 3px 0 0 #85754D !important; background-color:#FFF8EB !important; }
+    body tr.row-dirty td:first-child { box-shadow:inset 3px 0 0 #85754D !important; background:#FFF8EB !important; }
+    body tr.row-dirty .btn-save-row, body .btn.btn-pool-dirty {
+      animation:none !important;
+      background:#85754D !important;
+      color:#FFFFFF !important;
+      border:1.5px solid #6E5A28 !important;
+      font-weight:700 !important;
+      padding:3px 8px !important;
+      box-shadow:none !important;
     }
+    body tr.row-dirty .btn-save-row:hover, body .btn.btn-pool-dirty:hover {
+      background:#6E5A28 !important;
+      color:#FFFFFF !important;
+    }
+    #uwDirtyBar {
+      display:none;
+      position:sticky;
+      top:0;
+      z-index:35;
+      background:#FFF8EB;
+      border:1px solid #E6D3A3;
+      border-left:4px solid #85754D;
+      color:#7C5200;
+      border-radius:4px;
+      padding:8px 14px;
+      margin-bottom:10px;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      flex-wrap:wrap;
+      font-size:13px;
+      box-shadow:0 2px 8px rgba(31,41,51,.08);
+    }
+    #uwDirtyBar.show { display:flex; }
+    .wb-sync-menu { position:relative; display:inline-block; }
+    .wb-sync-menu > summary {
+      list-style:none;
+      cursor:pointer;
+      background:rgba(255,255,255,.16);
+      color:#fff;
+      border:1px solid rgba(255,255,255,.35);
+      border-radius:4px;
+      padding:6px 12px;
+      font-size:12.5px;
+      font-weight:600;
+      user-select:none;
+    }
+    .wb-sync-menu > summary::-webkit-details-marker { display:none; }
+    .wb-sync-menu > summary:hover { background:rgba(255,255,255,.26); }
+    .wb-sync-popover {
+      position:absolute;
+      right:0;
+      top:calc(100% + 6px);
+      z-index:120;
+      min-width:270px;
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:6px;
+      box-shadow:0 10px 28px rgba(15,23,42,.22);
+      padding:8px;
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+    .wb-sync-popover .hdr-btn {
+      width:100%;
+      text-align:left;
+      display:flex;
+      flex-direction:column;
+      align-items:flex-start;
+      padding:7px 10px;
+      background:#FAF9FC;
+      color:var(--dark);
+      border:1px solid var(--border);
+    }
+    .wb-sync-popover .hdr-btn:hover { background:var(--tint); border-color:var(--primary); }
+    .btn.act-btn.act-primary {
+      background:var(--primary);
+      color:#fff;
+      border-color:var(--primary);
+    }
+    .btn.act-btn.act-primary:hover { background:var(--dark); color:#fff; }
+    .btn.act-btn.act-subtle { opacity:0.74; border-color:#E5E7EB; }
+    .btn.act-btn.act-subtle:hover { opacity:1; }
     /* Wave Q9: Inline 5-second pending-delete countdown state */
     tr.row-pending-delete td { background-color:#FDF6EC; opacity:0.82; }
     .btn.act-btn.btn-del-undo {
@@ -402,9 +490,10 @@
   </style>
 </head>
 <body data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
+  <?!= renderTaAdminNav_('workbench', viewerEmail, cycleId, activeCycleId) ?>
   <div id="safeModeBanner" class="safe-banner" role="alert">
-    <span id="safeModeBannerText">DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Step 8 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).</span>
-    <button type="button" id="btnReimportLegacyManual" class="btn secondary sm" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
+    <span id="safeModeBannerText">DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).</span>
+    <button type="button" id="btnReimportLegacyManual" class="btn secondary sm uw-adv-only" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
             onclick="runReimportLegacyManualEdit()"
             data-tip="Re-imports the GPC's manual-edited AU26-SP27 TA assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into this dry-run cycle."
             aria-label="Re-import Ranked_Applicants_Manual_Edit for dry-run cycle">Re-import Ranked_Applicants_Manual_Edit (AU26–SP27)</button>
@@ -421,43 +510,52 @@
           </div>
           <h1 style="margin:4px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)<span id="hdrLiveIndicator" style="margin-left:6px"></span></h1>
         </div>
-        <div class="hdr-actions">
-        <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
-           data-tip="Opens the GPC Launch Control Center in a new tab to monitor Steps 0-6, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
-           aria-label="Open GPC Launch Control Center in a new tab">
-          <span class="btn-title">Launch Control Center</span>
-          <span class="btn-age" id="ageLaunch">open hub ↗</span>
-        </a>
-        <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn hdr-btn"
-           data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab. A private copy of this sheet is created automatically for each TA when their assignment offer email is sent."
-           aria-label="Open Master TA Timesheet template in a new tab">
-          <span class="btn-title">Edit Master Timesheet</span>
-          <span class="btn-age" id="ageTimesheet">master sheet ↗</span>
-        </a>
-        <button type="button" id="btnAutoFill" class="btn hdr-btn" onclick="runAutoFillInstructors()"
-                data-tip="Fills blank Instructor Name, Instructor Email, and Meeting Schedule cells on active-cycle Assignments from the Curriculum Forecast, Courses Lead_Instructors, and 5 UW email directories. Preserves existing manual edits."
-                aria-label="Auto-fill instructor names, emails, and schedules">
-          <span class="btn-title">Auto-Fill Instructors &amp; Emails</span>
-          <span class="btn-age" id="ageAutoFill">last synced ...</span>
-        </button>
-        <button type="button" id="btnSyncTs" class="btn hdr-btn" onclick="openTsSyncModal()"
-                data-tip="Opens the one-click UW Time Schedule sync dialog.&#10;Steps:&#10;1. Pick the quarter and click 'Open UW Time Schedule &amp; Sync' (sign in with UW NetID if prompted).&#10;2. Click your Time Schedule Sections bookmarklet in that UW tab.&#10;Schedules and instructor names for ANTH, ARCHY, and BIO A sync back automatically in ~1 second (manual JSON fallback also included)."
-                aria-label="Sync UW Time Schedule to Assignments">
-          <span class="btn-title">Sync Time Schedule</span>
-          <span class="btn-age" id="ageSyncTs">last synced ...</span>
-        </button>
-        <button type="button" id="btnParseFunding" class="btn hdr-btn" onclick="runFundingOcr()"
-                data-tip="Runs Drive v3 OCR on any unparsed funding offer letters uploaded by applicants for this cycle, auto-matching confirmed quarters against self-reported claims and flagging mismatches for GPC review (takes ~10-30s)."
-                aria-label="Parse uploaded funding offer letters with Drive OCR">
-          <span class="btn-title">Parse Funding Letters</span>
-          <span class="btn-age" id="ageParseFunding">last parsed ...</span>
-        </button>
-        <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="openTaEvalModal()"
-                data-tip="Opens the TA Evaluations Manager directly on Workbench to copy confirmed quarterly assignments into the TA Evaluation System spreadsheet, launch pending evaluation emails, sync statuses and signed PDFs back, and send reminders (uses the isolated Safe-Mode Sandbox when Safe Mode or a dry-run cycle is active)."
-                aria-label="Open TA Evaluations Manager">
-          <span class="btn-title">TA Evaluations</span>
-          <span class="btn-age" id="agePushEvals">last pushed ...</span>
-        </button>
+        <div class="hdr-actions" style="align-items:center">
+          <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="openTaEvalModal()"
+                  data-tip="Opens the TA Evaluations Manager directly on Workbench to copy confirmed quarterly assignments into the TA Evaluation System spreadsheet, launch pending evaluation emails, sync statuses and signed PDFs back, and send reminders (uses the isolated Safe-Mode Sandbox when Safe Mode or a dry-run cycle is active)."
+                  aria-label="Open TA Evaluations Manager">
+            <span class="btn-title">TA Evaluations</span>
+            <span class="btn-age" id="agePushEvals">last pushed ...</span>
+          </button>
+          <details class="wb-sync-menu" id="wbDataSyncMenu">
+            <summary data-tip="Open data sync, funding OCR, auto-fill instructors, and master timesheet tools." aria-label="Data and Sync tools">Data &amp; Sync ▾</summary>
+            <div class="wb-sync-popover">
+              <button type="button" id="btnParseFunding" class="btn hdr-btn" onclick="runFundingOcr()"
+                      data-tip="Runs Drive v3 OCR on any unparsed funding offer letters uploaded by applicants for this cycle, auto-matching confirmed quarters against self-reported claims and flagging mismatches for GPC review (takes ~10-30s)."
+                      aria-label="Parse uploaded funding offer letters with Drive OCR">
+                <span class="btn-title">Parse Funding Letters</span>
+                <span class="btn-age" id="ageParseFunding">last parsed ...</span>
+              </button>
+              <button type="button" id="btnSyncTs" class="btn hdr-btn" onclick="openTsSyncModal()"
+                      data-tip="Opens the one-click UW Time Schedule sync dialog.&#10;Steps:&#10;1. Pick the quarter and click 'Open UW Time Schedule &amp; Sync' (sign in with UW NetID if prompted).&#10;2. Click your Time Schedule Sections bookmarklet in that UW tab.&#10;Schedules and instructor names for ANTH, ARCHY, and BIO A sync back automatically in ~1 second (manual JSON fallback also included)."
+                      aria-label="Sync UW Time Schedule to Assignments">
+                <span class="btn-title">Sync Time Schedule</span>
+                <span class="btn-age" id="ageSyncTs">last synced ...</span>
+              </button>
+              <button type="button" id="btnAutoFill" class="btn hdr-btn" onclick="runAutoFillInstructors()"
+                      data-tip="Fills blank Instructor Name, Instructor Email, and Meeting Schedule cells on active-cycle Assignments from the Curriculum Forecast, Courses Lead_Instructors, and 5 UW email directories. Preserves existing manual edits."
+                      aria-label="Auto-fill instructor names, emails, and schedules">
+                <span class="btn-title">Auto-Fill Instructors &amp; Emails</span>
+                <span class="btn-age" id="ageAutoFill">last synced ...</span>
+              </button>
+              <div class="uw-adv-only" style="width:100%">
+                <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn hdr-btn"
+                   data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab. A private copy of this sheet is created automatically for each TA when their assignment offer email is sent."
+                   aria-label="Open Master TA Timesheet template in a new tab">
+                  <span class="btn-title">Edit Master Timesheet</span>
+                  <span class="btn-age" id="ageTimesheet">master sheet ↗</span>
+                </a>
+              </div>
+              <div class="uw-adv-only" style="width:100%">
+                <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
+                   data-tip="Opens the GPC Launch Control Center in a new tab to monitor A1–A7 and Q1–Q5 tasks, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
+                   aria-label="Open GPC Launch Control Center in a new tab">
+                  <span class="btn-title">Launch Control Center</span>
+                  <span class="btn-age" id="ageLaunch">open hub ↗</span>
+                </a>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -465,8 +563,13 @@
 
   <main>
     <div id="guardrailBar" class="guardrail ok"><span class="uw-spin" aria-hidden="true"></span>Checking guaranteed funding coverage...</div>
+    <div id="uwDirtyBar" role="status" aria-live="polite">
+      <span id="uwDirtyBarText"><strong>Unsaved edits:</strong> 0 row(s) modified.</span>
+      <button type="button" class="btn sm" onclick="saveAllEditedRows()" data-tip="Saves all highlighted modified rows to Assignments in one batch.">Save All Edited Rows</button>
+    </div>
     <div id="wbActionBanner" class="action-banner" role="status" aria-live="polite">
       <span id="wbActionBannerText"></span>
+      <span id="wbActionBannerCta" style="margin-left:8px"></span>
       <button type="button" class="btn secondary sm" onclick="clearActionBanner()" data-tip="Dismiss this status message" aria-label="Dismiss status message">Dismiss</button>
     </div>
 
@@ -672,6 +775,11 @@
         <div id="sumFundingGrid"></div>
       </div>
 
+      <div class="card" id="sumDeepDivePrompt" style="text-align:center;padding:12px;background:#FAF9FC">
+        <span class="muted" style="margin-right:10px">Sections 5–7 (Workload Balance, First-Time TAs &amp; Full Applicant Directory) are tucked into Advanced view to keep Routine reviews fast.</span>
+        <button type="button" class="btn secondary sm" onclick="uwSetAdvancedMode(true)" data-tip="Switch to Advanced view to inspect Sections 5–7 deep-dive analytics.">Show Deep-Dive Analytics (Sections 5–7)</button>
+      </div>
+      <div class="uw-adv-only" id="sumDeepDiveWrap">
       <div class="summary-grid">
         <div class="card">
           <h3 style="font-size:16px">5. Workload Balance, Match Quality &amp; Course Levels</h3>
@@ -702,6 +810,7 @@
           </select>
         </div>
         <div id="sumApplicantDirectory"></div>
+      </div>
       </div>
     </section>
 
@@ -928,6 +1037,7 @@
       </label>
       <div id="tsBridgeStatus" class="ts-bridge-status" role="status" aria-live="polite"></div>
 
+      <div class="uw-adv-only">
       <details class="ts-fallback">
         <summary>Manual JSON Paste Fallback (optional — if you cannot use the bookmarklet)</summary>
         <p class="muted" style="margin:8px 0 6px">
@@ -947,6 +1057,7 @@
                   aria-label="Sync pasted Time Schedule JSON">Sync Pasted JSON</button>
         </div>
       </details>
+      </div>
     </div>
   </div>
 
@@ -1019,7 +1130,7 @@
         <button type="button" class="btn secondary sm" id="evalModalSyncBtn" onclick="runEvalModalSync(this)"
                 data-tip="Syncs evaluation statuses, timesheet confirmation, and signed PDF links back into Assignments and refreshes this table."
                 aria-label="Sync evaluation statuses and PDFs back">3. Sync Statuses &amp; PDFs Back</button>
-        <button type="button" class="btn secondary sm" id="evalModalClearBtn" style="display:none" onclick="runEvalModalClear(this)"
+        <button type="button" class="btn secondary sm uw-adv-only" id="evalModalClearBtn" style="display:none" onclick="runEvalModalClear(this)"
                 data-tip="Clears all test rows from TA_Evaluations_SafeMode and resets dry-run Eval columns without touching live cycles."
                 aria-label="Clear Safe-Mode sandbox rows">Clear Sandbox Rows</button>
       </div>
@@ -1325,34 +1436,14 @@
       return header + '\n' + lines.join('\n');
     }
 
-    // Hover popover for all SVG visualizations with [data-tip]
-    (function wireSvgTooltip() {
-      const tip = document.getElementById('svgTooltip');
-      document.addEventListener('mousemove', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) {
-          tip.style.display = 'none';
-          return;
-        }
-        const text = target.getAttribute('data-tip');
-        if (!text) {
-          tip.style.display = 'none';
-          return;
-        }
-        tip.textContent = text;
-        tip.style.display = 'block';
-        const pad = 12;
-        const left = Math.min(window.innerWidth - tip.offsetWidth - pad, e.clientX + pad);
-        const preferredTop = e.clientY - tip.offsetHeight - 10;
-        const top = preferredTop >= pad
-          ? preferredTop
-          : Math.min(window.innerHeight - tip.offsetHeight - pad, e.clientY + 14);
-        tip.style.left = Math.max(pad, left) + 'px';
-        tip.style.top = Math.max(pad, top) + 'px';
-      });
-      document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
-      window.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
-    })();
+    // Unified accessible tooltip engine is provided by getTaUiCommonScript_() (#uwGlobalTooltip)
+    function filterToFlaggedApps() {
+      switchTab('applications');
+      const fu = document.getElementById('appFundingFilter');
+      if (fu) fu.value = 'NEEDS_REVIEW';
+      renderApplicationsTable();
+      clearActionBanner();
+    }
 
     function autoGrowTextarea(el) {
       if (!el) return;
@@ -1606,10 +1697,25 @@
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
         const proc = Number((r && r.processed) || 0);
+        const flaggedCnt = Number((r && r.flagged) || 0);
+        const ctaEl = document.getElementById('wbActionBannerCta');
         if (proc === 0) {
+          if (ctaEl) ctaEl.innerHTML = '';
           setActionBanner('ok', 'No unparsed funding letters found for ' + (cid || 'the active cycle') + '. All uploaded letters are already parsed or verified.');
         } else {
-          setActionBanner('ok', 'Parsed ' + proc + ' funding letter(s): ' + (r.matched || 0) + ' auto-matched, ' + (r.flagged || 0) + ' flagged for GPC review.');
+          const msg = 'Parsed ' + proc + ' funding letter(s): ' + (r.matched || 0) + ' auto-matched, ' + flaggedCnt + ' flagged for GPC review.';
+          setActionBanner('ok', msg);
+          if (ctaEl) {
+            ctaEl.innerHTML = flaggedCnt > 0
+              ? '<button type="button" class="btn sm" onclick="filterToFlaggedApps()">Filter to ' + flaggedCnt + ' Flagged Application' + (flaggedCnt === 1 ? '' : 's') + ' →</button>'
+              : '';
+          }
+          if (flaggedCnt > 0) {
+            uwToast(msg, {
+              type: 'warn',
+              actions: [{ label: 'Filter to ' + flaggedCnt + ' Flagged Applications →', onClick: filterToFlaggedApps }]
+            });
+          }
         }
         load();
       }).withFailureHandler(e => {
@@ -1618,9 +1724,14 @@
       }).parseFundingLettersBatch(cid);
     }
 
-    function runAutoFillInstructors() {
+    async function runAutoFillInstructors() {
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : null;
-      if (!confirm('Auto-fill missing instructor names, emails, and schedules for ' + (cid || 'the active cycle') + ' from Forecast + Directory? Existing manual edits will be preserved.')) return;
+      const ok = await uwConfirm({
+        title: 'Auto-Fill Instructors & Schedules',
+        message: 'Auto-fill missing instructor names, emails, and schedules for ' + (cid || 'the active cycle') + ' from Forecast + Directory? Existing manual edits will be preserved.',
+        okText: 'Auto-Fill'
+      });
+      if (!ok) return;
       const btn = document.getElementById('btnAutoFill');
       setBtnBusy(btn, true, 'Auto-Filling...');
       setActionBanner('info', 'Auto-filling instructor names, UW emails, and schedules for ' + (cid || 'the active cycle') + '...');
@@ -1695,9 +1806,14 @@
       }).syncTimeScheduleToAssignments(raw, cid, { overwriteExisting: overwrite });
     }
 
-    function runReimportLegacyManualEdit() {
+    async function runReimportLegacyManualEdit() {
       const cid = WB && WB.cycle ? WB.cycle.Cycle_ID : '2026-27-DRYRUN';
-      if (!confirm('Re-import manual-edited AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into ' + cid + '? Safe Mode will remain locked ON.')) return;
+      const ok = await uwConfirm({
+        title: 'Re-import Legacy Manual Edits',
+        message: 'Re-import manual-edited AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into ' + cid + '? Safe Mode will remain locked ON.',
+        okText: 'Re-import'
+      });
+      if (!ok) return;
       const btn = document.getElementById('btnReimportLegacyManual');
       setBtnBusy(btn, true, 'Importing...');
       setActionBanner('info', 'Importing AU26-SP27 assignments and GPC Notes from Ranked_Applicants_Manual_Edit...');
@@ -1862,12 +1978,19 @@
       }
     }
 
-    function runEvalModalLaunch(btn) {
+    async function runEvalModalLaunch(btn) {
       const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
       const q = (document.getElementById('evalModalQuarter') && document.getElementById('evalModalQuarter').value) || '';
       const limitEl = document.getElementById('evalModalLimit');
       const limit = isSafe && limitEl ? Number(limitEl.value || 1) : 0;
-      if (!isSafe && !confirm('Send live Stage 1 TA Evaluation invite emails to instructors for NOT_STARTED rows in ' + (q || 'this quarter') + '?')) return;
+      if (!isSafe) {
+        const ok = await uwConfirm({
+          title: 'Launch Live TA Evaluations',
+          message: 'Send live Stage 1 TA Evaluation invite emails to instructors for NOT_STARTED rows in ' + (q || 'this quarter') + '?',
+          okText: 'Send Invites'
+        });
+        if (!ok) return;
+      }
       setBtnBusy(btn, true, 'Launching...');
       setEvalModalStatus('Launching pending TA evaluation invites for ' + (q || 'active cycle') + '...', 'info');
       if (isSafe) {
@@ -1943,8 +2066,14 @@
       }
     }
 
-    function runEvalModalClear(btn) {
-      if (!confirm('Clear all test rows from TA_Evaluations_SafeMode and reset dry-run Eval columns? Live production cycles are never touched.')) return;
+    async function runEvalModalClear(btn) {
+      const ok = await uwConfirm({
+        title: 'Clear Safe-Mode Sandbox Rows',
+        message: 'Clear all test rows from TA_Evaluations_SafeMode and reset dry-run Eval columns? Live production cycles are never touched.',
+        okText: 'Clear Sandbox',
+        danger: true
+      });
+      if (!ok) return;
       setBtnBusy(btn, true, 'Clearing...');
       setEvalModalStatus('Clearing Safe-Mode sandbox rows...', 'info');
       google.script.run.withSuccessHandler(r => {
@@ -1974,6 +2103,12 @@
       const emailBtn = document.getElementById('batchEmailBtn');
       if (saveBtn) saveBtn.textContent = 'Save All Edited Rows (' + DIRTY_IDS.size + ')';
       if (emailBtn) emailBtn.textContent = 'Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)';
+      const dirtyBar = document.getElementById('uwDirtyBar');
+      const dirtyTxt = document.getElementById('uwDirtyBarText');
+      if (dirtyBar) dirtyBar.classList.toggle('show', DIRTY_IDS.size > 0);
+      if (dirtyTxt && DIRTY_IDS.size > 0) {
+        dirtyTxt.innerHTML = '<strong>Unsaved edits:</strong> ' + DIRTY_IDS.size + ' modified assignment row' + (DIRTY_IDS.size === 1 ? '' : 's') + '. Click Save on a row or save all together.';
+      }
     }
 
     function markRowDirty(id, tr, el) {
@@ -2020,7 +2155,7 @@
 
     function saveAllEditedRows() {
       if (!DIRTY_IDS.size) {
-        alert('No edited rows to save. Modify any row first.');
+        uwToast('No edited rows to save. Modify any row first.', { type: 'info' });
         return;
       }
       const edits = [];
@@ -2038,17 +2173,18 @@
         document.querySelectorAll('#assignBody td.cell-dirty').forEach(td => td.classList.remove('cell-dirty'));
         document.querySelectorAll('#assignBody tr.row-dirty').forEach(r => r.classList.remove('row-dirty'));
         document.getElementById('batchStatusNote').textContent = 'Saved ' + (res.updated || edits.length) + ' edited row(s).';
+        uwToast('Saved ' + (res.updated || edits.length) + ' edited assignment row(s).', { type: 'ok' });
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
         document.getElementById('batchStatusNote').textContent = 'Save failed: ' + e.message;
-        alert(e.message);
+        uwToast(e.message, { type: 'bad' });
       }).updateAssignmentsBatch(edits);
     }
 
     function openBatchEmailModal() {
       if (!SELECTED_ASG_IDS.size) {
-        alert('Select one or more assignment rows using the checkboxes first.');
+        uwToast('Select one or more assignment rows using the checkboxes first.', { type: 'warn' });
         return;
       }
       const asgMap = {};
@@ -2163,7 +2299,7 @@
     function openAnnualOffersModal() {
       const rows = buildWorkbenchAnnualOfferRows();
       if (!rows.length) {
-        alert('No non-declined student assignments with TA emails exist for this cycle yet.');
+        uwToast('No non-declined student assignments with TA emails exist for this cycle yet.', { type: 'warn' });
         return;
       }
       document.getElementById('annualOffersSafeWarn').style.display = (WB && (WB.safeModeActive || WB.isDryRunCycle)) ? 'block' : 'none';
@@ -2213,7 +2349,7 @@
         if (em) emails.push(em);
       });
       if (!emails.length) {
-        alert('Select at least one student to receive an Annual TA Appointment Offer (TA-0).');
+        uwToast('Select at least one student to receive an Annual TA Appointment Offer (TA-0).', { type: 'warn' });
         return;
       }
       const btn = document.getElementById('confirmAnnualOffersBtn');
@@ -2224,11 +2360,11 @@
         setBtnBusy(btn, false);
         closeAnnualOffersModal();
         const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => (r.studentEmail || r.email || '') + ': ' + (r.error || 'failed'));
-        alert(
-          'Annual TA Appointment Offers (TA-0) complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') + ':\n' +
-          'Sent: ' + (res && res.sent || 0) + '\n' +
-          'Failed: ' + (res && res.failed || 0) +
-          (failLines.length ? ('\n\nErrors:\n' + failLines.join('\n')) : '')
+        uwToast(
+          'Annual TA Appointment Offers (TA-0) complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') +
+          ' — Sent: ' + (res && res.sent || 0) + ', Failed: ' + (res && res.failed || 0) +
+          (failLines.length ? (' (' + failLines.join('; ') + ')') : ''),
+          { type: failLines.length ? 'warn' : 'ok' }
         );
         load();
       }).withFailureHandler(e => {
@@ -2253,11 +2389,11 @@
         closeBatchEmailModal();
         SELECTED_ASG_IDS.clear();
         const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => r.assignmentId + ': ' + r.error);
-        alert(
-          'Batch email complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') + ':\n' +
-          'Sent: ' + (res && res.sent || 0) + '\n' +
-          'Failed: ' + (res && res.failed || 0) +
-          (failLines.length ? ('\n\nErrors:\n' + failLines.join('\n')) : '')
+        uwToast(
+          'Batch email complete' + (res && res.safeModeActive ? ' (SAFE MODE: redirected to GPC)' : '') +
+          ' — Sent: ' + (res && res.sent || 0) + ', Failed: ' + (res && res.failed || 0) +
+          (failLines.length ? (' (' + failLines.join('; ') + ')') : ''),
+          { type: failLines.length ? 'warn' : 'ok' }
         );
         load();
       }).withFailureHandler(e => {
@@ -2448,47 +2584,58 @@
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        alert(e.message);
+        uwToast(e.message, { type: 'bad' });
       }).updateAssignmentManualEdit(readEditPayloadFromRow(id, tr));
     }
 
-    function sendEmail(id, isChange, btn) {
+    async function sendEmail(id, isChange, btn) {
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped, no Drive share]\n\n'
         : '';
-      if (!confirm(safePrefix + 'Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?')) return;
+      const ok = await uwConfirm({
+        title: isChange ? 'Send Change Assignment Notice (TA-2)' : 'Send Initial Assignment Offer (TA-1)',
+        message: safePrefix + 'Create private timesheet copy (if needed) and send ' + (isChange ? 'CHANGE' : 'INITIAL') + ' assignment email for ' + id + '?',
+        okText: isChange ? 'Send Change Notice' : 'Send Initial Notice'
+      });
+      if (!ok) return;
       setBtnBusy(btn, true, 'Sending...');
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
+        const actions = r && r.timesheetUrl ? [{ label: 'Open Timesheet ↗', href: r.timesheetUrl, newTab: true }] : [];
         if (r && r.redirected) {
-          alert('SAFE MODE: Email redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + ', CC stripped). No email was sent to the TA or instructor.\nTimesheet: ' + r.timesheetUrl);
+          uwToast('SAFE MODE: Email redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + ', CC stripped).', { type: 'warn', actions: actions });
         } else {
-          alert('Email sent to ' + r.to + (r.cc ? ' (CC: ' + r.cc + ')' : '') + '.\nTimesheet: ' + r.timesheetUrl);
+          uwToast('Email sent to ' + r.to + (r.cc ? ' (CC: ' + r.cc + ')' : '') + '.', { type: 'ok', actions: actions });
         }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        alert(e.message);
+        uwToast(e.message, { type: 'bad' });
       }).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
     }
 
-    function sendJdInvite(id, btn) {
+    async function sendJdInvite(id, btn) {
       const safePrefix = (WB && (WB.safeModeActive || WB.isDryRunCycle))
         ? '[SAFE MODE ACTIVE: email redirects ONLY to GPC, CC stripped]\n\n'
         : '';
-      if (!confirm(safePrefix + 'Send or resend the Instructor Job Description invite email for ' + id + '?')) return;
+      const ok = await uwConfirm({
+        title: 'Send Instructor Job Description Invite',
+        message: safePrefix + 'Send or resend the Instructor Job Description invite email for ' + id + '?',
+        okText: 'Send JD Invite'
+      });
+      if (!ok) return;
       setBtnBusy(btn, true, 'Sending...');
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
         if (r && r.redirected) {
-          alert('SAFE MODE: Job Description invite redirected ONLY to ' + r.to + ' (would have sent to ' + (r.intendedTo || r.to) + '). No email was sent to the instructor.\nStatus: ' + r.jobDescStatus);
+          uwToast('SAFE MODE: Job Description invite redirected ONLY to ' + r.to + ' (Status: ' + r.jobDescStatus + ').', { type: 'warn' });
         } else {
-          alert('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').');
+          uwToast('Job Description invite sent to ' + r.to + ' (Status: ' + r.jobDescStatus + ').', { type: 'ok' });
         }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        alert(e.message);
+        uwToast(e.message, { type: 'bad' });
       }).sendInstructorJobDescriptionInvite(id);
     }
 
@@ -2763,7 +2910,7 @@
         else load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        alert(e.message);
+        uwToast(e.message, { type: 'bad' });
       }).assignCandidateToCourseSlot({
         cycleId: WB && WB.cycle ? WB.cycle.Cycle_ID : '',
         courseCode: courseCode,
@@ -2840,13 +2987,14 @@
 
     function renderTable() {
       if (!WB) return;
+      const statusHelpTip = 'Status glossary (what triggers email vs. stays draft):\n• PROPOSED / READY_TO_NOTIFY: Drafts only — no email sent yet.\n• OFFER_SENT / CHANGE_SENT: Email sent — awaiting TA confirmation.\n• CHANGE_PENDING: Modified after offer — ready to send Change notice.\n• ACCEPTED / ACTIVE / COMPLETED: Confirmed appointment lifecycle (Job Description invites trigger automatically after ACCEPTED).\n• DECLINED: TA declined — slot opens for replacement.';
       document.getElementById('assignHead').innerHTML = '<tr>' +
         '<th style="width:28px;text-align:center"><input type="checkbox" id="asgSelectAll" aria-label="Select all visible assignments" onchange="toggleSelectAllAsg(this.checked)"></th>' +
         sortTh('asg', 'Quarter', 'Quarter') +
         sortTh('asg', 'Course_Code', 'Course') +
         sortTh('asg', 'Instructor_Name', 'Instructor') +
         sortTh('asg', 'TA_Name', 'Assigned TA') +
-        sortTh('asg', 'Assignment_Status', 'Status') +
+        '<th class="sortable' + (SORT.asg.col === 'Assignment_Status' ? ' sort-active' : '') + '" onclick="toggleSort(\'asg\',\'Assignment_Status\')">Status<span class="sort-arrow">' + (SORT.asg.col === 'Assignment_Status' ? (SORT.asg.dir > 0 ? '▲' : '▼') : '⇅') + '</span> <span class="uw-help-dot" tabindex="0" onclick="event.stopPropagation()" data-tip="' + esc(statusHelpTip) + '" aria-label="Status workflow glossary">?</span></th>' +
         '<th>GPC Notes</th><th>Actions</th></tr>';
 
       const qf = document.getElementById('quarterFilter').value;
@@ -2966,7 +3114,10 @@
         const emailTip = 'Creates a private weekly TA timesheet copy (if needed) and sends the Initial (TA-1) assignment offer email to the TA (cc instructor), updating status to OFFER_SENT.';
         const changeTip = 'Sends a revised Change (TA-2) assignment notification email to the TA (cc instructor) with updated details and confirmation link, updating status to CHANGE_SENT.';
         const jdTip = 'Sends or resends the Instructor Job Description invite email with a direct link to the 30-item duties form (current JD status: ' + (a.Job_Desc_Status || 'NOT_SENT') + ').';
-        const delBtnClass = 'btn act-btn btn-del-row' + (pendingDel ? ' btn-del-undo' : '');
+        const stUpper = String(a.Assignment_Status || 'PROPOSED').toUpperCase();
+        const emailPrimary = (stUpper === 'PROPOSED' || stUpper === 'READY_TO_NOTIFY');
+        const changePrimary = (stUpper === 'CHANGE_PENDING');
+        const delBtnClass = 'btn act-btn btn-del-row' + (pendingDel ? ' btn-del-undo' : ' act-subtle');
         const delBtnTip = pendingDel ? 'Cancel pending deletion and keep this row' : DEL_ROW_TIP;
         const delBtnAria = pendingDel ? 'Undo deletion' : DEL_ROW_TIP;
         const delBtnLabel = pendingDel
@@ -2987,9 +3138,9 @@
           '<td style="min-width:190px"><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(a.GPC_Notes) + '</textarea></td>' +
           '<td style="white-space:nowrap"><div class="act-btns">' +
             '<button type="button" class="btn act-btn btn-save-row" data-tip="' + esc(saveTip) + '" aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button>' +
-            '<button type="button" class="btn act-btn" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Email</button>' +
-            '<button type="button" class="btn act-btn" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Change</button>' +
-            '<button type="button" class="btn act-btn" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
+            '<button type="button" class="btn act-btn' + (emailPrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">' + (emailPrimary ? 'Send Offer' : 'Email') + '</button>' +
+            '<button type="button" class="btn act-btn' + (changePrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">' + (changePrimary ? 'Send Change' : 'Change') + '</button>' +
+            '<button type="button" class="btn act-btn act-subtle" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
             '<button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingDel && pendingDel.deleting ? ' disabled' : '') + ' onclick="deleteRowFromWorkbench(\'' + esc(a.Assignment_ID) + '\', this)">' + delBtnLabel + '</button>' +
           '</div></td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">No matching assignments. Run the ranking engine or expand Course Fill &amp; Ranked Pool to assign candidates.</td></tr>';
@@ -4001,6 +4152,9 @@
           '</tr>';
       }).join('');
 
+      const jdEmptyMsg = allJdRows.length
+        ? 'No job descriptions match this filter.'
+        : 'No Job Descriptions tracked yet for ' + esc(ACTIVE_CYCLE_ID) + '. Instructor Job Description invites trigger automatically once a TA accepts their offer on the <a href="#" class="ase-link" onclick="event.preventDefault();switchTab(\'assignments\')">Assignments tab</a> (or can be sent manually via JD Invite).';
       document.getElementById('jdTable').innerHTML =
         '<table><thead><tr>' +
         sortTh('jd', 'quarter', 'Quarter') +
@@ -4011,7 +4165,7 @@
         sortTh('jd', 'taReviewed', 'TA Reviewed?') +
         '<th>PDF / Action</th>' +
         '</tr></thead><tbody>' +
-        (bodyHtml || '<tr><td colspan="7" class="muted">No active assignments match this filter.</td></tr>') +
+        (bodyHtml || '<tr><td colspan="7" class="muted" style="padding:14px">' + jdEmptyMsg + '</td></tr>') +
         '</tbody></table>';
     }
 
@@ -4131,7 +4285,7 @@
       }).join('') || '<tr><td colspan="7" class="muted">No mid-quarter TA check-ins match this filter.</td></tr>';
     }
 
-    function sendMidQuarterInvitesFromWb(btn) {
+    async function sendMidQuarterInvitesFromWb(btn) {
       const eligibleToInvite = (CURRENT_FILTERED_CHECKINS || []).filter(r => {
         const st = String(r.status || 'NOT_SENT').toUpperCase();
         return st !== 'SUBMITTED' && st !== 'REVIEWED' && r.assignmentId && r.taEmail;
@@ -4154,7 +4308,12 @@
         ? '[SAFE MODE ACTIVE: emails redirect ONLY to GPC, CC stripped]\n\n'
         : '';
       const countLbl = assignmentIds.length + ' ' + (assignmentIds.length === 1 ? 'student' : 'students');
-      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails ONLY to the ' + countLbl + ' currently shown in the filtered table?\n\n' + filterSummary)) return;
+      const ok = await uwConfirm({
+        title: 'Send Filtered Mid-Quarter Check-In Invites',
+        message: safePrefix + 'Send Mid-Quarter TA Check-In invite emails ONLY to the ' + countLbl + ' currently shown in the filtered table?\n\n' + filterSummary,
+        okText: 'Send Invites'
+      });
+      if (!ok) return;
 
       setBtnBusy(btn, true, 'Sending...');
       setActionBanner('info', 'Sending Mid-Quarter TA Check-In invitations to ' + countLbl + ' (' + filterSummary + ')...');
@@ -4257,7 +4416,7 @@
       }
     }
 
-    function submitAddAsgModal(btn) {
+    async function submitAddAsgModal(btn) {
       const quarter = String((document.getElementById('addAsgQuarter') && document.getElementById('addAsgQuarter').value) || '').trim();
       const courseCode = String((document.getElementById('addAsgCourse') && document.getElementById('addAsgCourse').value) || '').trim();
       const taName = String((document.getElementById('addAsgTaName') && document.getElementById('addAsgTaName').value) || '').trim();
@@ -4276,7 +4435,13 @@
       const p37Map = (WB && WB.policy37BlockingByEmail) || {};
       const p37 = taEmail ? p37Map[String(taEmail).trim().toLowerCase()] : null;
       if (p37 && p37.blocksTaEligibility) {
-        if (!confirm('WARNING: This student has an active UW Policy 3.7 ' + (p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment.\n\nProceed with adding this manual assignment row anyway?')) {
+        const ok = await uwConfirm({
+          title: 'Policy 3.7 Academic Eligibility Warning',
+          message: 'WARNING: This student has an active UW Policy 3.7 ' + (p37.stageLabel || p37.stage || 'Academic Alert') + ' and is ineligible for a TA appointment.\n\nProceed with adding this manual assignment row anyway?',
+          okText: 'Add Anyway',
+          danger: true
+        });
+        if (!ok) {
           return;
         }
       }
@@ -4503,7 +4668,7 @@
             'Due (' + esc(termLabel) + '): Eval ' + esc(info.profEval || '—') +
             ' · TA response ' + esc(info.taRespond || '—') +
             ' · Sign-off ' + esc(info.profSign || '—') +
-            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens Launch Control Center Step 8 (TA Evaluation Deadlines) to edit the quarter end date and stage offsets synced to TA_Evaluations → Settings." aria-label="Adjust TA evaluation due dates in Launch Control Center Step 8">Adjust dates ↗</a>';
+            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens Launch Control Center Q5 (TA Evaluation Deadlines) to edit the quarter end date and stage offsets synced to TA_Evaluations → Settings." aria-label="Adjust TA evaluation due dates in Launch Control Center Q5">Adjust dates ↗</a>';
           dueInline.style.display = 'inline-block';
         } else {
           dueInline.innerHTML = '';
@@ -4630,11 +4795,17 @@
       return switchWorkbenchCycle(cycleId, btn);
     }
 
-    function switchWorkbenchCycle(cycleId, btn) {
+    async function switchWorkbenchCycle(cycleId, btn) {
       const target = String(cycleId || '').trim();
       if (!target || target === ACTIVE_CYCLE_ID) return;
       if (DIRTY_IDS.size > 0) {
-        if (!confirm('You have ' + DIRTY_IDS.size + ' unsaved edited row(s) in ' + ACTIVE_CYCLE_ID + '. Switch to ' + target + ' and discard unsaved edits?')) {
+        const ok = await uwConfirm({
+          title: 'Discard Unsaved Edits?',
+          message: 'You have ' + DIRTY_IDS.size + ' unsaved edited row(s) in ' + ACTIVE_CYCLE_ID + '. Switch to ' + target + ' and discard unsaved edits?',
+          okText: 'Discard & Switch',
+          danger: true
+        });
+        if (!ok) {
           const sel = document.getElementById('cycleExtraSelect');
           if (sel) sel.value = '';
           return;
@@ -4683,7 +4854,7 @@
       const safeBannerTxt = document.getElementById('safeModeBannerText');
       if (safeBannerTxt && safeActive) {
         const cycTag = ACTIVE_CYCLE_ID ? (' (' + ACTIVE_CYCLE_ID + ')') : '';
-        safeBannerTxt.textContent = 'DRY-RUN SAFE MODE ACTIVE' + cycTag + ' — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Step 8 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).';
+        safeBannerTxt.textContent = 'DRY-RUN SAFE MODE ACTIVE' + cycTag + ' — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).';
       }
       const reimpBtn = document.getElementById('btnReimportLegacyManual');
       if (reimpBtn) {
@@ -5042,8 +5213,11 @@
       '</tr>';
 
       if (!filtered.length) {
+        const launchA5Url = ((WB && WB.appUrl) || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '') + '#taskRow_applicationsAndFunding';
         body.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">' +
-          (all.length ? 'No applications match the active filters.' : 'No TA applications received yet for ' + esc(ACTIVE_CYCLE_ID) + '. Incoming submissions and saved drafts will appear here automatically as students apply.') +
+          (all.length
+            ? 'No applications match the active filters.'
+            : ('No TA applications received yet for ' + esc(ACTIVE_CYCLE_ID) + '. Incoming submissions and saved drafts will appear here automatically once students apply. <a class="ase-link" target="_blank" rel="noopener" href="' + esc(launchA5Url) + '">Open Launch (A5) to activate cycle &amp; copy announcement →</a>')) +
         '</td></tr>';
         return;
       }
@@ -5136,5 +5310,6 @@
     }
     load();
   </script>
+  <?!= getTaUiCommonScript_() ?>
 </body>
 </html>

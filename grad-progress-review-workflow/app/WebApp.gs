@@ -38,15 +38,73 @@ function doGet(e) {
 
 function page_(file, title, data) {
   const t = HtmlService.createTemplateFromFile(file);
-  t.dataJson = JSON.stringify(data).replace(/</g, '\\u003c');
+  var cfg = C_();
+  var viewer = '';
+  try { viewer = activeEmail_(); } catch (err) { viewer = ''; }
+  var enriched = Object.assign({}, data || {});
+  if (!enriched.viewerEmail && viewer) enriched.viewerEmail = viewer;
+  enriched.appUrl = cfg.APP_URL || '';
+  enriched.taAppUrl = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
+    ? ADV_TA_APP_BASE_URL_
+    : (typeof ROSTER_TA_ALLOC_WEB_APP_URL_ !== 'undefined' ? ROSTER_TA_ALLOC_WEB_APP_URL_ : '');
+  t.dataJson = JSON.stringify(enriched).replace(/</g, '\\u003c');
+  t.viewerEmail = viewer;
+  t.appUrl = enriched.appUrl;
+  t.taAppUrl = enriched.taAppUrl;
   return t.evaluate().setTitle(title + ' · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
 function message_(text) {
   const t = HtmlService.createTemplateFromFile('Message');
+  var cfg = C_();
+  var viewer = '';
+  try { viewer = activeEmail_(); } catch (err) { viewer = ''; }
   t.text = text;
+  t.viewerEmail = viewer;
+  t.adminEmail = cfg.ADMIN_EMAIL || 'agp-advisor@uw.edu';
+  t.gpcEmail = cfg.GPC_EMAIL || 'bmarwick@uw.edu';
   return t.evaluate().setTitle('UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* Uniform UW Anthropology Admin Suite Navigation Bar across Graduate Review admin hubs.
+   Call via <?!= renderGprAdminNav_('roster', viewerEmail) ?>. */
+function renderGprAdminNav_(activeView, viewerEmail) {
+  var cfg = C_();
+  var gprBase = cfg.APP_URL || '';
+  var taBase = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
+    ? ADV_TA_APP_BASE_URL_
+    : 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec';
+  var taLinks = [
+    { id: 'launch',          label: 'Launch',          href: taBase + '?view=launch',          tip: 'Annual (A1-A7) and quarterly (Q1-Q5) coordinator task checklist (TA Allocation)' },
+    { id: 'workbench',       label: 'Workbench',       href: taBase + '?view=workbench',       tip: 'Review TA applications, edit assignments, and send offers (TA Allocation)' },
+    { id: 'curation',        label: 'ASE Curation',    href: taBase + '?view=curation',        tip: 'Approve faculty course updates and publish the official ASE Document' },
+    { id: 'student-profile', label: 'Students',        href: taBase + '?view=student-profile', tip: 'Searchable graduate student directory and unified advising/TA profiles' },
+    { id: 'gpa-todos',       label: 'GPA To-Dos',      href: gprBase + '?view=gpa-todos',      tip: 'Cross-student GPA advising meeting notes and action items' }
+  ];
+  var gprLinks = [
+    { id: 'roster',          label: 'CF Roster',       href: gprBase + '?view=roster',         tip: 'Quarterly Course Feedback roster import, emails, and launch' },
+    { id: 'release',         label: 'CF Release',      href: gprBase + '?view=release',        tip: 'Review and release quarterly Course Feedback comments and records' },
+    { id: 'program',         label: 'Annual Program',  href: gprBase + '?view=program',        tip: 'PhD Annual Review calibration, final ratings, letters, and alerts' }
+  ];
+  function mk(it) {
+    var cls = it.id === activeView ? ' class="is-active" aria-current="page"' : '';
+    return '<a href="' + it.href + '" target="_top"' + cls + ' data-tip="' + it.tip + '">' + it.label + '</a>';
+  }
+  return '<div class="uw-suite-bar" role="navigation" aria-label="UW Anthropology Workflow Suite">' +
+    '<div class="uw-suite-inner">' +
+      '<div class="uw-suite-nav">' +
+        taLinks.map(mk).join('') +
+        '<span class="uw-suite-sep" aria-hidden="true">|</span>' +
+        gprLinks.map(mk).join('') +
+      '</div>' +
+      '<div class="uw-suite-right">' +
+        '<button type="button" id="uwAdvancedToggle" class="uw-adv-toggle" aria-pressed="false" onclick="uwToggleAdvancedMode()" data-tip="Toggle between Routine day-to-day view and Advanced admin tools (date overrides, CSV uploads, email templates, escalations)"><span class="uw-adv-dot" aria-hidden="true"></span><span class="uw-adv-lbl">Advanced</span></button>' +
+        '<span class="uw-acct-chip">' + (viewerEmail ? 'Signed in as <strong>' + viewerEmail + '</strong> &middot;' : '') + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></span>' +
+      '</div>' +
+    '</div>' +
+  '</div>' +
+  '<div class="uw-adv-banner"><div class="uw-adv-banner-inner"><span><strong>Advanced view active</strong> — showing setup overrides, CSV fallbacks, templates, and exceptional controls.</span><button type="button" onclick="uwSetAdvancedMode(false)">Return to Routine View</button></div></div>';
 }
 
 /* <?!= include_('Styles') ?> in the page templates. */

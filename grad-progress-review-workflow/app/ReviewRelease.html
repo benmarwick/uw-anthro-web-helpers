@@ -1,46 +1,149 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
-<body class="theme-cf">
-<header class="top"><div class="eyebrow">UW Anthropology · Graduate Student Course Feedback</div><h1>Review and Release</h1><p>Each quarter's coursework comments, follow-up conversations, and the yearly Course Feedback Records.</p></header>
-<main>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include_('Styles') ?>
   <style>
-    #msg { position: sticky; top: 0; z-index: 10; min-height: 0; }
-    #msg:not(:empty) { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; margin: 0 0 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
-    #msg.ok:not(:empty) { background: #edf7f0; border-color: var(--ok); }
-    #msg.bad:not(:empty) { background: #fdecec; border-color: var(--bad); }
-    .qpick { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 8px; }
-    .qpick > div { min-width: 150px; }
+    #msg { position: sticky; top: 0; z-index: 15; min-height: 0; }
+    #msg:not(:empty) { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--theme); border-radius: 4px; padding: 8px 12px; margin: 0 0 10px; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+    #msg.ok:not(:empty) { background: var(--ok-bg); border-color: var(--ok-border); border-left-color: var(--ok); }
+    #msg.bad:not(:empty) { background: var(--bad-bg); border-color: var(--bad-border); border-left-color: var(--bad); }
+    .qpick { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 10px; }
+    .qpick > div { min-width: 140px; }
+    .qpick label { margin-top: 0; font-size: 12.5px; }
     .qpick button { margin: 0; }
+    .check-strip { position: sticky; top: 0; z-index: 12; background: var(--theme-bg); border: 1px solid var(--line); border-left: 4px solid #1e5631; border-radius: 4px; padding: 8px 12px; margin: 10px 0 12px; font-size: 13px; }
+    .check-strip > summary { cursor: pointer; font-weight: 700; color: var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .check-strip ol { margin: 6px 0 4px; padding-left: 20px; }
+    .queue-bar-wrap { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin: 10px 0 12px; }
+    .queue-bar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
+    .queue-track { height: 8px; background: #ece8f3; border-radius: 3px; overflow: hidden; }
+    .queue-fill { height: 100%; background: var(--ok); transition: width 0.25s ease; }
+    .card-actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+    .return-disclosure { margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; background: #faf9fc; padding: 6px 10px; }
+    .return-disclosure > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--warn); }
+    .release-bar { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; margin: 14px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .release-bar.is-ready { border-color: var(--ok-border); border-left: 4px solid var(--ok); background: var(--ok-bg); }
+    .sec-panel { display: none; }
+    .sec-panel.is-active { display: block; }
+    .yr-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+    .yr-row > div { flex: 1 1 220px; max-width: 300px; }
+    .yr-row button { margin: 0; }
   </style>
-  <div id="msg" role="status" aria-live="polite"></div>
-  <div class="qpick">
-    <div><label for="qterm">Quarter</label>
-      <select id="qterm"><option value="">Choose…</option><option value="AUT">Autumn</option><option value="WIN">Winter</option><option value="SPR">Spring</option><option value="SUM">Summer</option></select></div>
-    <div><label for="qyear">Year</label>
-      <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" style="width:7em"></div>
-    <div><button id="load">Load</button></div>
+</head>
+<body class="theme-admin wide-admin">
+<?!= renderGprAdminNav_('release', viewerEmail) ?>
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow">
+        <span>UW Anthropology · Graduate Student Review Administration</span>
+        <span class="uw-wf-pill cf">Course Feedback</span>
+      </div>
+      <h1>Review and Release</h1>
+      <p>Check quarterly coursework comments before release, track follow-up conversations, and publish yearly Course Feedback Records.</p>
+    </div>
+    <div class="top-meta">
+      <span id="releaseInfo"></span>
+    </div>
   </div>
-  <p id="releaseInfo" class="muted"></p>
-  <div class="note"><strong>Before releasing each comment, check:</strong>
-    <ol style="margin:4px 0 0">
-      <li>Is anything about the person rather than the work?</li>
-      <li>Is anything outside course work (grades, TA work, health)?</li>
-      <li>Is any comment unclear?</li>
-      <li>Is anything faint praise or hedged, so that the student could not tell what the instructor means?</li>
-    </ol>
-    <p style="margin:6px 0 0">You never edit an instructor's words. Return a comment with a reason instead; the instructor has 5 days to revise. A comment still unrevised on release day goes to the student only, with your note.</p></div>
-  <h2>Comments</h2><div id="comments"></div>
-  <button id="release" class="primary" disabled>Release this quarter's comments</button>
-  <p id="releaseNote" class="muted"></p>
-  <h2>Follow-up conversations</h2><div id="followups"></div>
-  <h2>Course Feedback Records</h2><div id="records"></div>
+</header>
+<main>
+  <ol class="uw-stepper" aria-label="Course Feedback lifecycle">
+    <li class="is-done"><span class="st-num">✓</span><span>Roster Setup</span></li>
+    <li class="is-done"><span class="st-num">✓</span><span>Collect Feedback</span></li>
+    <li aria-current="step"><span class="st-num">3</span><span>Review &amp; Release</span></li>
+    <li><span class="st-num">4</span><span>Yearly Records</span></li>
+  </ol>
+
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <div class="card" style="padding:12px 16px">
+    <div class="qpick" style="margin-bottom:0">
+      <div>
+        <label for="qterm">Quarter</label>
+        <select id="qterm"><option value="">Choose…</option><option value="AUT">Autumn</option><option value="WIN">Winter</option><option value="SPR">Spring</option><option value="SUM">Summer</option></select>
+      </div>
+      <div>
+        <label for="qyear">Year</label>
+        <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" style="width:7.5em">
+      </div>
+      <div><button type="button" id="load">Load Quarter</button></div>
+    </div>
+  </div>
+
+  <div id="postReleaseNext"></div>
+
+  <div class="uw-tabs" id="mainSectionTabs" role="tablist" aria-label="Review and Release sections">
+    <button type="button" class="uw-tab is-active" role="tab" aria-selected="true" data-sec="comments">Quarterly Comments <span class="cnt" id="secCntComments">0</span></button>
+    <button type="button" class="uw-tab" role="tab" aria-selected="false" data-sec="followups">Follow-up Conversations <span class="cnt" id="secCntFollowups">0</span></button>
+    <button type="button" class="uw-tab" role="tab" aria-selected="false" data-sec="records">Yearly Course Feedback Records <span class="cnt" id="secCntRecords">0</span></button>
+  </div>
+
+  <section id="panel-comments" class="sec-panel is-active">
+    <details class="check-strip" id="fourPointStrip">
+      <summary>
+        <span>4-Point GPC Check Criteria (click to expand/collapse)</span>
+        <span class="muted" style="font-weight:400;font-size:12px">Never edit an instructor's words — return with a reason instead (5 days to revise)</span>
+      </summary>
+      <ol>
+        <li>Is anything about the person rather than the work?</li>
+        <li>Is anything outside course work (grades, TA work, health)?</li>
+        <li>Is any comment unclear?</li>
+        <li>Is anything faint praise or hedged, so that the student could not tell what the instructor means?</li>
+      </ol>
+      <p class="muted" style="margin:4px 0 0">A comment still unrevised on release day goes to the student only, with your optional note.</p>
+    </details>
+
+    <div id="queueBar" class="queue-bar-wrap" style="display:none">
+      <div class="queue-bar-head">
+        <strong id="queueSummary">0 of 0 comments checked</strong>
+        <span id="queueSub" class="muted"></span>
+      </div>
+      <div class="queue-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="queueProgress">
+        <div class="queue-fill" id="queueFill" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="uw-tabs" id="commentFilterTabs" role="tablist" aria-label="Filter comments by status">
+      <button type="button" class="uw-tab" data-cfilter="needs_check">Needs check <span class="cnt" id="cfCntNeeds">0</span></button>
+      <button type="button" class="uw-tab" data-cfilter="returned">Returned <span class="cnt" id="cfCntReturned">0</span></button>
+      <button type="button" class="uw-tab" data-cfilter="checked">Checked <span class="cnt" id="cfCntChecked">0</span></button>
+      <button type="button" class="uw-tab" data-cfilter="released">Released <span class="cnt" id="cfCntReleased">0</span></button>
+      <button type="button" class="uw-tab" data-cfilter="all">All <span class="cnt" id="cfCntAll">0</span></button>
+    </div>
+
+    <div id="comments"></div>
+
+    <div id="releaseBar" class="release-bar">
+      <div>
+        <strong id="releaseBarTitle">Quarterly Release</strong>
+        <p id="releaseNote" class="muted" style="margin:2px 0 0"></p>
+      </div>
+      <button type="button" id="release" class="primary" disabled>Release this quarter's comments</button>
+    </div>
+  </section>
+
+  <section id="panel-followups" class="sec-panel">
+    <h2 style="margin-top:4px">Follow-up conversations</h2>
+    <p class="muted" style="margin-top:0">Flagged by instructors for GPC outreach. Record the conversation outcome and date below.</p>
+    <div id="followups"></div>
+  </section>
+
+  <section id="panel-records" class="sec-panel">
+    <h2 style="margin-top:4px">Yearly Course Feedback Records</h2>
+    <p class="muted" style="margin-top:0">Assembled each spring across four quarters (e.g. <code>SPR2026–WIN2027</code>). Add an optional 2–4 sentence synthesis before releasing.</p>
+    <div id="records"></div>
+  </section>
 </main>
 <?!= include_('Common') ?>
 <script>
   var DATA = <?!= dataJson ?> || {};
   var LAST_DATA = null;
   var DIRTY_FIELDS = {};
+  var ACTIVE_SECTION = 'comments';
+  var ACTIVE_CFILTER = null;
   var COMMENT_STATUS = {
     SUBMITTED: 'Needs check',
     CHECKED: 'Checked',
@@ -65,27 +168,103 @@
   }
   setQ(DATA.quarter || '');
 
+  function switchSection(sec) {
+    ACTIVE_SECTION = sec;
+    document.querySelectorAll('#mainSectionTabs [data-sec]').forEach(function (b) {
+      var on = b.getAttribute('data-sec') === sec;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    ['comments', 'followups', 'records'].forEach(function (id) {
+      var el = document.getElementById('panel-' + id);
+      if (el) el.classList.toggle('is-active', id === sec);
+    });
+  }
+
   /* The buttons for one comment depend on its status, not on whether it has been released: a comment
      revised after release (REVISED_AFTER_RELEASE) still needs the check, and a student-only one can be resolved. */
   function actionsFor(c) {
     var pill = c.released && c.status !== 'RELEASED' ? '<span class="pill">Released</span>' : '';
     if (c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE') {
-      return pill + '<button data-check="' + esc(c.id) + '">Passes the check</button>' +
+      return '<div class="card-actions-bar">' + pill +
+        '<button type="button" class="btn-ok" data-check="' + esc(c.id) + '">✓ Passes the check</button></div>' +
+        '<details class="return-disclosure"><summary>Return to instructor…</summary>' +
         '<label for="r_' + esc(c.id) + '">Reason to return (the instructor sees this)</label><textarea id="r_' + esc(c.id) + '"></textarea>' +
-        '<label for="n_' + esc(c.id) + '">Note for the student if it is still unrevised on release day (optional)</label><textarea id="n_' + esc(c.id) + '"></textarea><button data-return="' + esc(c.id) + '">Return to the instructor</button>';
+        '<label for="n_' + esc(c.id) + '">Note for the student if it is still unrevised on release day (optional)</label><textarea id="n_' + esc(c.id) + '"></textarea>' +
+        '<button type="button" data-return="' + esc(c.id) + '">Return to the instructor</button></details>';
     }
     if (c.status === 'CHECKED' && !c.released) {
-      return '<details style="margin-top:8px"><summary>Return to instructor instead</summary>' +
+      return '<details class="return-disclosure"><summary>Return to instructor instead…</summary>' +
         '<label for="r_' + esc(c.id) + '">Reason to return (the instructor sees this)</label><textarea id="r_' + esc(c.id) + '"></textarea>' +
-        '<label for="n_' + esc(c.id) + '">Note for the student if it is still unrevised on release day (optional)</label><textarea id="n_' + esc(c.id) + '"></textarea><button data-return="' + esc(c.id) + '">Return to the instructor</button></details>';
+        '<label for="n_' + esc(c.id) + '">Note for the student if it is still unrevised on release day (optional)</label><textarea id="n_' + esc(c.id) + '"></textarea>' +
+        '<button type="button" data-return="' + esc(c.id) + '">Return to the instructor</button></details>';
     }
     if (c.status === 'STUDENT_ONLY') {
-      return pill + '<button data-resolve="' + esc(c.id) + '">Mark resolved</button>';
+      return '<div class="card-actions-bar">' + pill + '<button type="button" class="btn-ok" data-resolve="' + esc(c.id) + '" data-tip="Marks this unrevised student-only comment as resolved after speaking with the instructor or student.">Mark resolved</button></div>';
     }
     if (c.released && c.status === 'RELEASED') {
-      return '<p class="muted">Released to student and advisor.</p>';
+      return '<p class="muted" style="margin-bottom:0">Released to student and advisor.</p>';
     }
     return pill;
+  }
+
+  function commentCategory(c) {
+    if (c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE') return 'needs_check';
+    if (c.status === 'RETURNED' || c.status === 'STUDENT_ONLY') return 'returned';
+    if (c.status === 'CHECKED' || c.status === 'NO_CONTACT') return 'checked';
+    if (c.status === 'RELEASED' || c.status === 'RESOLVED' || c.released) return 'released';
+    return 'all';
+  }
+
+  function renderCommentsList(comments) {
+    var list = comments || [];
+    var counts = { needs_check: 0, returned: 0, checked: 0, released: 0, all: list.length };
+    list.forEach(function (c) {
+      var cat = commentCategory(c);
+      if (counts[cat] !== undefined) counts[cat]++;
+    });
+    if (!ACTIVE_CFILTER) {
+      ACTIVE_CFILTER = counts.needs_check > 0 ? 'needs_check' : 'all';
+    }
+    document.getElementById('cfCntNeeds').textContent = String(counts.needs_check);
+    document.getElementById('cfCntReturned').textContent = String(counts.returned);
+    document.getElementById('cfCntChecked').textContent = String(counts.checked);
+    document.getElementById('cfCntReleased').textContent = String(counts.released);
+    document.getElementById('cfCntAll').textContent = String(counts.all);
+    document.querySelectorAll('#commentFilterTabs [data-cfilter]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-cfilter') === ACTIVE_CFILTER);
+    });
+
+    var queueBar = document.getElementById('queueBar');
+    if (list.length) {
+      var doneCount = list.length - counts.needs_check;
+      var pct = Math.round((doneCount / list.length) * 100);
+      queueBar.style.display = 'block';
+      document.getElementById('queueSummary').textContent = doneCount + ' of ' + list.length + ' comment' + (list.length === 1 ? '' : 's') + ' checked';
+      document.getElementById('queueSub').textContent = counts.needs_check > 0 ? (counts.needs_check + ' remaining to check') : 'All comments checked!';
+      document.getElementById('queueFill').style.width = pct + '%';
+      document.getElementById('queueProgress').setAttribute('aria-valuenow', String(pct));
+    } else {
+      queueBar.style.display = 'none';
+    }
+
+    var visible = ACTIVE_CFILTER === 'all' ? list : list.filter(function (c) { return commentCategory(c) === ACTIVE_CFILTER; });
+    document.getElementById('comments').innerHTML = visible.length ? visible.map(function (c) {
+      var actions = actionsFor(c);
+      var label = COMMENT_STATUS[c.status] || uwHumanStatus(c.status);
+      var pillCls = c.status === 'RETURNED' || c.status === 'STUDENT_ONLY' ? 'pill warn' : (c.status === 'CHECKED' || c.status === 'RELEASED' || c.status === 'RESOLVED' ? 'pill ok' : 'pill');
+      var studentOnlyTip = c.status === 'STUDENT_ONLY'
+        ? ' data-tip="This comment was returned to the instructor and remained unrevised on release day, so it was shared with the student only (not the advisor or PDF)."'
+        : '';
+      return '<div class="card" data-comment-id="' + esc(c.id) + '" data-comment-cat="' + esc(commentCategory(c)) + '">' +
+        '<h3 style="margin-top:0">' + esc(c.student) + ' · ' + esc(c.course) + ' <span class="' + pillCls + '"' + studentOnlyTip + '>' + esc(label) + '</span></h3>' +
+        '<p class="muted" style="margin:2px 0 8px">' + esc(c.instructors) + (c.subfield ? ' · ' + esc(c.subfield) : '') + '</p>' +
+        (c.contact === 'enough'
+          ? '<p style="margin:4px 0"><span class="pill">Written: ' + esc(c.written) + '</span><span class="pill">Discussion: ' + esc(c.discussion) + '</span><span class="pill">Literature: ' + esc(c.literature) + '</span></p><p><strong>Did well:</strong> ' + nl2br(c.strength) + '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>'
+          : '<p class="muted">' + (c.contact === 'covered' ? 'Covered in the advisor\'s annual review' : 'Not enough contact') + '</p>') +
+        (c.returnedReason ? '<p class="warn">Returned: ' + esc(c.returnedReason) + (c.returnUntil ? ' (revise by ' + esc(c.returnUntil) + ')' : '') + '</p>' : '') +
+        actions + '</div>';
+    }).join('') : '<p class="muted">' + (list.length ? 'No comments in this filter tab. Switch to All to see all ' + list.length + ' comment(s).' : 'No comments for this quarter yet.') + '</p>';
   }
 
   function captureUnsavedReleaseDrafts(excludeId) {
@@ -128,74 +307,122 @@
     ['r_', 'n_', 'o_', 'd_', 'i_', 's_'].forEach(function (p) { delete DIRTY_FIELDS[p + cardId]; });
   }
 
-  function load(keepMsg, excludeId) {
+  function load(keepMsg, excludeId, afterCheckFocus) {
     var code = q();
     if (!code) { say('Choose a quarter and year first.', 'bad'); return; }
     var savedDrafts = keepMsg ? captureUnsavedReleaseDrafts(excludeId || '') : {};
     if (excludeId) clearDirtyForCard(excludeId);
-    if (!keepMsg) DIRTY_FIELDS = {};
+    if (!keepMsg) { DIRTY_FIELDS = {}; ACTIVE_CFILTER = null; }
     var loadBtn = document.getElementById('load');
-    loadBtn.disabled = true;
+    uwSetBtnBusy(loadBtn, true, 'Loading…');
     if (!keepMsg) say('Loading…');
     call('releasePageData', code).then(function (d) {
       LAST_DATA = d;
       if (!keepMsg) say('');
-      document.getElementById('releaseInfo').textContent = d.releaseDate ? 'Planned release date: ' + d.releaseDate + '.' : '';
-      document.getElementById('comments').innerHTML = d.comments.length ? d.comments.map(function (c) {
-        var actions = actionsFor(c);
-        var label = COMMENT_STATUS[c.status] || c.status;
-        var pillCls = c.status === 'RETURNED' || c.status === 'STUDENT_ONLY' ? 'pill warn' : (c.status === 'CHECKED' || c.status === 'RELEASED' || c.status === 'RESOLVED' ? 'pill ok' : 'pill');
-        return '<div class="card"><h3>' + esc(c.student) + ' · ' + esc(c.course) + ' <span class="' + pillCls + '">' + esc(label) + '</span></h3><p class="muted">' + esc(c.instructors) + (c.subfield ? ' · ' + esc(c.subfield) : '') + '</p>' +
-          (c.contact === 'enough'
-            ? '<p>Written work: ' + esc(c.written) + ' · Discussion: ' + esc(c.discussion) + ' · Literature: ' + esc(c.literature) + '</p><p><strong>Did well:</strong> ' + nl2br(c.strength) + '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>'
-            : '<p class="muted">' + (c.contact === 'covered' ? 'Covered in the advisor\'s annual review' : 'Not enough contact') + '</p>') +
-          (c.returnedReason ? '<p class="warn">Returned: ' + esc(c.returnedReason) + (c.returnUntil ? ' (revise by ' + esc(c.returnUntil) + ')' : '') + '</p>' : '') + actions + '</div>';
-      }).join('') : '<p class="muted">No comments for this quarter yet.</p>';
+      document.getElementById('releaseInfo').textContent = d.releaseDate ? 'Planned release date: ' + d.releaseDate : '';
+      document.getElementById('secCntComments').textContent = String((d.comments || []).length);
+      document.getElementById('secCntFollowups').textContent = String((d.followups || []).length);
+      document.getElementById('secCntRecords').textContent = String((d.records || []).length);
+
+      renderCommentsList(d.comments || []);
 
       var unreleased = (d.comments || []).filter(function (c) { return !c.released; });
       var unchecked = unreleased.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED'; });
       var ready = unreleased.filter(function (c) { return c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'; });
       var relBtn = document.getElementById('release');
       var relNote = document.getElementById('releaseNote');
-      relBtn.disabled = unchecked.length > 0 || ready.length === 0;
+      var relBar = document.getElementById('releaseBar');
+      var canRelease = unchecked.length === 0 && ready.length > 0;
+      relBtn.disabled = !canRelease;
+      relBtn.className = canRelease ? 'btn-ok' : 'primary';
+      if (relBar) relBar.classList.toggle('is-ready', canRelease);
       relNote.textContent = unchecked.length > 0
         ? 'Release is disabled: ' + unchecked.length + ' comment(s) still need your check before release.'
         : ready.length === 0
           ? 'No unreleased comments are ready to release for ' + (d.quarterLabel || code) + '.'
-          : ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '.';
+          : 'All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '.';
 
-      document.getElementById('followups').innerHTML = d.followups.length ? d.followups.map(function (f) {
-        return '<div class="card"><h3>' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
+      document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
+        return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
           '<div class="grid2"><div><label for="o_' + esc(f.id) + '">Outcome</label><select id="o_' + esc(f.id) + '" data-outcome="' + esc(f.id) + '"><option value="">Choose…</option><option>Discussed</option><option>Support arranged</option><option>Raised as an interim check-in</option></select></div>' +
           '<div><label for="d_' + esc(f.id) + '">Date of the conversation</label><input type="date" id="d_' + esc(f.id) + '"></div></div>' +
-          '<label class="radio"><input type="checkbox" id="i_' + esc(f.id) + '" disabled> Create the interim check-in now (only with "Raised as an interim check-in")</label><button data-close="' + esc(f.id) + '">Record</button></div>';
+          '<label class="radio"><input type="checkbox" id="i_' + esc(f.id) + '" disabled> Create the interim check-in now <span class="uw-help-dot" tabindex="0" data-tip="Available only when Outcome is &quot;Raised as an interim check-in&quot;. Immediately creates an Interim Check-In review record and notifies the student/advisor.">?</span></label>' +
+          '<button type="button" class="primary" data-close="' + esc(f.id) + '">Record Follow-up</button></div>';
       }).join('') : '<p class="muted">No open follow-ups.</p>';
 
       var hasUnreleasedRecords = (d.records || []).some(function (r) { return !r.released; });
-      document.getElementById('records').innerHTML = d.records.length ? d.records.map(function (r) {
+      var uniqueYears = [];
+      (d.records || []).forEach(function (r) { if (r.year && uniqueYears.indexOf(r.year) === -1) uniqueYears.push(r.year); });
+      document.getElementById('records').innerHTML = (d.records || []).length ? d.records.map(function (r) {
         var dis = r.released ? ' disabled' : '';
-        return '<div class="card"><h3>' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? ' <span class="pill ok">Released</span>' : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
+        return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? ' <span class="pill ok">Released</span>' : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
           '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
           '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
-          '<button data-syn="' + esc(r.id) + '"' + dis + '>Save synthesis</button>' +
+          '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save synthesis</button>' +
           (r.released ? '<p class="muted">The PDF for this Course Feedback Record has been generated; synthesis is now locked.</p>' : '') + '</div>';
-      }).join('') + '<label for="yr">Release the records for</label><input type="text" id="yr" placeholder="SPR2026–WIN2027" value="' + esc((d.records[0] || {}).year || '') + '"><button id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button>' +
-        (hasUnreleasedRecords ? '' : '<p class="muted">All listed records have already been released.</p>')
-        : '<p class="muted">No records assembled yet. Run Graduate review → Build Feedback Records in the spreadsheet in spring week 2.</p>';
+      }).join('') +
+        '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Format: SPR2026–WIN2027</span></label>' +
+        '<input type="text" id="yr" list="yrOptions" placeholder="SPR2026–WIN2027" value="' + esc(uniqueYears[0] || '') + '">' +
+        '<datalist id="yrOptions">' + uniqueYears.map(function (y) { return '<option value="' + esc(y) + '">'; }).join('') + '</datalist></div>' +
+        '<div><button type="button" id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
+        (hasUnreleasedRecords ? '' : '<p class="muted" style="margin:6px 0 0">All listed records have already been released.</p>') + '</div>'
+        : '<p class="muted">No records assembled yet. Run <strong>Graduate review → Build Feedback Records</strong> in the spreadsheet in spring week 2.</p>';
 
       var rr = document.getElementById('relRec');
       if (rr) rr.onclick = function () {
         var btn = this;
         var yr = document.getElementById('yr').value.trim();
-        if (!yr) { say('Enter the feedback year to release.', 'bad'); return; }
-        btn.disabled = true;
-        say('Releasing records…');
-        call('releaseRecords', yr).then(function (n) { say(n + ' record(s) released.', 'ok'); load(true); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
+        if (!yr) { say('Enter the feedback year to release.', 'bad'); uwToast('Enter the feedback year to release.', { type: 'warn' }); return; }
+        uwConfirm({
+          title: 'Release Yearly Course Feedback Records',
+          message: 'Generate PDFs and release all assembled Course Feedback Records for ' + yr + ' to students and advisors?',
+          okText: 'Release Records'
+        }).then(function (ok) {
+          if (!ok) return;
+          uwSetBtnBusy(btn, true, 'Releasing…');
+          say('Releasing records…');
+          call('releaseRecords', yr).then(function (n) {
+            uwSetBtnBusy(btn, false);
+            say(n + ' record(s) released.', 'ok');
+            uwToast(n + ' yearly record(s) released.', { type: 'ok' });
+            load(true);
+          }).catch(function (e) {
+            uwSetBtnBusy(btn, false);
+            say(e.message, 'bad');
+            uwToast(e.message, { type: 'bad' });
+          });
+        });
       };
       restoreUnsavedReleaseDrafts(savedDrafts);
-    }).catch(function (e) { say(e.message, 'bad'); })
-      .then(function () { loadBtn.disabled = false; });
+
+      if (afterCheckFocus) {
+        var nextBtn = document.querySelector('#comments [data-check]');
+        if (nextBtn) {
+          nextBtn.focus();
+          if (nextBtn.scrollIntoView) nextBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else if (canRelease && relBar) {
+          if (relBar.scrollIntoView) relBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          relBtn.focus();
+          uwToast('All comments checked! You can now release this quarter\'s comments.', { type: 'ok' });
+        }
+      }
+    }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); })
+      .then(function () { uwSetBtnBusy(loadBtn, false); });
   }
+
+  document.getElementById('mainSectionTabs').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-sec]') : null;
+    if (b) switchSection(b.getAttribute('data-sec'));
+  });
+
+  document.getElementById('commentFilterTabs').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-cfilter]') : null;
+    if (!b || !LAST_DATA) return;
+    var drafts = captureUnsavedReleaseDrafts('');
+    ACTIVE_CFILTER = b.getAttribute('data-cfilter');
+    renderCommentsList(LAST_DATA.comments || []);
+    restoreUnsavedReleaseDrafts(drafts);
+  });
 
   document.querySelector('main').addEventListener('input', function (e) {
     var eid = e.target && e.target.id;
@@ -215,30 +442,52 @@
   });
 
   document.querySelector('main').addEventListener('click', function (e) {
-    var t = e.target, id;
+    var t = e.target && e.target.closest ? e.target.closest('button') : e.target;
+    if (!t) return;
+    var id;
     if ((id = t.getAttribute('data-check'))) {
-      t.disabled = true;
-      call('checkComment', id).then(function () { say('Marked as passing the check.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+      uwSetBtnBusy(t, true, 'Checking…');
+      call('checkComment', id).then(function () {
+        say('Marked as passing the check.', 'ok');
+        uwToast('Marked as passing the check.', { type: 'ok', duration: 3000 });
+        load(true, id, true);
+      }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-resolve'))) {
-      t.disabled = true;
-      call('resolveComment', id).then(function () { say('Resolved.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+      uwSetBtnBusy(t, true, 'Resolving…');
+      call('resolveComment', id).then(function () {
+        say('Resolved.', 'ok');
+        uwToast('Comment marked resolved.', { type: 'ok' });
+        load(true, id);
+      }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-return'))) {
-      t.disabled = true;
+      uwSetBtnBusy(t, true, 'Returning…');
       call('returnComment', id, document.getElementById('r_' + id).value, document.getElementById('n_' + id).value)
-        .then(function (until) { say('Returned; the instructor can revise until ' + until + '.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+        .then(function (until) {
+          say('Returned; the instructor can revise until ' + until + '.', 'ok');
+          uwToast('Comment returned to instructor (revise by ' + until + ').', { type: 'ok' });
+          load(true, id);
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-close'))) {
-      t.disabled = true;
+      uwSetBtnBusy(t, true, 'Saving…');
       call('closeFollowup', id, document.getElementById('o_' + id).value, document.getElementById('d_' + id).value, document.getElementById('i_' + id).checked)
-        .then(function () { say('Recorded.', 'ok'); load(true, id); }).catch(function (er) { t.disabled = false; say(er.message, 'bad'); });
+        .then(function () {
+          say('Follow-up recorded.', 'ok');
+          uwToast('Follow-up recorded.', { type: 'ok' });
+          load(true, id);
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-syn'))) {
-      t.disabled = true;
+      uwSetBtnBusy(t, true, 'Saving…');
       call('saveSynthesis', id, document.getElementById('s_' + id).value)
-        .then(function () { delete DIRTY_FIELDS['s_' + id]; say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); })
-        .then(function () { t.disabled = false; });
+        .then(function () {
+          delete DIRTY_FIELDS['s_' + id];
+          say('Synthesis saved.', 'ok');
+          uwToast('Synthesis saved.', { type: 'ok', duration: 3500 });
+        }).catch(function (er) { say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); })
+        .then(function () { uwSetBtnBusy(t, false); });
     }
   });
   document.getElementById('load').onclick = function () { load(false); };
@@ -246,11 +495,35 @@
   document.getElementById('release').onclick = function () {
     var code = q();
     var label = (LAST_DATA && LAST_DATA.quarterLabel) || code;
-    if (!confirm('Release ' + label + ' comments to students and advisors now?')) return;
     var btn = this;
-    btn.disabled = true;
-    say('Releasing comments…');
-    call('releaseQuarter', code).then(function (n) { say('Released to ' + n + ' student(s).', 'ok'); load(true); }).catch(function (e) { btn.disabled = false; say(e.message, 'bad'); });
+    uwConfirm({
+      title: 'Release ' + label + ' Course Feedback',
+      message: 'Release ' + label + ' comments to students and advisors now? Checked comments will become visible on their read-only pages and notification emails will be sent.',
+      okText: 'Release Comments'
+    }).then(function (ok) {
+      if (!ok) return;
+      uwSetBtnBusy(btn, true, 'Releasing…');
+      say('Releasing comments…');
+      call('releaseQuarter', code).then(function (n) {
+        uwSetBtnBusy(btn, false);
+        say('Released to ' + n + ' student(s).', 'ok');
+        uwToast('Released ' + label + ' comments to ' + n + ' student(s).', { type: 'ok' });
+        var fuCnt = (LAST_DATA && LAST_DATA.followups) ? LAST_DATA.followups.length : 0;
+        var nxt = document.getElementById('postReleaseNext');
+        if (nxt) {
+          nxt.innerHTML = '<div class="uw-next-card"><strong>' + esc(label) + ' released to ' + n + ' student(s).</strong> ' +
+            (fuCnt > 0
+              ? ('Next step: you have ' + fuCnt + ' open follow-up conversation(s). <button type="button" class="sm primary" onclick="switchSection(\'followups\')" style="margin-left:8px">Open Follow-ups (' + fuCnt + ') →</button>')
+              : 'Next step: in spring week 2, review and publish Yearly Course Feedback Records. <button type="button" class="sm" onclick="switchSection(\'records\')" style="margin-left:8px">View Yearly Records →</button>') +
+            '</div>';
+        }
+        load(true);
+      }).catch(function (e) {
+        uwSetBtnBusy(btn, false);
+        say(e.message, 'bad');
+        uwToast(e.message, { type: 'bad' });
+      });
+    });
   };
   if (q()) load(false);
 </script>

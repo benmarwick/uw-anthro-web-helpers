@@ -34,21 +34,41 @@ function handleRequest_(e) {
   }
 
   if (!token) {
-    return renderError_('This link is incomplete. Open the link from your email again, or choose one of your open evaluations below.', findOpenRowsForActiveUser_());
+    return renderError_(
+      'This link is incomplete. Open the link from your [TA Evaluation] email again, or choose one of your open evaluations below.',
+      findOpenRowsForActiveUser_(),
+      { errorKind: 'incomplete' }
+    );
   }
   if (!isTokenShape_(token)) {
-    return renderError_('This evaluation link is invalid or outdated. If you have an open evaluation, you can open it below.', findOpenRowsForActiveUser_());
+    return renderError_(
+      'This evaluation link is invalid or outdated. Links rotate automatically between steps — check your inbox for a newer [TA Evaluation] email, or open an active evaluation below.',
+      findOpenRowsForActiveUser_(),
+      { errorKind: 'invalid_or_rotated' }
+    );
   }
 
   const row = findRowByToken_(token);
   if (!row) {
-    return renderError_('This evaluation link is outdated or has been replaced by a newer step link. If you have an open evaluation, you can open it below.', findOpenRowsForActiveUser_());
+    return renderError_(
+      'This evaluation link is outdated or has been replaced by a newer step link. If you already submitted an earlier step, check your inbox for a newer [TA Evaluation] email, or open an active evaluation below.',
+      findOpenRowsForActiveUser_(),
+      { errorKind: 'invalid_or_rotated' }
+    );
   }
   if (row.status === C_().STATUSES.COMPLETED) {
-    return renderCompleted_('This evaluation is finalized. Check your email for the PDF copy.');
+    return renderCompleted_(
+      'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Office.',
+      row,
+      false
+    );
   }
   if (row.status === C_().STATUSES.PDF_GENERATING) {
-    return renderCompleted_('This evaluation is signed. The PDF will be emailed to the instructor, the TA, and the Graduate Program Coordinator within a few minutes.');
+    return renderCompleted_(
+      'This evaluation is signed and locked. The signed PDF is being generated now and will be emailed within 1 to 5 minutes.',
+      row,
+      true
+    );
   }
 
   // The stage comes from the row's status, not from the link's action parameter.
@@ -56,18 +76,38 @@ function handleRequest_(e) {
   const effectiveStatus = effectiveStatusForAccess_(row);
   const stage = stageActionForStatus_(effectiveStatus);
   if (!stage) {
-    return renderError_('This evaluation is not open for input right now. Contact the coordinator.', findOpenRowsForActiveUser_());
+    return renderError_(
+      'This evaluation is not open for input right now. Contact the Graduate Program Coordinator if you believe this is an error.',
+      findOpenRowsForActiveUser_(),
+      { errorKind: 'closed', evalId: row.evaluationId }
+    );
   }
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
-    return renderError_(access.error, findOpenRowsForActiveUser_());
+    const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
+    return renderError_(access.error, findOpenRowsForActiveUser_(), { errorKind: kind, evalId: row.evaluationId });
   }
 
   // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens.
   ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
 
-  const nonce = C_().SECURITY.CSP_NONCE_ENABLED ? validateCspNonce_() : null;
+  const cfg = C_();
+  let dueDateFormatted = '';
+  let isPastDue = false;
+  try {
+    const start = stepStartFromExpiry_(row.tokenExpiry);
+    const due = dueDateForStep_(row.term, stage, start);
+    if (due && !isNaN(due.getTime())) {
+      dueDateFormatted = Utilities.formatDate(due, Session.getScriptTimeZone(), 'EEEE, MMMM d, yyyy');
+      const endOfDue = new Date(due.getFullYear(), due.getMonth(), due.getDate(), 23, 59, 59);
+      isPastDue = Date.now() > endOfDue.getTime();
+    }
+  } catch (err) {
+    dueDateFormatted = '';
+  }
+
+  const nonce = cfg.SECURITY.CSP_NONCE_ENABLED ? validateCspNonce_() : null;
   const html = HtmlService.createTemplateFromFile('Index');
   html.action = stage;
   html.token = token;
@@ -75,6 +115,12 @@ function handleRequest_(e) {
   html.nonce = nonce;
   html.duties = DUTY_LIST_;
   html.privacyUrl = POLICY_LINKS_.privacy;
+  html.dueDateFormatted = dueDateFormatted;
+  html.isPastDue = isPastDue;
+  html.evalMinutes = cfg.EVAL_MINUTES || 10;
+  html.signedInEmail = access.email || activeEmail_() || '';
+  html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
+  html.completionCcEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
   const stageLabels = { prof_eval: 'Instructor Evaluation', ta_respond: 'TA Response', prof_sign: 'Instructor Sign-Off' };
   return html.evaluate()
     .setTitle('TA Evaluation (' + (stageLabels[stage] || stage) + '): ' + row.courseCode + ' · UW Anthropology')
@@ -227,19 +273,28 @@ function submitForm(token, action, payload, timesheet) {
   }
 }
 
-/* Draft autosave for the instructor's evaluation form. It takes the same lock as submitForm and
-   re-checks the stage inside it, so a save can never land after (and undo) a submission. */
+/* Draft autosave for Stage 1 (prof_eval) and Stage 2 (ta_respond). Takes the same lock as submitForm
+   and re-checks the active stage inside it so a save can never land after (and undo) a submission. */
+function detectDraftStage_(token) {
+  const row = findRowByToken_(token);
+  if (!row) return null;
+  const st = stageActionForStatus_(effectiveStatusForAccess_(row));
+  return (st === 'prof_eval' || st === 'ta_respond') ? st : null;
+}
+
 function saveDraftData(token, payload) {
   const pre = precheckCaller_(token, 'draft', DRAFT_RATE_LIMIT_);
   if (pre.error) return { success: false, error: pre.error };
   try {
-    const first = loadAuthorizedRow_(token, 'prof_eval');
+    const stage = detectDraftStage_(token);
+    if (!stage) return { success: false, error: 'This evaluation stage does not accept draft saves.' };
+    const first = loadAuthorizedRow_(token, stage);
     if (first.error) return { success: false, error: first.error };
-    const fields = pickStageFields_('prof_eval', sanitizePayload_(payload || {}));
+    const fields = pickStageFields_(stage, sanitizePayload_(payload || {}));
     const lock = acquireLock_(10000);
     if (!lock) return { success: false, error: 'busy' };
     try {
-      const ctx = loadAuthorizedRow_(token, 'prof_eval');
+      const ctx = loadAuthorizedRow_(token, stage);
       if (ctx.error) return { success: false, error: ctx.error };
       const merged = mergePayload_(ctx.row.dataPayload, fields);
       if (JSON.stringify(merged).length > MAX_PAYLOAD_CHARS_) return { success: false, error: 'too long' };
@@ -247,7 +302,7 @@ function saveDraftData(token, payload) {
     } finally {
       lock.releaseLock();
     }
-    return { success: true, message: 'Draft saved' };
+    return { success: true, message: 'Draft saved', savedAt: new Date().toISOString() };
   } catch (err) {
     logError_('WebApp.saveDraftData', err.message, { stack: err.stack });
     return { success: false, error: GENERIC_ERROR_ };
@@ -258,9 +313,11 @@ function loadDraftData(token) {
   const pre = precheckCaller_(token, 'draft', DRAFT_RATE_LIMIT_);
   if (pre.error) return { success: false, payload: {} };
   try {
-    const ctx = loadAuthorizedRow_(token, 'prof_eval');
+    const stage = detectDraftStage_(token);
+    if (!stage) return { success: false, payload: {} };
+    const ctx = loadAuthorizedRow_(token, stage);
     if (ctx.error) return { success: false, payload: {} };
-    return { success: true, payload: pickStageFields_('prof_eval', ctx.row.dataPayload) };
+    return { success: true, payload: pickStageFields_(stage, ctx.row.dataPayload) };
   } catch (err) {
     logError_('WebApp.loadDraftData', err.message, { stack: err.stack });
     return { success: false, payload: {} };
@@ -450,19 +507,33 @@ function findOpenRowsForActiveUser_() {
   }
 }
 
-function renderError_(message, openLinks) {
+function renderError_(message, openLinks, meta) {
+  const cfg = C_();
+  const m = meta || {};
   const html = HtmlService.createTemplateFromFile('ErrorView');
   html.message = message;
   html.openLinks = Array.isArray(openLinks) ? openLinks : [];
+  html.errorKind = m.errorKind || 'general';
+  html.evalId = m.evalId || '';
+  html.signedInEmail = activeEmail_() || '';
+  html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
+  html.officeEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
   html.privacyUrl = POLICY_LINKS_.privacy;
-  return html.evaluate().setTitle('Error').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return html.evaluate().setTitle('Unable to Access TA Evaluation · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-function renderCompleted_(message) {
+function renderCompleted_(message, row, isGenerating) {
+  const cfg = C_();
   const html = HtmlService.createTemplateFromFile('CompletedView');
   html.message = message;
+  html.row = row || null;
+  html.isGenerating = !!isGenerating;
+  html.signedInEmail = activeEmail_() || '';
+  html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
+  html.completionCcEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
   html.privacyUrl = POLICY_LINKS_.privacy;
-  return html.evaluate().setTitle('Completed').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  const ttl = isGenerating ? 'TA Evaluation Signed (Building PDF) · UW Anthropology' : 'TA Evaluation Complete · UW Anthropology';
+  return html.evaluate().setTitle(ttl).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 function handleRegenToken_(e) {

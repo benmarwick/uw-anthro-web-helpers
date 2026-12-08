@@ -4,31 +4,95 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Completed - TA Evaluation</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title><?= isGenerating ? 'Evaluation Signed — Building PDF' : 'Evaluation Complete' ?> · UW Anthropology</title>
   <style>
-    :root { --uw-purple: #4B2E83; --uw-gold: #B7A57A; --uw-dark: #1A1A2E; --uw-light: #F5F0E8; --uw-white: #FFFFFF; --uw-gray-500: #6C757D; --uw-success: #28A745; }
+    :root {
+      --uw-purple: #4B2E83; --uw-purple-dark: #331F5C; --uw-gold: #85754D; --uw-gold-soft: #B7A57A;
+      --uw-bg: #F8F8FA; --uw-ink: #1F2933; --uw-muted: #5F6368; --uw-border: #DCD8E6;
+      --uw-ok: #1B5E38; --uw-ok-bg: #EDF6F0; --uw-ok-border: #C2DFCE;
+      --uw-info: #331F5C; --uw-info-bg: #F5F2F9;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--uw-light); color: var(--uw-dark); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
-    .success-card { background: var(--uw-white); border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); padding: 48px; max-width: 480px; width: 100%; text-align: center; }
-    .success-icon { width: 64px; height: 64px; background: #D4EDDA; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 24px; color: var(--uw-success); }
-    h1 { font-size: 1.5rem; font-weight: 600; color: var(--uw-dark); margin-bottom: 12px; }
-    p { color: var(--uw-gray-500); margin-bottom: 24px; line-height: 1.6; }
-    .btn { display: inline-block; padding: 12px 28px; background: var(--uw-purple); color: var(--uw-white); text-decoration: none; border-radius: 6px; font-weight: 600; transition: background 0.2s; }
-    .btn:hover { background: #3d266b; }
-    .privacy { margin: 24px 0 0; font-size: 0.85rem; }
-    .privacy a { color: var(--uw-purple); }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--uw-bg); color: var(--uw-ink); line-height: 1.55; min-height: 100vh; }
+    header { background: var(--uw-purple); color: #fff; padding: 16px 24px; border-bottom: 4px solid var(--uw-gold); }
+    .hdr-inner { max-width: 720px; margin: 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #E8E3D3; margin-bottom: 3px; }
+    header h1 { font-size: 19px; font-weight: 700; }
+    .acct { font-size: 12px; color: #E8E3D3; }
+    .acct a { color: #fff; text-decoration: underline; margin-left: 5px; }
+    main { max-width: 720px; margin: 28px auto; padding: 0 16px 40px; }
+    .card { background: #fff; border: 1px solid var(--uw-border); border-top: 4px solid <?= isGenerating ? '#85754D' : '#1B5E38' ?>; border-radius: 6px; padding: 28px 30px; box-shadow: 0 2px 10px rgba(31,41,51,0.06); }
+    .status-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .status-icon { width: 42px; height: 42px; border-radius: 4px; background: <?= isGenerating ? '#FFF8EB' : '#EDF6F0' ?>; color: <?= isGenerating ? '#7C5200' : '#1B5E38' ?>; border: 1px solid <?= isGenerating ? '#E6D3A3' : '#C2DFCE' ?>; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 20px; font-weight: 700; }
+    h2 { font-size: 20px; color: var(--uw-ink); }
+    .lead { font-size: 14.5px; color: var(--uw-ink); margin-bottom: 18px; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; background: var(--uw-info-bg); border: 1px solid var(--uw-border); border-radius: 4px; padding: 12px 14px; margin-bottom: 18px; font-size: 13px; }
+    .meta-grid small { display: block; color: var(--uw-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+    .next-box { background: var(--uw-ok-bg); border: 1px solid var(--uw-ok-border); border-left: 4px solid var(--uw-ok); border-radius: 4px; padding: 12px 14px; font-size: 13.5px; margin-bottom: 20px; }
+    .next-box strong { color: var(--uw-ok); }
+    .muted { font-size: 13px; color: var(--uw-muted); }
+    .muted a { color: var(--uw-purple); font-weight: 600; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .btn { display: inline-flex; align-items: center; padding: 9px 16px; border-radius: 4px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; }
+    .btn:hover { background: var(--uw-purple-dark); }
+    .btn-sec { background: #fff; color: var(--uw-purple); }
+    .btn-sec:hover { background: var(--uw-info-bg); }
+    .btn:focus-visible, a:focus-visible { outline: 3px solid var(--uw-gold); outline-offset: 2px; }
+    footer { text-align: center; padding: 18px; font-size: 12.5px; color: var(--uw-muted); }
+    footer a { color: var(--uw-purple); }
   </style>
 </head>
 <body>
-  <div class="success-card">
-    <div class="success-icon" aria-hidden="true">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+  <header role="banner">
+    <div class="hdr-inner">
+      <div>
+        <div class="eyebrow">UW Anthropology &middot; TA / ASE Employment Evaluation</div>
+        <h1><?= isGenerating ? 'Evaluation Signed — Generating PDF' : 'Evaluation Complete' ?></h1>
+      </div>
+      <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
+      <div class="acct">Signed in as <strong><?= signedInEmail ?></strong> &middot; <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></div>
+      <? } ?>
     </div>
-    <h1>Evaluation Complete</h1>
-    <p><?= message ?></p>
-    <a href="https://anthropology.washington.edu" class="btn">Return to Department Homepage</a>
-    <p class="privacy"><a href="<?= privacyUrl ?>" target="_blank" rel="noopener">Privacy Policy</a></p>
-  </div>
+  </header>
+  <main role="main">
+    <div class="card">
+      <div class="status-row">
+        <div class="status-icon" aria-hidden="true"><?= isGenerating ? '&#9203;' : '&#10003;' ?></div>
+        <h2><?= isGenerating ? 'All Signatures Recorded — Building PDF' : 'Finalized &amp; Archived' ?></h2>
+      </div>
+      <p class="lead"><?= message ?></p>
+
+      <? if (typeof row !== 'undefined' && row) { ?>
+      <div class="meta-grid">
+        <div><small>Course &amp; Quarter</small><strong><?= row.courseCode ?> (<?= row.term ?>)</strong></div>
+        <div><small>Teaching Assistant</small><strong><?= row.taName ?></strong></div>
+        <div><small>Instructor</small><strong><?= row.profName ?></strong></div>
+        <div><small>Evaluation ID</small><strong><?= row.evaluationId ?></strong></div>
+      </div>
+      <? } ?>
+
+      <div class="next-box">
+        <strong>What happens next:</strong>
+        <? if (isGenerating) { ?>
+          The signed PDF is generated automatically in the background and emailed within 1&ndash;5 minutes to the instructor, the TA, and the Graduate Program Office (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>). You may safely close this tab.
+        <? } else { ?>
+          No further action is needed. Copies of the signed PDF were sent to the instructor, the TA, and the Graduate Program Office (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>) for the ASE personnel file. You may safely close this tab.
+        <? } ?>
+      </div>
+
+      <p class="muted">
+        Didn't receive the PDF email after 10 minutes? Check spam or contact
+        <a href="mailto:<?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?>?subject=TA%20Evaluation%20PDF%20Request<?= (typeof row !== 'undefined' && row && row.evaluationId) ? '%20(' + encodeURIComponent(row.evaluationId) + ')' : '' ?>"><?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?></a>.
+      </p>
+
+      <div class="actions">
+        <a href="https://anthropology.washington.edu" class="btn btn-sec">UW Anthropology Homepage</a>
+      </div>
+    </div>
+  </main>
+  <footer>
+    University of Washington Department of Anthropology &middot; TA Evaluation System &middot;
+    <a href="<?= privacyUrl ?>" target="_blank" rel="noopener">Privacy Policy</a>
+  </footer>
 </body>
 </html>

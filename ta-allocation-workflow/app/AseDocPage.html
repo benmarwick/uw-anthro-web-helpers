@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>UW Anthropology — ASE Policy &amp; Course Criteria</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root {
       --primary: #4B2E83;
-      --primary-dark: #331F5C;
+      --dark: #331F5C;
       --accent: #85754D;
       --gold-soft: #B7A57A;
       --tint: #F5F2F9;
@@ -66,7 +67,7 @@
       gap: 10px;
       font-size: 14px;
     }
-    .context-bar a { color: var(--primary-dark); font-weight: 600; }
+    .context-bar a { color: var(--dark); font-weight: 600; }
     .tabs {
       display: flex;
       gap: 6px;
@@ -116,7 +117,7 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    .course-code { font-weight: 700; color: var(--primary-dark); font-size: 17px; }
+    .course-code { font-weight: 700; color: var(--dark); font-size: 17px; }
     .pill {
       font-size: 11.5px;
       font-weight: 600;
@@ -154,14 +155,14 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .btn:hover { background: var(--primary-dark); }
+    .btn:hover { background: var(--dark); }
     .muted { color: var(--muted); font-size: 13px; }
     .ase-jump-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); align-items: center; font-size: 12px; }
-    .ase-jump-bar a { padding: 2px 7px; border-radius: 2px; border: 1px solid var(--border); background: var(--tint); color: var(--primary-dark); text-decoration: none; font-weight: 600; }
+    .ase-jump-bar a { padding: 2px 7px; border-radius: 2px; border: 1px solid var(--border); background: var(--tint); color: var(--dark); text-decoration: none; font-weight: 600; }
     .ase-jump-bar a:hover { background: var(--gold-tint); border-color: var(--accent); }
     .ase-clause { padding: 4px 8px; margin: 4px 0; border-left: 3px solid transparent; border-radius: 2px; transition: background 0.4s ease, border-color 0.4s ease; }
     .ase-highlight { background: var(--gold-tint); border-left: 3px solid var(--accent); }
-    .ase-sec-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; margin-right: 6px; border-radius: 2px; background: var(--tint); border: 1px solid var(--border); color: var(--primary-dark); }
+    .ase-sec-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; margin-right: 6px; border-radius: 2px; background: var(--tint); border: 1px solid var(--border); color: var(--dark); }
     .uw-spin {
       display: inline-block;
       width: 12px;
@@ -191,12 +192,12 @@
         <div class="sub">UW Department of Anthropology · Single Source of Truth for Faculty and Graduate Students</div>
       </div>
       <div style="text-align:right;font-size:13px">
-        Signed in as <strong><?= viewerEmail ?></strong>
+        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a>
       </div>
     </div>
   </header>
 
-  <main id="aseMain" data-section="<?= initialSection ?>">
+  <main id="aseMain" data-section="<?= initialSection ?>" data-admin="<?= isAdmin ? '1' : '0' ?>">
     <div class="context-bar" id="contextBar">
       <div>
         <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= cycleId ?></strong>.
@@ -246,12 +247,23 @@
     </section>
   </main>
 
+  <?!= getTaUiCommonScript_() ?>
   <script>
     let STATE = null;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    const IS_ADMIN_VIEW = Boolean(document.getElementById('aseMain') && document.getElementById('aseMain').dataset.admin === '1');
 
     function esc(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function promptDialog(opts) {
+      if (typeof uwPrompt === 'function') return uwPrompt(opts);
+      return Promise.resolve(opts && opts.defaultValue != null ? opts.defaultValue : '');
     }
 
     function setBtnBusy(btnOrId, busy) {
@@ -311,7 +323,12 @@
       const html = subs.map(sub => {
         const items = (STATE.criteriaBySubfield && STATE.criteriaBySubfield[sub]) || [];
         return '<div class="course-card"><h3 style="margin-top:0;color:var(--primary)">' + esc(sub) + ' (' + items.length + ' criteria)</h3>' +
-          '<ol class="crit-list">' + items.map(it => '<li><code>' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>').join('') + '</ol></div>';
+          '<ol class="crit-list">' + items.map(it => {
+            if (IS_ADMIN_VIEW) {
+              return '<li><code style="font-size:12px;color:var(--muted)" data-tip="Internal standardized criteria ID">' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>';
+            }
+            return '<li>' + esc(it.renderedLabel) + '</li>';
+          }).join('') + '</ol></div>';
       }).join('');
       document.getElementById('criteriaContainer').innerHTML = html;
     }
@@ -404,18 +421,29 @@
     const pubBtn = document.getElementById('publishBtn');
     if (pubBtn) {
       pubBtn.addEventListener('click', () => {
-        const note = prompt('Optional revision note for this published snapshot:', 'Annual 2027-28 ASE Document snapshot');
-        if (note === null) return;
-        setBtnBusy(pubBtn, true);
-        google.script.run.withSuccessHandler(res => {
-          setBtnBusy(pubBtn, false);
-          alert('Published ' + res.versionLabel + '!\nPDF: ' + res.pdfUrl);
-          init();
-          loadHistory();
-        }).withFailureHandler(err => {
-          setBtnBusy(pubBtn, false);
-          alert('Publish failed: ' + err.message);
-        }).publishAseDocumentSnapshot(null, note);
+        const cycTxt = (document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent.trim()) || '2027-28';
+        promptDialog({
+          title: 'Publish Official ASE Document Snapshot',
+          message: 'Enter an optional revision note for this published Google Doc and PDF snapshot:',
+          defaultValue: 'Annual ' + cycTxt + ' ASE Document snapshot',
+          okText: 'Publish Snapshot',
+          cancelText: 'Cancel'
+        }).then(note => {
+          if (note === null) return;
+          setBtnBusy(pubBtn, true);
+          google.script.run.withSuccessHandler(res => {
+            setBtnBusy(pubBtn, false);
+            notifyToast('Published ' + res.versionLabel + '!', {
+              type: 'ok',
+              actions: res && res.pdfUrl ? [{ label: 'Download PDF ↗', href: res.pdfUrl, newTab: true }] : []
+            });
+            init();
+            loadHistory();
+          }).withFailureHandler(err => {
+            setBtnBusy(pubBtn, false);
+            notifyToast('Publish failed: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+          }).publishAseDocumentSnapshot(null, note);
+        });
       });
     }
 

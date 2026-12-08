@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TA Evaluation (Safe Mode Sandbox) — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
@@ -37,7 +38,6 @@
     .msg-err { display:none; margin:12px 0 0; padding:10px 12px; border:1px solid #E2B4B4; border-left:4px solid #B91C1C; background:#FDF2F2; color:#991B1B; border-radius:4px; font-size:13px; font-weight:600; }
     .msg-err.show { display:block; }
     .muted { color:var(--muted); font-size:12.5px; }
-    #sandboxTooltip { position:fixed; z-index:90; pointer-events:none; display:none; max-width:340px; white-space:pre-line; background:#1F2933; color:#fff; padding:7px 10px; border-radius:4px; font-size:12px; line-height:1.38; box-shadow:0 4px 14px rgba(0,0,0,0.22); }
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
@@ -48,16 +48,18 @@
   <div class="safe-bar" role="status">
     SAFE MODE DRY-RUN SANDBOX — Isolated from live TA_Evaluations. All emails redirect ONLY to the GPC, and signed PDFs are watermarked NOT FOR PERSONNEL FILE.
   </div>
-  <div id="sandboxTooltip" role="tooltip"></div>
   <header>
-    <div style="max-width:920px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div style="max-width:920px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
       <div>
         <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA EVALUATION SANDBOX (SAFE MODE)</div>
         <h1 style="margin:4px 0 0;font-size:20px">End-of-Quarter Teaching Assistant Evaluation</h1>
       </div>
-      <a id="lnkLaunchBack" class="btn secondary" target="_blank" rel="noopener" href="?view=launch"
-         data-tip="Open the GPC Launch Control Center in a new tab to inspect all Safe-Mode sandbox evaluations."
-         aria-label="Open Launch Control Center">Launch Control Center ↗</a>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12.5px">
+        <div>Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a></div>
+        <a id="lnkLaunchBack" class="btn secondary" target="_blank" rel="noopener" href="?view=launch"
+           data-tip="Open the GPC Launch Control Center in a new tab to inspect all Safe-Mode sandbox evaluations."
+           aria-label="Open Launch Control Center">Launch Control Center ↗</a>
+      </div>
     </div>
   </header>
 
@@ -65,6 +67,7 @@
     <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading Safe-Mode TA Evaluation form...</div>
   </main>
 
+  <?!= getTaUiCommonScript_() ?>
   <script>
     let CURRENT_TOKEN = (document.querySelector('main').dataset.token || '').trim();
     let DATA = null;
@@ -73,7 +76,11 @@
 
     function esc(s) {
       return String(s === undefined || s === null ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
     }
 
     function setBtnBusy(btn, busy, busyLabel) {
@@ -91,29 +98,12 @@
       }
     }
 
-    (function wireTooltips() {
-      const tip = document.getElementById('sandboxTooltip');
-      document.addEventListener('mousemove', e => {
-        const t = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!t) { tip.style.display = 'none'; return; }
-        const txt = t.getAttribute('data-tip');
-        if (!txt) { tip.style.display = 'none'; return; }
-        tip.textContent = txt;
-        tip.style.display = 'block';
-        const pad = 12;
-        const left = Math.min(window.innerWidth - tip.offsetWidth - pad, e.clientX + pad);
-        const topPref = e.clientY - tip.offsetHeight - 10;
-        const top = topPref >= pad ? topPref : Math.min(window.innerHeight - tip.offsetHeight - pad, e.clientY + 14);
-        tip.style.left = Math.max(pad, left) + 'px';
-        tip.style.top = Math.max(pad, top) + 'px';
-      });
-      document.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
-      window.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
-    })();
-
     function showErr(msg) {
       const el = document.getElementById('evalErr');
-      if (!el) { alert(msg); return; }
+      if (!el) {
+        if (msg) notifyToast(msg, { type: 'bad' });
+        return;
+      }
       el.textContent = msg || '';
       el.classList.toggle('show', Boolean(msg));
     }
@@ -360,7 +350,7 @@
     function load() {
       document.getElementById('content').innerHTML = SPIN_HTML + 'Loading Safe-Mode TA Evaluation form...';
       if (!CURRENT_TOKEN) {
-        document.getElementById('content').innerHTML = '<div class="msg-err show">Missing evaluation token. Open this form from a Safe-Mode evaluation email or Launch Control Center Step 6.</div>';
+        document.getElementById('content').innerHTML = '<div class="msg-err show">Missing evaluation token. Open this form from a Safe-Mode evaluation email or Launch Control Center Task Q5.</div>';
         return;
       }
       google.script.run.withSuccessHandler(d => {

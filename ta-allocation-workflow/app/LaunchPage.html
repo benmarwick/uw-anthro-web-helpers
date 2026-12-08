@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPC Launch Control Center &amp; Status Dashboard — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root {
       --primary: #4B2E83;
@@ -1027,9 +1028,50 @@
       pointer-events: none;
       white-space: pre-line;
     }
+    #uwGlobalTooltip { white-space: pre-line; }
+    tr.task-row.is-in-progress td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+    tr.task-row.is-in-progress { background: #FAF8FD; }
+    tr.task-row.is-completed { opacity: 0.72; }
+    tr.task-row.is-completed:hover { opacity: 1; }
+    .uw-focus-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    .uw-focus-item {
+      flex: 1 1 280px;
+      background: #FAF9FC;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .routine-dates-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 12.5px;
+      padding: 8px 10px;
+      background: #FAF9FC;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      margin: 6px 0;
+    }
+    body.uw-advanced-on .routine-dates-strip { display: none; }
+    .mygrad-guide-strip {
+      background: #F5F2F9;
+      border: 1px solid #C9BBE0;
+      border-left: 3px solid #4B2E83;
+      border-radius: 4px;
+      padding: 7px 10px;
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: #1F2933;
+    }
   </style>
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
+  <?!= renderTaAdminNav_('launch', viewerEmail, cycleId, activeCycleId) ?>
   <header>
     <div style="max-width:1160px;margin:0 auto">
       <div class="hdr-eyebrow-row">
@@ -1067,6 +1109,9 @@
       <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
     </div>
 
+    <!-- 1C. FOCUS NOW SPOTLIGHT CARD -->
+    <div id="uwFocusNowCard" class="uw-focus-card" style="display:none;margin-top:12px" role="region" aria-label="Focus Now recommended tasks"></div>
+
     <!-- 2. COMPACT GPC TASK TABLE (CLICK-TO-EXPAND, WAVE AD1/AD3) -->
     <h2 class="section-h" style="margin-top:10px">
       <span>GPC Task Table (<span id="workflowYearLabel"><?= cycleId ?></span>)</span>
@@ -1096,7 +1141,7 @@
 
     <!-- 3. CYCLE LAUNCH SETTINGS (COMPACT SIDE-BY-SIDE) -->
     <h2 class="section-h">
-      <span>Cycle Dates (<span id="datesYearLabel"><?= cycleId ?></span>) &amp; Coordinator Identity</span>
+      <span>Cycle Dates (<span id="datesYearLabel"><?= cycleId ?></span>) <span class="uw-adv-only">&amp; Coordinator Identity</span></span>
       <small>Saved directly to <code>Settings</code> &amp; <code>Cycles</code>; governed by <a id="asePolicyLink" target="_blank" rel="noopener" href="#">ASE Part I (Sections C &amp; D) ↗</a>.</small>
     </h2>
     <div class="grid2">
@@ -1109,32 +1154,35 @@
           </div>
         </div>
         <div id="activeCycleActionWrap" class="active-cycle-strip"></div>
-        <div class="dates-grid">
-          <div><label for="dtFacOpen">Faculty review opens</label><input type="date" id="dtFacOpen"></div>
-          <div><label for="dtFacDue">Faculty review due</label><input type="date" id="dtFacDue"></div>
-          <div><label for="dtAppOpen">Student app opens</label><input type="date" id="dtAppOpen"></div>
-          <div><label for="dtAppDue">Student app due</label><input type="date" id="dtAppDue"></div>
-          <div><label for="dtStartAu">Autumn contract start</label><input type="date" id="dtStartAu"></div>
-          <div><label for="dtStartWi">Winter contract start</label><input type="date" id="dtStartWi"></div>
-          <div><label for="dtStartSp">Spring contract start</label><input type="date" id="dtStartSp"></div>
-        </div>
-        <details style="margin-top:6px">
-          <summary style="cursor:pointer;font-size:12px;color:var(--muted)">Optional evaluation launch cutoffs</summary>
+        <div id="routineCycleDatesStrip" class="routine-dates-strip"></div>
+        <div class="uw-adv-only" id="cycleDatesEditorWrap">
           <div class="dates-grid">
-            <div><label for="dtEvalAu">Autumn eval launch</label><input type="date" id="dtEvalAu"></div>
-            <div><label for="dtEvalWi">Winter eval launch</label><input type="date" id="dtEvalWi"></div>
-            <div><label for="dtEvalSp">Spring eval launch</label><input type="date" id="dtEvalSp"></div>
+            <div><label for="dtFacOpen">Faculty review opens</label><input type="date" id="dtFacOpen"></div>
+            <div><label for="dtFacDue">Faculty review due</label><input type="date" id="dtFacDue"></div>
+            <div><label for="dtAppOpen">Student app opens</label><input type="date" id="dtAppOpen"></div>
+            <div><label for="dtAppDue">Student app due</label><input type="date" id="dtAppDue"></div>
+            <div><label for="dtStartAu">Autumn contract start</label><input type="date" id="dtStartAu"></div>
+            <div><label for="dtStartWi">Winter contract start</label><input type="date" id="dtStartWi"></div>
+            <div><label for="dtStartSp">Spring contract start</label><input type="date" id="dtStartSp"></div>
           </div>
-        </details>
-        <div id="cycleEvalDatesReadOnly" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)"></div>
-        <div class="actions">
-          <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates <span id="saveDatesFreshMeta" class="fresh-meta"></span></button>
-          <button type="button" class="btn secondary" id="resetDatesBtn" data-tip="Restores standard UW ASE 9-month contract start dates (Sep 16, Dec 16, Mar 16) and clears custom review, application, and evaluation cutoff overrides for the active cycle." aria-label="Reset cycle dates to UW defaults">Reset UW defaults</button>
-          <span id="datesMsg" class="status-line" role="status" aria-live="polite"></span>
+          <details style="margin-top:6px">
+            <summary style="cursor:pointer;font-size:12px;color:var(--muted)">Optional evaluation launch cutoffs</summary>
+            <div class="dates-grid">
+              <div><label for="dtEvalAu">Autumn eval launch</label><input type="date" id="dtEvalAu"></div>
+              <div><label for="dtEvalWi">Winter eval launch</label><input type="date" id="dtEvalWi"></div>
+              <div><label for="dtEvalSp">Spring eval launch</label><input type="date" id="dtEvalSp"></div>
+            </div>
+          </details>
+          <div id="cycleEvalDatesReadOnly" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)"></div>
+          <div class="actions">
+            <button type="button" class="btn" id="saveDatesBtn" data-tip="Saves custom faculty review, student application, contract start, and evaluation cutoff dates to the Cycles tab, and updates Contract_Start_Date on unsent PROPOSED assignments." aria-label="Save custom cycle dates">Save cycle dates <span id="saveDatesFreshMeta" class="fresh-meta"></span></button>
+            <button type="button" class="btn secondary" id="resetDatesBtn" data-tip="Restores standard UW ASE 9-month contract start dates (Sep 16, Dec 16, Mar 16) and clears custom review, application, and evaluation cutoff overrides for the active cycle." aria-label="Reset cycle dates to UW defaults">Reset UW defaults</button>
+            <span id="datesMsg" class="status-line" role="status" aria-live="polite"></span>
+          </div>
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel uw-adv-only" id="gpcIdentityPanel">
         <h3>Graduate Program Coordinator Identity &amp; Portal Access</h3>
         <p class="muted" style="margin:0 0 6px">Updates <code>Settings.GPC_NAME</code>, <code>GPC_EMAIL</code>, <code>ADVISOR_EMAIL</code>, and <code>ADMIN_EMAILS</code> across outgoing email headers, signatures, <code>replyTo</code>, and full GPC/admin portal access.</p>
         <div class="dates-grid" style="grid-template-columns:1fr 1fr">
@@ -1173,7 +1221,7 @@
         <li class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading pinned resource links...</li>
       </ul>
     </div>
-    <details id="advancedToolsDrawer" class="panel" style="margin-top:10px;padding:8px 14px">
+    <details id="advancedToolsDrawer" class="panel uw-adv-only" style="margin-top:10px;padding:8px 14px">
       <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted)">Maintenance &amp; Testing (Advanced)</summary>
       <p class="muted" style="margin:6px 0 6px;font-size:11.5px">Diagnostic tools for system maintainers. Routine GPC operations do not require opening these links.</p>
       <ul class="res-list" id="advancedResourceList"></ul>
@@ -1458,34 +1506,7 @@
       return '<a target="_blank" rel="noopener" href="' + esc(base + '?view=student-profile&email=' + encodeURIComponent(em)) + '" style="color:var(--dark);font-weight:600;text-decoration:none"' + tipAttrs(tip) + '>' + label + ' ↗</a>';
     }
 
-    // Floating hover popover for [data-tip] elements (single unified tooltip system, zero native title overlap)
-    (function initLaunchTooltips() {
-      const tipEl = document.getElementById('launchTooltip');
-      if (!tipEl) return;
-      document.addEventListener('mouseover', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        const txt = target.getAttribute('data-tip');
-        if (!txt) return;
-        tipEl.textContent = txt;
-        tipEl.style.display = 'block';
-      });
-      document.addEventListener('mousemove', e => {
-        if (tipEl.style.display !== 'block') return;
-        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
-        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
-        tipEl.style.left = Math.max(8, x) + 'px';
-        tipEl.style.top = Math.max(8, y) + 'px';
-      });
-      document.addEventListener('mouseout', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        tipEl.style.display = 'none';
-      });
-      if (typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
-      }
-    })();
+    // Unified accessible tooltip engine is provided by getTaUiCommonScript_() (#uwGlobalTooltip)
 
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     let mygradWatchdogTimer = null;
@@ -1627,7 +1648,7 @@
       const manualEditTip = 'Imports the GPC manual-edited AU26/WI27/SP27 TA assignments and GPC Notes directly from Ranked_Applicants_Manual_Edit into this dry-run cycle while keeping Safe Mode locked.';
 
       const dryRunCardHtml = d.isDryRunCycle
-        ? '<div class="task-tool-card" id="subDryRunImport">' +
+        ? '<div class="task-tool-card uw-adv-only" id="subDryRunImport">' +
             '<div class="task-tool-hdr">' +
               '<span class="task-tool-title">D. Dry-Run Manual Edit Import (<code>Ranked_Applicants_Manual_Edit</code>)</span>' +
               '<span class="tag alert">Dry-Run Only</span>' +
@@ -1670,18 +1691,19 @@
             '<strong>Full Eligibility Pre-Fill:</strong> Evaluates UW course rules locally in your browser via the ' + mygradBookmarkletLink('MyGrad Table Audit bookmarklet') + ' (' + installBookmarkletLink('install guide') + '); zero numeric grades leave MyGrad.<br>' +
             '<strong>Inactive students:</strong> Check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under MyGrad\'s <strong>Choose Status to Display</strong> filter before clicking the bookmarklet to capture their IDs, last enrolled quarter, and <code>INACTIVE</code> status.' +
           '</p>' +
+          '<div class="mygrad-guide-strip"><strong>Recommended order:</strong> Click <strong>Sync MyGrad IDs</strong> first (fast, zero transcript fetches) to activate student MyGrad links; then run <strong>Full Transcript Eligibility Pre-Fill</strong> once before opening TA applications.</div>' +
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncMyGradIdsBtn" onclick="startMyGradIdsSync()"' + tipAttrs(syncMyGradIdsTip) + '>Sync MyGrad IDs <span class="fresh-meta">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></button>' +
-            '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadIdsCsvTip) + '>Upload MyGrad IDs CSV<input type="file" id="mygradIdsCsvInput" accept=".csv,text/csv" style="display:none" onchange="handleMyGradIdsCsv(this)"></label>' +
+            '<label class="btn secondary uw-adv-only" style="margin:0;cursor:pointer"' + tipAttrs(uploadIdsCsvTip) + '>Upload MyGrad IDs CSV<input type="file" id="mygradIdsCsvInput" accept=".csv,text/csv" style="display:none" onchange="handleMyGradIdsCsv(this)"></label>' +
             '<button type="button" class="btn secondary" id="launchMyGradPrefillBtn" onclick="startMyGradPrefill()"' + tipAttrs(fullPrefillTip) + '>Full Transcript Eligibility Pre-Fill <span class="fresh-meta">· ' + esc(fr.transcriptPrefillLabel || 'never synced') + '</span></button>' +
-            '<label class="btn secondary" style="margin:0;cursor:pointer"' + tipAttrs(uploadPrefillCsvTip) + '>Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none" onchange="handlePrefillCsv(this)"></label>' +
+            '<label class="btn secondary uw-adv-only" style="margin:0;cursor:pointer"' + tipAttrs(uploadPrefillCsvTip) + '>Upload Pre-Fill CSV<input type="file" id="prefillCsvInput" accept=".csv,text/csv" style="display:none" onchange="handlePrefillCsv(this)"></label>' +
             renderStatusSpan('prefillMsg') +
           '</div>' +
           '<div id="mygradSyncGuideBox">' + (UI_CACHE.mygradIdsStepsHtml || buildMyGradIdsChecklistHtml(0, '', 'mygrad-ids')) + '</div>' +
         '</div>' +
 
         // 0c. Legacy Funding Offer Letters OCR & Verification Queue
-        '<div class="task-tool-card" id="subLegacy">' +
+        '<div class="task-tool-card uw-adv-only" id="subLegacy">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">C. Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue) <span class="fresh-meta muted">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></span>' +
             '<span id="ledgerBadge" class="' + ledgerBadgeCls + '">' + esc(ledgerBadgeTxt) + '</span>' +
@@ -2004,6 +2026,10 @@
           const sm = (res && res.summary) || {};
           const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
           setMsgHtml('rankingRunMsg', 'Ranking complete (' + esc(cid) + '): ' + Number(sm.rankedRowCount || 0) + ' ranked row(s), ' + Number(sm.addedSlots || 0) + ' proposed slot(s) added, ' + Number(sm.preservedSlotCount || 0) + ' preserved. <a target="_blank" rel="noopener" href="' + esc(wbUrl) + '">Open Workbench Assignments ↗</a>', 'ok');
+          uwToast('ASE Ranking complete for ' + cid + ': ' + Number(sm.addedSlots || 0) + ' proposed slot(s) added.', {
+            type: 'ok',
+            actions: [{ label: 'Open Workbench Assignments →', href: wbUrl, newTab: true }]
+          });
           renderRankingPreviewBox(null);
           loadDashboard();
         })
@@ -2014,7 +2040,7 @@
         .runRankingForCycleFromLaunch(cid, { replaceUnsentProposed: replaceOn });
     }
 
-    function sendAnnualOffersFromLaunch(btn) {
+    async function sendAnnualOffersFromLaunch(btn) {
       const cyc = (DASH && DASH.cycle) || {};
       const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
       const ao = (DASH && DASH.annualOffers) || {};
@@ -2026,7 +2052,12 @@
       }
       const isSafe = Boolean(DASH && (DASH.safeModeActive || DASH.isDryRunCycle));
       const safePrefix = isSafe ? '[SAFE MODE: emails redirect to GPC only] ' : '';
-      if (!confirm(safePrefix + 'Send Annual TA Appointment Offer (TA-0) emails to ' + unsent.length + ' student(s) for ' + cid + '? Emails list offered TA quarters only (no course codes or instructor names).')) {
+      const ok = await uwConfirm({
+        title: 'Send Annual TA Appointment Offers (TA-0)',
+        message: safePrefix + 'Send Annual TA Appointment Offer (TA-0) emails to ' + unsent.length + ' student(s) for ' + cid + '? Emails list offered TA quarters only (no course codes or instructor names).',
+        okText: 'Send Offers'
+      });
+      if (!ok) {
         return;
       }
       const targetBtn = btn || document.getElementById('sendAnnualOffersBtn');
@@ -2039,6 +2070,11 @@
           const failed = Number((r && r.failed) || 0);
           const modeNote = (r && r.safeModeActive) ? ' (Safe Mode redirected to GPC)' : '';
           setMsg('annualOffersMsg', 'Sent ' + sent + ' annual offer(s)' + (failed ? (', ' + failed + ' failed') : '') + modeNote + '.', failed ? 'warn' : 'ok');
+          const wbUrl = (DASH && DASH.appUrl ? DASH.appUrl : '') + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '');
+          uwToast('Sent ' + sent + ' annual TA offer(s)' + modeNote + '.', {
+            type: failed ? 'warn' : 'ok',
+            actions: [{ label: 'Review on Workbench →', href: wbUrl, newTab: true }]
+          });
           loadDashboard();
         })
         .withFailureHandler(e => {
@@ -2120,7 +2156,7 @@
       const readinessTip = 'Runs a read-only preflight check against the selected quarter, verifying Safe Mode status, cycle type, missing instructor/TA emails, PROPOSED rows, leftover live NOT_STARTED evaluations, and weekly timesheet reminder settings.';
       const promoteTip = 'Guarded full live transition (requires typed confirmation): pauses weekly timesheet reminders, clears sandbox test rows, rewrites ' + dryCycleId + ' rows to ' + (derivedLiveId || 'live') + ', marks verified quarter assignments ACTIVE, and turns off Safe Mode.';
       const goLiveBarHtml =
-        '<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+        '<div class="uw-adv-only" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
           '<div class="actions" style="margin-top:0;gap:6px">' +
             '<button type="button" class="btn secondary" id="checkEvalReadinessBtn" onclick="checkEvalGoLiveReadinessFromLaunch()"' + tipAttrs(readinessTip) + '>Check Go-Live Readiness</button>' +
             ((d.isDryRunCycle && derivedLiveId)
@@ -2152,7 +2188,7 @@
         : 'Resets the three stage offset fields back to 14, 7, and 0 days before finals end (click Save Deadlines to apply).';
       const allSettingsLinkTip = 'Opens the companion TA Evaluation spreadsheet Settings tab to edit reminder spacing, max reminders, CC email, and other advanced settings.';
       const evalDeadlinesBoxHtml =
-        '<div id="subEvalDeadlines" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+        '<div id="subEvalDeadlines" class="uw-adv-only" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
           '<div class="task-tool-hdr" style="margin-bottom:4px">' +
             '<span class="task-tool-title" style="font-size:12.5px">TA Evaluation Deadlines (Synced to <code>TA_Evaluations → Settings</code>)</span>' +
             (isSandbox
@@ -2246,13 +2282,13 @@
                 qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
               '</select>' +
               '<button type="button" class="btn" id="safePushEvalBtn" onclick="pushQuarterSafeModeFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(safePushTip) + '>1. Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</button>' +
-              '<select id="safeEvalLaunchLimit" style="width:auto;min-width:132px" aria-label="Number of sandbox rows to launch">' +
+              '<select id="safeEvalLaunchLimit" class="uw-adv-only" style="width:auto;min-width:132px" aria-label="Number of sandbox rows to launch">' +
                 '<option value="1" selected>1 sample row</option>' +
                 '<option value="3">3 sample rows</option>' +
                 '<option value="0">All NOT_STARTED rows</option>' +
               '</select>' +
-              '<button type="button" class="btn ok" id="safeLaunchEvalBtn" onclick="launchSafeModeEvalsFromLaunch()"' + tipAttrs(safeLaunchTip) + '>2. Launch Test Emails (Safe Mode → ' + esc(gpcEmail) + ')</button>' +
-              '<button type="button" class="btn secondary" id="safeClearEvalBtn" onclick="cleanupSafeModeEvalsFromLaunch()"' + tipAttrs(safeClearTip) + '>Clear Safe-Mode Test Rows</button>' +
+              '<button type="button" class="btn ok uw-adv-only" id="safeLaunchEvalBtn" onclick="launchSafeModeEvalsFromLaunch()"' + tipAttrs(safeLaunchTip) + '>2. Launch Test Emails (Safe Mode → ' + esc(gpcEmail) + ')</button>' +
+              '<button type="button" class="btn secondary uw-adv-only" id="safeClearEvalBtn" onclick="cleanupSafeModeEvalsFromLaunch()"' + tipAttrs(safeClearTip) + '>Clear Safe-Mode Test Rows</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
             evalDeadlinesBoxHtml +
@@ -2328,7 +2364,7 @@
 
       return '<div class="task-tools-stack">' +
         evalPushCardHtml +
-        '<div class="task-tool-card" id="subReminders">' +
+        '<div class="task-tool-card uw-adv-only" id="subReminders">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
             '<span id="triggerBadge" class="' + trigBadgeCls + '">' + esc(trigBadgeTxt) + '</span>' +
@@ -2625,13 +2661,18 @@
       copyTextToClipboard(list.join(', '), 'advisorAuditMsg', 'Copied ' + list.length + ' flagged student email(s).');
     }
 
-    function recordAdvisorAuditSentFromLaunch(btn) {
+    async function recordAdvisorAuditSentFromLaunch(btn) {
       const audit = (DASH && DASH.advisorAudit) || {};
       const ta = document.getElementById('advisorAuditEmailDraft');
       const emailText = ta ? String(ta.value || '').trim() : String(audit.noticeText || '');
       const flagged = Array.isArray(audit.flaggedStudents) ? audit.flaggedStudents : [];
       const qLbl = String(audit.currentQuarterLabel || 'Current Quarter');
-      if (!confirm('Record that the ' + qLbl + ' Advisor & Committee Audit notice was sent (' + flagged.length + ' flagged student(s))? This saves a timestamped audit snapshot for Policy 3.7 follow-up.')) {
+      const ok = await uwConfirm({
+        title: 'Record Advisor & Committee Audit Notice',
+        message: 'Record that the ' + qLbl + ' Advisor & Committee Audit notice was sent (' + flagged.length + ' flagged student(s))? This saves a timestamped audit snapshot for Policy 3.7 follow-up.',
+        okText: 'Record Notice'
+      });
+      if (!ok) {
         return;
       }
       setBtnBusy(btn, true);
@@ -2852,9 +2893,14 @@
       '</div>';
     }
 
-    function publishAseFromLaunch() {
+    async function publishAseFromLaunch() {
       const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
-      if (!confirm('Publish an official ASE Document snapshot (merged Part I + Part II Google Doc & PDF) for ' + cycleId + ' now?')) {
+      const ok = await uwConfirm({
+        title: 'Publish Official ASE Document',
+        message: 'Publish an official ASE Document snapshot (merged Part I + Part II Google Doc & PDF) for ' + cycleId + ' now?',
+        okText: 'Publish Snapshot'
+      });
+      if (!ok) {
         return;
       }
       const btn = document.getElementById('publishAseBtn');
@@ -2863,7 +2909,12 @@
       google.script.run
         .withSuccessHandler(r => {
           setBtnBusy(btn, false);
-          setMsg('publishAseMsg', 'Published ' + (r && r.versionLabel ? r.versionLabel : 'snapshot') + ' cleanly.', 'ok');
+          const ver = (r && r.versionLabel) ? r.versionLabel : 'snapshot';
+          setMsg('publishAseMsg', 'Published ' + ver + ' cleanly.', 'ok');
+          uwToast('Published ASE Document ' + ver + ' for ' + cycleId + '.', {
+            type: 'ok',
+            actions: [{ label: 'Next: Open A5 Applications →', onClick: () => openTaskPanel('applicationsAndFunding') }]
+          });
           loadDashboard();
         })
         .withFailureHandler(e => {
@@ -2873,7 +2924,7 @@
         .publishAseDocumentSnapshot(cycleId, 'Published from Launch Control Center');
     }
 
-    function sendMidQuarterInvitesFromLaunch(btn) {
+    async function sendMidQuarterInvitesFromLaunch(btn) {
       const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       const qEl = document.getElementById('mqInviteQuarter');
       const q = qEl ? String(qEl.value || 'ALL').trim() : 'ALL';
@@ -2888,7 +2939,12 @@
       const isSafe = Boolean(DASH && (DASH.safeModeActive || DASH.isDryRunCycle));
       const safePrefix = isSafe ? '[SAFE MODE: emails redirect to GPC only] ' : '';
       const taCountDesc = pendingCnt + ' ' + (pendingCnt === 1 ? 'TA' : 'TAs');
-      if (!confirm(safePrefix + 'Send Mid-Quarter TA Check-In invite emails to ' + taCountDesc + ' for ' + qDesc + ' in ' + cycleId + ' (unsubmitted active assignments only)?')) {
+      const ok = await uwConfirm({
+        title: 'Send Mid-Quarter TA Check-In Invites',
+        message: safePrefix + 'Send Mid-Quarter TA Check-In invite emails to ' + taCountDesc + ' for ' + qDesc + ' in ' + cycleId + ' (unsubmitted active assignments only)?',
+        okText: 'Send Invites'
+      });
+      if (!ok) {
         return;
       }
       const targetBtn = btn || document.getElementById('sendMqInvitesBtn');
@@ -2939,59 +2995,6 @@
           setMsg('autoFillMsg', 'Auto-fill error: ' + e.message, 'bad');
         })
         .autoFillInstructorsAndSchedules(cycleId, {});
-    }
-
-    function addIncomingFromLaunch() {
-      const btn = document.getElementById('addIncBtn');
-      setBtnBusy(btn, true);
-      setMsg('incMsg', 'Saving...', 'busy');
-      google.script.run
-        .withSuccessHandler(r => {
-          setBtnBusy(btn, false);
-          setMsg('incMsg', (r.updated ? 'Updated ' : 'Added ') + r.record.First_Name + ' ' + r.record.Last_Name + '.', 'ok');
-          ['incEmail', 'incFirst', 'incLast', 'incPref', 'incNotes'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.value = '';
-          });
-          ['incFAu', 'incFWi', 'incFSp'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.checked = false;
-          });
-          loadDashboard();
-        })
-        .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('incMsg', e.message, 'bad'); })
-        .addIncomingStudent({
-          cycleId: (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'),
-          emailOrPendingId: document.getElementById('incEmail').value,
-          firstName: document.getElementById('incFirst').value,
-          lastName: document.getElementById('incLast').value,
-          preferredFirst: document.getElementById('incPref').value,
-          program: document.getElementById('incProg').value,
-          subfield: document.getElementById('incSub').value,
-          entryQuarter: document.getElementById('incQtr').value,
-          netIdStatus: document.getElementById('incNetId').value,
-          fundedAu: document.getElementById('incFAu').checked ? 'YES' : 'NO',
-          fundedWi: document.getElementById('incFWi').checked ? 'YES' : 'NO',
-          fundedSp: document.getElementById('incFSp').checked ? 'YES' : 'NO',
-          notes: document.getElementById('incNotes').value
-        });
-    }
-
-    function bulkImportIncomingFromLaunch() {
-      const btn = document.getElementById('bulkIncBtn');
-      const txtEl = document.getElementById('incCsvText');
-      const txt = txtEl ? txtEl.value : '';
-      setBtnBusy(btn, true);
-      setMsg('bulkIncMsg', 'Importing...', 'busy');
-      google.script.run
-        .withSuccessHandler(r => {
-          setBtnBusy(btn, false);
-          setMsg('bulkIncMsg', 'Imported: ' + r.added + ' added, ' + r.updated + ' updated.', 'ok');
-          if (txtEl) txtEl.value = '';
-          loadDashboard();
-        })
-        .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('bulkIncMsg', e.message, 'bad'); })
-        .bulkImportIncomingStudents(txt, (DASH && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle'));
     }
 
     function saveReminderSettingsFromLaunch() {
@@ -3370,7 +3373,7 @@
         .checkTaEvaluationGoLiveReadiness(q);
     }
 
-    function promoteDryRunCycleFromLaunch() {
+    async function promoteDryRunCycleFromLaunch() {
       const dryId = String((DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
       const liveId = /-DRYRUN$/i.test(dryId) ? dryId.replace(/-DRYRUN$/i, '') : '';
       const qEl = document.getElementById('evalPushQuarter');
@@ -3379,7 +3382,15 @@
         setMsg('evalPushMsg', 'Active cycle is not a -DRYRUN cycle.', 'bad');
         return;
       }
-      const typed = prompt('Type ' + liveId + ' to promote ' + dryId + ' to live, pause weekly timesheet reminders, mark verified ' + q + ' rows ACTIVE, and turn off Safe Mode:');
+      const typed = typeof uwPrompt === 'function'
+        ? await uwPrompt({
+            title: 'Promote Dry-Run Cycle to Live',
+            message: 'Type ' + liveId + ' to promote ' + dryId + ' to live, pause weekly timesheet reminders, mark verified ' + q + ' rows ACTIVE, and turn off Safe Mode:',
+            placeholder: liveId,
+            okText: 'Promote to Live',
+            danger: true
+          })
+        : prompt('Type ' + liveId + ' to promote ' + dryId + ' to live:');
       if (typed === null) return;
       if (String(typed).trim() !== liveId) {
         setMsg('evalPushMsg', 'Promotion canceled: confirmation text did not match ' + liveId + '.', 'bad');
@@ -3396,6 +3407,7 @@
           const msg = 'Promoted ' + (res.fromCycleId || dryId) + ' to live ' + (res.liveCycleId || liveId) +
             ' (' + (res.rowsPromoted || 0) + ' rows updated, ' + (res.quarterActivatedCount || 0) + ' ' + q + ' row(s) marked ACTIVE, Safe Mode OFF, weekly reminders paused). Live Push ' + q + ' to TA Evaluations is ready.';
           setMsg('evalPushMsg', msg, 'ok');
+          uwToast('Promoted ' + dryId + ' to live ' + liveId + '.', { type: 'ok' });
           loadDashboard();
         })
         .withFailureHandler(e => {
@@ -3405,8 +3417,14 @@
         .promoteDryRunCycleToLive(dryId, liveId, { markQuarterActive: q, pauseWeeklyReminders: true });
     }
 
-    function cleanupSafeModeEvalsFromLaunch() {
-      if (!confirm('Clear all test rows from TA_Evaluations_SafeMode and reset dry-run evaluation columns? Live production cycles are never touched.')) return;
+    async function cleanupSafeModeEvalsFromLaunch() {
+      const ok = await uwConfirm({
+        title: 'Clear Safe-Mode Test Rows',
+        message: 'Clear all test rows from TA_Evaluations_SafeMode and reset dry-run evaluation columns? Live production cycles are never touched.',
+        okText: 'Clear Test Rows',
+        danger: true
+      });
+      if (!ok) return;
       const btn = document.getElementById('safeClearEvalBtn');
       setBtnBusy(btn, true);
       setMsg('evalPushMsg', 'Clearing Safe-Mode TA evaluation test rows...', 'busy');
@@ -3423,7 +3441,7 @@
         .cleanupSafeModeEvaluations();
     }
 
-    function pushQuarterFromLaunch(quarterCode) {
+    async function pushQuarterFromLaunch(quarterCode) {
       const q = String(quarterCode || '').trim();
       if (!q) return;
       if (DASH && (DASH.safeModeActive || DASH.isDryRunCycle)) {
@@ -3431,7 +3449,12 @@
         pushQuarterSafeModeFromLaunch(q);
         return;
       }
-      if (!confirm('Push confirmed ' + q + ' TA assignments to the companion TA Evaluation System spreadsheet now?')) return;
+      const ok = await uwConfirm({
+        title: 'Push Confirmed TA Assignments',
+        message: 'Push confirmed ' + q + ' TA assignments to the companion TA Evaluation System spreadsheet now?',
+        okText: 'Push ' + q
+      });
+      if (!ok) return;
       const btn = document.getElementById('launchPushEvalBtn');
       setBtnBusy(btn, true);
       openTaskPanel('evaluationsAndTimesheets', 'subEvalPush');
@@ -3449,13 +3472,18 @@
         .pushQuarterToTaEvaluations(q);
     }
 
-    function launchLiveEvalsFromLaunch() {
+    async function launchLiveEvalsFromLaunch() {
       const qEl = document.getElementById('evalPushQuarter');
       const limEl = document.getElementById('liveEvalLaunchLimit');
       const q = qEl ? String(qEl.value || '').trim() : '';
       const limit = limEl ? Number(limEl.value || 0) : 0;
       const limitDesc = limit > 0 ? ('up to ' + limit + ' pending row(s)') : 'ALL pending NOT_STARTED rows';
-      if (!confirm('Launch live Stage 1 TA evaluation emails for ' + limitDesc + (q ? (' in ' + q) : '') + ' directly to course instructors?')) return;
+      const ok = await uwConfirm({
+        title: 'Launch Live TA Evaluations',
+        message: 'Launch live Stage 1 TA evaluation emails for ' + limitDesc + (q ? (' in ' + q) : '') + ' directly to course instructors?',
+        okText: 'Launch Emails'
+      });
+      if (!ok) return;
       const btn = document.getElementById('launchLiveEvalsBtn');
       setBtnBusy(btn, true);
       setMsg('evalPushMsg', 'Launching live TA evaluation invitations...', 'busy');
@@ -3491,9 +3519,14 @@
         .syncTaEvaluationsBack();
     }
 
-    function sendLiveEvalReminderFromLaunch(evalId, btn) {
+    async function sendLiveEvalReminderFromLaunch(evalId, btn) {
       if (!evalId) return;
-      if (!confirm('Send a live TA Evaluation reminder email for ' + evalId + '?')) return;
+      const ok = await uwConfirm({
+        title: 'Send TA Evaluation Reminder',
+        message: 'Send a live TA Evaluation reminder email for ' + evalId + '?',
+        okText: 'Send Reminder'
+      });
+      if (!ok) return;
       setBtnBusy(btn, true);
       setMsg('evalPushMsg', 'Sending reminder for ' + evalId + '...', 'busy');
       google.script.run
@@ -3509,9 +3542,14 @@
         .sendLiveTaEvaluationReminderFromApp(evalId);
     }
 
-    function importManualEditFromLaunch() {
+    async function importManualEditFromLaunch() {
       const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '';
-      if (!confirm('Re-import AU26–SP27 assignments and GPC notes from Ranked_Applicants_Manual_Edit into ' + cycleId + '? Safe Mode remains locked.')) return;
+      const ok = await uwConfirm({
+        title: 'Re-import Dry-Run Manual Edits',
+        message: 'Re-import AU26–SP27 assignments and GPC notes from Ranked_Applicants_Manual_Edit into ' + cycleId + '? Safe Mode remains locked.',
+        okText: 'Re-import'
+      });
+      if (!ok) return;
       const btn = document.getElementById('importManualEditBtn');
       setBtnBusy(btn, true);
       setMsg('manualEditMsg', 'Importing Ranked_Applicants_Manual_Edit...', 'busy');
@@ -3949,7 +3987,8 @@
         }).join('');
       }
 
-      // 2. GPC Task Table grouped into Annual (A1–A7) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6-Z8, AD1/AD2/AD5)
+      // 2. Focus Now spotlight + GPC Task Table grouped into Annual (A1–A7) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6-Z8, AD1/AD2/AD5)
+      renderFocusNowCard(d);
       renderWorkflowStageTable(d);
 
       // 3. GPC Identity, Portal Access & Cycle dates
@@ -3980,6 +4019,15 @@
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
       renderActiveCycleControl(d);
       renderCycleEvalDatesReadOnly(d);
+      const routineDatesEl = document.getElementById('routineCycleDatesStrip');
+      if (routineDatesEl) {
+        const cyc = d.cycle || {};
+        routineDatesEl.innerHTML =
+          '<span><strong>Faculty review:</strong> ' + esc(cyc.Faculty_Review_Open || '—') + ' → ' + esc(cyc.Faculty_Review_Due || '—') + '</span>' +
+          '<span><strong>Student apps:</strong> ' + esc(cyc.App_Open_Date || '—') + ' → ' + esc(cyc.App_Due_Date || '—') + '</span>' +
+          '<span><strong>Contracts:</strong> AU ' + esc(cyc.Contract_Start_AU || 'Sep 16') + ' · WI ' + esc(cyc.Contract_Start_WI || 'Dec 16') + ' · SP ' + esc(cyc.Contract_Start_SP || 'Mar 16') + '</span>' +
+          '<button type="button" class="btn secondary" style="padding:2px 8px;font-size:11.5px;margin-left:auto" onclick="uwSetAdvancedMode(true)" data-tip="Switch to Advanced mode to edit custom cycle dates or coordinator identity.">Edit Dates (Advanced)</button>';
+      }
 
       // Wave Q12 & Wave X9: Deep-link directly to Funding Ledger (#fundingLedger), MyGrad ID Sync (?section=mygrad-sync#subMyGrad), or Step 8 TA Evaluation Deadlines (?section=eval-deadlines)
       if (!INITIAL_DEEP_LINK_HANDLED) {
@@ -4033,13 +4081,13 @@
       // 4. Pinned Master Resources (Wave AD3 + Wave AH: Live Self-Test Runner moved into collapsed Maintenance & Testing drawer)
       const res = d.resourceLinks || {};
       const items = [
-        { label: 'Allocation Workbench', url: wbUrlForCycle, tag: 'GPC Portal' },
-        { label: 'ASE Document & History', url: appUrl + '?view=ase-doc', tag: 'Policy Portal' },
-        { label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', tag: 'Faculty Portal' },
-        { label: 'GPC Curation Console', url: appUrl + '?view=curation', tag: 'GPC Portal' },
+        { label: 'Allocation Workbench', url: wbUrlForCycle, tag: 'GPC Portal', routine: true },
+        { label: 'ASE Document & History', url: appUrl + '?view=ase-doc', tag: 'Policy Portal', routine: true },
+        { label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', tag: 'Faculty Portal', routine: true },
+        { label: 'GPC Curation Console', url: appUrl + '?view=curation', tag: 'GPC Portal', routine: true },
         { label: 'Student TA Application', url: appUrl + '?view=apply', tag: 'Student Form' },
         { label: 'Mid-Quarter TA Check-In Form', url: appUrl + '?view=mid-quarter-checkin', tag: 'In-App Form' },
-        { label: 'Graduate Student Directory (Unified Profiles)', url: appUrl + '?view=student-profile', tag: 'GSA / GPC' },
+        { label: 'Graduate Student Directory (Unified Profiles)', url: appUrl + '?view=student-profile', tag: 'GSA / GPC', routine: true },
         { label: 'GPA Meeting To-Do List', url: res.gpaTodosUrl || (appUrl + '?view=gpa-todos'), tag: 'GPA / GPC' },
         { label: 'Master Spreadsheet (28 tabs)', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' },
         { label: 'ASE Document Part I', url: res.part1DocUrl, tag: res.part1DocUrl ? 'Google Doc' : 'Set PART1_DOC_ID' },
@@ -4054,7 +4102,7 @@
         { label: 'Working Together Guide', url: res.workingTogetherUrl, tag: 'Dept Guide' }
       ];
       document.getElementById('resourceList').innerHTML = items.map(it =>
-        '<li>' +
+        '<li' + (it.routine ? '' : ' class="uw-adv-only"') + '>' +
           (it.url ? '<a target="_blank" rel="noopener" href="' + esc(it.url) + '">' + esc(it.label) + ' ↗</a>' : '<span>' + esc(it.label) + '</span>') +
           '<span class="muted">' + esc(it.tag) + '</span>' +
         '</li>'
@@ -4195,6 +4243,59 @@
       if (DASH) renderWorkflowStageTable(DASH);
     }
 
+    function renderFocusNowCard(d) {
+      const card = document.getElementById('uwFocusNowCard');
+      if (!card || !d) return;
+      const taskList = (d.metrics && (d.metrics.tasks || d.metrics.stages)) || [];
+      if (!taskList.length) { card.style.display = 'none'; return; }
+      const cal = d.academicCalendar || {};
+      const qLabel = cal.currentQuarter || cal.evalWindowQuarter || (d.cycle && d.cycle.Cycle_ID) || 'Current Cycle';
+      const stateOf = t => t.activityState || (t.state === 'current' ? 'in_progress' : (t.state === 'completed' ? 'completed' : 'idle'));
+
+      // Pick up to 2 highest-priority actionable tasks: in_progress first, then first incomplete annual + quarterly with pending work
+      const inProg = taskList.filter(t => t && stateOf(t) === 'in_progress');
+      const picks = [];
+      inProg.forEach(t => { if (picks.length < 2) picks.push(t); });
+      if (picks.length < 2) {
+        const nextAnnual = taskList.find(t => t && t.cadence !== 'quarterly' && stateOf(t) !== 'completed' && picks.indexOf(t) === -1);
+        if (nextAnnual) picks.push(nextAnnual);
+      }
+      if (picks.length < 2) {
+        const nextQ = taskList.find(t => t && t.cadence === 'quarterly' && stateOf(t) !== 'completed' && picks.indexOf(t) === -1);
+        if (nextQ) picks.push(nextQ);
+      }
+      if (!picks.length) {
+        card.style.display = 'block';
+        card.innerHTML =
+          '<div class="uw-focus-eyebrow">Focus Now · ' + esc(qLabel) + '</div>' +
+          '<div style="font-size:13.5px;color:#1B5E38;font-weight:600">All scheduled workflow tasks for ' + esc((d.cycle && d.cycle.Cycle_ID) || 'this cycle') + ' are complete. Expand any row below to inspect details or adjust dates.</div>';
+        return;
+      }
+
+      card.style.display = 'block';
+      card.innerHTML =
+        '<div class="uw-focus-eyebrow">Focus Now · ' + esc(qLabel) + '</div>' +
+        '<div class="uw-focus-grid">' +
+          picks.map(t => {
+            const stepNum = Number(t.step || 0);
+            const codeLbl = t.cadenceCode || (stepNum <= 7 ? ('A' + stepNum) : ('Q' + (stepNum - 7)));
+            const st = stateOf(t);
+            const pillCls = t.key === 'courseFeedback' ? 'cf' : (t.key === 'annualGradReview' ? 'annual' : 'ta');
+            return '<div class="uw-focus-item">' +
+              '<div style="min-width:180px;flex:1">' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                  '<span class="uw-wf-pill ' + pillCls + '">' + esc(codeLbl) + '</span>' +
+                  '<strong>' + esc(t.label) + '</strong>' +
+                  (st === 'in_progress' ? '<span class="tag in-progress">In progress</span>' : '') +
+                '</div>' +
+                '<div class="muted" style="font-size:12px;margin-top:3px">' + esc(t.detail || t.description || '') + ' (' + Number(t.done || 0) + '/' + Number(t.total || 0) + ')</div>' +
+              '</div>' +
+              '<button type="button" class="btn" onclick="openTaskPanel(\'' + esc(t.key) + '\')" data-tip="Expand and jump directly to ' + esc(codeLbl) + ': ' + esc(t.label) + '">Work on ' + esc(codeLbl) + ' ↓</button>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+    }
+
     function renderWorkflowStageTable(d) {
       const tbody = document.getElementById('workflowStageBody');
       if (!tbody || !d) return;
@@ -4237,7 +4338,7 @@
 
         const statusToggleHtml = actState === 'in_progress'
           ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for ' + codeLbl) + '><span class="tag in-progress">In progress</span></button>'
-          : '<button type="button" class="status-toggle-btn quiet" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
+          : '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
         const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
         const baseStepTip = t.tooltip || (t.label + ': ' + dispDetail);
         const stepTip = cmTip ? (baseStepTip + '\n\n' + cmTip) : baseStepTip;
@@ -4261,7 +4362,8 @@
               : '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 inline tools (Roster, MyGrad IDs/Pre-Fill, and Legacy Funding OCR).') + '>' + esc(portalLbl) + ' ↓</a>')
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs(portalTip) + '>' + esc(portalLbl) + ' →</a>';
 
-        return '<tr id="taskRow_' + esc(t.key) + '" class="task-row" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
+        const rowCls = 'task-row' + (actState === 'in_progress' ? ' is-in-progress' : (actState === 'completed' ? ' is-completed' : ''));
+        return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
           '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
@@ -4663,5 +4765,6 @@
     updateRefreshButtonFreshness('');
     loadDashboard();
   </script>
+  <?!= getTaUiCommonScript_() ?>
 </body>
 </html>

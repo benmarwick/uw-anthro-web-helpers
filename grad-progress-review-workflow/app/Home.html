@@ -1,18 +1,77 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include_('Styles') ?>
+  <style>
+    .home-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 12px 0; }
+    .home-search { max-width: 340px; width: 100%; }
+    .jump-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+    .jump-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 3px; border: 1px solid var(--line); background: #fff; color: var(--theme); text-decoration: none; font-size: 12.5px; font-weight: 600; }
+    .jump-chip:hover { background: var(--theme-bg); border-color: var(--theme); }
+    .summary-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+    .summary-stat { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; min-width: 125px; flex: 1 1 125px; }
+    .summary-stat .s-num { font-size: 20px; font-weight: 700; line-height: 1.2; color: var(--theme); }
+    .summary-stat .s-lbl { font-size: 12px; color: var(--muted); }
+    .summary-stat.ok .s-num { color: var(--ok); }
+    .summary-stat.warn .s-num { color: var(--warn); }
+    .summary-stat.bad .s-num { color: var(--bad); }
+    .ay-group { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 14px 16px; margin: 14px 0; }
+    .ay-group > h2 { margin-top: 0; }
+    .print-btn { background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.35); margin: 0; padding: 4px 10px; font-size: 12px; border-radius: 3px; }
+    .print-btn:hover:not(:disabled) { background: rgba(255,255,255,0.24); color: #fff; }
+    .top-link-btn { display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 4px; background: var(--theme); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
+    .top-link-btn:hover { filter: brightness(0.92); }
+    @media print { .no-print, .home-toolbar, .jump-chips { display: none !important; } header.top { border-bottom: 2px solid #000; } }
+  </style>
+</head>
 <body class="theme-cf">
 <header class="top">
-  <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Course Feedback</div>
-  <h1 id="title">Your Graduate Student Course Feedback</h1>
-  <p id="sub"></p>
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Course Feedback</div>
+      <h1 id="title">Your Graduate Student Course Feedback</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="top-meta no-print">
+      <div id="hdrAccount"></div>
+      <button type="button" class="print-btn" onclick="window.print()" data-tip="Print or save this summary page as PDF">Print / Save PDF</button>
+    </div>
+  </div>
 </header>
 <main id="main"><p>Loading…</p></main>
 <?!= include_('Common') ?>
 <script>
-  var DATA = <?!= dataJson ?>;
+  var DATA = <?!= dataJson ?> || {};
   var main = document.getElementById('main');
   function fail(e) { main.innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>'; }
+
+  (function renderHeaderAccount() {
+    var acct = document.getElementById('hdrAccount');
+    if (!acct) return;
+    var who = DATA.viewerEmail ? ('Signed in as <strong>' + esc(DATA.viewerEmail) + '</strong> · ') : '';
+    acct.innerHTML = who + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out to switch UW NetID or Google accounts">Sign out</a>';
+  })();
+
+  function academicYearForQuarter(label) {
+    var s = String(label || '').trim();
+    var mCode = /^(SUM|AUT|WIN|SPR)\s*(\d{4})$/i.exec(s);
+    if (mCode) {
+      var term = mCode[1].toUpperCase(), yr = Number(mCode[2]);
+      var start = (term === 'SUM' || term === 'AUT') ? yr : (yr - 1);
+      return 'AY ' + start + '–' + String(start + 1).slice(-2);
+    }
+    var mWord = /\b(Summer|Autumn|Fall|Winter|Spring)\s+(\d{4})\b/i.exec(s);
+    if (mWord) {
+      var w = mWord[1].toLowerCase(), y = Number(mWord[2]);
+      var st = (w === 'summer' || w === 'autumn' || w === 'fall') ? y : (y - 1);
+      return 'AY ' + st + '–' + String(st + 1).slice(-2);
+    }
+    var mSpan = /(\d{4})\s*[–-]\s*(\d{2,4})/.exec(s);
+    if (mSpan) return 'AY ' + mSpan[1] + '–' + String(mSpan[2]).slice(-2);
+    return 'Course Feedback';
+  }
 
   if (DATA.view === 'student') {
     document.body.className = 'theme-cf';
@@ -22,11 +81,40 @@
       var h = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes from your class instructors. Each note names one thing you did well and one suggestion for what to work on next.</p></div>' +
         '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA/ASE evaluations, and separate from your annual progress review form.</p></div></div></div>';
-      if (d.records.length) h += d.records.map(function (r) {
-        var pdfLink = r.pdfUrl ? '<p><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open Course Feedback Record PDF</a> (shared with your UW account)</p>' : '';
-        return '<h2>Course Feedback Record ' + esc(r.year) + '</h2>' + pdfLink + recordHtml(r.record);
-      }).join('');
-      h += d.quarters.length ? d.quarters.map(function (q) { return '<h2>' + esc(q.quarter) + '</h2>' + recordHtml(q.record); }).join('') : '<p class="muted">No course feedback has been released to you yet.</p>';
+      var byYear = {};
+      var yearOrder = [];
+      function ensureYear(key) {
+        if (!byYear[key]) { byYear[key] = { records: [], quarters: [] }; yearOrder.push(key); }
+        return byYear[key];
+      }
+      (d.records || []).forEach(function (r) {
+        ensureYear(academicYearForQuarter(r.year)).records.push(r);
+      });
+      (d.quarters || []).forEach(function (q) {
+        ensureYear(academicYearForQuarter(q.quarter)).quarters.push(q);
+      });
+      if (!yearOrder.length) {
+        h += '<p class="muted">No course feedback has been released to you yet.</p>';
+      } else {
+        yearOrder.sort().reverse();
+        if (yearOrder.length > 1) {
+          h += '<div class="jump-chips no-print" aria-label="Jump to academic year">' + yearOrder.map(function (ay, idx) {
+            return '<a class="jump-chip" href="#ay_' + idx + '">' + esc(ay) + '</a>';
+          }).join('') + '</div>';
+        }
+        h += yearOrder.map(function (ay, idx) {
+          var grp = byYear[ay];
+          var inner = '<section class="ay-group" id="ay_' + idx + '"><h2>' + esc(ay) + '</h2>';
+          grp.records.forEach(function (r) {
+            var pdfLink = r.pdfUrl ? '<p><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open Course Feedback Record PDF ↗</a> <span class="muted">(shared with your UW account)</span></p>' : '';
+            inner += '<h3>Yearly Course Feedback Record (' + esc(r.year) + ')</h3>' + pdfLink + recordHtml(r.record);
+          });
+          grp.quarters.forEach(function (q) {
+            inner += '<h3>' + esc(q.quarter) + '</h3>' + recordHtml(q.record);
+          });
+          return inner + '</section>';
+        }).join('');
+      }
       main.innerHTML = h;
     }).catch(fail);
   } else if (DATA.view === 'advisor') {
@@ -39,9 +127,36 @@
       var intro = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Advisor View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes written by your advisees\' class instructors. No form needs to be filled out on this page.</p></div>' +
         '<div class="scope-col not-this"><h3>Separate systems (not an action form)</h3><p>This is separate from TA/ASE employment evaluations (purple system) and separate from your spring Graduate Student Annual Review advisor evaluation (deep navy system).</p></div></div></div>';
-      main.innerHTML = intro + (list.length ? list.map(function (a) {
-        return '<h2>' + esc(a.name) + '</h2>' + a.quarters.map(function (q) { return '<h3>' + esc(q.quarter) + '</h3>' + recordHtml(q.record); }).join('');
-      }).join('') : '<p class="muted">No course feedback has been released for your advisees yet.</p>');
+      if (!list.length) {
+        main.innerHTML = intro + '<p class="muted">No course feedback has been released for your advisees yet.</p>';
+        return;
+      }
+      var toolbar = '<div class="home-toolbar no-print">' +
+        '<input type="search" id="advSearch" class="home-search" placeholder="Filter advisees by name or quarter…" aria-label="Filter advisees">' +
+        '<span class="muted" id="advCount">' + list.length + ' advisee' + (list.length === 1 ? '' : 's') + '</span></div>' +
+        '<div class="jump-chips no-print" id="advJump" aria-label="Jump to advisee">' + list.map(function (a, i) {
+          return '<a class="jump-chip" href="#adv_' + i + '" data-adv-chip="' + i + '">' + esc(a.name) + '</a>';
+        }).join('') + '</div>';
+      var blocks = list.map(function (a, i) {
+        var hay = (a.name + ' ' + (a.quarters || []).map(function (q) { return q.quarter; }).join(' ')).toLowerCase();
+        return '<section class="card" id="adv_' + i + '" data-adv-card="' + i + '" data-hay="' + esc(hay) + '"><h2 style="margin-top:0">' + esc(a.name) + '</h2>' +
+          (a.quarters || []).map(function (q) { return '<h3>' + esc(q.quarter) + '</h3>' + recordHtml(q.record); }).join('') + '</section>';
+      }).join('');
+      main.innerHTML = intro + toolbar + '<div id="advList">' + blocks + '</div>';
+      var inp = document.getElementById('advSearch');
+      inp.addEventListener('input', function () {
+        var term = inp.value.trim().toLowerCase();
+        var shown = 0;
+        document.querySelectorAll('[data-adv-card]').forEach(function (el) {
+          var idx = el.getAttribute('data-adv-card');
+          var match = !term || (el.getAttribute('data-hay') || '').indexOf(term) !== -1;
+          el.style.display = match ? '' : 'none';
+          var chip = document.querySelector('[data-adv-chip="' + idx + '"]');
+          if (chip) chip.style.display = match ? '' : 'none';
+          if (match) shown++;
+        });
+        document.getElementById('advCount').textContent = shown + ' of ' + list.length + ' advisee' + (list.length === 1 ? '' : 's');
+      });
     }).catch(fail);
   } else {
     document.body.className = 'theme-annual';
@@ -50,11 +165,44 @@
     document.getElementById('title').textContent = 'Subfield Calibration Summary';
     document.getElementById('sub').textContent = 'For preparing the annual review calibration meeting: coverage, ratings grid and follow-ups only.';
     call('coordinatorSummary').then(function (list) {
-      main.innerHTML = '<div class="note">Course feedback levels are relative to each student\'s stage, are not averaged, and are never compared across instructors or students.</div>' +
-        (list.length ? list.map(function (s) {
-          return '<div class="card"><h2 style="margin-top:0">' + esc(s.name) + '</h2><p class="muted">' + esc(s.subfield) + (s.year ? ' · year ' + esc(s.year) : '') +
-            (s.recommendedRating ? ' · advisor recommends: ' + esc(s.recommendedRating) : '') + '</p>' + recordHtml(s.record) + '</div>';
-        }).join('') : '<p class="muted">No students in your subfield yet.</p>');
+      var progHref = (DATA.appUrl ? DATA.appUrl : '') + '?view=program';
+      var sat = 0, concerns = 0, unsat = 0, pending = 0;
+      (list || []).forEach(function (s) {
+        var r = String(s.recommendedRating || '').toLowerCase();
+        if (!r) pending++;
+        else if (r === 'satisfactory') sat++;
+        else if (r.indexOf('concern') !== -1) concerns++;
+        else if (r.indexOf('unsatisfactory') !== -1) unsat++;
+        else pending++;
+      });
+      var strip = '<div class="summary-strip">' +
+        '<div class="summary-stat ok"><div class="s-num">' + sat + '</div><div class="s-lbl">Satisfactory</div></div>' +
+        '<div class="summary-stat warn"><div class="s-num">' + concerns + '</div><div class="s-lbl">With concerns</div></div>' +
+        '<div class="summary-stat bad"><div class="s-num">' + unsat + '</div><div class="s-lbl">Unsatisfactory</div></div>' +
+        '<div class="summary-stat"><div class="s-num">' + pending + '</div><div class="s-lbl">Pending advisor rating</div></div>' +
+        '</div>';
+      var toolbar = '<div class="home-toolbar no-print">' +
+        '<input type="search" id="coordSearch" class="home-search" placeholder="Filter students by name, subfield, or rating…" aria-label="Filter students">' +
+        '<a class="top-link-btn" href="' + esc(progHref) + '" data-tip="Open the Program Stage and Calibration page to record final ratings and release letters">Open Program Stage &amp; Calibration →</a>' +
+        '</div>';
+      var note = '<div class="note">Course feedback levels are relative to each student\'s stage, are not averaged, and are never compared across instructors or students.</div>';
+      var cards = (list || []).length ? list.map(function (s) {
+        var hay = [s.name, s.subfield, s.recommendedRating || 'pending', s.year ? ('year ' + s.year) : ''].join(' ').toLowerCase();
+        var rPill = s.recommendedRating
+          ? '<span class="pill ' + (s.recommendedRating === 'Satisfactory' ? 'ok' : (s.recommendedRating === 'Unsatisfactory' ? 'bad' : 'warn')) + '">Advisor recommends: ' + esc(s.recommendedRating) + '</span>'
+          : '<span class="pill">Advisor rating pending</span>';
+        return '<div class="card" data-coord-card="1" data-hay="' + esc(hay) + '"><h2 style="margin-top:0">' + esc(s.name) + ' ' + rPill + '</h2><p class="muted">' + esc(s.subfield) + (s.year ? ' · year ' + esc(s.year) : '') + '</p>' + recordHtml(s.record) + '</div>';
+      }).join('') : '<p class="muted">No students in your subfield yet.</p>';
+      main.innerHTML = note + strip + toolbar + '<div id="coordList">' + cards + '</div>';
+      var inp = document.getElementById('coordSearch');
+      if (inp) {
+        inp.addEventListener('input', function () {
+          var term = inp.value.trim().toLowerCase();
+          document.querySelectorAll('[data-coord-card]').forEach(function (el) {
+            el.style.display = (!term || (el.getAttribute('data-hay') || '').indexOf(term) !== -1) ? '' : 'none';
+          });
+        });
+      }
     }).catch(fail);
   }
 </script>

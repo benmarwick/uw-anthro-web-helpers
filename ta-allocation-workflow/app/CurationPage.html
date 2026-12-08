@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPC Curation Console — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
@@ -64,14 +65,14 @@
   </style>
 </head>
 <body>
+  <?!= renderTaAdminNav_('curation', viewerEmail, cycleId, activeCycleId) ?>
   <header>
     <div style="max-width:1100px;margin:0 auto" class="row">
       <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE</div>
+        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE · <span class="uw-wf-pill ta" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.32)">Cycle <?= cycleId ?></span> <a href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;margin-left:6px;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
         <h1 style="margin:4px 0 2px;font-size:22px">Curate Faculty Updates, Map Criteria &amp; Publish (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none" data-tip="Open the editable Master TA Timesheet template in Google Sheets (changes apply to future personal timesheet copies created for new offers)." aria-label="Open Master TA Timesheet template">Edit Master Timesheet</a>
         <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Master Part I ASE Policy Google Doc for editing general appointment terms and ranking rules before publishing." aria-label="Open Master Part I ASE Policy Doc">Edit Part I Doc</a>
         <button class="btn ok" id="pubBtn" data-tip="Merges Part I policy with curated Part II courses and standardized eligibility criteria, creates a versioned Google Doc and PDF snapshot in Drive, and records the new version in Cycle_Snapshots." aria-label="Publish Official ASE Document">Publish Official ASE Document<span id="pubBtnMeta" class="btn-meta">checking last published...</span></button>
       </div>
@@ -80,25 +81,29 @@
 
   <main>
     <div id="coverageBanner" class="banner ok"><span class="uw-spin" aria-hidden="true"></span>Checking Curriculum Forecast coverage...</div>
+    <div id="pubSuccessCard" class="uw-next-card" style="display:none"></div>
 
     <div class="card">
-      <h2 style="margin-top:0;color:var(--primary)">1. Pending Faculty Course Change Requests</h2>
+      <div class="row" style="margin-bottom:8px">
+        <h2 style="margin:0;color:var(--primary)">1. Pending Faculty Course Change Requests</h2>
+        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="uwSetAdvancedMode(true);var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Switch to Advanced mode to add or update standardized eligibility criteria in Criteria_Catalog.">Edit Criteria Catalog (Advanced)</button>
+      </div>
       <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
     </div>
 
-    <div class="card">
-      <h2 style="margin-top:0;color:var(--primary)">2. Add or Update Standardized Eligibility Criterion</h2>
+    <div class="card uw-adv-only" id="criteriaCatalogCard">
+      <h2 style="margin-top:0;color:var(--primary)">2. Add or Update Standardized Eligibility Criterion <button type="button" class="uw-help-dot" data-tip="SATISFIES vs RELEVANT: Courses listed under SATISFIES require this criterion as a formal minimum qualification (used to check TA eligibility). Courses listed under RELEVANT treat it as helpful background only. Alt Group ID links 'either/or' pairs (e.g., ALT-ANTH-203 links two alternative qualifications joined by ', or')." aria-label="Explain SATISFIES, RELEVANT, and Alt Group ID">?</button></h2>
       <p class="muted">Changes automatically regenerate the rendered <code>(satisfies requirements of ..., relevant to requirements of ...)</code> label and log a permanent version entry in <code>ASE_Versions</code>.</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
         <div><label>Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
         <div><label>Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
-        <div><label>Alt Group ID (optional for ", or" pairs)</label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
+        <div><label>Alt Group ID (optional for ", or" pairs) <span class="uw-help-dot" tabindex="0" data-tip="Optional shared ID (e.g. ALT-ANTH-203) to pair two alternative criteria so either one satisfies the requirement. End the first prompt text with ', or'." aria-label="Alt Group ID help">?</span></label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
       </div>
       <label>Standardized Prompt Text (without parenthetical; end with ", or" if first of an alternative pair)</label>
       <textarea id="cPrompt" rows="2"></textarea>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div><label>SATISFIES Courses (comma-separated)</label><input id="cSat" placeholder="ANTH 211, ANTH 213, ANTH 305"></div>
-        <div><label>RELEVANT Courses (comma-separated, optional)</label><input id="cRel" placeholder="ANTH 311"></div>
+        <div><label>SATISFIES Courses (comma-separated) <span class="uw-help-dot" tabindex="0" data-tip="Courses where meeting this criterion fulfills the official minimum ASE eligibility requirement (e.g. ANTH 211, ANTH 213, ANTH 305)." aria-label="SATISFIES courses help">?</span></label><input id="cSat" placeholder="ANTH 211, ANTH 213, ANTH 305"></div>
+        <div><label>RELEVANT Courses (comma-separated, optional) <span class="uw-help-dot" tabindex="0" data-tip="Courses where this criterion is useful related preparation but not a mandatory minimum (e.g. ANTH 311)." aria-label="RELEVANT courses help">?</span></label><input id="cRel" placeholder="ANTH 311"></div>
       </div>
       <label>Revision Note (recorded in ASE_Versions)</label>
       <input id="cNote" placeholder="Brief note for Appendix III revision log">
@@ -154,46 +159,28 @@
       metaEl.textContent = 'last published ' + verPart + dateStr + ' (' + age + ')';
     }
 
-    // Unified single-popover tooltip handler (zero native title overlap)
-    (function initCurationTooltips() {
-      if (typeof document === 'undefined' || !document.addEventListener) return;
-      const tipEl = document.getElementById('curationTooltip');
-      if (!tipEl) return;
-      document.addEventListener('mouseover', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        const txt = target.getAttribute('data-tip');
-        if (!txt) return;
-        tipEl.textContent = txt;
-        tipEl.style.display = 'block';
-      });
-      document.addEventListener('mousemove', e => {
-        if (tipEl.style.display !== 'block') return;
-        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
-        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
-        tipEl.style.left = Math.max(8, x) + 'px';
-        tipEl.style.top = Math.max(8, y) + 'px';
-      });
-      document.addEventListener('mouseout', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        tipEl.style.display = 'none';
-      });
-      if (typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
-      }
-    })();
+    const APP_BASE_URL = '<?= appBaseUrl ?>';
+    const VIEWED_CYCLE_ID = '<?= cycleId ?>';
 
-    function decide(reqId, decision, btn) {
-      const note = prompt('Optional GPC review note for ' + reqId + ':', '');
+    // Tooltip engine provided globally by getTaUiCommonScript_() (#uwGlobalTooltip)
+    async function decide(reqId, decision, btn) {
+      const note = await uwPrompt({
+        title: (decision === 'APPROVED' ? 'Approve' : 'Reject') + ' Faculty Request',
+        message: 'Optional GPC review note for ' + reqId + ':',
+        defaultValue: '',
+        placeholder: 'Optional note recorded with this decision...',
+        okText: decision === 'APPROVED' ? 'Approve & Apply' : 'Reject Request',
+        danger: decision === 'REJECTED'
+      });
       if (note === null) return;
       setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(() => {
         setBtnBusy(btn, false);
+        uwToast('Request ' + reqId + ' ' + (decision === 'APPROVED' ? 'approved and applied.' : 'rejected.'), { type: 'ok' });
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        alert(err.message);
+        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
       }).reviewFacultyRequest({ requestId: reqId, decision: decision, gpcNotes: note });
     }
 
@@ -204,11 +191,11 @@
       setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
-        alert('Saved ' + res.criterionId + ':\n\n' + res.renderedLabel);
+        uwToast('Saved ' + res.criterionId + ': ' + res.renderedLabel, { type: 'ok' });
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        alert(err.message);
+        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
       }).saveCriterionMapping({
         criterionId: document.getElementById('cId').value,
         subfield: document.getElementById('cSub').value,
@@ -220,8 +207,14 @@
       });
     });
 
-    document.getElementById('pubBtn').addEventListener('click', () => {
-      const note = prompt('Summary note for this published ASE Document version:', 'Annual curated update');
+    document.getElementById('pubBtn').addEventListener('click', async () => {
+      const note = await uwPrompt({
+        title: 'Publish Official ASE Document',
+        message: 'Summary note for this published ASE Document version (' + VIEWED_CYCLE_ID + '):',
+        defaultValue: 'Annual curated update',
+        placeholder: 'Brief summary for version history...',
+        okText: 'Publish Version'
+      });
       if (note === null) return;
       const btn = document.getElementById('pubBtn');
       const metaEl = document.getElementById('pubBtnMeta');
@@ -230,19 +223,36 @@
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         updatePublishButtonDate(new Date().toISOString(), res && res.versionLabel);
-        alert('Published ' + res.versionLabel + '!\nDoc: ' + res.docUrl + '\nPDF: ' + res.pdfUrl);
+        const launchA5Url = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID) + '#task_openApplications';
+        const card = document.getElementById('pubSuccessCard');
+        if (card) {
+          card.style.display = 'block';
+          card.innerHTML =
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+              '<div><strong>Published ' + esc((res && res.versionLabel) || 'ASE Document') + '</strong> for cycle ' + esc(VIEWED_CYCLE_ID) + '. ' +
+                (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+              '</div>' +
+              '<a class="btn" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: Open Launch (A5) to Activate Cycle &amp; Invite Applicants →</a>' +
+            '</div>';
+        }
+        const actions = [{ label: 'Open Launch (A5) →', href: launchA5Url }];
+        if (res && res.pdfUrl) actions.unshift({ label: 'Open PDF ↗', href: res.pdfUrl, newTab: true });
+        if (res && res.docUrl) actions.unshift({ label: 'Open Doc ↗', href: res.docUrl, newTab: true });
+        uwToast('Published ' + ((res && res.versionLabel) || 'ASE Document') + ' successfully.', { type: 'ok', actions: actions });
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        alert(err.message);
+        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
         load();
       }).publishAseDocumentSnapshot(null, note);
     });
 
     function load() {
       google.script.run.withSuccessHandler(d => {
-        document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
-        if (d.masterLinks.part1DocUrl) {
+        const lnkTs = document.getElementById('lnkTimesheet');
+        if (lnkTs && d.masterLinks && d.masterLinks.timesheetUrl) lnkTs.href = d.masterLinks.timesheetUrl;
+        if (d.masterLinks && d.masterLinks.part1DocUrl) {
           const lp = document.getElementById('lnkPart1');
           lp.href = d.masterLinks.part1DocUrl;
           lp.style.display = 'inline-block';
@@ -300,5 +310,6 @@
     }
     load();
   </script>
+  <?!= getTaUiCommonScript_() ?>
 </body>
 </html>

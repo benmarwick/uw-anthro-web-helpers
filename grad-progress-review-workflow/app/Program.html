@@ -1,22 +1,91 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
-<body class="theme-annual">
-<header class="top"><div class="eyebrow">UW Anthropology · Graduate Student Annual Review (Policy 3.7)</div><h1>Program Stage and Calibration</h1><p>For the GPC, or the alternate reviewer for the GPC's own advisees.</p></header>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include_('Styles') ?>
+  <style>
+    .prog-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin: 10px 0 6px; }
+    .prog-sf-wrap { min-width: 220px; max-width: 280px; }
+    .prog-sf-wrap label { margin-top: 0; font-size: 12.5px; }
+    .prog-card { border: 1px solid var(--line); border-radius: 6px; background: #fff; margin: 12px 0; box-shadow: 0 1px 2px rgba(31,41,51,0.03); overflow: hidden; }
+    .prog-card > details > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #faf9fc; }
+    .prog-card > details > summary::-webkit-details-marker { display: none; }
+    .prog-card > details[open] > summary { border-bottom: 1px solid var(--line); background: var(--theme-bg); }
+    .prog-sum-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .prog-sum-title { font-size: 16px; font-weight: 700; color: var(--ink); }
+    .prog-sum-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+    .prog-card-body { padding: 14px 16px 16px; }
+    .gpc-alert-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 3px; background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad-border); font-size: 11.5px; font-weight: 700; }
+    button.btn-gpc-alert { border-color: var(--bad); background: var(--bad-bg); color: var(--bad); }
+    button.btn-gpc-alert:hover:not(:disabled) { background: #fbe1e1; }
+    .prog-disclosure { margin: 10px 0; border: 1px solid var(--line); border-radius: 4px; background: #faf9fc; padding: 7px 11px; }
+    .prog-disclosure > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--theme); }
+    .release-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+    .chk-progress { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .chk-progress.is-done { color: var(--ok); }
+    .cal-note > summary { cursor: pointer; font-weight: 700; color: var(--theme); }
+  </style>
+</head>
+<body class="theme-admin wide-admin">
+<?!= renderGprAdminNav_('program', viewerEmail) ?>
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow">
+        <span>UW Anthropology · Graduate Student Review Administration</span>
+        <span class="uw-wf-pill annual">Annual Review</span>
+      </div>
+      <h1>Program Stage and Calibration</h1>
+      <p>For the GPC, or the alternate reviewer for the GPC's own advisees (Policy 3.7).</p>
+    </div>
+  </div>
+</header>
 <main>
-  <label for="sf">Subfield</label><select id="sf"><option value="">All</option></select>
+  <ol class="uw-stepper" aria-label="Annual Review lifecycle">
+    <li class="is-done"><span class="st-num">✓</span><span>Student Report</span></li>
+    <li class="is-done"><span class="st-num">✓</span><span>Advisor Evaluation</span></li>
+    <li aria-current="step"><span class="st-num">3</span><span>Program &amp; Calibration</span></li>
+    <li><span class="st-num">4</span><span>Student Sign-Off</span></li>
+  </ol>
+
   <div id="msg" role="status" aria-live="polite"></div>
-  <div class="note"><strong>Open each calibration meeting with the rating levels</strong> , using one or two anonymized examples from past cycles; in the first cycle, write the examples yourself.
-    <ul style="margin:6px 0 0"><li><strong>Satisfactory:</strong> meeting expectations.</li><li><strong>Satisfactory with concerns:</strong> on track overall, with specific issues.</li>
-    <li><strong>Unsatisfactory:</strong> not meeting performance or progress expectations.</li></ul>
-    <p style="margin:6px 0 0">Course feedback appears as a summary only. Its rating levels are never compared across instructors or students.</p></div>
+
+  <details class="note cal-note">
+    <summary>Calibration rating guide (Policy 3.7)</summary>
+    <p style="margin:6px 0 0"><strong>Open each calibration meeting with the rating levels</strong>, using one or two anonymized examples from past cycles; in the first cycle, write the examples yourself.</p>
+    <ul style="margin:6px 0 0">
+      <li><strong>Satisfactory:</strong> meeting expectations.</li>
+      <li><strong>Satisfactory with concerns:</strong> on track overall, with specific issues.</li>
+      <li><strong>Unsatisfactory:</strong> not meeting performance or progress expectations.</li>
+    </ul>
+    <p style="margin:6px 0 0">Course feedback appears as a summary only. Its rating levels are never compared across instructors or students.</p>
+  </details>
+
+  <div class="prog-controls">
+    <div class="uw-tabs" id="progStatusTabs" role="tablist" aria-label="Filter reviews by status" style="margin:0;border:0;padding:0">
+      <button type="button" class="uw-tab" data-pfilter="needs_decision">Needs Decision <span class="cnt" id="pfCntNeeds">0</span></button>
+      <button type="button" class="uw-tab" data-pfilter="escalated">Escalated <span class="cnt" id="pfCntEsc">0</span></button>
+      <button type="button" class="uw-tab" data-pfilter="waiting">Waiting <span class="cnt" id="pfCntWait">0</span></button>
+      <button type="button" class="uw-tab" data-pfilter="completed">Completed <span class="cnt" id="pfCntDone">0</span></button>
+      <button type="button" class="uw-tab" data-pfilter="all">All <span class="cnt" id="pfCntAll">0</span></button>
+    </div>
+    <div class="prog-sf-wrap">
+      <label for="sf">Subfield</label>
+      <select id="sf"><option value="">All subfields</option></select>
+    </div>
+  </div>
+
   <div id="list"></div>
-  <h2>Alert tracker</h2><div id="alerts"></div>
+  <h2>Alert tracker</h2>
+  <div id="alerts"></div>
 </main>
 <?!= include_('Common') ?>
 <script>
   var D = null;
   var DIRTY_CARDS = {};
+  var ACTIVE_PFILTER = null;
+  var OPEN_CARDS = {};
   var GPC_NOTE_LABELS = {
     gpcOnly: 'Student note (GPC only)',
     gpcOnlyAdvising: 'Advising note (GPC only)',
@@ -27,19 +96,59 @@
     'Nothing is unclear.', 'Nothing is faint praise or hedged, so that the student could not tell what it means.',
     'Nothing describes possible misconduct under the Student Conduct Code (if it does, return it and consult Community Standards & Student Conduct first).'];
 
-  function card(r) {
+  function statusCategory(r) {
+    if (r.status === 'PROGRAM_PENDING') return 'needs_decision';
+    if (r.status === 'ESCALATED') return 'escalated';
+    if (r.status === 'COMPLETED') return 'completed';
+    return 'waiting';
+  }
+
+  function statusPillClass(st) {
+    if (st === 'COMPLETED') return 'pill ok';
+    if (st === 'ESCALATED') return 'pill bad';
+    if (st === 'PROGRAM_PENDING') return 'pill warn';
+    return 'pill';
+  }
+
+  function card(r, isOpen) {
     var id = esc(r.reviewId);
-    var h = '<div class="card" id="c_' + id + '"><h2 style="margin-top:0">' + esc(r.student) + ' <span class="pill">' + esc(r.status) + '</span> <span class="pill">' + esc(r.type) + ' · ' + esc(r.program) + '</span></h2>' +
-      '<p class="muted">' + esc(r.subfield) + (r.year ? ' · year ' + esc(r.year) : '') + (r.due ? ' · due ' + esc(r.due) : '') + (r.gpcOnlyPresent ? ' · GPC-only note present' : '') + '</p>';
+    var stLabel = uwHumanStatus(r.status);
+    var typeLabel = uwHumanStatus(r.type) + ' · ' + uwHumanStatus(r.program);
+    var gpcHeaderBadge = r.gpcOnlyPresent
+      ? '<span class="gpc-alert-badge" data-tip="This student or advisor submitted a confidential GPC-only note. Open this card and click Read GPC-only notes before deciding.">🔒 Confidential GPC-Only Note</span>'
+      : '';
+    var metaBits = [r.subfield, r.year ? ('Year ' + r.year) : '', r.due ? ('Due ' + r.due) : ''].filter(Boolean).join(' · ');
+    var openAttr = isOpen ? ' open' : '';
+    var h = '<div class="prog-card" id="c_' + id + '" data-rec-rating="' + esc(r.recommendedRating || '') + '">' +
+      '<details data-acc-id="' + id + '"' + openAttr + '>' +
+      '<summary>' +
+        '<div class="prog-sum-left">' +
+          '<span class="prog-sum-title">' + esc(r.student) + '</span>' +
+          '<span class="' + statusPillClass(r.status) + '">' + esc(stLabel) + '</span>' +
+          '<span class="pill">' + esc(typeLabel) + '</span>' +
+          gpcHeaderBadge +
+        '</div>' +
+        '<div class="prog-sum-right">' +
+          (r.recommendedRating ? '<span class="pill">Advisor: ' + esc(r.recommendedRating) + '</span>' : '') +
+          '<span>' + esc(metaBits) + '</span>' +
+        '</div>' +
+      '</summary>' +
+      '<div class="prog-card-body">';
+
     if (r.flags.length) h += '<div class="warnbox"><ul style="margin:0">' + r.flags.map(function (f) { return '<li>' + esc(f.text) + '</li>'; }).join('') + '</ul></div>';
     if (r.status === 'ESCALATED') {
-      h += '<div class="warnbox"><strong>Escalated from ' + esc(r.escalatedFrom) + '.</strong><label for="er_' + id + '">Reason (required)</label><input type="text" id="er_' + id + '">' +
+      h += '<div class="warnbox"><strong>Overdue — escalated from ' + esc(uwHumanStatus(r.escalatedFrom)) + '.</strong>' +
+        '<label for="er_' + id + '">Reason (required)</label><input type="text" id="er_' + id + '">' +
         '<label for="ed_' + id + '">New due date (for Extend)</label><input type="date" id="ed_' + id + '">' +
-        '<button data-esc="extend" data-id="' + id + '">Extend</button><button data-esc="skip" data-id="' + id + '">Skip the stage</button><button data-esc="exempt" data-id="' + id + '">Mark exempt</button></div></div>';
+        '<div style="margin-top:8px">' +
+          '<button type="button" class="primary" data-esc="extend" data-id="' + id + '">Extend Deadline</button>' +
+          '<button type="button" class="uw-adv-only btn-danger" data-esc="skip" data-id="' + id + '" data-tip="Advanced control: advances the review past this overdue stage without waiting for completion.">Skip the stage</button>' +
+          '<button type="button" class="uw-adv-only btn-danger" data-esc="exempt" data-id="' + id + '" data-tip="Advanced control: marks this student exempt from this review cycle.">Mark exempt</button>' +
+        '</div></div></div></details></div>';
       return h;
     }
-    if (r.courseFeedback) h += '<details><summary>Course feedback summary</summary>' + recordHtml(r.courseFeedback) + '</details>';
-    h += '<h3>Advisor</h3>';
+    if (r.courseFeedback) h += '<details class="prog-disclosure"><summary>Course feedback summary</summary><div style="margin-top:8px">' + recordHtml(r.courseFeedback) + '</div></details>';
+    h += '<h3 style="margin-top:6px">Advisor</h3>';
     if (r.type === 'ANNUAL') {
       h += '<p><strong>Recommended rating:</strong> ' + esc(r.recommendedRating || 'not yet') + '</p><p><strong>Accomplishments:</strong> ' + nl2br(r.accomplishments) + '</p>';
     } else {
@@ -60,22 +169,115 @@
     }
     h += (r.developmentAreas.length ? '<p><strong>Areas for development:</strong> ' + r.developmentAreas.map(function (a) { return esc(a.area) + ' (' + esc(a.seriousness) + ')'; }).join('; ') + '</p>' : '') +
       (r.concerns && r.concerns.benchmark ? '<p><strong>Concerns:</strong> ' + esc(r.concerns.benchmark) + ' · by ' + esc(r.concerns.deadline) + ' · support: ' + esc(r.concerns.support) + ' · consequence: ' + esc(r.concerns.consequence) + '</p>' : '');
-    if (r.status !== 'PROGRAM_PENDING') return h + '</div>';
-    h += '<h3>Program decision</h3><div class="grid2"><div><label for="fr_' + id + '">Final rating</label><select id="fr_' + id + '"><option value="">Choose…</option>' +
-      ['Satisfactory', 'Satisfactory with concerns', 'Unsatisfactory'].map(function (x) { return '<option' + (x === r.finalRating ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
-      '<div><label for="sa_' + id + '">Status action (separate from the rating)</label><select id="sa_' + id + '">' + ['none', 'Notification', 'Alert', 'Final Alert'].map(function (x) {
-        return '<option' + (x === r.statusAction ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div></div>' +
-      '<label for="or_' + id + '">Reason for a different rating (required if it differs from the advisor\'s)</label><input type="text" id="or_' + id + '" value="' + esc(r.overrideReason) + '">' +
-      '<label for="aq_' + id + '">Alert quarter (autumn by default; Anthropology does not require summer registration)</label><input type="text" id="aq_' + id + '" value="' + esc(r.alertQuarter) + '">' +
+    if (r.status !== 'PROGRAM_PENDING') return h + '</div></details></div>';
+
+    var showOverride = Boolean((r.finalRating && r.recommendedRating && r.finalRating !== r.recommendedRating) || r.overrideReason);
+    var showAlertQ = Boolean(r.statusAction === 'Alert' || r.statusAction === 'Final Alert' || r.alertQuarter);
+    var calOpen = r.calibrationNotes ? ' open' : '';
+    var gpcBtnCls = r.gpcOnlyPresent ? ' class="btn-gpc-alert"' : '';
+    var gpcBtnLabel = r.gpcOnlyPresent ? '🔒 Read GPC-only notes (Confidential Note Present)' : 'Read GPC-only notes';
+
+    h += '<h3>Program decision</h3>' +
+      '<div class="grid2">' +
+        '<div><label for="fr_' + id + '">Final rating</label><select id="fr_' + id + '" data-fr="' + id + '"><option value="">Choose…</option>' +
+        ['Satisfactory', 'Satisfactory with concerns', 'Unsatisfactory'].map(function (x) { return '<option' + (x === r.finalRating ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
+        '<div><label for="sa_' + id + '">Status action (separate from the rating)</label><select id="sa_' + id + '" data-sa="' + id + '">' +
+        ['none', 'Notification', 'Alert', 'Final Alert'].map(function (x) { return '<option' + (x === r.statusAction ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></div>' +
+      '</div>' +
+      '<div id="orWrap_' + id + '" style="' + (showOverride ? '' : 'display:none') + '">' +
+        '<label for="or_' + id + '">Reason for a different rating (required if it differs from the advisor\'s)</label><input type="text" id="or_' + id + '" value="' + esc(r.overrideReason) + '">' +
+      '</div>' +
+      '<div id="aqWrap_' + id + '" style="' + (showAlertQ ? '' : 'display:none') + '">' +
+        '<label for="aq_' + id + '">Alert quarter (autumn by default; Anthropology does not require summer registration)</label><input type="text" id="aq_' + id + '" placeholder="e.g. AUT2027" value="' + esc(r.alertQuarter) + '">' +
+      '</div>' +
       (r.flags.some(function (f) { return f.needsDecision; }) ? '<label for="td_' + id + '">Time-limit decision (Alert, extension, or why neither applies)</label><input type="text" id="td_' + id + '" value="' + esc(r.timeLimitDecision) + '">' : '') +
-      '<label for="lt_' + id + '">Letter</label><textarea id="lt_' + id + '" style="min-height:220px">' + esc(r.letterText) + '</textarea>' +
-      '<label for="cn_' + id + '">Calibration notes (not shown in the app; the student can request them)</label><textarea id="cn_' + id + '">' + esc(r.calibrationNotes || '') + '</textarea>' +
-      '<button data-save="' + id + '">Save</button><button data-gpconly="' + id + '">Read GPC-only notes</button><div id="g_' + id + '"></div>' +
-      '<fieldset><legend>Check the advisor\'s narrative and the letter</legend>' + CHECKS.map(function (c, i) { return '<label class="radio"><input type="checkbox" data-chk="' + id + '"> ' + esc(c) + '</label>'; }).join('') + '</fieldset>' +
-      '<button class="primary" data-release="' + id + '">Release the letter</button>' +
-      '<label for="rt_' + id + '">Or return a passage to the advisor (they have 5 days)</label><input type="text" id="rt_' + id + '" placeholder="Reason the advisor will see"><button data-return="' + id + '">Return to the advisor</button>' +
-      (r.returnUntil ? '<p class="warn">With the advisor until ' + esc(r.returnUntil) + '.</p>' : '') + '</div>';
+      '<label for="lt_' + id + '">Letter</label><textarea id="lt_' + id + '" style="min-height:200px">' + esc(r.letterText) + '</textarea>' +
+      '<details class="prog-disclosure"' + calOpen + '><summary>Calibration notes (optional — not shown in app; student can request)</summary>' +
+        '<label class="sr-only" for="cn_' + id + '">Calibration notes (not shown in the app; the student can request them)</label>' +
+        '<textarea id="cn_' + id + '">' + esc(r.calibrationNotes || '') + '</textarea>' +
+      '</details>' +
+      '<div style="margin:8px 0">' +
+        '<button type="button" data-save="' + id + '">Save Draft</button>' +
+        '<button type="button"' + gpcBtnCls + ' data-gpconly="' + id + '">' + gpcBtnLabel + '</button>' +
+      '</div>' +
+      '<div id="g_' + id + '"></div>' +
+      '<fieldset><legend>Pre-release check: advisor\'s narrative and the letter (all 5 required)</legend>' +
+        CHECKS.map(function (c) { return '<label class="radio"><input type="checkbox" data-chk="' + id + '"> ' + esc(c) + '</label>'; }).join('') +
+      '</fieldset>' +
+      '<div class="release-row">' +
+        '<button type="button" class="primary" id="relBtn_' + id + '" data-release="' + id + '" disabled>Release the letter</button>' +
+        '<span class="chk-progress" id="chkCount_' + id + '">0 of 5 checks complete</span>' +
+      '</div>' +
+      '<details class="prog-disclosure"><summary>Return a passage to the advisor (5 days to revise)…</summary>' +
+        '<label for="rt_' + id + '">Reason the advisor will see</label>' +
+        '<input type="text" id="rt_' + id + '" placeholder="Explain what needs revision or clarification">' +
+        '<button type="button" data-return="' + id + '">Return to the advisor</button>' +
+      '</details>' +
+      (r.returnUntil ? '<p class="warn">With the advisor until ' + esc(r.returnUntil) + '.</p>' : '') +
+      '</div></details></div>';
     return h;
+  }
+
+  function syncCardConditionals(cid) {
+    var cardEl = document.getElementById('c_' + cid);
+    if (!cardEl) return;
+    var rec = cardEl.getAttribute('data-rec-rating') || '';
+    var frEl = document.getElementById('fr_' + cid);
+    var orWrap = document.getElementById('orWrap_' + cid);
+    var orEl = document.getElementById('or_' + cid);
+    if (frEl && orWrap) {
+      var differs = Boolean(frEl.value && rec && frEl.value !== rec);
+      var hasVal = Boolean(orEl && orEl.value.trim());
+      orWrap.style.display = (differs || hasVal) ? '' : 'none';
+    }
+    var saEl = document.getElementById('sa_' + cid);
+    var aqWrap = document.getElementById('aqWrap_' + cid);
+    var aqEl = document.getElementById('aq_' + cid);
+    if (saEl && aqWrap) {
+      var isAlert = saEl.value === 'Alert' || saEl.value === 'Final Alert';
+      var hasAq = Boolean(aqEl && aqEl.value.trim());
+      aqWrap.style.display = (isAlert || hasAq) ? '' : 'none';
+    }
+    var chks = document.querySelectorAll('[data-chk="' + cid + '"]');
+    if (chks.length) {
+      var checked = 0;
+      Array.prototype.forEach.call(chks, function (c) { if (c.checked) checked++; });
+      var relBtn = document.getElementById('relBtn_' + cid);
+      var cntEl = document.getElementById('chkCount_' + cid);
+      if (relBtn) relBtn.disabled = checked < chks.length;
+      if (cntEl) {
+        cntEl.textContent = checked + ' of ' + chks.length + ' checks complete';
+        cntEl.classList.toggle('is-done', checked === chks.length);
+      }
+    }
+  }
+
+  function renderReviewsList() {
+    if (!D) return;
+    var all = D.reviews || [];
+    var counts = { needs_decision: 0, escalated: 0, waiting: 0, completed: 0, all: all.length };
+    all.forEach(function (r) { counts[statusCategory(r)]++; });
+    if (!ACTIVE_PFILTER) {
+      ACTIVE_PFILTER = counts.needs_decision > 0 ? 'needs_decision' : (counts.escalated > 0 ? 'escalated' : 'all');
+    }
+    document.getElementById('pfCntNeeds').textContent = String(counts.needs_decision);
+    document.getElementById('pfCntEsc').textContent = String(counts.escalated);
+    document.getElementById('pfCntWait').textContent = String(counts.waiting);
+    document.getElementById('pfCntDone').textContent = String(counts.completed);
+    document.getElementById('pfCntAll').textContent = String(counts.all);
+    document.querySelectorAll('#progStatusTabs [data-pfilter]').forEach(function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-pfilter') === ACTIVE_PFILTER);
+    });
+
+    var visible = ACTIVE_PFILTER === 'all' ? all : all.filter(function (r) { return statusCategory(r) === ACTIVE_PFILTER; });
+    var hasExplicitOpen = Object.keys(OPEN_CARDS).some(function (k) { return OPEN_CARDS[k]; });
+    document.getElementById('list').innerHTML = visible.length
+      ? visible.map(function (r, idx) {
+          var open = hasExplicitOpen ? !!OPEN_CARDS[r.reviewId] : (idx === 0);
+          return card(r, open);
+        }).join('')
+      : '<p class="muted">' + (all.length ? 'No reviews in this filter tab. Switch to All to view all ' + all.length + ' review(s).' : 'No reviews to show.') + '</p>';
+    visible.forEach(function (r) { syncCardConditionals(r.reviewId); });
   }
 
   function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
@@ -120,7 +322,10 @@
           if (idx < d.chks.length) { c.checked = !!d.chks[idx]; restoredAny = true; }
         });
       }
-      if (restoredAny) DIRTY_CARDS[cid] = true;
+      if (restoredAny) {
+        DIRTY_CARDS[cid] = true;
+        syncCardConditionals(cid);
+      }
     });
   }
 
@@ -131,13 +336,13 @@
       D = d;
       var sel = document.getElementById('sf');
       if (sel.options.length === 1) d.subfields.forEach(function (s) { sel.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>'); });
-      document.getElementById('list').innerHTML = d.reviews.length ? d.reviews.map(card).join('') : '<p class="muted">No reviews to show.</p>';
+      renderReviewsList();
       restoreUnsavedProgramDrafts(savedDrafts);
-    }).catch(function (e) { say(e.message, 'bad'); });
+    }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); });
     call('alertTracker').then(function (a) {
       document.getElementById('alerts').innerHTML = a.length ? '<table class="rows"><thead><tr><th>Student</th><th>Alert quarter</th><th>Due (10th business day)</th><th>Petition until</th><th>Sent</th></tr></thead><tbody>' +
         a.map(function (x) { return '<tr><td>' + esc(x.student) + '</td><td>' + esc(x.quarter) + '</td><td>' + esc(x.due) + '</td><td>' + esc(x.petitionUntil) + '</td><td>' +
-          (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
+          (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button type="button" class="sm" data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<p class="muted">No Alert recommendations.</p>';
       restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) { document.getElementById('alerts').innerHTML = '<div class="warnbox">The Alert tracker could not load: ' + esc(e.message) + '</div>'; });
@@ -150,30 +355,147 @@
     return p;
   }
 
+  function findReviewById(id) {
+    return (D && D.reviews || []).filter(function (r) { return r.reviewId === id; })[0] || null;
+  }
+
   function markCardDirty(e) {
     var cid = cardIdFromControl(e && e.target);
-    if (cid) DIRTY_CARDS[cid] = true;
+    if (cid) {
+      DIRTY_CARDS[cid] = true;
+      syncCardConditionals(cid);
+    }
   }
   document.querySelector('main').addEventListener('input', markCardDirty);
   document.querySelector('main').addEventListener('change', markCardDirty);
+  document.querySelector('main').addEventListener('toggle', function (e) {
+    var det = e.target;
+    if (det && det.getAttribute && det.getAttribute('data-acc-id')) {
+      OPEN_CARDS[det.getAttribute('data-acc-id')] = !!det.open;
+    }
+  }, true);
+
+  document.getElementById('progStatusTabs').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-pfilter]') : null;
+    if (!b) return;
+    var drafts = captureUnsavedProgramDrafts('');
+    ACTIVE_PFILTER = b.getAttribute('data-pfilter');
+    renderReviewsList();
+    restoreUnsavedProgramDrafts(drafts);
+  });
 
   document.querySelector('main').addEventListener('click', function (e) {
-    var t = e.target, id;
-    if ((id = t.getAttribute('data-save'))) call('saveProgramStage', id, payload(id)).then(function () { delete DIRTY_CARDS[id]; say('Saved.', 'ok'); }).catch(function (er) { say(er.message, 'bad'); });
-    if ((id = t.getAttribute('data-gpconly'))) call('gpcOnlyNotes', id).then(function (n) {
-      document.getElementById('g_' + id).innerHTML = '<div class="note">' + (Object.keys(n).length ? Object.keys(n).map(function (k) {
-        return '<p><strong>' + esc(GPC_NOTE_LABELS[k] || humanizeKey(k)) + ':</strong> ' + nl2br(n[k]) + '</p>';
-      }).join('') : 'No GPC-only notes.') + '</div>';
-    }).catch(function (er) { say(er.message, 'bad'); });
+    var t = e.target && e.target.closest ? e.target.closest('button') : e.target;
+    if (!t) return;
+    var id;
+    if ((id = t.getAttribute('data-save'))) {
+      uwSetBtnBusy(t, true, 'Saving…');
+      call('saveProgramStage', id, payload(id)).then(function () {
+        delete DIRTY_CARDS[id];
+        say('Draft saved.', 'ok');
+        uwToast('Program decision draft saved.', { type: 'ok', duration: 3500 });
+      }).catch(function (er) {
+        say(er.message, 'bad');
+        uwToast(er.message, { type: 'bad' });
+      }).then(function () { uwSetBtnBusy(t, false); });
+    }
+    if ((id = t.getAttribute('data-gpconly'))) {
+      uwSetBtnBusy(t, true, 'Loading…');
+      call('gpcOnlyNotes', id).then(function (n) {
+        document.getElementById('g_' + id).innerHTML = '<div class="note">' + (Object.keys(n).length ? Object.keys(n).map(function (k) {
+          return '<p><strong>' + esc(GPC_NOTE_LABELS[k] || humanizeKey(k)) + ':</strong> ' + nl2br(n[k]) + '</p>';
+        }).join('') : 'No GPC-only notes.') + '</div>';
+      }).catch(function (er) {
+        say(er.message, 'bad');
+        uwToast(er.message, { type: 'bad' });
+      }).then(function () { uwSetBtnBusy(t, false); });
+    }
     if ((id = t.getAttribute('data-release'))) {
       var all = Array.prototype.every.call(document.querySelectorAll('[data-chk="' + id + '"]'), function (c) { return c.checked; });
-      call('saveProgramStage', id, payload(id)).then(function () { return call('releaseLetter', id, all); })
-        .then(function () { say('Letter released to the student.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
+      if (!all) {
+        uwToast('Complete all 5 pre-release checks before releasing the letter.', { type: 'warn' });
+        return;
+      }
+      var rev = findReviewById(id);
+      var p = payload(id);
+      var stuName = rev ? rev.student : id;
+      uwConfirm({
+        title: 'Release Annual Review Letter',
+        message: 'Release the official letter for ' + stuName + '?\n\nFinal rating: ' + (p.finalRating || '(not set)') + '\nStatus action: ' + (p.statusAction || 'none') + '\n\nThis will email the student a secure link to read and acknowledge the letter, after which the final PDF will be archived.',
+        okText: 'Release Letter'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Releasing…');
+        call('saveProgramStage', id, p).then(function () { return call('releaseLetter', id, all); })
+          .then(function () {
+            say('Letter released to ' + stuName + '.', 'ok');
+            uwToast('Letter released to ' + stuName + '.', { type: 'ok' });
+            load(id);
+          }).catch(function (er) {
+            uwSetBtnBusy(t, false);
+            say(er.message, 'bad');
+            uwToast(er.message, { type: 'bad' });
+          });
+      });
     }
-    if ((id = t.getAttribute('data-return'))) call('returnToAdvisor', id, val('rt_' + id)).then(function (u) { say('Returned to the advisor until ' + u + '.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
-    if (t.getAttribute('data-esc')) { id = t.getAttribute('data-id'); call('resolveEscalationAction', id, t.getAttribute('data-esc'), val('er_' + id), val('ed_' + id))
-      .then(function (s) { say('Now ' + s + '.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); }); }
-    if ((id = t.getAttribute('data-asent'))) call('recordAlertSent', id, val('as_' + id)).then(function () { say('Recorded.', 'ok'); load(id); }).catch(function (er) { say(er.message, 'bad'); });
+    if ((id = t.getAttribute('data-return'))) {
+      var rsn = val('rt_' + id).trim();
+      if (!rsn) { uwToast('Enter a reason for returning to the advisor.', { type: 'warn' }); return; }
+      uwConfirm({
+        title: 'Return Evaluation to Advisor',
+        message: 'Return this evaluation to the faculty advisor? They will receive an email with your note and have 5 days to revise.',
+        okText: 'Return to Advisor'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Returning…');
+        call('returnToAdvisor', id, rsn).then(function (u) {
+          say('Returned to the advisor until ' + u + '.', 'ok');
+          uwToast('Returned to advisor (revise by ' + u + ').', { type: 'ok' });
+          load(id);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
+    }
+    if (t.getAttribute('data-esc')) {
+      id = t.getAttribute('data-id');
+      var act = t.getAttribute('data-esc');
+      var revEsc = findReviewById(id);
+      var escLabel = act === 'extend' ? 'Extend deadline' : (act === 'skip' ? 'Skip the overdue stage' : 'Mark student exempt');
+      uwConfirm({
+        title: escLabel,
+        message: escLabel + ' for ' + (revEsc ? revEsc.student : id) + '? Reason: "' + (val('er_' + id).trim() || '(none entered)') + '".',
+        okText: escLabel,
+        danger: act !== 'extend'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Applying…');
+        call('resolveEscalationAction', id, act, val('er_' + id), val('ed_' + id))
+          .then(function (s) {
+            say('Updated to ' + uwHumanStatus(s) + '.', 'ok');
+            uwToast('Updated to ' + uwHumanStatus(s) + '.', { type: 'ok' });
+            load(id);
+          }).catch(function (er) {
+            uwSetBtnBusy(t, false);
+            say(er.message, 'bad');
+            uwToast(er.message, { type: 'bad' });
+          });
+      });
+    }
+    if ((id = t.getAttribute('data-asent'))) {
+      uwSetBtnBusy(t, true, 'Recording…');
+      call('recordAlertSent', id, val('as_' + id)).then(function () {
+        say('Alert sent date recorded.', 'ok');
+        uwToast('Alert sent date recorded.', { type: 'ok' });
+        load(id);
+      }).catch(function (er) {
+        uwSetBtnBusy(t, false);
+        say(er.message, 'bad');
+        uwToast(er.message, { type: 'bad' });
+      });
+    }
   });
   document.getElementById('sf').onchange = function () { load(); };
   load();

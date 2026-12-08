@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
-<body class="theme-cf">
+<body class="theme-cf theme-admin wide-admin">
+<?!= renderGprAdminNav_('roster', viewerEmail) ?>
 <style>
   :root {
     --primary: #4B2E83;
@@ -281,6 +282,10 @@
   #yearGrid .ygyears button { margin: 0; padding: 5px 0; justify-content: center; }
   #yearGrid .ygyears button.sel { background: var(--primary); color: #fff; }
   .btn-fresh { font-size: 11px; font-weight: 400; opacity: 0.84; margin-left: 3px; white-space: nowrap; }
+  .fresh-meta { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+  .dates-summary-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 11px; background: var(--tint); border: 1px solid var(--border); border-radius: 4px; font-size: 12.5px; color: var(--text); }
+  .dates-summary-chip strong { color: var(--dark); }
+  .dates-summary-sep { color: var(--muted); }
   table.rows { width: 100%; border-collapse: collapse; margin: 6px 0; background: #fff; }
   table.rows th { background: #F5F2F9; color: var(--dark); font-size: 12px; font-weight: 700; padding: 6px 8px; border: 1px solid var(--border); }
   table.rows td { border: 1px solid var(--border); padding: 6px 8px; font-size: 12.5px; vertical-align: top; }
@@ -310,32 +315,19 @@
   @media (prefers-reduced-motion: reduce) {
     .uw-spin { animation-duration: 2s; }
   }
-  #rosterTooltip {
-    display: none;
-    position: fixed;
-    z-index: 999;
-    max-width: 340px;
-    background: #1F2933;
-    color: #fff;
-    font-size: 12px;
-    line-height: 1.45;
-    padding: 7px 10px;
-    border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
-    pointer-events: none;
-    white-space: pre-line;
-  }
 </style>
 
 <header class="top">
   <div class="hdr-inner">
     <div class="hdr-eyebrow-row">
-      <div class="eyebrow">UW Anthropology · Graduate Student Review Administration</div>
-      <div class="hdr-meta-links">
+      <div class="eyebrow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span>UW Anthropology · Graduate Student Review Administration</span>
+        <span class="uw-wf-pill cf">Course Feedback</span>
+      </div>
+      <div class="hdr-meta-links" style="display:none">
         <span id="viewerEmailBadge"></span>
-        <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a>
-        <span>·</span>
-        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open GPC Launch Control Center">Launch Hub ↗</a>
+        <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>
+        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_blank" rel="noopener">Launch Hub ↗</a>
       </div>
     </div>
     <div class="hdr-title-row">
@@ -347,12 +339,19 @@
     </div>
     <div class="hdr-sub-row">
       <p>MyGrad registrations and Time Schedule sections for Graduate Student Course Feedback; MyGrad data for the Annual Review.</p>
-      <p id="sheetLinks" class="muted"></p>
+      <p id="sheetLinks" class="muted uw-adv-only"></p>
     </div>
   </div>
 </header>
 
 <main>
+  <ol class="uw-stepper" aria-label="Course Feedback lifecycle">
+    <li aria-current="step"><span class="st-num">1</span><span>Roster Setup</span></li>
+    <li><span class="st-num">2</span><span>Collect Feedback</span></li>
+    <li><span class="st-num">3</span><span>Review &amp; Release</span></li>
+    <li><span class="st-num">4</span><span>Yearly Records</span></li>
+  </ol>
+
   <div id="msg" role="status" aria-live="polite"></div>
 
   <div class="top-setup-grid">
@@ -380,23 +379,29 @@
 
     <section class="card" style="margin:0">
       <div class="panel-title">
-        <span>Course Feedback Dates</span>
+        <span>Course Feedback Schedule</span>
         <span id="datesBadge" class="pill">Calendar defaults</span>
       </div>
-      <div class="dates-head" style="margin-bottom:6px">
-        <span id="datesHint" class="muted" style="font-size:12px">Dates used for Launch, automated reminders, due date, and planned release for this quarter.</span>
-      </div>
-      <div class="dates-grid">
-        <div><label for="dtOpens">Pages open</label><input type="date" id="dtOpens"></div>
-        <div><label for="dtRem1">First reminder (CF-2)</label><input type="date" id="dtRem1"></div>
-        <div><label for="dtRem2">Final reminder (CF-3)</label><input type="date" id="dtRem2"></div>
-        <div><label for="dtDue">Due date</label><input type="date" id="dtDue"></div>
-        <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
-      </div>
-      <div class="dates-actions">
-        <button type="button" id="saveDates" class="primary" data-tip="Saves custom course feedback schedule dates for this quarter and updates open request due dates." aria-label="Save custom course feedback dates">Save dates</button>
-        <button type="button" id="resetDates" data-tip="Restores standard UW calendar default dates for this quarter." aria-label="Reset dates to calendar defaults">Reset to calendar defaults</button>
-        <span id="datesMsg" class="inline-status" role="status" aria-live="polite"></span>
+      <div id="datesSummaryChip" class="dates-summary-chip">Loading quarter schedule…</div>
+      <div class="uw-adv-only" style="margin-top:8px">
+        <details class="guide-acc" id="editDatesDetails" style="margin:0">
+          <summary>Edit schedule dates (Advanced)</summary>
+          <div class="dates-head" style="margin:6px 0">
+            <span id="datesHint" class="muted" style="font-size:12px">Dates used for Launch, automated reminders, due date, and planned release for this quarter.</span>
+          </div>
+          <div class="dates-grid">
+            <div><label for="dtOpens">Pages open</label><input type="date" id="dtOpens"></div>
+            <div><label for="dtRem1">First reminder <span class="uw-help-dot" tabindex="0" data-tip="Automated first reminder email (code CF-2) sent to instructors who have not submitted yet.">?</span></label><input type="date" id="dtRem1"></div>
+            <div><label for="dtRem2">Final reminder <span class="uw-help-dot" tabindex="0" data-tip="Automated final reminder email (code CF-3) sent shortly before the due date.">?</span></label><input type="date" id="dtRem2"></div>
+            <div><label for="dtDue">Due date</label><input type="date" id="dtDue"></div>
+            <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
+          </div>
+          <div class="dates-actions">
+            <button type="button" id="saveDates" class="primary" data-tip="Saves custom course feedback schedule dates for this quarter and updates open request due dates." aria-label="Save custom course feedback dates">Save dates</button>
+            <button type="button" id="resetDates" data-tip="Restores standard UW calendar default dates for this quarter." aria-label="Reset dates to calendar defaults">Reset to calendar defaults</button>
+            <span id="datesMsg" class="inline-status" role="status" aria-live="polite"></span>
+          </div>
+        </details>
       </div>
     </section>
   </div>
@@ -405,7 +410,7 @@
   <div class="card">
     <details class="guide-acc">
       <summary>How to update Students &amp; import quarter registrations (bookmarklet steps)</summary>
-      <p class="muted" style="margin:6px 0 4px">Each MyGrad or Time Schedule button opens a tab. Click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, upload the downloaded CSVs below.</p>
+      <p class="muted" style="margin:6px 0 4px">Each MyGrad or Time Schedule button opens a tab. Click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, switch to Advanced view to upload downloaded CSVs.</p>
       <ol class="steps">
         <li><strong>Student roster (once per quarter):</strong> Click <strong>Update Students (MyGrad)</strong> to refresh active/on-leave status, candidacy, GPA, and coursework (never overwrites manual advisor, chair, GSR, or subfield columns). Click <strong>Preview Advisor Matches</strong> to fill blank <code>Advisor_Emails</code> and <code>Chair_Email</code> cells non-destructively.</li>
         <li><strong>Quarter courses:</strong> Click <strong>Get MyGrad Registrations</strong>, then <strong>Get Time Schedule Sections</strong>, click <strong>Preview</strong> to verify the join, and click <strong>Import</strong> to save pages (nothing is emailed until Launch).</li>
@@ -416,7 +421,7 @@
     <div class="roster-group" id="studentsData">
       <div class="roster-group-lbl" id="advisorAutoPopulateCard">
         <span>1. Student Roster (<code>Students</code> sheet, run once per quarter)</span>
-        <span class="muted" style="font-weight:400">Used by course feedback and spring annual review</span>
+        <span class="fresh-meta" id="freshMeta_students"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
         <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, GPA, and coursework into the Students sheet (never overwrites manual columns)." aria-label="Update Students sheet from MyGrad">Update Students (MyGrad)</button>
@@ -433,7 +438,7 @@
     <div class="roster-group">
       <div class="roster-group-lbl">
         <span>2. This Quarter's Courses &amp; Registrations</span>
-        <span class="muted" style="font-weight:400">Joins MyGrad registrations with UW Time Schedule sections</span>
+        <span class="fresh-meta" id="freshMeta_courses"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
         <button type="button" id="getReg" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send this quarter's course registrations back here." aria-label="Get MyGrad Registrations">Get MyGrad Registrations</button>
@@ -449,7 +454,7 @@
       </div>
     </div>
 
-    <details class="guide-acc" style="margin-top:6px"><summary>Upload CSVs instead (offline fallback)</summary>
+    <details class="guide-acc uw-adv-only" style="margin-top:6px"><summary>Upload CSVs instead (offline fallback — Advanced)</summary>
       <p class="muted" style="margin:6px 0">If a bookmarklet shows download buttons instead of "Sent to the app", download its CSV and upload it here.</p>
       <div class="grid2">
         <div><label for="preCsv" style="margin-top:4px">MyGrad Students prefill CSV</label><input type="file" id="preCsv" accept=".csv,text/csv"></div>
@@ -462,7 +467,7 @@
 
   <h2>Check before launch</h2>
   <div class="card">
-    <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review every course page for this quarter (status, recipient addresses, linked student profiles, and co-instructor or re-send actions) in one unified table below.</p>
+    <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review every course page for this quarter (status, recipient addresses, linked student profiles, and co-instructor or re-send actions) in one unified table below. <span class="fresh-meta" id="freshMeta_launch"></span></p>
     <details class="guide-acc">
       <summary>Checklist &amp; troubleshooting before clicking Launch</summary>
       <ol class="steps">
@@ -479,13 +484,13 @@
     </div>
     <div id="reviewOut"></div>
     <div class="action-bar" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)">
-      <button type="button" id="launch" class="primary" disabled data-tip="Sends CF-1 course feedback invitation emails to all NOT_STARTED pages once every instructor email is filled and the opening date has arrived." aria-label="Launch course feedback emails">Launch course feedback</button>
+      <button type="button" id="launch" class="primary" disabled data-tip="Sends invitation emails to all unsent course pages once every instructor email is filled and the opening date has arrived." aria-label="Launch course feedback emails">Launch course feedback</button>
       <span id="launchStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
     </div>
     <p id="launchNote" class="muted" style="margin:6px 0 0"></p>
+    <div id="postLaunchNext"></div>
   </div>
 </main>
-<div id="rosterTooltip" role="tooltip"></div>
 <?!= include_('Common') ?>
 <script>
   var DATA = <?!= dataJson ?> || {};
@@ -493,6 +498,7 @@
   var DEFAULT_TA_PROFILE_BASE = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile&email=';
   var DEFAULT_TA_LAUNCH_URL = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
+  var PREVIEW_DONE = false, IMPORT_DONE = false;
   var CF1_DEFAULT_TEMPLATE = null;
   var CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
   var CF1_SAMPLE_META = null;
@@ -622,34 +628,6 @@
     return base + sep + 'section=mygrad-sync#subMyGrad';
   }
 
-  (function initRosterTooltips() {
-    var tipEl = document.getElementById('rosterTooltip');
-    if (!tipEl || !document.addEventListener) return;
-    document.addEventListener('mouseover', function (e) {
-      var target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-      if (!target) return;
-      var txt = target.getAttribute('data-tip');
-      if (!txt) return;
-      tipEl.textContent = txt;
-      tipEl.style.display = 'block';
-    });
-    document.addEventListener('mousemove', function (e) {
-      if (tipEl.style.display !== 'block') return;
-      var x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
-      var y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
-      tipEl.style.left = Math.max(8, x) + 'px';
-      tipEl.style.top = Math.max(8, y) + 'px';
-    });
-    document.addEventListener('mouseout', function (e) {
-      var target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-      if (!target) return;
-      tipEl.style.display = 'none';
-    });
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('scroll', function () { tipEl.style.display = 'none'; }, true);
-    }
-  })();
-
   function formatClientDaysAgo(isoStr) {
     var raw = String(isoStr == null ? '' : isoStr).trim();
     if (!raw) return 'never updated';
@@ -667,33 +645,41 @@
     if (fallbackIso) return formatClientDaysAgo(fallbackIso);
     return 'never updated';
   }
-  function setBtnFreshLabel(btnOrId, label) {
-    var btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
-    if (!btn) return;
-    var text = '· ' + (label || 'never updated');
-    var span = btn.querySelector ? btn.querySelector('.btn-fresh') : null;
-    if (span) {
-      span.textContent = text;
-    } else if (btn.insertAdjacentHTML) {
-      btn.insertAdjacentHTML('beforeend', ' <span class="btn-fresh">' + esc(text) + '</span>');
-    }
+  function setBtnFreshLabel() {
+    applyAllButtonFreshness();
   }
   function markClientFresh(key) {
     CLIENT_FRESH[key] = new Date().toISOString();
-    setBtnFreshLabel(key, formatClientDaysAgo(CLIENT_FRESH[key]));
+    applyAllButtonFreshness();
   }
   function applyAllButtonFreshness() {
-    var staticKeys = ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'getPre'];
-    staticKeys.forEach(function (k) {
-      setBtnFreshLabel(k, freshLabelFor(k));
+    var stMeta = document.getElementById('freshMeta_students');
+    if (stMeta) stMeta.textContent = 'Students sync: ' + freshLabelFor('getPre');
+    var crsMeta = document.getElementById('freshMeta_courses');
+    if (crsMeta) crsMeta.textContent = 'MyGrad: ' + freshLabelFor('getReg') + ' · Time Schedule: ' + freshLabelFor('getTs') + ' · Import: ' + freshLabelFor('import');
+    var lnchMeta = document.getElementById('freshMeta_launch');
+    if (lnchMeta) lnchMeta.textContent = 'Last launch: ' + freshLabelFor('launch') + '.';
+  }
+  function updateNextStepHighlight() {
+    var stepIds = ['getReg', 'getTs', 'preview', 'import'];
+    var hasImportedPages = Boolean(CFG && Array.isArray(CFG.requests) && CFG.requests.length > 0);
+    var nextId = '';
+    if (!REG) {
+      if (!hasImportedPages) nextId = 'getReg';
+    } else if (!TSD) {
+      nextId = 'getTs';
+    } else if (!PREVIEW_DONE) {
+      nextId = 'preview';
+    } else if (!IMPORT_DONE) {
+      nextId = 'import';
+    }
+    stepIds.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.classList) el.classList.toggle('primary', id === nextId);
     });
-    var prevOut = document.getElementById('previewOut');
-    if (prevOut && prevOut.querySelectorAll) {
-      var sugBtn = prevOut.querySelector('[data-suggest]');
-      if (sugBtn) setBtnFreshLabel(sugBtn, freshLabelFor('suggestEmails'));
-      Array.prototype.slice.call(prevOut.querySelectorAll('[data-save]')).forEach(function (b) {
-        setBtnFreshLabel(b, freshLabelFor('saveInstructor'));
-      });
+    var sugBtn = document.querySelector('#previewOut [data-suggest]');
+    if (sugBtn && sugBtn.classList) {
+      sugBtn.classList.toggle('primary', !nextId && Array.isArray(MISSING) && MISSING.length > 0);
     }
   }
 
@@ -774,6 +760,7 @@
       }
       if (d.type === 'mygrad-data' && d.mode === 'registrations') {
         REG = d; pending.mygrad = null;
+        PREVIEW_DONE = false; IMPORT_DONE = false;
         clearBridgeSpinner('getReg');
         markClientFresh('getReg');
         var regSummary = 'MyGrad: ' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter +
@@ -782,6 +769,7 @@
         say('MyGrad registrations received (' + d.students.length + ' students, ' + d.registrations.length + ' registrations for ' + d.quarter + ').', 'ok');
         setInlineMsg('rosterActionsMsg', 'Received ' + d.registrations.length + ' MyGrad registration(s).', 'ok');
         tip('bridgeTip', 'MyGrad data received. You can close the MyGrad tab. Next: click Get Time Schedule sections.');
+        updateNextStepHighlight();
       }
       if (d.type === 'mygrad-data' && d.mode === 'prefill') {
         pending.mygrad = null;
@@ -807,6 +795,7 @@
       }
       if (d.type === 'ts-sections') {
         TSD = d; pending.ts = null;
+        PREVIEW_DONE = false; IMPORT_DONE = false;
         clearBridgeSpinner('getTs');
         markClientFresh('getTs');
         document.getElementById('tsState').textContent = 'Time Schedule: ' + d.sections.length + ' sections for ' + d.quarter +
@@ -814,6 +803,7 @@
         say('Time Schedule sections received (' + d.sections.length + ' sections for ' + d.quarter + ').', 'ok');
         setInlineMsg('rosterActionsMsg', 'Received ' + d.sections.length + ' Time Schedule section(s).', 'ok');
         tip('bridgeTip', 'Time Schedule data received. You can close the Time Schedule tab. Next: click Preview, then Import if the list looks right.');
+        updateNextStepHighlight();
       }
     }
   });
@@ -824,12 +814,20 @@
   function showWindow(w) {
     var badge = document.getElementById('datesBadge');
     var hint = document.getElementById('datesHint');
+    var chip = document.getElementById('datesSummaryChip');
     var rems = (w && Array.isArray(w.reminders)) ? w.reminders : [];
     document.getElementById('dtOpens').value = (w && w.opens) || '';
     document.getElementById('dtRem1').value = rems[0] || '';
     document.getElementById('dtRem2').value = rems[1] || '';
     document.getElementById('dtDue').value = (w && w.due) || '';
     document.getElementById('dtRelease').value = (w && w.release) || '';
+    if (chip) {
+      chip.innerHTML = '<span><strong>Opens:</strong> ' + esc((w && w.opens) || '—') + '</span>' +
+        '<span class="dates-summary-sep">·</span>' +
+        '<span><strong>Due:</strong> ' + esc((w && w.due) || '—') + '</span>' +
+        '<span class="dates-summary-sep">·</span>' +
+        '<span><strong>Releases:</strong> ' + esc((w && w.release) || '—') + '</span>';
+    }
     if (w && w.isCustom) {
       badge.className = 'role-pill';
       badge.textContent = 'Custom dates saved';
@@ -967,10 +965,12 @@
     readFile(this, function (rows) {
       REG = { type: 'mygrad-data', mode: 'registrations', quarter: (rows[0] || {}).quarter || q(), students: [], failures: [],
         registrations: rows.map(function (r) { return { quarter: r.quarter, studentEmail: r.studentEmail, curric: r.curric, number: r.number, section: r.section, withdrawn: isCsvTrue(r.withdrawn) }; }) };
+      PREVIEW_DONE = false; IMPORT_DONE = false;
       markClientFresh('getReg');
       document.getElementById('regState').textContent = 'MyGrad (CSV): ' + REG.registrations.length + ' registrations for ' + REG.quarter + '.';
       say('Loaded ' + REG.registrations.length + ' MyGrad registration(s) from CSV.', 'ok');
       setInlineMsg('rosterActionsMsg', 'Loaded ' + REG.registrations.length + ' MyGrad registration(s) from CSV.', 'ok');
+      updateNextStepHighlight();
     });
   };
   document.getElementById('tsCsv').onchange = function () {
@@ -983,10 +983,12 @@
           joint: isCsvTrue(r.joint), independentStudy: isCsvTrue(r.independentStudy), meeting: r.meeting };
       });
       TSD = { type: 'ts-sections', quarter: (rows[0] || {}).quarter || q(), sections: sections, missingCurricula: [], appointments: appts, cecError: '' };
+      PREVIEW_DONE = false; IMPORT_DONE = false;
       markClientFresh('getTs');
       document.getElementById('tsState').textContent = 'Time Schedule (CSV): ' + sections.length + ' sections for ' + TSD.quarter + '.';
       say('Loaded ' + sections.length + ' Time Schedule section(s) from CSV.', 'ok');
       setInlineMsg('rosterActionsMsg', 'Loaded ' + sections.length + ' Time Schedule section(s) from CSV.', 'ok');
+      updateNextStepHighlight();
     });
   };
   document.getElementById('preCsv').onchange = function () {
@@ -1003,8 +1005,6 @@
   function missingForm(names) {
     MISSING = names.slice();
     if (!names.length) return '<p class="ok">Every instructor has an email.</p>';
-    var suggestFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('suggestEmails') : 'never updated'));
-    var saveInstFresh = esc('· ' + (typeof freshLabelFor === 'function' ? freshLabelFor('saveInstructor') : 'never updated'));
     var suggestTip = typeof tipAttrs === 'function'
       ? tipAttrs("Reads the department's public people page and fills in the emails it finds. Nothing is saved until you click Save.")
       : '';
@@ -1014,13 +1014,16 @@
     var saveTip = typeof tipAttrs === 'function'
       ? tipAttrs('Saves this instructor email and appointment type to the Instructors sheet and updates unsent pages.')
       : '';
+    var apptTip = typeof tipAttrs === 'function'
+      ? tipAttrs('Defaults to the instructor appointment type recorded from the UW Course Evaluation Catalog (CEC).')
+      : '';
     return '<h3>Instructors without an email</h3><p class="muted">Launch stays disabled until each has one. Check new names in the UW Directory. A graduate student is never asked: choose "graduate student" and leave the email blank.</p>' +
-      '<div class="action-bar" style="margin-bottom:8px"><button type="button" data-suggest="1"' + suggestTip + '>Suggest emails from the department directory <span class="btn-fresh">' + suggestFresh + '</span></button><button type="button" data-save-all="1"' + saveAllTip + '>Save All Suggested Emails</button><span id="suggestMsg" class="inline-status" role="status" aria-live="polite"></span></div>' +
+      '<div class="action-bar" style="margin-bottom:8px"><button type="button" data-suggest="1"' + suggestTip + '>Suggest emails from the department directory</button><button type="button" data-save-all="1"' + saveAllTip + '>Save All Suggested Emails</button><span id="suggestMsg" class="inline-status" role="status" aria-live="polite"></span></div>' +
       names.map(function (n, i) {
         return '<div class="card"><strong>' + esc(n) + '</strong><div class="grid2"><div><label for="em' + i + '">UW email</label><input type="email" id="em' + i + '"></div>' +
-          '<div><label for="ap' + i + '">Appointment</label><select id="ap' + i + '"><option value="">As found in the CEC</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
+          '<div><label for="ap' + i + '"' + apptTip + '>Appointment</label><select id="ap' + i + '"><option value="">As found in UW course schedule</option><option>faculty</option><option>graduate student</option><option>other</option></select></div></div>' +
           '<p class="muted" id="sg' + i + '"></p>' +
-          '<div class="action-bar"><button type="button" data-save="' + i + '" data-name="' + esc(n) + '"' + saveTip + '>Save <span class="btn-fresh">' + saveInstFresh + '</span></button><span id="saveMsg_' + i + '" class="inline-status" role="status" aria-live="polite"></span></div></div>';
+          '<div class="action-bar"><button type="button" data-save="' + i + '" data-name="' + esc(n) + '"' + saveTip + '>Save</button><span id="saveMsg_' + i + '" class="inline-status" role="status" aria-live="polite"></span></div></div>';
       }).join('');
   }
 
@@ -1058,7 +1061,7 @@
   function showPreview(p) {
     if (p && p.courseTitles) mergeCourseTitles(p.courseTitles);
     var h = '<div class="card" style="margin-top:8px"><p style="margin:0 0 6px"><strong>' + esc(p.summary) + '</strong></p>';
-    if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Go to <a href="#studentsData">Students sheet: MyGrad data</a>, click <strong>Get MyGrad data</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
+    if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Go to <a href="#studentsData">1. Student Roster</a>, click <strong>Update Students (MyGrad)</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
     if (p.unmatched && p.unmatched.length) h += '<p class="warn">No Time Schedule match: ' + p.unmatched.map(esc).join(', ') + '</p>';
     if (p.missingCurricula && p.missingCurricula.length) h += '<p class="warn">Departments not found in the Time Schedule: ' + p.missingCurricula.map(esc).join(', ') + '</p>';
     if (p.pages && p.pages.length) {
@@ -1170,11 +1173,13 @@
     say('Running the join…');
     setInlineMsg('rosterActionsMsg', 'Running preview join…', 'busy');
     call('previewCourseFeedback', q(), REG, TSD).then(function (p) {
+      PREVIEW_DONE = true;
       markClientFresh('preview');
       showPreview(p);
       say('Preview ready. Nothing has been saved yet.', 'ok');
       setInlineMsg('rosterActionsMsg', 'Preview ready (nothing saved yet).', 'ok');
       tip('bridgeTip', 'Preview ready below. Nothing is saved yet. If it looks right, click Import.');
+      updateNextStepHighlight();
     }).catch(function (e) {
       say(e.message, 'bad');
       setInlineMsg('rosterActionsMsg', e.message, 'bad');
@@ -1187,6 +1192,7 @@
     say('Importing…');
     setInlineMsg('rosterActionsMsg', 'Importing roster…', 'busy');
     call('importCourseFeedback', q(), REG, TSD).then(function (p) {
+      PREVIEW_DONE = true; IMPORT_DONE = true;
       markClientFresh('import');
       showPreview(p);
       var msg = 'Imported: ' + p.created + ' new instructor page(s).' + (p.invited ? ' ' + p.invited + ' address(es) added to page(s) already sent were emailed the page link.' : '');
@@ -1276,25 +1282,41 @@
 
   document.getElementById('launch').onclick = function () {
     var waitingCount = CFG && CFG.requests ? CFG.requests.filter(function (r) { return r.status === 'NOT_STARTED'; }).length : 0;
-    var qLabel = (CFG && CFG.quarterLabel) || q();
+    var qCode = q();
+    var qLabel = (CFG && CFG.quarterLabel) || qCode;
     var customEmail = getActiveCf1CustomPayload();
     var customNote = customEmail ? ' using your edited email text' : '';
-    if (!confirm('Send ' + waitingCount + ' new instructor page(s) for ' + qLabel + customNote + ' now?')) return;
     var btn = this;
-    setBtnBusy(btn, true);
-    say('Sending instructor pages…');
-    setInlineMsg('launchStatusMsg', 'Sending instructor pages…', 'busy');
-    call('launchCourseFeedbackFromPage', q(), customEmail).then(function (n) {
-      setBtnBusy(btn, false);
-      markClientFresh('launch');
-      var okMsg = n + ' instructor page(s) sent' + (customEmail ? ' (with custom email text).' : '.');
-      say(okMsg, 'ok');
-      setInlineMsg('launchStatusMsg', okMsg, 'ok');
-      loadPages();
-    }).catch(function (e) {
-      setBtnBusy(btn, false);
-      say(e.message, 'bad');
-      setInlineMsg('launchStatusMsg', e.message, 'bad');
+    uwConfirm({
+      title: 'Launch Course Feedback for ' + qLabel,
+      message: 'Send ' + waitingCount + ' new instructor invitation email(s) for ' + qLabel + customNote + ' now?',
+      okText: 'Send ' + waitingCount + ' Invitation' + (waitingCount === 1 ? '' : 's')
+    }).then(function (ok) {
+      if (!ok) return;
+      setBtnBusy(btn, true);
+      say('Sending instructor pages…');
+      setInlineMsg('launchStatusMsg', 'Sending instructor pages…', 'busy');
+      call('launchCourseFeedbackFromPage', q(), customEmail).then(function (n) {
+        setBtnBusy(btn, false);
+        markClientFresh('launch');
+        var okMsg = n + ' instructor page(s) sent' + (customEmail ? ' (with custom email text).' : '.');
+        say(okMsg, 'ok');
+        setInlineMsg('launchStatusMsg', okMsg, 'ok');
+        uwToast(okMsg, { type: 'ok' });
+        var nxt = document.getElementById('postLaunchNext');
+        if (nxt) {
+          var relHref = (DATA.appUrl || '') + '?view=release&q=' + encodeURIComponent(qCode);
+          nxt.innerHTML = '<div class="uw-next-card"><strong>Launched for ' + esc(qLabel) + '!</strong> ' + esc(okMsg) +
+            ' Once instructors begin submitting comments, review and release them here: ' +
+            '<a href="' + esc(relHref) + '" style="font-weight:700;color:var(--ok);margin-left:4px">Open Review &amp; Release for ' + esc(qLabel) + ' →</a></div>';
+        }
+        loadPages();
+      }).catch(function (e) {
+        setBtnBusy(btn, false);
+        say(e.message, 'bad');
+        setInlineMsg('launchStatusMsg', e.message, 'bad');
+        uwToast(e.message, { type: 'bad' });
+      });
     });
   };
 
@@ -1368,6 +1390,7 @@
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
       loadReview(false);
       applyAllButtonFreshness();
+      updateNextStepHighlight();
       if (manualRefresh === true) {
         setBtnBusy('refreshRosterBtn', false);
         var refMsg = 'Refreshed ' + (c.quarterLabel || c.quarter || '') + ' (' + rows.length + ' page(s)).';
@@ -1425,12 +1448,12 @@
           var st = (p.students && p.students.length) ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
             return unifiedStudentLink(x.name, x.email) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
           }).join('; ') : (stCode === 'NOT_STARTED' ? '<span class="warn">None: closes at launch, no email</span>' : '<span class="muted">None</span>');
-          var reqFresh = esc('· ' + (p.lastUpdatedLabel || freshLabelFor(stCode === 'NOT_MY_COURSE' ? 'reissue' : 'addCoInstructor', p.lastUpdated)));
           var act = stCode === 'NOT_MY_COURSE'
-            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(p.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(p.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(p.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send <span class="btn-fresh">' + reqFresh + '</span></button></div>'
+            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(p.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(p.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(p.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send</button></div>'
             : (stCode === 'CLOSED' || stCode === 'REISSUED')
               ? '<span class="muted">None</span>'
-              : '<div class="page-act-wrap"><label class="sr-only" for="co_' + esc(p.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(p.requestId) + '" placeholder="add a co-instructor"><button type="button" data-co="' + esc(p.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add <span class="btn-fresh">' + reqFresh + '</span></button></div>';
+              : '<button type="button" class="sm" data-toggle-co="' + esc(p.requestId) + '"' + tipAttrs('Show the co-instructor input to add another @uw.edu instructor to this course page.') + '>+ Co-instructor</button>' +
+                '<div class="page-act-wrap" id="coWrap_' + esc(p.requestId) + '" style="display:none;margin-top:4px"><label class="sr-only" for="co_' + esc(p.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(p.requestId) + '" placeholder="co-instructor @uw.edu"><button type="button" class="sm" data-co="' + esc(p.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add</button></div>';
           return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
         }).join('') + '</tbody></table>';
       h += d.excluded && d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
@@ -1443,7 +1466,7 @@
         var useBody = (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() && CF1_CUSTOM_DRAFT.body)
           ? CF1_CUSTOM_DRAFT.body
           : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.bodyTemplate) || d.sample.text || '');
-        h += '<details class="guide-acc" id="cf1EmailDetails"><summary>The email instructors receive — edit before launch (example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ') <span id="cf1EditStatusBadge" class="' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'role-pill' : 'pill') + '" style="margin-left:6px">' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'Custom wording (used on Launch)' : 'Default wording') + '</span></summary>' +
+        h += '<details class="guide-acc uw-adv-only" id="cf1EmailDetails"><summary>Instructor invitation email template (Advanced) — example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ' <span id="cf1EditStatusBadge" class="' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'role-pill' : 'pill') + '" style="margin-left:6px">' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'Custom wording (used on Launch)' : 'Default wording') + '</span></summary>' +
           '<div style="margin-top:8px">' +
           (d.sample.senderName ? '<p style="margin:0 0 6px;font-size:12.5px"><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
           '<p class="muted" style="margin:0 0 8px;font-size:12px">Edit the subject or body below before clicking <strong>Launch course feedback</strong>. Separate paragraphs with a blank line. Keep placeholders so each instructor gets their own course details and secure link: <code>{{COURSE}}</code>, <code>{{QUARTER}}</code>, <code>{{STUDENT_COUNT_TEXT}}</code>, <code>{{DUE_LONG}}</code>, <code>{{DUE_SHORT}}</code>, <code>{{NOT_MINE_LINK}}</code>. The greeting, tokenized form button, sign-off, and footer are added automatically.</p>' +
@@ -1452,7 +1475,7 @@
           '<label for="cf1BodyInput" style="display:block;font-size:12px;font-weight:600;margin:0 0 3px">Message body (blank line between paragraphs)</label>' +
           '<textarea id="cf1BodyInput" rows="10" style="width:100%;font-family:inherit;line-height:1.45">' + esc(useBody) + '</textarea>' +
           '<div class="action-bar" style="margin-top:6px">' +
-            '<button type="button" id="resetCf1EmailBtn"' + tipAttrs('Restores the default CF-1 subject and body wording.') + '>Reset to default email</button>' +
+            '<button type="button" id="resetCf1EmailBtn"' + tipAttrs('Restores the default invitation email subject and body wording.') + '>Reset to default email</button>' +
           '</div>' +
           '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">' +
             '<p style="margin:0 0 4px;font-size:12px;font-weight:700;color:var(--dark)">Live preview for ' + esc(d.sample.offering) + ' (' + esc(d.sample.to) + ')</p>' +
@@ -1493,6 +1516,19 @@
   document.getElementById('reviewOut').addEventListener('click', function (e) {
     var btn = e.target && e.target.closest ? e.target.closest('button') : e.target;
     if (!btn) return;
+    var toggleCo = btn.getAttribute('data-toggle-co');
+    if (toggleCo) {
+      var wrap = document.getElementById('coWrap_' + toggleCo);
+      if (wrap) {
+        var open = wrap.style.display === 'none';
+        wrap.style.display = open ? 'flex' : 'none';
+        if (open) {
+          var inp = document.getElementById('co_' + toggleCo);
+          if (inp) inp.focus();
+        }
+      }
+      return;
+    }
     var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');
     if (co) {
       setBtnBusy(btn, true);
@@ -1637,5 +1673,6 @@
   if (DATA && DATA.quarter) setQ(DATA.quarter);
   loadPages();
 </script>
+  <div id="rosterTooltip" style="display:none" aria-hidden="true"></div>
 </body>
 </html>

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Graduate TA Application — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
@@ -15,6 +16,16 @@
     .stepper { display:flex; gap:6px; margin-bottom:18px; flex-wrap:wrap; }
     .step { flex:1; min-width:140px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:12px; cursor:pointer; }
     .step.active { background:var(--tint); border-color:var(--primary); color:var(--dark); font-weight:700; }
+    .step.is-done { background:#EDF6F0; border-color:#C2DFCE; color:#1B5E38; }
+    .val-err { display:none; margin:12px 0; padding:10px 14px; border:1px solid #F5C2C2; border-left:4px solid #991B1B; background:#FDF0F0; color:#991B1B; border-radius:6px; font-size:13px; font-weight:600; }
+    .val-err.show { display:block; }
+    .q-card { margin:0; transition:background .15s, border-color .15s, opacity .15s; }
+    .q-card.q-unavailable { background:#F9FAFB; border-color:#E5E7EB; opacity:0.84; }
+    .q-card-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+    .q-card-head .pill { margin:0; }
+    .review-bar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px 12px; margin-bottom:12px; font-size:13px; }
+    .review-bar .amber-toggle-on { background:#7C5200; color:#fff; border-color:#7C5200; }
+    .field-invalid { border-color:#991B1B !important; background:#FFFDFD; }
     .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:12px 14px; margin-bottom:14px; font-size:13px; }
     .tip.ok { background:#EDF6F0; border-color:#C2DFCE; border-left-color:#2F6F4E; color:#21543A; }
     .tip.warn { background:var(--gold-tint); border-color:#DDD2B8; border-left-color:var(--accent); color:#5C4A22; }
@@ -193,31 +204,43 @@
       <label>Have you been informed in writing that you are on Academic Notification, Academic Alert, or Final Academic Alert?</label>
       <select id="academicAlert"><option value="NO">No</option><option value="YES">Yes</option></select>
 
-      <label>Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>)</label>
+      <label>Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>) <span class="uw-help-dot" tabindex="0" role="note" data-tip="UW Center for Teaching and Learning orientation workshop required before or at the start of your first UW TA appointment (ASE Part I, Section D.1).">?</span></label>
       <select id="teachingUw">
         <option value="YES">Yes, completed</option>
         <option value="INTEND TO COMPLETE">No, I intend to complete before my TA appointment</option>
         <option value="NO">No</option>
       </select>
 
-      <h3 style="margin-top:18px;color:var(--dark)">Quarter Availability &amp; Guaranteed Funding</h3>
+      <h3 style="margin-top:18px;margin-bottom:4px;color:var(--dark)">Quarter Availability &amp; Guaranteed Funding <span class="uw-help-dot" tabindex="0" role="note" data-tip="Check Guaranteed departmental funding only for quarters explicitly promised in your UW Anthropology admission or funding offer letter. Guaranteed quarters receive top allocation priority.">?</span></h3>
+      <p class="muted" style="margin:0 0 10px">All three quarters are checked as available by default — please uncheck any quarter when you plan to be on leave, conducting fieldwork, or funded externally.</p>
       <div class="grid2">
-        <div class="card" style="margin:0">
-          <strong id="qAuLbl">Autumn</strong>
-          <label><input type="checkbox" id="availAU" checked> Available to TA</label>
+        <div class="card q-card" id="qCardAU">
+          <div class="q-card-head">
+            <strong id="qAuLbl">Autumn</strong>
+            <span id="availBadgeAU" class="pill transcript">Available</span>
+          </div>
+          <label><input type="checkbox" id="availAU" checked onchange="updateQuarterAvailBadges()"> Available to TA</label>
           <label><input type="checkbox" id="fundAU"> Guaranteed departmental funding</label>
         </div>
-        <div class="card" style="margin:0">
-          <strong id="qWiLbl">Winter</strong>
-          <label><input type="checkbox" id="availWI" checked> Available to TA</label>
+        <div class="card q-card" id="qCardWI">
+          <div class="q-card-head">
+            <strong id="qWiLbl">Winter</strong>
+            <span id="availBadgeWI" class="pill transcript">Available</span>
+          </div>
+          <label><input type="checkbox" id="availWI" checked onchange="updateQuarterAvailBadges()"> Available to TA</label>
           <label><input type="checkbox" id="fundWI"> Guaranteed departmental funding</label>
         </div>
-        <div class="card" style="margin:0">
-          <strong id="qSpLbl">Spring</strong>
-          <label><input type="checkbox" id="availSP" checked> Available to TA</label>
+        <div class="card q-card" id="qCardSP">
+          <div class="q-card-head">
+            <strong id="qSpLbl">Spring</strong>
+            <span id="availBadgeSP" class="pill transcript">Available</span>
+          </div>
+          <label><input type="checkbox" id="availSP" checked onchange="updateQuarterAvailBadges()"> Available to TA</label>
           <label><input type="checkbox" id="fundSP"> Guaranteed departmental funding</label>
         </div>
       </div>
+
+      <div id="step1ValErr" class="val-err" role="alert"></div>
 
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="saveForm(false, this)">Save Draft</button>
@@ -249,7 +272,7 @@
       <h2 style="margin-top:0;color:var(--primary)">Step 3: Declare Course Eligibility by Subfield</h2>
       <div class="tip">
         <strong>Tip:</strong> Check <em>all</em> criteria you meet so you are eligible for as many courses as possible. None of the three subfield tabs are individually required, so only check criteria in subfields you are qualified to TA.
-        <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong>.
+        <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="SATISFIES means you meet the primary required qualification for a course (highest credential tier). RELEVANT TO means you have related coursework or skills and are considered after applicants who directly satisfy the criterion.">?</span>.
       </div>
       <div id="prefillStep3Banner" class="tip warn" style="display:none"></div>
       <div id="retiredCriteriaWrap"></div>
@@ -260,6 +283,10 @@
           <button class="sub-tab" data-sub="BIO A">BIO A (<span id="cnt-BIOA">0</span>)</button>
         </div>
         <input type="search" id="critSearch" style="max-width:300px" placeholder="Filter criteria by course or keyword...">
+      </div>
+      <div id="step3ReviewBar" class="review-bar" role="status">
+        <span id="step3CounterText">0 criteria checked</span>
+        <button type="button" id="btnAmberToggle" class="btn secondary" style="display:none;padding:5px 11px;font-size:12.5px" aria-pressed="false" onclick="toggleAmberFilter()">Show items needing confirmation</button>
       </div>
       <div id="criteriaList"><span class="uw-spin" aria-hidden="true"></span>Loading standardized eligibility criteria...</div>
 
@@ -279,7 +306,7 @@
     <section class="section card" id="sec-4">
       <h2 style="margin-top:0;color:var(--primary)">Step 4: Supporting Documents &amp; Final Submission</h2>
       <div class="tip">
-        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted.
+        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted. <span class="uw-help-dot" tabindex="0" role="note" data-tip="All uploads are stored in a FERPA-restricted department Drive folder visible only to the GPC and GPA. No UW transcript upload is needed because UW coursework is verified directly from university records.">?</span>
       </div>
       <div id="fundingOnFileBanner" class="tip ok" style="display:none"></div>
       <div id="fundingUploadWrap" class="upload-card gold-card">
@@ -320,6 +347,9 @@
         </label>
       </div>
 
+      <div id="step4ValErr" class="val-err" role="alert"></div>
+      <div id="submitConfirmCard" style="display:none"></div>
+
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="goStep(3)">← Back</button>
         <div style="display:flex;gap:8px">
@@ -330,15 +360,81 @@
     </section>
   </main>
 
+  <?!= getTaUiCommonScript_() ?>
   <script>
     let APP = null;
     const REQUESTED_CYCLE_ID = String(document.body.getAttribute('data-cycle') || '').trim();
     let ACTIVE_SUB = 'ANTH';
+    let CURRENT_STEP = 1;
+    let SHOW_AMBER_ONLY = false;
     const SELECTED_IDS = new Set();
     let IS_DIRTY = false;
     let DRAFT_TIMER = null;
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function updateQuarterAvailBadges() {
+      ['AU', 'WI', 'SP'].forEach(q => {
+        const chk = document.getElementById('avail' + q);
+        const badge = document.getElementById('availBadge' + q);
+        const card = document.getElementById('qCard' + q);
+        if (!chk || !badge) return;
+        if (chk.checked) {
+          badge.textContent = 'Available';
+          badge.className = 'pill transcript';
+          if (card) card.classList.remove('q-unavailable');
+        } else {
+          badge.textContent = 'Not available';
+          badge.className = 'pill amber';
+          if (card) card.classList.add('q-unavailable');
+        }
+      });
+    }
+
+    function clearStepValidationErrors() {
+      ['step1ValErr', 'step4ValErr'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.classList.remove('show'); el.innerHTML = ''; }
+      });
+      ['firstName', 'lastName', 'program'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('field-invalid');
+      });
+    }
+
+    function validateStep1Fields(showOnStep1) {
+      const fnEl = document.getElementById('firstName');
+      const lnEl = document.getElementById('lastName');
+      const prEl = document.getElementById('program');
+      const missing = [];
+      let firstBad = null;
+      [
+        { el: fnEl, label: 'First Name' },
+        { el: lnEl, label: 'Last Name' },
+        { el: prEl, label: 'Graduate Program' }
+      ].forEach(item => {
+        const empty = !item.el || !String(item.el.value || '').trim();
+        if (item.el) item.el.classList.toggle('field-invalid', empty);
+        if (empty) {
+          missing.push(item.label);
+          if (!firstBad && item.el) firstBad = item.el;
+        }
+      });
+      const err1 = document.getElementById('step1ValErr');
+      if (missing.length && showOnStep1 && err1) {
+        err1.textContent = 'Please complete your required Step 1 profile fields before continuing: ' + missing.join(', ') + '.';
+        err1.classList.add('show');
+        if (firstBad && typeof firstBad.focus === 'function') firstBad.focus();
+      } else if (err1 && !missing.length) {
+        err1.classList.remove('show');
+        err1.textContent = '';
+      }
+      return missing;
+    }
 
     function getLocalDraftKey() {
       const cyc = (APP && APP.cycle && APP.cycle.Cycle_ID) || (document.getElementById('hdrCycle') ? document.getElementById('hdrCycle').textContent.trim() : 'default');
@@ -417,6 +513,7 @@
           d.selectedCriteriaIds.forEach(id => SELECTED_IDS.add(id));
         }
         renderCriteria();
+        updateQuarterAvailBadges();
         renderReviewSummary();
         IS_DIRTY = true;
         const b = document.getElementById('localDraftBanner');
@@ -640,11 +737,26 @@
     }
 
     function goStep(n) {
+      const target = Math.max(1, Math.min(4, Number(n) || 1));
+      if (CURRENT_STEP === 1 && target > 1) {
+        const missing = validateStep1Fields(true);
+        if (missing.length) return;
+      }
+      CURRENT_STEP = target;
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-      document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
-      document.getElementById('sec-' + n).classList.add('active');
-      document.querySelector('.step[data-step="' + n + '"]').classList.add('active');
-      if (n === 4) renderReviewSummary();
+      document.querySelectorAll('.step').forEach(s => {
+        const sn = Number(s.dataset.step);
+        if (s.classList) s.classList.remove('active', 'is-done');
+        if (typeof s.removeAttribute === 'function') s.removeAttribute('aria-current');
+        if (sn < target) {
+          if (s.classList) s.classList.add('is-done');
+        } else if (sn === target) {
+          if (s.classList) s.classList.add('active');
+          if (typeof s.setAttribute === 'function') s.setAttribute('aria-current', 'step');
+        }
+      });
+      document.getElementById('sec-' + target).classList.add('active');
+      if (target === 4) renderReviewSummary();
       window.scrollTo(0, 0);
     }
     document.querySelectorAll('.step').forEach(el => el.addEventListener('click', () => goStep(Number(el.dataset.step))));
@@ -699,15 +811,76 @@
       return 'Coursework verified from UW transcript' + ev + ' — please confirm you meet all additional requirements before checking this box.';
     }
 
+    function getAmberStats() {
+      if (!APP || !APP.criteriaBySubfield) return { awaiting: 0, totalAmber: 0 };
+      const provMap = APP.provenanceById || {};
+      const confirmMap = APP.transcriptConfirmItems || {};
+      let awaiting = 0;
+      let totalAmber = 0;
+      ['ANTH', 'ARCHY', 'BIO A'].forEach(sub => {
+        (APP.criteriaBySubfield[sub] || []).forEach(it => {
+          const cid = it.criterionId;
+          const prov = provMap[cid] || null;
+          const conf = confirmMap[cid] || null;
+          const isChecked = SELECTED_IDS.has(cid);
+          const isAmberItem = Boolean((prov && prov.needsVerify) || conf);
+          const isAwaiting = Boolean((prov && prov.needsVerify) || (conf && !isChecked));
+          if (isAmberItem) totalAmber++;
+          if (isAwaiting) awaiting++;
+        });
+      });
+      return { awaiting: awaiting, totalAmber: totalAmber };
+    }
+
+    function updateStep3ReviewBar() {
+      const txtEl = document.getElementById('step3CounterText');
+      const btnEl = document.getElementById('btnAmberToggle');
+      if (!txtEl) return;
+      const stats = getAmberStats();
+      const checkedCount = SELECTED_IDS.size;
+      const amberPart = stats.awaiting > 0
+        ? (' · <strong style="color:#7C5200">' + stats.awaiting + ' amber ' + (stats.awaiting === 1 ? 'item' : 'items') + ' awaiting your confirmation</strong>')
+        : (stats.totalAmber > 0 ? ' · <span style="color:#1B5E38;font-weight:600">All amber items reviewed</span>' : '');
+      txtEl.innerHTML = '<strong>' + checkedCount + '</strong> ' + (checkedCount === 1 ? 'criterion' : 'criteria') + ' checked' + amberPart;
+      if (btnEl) {
+        const showBtn = stats.totalAmber > 0 || SHOW_AMBER_ONLY;
+        btnEl.style.display = showBtn ? 'inline-flex' : 'none';
+        btnEl.setAttribute('aria-pressed', SHOW_AMBER_ONLY ? 'true' : 'false');
+        btnEl.classList.toggle('amber-toggle-on', SHOW_AMBER_ONLY);
+        btnEl.textContent = SHOW_AMBER_ONLY ? 'Showing items needing confirmation (Show all)' : 'Show items needing confirmation';
+      }
+    }
+
+    function toggleAmberFilter() {
+      SHOW_AMBER_ONLY = !SHOW_AMBER_ONLY;
+      renderCriteria();
+    }
+
     function renderCriteria() {
       if (!APP) return;
       const q = (document.getElementById('critSearch').value || '').toLowerCase().trim();
       const provMap = APP.provenanceById || {};
       const confirmMap = APP.transcriptConfirmItems || {};
-      const items = (APP.criteriaBySubfield[ACTIVE_SUB] || []).filter(it => {
-        if (!q) return true;
-        return it.renderedLabel.toLowerCase().indexOf(q) !== -1;
-      });
+      let items = [];
+      if (SHOW_AMBER_ONLY) {
+        ['ANTH', 'ARCHY', 'BIO A'].forEach(sub => {
+          (APP.criteriaBySubfield[sub] || []).forEach(it => {
+            const cid = it.criterionId;
+            const prov = provMap[cid] || null;
+            const conf = confirmMap[cid] || null;
+            if ((prov && prov.needsVerify) || conf) {
+              if (!q || it.renderedLabel.toLowerCase().indexOf(q) !== -1 || sub.toLowerCase().indexOf(q) !== -1) {
+                items.push(Object.assign({ _subLabel: sub }, it));
+              }
+            }
+          });
+        });
+      } else {
+        items = (APP.criteriaBySubfield[ACTIVE_SUB] || []).filter(it => {
+          if (!q) return true;
+          return it.renderedLabel.toLowerCase().indexOf(q) !== -1;
+        });
+      }
 
       document.getElementById('criteriaList').innerHTML = items.map(it => {
         const cid = it.criterionId;
@@ -720,6 +893,9 @@
         else if (conf && !isChecked) rowClass += ' has-confirm';
 
         let extras = '';
+        if (it._subLabel) {
+          extras += '<span class="pill" style="margin-right:6px">' + esc(it._subLabel) + '</span>';
+        }
         if (prov && isChecked) {
           extras += '<div><span class="pill ' + provenancePillClass(prov) + '">' + esc(prov.badgeText) + '</span></div>';
           if (prov.needsVerify && prov.priorLabel) {
@@ -734,8 +910,9 @@
           '<input type="checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleCrit(\'' + esc(cid) + '\', this.checked)">' +
           '<div class="chk-body"><span>' + esc(it.renderedLabel) + '</span>' + extras + '</div>' +
           '</label>';
-      }).join('') || '<p class="muted">No matching criteria.</p>';
+      }).join('') || '<p class="muted">' + (SHOW_AMBER_ONLY ? 'No amber items currently awaiting confirmation.' : 'No matching criteria.') + '</p>';
       updateSubCounts();
+      updateStep3ReviewBar();
     }
 
     function toggleCrit(id, isChecked) {
@@ -853,10 +1030,35 @@
     }
 
     async function saveForm(submitFinal, btn) {
+      clearStepValidationErrors();
+      const step4Err = document.getElementById('step4ValErr');
+      function showStep4Err(htmlMsg) {
+        if (step4Err) {
+          step4Err.innerHTML = htmlMsg;
+          step4Err.classList.add('show');
+          if (typeof step4Err.scrollIntoView === 'function') {
+            step4Err.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      }
+
+      if (submitFinal) {
+        const missingProfile = validateStep1Fields(false);
+        if (missingProfile.length) {
+          showStep4Err(
+            'Missing required profile fields from Step 1 (' + esc(missingProfile.join(', ')) + '). ' +
+            '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Step 1</a>'
+          );
+          return;
+        }
+      }
+
       const needsConfirm = Boolean(APP && !APP.existingApp && APP.hasPrefilledCriteria);
       const confirmed = document.getElementById('prefillConfirmChk').checked;
       if (submitFinal && needsConfirm && !confirmed) {
-        alert('Please check the confirmation box in Step 4 verifying that you reviewed your pre-filled eligibility criteria before submitting.');
+        showStep4Err('Please check the confirmation box above verifying that you reviewed your pre-filled eligibility criteria before submitting.');
+        const chk = document.getElementById('prefillConfirmChk');
+        if (chk && typeof chk.focus === 'function') chk.focus();
         return;
       }
 
@@ -869,10 +1071,23 @@
       const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
       const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
       if (submitFinal && anyFunded && !fFund && !alreadyHasLetter) {
-        alert('Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Step 4 before submitting.');
-        goStep(4);
+        if (CURRENT_STEP !== 4) goStep(4);
+        showStep4Err(
+          'You checked guaranteed funding in Step 1, so please upload your offer letter (PDF or Word) above before submitting — or ' +
+          '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Step 1</a> if you do not have guaranteed funding.'
+        );
         return;
       }
+
+      const uploadedNamesForSummary = [];
+      const fCvForSum = document.getElementById('fileCv').files[0];
+      const oeaForSum = Array.from(document.getElementById('fileOea').files || []);
+      if (fFund) uploadedNamesForSummary.push('Funding Letter (' + fFund.name + ')');
+      else if (anyFunded && alreadyHasLetter) uploadedNamesForSummary.push('Funding Letter (on file)');
+      if (fCvForSum) uploadedNamesForSummary.push('CV (' + fCvForSum.name + ')');
+      else if (APP && APP.existingApp && APP.existingApp.CV_File_ID) uploadedNamesForSummary.push('CV (on file)');
+      if (oeaForSum.length) uploadedNamesForSummary.push('OEA Evaluations (' + oeaForSum.length + ' file' + (oeaForSum.length === 1 ? '' : 's') + ')');
+      else if (APP && APP.existingApp && APP.existingApp.OEA_File_IDs) uploadedNamesForSummary.push('OEA Evaluations (on file)');
 
       const targetBtn = btn || (submitFinal ? document.getElementById('submitBtn') : null);
       setBtnBusy(targetBtn, true, submitFinal ? 'Submitting...' : 'Saving...');
@@ -887,7 +1102,7 @@
       } catch (fileErr) {
         setBtnBusy(targetBtn, false);
         document.getElementById('saveIndicator').textContent = 'File read failed';
-        alert('Could not read uploaded file: ' + (fileErr && fileErr.message ? fileErr.message : String(fileErr)));
+        notifyToast('Could not read uploaded file: ' + (fileErr && fileErr.message ? fileErr.message : String(fileErr)), { type: 'bad' });
         return;
       }
 
@@ -914,17 +1129,50 @@
         renderReviewSummary();
         document.getElementById('saveIndicator').textContent = res.status + ' at ' + res.savedAt.slice(11, 16);
         if (submitFinal) {
+          const cyc = (APP && APP.cycle) || {};
+          const availQuarters = [
+            document.getElementById('availAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
+            document.getElementById('availWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
+            document.getElementById('availSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
+          ].filter(Boolean);
+          const fundedQuarters = [
+            document.getElementById('fundAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
+            document.getElementById('fundWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
+            document.getElementById('fundSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
+          ].filter(Boolean);
           const emailNote = res.confirmationEmailSent
             ? (res.confirmationEmailRedirected
-                ? '\n\nSafe Mode active: your confirmation email was routed to the GPC.'
-                : '\n\nA confirmation email has been sent to ' + (APP && APP.viewerEmail ? APP.viewerEmail : 'your @uw.edu address') + '.')
-            : '';
-          alert('Your TA application (' + res.applicationId + ') has been submitted! You may update it anytime before the deadline.' + emailNote);
+                ? 'Safe Mode active: your confirmation email was routed to the GPC.'
+                : 'A confirmation email has been sent to ' + esc((APP && APP.viewerEmail) || 'your @uw.edu address') + '.')
+            : 'Your application is saved in department records.';
+          const confirmCard = document.getElementById('submitConfirmCard');
+          if (confirmCard) {
+            confirmCard.className = 'uw-next-card';
+            confirmCard.style.display = 'block';
+            confirmCard.innerHTML =
+              '<div style="font-size:15px;font-weight:700;color:#1B5E38;margin-bottom:6px">✓ Application Submitted (' + esc(res.applicationId) + ')</div>' +
+              '<p style="margin:0 0 8px">' + emailNote + ' You may return and update your application anytime before the deadline.</p>' +
+              '<ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
+                '<li><strong>Available quarters:</strong> ' + esc(availQuarters.length ? availQuarters.join(', ') : 'None selected') +
+                  (fundedQuarters.length ? (' · <strong>Guaranteed funding:</strong> ' + esc(fundedQuarters.join(', '))) : '') + '</li>' +
+                '<li><strong>Eligibility criteria checked:</strong> ' + SELECTED_IDS.size + '</li>' +
+                '<li><strong>Documents on file:</strong> ' + esc(uploadedNamesForSummary.length ? uploadedNamesForSummary.join(' · ') : 'None uploaded') + '</li>' +
+              '</ul>' +
+              '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
+                '<strong>What happens next:</strong> 1. Funding verification by GPC &rarr; 2. ASE eligibility ranking across open courses &rarr; 3. Annual TA Appointment Offers (<code>TA-0</code>) sent by email.' +
+              '</div>';
+            if (typeof confirmCard.scrollIntoView === 'function') {
+              confirmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+          }
+          notifyToast('TA application submitted (' + res.applicationId + ')!', { type: 'ok' });
+        } else {
+          notifyToast('Draft saved!', { type: 'ok' });
         }
       }).withFailureHandler(err => {
         setBtnBusy(targetBtn, false);
         document.getElementById('saveIndicator').textContent = 'Save failed';
-        alert(err.message);
+        notifyToast('Could not save application: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
       }).saveStudentApplication({
         cycleId: (APP && APP.cycle && APP.cycle.Cycle_ID) || REQUESTED_CYCLE_ID,
         submitFinal: submitFinal,
@@ -1036,19 +1284,20 @@
         (d.priorHistory || []).forEach(h => addPriorRow(h.quarter, h.courseCode, 'Pre-filled'));
       }
       renderCriteria();
+      updateQuarterAvailBadges();
       renderReviewSummary();
       document.getElementById('saveIndicator').textContent = d.existingApp ? ('Loaded ' + (d.existingApp.Status || 'draft')) : 'Draft autosave ready';
       checkAndOfferLocalDraft();
       const mainEl = document.querySelector('main');
       if (mainEl && !mainEl.dataset.draftBound) {
         mainEl.dataset.draftBound = '1';
-        mainEl.addEventListener('input', scheduleLocalDraftSave);
-        mainEl.addEventListener('change', scheduleLocalDraftSave);
+        mainEl.addEventListener('input', () => { clearStepValidationErrors(); scheduleLocalDraftSave(); });
+        mainEl.addEventListener('change', () => { clearStepValidationErrors(); scheduleLocalDraftSave(); });
       }
     }).withFailureHandler(err => {
       document.getElementById('saveIndicator').textContent = 'Load failed';
       document.getElementById('criteriaList').innerHTML = '<p class="muted">Could not load eligibility criteria.</p>';
-      alert(err.message);
+      notifyToast('Error loading application: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
     }).getStudentApplicationData(REQUESTED_CYCLE_ID || null);
   </script>
 </body>

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unified Student TA Profile — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root {
       --primary: #4B2E83;
@@ -427,13 +428,43 @@
       50% { border-color: #FCA5A5; box-shadow: 0 0 0 2px rgba(220,38,38,0.12); }
     }
     .btn-save-dirty {
-      background: #EF4444 !important;
-      color: #000000 !important;
-      font-weight: 800 !important;
-      border: 4px solid #991B1B !important;
-      animation: uwDirtyBtnPulse 2.2s ease-in-out infinite;
+      background: #85754D !important;
+      color: #FFFFFF !important;
+      font-weight: 700 !important;
+      border: 1.5px solid #6E5A28 !important;
+      box-shadow: 0 0 0 2px rgba(133, 117, 77, 0.22);
     }
-    .btn-save-dirty:hover { background: #DC2626 !important; color: #000000 !important; }
+    .btn-save-dirty:hover { background: #6E5A28 !important; color: #FFFFFF !important; }
+    #uwGlobalTooltip { white-space: pre-line; }
+    .sp-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0 0 14px;
+      padding: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      align-items: center;
+    }
+    .sp-tab-btn {
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      color: var(--dark);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .sp-tab-btn:hover { background: var(--tint); }
+    .sp-tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    body:not(.uw-advanced-on) main.sp-tabbed .card[data-sp-tab]:not(.sp-tab-visible) { display: none; }
     .p37-top-banner {
       display: flex;
       flex-wrap: wrap;
@@ -900,6 +931,7 @@
   </style>
 </head>
 <body>
+  <?!= renderTaAdminNav_('student-profile', viewerEmail, '', '') ?>
   <header>
     <div class="hdr-wrap">
       <div style="flex:1 1 auto;min-width:280px">
@@ -1056,6 +1088,10 @@
     })();
     let HAS_AUTO_PREFILLED_AUDIT = false;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    function spToast(msg, opts) {
+      if (typeof window !== 'undefined' && typeof window.uwToast === 'function') return window.uwToast(msg, opts);
+      if (typeof alert === 'function') alert(msg);
+    }
     let CURRENT_PROFILE = null;
     let HAS_UNSAVED_GPA_NOTE = false;
     let PENDING_P37_SEND_PAYLOAD = null;
@@ -1140,34 +1176,9 @@
       }
     }
 
-    // Single unified hover popover for [data-tip] elements (zero native title / <title> overlap)
+    // Unified accessible tooltip engine is provided by getTaUiCommonScript_() (#uwGlobalTooltip)
     (function initProfileTooltips() {
-      if (typeof document === 'undefined' || !document.addEventListener) return;
-      const tipEl = document.getElementById('profileTooltip');
-      if (!tipEl) return;
-      document.addEventListener('mouseover', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        const txt = target.getAttribute('data-tip');
-        if (!txt) return;
-        tipEl.textContent = txt;
-        tipEl.style.display = 'block';
-      });
-      document.addEventListener('mousemove', e => {
-        if (tipEl.style.display !== 'block') return;
-        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
-        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
-        tipEl.style.left = Math.max(8, x) + 'px';
-        tipEl.style.top = Math.max(8, y) + 'px';
-      });
-      document.addEventListener('mouseout', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        tipEl.style.display = 'none';
-      });
-      if (typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; }, true);
-      }
+      // Retained for backward-compatibility checks; global accessible [data-tip] tooltips run via #uwGlobalTooltip.
     })();
 
     function normCourse(code) {
@@ -1328,7 +1339,7 @@
           return '<a class="oea-pdf-link" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="Open this student\'s uploaded OEA evaluation PDF in Google Drive" aria-label="' + esc(lbl) + '">' + esc(lbl) + '</a>';
         }).join('');
         const reparseBtn = includeReparseBtn
-          ? '<button type="button" id="btnReparseOea" class="btn-sm-verify" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button>'
+          ? '<button type="button" id="btnReparseOea" class="btn-sm-verify uw-adv-only" onclick="triggerReparseStudentOea(this)" data-tip="Runs OCR on this student\'s uploaded OEA PDFs to extract individual per-quarter and per-course ACM bars." aria-label="Parse OEA PDFs for per-quarter bars">Parse OEA PDFs for per-quarter bars</button>'
           : '';
         return '<div class="oea-pdf-links oea-actions-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">' +
           linksHtml +
@@ -1625,7 +1636,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not verify funding ledger row: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not verify funding ledger row: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .verifyFundingLedgerRow({
           ledgerId: r.ledgerId || '',
@@ -1802,7 +1813,7 @@
           '</details>'
         : '';
       const mygradCardHtml =
-        '<div class="card" id="mygradRecordCard">' +
+        '<div class="card" id="mygradRecordCard" data-sp-tab="overview">' +
           '<h2>MyGrad Academic &amp; Enrollment Record <small>' + esc(g.mygradSnapshotSyncedAt ? ('Snapshot synced ' + String(g.mygradSnapshotSyncedAt).slice(0, 10)) : (g.updatedAt ? ('Grad Review synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review &amp; MyGrad')) + '</small></h2>' +
           '<table><tbody>' +
             '<tr>' +
@@ -1854,7 +1865,7 @@
         : '';
 
       const milestonesCardHtml =
-        '<div class="card" id="secMilestones">' +
+        '<div class="card" id="secMilestones" data-sp-tab="overview">' +
           '<h2>Degree Milestones &amp; Quantitative Progress <small>Hover any bar or node for details</small></h2>' +
           flagStripHtml +
           '<div class="milestones-grid">' +
@@ -1868,7 +1879,7 @@
         '</div>';
 
       const fundingTimelineCardHtml =
-        '<div class="card" id="secTaFunding">' +
+        '<div class="card" id="secTaFunding" data-sp-tab="funding">' +
           '<h2>Multi-Year Guaranteed Funding &amp; TA Teaching Timeline <small>★ = guaranteed funding · 📄 Eval PDF · 🕒 Timesheet · 📋 Job Description</small></h2>' +
           timelineHtml +
         '</div>';
@@ -1898,9 +1909,11 @@
         '</tbody></table>';
       }
 
+      const activeCycleLabel = String(p.activeCycleId || '<?= activeCycleId ?>' || '').trim();
+      const activeCycleTag = activeCycleLabel ? (' (' + esc(activeCycleLabel) + ')') : '';
       const sec1Html =
-        '<div class="card">' +
-          '<h2>Eligibility Status, Availability &amp; Qualified Part II Courses <small>' + (el.checkedCriteriaCount || 0) + ' criteria checked · ' + aseLink('ASE Section C.1', 'C.1', appUrl) + '</small></h2>' +
+        '<div class="card" data-sp-tab="funding">' +
+          '<h2>Eligibility Status, Availability &amp; Qualified Part II Courses' + activeCycleTag + ' <small>' + (el.checkedCriteriaCount || 0) + ' criteria checked · ' + aseLink('ASE Section C.1', 'C.1', appUrl) + '</small></h2>' +
           '<details class="elig-acc">' +
             '<summary>Availability &amp; Notes (' + esc(availSummary) + ')</summary>' +
             '<div class="elig-acc-body">' +
@@ -1928,7 +1941,7 @@
       const appsSheetUrl = mLinks.applicationsUrl || mLinks.spreadsheetUrl || '';
       const fundingLedgerSheetUrl = mLinks.fundingLedgerUrl || mLinks.spreadsheetUrl || launchFundingUrl;
       const editAppsLinkHtml = appsSheetUrl
-        ? (' · <a target="_blank" rel="noopener" href="' + esc(appsSheetUrl) + '" data-tip="Opens the Master Spreadsheet Applications tab to manually edit Verified_Funded_AU/WI/SP or Funding_Verification_Status." aria-label="Edit active cycle verification in Applications sheet">Edit in Applications Sheet ↗</a>')
+        ? (' <span class="uw-adv-only">· <a target="_blank" rel="noopener" href="' + esc(appsSheetUrl) + '" data-tip="Opens the Master Spreadsheet Applications tab to manually edit Verified_Funded_AU/WI/SP or Funding_Verification_Status." aria-label="Edit active cycle verification in Applications sheet">Edit in Applications Sheet ↗</a></span>')
         : '';
 
       const buildFundingStatusTip = (stCode, selfQ, parsedQ, effQ, snippet) => {
@@ -1950,16 +1963,17 @@
       const fEffStr = f && f.effectiveQuarters ? ['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters[q]).join(', ') : '';
       const fStatusTip = f ? buildFundingStatusTip(f.status, fSelfStr, f.parsedQuarters, fEffStr, f.snippet) : '';
 
+      const activeFundingLabel = activeCycleLabel ? ('Active Cycle (' + esc(activeCycleLabel) + ') Verification:') : 'Active Cycle Verification:';
       const activeFundingLine = f
-        ? '<p style="margin-top:0"><strong>Active Cycle Verification:</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '">' + esc(f.status) + '</span> ' +
+        ? '<p style="margin-top:0"><strong>' + activeFundingLabel + '</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '">' + esc(f.status) + '</span> ' +
           '<strong>Quarters:</strong> ' + (fEffStr || 'None') +
           (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') +
           editAppsLinkHtml + '</p>' +
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
-        : '<p class="muted" style="margin-top:0">No active-cycle funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
+        : '<p class="muted" style="margin-top:0">No ' + (activeCycleLabel ? esc(activeCycleLabel) : 'active-cycle') + ' funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
 
       const fundingLedgerEditGuideHtml =
-        '<div id="fundingLedgerEditGuide" class="ledger-edit-guide">' +
+        '<div id="fundingLedgerEditGuide" class="ledger-edit-guide uw-adv-only">' +
           'Need a complex multi-year edit or want to undo a Verify click? Open the <code>Student_Funding_Ledger</code> tab in the Master Spreadsheet to edit <code>Cycle_ID</code>, <code>Funded_AU/WI/SP</code>, or change <code>Verification_Status</code> back from <code>GPC_VERIFIED</code> to <code>NEEDS_REVIEW</code> (then refresh this page). ' +
           '<a target="_blank" rel="noopener" href="' + esc(fundingLedgerSheetUrl) + '" data-tip="Opens the Master Spreadsheet Student_Funding_Ledger tab to edit rows or undo verification." aria-label="Edit in Student_Funding_Ledger">Edit in Student_Funding_Ledger ↗</a>' +
         '</div>';
@@ -2000,7 +2014,7 @@
         : '';
 
       const sec2Html =
-        '<div class="card">' +
+        '<div class="card" data-sp-tab="funding">' +
           '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
           fundingLedgerEditGuideHtml + activeFundingLine + ledgerTable +
         '</div>';
@@ -2024,7 +2038,7 @@
         : '<p class="muted">No TA offers logged yet.</p>';
 
       const sec3Html =
-        '<div class="card">' +
+        '<div class="card uw-adv-only" data-sp-tab="funding">' +
           '<h2>Offers Made &amp; Accepted Ledger <small>' + (p.offers || []).length + ' record(s)</small></h2>' +
           offersHtml +
         '</div>';
@@ -2075,7 +2089,7 @@
         : '<p class="muted">No mid-quarter TA check-ins recorded yet.</p>';
 
       const sec4Html =
-        '<div class="card">' +
+        '<div class="card" data-sp-tab="funding">' +
           '<h2>TA Performance Feedback <small>TA Evaluation System, Mid-Quarter Check-Ins &amp; OEA Scores</small></h2>' +
           '<h3>TA Evaluation System Records</h3>' +
           evalsHtml +
@@ -2131,7 +2145,7 @@
         : '';
 
       const sec5Html =
-        '<div class="card">' +
+        '<div class="card" data-sp-tab="reviews">' +
           '<h2>Graduate Review Academic Progress <small>GPC-only read-only view; confidential notes excluded</small></h2>' +
           '<h3>Annual Reviews</h3>' +
           '<div class="summary-bar">' +
@@ -2160,7 +2174,7 @@
         : '<p class="muted">No prior UW Anthropology TA history recorded.</p>';
 
       const sec6Html =
-        '<div class="card">' +
+        '<div class="card uw-adv-only" data-sp-tab="funding">' +
           '<h2>Prior 10-Year UW Anthropology TA History <small>' + priorCount + ' quarter(s)</small></h2>' +
           histHtml +
         '</div>';
@@ -2170,33 +2184,67 @@
       const policy37SecHtml = buildPolicy37SectionHtml(p);
 
       const jumpLinks = [
-        '<a class="profile-jump-link" href="#mygradRecordCard" data-tip="Jump to MyGrad enrollment record" aria-label="Jump to MyGrad section">MyGrad</a>',
-        '<a class="profile-jump-link" href="#secMilestones" data-tip="Jump to degree milestones and progress" aria-label="Jump to Milestones section">Milestones</a>'
+        '<a class="profile-jump-link" href="#mygradRecordCard" onclick="setProfileTab(\'overview\')" data-tip="Jump to MyGrad enrollment record" aria-label="Jump to MyGrad section">MyGrad</a>',
+        '<a class="profile-jump-link" href="#secMilestones" onclick="setProfileTab(\'overview\')" data-tip="Jump to degree milestones and progress" aria-label="Jump to Milestones section">Milestones</a>'
       ];
       if (gpaLogHtml) {
-        jumpLinks.push('<a class="profile-jump-link" href="#secGpaMeetingLog" data-tip="Jump to GPA meeting notes and To-Dos" aria-label="Jump to GPA Log section">GPA Log</a>');
+        jumpLinks.push('<a class="profile-jump-link" href="#secGpaMeetingLog" onclick="setProfileTab(\'overview\')" data-tip="Jump to GPA meeting notes and To-Dos" aria-label="Jump to GPA Log section">GPA Log</a>');
       }
-      jumpLinks.push('<a class="profile-jump-link" href="#secTaFunding" data-tip="Jump to funding and TA teaching timeline" aria-label="Jump to TA &amp; Funding section">TA &amp; Funding</a>');
+      jumpLinks.push('<a class="profile-jump-link" href="#secTaFunding" onclick="setProfileTab(\'funding\')" data-tip="Jump to funding and TA teaching timeline" aria-label="Jump to TA &amp; Funding section">TA &amp; Funding</a>');
       if (policy37SecHtml) {
-        jumpLinks.push('<a class="profile-jump-link" href="#secPolicy37" data-tip="Jump to Policy 3.7 progress actions" aria-label="Jump to Policy 3.7 section">Policy 3.7</a>');
+        jumpLinks.push('<a class="profile-jump-link" href="#secPolicy37" onclick="setProfileTab(\'reviews\')" data-tip="Jump to Policy 3.7 progress actions" aria-label="Jump to Policy 3.7 section">Policy 3.7</a>');
       }
       const jumpBarHtml =
         '<nav id="profileJumpBar" class="profile-jump-bar" aria-label="Jump to profile sections">' +
           '<span class="profile-jump-lbl">Jump to:</span>' +
           jumpLinks.join('') +
         '</nav>';
+      const profileTabBarHtml =
+        '<div id="profileTabBar" class="sp-tab-bar" role="tablist" aria-label="Student profile view tabs">' +
+          '<button type="button" class="sp-tab-btn active" role="tab" aria-selected="true" data-sp-tab-btn="overview" onclick="setProfileTab(\'overview\')">Overview &amp; Advising</button>' +
+          '<button type="button" class="sp-tab-btn" role="tab" aria-selected="false" data-sp-tab-btn="funding" onclick="setProfileTab(\'funding\')">TA &amp; Funding</button>' +
+          '<button type="button" class="sp-tab-btn" role="tab" aria-selected="false" data-sp-tab-btn="reviews" onclick="setProfileTab(\'reviews\')">Academic Reviews &amp; History</button>' +
+          '<button type="button" class="sp-tab-btn" role="tab" aria-selected="false" data-sp-tab-btn="all" onclick="setProfileTab(\'all\')" style="margin-left:auto" data-tip="Show all profile cards on one scrollable page.">All Sections</button>' +
+        '</div>';
 
-      document.getElementById('main').innerHTML =
-        jumpBarHtml + policy37BannerHtml + kpiHtml + mygradCardHtml + milestonesCardHtml +
+      const mainEl = document.getElementById('main');
+      if (mainEl && mainEl.classList) mainEl.classList.add('sp-tabbed');
+      mainEl.innerHTML =
+        jumpBarHtml + policy37BannerHtml + kpiHtml + profileTabBarHtml + mygradCardHtml + milestonesCardHtml +
         gpaLogHtml +
         sec1Html + fundingTimelineCardHtml + sec2Html + sec6Html + sec3Html + sec4Html +
         sec5Html + policy37SecHtml;
+
+      const initHash = (typeof window !== 'undefined' && window.location && window.location.hash) ? String(window.location.hash).toLowerCase() : '';
+      let initTab = 'overview';
+      if (initHash === '#sectafunding') initTab = 'funding';
+      else if (initHash === '#secpolicy37' || INITIAL_SECTION === 'policy37-audit' || INITIAL_PREFILL_P37 === 'advisor_committee_audit') initTab = 'reviews';
+      setProfileTab(initTab);
 
       restoreGpaDraftIfPresent();
       onPolicy37StageChange();
       if (!HAS_AUTO_PREFILLED_AUDIT && (INITIAL_SECTION === 'policy37-audit' || INITIAL_PREFILL_P37 === 'advisor_committee_audit')) {
         HAS_AUTO_PREFILLED_AUDIT = true;
         prefillPolicy37FromAdvisorAudit(true);
+      }
+    }
+
+    function setProfileTab(tabKey) {
+      const key = String(tabKey || 'overview').trim();
+      const mainEl = document.getElementById('main');
+      if (mainEl && mainEl.querySelectorAll) {
+        mainEl.querySelectorAll('.card[data-sp-tab]').forEach(card => {
+          const ct = card.getAttribute('data-sp-tab');
+          card.classList.toggle('sp-tab-visible', key === 'all' || ct === key);
+        });
+      }
+      const bar = document.getElementById('profileTabBar');
+      if (bar && bar.querySelectorAll) {
+        bar.querySelectorAll('.sp-tab-btn').forEach(btn => {
+          const on = btn.getAttribute('data-sp-tab-btn') === key;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
       }
     }
 
@@ -2474,7 +2522,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not mark note NA: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not mark note NA: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .markGpaNoteNoTodosNa({
           noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
@@ -2512,12 +2560,12 @@
       const noteText = noteEl ? String(noteEl.value || '').trim() : '';
       const meetingDate = dateEl ? String(dateEl.value || '').trim() : todayIsoDate();
       if (!noteText) {
-        alert('Please enter a meeting note first. Every uploaded document must be associated with a note with content.');
+        spToast('Please enter a meeting note first. Every uploaded document must be associated with a note with content.', { type: 'warn' });
         return;
       }
       const file = fileEl && fileEl.files && fileEl.files[0];
       if (!file) {
-        alert('Please choose a document to upload.');
+        spToast('Please choose a document to upload.', { type: 'warn' });
         return;
       }
       setBtnBusy(btn, true, 'Uploading...');
@@ -2546,7 +2594,7 @@
             setBtnBusy(btn, false);
             const msg = e && e.message ? e.message : String(e);
             if (upStatus) upStatus.textContent = 'Upload failed: ' + msg;
-            alert('Could not upload document: ' + msg);
+            spToast('Could not upload document: ' + msg, { type: 'bad' });
           })
           .uploadGpaNoteAttachment({
             noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
@@ -2561,7 +2609,7 @@
       }, function (errMsg) {
         setBtnBusy(btn, false);
         if (upStatus) upStatus.textContent = errMsg;
-        alert(errMsg);
+        spToast(errMsg, { type: 'bad' });
       });
     }
 
@@ -2571,7 +2619,7 @@
       const fInp = box.querySelector('.inline-attach-file');
       const file = fInp && fInp.files && fInp.files[0];
       if (!file) {
-        alert('Please choose a document to attach.');
+        spToast('Please choose a document to attach.', { type: 'warn' });
         return;
       }
       const notesArr = (CURRENT_PROFILE.gpaMeetingLog && Array.isArray(CURRENT_PROFILE.gpaMeetingLog.notes)) ? CURRENT_PROFILE.gpaMeetingLog.notes : [];
@@ -2593,7 +2641,7 @@
           })
           .withFailureHandler(e => {
             setBtnBusy(btn, false);
-            alert('Could not attach document: ' + (e && e.message ? e.message : String(e)));
+            spToast('Could not attach document: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
           })
           .uploadGpaNoteAttachment({
             noteId: noteId,
@@ -2607,7 +2655,7 @@
           });
       }, function (errMsg) {
         setBtnBusy(btn, false);
-        alert(errMsg);
+        spToast(errMsg, { type: 'bad' });
       });
     }
 
@@ -2939,7 +2987,7 @@
       const rsnEl = box ? box.querySelector('.unhide-reason-inp') : null;
       const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
       if (reason.length < 5) {
-        alert('Please enter a brief reason for restoring this note (at least 5 characters).');
+        spToast('Please enter a brief reason for restoring this note (at least 5 characters).', { type: 'warn' });
         return;
       }
       setBtnBusy(btn, true, 'Restoring...');
@@ -2947,10 +2995,11 @@
         .withSuccessHandler(res => {
           setBtnBusy(btn, false);
           applyGpaLogMutationResponse(res);
+          spToast('Hidden meeting note restored.', { type: 'ok' });
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not restore note: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not restore note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .unhideGpaMeetingNote({
           noteId: noteId,
@@ -3034,12 +3083,12 @@
       const hiddenNotes = Array.isArray(gpaLog.hiddenNotes) ? gpaLog.hiddenNotes : [];
       const todosUrl = gpaLog.gpaTodosUrl || '?view=gpa-todos';
       const sheetUrl = gpaLog.sheetUrl || '';
-      return '<div class="card" id="secGpaMeetingLog">' +
+      return '<div class="card" id="secGpaMeetingLog" data-sp-tab="overview">' +
         '<h2>' +
           '<span>GPA Meeting Log <span class="tag" id="gpaNotesCountTag" style="margin-left:6px">' + notes.length + ' note' + (notes.length === 1 ? '' : 's') + '</span></span>' +
           '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
             '<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(todosUrl) + '" data-tip="Opens the cross-student GPA Meeting To-Do List web app in a new tab" aria-label="Open My GPA To-Do List">Open My GPA To-Do List ↗</a>' +
-            (sheetUrl ? ('<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(sheetUrl) + '" data-tip="Opens the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items" aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>') : '') +
+            (sheetUrl ? ('<a class="pf-btn secondary sm uw-adv-only" target="_blank" rel="noopener" href="' + esc(sheetUrl) + '" data-tip="Opens the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items" aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>') : '') +
           '</span>' +
         '</h2>' +
         '<div id="gpaDraftRestoredBanner" class="gpa-draft-restored" style="display:none"></div>' +
@@ -3102,7 +3151,7 @@
       const noteText = noteEl ? String(noteEl.value || '').trim() : '';
 
       if (!noteText) {
-        alert('Please enter a meeting note before saving.');
+        spToast('Please enter a meeting note before saving.', { type: 'warn' });
         return;
       }
 
@@ -3136,7 +3185,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not save GPA meeting note: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not save GPA meeting note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .saveGpaMeetingNote({
           noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
@@ -3162,7 +3211,7 @@
       const taskText = tInp ? String(tInp.value || '').trim() : '';
       const dueDate = dInp ? String(dInp.value || '').trim() : '';
       if (!taskText) {
-        alert('Please enter a To-Do item.');
+        spToast('Please enter a To-Do item.', { type: 'warn' });
         return;
       }
       setBtnBusy(btn, true, 'Saving...');
@@ -3173,7 +3222,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not add To-Do item: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not add To-Do item: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .addGpaTodoForNote({
           noteId: noteId,
@@ -3185,7 +3234,18 @@
     }
 
     // --- WAVE AA9 + AC9: UW POLICY 3.7 UNSATISFACTORY PERFORMANCE & PROGRESS DOCUMENTATION ---
+    function togglePolicy37Composer(forceOpen) {
+      const wrap = document.getElementById('p37ComposerWrap');
+      const btn = document.getElementById('btnToggleP37Composer');
+      if (!wrap) return;
+      const open = forceOpen !== undefined ? Boolean(forceOpen) : (wrap.style.display === 'none');
+      wrap.style.display = open ? 'block' : 'none';
+      if (btn) btn.style.display = open ? 'none' : 'inline-flex';
+    }
+
     function openPolicy37Section() {
+      setProfileTab('reviews');
+      togglePolicy37Composer(true);
       const sec = document.getElementById('secPolicy37');
       if (sec && typeof sec.scrollIntoView === 'function') {
         sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3345,12 +3405,20 @@
         }
       });
       const defaultCc = defaultCcList.join(', ');
-      return '<div class="card" id="secPolicy37">' +
+      const showComposerInitially = Boolean(p37.latestActive || INITIAL_SECTION === 'policy37-audit' || INITIAL_PREFILL_P37 === 'advisor_committee_audit');
+      return '<div class="card" id="secPolicy37" data-sp-tab="reviews">' +
         '<h2>' +
           '<span>Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
           '<span>' + activeBadge + ' <span class="tag">' + hist.length + ' record' + (hist.length === 1 ? '' : 's') + '</span></span>' +
         '</h2>' +
         auditNoticeHtml +
+        (!showComposerInitially
+          ? '<div style="margin:6px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+              '<span class="muted">Student is currently in satisfactory progress with 0 active Policy 3.7 actions.</span>' +
+              '<button type="button" id="btnToggleP37Composer" class="pf-btn secondary sm" onclick="togglePolicy37Composer(true)" data-tip="Open the formal UW Policy 3.7 Documentation Composer to draft or record an Academic Notification, Alert, Final Alert, or Drop.">Initiate UW Policy 3.7 Action</button>' +
+            '</div>'
+          : '') +
+        '<div id="p37ComposerWrap" style="display:' + (showComposerInitially ? 'block' : 'none') + '">' +
         '<div class="p37-guidance-box" id="p37StageGuidanceBox">' +
             '<strong>UW Graduate School Policy 3.7 Guidance</strong> (<a target="_blank" rel="noopener" href="' + esc(policyUrl) + '">Read Policy 3.7 ↗</a>): ' +
             '<span id="p37StageGuidanceText"></span>' +
@@ -3384,6 +3452,7 @@
               '<span class="muted" id="p37PreviewMeta"></span>' +
             '</div>' +
           '</div>' +
+        '</div>' +
           '<h3 style="margin-top:16px">Chronological Record &amp; Full Email Archive</h3>' +
           '<div id="p37HistoryList">' + renderPolicy37HistoryHtml(hist) + '</div>' +
       '</div>';
@@ -3432,7 +3501,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not preview Policy 3.7 email: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not preview Policy 3.7 email: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .composePolicy37EmailPreview(payload);
     }
@@ -3503,39 +3572,62 @@
         .recordPolicy37Action(payload);
     }
 
-    function recordPolicy37WithoutEmail(btn) {
+    async function recordPolicy37WithoutEmail(btn) {
       const payload = collectPolicy37FormPayload();
-      if (!confirm('Record this UW Policy 3.7 ' + payload.stage + ' entry to the student record without sending an email?')) return;
+      const ok = await uwConfirm({
+        title: 'Record Policy 3.7 Entry (No Email)',
+        message: 'Record this UW Policy 3.7 ' + payload.stage + ' entry to the student record without sending an email?',
+        okText: 'Record Entry'
+      });
+      if (!ok) return;
       payload.sendEmail = false;
       setBtnBusy(btn, true, 'Recording...');
       google.script.run
         .withSuccessHandler(() => {
           setBtnBusy(btn, false);
+          spToast('Recorded Policy 3.7 ' + payload.stage + ' entry.', { type: 'ok' });
           loadProfile();
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not record Policy 3.7 action: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not record Policy 3.7 action: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .recordPolicy37Action(payload);
     }
 
-    function resolveActivePolicy37(btn) {
-      const note = prompt('Enter resolution note confirming Return to Satisfactory Progress:');
+    async function resolveActivePolicy37(btn) {
+      const note = await uwPrompt({
+        title: 'Return to Satisfactory Progress (Policy 3.7)',
+        message: 'Enter resolution note confirming Return to Satisfactory Progress:',
+        placeholder: 'Describe conditions met for returning to good standing...',
+        okText: 'Continue'
+      });
       if (note === null) return;
-      const sendConfirm = confirm('Send a Return to Satisfactory Progress confirmation email to the student as well? (Click Cancel to record without emailing.)');
+      const sendConfirm = await uwConfirm({
+        title: 'Email Confirmation to Student?',
+        message: 'Send a Return to Satisfactory Progress confirmation email to the student as well? (Click "Record Only" to resolve without emailing.)',
+        okText: 'Send Email & Resolve',
+        cancelText: 'Record Only'
+      });
       if (sendConfirm) {
-        if (!confirm('This is a potentially high-consequence action, please confirm you want to proceed.')) return;
+        const finalOk = await uwConfirm({
+          title: 'Confirm High-Consequence Action',
+          message: 'This will send an official Policy 3.7 Return to Satisfactory Progress email to the student and update their standing. Proceed?',
+          okText: 'Confirm & Send',
+          danger: true
+        });
+        if (!finalOk) return;
       }
       setBtnBusy(btn, true, 'Resolving...');
       google.script.run
         .withSuccessHandler(() => {
           setBtnBusy(btn, false);
+          spToast('Policy 3.7 status resolved (Return to Satisfactory Progress).', { type: 'ok' });
           loadProfile();
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert('Could not resolve Policy 3.7 status: ' + (e && e.message ? e.message : String(e)));
+          spToast('Could not resolve Policy 3.7 status: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
         })
         .resolvePolicy37Action({
           studentEmail: (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL,
@@ -3724,7 +3816,7 @@
           ? ('On Leave' + (s.leaveEnds ? (' (ends ' + s.leaveEnds + ')') : ''))
           : (s.statusGroup === 'inactive' ? s.status : 'Active');
         const todoBadge = s.openTodoCount > 0
-          ? '<a class="tag warn" style="text-decoration:none" target="_top" href="' + esc(s.profileUrl + '#secGpaLog') + '" data-tip="Jump straight to this student\'s GPA Advising Meeting Log and open To-Dos." aria-label="Open GPA Advising Log">' + s.openTodoCount + ' open</a>'
+          ? '<a class="tag warn" style="text-decoration:none" target="_top" href="' + esc(s.profileUrl + '#secGpaMeetingLog') + '" data-tip="Jump straight to this student\'s GPA Advising Meeting Log and open To-Dos." aria-label="Open GPA Advising Log">' + s.openTodoCount + ' open</a>'
           : '<span class="muted">0</span>';
         const mygradBtn = s.mygradStudentUrl
           ? '<a class="dir-act-btn gold" target="_blank" rel="noopener" href="' + esc(s.mygradStudentUrl) + '" data-tip="Open this student directly in UW MyGrad." aria-label="Open MyGrad Student Page">MyGrad ↗</a>'
@@ -3816,5 +3908,6 @@
     }
     loadProfile();
   </script>
+  <?!= getTaUiCommonScript_() ?>
 </body>
 </html>

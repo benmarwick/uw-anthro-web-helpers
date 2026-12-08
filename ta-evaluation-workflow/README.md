@@ -332,7 +332,7 @@ The system runs under one UW Google account (the *system account*, set as `ADMIN
 | Typed signature and acknowledgment at each step | Participant | Yes |
 | Signer UW account, timestamps, status history (`Audit_Log`), tokens, logs (`Logs`) | Automatic | Automatic |
 
-The system does not collect IP addresses (`Client_IP` is left blank), student numbers, birth dates, or SSNs. It uses no analytics, tracking cookies, browser storage, or AI. Rate-limit counters store a 1-hour one-way hash of the UW account. Form pages load the Inter typeface from Google Fonts.
+The system does not collect IP addresses (`Client_IP` is left blank), student numbers, birth dates, or SSNs. It uses no analytics, tracking cookies, browser storage, or AI. Rate-limit counters store a 1-hour one-way hash of the UW account. Form pages use the device's system sans-serif typeface (`system-ui`) with zero external font requests.
 
 ### Why the Department Collects It and Legal Protections
 

@@ -1,8 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
-<body>
-<header class="top"><h1>UW Department of Anthropology</h1></header>
-<main><div class="card"><p><?= text ?></p></div></main>
+<body class="theme-admin">
+<header class="top">
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow">UW Department of Anthropology &middot; Graduate Review System</div>
+      <h1>Account &amp; Page Notice</h1>
+    </div>
+    <div class="top-meta">
+      <? if (typeof viewerEmail !== 'undefined' && viewerEmail) { ?>
+        <span>Signed in as <strong><?= viewerEmail ?></strong> &middot; <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></span>
+      <? } ?>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <p style="font-size:15px;margin-top:0"><?= text ?></p>
+    <div class="note">
+      <strong>Using a personal Gmail account?</strong> UW forms require signing in with your <strong>@uw.edu</strong> Google account. Click <strong>Switch Google Account</strong> below, or open the link from your email in a Private/Incognito window.
+    </div>
+    <p class="muted">Need help? Contact the Graduate Program Office at <a href="mailto:<?= typeof adminEmail !== 'undefined' ? adminEmail : 'agp-advisor@uw.edu' ?>"><?= typeof adminEmail !== 'undefined' ? adminEmail : 'agp-advisor@uw.edu' ?></a>.</p>
+    <div>
+      <a href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;background:#4b2e83;color:#fff;text-decoration:none;font-weight:600;margin-right:8px">Switch Google Account</a>
+      <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;border:1px solid #4b2e83;background:#fff;color:#4b2e83;text-decoration:none;font-weight:600">Sign Out</a>
+    </div>
+  </div>
+</main>
 </body>
 </html>

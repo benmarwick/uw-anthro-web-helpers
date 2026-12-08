@@ -1,11 +1,38 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include_('Styles') ?>
+  <style>
+    .sec-jump-bar { position: sticky; top: 0; z-index: 15; background: rgba(248,248,250,0.96); backdrop-filter: blur(4px); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; margin: 12px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .sec-jump-bar .jump-lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-right: 4px; }
+    .sec-jump-bar a { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 3px; border: 1px solid var(--line); background: #fff; color: var(--theme); text-decoration: none; font-size: 12.5px; font-weight: 600; }
+    .sec-jump-bar a:hover { background: var(--theme-bg); border-color: var(--theme); }
+    .form-sec-card { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 14px 18px; margin: 14px 0; scroll-margin-top: 56px; }
+    .form-sec-card > h3.sec-hd { margin: 0 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--gold-soft); font-size: 15.5px; color: var(--theme); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .ref-panel { border: 1px solid var(--line); border-left: 4px solid var(--theme); border-radius: 6px; background: #fff; margin: 12px 0 16px; }
+    .ref-panel > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; color: var(--theme); font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; list-style: none; }
+    .ref-panel > summary::-webkit-details-marker { display: none; }
+    .ref-panel-body { padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+    .ref-pane { display: none; }
+    .ref-pane.is-active { display: block; }
+    .field-invalid { border-color: var(--bad) !important; background: var(--bad-bg) !important; }
+    .autosave-stamp { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .cv-card { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 14px 18px; margin: 14px 0; }
+    .cv-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
 <body class="theme-annual">
 <header class="top">
-  <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Annual Review (Policy 3.7)</div>
-  <h1 id="title">Graduate Student Annual Review</h1>
-  <p id="sub"></p>
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Annual Review (Policy 3.7)</div>
+      <h1 id="title">Graduate Student Annual Review</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="top-meta" id="hdrAccount"></div>
+  </div>
 </header>
 <main id="main"><p>Loading…</p></main>
 <?!= include_('Common') ?>
@@ -119,6 +146,82 @@
 
   function section(title, body) { return '<h2>' + esc(title) + '</h2>' + body; }
 
+  (function renderHeaderAccount() {
+    var acct = document.getElementById('hdrAccount');
+    if (!acct) return;
+    var who = (DATA && DATA.viewerEmail) ? ('Signed in as <strong>' + esc(DATA.viewerEmail) + '</strong> · ') : '';
+    acct.innerHTML = '<span>' + who + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out to switch UW NetID or Google accounts">Sign out</a></span>';
+  })();
+
+  var FIELD_AUDIENCE = {
+    gpcOnly: { cls: 'gpc', text: '🔒 GPC Only', tip: 'Only the GPC reads this; never shown to your advisor or included in the PDF.' },
+    careerCheckin: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
+    mentoringMap: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
+    careerSkillsComment: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by the student and advisor(s) only; not rated or printed in the PDF.' },
+    advisingChallenges: { cls: 'shared', text: '👥 Student & GPC', tip: 'Read by the GPC and shown to the student with the final letter.' }
+  };
+
+  function audienceBadgesFor(f) {
+    var badges = '';
+    var aud = FIELD_AUDIENCE[f.key];
+    if (aud) {
+      badges += '<span class="uw-aud ' + aud.cls + '" data-tip="' + esc(aud.tip) + '">' + aud.text + '</span>';
+    } else if (f.key !== 'signatureName' && f.key !== 'acknowledged' && f.key !== 'meetGpc') {
+      badges += '<span class="uw-aud pdf" data-tip="Included in the official review record and final PDF">📄 In PDF</span>';
+    }
+    if (!f.required && f.key !== 'signatureName' && f.type !== 'check') {
+      badges += '<span class="uw-aud opt">Optional</span>';
+    }
+    return badges;
+  }
+
+  function renderFieldWithBadges(f, val) {
+    var html = fieldHtml(f, val);
+    var badges = audienceBadgesFor(f);
+    if (!badges) return html;
+    if (f.type === 'rows' || f.type === 'group') {
+      return html.replace('</legend>', ' ' + badges + '</legend>');
+    }
+    if (f.type === 'check') {
+      return html.replace('</label>', ' ' + badges + '</label>');
+    }
+    return html.replace('</label>', ' ' + badges + '</label>');
+  }
+
+  var STUDENT_ANNUAL_SECTIONS = [
+    { id: 'sec-record', num: 1, title: 'Record & Courses', keys: ['status', 'milestones', 'behindSchedule', 'coursework', 'courseFeedbackResponse'] },
+    { id: 'sec-research', num: 2, title: 'Research & Outputs', keys: ['research', 'publications', 'presentations', 'grants', 'appointments', 'service'] },
+    { id: 'sec-plans', num: 3, title: 'Plans & Funding', keys: ['lastGoals', 'nextPlan', 'funding', 'actionItemsProgress', 'careerCheckin', 'mentoringMap'] },
+    { id: 'sec-advising', num: 4, title: 'Advising & Sign-Off', keys: ['challenges', 'actualMeetings', 'advising', 'asks', 'gpcOnly', 'signatureName'] }
+  ];
+
+  function renderStepperHtml(m) {
+    if (m.isAnnual) {
+      var idx = { student: 1, advisor: 2, ack: 4, summary: 4 }[R.stage] || 1;
+      var steps = [
+        { n: 1, label: 'Student Report' },
+        { n: 2, label: 'Advisor Eval' },
+        { n: 3, label: 'Program Decision' },
+        { n: 4, label: 'Acknowledgement' }
+      ];
+      return '<ol class="uw-stepper" aria-label="Annual Review progress">' + steps.map(function (st) {
+        var cls = st.n < idx ? ' class="is-done"' : '';
+        var cur = st.n === idx ? ' aria-current="step"' : '';
+        return '<li' + cls + cur + '><span class="st-num">' + (st.n < idx ? '✓' : st.n) + '</span><span>' + esc(st.label) + '</span></li>';
+      }).join('') + '</ol>';
+    }
+    var ciIdx = R.stage === 'student' ? 1 : (R.stage === 'advisor' ? 2 : 3);
+    var ciSteps = m.isMa
+      ? [{ n: 1, label: 'Student Check-In' }, { n: 2, label: 'Advisor Check-In' }, { n: 3, label: 'Summary Sent' }]
+      : [{ n: 1, label: 'Advisor Check-In' }, { n: 2, label: 'Completed / Escalated' }];
+    var activeN = m.isMa ? ciIdx : (R.stage === 'advisor' ? 1 : 2);
+    return '<ol class="uw-stepper" aria-label="Check-In progress">' + ciSteps.map(function (st) {
+      var cls = st.n < activeN ? ' class="is-done"' : '';
+      var cur = st.n === activeN ? ' aria-current="step"' : '';
+      return '<li' + cls + cur + '><span class="st-num">' + (st.n < activeN ? '✓' : st.n) + '</span><span>' + esc(st.label) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+
   function reviewMeta() {
     var cycle = R.cycleLabel || R.cycle || '';
     var isAnnual = R.type === 'ANNUAL';
@@ -151,7 +254,7 @@
     var separate = '';
     if (R.stage === 'advisor' && m.isAnnual) {
       doing = '<ul><li>Completing the <strong>' + esc(m.processName) + '</strong> for your advisee <strong>' + esc(R.studentName) + '</strong> in your role as <strong>Faculty Advisor</strong> (UW Graduate School Policy 3.7).</li>' +
-        '<li>Read ' + esc(R.studentName) + '\'s annual report below, meet with them, and submit your advisor evaluation and recommended rating.</li>' +
+        '<li>Read ' + esc(R.studentName) + '\'s annual report in the Reference Panel below, meet with them, and submit your advisor evaluation and recommended rating.</li>' +
         '<li>Shared with the student, the GPC, and the subfield calibration group, and archived in the final Annual Review PDF.</li></ul>';
       separate = '<ul><li><strong>Not a TA / ASE Employment Evaluation:</strong> Do not evaluate paid TA or RA job duties here. TA evaluations use the separate purple TA Evaluation System.</li>' +
         '<li><strong>Not Graduate Student Course Feedback:</strong> Single-class coursework feedback from instructors uses the separate forest-green Course Feedback form.</li></ul>';
@@ -167,7 +270,7 @@
         '<li><strong>Not Graduate Student Course Feedback:</strong> Single-class instructor feedback uses the separate forest-green Course Feedback form.</li></ul>';
     } else if (R.stage === 'student') {
       doing = '<ul><li>Completing your <strong>' + esc(m.processName) + '</strong> self-report (UW Graduate School Policy 3.7).</li>' +
-        '<li>Your advisor reads your report before you meet. Each box states who reads it, and "Only for the GPC" is never shown to your advisor.</li></ul>';
+        '<li>Your advisor reads your report before you meet. Each field shows who sees it, and <strong>GPC Only</strong> is never shown to your advisor.</li></ul>';
       separate = '<ul><li><strong>Not a TA / ASE Employment Evaluation:</strong> TA self-evaluations and time sheets are submitted separately in the purple TA Evaluation System.</li>' +
         '<li><strong>Separate from course grades:</strong> This covers overall degree progress and next-year planning.</li></ul>';
     } else if (R.stage === 'summary') {
@@ -188,6 +291,149 @@
       '</div></div>';
   }
 
+  function renderAdvisorReferencePanel(studentFields, sr) {
+    var tabs = [];
+    tabs.push({
+      id: 'report',
+      label: R.studentName + "'s Report",
+      body: renderReadOnlyFields(sr, studentFields, ['prefill', 'signatureName'], EXTRA_LABELS) || '<p class="muted">Nothing submitted.</p>'
+    });
+    if (R.development && Object.keys(R.development).length) {
+      tabs.push({
+        id: 'dev',
+        label: 'Development Modules',
+        body: '<p class="muted">Seen by you and the student only; not printed in the final PDF.</p>' + renderReadOnlyFields(R.development, studentFields.concat(FIELDS), [], EXTRA_LABELS)
+      });
+    }
+    if (R.courseFeedback) {
+      tabs.push({
+        id: 'cf',
+        label: 'Course Feedback Record',
+        body: recordHtml(R.courseFeedback)
+      });
+    }
+    if (R.cvUrl) {
+      tabs.push({
+        id: 'cv',
+        label: 'Student CV',
+        body: '<p><a href="' + esc(R.cvUrl) + '" target="_blank" rel="noopener">Open the CV PDF ↗</a> <span class="muted">(shared with your UW account)</span></p>'
+      });
+    }
+    var cvQuick = R.cvUrl ? ' <a href="' + esc(R.cvUrl) + '" target="_blank" rel="noopener" style="font-size:12.5px;font-weight:600;margin-left:8px" onclick="event.stopPropagation()">Open CV PDF ↗</a>' : '';
+    var tabButtons = '<div class="uw-tabs" role="tablist" aria-label="Student reference materials">' + tabs.map(function (t, i) {
+      return '<button type="button" class="uw-tab' + (i === 0 ? ' is-active' : '') + '" role="tab" aria-selected="' + (i === 0 ? 'true' : 'false') + '" data-ref-tab="' + t.id + '">' + esc(t.label) + '</button>';
+    }).join('') + '</div>';
+    var panes = tabs.map(function (t, i) {
+      return '<div class="ref-pane' + (i === 0 ? ' is-active' : '') + '" data-ref-pane="' + t.id + '">' + t.body + '</div>';
+    }).join('');
+    return '<details class="ref-panel" id="advisorRefPanel">' +
+      '<summary><span>▸ Reference Materials for ' + esc(R.studentName) + ' (' + tabs.map(function (t) { return esc(t.label); }).join(' · ') + ')</span><span><span class="muted" style="font-weight:400;font-size:12.5px">Click to expand/collapse</span>' + cvQuick + '</span></summary>' +
+      '<div class="ref-panel-body">' + tabButtons + panes + '</div></details>';
+  }
+
+  function toggleConcernsVisibility() {
+    var wrap = document.getElementById('concernsWrap');
+    var rateEl = document.getElementById('f_recommendedRating');
+    if (!wrap || !rateEl) return;
+    var v = rateEl.value;
+    var show = (v === 'Satisfactory with concerns' || v === 'Unsatisfactory');
+    wrap.style.display = show ? '' : 'none';
+  }
+
+  var CV_FILE_PENDING = false;
+  var FORM_SUBMITTED = false;
+
+  function hasUnsavedChanges() {
+    if (FORM_SUBMITTED) return false;
+    var form = document.getElementById('form');
+    if (!form) return false;
+    return CV_FILE_PENDING || Object.keys(changedFields(collectForm(form))).length > 0;
+  }
+
+  window.addEventListener('beforeunload', function (e) {
+    if (!hasUnsavedChanges()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  function formatTimeNow() {
+    var d = new Date();
+    var hh = String(d.getHours()).padStart(2, '0');
+    var mm = String(d.getMinutes()).padStart(2, '0');
+    return hh + ':' + mm;
+  }
+
+  function updateAutosaveStamp(prefix) {
+    var el = document.getElementById('autosaveStamp');
+    if (el) el.textContent = (prefix || 'Autosaved') + ' at ' + formatTimeNow();
+  }
+
+  function validateRequiredFields() {
+    var form = document.getElementById('form');
+    if (!form) return { ok: true };
+    form.querySelectorAll('.field-invalid').forEach(function (el) { el.classList.remove('field-invalid'); });
+    var data = collectForm(form);
+    var missing = [];
+    var firstEl = null;
+    FIELDS.forEach(function (f) {
+      if (!f.required) return;
+      var val = data[f.key];
+      var empty = false;
+      if (f.type === 'check') empty = val !== true;
+      else if (f.type === 'rows') empty = !Array.isArray(val) || !val.length;
+      else empty = String(val == null ? '' : val).trim() === '';
+      if (empty) {
+        missing.push(f.label);
+        var el = document.getElementById('f_' + f.key) || form.querySelector('[data-rows="' + f.key + '"]');
+        if (el) {
+          el.classList.add('field-invalid');
+          if (!firstEl) firstEl = el;
+        }
+      }
+    });
+    if (R.stage === 'advisor' && R.type === 'ANNUAL') {
+      var rr = data.recommendedRating;
+      if (rr === 'Satisfactory with concerns' || rr === 'Unsatisfactory') {
+        var c = data.concerns || {};
+        ['benchmark', 'deadline', 'support', 'consequence'].forEach(function (k) {
+          if (!String(c[k] || '').trim()) {
+            missing.push('Concerns: ' + k);
+            var el = document.getElementById('f_concerns.' + k);
+            if (el) {
+              el.classList.add('field-invalid');
+              if (!firstEl) firstEl = el;
+            }
+          }
+        });
+      }
+    }
+    if (missing.length) {
+      if (firstEl && firstEl.scrollIntoView) firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (firstEl && firstEl.focus) firstEl.focus();
+      return { ok: false, missing: missing };
+    }
+    return { ok: true };
+  }
+
+  function nextStageCardHtml() {
+    var m = reviewMeta();
+    var body = '';
+    if (R.stage === 'student' && m.isAnnual) {
+      body = '<strong>Next step — Faculty Advisor:</strong> Your annual review report has been routed to your faculty advisor(s). Meet with your advisor before they submit their Advisor Evaluation. You will receive an email when your final Annual Review letter is ready for acknowledgement.';
+    } else if (R.stage === 'student') {
+      body = '<strong>Next step — Faculty Advisor:</strong> Your quarterly check-in has been sent to your faculty advisor for review. You will receive a read-only summary email once they complete their part.';
+    } else if (R.stage === 'advisor' && m.isAnnual) {
+      body = '<strong>Next step — Graduate Program Coordinator (GPC):</strong> Your advisor evaluation for ' + esc(R.studentName) + ' has been sent to the GPC for subfield calibration and final letter review. Once released, ' + esc(R.studentName) + ' will receive a link to acknowledge the letter.';
+    } else if (R.stage === 'advisor') {
+      body = '<strong>Next step:</strong> Your check-in for ' + esc(R.studentName) + ' is saved. If you chose <em>escalate</em>, it has been routed to the GPC; otherwise a read-only summary email has been sent to the student.';
+    } else {
+      body = '<strong>All done — Archiving to PDF:</strong> Your acknowledgement is recorded. The final Annual Review PDF will be generated and archived to Google Drive shortly, and a copy will be emailed to you and your advisor(s).';
+    }
+    return '<div class="uw-next-card"><h2 style="margin-top:0;border:0">Thank you — ' + esc(m.stageLabel) + ' Submitted</h2>' +
+      '<p>Your <strong>' + esc(m.processName + ' (' + m.stageLabel + ')') + '</strong> for <strong>' + esc(R.studentName) + '</strong> has been saved.</p>' +
+      '<p style="margin-bottom:0">' + body + '</p></div>';
+  }
+
   function render() {
     var m = reviewMeta();
     document.body.className = m.isAnnual ? 'theme-annual' : 'theme-checkin';
@@ -195,7 +441,7 @@
     document.getElementById('eyebrow').textContent = m.eyebrow;
     document.getElementById('title').textContent = m.processName + ': ' + m.stageLabel;
     document.getElementById('sub').textContent = 'Student: ' + R.studentName + ' · Your role: ' + m.roleLabel + (R.due ? ' · Due ' + R.due : '');
-    var h = scopeBox(m);
+    var h = renderStepperHtml(m) + scopeBox(m);
     if (R.returned) h += '<div class="warnbox"><strong>The GPC asked you to look again at your annual review evaluation:</strong> ' + nl2br(R.returnNote) + '</div>';
     if (R.flags && R.flags.length && R.stage === 'advisor') h += '<div class="note"><strong>Flags</strong><ul>' + R.flags.map(function (f) { return '<li>' + esc(f.text) + '</li>'; }).join('') + '</ul></div>';
     var draft = R.draft || {};
@@ -214,7 +460,9 @@
         var mg = pre.mygrad || {};
         h += '<div class="note"><strong>From MyGrad:</strong> candidacy ' + esc(mg.candidacyDate || 'not yet') + ' · ANTH 800 credits ' + esc(mg.anth800Credits || 0) +
           ' · doctoral committee ' + esc(mg.hasDocComm || '?') + ' · UW degrees ' + esc(mg.uwDegrees || 'none') + '. Answer the questions in the first box below to confirm or correct this record.</div>';
-        if (R.courseFeedback) h += section('Your Course Feedback Record (read-only)', recordHtml(R.courseFeedback));
+        if (R.courseFeedback) {
+          h += '<details class="ref-panel"><summary><span>▸ Your Course Feedback Record (read-only)</span><span class="muted" style="font-weight:400;font-size:12.5px">Click to expand</span></summary><div class="ref-panel-body">' + recordHtml(R.courseFeedback) + '</div></details>';
+        }
       }
     }
     if (R.stage === 'advisor') {
@@ -225,10 +473,13 @@
       }
       var studentFields = R.type === 'ANNUAL' ? STUDENT_ANNUAL : STUDENT_MA;
       var sr = R.studentReport || {};
-      h += section(R.studentName + "'s report (read-only)", renderReadOnlyFields(sr, studentFields, ['prefill', 'signatureName'], EXTRA_LABELS) || '<p class="muted">Nothing submitted.</p>');
-      if (R.development && Object.keys(R.development).length) h += section('Development modules (you and the student only)', renderReadOnlyFields(R.development, studentFields.concat(FIELDS), [], EXTRA_LABELS));
-      if (R.cvUrl) h += section("The student's CV", '<p><a href="' + esc(R.cvUrl) + '" target="_blank" rel="noopener">Open the CV</a> (shared with your UW account)</p>');
-      if (R.courseFeedback) h += section('Course Feedback Record (read-only)', recordHtml(R.courseFeedback));
+      if (R.type === 'ANNUAL') {
+        h += renderAdvisorReferencePanel(studentFields, sr);
+      } else {
+        h += section(R.studentName + "'s report (read-only)", renderReadOnlyFields(sr, studentFields, ['prefill', 'signatureName'], EXTRA_LABELS) || '<p class="muted">Nothing submitted.</p>');
+        if (R.cvUrl) h += section("The student's CV", '<p><a href="' + esc(R.cvUrl) + '" target="_blank" rel="noopener">Open the CV</a> (shared with your UW account)</p>');
+        if (R.courseFeedback) h += section('Course Feedback Record (read-only)', recordHtml(R.courseFeedback));
+      }
     }
     if (R.stage === 'ack') {
       FIELDS = ACK;
@@ -247,19 +498,120 @@
       document.getElementById('main').innerHTML = h;
       return;
     }
-    h += '<h2>' + esc(m.stageLabel) + '</h2><form id="form" onsubmit="return false">' + FIELDS.map(function (f) { return fieldHtml(f, draft[f.key]); }).join('') + '</form>';
-    if (R.stage === 'student' && R.type === 'ANNUAL') h += '<h3>CV (recommended)</h3><form id="cvform"><input type="hidden" name="token" value="' + esc(DATA.token) + '"><label for="cv">CV with the past year highlighted (PDF, 10 MB or smaller)</label><input type="file" id="cv" name="cv" accept="application/pdf"><button type="button" id="cvup">Upload CV</button></form>';
-    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(m.submitLabel) + '</button><div id="msg" role="status" aria-live="polite"></div></div>';
+
+    var formBodyHtml = '';
+    if (R.stage === 'student' && R.type === 'ANNUAL') {
+      var fMap = {};
+      FIELDS.forEach(function (f) { fMap[f.key] = f; });
+      h += '<nav class="sec-jump-bar" aria-label="Form sections"><span class="jump-lbl">Jump to:</span>' +
+        STUDENT_ANNUAL_SECTIONS.map(function (s) {
+          return '<a href="#' + s.id + '">' + s.num + '. ' + esc(s.title) + '</a>';
+        }).join('') + '</nav>';
+      formBodyHtml = STUDENT_ANNUAL_SECTIONS.map(function (sec) {
+        return '<section class="form-sec-card" id="' + sec.id + '"><h3 class="sec-hd"><span>' + sec.num + '. ' + esc(sec.title) + '</span></h3>' +
+          sec.keys.map(function (k) { return fMap[k] ? renderFieldWithBadges(fMap[k], draft[k]) : ''; }).join('') +
+          '</section>';
+      }).join('');
+    } else if (R.stage === 'advisor' && R.type === 'ANNUAL') {
+      formBodyHtml = FIELDS.map(function (f) {
+        if (f.key === 'concerns') {
+          var ciField = FIELDS.filter(function (x) { return x.key === 'checkinMonths'; })[0];
+          return '<div id="concernsWrap" style="display:none">' + renderFieldWithBadges(f, draft[f.key]) +
+            (ciField ? renderFieldWithBadges(ciField, draft[ciField.key]) : '') + '</div>';
+        }
+        if (f.key === 'checkinMonths') return '';
+        return renderFieldWithBadges(f, draft[f.key]);
+      }).join('');
+    } else {
+      formBodyHtml = FIELDS.map(function (f) { return renderFieldWithBadges(f, draft[f.key]); }).join('');
+    }
+
+    h += '<h2>' + esc(m.stageLabel) + '</h2><form id="form" onsubmit="return false">' + formBodyHtml + '</form>';
+    if (R.stage === 'student' && R.type === 'ANNUAL') {
+      var hasCv = !!(R.cvUrl || R.cvUploaded);
+      h += '<div class="cv-card"><h3 style="margin-top:0">CV (recommended) ' +
+        '<span id="cvUploadedBadge" class="pill ok" style="' + (hasCv ? '' : 'display:none') + '">✓ CV on file</span></h3>' +
+        '<form id="cvform"><input type="hidden" name="token" value="' + esc(DATA.token) + '"><label for="cv">CV with the past year highlighted (PDF, 10 MB or smaller)</label><input type="file" id="cv" name="cv" accept="application/pdf">' +
+        '<div class="cv-status-row"><button type="button" id="cvup">Upload CV</button><span id="cvPendingWarn" class="warn" style="display:none;font-size:12.5px;font-weight:600">File chosen — click Upload CV before submitting so it is attached.</span></div></form></div>';
+    }
+    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(m.submitLabel) + '</button><div id="msg" role="status" aria-live="polite"></div><span id="autosaveStamp" class="autosave-stamp" aria-live="polite"></span></div>';
     document.getElementById('main').innerHTML = h;
     bindForm(document.getElementById('form'), FIELDS);
+
+    var refPanel = document.getElementById('advisorRefPanel');
+    if (refPanel) {
+      refPanel.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-ref-tab]') : null;
+        if (!btn) return;
+        var tid = btn.getAttribute('data-ref-tab');
+        refPanel.querySelectorAll('[data-ref-tab]').forEach(function (b) {
+          var on = b.getAttribute('data-ref-tab') === tid;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        refPanel.querySelectorAll('[data-ref-pane]').forEach(function (p) {
+          p.classList.toggle('is-active', p.getAttribute('data-ref-pane') === tid);
+        });
+      });
+    }
+
+    var rateEl = document.getElementById('f_recommendedRating');
+    if (rateEl) {
+      rateEl.addEventListener('change', toggleConcernsVisibility);
+      toggleConcernsVisibility();
+    }
+
     document.getElementById('save').onclick = function () { send(false); };
     document.getElementById('submit').onclick = function () {
-      if (confirm('Submit your ' + m.processName + ' (' + m.stageLabel + ') for ' + R.studentName + '? You will not be able to change it afterwards.')) send(true);
+      var check = validateRequiredFields();
+      if (!check.ok) {
+        var errMsg = 'Please complete required field(s) before submitting: ' + check.missing.slice(0, 4).join(', ') + (check.missing.length > 4 ? '…' : '') + '.';
+        say(errMsg, 'bad');
+        uwToast(errMsg, { type: 'bad' });
+        return;
+      }
+      var cvWarn = CV_FILE_PENDING ? '\n\nNote: You selected a CV file but have not clicked "Upload CV" yet. Cancel to upload it first, or continue without uploading.' : '';
+      uwConfirm({
+        title: 'Submit ' + m.stageLabel,
+        message: 'Submit your ' + m.processName + ' (' + m.stageLabel + ') for ' + R.studentName + '? You will not be able to edit it afterwards.' + cvWarn,
+        okText: m.submitLabel
+      }).then(function (ok) {
+        if (ok) send(true);
+      });
     };
+
+    var cvInput = document.getElementById('cv');
+    if (cvInput) {
+      cvInput.addEventListener('change', function () {
+        CV_FILE_PENDING = !!(cvInput.files && cvInput.files.length > 0);
+        var w = document.getElementById('cvPendingWarn');
+        if (w) w.style.display = CV_FILE_PENDING ? 'inline' : 'none';
+      });
+    }
+
     var up = document.getElementById('cvup');
     if (up) up.onclick = function () {
+      if (cvInput && (!cvInput.files || !cvInput.files.length)) {
+        say('Choose a PDF file first.', 'bad');
+        uwToast('Choose a PDF file first.', { type: 'warn' });
+        return;
+      }
+      uwSetBtnBusy(up, true, 'Uploading…');
       say('Uploading…');
-      google.script.run.withSuccessHandler(function () { say('CV uploaded.', 'ok'); }).withFailureHandler(function (e) { say(e.message, 'bad'); }).uploadCv(document.getElementById('cvform'));
+      google.script.run.withSuccessHandler(function () {
+        uwSetBtnBusy(up, false);
+        CV_FILE_PENDING = false;
+        var w = document.getElementById('cvPendingWarn');
+        if (w) w.style.display = 'none';
+        var b = document.getElementById('cvUploadedBadge');
+        if (b) { b.style.display = ''; b.textContent = '✓ CV uploaded'; }
+        say('CV uploaded.', 'ok');
+        uwToast('CV uploaded and shared with your advisor(s).', { type: 'ok' });
+      }).withFailureHandler(function (e) {
+        uwSetBtnBusy(up, false);
+        say(e.message, 'bad');
+        uwToast(e.message, { type: 'bad' });
+      }).uploadCv(document.getElementById('cvform'));
     };
     setBaseline(injected);
     AUTOSAVE = setInterval(function () { send(false, true); }, 60000);
@@ -306,23 +658,50 @@
     var changes = changedFields(collectForm(form));
     if (quiet && !Object.keys(changes).length) return;
     sending = true;
-    if (!quiet) say(final ? 'Submitting…' : 'Saving…');
+    var saveBtn = document.getElementById('save');
+    var submitBtn = document.getElementById('submit');
+    if (!quiet) {
+      say(final ? 'Submitting…' : 'Saving…');
+      if (typeof uwSetBtnBusy === 'function') {
+        if (final) { uwSetBtnBusy(submitBtn, true, 'Submitting…'); if (saveBtn) saveBtn.disabled = true; }
+        else { uwSetBtnBusy(saveBtn, true, 'Saving…'); if (submitBtn) submitBtn.disabled = true; }
+      }
+    }
     call('saveReviewStage', DATA.token, changes, final).then(function () {
       sending = false;
       Object.keys(changes).forEach(function (k) { BASELINE[k] = changes[k]; });
+      if (typeof uwSetBtnBusy === 'function') {
+        uwSetBtnBusy(saveBtn, false);
+        uwSetBtnBusy(submitBtn, false);
+      }
       if (final) {
         clearInterval(AUTOSAVE);
-        var label = (typeof reviewMeta === 'function' && typeof esc === 'function')
-          ? '<strong>' + esc(reviewMeta().processName + ' (' + reviewMeta().stageLabel + ')') + '</strong> for <strong>' + esc(R.studentName) + '</strong>'
-          : (R.stage === 'ack' ? 'acknowledgement' : 'submission');
-        document.getElementById('main').innerHTML = '<div class="card"><h2>Thank you</h2><p>Your ' + label + ' is saved. You will receive an email when there is a next step.</p></div>';
+        if (typeof FORM_SUBMITTED !== 'undefined') FORM_SUBMITTED = true;
+        if (typeof nextStageCardHtml === 'function') {
+          document.getElementById('main').innerHTML = nextStageCardHtml();
+        } else {
+          var label = (typeof reviewMeta === 'function' && typeof esc === 'function')
+            ? '<strong>' + esc(reviewMeta().processName + ' (' + reviewMeta().stageLabel + ')') + '</strong> for <strong>' + esc(R.studentName) + '</strong>'
+            : (R.stage === 'ack' ? 'acknowledgement' : 'submission');
+          document.getElementById('main').innerHTML = '<div class="card"><h2>Thank you</h2><p>Your ' + label + ' is saved. You will receive an email when there is a next step.</p></div>';
+        }
+        if (typeof uwToast === 'function') uwToast('Submitted successfully.', { type: 'ok' });
         return;
       }
-      if (!quiet) say('Draft saved.', 'ok');
+      if (typeof updateAutosaveStamp === 'function') updateAutosaveStamp(quiet ? 'Autosaved' : 'Saved');
+      if (!quiet) {
+        say('Draft saved.', 'ok');
+        if (typeof uwToast === 'function') uwToast('Draft saved.', { type: 'ok', duration: 3500 });
+      }
       runQueued();
     }).catch(function (e) {
       sending = false;
+      if (typeof uwSetBtnBusy === 'function') {
+        uwSetBtnBusy(saveBtn, false);
+        uwSetBtnBusy(submitBtn, false);
+      }
       say(quiet ? 'Autosave failed: ' + e.message : e.message, 'bad');
+      if (!quiet && typeof uwToast === 'function') uwToast(e.message, { type: 'bad' });
       runQueued();
     });
   }
