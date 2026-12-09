@@ -113,7 +113,8 @@ test('AO4: All mismatch flags across Profile, Workbench, and Launch have detail 
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(profHtml.includes('const buildFundingStatusTip ='), 'StudentProfilePage must define buildFundingStatusTip');
-  assert(profHtml.includes('To resolve:'), 'StudentProfilePage funding mismatch tooltip must explain how to resolve');
+  // Wave AS Part 3: the profile tooltips say "To fix this:", the same words Launch uses.
+  assert(profHtml.includes('To fix this:'), 'StudentProfilePage funding mismatch tooltip must explain how to resolve');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('const portalMismatchTip =') && launchHtml.includes('To fix this, click "Make '),

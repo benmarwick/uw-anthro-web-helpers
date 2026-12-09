@@ -113,6 +113,9 @@
     }
     function show(el, ev) {
       var txt = el.getAttribute('data-tip'); if (!txt) return;
+      /* Wave AS Part 3: technical detail kept for Advanced, the same rule as TA Allocation. */
+      var advTxt = el.getAttribute('data-tip-adv');
+      if (advTxt && document.body.classList.contains('uw-advanced-on')) txt = txt + '\n\n' + advTxt;
       activeEl = el; tip.textContent = txt; tip.classList.add('visible');
       el.setAttribute('aria-describedby', 'uwGlobalTooltip');
       pos(el.getBoundingClientRect(), ev && ev.clientX, ev && ev.clientY);

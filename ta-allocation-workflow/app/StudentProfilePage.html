@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Unified Student TA Profile — UW Anthropology</title>
+  <title>Student Profile — UW Anthropology</title>
   <?!= getTaUiStyles_() ?>
   <style>
     :root {
@@ -465,6 +465,53 @@
       border-color: var(--primary);
     }
     body:not(.uw-advanced-on) main.sp-tabbed .card[data-sp-tab]:not(.sp-tab-visible) { display: none; }
+    /* Wave AS item 4: the "needs attention" strip at the top of a profile. */
+    .sp-attention {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: 4px;
+      font-size: 13px;
+      background: var(--ok-bg);
+      border: 1px solid #B7DEC5;
+      border-left: 4px solid var(--ok-fg);
+    }
+    .sp-attention.has-items { background: var(--warn-bg); border-color: var(--gold-soft); border-left-color: var(--warn-fg); }
+    .sp-attention.has-bad { background: #FEF2F2; border-color: #F5C2C2; border-left-color: var(--alert-fg); }
+    .sp-attention-item {
+      font: inherit;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 3px;
+      border: 1px solid var(--gold-soft);
+      background: #fff;
+      color: var(--warn-fg);
+      cursor: pointer;
+      text-align: left;
+    }
+    .sp-attention-item.bad { border-color: #C62828; color: var(--alert-fg); }
+    .sp-attention-item:hover, .sp-attention-item:focus-visible { text-decoration: underline; }
+    .sp-attention-meta { color: var(--muted); font-size: 12.5px; }
+    .sp-attention-link { font: inherit; font-size: 12.5px; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+    /* One colour scheme for to-do status here and on Advising To-Dos. */
+    .todo-status-select {
+      padding: 2px 6px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 3px;
+      border: 1.5px solid var(--border);
+      cursor: pointer;
+    }
+    .todo-status-select.st-not-started, .tag.st-not-started { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--gold-soft); }
+    .todo-status-select.st-in-progress, .tag.st-in-progress { background: var(--tint); color: var(--dark); border-color: var(--primary); }
+    .todo-status-select.st-completed, .tag.st-completed { background: var(--ok-bg); color: var(--ok-fg); border-color: #B7DEC5; }
+    .todo-due-overdue { color: var(--alert-fg); font-weight: 700; }
+    .timeline-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+    .timeline-legend .swatch { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 2px; vertical-align: -2px; margin-right: 5px; }
     .p37-top-banner {
       display: flex;
       flex-wrap: wrap;
@@ -825,7 +872,7 @@
       cursor: pointer;
     }
     .pf-check-row input[type="checkbox"] { margin-top: 2px; width: auto; flex: 0 0 auto; }
-    /* Graduate Student Directory & Header Quick-Switcher (Option A) */
+    /* Students list & Header Quick-Switcher (Option A) */
     .dir-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -935,7 +982,7 @@
   <header>
     <div class="hdr-wrap">
       <div style="flex:1 1 auto;min-width:280px">
-        <div class="hdr-kicker">UW Anthropology · Unified Per-Student TA &amp; Graduate Record (GPC / Admin Only)</div>
+        <div class="hdr-kicker">UW Anthropology · Student Profile (staff only)</div>
         <div class="hdr-name-row">
           <h1 id="hdrName">Loading Student Profile...</h1>
           <div id="hdrSwitcherBox"></div>
@@ -949,8 +996,8 @@
     </div>
   </header>
 
-  <main id="main" data-email="<?= targetEmail ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>">
-    <div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading unified student profile...</div>
+  <main id="main" data-email="<?= targetEmail ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>" data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
+    <div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading the student profile...</div>
   </main>
   <div id="profileTooltip" role="tooltip"></div>
 
@@ -1038,7 +1085,7 @@
         <h3 id="gpaDeleteModalTitle" style="margin:0;color:#991B1B">Delete GPA Meeting Note (Soft Delete)</h3>
         <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaDeleteModal')" data-tip="Cancel deletion and return" aria-label="Close delete dialog">Close</button>
       </div>
-      <div class="pf-warn-box">This removes the note from the student profile timeline. Prior text stays archived in the Master Spreadsheet and Drive attachments stay intact. Only the GPC or original note author may perform this action.</div>
+      <div class="pf-warn-box">This removes the note from the student's profile and from Advising To-Dos. The earlier text is kept on file and attached documents stay in Google Drive. Only the Graduate Program Coordinator or the person who wrote the note can delete it.<span class="uw-adv-only"> The earlier text stays in the GPA_Meeting_Notes tab of the Graduate Review spreadsheet.</span></div>
       <div id="gpaDeleteSummary" style="font-size:12.5px;margin-bottom:10px"></div>
       <div class="pf-field">
         <label for="gpaDeleteReason">Reason for deleting (required, at least 8 characters)</label>
@@ -1046,7 +1093,7 @@
       </div>
       <label class="pf-check-row">
         <input type="checkbox" id="gpaDeleteConfirmCheck" onchange="validateGpaDeleteModalInputs()">
-        <span>I confirm this note should be removed from the student profile timeline; prior text remains archived in the Master Spreadsheet</span>
+        <span>I confirm this note should be removed from the student's profile. The earlier text is kept on file.</span>
       </label>
       <div class="pf-field">
         <label for="gpaDeleteConfirmInput">Type DELETE to confirm:</label>
@@ -1581,6 +1628,22 @@
       return '<a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=ase-doc&section=' + encodeURIComponent(sectionCode)) + '">' + esc(label) + '</a>';
     }
 
+    // What each cell colour of the timeline means. The classes are the ones renderTimelineCell uses.
+    const TIMELINE_LEGEND = [
+      { cls: 'cf-husky', words: 'TA course in a guaranteed funding quarter' },
+      { cls: 'cf-gold', words: 'TA course, not a guaranteed quarter' },
+      { cls: 'cf-warn', words: 'Guaranteed funding, no TA course yet' },
+      { cls: 'cf-alert', words: 'Guaranteed quarter, TA offer declined' },
+      { cls: 'cf-muted', words: 'Nothing recorded' }
+    ];
+    function timelineLegendHtml() {
+      return '<div class="timeline-legend" id="timelineLegend" aria-label="What the timeline colours mean">' +
+        TIMELINE_LEGEND.map(entry =>
+          '<span><span class="swatch ' + esc(entry.cls) + '" aria-hidden="true"></span>' + esc(entry.words) + '</span>'
+        ).join('') +
+      '</div>';
+    }
+
     function renderTimelineCell(slot, titlesMap) {
       if (!slot) return '<td class="timeline-cell cf-muted">—</td>';
       const funded = Boolean(slot.funded);
@@ -1606,7 +1669,7 @@
       if (course && status !== 'DECLINED') {
         const cls = funded ? 'cf-husky' : 'cf-gold';
         return '<td class="timeline-cell ' + cls + '">' + star + courseSpan(course, titlesMap) +
-          (status ? '<div class="muted" style="font-size:11px;font-weight:400">' + esc(status) + '</div>' : '') +
+          (status ? '<div class="muted" style="font-size:11px;font-weight:400">' + esc(statusWords(status)) + '</div>' : '') +
           iconStrip + '</td>';
       }
       if (funded && status === 'DECLINED') {
@@ -1818,7 +1881,7 @@
           '<table><tbody>' +
             '<tr>' +
               '<th style="width:22%">Enrollment &amp; Approved Leave Status</th>' +
-              '<td class="' + leaveCellCls + '" style="width:28%">' + esc(leaveInfo.leaveLabel) + (g.enrollmentStatus && leaveInfo.leaveState === 'INACTIVE' ? (' <span class="muted">(' + esc(g.enrollmentStatus) + ')</span>') : '') + (g.lastEnrolledQtr ? (' <span class="muted">· Last enrolled ' + esc(g.lastEnrolledQtr) + '</span>') : '') + '</td>' +
+              '<td class="' + leaveCellCls + '" style="width:28%">' + esc(leaveInfo.leaveLabel) + (g.enrollmentStatus && leaveInfo.leaveState === 'INACTIVE' ? (' <span class="muted">(' + esc(statusWords(g.enrollmentStatus)) + ')</span>') : '') + (g.lastEnrolledQtr ? (' <span class="muted">· Last enrolled ' + esc(g.lastEnrolledQtr) + '</span>') : '') + '</td>' +
               '<th style="width:22%">Current Quarter Credits</th>' +
               '<td class="' + credCellCls + '" style="width:28%">' + esc(credCellText) + '</td>' +
             '</tr>' +
@@ -1881,6 +1944,7 @@
       const fundingTimelineCardHtml =
         '<div class="card" id="secTaFunding" data-sp-tab="funding">' +
           '<h2>Multi-Year Guaranteed Funding &amp; TA Teaching Timeline <small>★ = guaranteed funding · 📄 Eval PDF · 🕒 Timesheet · 📋 Job Description</small></h2>' +
+          (timeline.length ? timelineLegendHtml() : '') +
           timelineHtml +
         '</div>';
 
@@ -1896,7 +1960,7 @@
       ].map(pair => {
         const v = String(pair[1] || '—').toUpperCase();
         const cls = v === 'YES' ? 'ok' : (v === 'NO' ? 'alert' : '');
-        return '<span class="tag ' + cls + '">' + pair[0] + ': ' + esc(v) + '</span>';
+        return '<span class="tag ' + cls + '">' + pair[0] + ': ' + esc(v === '—' ? v : statusWords(v)) + '</span>';
       }).join(' ');
 
       function buildCourseMiniTable(list, emptyMsg) {
@@ -1927,11 +1991,11 @@
           '</details>' +
           '<details class="elig-acc">' +
             '<summary>Satisfies (' + satCourses.length + ' course' + (satCourses.length === 1 ? '' : 's') + ')</summary>' +
-            '<div class="elig-acc-body">' + buildCourseMiniTable(satCourses, 'No active-cycle courses marked Satisfies yet.') + '</div>' +
+            '<div class="elig-acc-body">' + buildCourseMiniTable(satCourses, 'No courses marked Satisfies for this academic year yet.') + '</div>' +
           '</details>' +
           '<details class="elig-acc">' +
             '<summary>Relevant (' + relCourses.length + ' course' + (relCourses.length === 1 ? '' : 's') + ')</summary>' +
-            '<div class="elig-acc-body">' + buildCourseMiniTable(relCourses, 'No active-cycle courses marked Relevant To.') + '</div>' +
+            '<div class="elig-acc-body">' + buildCourseMiniTable(relCourses, 'No courses marked Relevant To for this academic year.') + '</div>' +
           '</details>' +
         '</div>';
 
@@ -1947,30 +2011,42 @@
       const buildFundingStatusTip = (stCode, selfQ, parsedQ, effQ, snippet) => {
         const up = String(stCode || '').toUpperCase().trim();
         if (up === 'MISMATCH') {
-          return 'Funding Mismatch: Self-reported guaranteed quarters (' + (selfQ || 'None') + ') do not match the OCR-parsed offer letter / ledger (' + (parsedQ || effQ || 'None') + ').' +
+          return 'Letter differs: the guaranteed quarters the student reported (' + (selfQ || 'None') + ') do not match the offer letter or the Funding Ledger (' + (parsedQ || effQ || 'None') + ').' +
             (snippet ? (' Excerpt: "' + snippet.slice(0, 140) + '"') : '') +
-            ' To resolve: open the Offer Letter PDF, confirm the guaranteed quarters, and update Verified_Funded_AU/WI/SP and Funding_Verification_Status to GPC_VERIFIED in the Applications sheet (or click Verify in the Funding Ledger below).';
+            ' To fix this: open the Offer Letter PDF, confirm the guaranteed quarters, then choose Confirm funding on the row of this student in the Workbench (Applications tab).';
         }
         if (up === 'NEEDS_REVIEW' || up === 'AUTO_PARSED') {
-          return 'Needs GPC Verification: Offer letter quarters (' + (parsedQ || effQ || 'unspecified') + ') require manual confirmation. To resolve: open the Offer Letter PDF, check AU/WI/SP boxes in the Funding Ledger below, and click Verify.';
+          return 'Needs checking: the offer letter quarters (' + (parsedQ || effQ || 'unspecified') + ') have not been confirmed by a person. To fix this: open the Offer Letter PDF, tick the AU, WI and SP boxes in the Funding Ledger below, and click Verify.';
         }
         if (up === 'MISSING_LETTER') {
-          return 'Missing Funding Offer Letter: Student claimed guaranteed funding (' + (selfQ || 'unspecified') + ') without an offer letter on file. To resolve: request the offer letter PDF from the student or verify existing terms in Student_Funding_Ledger.';
+          return 'Letter missing: the student reported guaranteed funding (' + (selfQ || 'unspecified') + ') and no offer letter is on file. To fix this: ask the student for the offer letter PDF, or check the terms already in the Funding Ledger below.';
         }
-        return 'Active cycle funding verification status: ' + (stCode || 'NONE');
+        return 'Funding check for this academic year: ' + statusWords(stCode || 'NONE');
+      };
+      // The technical detail of the same tips, shown in Advanced only.
+      const buildFundingStatusAdvTip = (stCode) => {
+        const up = String(stCode || '').toUpperCase().trim();
+        if (up === 'MISMATCH') {
+          return 'The same can be done by hand: set Verified_Funded_AU/WI/SP and set Funding_Verification_Status to GPC_VERIFIED in the Applications tab of the Master Spreadsheet.';
+        }
+        if (up === 'MISSING_LETTER') {
+          return 'The terms are in the Student_Funding_Ledger tab of the Master Spreadsheet.';
+        }
+        return '';
       };
       const fSelfStr = f && f.selfReportedQuarters ? ['AU', 'WI', 'SP'].filter(q => f.selfReportedQuarters[q]).join(', ') : '';
       const fEffStr = f && f.effectiveQuarters ? ['AU', 'WI', 'SP'].filter(q => f.effectiveQuarters[q]).join(', ') : '';
       const fStatusTip = f ? buildFundingStatusTip(f.status, fSelfStr, f.parsedQuarters, fEffStr, f.snippet) : '';
+      const fStatusAdvTip = f ? buildFundingStatusAdvTip(f.status) : '';
 
-      const activeFundingLabel = activeCycleLabel ? ('Active Cycle (' + esc(activeCycleLabel) + ') Verification:') : 'Active Cycle Verification:';
+      const activeFundingLabel = activeCycleLabel ? ('Funding check for ' + esc(activeCycleLabel) + ':') : 'Funding check for this academic year:';
       const activeFundingLine = f
-        ? '<p style="margin-top:0"><strong>' + activeFundingLabel + '</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '">' + esc(f.status) + '</span> ' +
+        ? '<p style="margin-top:0"><strong>' + activeFundingLabel + '</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '"' + (fStatusAdvTip ? (' data-tip-adv="' + esc(fStatusAdvTip) + '"') : '') + '>' + esc(statusWords(f.status)) + '</span> ' +
           '<strong>Quarters:</strong> ' + (fEffStr || 'None') +
           (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') +
           editAppsLinkHtml + '</p>' +
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
-        : '<p class="muted" style="margin-top:0">No ' + (activeCycleLabel ? esc(activeCycleLabel) : 'active-cycle') + ' funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
+        : '<p class="muted" style="margin-top:0">No ' + (activeCycleLabel ? esc(activeCycleLabel) : 'current-year') + ' funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
 
       const fundingLedgerEditGuideHtml =
         '<div id="fundingLedgerEditGuide" class="ledger-edit-guide uw-adv-only">' +
@@ -1978,7 +2054,7 @@
           '<a target="_blank" rel="noopener" href="' + esc(fundingLedgerSheetUrl) + '" data-tip="Opens the Master Spreadsheet Student_Funding_Ledger tab to edit rows or undo verification." aria-label="Edit in Student_Funding_Ledger">Edit in Student_Funding_Ledger ↗</a>' +
         '</div>';
       const ledgerTable = ledger.length
-        ? '<table><thead><tr><th>Cycle</th><th>Type</th><th>AU</th><th>WI</th><th>SP</th><th>Verification</th><th>Excerpt &amp; File</th></tr></thead><tbody>' +
+        ? '<table><thead><tr><th>Academic Year</th><th>Type</th><th>AU</th><th>WI</th><th>SP</th><th>Verification</th><th>Excerpt &amp; File</th></tr></thead><tbody>' +
             ledger.map((r, idx) => {
               const fAuBool = Boolean(r.fundedAU);
               const fWiBool = Boolean(r.fundedWI);
@@ -1993,20 +2069,21 @@
                     '<label><input type="checkbox" id="fl_au_' + idx + '"' + (fAuBool ? ' checked' : '') + '>AU</label>' +
                     '<label><input type="checkbox" id="fl_wi_' + idx + '"' + (fWiBool ? ' checked' : '') + '>WI</label>' +
                     '<label><input type="checkbox" id="fl_sp_' + idx + '"' + (fSpBool ? ' checked' : '') + '>SP</label>' +
-                    '<button type="button" class="btn-sm-verify" id="btnVerifyLedger_' + idx + '" onclick="verifyProfileLedgerRow(' + idx + ', this)" data-tip="Confirm AU/WI/SP quarters and mark this funding ledger row GPC_VERIFIED" aria-label="Verify funding ledger row">Verify</button>' +
+                    '<button type="button" class="btn-sm-verify" id="btnVerifyLedger_' + idx + '" onclick="verifyProfileLedgerRow(' + idx + ', this)" data-tip="Confirm the AU, WI and SP quarters of this row." data-tip-adv="The row is marked GPC_VERIFIED in the Student_Funding_Ledger tab of the Master Spreadsheet." aria-label="Verify funding ledger row">Verify</button>' +
                   '</div>'
                 : '';
               const rowQStr = [fAuBool ? 'AU' : '', fWiBool ? 'WI' : '', fSpBool ? 'SP' : ''].filter(Boolean).join(', ') || 'None';
               const rowVerTip = (stUp === 'MISMATCH' || stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED')
                 ? buildFundingStatusTip(r.verificationStatus, rowQStr, rowQStr, rowQStr, r.parsedSnippet || '')
                 : '';
+              const rowVerAdvTip = rowVerTip ? buildFundingStatusAdvTip(r.verificationStatus) : '';
               return '<tr>' +
                 '<td class="num"><strong>' + esc(r.cycleId) + '</strong></td>' +
                 '<td>' + esc(r.fundingType || 'TA') + '</td>' +
-                '<td class="' + (fAu === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fAu + '</td>' +
-                '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fWi + '</td>' +
-                '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + fSp + '</td>' +
-                '<td class="' + statusCellClass(r.verificationStatus) + '"' + (rowVerTip ? (' data-tip="' + esc(rowVerTip) + '" aria-label="' + esc(rowVerTip) + '"') : '') + '>' + esc(r.verificationStatus) + verifyControlsHtml + '</td>' +
+                '<td class="' + (fAu === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + statusWords(fAu) + '</td>' +
+                '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + statusWords(fWi) + '</td>' +
+                '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + statusWords(fSp) + '</td>' +
+                '<td class="' + statusCellClass(r.verificationStatus) + '"' + (rowVerTip ? (' data-tip="' + esc(rowVerTip) + '" aria-label="' + esc(rowVerTip) + '"') : '') + (rowVerAdvTip ? (' data-tip-adv="' + esc(rowVerAdvTip) + '"') : '') + '>' + esc(statusWords(r.verificationStatus)) + verifyControlsHtml + '</td>' +
                 '<td class="muted">' + (r.fileUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.fileUrl) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
                 '</tr>';
             }).join('') +
@@ -2015,7 +2092,7 @@
 
       const sec2Html =
         '<div class="card" data-sp-tab="funding">' +
-          '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' ledger cycle(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
+          '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' academic year(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
           fundingLedgerEditGuideHtml + activeFundingLine + ledgerTable +
         '</div>';
 
@@ -2028,7 +2105,7 @@
                 '<td>' + courseSpan(o.Course_Code, titlesMap) + '</td>' +
                 '<td>' + esc(o.Offer_Type) + '</td>' +
                 '<td class="num">' + esc(String(o.Offered_At || '').slice(0, 10)) + '</td>' +
-                '<td class="' + statusCellClass(o.Response_Status) + '">' + esc(o.Response_Status) + '</td>' +
+                '<td class="' + statusCellClass(o.Response_Status) + '">' + esc(statusWords(o.Response_Status)) + '</td>' +
                 '<td class="' + (o.Decline_Reason ? 'cf-alert' : 'cf-muted') + '">' + esc(o.Decline_Reason || '—') + '</td>' +
                 '<td>' + esc(o.Student_Note || '—') + '</td>' +
                 '<td>' + esc(o.GPC_Notes || '—') + '</td>' +
@@ -2051,7 +2128,7 @@
                 '<td class="num">' + esc(e.term) + '</td>' +
                 '<td>' + courseSpan(e.courseCode, titlesMap) + '</td>' +
                 '<td>' + esc(e.profName) + '</td>' +
-                '<td class="' + statusCellClass(e.status) + '">' + esc(e.status) + '</td>' +
+                '<td class="' + statusCellClass(e.status) + '">' + esc(statusWords(e.status)) + '</td>' +
                 '<td class="' + (e.timesheetUploaded ? 'cf-ok' : 'cf-warn') + '">' + (e.timesheetUploaded ? 'Uploaded' : 'Pending') + '</td>' +
                 '<td>' + (e.finalPdfLink ? '<a target="_blank" rel="noopener" href="' + esc(e.finalPdfLink) + '">Open PDF ↗</a>' : '—') + '</td>' +
               '</tr>'
@@ -2085,7 +2162,7 @@
               return '<tr>' +
                 '<td class="num">' + esc(c.quarter || c.cycleId || '—') + '</td>' +
                 '<td>' + courseSpan(c.courseCode, titlesMap) + '</td>' +
-                '<td class="' + statusCellClass(c.status) + '">' + esc(c.status || '—') + statusSub + '</td>' +
+                '<td class="' + statusCellClass(c.status) + '">' + esc(c.status ? statusWords(c.status) : '—') + statusSub + '</td>' +
                 (checkInResponsesVisible ? ('<td>' + esc(c.goingWell || '—') + '</td>') : checkInWithheldCell) +
                 (checkInResponsesVisible ? ('<td>' + esc(c.couldBeImproved || '—') + '</td>') : checkInWithheldCell) +
                 tsCell +
@@ -2118,12 +2195,12 @@
         '<span class="summary-item"><strong>' + esc(k) + ':</strong> ' + esc(arCounts.byRating[k]) + '</span>'
       ).join('');
       const arTable = (ar.items || []).length
-        ? '<table><thead><tr><th>Cycle</th><th>Review Type</th><th>Status</th><th>Rating</th><th>Due</th><th>Updated</th><th>Final PDF</th></tr></thead><tbody>' +
+        ? '<table><thead><tr><th>Academic Year</th><th>Review Type</th><th>Status</th><th>Rating</th><th>Due</th><th>Updated</th><th>Final PDF</th></tr></thead><tbody>' +
             ar.items.map(r =>
               '<tr>' +
                 '<td class="num"><strong>' + esc(r.cycle) + '</strong></td>' +
                 '<td>' + esc(r.type) + '</td>' +
-                '<td class="' + statusCellClass(r.status) + '">' + esc(r.status) + '</td>' +
+                '<td class="' + statusCellClass(r.status) + '">' + esc(statusWords(r.status)) + '</td>' +
                 '<td class="' + ratingCellClass(r.rating) + '">' + esc(r.rating || '—') + '</td>' +
                 '<td class="num">' + esc(String(r.dueDate || '').slice(0, 10) || '—') + '</td>' +
                 '<td class="num">' + esc(String(r.updatedAt || '').slice(0, 10) || '—') + '</td>' +
@@ -2198,7 +2275,7 @@
           histHtml +
         '</div>';
 
-      const policy37BannerHtml = buildPolicy37TopBannerHtml(p.policy37);
+      const attentionStripHtml = buildAttentionStripHtml(p, todayIsoDate());
       const gpaLogHtml = buildGpaMeetingLogSectionHtml(p.gpaMeetingLog);
       const policy37SecHtml = buildPolicy37SectionHtml(p);
 
@@ -2229,16 +2306,17 @@
       const mainEl = document.getElementById('main');
       if (mainEl && mainEl.classList) mainEl.classList.add('sp-tabbed');
       mainEl.innerHTML =
-        jumpBarHtml + policy37BannerHtml + kpiHtml + profileTabBarHtml + mygradCardHtml + milestonesCardHtml +
+        jumpBarHtml + attentionStripHtml + kpiHtml + profileTabBarHtml + mygradCardHtml + milestonesCardHtml +
         gpaLogHtml +
         sec1Html + fundingTimelineCardHtml + sec2Html + sec6Html + sec3Html + sec4Html +
         sec5Html + policy37SecHtml;
 
-      const initHash = (typeof window !== 'undefined' && window.location && window.location.hash) ? String(window.location.hash).toLowerCase() : '';
-      let initTab = 'overview';
-      if (initHash === '#sectafunding') initTab = 'funding';
-      else if (initHash === '#secpolicy37' || INITIAL_SECTION === 'policy37-audit' || INITIAL_PREFILL_P37 === 'advisor_committee_audit') initTab = 'reviews';
-      setProfileTab(initTab);
+      if (!PROFILE_TAB) {
+        const initHash = (typeof window !== 'undefined' && window.location && window.location.hash) ? String(window.location.hash) : '';
+        const namedTab = (mainEl && mainEl.dataset && mainEl.dataset.tab) ? mainEl.dataset.tab : '';
+        PROFILE_TAB = openingProfileTab(namedTab, initHash, INITIAL_SECTION, INITIAL_PREFILL_P37);
+      }
+      setProfileTab(PROFILE_TAB);
 
       restoreGpaDraftIfPresent();
       onPolicy37StageChange();
@@ -2248,8 +2326,325 @@
       }
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Wave AS item 4: status words, dates in words, the open tab, and the "needs attention" strip
+    // ---------------------------------------------------------------------------------------
+
+    // Words for the status codes this page shows. The saved codes are unchanged. Codes the
+    // Workbench also shows use the same words there (a test keeps the two in step).
+    const SP_STATUS_WORDS = {
+      PROPOSED: 'Proposed',
+      READY_TO_NOTIFY: 'Ready to send',
+      OFFER_SENT: 'Sent, waiting for the TA',
+      CHANGE_PENDING: 'Change to send',
+      CHANGE_SENT: 'Change sent',
+      ACCEPTED: 'Accepted',
+      DECLINED: 'Declined',
+      ACTIVE: 'Active',
+      COMPLETED: 'Completed',
+      CANCELLED: 'Cancelled',
+      CANCELED: 'Cancelled',
+      UNPLACED: 'Not placed',
+      NOT_SENT: 'Not sent',
+      SENT: 'Sent',
+      PENDING: 'Waiting for a reply',
+      INVITED: 'Invited',
+      SUBMITTED: 'Submitted',
+      REVIEWED: 'Read',
+      DRAFT: 'Draft',
+      INSTRUCTOR_PENDING: 'With the instructor',
+      TA_REVIEW_PENDING: 'With the TA',
+      NOT_STARTED: 'Not started',
+      NONE: 'None claimed',
+      PENDING_OCR: 'Not compared with the letter yet',
+      UNVERIFIED: 'Not checked',
+      NEEDS_REVIEW: 'Needs checking',
+      AUTO_PARSED: 'Read from the letter, needs checking',
+      AUTO_MATCHED: 'Letter agrees',
+      MISMATCH: 'Letter differs',
+      MISSING_LETTER: 'Letter missing',
+      VERIFIED: 'Confirmed',
+      GPC_VERIFIED: 'Confirmed by the coordinator',
+      EXEMPT: 'Exempt',
+      INACTIVE: 'Inactive',
+      GRADUATED: 'Graduated',
+      WITHDRAWN: 'Withdrawn',
+      ON_LEAVE: 'On leave',
+      YES: 'Yes',
+      NO: 'No',
+      EDIT: 'Edited',
+      HIDE: 'Hidden',
+      UNHIDE: 'Restored',
+      DELETE: 'Deleted'
+    };
+
+    // A status code in words: this page's own words first, then the shared ones, then plain lower case.
+    function statusWords(code) {
+      const raw = String(code || '').trim();
+      const key = raw.toUpperCase().replace(/\s+/g, '_');
+      if (!key) return '';
+      if (SP_STATUS_WORDS[key]) return SP_STATUS_WORDS[key];
+      if (typeof uwHumanStatus === 'function') {
+        const shared = uwHumanStatus(key);
+        if (shared && shared !== key) return shared;
+      }
+      // Text that is not written as a code (it has lower-case letters) is shown as it is.
+      if (raw !== raw.toUpperCase()) return raw;
+      const spaced = key.replace(/_/g, ' ').toLowerCase();
+      return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+    }
+
+    // "2026-12-05" (or a full timestamp) as "5 December 2026"; '' when the value is not a date.
+    // A date with no time is read as that calendar day, never shifted by the time zone.
+    function dateWords(isoStr) {
+      const text = String(isoStr || '').trim();
+      const dayOnly = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const when = dayOnly ? new Date(Number(dayOnly[1]), Number(dayOnly[2]) - 1, Number(dayOnly[3])) : new Date(text);
+      if (!text || isNaN(when.getTime())) return '';
+      return when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    // Whole days from one "YYYY-MM-DD" day to another (positive when the second is later); null if either is not a date.
+    function daysBetweenDays(fromIso, toIso) {
+      const from = String(fromIso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const to = String(toIso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!from || !to) return null;
+      const fromMs = Date.UTC(Number(from[1]), Number(from[2]) - 1, Number(from[3]));
+      const toMs = Date.UTC(Number(to[1]), Number(to[2]) - 1, Number(to[3]));
+      return Math.round((toMs - fromMs) / 86400000);
+    }
+
+    function countWords(count, one, many) {
+      return count + ' ' + (count === 1 ? one : many);
+    }
+
+    // A to-do that still needs doing: not completed, not archived, and not an "NA" placeholder row.
+    function todoIsOpen(t) {
+      const status = String((t && (t.status || t.Status)) || 'Not started');
+      if (status === 'Completed' || status === 'Archived') return false;
+      return !(t && t.isNaPlaceholder);
+    }
+
+    // The same rule Advising To-Dos uses: an open to-do whose due day is before today.
+    function todoIsOverdue(t, todayIso) {
+      const due = String((t && (t.dueDate || t.Due_Date)) || '').slice(0, 10);
+      return Boolean(due && todoIsOpen(t) && due < String(todayIso || '').slice(0, 10));
+    }
+
+    // The four tabs of a profile. The open one is kept here, in the page only (nothing is stored
+    // in the browser), so a reload after an action does not send the person back to the first tab.
+    const PROFILE_TAB_KEYS = ['overview', 'funding', 'reviews', 'all'];
+    let PROFILE_TAB = '';
+
+    // The tab to open on the first draw: the one named in the address, else the one the address's
+    // section or "#..." points at, else the first.
+    function openingProfileTab(namedTab, hash, section, prefill) {
+      const named = String(namedTab || '').trim().toLowerCase();
+      if (PROFILE_TAB_KEYS.indexOf(named) !== -1) return named;
+      const anchor = String(hash || '').toLowerCase();
+      if (anchor === '#sectafunding') return 'funding';
+      if (anchor === '#secpolicy37' || section === 'policy37-audit' || prefill === 'advisor_committee_audit') return 'reviews';
+      return 'overview';
+    }
+
+    // Opens a tab and brings one of its sections into view.
+    function openProfileSection(tabKey, sectionId) {
+      setProfileTab(tabKey);
+      const section = document.getElementById(sectionId);
+      if (section && typeof section.scrollIntoView === 'function') section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    /**
+     * What needs attention for one student, worked out from the profile the page already has
+     * (no extra read). Meeting notes and to-dos reach the Graduate Program Advisor and Coordinator
+     * only, so for other staff those two parts are left out, never shown as "none".
+     */
+    function profileAttention(p, todayIso) {
+      const profile = p || {};
+      const log = profile.gpaMeetingLog || {};
+      const canSeeNotes = Boolean(log.canAccess);
+      const notes = Array.isArray(log.notes) ? log.notes : [];
+      const items = [];
+
+      if (canSeeNotes) {
+        const todos = [];
+        notes.forEach(n => { (Array.isArray(n.todos) ? n.todos : []).forEach(t => todos.push(t)); });
+        const openCount = todos.filter(todoIsOpen).length;
+        const overdueCount = todos.filter(t => todoIsOverdue(t, todayIso)).length;
+        if (openCount) {
+          items.push({
+            kind: 'todos',
+            tone: overdueCount ? 'bad' : 'warn',
+            text: countWords(openCount, 'open to-do', 'open to-dos') + (overdueCount ? ', ' + overdueCount + ' overdue' : ''),
+            tab: 'overview',
+            section: 'secGpaMeetingLog'
+          });
+        }
+      }
+
+      const flags = (profile.gradRecord && Array.isArray(profile.gradRecord.milestoneFlags)) ? profile.gradRecord.milestoneFlags : [];
+      if (flags.length) {
+        items.push({
+          kind: 'milestones',
+          tone: 'warn',
+          text: countWords(flags.length, 'milestone flag', 'milestone flags') + ': ' + flags.map(f => String(f.label || f.code || '')).join('; '),
+          tab: 'overview',
+          section: 'secMilestones'
+        });
+      }
+
+      const p37 = profile.policy37 || {};
+      if (p37.latestActive) {
+        const action = p37.latestActive;
+        const stage = String(action.stageLabel || action.stage || 'Academic Alert');
+        const effective = dateWords(String(action.effectiveDate || '').slice(0, 10));
+        const deadline = dateWords(String(action.resolutionDeadline || '').slice(0, 10));
+        const days = (p37.daysRemaining === null || p37.daysRemaining === undefined) ? null : Number(p37.daysRemaining);
+        let timeText = '';
+        if (p37.isOverdue && days !== null) timeText = 'overdue by ' + countWords(Math.abs(days), 'day', 'days');
+        else if (days !== null) timeText = countWords(days, 'day', 'days') + ' left';
+        const details = [];
+        if (effective) details.push('effective ' + effective);
+        if (deadline) details.push('resolve by ' + deadline);
+        if (timeText) details.push(timeText);
+        details.push(p37.blocksTaEligibility ? 'not eligible to TA' : 'eligible to TA');
+        items.push({
+          kind: 'policy37',
+          tone: (p37.blocksTaEligibility || p37.isOverdue) ? 'bad' : 'warn',
+          text: 'Policy 3.7: ' + stage + ' (' + details.join(', ') + ')',
+          tab: 'reviews',
+          section: 'secPolicy37'
+        });
+      }
+
+      let lastMeetingText = '';
+      if (canSeeNotes) {
+        const lastDay = notes.length ? String(notes[0].meetingDate || notes[0].Meeting_Date || notes[0].createdAt || '').slice(0, 10) : '';
+        const lastWords = dateWords(lastDay);
+        const daysAgo = daysBetweenDays(lastDay, todayIso);
+        if (!lastWords) lastMeetingText = 'No meeting recorded';
+        else if (daysAgo === null || daysAgo < 0) lastMeetingText = 'Last meeting ' + lastWords;
+        else if (daysAgo === 0) lastMeetingText = 'Last meeting today (' + lastWords + ')';
+        else lastMeetingText = 'Last meeting ' + lastWords + ' (' + countWords(daysAgo, 'day', 'days') + ' ago)';
+      }
+
+      return { items: items, canSeeNotes: canSeeNotes, lastMeetingText: lastMeetingText };
+    }
+
+    // The strip at the top of a profile. Each item opens the tab and section where the work is.
+    function buildAttentionStripHtml(p, todayIso) {
+      const attention = profileAttention(p, todayIso);
+      // The Policy 3.7 item opens its section the way the old banner did (with the form open).
+      const itemsHtml = attention.items.map(item =>
+        '<button type="button" class="sp-attention-item ' + esc(item.tone) + '" data-attention="' + esc(item.kind) + '" onclick="' + (item.kind === 'policy37' ? 'openPolicy37Section()' : ('openProfileSection(\'' + esc(item.tab) + '\',\'' + esc(item.section) + '\')')) + '">' + esc(item.text) + '</button>'
+      ).join('');
+      let leadHtml = '';
+      if (attention.items.length) {
+        leadHtml = '<strong>Needs attention:</strong>';
+      } else if (attention.canSeeNotes) {
+        leadHtml = '<strong>Nothing needs attention.</strong> <span class="sp-attention-meta">No open to-dos, milestone flags or Policy 3.7 action.</span>';
+      } else {
+        leadHtml = '<strong>No milestone flags or Policy 3.7 action.</strong>';
+      }
+      const meetingHtml = attention.lastMeetingText
+        ? '<button type="button" class="sp-attention-meta sp-attention-link" onclick="openProfileSection(\'overview\',\'secGpaMeetingLog\')">' + esc(attention.lastMeetingText) + '</button>'
+        : '';
+      const privacyHtml = attention.canSeeNotes
+        ? ''
+        : '<span class="sp-attention-meta">Meeting notes and to-dos are shown to the Graduate Program Advisor and Graduate Program Coordinator only.</span>';
+      const hasBad = attention.items.some(item => item.tone === 'bad');
+      return '<div id="attentionStrip" class="sp-attention' + (attention.items.length ? ' has-items' : '') + (hasBad ? ' has-bad' : '') + '" role="status" aria-live="polite">' +
+        leadHtml + itemsHtml + meetingHtml + privacyHtml +
+      '</div>';
+    }
+
+    // Draws the strip again from what the page holds now (after a note or a to-do changed in place).
+    function refreshAttentionStrip() {
+      const strip = document.getElementById('attentionStrip');
+      if (!strip || !CURRENT_PROFILE) return;
+      strip.outerHTML = buildAttentionStripHtml(CURRENT_PROFILE, todayIsoDate());
+    }
+
+    // The status menu of one to-do. Its three values are the ones saved in the advising records.
+    const TODO_STATUS_CHOICES = ['Not started', 'In progress', 'Completed'];
+    function todoStatusClass(status) {
+      if (status === 'Completed') return 'st-completed';
+      if (status === 'In progress') return 'st-in-progress';
+      return 'st-not-started';
+    }
+    function todoStatusSelectHtml(t) {
+      const todoId = String((t && (t.todoId || t.Todo_ID)) || '').trim();
+      const status = String((t && (t.status || t.Status)) || 'Not started');
+      const optionsHtml = TODO_STATUS_CHOICES.map(choice =>
+        '<option value="' + esc(choice) + '"' + (choice === status ? ' selected' : '') + '>' + esc(choice) + '</option>'
+      ).join('');
+      return '<select class="todo-status-select ' + todoStatusClass(status) + '" data-todo-id="' + esc(todoId) + '" data-was="' + esc(status) + '" onchange="changeTodoStatus(this)" aria-label="Status of this to-do" data-tip="Change the status of this to-do. It is saved at once.">' + optionsHtml + '</select>';
+    }
+
+    // The to-do rows to list under one meeting note. A "NA" placeholder row says the meeting had
+    // no to-dos, so it is dropped as soon as the note has a real to-do.
+    function todosToShow(todos) {
+      const list = Array.isArray(todos) ? todos : [];
+      const real = list.filter(t => !(t && t.isNaPlaceholder));
+      return real.length ? real : list;
+    }
+
+    // One to-do line under a meeting note: its status menu, its text and its due day.
+    function todoLineHtml(t, todayIso) {
+      const status = String((t && (t.status || t.Status)) || 'Not started');
+      const text = String((t && (t.taskText || t.Task_Text)) || '');
+      if (t && t.isNaPlaceholder) {
+        return '<li class="muted" style="margin:3px 0">No to-dos from this meeting.</li>';
+      }
+      const todoId = String((t && (t.todoId || t.Todo_ID)) || '').trim();
+      const editable = Boolean(todoId) && status !== 'Archived';
+      const statusHtml = editable
+        ? todoStatusSelectHtml(t)
+        : '<span class="tag ' + todoStatusClass(status) + '">' + esc(status) + '</span>';
+      const due = String((t && (t.dueDate || t.Due_Date)) || '').slice(0, 10);
+      const overdue = todoIsOverdue(t, todayIso);
+      const dueHtml = due
+        ? ' <span class="' + (overdue ? 'todo-due-overdue' : 'muted') + '">(due ' + esc(dateWords(due) || due) + (overdue ? ', overdue' : '') + ')</span>'
+        : '';
+      return '<li style="margin:3px 0">' + statusHtml + ' ' + esc(text) + dueHtml + '</li>';
+    }
+
+    // Saves a new status for one to-do and updates the list and the strip in place (no reload).
+    function changeTodoStatus(selectEl) {
+      if (!selectEl) return;
+      const todoId = String(selectEl.getAttribute('data-todo-id') || '').trim();
+      const previous = String(selectEl.getAttribute('data-was') || '');
+      const chosen = String(selectEl.value || '');
+      if (!todoId || chosen === previous) return;
+      selectEl.disabled = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          const saved = String((res && res.status) || chosen);
+          const notes = (CURRENT_PROFILE && CURRENT_PROFILE.gpaMeetingLog && Array.isArray(CURRENT_PROFILE.gpaMeetingLog.notes)) ? CURRENT_PROFILE.gpaMeetingLog.notes : [];
+          notes.forEach(n => {
+            (Array.isArray(n.todos) ? n.todos : []).forEach(t => {
+              if (String(t.todoId || t.Todo_ID || '').trim() !== todoId) return;
+              t.status = saved;
+              t.completedAt = (res && res.completedAt) || '';
+            });
+          });
+          const listEl = document.getElementById('gpaNotesList');
+          if (listEl) listEl.innerHTML = renderGpaNotesListHtml(notes);
+          refreshAttentionStrip();
+          spToast('To-do saved as "' + saved + '".', { type: 'ok' });
+        })
+        .withFailureHandler(e => {
+          selectEl.disabled = false;
+          selectEl.value = previous;
+          spToast('The to-do status was not saved: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .updateGpaTodoStatus(todoId, chosen);
+    }
+
     function setProfileTab(tabKey) {
-      const key = String(tabKey || 'overview').trim();
+      const asked = String(tabKey || 'overview').trim();
+      const key = PROFILE_TAB_KEYS.indexOf(asked) !== -1 ? asked : 'overview';
+      PROFILE_TAB = key;
       const mainEl = document.getElementById('main');
       if (mainEl && mainEl.querySelectorAll) {
         mainEl.querySelectorAll('.card[data-sp-tab]').forEach(card => {
@@ -2699,7 +3094,7 @@
       const entriesHtml = revs.map(r => {
         const ts = String(r.timestamp || '').replace('T', ' ').slice(0, 16);
         return '<div class="gpa-rev-entry">' +
-          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(r.action || 'EDIT') + ')</strong>' +
+          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(statusWords(r.action || 'EDIT')) + ')</strong>' +
             (r.actor ? (' · ' + esc(r.actor)) : '') +
             (ts ? (' · ' + esc(ts)) : '') + '</div>' +
           (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
@@ -2737,14 +3132,7 @@
           : '';
         const todoHtml = todos.length
           ? '<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px">' +
-              todos.map(t => {
-                const st = String(t.status || t.Status || 'Not started');
-                const cls = st === 'Completed' ? 'ok' : (st === 'In progress' ? 'gold' : '');
-                const due = String(t.dueDate || t.Due_Date || '').slice(0, 10);
-                return '<li style="margin:3px 0"><span class="tag ' + cls + '">' + esc(st) + '</span> ' +
-                  esc(t.taskText || t.Task_Text || '') +
-                  (due ? (' <span class="muted">(Due ' + esc(due) + ')</span>') : '') + '</li>';
-              }).join('') +
+              todosToShow(todos).map(t => todoLineHtml(t, todayIsoDate())).join('') +
             '</ul>'
           : '<div class="muted" style="font-size:12px;margin-top:4px">No action items attached.</div>';
 
@@ -2862,6 +3250,7 @@
       if (hidEl) hidEl.innerHTML = renderGpaHiddenNotesHtml(updatedHidden);
       const tagEl = document.getElementById('gpaNotesCountTag');
       if (tagEl) tagEl.textContent = updatedNotes.length + ' note' + (updatedNotes.length === 1 ? '' : 's');
+      refreshAttentionStrip();
     }
 
     function closeGpaMutationModal(modalId) {
@@ -3096,17 +3485,25 @@
         });
     }
 
+    // The Advising To-Dos address filtered to one student (that page reads "student" from its address).
+    function studentTodosUrl(baseUrl, studentEmail) {
+      const base = String(baseUrl || '?view=gpa-todos');
+      const email = String(studentEmail || '').trim().toLowerCase();
+      if (!email) return base;
+      return base + (base.indexOf('?') === -1 ? '?' : '&') + 'student=' + encodeURIComponent(email);
+    }
+
     function buildGpaMeetingLogSectionHtml(gpaLog) {
       if (!gpaLog || !gpaLog.canAccess) return '';
       const notes = Array.isArray(gpaLog.notes) ? gpaLog.notes : [];
       const hiddenNotes = Array.isArray(gpaLog.hiddenNotes) ? gpaLog.hiddenNotes : [];
-      const todosUrl = gpaLog.gpaTodosUrl || '?view=gpa-todos';
+      const todosUrl = studentTodosUrl(gpaLog.gpaTodosUrl, (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL);
       const sheetUrl = gpaLog.sheetUrl || '';
       return '<div class="card" id="secGpaMeetingLog" data-sp-tab="overview">' +
         '<h2>' +
           '<span>GPA Meeting Log <span class="tag" id="gpaNotesCountTag" style="margin-left:6px">' + notes.length + ' note' + (notes.length === 1 ? '' : 's') + '</span></span>' +
           '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
-            '<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(todosUrl) + '" data-tip="Opens the cross-student GPA Meeting To-Do List web app in a new tab" aria-label="Open My GPA To-Do List">Open My GPA To-Do List ↗</a>' +
+            '<a class="pf-btn secondary sm" target="_blank" rel="noopener" href="' + esc(todosUrl) + '" data-tip="Opens Advising To-Dos in a new tab, showing this student only. That page has a button to show every student." aria-label="Open the to-dos of this student on Advising To-Dos">This student on Advising To-Dos ↗</a>' +
             (sheetUrl ? ('<a class="pf-btn secondary sm uw-adv-only" target="_blank" rel="noopener" href="' + esc(sheetUrl) + '" data-tip="Opens the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items" aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>') : '') +
           '</span>' +
         '</h2>' +
@@ -3235,9 +3632,14 @@
       }
       setBtnBusy(btn, true, 'Saving...');
       google.script.run
-        .withSuccessHandler(() => {
+        .withSuccessHandler(res => {
           setBtnBusy(btn, false);
-          loadProfile();
+          if (res && Array.isArray(res.notes)) {
+            applyGpaLogMutationResponse(res);
+            spToast('To-do added to this meeting note.', { type: 'ok' });
+          } else {
+            loadProfile();
+          }
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
@@ -3269,34 +3671,6 @@
       if (sec && typeof sec.scrollIntoView === 'function') {
         sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-    }
-
-    function buildPolicy37TopBannerHtml(p37) {
-      if (!p37 || !p37.latestActive) return '';
-      const act = p37.latestActive;
-      const blocksTa = Boolean(p37.blocksTaEligibility);
-      const cls = blocksTa ? 'p37-top-banner p37-banner-alert' : 'p37-top-banner p37-banner-notice';
-      const stageLbl = act.stageLabel || act.stage || 'Academic Alert';
-      const taTag = blocksTa
-        ? '<span class="tag flag-red-tag">TA-ineligible</span>'
-        : '<span class="tag ok">TA-eligible</span>';
-      let countdownTxt = '';
-      if (p37.isOverdue && p37.daysRemaining !== null && p37.daysRemaining !== undefined) {
-        countdownTxt = 'Overdue by ' + Math.abs(Number(p37.daysRemaining)) + ' day(s)';
-      } else if (p37.daysRemaining !== null && p37.daysRemaining !== undefined) {
-        countdownTxt = Number(p37.daysRemaining) + ' day(s) remaining';
-      }
-      const metaBits = [];
-      if (act.effectiveDate) metaBits.push('Effective ' + String(act.effectiveDate).slice(0, 10));
-      if (act.resolutionDeadline) metaBits.push('Deadline ' + String(act.resolutionDeadline).slice(0, 10));
-      if (countdownTxt) metaBits.push(countdownTxt);
-      return '<div id="policy37TopBanner" class="' + cls + '" role="alert">' +
-        '<div>' +
-          '<strong>UW Policy 3.7 Active Status: ' + esc(stageLbl) + '</strong> ' + taTag +
-          (metaBits.length ? ('<div style="margin-top:3px;font-size:12.5px">' + esc(metaBits.join(' · ')) + '</div>') : '') +
-        '</div>' +
-        '<button type="button" class="pf-btn secondary sm" onclick="openPolicy37Section()" data-tip="Scrolls to the Unsatisfactory Performance and Progress Documentation section below" aria-label="Open Policy 3.7 documentation">Open Policy 3.7 Documentation ↓</button>' +
-      '</div>';
     }
 
     function renderPolicy37HistoryHtml(history) {
@@ -3727,12 +4101,12 @@
           '<div class="hdr-switch-wrap" id="hdrQuickSwitchWrap">' +
             '<input type="search" id="hdrQuickSwitchInput" class="hdr-switch-input" placeholder="Switch student..." ' +
               'autocomplete="off" aria-label="Switch to another student profile" ' +
-              'data-tip="Type a student name or UW NetID to jump straight to another student\'s Unified Profile." ' +
+              'data-tip="Type a student name or UW NetID to open the profile of another student." ' +
               'onfocus="onQuickSwitchFocus()" oninput="renderQuickSwitcherResults()" onkeydown="onQuickSwitchKeydown(event)">' +
             '<div id="hdrQuickSwitchList" class="hdr-switch-dropdown" role="listbox" aria-label="Matching students"></div>' +
           '</div>' +
-          '<a class="hdr-btn" id="hdrStudentDirLink" target="_top" href="' + esc(dirHref) + '" data-tip="Open the full searchable Graduate Student Directory (active, on-leave, and inactive students)." aria-label="Open Graduate Student Directory">Student Directory</a>' +
-          '<a class="hdr-btn gold" id="hdrGpaTodosLink" target="_blank" rel="noopener" href="' + esc(todosHref) + '" data-tip="Open the GPA Meeting To-Do List and advising notes page in a new tab." aria-label="Open GPA Meeting To-Do List">GPA To-Do List ↗</a>' +
+          '<a class="hdr-btn" id="hdrStudentDirLink" target="_top" href="' + esc(dirHref) + '" data-tip="Open the Students list (active, on-leave and inactive students)." aria-label="Open the Students list">Students</a>' +
+          '<a class="hdr-btn gold" id="hdrGpaTodosLink" target="_blank" rel="noopener" href="' + esc(todosHref) + '" data-tip="Open Advising To-Dos, the meeting notes and to-dos of every student, in a new tab." aria-label="Open Advising To-Dos">Advising To-Dos ↗</a>' +
         '</div>';
     }
 
@@ -3866,8 +4240,8 @@
         const progSub = [s.program, s.subfield].filter(Boolean).join(' · ') || '—';
         const statusCls = s.statusGroup === 'on_leave' ? 'tag warn' : (s.statusGroup === 'inactive' ? 'tag' : 'tag ok');
         const statusLbl = s.statusGroup === 'on_leave'
-          ? ('On Leave' + (s.leaveEnds ? (' (ends ' + s.leaveEnds + ')') : ''))
-          : (s.statusGroup === 'inactive' ? s.status : 'Active');
+          ? ('On leave' + (s.leaveEnds ? (' (ends ' + s.leaveEnds + ')') : ''))
+          : (s.statusGroup === 'inactive' ? statusWords(s.status) : 'Active');
         const todoBadge = s.openTodoCount > 0
           ? '<a class="tag warn" style="text-decoration:none" target="_top" href="' + esc(s.profileUrl + '#secGpaMeetingLog') + '" data-tip="Jump straight to this student\'s GPA Advising Meeting Log and open To-Dos." aria-label="Open GPA Advising Log">' + s.openTodoCount + ' open</a>'
           : '<span class="muted">0</span>';
@@ -3875,29 +4249,47 @@
           ? '<a class="dir-act-btn gold" target="_blank" rel="noopener" href="' + esc(s.mygradStudentUrl) + '" data-tip="Open this student directly in UW MyGrad." aria-label="Open MyGrad Student Page">MyGrad ↗</a>'
           : '';
         return '<tr>' +
-          '<td><a class="dir-stu-link" target="_top" href="' + esc(s.profileUrl) + '" data-tip="Open Unified Student Profile for ' + esc(s.name) + '." aria-label="Open Unified Student Profile for ' + esc(s.name) + '">' + esc(s.name) + '</a><div class="muted" style="font-size:11.5px">' + esc(s.email) + '</div></td>' +
+          '<td><a class="dir-stu-link" target="_top" href="' + esc(s.profileUrl) + '" data-tip="Open the profile of ' + esc(s.name) + '." aria-label="Open the profile of ' + esc(s.name) + '">' + esc(s.name) + '</a><div class="muted" style="font-size:11.5px">' + esc(s.email) + '</div></td>' +
           '<td>' + esc(progSub) + '</td>' +
           '<td class="num">' + esc(s.entryQuarter || '—') + '</td>' +
           '<td><span class="' + statusCls + '">' + esc(statusLbl) + '</span></td>' +
           '<td>' + (s.advisorDisplay ? esc(s.advisorDisplay) : '<span class="muted">Not listed</span>') + '</td>' +
           '<td class="num">' + todoBadge + '</td>' +
-          '<td><div class="dir-act-links"><a class="dir-act-btn" target="_top" href="' + esc(s.profileUrl) + '">Unified Profile</a>' + mygradBtn + '</div></td>' +
+          '<td><div class="dir-act-links"><a class="dir-act-btn" target="_top" href="' + esc(s.profileUrl) + '">Open profile</a>' + mygradBtn + '</div></td>' +
         '</tr>';
       }).join('');
     }
 
+    // Wave AS item 1: the next step on the Students list, from the counts the list already has.
+    function buildDirectoryNextStepHtml(counts, gpaTodosUrl) {
+      const c = counts || {};
+      const studentCount = Number(c.withOpenTodos || 0);
+      const todoCount = Number(c.openTodos || 0);
+      const todosLinkHtml = gpaTodosUrl
+        ? ' <a target="_blank" rel="noopener" href="' + esc(gpaTodosUrl) + '" style="color:#1B5E38;font-weight:700">Open Advising To-Dos ↗</a>'
+        : '';
+      if (!studentCount) {
+        return '<strong>Next step:</strong> no student has an open advising to-do. Choose a student below to open their profile.';
+      }
+      const who = studentCount === 1 ? '1 student has' : studentCount + ' students have';
+      const what = todoCount === 1 ? '1 open advising to-do' : todoCount + ' open advising to-dos';
+      return '<strong>Next step:</strong> ' + esc(who + ' ' + what + '.') +
+        ' <button type="button" class="dir-filter-btn" onclick="setDirectoryFilter(\'open_todos\')">Show these students</button>' +
+        todosLinkHtml;
+    }
+
     function renderDirectoryPage(data) {
       DIRECTORY_DATA = data || { students: [], counts: { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 } };
-      const nextDocTitle = 'Graduate Student Directory · UW Anthropology';
+      const nextDocTitle = 'Students · UW Anthropology';
       if (typeof document !== 'undefined') document.title = nextDocTitle;
       const kickerEl = document.querySelector && document.querySelector('.hdr-kicker');
-      if (kickerEl) kickerEl.textContent = 'UW Anthropology · Graduate Student Directory & Advising Entry Point';
+      if (kickerEl) kickerEl.textContent = 'UW Anthropology · Students';
       const hdrName = document.getElementById('hdrName');
-      if (hdrName) hdrName.textContent = 'Graduate Student Directory';
+      if (hdrName) hdrName.textContent = 'Students';
       const counts = DIRECTORY_DATA.counts || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
       const hdrMeta = document.getElementById('hdrMeta');
       if (hdrMeta) {
-        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.inactive + ' inactive · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Click any student to open their Unified Profile';
+        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.inactive + ' inactive · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Choose a student to open their profile';
       }
       const hdrStatus = document.getElementById('hdrStatusBox');
       if (hdrStatus) {
@@ -3908,7 +4300,7 @@
       if (hdrLinks) {
         const links = [];
         if (DIRECTORY_DATA.gpaTodosUrl) {
-          links.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.gpaTodosUrl) + '" data-tip="Open the cross-student GPA Meeting To-Do List in a new tab." aria-label="Open GPA Meeting To-Do List">GPA Meeting To-Do List ↗</a>');
+          links.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.gpaTodosUrl) + '" data-tip="Open Advising To-Dos, the meeting notes and to-dos of every student, in a new tab." aria-label="Open Advising To-Dos">Advising To-Dos ↗</a>');
         }
         if (DIRECTORY_DATA.launchUrl) {
           links.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.launchUrl) + '" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>');
@@ -3918,6 +4310,7 @@
       const mainEl = document.getElementById('main');
       if (mainEl) {
         mainEl.innerHTML =
+          '<div id="dirNextStepCard" class="uw-next-card" role="status">' + buildDirectoryNextStepHtml(counts, DIRECTORY_DATA.gpaTodosUrl) + '</div>' +
           '<section class="card" id="studentDirectoryCard">' +
             '<div class="dir-toolbar">' +
               '<input type="search" id="dirSearchInput" class="dir-search" placeholder="Search by student name, UW NetID, advisor, subfield, or cohort..." autocomplete="off" aria-label="Search graduate students" oninput="onDirectorySearchInput()" onkeydown="onDirectorySearchKeydown(event)">' +
@@ -3940,9 +4333,9 @@
     function loadProfile() {
       if (!TARGET_EMAIL) {
         const hdrName = document.getElementById('hdrName');
-        if (hdrName) hdrName.textContent = 'Graduate Student Directory';
+        if (hdrName) hdrName.textContent = 'Students';
         const mainEl = document.getElementById('main');
-        if (mainEl) mainEl.innerHTML = '<div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading graduate student directory...</div>';
+        if (mainEl) mainEl.innerHTML = '<div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading the Students list...</div>';
         const runner = google.script.run
           .withSuccessHandler(renderDirectoryPage)
           .withFailureHandler(e => {

@@ -510,7 +510,8 @@ test('AB5 + AB6 + AB7 + AB8 + AB10: StudentProfilePage unnumbered headings, exac
 
   // AB6 + AB7: Exact top-to-bottom section order
   const orderedMarkers = [
-    'id="policy37TopBanner"',
+    // Wave AS Part 3: the "needs attention" strip took the place of the Policy 3.7 banner at the top.
+    'id="attentionStrip"',
     'MyGrad Academic &amp; Enrollment Record',
     'Degree Milestones &amp; Quantitative Progress',
     'id="secGpaMeetingLog"',

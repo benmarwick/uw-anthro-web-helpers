@@ -34,7 +34,7 @@ function doGet(e) {
     }
     if (view === 'gpa-todos') {
       if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);
-      return page_('GpaTodosPage', 'GPA Meeting To-Do List', { viewerEmail: eUser });
+      return page_('GpaTodosPage', 'Advising To-Dos', { viewerEmail: eUser, studentFilter: gprStudentFilterParam_(p) });
     }
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
       const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';
@@ -45,6 +45,14 @@ function doGet(e) {
     logError_('WebApp.doGet', err.message, {});
     return message_('Something went wrong opening this page. Please try again, or reply to the email you received.');
   }
+}
+
+/* Wave AS Part 3: the "student" part of an Advising To-Dos address, which limits the page to one
+   student. Only text shaped like an email address reaches the page; anything else is ignored. */
+function gprStudentFilterParam_(params) {
+  const raw = String((params && params.student) || '').trim().toLowerCase();
+  if (!raw || raw.length > 120) return '';
+  return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(raw) ? raw : '';
 }
 
 function page_(file, title, data) {

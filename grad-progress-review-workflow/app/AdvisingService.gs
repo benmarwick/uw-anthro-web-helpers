@@ -474,6 +474,64 @@ function quickAddGpaMeetingNote(payload) {
   });
 }
 
+/* Wave AS Part 3: adds one to-do to a meeting note that already exists, so "+ Add To-Do" on a
+   note row no longer has to create a second note. It takes the same payload as the TA Allocation
+   function of the same name. The student is read from the note itself, never from the page, and
+   the note must still be active. A "NA" placeholder row of the note is left as it is: every page
+   already ignores those rows when a note has a real to-do. */
+function addGpaTodoForNote(payload) {
+  const actor = assertAdminOrGpc_();
+  const p = payload || {};
+  const noteId = advStr_(p.noteId);
+  const claimedEmail = advStr_(p.studentEmail).toLowerCase();
+  const taskText = advStr_(p.taskText || p.text);
+  const dueDate = advIsoDate_(p.dueDate);
+  if (!noteId) throw new Error('Please choose a meeting note first.');
+  if (!taskText) throw new Error('Please enter a to-do item.');
+  if (advIsIgnoredNaTodo_(taskText)) throw new Error('Please describe the to-do. "NA" and "none" mean there is no to-do.');
+  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('The due date must be a calendar date.');
+
+  return advWithLock_(function () {
+    const S = C_().SHEETS;
+    advEnsureSheetHeaders_(S.GPA_MEETING_NOTES);
+    advEnsureSheetHeaders_(S.GPA_TODO_ITEMS);
+    invalidateTable_(S.GPA_MEETING_NOTES);
+    const noteRows = readTable_(S.GPA_MEETING_NOTES) || [];
+    const note = noteRows.find(function (r) { return advStr_(r.Note_ID) === noteId; });
+    if (!note) throw new Error('That meeting note was not found. Refresh the page and try again.');
+    if (advNormalizeRecordStatus_(note.Record_Status) !== 'ACTIVE') {
+      throw new Error('That meeting note is hidden or deleted, so a to-do cannot be added to it.');
+    }
+    const studentEmail = advStr_(note.Student_Email).toLowerCase();
+    if (!studentEmail) throw new Error('That meeting note has no student, so a to-do cannot be added to it.');
+    if (claimedEmail && claimedEmail !== studentEmail) {
+      throw new Error('That meeting note belongs to a different student. Refresh the page and try again.');
+    }
+    const studentName = advStr_(note.Student_Name) || studentEmail;
+    const nowIso = nowIso_();
+    const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+    const todoId = 'TODO-' + nowIso.slice(0, 10).replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+
+    appendObjects_(S.GPA_TODO_ITEMS, [{
+      Todo_ID: todoId,
+      Note_ID: noteId,
+      Student_Email: studentEmail,
+      Student_Name: studentName,
+      Task_Text: taskText,
+      Due_Date: dueDate,
+      Status: 'Not started',
+      Created_By: actor,
+      Created_At: nowIso,
+      Completed_At: '',
+      Updated_At: nowIso
+    }]);
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: 'ADD_GPA_TODO', evaluationId: todoId, details: { studentEmail: studentEmail, noteId: noteId }, actorEmail: actor });
+    }
+    return { ok: true, todoId: todoId, noteId: noteId, studentEmail: studentEmail };
+  });
+}
+
 function editGpaMeetingNote(payload) {
   const actor = assertAdminOrGpc_();
   const p = payload || {};
@@ -584,6 +642,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getGpaTodosPageData,
     updateGpaTodoStatus,
     quickAddGpaMeetingNote,
+    addGpaTodoForNote,
     editGpaMeetingNote,
     hideGpaMeetingNote,
     unhideGpaMeetingNote,

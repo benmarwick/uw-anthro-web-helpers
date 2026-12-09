@@ -551,7 +551,8 @@ test('AA9: POLICY_37_STAGES_, summarizeStudentPolicy37_ countdown/overdue, compo
 
   // StudentProfilePage.html AA9 UI hooks
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
-  assert(profHtml.includes('id="policy37TopBanner"'), 'StudentProfilePage must include #policy37TopBanner');
+  // Wave AS Part 3: the "needs attention" strip took the place of the Policy 3.7 banner and carries the same facts.
+  assert(profHtml.includes('id="attentionStrip"') && profHtml.includes("kind: 'policy37'"), 'StudentProfilePage must show an active Policy 3.7 action in the attention strip');
   assert(profHtml.includes('id="secPolicy37"'), 'StudentProfilePage must include #secPolicy37');
   assert(profHtml.includes('id="policy37ConfirmModal"'), 'StudentProfilePage must include #policy37ConfirmModal');
   assert(profHtml.includes('This is a potentially high-consequence action, please confirm you want to proceed.'),

@@ -135,7 +135,7 @@ function doGet(e) {
     'curation':        { file: 'CurationPage',       title: 'UW Anthropology — ASE Document Editor (' + cycleId + ')' },
     'apply':           { file: 'StudentApplyPage',   title: 'UW Anthropology — Graduate TA Application (' + cycleId + ')' },
     'workbench':       { file: 'WorkbenchPage',      title: 'UW Anthropology — TA Allocation Workbench (' + cycleId + ')' },
-    'student-profile': { file: 'StudentProfilePage', title: 'UW Anthropology — Unified Student TA Profile' },
+    'student-profile': { file: 'StudentProfilePage', title: 'UW Anthropology — Students' },
     'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
     'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
     'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + cycleId + ')' },
