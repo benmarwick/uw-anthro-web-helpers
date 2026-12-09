@@ -57,8 +57,8 @@
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-size:12.5px">
         <div>Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a></div>
         <a id="lnkLaunchBack" class="btn secondary" target="_blank" rel="noopener" href="?view=launch"
-           data-tip="Open the GPC Launch Control Center in a new tab to inspect all Safe-Mode sandbox evaluations."
-           aria-label="Open Launch Control Center">Launch Control Center ↗</a>
+           data-tip="Open Launch in a new tab to inspect all Safe-Mode sandbox evaluations."
+           aria-label="Open Launch">Launch ↗</a>
       </div>
     </div>
   </header>
@@ -350,7 +350,7 @@
     function load() {
       document.getElementById('content').innerHTML = SPIN_HTML + 'Loading Safe-Mode TA Evaluation form...';
       if (!CURRENT_TOKEN) {
-        document.getElementById('content').innerHTML = '<div class="msg-err show">Missing evaluation token. Open this form from a Safe-Mode evaluation email or Launch Control Center Task Q5.</div>';
+        document.getElementById('content').innerHTML = '<div class="msg-err show">Missing evaluation token. Open this form from a Safe-Mode evaluation email or Launch Task Q5.</div>';
         return;
       }
       google.script.run.withSuccessHandler(d => {

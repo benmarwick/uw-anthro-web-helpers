@@ -115,7 +115,7 @@ test('AO4: All mismatch flags across Profile, Workbench, and Launch have detail 
   assert(profHtml.includes('To resolve:'), 'StudentProfilePage funding mismatch tooltip must explain how to resolve');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes('const portalMismatchTip =') && launchHtml.includes('How to resolve:'),
+  assert(launchHtml.includes('const portalMismatchTip =') && launchHtml.includes('To fix this, click "Make '),
     'LaunchPage A5 portal cycle mismatch tag must include detail and resolution tooltip');
 });
 

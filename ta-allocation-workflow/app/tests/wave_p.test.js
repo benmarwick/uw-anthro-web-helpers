@@ -273,8 +273,8 @@ test('P10 & P11: LaunchService accepts YYYY-YY and YYYY-YY-DRYRUN for cycle date
   assert.strictEqual(fr.cycleDatesSavedLabel, 'last saved 2 days ago');
 
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(html.includes('GPC Task Table (<span id="workflowYearLabel">'));
-  assert(html.includes('Cycle Dates (<span id="datesYearLabel">'));
+  assert(html.includes('<span>Task Table (<span id="workflowYearLabel">'));
+  assert(html.includes('Academic Year Dates (<span id="datesYearLabel">'));
   assert(html.includes('id="saveDatesFreshMeta"') && html.includes('fr.cycleDatesSavedLabel'));
   assert(html.includes('ACTIVE_CYCLE_ID'));
 });

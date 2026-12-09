@@ -1,5 +1,5 @@
 /**
- * GPC Launch Control Center & End-to-End Status Dashboard Service (?view=launch)
+ * Launch & End-to-End Status Dashboard Service (?view=launch)
  *
  * Implements:
  *   - Q4: Editable GPC Name & Email (Settings), editable Cycle launch/due/contract dates
@@ -1861,17 +1861,17 @@ function buildLaunchStageMetrics_(datasets) {
 
   const stageTooltips = {
     advisorCommitteeAudit: 'A1 (GPC): Audits all active and on-leave graduate students on MyGrad to verify every student has an advisor/chair and every post-MA PhD student (UW MA/MS on record or Year 3+) has an active doctoral committee (excluding disbanded committees).',
-    facultyReview: 'A3 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update portal, confirming no changes or proposing edits/new courses. Completes once faculty updates are reviewed or the cycle ASE Document is published.',
-    forecastCoverage: 'A4 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document snapshot. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
-    applicationsAndFunding: 'A5 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (verified via Drive OCR + multi-year Funding Ledger). Completes once applications are submitted and funding letters are verified.',
+    facultyReview: 'A3 (Faculty & GPC): Instructors review current Part II course descriptions and TA eligibility criteria on the Faculty Course Update page, confirming no changes or proposing edits and new courses. Completes once faculty updates are reviewed or the ASE Document for the academic year is published.',
+    forecastCoverage: 'A4 (GPC): Cross-checks the Curriculum Forecast (TA needs) against active Part II courses and standardized criteria, then merges Part I + Part II to publish the official ASE Document. Any forecasted course without specific ASE criteria remains open to all eligible students. Completes as soon as the ASE Document is published.',
+    applicationsAndFunding: 'A5 (Graduate Students & GPC): Graduate students submit TA applications, subfield criteria checkboxes, availability, and guaranteed funding offer letters (read automatically and checked against the multi-year funding ledger). Completes once applications are submitted and funding letters are verified.',
     guaranteedCoverage: 'A6 (GPC): Runs ASE Part I Sections C/D ranking and checks that every verified guaranteed-funding obligation has an active TA placement (no uncovered or double-booked funded quarters). Completes once all funded obligations are placed and offers begin going out.',
     offerYield: 'A6 (GPC & TAs): Sends annual TA appointment offers (TA-0) informing graduate students of their offered TA quarters for the academic year (without course or instructor names) and tracks acceptances and guaranteed funding coverage.',
     quarterlyCourseNotices: 'Q1 (GPC, TAs & Instructors): Sends course-specific quarterly assignment emails (TA-1 initial / TA-2 change) naming the course, quarter, and instructor (CC instructor) with an auto-created private weekly TA timesheet copy before each quarter begins.',
     jobDescriptions: 'Q2 (Instructors & TAs): After a TA confirms an offer and receives a quarterly course notice, the instructor receives a dedicated Job Description form (30-item UW Anthropology duty checklist) to complete before classes start, followed by TA countersignature and archived PDF delivery to agp-advisor@uw.edu. Completes once all active TAs have signed job descriptions.',
-    annualGradReview: 'A7 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the companion Graduate Progress Review app.',
-    midQuarterCheckIn: 'Q3 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Allocation Workbench and Student Profile.',
-    courseFeedback: 'Q4 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the companion Graduate Progress Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
-    evaluationsAndTimesheets: 'Q5 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the companion TA Evaluation System, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+    annualGradReview: 'A7 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the Graduate Review app.',
+    midQuarterCheckIn: 'Q3 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Workbench and Student Profile.',
+    courseFeedback: 'Q4 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the Graduate Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
+    evaluationsAndTimesheets: 'Q5 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the TA Evaluation app, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
   };
 
   const stages = [
@@ -2055,7 +2055,7 @@ function buildLaunchStageMetrics_(datasets) {
       alert: (funnel.DECLINED || 0) > 0,
       view: 'workbench',
       actionLabel: 'Review Offers',
-      tooltip: 'Live monitor: tracks confirmed TA offers, pending responses, and declined offers needing backfill on the Allocation Workbench.',
+      tooltip: 'Live monitor: tracks confirmed TA offers, pending responses, and declined offers needing backfill on the Workbench.',
       bulletSvg: buildMetricBulletSvg_(acceptedOrActive, totalOffersMade || assignments.length, {
         width: 180,
         height: 14,
@@ -2235,10 +2235,10 @@ function buildLaunchStageMetrics_(datasets) {
       step: '2',
       cadence: 'annual',
       cadenceCode: 'A2',
-      label: 'Prepare Cycle, Roster & Pre-Fill',
-      tooltip: 'A2 (GPC): Confirm cycle dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and import legacy funding offer letters.',
-      description: 'Configure cycle dates, confirm active and newly admitted graduate students, run the MyGrad ID sync and optional transcript eligibility pre-fill, and import legacy funding offer letters before opening faculty and student portals.',
-      completionCriteria: 'Complete once cycle dates are confirmed, continuing and incoming rosters are checked, and MyGrad IDs are synced (or once the cycle advances to faculty updates and publication).',
+      label: 'Prepare Year, Roster & Pre-Fill',
+      tooltip: 'A2 (GPC): Confirm the academic year dates and contract starts, verify continuing and incoming graduate student rosters, sync MyGrad IDs and transcript eligibility pre-fill, and read earlier funding offer letters.',
+      description: 'Set the academic year dates, confirm active and newly admitted graduate students, run the MyGrad ID sync and optional transcript eligibility pre-fill, and read earlier funding offer letters before opening the faculty and student pages.',
+      completionCriteria: 'Complete once the academic year dates are confirmed, continuing and incoming rosters are checked, and MyGrad IDs are synced (or once the year has moved on to faculty updates and publication).',
       done: step0ReadyCount,
       total: 4,
       pending: 0,
@@ -2270,8 +2270,8 @@ function buildLaunchStageMetrics_(datasets) {
       cadenceCode: 'A3',
       label: 'Collect Faculty Course Updates',
       tooltip: stageTooltips.facultyReview,
-      description: 'Instructors review current Part II course descriptions and TA eligibility criteria in the Faculty Update Portal, confirming no changes or proposing edits and new courses for the upcoming cycle.',
-      completionCriteria: 'Complete once faculty updates are reviewed in the GPC Curation Console or the cycle ASE Document is published.',
+      description: 'Instructors review current Part II course descriptions and TA eligibility criteria on the Faculty Course Update page, confirming no changes or proposing edits and new courses for the coming academic year.',
+      completionCriteria: 'Complete once faculty updates are reviewed in the ASE Document Editor or the ASE Document for the academic year is published.',
       done: reviewedCourseCodes.size,
       total: courses.length,
       pending: pendingCourseCodes.size,
@@ -2299,8 +2299,8 @@ function buildLaunchStageMetrics_(datasets) {
       cadenceCode: 'A4',
       label: 'Curate & Publish ASE Document',
       tooltip: stageTooltips.forecastCoverage,
-      description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the GPC Curation Console, then merge Part I and Part II to publish the official ASE Document snapshot. Courses without ASE criteria remain open to all eligible graduate students.',
-      completionCriteria: 'Complete as soon as the official cycle ASE Document snapshot is published.',
+      description: 'Cross-check the Curriculum Forecast against active Part II courses and standardized criteria in the ASE Document Editor, then merge Part I and Part II to publish the official ASE Document. Courses without ASE criteria remain open to all eligible graduate students.',
+      completionCriteria: 'Complete as soon as the official ASE Document for the academic year is published.',
       done: fcCoveredCount,
       total: Number(fcCov.checkedForecastCourses || 0),
       pending: 0,
@@ -2312,7 +2312,7 @@ function buildLaunchStageMetrics_(datasets) {
       isPublished: isPublished,
       publishedVersion: effectivePubVer,
       view: 'curation',
-      primaryActionLabel: 'Open Curation & Publish',
+      primaryActionLabel: 'Open ASE Document Editor',
       breakdown: {
         mappedCourses: fcCoveredCount,
         openEligibilityCourses: fcMissingCount,
@@ -2332,7 +2332,7 @@ function buildLaunchStageMetrics_(datasets) {
       cadenceCode: 'A5',
       label: 'Collect Student Applications & Verify Funding',
       tooltip: stageTooltips.applicationsAndFunding,
-      description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are verified via Drive OCR and the multi-year Student Funding Ledger.',
+      description: 'Graduate students submit TA applications, subfield eligibility checkboxes, availability, CVs, and guaranteed funding offer letters. Funding letters are read automatically and checked against the multi-year funding ledger.',
       completionCriteria: 'Complete once student applications are submitted and all claimed funding letters and ledger items are verified.',
       done: fundingClaimedApps ? fundingVerifiedApps : submittedApps.length,
       total: fundingClaimedApps ? fundingClaimedApps : (submittedApps.length + draftApps.length),
@@ -2374,9 +2374,9 @@ function buildLaunchStageMetrics_(datasets) {
       cadence: 'annual',
       cadenceCode: 'A6',
       label: 'Rank, Review & Send Annual TA Offers',
-      tooltip: 'A6 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Allocation Workbench, and send Annual TA Appointment Offers (TA-0) informing students of their offered TA quarters for the coming year (without course or instructor names; specific quarterly course notices run in Q1).',
-      description: 'Run the ASE Part I Sections C/D ranking engine, resolve guaranteed-funding or staffing gaps in the Allocation Workbench, and batch send Annual TA Appointment Offers (TA-0) listing each student\'s offered TA quarters for the academic year without course or instructor names. Specific quarterly course and instructor notices (TA-1/TA-2) run separately in Q1.',
-      completionCriteria: 'Complete once guaranteed funding obligations are covered and all annual TA appointment offers (TA-0) are sent and accepted (or all active TA offers are confirmed).',
+      tooltip: 'A6 (GPC & TAs): Run ASE Part I Sections C/D ranking, inspect guaranteed funding coverage and course staffing on the Workbench, and send Annual TA Appointment Offers (TA-0) informing students of their offered TA quarters for the coming year (without course or instructor names; specific quarterly course notices run in Q1).',
+      description: 'Run the ASE Part I Sections C/D ranking, resolve guaranteed-funding or staffing gaps in the Workbench, and send Annual TA Appointment Offers listing each student\'s offered TA quarters for the academic year without course or instructor names. Specific quarterly course and instructor notices are sent separately in task Q1.',
+      completionCriteria: 'Complete once guaranteed funding obligations are covered and all annual TA appointment offers are sent and accepted (or all active TA offers are confirmed).',
       done: annualSummary.hasAnnualRows ? annualSummary.acceptedCount : acceptedOrActive,
       total: annualSummary.hasAnnualRows ? annualSummary.totalStudents : rankOfferTotal,
       pending: annualSummary.hasAnnualRows ? (annualSummary.sentCount + annualSummary.notSentCount) : (offersOut + proposedOrReady),
@@ -2394,7 +2394,7 @@ function buildLaunchStageMetrics_(datasets) {
         ? (!gCov.allCovered || annualSummary.declinedCount > 0)
         : (!gCov.allCovered || (funnel.DECLINED || 0) > 0),
       view: 'workbench',
-      primaryActionLabel: 'Open Allocation Workbench',
+      primaryActionLabel: 'Open Workbench',
       acceptedCount: acceptedOrActive,
       offersOutCount: offersOut,
       proposedOrReadyCount: proposedOrReady,
@@ -2435,7 +2435,7 @@ function buildLaunchStageMetrics_(datasets) {
       cadenceCode: 'A7',
       label: 'Annual Review of Graduate Students',
       tooltip: stageTooltips.annualGradReview,
-      description: 'Runs in the companion Graduate Progress Review app each Spring: students submit annual self-reports, advisors complete evaluations, the GPC completes Program Stage review, students acknowledge or respond, and signed PDFs are archived.',
+      description: 'Runs in the Graduate Review app each Spring: students submit annual self-reports, advisors complete evaluations, the GPC completes the program review on the Annual Review page, students acknowledge or respond, and signed PDFs are archived.',
       completionCriteria: 'Complete once all active graduate student annual reviews for the academic year are completed and feedback records released.',
       done: Number(ar.completed || 0),
       total: Number(ar.total || 0),
@@ -2446,7 +2446,7 @@ function buildLaunchStageMetrics_(datasets) {
         : 'No annual review records yet for ' + (gradReviewMetrics.cycleYear || cycleId),
       alert: Number(ar.escalated || 0) > 0,
       view: 'grad-review-annual',
-      primaryActionLabel: 'Open Program Stage (GPC Review)',
+      primaryActionLabel: 'Open Annual Review',
       breakdown: ar,
       detailSvg: buildMetricStackedBarSvg_([
         { label: 'Completed', value: Number(ar.completed || 0), color: '#1B5E38', showZero: true },
@@ -2463,8 +2463,8 @@ function buildLaunchStageMetrics_(datasets) {
       byQuarter: q1ByQuarter,
       label: 'Notify TAs & Instructors of Quarterly Course Assignments',
       tooltip: stageTooltips.quarterlyCourseNotices,
-      description: 'Before each quarter begins, send course-specific assignment emails (TA-1 Initial or TA-2 Change) from the Allocation Workbench notifying each TA and course instructor (CC instructor) of the exact course, schedule, and auto-created private weekly TA timesheet copy.',
-      completionCriteria: 'Complete once all planned and active TA assignments have received quarterly course and instructor notices (TA-1/TA-2).',
+      description: 'Before each quarter begins, send the course notice emails from the Workbench notifying each TA and course instructor (CC instructor) of the exact course, schedule, and auto-created private weekly TA timesheet copy.',
+      completionCriteria: 'Complete once all planned and active TA assignments have received quarterly course and instructor notices.',
       done: q1NotifiedCount,
       total: q1TotalCount,
       pending: q1UnsentCount,
@@ -2528,7 +2528,7 @@ function buildLaunchStageMetrics_(datasets) {
       byQuarter: mqByQuarter,
       label: 'Mid-Quarter Check-In',
       tooltip: stageTooltips.midQuarterCheckIn,
-      description: 'Send confidential mid-quarter check-in invites to active TAs so they can share what is going well, flag any support needs, and confirm their linked Google Sheet weekly timesheet (or upload a timesheet file). Review responses and record private GPC notes on the Allocation Workbench.',
+      description: 'Send confidential mid-quarter check-in invites to active TAs so they can share what is going well, flag any support needs, and confirm their linked Google Sheet weekly timesheet (or upload a timesheet file). Review responses and record private GPC notes on the Workbench.',
       completionCriteria: 'Complete once all active TAs for the quarter have submitted their Mid-Quarter TA Check-In and timesheet confirmation.',
       done: mqResponded,
       total: mqTotalActive,
@@ -2566,7 +2566,7 @@ function buildLaunchStageMetrics_(datasets) {
       byQuarter: cfByQuarter,
       label: 'Instructor Feedback on Graduate Students in Courses',
       tooltip: stageTooltips.courseFeedback,
-      description: 'Runs each quarter in the companion Graduate Progress Review app: import MyGrad enrollments, launch instructor feedback forms, review and release comments to students, and archive synthesis records.',
+      description: 'Runs each quarter in the Graduate Review app: import MyGrad enrollments, launch instructor feedback forms, review and release comments to students, and archive synthesis records.',
       completionCriteria: 'Complete once instructor course feedback forms for active quarters are submitted and reviewed/released by the GPC.',
       done: Number(cf.requestsSubmitted || 0),
       total: Number(cf.requestsTotal || 0),
@@ -2593,7 +2593,7 @@ function buildLaunchStageMetrics_(datasets) {
       byQuarter: evalByQuarter,
       label: 'Weekly Timesheet Reminders & TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
-      description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the companion TA Evaluation System, syncing completed evaluations and archived timesheets back here.',
+      description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the TA Evaluation app, syncing completed evaluations and archived timesheets back here.',
       completionCriteria: 'Complete once active-quarter timesheets are archived and end-of-quarter TA evaluations are signed.',
       done: evalCompleted,
       total: activeAssignments.length,
@@ -2957,7 +2957,7 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
     },
     forecastCoverage: {
       title: 'Curate & Publish ASE Document',
-      actionLabel: 'Open Curation & Publish',
+      actionLabel: 'Open ASE Document Editor',
       actionView: 'curation'
     },
     applicationsAndFunding: {
@@ -2967,7 +2967,7 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
     },
     guaranteedCoverage: {
       title: 'Rank, Verify Funding & Manual Edits',
-      actionLabel: 'Open Allocation Workbench',
+      actionLabel: 'Open Workbench',
       actionView: 'workbench'
     },
     offerYield: {
@@ -3063,16 +3063,16 @@ function computeLifecycleStageState_(stages, cycle, todayIso, cycleSnapshots) {
   if (currentIdx === -1) {
     currentStage = {
       step: String(list.length || 7),
-      stepLabel: 'Cycle Complete',
+      stepLabel: 'Year Complete',
       key: 'completed',
-      title: 'All 7 Lifecycle Steps Complete',
-      summary: 'All TA offers, job descriptions, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
-      primaryActionLabel: 'Open Allocation Workbench',
+      title: 'All 7 Steps Complete',
+      summary: 'All TA offers, job descriptions, timesheets, and evaluations for ' + (cycleId || 'this academic year') + ' are complete.',
+      primaryActionLabel: 'Open Workbench',
       primaryActionView: 'workbench'
     };
   } else {
     const cur = annotated[currentIdx];
-    const meta = stageMeta[cur.key] || { title: cur.label, actionLabel: 'Open Portal', actionView: cur.view || 'workbench' };
+    const meta = stageMeta[cur.key] || { title: cur.label, actionLabel: 'Open Page', actionView: cur.view || 'workbench' };
     currentStage = {
       step: String(cur.step || (currentIdx + 1)),
       stepLabel: 'Step ' + String(cur.step || (currentIdx + 1)) + ' of ' + list.length,
@@ -3147,7 +3147,7 @@ function buildCycleSwitcherInfo_(allCycles, selectedCycleId, academicCalendar) {
     const qLbl = quartersLabelFor(c, cid);
     const prefix = role === 'currentAcademicYear'
       ? 'Current Academic Year'
-      : (role === 'nextAcademicYear' ? 'Next Academic Year' : 'Cycle');
+      : (role === 'nextAcademicYear' ? 'Next Academic Year' : 'Academic Year');
     normalized.push({
       cycleId: cid,
       baseAy: baseKey,
@@ -3326,17 +3326,17 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
     case 'prepareCycle': {
       if (earned) {
         if (done >= total && total > 0) {
-          reason = 'Earned: all 4 preparation checks (cycle dates, roster, MyGrad sync, and funding ledger) are ready.';
+          reason = 'Earned: all 4 preparation checks (academic year dates, roster, MyGrad sync, and funding ledger) are ready.';
         } else if (isPublished) {
-          reason = 'Earned: cycle has already advanced past prep (ASE Document ' + (pubVer || 'published') + ').';
+          reason = 'Earned: the year has already moved past preparation (ASE Document ' + (pubVer || 'published') + ').';
         } else if (hasAssignments || hasApps) {
-          reason = 'Earned: cycle has already advanced to student applications and assignments.';
+          reason = 'Earned: the year has already moved on to student applications and assignments.';
         } else {
-          reason = 'Earned: cycle has already advanced to faculty course updates.';
+          reason = 'Earned: the year has already moved on to faculty course updates.';
         }
       } else {
         const missing = [];
-        if (!bd.hasCycleDates) missing.push('cycle dates');
+        if (!bd.hasCycleDates) missing.push('academic year dates');
         if (!Number(bd.rosterActiveCount || 0) && !Number(bd.incomingCount || 0)) missing.push('student roster');
         if (!Number(bd.mygradIdCount || 0) && !Number(bd.prefillStuCount || 0)) missing.push('MyGrad IDs/pre-fill');
         if (!Number(bd.ledgerTotal || 0)) missing.push('funding ledger');
@@ -3350,14 +3350,14 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         if (isPublished) {
           reason = 'Earned: ASE Document ' + (pubVer || 'snapshot') + ' is published.';
         } else if (hasApps || hasAssignments) {
-          reason = 'Earned: cycle has advanced to student applications/assignments.';
+          reason = 'Earned: the year has moved on to student applications and assignments.';
         } else {
           reason = 'Earned: all ' + total + ' active Part II course(s) are confirmed with 0 pending requests.';
         }
       } else {
         const unrev = Math.max(0, total - done - pending);
         reason = 'Not earned: ' + pending + ' faculty change request(s) pending review and ' + unrev + ' course(s) unreviewed out of ' + total + '.';
-        action = 'Review pending requests in GPC Curation and confirm courses (or publish the official ASE Document in A4).';
+        action = 'Review pending requests in the ASE Document Editor and confirm courses (or publish the official ASE Document in A4).';
       }
       break;
     }
@@ -3368,8 +3368,8 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
           : 'Earned: forecasted courses are mapped and student applications are underway.';
       } else {
         const gaps = Number(bd.openEligibilityCourses || 0);
-        reason = 'Not earned: official ASE Document for this cycle has not been published yet' + (gaps ? (' (' + gaps + ' forecasted course(s) lack ASE criteria)') : '') + '.';
-        action = 'Review course criteria in GPC Curation and click Publish Official ASE Document in A4.';
+        reason = 'Not earned: official ASE Document for this academic year has not been published yet' + (gaps ? (' (' + gaps + ' forecasted course(s) lack ASE criteria)') : '') + '.';
+        action = 'Review course criteria in the ASE Document Editor and click Publish Official ASE Document in A4.';
       }
       break;
     }
@@ -3380,17 +3380,17 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
       if (earned) {
         reason = 'Earned: ' + subCnt + ' student application(s) submitted and all funding letters/ledger rows verified.';
       } else if (!hasApps) {
-        reason = 'Not earned: 0 student TA applications submitted for this cycle yet.';
+        reason = 'Not earned: 0 student TA applications submitted for this academic year yet.';
         action = 'Open the Call for Applications in A5 and collect submitted applications.';
       } else if (flaggedApps > 0 || ledgerNeed > 0) {
         reason = 'Not earned: ' + flaggedApps + ' application funding letter(s) and ' + ledgerNeed + ' ledger row(s) still need verification.';
-        action = 'Verify all flagged funding letters on the Allocation Workbench or Funding Ledger Queue.';
+        action = 'Verify all flagged funding letters on the Workbench or Funding Ledger Queue.';
       } else if (appWindowOpen) {
         reason = 'Not earned: the student application window is still open (due ' + (c.appDue || 'upcoming') + ') and no assignments exist yet.';
-        action = 'Wait for the application due date to pass or begin ranking assignments on the Allocation Workbench.';
+        action = 'Wait for the application due date to pass or begin ranking assignments on the Workbench.';
       } else {
         reason = 'Not earned: funding verification or application intake is still incomplete.';
-        action = 'Confirm all submitted applications and funding verifications on the Allocation Workbench.';
+        action = 'Confirm all submitted applications and funding verifications on the Workbench.';
       }
       break;
     }
@@ -3404,16 +3404,16 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         const aoNotSent = Number(ao.notSentCount || 0);
         const aoDec = Number(ao.declinedCount || 0);
         if (earned) {
-          reason = 'Earned: all guaranteed funding obligations are covered and all ' + aoAcc + ' annual TA appointment offer(s) (TA-0) are accepted.';
+          reason = 'Earned: all guaranteed funding obligations are covered and all ' + aoAcc + ' annual TA appointment offer(s) are accepted.';
         } else {
           const parts = [];
           if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
           if (aoDec > 0) parts.push(aoDec + ' declined annual offer(s) need backfill');
-          if (aoNotSent > 0) parts.push(aoNotSent + ' student(s) have not been sent an annual TA-0 offer yet');
-          if (aoSent > 0) parts.push(aoSent + ' annual TA-0 offer(s) are awaiting student response');
+          if (aoNotSent > 0) parts.push(aoNotSent + ' student(s) have not been sent an annual TA offer yet');
+          if (aoSent > 0) parts.push(aoSent + ' annual TA offer(s) are awaiting student response');
           if (aoTot === 0) parts.push('no annual TA offers have been created yet');
           reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'annual TA offers are not yet finalized') + '.';
-          action = 'Cover all guaranteed-funding quarters and send/confirm all Annual TA Appointment Offers (TA-0) in A6 or on the Allocation Workbench.';
+          action = 'Cover all guaranteed-funding quarters and send/confirm all Annual TA Appointment Offers in A6 or on the Workbench.';
         }
       } else {
         const accepted = Number(t.acceptedCount !== undefined ? t.acceptedCount : done);
@@ -3423,7 +3423,7 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
           reason = 'Earned: all guaranteed funding obligations are covered and ' + accepted + ' TA offer(s) are accepted/active with 0 pending.';
         } else if (!hasAssignments) {
           reason = 'Not earned: no TA assignments have been ranked or created yet.';
-          action = 'Run ranking and create TA assignments on the Allocation Workbench.';
+          action = 'Run ranking and create TA assignments on the Workbench.';
         } else {
           const parts = [];
           if (uncovered > 0) parts.push(uncovered + ' funded student-quarter(s) remain uncovered');
@@ -3431,7 +3431,7 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
           if (pendingOffers > 0) parts.push(pendingOffers + ' offer(s) are still proposed or awaiting acceptance');
           if (accepted === 0) parts.push('0 offers have been accepted yet');
           reason = 'Not earned: ' + (parts.length ? parts.join(' and ') : 'offers are not yet finalized') + '.';
-          action = 'Cover all guaranteed-funding quarters, backfill declines, and send/confirm all annual TA offers (TA-0) in A6 or on the Allocation Workbench.';
+          action = 'Cover all guaranteed-funding quarters, backfill declines, and send/confirm all annual TA offers in A6 or on the Workbench.';
         }
       }
       break;
@@ -3439,26 +3439,26 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
     case 'annualGradReview': {
       const rem = Math.max(0, total - done);
       if (earned) {
-        reason = 'Earned: all ' + total + ' graduate student annual review(s) for this cycle are completed.';
+        reason = 'Earned: all ' + total + ' graduate student annual review(s) for this academic year are completed.';
       } else if (total === 0) {
-        reason = 'Not earned: no annual review records exist yet for this cycle in Graduate Progress Review.';
-        action = 'Launch the annual review cycle in the companion Graduate Progress Review app.';
+        reason = 'Not earned: no annual review records exist yet for this academic year in Graduate Review.';
+        action = 'Start the annual reviews in the Graduate Review app.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' annual review(s) are still in progress' + (Number(bd.escalated || 0) ? (' (' + bd.escalated + ' escalated)') : '') + '.';
-        action = 'Complete Program Stage reviews and finalize remaining annual reviews in Graduate Progress Review.';
+        action = 'Complete the program reviews on the Annual Review page and finish the remaining annual reviews in Graduate Review.';
       }
       break;
     }
     case 'quarterlyCourseNotices': {
       const rem = Math.max(0, total - done);
       if (earned) {
-        reason = 'Earned: all ' + total + ' planned/active TA assignment(s) have received quarterly course and instructor notices (TA-1/TA-2).';
+        reason = 'Earned: all ' + total + ' planned/active TA assignment(s) have received quarterly course and instructor notices.';
       } else if (total === 0) {
         reason = 'Not earned: no planned or active TA assignments exist yet for quarterly course notices.';
-        action = 'Rank and create TA assignments on the Allocation Workbench in A6 before sending Q1 course notices.';
+        action = 'Rank and create TA assignments on the Workbench in A6 before sending Q1 course notices.';
       } else {
-        reason = 'Not earned: ' + rem + ' of ' + total + ' planned assignment(s) have not yet received a quarterly course & instructor notice (TA-1/TA-2).';
-        action = 'Open the Allocation Workbench, select rows for the upcoming quarter, and click Send Q1 Course Notices (TA-1/TA-2).';
+        reason = 'Not earned: ' + rem + ' of ' + total + ' planned assignment(s) have not yet received a quarterly course & instructor notice.';
+        action = 'Open the Workbench, select rows for the upcoming quarter, and click Send Course Notices.';
       }
       break;
     }
@@ -3471,7 +3471,7 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         action = 'Confirm TA offers in A6 and send Q1 course notices so instructors receive Job Description links.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' active TA assignment(s) still await signed Job Description PDFs (' + Number(bd.awaitingTa || 0) + ' awaiting TA, ' + Number(bd.awaitingInstructor || 0) + ' awaiting instructor).';
-        action = 'Follow up with instructors and TAs from the Allocation Workbench until all Job Descriptions are signed.';
+        action = 'Follow up with instructors and TAs from the Workbench until all Job Descriptions are signed.';
       }
       break;
     }
@@ -3491,13 +3491,13 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
     case 'courseFeedback': {
       const rem = Math.max(0, total - done);
       if (earned) {
-        reason = 'Earned: all ' + total + ' instructor course feedback request(s) for this cycle are submitted.';
+        reason = 'Earned: all ' + total + ' instructor course feedback request(s) for this academic year are submitted.';
       } else if (total === 0) {
-        reason = 'Not earned: no quarterly course feedback requests have been launched yet for this cycle.';
-        action = 'Launch quarterly course feedback in Graduate Progress Review (?view=roster) and review submissions in ?view=release.';
+        reason = 'Not earned: no quarterly course feedback requests have been launched yet for this academic year.';
+        action = 'Start quarterly course feedback on the Roster page of Graduate Review, then check what comes in on the Release page.';
       } else {
         reason = 'Not earned: ' + rem + ' of ' + total + ' instructor course feedback form(s) are still pending submission.';
-        action = 'Collect remaining instructor feedback forms and release comments in Graduate Progress Review (?view=release).';
+        action = 'Collect remaining instructor feedback forms and release comments on the Release page of Graduate Review.';
       }
       break;
     }
@@ -3507,7 +3507,7 @@ function explainTaskCheckmark_(tk, isDone, resolved, ctx) {
         reason = 'Earned: all ' + total + ' active TA assignment(s) have completed end-of-quarter TA evaluations.';
       } else if (evalSpotlightActive) {
         reason = 'Not earned: end-of-quarter TA evaluation window is currently active with ' + rem + ' evaluation(s) still open.';
-        action = 'Push confirmed assignments to TA_Evaluations, launch instructor invites, and sync completed evaluations back in Q5.';
+        action = 'Push confirmed assignments to the TA Evaluation app, launch instructor invitations, and sync completed evaluations back in Q5.';
       } else if (total === 0) {
         reason = 'Not earned: no active TA assignments exist yet for end-of-quarter evaluations.';
         action = 'Confirm TA assignments and push active quarters to the TA Evaluation System near finals week.';
@@ -3760,11 +3760,11 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
     currentTask = {
       step: String(totalTaskCount),
       cadenceCode: 'Q5',
-      stepLabel: 'Cycle Complete',
+      stepLabel: 'Year Complete',
       key: 'completed',
       title: 'All Core Workflow Tasks Complete',
-      summary: 'All advisor audits, annual TA offers, quarterly course notices, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'the active cycle') + ' are complete.',
-      primaryActionLabel: 'Open Allocation Workbench',
+      summary: 'All advisor audits, annual TA offers, quarterly course notices, job descriptions, mid-quarter check-ins, course feedback, annual reviews, timesheets, and evaluations for ' + (cycleId || 'this academic year') + ' are complete.',
+      primaryActionLabel: 'Open Workbench',
       primaryActionView: 'workbench'
     };
   } else {
@@ -3778,7 +3778,7 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       key: cur.key,
       title: cur.label,
       summary: cur.detail || (cur.done + ' of ' + cur.total + ' completed.'),
-      primaryActionLabel: cur.primaryActionLabel || 'Open Portal',
+      primaryActionLabel: cur.primaryActionLabel || 'Open Page',
       primaryActionView: cur.view || 'workbench'
     };
   }
@@ -4194,7 +4194,7 @@ function getActiveTriggerInfo_() {
 }
 
 /**
- * Main data loader for ?view=launch (GPC Launch Control Center & Status Dashboard).
+ * Main data loader for ?view=launch (Launch & Status Dashboard).
  */
 function getLaunchDashboardData(cycleId) {
   // Wave AQ9: while the page loads, tabs are read with fewer calls (see "Reads while a page loads" in Config.gs).
@@ -4686,12 +4686,12 @@ function buildLaunchDashboardData_(cycleId) {
       : null,
     portalLinks: [
       { view: 'ase-doc', label: 'ASE Document & History', url: appUrl + '?view=ase-doc', badge: metrics.drilldownBadges['ase-doc'] },
-      { view: 'faculty-update', label: 'Faculty Update Portal', url: appUrl + '?view=faculty-update', badge: metrics.drilldownBadges['faculty-update'] },
-      { view: 'curation', label: 'GPC Curation Console', url: appUrl + '?view=curation', badge: metrics.drilldownBadges.curation },
+      { view: 'faculty-update', label: 'Faculty Course Update', url: appUrl + '?view=faculty-update', badge: metrics.drilldownBadges['faculty-update'] },
+      { view: 'curation', label: 'ASE Document Editor', url: appUrl + '?view=curation', badge: metrics.drilldownBadges.curation },
       { view: 'apply', label: 'Student TA Application', url: appUrl + '?view=apply', badge: metrics.drilldownBadges.apply },
       { view: 'mid-quarter-checkin', label: 'Mid-Quarter TA Check-In', url: appUrl + '?view=mid-quarter-checkin', badge: metrics.drilldownBadges['mid-quarter-checkin'] },
-      { view: 'workbench', label: 'Allocation Workbench', url: appUrl + '?view=workbench', badge: metrics.drilldownBadges.workbench },
-      { view: 'gpa-todos', label: 'GPA Meeting To-Do List', url: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=gpa-todos', badge: 'GPA / GPC' },
+      { view: 'workbench', label: 'Workbench', url: appUrl + '?view=workbench', badge: metrics.drilldownBadges.workbench },
+      { view: 'gpa-todos', label: 'Advising To-Dos', url: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=gpa-todos', badge: 'Staff page' },
       { view: 'selftest', label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', badge: metrics.drilldownBadges.selftest }
     ],
     resourceLinks: {
@@ -4922,7 +4922,7 @@ function saveCycleSchedule(cycleId, dates) {
   const actor = assertAdmin_();
   const cid = String(cycleId || getSettings_().ACTIVE_CYCLE_ID).trim();
   if (!/^\d{4}-\d{2}(?:-DRYRUN)?$/i.test(cid)) {
-    throw new Error('Cycle ID must look like 2027-28 or 2026-27-DRYRUN.');
+    throw new Error('An academic year must look like 2027-28 (or 2026-27-DRYRUN for a test academic year).');
   }
 
   const check = validateCycleSchedule_(dates);
@@ -5052,14 +5052,14 @@ function saveCycleSchedule(cycleId, dates) {
       return String(r.Cycle_ID || '').trim().toLowerCase() === cidLower;
     });
     if (!verifiedRows.length) {
-      throw new Error('Cycle schedule write failed verification: row for ' + cid + ' was not found in Cycles after flush.');
+      throw new Error('The dates could not be confirmed as saved: academic year ' + cid + ' was not found after saving.');
     }
     const verifyTarget = verifiedRows[verifiedRows.length - 1];
     Object.keys(updates).forEach(function (col) {
       const expected = toIsoDateOrEmpty_(updates[col]);
       const actual = toIsoDateOrEmpty_(verifyTarget[col]);
       if (expected !== actual) {
-        throw new Error('Cycle schedule verification mismatch on ' + col + ': expected "' + expected + '" but read "' + actual + '".');
+        throw new Error('The dates could not be confirmed as saved: ' + col + ' should read "' + expected + '" but reads "' + actual + '".');
       }
     });
 
@@ -5106,10 +5106,10 @@ function setActiveCycleId(targetCycleId) {
   const actor = assertAdmin_();
   const requestedId = String(targetCycleId || '').trim();
   if (!requestedId) {
-    throw new Error('Target cycle ID is required.');
+    throw new Error('Choose an academic year first.');
   }
   if (/-DRYRUN$/i.test(requestedId)) {
-    throw new Error('Dry-run cycle "' + requestedId + '" cannot be set as the active live portal cycle.');
+    throw new Error('Test academic year "' + requestedId + '" cannot be made the live academic year. Promote it to live first.');
   }
 
   const lock = LockService.getScriptLock();
@@ -5123,12 +5123,12 @@ function setActiveCycleId(targetCycleId) {
       return String(c.Cycle_ID || '').trim().toLowerCase() === reqLower;
     });
     if (!matchingRows.length) {
-      throw new Error('Cycle "' + requestedId + '" was not found in the Cycles tab.');
+      throw new Error('Academic year "' + requestedId + '" was not found.');
     }
     const targetRow = matchingRows[matchingRows.length - 1];
     const canonicalCycleId = String(targetRow.Cycle_ID || requestedId).trim();
     if (String(targetRow.Status || '').toUpperCase().trim() === 'DRY_RUN' || /-DRYRUN$/i.test(canonicalCycleId)) {
-      throw new Error('Dry-run cycle "' + canonicalCycleId + '" cannot be set as the active live portal cycle.');
+      throw new Error('Test academic year "' + canonicalCycleId + '" cannot be made the live academic year. Promote it to live first.');
     }
 
     upsertSetting_('ACTIVE_CYCLE_ID', canonicalCycleId, 'Active academic cycle ID served by student, faculty, and ASE portals');

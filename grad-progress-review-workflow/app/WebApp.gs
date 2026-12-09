@@ -528,6 +528,14 @@ function uwShellBarScript_(advancedOn) {
         '}).uwSaveAdvancedPreference(on);' +
       '}catch(e){}' +
     '};' +
+    'window.uwYearName=function(yearId){' +
+      'var text=String(yearId||"");' +
+      'if(/-DRYRUN$/i.test(text))return text.replace(/-DRYRUN$/i,"")+" (test)";' +
+      'return text;' +
+    '};' +
+    'window.uwAdvNote=function(text){' +
+      'return document.body.classList.contains("uw-advanced-on")?(" "+text):"";' +
+    '};' +
     'window.uwShellReplaceStatusStrip=function(html){' +
       'if(typeof html!=="string")return;' +
       'var old=document.querySelector(".uw-status-strip");' +
@@ -636,6 +644,16 @@ function uwShellStaffBackHtml_(hubUrl, hubLabel) {
   '</div>';
 }
 
+/**
+ * The words for an academic year id. A test year (an id ending in -DRYRUN) reads "2027-28 (test)".
+ * The browser copy is window.uwYearName in uwShellBarScript_.
+ */
+function uwShellYearName_(yearId) {
+  const text = String(yearId || '');
+  if (/-DRYRUN$/i.test(text)) return text.replace(/-DRYRUN$/i, '') + ' (test)';
+  return text;
+}
+
 /** One plain label for each status code, used by every page in both apps. */
 function uwShellStatusLabels_() {
   return {
@@ -658,6 +676,10 @@ function uwShellStatusLabels_() {
     NEEDS_REVIEW: 'Needs GPC verification',
     AUTO_PARSED: 'Auto-parsed — verify',
     VERIFIED: 'Verified',
+    GPC_VERIFIED: 'Verified by coordinator',
+    PROF_EVAL_PENDING: 'Awaiting instructor evaluation',
+    TA_RESPONSE_PENDING: 'Awaiting TA response',
+    PROF_SIGN_PENDING: 'Awaiting instructor sign-off',
     CHECKED: 'Passed check',
     RETURNED: 'Returned for revision',
     REVISED: 'Revised — re-check',
@@ -674,6 +696,9 @@ function uwShellStatusLabels_() {
     PDF_GENERATING: 'Generating PDF',
     ESCALATED: 'Overdue / escalated',
     ON_LEAVE: 'On leave',
+    ACTIVE_UW: 'Has a UW NetID',
+    PENDING_NETID: 'Waiting for a UW NetID',
+    PENDING: 'Pending',
     ANNUAL: 'Annual Review',
     INTERIM: 'Check-In',
     PHD: 'PhD',

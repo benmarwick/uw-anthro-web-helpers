@@ -4,7 +4,7 @@
  * Replaces the external Google Form ("Anthropology Department Mid-Quarter TA Check-In")
  * with a native UW-authenticated check-in page (?view=mid-quarter-checkin), automated
  * tokenized invites, private weekly Google Sheet timesheet confirmation or file upload,
- * and GPC review notes synced directly to the Launch Control Center, Allocation Workbench,
+ * and GPC review notes synced directly to the Launch, Allocation Workbench,
  * and Unified Student TA Profile.
  */
 

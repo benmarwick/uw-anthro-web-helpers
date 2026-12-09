@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GPC Curation Console — UW Anthropology</title>
+  <title>ASE Document Editor — TA Allocation — UW Anthropology</title>
   <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
@@ -69,12 +69,13 @@
   <header>
     <div style="max-width:1100px;margin:0 auto" class="row">
       <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
+        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;font-weight:600" data-tip="Change the academic year or manage the annual tasks on Launch.">Change academic year on Launch →</a></div>
         <h1 style="margin:4px 0 2px;font-size:22px">ASE Document Editor<span id="hdrCycle" hidden><?= cycleId ?></span></h1>
+        <div style="font-size:12px;opacity:.9">Review faculty course updates and publish the Academic Student Employee (ASE) Document.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Master Part I ASE Policy Google Doc for editing general appointment terms and ranking rules before publishing." aria-label="Open Master Part I ASE Policy Doc">Edit Part I Doc</a>
-        <button class="btn ok" id="pubBtn" data-tip="Merges Part I policy with curated Part II courses and standardized eligibility criteria, creates a versioned Google Doc and PDF snapshot in Drive, and records the new version in Cycle_Snapshots." aria-label="Publish Official ASE Document">Publish Official ASE Document<span id="pubBtnMeta" class="btn-meta">checking last published...</span></button>
+        <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Part I ASE policy Google Doc to edit general appointment terms and ranking rules before publishing." aria-label="Open the Part I ASE policy Google Doc">Edit Part I Doc</a>
+        <button class="btn ok" id="pubBtn" data-tip="Joins the Part I policy with the reviewed Part II courses and the standard eligibility criteria, creates a versioned Google Doc and PDF in Google Drive, and records the new version." data-tip-adv="The new version is recorded on the Cycle_Snapshots tab." aria-label="Publish Official ASE Document">Publish Official ASE Document<span id="pubBtnMeta" class="btn-meta">checking last published...</span></button>
       </div>
     </div>
   </header>
@@ -86,14 +87,14 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0;color:var(--primary)">1. Pending Faculty Course Change Requests</h2>
-        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="uwSetAdvancedMode(true);var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Switch to Advanced mode to add or update standardized eligibility criteria in Criteria_Catalog.">Edit Criteria Catalog (Advanced)</button>
+        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="uwSetAdvancedMode(true);var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Turn on the Advanced view to add or update the standard eligibility criteria.">Edit Criteria Catalog (Advanced)</button>
       </div>
       <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
     </div>
 
     <div class="card uw-adv-only" id="criteriaCatalogCard">
       <h2 style="margin-top:0;color:var(--primary)">2. Add or Update Standardized Eligibility Criterion <button type="button" class="uw-help-dot" data-tip="SATISFIES vs RELEVANT: Courses listed under SATISFIES require this criterion as a formal minimum qualification (used to check TA eligibility). Courses listed under RELEVANT treat it as helpful background only. Alt Group ID links 'either/or' pairs (e.g., ALT-ANTH-203 links two alternative qualifications joined by ', or')." aria-label="Explain SATISFIES, RELEVANT, and Alt Group ID">?</button></h2>
-      <p class="muted">Changes automatically regenerate the rendered <code>(satisfies requirements of ..., relevant to requirements of ...)</code> label and log a permanent version entry in <code>ASE_Versions</code>.</p>
+      <p class="muted">Changes automatically regenerate the rendered <code>(satisfies requirements of ..., relevant to requirements of ...)</code> label and add a permanent entry to the version history (the <code>ASE_Versions</code> tab).</p>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
         <div><label>Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
         <div><label>Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
@@ -105,9 +106,9 @@
         <div><label>SATISFIES Courses (comma-separated) <span class="uw-help-dot" tabindex="0" data-tip="Courses where meeting this criterion fulfills the official minimum ASE eligibility requirement (e.g. ANTH 211, ANTH 213, ANTH 305)." aria-label="SATISFIES courses help">?</span></label><input id="cSat" placeholder="ANTH 211, ANTH 213, ANTH 305"></div>
         <div><label>RELEVANT Courses (comma-separated, optional) <span class="uw-help-dot" tabindex="0" data-tip="Courses where this criterion is useful related preparation but not a mandatory minimum (e.g. ANTH 311)." aria-label="RELEVANT courses help">?</span></label><input id="cRel" placeholder="ANTH 311"></div>
       </div>
-      <label>Revision Note (recorded in ASE_Versions)</label>
+      <label>Revision Note (kept in the version history)</label>
       <input id="cNote" placeholder="Brief note for Appendix III revision log">
-      <div style="margin-top:12px"><button class="btn" id="saveCritBtn" data-tip="Saves this criterion to Criteria_Catalog, updates Course_Criteria_Map, regenerates the standardized parenthetical label, and appends an entry to ASE_Versions." aria-label="Save Criterion and Log Version">Save Criterion &amp; Log Version</button></div>
+      <div style="margin-top:12px"><button class="btn" id="saveCritBtn" data-tip="Saves this criterion, updates the courses that use it, rewrites the standard label in brackets, and adds an entry to the version history." data-tip-adv="Tabs: Criteria_Catalog, Course_Criteria_Map and ASE_Versions." aria-label="Save Criterion and Log Version">Save Criterion &amp; Log Version</button></div>
     </div>
   </main>
   <div id="curationTooltip" role="tooltip"></div>
@@ -166,7 +167,7 @@
     async function decide(reqId, decision, btn) {
       const note = await uwPrompt({
         title: (decision === 'APPROVED' ? 'Approve' : 'Reject') + ' Faculty Request',
-        message: 'Optional GPC review note for ' + reqId + ':',
+        message: 'Optional coordinator note for ' + reqId + ':',
         defaultValue: '',
         placeholder: 'Optional note recorded with this decision...',
         okText: decision === 'APPROVED' ? 'Approve & Apply' : 'Reject Request',
@@ -233,14 +234,14 @@
           card.style.display = 'block';
           card.innerHTML =
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
-              '<div><strong>Published ' + esc((res && res.versionLabel) || 'ASE Document') + '</strong> for cycle ' + esc(VIEWED_CYCLE_ID) + '. ' +
+              '<div><strong>Published ' + esc((res && res.versionLabel) || 'ASE Document') + '</strong> for academic year ' + esc(window.uwYearName ? window.uwYearName(VIEWED_CYCLE_ID) : VIEWED_CYCLE_ID) + '. ' +
                 (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
                 (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
               '</div>' +
-              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: Open Launch (A5) to Activate Cycle &amp; Invite Applicants →</a>' +
+              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on Launch, make this the live academic year and invite applicants →</a>' +
             '</div>';
         }
-        const actions = [{ label: 'Open Launch (A5) →', href: launchA5Url }];
+        const actions = [{ label: 'Open Launch →', href: launchA5Url }];
         if (res && res.pdfUrl) actions.unshift({ label: 'Open PDF ↗', href: res.pdfUrl, newTab: true });
         if (res && res.docUrl) actions.unshift({ label: 'Open Doc ↗', href: res.docUrl, newTab: true });
         uwToast('Published ' + ((res && res.versionLabel) || 'ASE Document') + ' successfully.', { type: 'ok', actions: actions });
@@ -290,7 +291,7 @@
         }
         const pending = (d.requests || []).filter(r => r.Review_Status === 'PENDING');
         if (!pending.length) {
-          document.getElementById('reqList').innerHTML = '<p class="muted">No pending faculty edit requests. Total submissions this cycle: ' + (d.requests || []).length + '.</p>';
+          document.getElementById('reqList').innerHTML = '<p class="muted">No pending faculty edit requests. Total submissions this academic year: ' + (d.requests || []).length + '.</p>';
           return;
         }
         document.getElementById('reqList').innerHTML = pending.map(r => {

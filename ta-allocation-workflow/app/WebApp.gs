@@ -2,7 +2,7 @@
  * Web App Router (doGet) — Full Phases 1–4 Routing
  *
  * Views:
- *   ?view=launch           GPC Launch Control Center & Status Dashboard (GPC / Admin only)
+ *   ?view=launch           Launch & Status Dashboard (GPC / Admin only)
  *   ?view=ase-doc          (default) Read-only ASE Doc + Version History (any @uw.edu)
  *   ?view=faculty-update   Annual Faculty Course Update Portal (any @uw.edu)
  *   ?view=curation         GPC Curation Console & Forecast Coverage (GPC / Admin only)
@@ -223,6 +223,17 @@ function taStripEvaluationOpen_(yearRow, savedDates, todayIso) {
 }
 
 /**
+ * The year part of the status strip: "Academic year 2027-28", "Planning academic year 2028-29",
+ * or "Test academic year 2027-28" when the year id ends in -DRYRUN.
+ */
+function taStripYearText_(yearId, isPlanningYear) {
+  const text = String(yearId || '');
+  if (!text) return '';
+  if (/-DRYRUN$/i.test(text)) return 'Test academic year ' + text.replace(/-DRYRUN$/i, '');
+  return (isPlanningYear ? 'Planning academic year ' : 'Academic year ') + text;
+}
+
+/**
  * Wave AQ2: the facts for the status strip under the banner on a TA Allocation page.
  * Quarter and week come from the UW calendar; the academic year and Live or Safe Mode from Settings;
  * the nearest deadline from the viewed year's dates; the evaluation flag from the same rule Launch uses.
@@ -255,7 +266,7 @@ function taStatusStripModel_(settings, cycleId, activeCycleId, knownCycles) {
   return {
     quarterText: uwShellQuarterWeek_(calendar, todayIso).text,
     flags: flags,
-    yearText: viewedYear ? (isPlanningYear ? 'Planning academic year ' : 'Academic year ') + viewedYear : '',
+    yearText: taStripYearText_(viewedYear, isPlanningYear),
     modeText: safeModeOn ? 'Safe Mode (emails go to coordinator only)' : 'Live',
     modeIsSafe: safeModeOn,
     deadlineText: deadlineText
@@ -595,6 +606,8 @@ function getTaUiCommonScript_() {
         '}' +
         'function show(el,ev){' +
           'var txt=el.getAttribute("data-tip");if(!txt)return;' +
+          'var advTxt=el.getAttribute("data-tip-adv");' +
+          'if(advTxt&&document.body.classList.contains("uw-advanced-on"))txt=txt+"\\n\\n"+advTxt;' +
           'activeEl=el;tip.textContent=txt;tip.classList.add("visible");' +
           'el.setAttribute("aria-describedby","uwGlobalTooltip");' +
           'position(el.getBoundingClientRect(),ev&&ev.clientX,ev&&ev.clientY);' +
@@ -871,6 +884,14 @@ function uwShellBarScript_(advancedOn) {
         '}).uwSaveAdvancedPreference(on);' +
       '}catch(e){}' +
     '};' +
+    'window.uwYearName=function(yearId){' +
+      'var text=String(yearId||"");' +
+      'if(/-DRYRUN$/i.test(text))return text.replace(/-DRYRUN$/i,"")+" (test)";' +
+      'return text;' +
+    '};' +
+    'window.uwAdvNote=function(text){' +
+      'return document.body.classList.contains("uw-advanced-on")?(" "+text):"";' +
+    '};' +
     'window.uwShellReplaceStatusStrip=function(html){' +
       'if(typeof html!=="string")return;' +
       'var old=document.querySelector(".uw-status-strip");' +
@@ -979,6 +1000,16 @@ function uwShellStaffBackHtml_(hubUrl, hubLabel) {
   '</div>';
 }
 
+/**
+ * The words for an academic year id. A test year (an id ending in -DRYRUN) reads "2027-28 (test)".
+ * The browser copy is window.uwYearName in uwShellBarScript_.
+ */
+function uwShellYearName_(yearId) {
+  const text = String(yearId || '');
+  if (/-DRYRUN$/i.test(text)) return text.replace(/-DRYRUN$/i, '') + ' (test)';
+  return text;
+}
+
 /** One plain label for each status code, used by every page in both apps. */
 function uwShellStatusLabels_() {
   return {
@@ -1001,6 +1032,10 @@ function uwShellStatusLabels_() {
     NEEDS_REVIEW: 'Needs GPC verification',
     AUTO_PARSED: 'Auto-parsed — verify',
     VERIFIED: 'Verified',
+    GPC_VERIFIED: 'Verified by coordinator',
+    PROF_EVAL_PENDING: 'Awaiting instructor evaluation',
+    TA_RESPONSE_PENDING: 'Awaiting TA response',
+    PROF_SIGN_PENDING: 'Awaiting instructor sign-off',
     CHECKED: 'Passed check',
     RETURNED: 'Returned for revision',
     REVISED: 'Revised — re-check',
@@ -1017,6 +1052,9 @@ function uwShellStatusLabels_() {
     PDF_GENERATING: 'Generating PDF',
     ESCALATED: 'Overdue / escalated',
     ON_LEAVE: 'On leave',
+    ACTIVE_UW: 'Has a UW NetID',
+    PENDING_NETID: 'Waiting for a UW NetID',
+    PENDING: 'Pending',
     ANNUAL: 'Annual Review',
     INTERIM: 'Check-In',
     PHD: 'PhD',
@@ -1064,8 +1102,8 @@ function renderTaAdminNav_(activeView, viewerEmail, cycleId, activeCycleId) {
     ['launch', 'workbench', 'curation'].indexOf(activeView) !== -1;
   const cycleWarnHtml = showCycleWarn
     ? '<div class="uw-cycle-warn-bar" id="uwCycleMismatchBar"><div class="uw-cycle-warn-inner">' +
-        '<span><strong>Planning view:</strong> Viewing cycle <strong>' + cycleId + '</strong>, while live student &amp; faculty portals currently serve <strong>' + activeCycleId + '</strong>.</span>' +
-        '<span><a href="' + taBase + '?view=' + activeView + '&cycle=' + encodeURIComponent(activeCycleId) + '" target="_top" style="color:#4B2E83;font-weight:700;text-decoration:underline">Switch to active cycle (' + activeCycleId + ')</a></span>' +
+        '<span><strong>Planning view:</strong> you are looking at academic year <strong>' + uwShellEsc_(uwShellYearName_(cycleId)) + '</strong>. Students and faculty currently see <strong>' + uwShellEsc_(uwShellYearName_(activeCycleId)) + '</strong>, the live academic year.</span>' +
+        '<span><a href="' + taBase + '?view=' + activeView + '&cycle=' + encodeURIComponent(activeCycleId) + '" target="_top" style="color:#4B2E83;font-weight:700;text-decoration:underline">Go to the live academic year (' + uwShellEsc_(uwShellYearName_(activeCycleId)) + ')</a></span>' +
       '</div></div>'
     : '';
   return barHtml + cycleWarnHtml;

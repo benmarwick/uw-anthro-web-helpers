@@ -429,7 +429,7 @@ test('Q7 UI: OfferConfirmPage.html & StudentProfilePage.html wire inline 5-reaso
   assert(offerHtml.includes("respondToTaOffer(TOKEN, 'ACCEPTED', note, '', actingAsStaff)"));
   assert(offerHtml.includes("respondToTaOffer(TOKEN, 'DECLINED', details, reason, actingAsStaff)"));
   assert(profHtml.includes('Decline Reason') && profHtml.includes('o.Decline_Reason'));
-  assert(launchHtml.includes('safeModeBanner') && launchHtml.includes('DRY-RUN SAFE MODE ACTIVE'));
+  assert(launchHtml.includes('safeModeBanner') && launchHtml.includes("'SAFE MODE IS ON for academic year '"));
 });
 
 // ---------------------------------------------------------------------------

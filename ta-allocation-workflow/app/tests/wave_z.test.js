@@ -195,8 +195,8 @@ test('Z6 + Z7 + Z8: Config exposes Grad Review URLs; LaunchService builds 10 tas
   // LaunchPage Z7 rename & Z6/Z8 unfolding panels
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('Annual Cycle Setup'), 'Z7: Annual Cycle Setup must be renamed to Annual Cycle');
-  assert(launchHtml.includes('Annual Cycle') && launchHtml.includes('id="subAnnualGradReview"') && launchHtml.includes('id="subCourseFeedback"'));
-  ['Open Program Stage (GPC Review)', 'Open Subfield Summary', 'Open Review &amp; Release Queue', 'Open Read-Only Portal', 'Graduate Review Sheet', 'Workflow Guide (README)'].forEach(lbl => {
+  assert(launchHtml.includes('<span class="wf-group-title">Annual Tasks</span>') && launchHtml.includes('id="subAnnualGradReview"') && launchHtml.includes('id="subCourseFeedback"'));
+  ['Open Annual Review ↗', 'Open Subfield Summary', 'Open Release ↗', 'Open Read-Only Course Feedback', 'Graduate Review spreadsheet', 'Workflow Guide (README)'].forEach(lbl => {
     assert(launchHtml.includes(lbl), 'LaunchPage missing A6/Q3 link label: ' + lbl);
   });
 });

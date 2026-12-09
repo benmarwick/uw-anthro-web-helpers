@@ -252,7 +252,7 @@ test('AQ1: the TA Allocation wrapper builds the banner from Settings and keeps t
   assert(sameYear.includes('AccountChooser?continue=' + continueUrl), 'Switch account returns to Launch for the same year');
 
   const otherYear = ctx.renderTaAdminNav_('workbench', 'someone@uw.edu', '2028-29', '2027-28');
-  assert(otherYear.includes('id="uwCycleMismatchBar"') && otherYear.includes('Switch to active cycle (2027-28)'));
+  assert(otherYear.includes('id="uwCycleMismatchBar"') && otherYear.includes('Go to the live academic year (2027-28)'));
   assert(otherYear.indexOf('class="uw-suite-bar"') < otherYear.indexOf('uwCycleMismatchBar'), 'The notice sits under the banner');
 
   const noYear = ctx.renderTaAdminNav_('student-profile', 'someone@uw.edu', '', '');

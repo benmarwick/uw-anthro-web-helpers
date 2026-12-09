@@ -241,6 +241,7 @@ testAsync('AP16: the Launch publish button runs the check first and stops when i
     const ctx = {
       DASH: { cycle: { Cycle_ID: '2027-28' } },
       document: { body: { getAttribute: () => '' }, getElementById: () => ({}) },
+      yearName: (yearId) => String(yearId || ''),
       uwConfirmAsePublish: (cycleId) => { calls.check.push(cycleId); return Promise.resolve(checkAnswer); },
       uwConfirm: () => { calls.confirm++; return Promise.resolve(confirmAnswer); },
       uwToast: () => {},

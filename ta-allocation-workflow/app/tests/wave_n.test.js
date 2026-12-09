@@ -170,7 +170,7 @@ test('N2: LaunchPage Graduate Program Coordinator Identity card includes concise
   const start = html.indexOf('Graduate Program Coordinator Identity');
   assert(start !== -1);
   const card = html.slice(start, start + 3000);
-  assert(card.includes('full web-app admin access') && card.includes('Google Drive and Sheet editing permissions'));
+  assert(card.includes('gives those people full staff access') && card.includes('Google Drive and spreadsheet editing rights'));
   assert(card.includes('TA Evaluation and Graduate Review') && card.includes('Config.gs'));
 });
 

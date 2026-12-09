@@ -256,11 +256,11 @@ test('M3: checkTaEvaluationGoLiveReadiness_ reports exact blockers/warnings when
   assert.strictEqual(blocked.counts.alreadyInLiveEval, 1);
   assert.strictEqual(blocked.counts.liveNotStartedCount, 1);
   assert.strictEqual(blocked.counts.weeklyRemindersEnabled, false);
-  assert(blocked.blockers.some(b => b.includes('Safe Mode')));
-  assert(blocked.blockers.some(b => b.includes('DRY_RUN')));
-  assert(blocked.warnings.some(w => w.includes('PROPOSED')));
-  assert(blocked.warnings.some(w => w.includes('missing TA_Email or Instructor_Email')));
-  assert(blocked.warnings.some(w => w.includes('TIMESHEET_REMINDER_ENABLED=FALSE')));
+  assert(blocked.blockers.some(b => b.includes('Safe Mode is on, or this is a test academic year')));
+  assert(blocked.blockers.some(b => b.includes('is a test academic year. Switch to a live academic year before pushing.')));
+  assert(blocked.warnings.some(w => w.includes('are still proposed, ready to send or waiting on a change')));
+  assert(blocked.warnings.some(w => w.includes('are missing the TA or instructor email address')));
+  assert(blocked.warnings.some(w => w.includes('Weekly TA timesheet reminders are turned off.')));
 
   // Ready state: live cycle, Safe Mode OFF, eligible ACCEPTED/ACTIVE rows with both emails, reminders ON
   const ready = eb.checkTaEvaluationGoLiveReadiness_(

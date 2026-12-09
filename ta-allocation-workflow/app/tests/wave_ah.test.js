@@ -391,7 +391,7 @@ test('AH4: LaunchService setActiveCycleId rejects dry-run/missing, updates Setti
   vm.createContext(lsVm);
   vm.runInContext(fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8'), lsVm);
 
-  assert.throws(() => lsVm.setActiveCycleId('2027-28-DRYRUN'), /dry[- ]?run/i, 'Must reject -DRYRUN cycle');
+  assert.throws(() => lsVm.setActiveCycleId('2027-28-DRYRUN'), /Test academic year .* cannot be made the live academic year/, 'Must reject a test academic year');
   assert.throws(() => lsVm.setActiveCycleId('2099-00'), /not found/i, 'Must reject missing cycle');
 
   const res = lsVm.setActiveCycleId('2027-28');

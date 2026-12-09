@@ -295,12 +295,12 @@ test('AE1 (Launch & Workbench): 12 tasks A1..A7 + Q1..Q5, A6 annual offers, Q1 q
   assert(q1.byQuarter.AUT26.bulletSvg.startsWith('<svg '));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  ['id="subAnnualOffers"', 'id="subQuarterlyNotices"', 'sendAnnualOffersBatch', 'repeat(5, minmax(0, 1fr))', 'Master Spreadsheet (28 tabs)', 'Edit in Q5 →'].forEach(tok => {
+  ['id="subAnnualOffers"', 'id="subQuarterlyNotices"', 'sendAnnualOffersBatch', 'repeat(5, minmax(0, 1fr))', "label: 'TA Allocation spreadsheet'", 'Edit in Q5 →'].forEach(tok => {
     assert(launchHtml.includes(tok), 'AE1 LaunchPage missing token: ' + tok);
   });
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  ['id="annualOffersBtn"', 'id="annualOffersModal"', 'Send Annual Offers (TA-0)', 'Send Q1 Course Notices (TA-1/TA-2)', 'sendAnnualOffersBatch'].forEach(tok => {
+  ['id="annualOffersBtn"', 'id="annualOffersModal"', 'Send Annual Offers (TA-0)', '>Send Course Notices (0 selected)</button>', 'sendAnnualOffersBatch'].forEach(tok => {
     assert(wbHtml.includes(tok), 'AE1 WorkbenchPage missing token: ' + tok);
   });
 });

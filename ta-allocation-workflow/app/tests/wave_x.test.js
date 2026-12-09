@@ -314,10 +314,13 @@ test('X13 + X16: Both LaunchPage & WorkbenchPage show dry-run disable instructio
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
 
+  // Wave AR Part 1 reworded the Launch banner; the Workbench banner keeps the old words until Part 2.
+  assert(launchHtml.includes("'SAFE MODE IS ON for academic year '"), 'LaunchPage.html must keep the Safe Mode banner');
+  assert(launchHtml.includes("'To go live: choose a live academic year in the year switcher above, or open '"), 'LaunchPage.html must say how to go live');
+  assert(wbHtml.includes('DRY-RUN SAFE MODE ACTIVE'), 'WorkbenchPage.html must preserve DRY-RUN SAFE MODE ACTIVE');
+  assert(wbHtml.includes('To disable dry-run mode:'), 'WorkbenchPage.html must include dry-run disable instructions');
   [launchHtml, wbHtml].forEach((html, i) => {
     const nm = i === 0 ? 'LaunchPage.html' : 'WorkbenchPage.html';
-    assert(html.includes('DRY-RUN SAFE MODE ACTIVE'), nm + ' must preserve DRY-RUN SAFE MODE ACTIVE');
-    assert(html.includes('To disable dry-run mode:'), nm + ' must include dry-run disable instructions');
     assert(html.includes('SAFE_MODE_EMAIL_ONLY = FALSE'), nm + ' must reference SAFE_MODE_EMAIL_ONLY = FALSE');
     assert(html.includes('Promote to Live'), nm + ' must reference Step 8 Promote to Live');
   });

@@ -492,7 +492,7 @@
 <body data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
   <?!= renderTaAdminNav_('workbench', viewerEmail, cycleId, activeCycleId) ?>
   <div id="safeModeBanner" class="safe-banner" role="alert">
-    <span id="safeModeBannerText">DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).</span>
+    <span id="safeModeBannerText">DRY-RUN SAFE MODE ACTIVE — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).</span>
     <button type="button" id="btnReimportLegacyManual" class="btn secondary sm uw-adv-only" style="display:none;margin-left:10px;padding:3px 9px;font-size:11.5px;vertical-align:middle"
             onclick="runReimportLegacyManualEdit()"
             data-tip="Re-imports the GPC's manual-edited AU26-SP27 TA assignments and GPC Notes from Ranked_Applicants_Manual_Edit (gid=1685914320) into this dry-run cycle."
@@ -548,9 +548,9 @@
               </div>
               <div class="uw-adv-only" style="width:100%">
                 <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
-                   data-tip="Opens the GPC Launch Control Center in a new tab to monitor A1–A7 and Q1–Q5 tasks, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
-                   aria-label="Open GPC Launch Control Center in a new tab">
-                  <span class="btn-title">Launch Control Center</span>
+                   data-tip="Opens Launch in a new tab to monitor A1–A7 and Q1–Q5 tasks, manage cycle dates, refresh student rosters, sync MyGrad IDs, and review incoming or legacy funding."
+                   aria-label="Open Launch in a new tab">
+                  <span class="btn-title">Launch</span>
                   <span class="btn-age" id="ageLaunch">open hub ↗</span>
                 </a>
               </div>
@@ -692,7 +692,7 @@
                     aria-label="Open Annual TA Appointment Offers confirmation modal">Send Annual Offers (TA-0)</button>
             <button type="button" class="btn secondary sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
                     data-tip="Opens a confirmation modal for all checked rows to choose Initial (TA-1) or Change (TA-2) quarterly course and instructor notice emails, create private TA timesheet copies if needed, and send all selected emails."
-                    aria-label="Open Q1 quarterly course notices preview modal">Send Q1 Course Notices (TA-1/TA-2) (0 selected)</button>
+                    aria-label="Open Q1 quarterly course notices preview modal">Send Course Notices (0 selected)</button>
           </div>
           <span id="batchStatusNote" class="muted">Edit rows inline or check rows for batch email.</span>
         </div>
@@ -1960,7 +1960,7 @@
           const msg = 'Safe-Mode Sandbox push complete for ' + q + ': ' + Number((r && r.pushed) || 0) + ' pushed, ' +
             Number((r && r.skipped) || 0) + ' skipped (' + Number((r && r.totalInSandbox) || 0) + ' total in sandbox).';
           setEvalModalStatus(msg, 'ok');
-          setActionBannerHtml('ok', esc(msg) + ' <a href="' + esc(launchUrl) + '" target="_blank" rel="noopener" class="ase-link">Open Launch Control Center (Step 6) ↗</a>');
+          setActionBannerHtml('ok', esc(msg) + ' <a href="' + esc(launchUrl) + '" target="_blank" rel="noopener" class="ase-link">Open Launch (Step 6) ↗</a>');
           loadWorkbench(ACTIVE_CYCLE_ID);
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
@@ -2107,7 +2107,7 @@
       const saveBtn = document.getElementById('batchSaveBtn');
       const emailBtn = document.getElementById('batchEmailBtn');
       if (saveBtn) saveBtn.textContent = 'Save All Edited Rows (' + DIRTY_IDS.size + ')';
-      if (emailBtn) emailBtn.textContent = 'Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)';
+      if (emailBtn) emailBtn.textContent = 'Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)';
       const dirtyBar = document.getElementById('uwDirtyBar');
       const dirtyTxt = document.getElementById('uwDirtyBarText');
       if (dirtyBar) dirtyBar.classList.toggle('show', DIRTY_IDS.size > 0);
@@ -4836,7 +4836,7 @@
             'Due (' + esc(termLabel) + '): Eval ' + esc(info.profEval || '—') +
             ' · TA response ' + esc(info.taRespond || '—') +
             ' · Sign-off ' + esc(info.profSign || '—') +
-            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens Launch Control Center Q5 (TA Evaluation Deadlines) to edit the quarter end date and stage offsets synced to TA_Evaluations → Settings." aria-label="Adjust TA evaluation due dates in Launch Control Center Q5">Adjust dates ↗</a>';
+            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens Launch Q5 (TA Evaluation Deadlines) to edit the quarter end date and stage offsets synced to TA_Evaluations → Settings." aria-label="Adjust TA evaluation due dates in Launch Q5">Adjust dates ↗</a>';
           dueInline.style.display = 'inline-block';
         } else {
           dueInline.innerHTML = '';
@@ -5025,7 +5025,7 @@
       const safeBannerTxt = document.getElementById('safeModeBannerText');
       if (safeBannerTxt && safeActive) {
         const cycTag = ACTIVE_CYCLE_ID ? (' (' + ACTIVE_CYCLE_ID + ')') : '';
-        safeBannerTxt.textContent = 'DRY-RUN SAFE MODE ACTIVE' + cycTag + ' — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch Control Center → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).';
+        safeBannerTxt.textContent = 'DRY-RUN SAFE MODE ACTIVE' + cycTag + ' — Outgoing emails redirect to the GPC only (CC stripped), Drive sharing is disabled, and live TA Evaluation pushes remain blocked (Push Quarter uses the isolated Safe-Mode Sandbox). To disable dry-run mode: switch to a live YYYY-YY cycle in the AY switcher above, or open Launch → Q5 → Promote to Live (and verify SAFE_MODE_EMAIL_ONLY = FALSE in the Master Spreadsheet Settings tab).';
       }
       const reimpBtn = document.getElementById('btnReimportLegacyManual');
       if (reimpBtn) {
@@ -5388,7 +5388,7 @@
         body.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">' +
           (all.length
             ? 'No applications match the active filters.'
-            : ('No TA applications received yet for ' + esc(ACTIVE_CYCLE_ID) + '. Incoming submissions and saved drafts will appear here automatically once students apply. <a class="ase-link" target="_blank" rel="noopener" href="' + esc(launchA5Url) + '">Open Launch (A5) to activate cycle &amp; copy announcement →</a>')) +
+            : ('No TA applications received yet for ' + esc(ACTIVE_CYCLE_ID) + '. Incoming submissions and saved drafts will appear here automatically once students apply. <a class="ase-link" target="_blank" rel="noopener" href="' + esc(launchA5Url) + '">Open Launch to make this the live academic year &amp; copy the announcement →</a>')) +
         '</td></tr>';
         return;
       }

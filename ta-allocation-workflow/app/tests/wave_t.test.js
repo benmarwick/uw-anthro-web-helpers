@@ -122,7 +122,7 @@ test('T1 & T4: LaunchPage removes Legacy Google Form from Step 7 & Pinned Master
     'Pinned Master Resources must include native Mid-Quarter TA Check-In Form'
   );
   assert(
-    html.includes("{ label: 'Graduate Review Roster (Web App)', url: res.gradReviewRosterUrl, tag: 'Roster App' }"),
+    html.includes("{ label: 'Roster (Graduate Review)', url: res.gradReviewRosterUrl, tag: 'Staff page' }"),
     'T4: Pinned Master Resources must include Graduate Review Roster (Web App) linking to res.gradReviewRosterUrl'
   );
   // Step 7 Resources links native form (not legacy form)
@@ -335,7 +335,7 @@ test('T3 (Workbench): WorkbenchPage removes #checkInInviteQuarter, updates filte
     'id="btnSendCheckInInvites"',
     'id="btnSelectReadyChange"',
     "Select Ready / Change Pending (' + visibleReadyOrChangeCount + ' visible)'",
-    "Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)'",
+    "Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)'",
     'Filtered view (',
     'sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, null, { assignmentIds: assignmentIds })'
   ].forEach(tok => {

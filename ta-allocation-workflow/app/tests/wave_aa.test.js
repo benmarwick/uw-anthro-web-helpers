@@ -59,7 +59,7 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
   const a6Match = launchHtml.match(/else if \(t\.key === 'annualGradReview'\) \{([\s\S]*?)\} else if \(t\.key === 'jobDescriptions'\)/);
   assert(a6Match, 'Could not locate annualGradReview block in LaunchPage.html');
   const a6Block = a6Match[1];
-  assert(a6Block.includes('Open Program Stage (GPC Review)'), 'A6 must keep Open Program Stage (GPC Review)');
+  assert(a6Block.includes('>Open Annual Review ↗</a>'), 'A6 must keep the Open Annual Review button (Wave AR renamed Open Program Stage (GPC Review))');
   assert(a6Block.includes('Open Subfield Summary'), 'A6 must keep Open Subfield Summary');
   assert(!a6Block.includes('Open Student Roster'), 'AA1: A6 must omit Open Student Roster & Launch');
   assert(!a6Block.includes('grLinks.rosterUrl'), 'AA1: A6 must not link to grLinks.rosterUrl');
@@ -73,12 +73,12 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
   q3BtnClasses.forEach(cls => {
     assert.strictEqual(cls, 'class="btn secondary"', 'AA2: every Q3 button must use class="btn secondary"');
   });
-  assert(q3Block.includes('Open Review &amp; Release Queue'), 'Q3 must include Review & Release Queue');
-  assert(q3Block.includes('Open Roster &amp; Course Feedback Setup'), 'Q3 must include Roster & Course Feedback Setup');
-  assert(q3Block.includes('Open Read-Only Portal'), 'Q3 must include Read-Only Portal');
+  assert(q3Block.includes('>Open Release ↗</a>'), 'Q3 must include the Open Release button');
+  assert(q3Block.includes('>Open Roster ↗</a>'), 'Q3 must include the Open Roster button');
+  assert(q3Block.includes('>Open Read-Only Course Feedback ↗</a>'), 'Q3 must include the Open Read-Only Course Feedback button');
 
   // GPA Meeting To-Do List link on Launch
-  assert(launchHtml.includes('GPA Meeting To-Do List'), 'LaunchPage must link GPA Meeting To-Do List');
+  assert(launchHtml.includes("{ label: 'Advising To-Dos', url: res.gpaTodosUrl"), 'LaunchPage must link Advising To-Dos');
   assert(launchHtml.includes('?view=gpa-todos'), 'LaunchPage must reference ?view=gpa-todos');
   assert(launchGs.includes('gpaTodosUrl'), 'LaunchService must expose gpaTodosUrl');
 });

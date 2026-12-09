@@ -420,9 +420,9 @@ test('AF4 & AF5: LaunchPage Q4 puts Roster & Course Feedback Setup first on one 
   const q4Match = launchHtml.match(/else if \(t\.key === 'courseFeedback'\) \{([\s\S]*?)\} else if \(t\.key === 'evaluationsAndTimesheets'\)/);
   assert(q4Match, 'Could not locate courseFeedback block in LaunchPage.html');
   const q4Block = q4Match[1];
-  const idxRoster = q4Block.indexOf('Open Roster &amp; Course Feedback Setup');
-  const idxRelease = q4Block.indexOf('Open Review &amp; Release Queue');
-  const idxPortal = q4Block.indexOf('Open Read-Only Portal');
+  const idxRoster = q4Block.indexOf('>Open Roster ↗</a>');
+  const idxRelease = q4Block.indexOf('>Open Release ↗</a>');
+  const idxPortal = q4Block.indexOf('>Open Read-Only Course Feedback ↗</a>');
   assert(idxRoster !== -1 && idxRelease !== -1 && idxPortal !== -1, 'AF4: Q4 must include all 3 action buttons');
   assert(idxRoster < idxRelease && idxRelease < idxPortal, 'AF4: Q4 order must be Roster Setup -> Review & Release Queue -> Read-Only Portal');
   assert(q4Block.includes('white-space:nowrap'), 'AF4: Q4 buttons must use white-space:nowrap');

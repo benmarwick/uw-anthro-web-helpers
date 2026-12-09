@@ -300,7 +300,7 @@ test('AJ6 & AJ8: upsertSetting_ updates all duplicate rows; LaunchPage auto-refr
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('unofficial UW transcript PDF'), 'AJ8: Stale transcript upload instruction must be removed from A5 announcement');
   assert(launchHtml.includes('id="sacSafeModeWarn"'), 'AJ8: Set as Active Cycle modal must warn when SAFE_MODE_EMAIL_ONLY is TRUE');
-  assert(launchHtml.includes('renderActiveCycleControl(DASH);') && launchHtml.includes("setMsg('datesMsg', 'Active portal cycle is now '"), 'AJ6: confirmSetActiveCycle must update UI immediately and pass ok status');
+  assert(launchHtml.includes('renderActiveCycleControl(DASH);') && launchHtml.includes("setMsg('datesMsg', 'The live academic year is now '"), 'AJ6: confirmSetActiveCycle must update UI immediately and pass ok status');
   assert(launchHtml.includes('closeSetActiveCycleModal();\n        loadDashboard(activeNow);'), 'AJ6: confirmSetActiveCycle must auto-refresh immediately without stale delay');
 
   const applyHtml = fs.readFileSync(path.join(appDir, 'StudentApplyPage.html'), 'utf8');

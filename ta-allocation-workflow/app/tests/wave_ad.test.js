@@ -97,7 +97,7 @@ test('AD1: LaunchPage heading is GPC Task Table with zero user-facing End-to-End
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const launchGs = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
 
-  assert(launchHtml.includes('GPC Task Table (<span id="workflowYearLabel">'),
+  assert(launchHtml.includes('<span>Task Table (<span id="workflowYearLabel">'),
     'AD1: LaunchPage.html heading must read GPC Task Table (<span id="workflowYearLabel">...)');
   assert(!launchHtml.includes('End-to-End Workflow Status'),
     'AD1: LaunchPage.html must contain zero occurrences of End-to-End Workflow Status');
@@ -173,7 +173,7 @@ test('AD3: LaunchPage removes #quickPortalNav and lists all 8 portal links + Mas
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('id="quickPortalNav"') && !launchHtml.includes('quickPortalNav'),
     'AD3: LaunchPage.html must remove #quickPortalNav and its JS population code');
-  assert(launchHtml.includes('Master Spreadsheet (28 tabs)'),
+  assert(launchHtml.includes("{ label: 'TA Allocation spreadsheet', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' }"),
     'AD3: LaunchPage.html must update Master Spreadsheet label to (28 tabs)');
 
   // Verify all 8 portal links exist in the Pinned Master Resources rendering block
@@ -181,13 +181,13 @@ test('AD3: LaunchPage removes #quickPortalNav and lists all 8 portal links + Mas
   assert(resIdx !== -1, 'Could not locate #resourceList rendering block in LaunchPage.html');
   const resBlock = launchHtml.slice(Math.max(0, resIdx - 3200), resIdx + 400);
   [
-    'Allocation Workbench',
+    "label: 'Workbench'",
     'ASE Document &amp; History',
-    'Faculty Update Portal',
-    'GPC Curation Console',
+    "label: 'Faculty Course Update'",
+    "label: 'ASE Document Editor'",
     'Student TA Application',
     'Mid-Quarter TA Check-In Form',
-    'GPA Meeting To-Do List',
+    "label: 'Advising To-Dos'",
     'Live Self-Test Runner'
   ].forEach(lbl => {
     assert(resBlock.includes(lbl) || resBlock.includes(lbl.replace(/&amp;/g, '&')),

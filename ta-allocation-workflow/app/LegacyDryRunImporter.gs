@@ -1181,19 +1181,19 @@ function validatePromoteDryRunArgs_(dryRunCycleId, liveCycleId, existingLiveAssi
   if (!fromId || !isDryRunCycleId_(fromId)) {
     return {
       ok: false,
-      error: 'Source cycle "' + fromId + '" must be a valid -DRYRUN Cycle_ID.'
+      error: '"' + fromId + '" is not a test academic year (its id must end in -DRYRUN).'
     };
   }
   if (!toId || isDryRunCycleId_(toId) || !/^\d{4}-\d{2}$/.test(toId)) {
     return {
       ok: false,
-      error: 'Target live Cycle_ID "' + toId + '" must match YYYY-YY (for example, "2026-27") and cannot end in -DRYRUN.'
+      error: 'The live academic year "' + toId + '" must look like 2026-27 and cannot end in -DRYRUN.'
     };
   }
   if (existingCount > 0 && !o.overwriteExisting) {
     return {
       ok: false,
-      error: 'Target live cycle "' + toId + '" already has ' + existingCount + ' assignment row(s). Pass overwriteExisting: true to replace them.'
+      error: 'The live academic year "' + toId + '" already has ' + existingCount + ' assignment(s), so the test academic year was not promoted over them.'
     };
   }
   return { ok: true, error: '' };

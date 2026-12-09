@@ -311,7 +311,7 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
   }
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  ['Graduate Program Coordinator Identity &amp; Portal Access', 'id="advisorEmail"', 'id="additionalAdminEmails"', 'id="authorizedAccessSummary"', 'Save Identity &amp; Access'].forEach(tok => {
+  ['Graduate Program Coordinator Identity &amp; Staff Access', 'id="advisorEmail"', 'id="additionalAdminEmails"', 'id="authorizedAccessSummary"', 'Save Identity &amp; Access'].forEach(tok => {
     assert(launchHtml.includes(tok), 'LaunchPage.html missing R7 token: ' + tok);
   });
 });

@@ -242,7 +242,7 @@ test('Y2b: getWorkbenchData and getLaunchDashboardData redirect promoted -DRYRUN
 // ---------------------------------------------------------------------------
 test('Y3: LaunchPage renders read-only #cycleEvalDatesReadOnly mini-table (zero <input>) with 3 quarters and Edit in Step 8 jump link', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  const datesCardIdx = launchHtml.indexOf('Cycle Dates &amp; Contract Starts');
+  const datesCardIdx = launchHtml.indexOf('Academic Year Dates &amp; Contract Starts');
   assert(datesCardIdx !== -1);
   const datesCardChunk = launchHtml.slice(datesCardIdx, datesCardIdx + 4200);
   assert(datesCardChunk.includes('id="cycleEvalDatesReadOnly"'), '#cycleEvalDatesReadOnly must sit inside Cycle Dates & Contract Starts');
@@ -408,8 +408,8 @@ test('Y4b: LaunchPage renderWorkflowStageTable & setWorkflowQuarterFilter group 
 
   // Initial ALL view
   ctx.renderWorkflowStageTable(dashObj);
-  assert(tbody.innerHTML.includes('wf-group-annual') && tbody.innerHTML.includes('Annual Cycle'));
-  assert(tbody.innerHTML.includes('wf-group-quarterly') && tbody.innerHTML.includes('Quarterly Operations'));
+  assert(tbody.innerHTML.includes('wf-group-annual') && tbody.innerHTML.includes('Annual Tasks'));
+  assert(tbody.innerHTML.includes('wf-group-quarterly') && tbody.innerHTML.includes('Quarterly Tasks'));
   assert(tbody.innerHTML.includes('id="wfQuarterlyFilterBar"') && tbody.innerHTML.includes('AUT26') && tbody.innerHTML.includes('WIN27') && tbody.innerHTML.includes('SPR27'));
   assert(tbody.innerHTML.includes('A1:') && tbody.innerHTML.includes('A5:') && tbody.innerHTML.includes('Q1:') && tbody.innerHTML.includes('Q3:'));
   assert(tbody.innerHTML.includes('All-quarter JD summary'));
