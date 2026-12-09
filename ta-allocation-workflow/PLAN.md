@@ -820,6 +820,20 @@ Part 1 DONE 2026-12-08 (deployed as TA Allocation @62 and Graduate Review @47; t
 
 Wave AS tasks (what to do next, and status in place)
 
+Delivered in four parts, each reviewed before it goes live: Part 1 Launch (items 1, 2 and 7); Part 2 Workbench and ASE Document Editor (items 3 and 6); Part 3 Students and Advising To-Dos (item 4); Part 4 Graduate Review: Roster, Release, Annual Review (item 5). Decisions agreed 2026-12-08:
+
+- The rest of Wave AR's wording is folded in: when a Wave AS part touches a page, that page's names and wording are brought up to date in the same part. Participant pages, emails, TA Evaluation and the READMEs stay as a separate wording part after Wave AS.
+- A Launch task whose count is incomplete but whose later tasks have started shows a grey "Moved on: 0 of 40 confirmed" marker. It has no tick, does not count toward "x of 7 complete" and is not offered as the next step. A tick appears only when the count is complete or the task was marked complete by hand, and a hand-marked task says so.
+- Who-is-outstanding lists on Launch: A3, A5, Q1 and Q2 show names to all staff; Q3 shows names to the Graduate Program Coordinator and Graduate Program Advisor only; Q4 and A7 show counts with a link to Roster or Annual Review, where the recusal rule applies.
+- Each spreadsheet tab read costs 300 to 800 ms (Wave AQ item 9), so new cards and lists use data the page already loads, or load when a row is expanded.
+
+Part 1 (Launch) DONE 2026-12-09 (deployed as TA Allocation @63; tests in tests/wave_as.test.js; only TA Allocation changed, the shared banner code is untouched). Checked in a browser on the app's test address before deploying (live year 2027-28): the A3 "Moved on" marker, the dated Focus Now reasons, the outstanding lists and their totals, the Ready tags, one filled button per task with Advanced on and off, and the three drafts. That check found and fixed two faults: Q1 read "Ready" from the A6 slot count, and an age counted 24-hour blocks so it could disagree with the date beside it (ages now count calendar days). Not exercised: the Copy Announcement buttons. What was built:
+
+- Item 7: `computeTaskLifecycleState_` now separates "count complete" from "moved on". A2, A3, A4 and A5 no longer earn a tick because later work exists; they read "Moved on: x of y ..." (grey dashed step, grey tag, counted apart in "x/7 complete · n moved on"). A4 is complete when the ASE Document is published. A task marked complete by hand carries a "Marked complete by hand" tag. The year markers count only real ticks.
+- Item 1 (Launch only): the server returns `focusTasks`, ranked: a task with an open window first (TA evaluation window, faculty review window, application window, weeks 4 to 7 of the quarter for check-ins; soonest due date first; a closed window on an unfinished task says "were due"), then unfinished tasks past a closed window (most recently due first), then other tasks in progress, then the first task not started. A closed window never ranks ahead of an open one. Complete and moved-on tasks are never offered. Focus Now shows the first two with the reason in words; with nothing to offer it says "complete" only when no task was passed unfinished. Each opened task keeps one primary button; the others are outline buttons. For A5, A6, Q4 and Q5 the choice follows where the task stands (`preferredPrimaryButtonIds`; in Safe Mode or a test academic year Q5 prefers the safe push, never the live one); for the other tasks it is the first primary button. A button hidden in the Routine view or inside a closed section is never chosen, and the choice is made again when Advanced is switched or a section is opened. The "next step" card for the other pages comes with their parts.
+- Item 2: a "Who is outstanding" list in each opened task, built from rows the page load has already read (`buildLaunchOutstanding_`, at most 40 rows shown with the rest counted), following the names decision above; a date beside every age ("3 days ago (5 December 2026)", which also reaches the Workbench labels that use the same helper); a "Before this task" line with Ready / Not ready yet, read from the real condition and not from the earlier task being finished (A1: the continuing roster has students; A3: a faculty due date is set; A4: no faculty request waiting for review; A5: ASE Document published; A6: an application submitted; Q1: a planned assignment exists; Q2, Q3, Q5: at least one course notice sent in any quarter; A7 and Q4 show no tag because Launch cannot check Graduate Review), and each sentence says only what its tag checks; help text and a copy-ready announcement for A3 (to faculty), A4 (published ASE Document) and Q2 (reminder to instructors). Launch does not send these; they are copied.
+- Not done in Part 1: Wave AR item 4 on Launch (one numbering scheme, one label per action) is still open; the legacy stage list (`computeLifecycleStageState_`) keeps its old rule but nothing shown reads its ticks; there is still no button to mark a task complete by hand (Wave AT item 3), so the hand-mark tag appears only for an override saved earlier.
+
 1. A computed "next step" card on every admin page (Launch, Workbench, ASE Document Editor, Students, Advising To-Dos, Roster, Release, Annual Review), driven by saved state and the calendar. Launch Focus Now uses the server's current task and open windows, not list order. One primary button per task.
 2. Launch: who-is-outstanding lists with names and dates for A3, A5, Q1 to Q4 and A7; absolute dates beside "3 days ago"; prerequisites stated on each task (A1 needs A2); help text and an announcement draft for A3, A4 and Q2.
 3. Workbench: tabs in work order (Applications, Course Fill, Assignments, Summary, Job Descriptions, Mid-Quarter Check-Ins, TA Evaluations); open on the tab with work waiting for the time of year; link to Launch ranking from empty states; sent date, annual-offer, job-description and evaluation chips on assignment rows; funding and seniority verification in place instead of spreadsheet instructions; one feedback channel.
@@ -846,3 +860,71 @@ Wave AU tasks (participant pages: students, TAs, faculty)
 7. Keyboard and screen-reader fixes (labels bound to inputs, focusable tooltips, dialog focus) and mobile breakpoints.
 
 Still to verify in the live apps: whether a `GRAD_REVIEW_WEBAPP_URL` row exists in the Settings sheet; whether co-advisor and hash-anchor behaviour match the code reading; rendered layout, contrast, mobile and touch behaviour.
+
+## Small Touches of Delight (Wave AV, proposed 2026-12-08, not yet agreed)
+
+Covers all three apps. Based on a code-reading survey of every page and email on 2026-12-08. Today every page reports finished work the same way it reports routine work: a green status line or a toast that closes after 5.5 s (WebApp.gs:557). Nobody is greeted, and a long wait shows six spinners. This wave makes the good moments feel good, makes waiting feel shorter, and helps students, TAs and faculty feel seen. Run it after Wave AU. Where an item overlaps Waves AS to AU, it is done there and only checked here.
+
+Decisions proposed for this wave:
+
+- Quiet, not loud. No confetti, sounds, mascots or new emoji; the existing ✓ is enough. Any motion lasts 200 ms or less and is switched off under `prefers-reduced-motion`.
+- Nothing adds a spreadsheet tab read when a page loads (each one costs 300 to 800 ms, Wave AQ item 9). Milestones and cards use data the page already has, or load when opened.
+- No new student information is stored in the browser.
+- Annual-review emails still never reveal a rating, and AR-7 stays byte-identical (Graduate Review CoreEmail.gs:5-7, 357).
+- Participant wording stays professional and plain: warm, but in the voice of a university department.
+- Each part has tests in `tests/wave_av.test.js` (TA Allocation) and `tests/wave-av.test.js` (Graduate Review), is rendered and checked in the browser, and waits for go-ahead before it goes live.
+
+Wave AV tasks
+
+Part 1: fix first (things that undercut trust)
+
+1. "Dear there,": Graduate Review falls back to `'there'` when a student has no preferred first name (Automation.gs:50, 51, 58; Reviews.gs:123, 368, 370, 550, 622; CourseFeedback.gs:810), and TA Allocation's `firstNameOf_` takes the first word of `TA_Name` instead of the preferred name (AssignmentMailer.gs:14). Use the preferred first name, then the first name, then a greeting with no name ("Hello,"). The application receipt's "Dear Graduate Student" (StudentAppService.gs:1549) follows the same rule.
+2. Student text kept in the browser: Graduate Review course feedback drafts instructors' comments about students to `localStorage` (FeedbackForm.html:48-61), although Common.html:2 promises nothing sensitive is stored there; the student profile keeps an unsaved meeting-note draft in `localStorage` keyed by the student's email (StudentProfilePage.html:2287-2305). Move both to server autosave with a visible "Saved at 3:42 PM", the way the Graduate Review review forms already do (Index.html:367-369), and clear old browser copies on load, as TA Evaluation does (Index.html:1191).
+3. One reduced-motion rule in the shared shell of each app: spinners stop and show a dotted ring, the live dot stops pulsing, and every `scrollIntoView({behavior:'smooth'})` goes through one helper that jumps instead. Today the spinner stops on some pages and only slows on others, and smooth scrolling ignores the setting on about 12 pages.
+4. Workbench unsaved-row styling: the calm gold `!important` rules (WorkbenchPage.html:354-364) override the old red pulse and the reduced-motion red border (154-162, 205-225, 486-488), so those older rules never apply. Remove the dead rules here and in StudentProfilePage.html:929.
+
+Part 2: good moments deserve a beat (staff pages)
+
+5. "All caught up" instead of "nothing matches". When a list is empty because the work is done, say so and say what comes next on the calendar: Launch when every task is complete (LaunchPage.html:4456) reads "Everything for Autumn 2027 is done. Next: TA evaluations open [date]."; the ASE Document Editor with no pending faculty requests (CurationPage.html:294); an Advising To-Dos status tab with nothing open, which today reads "No To-Do items match the current column filters" (GpaTodosPage.html:1064); the Annual Review "Needs decision" tab (Program.html:279). Keep "no matches" wording for real filter misses.
+6. Milestones, computed from loaded data and shown once as a calm green card that can be closed (remembered per person on the server, like the Advanced setting): every course in a quarter staffed (today only in a tooltip, LaunchPage.html:4142); every annual offer answered; every job description signed; every funded student-quarter covered, replacing the all-caps "GUARANTEED FUNDING GUARDRAIL OK" (WorkbenchPage.html:5044); all comments checked on Release.
+7. Publishing ends with a next-step card everywhere. The ASE Document Editor's "Published vX… Next: on Launch, make this the live academic year" card (CurationPage.html:232-247) is the model. Use it after publishing from Launch (3085) and from the ASE Document page, which today says only "Published vX!" (AseDocPage.html:441).
+8. Bulk sends read as a sentence that names people: "Sent 24 assignment emails. 2 could not be sent: Sam Lee, Ana Ruiz (Retry)." instead of "Batch email complete — Sent: N, Failed: 0" (WorkbenchPage.html:2496, 2526). In Safe Mode: "Sent to you only, as a test (Safe Mode is on)." instead of "SAFE MODE: Email redirected ONLY to…" (2744).
+9. Server errors are put into plain words. Toasts that pass `e.message` straight through (WorkbenchPage.html:2311, 2720, 2751, 3055; CurationPage.html:184, 199, 251, 313) say what did not happen and what to try ("Nothing was saved. The spreadsheet was busy; try again in a minute."), with the technical message under Advanced. The existing "Nothing was sent… Save first, then send." (WorkbenchPage.html:2159) is the model.
+10. A light greeting on Launch and Roster: "Good morning, Ben" (Pacific time) in front of Focus Now, using the coordinator's name from Settings (already loaded at LaunchPage.html:4178). Other staff see their directory first name, or no name.
+11. End-of-year note (one card on Launch after the last Q-task of Spring): this year's TAs placed, offers answered, job descriptions signed and evaluations finished, with a thank-you to instructors in the coordinator's voice ready to copy. It is loaded only when the card is opened.
+
+Part 3: waiting feels shorter
+
+12. Launch and Workbench (10 to 20 s): one page-shaped skeleton (grey blocks where the task table and cards will be) instead of six spinners (LaunchPage.html:1092-1229); one honest line, "Gathering from four spreadsheets; this usually takes 10 to 20 seconds."; after 25 s, "Still working…". Workbench tab counts show "–" rather than a wrong "0" until data arrives (WorkbenchPage.html:579-585).
+13. Toasts slide in and fade out (150 ms, off under reduced motion), and success toasts with an Undo stay until the countdown ends.
+14. Pages remember where you were: the Workbench tab (`switchTab` updates the address, WorkbenchPage.html:1479), the ASE Document page tab, Launch's expanded task rows, and the Advising To-Dos filter, search and sort (GpaTodosPage.html:718, 774). This is page layout only, kept in `sessionStorage`; no student data.
+15. Advising To-Dos: marking a to-do done fades the row out (200 ms) with "Marked done · Undo" instead of the row vanishing with just "Saved" (GpaTodosPage.html:970-974). After a quick-add note the form clears and the toast names the student.
+
+Part 4: students, TAs and faculty feel seen (after Wave AU's shared header and receipts)
+
+16. First TA appointment: when `Prior_TA_Count` is 0, the TA-0 and TA-1 emails and the offer page add one line: "This is your first TA appointment in the department. Welcome to the teaching team." with a link to the Teaching@UW resources already named in the application.
+17. Offer accepted: the heading becomes "You're confirmed as TA for ANTH 101 in Autumn 2027", with the instructor's name, instead of "Response Recorded: Accepted… saved in UW Anthropology department records" (OfferConfirmPage.html:244-247). Offer declined: neutral colour instead of heavy red (32-41), "Thank you for letting us know." and no talk of the slot being reassigned (282-285). Both send the TA a short receipt email (none is sent today, AssignmentMailer.gs:903-930); Safe Mode rules apply.
+18. Application submitted: the "What happens next" list gives the dates from the academic-year settings ("Offers by [date]") and drops `TA-0` and "ASE" (StudentApplyPage.html:1214-1225). Prefilled data is framed as help: "We've filled in what we already know. Please check it." (753-755, 705). The receipt email uses the renderer's numbered next steps (EmailRenderer.gs:214-229) instead of a one-line run-on summary (StudentAppService.gs:1602).
+19. Assignment email (TA-1): subject and opening use "Autumn 2027", not "AU27" (AssignmentMailer.gs:66-85); open with the news ("You will be the TA for ANTH 101 with Prof. Kim in Autumn 2027"); move "(cc Prof. X as instructor)" out of the greeting line (122). TA-0 states the response deadline the offer page already shows (OfferConfirmPage.html:334).
+20. Faculty Course Update: when every course of mine is reviewed, one card: "All 3 of your courses are reviewed. Thank you." (FacultyUpdatePage.html, after the badges at 527).
+21. Job description signed by both: the completion email and page say "You're all set for the first day of class", not just "Form completed on…" (JobDescriptionService.gs:592-605; JobDescriptionPage.html:402-408).
+22. Mid-quarter check-in: answers autosave to the server so a long answer is not lost (today nothing is saved until Submit), and the thank-you says whether and when the coordinator may follow up (MidQuarterCheckInPage.html:684-687).
+23. TA Evaluation: the signed and finalised screens and the completion email thank the instructor and the TA by name (TA Evaluation Index.html:1055, 1076; CompletedView.html:61; EmailEngine.gs:416-426).
+24. Graduate Review: the student's own submit screen stops reading "your report for [your own name]" (Index.html:434); the last stage is "All done. Thank you." rather than "All done — Archiving to PDF" (431); the final email subject leads with thanks rather than "Complete (year): final PDF available" (CoreEmail.gs:373); students with no released feedback see when to expect it (Home.html:98, 132).
+25. One sign-off per audience across all three apps (for example "Warmly," to students, "With thanks," to faculty), the Call for Applications included ("Best regards", LaunchPage.html:1926), and every email has a closing word (AR-3 has none, CoreEmail.gs:312).
+
+Part 5: craft details
+
+26. A small favicon on every page of all three apps (`setFaviconUrl`; none is set today, WebApp.gs:164-166), so the three tabs are easy to tell apart.
+27. Print styles for the student profile, Workbench Summary, Release and Advising To-Dos: banner and buttons hidden, page name, date printed and "Confidential: FERPA" footer.
+28. One visible keyboard focus ring on every button, link and input in TA Allocation, matching Graduate Review's 3 px gold outline (Styles.html:74). Today only help dots and Launch timeline nodes have one, and Workbench inputs remove the outline (WorkbenchPage.html:186).
+29. Small conveniences: "/" focuses the search box on Students and Advising To-Dos; every copy button says "Copied" for 2 s; the page title shows what is waiting, for example "Advising To-Dos (3 overdue)".
+
+To decide before this wave starts:
+
+- Part 1 item 2: server autosave for the two drafts, or simply stop keeping a browser draft? Server autosave writes to a spreadsheet tab and needs a place to keep drafts.
+- Item 10: is a greeting welcome on a work tool, and should it name everyone or only the coordinator?
+- Item 17: new receipt emails to TAs on accept and decline (more mail, but a record for the TA).
+- Item 26: which image to use for the favicon (it must be a public PNG at a fixed address).
+- Item 11: which figures belong in the end-of-year note, and whether it should go to the Graduate Program Advisor too.
+- Still to check: the ASE Document page publishes with `null` as the year (AseDocPage.html:435, 450) while the ASE Document Editor passes the year being viewed; confirm this is intended.

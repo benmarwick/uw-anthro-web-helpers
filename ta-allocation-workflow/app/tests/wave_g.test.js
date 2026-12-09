@@ -69,8 +69,8 @@ test('G1: LaunchService.formatRelativeAge_ formats just now, today, 1 day ago, N
   assert.strictEqual(lnc.formatRelativeAge_('not-a-date', nowMs), 'never');
   assert.strictEqual(lnc.formatRelativeAge_('2027-05-10T17:58:00Z', nowMs), 'just now');
   assert.strictEqual(lnc.formatRelativeAge_('2027-05-10T12:00:00Z', nowMs), 'today');
-  assert.strictEqual(lnc.formatRelativeAge_('2027-05-09T12:00:00Z', nowMs), '1 day ago');
-  assert.strictEqual(lnc.formatRelativeAge_('2027-05-05T12:00:00Z', nowMs), '5 days ago');
+  assert.strictEqual(lnc.formatRelativeAge_('2027-05-09T12:00:00Z', nowMs), '1 day ago (9 May 2027)');
+  assert.strictEqual(lnc.formatRelativeAge_('2027-05-05T12:00:00Z', nowMs), '5 days ago (5 May 2027)');
 
   const fr = lnc.buildLaunchFreshness_({
     roster: { lastUpdatedAt: '2027-05-08T10:00:00Z' },
@@ -83,15 +83,15 @@ test('G1: LaunchService.formatRelativeAge_ formats just now, today, 1 day ago, N
     emailLog: [{ Template_Code: 'TS-REMINDER', Status: 'SENT', Timestamp: '2027-05-03T16:00:00Z' }]
   }, nowMs);
 
-  assert.strictEqual(fr.rosterAge, '2 days ago');
-  assert.strictEqual(fr.rosterLabel, 'last refreshed 2 days ago');
-  assert.strictEqual(fr.mygradIdsAge, '1 day ago');
-  assert.strictEqual(fr.mygradIdsLabel, 'last synced 1 day ago');
-  assert.strictEqual(fr.transcriptPrefillAge, '3 days ago');
-  assert.strictEqual(fr.legacyFundingAge, '4 days ago');
+  assert.strictEqual(fr.rosterAge, '2 days ago (8 May 2027)');
+  assert.strictEqual(fr.rosterLabel, 'last refreshed 2 days ago (8 May 2027)');
+  assert.strictEqual(fr.mygradIdsAge, '1 day ago (9 May 2027)');
+  assert.strictEqual(fr.mygradIdsLabel, 'last synced 1 day ago (9 May 2027)');
+  assert.strictEqual(fr.transcriptPrefillAge, '3 days ago (7 May 2027)');
+  assert.strictEqual(fr.legacyFundingAge, '4 days ago (6 May 2027)');
   assert.strictEqual(fr.instructorsAge, 'just now');
-  assert.strictEqual(fr.remindersAge, '7 days ago');
-  assert.strictEqual(fr.remindersLabel, 'last sent 7 days ago');
+  assert.strictEqual(fr.remindersAge, '7 days ago (3 May 2027)');
+  assert.strictEqual(fr.remindersLabel, 'last sent 7 days ago (3 May 2027)');
   assert.strictEqual(fr.dashboardLoadedAge, 'just now');
 });
 

@@ -539,7 +539,7 @@ test('S7: LaunchService numbers 8 steps (1..8) with Step 7 midQuarterCheckIn bet
     midQuarterCheckIns: [{ Submitted_At: '2026-11-05T10:00:00Z' }],
     auditLog: []
   }, new Date('2026-11-06T12:00:00Z'));
-  assert.strictEqual(fr.midQuarterCheckInLabel, 'last updated 1 day ago');
+  assert.strictEqual(fr.midQuarterCheckInLabel, 'last updated 1 day ago (5 November 2026)');
 
   const launchSrc = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
   assert(launchSrc.includes("'midQuarterCheckIn'"), 'LaunchService.gs must include midQuarterCheckIn in validKeys & lifecycle');

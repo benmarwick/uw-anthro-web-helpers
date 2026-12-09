@@ -269,8 +269,8 @@ test('P10 & P11: LaunchService accepts YYYY-YY and YYYY-YY-DRYRUN for cycle date
   const fr = ls.buildLaunchFreshness_({
     auditLog: [{ Action: 'SAVE_CYCLE_SCHEDULE', Timestamp: '2026-12-02T12:00:00Z' }]
   }, nowMs);
-  assert.strictEqual(fr.cycleDatesSavedAge, '2 days ago');
-  assert.strictEqual(fr.cycleDatesSavedLabel, 'last saved 2 days ago');
+  assert.strictEqual(fr.cycleDatesSavedAge, '2 days ago (2 December 2026)');
+  assert.strictEqual(fr.cycleDatesSavedLabel, 'last saved 2 days ago (2 December 2026)');
 
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(html.includes('<span>Task Table (<span id="workflowYearLabel">'));

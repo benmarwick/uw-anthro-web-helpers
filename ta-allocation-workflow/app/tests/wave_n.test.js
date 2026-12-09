@@ -152,8 +152,8 @@ test('N1 Freshness & UI: buildLaunchFreshness_ computes taEvalsSynced* labels an
       { Action: 'PUSH_TO_TA_EVALUATIONS', Timestamp: '2026-12-01T12:00:00Z' }
     ]
   }, nowMs);
-  assert.strictEqual(threeDays.taEvalsSyncedAge, '3 days ago');
-  assert.strictEqual(threeDays.taEvalsSyncedLabel, 'last synced 3 days ago');
+  assert.strictEqual(threeDays.taEvalsSyncedAge, '3 days ago (1 December 2026)');
+  assert.strictEqual(threeDays.taEvalsSyncedLabel, 'last synced 3 days ago (1 December 2026)');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(

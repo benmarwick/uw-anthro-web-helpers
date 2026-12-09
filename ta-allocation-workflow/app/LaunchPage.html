@@ -532,6 +532,11 @@
     }
     .tag.custom { background: var(--primary); color: #fff; border-color: var(--primary); }
     .tag.in-progress { background: var(--tint); color: var(--primary); border-color: var(--border); font-weight: 600; }
+    .tag.moved-on { background: #F3F2F6; color: #4B5563; border: 1px dashed #6B6478; margin-left: 6px; }
+    .task-outstanding { grid-column: 1 / -1; }
+    .task-outstanding-note { grid-column: 1 / -1; font-size: 12.5px; color: var(--dark); background: #F7F5FB; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+    .task-help { font-size: 12.5px; color: var(--dark); margin: 0 0 8px; }
+    .tag.by-hand { margin-left: 6px; }
     .status-toggle-btn {
       display: inline-flex;
       align-items: center;
@@ -859,6 +864,11 @@
       border: 2px solid var(--primary);
       color: var(--primary);
     }
+    .wf-node.moved-on {
+      background: #F3F2F6;
+      border: 1.5px dashed #6B6478;
+      color: #4B5563;
+    }
     .wf-node:hover, .wf-node:focus-visible {
       transform: scale(1.1);
       box-shadow: 0 0 0 2px rgba(75, 46, 131, 0.22);
@@ -1033,7 +1043,10 @@
     tr.task-row.is-in-progress { background: #FAF8FD; }
     tr.task-row.is-completed { opacity: 0.72; }
     tr.task-row.is-completed:hover { opacity: 1; }
+    tr.task-row.is-moved-on { opacity: 0.8; }
+    tr.task-row.is-moved-on:hover { opacity: 1; }
     .uw-focus-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    .uw-focus-why { font-size: 12.5px; font-weight: 600; color: var(--dark); margin-top: 3px; }
     .uw-focus-item {
       flex: 1 1 280px;
       background: #FAF9FC;
@@ -1298,7 +1311,7 @@
       dates: ['dtFacOpen', 'dtFacDue', 'dtAppOpen', 'dtAppDue', 'dtStartAu', 'dtStartWi', 'dtStartSp', 'dtEvalAu', 'dtEvalWi', 'dtEvalSp'],
       identity: ['gpcName', 'gpcEmail', 'advisorEmail', 'additionalAdminEmails'],
       // Fields inside task panels, rebuilt from scratch on every redraw.
-      drafts: ['callForAppsDraft', 'advisorAuditEmailDraft'],
+      drafts: ['callForAppsDraft', 'advisorAuditEmailDraft', 'facultyUpdateDraft', 'asePublishedDraft', 'jobDescriptionDraft'],
       pickers: ['evalPushQuarter']
     };
     const KEPT_FIELD_VALUES = {};
@@ -1480,11 +1493,15 @@
       if (isNaN(ts)) return 'never';
       const diffMs = Math.max(0, Date.now() - ts);
       const diffMin = Math.floor(diffMs / 60000);
-      const diffDays = Math.floor(diffMs / 86400000);
+      // Count calendar days, so the age always agrees with the date shown beside it.
+      const startOfDay = when => new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime();
+      const diffDays = Math.max(0, Math.round((startOfDay(new Date()) - startOfDay(new Date(ts))) / 86400000));
       if (diffMin < 5) return 'just now';
       if (diffDays < 1) return 'today';
-      if (diffDays === 1) return '1 day ago';
-      return diffDays + ' days ago';
+      // Wave AS item 2: the date beside the age, for example "3 days ago (5 December 2026)".
+      const dateWords = new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      if (diffDays === 1) return '1 day ago (' + dateWords + ')';
+      return diffDays + ' days ago (' + dateWords + ')';
     }
 
     function updateRefreshButtonFreshness(isoStr) {
@@ -1573,9 +1590,8 @@
         return list.map((s, idx) => {
           const stepNum = Number(s.step || 0);
           const codeLbl = s.cadenceCode || (isQuarterly ? ('Q' + (idx + 1)) : ('A' + (idx + 1)));
-          const stCls = s.activityState === 'completed'
-            ? 'completed'
-            : (s.activityState === 'in_progress' ? 'in-progress' : 'idle');
+          const stClsByActivity = { completed: 'completed', in_progress: 'in-progress', moved_on: 'moved-on' };
+          const stCls = stClsByActivity[s.activityState] || 'idle';
           const markers = [];
           const ayNotes = [];
           const matchesCur = curAy && ((curAy.currentKey && curAy.currentKey === s.key) || (!curAy.currentKey && Number(curAy.currentStep) === stepNum));
@@ -1877,6 +1893,181 @@
       '</div>';
     }
 
+    // Wave AS item 2: a date such as 2026-12-18 in words ("18 December 2026"), or the fallback when there is none.
+    function dateInWords(isoDate, fallback) {
+      const text = String(isoDate || '').trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return fallback || '';
+      const when = new Date(text + 'T12:00:00');
+      return when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    // Wave AS item 2: what a task needs first, and whether that is ready.
+    function buildTaskPrerequisiteHtml(t) {
+      if (!t.prerequisite) return '';
+      let readyHtml = '';
+      if (t.prerequisiteMet === true) readyHtml = ' <span class="tag ok">Ready</span>';
+      if (t.prerequisiteMet === false) readyHtml = ' <span class="tag">Not ready yet</span>';
+      return '<p class="task-expand-crit"><strong>Before this task:</strong> ' + esc(t.prerequisite) + readyHtml + '</p>';
+    }
+
+    // Wave AS item 2: who is still outstanding for a task. The list opens on click and stays open across refreshes.
+    function buildTaskOutstandingHtml(t, d) {
+      const list = t.outstanding;
+      if (!list) return '';
+      const grLinks = (d && d.gradReviewLinks) || {};
+      const linkByKind = {
+        roster: { url: grLinks.rosterUrl, label: 'Open Roster ↗' },
+        annualReview: { url: grLinks.programUrl, label: 'Open Annual Review ↗' }
+      };
+      const link = linkByKind[list.linkKind] || null;
+      const linkHtml = (link && link.url)
+        ? ' <a class="portal-link" target="_blank" rel="noopener" href="' + esc(link.url) + '">' + esc(link.label) + '</a>'
+        : '';
+      if (list.note) {
+        return '<div class="task-outstanding-note"><strong>Who is outstanding:</strong> ' + esc(list.note) + linkHtml + '</div>';
+      }
+      const quarterFilter = (t.cadence === 'quarterly' && WORKFLOW_QUARTER_FILTER !== 'ALL') ? WORKFLOW_QUARTER_FILTER : '';
+      const rows = (list.rows || []).filter(r => !quarterFilter || !r.quarter || r.quarter === quarterFilter);
+      const shownCount = quarterFilter ? rows.length : Number(list.totalCount || 0);
+      if (!shownCount) {
+        return '<div class="task-outstanding-note"><strong>Who is outstanding:</strong> nothing is waiting on anyone for this task right now.</div>';
+      }
+      const detailsId = 'outstanding_' + t.key;
+      const openAttr = SUB_DETAILS_OPEN[detailsId] ? ' open' : '';
+      const moreCount = quarterFilter ? 0 : Number(list.moreCount || 0);
+      const rowsHtml = rows.map(r =>
+        '<tr><td>' + esc(r.who) + '</td><td>' + esc(r.what) + '</td><td>' + esc(r.when || '') + '</td></tr>'
+      ).join('');
+      return '<details class="sub-acc task-outstanding" id="' + esc(detailsId) + '"' + openAttr + ' ontoggle="SUB_DETAILS_OPEN[\'' + esc(detailsId) + '\']=this.open">' +
+        '<summary>Who is outstanding: ' + esc(list.heading) + ' <span class="muted">(' + shownCount + (quarterFilter ? (' in ' + esc(quarterFilter)) : '') + ')</span></summary>' +
+        '<table class="mini-table">' +
+          '<thead><tr><th>Who</th><th>What is waiting</th><th>Date</th></tr></thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table>' +
+        (moreCount ? '<p class="muted" style="margin:6px 0 0">and ' + moreCount + ' more not shown.</p>' : '') +
+      '</details>';
+    }
+
+    // Wave AS item 2: a card with how the task works and an announcement to copy, edit and send.
+    function buildAnnouncementCardHtml(card) {
+      return '<div class="task-tools-stack">' +
+        '<div class="task-tool-card" id="' + esc(card.cardId) + '">' +
+          '<div class="task-tool-hdr"><span class="task-tool-title">' + esc(card.title) + '</span></div>' +
+          '<p class="task-help"><strong>How this task works:</strong> ' + esc(card.help) + '</p>' +
+          '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
+            '<button type="button" class="btn secondary" onclick="copyLaunchDraft(\'' + esc(card.draftId) + '\',\'' + esc(card.msgId) + '\')"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. Launch does not send it.') + '>Copy Announcement</button>' +
+            renderStatusSpan(card.msgId) +
+          '</div>' +
+          '<label for="' + esc(card.draftId) + '">' + esc(card.draftLabel) + '</label>' +
+          '<textarea id="' + esc(card.draftId) + '" rows="9" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(card.draftText) + '</textarea>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function copyLaunchDraft(draftId, msgId) {
+      const field = document.getElementById(draftId);
+      const text = field ? field.value : '';
+      copyTextToClipboard(text, msgId, 'Copied the announcement.');
+    }
+
+    function launchSignatureLines(d) {
+      const gpcName = (d.gpc && d.gpc.name) || 'Graduate Program Coordinator';
+      return ['Best regards,', gpcName, 'Graduate Program Coordinator, UW Department of Anthropology'];
+    }
+
+    // Wave AS item 2 (A3): how faculty course updates work, and an announcement to faculty.
+    function buildFacultyReviewToolsHtml(d) {
+      const cyc = d.cycle || {};
+      const year = yearName(cyc.Cycle_ID);
+      const facultyUrl = (d.appUrl || '') + '?view=faculty-update';
+      const dueWords = dateInWords(cyc.Faculty_Review_Due, '[set the faculty review due date under Academic Year Dates in A2]');
+      const draftText = [
+        'Subject: Please review your ' + year + ' TA course descriptions by ' + dueWords,
+        '',
+        'Dear Anthropology Faculty,',
+        '',
+        'Each year we ask instructors to check the course descriptions and TA eligibility criteria in Part II of the Academic Student Employee (ASE) Document before graduate students apply for TA positions.',
+        '',
+        'Please open the Faculty Course Update page (sign in with your @uw.edu Google account):',
+        facultyUrl,
+        '',
+        'For each course you lead, either confirm that no changes are needed or propose your edits. You can also propose a new course.',
+        '',
+        'Please do this by ' + dueWords + '.',
+        '',
+        'Questions? Reply directly to this email.',
+        ''
+      ].concat(launchSignatureLines(d)).join('\n');
+      return buildAnnouncementCardHtml({
+        cardId: 'subFacultyAnnouncement',
+        title: 'Ask Faculty to Review Their Courses (' + year + ')',
+        help: 'Save the faculty review dates in A2, then send this announcement to faculty. Instructors confirm their courses or propose changes on the Faculty Course Update page. Review what they send in the ASE Document Editor. The list above shows which courses are still open.',
+        draftId: 'facultyUpdateDraft',
+        msgId: 'facultyUpdateDraftMsg',
+        draftLabel: 'Copy-ready email announcement to faculty',
+        draftText: draftText
+      });
+    }
+
+    // Wave AS item 2 (A4): how publishing works, and an announcement that the ASE Document is published.
+    function buildAsePublishedToolsHtml(d) {
+      const cyc = d.cycle || {};
+      const year = yearName(cyc.Cycle_ID);
+      const aseUrl = d.aseDocUrl || ((d.appUrl || '') + '?view=ase-doc');
+      const version = String(cyc.Published_Version || '').trim();
+      const versionWords = (version && version !== 'v0.0') ? (' (' + version + ')') : '';
+      const openWords = dateInWords(cyc.App_Open_Date, '');
+      const draftText = [
+        'Subject: The ' + year + ' ASE Document is published',
+        '',
+        'Dear Anthropology Faculty and Graduate Students,',
+        '',
+        'The ' + year + ' Academic Student Employee (ASE) Document' + versionWords + ' is now published:',
+        aseUrl,
+        '',
+        'Part I explains how TA positions are allocated. Part II lists each course with its description and TA eligibility criteria.',
+        '',
+        'Graduate students: please read it before you apply for TA positions.' + (openWords ? (' Applications open on ' + openWords + '.') : ''),
+        '',
+        'Questions? Reply directly to this email.',
+        ''
+      ].concat(launchSignatureLines(d)).join('\n');
+      return buildAnnouncementCardHtml({
+        cardId: 'subAsePublishedAnnouncement',
+        title: 'Announce the Published ASE Document (' + year + ')',
+        help: 'Check the course criteria in the ASE Document Editor, then click Publish Official ASE Document above. Publishing makes a fixed, versioned copy that students and faculty can read. Send this announcement once it is published.',
+        draftId: 'asePublishedDraft',
+        msgId: 'asePublishedDraftMsg',
+        draftLabel: 'Copy-ready email announcement to faculty and graduate students',
+        draftText: draftText
+      });
+    }
+
+    // Wave AS item 2 (Q2): how job descriptions work, and a reminder to instructors.
+    function buildJobDescriptionToolsHtml(d) {
+      const draftText = [
+        'Subject: Please complete the TA job description for your course',
+        '',
+        'Dear colleagues,',
+        '',
+        'You have a TA assigned to your course this quarter. You should have an email from the department with a personal link to the TA Job Description form.',
+        '',
+        'Please fill it in before the first day of class. Your TA then reads and signs it, and you both receive a PDF copy.',
+        '',
+        'If you cannot find your link, reply to this email and I will send it again.',
+        ''
+      ].concat(launchSignatureLines(d)).join('\n');
+      return buildAnnouncementCardHtml({
+        cardId: 'subJobDescriptionReminder',
+        title: 'Remind Instructors About TA Job Descriptions',
+        help: 'When a TA accepts a course assignment, the instructor is emailed a personal link to the TA Job Description form. The instructor fills it in, the TA signs it, and both get a PDF. The list above shows who each one is waiting for. Send a link again from the Workbench, or send this reminder.',
+        draftId: 'jobDescriptionDraft',
+        msgId: 'jobDescriptionDraftMsg',
+        draftLabel: 'Copy-ready reminder to instructors',
+        draftText: draftText
+      });
+    }
+
     function buildStep3ToolsHtml(d) {
       const appUrl = d.appUrl || '';
       const applyUrl = d.studentApplyUrl || (appUrl + '?view=apply');
@@ -2076,7 +2267,7 @@
       LAST_RANKING_PREVIEW = res || null;
       const box = document.getElementById('rankingPreviewBox');
       if (!box) return;
-      if (!res) { box.innerHTML = ''; return; }
+      if (!res) { box.innerHTML = ''; refreshPrimaryButtons(); return; }
       const rd = res.readiness || {};
       const sm = res.summary || {};
       const cid = String(res.cycleId || ACTIVE_CYCLE_ID || '').trim();
@@ -2132,6 +2323,7 @@
             '<button type="button" class="btn secondary" onclick="renderRankingPreviewBox(null)"' + tipAttrs('Closes the preview. Nothing is saved.') + '>Cancel</button>' +
           '</div>' +
         '</div>';
+      refreshPrimaryButtons();
     }
 
     function updateRankingConfirmCount() {
@@ -2881,6 +3073,7 @@
         actions.push('<a target="_blank" rel="noopener" class="btn secondary" href="' + esc(appUrl + '?view=curation') + '"' + tipAttrs('Opens the ASE Document Editor in a new tab to approve, revise or reject pending faculty course change requests.') + '>Review Pending Requests (ASE Document Editor) →</a>');
         resources.push({ label: 'ASE Document (Part II Courses)', url: appUrl + '?view=ase-doc' });
         if (res.forecastUrl) resources.push({ label: 'Curriculum Forecast', url: res.forecastUrl });
+        embeddedToolsHtml = buildFacultyReviewToolsHtml(d);
       } else if (t.key === 'forecastCoverage') {
         const pubLbl = fr.asePublishedLabel || 'never published';
         const pubTip = 'Joins the Part I Google Doc with the active Part II courses and criteria into a fixed, versioned Google Doc and PDF in Google Drive, records the new version, and marks task A4 complete (asks you to confirm first).';
@@ -2891,6 +3084,7 @@
         if (res.part1DocUrl) resources.push({ label: 'ASE Document Part I (Google Doc)', url: res.part1DocUrl });
         if (res.forecastUrl) resources.push({ label: 'Anthropology Curriculum Forecast', url: res.forecastUrl });
         if (d.cycle && d.cycle.Published_PDF_URL) resources.push({ label: 'Published ASE Document (PDF)', url: d.cycle.Published_PDF_URL });
+        embeddedToolsHtml = buildAsePublishedToolsHtml(d);
       } else if (t.key === 'applicationsAndFunding') {
         const viewedCid = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
         const wbUrl = workbenchUrl(appUrl, viewedCid);
@@ -2934,6 +3128,7 @@
         if (res.workingTogetherUrl) resources.push({ label: 'Working Together Guide', url: res.workingTogetherUrl });
         if (res.uawContractUrl) resources.push({ label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl });
         if (res.masterSpreadsheetUrl) resources.push({ label: 'Job descriptions (TA Allocation spreadsheet)', url: res.masterSpreadsheetUrl });
+        embeddedToolsHtml = buildJobDescriptionToolsHtml(d);
       } else if (t.key === 'midQuarterCheckIn') {
         const wbUrl = workbenchUrl(appUrl, d.cycle && d.cycle.Cycle_ID) + '#checkins';
         const cyc = d.cycle || {};
@@ -2955,10 +3150,10 @@
         embeddedToolsHtml = buildStep7ToolsHtml(d);
       } else if (t.key === 'courseFeedback') {
         if (grLinks.rosterUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Roster page of Graduate Review in a new tab to manage quarters, schedules and instructor requests for course feedback.') + '>Open Roster ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" id="openRosterFromQ4" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.rosterUrl) + '"' + tipAttrs('Opens the Roster page of Graduate Review in a new tab to manage quarters, schedules and instructor requests for course feedback.') + '>Open Roster ↗</a>');
         }
         if (grLinks.releaseUrl) {
-          actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Release page of Graduate Review in a new tab to check follow-up flags and release instructor feedback.') + '>Open Release ↗</a>');
+          actions.push('<a target="_blank" rel="noopener" class="btn secondary" id="openReleaseFromQ4" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.releaseUrl) + '"' + tipAttrs('Opens the Release page of Graduate Review in a new tab to check follow-up flags and release instructor feedback.') + '>Open Release ↗</a>');
         }
         if (grLinks.homeUrl) {
           actions.push('<a target="_blank" rel="noopener" class="btn secondary" style="white-space:nowrap;flex-shrink:0" href="' + esc(grLinks.homeUrl) + '"' + tipAttrs('Opens the read-only course feedback page of Graduate Review in a new tab.') + '>Open Read-Only Course Feedback ↗</a>');
@@ -2979,6 +3174,9 @@
         embeddedToolsHtml = buildStep6ToolsHtml(d);
       }
 
+      // Wave AS item 2: the who-is-outstanding list sits just above the task's tools.
+      embeddedToolsHtml = buildTaskOutstandingHtml(t, d) + embeddedToolsHtml;
+
       const resHtml = resources.length
         ? '<div class="task-res-links"><span class="muted">Resources:</span>' +
             resources.map(r => '<a target="_blank" rel="noopener" href="' + esc(r.url) + '">' + esc(r.label) + ' ↗</a>').join('') +
@@ -2994,9 +3192,10 @@
       const cmLineText = cmInfo
         ? ((cmInfo.earned ? '✓ Complete — ' : 'No ✓ yet — ') + cmInfo.reason + (cmInfo.earned ? '' : (' To earn ✓: ' + cmInfo.action)))
         : String(t.checkmarkTooltip || '');
-      const cmLineHtml = cmLineText
+      const cmStatusHtml = cmLineText
         ? '<p class="task-expand-crit"><strong>Checkmark status:</strong> ' + esc(cmLineText) + '</p>'
         : '';
+      const cmLineHtml = cmStatusHtml + buildTaskPrerequisiteHtml(t);
 
       const singleLineFullWidthActions = t.key === 'courseFeedback';
       if (singleLineFullWidthActions) {
@@ -4433,23 +4632,41 @@
       const qLabel = cal.currentQuarter || cal.evalWindowQuarter || (d.cycle && d.cycle.Cycle_ID) || 'This academic year';
       const stateOf = t => t.activityState || (t.state === 'current' ? 'in_progress' : (t.state === 'completed' ? 'completed' : 'idle'));
 
-      // Pick up to 2 highest-priority actionable tasks: in_progress first, then first incomplete annual + quarterly with pending work
-      const inProg = taskList.filter(t => t && stateOf(t) === 'in_progress');
+      // Wave AS item 1: the server ranks the tasks to work on now (open windows with the soonest due
+      // date first, then other work in progress, then the next task not started). Show the first two.
+      const taskByKey = {};
+      taskList.forEach(t => { if (t && t.key) taskByKey[t.key] = t; });
+      const serverFocus = Array.isArray(d.metrics && d.metrics.focusTasks) ? d.metrics.focusTasks : null;
+      const focusWhyByKey = {};
       const picks = [];
+      if (serverFocus) {
+        serverFocus.forEach(f => {
+          if (picks.length >= 2 || !taskByKey[f.key]) return;
+          picks.push(taskByKey[f.key]);
+          focusWhyByKey[f.key] = String(f.why || '');
+        });
+      }
+      // Older data without the server's list: in progress first, then the first open annual and quarterly task.
+      const inProg = serverFocus ? [] : taskList.filter(t => t && stateOf(t) === 'in_progress');
       inProg.forEach(t => { if (picks.length < 2) picks.push(t); });
-      if (picks.length < 2) {
-        const nextAnnual = taskList.find(t => t && t.cadence !== 'quarterly' && stateOf(t) !== 'completed' && picks.indexOf(t) === -1);
+      if (!serverFocus && picks.length < 2) {
+        const nextAnnual = taskList.find(t => t && t.cadence !== 'quarterly' && stateOf(t) !== 'completed' && stateOf(t) !== 'moved_on' && picks.indexOf(t) === -1);
         if (nextAnnual) picks.push(nextAnnual);
       }
-      if (picks.length < 2) {
+      if (!serverFocus && picks.length < 2) {
         const nextQ = taskList.find(t => t && t.cadence === 'quarterly' && stateOf(t) !== 'completed' && picks.indexOf(t) === -1);
         if (nextQ) picks.push(nextQ);
       }
       if (!picks.length) {
+        const movedOnCount = taskList.filter(t => t && stateOf(t) === 'moved_on').length;
+        const focusYear = esc(yearName(d.cycle && d.cycle.Cycle_ID) || 'this academic year');
+        const nothingToDoText = movedOnCount
+          ? ('Nothing needs attention for ' + focusYear + ' right now. ' + movedOnCount + ' task(s) were passed without being finished; they are marked "Moved on" below.')
+          : ('All scheduled tasks for ' + focusYear + ' are complete. Expand any row below to inspect details or adjust dates.');
         card.style.display = 'block';
         card.innerHTML =
           '<div class="uw-focus-eyebrow">Focus Now · ' + esc(qLabel) + '</div>' +
-          '<div style="font-size:13.5px;color:#1B5E38;font-weight:600">All scheduled tasks for ' + esc(yearName(d.cycle && d.cycle.Cycle_ID) || 'this academic year') + ' are complete. Expand any row below to inspect details or adjust dates.</div>';
+          '<div style="font-size:13.5px;color:#1B5E38;font-weight:600">' + nothingToDoText + '</div>';
         return;
       }
 
@@ -4462,6 +4679,8 @@
             const codeLbl = t.cadenceCode || (stepNum <= 7 ? ('A' + stepNum) : ('Q' + (stepNum - 7)));
             const st = stateOf(t);
             const pillCls = t.key === 'courseFeedback' ? 'cf' : (t.key === 'annualGradReview' ? 'annual' : 'ta');
+            const focusWhy = focusWhyByKey[t.key] || '';
+            const focusWhyHtml = focusWhy ? '<div class="uw-focus-why">' + esc(focusWhy) + '</div>' : '';
             return '<div class="uw-focus-item">' +
               '<div style="min-width:180px;flex:1">' +
                 '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
@@ -4469,6 +4688,7 @@
                   '<strong>' + esc(t.label) + '</strong>' +
                   (st === 'in_progress' ? '<span class="tag in-progress">In progress</span>' : '') +
                 '</div>' +
+                focusWhyHtml +
                 '<div class="muted" style="font-size:12px;margin-top:3px">' + esc(t.detail || t.description || '') + ' (' + Number(t.done || 0) + '/' + Number(t.total || 0) + ')</div>' +
               '</div>' +
               '<button type="button" class="btn" onclick="openTaskPanel(\'' + esc(t.key) + '\')" data-tip="Expand and jump directly to ' + esc(codeLbl) + ': ' + esc(t.label) + '">Work on ' + esc(codeLbl) + ' ↓</button>' +
@@ -4476,6 +4696,54 @@
           }).join('') +
         '</div>';
     }
+
+    // Wave AS item 1: the buttons to prefer as a task's one primary button, best first. Each is
+    // used only if it is on the page and can be clicked; otherwise the task's first primary button stays.
+    function preferredPrimaryButtonIds(t, isTestMode) {
+      const nothingCountedYet = Number(t.total || 0) === 0;
+      const applicationCount = Number(t.submittedCount || 0) + Number(t.draftCount || 0);
+      if (t.key === 'applicationsAndFunding') return applicationCount === 0 ? ['copyApplyEmailBtn'] : ['viewIncomingAppsBtn'];
+      if (t.key === 'rankAndSendOffers') return ['btnConfirmRunRanking', 'sendAnnualOffersBtn'].concat(nothingCountedYet ? ['btnPreviewRanking'] : []);
+      if (t.key === 'courseFeedback') return nothingCountedYet ? ['openRosterFromQ4'] : ['openReleaseFromQ4', 'openRosterFromQ4'];
+      // In Safe Mode or a test academic year the safe push is the next step, never the live one.
+      if (t.key === 'evaluationsAndTimesheets') return isTestMode ? ['safePushEvalBtn'] : ['launchPushEvalBtn', 'launchLiveEvalsBtn'];
+      return [];
+    }
+
+    // Wave AS item 1: leave one primary (filled) button in each opened task; the rest become outline buttons.
+    function keepOnePrimaryButtonPerTask(taskList, isTestMode) {
+      const advancedIsOn = document.body.classList.contains('uw-advanced-on');
+      // A button a person cannot see now: inside an Advanced-only block in the Routine view, or inside a closed section.
+      const isHidden = b => Boolean(b.closest && ((!advancedIsOn && b.closest('.uw-adv-only')) || b.closest('details:not([open])')));
+      (taskList || []).forEach(t => {
+        const detailRow = t && document.getElementById('taskDetail_' + t.key);
+        if (!detailRow) return;
+        const buttons = Array.from(detailRow.querySelectorAll('.btn')).filter(b => !b.classList.contains('danger'));
+        const canClick = b => !b.disabled && !isHidden(b);
+        // Remember once, when the task is drawn, which buttons were filled.
+        buttons.forEach(b => {
+          if (b.getAttribute('data-primary-candidate') !== null) return;
+          b.setAttribute('data-primary-candidate', b.classList.contains('secondary') ? '0' : '1');
+        });
+        let chosen = null;
+        preferredPrimaryButtonIds(t, isTestMode).forEach(id => {
+          const candidate = document.getElementById(id);
+          if (!chosen && candidate && detailRow.contains(candidate) && canClick(candidate)) chosen = candidate;
+        });
+        if (!chosen) chosen = buttons.find(b => canClick(b) && b.getAttribute('data-primary-candidate') === '1') || null;
+        if (!chosen) return;
+        buttons.forEach(b => { if (b !== chosen) b.classList.add('secondary'); });
+        chosen.classList.remove('secondary');
+      });
+    }
+
+    function refreshPrimaryButtons() {
+      const taskList = (DASH && DASH.metrics && DASH.metrics.tasks) || [];
+      keepOnePrimaryButtonPerTask(taskList, Boolean(DASH && (DASH.safeModeActive || DASH.isDryRunCycle)));
+    }
+    // What a person can see changes when Advanced is switched or a section is opened, so choose again then.
+    new MutationObserver(refreshPrimaryButtons).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('toggle', refreshPrimaryButtons, true);
 
     function renderWorkflowStageTable(d) {
       const tbody = document.getElementById('workflowStageBody');
@@ -4521,6 +4789,12 @@
           ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for ' + codeLbl) + '><span class="tag in-progress">In progress</span></button>'
           : '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
         const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
+        const handMarkHtml = (actState === 'completed' && t.manualOverride)
+          ? '<span class="tag by-hand"' + tipAttrs('Someone marked this task complete by hand. Its count did not complete it.') + '>Marked complete by hand</span>'
+          : '';
+        const movedOnHtml = actState === 'moved_on'
+          ? '<span class="tag moved-on"' + tipAttrs(cmTip || 'Later tasks have started, but the count for this task is not complete.') + '>' + esc(t.movedOnText || 'Moved on') + '</span>'
+          : '';
         const baseStepTip = t.tooltip || (t.label + ': ' + dispDetail);
         const stepTip = cmTip ? (baseStepTip + '\n\n' + cmTip) : baseStepTip;
         const qSuffix = qSlice ? (' [' + activeQ + ']') : '';
@@ -4543,9 +4817,10 @@
               : '<a class="portal-link" href="#taskRow_prepareCycle" onclick="event.preventDefault();event.stopPropagation();openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Opens the task A2 tools (roster, MyGrad IDs and pre-fill, and earlier funding letters).') + '>' + esc(portalLbl) + ' ↓</a>')
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs(portalTip) + '>' + esc(portalLbl) + ' →</a>';
 
-        const rowCls = 'task-row' + (actState === 'in_progress' ? ' is-in-progress' : (actState === 'completed' ? ' is-completed' : ''));
+        const rowClsByActivity = { in_progress: ' is-in-progress', completed: ' is-completed', moved_on: ' is-moved-on' };
+        const rowCls = 'task-row' + (rowClsByActivity[actState] || '');
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + statusToggleHtml + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
           '<td class="workflow-pct">' + dispPct + '%</td>' +
@@ -4559,6 +4834,8 @@
 
       const annualDone = annualTasks.filter(isTaskCompleted).length;
       const quarterlyDone = quarterlyTasks.filter(isTaskCompleted).length;
+      const annualMovedOn = annualTasks.filter(t => t.activityState === 'moved_on').length;
+      const annualMovedOnNote = annualMovedOn ? (' · ' + annualMovedOn + ' moved on') : '';
       const qSpanLbl = 'Q1–Q' + quarterlyTasks.length;
       const filterBtns = ['ALL'].concat(qCodes).map(q => {
         const lbl = q === 'ALL' ? 'All' : q;
@@ -4575,7 +4852,7 @@
           '<tr class="wf-group-row wf-group-annual"><td colspan="6">' +
             '<div class="wf-group-hdr">' +
               '<div><span class="wf-group-title">Annual Tasks</span><span class="wf-group-sub">Once per year · Planning, offers &amp; annual student review</span></div>' +
-              '<div class="wf-group-right"><span class="wf-group-meta">A1–A' + annualTasks.length + ' · ' + annualDone + '/' + annualTasks.length + ' complete</span></div>' +
+              '<div class="wf-group-right"><span class="wf-group-meta">A1–A' + annualTasks.length + ' · ' + annualDone + '/' + annualTasks.length + ' complete' + annualMovedOnNote + '</span></div>' +
             '</div>' +
           '</td></tr>' +
           annualTasks.map(renderTaskRows).join('');
@@ -4595,6 +4872,7 @@
       }
       tbody.innerHTML = html;
       restoreKeptPanelFieldEdits();
+      keepOnePrimaryButtonPerTask(taskList, Boolean(d.safeModeActive || d.isDryRunCycle));
     }
 
     function renderCycleEvalDatesReadOnly(d) {

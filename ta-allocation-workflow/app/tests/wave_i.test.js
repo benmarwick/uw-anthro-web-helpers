@@ -176,7 +176,7 @@ test('I1: buildLaunchFreshness_ picks up SYNC_CONTINUING_ROSTER and syncContinui
     ]
   }, nowMs);
   assert.strictEqual(fr.rosterUpdatedAt, '2027-05-14T12:00:00Z');
-  assert.strictEqual(fr.rosterAge, '1 day ago');
+  assert.strictEqual(fr.rosterAge, '1 day ago (14 May 2027)');
 
   const launchGs = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
   assert(launchGs.includes('function syncContinuingRosterFromMyGrad(payload)'));

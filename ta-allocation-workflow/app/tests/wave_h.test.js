@@ -211,8 +211,8 @@ test('H7: LaunchService computes asePublished* freshness and both LaunchPage and
     cycleSnapshots: [{ Cycle_ID: '2027-28', Published_At: '2027-05-08T14:00:00Z', Version_Label: 'v1.2' }]
   }, nowMs);
   assert.strictEqual(fr.asePublishedDate, '2027-05-08');
-  assert.strictEqual(fr.asePublishedAge, '2 days ago');
-  assert(fr.asePublishedLabel.includes('2027-05-08') && fr.asePublishedLabel.includes('2 days ago'));
+  assert.strictEqual(fr.asePublishedAge, '2 days ago (8 May 2027)');
+  assert.strictEqual(fr.asePublishedLabel, 'last published 2 days ago (8 May 2027)');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('id="publishAseBtn"') && launchHtml.includes('asePublishedLabel') && launchHtml.includes('publishAseFromLaunch()'));

@@ -124,7 +124,7 @@ test('AD2: explainTaskCheckmark_ explains earned/unearned/override for all 11 ta
   // Check manual override explanation
   const manualExp = ls.explainTaskCheckmark_(metrics.tasks[0], false, { activityState: 'completed', manualOverride: true }, { pubVer: 'v1.0', isPublished: true });
   assert.strictEqual(manualExp.earned, true);
-  assert(/manual/i.test(manualExp.reason), 'Manual override reason must note manual override');
+  assert(/by hand/i.test(manualExp.reason), 'Manual override reason must say the task was marked by hand');
   assert(manualExp.tooltip.includes('✓') && manualExp.action.length > 10);
 
   // Check lifecycle propagation across all 12 tasks
