@@ -560,8 +560,9 @@ test('AS1: the editor shows one next step, worked out from requests, coverage an
 
   const allDone = { requests: [approvedEarlier], forecastCoverage: covered };
   const doneHtml = editor.buildEditorNextStepHtml(allDone, '2026-12-06T18:00:00.000Z');
-  assert(doneHtml.includes('on Launch, invite applicants. The ASE Document for 2027-28 is published and no request is waiting.'));
-  assert(doneHtml.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=applicationsAndFunding"'));
+  assert(doneHtml.includes('continue on Launch. The ASE Document for 2027-28 is published and no request is waiting.'));
+  assert(!doneHtml.includes('invite applicants'), 'The card does not guess which Launch task comes next');
+  assert(doneHtml.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28"'), 'The link opens Launch for the year, with no task named');
 
   const page = readApp('CurationPage.html');
   assert(page.includes('<div id="nextStepCard" class="uw-next-card" style="display:none"></div>'));

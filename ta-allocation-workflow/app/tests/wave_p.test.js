@@ -123,8 +123,10 @@ test('P2: LaunchService workflow status overrides read Settings-tab fallback, ov
     prepareCycle: 'idle',
     facultyReview: 'in_progress'
   });
-  assert.strictEqual(lc.tasks[0].activityState, 'idle');
-  assert.strictEqual(lc.tasks[0].manualOverride, true);
+  // Wave AS catch-up: a saved "idle" (what turning the toggle off used to save) reads as automatic,
+  // so the task follows its counts (4 of 4) and is not shown as set by hand.
+  assert.notStrictEqual(lc.tasks[0].activityState, 'idle');
+  assert.strictEqual(lc.tasks[0].manualOverride, false);
   assert.strictEqual(lc.tasks[1].activityState, 'in_progress');
   assert.strictEqual(lc.tasks[1].manualOverride, true);
 

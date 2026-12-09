@@ -123,7 +123,8 @@ test('L4 & L5: LaunchPage simplifies End-to-End Workflow Status heading and wire
   assert(!bodyOnly.includes('(Core Tasks, Steps 0'), 'Must remove (Core Tasks, Steps 0-6) from visible heading');
   assert(html.includes('onclick="recheckRosterFreshnessFromLaunch()"'));
   assert(html.includes('function recheckRosterFreshnessFromLaunch()'));
-  assert(html.includes('Freshness checked:') && html.includes("setBtnBusy(btn, true)"));
+  // Wave AS catch-up: the roster button reads "Refresh", so its result reads "Refreshed: ...".
+  assert(html.includes("setMsg('rosterSyncMsg', 'Refreshed: ' +") && html.includes("setBtnBusy(btn, true)"));
 });
 
 // ---------------------------------------------------------------------------

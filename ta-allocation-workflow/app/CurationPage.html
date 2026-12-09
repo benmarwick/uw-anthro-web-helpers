@@ -357,7 +357,8 @@
       const publishedMs = Date.parse(String(publishedAt || ''));
       const neverPublished = isNaN(publishedMs);
       const approvedSince = neverPublished ? 0 : requests.filter(r => r.Review_Status === 'APPROVED' && Date.parse(String(r.Reviewed_At || '')) > publishedMs).length;
-      const launchUrl = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID) + '&section=applicationsAndFunding';
+      // Launch works out the next task for the year itself, so the link names no task.
+      const launchUrl = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID);
       let text = '';
       let linkHtml = '';
       if (pendingCount) {
@@ -370,7 +371,7 @@
       } else if (approvedSince) {
         text = 'publish the ASE Document again. ' + approvedSince + ' approved change' + (approvedSince === 1 ? ' was' : 's were') + ' applied after it was last published (' + dateWords(publishedAt) + ').';
       } else {
-        text = 'on Launch, invite applicants. The ASE Document for ' + yearWords() + ' is published and no request is waiting.';
+        text = 'continue on Launch. The ASE Document for ' + yearWords() + ' is published and no request is waiting.';
         linkHtml = ' <a target="_top" href="' + esc(launchUrl) + '" style="color:#1B5E38;font-weight:700">Open Launch →</a>';
       }
       return '<strong>Next step:</strong> ' + esc(text) + linkHtml;

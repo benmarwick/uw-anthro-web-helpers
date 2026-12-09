@@ -3843,6 +3843,8 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   const hasFacultyActivity = Number(t1.done || 0) > 0 || Number(t1.pending || 0) > 0;
   const hasApps = Number(t3.submittedCount !== undefined ? t3.submittedCount : (t3.done || 0)) > 0;
   const hasAssignments = Number(t4.total || 0) > 0 || Number(tQ1.total || 0) > 0 || Number(t5.total || 0) > 0;
+  // Real course assignments only. The A6 total counts slots still to fill, which are not assignments.
+  const hasCourseAssignments = Number(tQ1.total || 0) > 0 || Number(t5.total || 0) > 0;
   const appDue = toIsoDateOrEmpty_(cyc.App_Due_Date);
   const appWindowOpen = Boolean(appDue && today <= appDue);
 
@@ -3957,9 +3959,9 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
       case 'rankAndSendOffers':
         return (hasApps || hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'quarterlyCourseNotices':
-        return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+        return (hasCourseAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'jobDescriptions':
-        return (hasAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
+        return (hasCourseAssignments || doneCount > 0 || pendCount > 0) ? 'in_progress' : 'idle';
       case 'annualGradReview':
         return (doneCount > 0 || pendCount > 0 || Number(tk.total || 0) > 0) ? 'in_progress' : 'idle';
       case 'midQuarterCheckIn':
@@ -3972,7 +3974,9 @@ function computeTaskLifecycleState_(tasks, cycle, todayIso, cycleSnapshots, stat
   }
 
   const manualMap = (statusOverrides && typeof statusOverrides === 'object') ? statusOverrides : {};
-  const validManualStates = { in_progress: true, idle: true, completed: true };
+  // A task is held by hand only as "in progress" or "complete". A saved "idle" (what turning the
+  // toggle off used to save) reads as automatic, so the task follows its counts again.
+  const validManualStates = { in_progress: true, completed: true };
   function resolveActivityAndOverride(tk) {
     const rawOv = tk && tk.key ? String(manualMap[tk.key] || '').trim().toLowerCase() : '';
     if (rawOv && validManualStates[rawOv]) {
@@ -5323,7 +5327,9 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
   if (validStatuses.indexOf(rawSt) === -1) {
     throw new Error('Status must be one of: auto, in_progress, idle, completed.');
   }
-  const cleanSt = (!rawSt || rawSt === 'auto') ? 'auto' : rawSt;
+  // "idle" is still accepted from a page opened before this change; it means the same as "auto".
+  const meansAutomatic = !rawSt || rawSt === 'auto' || rawSt === 'idle';
+  const cleanSt = meansAutomatic ? 'auto' : rawSt;
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);

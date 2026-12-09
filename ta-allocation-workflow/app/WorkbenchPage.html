@@ -1124,7 +1124,7 @@
         <button type="button" class="btn sm" id="evalModalPushBtn" onclick="runEvalModalPush(this)"
                 data-tip="Copies the assignments for the selected quarter, from the academic year being viewed, to the TA Evaluation app (to the test copy when Safe Mode is on). Assignments already copied are skipped."
                 data-tip-adv="Tabs: TA_Evaluations, or TA_Evaluations_SafeMode in Safe Mode."
-                aria-label="Push selected quarter to TA Evaluations">1. Push Quarter</button>
+                aria-label="Push selected quarter to TA Evaluations">Push Quarter</button>
         <select id="evalModalLimit" style="display:none;width:auto;min-width:110px" aria-label="Number of test evaluations to send invites for">
           <option value="1">1 test evaluation</option>
           <option value="3">3 test evaluations</option>
@@ -1133,7 +1133,7 @@
         <button type="button" class="btn ok sm" id="evalModalLaunchBtn" onclick="runEvalModalLaunch(this)"
                 data-tip="Sends the first evaluation invite email to the instructor for each evaluation in the selected quarter that has not started, and marks it as waiting for the instructor. In Safe Mode the emails go to the Graduate Program Coordinator only."
                 data-tip-adv="Status changes from NOT_STARTED to PROF_EVAL_PENDING."
-                aria-label="Send the evaluation invites for evaluations not started">2. Send Evaluation Invites</button>
+                aria-label="Send the evaluation invites for evaluations not started">Send Evaluation Invites</button>
         <button type="button" class="btn secondary sm" id="evalModalSyncBtn" onclick="runEvalModalSync(this)"
                 data-tip="Fetches evaluation statuses, timesheet confirmations and signed PDF links, saves them on the assignments, and refreshes this table."
                 aria-label="Fetch evaluation statuses and signed PDFs">3. Fetch Statuses &amp; PDFs</button>
@@ -2141,7 +2141,7 @@
       const displayRows = filtered.length ? filtered : rows;
 
       if (!displayRows.length) {
-        wrap.innerHTML = '<p class="muted" style="margin:6px 0">No evaluations yet' + (selectedQ ? (' for ' + esc(selectedQ)) : '') + '. Click <strong>1. Push Quarter</strong> above to bring in the assignments from this academic year.</p>';
+        wrap.innerHTML = '<p class="muted" style="margin:6px 0">No evaluations yet' + (selectedQ ? (' for ' + esc(selectedQ)) : '') + '. Click <strong>Push Quarter</strong> above to bring in the assignments from this academic year.</p>';
         return;
       }
 

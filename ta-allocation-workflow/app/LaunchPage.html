@@ -1820,7 +1820,7 @@
       const dryRunCardHtml = d.isDryRunCycle
         ? '<div class="task-tool-card uw-adv-only" id="subDryRunImport">' +
             '<div class="task-tool-hdr">' +
-              '<span class="task-tool-title">D. Import Hand-Edited Assignments</span>' +
+              '<span class="task-tool-title">Import Hand-Edited Assignments</span>' +
               '<span class="tag alert">Test academic year only</span>' +
             '</div>' +
             '<p class="muted" style="margin:0 0 8px">Imports the hand-edited AU26–SP27 TA assignments and coordinator notes from the <code>Ranked_Applicants_Manual_Edit</code> tab into ' + esc(yearName(d.cycle.Cycle_ID)) + ' (Safe Mode stays on).</p>' +
@@ -1835,14 +1835,14 @@
         // 0a. Roster & Incoming Cohort
         '<div class="task-tool-card" id="subRoster">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">A. Annual Student Roster &amp; Incoming Admitted Cohort <span class="fresh-meta muted">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></span>' +
+            '<span class="task-tool-title">Annual Student Roster &amp; Incoming Admitted Cohort <span class="fresh-meta muted">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></span>' +
             '<span id="rosterBadge" class="' + rosterBadgeCls + '">' + esc(rosterBadgeTxt) + '</span>' +
           '</div>' +
           '<p id="rosterSummary" class="muted" style="margin:0 0 8px">' + rosterSummaryHtml + '</p>' +
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncRosterMyGradBtn" onclick="startContinuingRosterSync()"' + tipAttrs(syncRosterTip) + '>Sync Continuing Roster from MyGrad <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn secondary" onclick="markGradReviewBackupOpened()" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup)</a>' +
-            '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>Re-check Freshness &amp; Merge <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
+            '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>Refresh <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
@@ -1853,7 +1853,7 @@
         // 0b. MyGrad ID Sync + Full Transcript Eligibility Pre-Fill
         '<div class="task-tool-card" id="subMyGrad">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">B. MyGrad ID Sync &amp; Transcript Eligibility Pre-Fill <span class="fresh-meta muted">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></span>' +
+            '<span class="task-tool-title">MyGrad ID Sync &amp; Transcript Eligibility Pre-Fill <span class="fresh-meta muted">· ' + esc(fr.mygradIdsLabel || 'never synced') + '</span></span>' +
             '<span id="prefillBadge" class="' + prefillBadgeCls + '">' + esc(prefillBadgeTxt) + '</span>' +
           '</div>' +
           '<p class="muted" style="margin:0 0 8px">' +
@@ -1877,7 +1877,7 @@
         // Only the legacy OCR import inside it stays an Advanced tool.
         '<div class="task-tool-card" id="subLegacy">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">C. Earlier Funding Offer Letters (read and verify) <span class="fresh-meta muted">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></span>' +
+            '<span class="task-tool-title">Earlier Funding Offer Letters (read and verify) <span class="fresh-meta muted">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></span>' +
             '<span id="ledgerBadge" class="' + ledgerBadgeCls + '">' + esc(ledgerBadgeTxt) + '</span>' +
           '</div>' +
           '<p class="muted" style="margin:0 0 8px">Open the queue to check each funding offer letter and mark it verified.</p>' +
@@ -2617,7 +2617,7 @@
                 '</tbody>' +
               '</table>' +
             '</div>'
-          : '<p class="muted" style="margin:8px 0 0">No Safe-Mode sandbox evaluations yet. Click <strong>1. Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</strong> above to stage test rows.</p>';
+          : '<p class="muted" style="margin:8px 0 0">No Safe-Mode sandbox evaluations yet. Click <strong>Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</strong> above to stage test rows.</p>';
 
         evalPushCardHtml =
           '<div class="task-tool-card" id="subEvalPush">' +
@@ -2630,13 +2630,13 @@
               '<select id="evalPushQuarter" style="width:auto;min-width:96px" onchange="updateSafeEvalPushBtnLabel()">' +
                 qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
               '</select>' +
-              '<button type="button" class="btn" id="safePushEvalBtn" onclick="pushQuarterSafeModeFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(safePushTip, 'The sandbox is the TA_Evaluations_SafeMode tab.') + '>1. Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</button>' +
+              '<button type="button" class="btn" id="safePushEvalBtn" onclick="pushQuarterSafeModeFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(safePushTip, 'The sandbox is the TA_Evaluations_SafeMode tab.') + '>Push ' + esc(defaultPushQ) + ' to Safe-Mode Sandbox</button>' +
               '<select id="safeEvalLaunchLimit" class="uw-adv-only" style="width:auto;min-width:132px" aria-label="Number of sandbox rows to launch">' +
                 '<option value="1" selected>1 sample row</option>' +
                 '<option value="3">3 sample rows</option>' +
                 '<option value="0">All rows not yet started</option>' +
               '</select>' +
-              '<button type="button" class="btn ok uw-adv-only" id="safeLaunchEvalBtn" onclick="launchSafeModeEvalsFromLaunch()"' + tipAttrs(safeLaunchTip) + '>2. Launch Test Emails (Safe Mode → ' + esc(gpcEmail) + ')</button>' +
+              '<button type="button" class="btn ok uw-adv-only" id="safeLaunchEvalBtn" onclick="launchSafeModeEvalsFromLaunch()"' + tipAttrs(safeLaunchTip) + '>Launch Test Emails (Safe Mode → ' + esc(gpcEmail) + ')</button>' +
               '<button type="button" class="btn secondary uw-adv-only" id="safeClearEvalBtn" onclick="cleanupSafeModeEvalsFromLaunch()"' + tipAttrs(safeClearTip) + '>Clear Safe-Mode Test Rows</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
@@ -2682,7 +2682,7 @@
                 '</tbody>' +
               '</table>' +
             '</div>'
-          : '<p class="muted" style="margin:8px 0 0">No live TA evaluations loaded yet. Push confirmed assignments in Step 1 above or sync statuses back.</p>';
+          : '<p class="muted" style="margin:8px 0 0">No live TA evaluations loaded yet. Push confirmed assignments with the Push button above, or sync statuses back.</p>';
 
         evalPushCardHtml =
           '<div class="task-tool-card" id="subEvalPush">' +
@@ -2695,14 +2695,14 @@
               '<select id="evalPushQuarter" style="width:auto;min-width:96px" onchange="updateLiveEvalPushBtnLabel()">' +
                 qChoices.map(q => '<option value="' + esc(q) + '"' + (q === defaultPushQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('') +
               '</select>' +
-              '<button type="button" class="btn" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>1. Push ' + esc(defaultPushQ) + ' to TA Evaluation</button>' +
+              '<button type="button" class="btn" id="launchPushEvalBtn" onclick="pushQuarterFromLaunch(document.getElementById(\'evalPushQuarter\').value)"' + tipAttrs(pushEvalTip) + '>Push ' + esc(defaultPushQ) + ' to TA Evaluation</button>' +
               '<select id="liveEvalLaunchLimit" style="width:auto;min-width:132px" aria-label="Number of live evaluation rows to launch">' +
                 '<option value="0" selected>All rows not yet started</option>' +
                 '<option value="1">1 sample row</option>' +
                 '<option value="3">3 sample rows</option>' +
               '</select>' +
-              '<button type="button" class="btn" id="launchLiveEvalsBtn" onclick="launchLiveEvalsFromLaunch()"' + tipAttrs(liveLaunchTip) + '>2. Launch Pending Evaluations</button>' +
-              '<button type="button" class="btn secondary" id="syncLiveEvalsBtn" onclick="syncLiveEvalsFromLaunch()"' + tipAttrs(liveSyncTip) + '>3. Sync Statuses &amp; PDFs Back</button>' +
+              '<button type="button" class="btn" id="launchLiveEvalsBtn" onclick="launchLiveEvalsFromLaunch()"' + tipAttrs(liveLaunchTip) + '>Launch Pending Evaluations</button>' +
+              '<button type="button" class="btn secondary" id="syncLiveEvalsBtn" onclick="syncLiveEvalsFromLaunch()"' + tipAttrs(liveSyncTip) + '>Sync Statuses &amp; PDFs Back</button>' +
             '</div>' +
             '<div style="margin-top:6px">' + renderStatusSpan('evalPushMsg') + '</div>' +
             evalDeadlinesBoxHtml +
@@ -2971,7 +2971,7 @@
           '<p class="muted" style="margin:0 0 6px">Evaluates <strong>' + Number(audit.activeCount || 0) + '</strong> active and <strong>' + Number(audit.onLeaveCount || 0) + '</strong> on-leave graduate student(s) (post-MA triggers on UW MA/MS on record or Year 3+ PhD; disbanded committees are never counted as active). ' + esc(lastSentTxt) + '.</p>' +
           '<div class="actions" style="margin-top:0;gap:6px">' +
             '<button type="button" class="btn secondary" onclick="openTaskPanel(\'prepareCycle\',\'subRoster\')"' + tipAttrs('Expands A2 so you can run Sync Continuing Roster from MyGrad before auditing.') + '>Open A2 MyGrad Sync ↓</button>' +
-            '<button type="button" class="btn secondary" onclick="loadDashboard()"' + tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>Refresh Audit</button>' +
+            '<button type="button" class="btn secondary" onclick="loadDashboard()"' + tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>Refresh</button>' +
           '</div>' +
           tableHtml +
           resolvedHtml +
@@ -3409,20 +3409,20 @@
 
     function markGradReviewBackupOpened() {
       gradReviewBackupOpened = true;
-      setMsg('rosterSyncMsg', 'Opened the Graduate Review roster spreadsheet in a new tab. When you come back, click Re-check Freshness & Merge to refresh the counts.');
+      setMsg('rosterSyncMsg', 'Opened the Graduate Review roster spreadsheet in a new tab. When you come back, click Refresh in this section to update the counts.');
     }
 
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('focus', () => {
         if (!gradReviewBackupOpened) return;
         gradReviewBackupOpened = false;
-        setMsg('rosterSyncMsg', 'Welcome back from Graduate Review — click Re-check Freshness & Merge if you updated the roster there.', 'ok');
+        setMsg('rosterSyncMsg', 'Welcome back from Graduate Review — click Refresh in this section if you updated the roster there.', 'ok');
       });
     }
 
     function recheckRosterFreshnessFromLaunch() {
       setBtnBusy('recheckRosterBtn', true);
-      setMsg('rosterSyncMsg', 'Re-checking Graduate Review roster freshness and incoming student merge...', 'busy');
+      setMsg('rosterSyncMsg', 'Reading the Graduate Review roster again...', 'busy');
       google.script.run
         .withSuccessHandler(d => {
           DASH = d;
@@ -3430,11 +3430,11 @@
           const r = (d && d.roster) || {};
           const fr = (d && d.freshness) || {};
           setBtnBusy('recheckRosterBtn', false);
-          setMsg('rosterSyncMsg', 'Freshness checked: ' + (r.gradReviewActiveCount || 0) + ' continuing, ' + (r.incomingCount || 0) + ' incoming (' + (fr.rosterLabel || 'just now') + ').', 'ok');
+          setMsg('rosterSyncMsg', 'Refreshed: ' + (r.gradReviewActiveCount || 0) + ' continuing, ' + (r.incomingCount || 0) + ' incoming (' + (fr.rosterLabel || 'just now') + ').', 'ok');
         })
         .withFailureHandler(e => {
           setBtnBusy('recheckRosterBtn', false);
-          setMsg('rosterSyncMsg', 'Freshness check failed: ' + e.message, 'bad');
+          setMsg('rosterSyncMsg', 'Could not refresh: ' + e.message, 'bad');
         })
         .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }
@@ -3598,7 +3598,7 @@
       const sel = document.getElementById('evalPushQuarter');
       const btn = document.getElementById('safePushEvalBtn');
       if (sel && btn && sel.value) {
-        btn.textContent = '1. Push ' + sel.value + ' to Safe-Mode Sandbox';
+        btn.textContent = 'Push ' + sel.value + ' to Safe-Mode Sandbox';
       }
       syncTaEvalDeadlinesForQuarter();
     }
@@ -3607,7 +3607,7 @@
       const sel = document.getElementById('evalPushQuarter');
       const btn = document.getElementById('launchPushEvalBtn');
       if (sel && btn && sel.value) {
-        btn.textContent = '1. Push ' + sel.value + ' to TA Evaluation';
+        btn.textContent = 'Push ' + sel.value + ' to TA Evaluation';
       }
       syncTaEvalDeadlinesForQuarter();
     }
@@ -3648,7 +3648,7 @@
           if (count > 0) {
             setMsg('evalPushMsg', 'Launched ' + count + ' Safe-Mode evaluation email(s) to ' + dest + '. Open the form links below to walk through Stages 1–3.', 'ok');
           } else {
-            setMsg('evalPushMsg', 'No sandbox rows are waiting to start. Push a quarter in Step 1 first.', 'ok');
+            setMsg('evalPushMsg', 'No sandbox rows are waiting to start. Push a quarter to the sandbox first.', 'ok');
           }
           loadDashboard();
         })
@@ -4785,9 +4785,17 @@
         const dispDetail = qSlice ? String(qSlice.detail || '') : String(t.detail || '');
         const dispBullet = (qSlice && qSlice.bulletSvg) ? qSlice.bulletSvg : t.bulletSvg;
 
-        const statusToggleHtml = actState === 'in_progress'
-          ? '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'idle\',this)"' + tipAttrs('Click to turn \'In progress\' off for ' + codeLbl) + '><span class="tag in-progress">In progress</span></button>'
-          : '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\'') + '>Set in progress</button>';
+        // "In progress" is a button only when a person set it by hand; turning it off hands the task
+        // back to automatic. When the counts put the task in progress, it is a plain tag.
+        const inProgressByHand = actState === 'in_progress' && Boolean(t.manualOverride);
+        let statusToggleHtml = '';
+        if (inProgressByHand) {
+          statusToggleHtml = '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'auto\',this)"' + tipAttrs('Set by hand. Click to turn this off; ' + codeLbl + ' then follows its counts again.') + '><span class="tag in-progress">In progress</span></button>';
+        } else if (actState === 'in_progress') {
+          statusToggleHtml = '<span class="tag in-progress"' + tipAttrs('Worked out from the counts for ' + codeLbl + '.') + '>In progress</span>';
+        } else {
+          statusToggleHtml = '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\' by hand') + '>Set in progress</button>';
+        }
         const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
         const handMarkHtml = (actState === 'completed' && t.manualOverride)
           ? '<span class="tag by-hand"' + tipAttrs('Someone marked this task complete by hand. Its count did not complete it.') + '>Marked complete by hand</span>'
