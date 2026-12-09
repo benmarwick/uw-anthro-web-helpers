@@ -3901,7 +3901,8 @@
       }
       const hdrStatus = document.getElementById('hdrStatusBox');
       if (hdrStatus) {
-        hdrStatus.innerHTML = DIRECTORY_DATA.viewerEmail ? ('<div style="opacity:.9">Signed in as <strong>' + esc(DIRECTORY_DATA.viewerEmail) + '</strong></div>') : '';
+        // Wave AQ3: the account is shown once, in the top banner.
+        hdrStatus.innerHTML = '';
       }
       const hdrLinks = document.getElementById('hdrLinks');
       if (hdrLinks) {

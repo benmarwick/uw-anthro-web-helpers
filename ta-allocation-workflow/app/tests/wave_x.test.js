@@ -57,8 +57,8 @@ test('X1 + X2 + X12: LaunchPage places eyebrow + #cycleSwitcherBar + Signed-in o
   const lAcadIdx = lh.indexOf('id="hdrAcademicStatus"');
   assert(lEyebrowIdx !== -1 && lTitleIdx > lEyebrowIdx && lAcadIdx > lTitleIdx, 'LaunchPage header must stack .hdr-eyebrow-row -> .hdr-title-row -> #hdrAcademicStatus');
   const lEyebrowChunk = lh.slice(lEyebrowIdx, lTitleIdx);
-  assert(lEyebrowChunk.includes('UW ANTHROPOLOGY') && lEyebrowChunk.includes('id="cycleSwitcherBar"') && lEyebrowChunk.includes('Signed in as'),
-    'LaunchPage .hdr-eyebrow-row must contain eyebrow, #cycleSwitcherBar, and Signed in as');
+  assert(lEyebrowChunk.includes('UW ANTHROPOLOGY') && lEyebrowChunk.includes('id="cycleSwitcherBar"') && !lEyebrowChunk.includes('Signed in as'),
+    'LaunchPage .hdr-eyebrow-row must contain eyebrow and #cycleSwitcherBar; the account is shown once, in the top banner (Wave AQ3)');
   const lTitleChunk = lh.slice(lTitleIdx, lAcadIdx);
   assert(lTitleChunk.includes('<h1') && lTitleChunk.includes('id="refreshStatusBtn"'),
     'LaunchPage .hdr-title-row must contain <h1> and #refreshStatusBtn inline');

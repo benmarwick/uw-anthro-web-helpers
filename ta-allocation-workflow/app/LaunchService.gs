@@ -4613,6 +4613,8 @@ function getLaunchDashboardData(cycleId) {
     prefillBridge: prefillBridge,
     academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_,
     academicCalendar: academicCalendar,
+    // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
+    statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycleId, allCycles) : null,
     cycleSwitcher: cycleSwitcher,
     bookmarkletLinks: bookmarkletLinks,
     links: {

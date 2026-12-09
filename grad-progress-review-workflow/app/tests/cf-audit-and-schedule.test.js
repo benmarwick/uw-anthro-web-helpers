@@ -424,8 +424,11 @@ test('Bug 4: activeCourseFeedbackQuarter_, WebApp.gs routing, rosterPageData def
   const rpd = plain(h.ctx.rosterPageData(''));
   assert.equal(rpd.quarter, 'AUT2026');
 
+  // Wave AQ4: Release is gated in doGet with the rule its data already used, so the coordinator opens it.
+  h.env.user = GPC;
   const relPage = h.ctx.doGet({ parameter: { view: 'release' } });
   assert.equal(relPage.data.quarter, 'AUT2026');
+  h.env.user = ADMIN;
 
   const rosterWithQ = h.ctx.doGet({ parameter: { view: 'roster', q: 'WIN2027' } });
   assert.equal(rosterWithQ.data.quarter, 'WIN2027');

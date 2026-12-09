@@ -29,6 +29,7 @@
   </style>
 </head>
 <body>
+  <?!= renderTaAdminNav_('selftest', viewerEmail, '', '') ?>
   <header>
     <div class="hdr-inner">
       <div>
@@ -36,7 +37,6 @@
         <h1 style="margin:4px 0 0;font-size:21px">Bootstrap 2027-28 Seed &amp; Run End-to-End Workspace Tests</h1>
       </div>
       <div class="hdr-right">
-        <div>Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a></div>
         <a class="back-lnk" target="_top" href="<?= appBaseUrl ? appBaseUrl + '?view=launch' : '?view=launch' ?>" data-tip="Return to the GPC Launch Control Center">← Back to Launch</a>
       </div>
     </div>

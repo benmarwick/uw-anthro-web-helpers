@@ -855,6 +855,7 @@ if (typeof module !== 'undefined' && module.exports) {
     quarterEndDate_,
     SHEET_SCHEMAS_,
     isAdminEmail_,
+    parseUwEmailList_,
     isGpaOrGpcEmail_,
     isGpcEmail_,
     canReadMidQuarterResponses_,

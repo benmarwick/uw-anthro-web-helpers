@@ -643,6 +643,8 @@ function gpcOnlyNotes(reviewId) {
 /* The Alert tracker: recommendations and their deadlines (Policy 3.7.3). */
 function alertTracker() {
   const email = activeEmail_();
+  // Wave AQ4: the same people who can open the Annual Review page.
+  if (!canOpenProgramPage_(email)) throw new Error('This page is for the GPC.');
   return readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
     const s = studentByEmail_(r.Student_Email) || {};
     return r.Alert_Quarter && canReviewStudent_(email, s, r);

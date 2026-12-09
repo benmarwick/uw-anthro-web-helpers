@@ -461,7 +461,8 @@ test('AF7: RosterImport course title resolution & profile/email fields; RosterPa
 
   const rpHtml = fs.readFileSync(path.join(gprAppDir, 'RosterPage.html'), 'utf8');
   [
-    '#4B2E83', '#85754D', 'accounts.google.com/Logout', 'target="_top"',
+    // Wave AQ3: sign-out now lives in the shared top banner, not in the page header.
+    '#4B2E83', '#85754D', "renderGprAdminNav_('roster', viewerEmail)", 'target="_top"',
     'Launch Hub', 'id="refreshRosterBtn"', 'id="rosterTooltip"',
     'formatCourseWithTitleTip', 'unifiedStudentLink', 'setBtnBusy', 'uw-spin',
     'prefers-reduced-motion', 'guide-acc', 'id="datesMsg"', 'id="launchStatusMsg"'

@@ -505,10 +505,10 @@
       <div class="row">
         <div>
           <div class="hdr-eyebrow-row">
-            <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION WORKBENCH &amp; LIVE ANALYTICS</div>
+            <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION</div>
             <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
           </div>
-          <h1 style="margin:4px 0 0;font-size:20px">Manual Edits, Funding Guardrails &amp; Allocation Summary (<span id="hdrCycle"><?= cycleId ?></span>)<span id="hdrLiveIndicator" style="margin-left:6px"></span></h1>
+          <h1 style="margin:4px 0 0;font-size:20px">Workbench<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator" style="margin-left:6px"></span></h1>
         </div>
         <div class="hdr-actions" style="align-items:center">
           <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="openTaEvalModal()"
@@ -4997,6 +4997,8 @@
         ACTIVE_CYCLE_ID = String(d.cycle.Cycle_ID).trim();
         document.getElementById('hdrCycle').textContent = ACTIVE_CYCLE_ID;
       }
+      // Wave AQ2: the banner's status strip names the academic year and Live or Safe Mode, so it follows the data.
+      if (typeof uwShellReplaceStatusStrip === 'function') uwShellReplaceStatusStrip(d.statusStripHtml);
       document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
       document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
       renderCycleSwitcher(d);

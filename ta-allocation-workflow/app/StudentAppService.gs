@@ -3253,6 +3253,8 @@ function getWorkbenchData(cycleId) {
   return {
     viewerEmail: email,
     appUrl: appUrl,
+    // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
+    statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycle, allCycles) : null,
     cycle: targetCycleObj,
     promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,

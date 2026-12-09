@@ -1083,10 +1083,9 @@
             <div class="cycle-switcher-btns"><span style="font-size:11px;opacity:.82">Loading academic years...</span></div>
           </div>
         </div>
-        <div style="font-size:11.5px;white-space:nowrap">Signed in as <strong><?= viewerEmail ?></strong> · <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline;opacity:.92" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a></div>
       </div>
       <div class="hdr-title-row">
-        <h1 style="margin:0;font-size:19px">GPC Launch Control Center (<span id="hdrCycle"><?= cycleId ?></span>)<span id="hdrLiveIndicator"></span></h1>
+        <h1 style="margin:0;font-size:19px">GPC Launch Control Center<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator"></span></h1>
         <button id="refreshStatusBtn" type="button" class="btn secondary" style="padding:3px 9px;font-size:11.5px" onclick="loadDashboard()" data-tip="Reloads live counts, roster freshness, sync timestamps, and automatic assignment lifecycle transitions (ACCEPTED to ACTIVE to COMPLETED) from the Master Spreadsheet." aria-label="Reload live dashboard counts and sync timestamps">Refresh Status <span id="refreshStatusAge" class="fresh-meta"></span></button>
       </div>
       <div id="hdrAcademicStatus" class="hdr-cal"><span class="uw-spin" aria-hidden="true"></span>Loading UW academic quarter...</div>
@@ -3981,6 +3980,8 @@
       updateRefreshButtonFreshness(fr.dashboardLoadedAt || new Date().toISOString());
 
       document.getElementById('hdrCycle').textContent = d.cycle.Cycle_ID;
+      // Wave AQ2: the banner's status strip names the academic year and Live or Safe Mode, so it follows the data.
+      if (typeof uwShellReplaceStatusStrip === 'function') uwShellReplaceStatusStrip(d.statusStripHtml);
       const nextDocTitle = 'UW Anthropology — GPC Launch & Status Dashboard (' + d.cycle.Cycle_ID + ')';
       document.title = nextDocTitle;
       const hdrLiveEl = document.getElementById('hdrLiveIndicator');

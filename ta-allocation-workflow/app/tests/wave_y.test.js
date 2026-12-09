@@ -56,9 +56,11 @@ test('Y1: LaunchPage.html .hdr-eyebrow-row and WebApp.gs Restricted View render 
   const titleStart = launchHtml.indexOf('class="hdr-title-row"');
   assert(eyebrowStart !== -1 && titleStart > eyebrowStart);
   const eyebrowChunk = launchHtml.slice(eyebrowStart, titleStart);
-  assert(eyebrowChunk.includes('id="signOutLink"'), 'LaunchPage .hdr-eyebrow-row must contain #signOutLink');
-  assert(eyebrowChunk.includes('href="https://accounts.google.com/Logout"') && eyebrowChunk.includes('target="_top"'));
-  assert(eyebrowChunk.includes('>Sign out</a>') && eyebrowChunk.includes('data-tip=') && eyebrowChunk.includes('aria-label='));
+  // Wave AQ3: the Sign out link moved from the Launch header into the shared top banner.
+  assert(!eyebrowChunk.includes('id="signOutLink"') && !eyebrowChunk.includes('Signed in as'), 'LaunchPage header must leave the account to the top banner');
+  assert(launchHtml.includes("<?!= renderTaAdminNav_('launch', viewerEmail, cycleId, activeCycleId) ?>"), 'LaunchPage draws the top banner');
+  const bannerSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert(bannerSrc.includes('<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google in this browser">Sign out</a>'), 'The top banner carries the Sign out link with a tooltip');
 
   // Execute WebApp.gs doGet for non-admin accessing restricted admin view
   const webAppSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
@@ -77,13 +79,20 @@ test('Y1: LaunchPage.html .hdr-eyebrow-row and WebApp.gs Restricted View render 
         return { setTitle: () => ({}) };
       },
       createTemplateFromFile: () => { throw new Error('Should not load admin template for non-admin'); }
+    },
+    parseUwEmailList_: cfg.parseUwEmailList_,
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} })
     }
   };
   vm.runInNewContext(webAppSrc, waCtx, { filename: 'WebApp.gs' });
   waCtx.doGet({ parameter: { view: 'launch' } });
-  assert(restrictedHtml.includes('Signed in as <strong>student@uw.edu</strong>'), 'Restricted View must display Signed in as');
+  // Wave AQ4: the restricted view is now the shared "not available to your role" page.
+  assert(restrictedHtml.includes('This page is not available to your role'), 'Restricted View must say the page is not available to this role');
+  assert(restrictedHtml.includes('You are signed in as <strong>student@uw.edu</strong>'), 'Restricted View must name the signed-in account');
   assert(restrictedHtml.includes('https://accounts.google.com/Logout') && restrictedHtml.includes('target="_top"') && restrictedHtml.includes('>Sign out</a>'),
-    'Restricted View must include Sign out link right beside Signed in as');
+    'Restricted View must include a Sign out link');
+  assert(restrictedHtml.includes('>Switch account</a>') && restrictedHtml.includes('mailto:gpc@uw.edu'), 'Restricted View must offer Switch account and name who to contact');
 });
 
 // ---------------------------------------------------------------------------

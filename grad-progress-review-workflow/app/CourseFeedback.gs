@@ -147,6 +147,7 @@ function saveCourseFeedbackWindow(quarter, dates) {
     if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
     logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: q,
       details: { schedule: 'saved', opens: opens, reminder1: reminder1, reminder2: reminder2, due: due, release: release }, actorEmail: actor });
+    if (typeof gprClearStatusDatesCache_ === 'function') gprClearStatusDatesCache_();
     return w;
   } finally {
     lock.releaseLock();
@@ -181,6 +182,7 @@ function resetCourseFeedbackWindow(quarter) {
     syncOpenRequestsWindow_(q, w);
     if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
     logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: q, details: { schedule: 'reset' }, actorEmail: actor });
+    if (typeof gprClearStatusDatesCache_ === 'function') gprClearStatusDatesCache_();
     return w;
   } finally {
     lock.releaseLock();

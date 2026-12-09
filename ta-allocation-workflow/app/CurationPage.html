@@ -69,8 +69,8 @@
   <header>
     <div style="max-width:1100px;margin:0 auto" class="row">
       <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE · <span class="uw-wf-pill ta" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.32)">Cycle <?= cycleId ?></span> <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;margin-left:6px;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
-        <h1 style="margin:4px 0 2px;font-size:22px">Curate Faculty Updates, Map Criteria &amp; Publish (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
+        <h1 style="margin:4px 0 2px;font-size:22px">ASE Document Editor<span id="hdrCycle" hidden><?= cycleId ?></span></h1>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Master Part I ASE Policy Google Doc for editing general appointment terms and ranking rules before publishing." aria-label="Open Master Part I ASE Policy Doc">Edit Part I Doc</a>

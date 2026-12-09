@@ -195,7 +195,7 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
   const gradReviewWebAppJs = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'WebApp.gs'), 'utf8');
   const gateStart = gradReviewWebAppJs.indexOf("if (view === 'gpa-todos') {");
   const gateBlock = gradReviewWebAppJs.slice(gateStart, gateStart + 400);
-  assert(gateStart !== -1 && gateBlock.includes('!isAdmin_(eUser) && !isGpc_(eUser)') && gateBlock.includes('Access denied'), 'Graduate Review WebApp.gs must strictly gate ?view=gpa-todos');
+  assert(gateStart !== -1 && gateBlock.includes("if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);"), 'Graduate Review WebApp.gs must strictly gate ?view=gpa-todos');
 
   // NA placeholder helper
   ['', '   ', 'NA', 'na', 'N/A', 'n/a', 'n.a.', 'N.A', 'none', 'None'].forEach(v => {

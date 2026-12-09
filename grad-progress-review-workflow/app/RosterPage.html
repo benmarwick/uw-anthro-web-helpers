@@ -325,8 +325,6 @@
         <span class="uw-wf-pill cf">Course Feedback</span>
       </div>
       <div class="hdr-meta-links" style="display:none">
-        <span id="viewerEmailBadge"></span>
-        <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>
         <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_blank" rel="noopener">Launch Hub ↗</a>
       </div>
     </div>
@@ -1394,8 +1392,6 @@
       if (!q()) setQ(c.quarter);
       var qBadge = document.getElementById('hdrQuarterBadge');
       if (qBadge) qBadge.textContent = c.quarterLabel || c.quarter || 'Choose Quarter';
-      var viewerEl = document.getElementById('viewerEmailBadge');
-      if (viewerEl) viewerEl.innerHTML = c.viewerEmail ? ('Signed in as <strong>' + esc(c.viewerEmail) + '</strong> · ') : '';
       var taLaunchEl = document.getElementById('taLaunchLink');
       if (taLaunchEl && c.taLaunchUrl) taLaunchEl.href = c.taLaunchUrl;
 

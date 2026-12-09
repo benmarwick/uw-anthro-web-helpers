@@ -14,15 +14,26 @@ function doGet(e) {
   try {
     if (p.f) return page_('FeedbackForm', 'Grad Student Course Feedback', { token: String(p.f), notMine: p.nmc === '1' });
     if (p.t) return page_('Index', 'Grad Student Annual Review / Check-In', { token: String(p.t) });
-    const view = String(p.view || 'student');
-    if (view === 'roster') return page_('RosterPage', 'Grad Student Course Feedback: Roster', { quarter: String(p.q || '') });
-    if (view === 'release') return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || '') });
-    if (view === 'program') return page_('Program', 'Grad Student Annual Review: Program Stage', {});
+    const eUser = activeEmail_();
+    // Wave AQ7: the bare app address sends staff to their own hub. Everyone else gets the student page.
+    const view = String(p.view || '') || gprStaffHubView_(eUser) || 'student';
+    // Wave AQ6: a link from TA Allocation carries the person's Advanced choice (adv=1 or adv=0).
+    if (p.adv != null) uwShellAdvancedFromLink_(eUser, p.adv, gprIsStaff_(eUser));
+    // Wave AQ4: each staff page is gated here with the same rule its own data uses.
+    if (view === 'roster') {
+      if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('roster', eUser);
+      return page_('RosterPage', 'Grad Student Course Feedback: Roster', { quarter: String(p.q || '') });
+    }
+    if (view === 'release') {
+      if (!canOpenReleasePage_(eUser)) return roleGate_('release', eUser);
+      return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || '') });
+    }
+    if (view === 'program') {
+      if (!canOpenProgramPage_(eUser)) return roleGate_('program', eUser);
+      return page_('Program', 'Grad Student Annual Review: Program Stage', {});
+    }
     if (view === 'gpa-todos') {
-      const eUser = activeEmail_();
-      if (!isAdmin_(eUser) && !isGpc_(eUser)) {
-        return message_('Access denied: the GPA Meeting To-Do List is restricted to the Graduate Student Administrator and Graduate Program Coordinator.');
-      }
+      if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);
       return page_('GpaTodosPage', 'GPA Meeting To-Do List', { viewerEmail: eUser });
     }
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
@@ -67,7 +78,622 @@ function message_(text) {
   return t.evaluate().setTitle('UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-/* Uniform UW Anthropology Admin Suite Navigation Bar across Graduate Review admin hubs.
+/* Wave AQ4: who each staff page is for, in words. */
+var GPR_STAFF_PAGES_ = {
+  'roster': { name: 'Roster', roles: 'the Graduate Program Advisor and the Graduate Program Coordinator' },
+  'release': { name: 'Release', roles: 'the Graduate Program Coordinator, or the alternate reviewer for students the coordinator advises' },
+  'program': { name: 'Annual Review', roles: 'the Graduate Program Coordinator, or the alternate reviewer for students the coordinator advises' },
+  'gpa-todos': { name: 'Advising To-Dos', roles: 'the Graduate Program Advisor and the Graduate Program Coordinator' }
+};
+
+/* Staff of this app: an administrator, the coordinator or the alternate reviewer. */
+function gprIsStaff_(email) {
+  return !!email && (isAdmin_(email) || isGpc_(email) || isAlternate_(email));
+}
+
+/* The same rule releasePageData uses: the coordinator, the alternate, or the reviewer of at least one student. */
+function canOpenReleasePage_(email) {
+  if (!email) return false;
+  if (isGpc_(email) || isAlternate_(email)) return true;
+  return reviewableStudents_(email).length > 0;
+}
+
+/* The rule behind programViewData, without its year filter: the coordinator, the alternate, or the
+   reviewer of at least one student or saved review. Nobody who can use the page today is kept out. */
+function canOpenProgramPage_(email) {
+  if (!email) return false;
+  if (isGpc_(email) || isAlternate_(email)) return true;
+  if (reviewableStudents_(email).length > 0) return true;
+  var S = C_().SHEETS;
+  var students = {};
+  readTable_(S.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
+  return readTable_(S.REVIEWS).some(function(r) {
+    var s = students[normEmail_(r.Student_Email)];
+    return !!s && canReviewStudent_(email, s, r);
+  });
+}
+
+/* Wave AQ7: the page staff land on from the bare app address. Empty for everyone else. */
+function gprStaffHubView_(email) {
+  if (!email) return '';
+  if (isAdmin_(email) || isGpc_(email)) return 'roster';
+  if (isAlternate_(email)) return 'release';
+  return '';
+}
+
+/* Wave AQ4: the "not available to your role" page, shared with TA Allocation. */
+function roleGate_(view, viewerEmail) {
+  var cfg = C_();
+  var page = GPR_STAFF_PAGES_[view] || { name: 'This page', roles: 'program staff' };
+  var appUrl = cfg.APP_URL || '';
+  var html = uwShellRoleGateHtml_({
+    appName: 'Graduate Review',
+    pageName: page.name,
+    viewerEmail: viewerEmail,
+    allowedRoles: page.roles,
+    contacts: [
+      { role: 'Graduate Program Coordinator', email: parseAdminEmailList_(cfg.GPC_EMAIL)[0] || '' },
+      { role: 'Graduate Program Advisor', email: parseAdminEmailList_(cfg.ADMIN_EMAIL)[0] || '' }
+    ],
+    pageUrl: appUrl ? appUrl + '?view=' + encodeURIComponent(view) : '',
+    homeUrl: appUrl ? appUrl + '?view=student' : '',
+    homeLabel: 'Open my course feedback page'
+  });
+  return HtmlService.createHtmlOutput(html).setTitle(page.name + ' is not available to your role · UW Anthropology')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* Wave AQ6: called by the Advanced switch in the top banner. Remembers the choice for this person. */
+function uwSaveAdvancedPreference(on) {
+  var email = activeEmail_();
+  if (!gprIsStaff_(email)) throw new Error('Only staff can change the Advanced view.');
+  return uwShellWriteAdvanced_(email, on === true);
+}
+
+/* Wave AQ7: on a page that students, advisors or instructors use, staff get one link back to their hub.
+   Call via <?!= renderGprStaffBack_(viewerEmail) ?> as the first thing in the body. */
+function renderGprStaffBack_(viewerEmail) {
+  var hubView = gprStaffHubView_(viewerEmail);
+  if (!hubView) return '';
+  return uwShellStaffBackHtml_((C_().APP_URL || '') + '?view=' + hubView, GPR_STAFF_PAGES_[hubView].name);
+}
+
+/* The addresses TA Allocation treats as staff (its GPC_EMAIL, ADVISOR_EMAIL and ADMIN_EMAILS settings),
+   read from its Settings sheet and kept for five minutes. Returns null when they cannot be read. */
+function syncedTaStaffEmailsSafe_() {
+  var cacheKey = 'ta_staff_emails_v1';
+  try {
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {}
+  try {
+    var taSsId = (typeof ROSTER_TA_ALLOC_SPREADSHEET_ID_ !== 'undefined' && ROSTER_TA_ALLOC_SPREADSHEET_ID_) || '';
+    if (!taSsId) return null;
+    var sh = SpreadsheetApp.openById(taSsId).getSheetByName('Settings');
+    if (!sh || sh.getLastRow() < 2) return null;
+    var vals = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
+    var wanted = ['GPC_EMAIL', 'ADVISOR_EMAIL', 'ADMIN_EMAILS'];
+    var list = [];
+    for (var i = 1; i < vals.length; i++) {
+      if (wanted.indexOf(String(vals[i][0] || '').trim()) !== -1) list = list.concat(parseAdminEmailList_(vals[i][1]));
+    }
+    if (!list.length) return null;
+    try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(list), 300); } catch (e) {}
+    return list;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Wave AQ4: the banner links this person cannot use. The answer is kept for five minutes, because
+   working it out for someone who is not the coordinator reads the Students and Reviews sheets. */
+function gprHiddenLinkIds_(email) {
+  if (!email) return [];
+  var cacheKey = 'gpr_hidden_links_v1_' + email;
+  try {
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {}
+  var hidden = [];
+  if (!isAdmin_(email) && !isGpc_(email)) {
+    hidden.push('roster');
+    hidden.push('gpa-todos');
+  }
+  if (!canOpenReleasePage_(email)) hidden.push('release');
+  if (!canOpenProgramPage_(email)) hidden.push('program');
+  var taStaff = syncedTaStaffEmailsSafe_();
+  if (taStaff && taStaff.indexOf(email) === -1) {
+    hidden = hidden.concat(['launch', 'workbench', 'curation', 'student-profile']);
+  }
+  try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(hidden), 300); } catch (e) {}
+  return hidden;
+}
+
+function gprStatusDatesCacheKey_(todayIso) {
+  return 'gpr_strip_dates_v1_' + todayIso;
+}
+
+/* Called when the coordinator saves or resets course feedback dates, so the strip shows the new date at once. */
+function gprClearStatusDatesCache_() {
+  try { CacheService.getScriptCache().remove(gprStatusDatesCacheKey_(uwShellTodayIso_())); } catch (e) {}
+}
+
+/* Wave AQ2: the dates behind the status strip: when course feedback opens and is due, and the dates
+   someone must act by (course feedback due for this quarter and the next; the annual review due dates).
+   Kept for five minutes so a page does not re-read the schedule sheet. Dates are kept, not wording,
+   because "in 3 days" changes at midnight. */
+function gprStatusDates_(todayIso) {
+  var cacheKey = gprStatusDatesCacheKey_(todayIso);
+  try {
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {}
+  var dates = { feedbackOpens: '', feedbackDue: '', deadlines: [] };
+  var offsets = C_().CF_RELEASE_OFFSET_DAYS;
+  var overrides = cfScheduleOverrides_();
+  var quarterCodes = Object.keys(QUARTER_CALENDAR_).sort(function (a, b) {
+    return QUARTER_CALENDAR_[a][0] < QUARTER_CALENDAR_[b][0] ? -1 : 1;
+  });
+  var activeQuarter = courseFeedbackQuarterForDate_(todayIso, offsets, overrides);
+  var activeIndex = quarterCodes.indexOf(activeQuarter);
+  if (activeIndex !== -1) {
+    var activeWindow = courseFeedbackWindow_(activeQuarter, offsets, overrides);
+    dates.feedbackOpens = activeWindow.opens;
+    dates.feedbackDue = activeWindow.due;
+    dates.deadlines.push({ label: 'Course feedback due (' + quarterLabel_(activeQuarter) + ')', dateIso: activeWindow.due });
+    var nextQuarter = quarterCodes[activeIndex + 1];
+    if (nextQuarter) {
+      var nextWindow = courseFeedbackWindow_(nextQuarter, offsets, overrides);
+      dates.deadlines.push({ label: 'Course feedback due (' + quarterLabel_(nextQuarter) + ')', dateIso: nextWindow.due });
+    }
+  }
+  var thisYear = Number(todayIso.slice(0, 4));
+  [thisYear, thisYear + 1].forEach(function (year) {
+    var annual;
+    try { annual = annualCycleDates_(year); } catch (err) { return; }
+    dates.deadlines.push({ label: 'Annual review: student reports due', dateIso: annual.studentDue });
+    dates.deadlines.push({ label: 'Annual review: advisor reviews due', dateIso: annual.advisorDue });
+    dates.deadlines.push({ label: 'Annual review: letters due', dateIso: annual.lettersRelease });
+  });
+  try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(dates), 300); } catch (e) {}
+  return dates;
+}
+
+/* Wave AQ2: the facts for the status strip on a Graduate Review page. If the dates cannot be worked
+   out, the strip shows the quarter and week alone, so the banner is always drawn. */
+function gprStatusStripModel_() {
+  var todayIso = uwShellTodayIso_();
+  var calendar = typeof QUARTER_CALENDAR_ !== 'undefined' ? QUARTER_CALENDAR_ : {};
+  var status = { quarterText: uwShellQuarterWeek_(calendar, todayIso).text };
+  try {
+    var dates = gprStatusDates_(todayIso);
+    var feedbackIsOpen = !!dates.feedbackOpens && dates.feedbackOpens <= todayIso && todayIso <= dates.feedbackDue;
+    status.flags = feedbackIsOpen ? ['Course feedback open'] : [];
+    status.deadlineText = uwShellNearestDeadlineText_(dates.deadlines, todayIso);
+  } catch (err) {}
+  return status;
+}
+
+/* === UW SHARED SHELL: START ===
+   The top banner and the status labels. This block is identical in TA Allocation (WebApp.gs)
+   and Graduate Review (WebApp.gs). The Wave AQ tests in both apps fail if the two copies differ,
+   so change both together. */
+
+/** Escapes text for use inside HTML. */
+function uwShellEsc_(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** The three labelled link groups of the top banner, in display order. */
+function uwShellGroups_(taBase, gprBase, cycleParam) {
+  var yearPart = cycleParam || '';
+  return [
+    {
+      label: 'TA Allocation',
+      links: [
+        { id: 'launch', app: 'ta', label: 'Launch', href: taBase + '?view=launch' + yearPart, tip: 'Annual and quarterly task list for the coordinator' },
+        { id: 'workbench', app: 'ta', label: 'Workbench', href: taBase + '?view=workbench' + yearPart, tip: 'Review TA applications, edit assignments and send offers' },
+        { id: 'curation', app: 'ta', label: 'ASE Editor', href: taBase + '?view=curation' + yearPart, tip: 'ASE Document Editor: approve faculty course updates and publish the ASE Document' }
+      ]
+    },
+    {
+      label: 'Students & Advising',
+      links: [
+        { id: 'student-profile', app: 'ta', label: 'Students', href: taBase + '?view=student-profile', tip: 'Find a graduate student and open their record' },
+        { id: 'gpa-todos', app: 'gr', label: 'Advising To-Dos', href: gprBase + '?view=gpa-todos', tip: 'Advising meeting notes and to-do items across all students' }
+      ]
+    },
+    {
+      label: 'Graduate Review',
+      links: [
+        { id: 'roster', app: 'gr', label: 'Roster', href: gprBase + '?view=roster', tip: 'Course feedback: import the quarter roster and send invitations' },
+        { id: 'release', app: 'gr', label: 'Release', href: gprBase + '?view=release', tip: 'Course feedback: check comments and release them' },
+        { id: 'program', app: 'gr', label: 'Annual Review', href: gprBase + '?view=program', tip: 'PhD Annual Review: program stage, final ratings and letters' }
+      ]
+    }
+  ];
+}
+
+/** Styles for the top banner. They travel with the banner so both apps draw it the same way. */
+function uwShellBarCss_() {
+  return '' +
+    '.uw-suite-bar{background:#331F5C;color:#E8E3D3;font:12px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;border-bottom:1px solid rgba(255,255,255,.14)}' +
+    /* Full width with a fixed left padding: the first link starts at the same place on every page,
+       whatever the page's own content width and whether or not the page has a scrollbar. */
+    '.uw-suite-inner{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:6px 20px;display:flex;align-items:flex-end;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}' +
+    '.uw-suite-groups{display:flex;align-items:flex-end;gap:6px 22px;flex-wrap:wrap}' +
+    '.uw-suite-group{display:flex;flex-direction:column;gap:1px}' +
+    '.uw-suite-group-label{font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#B7A57A;padding-left:9px;white-space:nowrap}' +
+    '.uw-suite-links{display:flex;align-items:center;gap:2px;flex-wrap:wrap}' +
+    '.uw-suite-links a{color:#E8E3D3;text-decoration:none;padding:4px 9px;border-radius:3px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}' +
+    '.uw-suite-links a:hover,.uw-suite-links a:focus{background:rgba(255,255,255,.12);color:#fff}' +
+    '.uw-suite-links a.is-active{color:#fff;border-bottom-color:#B7A57A;background:rgba(255,255,255,.1)}' +
+    '.uw-suite-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:2px}' +
+    '.uw-adv-toggle{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:3px;padding:3px 9px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;margin:0}' +
+    '.uw-adv-toggle:hover{background:rgba(255,255,255,.22)}' +
+    '.uw-adv-toggle[aria-pressed="true"]{background:#85754D;border-color:#B7A57A;color:#fff}' +
+    '.uw-adv-dot{width:7px;height:7px;border-radius:2px;background:rgba(255,255,255,.45);display:inline-block}' +
+    '.uw-adv-toggle[aria-pressed="true"] .uw-adv-dot{background:#FFF8EB}' +
+    '.uw-acct-chip{display:inline-flex;align-items:center;gap:8px;color:#E8E3D3;font-size:11.5px;border:1px solid rgba(255,255,255,.22);border-radius:3px;padding:3px 9px}' +
+    '.uw-acct-chip strong{color:#fff;font-weight:600}' +
+    '.uw-acct-chip a{color:#fff;text-decoration:underline}' +
+    '.uw-status-strip{background:#F5F2F9;color:#331F5C;border-bottom:1px solid #DCD8E6;font:12px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+    '.uw-status-inner{box-sizing:border-box;width:100%;margin:0;padding:4px 20px 4px 29px;display:flex;align-items:center;gap:4px 24px;flex-wrap:wrap}' +
+    '.uw-status-item strong{font-weight:600}' +
+    '.uw-status-flag{display:inline-block;background:#FFF8EB;border:1px solid #E6D3A3;color:#7C5200;border-radius:3px;padding:0 6px;font-weight:600;margin-left:6px}' +
+    '@media(max-width:720px){.uw-suite-inner{padding:6px 12px}.uw-status-inner{padding:4px 12px}}';
+}
+
+/**
+ * The top banner: three labelled link groups, the Advanced switch and one account chip.
+ * model: { thisApp ('ta' or 'gr'), taBase, gprBase, cycleParam, activeView, viewerEmail, pageUrl,
+ *          advancedOn, hiddenLinkIds, status (see uwShellStatusStripHtml_) }
+ * A link in hiddenLinkIds is left out, and a group with no links left is left out too.
+ * A link to the other app carries adv=1 or adv=0, so the Advanced view follows the person across.
+ */
+function uwShellBarHtml_(model) {
+  var groups = uwShellGroups_(model.taBase || '', model.gprBase || '', model.cycleParam || '');
+  var hiddenLinkIds = model.hiddenLinkIds || [];
+  var advancedOn = model.advancedOn === true;
+  var advancedFlag = '&adv=' + (advancedOn ? '1' : '0');
+  var groupsHtml = groups.map(function (group) {
+    var shownLinks = group.links.filter(function (link) {
+      return hiddenLinkIds.indexOf(link.id) === -1;
+    });
+    if (!shownLinks.length) return '';
+    var linksHtml = shownLinks.map(function (link) {
+      var activeAttrs = link.id === model.activeView ? ' class="is-active" aria-current="page"' : '';
+      var goesToOtherApp = !!model.thisApp && link.app !== model.thisApp;
+      var href = link.href + (goesToOtherApp ? advancedFlag : '');
+      var otherAppAttr = goesToOtherApp ? ' data-other-app="1"' : '';
+      return '<a href="' + uwShellEsc_(href) + '" target="_top"' + activeAttrs + otherAppAttr + ' data-tip="' + uwShellEsc_(link.tip) + '">' + uwShellEsc_(link.label) + '</a>';
+    }).join('');
+    return '<div class="uw-suite-group">' +
+      '<span class="uw-suite-group-label">' + uwShellEsc_(group.label) + '</span>' +
+      '<div class="uw-suite-links">' + linksHtml + '</div>' +
+    '</div>';
+  }).join('');
+
+  var switchUrl = 'https://accounts.google.com/AccountChooser';
+  if (model.pageUrl) switchUrl += '?continue=' + encodeURIComponent(model.pageUrl);
+  var whoHtml = model.viewerEmail ? '<strong>' + uwShellEsc_(model.viewerEmail) + '</strong>' : '<span>Not signed in</span>';
+  var accountHtml = '<span class="uw-acct-chip" id="uwAccountChip">' + whoHtml +
+    '<a href="' + uwShellEsc_(switchUrl) + '" target="_top" rel="noopener" data-tip="Choose a different Google account, then come back to this page">Switch account</a>' +
+    '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google in this browser">Sign out</a>' +
+  '</span>';
+
+  var advancedHtml = '<button type="button" id="uwAdvancedToggle" class="uw-adv-toggle" aria-pressed="' + (advancedOn ? 'true' : 'false') + '" onclick="uwShellToggleAdvanced()"' +
+    ' data-tip="Routine shows what day-to-day work needs. Advanced adds setup tools, overrides and diagnostics. Your choice is remembered.">' +
+    '<span class="uw-adv-dot" aria-hidden="true"></span><span class="uw-adv-lbl">' + (advancedOn ? 'Advanced: On' : 'Advanced') + '</span></button>';
+
+  return '<style id="uwSuiteBarStyle">' + uwShellBarCss_() + '</style>' +
+    '<script id="uwSuiteBarScript">' + uwShellBarScript_(advancedOn) + '</script>' +
+    '<div class="uw-suite-bar" role="navigation" aria-label="UW Anthropology graduate program pages">' +
+      '<div class="uw-suite-inner">' +
+        '<div class="uw-suite-groups">' + groupsHtml + '</div>' +
+        '<div class="uw-suite-right">' + advancedHtml + accountHtml + '</div>' +
+      '</div>' +
+    '</div>' +
+    uwShellStatusStripHtml_(model.status);
+}
+
+/** Today's date in Seattle, as yyyy-mm-dd. */
+function uwShellTodayIso_() {
+  if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+    try {
+      return Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd');
+    } catch (err) {}
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Whole days from one yyyy-mm-dd date to another. */
+function uwShellDaysBetween_(fromIso, toIso) {
+  var fromMs = Date.parse(String(fromIso).slice(0, 10) + 'T00:00:00Z');
+  var toMs = Date.parse(String(toIso).slice(0, 10) + 'T00:00:00Z');
+  return Math.round((toMs - fromMs) / 86400000);
+}
+
+/**
+ * Where a date falls in the UW calendar, in words.
+ * calendar: { AUT2026: [first day of classes, last day of classes, last day of finals], ... }
+ * Week 1 is the calendar week (from Monday) that holds the first day of classes, as on Launch.
+ * Returns { quarterCode, text }, for example "Autumn 2026 · week 10 of 11".
+ */
+function uwShellQuarterWeek_(calendar, todayIso) {
+  var names = { WIN: 'Winter', SPR: 'Spring', SUM: 'Summer', AUT: 'Autumn' };
+  var today = String(todayIso || '').slice(0, 10);
+  var table = calendar || {};
+  var codes = Object.keys(table).filter(function (code) {
+    return /^(WIN|SPR|SUM|AUT)\d{4}$/.test(code) && table[code] && table[code].length >= 3;
+  }).sort(function (a, b) {
+    return table[a][0] < table[b][0] ? -1 : (table[a][0] > table[b][0] ? 1 : 0);
+  });
+  if (!today || !codes.length) return { quarterCode: '', text: '' };
+  for (var i = 0; i < codes.length; i++) {
+    var code = codes[i];
+    var firstDay = table[code][0];
+    var lastClassDay = table[code][1];
+    var lastFinalsDay = table[code][2];
+    var label = names[code.slice(0, 3)] + ' ' + code.slice(3);
+    if (today < firstDay) return { quarterCode: '', text: 'Break before ' + label };
+    if (today > lastFinalsDay) continue;
+    if (today > lastClassDay) return { quarterCode: code, text: label + ' \u00b7 finals week' };
+    var firstDayOfWeek = new Date(firstDay + 'T00:00:00Z').getUTCDay();
+    var daysSinceMonday = (firstDayOfWeek + 6) % 7;
+    var weekNumber = Math.floor((uwShellDaysBetween_(firstDay, today) + daysSinceMonday) / 7) + 1;
+    var totalWeeks = Math.floor((uwShellDaysBetween_(firstDay, lastClassDay) + daysSinceMonday) / 7) + 1;
+    return { quarterCode: code, text: label + ' \u00b7 week ' + weekNumber + ' of ' + totalWeeks };
+  }
+  return { quarterCode: '', text: '' };
+}
+
+/**
+ * The nearest deadline that has not passed, in words.
+ * deadlines: [{ label, dateIso }]. Returns '' when there is none.
+ * For example "TA applications close · 15 January 2027 (in 12 days)".
+ */
+function uwShellNearestDeadlineText_(deadlines, todayIso) {
+  var today = String(todayIso || '').slice(0, 10);
+  var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var upcoming = (deadlines || []).filter(function (deadline) {
+    return deadline && deadline.label && /^\d{4}-\d{2}-\d{2}/.test(String(deadline.dateIso || '')) && String(deadline.dateIso).slice(0, 10) >= today;
+  }).sort(function (a, b) {
+    return String(a.dateIso) < String(b.dateIso) ? -1 : (String(a.dateIso) > String(b.dateIso) ? 1 : 0);
+  });
+  if (!today || !upcoming.length) return '';
+  var nearest = upcoming[0];
+  var dateIso = String(nearest.dateIso).slice(0, 10);
+  var daysLeft = uwShellDaysBetween_(today, dateIso);
+  var daysText = daysLeft === 0 ? 'today' : (daysLeft === 1 ? 'tomorrow' : 'in ' + daysLeft + ' days');
+  var dateText = Number(dateIso.slice(8, 10)) + ' ' + months[Number(dateIso.slice(5, 7)) - 1] + ' ' + dateIso.slice(0, 4);
+  return nearest.label + ' \u00b7 ' + dateText + ' (' + daysText + ')';
+}
+
+/**
+ * The status strip under the banner. Every part is optional, and nothing is drawn when all are empty.
+ * status: { quarterText, flags: [text], yearText, modeText, modeIsSafe, deadlineText }
+ */
+function uwShellStatusStripHtml_(status) {
+  var parts = status || {};
+  var items = [];
+  var flagsHtml = (parts.flags || []).filter(Boolean).map(function (flag) {
+    return '<span class="uw-status-flag">' + uwShellEsc_(flag) + '</span>';
+  }).join('');
+  if (parts.quarterText || flagsHtml) {
+    items.push('<span class="uw-status-item" id="uwStatusQuarter"><strong>' + uwShellEsc_(parts.quarterText || '') + '</strong>' + flagsHtml + '</span>');
+  }
+  if (parts.yearText) {
+    var modeHtml = '';
+    if (parts.modeText) {
+      modeHtml = parts.modeIsSafe
+        ? '<span class="uw-status-flag">' + uwShellEsc_(parts.modeText) + '</span>'
+        : ' \u00b7 ' + uwShellEsc_(parts.modeText);
+    }
+    items.push('<span class="uw-status-item" id="uwStatusYear">' + uwShellEsc_(parts.yearText) + modeHtml + '</span>');
+  }
+  if (parts.deadlineText) {
+    items.push('<span class="uw-status-item" id="uwStatusDeadline">Next deadline: <strong>' + uwShellEsc_(parts.deadlineText) + '</strong></span>');
+  }
+  if (!items.length) return '';
+  return '<div class="uw-status-strip" role="status" aria-label="Where we are in the year">' +
+    '<div class="uw-status-inner">' + items.join('') + '</div>' +
+  '</div>';
+}
+
+/**
+ * Browser code that travels with the banner. It hands the remembered Advanced choice to the page
+ * (the page's own start-up code reads it from sessionStorage), and when the switch is clicked it
+ * changes the view, updates the links to the other app, and asks the server to remember the choice.
+ * uwShellReplaceStatusStrip(html) swaps in a fresh status strip, for a page that changes academic
+ * year without reloading. Anything that is not text is ignored, so a failed refresh keeps the strip.
+ */
+function uwShellBarScript_(advancedOn) {
+  return '(function(){' +
+    'try{sessionStorage.setItem("uw_anthro_advanced_mode",' + (advancedOn ? '"1"' : '"0"') + ');}catch(e){}' +
+    'window.uwShellToggleAdvanced=function(){' +
+      'var on=!document.body.classList.contains("uw-advanced-on");' +
+      'if(window.uwSetAdvancedMode)window.uwSetAdvancedMode(on);' +
+      'var links=document.querySelectorAll(".uw-suite-links a[data-other-app]");' +
+      'for(var i=0;i<links.length;i++){' +
+        'links[i].setAttribute("href",links[i].getAttribute("href").replace(/([?&]adv=)[01]/,"$1"+(on?"1":"0")));' +
+      '}' +
+      'try{' +
+        'google.script.run.withFailureHandler(function(){' +
+          'if(window.uwToast)window.uwToast("The Advanced view is "+(on?"on":"off")+" for now, but the choice could not be saved for next time.",{type:"warn"});' +
+        '}).uwSaveAdvancedPreference(on);' +
+      '}catch(e){}' +
+    '};' +
+    'window.uwShellReplaceStatusStrip=function(html){' +
+      'if(typeof html!=="string")return;' +
+      'var old=document.querySelector(".uw-status-strip");' +
+      'var holder=document.createElement("div");' +
+      'holder.innerHTML=html;' +
+      'var fresh=holder.firstElementChild;' +
+      'var bar=document.querySelector(".uw-suite-bar");' +
+      'if(old&&fresh){old.parentNode.replaceChild(fresh,old);}' +
+      'else if(old){old.parentNode.removeChild(old);}' +
+      'else if(fresh&&bar&&bar.parentNode){bar.parentNode.insertBefore(fresh,bar.nextSibling);}' +
+    '};' +
+  '})();';
+}
+
+/** The name under which one person's Advanced choice is stored. */
+function uwShellAdvancedKey_(email) {
+  return 'UW_ADVANCED_' + String(email || '').trim().toLowerCase();
+}
+
+/** True when this person last left the Advanced view on. */
+function uwShellReadAdvanced_(email) {
+  if (!email) return false;
+  try {
+    return PropertiesService.getScriptProperties().getProperty(uwShellAdvancedKey_(email)) === '1';
+  } catch (err) {
+    return false;
+  }
+}
+
+/** Stores this person's Advanced choice. The apps run as their owner, so the address is the key. */
+function uwShellWriteAdvanced_(email, on) {
+  if (!email) return false;
+  var store = PropertiesService.getScriptProperties();
+  var key = uwShellAdvancedKey_(email);
+  if (on === true) {
+    store.setProperty(key, '1');
+  } else {
+    store.deleteProperty(key);
+  }
+  return on === true;
+}
+
+/**
+ * Applies adv=1 or adv=0 from a link that came from the other app. Only staff can set it.
+ * Returns the Advanced choice now in force for this person.
+ */
+function uwShellAdvancedFromLink_(email, linkValue, isStaff) {
+  var value = String(linkValue == null ? '' : linkValue).trim();
+  var stored = uwShellReadAdvanced_(email);
+  if (!isStaff || (value !== '1' && value !== '0')) return stored;
+  var wanted = value === '1';
+  if (wanted !== stored) uwShellWriteAdvanced_(email, wanted);
+  return wanted;
+}
+
+/**
+ * A whole page that says "this page is not available to your role": which account is signed in,
+ * who can use the page, who to contact, and buttons to switch account or go somewhere useful.
+ * model: { appName, pageName, viewerEmail, allowedRoles, contacts: [{ role, email }], pageUrl, homeUrl, homeLabel }
+ */
+function uwShellRoleGateHtml_(model) {
+  var switchUrl = 'https://accounts.google.com/AccountChooser';
+  if (model.pageUrl) switchUrl += '?continue=' + encodeURIComponent(model.pageUrl);
+  var contactsHtml = (model.contacts || []).filter(function (contact) {
+    return contact && contact.email;
+  }).map(function (contact) {
+    return '<li>' + uwShellEsc_(contact.role) + ': <a href="mailto:' + uwShellEsc_(contact.email) + '">' + uwShellEsc_(contact.email) + '</a></li>';
+  }).join('');
+  var whoHtml = model.viewerEmail
+    ? 'You are signed in as <strong>' + uwShellEsc_(model.viewerEmail) + '</strong>.'
+    : 'You are not signed in with a UW account.';
+  var homeHtml = model.homeUrl
+    ? '<a class="btn sec" href="' + uwShellEsc_(model.homeUrl) + '" target="_top">' + uwShellEsc_(model.homeLabel || 'Go to my page') + '</a>'
+    : '';
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F8F8FA;color:#1F2933;line-height:1.5}' +
+    'header{background:#4B2E83;color:#fff;padding:16px 24px;border-bottom:4px solid #85754D}' +
+    'header .ey{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#E8E3D3;margin-bottom:2px}' +
+    'header h1{margin:0;font-size:19px;font-weight:700}' +
+    'main{max-width:620px;margin:36px auto;padding:0 16px}' +
+    '.box{background:#fff;border:1px solid #D9D4E3;border-left:5px solid #4B2E83;border-radius:6px;padding:20px 24px}' +
+    '.box h2{margin:0 0 10px;font-size:18px;color:#331F5C}' +
+    '.box ul{margin:6px 0 0;padding-left:20px}' +
+    '.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}' +
+    'a.btn{display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;font-size:13.5px;font-weight:600;text-decoration:none;border:1px solid #4B2E83;background:#4B2E83;color:#fff}' +
+    'a.btn.sec{background:#fff;color:#4B2E83}</style></head><body>' +
+    '<header><div class="ey">UW Anthropology &middot; ' + uwShellEsc_(model.appName) + '</div><h1>' + uwShellEsc_(model.pageName) + '</h1></header>' +
+    '<main><div class="box" id="uwRoleGate">' +
+      '<h2>This page is not available to your role</h2>' +
+      '<p>' + whoHtml + ' ' + uwShellEsc_(model.pageName) + ' is for ' + uwShellEsc_(model.allowedRoles) + '.</p>' +
+      (contactsHtml ? '<p style="margin-bottom:0">If you think you should have access, or you used a different UW account, contact:</p><ul>' + contactsHtml + '</ul>' : '') +
+      '<div class="actions">' +
+        '<a class="btn" href="' + uwShellEsc_(switchUrl) + '" target="_top" rel="noopener">Switch account</a>' +
+        homeHtml +
+        '<a class="btn sec" href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>' +
+      '</div>' +
+    '</div></main></body></html>';
+}
+
+/** A slim strip for a participant page, shown only to staff: one link back to their own hub. */
+function uwShellStaffBackHtml_(hubUrl, hubLabel) {
+  if (!hubUrl) return '';
+  return '<div id="uwStaffBack" style="background:#331F5C;color:#E8E3D3;font:12px/1.4 system-ui,-apple-system,BlinkMacSystemFont,&quot;Segoe UI&quot;,Roboto,sans-serif;padding:6px 20px">' +
+    'You are signed in as staff. This is the page a student, TA or instructor sees. ' +
+    '<a href="' + uwShellEsc_(hubUrl) + '" target="_top" style="color:#fff;font-weight:600;text-decoration:underline">&larr; Back to ' + uwShellEsc_(hubLabel) + '</a>' +
+  '</div>';
+}
+
+/** One plain label for each status code, used by every page in both apps. */
+function uwShellStatusLabels_() {
+  return {
+    NOT_STARTED: 'Not started',
+    PROPOSED: 'Proposed (draft)',
+    READY_TO_NOTIFY: 'Ready to send notice',
+    OFFER_SENT: 'Offer sent — awaiting TA',
+    CHANGE_PENDING: 'Change pending',
+    CHANGE_SENT: 'Updated notice sent',
+    ACCEPTED: 'Accepted by TA',
+    DECLINED: 'Declined',
+    ACTIVE: 'Active',
+    COMPLETED: 'Completed',
+    NOT_SENT: 'Not submitted yet',
+    SENT: 'Invited',
+    DRAFT: 'Draft saved',
+    SUBMITTED: 'Submitted',
+    TA_REVIEW_PENDING: 'Awaiting TA countersign',
+    INSTRUCTOR_DRAFT: 'Instructor draft',
+    NEEDS_REVIEW: 'Needs GPC verification',
+    AUTO_PARSED: 'Auto-parsed — verify',
+    VERIFIED: 'Verified',
+    CHECKED: 'Passed check',
+    RETURNED: 'Returned for revision',
+    REVISED: 'Revised — re-check',
+    RELEASED: 'Released',
+    STUDENT_ONLY: 'Student only (unrevised)',
+    RESOLVED: 'Resolved',
+    REVISED_AFTER_RELEASE: 'Revised after release',
+    NO_CONTACT: 'Not enough contact',
+    CLOSED: 'Closed',
+    STUDENT_PENDING: 'Awaiting student',
+    ADVISOR_PENDING: 'Awaiting advisor',
+    PROGRAM_PENDING: 'Ready for program decision',
+    STUDENT_ACK_PENDING: 'Awaiting student sign-off',
+    PDF_GENERATING: 'Generating PDF',
+    ESCALATED: 'Overdue / escalated',
+    ON_LEAVE: 'On leave',
+    ANNUAL: 'Annual Review',
+    INTERIM: 'Check-In',
+    PHD: 'PhD',
+    MA: 'MA'
+  };
+}
+
+/** Browser code for uwHumanStatus(code), built from the one label map above. */
+function uwShellHumanStatusJs_() {
+  return 'function uwHumanStatus(code){' +
+    'var map=' + JSON.stringify(uwShellStatusLabels_()) + ';' +
+    'var k=String(code||"").trim().toUpperCase();' +
+    'return map[k]||String(code||"");' +
+  '}' +
+  'window.uwHumanStatus=uwHumanStatus;';
+}
+
+/* === UW SHARED SHELL: END === */
+
+/* The top banner for a Graduate Review admin page.
    Call via <?!= renderGprAdminNav_('roster', viewerEmail) ?>. */
 function renderGprAdminNav_(activeView, viewerEmail) {
   var cfg = C_();
@@ -75,41 +701,28 @@ function renderGprAdminNav_(activeView, viewerEmail) {
   var taBase = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
     ? ADV_TA_APP_BASE_URL_
     : 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec';
-  var taLinks = [
-    { id: 'launch',          label: 'Launch',          href: taBase + '?view=launch',          tip: 'Annual (A1-A7) and quarterly (Q1-Q5) coordinator task checklist (TA Allocation)' },
-    { id: 'workbench',       label: 'Workbench',       href: taBase + '?view=workbench',       tip: 'Review TA applications, edit assignments, and send offers (TA Allocation)' },
-    { id: 'curation',        label: 'ASE Curation',    href: taBase + '?view=curation',        tip: 'Approve faculty course updates and publish the official ASE Document' },
-    { id: 'student-profile', label: 'Students',        href: taBase + '?view=student-profile', tip: 'Searchable graduate student directory and unified advising/TA profiles' },
-    { id: 'gpa-todos',       label: 'GPA To-Dos',      href: gprBase + '?view=gpa-todos',      tip: 'Cross-student GPA advising meeting notes and action items' }
-  ];
-  var gprLinks = [
-    { id: 'roster',          label: 'CF Roster',       href: gprBase + '?view=roster',         tip: 'Quarterly Course Feedback roster import, emails, and launch' },
-    { id: 'release',         label: 'CF Release',      href: gprBase + '?view=release',        tip: 'Review and release quarterly Course Feedback comments and records' },
-    { id: 'program',         label: 'Annual Program',  href: gprBase + '?view=program',        tip: 'PhD Annual Review calibration, final ratings, letters, and alerts' }
-  ];
-  function mk(it) {
-    var cls = it.id === activeView ? ' class="is-active" aria-current="page"' : '';
-    return '<a href="' + it.href + '" target="_top"' + cls + ' data-tip="' + it.tip + '">' + it.label + '</a>';
-  }
-  return '<div class="uw-suite-bar" role="navigation" aria-label="UW Anthropology Workflow Suite">' +
-    '<div class="uw-suite-inner">' +
-      '<div class="uw-suite-nav">' +
-        taLinks.map(mk).join('') +
-        '<span class="uw-suite-sep" aria-hidden="true">|</span>' +
-        gprLinks.map(mk).join('') +
-      '</div>' +
-      '<div class="uw-suite-right">' +
-        '<button type="button" id="uwAdvancedToggle" class="uw-adv-toggle" aria-pressed="false" onclick="uwToggleAdvancedMode()" data-tip="Toggle between Routine day-to-day view and Advanced admin tools (date overrides, CSV uploads, email templates, escalations)"><span class="uw-adv-dot" aria-hidden="true"></span><span class="uw-adv-lbl">Advanced</span></button>' +
-        '<span class="uw-acct-chip">' + (viewerEmail ? 'Signed in as <strong>' + viewerEmail + '</strong> &middot;' : '') + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></span>' +
-      '</div>' +
-    '</div>' +
-  '</div>' +
-  '<div class="uw-adv-banner"><div class="uw-adv-banner-inner"><span><strong>Advanced view active</strong> — showing setup overrides, CSV fallbacks, templates, and exceptional controls.</span><button type="button" onclick="uwSetAdvancedMode(false)">Return to Routine View</button></div></div>';
+  return uwShellBarHtml_({
+    thisApp: 'gr',
+    hiddenLinkIds: gprHiddenLinkIds_(normEmail_(viewerEmail)),
+    advancedOn: uwShellReadAdvanced_(viewerEmail),
+    // Wave AQ2: quarter and week, a flag while course feedback is open, and the nearest deadline.
+    // Graduate Review has no academic-year view or Safe Mode.
+    status: gprStatusStripModel_(),
+    taBase: taBase,
+    gprBase: gprBase,
+    cycleParam: '',
+    activeView: activeView,
+    viewerEmail: viewerEmail,
+    pageUrl: gprBase + '?view=' + encodeURIComponent(activeView)
+  });
 }
 
 /* <?!= include_('Styles') ?> in the page templates. */
 function include_(name) {
-  return HtmlService.createHtmlOutputFromFile(name).getContent();
+  var content = HtmlService.createHtmlOutputFromFile(name).getContent();
+  // Wave AQ5: the status labels come from the one map shared with TA Allocation.
+  if (name === 'Common') content += '<script id="uwStatusLabelsScript">' + uwShellHumanStatusJs_() + '</script>';
+  return content;
 }
 
 /* CV upload: google.script.run allows a <form> only as the sole argument, so the token travels in

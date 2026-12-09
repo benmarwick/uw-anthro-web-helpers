@@ -98,20 +98,8 @@
       if (btn.hasAttribute('data-orig-html')) { btn.innerHTML = btn.getAttribute('data-orig-html'); btn.removeAttribute('data-orig-html'); }
     }
   }
-  function uwHumanStatus(code) {
-    var map = {
-      NOT_STARTED: 'Not started', SENT: 'Invited', DRAFT: 'Draft saved', SUBMITTED: 'Needs check',
-      CHECKED: 'Passed check', RETURNED: 'Returned for revision', REVISED: 'Revised — re-check',
-      RELEASED: 'Released', STUDENT_ONLY: 'Student only (unrevised)', RESOLVED: 'Resolved',
-      REVISED_AFTER_RELEASE: 'Revised after release', NO_CONTACT: 'Not enough contact', CLOSED: 'Closed',
-      STUDENT_PENDING: 'Awaiting student', ADVISOR_PENDING: 'Awaiting advisor',
-      PROGRAM_PENDING: 'Ready for program decision', STUDENT_ACK_PENDING: 'Awaiting student sign-off',
-      PDF_GENERATING: 'Generating PDF', COMPLETED: 'Completed', ESCALATED: 'Overdue / escalated',
-      ON_LEAVE: 'On leave', ANNUAL: 'Annual Review', INTERIM: 'Check-In', PHD: 'PhD', MA: 'MA'
-    };
-    var k = String(code || '').trim().toUpperCase();
-    return map[k] || String(code || '');
-  }
+  /* uwHumanStatus(code) is appended after this file by include_('Common') in WebApp.gs,
+     from the one status-label map shared with TA Allocation (Wave AQ5). */
   function uwInitUi_() {
     uwEnsureShell_();
     var tip = document.getElementById('uwGlobalTooltip'), activeEl = null;
