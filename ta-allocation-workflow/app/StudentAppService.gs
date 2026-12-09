@@ -2785,6 +2785,9 @@ function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRo
 }
 
 function getWorkbenchData(cycleId) {
+  // Wave AQ9: time the steps of this load for the staff timing readout.
+  if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+  const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
   const email = assertAdmin_();
   const cycle = getActiveCycleRow_();
   const settings = getSettings_();
@@ -2870,6 +2873,7 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
 
+  markStep('Start-up and assignment status sync');
   const allCycleApplications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
     return String(a.Cycle_ID) === String(targetCycle);
   });
@@ -2961,8 +2965,10 @@ function getWorkbenchData(cycleId) {
     ranked = dedupeRankedApplicantsByCourseQuarter_(ranked, assignments);
   }
 
+  markStep('Applications, assignments, ranking and ledgers');
   const rawForecast = readLiveForecastRows_();
   const cycleForecastRows = filterWorkbenchForecastRowsForCycle_(rawForecast, targetCycleObj);
+  markStep('Course forecast');
   const cycleQuarterLabels = {
     AU: String(targetCycleObj.Quarter_AU || (canonForTarget && canonForTarget.AU) || '').trim(),
     WI: String(targetCycleObj.Quarter_WI || (canonForTarget && canonForTarget.WI) || '').trim(),
@@ -3060,6 +3066,7 @@ function getWorkbenchData(cycleId) {
       });
     }
   } catch (e) {}
+  markStep('Fill counts, courses, transcripts and Graduate Review roster');
   const mygradLinksByEmail = buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
   const seniorityAudit = buildSeniorityMismatchAudit_(applications, gradStudentsRows);
 
@@ -3103,6 +3110,7 @@ function getWorkbenchData(cycleId) {
   try {
     jobDescRows = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
   } catch (e) {}
+  markStep('Seniority check, TA history and audit log');
   const jobDescriptionSummary = buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl);
 
   let rawCheckIns = [];
@@ -3160,6 +3168,7 @@ function getWorkbenchData(cycleId) {
     cycleSwitcher = buildWorkbenchCycleSwitcherFallback_(allCycles, targetCycle);
   }
 
+  markStep('Job descriptions and mid-quarter check-ins');
   let liveTaEvaluations = null;
   let safeModeEvaluations = null;
   if (safeModeActive || isDryRunCycle) {
@@ -3243,6 +3252,7 @@ function getWorkbenchData(cycleId) {
   );
   const launchEvalDeadlinesUrl = (appUrl || '') + '?view=launch&cycle=' + encodeURIComponent(targetCycle) + '&section=eval-deadlines';
 
+  markStep('TA evaluation data');
   let assignmentDecisions = buildAssignmentDecisionsIndex_([], targetCycle);
   try {
     const decTab = (CONFIG.TABS && CONFIG.TABS.ASSIGNMENT_DECISION_LOG) || 'Assignment_Decision_Log';
@@ -3255,6 +3265,8 @@ function getWorkbenchData(cycleId) {
     appUrl: appUrl,
     // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
     statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycle, allCycles) : null,
+    // Wave AQ9: where the time went, for the staff timing readout (address ends with &timing=1).
+    loadTiming: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null,
     cycle: targetCycleObj,
     promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,

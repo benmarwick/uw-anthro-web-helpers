@@ -4637,10 +4637,14 @@
       }
       const busyTarget = triggerBtn || 'refreshStatusBtn';
       setBtnBusy(busyTarget, true);
+      const askedAt = Date.now();
       google.script.run
         .withSuccessHandler(d => {
+          const arrivedAt = Date.now();
           setBtnBusy(busyTarget, false);
           renderDashboard(d);
+          // Wave AQ9: staff readout of where the load time went (only when the address has timing=1).
+          if (window.uwShowLoadTiming) window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now());
         })
         .withFailureHandler(e => {
           setBtnBusy(busyTarget, false);
@@ -4919,5 +4923,6 @@
     loadDashboard();
   </script>
   <?!= getTaUiCommonScript_() ?>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

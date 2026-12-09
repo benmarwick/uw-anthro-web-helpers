@@ -617,7 +617,37 @@ function assertUwUser_() {
   return email;
 }
 
+/* ---- Load timing (Wave AQ9) ----
+   A data function that wants to know where its time goes calls uwTimingStart_() first. From then on
+   every tab read in the same request is timed, and uwTimingMark_(label) records the time since the
+   previous mark. uwTimingReport_() returns the numbers, which the page shows to staff on request. */
+var UW_TIMING_ = null;
+
+function uwTimingStart_() {
+  const now = Date.now();
+  UW_TIMING_ = { startedAt: now, lastMarkAt: now, marks: [], reads: [] };
+}
+
+function uwTimingMark_(label) {
+  if (!UW_TIMING_) return;
+  const now = Date.now();
+  UW_TIMING_.marks.push({ label: label, ms: now - UW_TIMING_.lastMarkAt });
+  UW_TIMING_.lastMarkAt = now;
+}
+
+function uwTimingReport_() {
+  if (!UW_TIMING_) return null;
+  return { totalMs: Date.now() - UW_TIMING_.startedAt, marks: UW_TIMING_.marks, reads: UW_TIMING_.reads };
+}
+
 function readTabObjects_(tabName) {
+  const startedAt = Date.now();
+  const rows = readTabObjectsUntimed_(tabName);
+  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length });
+  return rows;
+}
+
+function readTabObjectsUntimed_(tabName) {
   const sh = getTab_(tabName);
   const lastRow = sh.getLastRow();
   const lastCol = sh.getLastColumn();
@@ -856,6 +886,9 @@ if (typeof module !== 'undefined' && module.exports) {
     SHEET_SCHEMAS_,
     isAdminEmail_,
     parseUwEmailList_,
+    uwTimingStart_,
+    uwTimingMark_,
+    uwTimingReport_,
     isGpaOrGpcEmail_,
     isGpcEmail_,
     canReadMidQuarterResponses_,

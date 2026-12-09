@@ -76,6 +76,7 @@ function renderAdvisingTodosMovedHtml_(targetUrl) {
 }
 
 function doGet(e) {
+  const requestStartedAt = Date.now();
   const params = (e && e.parameter) || {};
   const email = getActiveUserEmail_();
   const requestedView = String(params.view || '').toLowerCase().trim();
@@ -156,6 +157,9 @@ function doGet(e) {
   tpl.targetEmail = String(params.email || '');
   tpl.initialSection = String(params.section || '').trim();
   tpl.initialTab = String(params.tab || '').trim();
+  // Wave AQ9: staff can add &timing=1 to the address of Launch or Workbench to see where load time goes.
+  tpl.showTiming = String(params.timing || '') === '1' && isAdminEmail_(email);
+  tpl.requestStartedAt = requestStartedAt;
 
   return tpl.evaluate()
     .setTitle(target.title)
@@ -204,8 +208,8 @@ function taStripDeadlines_(yearRow, savedDates) {
 }
 
 /**
- * True when Launch would point to TA evaluations for this academic year today: the current quarter
- * belongs to the year, and today is inside its evaluation window. Uses Launch's own calculation.
+ * True when today is inside the current quarter's TA evaluation window. Uses Launch's own calculation
+ * and the same test as the "Eval Window" chip in Launch's header, so the two never disagree.
  */
 function taStripEvaluationOpen_(yearRow, savedDates, todayIso) {
   if (typeof computeAcademicQuarterStatus_ !== 'function') return false;
@@ -215,7 +219,7 @@ function taStripEvaluationOpen_(yearRow, savedDates, todayIso) {
     Eval_Launch_SP: taStripDateIso_(yearRow.Eval_Launch_SP) || taStripDateIso_(savedDates.Eval_Launch_SP)
   });
   const quarterStatus = computeAcademicQuarterStatus_(todayIso, yearAsLaunchReadsIt);
-  return !!(quarterStatus.matchesActiveCycle && quarterStatus.isEvalWindow);
+  return !!quarterStatus.isEvalWindow;
 }
 
 /**
@@ -269,6 +273,60 @@ function taStatusStripHtmlFor_(settings, cycleId, knownCycles) {
   } catch (err) {
     return null;
   }
+}
+
+/**
+ * Wave AQ9: the browser code for the load-timing readout, or nothing when it was not asked for.
+ * Call at the end of a page: <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>.
+ * pageBuildMs is how long the server took to build the page up to that point.
+ */
+function getTaLoadTimingScript_(showTiming, pageBuildMs) {
+  if (!showTiming) return '';
+  return '<script id="uwLoadTimingScript">' +
+    'window.UW_PAGE_BUILD_MS=' + Number(pageBuildMs || 0) + ';' +
+    'window.uwShowLoadTiming=' + uwLoadTimingPanel_.toString() + ';' +
+  '</script>';
+}
+
+/**
+ * Runs in the browser (it is sent as text by getTaLoadTimingScript_). Draws a small readout of
+ * where the page's load time went. report is the data's loadTiming; the three times are
+ * Date.now() readings taken when the data was asked for, when it arrived, and when the page was drawn.
+ */
+function uwLoadTimingPanel_(report, askedAt, arrivedAt, drawnAt) {
+  var timing = report || { totalMs: 0, marks: [], reads: [] };
+  var lines = [];
+  var ms = function (value) { return String(Math.round(Number(value) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ms'; };
+  var row = function (label, value, extra) {
+    var padded = (label + '                                                              ').slice(0, 62);
+    return '  ' + padded + ('          ' + ms(value)).slice(-10) + (extra ? '   ' + extra : '');
+  };
+  lines.push('LOAD TIMING (staff readout, shown because the address has timing=1)');
+  lines.push(row('Server builds the page', window.UW_PAGE_BUILD_MS));
+  var pageStartedAt = (window.performance && window.performance.timeOrigin) || askedAt;
+  lines.push(row('Browser loads the page, up to asking for data', askedAt - pageStartedAt));
+  lines.push(row('Waiting for data (round trip)', arrivedAt - askedAt));
+  lines.push(row('  of which server work', timing.totalMs));
+  lines.push(row('Browser draws the page', drawnAt - arrivedAt));
+  lines.push('SERVER STEPS, IN ORDER');
+  (timing.marks || []).forEach(function (mark) { lines.push(row(mark.label, mark.ms)); });
+  var markedMs = (timing.marks || []).reduce(function (sum, mark) { return sum + mark.ms; }, 0);
+  lines.push(row('Everything after the last step', timing.totalMs - markedMs));
+  lines.push('TAB READS, SLOWEST FIRST (already counted in the steps above)');
+  var reads = (timing.reads || []).slice().sort(function (a, b) { return b.ms - a.ms; });
+  reads.forEach(function (read) { lines.push(row(read.tab, read.ms, read.rows + ' rows')); });
+  var readMs = reads.reduce(function (sum, read) { return sum + read.ms; }, 0);
+  lines.push(row('All ' + reads.length + ' tab reads together', readMs));
+  var panel = document.getElementById('uwLoadTimingPanel');
+  if (!panel) {
+    panel = document.createElement('pre');
+    panel.id = 'uwLoadTimingPanel';
+    panel.style.cssText = 'margin:0;padding:10px 20px;background:#FFFBEA;color:#1F1F1F;border-bottom:2px solid #85754D;font:12px/1.35 Consolas,Menlo,monospace;white-space:pre;overflow:auto';
+    var bar = document.querySelector('.uw-status-strip') || document.querySelector('.uw-suite-bar');
+    if (bar && bar.parentNode) bar.parentNode.insertBefore(panel, bar.nextSibling);
+    else document.body.insertBefore(panel, document.body.firstChild);
+  }
+  panel.textContent = lines.join('\n');
 }
 
 /** The page name people see for each staff-only view. */

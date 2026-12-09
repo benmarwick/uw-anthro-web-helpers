@@ -3,7 +3,8 @@
  *
  *   - AQ1: one banner on every admin page: three labelled link groups, the Advanced switch, one account chip
  *   - AQ2: a status strip under the banner: quarter and week, academic year with Live or Safe Mode, nearest deadline
- *   - AQ3: what the banner replaces is gone (second "Signed in as", the Advanced band, headings that are not the page name)
+ *   - AQ3: what the banner replaces is gone
+ *   - AQ9: a staff-only readout of where Launch and Workbench spend their load time (second "Signed in as", the Advanced band, headings that are not the page name)
  *   - AQ5: the banner code and the status labels are identical in TA Allocation and Graduate Review
  *   - AQ4: links a person cannot use are hidden; one "not available to your role" page
  *   - AQ6: the Advanced choice is remembered per person and follows them to the other app
@@ -518,7 +519,7 @@ test('AQ2: a blank due date falls back to the saved schedule copy, as Launch doe
   assert(next.includes('TA applications due \u00b7 12 February 2027'), 'A date on the year row wins over the saved copy');
 });
 
-test('AQ2: the evaluation flag is shown exactly when Launch would point to TA evaluations for that year', () => {
+test('AQ2: the evaluation flag is shown exactly when the header of Launch shows its "Eval Window" chip', () => {
   const yearRows = [{ Cycle_ID: '2026-27', Status: 'ACTIVE' }, { Cycle_ID: '2027-28', Status: 'DRAFT' }];
   const settings = Object.assign({}, TA_SETTINGS, { ACTIVE_CYCLE_ID: '2026-27' });
   const ctx = loadTaWebApp(settings, { viewer: 'coordinator@uw.edu', staff: ['coordinator@uw.edu'], cycles: yearRows, withLaunchDates: true });
@@ -530,13 +531,13 @@ test('AQ2: the evaluation flag is shown exactly when Launch would point to TA ev
   ['2026-10-20', '2026-11-26', '2026-11-27', '2026-12-08', '2026-12-16', '2026-12-30', '2027-01-02', '2027-01-20', '2027-03-10'].forEach((dateIso) => {
     ['2026-27', '2027-28'].forEach((yearId) => {
       const launch = launchService.computeAcademicQuarterStatus_(dateIso, { Cycle_ID: yearId });
-      const launchPointsToEvaluations = !!(launch.matchesActiveCycle && launch.isEvalWindow);
-      assert.strictEqual(flagShown(dateIso, yearId), launchPointsToEvaluations, 'The flag on ' + dateIso + ' for ' + yearId + ' matches Launch');
+      assert.strictEqual(flagShown(dateIso, yearId), !!launch.isEvalWindow, 'The flag on ' + dateIso + ' for ' + yearId + ' matches Launch');
     });
   });
   assert.strictEqual(flagShown('2026-10-20', '2026-27'), false, 'Mid-quarter: no flag');
   assert.strictEqual(flagShown('2026-12-08', '2026-27'), true, 'Last week of classes in the year\'s own autumn: the flag is shown');
-  assert.strictEqual(flagShown('2026-12-08', '2027-28'), false, 'Autumn 2026 is not part of 2027-28, so no flag when that year is viewed');
+  assert.strictEqual(flagShown('2026-12-08', '2027-28'), true, 'The flag is about the quarter, so it shows whichever year is viewed');
+  assert(readApp('LaunchPage.html').includes("(calInfo.isEvalWindow ? '<span class=\"cal-eval-flag\">'"), 'The header chip on Launch uses the same test');
 
   ctx.computeAcademicQuarterStatus_ = () => { throw new Error('calendar problem'); };
   ctx.uwShellTodayIso_ = () => '2026-12-08';
@@ -699,6 +700,99 @@ test('AQ3: the academic year is no longer repeated in the Launch, Workbench and 
     assert(!html.includes('(<span id="hdrCycle">'), fileName + ': the heading does not show the year');
   });
   assert(!readApp('CurationPage.html').includes('>Cycle <?= cycleId ?></span>'), 'The editor\'s year pill is gone');
+});
+
+// ---------------------------------------------------------------------------
+// AQ9: measure before changing: the load-timing readout
+// ---------------------------------------------------------------------------
+test('AQ9: the timer records steps and tab reads only once a data function starts it', () => {
+  const source = readApp('Config.gs');
+  const sandbox = { SpreadsheetApp: undefined };
+  vm.createContext(sandbox);
+  const timerCode = source.slice(source.indexOf('var UW_TIMING_ = null;'), source.indexOf('function readTabObjectsUntimed_(tabName) {'));
+  vm.runInContext(timerCode + '\nfunction readTabObjectsUntimed_(tabName) { return [{}, {}, {}]; }', sandbox);
+  assert.strictEqual(sandbox.uwTimingReport_(), null, 'No report before the timer is started');
+  sandbox.readTabObjects_('Cycles');
+  sandbox.uwTimingMark_('ignored');
+  assert.strictEqual(sandbox.uwTimingReport_(), null, 'Reads and marks before the start are not kept');
+  sandbox.uwTimingStart_();
+  assert.strictEqual(sandbox.readTabObjects_('Assignments').length, 3, 'A timed read returns the same rows');
+  sandbox.uwTimingMark_('First step');
+  sandbox.uwTimingMark_('Second step');
+  const report = sandbox.uwTimingReport_();
+  assert.strictEqual(report.marks.map(mark => mark.label).join(' | '), 'First step | Second step');
+  assert.strictEqual(report.reads.length, 1);
+  assert.strictEqual(report.reads[0].tab, 'Assignments');
+  assert.strictEqual(report.reads[0].rows, 3);
+  assert(report.totalMs >= 0 && report.marks.every(mark => mark.ms >= 0));
+});
+
+test('AQ9: Launch and Workbench data carry the timings, and the services still load without the timer', () => {
+  [['LaunchService.gs', 'function getLaunchDashboardData('], ['StudentAppService.gs', 'function getWorkbenchData(']].forEach(([fileName, signature]) => {
+    const source = readApp(fileName);
+    const body = source.slice(source.indexOf(signature)).split('\n}\n')[0];
+    assert(body.includes("if (typeof uwTimingStart_ === 'function') uwTimingStart_();"), fileName + ' starts the timer');
+    assert(body.split("  markStep('").length - 1 >= 6, fileName + ' marks its steps');
+    assert(body.includes("loadTiming: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null,"), fileName + ' returns the timings');
+    assert(!/^\s+uwTiming(Start|Mark|Report)_\(/m.test(body), fileName + ' never calls the timer unguarded');
+  });
+});
+
+test('AQ9: the readout is sent only to staff who add timing=1 to the address', () => {
+  const ctx = loadTaWebApp(TA_SETTINGS, { viewer: 'coordinator@uw.edu', staff: ['coordinator@uw.edu'] });
+  assert.strictEqual(ctx.getTaLoadTimingScript_(false, 900), '', 'Nothing is sent unless asked for');
+  const script = ctx.getTaLoadTimingScript_(true, 900);
+  assert(script.indexOf('<script id="uwLoadTimingScript">') === 0 && script.includes('window.UW_PAGE_BUILD_MS=900;'));
+
+  ctx.doGet({ parameter: { view: 'launch', timing: '1' } });
+  assert.strictEqual(ctx.served.templates[ctx.served.templates.length - 1].showTiming, true, 'Staff with timing=1');
+  ctx.doGet({ parameter: { view: 'launch' } });
+  assert.strictEqual(ctx.served.templates[ctx.served.templates.length - 1].showTiming, false, 'Staff without timing=1');
+  const studentCtx = loadTaWebApp(TA_SETTINGS, { viewer: 'student@uw.edu', staff: ['coordinator@uw.edu'] });
+  studentCtx.doGet({ parameter: { view: 'apply', timing: '1' } });
+  assert.strictEqual(studentCtx.served.templates[studentCtx.served.templates.length - 1].showTiming, false, 'Not for someone who is not staff');
+
+  ['LaunchPage.html', 'WorkbenchPage.html'].forEach((fileName) => {
+    const html = readApp(fileName);
+    assert(html.includes('<?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>\n</body>'), fileName + ' includes the readout last');
+    assert(html.includes('if (window.uwShowLoadTiming) window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now());'), fileName + ' hands over its clock readings');
+  });
+});
+
+test('AQ9: the readout lists the page build, the wait, the server steps and the tab reads slowest first', () => {
+  const ctx = loadTaWebApp(TA_SETTINGS, { viewer: 'coordinator@uw.edu', staff: ['coordinator@uw.edu'] });
+  const script = ctx.getTaLoadTimingScript_(true, 850).replace('<script id="uwLoadTimingScript">', '').replace('</script>', '');
+  const panel = { style: {} };
+  const inserted = [];
+  const stripNode = { nextSibling: null, parentNode: { insertBefore: (node) => { inserted.push(node); } } };
+  const document = {
+    getElementById: () => null,
+    createElement: () => panel,
+    querySelector: selector => (selector === '.uw-status-strip' ? stripNode : null),
+    body: {}
+  };
+  const window = { performance: { timeOrigin: 1000 } };
+  const sandbox = { window: window, document: document };
+  vm.createContext(sandbox);
+  vm.runInContext(script, sandbox);
+  window.uwShowLoadTiming({
+    totalMs: 11900,
+    marks: [{ label: 'Start-up and assignment status sync', ms: 1500 }, { label: 'Course forecast', ms: 4200 }],
+    reads: [{ tab: 'Cycles', ms: 120, rows: 4 }, { tab: 'Audit_Log', ms: 2300, rows: 5120 }]
+  }, 1600, 14000, 14420);
+  const lines = panel.textContent.split('\n');
+  const lineFor = label => lines.find(line => line.indexOf('  ' + label) === 0) || '';
+  assert.strictEqual(inserted.length, 1, 'The readout is placed under the status strip');
+  assert(lineFor('Server builds the page').includes('850 ms'));
+  assert(lineFor('Browser loads the page, up to asking for data').includes('600 ms'));
+  assert(lineFor('Waiting for data (round trip)').includes('12,400 ms'));
+  assert(lineFor('  of which server work').includes('11,900 ms'));
+  assert(lineFor('Browser draws the page').includes('420 ms'));
+  assert(lineFor('Course forecast').includes('4,200 ms'));
+  assert(lineFor('Everything after the last step').includes('6,200 ms'), 'Time not covered by a step is shown, not hidden');
+  assert(lines.findIndex(line => line.includes('Audit_Log')) < lines.findIndex(line => line.includes('Cycles ')), 'Slowest read first');
+  assert(lineFor('Audit_Log').includes('2,300 ms') && lineFor('Audit_Log').includes('5120 rows'));
+  assert(lineFor('All 2 tab reads together').includes('2,420 ms'));
 });
 
 // ---------------------------------------------------------------------------

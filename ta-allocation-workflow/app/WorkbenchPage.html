@@ -5443,9 +5443,13 @@
 
     function loadWorkbench(cycleId, triggerBtn, onDone) {
       const target = String(cycleId || ACTIVE_CYCLE_ID || '').trim() || null;
+      const askedAt = Date.now();
       google.script.run.withSuccessHandler(d => {
+        const arrivedAt = Date.now();
         if (triggerBtn) setBtnBusy(triggerBtn, false);
         applyWorkbenchData(d);
+        // Wave AQ9: staff readout of where the load time went (only when the address has timing=1).
+        if (window.uwShowLoadTiming) window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now());
         if (typeof onDone === 'function') onDone(d);
       }).withFailureHandler(e => {
         if (triggerBtn) setBtnBusy(triggerBtn, false);
@@ -5482,5 +5486,6 @@
     load();
   </script>
   <?!= getTaUiCommonScript_() ?>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

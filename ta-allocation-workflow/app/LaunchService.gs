@@ -4197,6 +4197,9 @@ function getActiveTriggerInfo_() {
  * Main data loader for ?view=launch (GPC Launch Control Center & Status Dashboard).
  */
 function getLaunchDashboardData(cycleId) {
+  // Wave AQ9: time the steps of this load for the staff timing readout.
+  if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+  const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
   const email = assertAdmin_();
   const settings = getSettings_();
   const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
@@ -4234,6 +4237,7 @@ function getLaunchDashboardData(cycleId) {
     Logger.log('Launch lifecycle status sync skipped: ' + lifecycleErr.message);
   }
 
+  markStep('Start-up and assignment status sync');
   const targetCycleLower = targetCycleId.toLowerCase();
   const matchingCycleRows = allCycles.filter(function (c) {
     return String(c.Cycle_ID || '').trim().toLowerCase() === targetCycleLower;
@@ -4300,7 +4304,9 @@ function getLaunchDashboardData(cycleId) {
   const courses = readTabObjects_(CONFIG.TABS.COURSES);
   const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
   const facultyRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
+  markStep('Year dates, snapshots and course tabs');
   const rawForecastAll = readLiveForecastRows_();
+  markStep('Course forecast');
   const rawForecast = typeof filterForecastRowsForCycle_ === 'function'
     ? filterForecastRowsForCycle_(rawForecastAll, normalizedCycle)
     : rawForecastAll;
@@ -4376,9 +4382,12 @@ function getLaunchDashboardData(cycleId) {
     midQuarterCheckIns = [];
   }
 
+  markStep('Applications, assignments, ledgers and logs');
   const roster = getRosterFreshnessSummary(targetCycleId);
+  markStep('Roster freshness');
   const appUrl = getAppUrl_();
   const gradReviewData = readGradReviewDataForLaunch_(settings);
+  markStep('Graduate Review data');
   const gradReviewSummary = buildGradReviewLaunchMetrics_(gradReviewData, normalizedCycle);
   const gradReviewLinks = buildGradReviewLinks_(settings);
 
@@ -4411,7 +4420,9 @@ function getLaunchDashboardData(cycleId) {
   };
 
   const academicCalendar = computeAcademicQuarterStatus_(null, normalizedCycle);
+  markStep('Transcript counts and calendar');
   const advisorAuditLog = readAdvisorCommitteeAuditLogForLaunch_(settings);
+  markStep('Advisor committee audit log');
   const advisorAudit = buildAdvisorCommitteeAudit_(
     gradReviewData.students || [],
     transcriptPrefill,
@@ -4502,6 +4513,7 @@ function getLaunchDashboardData(cycleId) {
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
   const prefillBridge = buildTranscriptPrefillBridgeConfig_(settings);
 
+  markStep('Counts, task status and timeline');
   // Wave L12: Load isolated Safe-Mode TA Evaluation Sandbox state when Safe Mode or Dry-Run is active
   let safeModeEvaluations = { count: 0, byStatus: {}, rows: [] };
   if (safeModeActive || isDryRunCycle) {
@@ -4594,6 +4606,7 @@ function getLaunchDashboardData(cycleId) {
 
   const gpcEmailNorm = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
   const advisorEmailNorm = String(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').trim().toLowerCase();
+  markStep('TA evaluation data');
   const rawAdminList = Array.isArray(settings.ADMIN_EMAILS) ? settings.ADMIN_EMAILS : (CONFIG.ADMIN_EMAILS || []);
   const canonicalAdmins = [];
   [gpcEmailNorm, advisorEmailNorm].concat(rawAdminList).forEach(function (em) {
@@ -4615,6 +4628,8 @@ function getLaunchDashboardData(cycleId) {
     academicCalendar: academicCalendar,
     // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
     statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycleId, allCycles) : null,
+    // Wave AQ9: where the time went, for the staff timing readout (address ends with &timing=1).
+    loadTiming: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null,
     cycleSwitcher: cycleSwitcher,
     bookmarkletLinks: bookmarkletLinks,
     links: {
