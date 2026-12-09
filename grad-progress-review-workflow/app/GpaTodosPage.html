@@ -1730,7 +1730,8 @@
         const addTodoLabel = 'Add a to-do to the ' + (n.meetingDate || 'undated') + ' meeting note of ' + (n.studentName || n.studentEmail);
         const addTodoBtnHtml = nid
           ? '<button type="button" class="pf-btn secondary sm" onclick="openGpaAddTodoModal(\'' + esc(nid) + '\')" data-tip="Add a to-do to this meeting note. No new note is created." aria-label="' + esc(addTodoLabel) + '">+ Add To-Do</button>'
-          : '';
+          // An old note with no id cannot take a to-do, so the button says what it does: a new note.
+          : '<button type="button" class="pf-btn secondary sm" onclick="openQuickAddForStudent(\'' + esc(n.studentEmail || '') + '\', \'' + esc(n.meetingDate || '') + '\')" data-tip="This older note cannot take a to-do. Opens Quick Add for this student, which saves a new note with the to-do." aria-label="New note with a to-do for ' + esc(n.studentName || n.studentEmail) + '">+ New Note with To-Do</button>';
         const manageMenuHtml = nid
           ? '<details class="gpa-manage-menu" style="margin-top:0" ontoggle="onManageMenuToggle(this)">' +
               '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +

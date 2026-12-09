@@ -2644,7 +2644,15 @@ function getUnifiedStudentDirectory() {
   let todoRows = [];
   let noteRows = [];
   let prefillRows = [];
-  try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
+  // Wave AS: the to-dos are kept in the Graduate Review spreadsheet. When it cannot be opened or
+  // read, the list says so, and never shows "0 open" from a read that did not happen.
+  let todosReadFailed = false;
+  try {
+    todosReadFailed = !getAdvisingSpreadsheet_(settings);
+    if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
+  } catch (e) {
+    todosReadFailed = true;
+  }
   try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
   try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
   const mygradLinks = loadMyGradLinksForProgress_();
@@ -2653,6 +2661,7 @@ function getUnifiedStudentDirectory() {
   const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
   const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
   dir.viewerEmail = actor;
+  dir.todosReadFailed = todosReadFailed;
   return dir;
 }
 

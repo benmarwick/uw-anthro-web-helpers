@@ -251,7 +251,10 @@ test('AS3: the next step puts overdue first, then not started, then says nothing
 test('AS3: "+ Add To-Do" on a note row adds to that note instead of opening Quick Add', () => {
   const rows = pageFunction('buildRecentNotesRowsHtml');
   assert.ok(rows.includes("onclick=\"openGpaAddTodoModal(\\'' + esc(nid) + '\\')\""));
-  assert.ok(!rows.includes('openQuickAddForStudent('), 'the note row no longer starts a new note');
+  // An old note with no id cannot take a to-do: its button opens Quick Add and says it makes a new note.
+  assert.ok(rows.includes('const addTodoBtnHtml = nid\n'), 'the choice of button depends on the note having an id');
+  assert.ok(rows.includes('openQuickAddForStudent(') && rows.includes('>+ New Note with To-Do</button>'));
+  assert.ok(rows.includes('which saves a new note with the to-do'));
   const submit = pageFunction('submitGpaAddTodoModal');
   assert.ok(submit.includes('.addGpaTodoForNote({'));
   assert.ok(submit.includes('noteId: ACTIVE_GPA_MUTATION_NOTE_ID'));

@@ -2008,8 +2008,14 @@
         ? (' <span class="uw-adv-only">· <a target="_blank" rel="noopener" href="' + esc(appsSheetUrl) + '" data-tip="Opens the Master Spreadsheet Applications tab to manually edit Verified_Funded_AU/WI/SP or Funding_Verification_Status." aria-label="Edit active cycle verification in Applications sheet">Edit in Applications Sheet ↗</a></span>')
         : '';
 
-      const buildFundingStatusTip = (stCode, selfQ, parsedQ, effQ, snippet) => {
+      const buildFundingStatusTip = (stCode, selfQ, parsedQ, effQ, snippet, inLedgerRow) => {
         const up = String(stCode || '').toUpperCase().trim();
+        if (up === 'MISMATCH' && inLedgerRow) {
+          // A row of the Funding Ledger (any academic year): it is settled in the row itself.
+          return 'Letter differs: when the offer letter was read, its quarters (' + (parsedQ || 'None') + ') did not match what the student reported.' +
+            (snippet ? (' Excerpt: "' + snippet.slice(0, 140) + '"') : '') +
+            ' To fix this: open the PDF in this row, tick the AU, WI and SP boxes to match the letter, and click Verify.';
+        }
         if (up === 'MISMATCH') {
           return 'Letter differs: the guaranteed quarters the student reported (' + (selfQ || 'None') + ') do not match the offer letter or the Funding Ledger (' + (parsedQ || effQ || 'None') + ').' +
             (snippet ? (' Excerpt: "' + snippet.slice(0, 140) + '"') : '') +
@@ -2024,8 +2030,11 @@
         return 'Funding check for this academic year: ' + statusWords(stCode || 'NONE');
       };
       // The technical detail of the same tips, shown in Advanced only.
-      const buildFundingStatusAdvTip = (stCode) => {
+      const buildFundingStatusAdvTip = (stCode, inLedgerRow) => {
         const up = String(stCode || '').toUpperCase().trim();
+        if (up === 'MISMATCH' && inLedgerRow) {
+          return 'Verify marks the row GPC_VERIFIED in the Student_Funding_Ledger tab of the Master Spreadsheet.';
+        }
         if (up === 'MISMATCH') {
           return 'The same can be done by hand: set Verified_Funded_AU/WI/SP and set Funding_Verification_Status to GPC_VERIFIED in the Applications tab of the Master Spreadsheet.';
         }
@@ -2063,7 +2072,8 @@
               const fWi = fWiBool ? 'YES' : 'NO';
               const fSp = fSpBool ? 'YES' : 'NO';
               const stUp = String(r.verificationStatus || '').toUpperCase().trim();
-              const needsVerify = stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED';
+              // A row whose letter differs can be settled here too (before, it had a tip and no control).
+              const needsVerify = stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED' || stUp === 'MISMATCH';
               const verifyControlsHtml = needsVerify
                 ? '<div class="ledger-verify-inline">' +
                     '<label><input type="checkbox" id="fl_au_' + idx + '"' + (fAuBool ? ' checked' : '') + '>AU</label>' +
@@ -2074,9 +2084,9 @@
                 : '';
               const rowQStr = [fAuBool ? 'AU' : '', fWiBool ? 'WI' : '', fSpBool ? 'SP' : ''].filter(Boolean).join(', ') || 'None';
               const rowVerTip = (stUp === 'MISMATCH' || stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED')
-                ? buildFundingStatusTip(r.verificationStatus, rowQStr, rowQStr, rowQStr, r.parsedSnippet || '')
+                ? buildFundingStatusTip(r.verificationStatus, rowQStr, rowQStr, rowQStr, r.parsedSnippet || '', true)
                 : '';
-              const rowVerAdvTip = rowVerTip ? buildFundingStatusAdvTip(r.verificationStatus) : '';
+              const rowVerAdvTip = rowVerTip ? buildFundingStatusAdvTip(r.verificationStatus, true) : '';
               return '<tr>' +
                 '<td class="num"><strong>' + esc(r.cycleId) + '</strong></td>' +
                 '<td>' + esc(r.fundingType || 'TA') + '</td>' +
@@ -2436,6 +2446,34 @@
     const PROFILE_TAB_KEYS = ['overview', 'funding', 'reviews', 'all'];
     let PROFILE_TAB = '';
 
+    // The parts of this page's address, read once. When a person changes tab, the tab is written
+    // into the address, so a browser refresh returns to the same tab.
+    let PROFILE_ADDRESS = null;
+    function rememberProfileAddress() {
+      try {
+        google.script.url.getLocation(function (location) {
+          const parts = (location && location.parameter) || {};
+          PROFILE_ADDRESS = {
+            parameter: parts,
+            tab: openingProfileTab(parts.tab, '', parts.section, '')
+          };
+        });
+      } catch (e) {}
+    }
+
+    // Writes the open tab into the address, once it differs from what the address already opens.
+    // "section" was a one-time instruction for the first draw, so it is taken out at that point.
+    function writeTabToAddress(tabKey) {
+      if (!PROFILE_ADDRESS || tabKey === PROFILE_ADDRESS.tab) return;
+      const parts = Object.assign({}, PROFILE_ADDRESS.parameter, { tab: tabKey });
+      delete parts.section;
+      try {
+        google.script.history.replace(null, parts, '');
+        PROFILE_ADDRESS.parameter = parts;
+        PROFILE_ADDRESS.tab = tabKey;
+      } catch (e) {}
+    }
+
     // The tab to open on the first draw: the one named in the address, else the one the address's
     // section or "#..." points at, else the first.
     function openingProfileTab(namedTab, hash, section, prefill) {
@@ -2645,6 +2683,7 @@
       const asked = String(tabKey || 'overview').trim();
       const key = PROFILE_TAB_KEYS.indexOf(asked) !== -1 ? asked : 'overview';
       PROFILE_TAB = key;
+      writeTabToAddress(key);
       const mainEl = document.getElementById('main');
       if (mainEl && mainEl.querySelectorAll) {
         mainEl.querySelectorAll('.card[data-sp-tab]').forEach(card => {
@@ -4261,7 +4300,10 @@
     }
 
     // Wave AS item 1: the next step on the Students list, from the counts the list already has.
-    function buildDirectoryNextStepHtml(counts, gpaTodosUrl) {
+    function buildDirectoryNextStepHtml(counts, gpaTodosUrl, todosReadFailed) {
+      if (todosReadFailed) {
+        return '<strong>The advising to-dos could not be read just now.</strong> The open to-do counts on this page are not known. Refresh the page to try again.';
+      }
       const c = counts || {};
       const studentCount = Number(c.withOpenTodos || 0);
       const todoCount = Number(c.openTodos || 0);
@@ -4289,7 +4331,7 @@
       const counts = DIRECTORY_DATA.counts || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
       const hdrMeta = document.getElementById('hdrMeta');
       if (hdrMeta) {
-        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.inactive + ' inactive · ' + counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's') + ' · Choose a student to open their profile';
+        hdrMeta.textContent = counts.active + ' active · ' + counts.onLeave + ' on leave · ' + counts.inactive + ' inactive · ' + (DIRECTORY_DATA.todosReadFailed ? 'open advising to-dos not known' : (counts.openTodos + ' open advising to-do' + (counts.openTodos === 1 ? '' : 's'))) + ' · Choose a student to open their profile';
       }
       const hdrStatus = document.getElementById('hdrStatusBox');
       if (hdrStatus) {
@@ -4310,7 +4352,7 @@
       const mainEl = document.getElementById('main');
       if (mainEl) {
         mainEl.innerHTML =
-          '<div id="dirNextStepCard" class="uw-next-card" role="status">' + buildDirectoryNextStepHtml(counts, DIRECTORY_DATA.gpaTodosUrl) + '</div>' +
+          '<div id="dirNextStepCard" class="uw-next-card" role="status">' + buildDirectoryNextStepHtml(counts, DIRECTORY_DATA.gpaTodosUrl, DIRECTORY_DATA.todosReadFailed) + '</div>' +
           '<section class="card" id="studentDirectoryCard">' +
             '<div class="dir-toolbar">' +
               '<input type="search" id="dirSearchInput" class="dir-search" placeholder="Search by student name, UW NetID, advisor, subfield, or cohort..." autocomplete="off" aria-label="Search graduate students" oninput="onDirectorySearchInput()" onkeydown="onDirectorySearchKeydown(event)">' +
@@ -4353,6 +4395,7 @@
         })
         .getUnifiedStudentProfile(TARGET_EMAIL);
     }
+    if (TARGET_EMAIL) rememberProfileAddress();
     loadProfile();
   </script>
   <?!= getTaUiCommonScript_() ?>

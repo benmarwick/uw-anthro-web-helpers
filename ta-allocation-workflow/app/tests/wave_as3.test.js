@@ -448,5 +448,101 @@ test('Strip: the Policy 3.7 item keeps what the old banner had (dates, form open
   assert(profilePage.includes('id="secPolicy37" data-sp-tab="reviews"'));
 });
 
+// ---------------------------------------------------------------------------------------------
+// Follow-up after Part 3: four loose ends
+// ---------------------------------------------------------------------------------------------
+
+/** The page's address helpers with a stand-in for the Apps Script address and history calls. */
+function addressContext(addressParts, historyFails) {
+  const writes = [];
+  const context = {
+    google: {
+      script: {
+        url: { getLocation: callback => callback({ parameter: addressParts, hash: '' }) },
+        history: {
+          replace: (state, parts, hash) => {
+            if (historyFails) throw new Error('not available');
+            writes.push({ parts: Object.assign({}, parts), hash: hash });
+          }
+        }
+      }
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    pageConstant(profilePage, 'PROFILE_TAB_KEYS', ';\n') + '\nlet PROFILE_ADDRESS = null;\n' +
+    ['openingProfileTab', 'rememberProfileAddress', 'writeTabToAddress'].map(name => pageFunction(profilePage, name)).join('\n') +
+    '\nthis.rememberProfileAddress = rememberProfileAddress; this.writeTabToAddress = writeTabToAddress;',
+    context
+  );
+  return { context: context, writes: writes };
+}
+
+test('Tab in the address: a changed tab is written there, so a browser refresh returns to it', () => {
+  const run = addressContext({ view: 'student-profile', email: 'a@uw.edu', section: 'policy37-audit', adv: '1' }, false);
+  run.context.rememberProfileAddress();
+  run.context.writeTabToAddress('reviews');
+  assert.strictEqual(run.writes.length, 0, 'The first draw opens what the address already asks for, so nothing is written');
+  run.context.writeTabToAddress('funding');
+  assert.strictEqual(run.writes.length, 1);
+  assert.deepStrictEqual(run.writes[0].parts, { view: 'student-profile', email: 'a@uw.edu', adv: '1', tab: 'funding' }, 'Other parts are kept; the one-time section is taken out');
+  run.context.writeTabToAddress('funding');
+  assert.strictEqual(run.writes.length, 1, 'The same tab is not written twice');
+  run.context.writeTabToAddress('overview');
+  assert.strictEqual(run.writes[1].parts.tab, 'overview');
+  assert(pageFunction(profilePage, 'setProfileTab').includes('writeTabToAddress(key);'));
+  assert(profilePage.includes('if (TARGET_EMAIL) rememberProfileAddress();'), 'Only a profile reads its address, not the Students list');
+});
+
+test('Tab in the address: nothing breaks when the address is not known or cannot be written', () => {
+  const unread = addressContext({ view: 'student-profile' }, false);
+  unread.context.writeTabToAddress('funding');
+  assert.strictEqual(unread.writes.length, 0, 'No write before the address has been read');
+  const failing = addressContext({ view: 'student-profile' }, true);
+  failing.context.rememberProfileAddress();
+  failing.context.writeTabToAddress('funding');
+  failing.context.writeTabToAddress('funding');
+  assert.strictEqual(failing.writes.length, 0);
+});
+
+/** The two funding tip builders of the profile, cut out of renderProfile. */
+function fundingTips() {
+  const start = profilePage.indexOf('const buildFundingStatusTip =');
+  const end = profilePage.indexOf('const fSelfStr');
+  assert(start !== -1 && end > start);
+  const context = { statusWords: code => 'words for ' + code };
+  vm.createContext(context);
+  vm.runInContext(profilePage.slice(start, end) + '\nthis.tip = buildFundingStatusTip; this.advTip = buildFundingStatusAdvTip;', context);
+  return context;
+}
+
+test('Funding tip: a ledger row whose letter differs is settled in that row, in any academic year', () => {
+  const tips = fundingTips();
+  const rowTip = tips.tip('MISMATCH', 'AU, WI', 'AU, WI', 'AU, WI', 'two quarters of support', true);
+  assert(rowTip.includes('tick the AU, WI and SP boxes to match the letter, and click Verify.'), rowTip);
+  assert(!rowTip.includes('Workbench'), 'A ledger row is not sent to the Workbench');
+  assert(rowTip.includes('Excerpt: "two quarters of support"'));
+  const applicationTip = tips.tip('MISMATCH', 'AU', 'AU, WI', 'AU', '', false);
+  assert(applicationTip.includes('Confirm funding on the row of this student in the Workbench (Applications tab)'));
+  assert(tips.advTip('MISMATCH', true).includes('Student_Funding_Ledger'));
+  assert(tips.advTip('MISMATCH', false).includes('Applications tab'));
+  // The row has the control its tip names.
+  assert(profilePage.includes("const needsVerify = stUp === 'NEEDS_REVIEW' || stUp === 'AUTO_PARSED' || stUp === 'MISMATCH';"));
+  assert(profilePage.includes("buildFundingStatusTip(r.verificationStatus, rowQStr, rowQStr, rowQStr, r.parsedSnippet || '', true)"));
+});
+
+test('Students list: when the to-dos could not be read it says so, with no count', () => {
+  const api = profileContext();
+  const failed = api.buildDirectoryNextStepHtml({ withOpenTodos: 0, openTodos: 0 }, 'https://example.test/gr/exec?view=gpa-todos', true);
+  assert(failed.includes('The advising to-dos could not be read just now.'));
+  assert(!failed.includes('no student has an open advising to-do'));
+  assert(profilePage.includes("DIRECTORY_DATA.todosReadFailed ? 'open advising to-dos not known'"));
+  assert(profilePage.includes('buildDirectoryNextStepHtml(counts, DIRECTORY_DATA.gpaTodosUrl, DIRECTORY_DATA.todosReadFailed)'));
+  const service = readFile(appDir, 'StudentProgressService.gs');
+  assert(service.includes('todosReadFailed = !getAdvisingSpreadsheet_(settings);'), 'A spreadsheet that cannot be opened counts as a failed read');
+  assert(service.includes('if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);'));
+  assert(service.includes('dir.todosReadFailed = todosReadFailed;'));
+});
+
 console.log('\nWave AS Part 3 Results: ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);
