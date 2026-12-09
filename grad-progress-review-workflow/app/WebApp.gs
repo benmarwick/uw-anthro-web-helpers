@@ -22,15 +22,15 @@ function doGet(e) {
     // Wave AQ4: each staff page is gated here with the same rule its own data uses.
     if (view === 'roster') {
       if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('roster', eUser);
-      return page_('RosterPage', 'Grad Student Course Feedback: Roster', { quarter: String(p.q || '') });
+      return page_('RosterPage', 'Roster', { quarter: String(p.q || '') });
     }
     if (view === 'release') {
       if (!canOpenReleasePage_(eUser)) return roleGate_('release', eUser);
-      return page_('ReviewRelease', 'Grad Student Course Feedback: Review and Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || '') });
+      return page_('ReviewRelease', 'Release', { quarter: String(p.q || activeCourseFeedbackQuarter_() || ''), tab: gprReleaseTabParam_(p) });
     }
     if (view === 'program') {
       if (!canOpenProgramPage_(eUser)) return roleGate_('program', eUser);
-      return page_('Program', 'Grad Student Annual Review: Program Stage', {});
+      return page_('Program', 'Annual Review', {});
     }
     if (view === 'gpa-todos') {
       if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);
@@ -55,6 +55,12 @@ function gprStudentFilterParam_(params) {
   return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(raw) ? raw : '';
 }
 
+/* Wave AS Part 4: optional section tab parameter for Release (?view=release&tab=records). */
+function gprReleaseTabParam_(params) {
+  const raw = String((params && params.tab) || '').trim().toLowerCase();
+  return ['comments', 'missing', 'followups', 'records'].indexOf(raw) !== -1 ? raw : '';
+}
+
 function page_(file, title, data) {
   const t = HtmlService.createTemplateFromFile(file);
   var cfg = C_();
@@ -66,6 +72,9 @@ function page_(file, title, data) {
   enriched.taAppUrl = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
     ? ADV_TA_APP_BASE_URL_
     : (typeof ROSTER_TA_ALLOC_WEB_APP_URL_ !== 'undefined' ? ROSTER_TA_ALLOC_WEB_APP_URL_ : '');
+  if (viewer && typeof gprIsStaff_ === 'function' && gprIsStaff_(viewer)) {
+    try { enriched.hiddenLinkIds = gprHiddenLinkIds_(viewer); } catch (e) { enriched.hiddenLinkIds = []; }
+  }
   t.dataJson = JSON.stringify(enriched).replace(/</g, '\\u003c');
   t.viewerEmail = viewer;
   t.appUrl = enriched.appUrl;

@@ -52,6 +52,21 @@ function ensureSchema_() {
   });
 }
 
+/* Appends any missing column headers to one sheet (used when a new column like PDF_Error
+   is written before Initialize has been run on an existing spreadsheet). */
+function ensureSheetColumns_(name, cols) {
+  const want = Array.isArray(cols) ? cols : [];
+  if (!want.length) return;
+  const sheet = getSheetCached_(name);
+  const lastCol = sheet.getLastColumn();
+  const have = lastCol ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+  const missing = want.filter(function(h) { return have.indexOf(h) === -1; });
+  if (missing.length) {
+    sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
+    sheet.setFrozenRows(1);
+  }
+}
+
 function headersOf_(name) {
   const sheet = getSheetCached_(name);
   const lastCol = sheet.getLastColumn();

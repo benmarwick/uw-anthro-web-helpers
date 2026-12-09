@@ -314,8 +314,11 @@ function rosterPageData(quarter) {
   });
   return {
     viewerEmail: viewerEmail,
+    todayIso: today,
     quarter: q,
     quarterLabel: quarterLabel_(q),
+    feedbackProgress: courseFeedbackProgress_(q),
+    dueLong: w ? dateLong_(w.due) : '',
     studentCount: students.length,
     blankAdvisorCount: blankAdvisorCount,
     sheetLinks: rosterSheetLinks_(),
@@ -808,7 +811,7 @@ function importCourseFeedback(quarter, mygrad, tsData) {
 function suggestInstructorEmails(names) {
   assertAdminOrGpc_();
   const url = C_().DEPARTMENT_DIRECTORY_URL;
-  if (!url) return { suggestions: {}, error: 'No department directory is set (DEPARTMENT_DIRECTORY_URL in Config.gs).' };
+  if (!url) return { suggestions: {}, error: 'No department directory is set in the app settings.' };
   let html;
   try {
     const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });

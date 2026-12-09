@@ -41,8 +41,8 @@
         <span>UW Anthropology · Graduate Student Review Administration</span>
         <span class="uw-wf-pill cf">Course Feedback</span>
       </div>
-      <h1>Review and Release</h1>
-      <p>Check quarterly coursework comments before release, track follow-up conversations, and publish yearly Course Feedback Records.</p>
+      <h1>Release</h1>
+      <p>For the Graduate Program Coordinator (GPC) or alternate reviewer: check quarterly coursework comments before release, track follow-up conversations, and publish yearly Course Feedback Records.</p>
     </div>
     <div class="top-meta">
       <span id="releaseInfo"></span>
@@ -50,13 +50,14 @@
   </div>
 </header>
 <main>
-  <ol class="uw-stepper" aria-label="Course Feedback lifecycle">
-    <li class="is-done"><span class="st-num">✓</span><span>Roster Setup</span></li>
-    <li class="is-done"><span class="st-num">✓</span><span>Collect Feedback</span></li>
-    <li aria-current="step"><span class="st-num">3</span><span>Review &amp; Release</span></li>
-    <li><span class="st-num">4</span><span>Yearly Records</span></li>
+  <ol id="releaseStepper" class="uw-stepper" aria-label="Course Feedback lifecycle">
+    <li><span class="st-num">1</span><span class="st-body"><span class="st-title">Roster Setup</span></span></li>
+    <li><span class="st-num">2</span><span class="st-body"><span class="st-title">Collect Feedback</span></span></li>
+    <li aria-current="step"><span class="st-num">3</span><span class="st-body"><span class="st-title">Review &amp; Release</span></span></li>
+    <li><span class="st-num">4</span><span class="st-body"><span class="st-title">Yearly Records</span></span></li>
   </ol>
 
+  <div id="releaseNextStepCard"></div>
   <div id="msg" role="status" aria-live="polite"></div>
 
   <div class="card" style="padding:12px 16px">
@@ -69,14 +70,15 @@
         <label for="qyear">Year</label>
         <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" style="width:7.5em">
       </div>
-      <div><button type="button" id="load">Load Quarter</button></div>
+      <div><button type="button" id="load" data-tip="Reloads comments, unsubmitted pages, follow-ups, and yearly records for the selected quarter.">Refresh</button></div>
     </div>
   </div>
 
   <div id="postReleaseNext"></div>
 
-  <div class="uw-tabs" id="mainSectionTabs" role="tablist" aria-label="Review and Release sections">
+  <div class="uw-tabs" id="mainSectionTabs" role="tablist" aria-label="Release sections">
     <button type="button" class="uw-tab is-active" role="tab" aria-selected="true" data-sec="comments">Quarterly Comments <span class="cnt" id="secCntComments">0</span></button>
+    <button type="button" class="uw-tab" role="tab" aria-selected="false" data-sec="missing">Not Yet Submitted <span class="cnt" id="secCntMissing">0</span></button>
     <button type="button" class="uw-tab" role="tab" aria-selected="false" data-sec="followups">Follow-up Conversations <span class="cnt" id="secCntFollowups">0</span></button>
     <button type="button" class="uw-tab" role="tab" aria-selected="false" data-sec="records">Yearly Course Feedback Records <span class="cnt" id="secCntRecords">0</span></button>
   </div>
@@ -84,7 +86,7 @@
   <section id="panel-comments" class="sec-panel is-active">
     <details class="check-strip" id="fourPointStrip">
       <summary>
-        <span>4-Point GPC Check Criteria (click to expand/collapse)</span>
+        <span>4-Point Check Criteria (click to expand/collapse)</span>
         <span class="muted" style="font-weight:400;font-size:12px">Never edit an instructor's words — return with a reason instead (5 days to revise)</span>
       </summary>
       <ol>
@@ -125,17 +127,25 @@
     </div>
   </section>
 
+  <section id="panel-missing" class="sec-panel">
+    <h2 style="margin-top:4px">Who has not submitted</h2>
+    <p class="muted" style="margin-top:0">Instructors with open course feedback pages for students you review this quarter. Automatic reminders go out on the quarter schedule.</p>
+    <div id="missingList"></div>
+  </section>
+
   <section id="panel-followups" class="sec-panel">
     <h2 style="margin-top:4px">Follow-up conversations</h2>
-    <p class="muted" style="margin-top:0">Flagged by instructors for GPC outreach. Record the conversation outcome and date below.</p>
+    <p class="muted" style="margin-top:0">Flagged by instructors for Graduate Program Coordinator outreach. Record the conversation outcome and date below.</p>
     <div id="followups"></div>
   </section>
 
   <section id="panel-records" class="sec-panel">
     <h2 style="margin-top:4px">Yearly Course Feedback Records</h2>
-    <p class="muted" style="margin-top:0">Assembled each spring across four quarters (e.g. <code>SPR2026–WIN2027</code>). Add an optional 2–4 sentence synthesis before releasing.</p>
+    <p class="muted" style="margin-top:0">Assembled each spring across four quarters (Spring through Winter<span class="uw-adv-only">, format <code>SPR2026–WIN2027</code></span>). Add an optional 2–4 sentence synthesis before releasing.</p>
     <div id="records"></div>
   </section>
+
+  <div id="releaseHandoffCard"></div>
 </main>
 <?!= include_('Common') ?>
 <script>
@@ -155,6 +165,156 @@
     RELEASED: 'Released',
     NO_CONTACT: 'No contact'
   };
+  var REQUEST_STATUS = {
+    NOT_STARTED: 'Not sent',
+    SENT: 'Invited',
+    DRAFT: 'Draft saved',
+    SUBMITTED: 'Submitted',
+    NOT_MY_COURSE: 'Not my course',
+    REISSUED: 'Re-sent',
+    CLOSED: 'Closed'
+  };
+
+  function isLinkHidden(id) {
+    return Array.isArray(DATA.hiddenLinkIds) && DATA.hiddenLinkIds.indexOf(id) !== -1;
+  }
+
+  function releaseStepModel(d) {
+    var rs = (d && d.requestSummary) || { total: 0, submitted: 0, notSubmitted: 0, notStarted: 0, notMyCourse: 0 };
+    var comments = (d && d.comments) || [];
+    var records = (d && d.records) || [];
+    var needsCheck = comments.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE'; }).length;
+    var unreleased = comments.filter(function (c) { return !c.released; }).length;
+    var setupDone = rs.total > 0 || comments.length > 0;
+    var collectDone = rs.total > 0 && rs.notSubmitted === 0;
+    var releaseDone = comments.length > 0 && unreleased === 0 && needsCheck === 0;
+    var unreleasedRecords = records.filter(function (r) { return !r.released; }).length;
+    var failedRecordPdfs = records.filter(function (r) { return r.released && !r.pdfFileId; }).length;
+    var recordsDone = records.length > 0 && unreleasedRecords === 0 && failedRecordPdfs === 0;
+    var current = 3;
+    if (!setupDone) current = 1;
+    else if (!collectDone && comments.length === 0) current = 2;
+    else if (ACTIVE_SECTION === 'records' || (releaseDone && records.length > 0 && !recordsDone)) current = 4;
+    else if (releaseDone && !recordsDone && records.length === 0) current = 4;
+    else current = 3;
+    return [
+      { num: 1, title: 'Roster Setup', done: setupDone, current: current === 1, meta: rs.total ? (rs.total + ' course' + (rs.total === 1 ? '' : 's')) : 'Not imported', linkId: 'roster', href: (DATA.appUrl || '') + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q()) },
+      { num: 2, title: 'Collect Feedback', done: collectDone, current: current === 2, meta: rs.total ? (rs.submitted + ' of ' + rs.total + ' submitted') : '', sec: 'missing' },
+      { num: 3, title: 'Review & Release', done: releaseDone, current: current === 3, meta: comments.length ? ((comments.length - needsCheck) + ' of ' + comments.length + ' checked') : 'No comments yet', sec: 'comments' },
+      { num: 4, title: 'Yearly Records', done: recordsDone, current: current === 4, meta: records.length ? ((records.length - unreleasedRecords) + ' of ' + records.length + ' released') : 'Spring week 2', sec: 'records' }
+    ];
+  }
+
+  function renderReleaseStepper(d) {
+    var el = document.getElementById('releaseStepper');
+    if (!el) return;
+    el.innerHTML = releaseStepModel(d).map(function (st) {
+      var cls = st.done ? ' class="is-done"' : '';
+      var cur = st.current ? ' aria-current="step"' : '';
+      var badge = '<span class="st-num">' + (st.done ? '✓' : st.num) + '</span>';
+      var body = '<span class="st-body"><span class="st-title">' + esc(st.title) + '</span>' + (st.meta ? '<span class="st-meta">' + esc(st.meta) + '</span>' : '') + '</span>';
+      if (st.sec) {
+        return '<li' + cls + cur + '><button type="button" class="st-link" data-step-sec="' + esc(st.sec) + '">' + badge + body + '</button></li>';
+      }
+      if (st.href && (!st.linkId || !isLinkHidden(st.linkId))) {
+        return '<li' + cls + cur + '><a class="st-link" target="_top" href="' + esc(st.href) + '">' + badge + body + '</a></li>';
+      }
+      return '<li' + cls + cur + '>' + badge + body + '</li>';
+    }).join('');
+  }
+
+  function releaseNextStep(d) {
+    var comments = (d && d.comments) || [];
+    var followups = (d && d.followups) || [];
+    var records = (d && d.records) || [];
+    var missing = (d && d.notSubmitted) || [];
+    var qLabel = (d && d.quarterLabel) || q() || 'this quarter';
+    var failedPdfs = records.filter(function (r) { return r.released && !r.pdfFileId; });
+    if (failedPdfs.length) {
+      return { kind: 'bad', heading: 'Next step: retry missing PDF' + (failedPdfs.length === 1 ? '' : 's'), text: failedPdfs.length + ' released Yearly Course Feedback Record' + (failedPdfs.length === 1 ? ' is' : 's are') + ' missing a PDF.', btnText: 'Open Yearly Records', sec: 'records' };
+    }
+    var needsCheck = comments.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE'; });
+    if (needsCheck.length) {
+      return { kind: 'warn', heading: 'Next step: check submitted comments', text: needsCheck.length + ' comment' + (needsCheck.length === 1 ? '' : 's') + ' for ' + qLabel + ' still need the 4-point check before release.', btnText: 'Show Needs check (' + needsCheck.length + ')', sec: 'comments', cfilter: 'needs_check' };
+    }
+    var unreleased = comments.filter(function (c) { return !c.released; });
+    var ready = unreleased.filter(function (c) { return c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'; });
+    if (ready.length) {
+      return { kind: 'ok', heading: 'Next step: release ' + qLabel + ' comments', text: 'All checks are complete. ' + ready.length + ' comment' + (ready.length === 1 ? ' is' : 's are') + ' ready to release' + (d.releaseDate ? ' (planned release ' + d.releaseDate + ')' : '') + '.', btnText: 'Go to Release button', focusId: 'release', sec: 'comments' };
+    }
+    var overdueFu = followups.filter(function (f) { return f.overdue; });
+    if (overdueFu.length) {
+      return { kind: 'bad', heading: 'Next step: overdue follow-up' + (overdueFu.length === 1 ? '' : 's'), text: overdueFu.length + ' follow-up conversation' + (overdueFu.length === 1 ? ' is' : 's are') + ' past the deadline.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
+    }
+    if (followups.length) {
+      return { kind: 'warn', heading: 'Next step: record follow-up conversation' + (followups.length === 1 ? '' : 's'), text: followups.length + ' instructor-flagged follow-up' + (followups.length === 1 ? ' is' : 's are') + ' open.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
+    }
+    var unreleasedRecords = records.filter(function (r) { return !r.released; });
+    if (unreleasedRecords.length) {
+      return { kind: 'ok', heading: 'Next step: release Yearly Course Feedback Records', text: unreleasedRecords.length + ' assembled record' + (unreleasedRecords.length === 1 ? ' is' : 's are') + ' waiting for optional synthesis and release.', btnText: 'Open Yearly Records', sec: 'records' };
+    }
+    if (missing.length) {
+      var nmc = missing.filter(function (m) { return m.status === 'NOT_MY_COURSE'; }).length;
+      return { kind: 'warn', heading: 'Next step: waiting on instructors', text: missing.length + ' course page' + (missing.length === 1 ? ' has' : 's have') + ' not been submitted yet for ' + qLabel + (nmc ? (' (' + nmc + ' flagged "Not my course")') : '') + '.', btnText: 'See who has not submitted (' + missing.length + ')', sec: 'missing' };
+    }
+    return { kind: 'ok', heading: 'All caught up for ' + qLabel, text: 'No comments, follow-ups, or yearly records are waiting for action.' };
+  }
+
+  function renderReleaseNextStep(d) {
+    var box = document.getElementById('releaseNextStepCard');
+    if (!box) return;
+    var step = releaseNextStep(d);
+    var cls = 'uw-next-card' + (step.kind === 'warn' ? ' is-warn' : (step.kind === 'bad' ? ' is-bad' : ''));
+    var btn = step.btnText
+      ? '<button type="button" class="sm primary" data-next-sec="' + esc(step.sec || '') + '" data-next-cfilter="' + esc(step.cfilter || '') + '" data-next-focus="' + esc(step.focusId || '') + '">' + esc(step.btnText) + '</button>'
+      : '';
+    box.innerHTML = '<div class="' + cls + '"><div class="uw-next-card-row"><div><strong>' + esc(step.heading) + '</strong> — ' + esc(step.text) + '</div>' + btn + '</div></div>';
+  }
+
+  function renderReleaseHandoff(code) {
+    var box = document.getElementById('releaseHandoffCard');
+    if (!box) return;
+    var links = [];
+    if (!isLinkHidden('roster') && DATA.appUrl) {
+      links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=roster&q=' + encodeURIComponent(code || '')) + '">← Roster</a>');
+    }
+    if (!isLinkHidden('program') && DATA.appUrl) {
+      links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=program') + '">Annual Review →</a>');
+    }
+    var taskHtml = (!isLinkHidden('launch') && DATA.taAppUrl)
+      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
+      : '';
+    if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="uw-handoff-card"><div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+  }
+
+  function renderMissingList(d) {
+    var box = document.getElementById('missingList');
+    if (!box) return;
+    var list = (d && d.notSubmitted) || [];
+    var rs = (d && d.requestSummary) || { total: 0 };
+    if (!list.length) {
+      box.innerHTML = '<p class="muted">' + (rs.total > 0
+        ? 'All ' + rs.total + ' instructor course page' + (rs.total === 1 ? '' : 's') + ' for ' + esc(d.quarterLabel || q()) + ' have been submitted.'
+        : 'No course feedback pages are set up for ' + esc(d.quarterLabel || q()) + ' yet.') + '</p>';
+      return;
+    }
+    var rosterHref = (!isLinkHidden('roster') && DATA.appUrl) ? (DATA.appUrl + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q())) : '';
+    box.innerHTML = '<table class="rows"><thead><tr><th>Course</th><th>Instructor(s)</th><th>Students you review</th><th>Status</th><th>Due &amp; reminders</th></tr></thead><tbody>' +
+      list.map(function (m) {
+        var stLabel = REQUEST_STATUS[m.status] || uwHumanStatus(m.status);
+        var pillCls = m.status === 'NOT_MY_COURSE' ? 'pill bad' : (m.status === 'NOT_STARTED' ? 'pill warn' : 'pill');
+        var remTxt = m.reminderCount > 0 ? (m.reminderCount + ' reminder' + (m.reminderCount === 1 ? '' : 's') + ' sent') : 'No reminders sent yet';
+        var fixLink = (m.status === 'NOT_MY_COURSE' && rosterHref)
+          ? '<br><a target="_top" href="' + esc(rosterHref) + '">Re-send on Roster →</a>'
+          : '';
+        return '<tr><td><strong>' + esc(m.offering) + '</strong></td>' +
+          '<td>' + esc(m.instructors || '—') + (m.emails ? '<br><span class="muted">' + esc(m.emails) + '</span>' : '') + '</td>' +
+          '<td><strong>' + esc(m.studentCount) + '</strong>: ' + esc((m.students || []).join(', ')) + '</td>' +
+          '<td><span class="' + pillCls + '">' + esc(stLabel) + '</span>' + fixLink + '</td>' +
+          '<td>' + (m.dueLong ? ('Due ' + esc(m.dueLong)) : '—') + '<br><span class="muted">' + esc(remTxt) + '</span></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
 
   function q() {
     var t = document.getElementById('qterm').value, y = document.getElementById('qyear').value.trim();
@@ -175,11 +335,13 @@
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    ['comments', 'followups', 'records'].forEach(function (id) {
+    ['comments', 'missing', 'followups', 'records'].forEach(function (id) {
       var el = document.getElementById('panel-' + id);
       if (el) el.classList.toggle('is-active', id === sec);
     });
+    if (LAST_DATA) renderReleaseStepper(LAST_DATA);
   }
+  if (DATA && DATA.tab) switchSection(DATA.tab);
 
   /* The buttons for one comment depend on its status, not on whether it has been released: a comment
      revised after release (REVISED_AFTER_RELEASE) still needs the check, and a student-only one can be resolved. */
@@ -373,14 +535,20 @@
     var loadBtn = document.getElementById('load');
     uwSetBtnBusy(loadBtn, true, 'Loading…');
     if (!keepMsg) say('Loading…');
-    call('releasePageData', code).then(function (d) {
+    return call('releasePageData', code).then(function (d) {
       LAST_DATA = d;
       if (!keepMsg) say('');
       document.getElementById('releaseInfo').textContent = d.releaseDate ? 'Planned release date: ' + d.releaseDate : '';
       document.getElementById('secCntComments').textContent = String((d.comments || []).length);
+      var missCntEl = document.getElementById('secCntMissing');
+      if (missCntEl) missCntEl.textContent = String((d.notSubmitted || []).length);
       document.getElementById('secCntFollowups').textContent = String((d.followups || []).length);
       document.getElementById('secCntRecords').textContent = String((d.records || []).length);
 
+      renderReleaseStepper(d);
+      renderReleaseNextStep(d);
+      renderReleaseHandoff(d.quarter || code);
+      renderMissingList(d);
       renderCommentsList(d.comments || []);
 
       var unreleased = (d.comments || []).filter(function (c) { return !c.released; });
@@ -413,18 +581,28 @@
       (d.records || []).forEach(function (r) { if (r.year && uniqueYears.indexOf(r.year) === -1) uniqueYears.push(r.year); });
       document.getElementById('records').innerHTML = (d.records || []).length ? d.records.map(function (r) {
         var dis = r.released ? ' disabled' : '';
-        return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? ' <span class="pill ok">Released</span>' : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
+        var pdfStatusHtml = '';
+        if (r.released) {
+          if (r.pdfFileId && r.pdfUrl) {
+            pdfStatusHtml = '<p class="muted" style="margin:8px 0 0"><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open archived PDF ↗</a> · Synthesis is locked.</p>';
+          } else {
+            pdfStatusHtml = '<div class="pdf-error-box"><strong>PDF not generated.</strong> This record was released, but its PDF could not be created' +
+              (r.pdfError ? (': ' + esc(r.pdfError)) : '.') +
+              ' <button type="button" class="sm" data-retry-rec-pdf="' + esc(r.id) + '" style="margin-left:6px">Retry PDF</button></div>';
+          }
+        }
+        return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
           '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
           '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
-          '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save synthesis</button>' +
-          (r.released ? '<p class="muted">The PDF for this Course Feedback Record has been generated; synthesis is now locked.</p>' : '') + '</div>';
+          '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
+          pdfStatusHtml + '</div>';
       }).join('') +
-        '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Format: SPR2026–WIN2027</span></label>' +
+        '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Four-quarter span<span class="uw-adv-only"> (format: SPR2026–WIN2027)</span></span></label>' +
         '<input type="text" id="yr" list="yrOptions" placeholder="SPR2026–WIN2027" value="' + esc(uniqueYears[0] || '') + '">' +
         '<datalist id="yrOptions">' + uniqueYears.map(function (y) { return '<option value="' + esc(y) + '">'; }).join('') + '</datalist></div>' +
         '<div><button type="button" id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
         (hasUnreleasedRecords ? '' : '<p class="muted" style="margin:6px 0 0">All listed records have already been released.</p>') + '</div>'
-        : '<p class="muted">No records assembled yet. Run <strong>Graduate review → Build Feedback Records</strong> in the spreadsheet in spring week 2.</p>';
+        : '<p class="muted">No yearly records have been assembled yet (assembled in spring week 2).<span class="uw-adv-only"> In the spreadsheet, run <strong>Graduate review → Build Feedback Records</strong>.</span></p>';
 
       var rr = document.getElementById('relRec');
       if (rr) rr.onclick = function () {
@@ -444,9 +622,20 @@
             say('Releasing records…');
             return call('releaseRecords', yr).then(function (n) {
               uwSetBtnBusy(btn, false);
-              say(n + ' record(s) released.', 'ok');
-              uwToast(n + ' yearly record(s) released.', { type: 'ok' });
-              load(true);
+              return Promise.resolve(load(true)).then(function () {
+                var normYr = yr.replace(/[\u2013\u2014-]/g, '–');
+                var failed = ((LAST_DATA && LAST_DATA.records) || []).filter(function (rec) {
+                  return rec.released && !rec.pdfFileId && String(rec.year || '').replace(/[\u2013\u2014-]/g, '–') === normYr;
+                });
+                if (failed.length) {
+                  var warnMsg = n + ' record(s) released, but ' + failed.length + ' PDF(s) could not be generated. Use Retry PDF below.';
+                  say(warnMsg, 'bad');
+                  uwToast(warnMsg, { type: 'bad' });
+                } else {
+                  say(n + ' record(s) released.', 'ok');
+                  uwToast(n + ' yearly record(s) released.', { type: 'ok' });
+                }
+              });
             }).catch(function (e) {
               uwSetBtnBusy(btn, false);
               say(e.message, 'bad');
@@ -539,6 +728,38 @@
           load(true, id);
         }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
+    if ((id = t.getAttribute('data-step-sec'))) {
+      switchSection(id);
+      return;
+    }
+    if (t.getAttribute('data-next-sec') !== null) {
+      var nSec = t.getAttribute('data-next-sec');
+      var nCf = t.getAttribute('data-next-cfilter');
+      var nFocus = t.getAttribute('data-next-focus');
+      if (nSec) switchSection(nSec);
+      if (nCf && LAST_DATA) {
+        ACTIVE_CFILTER = nCf;
+        renderCommentsList(LAST_DATA.comments || []);
+      }
+      if (nFocus) {
+        var fEl = document.getElementById(nFocus);
+        if (fEl) { fEl.focus(); if (fEl.scrollIntoView) fEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      }
+      return;
+    }
+    if ((id = t.getAttribute('data-retry-rec-pdf'))) {
+      uwSetBtnBusy(t, true, 'Generating PDF…');
+      call('retryFeedbackRecordPdf', id).then(function () {
+        say('PDF generated.', 'ok');
+        uwToast('Yearly Course Feedback Record PDF generated.', { type: 'ok' });
+        load(true);
+      }).catch(function (er) {
+        uwSetBtnBusy(t, false);
+        say(er.message, 'bad');
+        uwToast(er.message, { type: 'bad' });
+      });
+      return;
+    }
     if ((id = t.getAttribute('data-syn'))) {
       uwSetBtnBusy(t, true, 'Saving…');
       call('saveSynthesis', id, document.getElementById('s_' + id).value)
@@ -605,6 +826,7 @@
       });
     });
   };
+  renderReleaseHandoff(q());
   if (q()) load(false);
 </script>
 </body>

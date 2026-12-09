@@ -152,7 +152,7 @@ Always update the existing canonical deployment ID in-place so the `/exec` URL n
 |----|----|----|----|----|----|
 | **TA Allocation** | `ta-allocation-workflow/app` | 36 (`23 .gs`, `12 .html`, `appsscript.json`) | `@67` | `AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp` | `clasp push --force && clasp deploy -i AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp --description "Release note"` |
 | **TA Evaluation** | `ta-evaluation-workflow` | 16 (`12 .gs`, `3 .html`, `appsscript.json`) | `@20` | `AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2` | `clasp push --force && clasp deploy -i AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2 --description "Release note"` |
-| **Graduate Review** | `grad-progress-review-workflow/app` | 36 (`25 .gs`, `10 .html`, `appsscript.json`) | `@49` | `AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn` | `clasp push --force && clasp deploy -i AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn --description "Release note"` |
+| **Graduate Review** | `grad-progress-review-workflow/app` | 36 (`25 .gs`, `10 .html`, `appsscript.json`) | `@50` | `AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn` | `clasp push --force && clasp deploy -i AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn --description "Release note"` |
 
 ### Cross-App Parity Rules (Tested Automatically)
 

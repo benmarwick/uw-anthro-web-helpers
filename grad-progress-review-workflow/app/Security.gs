@@ -145,13 +145,13 @@ function canReviewStudent_(email, student, review) {
 /* Menu items and the Roster page: the administrator, or the GPC. */
 function assertAdminOrGpc_() {
   const e = activeEmail_();
-  if (!isAdmin_(e) && !isGpc_(e)) throw new Error('Only the Graduate Student Administrator or the GPC can do this.');
+  if (!isAdmin_(e) && !isGpc_(e)) throw new Error('Only the Graduate Program Advisor or the Graduate Program Coordinator can do this.');
   return e;
 }
 
 function assertAdmin_() {
   const e = activeEmail_();
-  if (!isAdmin_(e)) throw new Error('Only the Graduate Student Administrator can do this.');
+  if (!isAdmin_(e)) throw new Error('Only the Graduate Program Advisor can do this.');
   return e;
 }
 

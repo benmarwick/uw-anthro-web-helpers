@@ -31,6 +31,19 @@
   .warnbox { background: var(--warn-bg); border: 1px solid var(--warn-border); border-left: 4px solid var(--warn); border-radius: 4px; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
   .uw-next-card { background: var(--ok-bg); border: 1px solid var(--ok-border); border-left: 4px solid var(--ok); border-radius: 6px; padding: 12px 16px; margin: 14px 0; font-size: 13.5px; }
   .uw-next-card strong { color: var(--ok); }
+  .uw-next-card.is-warn { background: var(--warn-bg); border-color: var(--warn-border); border-left-color: var(--warn); }
+  .uw-next-card.is-warn strong { color: var(--warn); }
+  .uw-next-card.is-bad { background: var(--bad-bg); border-color: var(--bad-border); border-left-color: var(--bad); }
+  .uw-next-card.is-bad strong { color: var(--bad); }
+  .uw-next-card-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .uw-handoff-card { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: 6px; padding: 10px 14px; margin: 18px 0 6px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .uw-handoff-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .uw-handoff-links a { color: var(--theme); font-weight: 600; text-decoration: none; }
+  .uw-handoff-links a:hover { text-decoration: underline; }
+  .uw-handoff-task { font-size: 12px; color: var(--muted); }
+  .uw-handoff-task a { color: var(--muted); font-weight: 600; }
+  .pdf-error-box { background: var(--bad-bg); border: 1px solid var(--bad-border); border-left: 4px solid var(--bad); border-radius: 4px; padding: 9px 12px; margin: 8px 0; font-size: 13px; color: var(--ink); }
+  .pdf-error-box strong { color: var(--bad); }
   .scope-box { background: var(--theme-bg); border: 1px solid var(--line); border-left: 5px solid var(--theme); border-radius: 6px; padding: 12px 14px; margin: 0 0 16px; }
   .scope-box-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--theme); margin: 0 0 8px; }
   .scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -100,13 +113,19 @@
   .uw-stepper { display: flex; list-style: none; margin: 0 0 14px; padding: 0; gap: 8px; flex-wrap: wrap; }
   .uw-stepper li { flex: 1; min-width: 130px; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font-size: 12.5px; color: var(--muted); }
   .uw-stepper li .st-num { width: 20px; height: 20px; border-radius: 3px; background: #ece8f3; color: var(--theme); font-weight: 700; font-size: 11.5px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .uw-stepper li .st-body { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .uw-stepper li .st-meta { font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+  .uw-stepper li a.st-link, .uw-stepper li button.st-link { display: flex; align-items: center; gap: 8px; width: 100%; color: inherit; text-decoration: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
+  .uw-stepper li a.st-link:hover .st-title, .uw-stepper li button.st-link:hover .st-title { text-decoration: underline; }
   .uw-stepper li[aria-current="step"] { border-color: var(--theme); background: var(--theme-bg); color: var(--ink); font-weight: 700; }
   .uw-stepper li[aria-current="step"] .st-num { background: var(--theme); color: #fff; }
   .uw-stepper li.is-done { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok); }
   .uw-stepper li.is-done .st-num { background: var(--ok); color: #fff; }
+  .uw-stepper li.is-done .st-meta { color: var(--ok); }
   .uw-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   .uw-tab { margin: 0; padding: 6px 12px; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 4px; }
   .uw-tab.is-active { background: var(--theme); border-color: var(--theme); color: #fff; }
+  button.uw-tab.is-active:hover:not(:disabled) { background: var(--theme); color: #fff; filter: brightness(0.94); }
   .uw-tab .cnt { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 3px; font-size: 11.5px; background: rgba(0,0,0,0.08); }
   .uw-tab.is-active .cnt { background: rgba(255,255,255,0.22); }
   /* Accessible Tooltip, Toast, Modal */

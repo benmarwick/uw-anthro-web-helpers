@@ -261,8 +261,8 @@ test('saveCourseFeedbackWindow validates auth, quarter, ISO dates, and chronolog
   const h = makeHarness({ user: 'nobody@uw.edu' });
   assert.throws(() => h.ctx.saveCourseFeedbackWindow('AUT2026', {
     opens: '2026-12-07', reminder1: '2026-12-14', reminder2: '2026-12-16', due: '2026-12-18', release: '2027-01-08'
-  }), /administrator|GPC/i);
-  assert.throws(() => h.ctx.resetCourseFeedbackWindow('AUT2026'), /administrator|GPC/i);
+  }), /Graduate Program Advisor|Graduate Program Coordinator/i);
+  assert.throws(() => h.ctx.resetCourseFeedbackWindow('AUT2026'), /Graduate Program Advisor|Graduate Program Coordinator/i);
 
   h.env.user = ADMIN;
   assert.throws(() => h.ctx.saveCourseFeedbackWindow('BAD', {

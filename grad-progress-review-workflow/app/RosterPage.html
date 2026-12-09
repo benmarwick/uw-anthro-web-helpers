@@ -325,38 +325,39 @@
         <span class="uw-wf-pill cf">Course Feedback</span>
       </div>
       <div class="hdr-meta-links" style="display:none">
-        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_blank" rel="noopener">Launch Hub ↗</a>
+        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_top">Launch</a>
       </div>
     </div>
     <div class="hdr-title-row">
-      <h1>Roster &amp; Course Feedback Setup <span id="hdrQuarterBadge" class="hdr-q-badge">Loading…</span></h1>
+      <h1>Roster <span id="hdrQuarterBadge" class="hdr-q-badge">Loading…</span></h1>
       <div class="hdr-right-actions">
         <span id="refreshMsg" class="hdr-status" role="status" aria-live="polite"></span>
-        <button type="button" id="refreshRosterBtn" class="hdr-btn" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data from the spreadsheet." aria-label="Refresh roster and course feedback data">Refresh</button>
+        <button type="button" id="refreshRosterBtn" class="hdr-btn" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data." aria-label="Refresh roster and course feedback data">Refresh</button>
       </div>
     </div>
     <div class="hdr-sub-row">
-      <p>MyGrad registrations and Time Schedule sections for Graduate Student Course Feedback; MyGrad data for the Annual Review.</p>
+      <p>For the Graduate Program Advisor and Graduate Program Coordinator (GPC): import MyGrad registrations and Time Schedule sections for Course Feedback, and update student records for Annual Review.</p>
       <p id="sheetLinks" class="muted uw-adv-only"></p>
     </div>
   </div>
 </header>
 
 <main>
-  <ol class="uw-stepper" aria-label="Course Feedback lifecycle">
-    <li aria-current="step"><span class="st-num">1</span><span>Roster Setup</span></li>
-    <li><span class="st-num">2</span><span>Collect Feedback</span></li>
-    <li><span class="st-num">3</span><span>Review &amp; Release</span></li>
-    <li><span class="st-num">4</span><span>Yearly Records</span></li>
+  <ol id="rosterStepper" class="uw-stepper" aria-label="Course Feedback lifecycle">
+    <li aria-current="step"><span class="st-num">1</span><span class="st-body"><span class="st-title">Roster Setup</span></span></li>
+    <li><span class="st-num">2</span><span class="st-body"><span class="st-title">Collect Feedback</span></span></li>
+    <li><span class="st-num">3</span><span class="st-body"><span class="st-title">Review &amp; Release</span></span></li>
+    <li><span class="st-num">4</span><span class="st-body"><span class="st-title">Yearly Records</span></span></li>
   </ol>
 
+  <div id="rosterNextStepCard"></div>
   <div id="msg" role="status" aria-live="polite"></div>
 
   <div class="top-setup-grid">
     <section class="card" style="margin:0">
       <div class="panel-title">
         <span>Quarter</span>
-        <span class="muted" style="font-size:11.5px;font-weight:400" id="quarterHelp">AUT 2026 starts AY 2026–27</span>
+        <span class="muted" style="font-size:11.5px;font-weight:400" id="quarterHelp">AUT 2026 starts academic year 2026–27</span>
       </div>
       <div class="qpick">
         <div>
@@ -372,7 +373,7 @@
           </div>
         </div>
       </div>
-      <div id="studentsCount" class="note" style="margin:8px 0 0">Students sheet: checking… <a href="#studentsData">Update Students</a></div>
+      <div id="studentsCount" class="note" style="margin:8px 0 0">Student roster: checking… <a href="#studentsData">Update Students</a></div>
     </section>
 
     <section class="card" style="margin:0">
@@ -410,7 +411,7 @@
       <summary>How to update Students &amp; import quarter registrations (bookmarklet steps)</summary>
       <p class="muted" style="margin:6px 0 4px">Each MyGrad or Time Schedule button opens a tab. Click the matching bookmarklet (<a href="https://github.com/benmarwick/uw-anthro-web-helpers#mygrad-table-audit-bookmarklet" target="_blank" rel="noopener">MyGrad Table Audit</a> on MyGrad; <a href="https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet" target="_blank" rel="noopener">Time Schedule Sections</a> on the Time Schedule). Data returns automatically; if blocked, switch to Advanced view to upload downloaded CSVs.</p>
       <ol class="steps">
-        <li><strong>Student roster (once per quarter):</strong> Click <strong>Update Students (MyGrad)</strong> to refresh active/on-leave status, candidacy, GPA, and coursework (never overwrites manual advisor, chair, GSR, or subfield columns). Click <strong>Preview Advisor Matches</strong> to fill blank <code>Advisor_Emails</code> and <code>Chair_Email</code> cells non-destructively.</li>
+        <li><strong>Student roster (once per quarter):</strong> Click <strong>Update Students (MyGrad)</strong> to refresh active/on-leave status, candidacy, UW grade average, and coursework (never overwrites manual advisor, chair, GSR, or subfield fields). Click <strong>Preview Advisor Matches</strong> to fill blank advisor and chair emails non-destructively<span class="uw-adv-only"> (<code>Advisor_Emails</code> and <code>Chair_Email</code>)</span>.</li>
         <li><strong>Quarter courses:</strong> Click <strong>Get MyGrad Registrations</strong>, then <strong>Get Time Schedule Sections</strong>, click <strong>Preview</strong> to verify the join, and click <strong>Import</strong> to save pages (nothing is emailed until Launch).</li>
         <li>Fill any missing instructor emails, verify "Check before launch" (and edit the instructor email if needed), and click <strong>Launch course feedback</strong> once the opening date arrives.</li>
       </ol>
@@ -418,31 +419,31 @@
 
     <div class="roster-group" id="studentsData">
       <div class="roster-group-lbl" id="advisorAutoPopulateCard">
-        <span>1. Student Roster (<code>Students</code> sheet, run once per quarter)</span>
+        <span>Student Roster (run once per quarter<span class="uw-adv-only"> · <code>Students</code> tab</span>)</span>
         <span class="fresh-meta" id="freshMeta_students"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
-        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, GPA, and coursework into the Students sheet (never overwrites manual columns)." aria-label="Update Students sheet from MyGrad">Update Students (MyGrad)</button>
-        <button type="button" id="btnPreviewAdvisorMatches" data-tip="Reads MyGrad AdvisorChair snapshots from TA Allocation and previews blank Advisor_Emails and Chair_Email matches without overwriting existing values." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
+        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, UW grade average, and coursework (never overwrites manual fields)." data-tip-adv="Writes to the Students tab." aria-label="Update student roster from MyGrad">Update Students (MyGrad)</button>
+        <button type="button" id="btnPreviewAdvisorMatches" data-tip="Reads MyGrad advisor snapshots from TA Allocation and previews blank advisor and chair email matches without overwriting existing values." data-tip-adv="Fills blank Advisor_Emails and Chair_Email cells in the Students tab." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
         <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
         <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
       </div>
-      <p class="muted" style="margin:6px 0 0;font-size:12px">To include inactive students, open MyGrad's <strong>Choose Status to Display</strong> filter, check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under <strong>ENROLLMENT STATUS</strong>, then click the bookmarklet. They are stored as <code>INACTIVE</code> and excluded from reviews and course feedback.</p>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">To include inactive students, open MyGrad's <strong>Choose Status to Display</strong> filter, check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under <strong>ENROLLMENT STATUS</strong>, then click the bookmarklet. They are marked Inactive<span class="uw-adv-only"> (<code>INACTIVE</code>)</span> and excluded from reviews and course feedback.</p>
       <p id="preTip" class="tip" role="status" aria-live="polite" hidden></p>
       <div id="preOut"></div>
       <div id="advisorMatchOut"></div>
     </div>
 
-    <div class="roster-group">
+    <div class="roster-group" id="coursesData">
       <div class="roster-group-lbl">
-        <span>2. This Quarter's Courses &amp; Registrations</span>
+        <span>This Quarter's Courses &amp; Registrations</span>
         <span class="fresh-meta" id="freshMeta_courses"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
         <button type="button" id="getReg" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send this quarter's course registrations back here." aria-label="Get MyGrad Registrations">Get MyGrad Registrations</button>
         <button type="button" id="getTs" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule Sections">Get Time Schedule Sections</button>
         <button type="button" id="preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview Course Feedback Pages">Preview</button>
-        <button type="button" id="import" data-tip="Saves Enrollments and Feedback_Requests for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." aria-label="Import Course Feedback Roster">Import</button>
+        <button type="button" id="import" data-tip="Saves course enrollments and instructor pages for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." data-tip-adv="Writes to the Enrollments and Feedback_Requests tabs." aria-label="Import Course Feedback Roster">Import</button>
         <span id="rosterActionsMsg" class="inline-status" role="status" aria-live="polite"></span>
       </div>
       <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
@@ -464,20 +465,20 @@
   </div>
 
   <h2>Check before launch</h2>
-  <div class="card">
+  <div class="card" id="checkBeforeLaunch">
     <p class="muted" style="margin:0 0 6px">Nothing is emailed until you click Launch. Review every course page for this quarter (status, recipient addresses, linked student profiles, and co-instructor or re-send actions) in one unified table below. <span class="fresh-meta" id="freshMeta_launch"></span></p>
     <details class="guide-acc">
       <summary>Checklist &amp; troubleshooting before clicking Launch</summary>
       <ol class="steps">
         <li><strong>Addresses.</strong> Each address in "Email goes to" gets one email for that course. Graduate-student instructors are excluded on purpose.</li>
-        <li><strong>Students.</strong> "advisee" means an instructor on that page is listed in <code>Advisor_Emails</code> in <code>Students</code>, allowing "Covered in my annual review".</li>
+        <li><strong>Students.</strong> "advisee" means an instructor on that page is listed as that student's advisor<span class="uw-adv-only"> (<code>Advisor_Emails</code> in <code>Students</code>)</span>, allowing "Covered in my annual review".</li>
         <li><strong>Left out.</strong> Registrations excluded by rule are summarized below the table. A page with zero active students closes at launch with no email.</li>
-        <li><strong>Fixing a wrong or extra address.</strong> Edit <code>Instructor_Emails</code> in <code>Feedback_Requests</code> and <code>Email</code> in <code>Instructors</code>, then click <strong>Refresh the list</strong>.</li>
+        <li><strong>Fixing a wrong or extra address.</strong> Update the instructor's address<span class="uw-adv-only"> (<code>Instructor_Emails</code> in <code>Feedback_Requests</code> and <code>Email</code> in <code>Instructors</code>)</span>, then click <strong>Refresh</strong>.</li>
         <li><strong>Wrong students or missing course.</strong> Re-run Get MyGrad registrations and Time Schedule sections, then Preview and Import.</li>
       </ol>
     </details>
     <div class="action-bar" style="margin-bottom:8px">
-      <button type="button" id="review" data-tip="Reloads the pre-launch review table showing exact recipient addresses, greetings, students, and sample email text." aria-label="Refresh pre-launch list">Refresh the list</button>
+      <button type="button" id="review" data-tip="Reloads the pre-launch review table showing exact recipient addresses, greetings, students, and sample email text." aria-label="Refresh pre-launch list">Refresh</button>
       <span id="reviewMsg" class="inline-status" role="status" aria-live="polite"></span>
     </div>
     <div id="reviewOut"></div>
@@ -488,6 +489,7 @@
     <p id="launchNote" class="muted" style="margin:6px 0 0"></p>
     <div id="postLaunchNext"></div>
   </div>
+  <div id="rosterHandoffCard"></div>
 </main>
 <?!= include_('Common') ?>
 <script>
@@ -507,13 +509,128 @@
   var BRIDGE_TIMERS = { getReg: null, getTs: null, getPre: null };
   var PAGE_STATUS = {
     NOT_STARTED: 'Not sent',
-    SENT: 'Sent',
+    SENT: 'Invited',
     DRAFT: 'Draft saved',
     SUBMITTED: 'Submitted',
     NOT_MY_COURSE: 'Not my course',
     REISSUED: 'Re-sent',
     CLOSED: 'Closed'
   };
+
+  function isLinkHidden(id) {
+    return Array.isArray(DATA.hiddenLinkIds) && DATA.hiddenLinkIds.indexOf(id) !== -1;
+  }
+
+  function rosterStepModel(c) {
+    var rows = (c && c.requests) || [];
+    var active = rows.filter(function (r) { return r.status !== 'REISSUED' && r.status !== 'CLOSED'; });
+    var waiting = active.filter(function (r) { return r.status === 'NOT_STARTED'; });
+    var missingEmail = waiting.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); });
+    var submitted = active.filter(function (r) { return r.status === 'SUBMITTED'; });
+    var sentOrDraft = active.filter(function (r) { return r.status === 'SENT' || r.status === 'DRAFT' || r.status === 'NOT_MY_COURSE'; });
+    var setupDone = Number((c && c.studentCount) || 0) > 0 && active.length > 0 && missingEmail.length === 0;
+    var collectDone = active.length > 0 && waiting.length === 0 && sentOrDraft.length === 0 && submitted.length > 0;
+    var qCode = (c && c.quarter) || q();
+    var current = 1;
+    if (!setupDone) current = 1;
+    else if (!collectDone) current = 2;
+    else current = 3;
+    var relHref = (DATA.appUrl || '') + '?view=release&q=' + encodeURIComponent(qCode);
+    var recHref = relHref + '&tab=records';
+    return [
+      { num: 1, title: 'Roster Setup', done: setupDone, current: current === 1, meta: active.length ? (active.length + ' course page' + (active.length === 1 ? '' : 's')) : 'Import courses', anchor: '#studentsData' },
+      { num: 2, title: 'Collect Feedback', done: collectDone, current: current === 2, meta: active.length ? (waiting.length ? (waiting.length + ' ready to send') : (submitted.length + ' of ' + active.length + ' submitted')) : '', anchor: '#checkBeforeLaunch' },
+      { num: 3, title: 'Review & Release', done: false, current: current === 3, meta: submitted.length ? (submitted.length + ' submitted') : 'Open Release', linkId: 'release', href: relHref },
+      { num: 4, title: 'Yearly Records', done: false, current: false, meta: 'Spring week 2', linkId: 'release', href: recHref }
+    ];
+  }
+
+  function renderRosterStepper(c) {
+    var el = document.getElementById('rosterStepper');
+    if (!el) return;
+    el.innerHTML = rosterStepModel(c).map(function (st) {
+      var cls = st.done ? ' class="is-done"' : '';
+      var cur = st.current ? ' aria-current="step"' : '';
+      var badge = '<span class="st-num">' + (st.done ? '✓' : st.num) + '</span>';
+      var body = '<span class="st-body"><span class="st-title">' + esc(st.title) + '</span>' + (st.meta ? '<span class="st-meta">' + esc(st.meta) + '</span>' : '') + '</span>';
+      if (st.anchor) {
+        return '<li' + cls + cur + '><a class="st-link" href="' + esc(st.anchor) + '">' + badge + body + '</a></li>';
+      }
+      if (st.href && (!st.linkId || !isLinkHidden(st.linkId))) {
+        return '<li' + cls + cur + '><a class="st-link" target="_top" href="' + esc(st.href) + '">' + badge + body + '</a></li>';
+      }
+      return '<li' + cls + cur + '>' + badge + body + '</li>';
+    }).join('');
+  }
+
+  function rosterNextStep(c) {
+    var rows = (c && c.requests) || [];
+    var active = rows.filter(function (r) { return r.status !== 'REISSUED' && r.status !== 'CLOSED'; });
+    var qLabel = (c && c.quarterLabel) || q() || 'this quarter';
+    if (Number((c && c.studentCount) || 0) === 0) {
+      return { kind: 'warn', heading: 'Next step: load the student roster', text: 'Import active and on-leave students from MyGrad before importing course registrations.', anchor: '#studentsData', linkText: 'Go to Student Roster' };
+    }
+    if (!active.length) {
+      return { kind: 'warn', heading: 'Next step: import ' + qLabel + ' courses', text: 'Fetch MyGrad registrations and UW Time Schedule sections, then click Preview and Import.', anchor: '#coursesData', linkText: 'Go to Courses & Registrations' };
+    }
+    var nmc = active.filter(function (r) { return r.status === 'NOT_MY_COURSE'; });
+    if (nmc.length) {
+      return { kind: 'bad', heading: 'Next step: re-send flagged course page' + (nmc.length === 1 ? '' : 's'), text: nmc.length + ' page' + (nmc.length === 1 ? ' was' : 's were') + ' marked "Not my course" and need a corrected instructor email.', anchor: '#checkBeforeLaunch', linkText: 'Review table' };
+    }
+    var waiting = active.filter(function (r) { return r.status === 'NOT_STARTED'; });
+    var noEmail = waiting.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); });
+    if (noEmail.length) {
+      return { kind: 'warn', heading: 'Next step: fill missing instructor email' + (noEmail.length === 1 ? '' : 's'), text: noEmail.length + ' unsent course page' + (noEmail.length === 1 ? ' is' : 's are') + ' missing an instructor email.', anchor: '#previewOut', linkText: 'Add emails' };
+    }
+    if (waiting.length && c && c.launchOpen) {
+      return { kind: 'ok', heading: 'Next step: launch course feedback for ' + qLabel, text: waiting.length + ' course page' + (waiting.length === 1 ? ' is' : 's are') + ' checked and ready to send.', anchor: '#launch', linkText: 'Go to Launch button' };
+    }
+    if (waiting.length && !(c && c.launchOpen)) {
+      return { kind: 'ok', heading: 'Ready for launch on ' + ((c && c.opensLong) || 'the opening date'), text: waiting.length + ' course page' + (waiting.length === 1 ? ' is' : 's are') + ' set up for ' + qLabel + '. Nothing is emailed until the opening date.' };
+    }
+    var submitted = active.filter(function (r) { return r.status === 'SUBMITTED'; });
+    var open = active.filter(function (r) { return r.status === 'SENT' || r.status === 'DRAFT'; });
+    if (submitted.length && !isLinkHidden('release') && DATA.appUrl) {
+      return { kind: 'ok', heading: 'Next step: review submitted comments on Release', text: submitted.length + ' of ' + active.length + ' course page' + (active.length === 1 ? '' : 's') + ' for ' + qLabel + ' are submitted' + (open.length ? (' (' + open.length + ' still open)') : '') + '.', href: DATA.appUrl + '?view=release&q=' + encodeURIComponent(c.quarter || q()), linkText: 'Open Release →' };
+    }
+    if (open.length) {
+      var dueTxt = (c && c.window && c.window.due) ? (' (due ' + c.window.due + ')') : '';
+      return { kind: 'ok', heading: 'Invitations sent for ' + qLabel, text: 'Waiting on ' + open.length + ' instructor course page' + (open.length === 1 ? '' : 's') + dueTxt + '.' };
+    }
+    return { kind: 'ok', heading: 'Roster setup complete for ' + qLabel, text: 'All ' + active.length + ' course page' + (active.length === 1 ? '' : 's') + ' are submitted.' };
+  }
+
+  function renderRosterNextStep(c) {
+    var box = document.getElementById('rosterNextStepCard');
+    if (!box) return;
+    var step = rosterNextStep(c);
+    var cls = 'uw-next-card' + (step.kind === 'warn' ? ' is-warn' : (step.kind === 'bad' ? ' is-bad' : ''));
+    var cta = '';
+    if (step.href) {
+      cta = '<a target="_top" href="' + esc(step.href) + '" style="font-weight:700;color:var(--ok);white-space:nowrap">' + esc(step.linkText) + '</a>';
+    } else if (step.anchor) {
+      cta = '<a href="' + esc(step.anchor) + '" style="font-weight:700;color:var(--theme);white-space:nowrap">' + esc(step.linkText) + '</a>';
+    }
+    box.innerHTML = '<div class="' + cls + '"><div class="uw-next-card-row"><div><strong>' + esc(step.heading) + '</strong> — ' + esc(step.text) + '</div>' + cta + '</div></div>';
+  }
+
+  function renderRosterHandoff(qCode) {
+    var box = document.getElementById('rosterHandoffCard');
+    if (!box) return;
+    var links = [];
+    if (!isLinkHidden('release') && DATA.appUrl) {
+      links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=release&q=' + encodeURIComponent(qCode || '')) + '">Release →</a>');
+    }
+    if (!isLinkHidden('program') && DATA.appUrl) {
+      links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=program') + '">Annual Review →</a>');
+    }
+    var taBase = DATA.taAppUrl || (CFG && CFG.taLaunchUrl ? CFG.taLaunchUrl.split('?')[0] : '');
+    var taskHtml = (!isLinkHidden('launch') && taBase)
+      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(taBase + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
+      : '';
+    if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="uw-handoff-card"><div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+  }
 
   function tipAttrs(text) {
     var safe = esc(text || '');
@@ -617,7 +734,7 @@
     var base = (CFG && CFG.taProfileBaseUrl) || DEFAULT_TA_PROFILE_BASE;
     if (!em || em.indexOf('@') === -1) return '<span>' + esc(display) + '</span>';
     var href = base + encodeURIComponent(em);
-    var tipText = 'Open Unified Student Profile (' + em + ')';
+    var tipText = 'Open Student Profile (' + em + ')';
     return '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(href) + '"' + tipAttrs(tipText) + '>' + esc(display) + ' ↗</a>';
   }
 
@@ -772,8 +889,8 @@
       }
       if (d.type === 'mygrad-data' && d.mode === 'prefill') {
         pending.mygrad = null;
-        tip('preTip', 'MyGrad data received. You can close the MyGrad tab. Saving to the Students sheet…');
-        setInlineMsg('preStatusMsg', 'Saving MyGrad data to Students sheet…', 'busy');
+        tip('preTip', 'MyGrad data received. You can close the MyGrad tab. Saving to the student roster…');
+        setInlineMsg('preStatusMsg', 'Saving MyGrad data to the student roster…', 'busy');
         call('importMyGradPrefill', d).then(function (res) {
           clearBridgeSpinner('getPre');
           showPrefill(res);
@@ -906,7 +1023,7 @@
       return unifiedStudentLink(em, em);
     }).join(', ');
     document.getElementById('preOut').innerHTML = '<p class="ok">' + esc(summaryMsg) + '</p>' +
-      (res.notInMyGrad && res.notInMyGrad.length ? '<p class="warn">Active in the Students sheet but not on the MyGrad list (check whether they have left): ' + notInLinks + '</p>' : '');
+      (res.notInMyGrad && res.notInMyGrad.length ? '<p class="warn">Active on the student roster but not on the MyGrad list (check whether they have left): ' + notInLinks + '</p>' : '');
     loadPages();
   }
 
@@ -1011,7 +1128,7 @@
       ? tipAttrs('Saves every row below that has a UW email filled in (or is marked graduate student) in one batch.')
       : '';
     var saveTip = typeof tipAttrs === 'function'
-      ? tipAttrs('Saves this instructor email and appointment type to the Instructors sheet and updates unsent pages.')
+      ? tipAttrs('Saves this instructor email and appointment type and updates unsent pages.')
       : '';
     var apptTip = typeof tipAttrs === 'function'
       ? tipAttrs('Defaults to the instructor appointment type recorded from the UW Course Evaluation Catalog (CEC).')
@@ -1060,7 +1177,7 @@
   function showPreview(p) {
     if (p && p.courseTitles) mergeCourseTitles(p.courseTitles);
     var h = '<div class="card" style="margin-top:8px"><p style="margin:0 0 6px"><strong>' + esc(p.summary) + '</strong></p>';
-    if (p.studentCount === 0) h += '<p class="warn">The Students sheet is empty, so no registration can match. Go to <a href="#studentsData">1. Student Roster</a>, click <strong>Update Students (MyGrad)</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
+    if (p.studentCount === 0) h += '<p class="warn">The student roster is empty, so no registration can match. Go to <a href="#studentsData">Student Roster</a>, click <strong>Update Students (MyGrad)</strong> and the MyGrad bookmarklet first, then Preview again.</p>';
     if (p.unmatched && p.unmatched.length) h += '<p class="warn">No Time Schedule match: ' + p.unmatched.map(esc).join(', ') + '</p>';
     if (p.missingCurricula && p.missingCurricula.length) h += '<p class="warn">Departments not found in the Time Schedule: ' + p.missingCurricula.map(esc).join(', ') + '</p>';
     if (p.pages && p.pages.length) {
@@ -1360,9 +1477,10 @@
         var nxt = document.getElementById('postLaunchNext');
         if (nxt) {
           var relHref = (DATA.appUrl || '') + '?view=release&q=' + encodeURIComponent(qCode);
-          nxt.innerHTML = '<div class="uw-next-card"><strong>Launched for ' + esc(qLabel) + '!</strong> ' + esc(okMsg) +
-            ' Once instructors begin submitting comments, review and release them here: ' +
-            '<a href="' + esc(relHref) + '" style="font-weight:700;color:var(--ok);margin-left:4px">Open Review &amp; Release for ' + esc(qLabel) + ' →</a></div>';
+          var relLink = !isLinkHidden('release')
+            ? (' Once instructors begin submitting comments, review and release them here: <a target="_top" href="' + esc(relHref) + '" style="font-weight:700;color:var(--ok);margin-left:4px">Open Release for ' + esc(qLabel) + ' →</a>')
+            : '';
+          nxt.innerHTML = '<div class="uw-next-card"><strong>Launched for ' + esc(qLabel) + '!</strong> ' + esc(okMsg) + relLink + '</div>';
         }
         loadPages();
       }).catch(function (e) {
@@ -1407,14 +1525,14 @@
       if (stEl && typeof c.studentCount === 'number') {
         if (c.studentCount === 0) {
           stEl.className = 'warnbox';
-          stEl.innerHTML = '<strong>Students sheet: 0 students.</strong> Load the Students sheet before importing course feedback registrations. <a href="#studentsData">Update Students</a>';
+          stEl.innerHTML = '<strong>Student roster: 0 students.</strong> Load the student roster before importing course feedback registrations. <a href="#studentsData">Update Students</a>';
         } else {
           stEl.className = 'note';
           var blankAdv = typeof c.blankAdvisorCount === 'number' ? c.blankAdvisorCount : 0;
           var blankLink = blankAdv > 0
             ? (' · <a href="#advisorAutoPopulateCard">' + blankAdv + ' blank advisor email' + (blankAdv === 1 ? '' : 's') + '</a>')
             : '';
-          stEl.innerHTML = '<strong>Students sheet: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong>' + blankLink;
+          stEl.innerHTML = '<strong>Student roster: ' + c.studentCount + ' student' + (c.studentCount === 1 ? '' : 's') + '.</strong>' + blankLink;
         }
       }
       if (c.sheetLinks) {
@@ -1440,6 +1558,9 @@
         : !c.launchOpen ? 'Launch opens on ' + c.opensLong + '. Until then you can import, add emails and check the list above; nothing is emailed.' + (noEmail.length ? ' ' + noEmail.length + ' page(s) still need an instructor email.' : '')
         : noEmail.length ? 'Launch is disabled: ' + noEmail.length + ' page(s) are missing an instructor email' + (missingNames ? ' (' + missingNames + ')' : '') + '. Add the emails above; they apply at once.'
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
+      renderRosterStepper(c);
+      renderRosterNextStep(c);
+      renderRosterHandoff(c.quarter || q());
       loadReview(false);
       applyAllButtonFreshness();
       updateNextStepHighlight();
@@ -1653,9 +1774,9 @@
     var matched = Array.isArray(res.matched) ? res.matched : [];
     var unresolved = Array.isArray(res.unresolved) ? res.unresolved : [];
     var syncUrl = taLaunchMyGradSyncUrl();
-    var syncLinkHtml = '<a target="_blank" rel="noopener" href="' + esc(syncUrl) + '"' +
-      tipAttrs('Opens the TA Allocation Launch Hub directly to Step A1 (B. MyGrad ID Sync) so you can run Sync MyGrad IDs.') +
-      '>Sync MyGrad IDs in Launch Hub (Step A1 &rarr; B) ↗</a>';
+    var syncLinkHtml = '<a target="_top" href="' + esc(syncUrl) + '"' +
+      tipAttrs('Opens Launch directly to the MyGrad ID Sync tool (Launch task A1).') +
+      '>Sync MyGrad IDs on Launch (Launch task A1)</a>';
     var missingSnap = Number(res.missingSnapshotCount || 0);
     var h = '<p style="margin:8px 0 6px;font-size:12.5px"><strong>' + matched.length + ' student(s) ready to auto-populate</strong> · ' +
       esc(res.alreadyPopulated || 0) + ' already populated · ' +
@@ -1663,14 +1784,14 @@
       esc(missingSnap) + ' without MyGrad snapshot (of ' + esc(res.totalStudents || 0) + ' total)' +
       (missingSnap > 0 ? (' · ' + syncLinkHtml) : '') + '.</p>';
     if (res.directoryError) {
-      h += '<p class="warnbox" style="margin:6px 0">' + esc(res.directoryError) + ' Matched against the Instructors tab only.</p>';
+      h += '<p class="warnbox" style="margin:6px 0">' + esc(res.directoryError) + ' Matched against saved instructor emails only.</p>';
     }
     if (matched.length) {
       h += '<table class="rows"><thead><tr><th style="width:28px"><span class="sr-only">Select</span></th><th>Student</th><th>MyGrad Advisor / Chair</th><th>Will Fill (Blank Cells Only)</th></tr></thead><tbody>' +
         matched.map(function (m, idx) {
           var fills = [];
-          if (m.fillAdvisor && m.suggestedAdvisorEmails) fills.push('<span class="pill ok">Advisor_Emails</span> ' + esc(m.suggestedAdvisorEmails));
-          if (m.fillChair && m.suggestedChairEmail) fills.push('<span class="role-pill">Chair_Email</span> ' + esc(m.suggestedChairEmail));
+          if (m.fillAdvisor && m.suggestedAdvisorEmails) fills.push('<span class="pill ok">Advisor</span> ' + esc(m.suggestedAdvisorEmails));
+          if (m.fillChair && m.suggestedChairEmail) fills.push('<span class="role-pill">Chair</span> ' + esc(m.suggestedChairEmail));
           return '<tr>' +
             '<td style="text-align:center"><input type="checkbox" class="adv-match-cb" data-idx="' + idx + '" checked aria-label="Select ' + esc(m.name || m.email) + '"></td>' +
             '<td>' + unifiedStudentLink(m.name, m.email) + '</td>' +
@@ -1680,10 +1801,11 @@
         }).join('') +
         '</tbody></table>' +
         '<div class="action-bar" style="margin-top:8px"><button type="button" id="btnApplyAdvisorMatches"' +
-          tipAttrs('Writes the selected blank Advisor_Emails and Chair_Email cells into the Students sheet without overwriting any existing values.') +
+          tipAttrs('Writes the selected blank advisor and chair email fields without overwriting any existing values.') +
+          ' data-tip-adv="Writes to Advisor_Emails and Chair_Email in the Students tab."' +
         '>Apply Matched Advisor Emails (' + matched.length + ')</button></div>';
     } else {
-      h += '<p class="muted" style="margin:6px 0">No blank Advisor_Emails or Chair_Email cells matched a faculty email. ' + syncLinkHtml + ' if students are missing snapshots.</p>';
+      h += '<p class="muted" style="margin:6px 0">No blank advisor or chair emails matched a faculty email. ' + syncLinkHtml + ' if students are missing snapshots.</p>';
     }
     if (unresolved.length) {
       h += '<details class="guide-acc" style="margin-top:8px" open><summary>Unresolved advisor / chair names (' + unresolved.length + ' student(s))</summary>' +
@@ -1733,11 +1855,11 @@
     }
     setBtnBusy(btn, true);
     setInlineMsg('advisorMatchMsg', 'Applying ' + selected.length + ' advisor email match(es)…', 'busy');
-    say('Applying matched advisor emails to Students sheet…');
+    say('Applying matched advisor emails to the student roster…');
     call('applyAutoPopulateAdvisorEmails', selected).then(function (res) {
       var okMsg = 'Updated ' + ((res && res.updated) || 0) + ' student row(s) (' +
-        ((res && res.updatedAdvisorCount) || 0) + ' Advisor_Emails, ' +
-        ((res && res.updatedChairCount) || 0) + ' Chair_Email; ' +
+        ((res && res.updatedAdvisorCount) || 0) + ' advisor, ' +
+        ((res && res.updatedChairCount) || 0) + ' chair; ' +
         ((res && res.skipped) || 0) + ' skipped).';
       setInlineMsg('advisorMatchMsg', okMsg, 'ok');
       say(okMsg, 'ok');
@@ -1751,6 +1873,7 @@
 
   ['qterm', 'qyear'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { setDatesMsg(''); if (q()) loadPages(); }); });
   if (DATA && DATA.quarter) setQ(DATA.quarter);
+  renderRosterHandoff(q());
   loadPages();
 </script>
   <div id="rosterTooltip" style="display:none" aria-hidden="true"></div>

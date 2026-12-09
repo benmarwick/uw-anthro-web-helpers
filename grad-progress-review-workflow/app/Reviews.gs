@@ -360,7 +360,12 @@ function finishReview_(reviewId, opts) {
   try {
     const pdf = generateReviewPdf_(reviewId, { enqueue: enqueue });
     if (!pdf) return;
-    updateRow_(C_().SHEETS.REVIEWS, r._row, { Status: 'COMPLETED', Final_PDF_ID: pdf.id, Updated_At: nowIso_() });
+    const upd = { Status: 'COMPLETED', Final_PDF_ID: pdf.id, Updated_At: nowIso_() };
+    if (r.PDF_Error) {
+      if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['PDF_Error']);
+      upd.PDF_Error = '';
+    }
+    updateRow_(C_().SHEETS.REVIEWS, r._row, upd);
     const people = [normEmail_(r.Student_Email)].concat(splitList_(r.Advisor_Emails));
     if (r.Chair_Email && people.indexOf(normEmail_(r.Chair_Email)) === -1) people.push(normEmail_(r.Chair_Email));
     people.forEach(function(p) {
@@ -371,6 +376,10 @@ function finishReview_(reviewId, opts) {
       }
     });
   } catch (err) {
+    try {
+      if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['PDF_Error']);
+      updateRow_(C_().SHEETS.REVIEWS, r._row, { PDF_Error: sanitizeText_(String(err.message || err || 'Could not generate PDF.'), 500), Updated_At: nowIso_() });
+    } catch (e) {}
     logError_('Reviews.finishReview', 'PDF or completion failed', { reviewId: reviewId, error: err.message });
     if (opts.fromRetry) throw err;   // the dead-letter queue counts the failed attempt
   }
@@ -385,7 +394,7 @@ function computeFlags_(student, review) {
   if (C_().EXPECTED_TTD_YEARS && year && year > C_().EXPECTED_TTD_YEARS && program === 'PHD') flags.push({ code: 'pastExpected', text: 'Past the expected time to degree: a plan to completion is required.' });
   if (year && year >= C_().GS_LIMIT_FLAG_FROM_YEAR[program]) flags.push({ code: 'nearLimit', text: 'Year ' + year + ' of a ' + C_().GS_LIMIT_YEARS[program] + '-year Graduate School limit. Policy 1.1: students nearing or past the limit "should be placed on Academic Alert". Record a decision.', needsDecision: true });
   if (!student.Chair_Email && program === 'PHD' && year >= 2) flags.push({ code: 'noChair', text: 'No committee Chair on record (Policy 4.2.4).' });
-  if (student.GPA !== '' && student.GPA !== undefined && Number(student.GPA) > 0 && Number(student.GPA) < 3.0) flags.push({ code: 'lowGpa', text: 'Cumulative GPA below 3.0 (MyGrad uses the Graduate School definition; checked 18 Nov 2026).' });
+  if (student.GPA !== '' && student.GPA !== undefined && Number(student.GPA) > 0 && Number(student.GPA) < 3.0) flags.push({ code: 'lowGpa', text: 'UW grade average below 3.0 (MyGrad uses the Graduate School definition; checked 18 Nov 2026).' });
   const sp = parseJson_(review.Student_Payload);
   if (sp.actualMeetings !== undefined && sp.actualMeetings !== '' && Number(sp.actualMeetings) === 0) flags.push({ code: 'noMeeting', text: 'No meeting with the advisor this year.' });
   const prior = readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
@@ -410,17 +419,30 @@ function programViewData(subfield) {
     return s && canReviewStudent_(email, s, r) && (!subfield || s.Subfield === subfield) &&
       ((r.Type === 'ANNUAL' && Number(r.Cycle) === year) || (r.Type === 'INTERIM' && ['PROGRAM_PENDING', 'ESCALATED', 'ADVISOR_PENDING', 'STUDENT_PENDING'].indexOf(r.Status) !== -1));
   });
-  if (!rows.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the GPC.');
+  if (!rows.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the Graduate Program Coordinator or alternate reviewer.');
+  const today = todayIso_();
+  let cycleDates = null;
+  try { cycleDates = annualCycleDates_(year); } catch (e) { cycleDates = null; }
   return {
     year: year,
+    todayIso: today,
+    dates: cycleDates,
     subfields: Object.keys(C_().SUBFIELD_COORDINATORS || {}),
     reviews: rows.map(function(r) {
       const s = students[normEmail_(r.Student_Email)];
-      const ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload);
+      const ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), rp = parseJson_(r.Response_Payload);
+      const pdfId = String(r.Final_PDF_ID || '').trim();
       return {
         reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
-        year: yearInProgram_(s.Entry_Quarter, quarterForDate_(todayIso_())), status: r.Status, escalatedFrom: r.Escalated_From || '',
-        due: r.Due_Date || '', recommendedRating: ap.recommendedRating || '', accomplishments: ap.accomplishments || '',
+        year: yearInProgram_(s.Entry_Quarter, quarterForDate_(today)), status: r.Status, escalatedFrom: r.Escalated_From || '',
+        due: r.Due_Date || '', stageStarted: r.Stage_Started || '', reminderCount: Number(r.Reminder_Count || 0),
+        lastReminder: r.Last_Reminder || '', skippedStage: r.Skipped_Stage || '',
+        alertSentDate: r.Alert_Sent_Date || '', updatedAt: r.Updated_At || '',
+        pdfFileId: pdfId, pdfUrl: pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : '',
+        pdfError: String(r.PDF_Error || '').trim(),
+        acknowledged: Boolean(rp.acknowledged), studentResponse: rp.responseText || '',
+        meetGpc: Boolean(rp.meetGpc), studentAckSignature: rp.signatureName || '',
+        recommendedRating: ap.recommendedRating || '', accomplishments: ap.accomplishments || '',
         milestoneDeterminations: ap.milestoneDeterminations || [], actionItems: ap.actionItems || [],
         benchmarkProgress: ap.benchmarkProgress || '', verdict: ap.verdict || '',
         developmentAreas: ap.developmentAreas || [], concerns: ap.concerns || {}, letterParagraph: ap.letterParagraph || '',
@@ -471,7 +493,7 @@ function saveProgramStage(reviewId, payload) {
   const action = f.statusAction !== undefined ? f.statusAction : pp.statusAction;
   const alertQuarter = f.alertQuarter !== undefined ? f.alertQuarter : pp.alertQuarter;
   if ((action === 'Alert' || action === 'Final Alert') && alertQuarter && !isKnownQuarter_(alertQuarter)) {
-    throw new Error('The Alert quarter "' + alertQuarter + '" is not a quarter with dates in CoreDates.gs. Use a code like AUT2027 or SUM2027 (later years need adding to the calendar).');
+    throw new Error('The Alert quarter "' + alertQuarter + '" is not in the app\'s UW calendar yet. Use a code like AUT2027 or SUM2027.');
   }
   let hasCalibNotes = false;
   let calibNotesVal = '';
@@ -667,4 +689,34 @@ function recordAlertSent(reviewId, dateIso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso))) throw new Error('Enter the date sent.');
   updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Alert_Sent_Date: dateIso });
   return true;
+}
+
+/* Wave AS Part 4: manually retries PDF generation for a review stuck in PDF_GENERATING. */
+function retryReviewPdf(reviewId) {
+  const x0 = reviewForReviewer_(reviewId);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const r = reviewById_(reviewId);
+    if (!r) throw new Error('Review not found.');
+    const existingId = String(r.Final_PDF_ID || '').trim();
+    if (r.Status === 'COMPLETED' && existingId) {
+      return { ok: true, alreadyCompleted: true, pdfFileId: existingId, pdfUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(existingId) + '/view' };
+    }
+    if (r.Status !== 'PDF_GENERATING') {
+      throw new Error('This review is not waiting for PDF generation.');
+    }
+    finishReview_(reviewId, { fromRetry: true });
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const updated = reviewById_(reviewId);
+    const newId = String((updated && updated.Final_PDF_ID) || '').trim();
+    if (!newId) {
+      const reason = String((updated && updated.PDF_Error) || 'PDF could not be generated.').trim();
+      throw new Error('Could not generate the PDF for ' + (x0.s.Name || r.Student_Email) + ': ' + reason);
+    }
+    return { ok: true, pdfFileId: newId, pdfUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(newId) + '/view' };
+  } finally {
+    lock.releaseLock();
+  }
 }

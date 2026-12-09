@@ -73,7 +73,7 @@ test('CF-1 editable email: RosterPage.html parses cleanly and wires editable sub
   assert(!html.includes('id="btnApplyAdvisorMatches" class="primary"'), '#btnApplyAdvisorMatches must share uniform outline styling');
   assert(html.includes("function taLaunchMyGradSyncUrl()"));
   assert(html.includes("section=mygrad-sync#subMyGrad"));
-  assert(html.includes("Sync MyGrad IDs in Launch Hub (Step A1 &rarr; B)"));
+  assert(html.includes("Sync MyGrad IDs on Launch (Launch task A1)"));
 
   const scripts = [];
   const re = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
