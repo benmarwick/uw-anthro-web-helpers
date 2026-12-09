@@ -148,7 +148,7 @@
     <div style="max-width:980px;margin:0 auto" class="row">
       <div>
         <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · GRADUATE TA APPLICATION</div>
-        <h1 style="margin:4px 0 2px;font-size:22px">Teaching Assistant Application (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <h1 style="margin:4px 0 2px;font-size:22px">Teaching Assistant Application (<span id="hdrCycle"><?= uwShellYearName_(cycleId) ?></span>)</h1>
       </div>
       <div style="text-align:right;font-size:13px">
         Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a><br>
@@ -172,11 +172,11 @@
       <div class="step" data-step="4">4. Uploads &amp; Review</div>
     </div>
 
-    <!-- STEP 1 -->
+    <!-- SECTION 1 -->
     <section class="section active card" id="sec-1">
-      <h2 style="margin-top:0;color:var(--primary)">Step 1: Applicant Profile, Standing &amp; Guaranteed Funding</h2>
+      <h2 style="margin-top:0;color:var(--primary)">1. Applicant Profile, Standing &amp; Guaranteed Funding</h2>
       <div class="tip">
-        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, check those quarters below. In Step 4, you will only be asked to upload your funding offer letter if the department does not already have one on file for you.
+        <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, check those quarters below. In Section 4, you will only be asked to upload your funding offer letter if the department does not already have one on file for you.
       </div>
       <div id="verifiedFundingStep1Banner" class="tip ok" style="display:none"></div>
       <div class="grid2">
@@ -192,7 +192,7 @@
             <option>Other UW Graduate Program</option>
           </select>
         </div>
-        <div><label>Seniority (<a class="ase-lnk" data-sec="A" target="_blank" href="#">ASE Part I-A-4</a>)</label>
+        <div><label>Seniority (<a class="ase-lnk" data-sec="A" target="_blank" href="#">Academic Student Employee (ASE) Document, Part I-A-4</a>)</label>
           <select id="seniority">
             <option value="Pre-comprehensive">Priority 3: Pre-comprehensive exam level</option>
             <option value="Obtained UW MA">Priority 2: Obtained UW MA / passed comps</option>
@@ -249,9 +249,9 @@
       </div>
     </section>
 
-    <!-- STEP 2 -->
+    <!-- SECTION 2 -->
     <section class="section card" id="sec-2">
-      <h2 style="margin-top:0;color:var(--primary)">Step 2: Prior UW Anthropology TA / RA History</h2>
+      <h2 style="margin-top:0;color:var(--primary)">2. Prior UW Anthropology TA / RA History</h2>
       <div class="tip">
         <strong>How this is used (<a class="ase-lnk" data-sec="C.3" target="_blank" href="#">ASE Part I C.3</a>):</strong> Students with 5 or fewer prior Anthropology TA/RA quarters rank ahead of students with 6 or more, and previously TA'ing a course automatically gives you <strong>Prior TA History</strong> eligibility for that course.
         We pre-filled rows found in department Time Schedule records. Please verify this list and add any missing TAships (such as courses with no quiz sections).
@@ -268,9 +268,9 @@
       </div>
     </section>
 
-    <!-- STEP 3 -->
+    <!-- SECTION 3 -->
     <section class="section card" id="sec-3">
-      <h2 style="margin-top:0;color:var(--primary)">Step 3: Declare Course Eligibility by Subfield</h2>
+      <h2 style="margin-top:0;color:var(--primary)">3. Declare Course Eligibility by Subfield</h2>
       <div class="tip">
         <strong>Tip:</strong> Check <em>all</em> criteria you meet so you are eligible for as many courses as possible. None of the three subfield tabs are individually required, so only check criteria in subfields you are qualified to TA.
         <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="SATISFIES means you meet the primary required qualification for a course (highest credential tier). RELEVANT TO means you have related coursework or skills and are considered after applicants who directly satisfy the criterion.">?</span>.
@@ -303,11 +303,11 @@
       </div>
     </section>
 
-    <!-- STEP 4 -->
+    <!-- SECTION 4 -->
     <section class="section card" id="sec-4">
-      <h2 style="margin-top:0;color:var(--primary)">Step 4: Supporting Documents &amp; Final Submission</h2>
+      <h2 style="margin-top:0;color:var(--primary)">4. Supporting Documents &amp; Final Submission</h2>
       <div class="tip">
-        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted. <span class="uw-help-dot" tabindex="0" role="note" data-tip="All uploads are stored in a FERPA-restricted department Drive folder visible only to the GPC and GPA. No UW transcript upload is needed because UW coursework is verified directly from university records.">?</span>
+        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted. <span class="uw-help-dot" tabindex="0" role="note" data-tip="All uploads are stored in a FERPA-restricted department Drive folder visible only to the Graduate Program Coordinator (GPC) and the Graduate Program Advisor. No UW transcript upload is needed because UW coursework is verified directly from university records.">?</span>
       </div>
       <div id="fundingOnFileBanner" class="tip ok" style="display:none"></div>
       <div id="fundingUploadWrap" class="upload-card gold-card">
@@ -427,7 +427,7 @@
       });
       const err1 = document.getElementById('step1ValErr');
       if (missing.length && showOnStep1 && err1) {
-        err1.textContent = 'Please complete your required Step 1 profile fields before continuing: ' + missing.join(', ') + '.';
+        err1.textContent = 'Please complete your required Section 1 profile fields before continuing: ' + missing.join(', ') + '.';
         err1.classList.add('show');
         if (firstBad && typeof firstBad.focus === 'function') firstBad.focus();
       } else if (err1 && !missing.length) {
@@ -636,7 +636,7 @@
       const parts = [];
       if (openRaw) parts.push('Opens: ' + formatIsoDateLabel(openRaw));
       if (dueRaw) parts.push('Due: ' + formatIsoDateLabel(dueRaw));
-      txt.innerHTML = '<strong>Application Window (' + esc(cycle.Cycle_ID || '') + '):</strong> ' + esc(parts.join(' · '));
+      txt.innerHTML = '<strong>Application Window (' + esc(typeof uwYearName === 'function' ? uwYearName(cycle.Cycle_ID || '') : (cycle.Cycle_ID || '')) + '):</strong> ' + esc(parts.join(' · '));
 
       const todayIso = new Date().toLocaleDateString('en-CA');
       const openIso = openRaw.slice(0, 10);
@@ -673,7 +673,7 @@
           el.textContent = 'Pre-filled from MyGrad (' + lbl + '). Confirm this matches your current standing, or update it if you recently passed comps, completed your research competency paper, passed your general exam, or entered with an external MA.';
         }
       } else {
-        el.textContent = 'Select your current ASE Part I-A-4 standing (contact the GPC if unsure).';
+        el.textContent = 'Select your current ASE Part I-A-4 standing (contact the Graduate Program Coordinator (GPC) if unsure).';
       }
     }
 
@@ -688,7 +688,8 @@
     function renderVerifiedFundingBanners(d) {
       const hasLetter = hasFundingLetterAlreadyOnFile(d);
       const vf = d && d.verifiedFunding;
-      const cycleLabel = (d && d.cycle && d.cycle.Cycle_ID) || 'this cycle';
+      const rawCycleId = (d && d.cycle && d.cycle.Cycle_ID) || '';
+      const cycleLabel = rawCycleId ? (typeof uwYearName === 'function' ? uwYearName(rawCycleId) : rawCycleId) : 'this academic year';
       const b1 = document.getElementById('verifiedFundingStep1Banner');
       const bOnFile = document.getElementById('fundingOnFileBanner');
 
@@ -702,7 +703,7 @@
           : [];
         const qPart = qLabels.length ? (' (' + esc(qLabels.join(', ')) + ')') : '';
         const msg = '<strong>Guaranteed funding offer letter already on file for ' + esc(cycleLabel) + qPart + ':</strong> ' +
-          'The department already has your funding offer letter on file, so you do not need to upload it again in Step 4.';
+          'The department already has your funding offer letter on file, so you do not need to upload it again in Section 4.';
         if (b1) {
           b1.innerHTML = msg;
           b1.style.display = 'block';
@@ -743,7 +744,7 @@
       if (provKeys.length || confirmCount) {
         const parts = [];
         if (prior && prior.sourceCycleId && (prior.carriedIds.length + prior.modifiedCarriedIds.length > 0)) {
-          parts.push('your ' + prior.sourceCycleId + ' application');
+          parts.push('your ' + (typeof uwYearName === 'function' ? uwYearName(prior.sourceCycleId) : prior.sourceCycleId) + ' application');
         }
         const hasTranscript = provKeys.some(k => prov[k].sources.indexOf('TRANSCRIPT') !== -1) || confirmCount > 0;
         const hasPriorTa = provKeys.some(k => prov[k].sources.indexOf('PRIOR_TA') !== -1);
@@ -764,11 +765,12 @@
 
       if (prior && prior.retiredItems && prior.retiredItems.length) {
         const itemsHtml = prior.retiredItems.map(it =>
-          '<li><strong>' + esc(it.subfield || '') + '</strong> (' + esc(it.criterionId) + '): ' + esc(it.priorLabel) + '</li>'
+          '<li><strong>' + esc(it.subfield || '') + '</strong>: ' + esc(it.priorLabel) + '</li>'
         ).join('');
+        const srcYearLabel = typeof uwYearName === 'function' ? uwYearName(prior.sourceCycleId) : prior.sourceCycleId;
         retiredWrap.innerHTML =
           '<details class="retired-box">' +
-          '<summary>' + prior.retiredItems.length + ' criterion(a) from your ' + esc(prior.sourceCycleId) +
+          '<summary>' + prior.retiredItems.length + ' criterion(a) from your ' + esc(srcYearLabel) +
           ' application were retired or replaced — click to view and check any replacement criteria below</summary>' +
           '<ul style="margin:8px 0 0;padding-left:18px">' + itemsHtml + '</ul>' +
           '</details>';
@@ -978,7 +980,8 @@
       ].filter(Boolean);
       const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
       const showFundingUpload = !alreadyHasLetter;
-      const cycleLabel = (APP && APP.cycle && APP.cycle.Cycle_ID) || 'this cycle';
+      const rawCycleId = (APP && APP.cycle && APP.cycle.Cycle_ID) || '';
+      const cycleLabel = rawCycleId ? (typeof uwYearName === 'function' ? uwYearName(rawCycleId) : rawCycleId) : 'this academic year';
       const wrapEl = document.getElementById('fundingUploadWrap');
       const pillEl = document.getElementById('fundingUploadPill');
       const noteEl = document.getElementById('fundingFileNote');
@@ -996,11 +999,11 @@
       if (noteEl && showFundingUpload) {
         noteEl.textContent = funded.length > 0
           ? 'Please upload your offer letter with details of your guaranteed funding before submitting.'
-          : ('Upload your offer letter only if you have guaranteed departmental funding for ' + cycleLabel + ' (and check your funded quarters in Step 1).');
+          : ('Upload your offer letter only if you have guaranteed departmental funding for ' + cycleLabel + ' (and check your funded quarters in Section 1).');
       }
       if (hintEl) {
         if (showFundingUpload && fFundFile && funded.length === 0) {
-          hintEl.innerHTML = 'You selected a funding offer letter, but no guaranteed funding quarters are checked in Step 1. <a href="#" onclick="goStep(1);return false;" style="color:var(--primary);font-weight:600">Go to Step 1 to check your funded quarters</a>.';
+          hintEl.innerHTML = 'You selected a funding offer letter, but no guaranteed funding quarters are checked in Section 1. <a href="#" onclick="goStep(1);return false;" style="color:var(--primary);font-weight:600">Go to Section 1 to check your funded quarters</a>.';
           hintEl.style.display = 'block';
         } else {
           hintEl.style.display = 'none';
@@ -1049,7 +1052,8 @@
       // Show mandatory pre-fill review confirmation gate whenever criteria were pre-filled on a new-cycle application
       const gate = document.getElementById('prefillConfirmGate');
       if (APP && !APP.existingApp && APP.hasPrefilledCriteria) {
-        const srcCycle = APP.priorPrefill && APP.priorPrefill.sourceCycleId ? APP.priorPrefill.sourceCycleId : '';
+        const srcCycleRaw = APP.priorPrefill && APP.priorPrefill.sourceCycleId ? APP.priorPrefill.sourceCycleId : '';
+        const srcCycle = srcCycleRaw ? (typeof uwYearName === 'function' ? uwYearName(srcCycleRaw) : srcCycleRaw) : '';
         document.getElementById('prefillConfirmText').textContent = srcCycle
           ? ('I have reviewed my pre-filled eligibility criteria from ' + srcCycle + ' (and UW records) and added any new coursework or qualifications earned since then.')
           : 'I have reviewed my pre-filled eligibility criteria from UW records and added any additional coursework or qualifications I meet.';
@@ -1097,10 +1101,10 @@
       if (mustBeComplete) {
         const missingProfile = validateStep1Fields(false);
         if (missingProfile.length) {
-          tellChangesNotSaved('Step 1 is missing: ' + missingProfile.join(', ') + '.');
+          tellChangesNotSaved('Section 1 is missing: ' + missingProfile.join(', ') + '.');
           showStep4Err(
-            'Missing required profile fields from Step 1 (' + esc(missingProfile.join(', ')) + '). ' +
-            '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Step 1</a>'
+            'Missing required profile fields from Section 1 (' + esc(missingProfile.join(', ')) + '). ' +
+            '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Section 1</a>'
           );
           return;
         }
@@ -1124,11 +1128,11 @@
       const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
       const alreadyHasLetter = hasFundingLetterAlreadyOnFile(APP);
       if (mustBeComplete && anyFunded && !fFund && !alreadyHasLetter) {
-        tellChangesNotSaved('Guaranteed funding is ticked in Step 1, but no offer letter is uploaded.');
+        tellChangesNotSaved('Guaranteed funding is ticked in Section 1, but no offer letter is uploaded.');
         if (CURRENT_STEP !== 4) goStep(4);
         showStep4Err(
-          'You checked guaranteed funding in Step 1, so please upload your offer letter (PDF or Word) above before submitting — or ' +
-          '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Step 1</a> if you do not have guaranteed funding.'
+          'You checked guaranteed funding in Section 1, so please upload your offer letter (PDF or Word) above before submitting — or ' +
+          '<a href="#" onclick="goStep(1);return false;" style="color:#991B1B;font-weight:700;text-decoration:underline">← Go back to Section 1</a> if you do not have guaranteed funding.'
         );
         return;
       }
@@ -1204,7 +1208,7 @@
           ].filter(Boolean);
           const emailNote = res.confirmationEmailSent
             ? (res.confirmationEmailRedirected
-                ? 'Safe Mode active: your confirmation email was routed to the GPC.'
+                ? 'Safe Mode active: your confirmation email was routed to the Graduate Program Coordinator.'
                 : 'A confirmation email has been sent to ' + esc((APP && APP.viewerEmail) || 'your @uw.edu address') + '.')
             : 'Your application is saved in department records.';
           const confirmCard = document.getElementById('submitConfirmCard');
@@ -1221,7 +1225,7 @@
                 '<li><strong>Documents on file:</strong> ' + esc(uploadedNamesForSummary.length ? uploadedNamesForSummary.join(' · ') : 'None uploaded') + '</li>' +
               '</ul>' +
               '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
-                '<strong>What happens next:</strong> 1. Funding verification by GPC &rarr; 2. ASE eligibility ranking across open courses &rarr; 3. Annual TA Appointment Offers (<code>TA-0</code>) sent by email.' +
+                '<strong>What happens next:</strong> 1. Funding verification by the Graduate Program Coordinator &rarr; 2. ASE eligibility ranking across open courses &rarr; 3. Annual TA Appointment Offers sent by email.' +
               '</div>';
             if (typeof confirmCard.scrollIntoView === 'function') {
               confirmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1264,17 +1268,19 @@
     google.script.run.withSuccessHandler(d => {
       APP = d;
       const loadedCid = (d && d.cycle && d.cycle.Cycle_ID) || REQUESTED_CYCLE_ID;
+      const loadedYearName = typeof uwYearName === 'function' ? uwYearName(loadedCid) : loadedCid;
+      const activePortalYearName = typeof uwYearName === 'function' ? uwYearName(d.activePortalCycleId || '') : (d.activePortalCycleId || '');
       if (loadedCid) {
         const hdrCyc = document.getElementById('hdrCycle');
-        if (hdrCyc) hdrCyc.textContent = loadedCid;
-        document.title = 'UW Anthropology — Graduate TA Application (' + loadedCid + ')';
+        if (hdrCyc) hdrCyc.textContent = loadedYearName;
+        document.title = 'UW Anthropology — Graduate TA Application (' + loadedYearName + ')';
       }
       const prevBar = document.getElementById('cyclePreviewBanner');
       if (prevBar) {
         if (d.isCyclePreview) {
-          prevBar.innerHTML = '<strong>Admin Cycle Preview (' + esc(loadedCid) + '):</strong> You opened this form for ' +
-            esc(loadedCid) + ' from Launch. The default student link (<code>?view=apply</code>) currently serves <strong>' +
-            esc(d.activePortalCycleId || '') + '</strong> until you click <strong>Make ' + esc(loadedCid) + ' the live academic year</strong> on Launch.';
+          prevBar.innerHTML = '<strong>Staff Academic Year Preview (' + esc(loadedYearName) + '):</strong> You opened this form for ' +
+            esc(loadedYearName) + ' from Launch. The default student link (<code>?view=apply</code>) currently serves <strong>' +
+            esc(activePortalYearName) + '</strong> until you click <strong>Make ' + esc(loadedYearName) + ' the live academic year</strong> on Launch.';
           prevBar.style.display = 'block';
         } else {
           prevBar.style.display = 'none';

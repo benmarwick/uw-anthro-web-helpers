@@ -487,7 +487,7 @@ test('AR5: the labels other pages quote match the buttons on Launch and the Work
   const launch = readApp('LaunchPage.html');
   const workbench = readApp('WorkbenchPage.html');
   assert(launch.includes("'>Make ' + esc(yearName(viewingCycle)) + ' the live academic year</button>'"));
-  assert(readApp('StudentApplyPage.html').includes("until you click <strong>Make ' + esc(loadedCid) + ' the live academic year</strong> on Launch."));
+  assert(readApp('StudentApplyPage.html').includes("until you click <strong>Make ' + esc(loadedYearName) + ' the live academic year</strong> on Launch."));
 
   assert(workbench.includes('>Send Course Notices (0 selected)</button>'));
   assert(workbench.includes("emailBtn.textContent = 'Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)';"));

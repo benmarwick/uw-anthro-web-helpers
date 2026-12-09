@@ -158,11 +158,11 @@ function applySafeModeEmailGuard_(params, settings, cycleOrId) {
   }
   const origTo = String(p.to || '').trim() || 'none';
   const origCc = String(p.cc || '').trim() || 'none';
-  const tag = '[DRY-RUN: would send to ' + origTo + ' cc:' + origCc + '] ';
+  const tag = '[SAFE MODE: would send to ' + origTo + ' cc:' + origCc + '] ';
   const gpcTarget = String(s.GPC_EMAIL || (typeof CONFIG !== 'undefined' ? CONFIG.GPC_EMAIL : '') || '').trim();
   const safeHtmlNotice =
     '<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#991B1B;background:#FEF2F2;border:1px solid #FECACA;padding:8px 12px;margin-bottom:14px;border-radius:4px;">' +
-    '<strong>' + escapeEmailHtml_(tag.trim()) + '</strong> — Safe-mode email lock redirected this message to ' + escapeEmailHtml_(gpcTarget) + ' and stripped CC.' +
+    '<strong>' + escapeEmailHtml_(tag.trim()) + '</strong> — Safe Mode redirected this message to ' + escapeEmailHtml_(gpcTarget) + ' and stripped CC.' +
     '</div>';
   return Object.assign({}, p, {
     to: gpcTarget,
@@ -251,7 +251,7 @@ function renderTaAllocEmail_(opts) {
 
   // Quiet 12px footer with Privacy Policy link, Reference ID, and reply routing
   const ref = opts.referenceId || 'TA-ALLOC';
-  const systemLabel = String(opts.systemLabel || '').trim() || 'TA Allocation & ASE Policy System';
+  const systemLabel = String(opts.systemLabel || '').trim() || 'TA Allocation & Academic Student Employee (ASE) Policy System';
   const resolvedSenderName = String(opts.senderName || '').trim() || senderDisplayName_(s);
   const privacyLink = el_('Privacy Policy', privacyUrl);
   html.push(

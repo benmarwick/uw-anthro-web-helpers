@@ -2074,18 +2074,19 @@
       const aseUrl = d.aseDocUrl || (appUrl + '?view=ase-doc');
       const cyc = d.cycle || {};
       const cid = String(cyc.Cycle_ID || '').trim() || '2027-28';
+      const yName = yearName(cid);
       const qSpan = [cyc.Quarter_AU || 'AUT', cyc.Quarter_WI || 'WIN', cyc.Quarter_SP || 'SPR'].join(', ');
       const dueDate = cyc.App_Due_Date || '[Set the application due date under Academic Year Dates below]';
       const gpcName = (d.gpc && d.gpc.name) || 'Graduate Program Coordinator';
       const gpcEmail = (d.gpc && d.gpc.email) || '';
       const draftText = [
-        'Subject: Call for ' + cid + ' Graduate TA Applications (' + qSpan + ') — Due ' + dueDate,
+        'Subject: Call for ' + yName + ' Graduate TA Applications (' + qSpan + ') — Due ' + dueDate,
         '',
         'Dear Anthropology Graduate Students,',
         '',
-        'Applications for ' + cid + ' Teaching Assistantships (' + qSpan + ') are now open. Please submit your application by ' + dueDate + '.',
+        'Applications for ' + yName + ' Teaching Assistantships (' + qSpan + ') are now open. Please submit your application by ' + dueDate + '.',
         '',
-        'Before applying, review the ' + cid + ' ASE Policy and Course Eligibility Criteria:',
+        'Before applying, review the ' + yName + ' Academic Student Employee (ASE) Document and Course Eligibility Criteria:',
         aseUrl,
         '',
         'Submit your TA application online here (sign in with your @uw.edu Google account):',
@@ -2934,7 +2935,7 @@
                   if (commUrl) {
                     acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(commUrl) + '"' + tipAttrs('Open this student\'s supervisory committee page directly in MyGrad.') + '>MyGrad Committee ↗</a>');
                   }
-                  acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(p37Href) + '"' + tipAttrs('Open this student\'s Unified Profile and pre-fill a UW Policy 3.7 Academic Notification.') + '>Draft Policy 3.7 Notice →</a>');
+                  acts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(p37Href) + '"' + tipAttrs('Open this student\'s record and pre-fill a UW Policy 3.7 Academic Notification.') + '>Draft Policy 3.7 Notice →</a>');
                   return '<tr>' +
                     '<td>' + studentProfileLink(s.name || s.email, s.email, appUrl) + '<div class="muted" style="font-size:11px">' + esc(s.email) + '</div></td>' +
                     '<td>' + statusTag + '</td>' +

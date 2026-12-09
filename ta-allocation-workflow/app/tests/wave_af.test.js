@@ -463,7 +463,8 @@ test('AF7: RosterImport course title resolution & profile/email fields; RosterPa
   [
     // Wave AQ3: sign-out now lives in the shared top banner, not in the page header.
     '#4B2E83', '#85754D', "renderGprAdminNav_('roster', viewerEmail)", 'target="_top"',
-    'Launch Hub', 'id="refreshRosterBtn"', 'id="rosterTooltip"',
+    // Wave AS Part 4: the header link reads "Launch" (the page's agreed name), so the link's id is checked.
+    'id="taLaunchLink"', 'id="refreshRosterBtn"', 'id="rosterTooltip"',
     'formatCourseWithTitleTip', 'unifiedStudentLink', 'setBtnBusy', 'uw-spin',
     'prefers-reduced-motion', 'guide-acc', 'id="datesMsg"', 'id="launchStatusMsg"'
   ].forEach(tok => {

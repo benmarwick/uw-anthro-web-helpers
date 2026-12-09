@@ -289,7 +289,7 @@ test('AQ3: the Workbench and the ASE Document Editor are headed by their page na
   const editor = readApp('CurationPage.html');
   assert(editor.includes('font-size:22px">ASE Document Editor<span id="hdrCycle" hidden>'), 'ASE Document Editor heading');
   assert(!editor.includes('Curate Faculty Updates') && !editor.includes('GPC CURATION CONSOLE'), 'Old editor heading is gone');
-  assert(readApp('WebApp.gs').includes("title: 'UW Anthropology — ASE Document Editor (' + cycleId + ')'"), 'The browser tab uses the page name too');
+  assert(readApp('WebApp.gs').includes("title: 'UW Anthropology — ASE Document Editor (' + yearTitle + ')'"), 'The browser tab uses the page name too');
 });
 
 // ---------------------------------------------------------------------------

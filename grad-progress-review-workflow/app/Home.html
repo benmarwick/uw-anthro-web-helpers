@@ -78,10 +78,10 @@
     document.body.className = 'theme-cf';
     document.title = 'Grad Student Course Feedback (Student View) · UW Anthropology';
     call('myCourseFeedback').then(function (d) {
-      document.getElementById('sub').textContent = 'Read-only coursework notes from your instructors, released after the GPC reads them.';
+      document.getElementById('sub').textContent = 'Read-only coursework notes from your instructors, released after the Graduate Program Coordinator (GPC) reads them.';
       var h = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes from your class instructors. Each note names one thing you did well and one suggestion for what to work on next.</p></div>' +
-        '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA/ASE evaluations, and separate from your annual progress review form.</p></div></div></div>';
+        '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA / Academic Student Employee (ASE) evaluations, and separate from your annual progress review form.</p></div></div></div>';
       var byYear = {};
       var yearOrder = [];
       function ensureYear(key) {
@@ -127,7 +127,7 @@
     call('adviseesCourseFeedback').then(function (list) {
       var intro = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Advisor View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes written by your advisees\' class instructors. No form needs to be filled out on this page.</p></div>' +
-        '<div class="scope-col not-this"><h3>Separate systems (not an action form)</h3><p>This is separate from TA/ASE employment evaluations (purple system) and separate from your spring Graduate Student Annual Review advisor evaluation (deep navy system).</p></div></div></div>';
+        '<div class="scope-col not-this"><h3>Separate systems (not an action form)</h3><p>This is separate from TA / Academic Student Employee (ASE) employment evaluations (purple system) and separate from your spring Graduate Student Annual Review advisor evaluation (deep navy system).</p></div></div></div>';
       if (!list.length) {
         main.innerHTML = intro + '<p class="muted">No course feedback has been released for your advisees yet.</p>';
         return;
@@ -184,7 +184,7 @@
         '</div>';
       var toolbar = '<div class="home-toolbar no-print">' +
         '<input type="search" id="coordSearch" class="home-search" placeholder="Filter students by name, subfield, or rating…" aria-label="Filter students">' +
-        '<a class="top-link-btn" href="' + esc(progHref) + '" data-tip="Open the Program Stage and Calibration page to record final ratings and release letters">Open Program Stage &amp; Calibration →</a>' +
+        '<a class="top-link-btn" href="' + esc(progHref) + '" target="_top" data-tip="Open the Annual Review page to record final ratings and release letters">Open Annual Review →</a>' +
         '</div>';
       var note = '<div class="note">Course feedback levels are relative to each student\'s stage, are not averaged, and are never compared across instructors or students.</div>';
       var cards = (list || []).length ? list.map(function (s) {

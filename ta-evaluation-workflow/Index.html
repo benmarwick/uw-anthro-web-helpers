@@ -278,7 +278,7 @@
     <div class="header-inner">
       <div class="header-top">
         <div>
-          <div class="eyebrow">UW Anthropology &middot; TA / ASE Employment Evaluation (Personnel File)</div>
+          <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation (Personnel File)</div>
           <h1><?= stageTitle ?></h1>
           <p class="sub"><?= row.courseCode ?> (<?= row.term ?>) &middot; TA: <?= row.taName ?> &middot; Role: <?= roleText ?></p>
         </div>
@@ -428,7 +428,7 @@
           <div class="policy-body">
             <p>The UW Graduate School requires ASEs to be evaluated during their first two assignments, and Anthropology expects an evaluation every quarter. <strong>Per Executive Order 28, instructors must discuss and review their evaluation with the TA.</strong></p>
             <p>Criteria follow <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1</a>, <a href="https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/" target="_blank" rel="noopener">Executive Order 28</a>, and the department's <a href="https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?usp=sharing" target="_blank" rel="noopener">Working Together Guide</a>.</p>
-            <p>Completed evaluations are placed in the ASE personnel file under <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">UAW Contract Article 22</a>, which gives ASEs the right to inspect, respond, and request corrections. Questions: <a href="mailto:agp-advisor@uw.edu">agp-advisor@uw.edu</a>.</p>
+            <p>Completed evaluations are placed in the ASE personnel file under <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">UAW Contract Article 22</a>, which gives ASEs the right to inspect, respond, and request corrections. Questions: Graduate Program Advisor (<a href="mailto:agp-advisor@uw.edu">agp-advisor@uw.edu</a>).</p>
           </div>
         </details>
 
@@ -668,7 +668,7 @@
     </div>
 
     <div class="next-callout">
-      <strong>What happens next:</strong> Submitting sends your self-evaluation and time sheet to <strong><?= row.profName ?></strong> for Step 3 final sign-off. Once they sign, the finalized PDF will be emailed to you, your instructor, and <?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>.
+      <strong>What happens next:</strong> Submitting sends your self-evaluation and time sheet to <strong><?= row.profName ?></strong> for Step 3 final sign-off. Once they sign, the finalized PDF will be emailed to you, your instructor, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>).
     </div>
 
     <div class="actions">
@@ -744,7 +744,7 @@
     </div>
 
     <div class="next-callout">
-      <strong>What happens next:</strong> Submitting finalizes this evaluation. Within 1&ndash;5 minutes, a signed UW PDF will be archived in Drive and emailed to <strong><?= row.profEmail ?></strong>, <strong><?= row.taEmail ?></strong>, and <strong><?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?></strong>.
+      <strong>What happens next:</strong> Submitting finalizes this evaluation. Within 1&ndash;5 minutes, a signed UW PDF will be archived by the department and emailed to <strong><?= row.profEmail ?></strong>, <strong><?= row.taEmail ?></strong>, and the Graduate Program Advisor (<strong><?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?></strong>).
     </div>
 
     <div class="actions">
@@ -1067,9 +1067,9 @@
                   '2. Once finalized, the signed PDF will be emailed to you, your instructor, and ' + escHtml(EVAL_META.ccEmail) + '.</div>';
               } else {
                 detail = '<p style="margin-bottom:10px;">All three steps are complete for <strong>' + escHtml(EVAL_META.course) + '</strong> (Ref: ' + escHtml(EVAL_META.id) + ').</p>' +
-                  '<div class="next-callout" style="text-align:left;"><strong>PDF Delivery:</strong> Within 1&ndash;5 minutes, the signed PDF will be archived in Drive and emailed to:<br>' +
-                  '&bull; ' + escHtml(EVAL_META.profEmail) + '<br>&bull; ' + escHtml(EVAL_META.taEmail) + '<br>&bull; ' + escHtml(EVAL_META.ccEmail) + ' (ASE Personnel File)<br>' +
-                  '<span style="color:var(--uw-muted);font-size:12.5px;">If the email does not arrive after 10 minutes, contact ' + escHtml(EVAL_META.coordEmail) + '.</span></div>';
+                  '<div class="next-callout" style="text-align:left;"><strong>PDF Delivery:</strong> Within 1&ndash;5 minutes, the signed PDF will be archived by the department and emailed to:<br>' +
+                  '&bull; ' + escHtml(EVAL_META.profEmail) + '<br>&bull; ' + escHtml(EVAL_META.taEmail) + '<br>&bull; ' + escHtml(EVAL_META.ccEmail) + ' (Graduate Program Advisor, ASE Personnel File)<br>' +
+                  '<span style="color:var(--uw-muted);font-size:12.5px;">If the email does not arrive after 10 minutes, contact the Graduate Program Coordinator (' + escHtml(EVAL_META.coordEmail) + ').</span></div>';
               }
               body.innerHTML =
                 '<div style="text-align:center;padding:24px 12px;">' +

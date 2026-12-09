@@ -293,11 +293,11 @@
       '</tbody></table><p class="muted">Levels are relative to the student\'s stage, are not averaged, and are not compared across instructors or students.</p>';
     (rec.comments || []).forEach(function (c) {
       h += '<div class="card"><h3>' + esc(c.course) + ' <span class="muted">' + esc(c.quarterLabel || c.quarter) + ' · ' + esc(c.instructors) + '</span></h3><p><strong>Did well:</strong> ' + nl2br(c.strength) +
-        '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>' + (c.gpcNote ? '<p class="muted"><strong>Note from the GPC:</strong> ' + nl2br(c.gpcNote) + '</p>' : '') + '</div>';
+        '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>' + (c.gpcNote ? '<p class="muted"><strong>Note from the Graduate Program Coordinator (GPC):</strong> ' + nl2br(c.gpcNote) + '</p>' : '') + '</div>';
     });
     if (rec.nextSteps && rec.nextSteps.length) h += '<h3>All next steps</h3><ul>' + rec.nextSteps.map(function (n) { return '<li>' + esc(n.course) + ': ' + esc(n.nextStep) + '</li>'; }).join('') + '</ul>';
     if (rec.flags && rec.flags.length) h += '<h3>Follow-up conversations</h3><ul>' + rec.flags.map(function (f) { return '<li>' + esc(f.quarterLabel || f.quarter) + ': ' + esc(f.outcome) + (f.contactDate ? ' (' + esc(f.contactDate) + ')' : '') + '</li>'; }).join('') + '</ul>';
-    if (rec.synthesis) h += '<div class="note"><strong>From the GPC:</strong> ' + nl2br(rec.synthesis) + '</div>';
+    if (rec.synthesis) h += '<div class="note"><strong>From the Graduate Program Coordinator (GPC):</strong> ' + nl2br(rec.synthesis) + '</div>';
     return h;
   }
 </script>

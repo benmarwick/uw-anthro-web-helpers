@@ -113,7 +113,7 @@ function composeAssignmentEmail_(asg, opts) {
     et_('Review '),
     el_('Working Together for Student Success', settings.WORKING_TOGETHER_GUIDE_URL),
     et_(' and the '),
-    el_('UW / UAW Local 4121 ASE Contract', settings.UAW_CONTRACT_URL),
+    el_('UW / UAW Local 4121 Academic Student Employee (ASE) Contract', settings.UAW_CONTRACT_URL),
     et_(' before the contract begins. For Denny Hall 4th floor loft desk space in ' + qFull + ', contact ' + settings.DESK_EMAIL + '.')
   );
 
@@ -683,7 +683,7 @@ function validateDeclinePayload_(decision, declineReason, studentNote) {
   const reason = String(declineReason || '').trim();
   const note = String(studentNote || '').trim();
   if (dec !== 'ACCEPTED' && dec !== 'DECLINED') {
-    return { ok: false, error: 'Decision must be ACCEPTED or DECLINED.' };
+    return { ok: false, error: 'Decision must be accept or decline.' };
   }
   if (dec === 'ACCEPTED') {
     return { ok: true, declineReason: '', studentNote: note, isExternalFunding: false };
@@ -729,7 +729,7 @@ function composeDeclineAlertEmail_(asg, opts) {
   const afterParas = [
     epara_(
       et_('Open the '),
-      workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+      workbenchUrl ? el_('Workbench', workbenchUrl) : et_('Workbench'),
       et_(' to assign a replacement and verify guaranteed-funding coverage.')
     )
   ];
@@ -737,8 +737,8 @@ function composeDeclineAlertEmail_(asg, opts) {
     afterParas.unshift(
       epara_(
         eb_('External funding noted: '),
-        et_('Review and update Funding_Exception_Note in the '),
-        workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+        et_('Review and update the funding exception note in the '),
+        workbenchUrl ? el_('Workbench', workbenchUrl) : et_('Workbench'),
         et_(' so guaranteed-funding coverage reflects this exception.')
       )
     );
@@ -1086,20 +1086,21 @@ function composeAnnualOfferEmail_(offerRow, opts) {
   const studentName = String(row.Student_Name || row.studentName || studentEmail).trim();
   const taFirst = firstNameOf_(studentName);
   const cycleId = String(row.Cycle_ID || row.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const offeredQuarters = splitAnnualQuarterList_(row.Offered_Quarters || row.offeredQuarters);
   const guaranteedQuarters = splitAnnualQuarterList_(row.Guaranteed_Funding_Quarters || row.guaranteedQuarters);
-  const quartersDisplay = formatAnnualQuartersDisplay_(offeredQuarters) || ('the ' + cycleId + ' academic year');
+  const quartersDisplay = formatAnnualQuartersDisplay_(offeredQuarters) || ('the ' + yearName + ' academic year');
   const guaranteedDisplay = formatAnnualQuartersDisplay_(guaranteedQuarters);
   const token = String(row.Offer_Token || row.offerToken || '').trim();
   const appUrl = String(o.appUrl || (typeof getAppUrl_ === 'function' ? getAppUrl_() : settings.APP_URL) || '').replace(/\/+$/, '');
   const offerUrl = o.offerUrl || (token && appUrl ? (appUrl + '?view=offer&type=annual&token=' + encodeURIComponent(token)) : '');
 
   const subject = (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') +
-    ' Annual TA Appointment Offer for ' + cycleId;
+    ' Annual TA Appointment Offer for ' + yearName;
 
   const openingPara = epara_(
     et_('I am pleased to offer you a Teaching Assistant (TA) appointment in the UW Department of Anthropology for the '),
-    eb_(cycleId),
+    eb_(yearName),
     et_(' academic year for the following quarter(s): '),
     eb_(quartersDisplay),
     et_('.')
@@ -1126,7 +1127,7 @@ function composeAnnualOfferEmail_(offerRow, opts) {
     et_('Before your appointment begins, please review '),
     el_('Working Together for Student Success', settings.WORKING_TOGETHER_GUIDE_URL || CONFIG.WORKING_TOGETHER_GUIDE_URL),
     et_(' and the '),
-    el_('UW / UAW Local 4121 ASE Contract', settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL),
+    el_('UW / UAW Local 4121 Academic Student Employee (ASE) Contract', settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL),
     et_('.')
   );
 
@@ -1163,6 +1164,7 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
   const studentEmail = String(o.studentEmail || row.Student_Email || row.studentEmail || '').trim().toLowerCase();
   const studentName = String(row.Student_Name || row.studentName || studentEmail).trim();
   const cycleId = String(row.Cycle_ID || row.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const quartersDisplay = formatAnnualQuartersDisplay_(row.Offered_Quarters || row.offeredQuarters) || 'unspecified quarters';
   const guaranteedDisplay = formatAnnualQuartersDisplay_(row.Guaranteed_Funding_Quarters || row.guaranteedQuarters) || 'None';
   const declineReason = String(o.declineReason || row.Decline_Reason || '').trim() || '(not specified)';
@@ -1174,7 +1176,7 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
     epara_(
       eb_(studentName),
       et_(' (' + studentEmail + ') declined the annual TA appointment offer for '),
-      eb_(cycleId),
+      eb_(yearName),
       et_(' (' + quartersDisplay + ').')
     ),
     epara_(
@@ -1187,7 +1189,7 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
   const afterParas = [
     epara_(
       et_('Open the '),
-      workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+      workbenchUrl ? el_('Workbench', workbenchUrl) : et_('Workbench'),
       et_(' to reassign affected slots and review guaranteed-funding coverage.')
     )
   ];
@@ -1195,8 +1197,8 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
     afterParas.unshift(
       epara_(
         eb_('External funding noted: '),
-        et_('Review and update Funding_Exception_Note in the '),
-        workbenchUrl ? el_('Allocation Workbench', workbenchUrl) : et_('Allocation Workbench'),
+        et_('Review and update the funding exception note in the '),
+        workbenchUrl ? el_('Workbench', workbenchUrl) : et_('Workbench'),
         et_(' so guaranteed-funding coverage reflects this exception.')
       )
     );
@@ -1212,7 +1214,7 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
 
   return {
     to: settings.GPC_EMAIL,
-    subject: (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') + ' Annual TA Offer Declined (' + cycleId + '): ' + studentName,
+    subject: (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') + ' Annual TA Offer Declined (' + yearName + '): ' + studentName,
     body: rendered.body,
     htmlBody: rendered.htmlBody,
     senderName: rendered.senderName,
@@ -1226,7 +1228,7 @@ function sendAnnualOfferEmail(payload) {
   const settings = getSettings_();
   const targetCycle = String(p.cycleId || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
   const studentEmail = String(p.studentEmail || '').trim().toLowerCase();
-  if (!studentEmail) throw new Error('studentEmail is required to send an annual TA appointment offer.');
+  if (!studentEmail) throw new Error('A student email address is required to send an annual TA appointment offer.');
 
   const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
   if (lock && !lock.tryLock(20000)) {
@@ -1240,7 +1242,8 @@ function sendAnnualOfferEmail(payload) {
 
     const offeredQuarters = splitAnnualQuarterList_(p.offeredQuarters || (cand && cand.offeredQuarters) || []);
     if (!offeredQuarters.length) {
-      throw new Error('At least one offered quarter is required for ' + studentEmail + ' in cycle ' + targetCycle + '.');
+      const targetYearLabel = typeof uwShellYearName_ === 'function' ? uwShellYearName_(targetCycle) : targetCycle.replace(/-DRYRUN$/i, ' (test)');
+      throw new Error('At least one offered quarter is required for ' + studentEmail + ' in academic year ' + targetYearLabel + '.');
     }
     const guaranteedQuarters = splitAnnualQuarterList_(p.guaranteedQuarters || (cand && cand.guaranteedQuarters) || []);
     const studentName = String(p.studentName || (cand && cand.studentName) || studentEmail).trim();

@@ -776,7 +776,7 @@ function importLegacyManualEditAssignments(legacySheetId, options) {
   const dryRunCycleId = String(opts.cycleId || opts.dryRunCycleId || (isDryRunCycleId_(activeCycleId) ? activeCycleId : '2026-27-DRYRUN')).trim();
 
   if (!isDryRunCycleId_(dryRunCycleId) && opts.allowLive !== true) {
-    throw new Error('Refusing to overwrite non-dry-run live cycle "' + dryRunCycleId + '". Pass a -DRYRUN Cycle_ID or allowLive: true.');
+    throw new Error('Cannot overwrite the live academic year "' + dryRunCycleId + '". Choose a test academic year instead.');
   }
 
   // Lock Safe Mode first before writing dry-run assignments
@@ -933,7 +933,7 @@ function importLegacyDryRunCycle(legacySheetId, options) {
   const opts = options || {};
   const dryRunCycleId = String(opts.cycleId || '2026-27-DRYRUN').trim();
   if (!isDryRunCycleId_(dryRunCycleId)) {
-    throw new Error('Dry-run import requires a Cycle_ID ending with "-DRYRUN" (got "' + dryRunCycleId + '").');
+    throw new Error('Test import requires a test academic year (got "' + dryRunCycleId + '").');
   }
 
   const settings = getSettings_();
@@ -974,7 +974,7 @@ function importLegacyDryRunCycle(legacySheetId, options) {
   const legacySs = SpreadsheetApp.openById(sheetId);
   const legacySh = legacySs.getSheetByName(sheetName);
   if (!legacySh || legacySh.getLastRow() < 2) {
-    throw new Error('Legacy response tab "' + sheetName + '" is empty or not found in spreadsheet ' + sheetId);
+    throw new Error('The legacy form responses sheet ("' + sheetName + '") is empty or could not be found.');
   }
   const rawValues = legacySh.getDataRange().getValues();
   const headers = rawValues.shift().map(function (h) { return String(h || '').trim(); });
@@ -1110,7 +1110,7 @@ function cleanupDryRunCycle(cycleId) {
   const isDryStatus = targetRow && String(targetRow.Status || '').toUpperCase().trim() === 'DRY_RUN';
 
   if (!isDryRunCycleId_(targetCycleId) && !isDryStatus) {
-    throw new Error('Refusing cleanup: "' + targetCycleId + '" is not a DRY_RUN cycle.');
+    throw new Error('Cannot remove "' + targetCycleId + '" because it is not a test academic year.');
   }
 
   const tabsToClean = [

@@ -521,28 +521,71 @@
     return Array.isArray(DATA.hiddenLinkIds) && DATA.hiddenLinkIds.indexOf(id) !== -1;
   }
 
-  function rosterStepModel(c) {
+  /* Wave AS Part 4: the counts behind the stepper, from the saved course pages for the chosen quarter
+     and the server's counts of comments and yearly records (feedbackProgress). A step is done only
+     when its count is complete. */
+  function rosterState(c) {
     var rows = (c && c.requests) || [];
     var active = rows.filter(function (r) { return r.status !== 'REISSUED' && r.status !== 'CLOSED'; });
-    var waiting = active.filter(function (r) { return r.status === 'NOT_STARTED'; });
-    var missingEmail = waiting.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); });
-    var submitted = active.filter(function (r) { return r.status === 'SUBMITTED'; });
-    var sentOrDraft = active.filter(function (r) { return r.status === 'SENT' || r.status === 'DRAFT' || r.status === 'NOT_MY_COURSE'; });
-    var setupDone = Number((c && c.studentCount) || 0) > 0 && active.length > 0 && missingEmail.length === 0;
-    var collectDone = active.length > 0 && waiting.length === 0 && sentOrDraft.length === 0 && submitted.length > 0;
+    var notSent = active.filter(function (r) { return r.status === 'NOT_STARTED'; });
+    var progress = (c && c.feedbackProgress) || {};
+    var st = {};
+    st.students = Number((c && c.studentCount) || 0);
+    st.pages = active.length;
+    st.notSent = notSent.length;
+    st.missingEmail = notSent.filter(function (r) { return (r.missing || []).length > 0 || !String(r.emails || '').trim(); }).length;
+    st.submitted = active.filter(function (r) { return r.status === 'SUBMITTED'; }).length;
+    st.open = active.filter(function (r) { return r.status === 'SENT' || r.status === 'DRAFT' || r.status === 'NOT_MY_COURSE'; }).length;
+    st.comments = Number(progress.comments || 0);
+    st.commentsUnreleased = Number(progress.unreleased || 0);
+    st.commentsNeedCheck = Number(progress.needsCheck || 0);
+    st.records = Number(progress.records || 0);
+    st.recordsUnreleased = Number(progress.recordsUnreleased || 0);
+    st.recordsMissingPdf = Number(progress.recordsMissingPdf || 0);
+    st.setupDone = st.students > 0 && st.pages > 0 && st.missingEmail === 0;
+    st.allSent = st.pages > 0 && st.notSent === 0;
+    st.collectDone = st.allSent && st.open === 0 && st.submitted > 0;
+    st.releaseDone = st.collectDone && st.comments > 0 && st.commentsUnreleased === 0 && st.commentsNeedCheck === 0;
+    st.recordsDone = st.records > 0 && st.recordsUnreleased === 0 && st.recordsMissingPdf === 0;
+    return st;
+  }
+
+  /* The current step is the first one that is not done. When all four are done, none is current. */
+  function rosterCurrentStep(st) {
+    if (!st.setupDone) return 1;
+    if (!st.collectDone) return 2;
+    if (!st.releaseDone) return 3;
+    if (!st.recordsDone) return 4;
+    return 0;
+  }
+
+  function rosterStepModel(c) {
+    var st = rosterState(c);
+    var current = rosterCurrentStep(st);
     var qCode = (c && c.quarter) || q();
-    var current = 1;
-    if (!setupDone) current = 1;
-    else if (!collectDone) current = 2;
-    else current = 3;
     var relHref = (DATA.appUrl || '') + '?view=release&q=' + encodeURIComponent(qCode);
     var recHref = relHref + '&tab=records';
+    var setupMeta = st.pages ? (st.pages + ' course page' + (st.pages === 1 ? '' : 's')) : 'Import courses';
+    var collectMeta = '';
+    if (st.pages && st.notSent) collectMeta = st.notSent + ' not sent yet';
+    else if (st.pages) collectMeta = st.submitted + ' of ' + st.pages + ' submitted';
+    var releaseMeta = st.comments ? ((st.comments - st.commentsUnreleased) + ' of ' + st.comments + ' released') : 'No comments yet';
+    var recordsMeta = st.records ? ((st.records - st.recordsUnreleased) + ' of ' + st.records + ' released') : 'Not assembled yet';
     return [
-      { num: 1, title: 'Roster Setup', done: setupDone, current: current === 1, meta: active.length ? (active.length + ' course page' + (active.length === 1 ? '' : 's')) : 'Import courses', anchor: '#studentsData' },
-      { num: 2, title: 'Collect Feedback', done: collectDone, current: current === 2, meta: active.length ? (waiting.length ? (waiting.length + ' ready to send') : (submitted.length + ' of ' + active.length + ' submitted')) : '', anchor: '#checkBeforeLaunch' },
-      { num: 3, title: 'Review & Release', done: false, current: current === 3, meta: submitted.length ? (submitted.length + ' submitted') : 'Open Release', linkId: 'release', href: relHref },
-      { num: 4, title: 'Yearly Records', done: false, current: false, meta: 'Spring week 2', linkId: 'release', href: recHref }
+      { num: 1, title: 'Roster Setup', done: st.setupDone, current: current === 1, meta: setupMeta, anchor: '#studentsData' },
+      { num: 2, title: 'Collect Feedback', done: st.collectDone, current: current === 2, meta: collectMeta, anchor: '#checkBeforeLaunch' },
+      { num: 3, title: 'Review & Release', done: st.releaseDone, current: current === 3, meta: releaseMeta, linkId: 'release', href: relHref },
+      { num: 4, title: 'Yearly Records', done: st.recordsDone, current: current === 4, meta: recordsMeta, linkId: 'release', href: recHref }
     ];
+  }
+
+  /* Wave AS Part 4: the hand-off to Release is due whenever the saved pages say every course page for
+     the quarter has been sent, not only right after pressing Launch. */
+  function rosterHandoffDue(c) {
+    var st = rosterState(c);
+    if (!st.allSent) return { due: false, text: '' };
+    var text = 'All ' + st.pages + ' course page' + (st.pages === 1 ? ' is' : 's are') + ' sent (' + st.submitted + ' submitted so far). Comments are checked and released on Release.';
+    return { due: true, text: text };
   }
 
   function renderRosterStepper(c) {
@@ -594,7 +637,7 @@
       return { kind: 'ok', heading: 'Next step: review submitted comments on Release', text: submitted.length + ' of ' + active.length + ' course page' + (active.length === 1 ? '' : 's') + ' for ' + qLabel + ' are submitted' + (open.length ? (' (' + open.length + ' still open)') : '') + '.', href: DATA.appUrl + '?view=release&q=' + encodeURIComponent(c.quarter || q()), linkText: 'Open Release →' };
     }
     if (open.length) {
-      var dueTxt = (c && c.window && c.window.due) ? (' (due ' + c.window.due + ')') : '';
+      var dueTxt = (c && c.dueLong) ? (' (due ' + c.dueLong + ')') : '';
       return { kind: 'ok', heading: 'Invitations sent for ' + qLabel, text: 'Waiting on ' + open.length + ' instructor course page' + (open.length === 1 ? '' : 's') + dueTxt + '.' };
     }
     return { kind: 'ok', heading: 'Roster setup complete for ' + qLabel, text: 'All ' + active.length + ' course page' + (active.length === 1 ? '' : 's') + ' are submitted.' };
@@ -614,7 +657,7 @@
     box.innerHTML = '<div class="' + cls + '"><div class="uw-next-card-row"><div><strong>' + esc(step.heading) + '</strong> — ' + esc(step.text) + '</div>' + cta + '</div></div>';
   }
 
-  function renderRosterHandoff(qCode) {
+  function renderRosterHandoff(qCode, c) {
     var box = document.getElementById('rosterHandoffCard');
     if (!box) return;
     var links = [];
@@ -629,7 +672,10 @@
       ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(taBase + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="uw-handoff-card"><div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+    var handoff = c ? rosterHandoffDue(c) : { due: false, text: '' };
+    var dueHtml = handoff.due ? '<div class="uw-handoff-due"><strong>Hand-off due:</strong> ' + esc(handoff.text) + '</div>' : '';
+    box.innerHTML = '<div class="uw-handoff-card' + (handoff.due ? ' is-due' : '') + '">' + dueHtml +
+      '<div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
   }
 
   function tipAttrs(text) {
@@ -1560,7 +1606,7 @@
         : waiting.length + ' page(s) ready to send for ' + c.quarterLabel + '.';
       renderRosterStepper(c);
       renderRosterNextStep(c);
-      renderRosterHandoff(c.quarter || q());
+      renderRosterHandoff(c.quarter || q(), c);
       loadReview(false);
       applyAllButtonFreshness();
       updateNextStepHighlight();

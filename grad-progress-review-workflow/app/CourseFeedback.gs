@@ -430,7 +430,7 @@ function saveFeedbackPage(token, data, final) {
     });
     if (problems.length) throw new Error('Please ' + problems.join('; ') + '.');
     if (final && !String((data && data.signature) || '').trim()) throw new Error('Please type your name to sign.');
-    if (final && closed && !planned.length) throw new Error('This page has closed. Only a comment the GPC returned to you can still be revised.');
+    if (final && closed && !planned.length) throw new Error('This page has closed. Only a comment the Graduate Program Coordinator (GPC) returned to you can still be revised.');
 
     /* Pass 2: write. */
     planned.forEach(function(p) {
@@ -698,7 +698,10 @@ function returnComment(feedbackId, reason, gpcNote) {
 /* Resolves a comment that went to the student only (STUDENT_ONLY → RESOLVED). */
 function resolveComment(feedbackId) {
   const x = loadCommentForReviewer_(feedbackId);
-  if (x.c.Status !== 'STUDENT_ONLY') throw new Error('Only a comment released to the student only can be resolved; this one is ' + x.c.Status + ' and cannot be.');
+  if (x.c.Status !== 'STUDENT_ONLY') {
+    const statusLabel = typeof uwHumanStatus_ === 'function' ? uwHumanStatus_(x.c.Status) : String(x.c.Status || '').toLowerCase().replace(/_/g, ' ');
+    throw new Error('Only a comment released to the student only can be resolved; this one is ' + statusLabel + ' and cannot be.');
+  }
   updateRow_(C_().SHEETS.COMMENTS, x.c._row, { Status: nextCommentStatus_('STUDENT_ONLY', 'resolve') });
   logEvent_({ action: C_().ACTIONS.CF_CHECKED, evaluationId: feedbackId, oldStatus: 'STUDENT_ONLY', newStatus: 'RESOLVED', actorEmail: x.email });
   return true;
@@ -712,7 +715,7 @@ function resolveComment(feedbackId) {
 function releaseQuarter(quarter) {
   const email = activeEmail_();
   const mine = reviewableStudents_(email);
-  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the GPC or alternate reviewer can release course feedback.');
+  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the Graduate Program Coordinator (GPC) or alternate reviewer can release course feedback.');
   if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || ''))) throw new Error('Choose a quarter.');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);
@@ -906,7 +909,7 @@ function normFeedbackYear_(s) {
 function releaseRecords(feedbackYear) {
   const email = activeEmail_();
   const mine = reviewableStudents_(email);
-  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the GPC or alternate reviewer can release Course Feedback Records.');
+  if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('Only the Graduate Program Coordinator (GPC) or alternate reviewer can release Course Feedback Records.');
   const wantedYear = normFeedbackYear_(feedbackYear);
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);

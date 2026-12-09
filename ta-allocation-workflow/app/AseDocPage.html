@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UW Anthropology — ASE Policy &amp; Course Criteria</title>
+  <title>UW Anthropology — Academic Student Employee (ASE) Document</title>
   <?!= getTaUiStyles_() ?>
   <style>
     :root {
@@ -188,8 +188,8 @@
   <header>
     <div class="header-inner">
       <div>
-        <span class="badge">TA ALLOCATION &amp; ASE POLICY SYSTEM</span>
-        <h1>ASE Appointment Document &amp; Course Eligibility (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <span class="badge">TA ALLOCATION · ACADEMIC STUDENT EMPLOYEE (ASE) DOCUMENT</span>
+        <h1>Academic Student Employee (ASE) Document &amp; Course Eligibility (<span id="hdrCycle"><?= uwShellYearName_(cycleId) ?></span>)</h1>
         <div class="sub">UW Department of Anthropology · Single Source of Truth for Faculty and Graduate Students</div>
       </div>
       <div style="text-align:right;font-size:13px">
@@ -201,10 +201,10 @@
   <main id="aseMain" data-section="<?= initialSection ?>" data-admin="<?= isAdmin ? '1' : '0' ?>">
     <div class="context-bar" id="contextBar">
       <div>
-        <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= cycleId ?></strong>.
+        <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= uwShellYearName_(cycleId) ?></strong>.
         Use the tabs below to read Part I policies, search Part II course criteria, or inspect the edit history.
       </div>
-      <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published snapshot...</div>
+      <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published document...</div>
     </div>
 
     <div class="tabs">
@@ -241,7 +241,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <span class="muted">Every approved change to Part II courses, eligibility criteria, or mappings is logged permanently below.</span>
         <? if (isAdmin) { ?>
-          <button class="btn" id="publishBtn">Publish Official Snapshot (Doc + PDF)</button>
+          <button class="btn" id="publishBtn">Publish Official ASE Document (Doc + PDF)</button>
         <? } ?>
       </div>
       <div id="historyContainer"><span class="uw-spin" aria-hidden="true"></span>Loading version history...</div>
@@ -337,8 +337,9 @@
     function renderPart1() {
       const p1 = STATE.part1 || {};
       if (!p1.linked) {
-        document.getElementById('part1Container').innerHTML =
-          '<p><strong>Part I Google Doc not linked yet.</strong> Add <code>PART1_DOC_ID</code> on the <code>Settings</code> tab of the Master Spreadsheet.</p>';
+        document.getElementById('part1Container').innerHTML = IS_ADMIN_VIEW
+          ? '<p><strong>Part I Google Doc not linked yet.</strong> Link the Part I policy Google Doc in Launch settings<span class="uw-adv-only"> (<code>PART1_DOC_ID</code> on the <code>Settings</code> tab)</span>.</p>'
+          : '<p><strong>Part I policy document is not linked yet.</strong> Please contact the Graduate Program Coordinator.</p>';
         return;
       }
       const header = '<p style="margin-top:0"><a href="' + esc(p1.url) + '" target="_blank" rel="noopener">Open Part I Google Doc directly ↗</a></p>';
@@ -396,15 +397,19 @@
           document.getElementById('historyContainer').innerHTML = '<p class="muted">No revision history logged yet.</p>';
           return;
         }
+        const changeLabels = { CREATE: 'Created', UPDATE: 'Updated', RETIRE: 'Retired', PUBLISH: 'Published', IMPORT: 'Imported', IMPORTED: 'Imported' };
         document.getElementById('historyContainer').innerHTML = rows.map(r => {
           const diffTable = (r.fieldDiffs && r.fieldDiffs.length)
             ? '<table class="diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
               r.fieldDiffs.map(d => '<tr><td><strong>' + esc(d.field) + '</strong></td><td class="diff-before">' + esc(d.before) + '</td><td class="diff-after">' + esc(d.after) + '</td></tr>').join('') +
               '</tbody></table>'
             : '';
+          const rawChg = String(r.changeType || '').trim();
+          const chgLbl = changeLabels[rawChg.toUpperCase()] || (rawChg ? rawChg.toLowerCase().replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()) : '');
+          const yrLbl = typeof uwYearName === 'function' ? uwYearName(r.cycleId) : String(r.cycleId || '');
           return '<div class="diff-card">' +
             '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">' +
-              '<div><strong>' + esc(r.entityId) + '</strong> <span class="pill">' + esc(r.changeType) + '</span> <span class="pill">' + esc(r.cycleId) + '</span></div>' +
+              '<div><strong>' + esc(r.entityId) + '</strong> <span class="pill">' + esc(chgLbl) + '</span> <span class="pill">' + esc(yrLbl) + '</span></div>' +
               '<div class="muted">' + esc(r.timestamp.slice(0, 16).replace('T', ' ')) + ' · ' + esc(r.actorEmail) + '</div>' +
             '</div>' +
             '<div style="margin-top:6px;font-size:14px">' + esc(r.changeNote || r.diffSummary) + '</div>' +
@@ -424,10 +429,10 @@
       pubBtn.addEventListener('click', () => {
         const cycTxt = (document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent.trim()) || '2027-28';
         promptDialog({
-          title: 'Publish Official ASE Document Snapshot',
-          message: 'Enter an optional revision note for this published Google Doc and PDF snapshot:',
-          defaultValue: 'Annual ' + cycTxt + ' ASE Document snapshot',
-          okText: 'Publish Snapshot',
+          title: 'Publish Official ASE Document',
+          message: 'Enter an optional revision note for this published Google Doc and PDF:',
+          defaultValue: 'Annual ' + cycTxt + ' ASE Document',
+          okText: 'Publish',
           cancelText: 'Cancel'
         }).then(note => {
           if (note === null) return null;
@@ -457,11 +462,11 @@
         STATE = data;
         if (data.latestSnapshot && data.latestSnapshot.pdfUrl) {
           document.getElementById('exportLinks').innerHTML =
-            'Latest official snapshot (' + esc(data.latestSnapshot.versionLabel) + '): ' +
+            'Latest published version (' + esc(data.latestSnapshot.versionLabel) + '): ' +
             '<a href="' + esc(data.latestSnapshot.pdfUrl) + '" target="_blank">Download PDF</a> · ' +
             '<a href="' + esc(data.latestSnapshot.docUrl) + '" target="_blank">Google Doc</a>';
         } else {
-          document.getElementById('exportLinks').innerHTML = 'No published PDF snapshot yet.';
+          document.getElementById('exportLinks').innerHTML = 'No published PDF yet.';
         }
         renderCourses();
         renderCriteria();

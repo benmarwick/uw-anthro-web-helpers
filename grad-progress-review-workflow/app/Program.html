@@ -129,31 +129,51 @@
     return VERDICT_LABELS[k] || String(v || 'Not yet');
   }
 
-  function programStepModel(d) {
+  /* Wave AS Part 4: the counts behind the stepper, from the saved reviews. Only this academic year's
+     Annual Reviews are counted: check-ins listed on this page follow their own steps, and students on
+     leave or exempt have no steps to take. A step is done only when no review is still at or before it. */
+  function programState(d) {
     var list = (d && d.reviews) || [];
-    var active = list.filter(function (r) { return r.status !== 'ON_LEAVE' && r.status !== 'EXEMPT'; });
-    var total = active.length;
-    var atStudent = active.filter(function (r) { return r.status === 'STUDENT_PENDING' || (r.status === 'ESCALATED' && r.escalatedFrom === 'STUDENT_PENDING'); }).length;
-    var atAdvisor = active.filter(function (r) { return r.status === 'ADVISOR_PENDING' || (r.status === 'ESCALATED' && r.escalatedFrom === 'ADVISOR_PENDING'); }).length;
-    var atProgram = active.filter(function (r) { return r.status === 'PROGRAM_PENDING' || (r.status === 'ESCALATED' && r.escalatedFrom === 'PROGRAM_PENDING'); }).length;
-    var atAck = active.filter(function (r) { return r.status === 'STUDENT_ACK_PENDING' || r.status === 'PDF_GENERATING' || (r.status === 'ESCALATED' && r.escalatedFrom === 'STUDENT_ACK_PENDING'); }).length;
-    var done = active.filter(function (r) { return r.status === 'COMPLETED'; }).length;
-    var s1Done = total > 0 && atStudent === 0;
-    var s2Done = s1Done && atAdvisor === 0;
-    var s3Done = s2Done && atProgram === 0;
-    var s4Done = total > 0 && done === total;
-    var cur = 1;
-    if (total === 0) cur = 1;
-    else if (atProgram > 0) cur = 3;
-    else if (atAck > 0 || (s3Done && !s4Done)) cur = 4;
-    else if (atAdvisor > 0) cur = 2;
-    else if (atStudent > 0) cur = 1;
-    else cur = 4;
+    var active = list.filter(function (r) { return r.type === 'ANNUAL' && r.status !== 'ON_LEAVE' && r.status !== 'EXEMPT'; });
+    var at = function (code) {
+      return active.filter(function (r) { return r.status === code || (r.status === 'ESCALATED' && r.escalatedFrom === code); }).length;
+    };
+    var st = {};
+    st.total = active.length;
+    st.atStudent = at('STUDENT_PENDING');
+    st.atAdvisor = at('ADVISOR_PENDING');
+    st.atProgram = at('PROGRAM_PENDING');
+    st.atAck = at('STUDENT_ACK_PENDING') + at('PDF_GENERATING');
+    st.done = at('COMPLETED');
+    st.reportsDone = st.total > 0 && st.atStudent === 0;
+    st.evaluationsDone = st.reportsDone && st.atAdvisor === 0;
+    st.decisionsDone = st.evaluationsDone && st.atProgram === 0;
+    st.allDone = st.total > 0 && st.done === st.total;
+    return st;
+  }
+
+  /* The current step is where reviews are waiting for this page's reader first (decisions), then the
+     sign-off that follows, then the earlier steps. When every review is complete, no step is current. */
+  function programCurrentStep(st) {
+    if (st.total === 0) return 1;
+    if (st.atProgram > 0) return 3;
+    if (st.atAck > 0) return 4;
+    if (st.atAdvisor > 0) return 2;
+    if (st.atStudent > 0) return 1;
+    return 0;
+  }
+
+  function programStepModel(d) {
+    var st = programState(d);
+    var cur = programCurrentStep(st);
+    var reportsIn = st.total - st.atStudent;
+    var evaluationsIn = st.total - st.atStudent - st.atAdvisor;
+    var decided = st.done + st.atAck;
     return [
-      { num: 1, title: 'Student Report', done: s1Done, current: cur === 1, meta: total ? ((total - atStudent) + ' of ' + total + ' submitted') : 'Not launched', pfilter: atStudent > 0 ? 'waiting' : 'all' },
-      { num: 2, title: 'Advisor Evaluation', done: s2Done, current: cur === 2, meta: total ? ((total - atStudent - atAdvisor) + ' of ' + total + ' submitted') : '', pfilter: atAdvisor > 0 ? 'waiting' : 'all' },
-      { num: 3, title: 'Program & Calibration', done: s3Done, current: cur === 3, meta: total ? ((done + atAck) + ' of ' + total + ' decided') : '', pfilter: 'needs_decision' },
-      { num: 4, title: 'Student Sign-Off & PDF', done: s4Done, current: cur === 4, meta: total ? (done + ' of ' + total + ' archived') : '', pfilter: done > 0 && atAck === 0 ? 'completed' : 'waiting' }
+      { num: 1, title: 'Student Report', done: st.reportsDone, current: cur === 1, meta: st.total ? (reportsIn + ' of ' + st.total + ' submitted') : 'Not started', pfilter: st.atStudent > 0 ? 'waiting' : 'all' },
+      { num: 2, title: 'Advisor Evaluation', done: st.evaluationsDone, current: cur === 2, meta: st.total ? (evaluationsIn + ' of ' + st.total + ' submitted') : '', pfilter: st.atAdvisor > 0 ? 'waiting' : 'all' },
+      { num: 3, title: 'Program & Calibration', done: st.decisionsDone, current: cur === 3, meta: st.total ? (decided + ' of ' + st.total + ' decided') : '', pfilter: 'needs_decision' },
+      { num: 4, title: 'Student Sign-Off & PDF', done: st.allDone, current: cur === 4, meta: st.total ? (st.done + ' of ' + st.total + ' archived') : '', pfilter: st.done > 0 && st.atAck === 0 ? 'completed' : 'waiting' }
     ];
   }
 
@@ -203,10 +223,33 @@
       if (advW) bits.push(advW + ' advisor evaluation' + (advW === 1 ? '' : 's') + (dates.advisorDue ? ' (due ' + dates.advisorDue + ')' : ''));
       return { kind: 'ok', heading: 'Waiting on submissions', text: 'In progress: ' + bits.join(' and ') + '.', btnText: 'Show Waiting', pfilter: 'waiting' };
     }
+    var handoff = programHandoffDue(d);
+    if (handoff.due) {
+      var doneStep = { kind: 'ok', heading: 'All Annual Reviews for ' + yr + ' are complete', text: handoff.text };
+      if (handoff.href) {
+        doneStep.btnText = handoff.linkText;
+        doneStep.href = handoff.href;
+      }
+      return doneStep;
+    }
     if (list.length) {
-      return { kind: 'ok', heading: 'All caught up for ' + yr, text: 'All ' + list.length + ' annual review' + (list.length === 1 ? '' : 's') + ' are complete.' };
+      return { kind: 'ok', heading: 'Nothing is waiting for you', text: 'No review in this list needs a decision, a sign-off or a PDF.' };
     }
     return { kind: 'ok', heading: 'No reviews started for ' + yr + ' yet', text: 'Annual reviews open in spring' + (dates.launch ? (' (' + dates.launch + ')') : '') + '.' };
+  }
+
+  /* Wave AS Part 4: the hand-off is due whenever the saved reviews say every Annual Review for the
+     year is signed off and archived. It is not claimed while a subfield filter hides part of the list. */
+  function programHandoffDue(d) {
+    var st = programState(d);
+    if (!st.allDone || (d && d.subfieldFilter)) return { due: false, text: '' };
+    var out = { due: true, text: 'All ' + st.total + ' are signed off and archived.', href: '', linkText: '' };
+    if (!isLinkHidden('launch') && DATA.taAppUrl) {
+      out.text += ' Go back to Launch task A7 for what comes next.';
+      out.href = DATA.taAppUrl + '?view=launch&section=annualGradReview';
+      out.linkText = 'Open Launch task A7';
+    }
+    return out;
   }
 
   function renderProgramNextStep(d, alerts) {
@@ -214,13 +257,16 @@
     if (!box) return;
     var step = programNextStep(d, alerts);
     var cls = 'uw-next-card' + (step.kind === 'warn' ? ' is-warn' : (step.kind === 'bad' ? ' is-bad' : ''));
-    var btn = step.btnText
-      ? '<button type="button" class="sm primary" data-next-pfilter="' + esc(step.pfilter || '') + '" data-next-open="' + esc(step.openId || '') + '" data-next-scroll="' + esc(step.scrollToId || '') + '">' + esc(step.btnText) + '</button>'
-      : '';
+    var btn = '';
+    if (step.btnText && step.href) {
+      btn = '<a class="uw-next-link" target="_top" href="' + esc(step.href) + '">' + esc(step.btnText) + ' →</a>';
+    } else if (step.btnText) {
+      btn = '<button type="button" class="sm primary" data-next-pfilter="' + esc(step.pfilter || '') + '" data-next-open="' + esc(step.openId || '') + '" data-next-scroll="' + esc(step.scrollToId || '') + '">' + esc(step.btnText) + '</button>';
+    }
     box.innerHTML = '<div class="' + cls + '"><div class="uw-next-card-row"><div><strong>' + esc(step.heading) + '</strong> — ' + esc(step.text) + '</div>' + btn + '</div></div>';
   }
 
-  function renderProgramHandoff() {
+  function renderProgramHandoff(d) {
     var box = document.getElementById('programHandoffCard');
     if (!box) return;
     var links = [];
@@ -234,7 +280,20 @@
       ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=annualGradReview') + '">Launch task A7</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="uw-handoff-card"><div class="uw-handoff-links"><span class="muted">Graduate Review hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+    var handoff = d ? programHandoffDue(d) : { due: false, text: '' };
+    var dueHtml = handoff.due ? '<div class="uw-handoff-due"><strong>Hand-off due:</strong> ' + esc(handoff.text) + '</div>' : '';
+    box.innerHTML = '<div class="uw-handoff-card' + (handoff.due ? ' is-due' : '') + '">' + dueHtml +
+      '<div class="uw-handoff-links"><span class="muted">Graduate Review hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+  }
+
+  /* Wave AS Part 4: a PDF that builds this time also completes the review, which emails people. */
+  function retryPdfConfirm(review) {
+    var who = (review && review.student) || 'this student';
+    return {
+      title: 'Retry the Annual Review PDF',
+      message: 'Build the PDF for ' + who + ' again?\n\nIf it works, the review is marked complete, and the student, the advisor and the committee chair are emailed a link to the PDF (with the feedback survey, if one is set up).',
+      okText: 'Retry and Email'
+    };
   }
 
   function statusCategory(r) {
@@ -313,7 +372,8 @@
     if (r.statusAction && r.statusAction !== 'none' && r.status !== 'PROGRAM_PENDING') {
       outcomeHeaderPills += '<span class="pill warn">' + esc(r.statusAction) + '</span>';
     }
-    var metaBits = [r.subfield, r.year ? ('Year ' + r.year) : '', r.due ? ('Due ' + r.due) : ''].filter(Boolean).join(' · ');
+    var releasedBit = (r.status === 'STUDENT_ACK_PENDING' && r.stageStarted) ? ('Letter released ' + r.stageStarted) : '';
+    var metaBits = [r.subfield, r.year ? ('Year ' + r.year) : '', releasedBit, r.due ? ('Due ' + r.due) : ''].filter(Boolean).join(' · ');
     var openAttr = isOpen ? ' open' : '';
     var h = '<div class="prog-card" id="c_' + id + '" data-rec-rating="' + esc(r.recommendedRating || '') + '">' +
       '<details data-acc-id="' + id + '"' + openAttr + '>' +
@@ -552,9 +612,10 @@
       D = d;
       var sel = document.getElementById('sf');
       if (sel.options.length === 1) d.subfields.forEach(function (s) { sel.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>'); });
+      d.subfieldFilter = sel.value;
       renderProgramStepper(d);
       renderProgramNextStep(d, LAST_ALERTS);
-      renderProgramHandoff();
+      renderProgramHandoff(d);
       renderReviewsList();
       restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); });
@@ -634,15 +695,18 @@
       return;
     }
     if ((id = t.getAttribute('data-retry-pdf'))) {
-      uwSetBtnBusy(t, true, 'Generating PDF…');
-      call('retryReviewPdf', id).then(function () {
-        say('Annual Review PDF generated.', 'ok');
-        uwToast('Annual Review PDF generated and archived.', { type: 'ok' });
-        load(id);
-      }).catch(function (er) {
-        uwSetBtnBusy(t, false);
-        say(er.message, 'bad');
-        uwToast(er.message, { type: 'bad' });
+      uwConfirm(retryPdfConfirm(findReviewById(id))).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Generating PDF…');
+        call('retryReviewPdf', id).then(function () {
+          say('Annual Review PDF generated.', 'ok');
+          uwToast('Annual Review PDF generated and archived.', { type: 'ok' });
+          load(id);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
       });
       return;
     }

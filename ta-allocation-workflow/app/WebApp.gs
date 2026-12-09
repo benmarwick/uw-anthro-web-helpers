@@ -34,7 +34,7 @@ function renderTaAuthGateHtml_(heading, bodyHtml, title, accentType) {
     '.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}' +
     'a.btn{display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;font-size:13.5px;font-weight:600;text-decoration:none;border:1px solid #4B2E83;background:#4B2E83;color:#fff}' +
     'a.btn.sec{background:#fff;color:#4B2E83}</style></head><body>' +
-    '<header><div class="ey">UW Anthropology &middot; TA Allocation &amp; ASE Policy</div><h1>' + heading + '</h1></header>' +
+    '<header><div class="ey">UW Anthropology &middot; TA Allocation</div><h1>' + heading + '</h1></header>' +
     '<main><div class="box"><h2>' + heading + '</h2>' + bodyHtml +
     '<div class="actions">' +
     '<a class="btn" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener">Switch Google Account</a>' +
@@ -89,7 +89,7 @@ function doGet(e) {
   if (!email || !/@uw\.edu$/i.test(email)) {
     return renderTaAuthGateHtml_(
       'UW Google Account Required',
-      '<p>Please sign in with your <strong>@uw.edu</strong> Google account to open the UW Anthropology TA Allocation &amp; ASE Policy portal.</p>' +
+      '<p>Please sign in with your <strong>@uw.edu</strong> Google account to open the UW Anthropology TA Allocation and Academic Student Employee (ASE) Policy portal.</p>' +
       '<div class="callout"><strong>Tip:</strong> If your browser defaults to a personal Gmail account, click <strong>Switch Google Account</strong> below or open this link in a Private/Incognito window and sign in with <code>netid@uw.edu</code>.</div>',
       'Sign In Required — UW Anthropology',
       'warn'
@@ -128,18 +128,19 @@ function doGet(e) {
       : { cycleId: requestedCycle, promotedFromCycleId: '' };
     cycleId = resolved.cycleId || activeCycle;
   }
+  const yearTitle = uwShellYearName_(cycleId);
   const routeMap = {
-    'launch':          { file: 'LaunchPage',         title: 'UW Anthropology — GPC Launch & Status Dashboard (' + cycleId + ')' },
-    'ase-doc':         { file: 'AseDocPage',         title: 'UW Anthropology — ASE Policy & Criteria (' + cycleId + ')' },
-    'faculty-update':  { file: 'FacultyUpdatePage',  title: 'UW Anthropology — Annual Faculty Course Update (' + cycleId + ')' },
-    'curation':        { file: 'CurationPage',       title: 'UW Anthropology — ASE Document Editor (' + cycleId + ')' },
-    'apply':           { file: 'StudentApplyPage',   title: 'UW Anthropology — Graduate TA Application (' + cycleId + ')' },
-    'workbench':       { file: 'WorkbenchPage',      title: 'UW Anthropology — TA Allocation Workbench (' + cycleId + ')' },
+    'launch':          { file: 'LaunchPage',         title: 'UW Anthropology — Launch (' + yearTitle + ')' },
+    'ase-doc':         { file: 'AseDocPage',         title: 'UW Anthropology — Academic Student Employee (ASE) Document (' + yearTitle + ')' },
+    'faculty-update':  { file: 'FacultyUpdatePage',  title: 'UW Anthropology — Annual Faculty Course Update (' + yearTitle + ')' },
+    'curation':        { file: 'CurationPage',       title: 'UW Anthropology — ASE Document Editor (' + yearTitle + ')' },
+    'apply':           { file: 'StudentApplyPage',   title: 'UW Anthropology — Graduate TA Application (' + yearTitle + ')' },
+    'workbench':       { file: 'WorkbenchPage',      title: 'UW Anthropology — Workbench (' + yearTitle + ')' },
     'student-profile': { file: 'StudentProfilePage', title: 'UW Anthropology — Students' },
     'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
     'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
-    'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + cycleId + ')' },
-    'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Sandbox) — UW Anthropology' },
+    'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + yearTitle + ')' },
+    'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Test) — UW Anthropology' },
     'selftest':        { file: 'SelfTestPage',       title: 'UW Anthropology — Live Round-Trip Test Runner' }
   };
 
@@ -594,6 +595,7 @@ function getTaUiCommonScript_() {
       '});};' +
       // Wave AQ5: one status-label map, shared with Graduate Review.
       uwShellHumanStatusJs_() +
+      'window.uwYearName=function(id){var s=String(id||"");return /-DRYRUN$/i.test(s)?s.replace(/-DRYRUN$/i,"")+" (test)":s;};' +
       'function initTooltips(){' +
         'ensureShell();var tip=document.getElementById("uwGlobalTooltip");var activeEl=null;' +
         'function position(rect,cx,cy){' +
@@ -1029,10 +1031,19 @@ function uwShellStatusLabels_() {
     SUBMITTED: 'Submitted',
     TA_REVIEW_PENDING: 'Awaiting TA countersign',
     INSTRUCTOR_DRAFT: 'Instructor draft',
-    NEEDS_REVIEW: 'Needs GPC verification',
+    NEEDS_REVIEW: 'Needs coordinator verification',
     AUTO_PARSED: 'Auto-parsed — verify',
     VERIFIED: 'Verified',
     GPC_VERIFIED: 'Verified by coordinator',
+    INVITED: 'Invited',
+    REVIEWED: 'Reviewed',
+    INSTRUCTOR_PENDING: 'Awaiting instructor',
+    AWAITING_TA_ACCEPT: 'Awaiting TA confirmation',
+    REJECTED: 'Rejected',
+    EXEMPT: 'Exempt',
+    APPROVED: 'Approved',
+    CONFIRMED: 'Confirmed',
+    SUPERSEDED: 'Superseded',
     PROF_EVAL_PENDING: 'Awaiting instructor evaluation',
     TA_RESPONSE_PENDING: 'Awaiting TA response',
     PROF_SIGN_PENDING: 'Awaiting instructor sign-off',

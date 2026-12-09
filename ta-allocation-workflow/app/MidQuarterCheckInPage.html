@@ -431,8 +431,8 @@
       const prevEl = document.getElementById('adminPreviewBanner');
       if (DATA.isAdminPreview) {
         prevEl.innerHTML =
-          '<strong>GPC / Admin Preview Mode:</strong> You opened this page without a TA check-in token. ' +
-          'You can preview the form layout and inspect any active assignment below. Submissions are disabled in preview mode unless opened via a TA token or your own assignment.';
+          '<strong>Staff Preview Mode:</strong> You opened this page without a personal TA check-in link. ' +
+          'You can preview the form layout and inspect any active assignment below. Submissions are disabled in preview mode unless opened via a TA link or your own assignment.';
         prevEl.style.display = 'block';
       } else if (DATA.viewingAsStaff) {
         // Wave AP9: a staff member has opened a TA personal link.
@@ -520,9 +520,10 @@
       const gpcEmail = DATA.gpcEmail || '';
 
       if (!asg && !DATA.isAdminPreview) {
+        const yearLbl = typeof uwYearName === 'function' ? uwYearName(DATA.cycleId) : String(DATA.cycleId || '');
         box.innerHTML =
           '<h2 style="margin-top:0;color:var(--primary)">No Active TA Assignment Found</h2>' +
-          '<p>We could not find an active TA assignment for <strong>' + esc(DATA.viewerEmail) + '</strong> in cycle <strong>' + esc(DATA.cycleId) + '</strong>.</p>' +
+          '<p>We could not find an active TA assignment for <strong>' + esc(DATA.viewerEmail) + '</strong> in academic year <strong>' + esc(yearLbl) + '</strong>.</p>' +
           '<p class="muted">If you are currently serving as a TA and expect a check-in form, please contact ' +
           esc(gpcName) + (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary)">' + esc(gpcEmail) + '</a>)' : '') + '.</p>';
         return;
@@ -547,7 +548,8 @@
 
       if (asg) {
         const stCode = ci ? (ci.Status || 'NOT_SENT') : 'NOT_SENT';
-        const stLabel = humanStatus(stCode);
+        const participantSt = { NOT_SENT: 'Not submitted yet', INVITED: 'Not submitted yet', SUBMITTED: 'Submitted', REVIEWED: 'Submitted & reviewed' };
+        const stLabel = participantSt[String(stCode || '').toUpperCase()] || humanStatus(stCode);
         const stPillCls = (stCode === 'SUBMITTED' || stCode === 'REVIEWED') ? 'pill ok' : 'pill gold';
         html +=
           '<div class="ctx-grid">' +
@@ -579,7 +581,7 @@
           '<textarea id="goingWell" rows="4" required placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
 
           '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <span class="uw-help-dot" tabindex="0" role="note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</span></label>' +
-          '<textarea id="couldBeImproved" rows="4" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the GPC can help with...">' + esc(improveVal) + '</textarea>' +
+          '<textarea id="couldBeImproved" rows="4" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
 
           '<div class="upload-card">' +
             '<div class="upload-head">' +
@@ -619,7 +621,7 @@
             '<button type="submit" id="btnSubmitCheckIn" class="btn"' + ((DATA.isAdminPreview || staffCannotSave()) ? ' disabled' : '') + '>' +
               (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') ? 'Update Mid-Quarter Check-In' : 'Submit Mid-Quarter Check-In') +
             '</button>' +
-            (DATA.isAdminPreview ? '<span class="muted">Disabled in GPC preview mode.</span>' : '') +
+            (DATA.isAdminPreview ? '<span class="muted">Disabled in preview mode.</span>' : '') +
           '</div>' +
         '</form>';
 

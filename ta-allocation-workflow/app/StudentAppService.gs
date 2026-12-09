@@ -1598,7 +1598,7 @@ function validateFundingLetterUploadRequirement_(payload, existingApp, verifiedF
   if (!hasLetterAlreadyOnFile) {
     return {
       ok: false,
-      error: 'Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Step 4 before submitting.'
+      error: 'Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Section 4 before submitting.'
     };
   }
   return { ok: true, error: '' };
@@ -1613,6 +1613,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const cycle = o.cycle || {};
   const cycleId = String(cycle.Cycle_ID || o.cycleId || '').trim() || '2027-28';
+  const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const rec = o.record || {};
   const isUpdate = Boolean(o.isUpdate);
   const firstName = String(rec.First_Name || o.firstName || '').trim();
@@ -1649,7 +1650,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
 
   const prefix = (settings && settings.EMAIL_PREFIX_ALLOC) || '[TA Allocation]';
   const subject = prefix + ' ' + (isUpdate ? 'Application Updated' : 'Application Received') +
-    ' — ' + cycleId + ' Graduate TA Application';
+    ' — ' + yearName + ' Graduate TA Application';
 
   const summaryBits = [
     'Program: ' + (rec.Program || 'Not specified'),
@@ -1666,7 +1667,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   const beforeParas = [
     epara_(
       et_('We have received your '),
-      eb_(cycleId + ' UW Anthropology Graduate TA Application'),
+      eb_(yearName + ' UW Anthropology Graduate TA Application'),
       et_(' (Reference ID: ' + appId + ').')
     ),
     epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
@@ -1692,8 +1693,8 @@ function buildStudentApplicationConfirmationEmail_(opts) {
         referenceId: appId || ('APP-' + cycleId)
       })
     : {
-        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + cycleId + ' TA Application (' + appId + ').</p></div>',
-        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + cycleId + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
+        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + yearName + ' TA Application (' + appId + ').</p></div>',
+        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + yearName + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
         senderName: (settings.GPC_NAME || 'Ben Marwick') + ', Graduate Program Coordinator (UW Anthropology)',
         replyTo: settings.GPC_EMAIL || 'bmarwick@uw.edu'
       };
@@ -2144,7 +2145,7 @@ function buildManualSlotUpsertRecord_(existingRow, payload, context) {
     : quarter.slice(0, 2).toUpperCase();
 
   if (!courseCode || !quarter || !taEmail) {
-    throw new Error('courseCode, quarter, and taEmail are required to assign a candidate to a slot.');
+    throw new Error('Course code, quarter, and TA email are required to assign a candidate to a slot.');
   }
 
   const now = ctx.now || new Date().toISOString();
@@ -3711,7 +3712,7 @@ function addManualAssignmentRow(payload) {
   try {
     const activeCycle = getActiveCycleRow_();
     const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
-    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+    if (!targetCycle) throw new Error('Could not determine the academic year.');
 
     let allCycles = [];
     try {
@@ -4294,7 +4295,7 @@ function updateRankedCandidateStatus(payload) {
   const rawQuarter = String(p.quarter || '').trim();
   const rawTaName = String(p.taName || '').trim();
   if (!courseCode || !rawQuarter) {
-    throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
+    throw new Error('Course code, quarter, and TA email are required to update candidate status.');
   }
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
@@ -4314,7 +4315,7 @@ function updateRankedCandidateStatus(payload) {
       if (resolvedC && typeof resolvedC === 'object' && resolvedC.cycleId) targetCycle = resolvedC.cycleId;
       else if (typeof resolvedC === 'string' && resolvedC.trim()) targetCycle = resolvedC.trim();
     }
-    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+    if (!targetCycle) throw new Error('Could not determine the academic year.');
 
     const taEmail = resolveCandidateEmailFromWorkbook_(p.taEmail, rawTaName, targetCycle);
     const taNameKey = normalizeCandidateNameKey_(rawTaName);
@@ -4322,7 +4323,7 @@ function updateRankedCandidateStatus(payload) {
       if (rawTaName) {
         throw new Error('No UW email is on file for ' + rawTaName + '. Enter their @uw.edu email in the dialog before saving.');
       }
-      throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
+      throw new Error('Course code, quarter, and TA email are required to update candidate status.');
     }
 
     const targetCycleObj = (cycle && String(cycle.Cycle_ID || '').trim() === targetCycle)
@@ -4834,7 +4835,7 @@ function updateAssignmentManualEdit(payload) {
 function deleteAssignmentRow(assignmentId) {
   const actor = assertAdmin_();
   const aid = String(assignmentId || '').trim();
-  if (!aid) throw new Error('Missing Assignment_ID to delete.');
+  if (!aid) throw new Error('An assignment ID is required to delete this row.');
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
   if (lock && !lock.tryLock(20000)) {
@@ -4879,7 +4880,7 @@ function restoreDeletedAssignmentRow(rowObj) {
   if (!rowObj || typeof rowObj !== 'object') throw new Error('Invalid deleted assignment snapshot.');
   const aid = String(rowObj.Assignment_ID || '').trim();
   const cid = String(rowObj.Cycle_ID || '').trim();
-  if (!aid || !cid) throw new Error('Deleted assignment snapshot must include Assignment_ID and Cycle_ID.');
+  if (!aid || !cid) throw new Error('The deleted assignment record is missing an assignment ID or academic year.');
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
   if (lock && !lock.tryLock(20000)) {
@@ -4925,8 +4926,8 @@ function deleteCourseFillRow(payload) {
   const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
   const courseCode = String(p.courseCode || '').trim();
   const quarter = String(p.quarter || '').trim();
-  if (!targetCycle) throw new Error('Missing cycleId for Course Fill deletion.');
-  if (!courseCode || !quarter) throw new Error('Both courseCode and quarter are required to delete a Course Fill row.');
+  if (!targetCycle) throw new Error('Could not determine the academic year for removing this course.');
+  if (!courseCode || !quarter) throw new Error('Both a course code and quarter are required to remove a course row.');
 
   function normExclKey(courseRaw, quarterRaw) {
     if (typeof courseFillExclusionKey_ === 'function') {

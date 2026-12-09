@@ -46,7 +46,7 @@
   <header role="banner">
     <div class="hdr-inner">
       <div>
-        <div class="eyebrow">UW Anthropology &middot; TA / ASE Employment Evaluation</div>
+        <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation</div>
         <h1><?= isGenerating ? 'Evaluation Signed — Generating PDF' : 'Evaluation Complete' ?></h1>
       </div>
       <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
@@ -74,15 +74,15 @@
       <div class="next-box">
         <strong>What happens next:</strong>
         <? if (isGenerating) { ?>
-          The signed PDF is generated automatically in the background and emailed within 1&ndash;5 minutes to the instructor, the TA, and the Graduate Program Office (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>). You may safely close this tab.
+          The signed PDF is generated automatically in the background and emailed within 1&ndash;5 minutes to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>). You may safely close this tab.
         <? } else { ?>
-          No further action is needed. Copies of the signed PDF were sent to the instructor, the TA, and the Graduate Program Office (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>) for the ASE personnel file. You may safely close this tab.
+          No further action is needed. Copies of the signed PDF were sent to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>) for the ASE personnel file. You may safely close this tab.
         <? } ?>
       </div>
 
       <p class="muted">
-        Didn't receive the PDF email after 10 minutes? Check spam or contact
-        <a href="mailto:<?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?>?subject=TA%20Evaluation%20PDF%20Request<?= (typeof row !== 'undefined' && row && row.evaluationId) ? '%20(' + encodeURIComponent(row.evaluationId) + ')' : '' ?>"><?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?></a>.
+        Didn't receive the PDF email after 10 minutes? Check spam or contact the Graduate Program Coordinator (
+        <a href="mailto:<?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?>?subject=TA%20Evaluation%20PDF%20Request<?= (typeof row !== 'undefined' && row && row.evaluationId) ? '%20(' + encodeURIComponent(row.evaluationId) + ')' : '' ?>"><?= typeof coordinatorEmail !== 'undefined' ? coordinatorEmail : 'bmarwick@uw.edu' ?></a>).
       </p>
 
       <div class="actions">

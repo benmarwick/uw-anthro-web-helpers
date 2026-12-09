@@ -179,29 +179,77 @@
     return Array.isArray(DATA.hiddenLinkIds) && DATA.hiddenLinkIds.indexOf(id) !== -1;
   }
 
-  function releaseStepModel(d) {
-    var rs = (d && d.requestSummary) || { total: 0, submitted: 0, notSubmitted: 0, notStarted: 0, notMyCourse: 0 };
+  function sameFeedbackYear(a, b) {
+    var left = String(a || '').replace(/[\u2013\u2014-]/g, '–');
+    var right = String(b || '').replace(/[\u2013\u2014-]/g, '–');
+    return left !== '' && left === right;
+  }
+
+  function plural(n, one, many) {
+    return n + ' ' + (n === 1 ? one : many);
+  }
+
+  /* Wave AS Part 4: the counts behind the stepper, the next-step card and the hand-off card, taken once
+     from the saved data for the chosen quarter. Nothing here depends on which tab is open.
+     A step is done only when its count is complete. Yearly records count only the feedback year the
+     chosen quarter belongs to, so last year's released records never tick this year's step. */
+  function releaseState(d) {
+    var rs = (d && d.requestSummary) || {};
     var comments = (d && d.comments) || [];
-    var records = (d && d.records) || [];
-    var needsCheck = comments.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE'; }).length;
-    var unreleased = comments.filter(function (c) { return !c.released; }).length;
-    var setupDone = rs.total > 0 || comments.length > 0;
-    var collectDone = rs.total > 0 && rs.notSubmitted === 0;
-    var releaseDone = comments.length > 0 && unreleased === 0 && needsCheck === 0;
-    var unreleasedRecords = records.filter(function (r) { return !r.released; }).length;
-    var failedRecordPdfs = records.filter(function (r) { return r.released && !r.pdfFileId; }).length;
-    var recordsDone = records.length > 0 && unreleasedRecords === 0 && failedRecordPdfs === 0;
-    var current = 3;
-    if (!setupDone) current = 1;
-    else if (!collectDone && comments.length === 0) current = 2;
-    else if (ACTIVE_SECTION === 'records' || (releaseDone && records.length > 0 && !recordsDone)) current = 4;
-    else if (releaseDone && !recordsDone && records.length === 0) current = 4;
-    else current = 3;
+    var allRecords = (d && d.records) || [];
+    var yearRecords = allRecords.filter(function (r) { return sameFeedbackYear(r.year, d && d.recordYear); });
+    var win = (d && d.window) || {};
+    var today = (d && d.todayIso) || '';
+    var st = {};
+    st.pagesTotal = Number(rs.total || 0);
+    st.pagesSubmitted = Number(rs.submitted || 0);
+    st.pagesOutstanding = Number(rs.notSubmitted || 0);
+    st.comments = comments.length;
+    st.needsCheck = comments.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE'; }).length;
+    st.unreleased = comments.filter(function (c) { return !c.released; }).length;
+    st.checkedWaiting = comments.filter(function (c) { return !c.released && (c.status === 'CHECKED' || c.status === 'NO_CONTACT'); }).length;
+    st.returnedWaiting = comments.filter(function (c) { return !c.released && c.status === 'RETURNED'; }).length;
+    st.yearRecords = yearRecords.length;
+    st.yearRecordsUnreleased = yearRecords.filter(function (r) { return !r.released; }).length;
+    st.yearRecordsMissingPdf = yearRecords.filter(function (r) { return r.released && !r.pdfFileId; }).length;
+    st.recordsMissingPdf = allRecords.filter(function (r) { return r.released && !r.pdfFileId; }).length;
+    st.pastDue = Boolean(win.due && today && today > win.due);
+    st.releaseDayReached = !win.release || !today || today >= win.release;
+    st.setupDone = st.pagesTotal > 0 || st.comments > 0;
+    st.collectDone = st.pagesTotal > 0 && st.pagesOutstanding === 0;
+    st.releaseDone = st.collectDone && st.comments > 0 && st.unreleased === 0 && st.needsCheck === 0;
+    st.recordsDone = st.yearRecords > 0 && st.yearRecordsUnreleased === 0 && st.yearRecordsMissingPdf === 0;
+    return st;
+  }
+
+  /* The current step is the one with comments waiting for a check, if there are any; otherwise the
+     first step that is not done. When every step is done, no step is marked current. */
+  function releaseCurrentStep(st) {
+    if (!st.setupDone) return 1;
+    if (st.needsCheck > 0) return 3;
+    if (!st.collectDone) return 2;
+    if (!st.releaseDone) return 3;
+    if (!st.recordsDone) return 4;
+    return 0;
+  }
+
+  function releaseStepModel(d) {
+    var st = releaseState(d);
+    var current = releaseCurrentStep(st);
+    var rosterHref = (DATA.appUrl || '') + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q());
+    var pagesMeta = st.pagesTotal ? plural(st.pagesTotal, 'course', 'courses') : 'Not imported';
+    var collectMeta = st.pagesTotal ? (st.pagesSubmitted + ' of ' + st.pagesTotal + ' submitted') : '';
+    var checkMeta = st.comments ? ((st.comments - st.unreleased) + ' of ' + st.comments + ' released') : 'No comments yet';
+    var recordsMeta = 'Not assembled yet';
+    if (st.yearRecords) {
+      recordsMeta = (st.yearRecords - st.yearRecordsUnreleased) + ' of ' + st.yearRecords + ' released';
+      if (st.yearRecordsMissingPdf) recordsMeta += ', ' + st.yearRecordsMissingPdf + ' PDF missing';
+    }
     return [
-      { num: 1, title: 'Roster Setup', done: setupDone, current: current === 1, meta: rs.total ? (rs.total + ' course' + (rs.total === 1 ? '' : 's')) : 'Not imported', linkId: 'roster', href: (DATA.appUrl || '') + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q()) },
-      { num: 2, title: 'Collect Feedback', done: collectDone, current: current === 2, meta: rs.total ? (rs.submitted + ' of ' + rs.total + ' submitted') : '', sec: 'missing' },
-      { num: 3, title: 'Review & Release', done: releaseDone, current: current === 3, meta: comments.length ? ((comments.length - needsCheck) + ' of ' + comments.length + ' checked') : 'No comments yet', sec: 'comments' },
-      { num: 4, title: 'Yearly Records', done: recordsDone, current: current === 4, meta: records.length ? ((records.length - unreleasedRecords) + ' of ' + records.length + ' released') : 'Spring week 2', sec: 'records' }
+      { num: 1, title: 'Roster Setup', done: st.setupDone, current: current === 1, meta: pagesMeta, linkId: 'roster', href: rosterHref },
+      { num: 2, title: 'Collect Feedback', done: st.collectDone, current: current === 2, meta: collectMeta, sec: 'missing' },
+      { num: 3, title: 'Review & Release', done: st.releaseDone, current: current === 3, meta: checkMeta, sec: 'comments' },
+      { num: 4, title: 'Yearly Records', done: st.recordsDone, current: current === 4, meta: recordsMeta, sec: 'records' }
     ];
   }
 
@@ -223,41 +271,104 @@
     }).join('');
   }
 
+  /* Wave AS Part 4: one sentence and one button, from the saved data and the quarter's calendar.
+     Before release day the card does not ask for a release while instructors still owe pages or
+     revisions; on and after release day it does, and says what a release will send. */
   function releaseNextStep(d) {
-    var comments = (d && d.comments) || [];
+    var st = releaseState(d);
     var followups = (d && d.followups) || [];
-    var records = (d && d.records) || [];
     var missing = (d && d.notSubmitted) || [];
     var qLabel = (d && d.quarterLabel) || q() || 'this quarter';
-    var failedPdfs = records.filter(function (r) { return r.released && !r.pdfFileId; });
-    if (failedPdfs.length) {
-      return { kind: 'bad', heading: 'Next step: retry missing PDF' + (failedPdfs.length === 1 ? '' : 's'), text: failedPdfs.length + ' released Yearly Course Feedback Record' + (failedPdfs.length === 1 ? ' is' : 's are') + ' missing a PDF.', btnText: 'Open Yearly Records', sec: 'records' };
+    var releaseDate = (d && d.releaseDate) || '';
+    if (st.recordsMissingPdf) {
+      return { kind: 'bad', heading: 'Next step: retry missing PDF' + (st.recordsMissingPdf === 1 ? '' : 's'), text: plural(st.recordsMissingPdf, 'released Yearly Course Feedback Record is', 'released Yearly Course Feedback Records are') + ' missing a PDF.', btnText: 'Open Yearly Records', sec: 'records' };
     }
-    var needsCheck = comments.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED' || c.status === 'REVISED_AFTER_RELEASE'; });
-    if (needsCheck.length) {
-      return { kind: 'warn', heading: 'Next step: check submitted comments', text: needsCheck.length + ' comment' + (needsCheck.length === 1 ? '' : 's') + ' for ' + qLabel + ' still need the 4-point check before release.', btnText: 'Show Needs check (' + needsCheck.length + ')', sec: 'comments', cfilter: 'needs_check' };
-    }
-    var unreleased = comments.filter(function (c) { return !c.released; });
-    var ready = unreleased.filter(function (c) { return c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'; });
-    if (ready.length) {
-      return { kind: 'ok', heading: 'Next step: release ' + qLabel + ' comments', text: 'All checks are complete. ' + ready.length + ' comment' + (ready.length === 1 ? ' is' : 's are') + ' ready to release' + (d.releaseDate ? ' (planned release ' + d.releaseDate + ')' : '') + '.', btnText: 'Go to Release button', focusId: 'release', sec: 'comments' };
+    if (st.needsCheck) {
+      return { kind: 'warn', heading: 'Next step: check submitted comments', text: plural(st.needsCheck, 'comment', 'comments') + ' for ' + qLabel + ' still ' + (st.needsCheck === 1 ? 'needs' : 'need') + ' the 4-point check before release.', btnText: 'Show Needs check (' + st.needsCheck + ')', sec: 'comments', cfilter: 'needs_check' };
     }
     var overdueFu = followups.filter(function (f) { return f.overdue; });
     if (overdueFu.length) {
-      return { kind: 'bad', heading: 'Next step: overdue follow-up' + (overdueFu.length === 1 ? '' : 's'), text: overdueFu.length + ' follow-up conversation' + (overdueFu.length === 1 ? ' is' : 's are') + ' past the deadline.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
+      return { kind: 'bad', heading: 'Next step: overdue follow-up' + (overdueFu.length === 1 ? '' : 's'), text: plural(overdueFu.length, 'follow-up conversation is', 'follow-up conversations are') + ' past the deadline.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
+    }
+    if (st.checkedWaiting + st.returnedWaiting > 0) {
+      var plannedText = releaseDate ? (' Release is planned for ' + releaseDate + '.') : '';
+      if (!st.releaseDayReached && (st.pagesOutstanding > 0 || st.returnedWaiting > 0)) {
+        var owed = [];
+        if (st.pagesOutstanding) owed.push(plural(st.pagesOutstanding, 'course page is', 'course pages are') + ' not submitted yet');
+        if (st.returnedWaiting) owed.push(plural(st.returnedWaiting, 'returned comment is', 'returned comments are') + ' not revised yet');
+        var waitStep = { kind: st.pastDue ? 'warn' : 'ok', heading: 'Waiting on instructors for ' + qLabel, text: owed.join(' and ') + '. ' + plural(st.checkedWaiting, 'comment is', 'comments are') + ' checked so far.' + plannedText };
+        if (st.pagesOutstanding) {
+          waitStep.btnText = 'See who has not submitted (' + st.pagesOutstanding + ')';
+          waitStep.sec = 'missing';
+        } else {
+          waitStep.btnText = 'Show Returned (' + st.returnedWaiting + ')';
+          waitStep.sec = 'comments';
+          waitStep.cfilter = 'returned';
+        }
+        return waitStep;
+      }
+      if (!st.releaseDayReached) {
+        return { kind: 'ok', heading: 'Ready to release ' + qLabel + ' comments', text: 'Every course page is in and ' + plural(st.checkedWaiting, 'comment is', 'comments are') + ' checked.' + plannedText, btnText: 'Go to Release button', focusId: 'release', sec: 'comments' };
+      }
+      var sends = [];
+      if (st.checkedWaiting) sends.push(plural(st.checkedWaiting, 'comment is', 'comments are') + ' checked and ready');
+      if (st.returnedWaiting) sends.push(plural(st.returnedWaiting, 'returned comment is', 'returned comments are') + ' still unrevised and will go to the student only');
+      var stillOut = st.pagesOutstanding ? (' ' + plural(st.pagesOutstanding, 'course page is', 'course pages are') + ' still not submitted.') : '';
+      var dayText = releaseDate ? (' Release day is ' + releaseDate + '.') : '';
+      return { kind: 'warn', heading: 'Next step: release ' + qLabel + ' comments', text: sends.join('; ') + '.' + stillOut + dayText, btnText: 'Go to Release button', focusId: 'release', sec: 'comments' };
     }
     if (followups.length) {
-      return { kind: 'warn', heading: 'Next step: record follow-up conversation' + (followups.length === 1 ? '' : 's'), text: followups.length + ' instructor-flagged follow-up' + (followups.length === 1 ? ' is' : 's are') + ' open.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
+      return { kind: 'warn', heading: 'Next step: record follow-up conversation' + (followups.length === 1 ? '' : 's'), text: plural(followups.length, 'instructor-flagged follow-up is', 'instructor-flagged follow-ups are') + ' open.', btnText: 'Open Follow-ups (' + followups.length + ')', sec: 'followups' };
     }
-    var unreleasedRecords = records.filter(function (r) { return !r.released; });
-    if (unreleasedRecords.length) {
-      return { kind: 'ok', heading: 'Next step: release Yearly Course Feedback Records', text: unreleasedRecords.length + ' assembled record' + (unreleasedRecords.length === 1 ? ' is' : 's are') + ' waiting for optional synthesis and release.', btnText: 'Open Yearly Records', sec: 'records' };
+    if (st.yearRecordsUnreleased) {
+      return { kind: 'ok', heading: 'Next step: release Yearly Course Feedback Records', text: plural(st.yearRecordsUnreleased, 'assembled record is', 'assembled records are') + ' waiting for an optional synthesis and release.', btnText: 'Open Yearly Records', sec: 'records' };
     }
-    if (missing.length) {
+    if (st.pagesOutstanding) {
       var nmc = missing.filter(function (m) { return m.status === 'NOT_MY_COURSE'; }).length;
-      return { kind: 'warn', heading: 'Next step: waiting on instructors', text: missing.length + ' course page' + (missing.length === 1 ? ' has' : 's have') + ' not been submitted yet for ' + qLabel + (nmc ? (' (' + nmc + ' flagged "Not my course")') : '') + '.', btnText: 'See who has not submitted (' + missing.length + ')', sec: 'missing' };
+      var dueText = (d && d.dueLong) ? (' Comments are due ' + d.dueLong + '.') : '';
+      return { kind: st.pastDue || nmc ? 'warn' : 'ok', heading: 'Waiting on instructors for ' + qLabel, text: plural(st.pagesOutstanding, 'course page has', 'course pages have') + ' not been submitted yet' + (nmc ? (' (' + nmc + ' marked "Not my course")') : '') + '.' + dueText, btnText: 'See who has not submitted (' + st.pagesOutstanding + ')', sec: 'missing' };
+    }
+    if (!st.setupDone) {
+      var setupStep = { kind: 'ok', heading: 'No course feedback pages for ' + qLabel + ' yet', text: 'Course pages are set up and sent from Roster.' };
+      if (!isLinkHidden('roster') && DATA.appUrl) {
+        setupStep.btnText = 'Open Roster';
+        setupStep.href = DATA.appUrl + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q());
+      }
+      return setupStep;
+    }
+    if (st.releaseDone) {
+      var handoff = releaseHandoffDue(d);
+      var doneStep = { kind: 'ok', heading: 'All ' + qLabel + ' comments are released', text: handoff.text };
+      if (handoff.href) {
+        doneStep.btnText = handoff.linkText;
+        doneStep.href = handoff.href;
+      }
+      return doneStep;
     }
     return { kind: 'ok', heading: 'All caught up for ' + qLabel, text: 'No comments, follow-ups, or yearly records are waiting for action.' };
+  }
+
+  /* Wave AS Part 4: what is handed on once the quarter is released, and to which page. It is due
+     whenever the saved data says the quarter is fully released, not only right after pressing Release. */
+  function releaseHandoffDue(d) {
+    var st = releaseState(d);
+    if (!st.releaseDone) return { due: false, text: '' };
+    var out = { due: true, text: '', href: '', linkText: '' };
+    if (st.recordsDone && !isLinkHidden('program') && DATA.appUrl) {
+      out.text = 'The yearly records are released too. They now appear in each student\'s Annual Review.';
+      out.href = DATA.appUrl + '?view=program';
+      out.linkText = 'Open Annual Review';
+      return out;
+    }
+    out.text = st.yearRecords
+      ? 'Nothing more is needed for this quarter. The yearly records for this year are released in spring week 2.'
+      : 'Nothing more is needed for this quarter. The yearly records are assembled in spring week 2.';
+    if (!isLinkHidden('launch') && DATA.taAppUrl) {
+      out.text = 'Course feedback for this quarter is finished. Go back to Launch task Q4 for what comes next. ' + (st.yearRecords ? 'The yearly records for this year are released in spring week 2.' : 'The yearly records are assembled in spring week 2.');
+      out.href = DATA.taAppUrl + '?view=launch&section=courseFeedback';
+      out.linkText = 'Open Launch task Q4';
+    }
+    return out;
   }
 
   function renderReleaseNextStep(d) {
@@ -265,13 +376,16 @@
     if (!box) return;
     var step = releaseNextStep(d);
     var cls = 'uw-next-card' + (step.kind === 'warn' ? ' is-warn' : (step.kind === 'bad' ? ' is-bad' : ''));
-    var btn = step.btnText
-      ? '<button type="button" class="sm primary" data-next-sec="' + esc(step.sec || '') + '" data-next-cfilter="' + esc(step.cfilter || '') + '" data-next-focus="' + esc(step.focusId || '') + '">' + esc(step.btnText) + '</button>'
-      : '';
+    var btn = '';
+    if (step.btnText && step.href) {
+      btn = '<a class="uw-next-link" target="_top" href="' + esc(step.href) + '">' + esc(step.btnText) + ' →</a>';
+    } else if (step.btnText) {
+      btn = '<button type="button" class="sm primary" data-next-sec="' + esc(step.sec || '') + '" data-next-cfilter="' + esc(step.cfilter || '') + '" data-next-focus="' + esc(step.focusId || '') + '">' + esc(step.btnText) + '</button>';
+    }
     box.innerHTML = '<div class="' + cls + '"><div class="uw-next-card-row"><div><strong>' + esc(step.heading) + '</strong> — ' + esc(step.text) + '</div>' + btn + '</div></div>';
   }
 
-  function renderReleaseHandoff(code) {
+  function renderReleaseHandoff(code, d) {
     var box = document.getElementById('releaseHandoffCard');
     if (!box) return;
     var links = [];
@@ -285,7 +399,18 @@
       ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="uw-handoff-card"><div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+    var handoff = d ? releaseHandoffDue(d) : { due: false, text: '' };
+    var dueHtml = handoff.due ? '<div class="uw-handoff-due"><strong>Hand-off due:</strong> ' + esc(handoff.text) + '</div>' : '';
+    box.innerHTML = '<div class="uw-handoff-card' + (handoff.due ? ' is-due' : '') + '">' + dueHtml +
+      '<div class="uw-handoff-links"><span class="muted">Course Feedback hand-off:</span>' + links.join('<span class="muted">·</span>') + '</div>' + taskHtml + '</div>';
+  }
+
+  /* The day a page was sent is saved from this version on. An older page has no saved day, and a
+     page that was never sent has no invitation at all, so each case says which it is. */
+  function invitedText(m) {
+    if (m.status === 'NOT_STARTED') return 'Not invited yet';
+    if (m.invitedLong) return m.invitedLong;
+    return 'Date not saved';
   }
 
   function renderMissingList(d) {
@@ -300,7 +425,7 @@
       return;
     }
     var rosterHref = (!isLinkHidden('roster') && DATA.appUrl) ? (DATA.appUrl + '?view=roster&q=' + encodeURIComponent((d && d.quarter) || q())) : '';
-    box.innerHTML = '<table class="rows"><thead><tr><th>Course</th><th>Instructor(s)</th><th>Students you review</th><th>Status</th><th>Due &amp; reminders</th></tr></thead><tbody>' +
+    box.innerHTML = '<table class="rows"><thead><tr><th>Course</th><th>Instructor(s)</th><th>Students you review</th><th>Status</th><th>Invited</th><th>Due &amp; reminders</th></tr></thead><tbody>' +
       list.map(function (m) {
         var stLabel = REQUEST_STATUS[m.status] || uwHumanStatus(m.status);
         var pillCls = m.status === 'NOT_MY_COURSE' ? 'pill bad' : (m.status === 'NOT_STARTED' ? 'pill warn' : 'pill');
@@ -312,6 +437,7 @@
           '<td>' + esc(m.instructors || '—') + (m.emails ? '<br><span class="muted">' + esc(m.emails) + '</span>' : '') + '</td>' +
           '<td><strong>' + esc(m.studentCount) + '</strong>: ' + esc((m.students || []).join(', ')) + '</td>' +
           '<td><span class="' + pillCls + '">' + esc(stLabel) + '</span>' + fixLink + '</td>' +
+          '<td>' + esc(invitedText(m)) + '</td>' +
           '<td>' + (m.dueLong ? ('Due ' + esc(m.dueLong)) : '—') + '<br><span class="muted">' + esc(remTxt) + '</span></td></tr>';
       }).join('') + '</tbody></table>';
   }
@@ -339,7 +465,6 @@
       var el = document.getElementById('panel-' + id);
       if (el) el.classList.toggle('is-active', id === sec);
     });
-    if (LAST_DATA) renderReleaseStepper(LAST_DATA);
   }
   if (DATA && DATA.tab) switchSection(DATA.tab);
 
@@ -547,7 +672,7 @@
 
       renderReleaseStepper(d);
       renderReleaseNextStep(d);
-      renderReleaseHandoff(d.quarter || code);
+      renderReleaseHandoff(d.quarter || code, d);
       renderMissingList(d);
       renderCommentsList(d.comments || []);
 
@@ -809,14 +934,9 @@
         uwSetBtnBusy(btn, false);
         say('Released to ' + n + ' student(s).', 'ok');
         uwToast('Released ' + label + ' comments to ' + n + ' student(s).', { type: 'ok' });
-        var fuCnt = (LAST_DATA && LAST_DATA.followups) ? LAST_DATA.followups.length : 0;
         var nxt = document.getElementById('postReleaseNext');
         if (nxt) {
-          nxt.innerHTML = '<div class="uw-next-card"><strong>' + esc(label) + ' released to ' + n + ' student(s).</strong> ' +
-            (fuCnt > 0
-              ? ('Next step: you have ' + fuCnt + ' open follow-up conversation(s). <button type="button" class="sm primary" onclick="switchSection(\'followups\')" style="margin-left:8px">Open Follow-ups (' + fuCnt + ') →</button>')
-              : 'Next step: in spring week 2, review and publish Yearly Course Feedback Records. <button type="button" class="sm" onclick="switchSection(\'records\')" style="margin-left:8px">View Yearly Records →</button>') +
-            '</div>';
+          nxt.innerHTML = '<div class="uw-next-card"><strong>' + esc(label) + ' released to ' + n + ' student(s).</strong> The next step is shown at the top of this page.</div>';
         }
         load(true);
       }).catch(function (e) {

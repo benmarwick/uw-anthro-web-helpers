@@ -601,7 +601,7 @@ function defaultSettingsRows_() {
   });
 
   rows.push(
-    ['Contacts & IDs', 'ADMIN_EMAIL', CONFIG.ADMIN_EMAIL, 'Administrator email: receives escalations/alerts, Reply-To on emails, authorized for menus & admin URLs'],
+    ['Contacts & IDs', 'ADMIN_EMAIL', CONFIG.ADMIN_EMAIL, 'Graduate Program Coordinator email: receives escalations/alerts, Reply-To on emails, authorized for menus & admin URLs'],
     ['Contacts & IDs', 'GPC_NAME', CONFIG.GPC_NAME, 'Graduate Program Coordinator display name used in outgoing email sender and sign-off'],
     ['Contacts & IDs', 'COMPLETION_CC_EMAIL', CONFIG.COMPLETION_CC_EMAIL, 'Copied on the final signed PDF email (comma-separated for multiple; leave blank or NONE for no CC)'],
     ['Contacts & IDs', 'APP_URL', CONFIG.APP_URL, 'Web app deployment URL used to build email links'],

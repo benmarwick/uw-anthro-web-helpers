@@ -49,7 +49,7 @@
   <header role="banner">
     <div class="hdr-inner">
       <div>
-        <div class="eyebrow">UW Anthropology &middot; TA / ASE Employment Evaluation</div>
+        <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation</div>
         <h1>Unable to Access Evaluation</h1>
       </div>
       <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
@@ -98,7 +98,7 @@
       <? var subj = 'TA Evaluation Link Help' + ((typeof evalId !== 'undefined' && evalId) ? ' (' + evalId + ')' : ''); ?>
       <div class="actions">
         <a href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener" class="btn">Switch Google Account</a>
-        <a href="mailto:<?= suppEmail ?>?subject=<?= encodeURIComponent(subj) ?>" class="btn btn-sec">Email Coordinator (<?= suppEmail ?>)</a>
+        <a href="mailto:<?= suppEmail ?>?subject=<?= subj ?>" class="btn btn-sec">Email Graduate Program Coordinator (<?= suppEmail ?>)</a>
         <a href="https://anthropology.washington.edu" class="btn btn-sec">UW Anthropology Homepage</a>
       </div>
     </div>

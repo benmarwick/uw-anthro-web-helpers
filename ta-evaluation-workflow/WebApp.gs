@@ -1,6 +1,6 @@
 function C_() { return getConfig_(); }
 
-const GENERIC_ERROR_ = 'Something went wrong. Please try again; if it keeps happening, contact the coordinator.';
+const GENERIC_ERROR_ = 'Something went wrong. Please try again; if it keeps happening, contact the Graduate Program Coordinator.';
 
 function doGet(e) {
   try {
@@ -24,7 +24,7 @@ function handleRequest_(e) {
     return ContentService.createTextOutput('pong').setMimeType(ContentService.MimeType.TEXT);
   }
   if (action === 'health' || action === 'regen' || action === 'regen_pdf') {
-    // Health data, working links and PDF rebuilds are for the administrator only.
+    // Health data, working links and PDF rebuilds are for the Graduate Program Coordinator only.
     if (!isAdminUser_()) {
       logWarn_('WebApp.handleRequest', 'Admin endpoint refused', { action: action, user: activeEmail_() || 'ANONYMOUS' });
       return adminJson_({ success: false, error: 'Not authorized.' });

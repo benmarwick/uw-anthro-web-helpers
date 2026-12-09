@@ -642,7 +642,7 @@ function saveCriterionMapping(payload) {
   const satisfies = (payload.satisfies || []).map(normalizeCourseCodeSimple_).filter(Boolean);
   const relevant = (payload.relevant || []).map(normalizeCourseCodeSimple_).filter(Boolean);
   if (!sub || !promptText || !satisfies.length) {
-    throw new Error('Subfield, promptText, and at least one SATISFIES course are required.');
+    throw new Error('Subfield, criterion wording, and at least one course it satisfies are required.');
   }
 
   const catTab = getTab_(CONFIG.TABS.CRITERIA_CATALOG);
@@ -721,7 +721,7 @@ function confirmAllCoursesNoChange(cycleId) {
   const activeCycle = getActiveCycleRow_();
   const targetCycle = String(cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
   if (!targetCycle) {
-    throw new Error('Could not resolve an active Cycle_ID for bulk course confirmation.');
+    throw new Error('Could not determine the active academic year for bulk course confirmation.');
   }
 
   const allCourses = readTabObjects_(CONFIG.TABS.COURSES) || [];

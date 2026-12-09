@@ -341,9 +341,9 @@ test('Q3: applySafeModeEmailGuard_ redirects To to GPC_EMAIL, strips CC, and tag
   assert.strictEqual(guarded.redirected, true);
   assert.strictEqual(guarded.to, 'bmarwick@uw.edu');
   assert.strictEqual(guarded.cc, '');
-  assert(guarded.subject.startsWith('[DRY-RUN: would send to student@uw.edu cc:prof@uw.edu] '));
-  assert(guarded.body.includes('[DRY-RUN: would send to student@uw.edu cc:prof@uw.edu]'));
-  assert(guarded.htmlBody.includes('Safe-mode email lock redirected'));
+  assert(guarded.subject.startsWith('[SAFE MODE: would send to student@uw.edu cc:prof@uw.edu] '));
+  assert(guarded.body.includes('[SAFE MODE: would send to student@uw.edu cc:prof@uw.edu]'));
+  assert(guarded.htmlBody.includes('Safe Mode redirected'));
 
   // Pass-through when live
   const liveSettings = { GPC_EMAIL: 'bmarwick@uw.edu', SAFE_MODE_EMAIL_ONLY: 'FALSE', ACTIVE_CYCLE_ID: '2027-28' };
@@ -418,7 +418,7 @@ test('Q7: validateDeclinePayload_ & composeDeclineAlertEmail_ enforce structured
   );
   assert(alert.body.includes('Decline reason: ' + extReason));
   assert(alert.body.includes('NSF GRFP AUT27-SPR28'));
-  assert(alert.body.includes('Funding_Exception_Note'), 'External funding decline alert must remind GPC to update Funding_Exception_Note');
+  assert(alert.body.includes('funding exception note'), 'External funding decline alert must remind GPC to update the funding exception note');
 });
 
 test('Q7 UI: OfferConfirmPage.html & StudentProfilePage.html wire inline 5-reason decline panel and Decline_Reason column', () => {

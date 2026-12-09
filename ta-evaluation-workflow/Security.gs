@@ -295,7 +295,7 @@ function ownerEmail_() {
 function assertOwner_() {
   const active = activeEmail_();
   if (!active || active !== normEmail_(C_().ADMIN_EMAIL)) {
-    throw new Error('Only the administrator of the TA Evaluation System can run this.');
+    throw new Error('Only the Graduate Program Coordinator of the TA Evaluation System can run this.');
   }
 }
 
@@ -438,7 +438,7 @@ function checkStageAccess_(row, action) {
   }
   const problem = addressProblem_(row.profEmail, row.taEmail);
   if (problem) {
-    return { ok: false, error: 'This evaluation cannot be opened because ' + problem + '. Contact the coordinator.' };
+    return { ok: false, error: 'This evaluation cannot be opened because ' + problem + '. Contact the Graduate Program Coordinator.' };
   }
   const isTaStage = action === 'ta_respond';
   const expected = normEmail_(isTaStage ? row.taEmail : row.profEmail);
@@ -446,7 +446,7 @@ function checkStageAccess_(row, action) {
     return {
       ok: false,
       error: 'This evaluation link is for the ' + (isTaStage ? 'TA' : 'instructor') +
-        '. You are signed in as ' + email + '. Sign in with the UW account the email was sent to, or contact the coordinator.'
+        '. You are signed in as ' + email + '. Sign in with the UW account the email was sent to, or contact the Graduate Program Coordinator.'
     };
   }
   return { ok: true, email: email };

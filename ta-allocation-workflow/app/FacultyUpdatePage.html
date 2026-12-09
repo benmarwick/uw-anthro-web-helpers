@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Faculty Annual ASE Course Update — UW Anthropology</title>
+  <title>Annual Faculty Course Update — UW Anthropology</title>
   <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
@@ -84,8 +84,8 @@
   <header>
     <div class="wrap row">
       <div>
-        <div style="font-size:12px;letter-spacing:.04em;opacity:.9;font-weight:600">TA ALLOCATION &amp; ASE POLICY · ANNUAL FACULTY UPDATE</div>
-        <h1 style="margin:4px 0 2px;font-size:22px">Review &amp; Update Course TA Eligibility (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
+        <div style="font-size:12px;letter-spacing:.04em;opacity:.9;font-weight:600">TA ALLOCATION · ANNUAL FACULTY COURSE UPDATE</div>
+        <h1 style="margin:4px 0 2px;font-size:22px">Review &amp; Update Course TA Eligibility (<span id="hdrCycle"><?= uwShellYearName_(cycleId) ?></span>)</h1>
       </div>
       <div style="font-size:13px">Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a></div>
     </div>
@@ -100,14 +100,14 @@
     <ol class="uw-stepper" id="facStepper" aria-label="Faculty review progress">
       <li class="step active" id="st1" aria-current="step"><span class="st-num">1</span><span>Find Your Courses</span></li>
       <li class="step" id="st2"><span class="st-num">2</span><span>Confirm No Changes or Propose Edits</span></li>
-      <li class="step" id="st3"><span class="st-num">3</span><span>GPC Reviews &amp; Publishes</span></li>
+      <li class="step" id="st3"><span class="st-num">3</span><span>Graduate Program Coordinator (GPC) Reviews &amp; Publishes</span></li>
     </ol>
 
     <div class="tip">
       <strong>How to complete this task (takes 2–5 minutes):</strong>
-      Find each course you teach below and read its current ASE Document Part II description and eligibility criteria.
+      Find each course you teach below and read its current Academic Student Employee (ASE) Document Part II description and eligibility criteria.
       If everything is still accurate, click <strong>No Changes Needed</strong>. To change prerequisites, software, or duties, click <strong>Propose Edits</strong>.
-      Teaching a brand-new course that needs a TA? Click <strong>+ Propose a New Course</strong>. All edits go to the GPC for curation before publishing.
+      Teaching a brand-new course that needs a TA? Click <strong>+ Propose a New Course</strong>. All edits go to the Graduate Program Coordinator (GPC) for review before publishing.
     </div>
 
     <div class="card">
@@ -147,7 +147,7 @@
     </div>
 
     <div id="mySubmissions" class="card" style="display:none">
-      <h3 style="margin-top:0;color:var(--primary)">Your Submitted Responses This Cycle</h3>
+      <h3 style="margin-top:0;color:var(--primary)">Your Submitted Responses This Academic Year</h3>
       <div id="mySubmissionsList"></div>
     </div>
 
@@ -216,7 +216,8 @@
       const parts = [];
       if (openRaw) parts.push('Opens: ' + formatIsoDateLabel(openRaw));
       if (dueRaw) parts.push('Faculty Review Deadline: ' + formatIsoDateLabel(dueRaw));
-      txt.innerHTML = '<strong>Faculty Course Update Window (' + esc(cyc.Cycle_ID || '') + '):</strong> ' + esc(parts.join(' · '));
+      const yearLbl = typeof uwYearName === 'function' ? uwYearName(cyc.Cycle_ID || '') : (cyc.Cycle_ID || '');
+      txt.innerHTML = '<strong>Faculty Course Update Window (' + esc(yearLbl) + '):</strong> ' + esc(parts.join(' · '));
       const todayIso = new Date().toLocaleDateString('en-CA');
       const dueIso = dueRaw.slice(0, 10);
       if (dueIso && /^\d{4}-\d{2}-\d{2}$/.test(dueIso) && todayIso > dueIso) {
@@ -231,10 +232,12 @@
 
     function formatRequestLabel(r) {
       if (!r) return '';
+      const statusText = typeof uwHumanStatus === 'function' ? uwHumanStatus(r.Review_Status) : String(r.Review_Status || '');
       if (r.Request_Type === 'CONFIRM_NO_CHANGE' || r.Review_Status === 'CONFIRMED') return 'Confirmed — No Changes Needed';
-      if (r.Request_Type === 'NEW_COURSE') return 'New Course Proposed (' + (r.Review_Status === 'APPROVED' ? 'Approved' : 'Pending GPC Review') + ')';
-      if (r.Request_Type === 'EDIT_COURSE') return 'Edits Proposed (' + (r.Review_Status === 'APPROVED' ? 'Approved' : 'Pending GPC Review') + ')';
-      return String(r.Request_Type || '') + (r.Review_Status ? (' (' + r.Review_Status + ')') : '');
+      if (r.Request_Type === 'NEW_COURSE') return 'New Course Proposed (' + (r.Review_Status === 'APPROVED' ? 'Approved' : (r.Review_Status === 'REJECTED' ? 'Rejected' : 'Pending coordinator review')) + ')';
+      if (r.Request_Type === 'EDIT_COURSE') return 'Edits Proposed (' + (r.Review_Status === 'APPROVED' ? 'Approved' : (r.Review_Status === 'REJECTED' ? 'Rejected' : 'Pending coordinator review')) + ')';
+      if (r.Request_Type === 'RETIRE_COURSE') return 'Retire Course Proposed (' + (statusText || 'Pending coordinator review') + ')';
+      return statusText || String(r.Request_Type || '');
     }
 
     function courseMatchesFaculty(c, viewerEmail) {
@@ -318,7 +321,7 @@
       setBtnBusy(btn, true);
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
-        notifyToast('New course proposal submitted for GPC review (' + res.requestId + ').', { type: 'ok' });
+        notifyToast('New course proposal submitted for coordinator review (' + res.requestId + ').', { type: 'ok' });
         document.getElementById('newCourseForm').classList.remove('open');
         setFacultyStep(3);
         loadData();
@@ -356,9 +359,10 @@
     function confirmAllCoursesNoChangeFromPage(btn) {
       if (!DATA || !DATA.isAdmin) return;
       const cycleId = (DATA.cycle && DATA.cycle.Cycle_ID) || (document.getElementById('hdrCycle') ? document.getElementById('hdrCycle').textContent.trim() : '');
+      const yearLabel = typeof uwYearName === 'function' ? uwYearName(cycleId) : cycleId;
       confirmDialog({
-        title: 'Admin Bulk Action — Confirm All Unreviewed Courses',
-        message: 'Confirm "No Changes Needed" for all active Part II courses not yet reviewed for ' + cycleId + '? Courses that already have a CONFIRMED or PENDING faculty response this cycle will be skipped.',
+        title: 'Coordinator Bulk Action — Confirm All Unreviewed Courses',
+        message: 'Confirm "No Changes Needed" for all active Part II courses not yet reviewed for ' + yearLabel + '? Courses that already have a confirmed or pending faculty response this academic year will be skipped.',
         okText: 'Confirm All Unreviewed Courses',
         cancelText: 'Cancel'
       }).then(ok => {
@@ -375,8 +379,9 @@
         google.script.run
           .withSuccessHandler(res => {
             LAST_BULK_ERR = false;
+            const doneYear = typeof uwYearName === 'function' ? uwYearName(res.cycleId || cycleId) : (res.cycleId || cycleId);
             LAST_BULK_MSG = 'Confirmed ' + (res.confirmedCount || 0) + ' active course(s) as No Changes Needed for ' +
-              (res.cycleId || cycleId) + ' (' + (res.skippedAlreadyReviewed || 0) + ' already reviewed skipped; ' +
+              doneYear + ' (' + (res.skippedAlreadyReviewed || 0) + ' already reviewed skipped; ' +
               (res.totalActive || 0) + ' active total).';
             notifyToast(LAST_BULK_MSG, { type: 'ok' });
             setFacultyStep(3);
@@ -405,7 +410,7 @@
         setBtnBusy(btn, false);
         OPEN_EDIT_COURSES.delete(courseCode);
         delete DRAFT_EDITS_BY_COURSE[courseCode];
-        notifyToast('Edit proposal for ' + courseCode + ' submitted for GPC review (' + res.requestId + ').', { type: 'ok' });
+        notifyToast('Edit proposal for ' + courseCode + ' submitted for coordinator review (' + res.requestId + ').', { type: 'ok' });
         setFacultyStep(3);
         loadData();
       }).withFailureHandler(err => {
@@ -453,12 +458,13 @@
       if (bulkBar) {
         if (DATA.isAdmin) {
           const cid = (DATA.cycle && DATA.cycle.Cycle_ID) || '';
+          const cidLabel = typeof uwYearName === 'function' ? uwYearName(cid) : cid;
           bulkBar.style.display = 'block';
           bulkBar.innerHTML =
             '<div class="row">' +
-              '<div><span class="uw-wf-pill advising" style="margin-right:6px" data-tip="Visible only to Graduate Program Coordinator / Admin accounts.">Admin / Advanced</span>' +
-              '<strong style="color:var(--dark)">GPC Bulk Action (' + esc(cid) + '):</strong> ' +
-              '<span class="muted">Confirm every active course not yet reviewed this cycle as unchanged.</span></div>' +
+              '<div><span class="uw-wf-pill advising" style="margin-right:6px" data-tip="Visible only to Graduate Program Coordinator and staff accounts.">Staff</span>' +
+              '<strong style="color:var(--dark)">Coordinator Bulk Action (' + esc(cidLabel) + '):</strong> ' +
+              '<span class="muted">Confirm every active course not yet reviewed this academic year as unchanged.</span></div>' +
               '<button type="button" class="btn ok" id="btnConfirmAllNoChange" onclick="confirmAllCoursesNoChangeFromPage(this)">Confirm No Changes Needed for All Courses</button>' +
             '</div>' +
             '<div id="gpcBulkMsg" class="gpc-bulk-msg' + (LAST_BULK_ERR ? ' err' : '') + '">' + esc(LAST_BULK_MSG) + '</div>';

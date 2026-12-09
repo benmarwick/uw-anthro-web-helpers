@@ -726,10 +726,10 @@ test('AC8: JobDescriptionService Token fallback, diagnostic missing-token error,
   assert.strictEqual(fb.assignment.courseCode, 'ANTH 204');
   assert.strictEqual(fb.existing.Status, 'COMPLETED');
 
-  // Missing token diagnostic error
+  // Missing token diagnostic error (Wave AR Part 4 plain wording)
   assert.throws(
     () => jdVm.getJobDescriptionData('TOK-MISSING'),
-    /Job Description link not found.*auto-cleaned test run.*resend a fresh JD Invite/
+    /Job Description link not found.*send a fresh Job Description invite from the Workbench/
   );
 
   // Instructor submit -> TA_REVIEW_PENDING (zero ReferenceError!)

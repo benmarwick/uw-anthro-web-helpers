@@ -836,7 +836,7 @@ const ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_ = [
   '',
   'To maintain compliance with Graduate School Policy 3.7, students who remain past these departmental milestones by the end of this quarter will be considered to be making unsatisfactory progress and will receive a formal Academic Notification in the next quarter. This is an administrative step to ensure all doctoral students are properly supported by the committee structure required by department and university policy.',
   '',
-  'Per Graduate School guidance, the GPC, GSA, and Department Chair remain available to assist students and advisors in the search for potential committee members if they are experiencing difficulties in committee formation. We want you to succeed, and we are here to help.',
+  'Per Graduate School guidance, the Graduate Program Coordinator, Graduate Program Advisor, and Department Chair remain available to assist students and advisors in the search for potential committee members if they are experiencing difficulties in committee formation. We want you to succeed, and we are here to help.',
   '',
   'Thank you for your cooperation in ensuring our program records are accurate and that we are in compliance with university milestones.'
 ].join('\n');
@@ -2618,17 +2618,17 @@ function buildLaunchStageMetrics_(datasets) {
       label: 'Instructor Feedback on Graduate Students in Courses',
       tooltip: stageTooltips.courseFeedback,
       description: 'Runs each quarter in the Graduate Review app: import MyGrad enrollments, launch instructor feedback forms, review and release comments to students, and archive synthesis records.',
-      completionCriteria: 'Complete once instructor course feedback forms for active quarters are submitted and reviewed/released by the GPC.',
+      completionCriteria: 'Complete once instructor course feedback forms for active quarters are submitted and reviewed and released by the Graduate Program Coordinator.',
       done: Number(cf.requestsSubmitted || 0),
       total: Number(cf.requestsTotal || 0),
       pending: Number(cf.requestsPending || 0),
       pct: cfPct,
       detail: cf.requestsTotal
         ? (cf.requestsSubmitted + '/' + cf.requestsTotal + ' forms submitted · ' + cf.commentsReleased + '/' + cf.commentsTotal + ' comments released' + (cf.followupFlags ? (' · ' + cf.followupFlags + ' follow-up flag(s)') : ''))
-        : 'No quarterly course feedback requests yet for ' + cycleId,
+        : 'No quarterly course feedback requests yet for ' + (typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId),
       alert: false,
       view: 'grad-review-feedback',
-      primaryActionLabel: 'Open Review & Release Queue',
+      primaryActionLabel: 'Open Release',
       breakdown: cf,
       detailSvg: buildMetricStackedBarSvg_([
         { label: 'Submitted', value: Number(cf.requestsSubmitted || 0), color: '#1B5E38', showZero: true },

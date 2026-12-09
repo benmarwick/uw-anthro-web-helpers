@@ -1426,7 +1426,7 @@
       const href = baseUrl
         ? (baseUrl + '?view=student-profile&email=' + encodeURIComponent(em))
         : ('?view=student-profile&email=' + encodeURIComponent(em));
-      const tip = customTip || ('Open Unified Per-Student TA & Graduate Record for ' + displayName);
+      const tip = customTip || ('Open student record for ' + displayName);
       const cls = extraClass ? ('stu-link ' + extraClass) : 'stu-link';
       return '<a class="' + cls + '" target="_blank" rel="noopener" href="' + esc(href) + '" data-tip="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</a>';
     }
@@ -3662,7 +3662,7 @@
         const pendingDel = PENDING_DELETE_TIMERS[a.Assignment_ID] || null;
 
         const profileIcon = a.TA_Email
-          ? studentProfileLink('👤', a.TA_Email, false, 'Open Unified Per-Student TA & Graduate Record' + (a.TA_Name ? (' for ' + a.TA_Name) : ''), 'ta-icon-link')
+          ? studentProfileLink('👤', a.TA_Email, false, 'Open student record' + (a.TA_Name ? (' for ' + a.TA_Name) : ''), 'ta-icon-link')
           : '';
         const decisionNoteIcon = a.TA_Email
           ? buildDecisionNoteIconHtml(a.Quarter, a.TA_Email, a.TA_Name)
@@ -4797,7 +4797,7 @@
           : (invDay ? ('<div class="muted">Sent ' + esc(invDay) + '</div>') : '');
 
         const profileIcon = r.taEmail
-          ? studentProfileLink('👤', r.taEmail, false, 'Open Unified Per-Student TA & Graduate Record' + (r.taName ? (' for ' + r.taName) : ''), 'ta-icon-link')
+          ? studentProfileLink('👤', r.taEmail, false, 'Open student record' + (r.taName ? (' for ' + r.taName) : ''), 'ta-icon-link')
           : '';
         const taDisplay = '<strong>' + esc(r.taName || r.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
           (r.instructorName ? ('<div class="muted">Instructor: ' + esc(r.instructorName) + '</div>') : '');
@@ -5261,7 +5261,7 @@
           : (lastDay ? ('<div class="muted">Updated ' + esc(lastDay) + '</div>') : '');
 
         const profileIcon = ev.taEmail
-          ? studentProfileLink('👤', ev.taEmail, false, 'Open Unified Per-Student TA & Graduate Record' + (ev.taName ? (' for ' + ev.taName) : ''), 'ta-icon-link')
+          ? studentProfileLink('👤', ev.taEmail, false, 'Open student record' + (ev.taName ? (' for ' + ev.taName) : ''), 'ta-icon-link')
           : '';
         const taDisplay = '<strong>' + esc(ev.taName || ev.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
           (ev.profName ? ('<div class="muted">Instructor: ' + esc(ev.profName) + '</div>') : '');

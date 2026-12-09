@@ -369,7 +369,7 @@ test('J2: normalizeLegacyQuarterToCycle_ and parseLegacyManualEditRows_ preserve
   const ldiSrc = fs.readFileSync(path.join(appDir, 'LegacyDryRunImporter.gs'), 'utf8');
   assert(ldiSrc.includes('1685914320'), 'Must support gid=1685914320 fallback');
   assert(ldiSrc.includes('Ranked_Applicants_Manual_Edit'));
-  assert(ldiSrc.includes('Refusing to overwrite non-dry-run live cycle'));
+  assert(ldiSrc.includes('Cannot overwrite the live academic year'));
   assert(ldiSrc.includes("upsertSetting_('SAFE_MODE_EMAIL_ONLY', 'TRUE'"));
   assert(ldiSrc.includes('IMPORT_LEGACY_MANUAL_EDIT'));
 

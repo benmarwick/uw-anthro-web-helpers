@@ -473,7 +473,7 @@ function defaultLetter_(s, ap) {
     lines.push('Benchmark: ' + (ap.concerns.benchmark || '') + '. Deadline: ' + (ap.concerns.deadline || '') + '. Support: ' + (ap.concerns.support || '') +
       '. Consequence if not met: ' + (ap.concerns.consequence || '') + '.');
   }
-  lines.push('Rights and resources: you may respond in writing; informal resolution with the GPC or the Office of the Ombud, then the College of Arts & Sciences grievance procedure (Policy 3.8). Graduate Student Affairs, the Counseling Center, Disability Resources for Students and the Husky HelpLine are available to you.');
+  lines.push('Rights and resources: you may respond in writing; informal resolution with the Graduate Program Coordinator (GPC) or the Office of the Ombud, then the College of Arts & Sciences grievance procedure (Policy 3.8). Graduate Student Affairs, the Counseling Center, Disability Resources for Students and the Husky HelpLine are available to you.');
   return lines.join('\n\n');
 }
 

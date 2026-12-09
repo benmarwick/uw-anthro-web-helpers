@@ -159,10 +159,10 @@
     return '<div class="cf-scope-compact" role="region" aria-label="Form purpose and scope">' +
       '<div class="scope-box-title">Graduate Student Course Feedback · Course Instructor Form</div>' +
       '<p>Write brief academic coursework notes on Anthropology graduate students enrolled in <strong>' + esc(page.offering) + ' (' + esc(page.quarter) + ')</strong> for credit: one thing they did well and one concrete next step.</p>' +
-      '<p class="muted" style="font-size:13px">Each student reads these notes with your name on them after GPC review (part of their FERPA education record). Focus on coursework — no course grades, health, or personal details.</p>' +
+      '<p class="muted" style="font-size:13px">Each student reads these notes with your name on them after Graduate Program Coordinator (GPC) review (part of their FERPA education record). Focus on coursework — no course grades, health, or personal details.</p>' +
       '<details class="cf-scope-details"><summary>Separate systems (TA Evals &amp; Annual Reviews)</summary>' +
       '<ul>' +
-      '<li><strong>Not a TA / ASE Employment Evaluation:</strong> Do not evaluate paid TA or RA teaching duties here. TA evaluations arrive in a separate purple email and form.</li>' +
+      '<li><strong>Not a TA / Academic Student Employee (ASE) Employment Evaluation:</strong> Do not evaluate paid TA or RA teaching duties here. TA evaluations arrive in a separate purple email and form.</li>' +
       '<li><strong>Not a Graduate Student Annual Review:</strong> Faculty advisors evaluate overall degree progress separately (deep navy form).</li>' +
       '<li><strong>No grades or personal details:</strong> If non-coursework concerns matter, tick the follow-up box below to speak with the GPC.</li>' +
       '</ul></details>' +
@@ -215,12 +215,12 @@
     var isFullyLocked = page.viewOnly || page.readOnlyLock || isReplaced || (page.closed && !hasEditable);
     var hideNotMine = page.viewOnly || page.readOnlyLock || isReplaced || page.closed;
     var h = '';
-    if (page.viewOnly) h += '<div class="warnbox">You are viewing this page as the administrator. Only the instructors can change or submit it.</div>';
+    if (page.viewOnly) h += '<div class="warnbox">You are viewing this page as department staff. Only the instructors can change or submit it.</div>';
     if (page.readOnlyLock) h += '<div class="warnbox">' + esc(page.lockOwner) + ' is editing this shared page. It will open for you when they finish (within 30 minutes).</div>';
     if (isReplaced) {
       h += '<div class="warnbox">This page was marked \'Not my course\' and closed.</div>';
     } else if (page.closed) {
-      h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the GPC returned to you.' : 'This page has closed.') + '</div>';
+      h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the Graduate Program Coordinator (GPC) returned to you.' : 'This page has closed.') + '</div>';
     } else if (page.status === 'SUBMITTED') {
       h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Update Previous Submission until ' + esc(page.due || 'the page closes') + '.</div>';
     } else {

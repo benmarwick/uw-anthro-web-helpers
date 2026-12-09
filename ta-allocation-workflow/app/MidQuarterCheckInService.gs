@@ -1108,7 +1108,7 @@ function saveMidQuarterGpcNote(checkInId, gpcNotes, markReviewed) {
     throw new Error('Only the Graduate Program Coordinator or the Graduate Program Advisor can review Mid-Quarter Check-In responses.');
   }
   const targetId = String(checkInId || '').trim();
-  if (!targetId) throw new Error('CheckIn_ID is required.');
+  if (!targetId) throw new Error('A check-in ID is required.');
   const notesClean = String(gpcNotes !== undefined && gpcNotes !== null ? gpcNotes : '').trim();
   const shouldMarkReviewed = Boolean(markReviewed);
 

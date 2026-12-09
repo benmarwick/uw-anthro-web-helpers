@@ -63,8 +63,8 @@ test('M1: renderTaAllocEmail_ preserves TA Allocation defaults when overrides om
     referenceId: 'ASG-1'
   });
   assert.strictEqual(defMail.senderName, 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)', 'Wave O1 default senderName omits TA Allocation');
-  assert(defMail.htmlBody.includes('TA Allocation &amp; ASE Policy System'), 'Default HTML footer must preserve TA Allocation & ASE Policy System');
-  assert(defMail.body.includes('TA Allocation & ASE Policy System'), 'Default text footer must preserve TA Allocation & ASE Policy System');
+  assert(defMail.htmlBody.includes('TA Allocation &amp; Academic Student Employee (ASE) Policy System'), 'Default HTML footer must expand ASE in TA Allocation & Academic Student Employee (ASE) Policy System');
+  assert(defMail.body.includes('TA Allocation & Academic Student Employee (ASE) Policy System'), 'Default text footer must expand ASE in TA Allocation & Academic Student Employee (ASE) Policy System');
 
   const customMail = em.renderTaAllocEmail_({
     settings: cfg.CONFIG,

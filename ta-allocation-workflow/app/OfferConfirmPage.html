@@ -97,9 +97,9 @@
     let OFFER_DATA = null;
     const DECLINE_REASONS = [
       { value: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)', requiresDetails: true, placeholder: 'Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot...' },
-      { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the GPC can update your record...' },
+      { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the Graduate Program Coordinator can update your record...' },
       { value: 'Scheduling conflict with courses or research', requiresDetails: false, placeholder: 'Optional: share the conflicting course or schedule constraints...' },
-      { value: 'Personal or health reasons', requiresDetails: false, placeholder: 'Optional note for the GPC...' },
+      { value: 'Personal or health reasons', requiresDetails: false, placeholder: 'Optional note for the Graduate Program Coordinator...' },
       { value: 'Other (please explain)', requiresDetails: true, placeholder: 'Please briefly explain your reason for declining...' }
     ];
 
@@ -112,8 +112,22 @@
     }
 
     function humanStatus(code) {
+      const k = String(code || '').trim().toUpperCase();
+      const participantMap = {
+        OFFER_SENT: 'Awaiting your response',
+        CHANGE_SENT: 'Updated offer — awaiting your response',
+        ACCEPTED: 'Accepted',
+        DECLINED: 'Declined'
+      };
+      if (participantMap[k]) return participantMap[k];
       if (typeof uwHumanStatus === 'function') return uwHumanStatus(code);
       return String(code || '');
+    }
+
+    function yearName(id) {
+      if (typeof uwYearName === 'function') return uwYearName(id);
+      const s = String(id || '');
+      return /-DRYRUN$/i.test(s) ? s.replace(/-DRYRUN$/i, '') + ' (test)' : s;
     }
 
     function statusPillClass(code) {
@@ -221,10 +235,10 @@
             const qText = d.offeredQuartersDisplay || (Array.isArray(d.offeredQuarters) ? d.offeredQuarters.join(', ') : '');
             nextCardHtml =
               '<div class="uw-next-card" role="status">' +
-                '<strong>What happens next (Annual TA Offer TA-0):</strong>' +
-                '<p style="margin:6px 0 0">Your acceptance for <strong>' + esc(d.cycleId || 'the academic year') + '</strong>' +
+                '<strong>What happens next (Annual TA Offer):</strong>' +
+                '<p style="margin:6px 0 0">Your acceptance for <strong>' + esc(yearName(d.cycleId) || 'the academic year') + '</strong>' +
                 (qText ? ' (' + esc(qText) + ')' : '') + ' is saved in department records. ' +
-                'Specific quarterly course and instructor assignment notices (<code>TA-1</code>) will be emailed separately before each quarter begins.</p>' +
+                'Specific quarterly course and instructor assignment notices will be emailed separately before each quarter begins.</p>' +
               '</div>';
           } else {
             const tsBtn = d.timesheetUrl
@@ -337,7 +351,7 @@
         ? '<h2 style="margin:0 0 8px;color:#331F5C;font-size:18px">Annual TA Appointment Offer</h2>' +
           alreadyBannerHtml +
           '<div class="ctx-grid">' +
-            '<div class="ctx-item"><div class="ctx-lbl">Academic Year</div><div class="ctx-val">' + esc(d.cycleId) + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Academic Year</div><div class="ctx-val">' + esc(yearName(d.cycleId)) + '</div></div>' +
             '<div class="ctx-item"><div class="ctx-lbl">Student</div><div class="ctx-val">' + esc(d.studentName || d.studentEmail) + '</div></div>' +
             '<div class="ctx-item"><div class="ctx-lbl">Offered Quarters</div><div class="ctx-val">' + esc(qListText) + '</div></div>' +
             (guarText ? '<div class="ctx-item"><div class="ctx-lbl">Guaranteed Funding</div><div class="ctx-val">' + esc(guarText) + '</div></div>' : '') +
@@ -364,7 +378,7 @@
 
       document.getElementById('box').innerHTML =
         detailsHtml +
-        '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the GPC (when accepting)</label>' +
+        '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the Graduate Program Coordinator (GPC) (when accepting)</label>' +
         '<textarea id="note" rows="2" placeholder="Optional scheduling note or question..."></textarea>' +
         '<div id="primaryActions" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">' +
           '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">' + acceptLabel + '</button>' +

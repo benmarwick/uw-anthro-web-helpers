@@ -144,7 +144,7 @@ test('H3 & H4: AssignmentMailer uses Prof. surname, exact TA confirm/decline cop
     { declineReason: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)', studentNote: 'NSF fellowship', workbenchUrl: 'https://script.google.com/exec?view=workbench' }
   );
   assert(!/<table\b/i.test(decl.htmlBody) && !/display:inline-block;padding:/i.test(decl.htmlBody));
-  assert(decl.htmlBody.includes('Allocation Workbench'));
+  assert(decl.htmlBody.includes('>Workbench</a>'));
 });
 
 // ---------------------------------------------------------------------------

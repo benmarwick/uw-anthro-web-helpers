@@ -167,14 +167,15 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
   if (!asg) throw new Error('Assignment row is required.');
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   if (!instrEmail) {
-    return { sent: false, skipped: true, reason: 'Instructor_Email is missing on this assignment.' };
+    return { sent: false, skipped: true, reason: 'Instructor email is missing on this assignment.' };
   }
   const curJdStatus = String(asg.Job_Desc_Status || '').trim().toUpperCase();
   if (curJdStatus === 'COMPLETED') {
-    return { sent: false, skipped: true, reason: 'Job Description is already COMPLETED.' };
+    return { sent: false, skipped: true, reason: 'Job Description is already completed.' };
   }
   if (o.skipIfAlreadySent && (curJdStatus === 'INSTRUCTOR_PENDING' || curJdStatus === 'TA_REVIEW_PENDING')) {
-    return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + curJdStatus + ').' };
+    const jdStatusLbl = typeof uwShellStatusLabels_ === 'function' ? (uwShellStatusLabels_()[curJdStatus] || curJdStatus) : curJdStatus;
+    return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + jdStatusLbl + ').' };
   }
 
   // Wave L11: when sending a fresh invite for NOT_SENT/AWAITING_TA_ACCEPT/INSTRUCTOR_PENDING, supersede any orphaned old JD rows
@@ -317,7 +318,7 @@ function getJobDescriptionData(token) {
   }
 
   if (!asg) {
-    throw new Error('Job Description link not found. This usually happens if the link was from an earlier auto-cleaned test run or if the assignment row was deleted or replaced; ask the Graduate Program Coordinator to resend a fresh JD Invite from the Allocation Workbench.');
+    throw new Error('Job Description link not found. Ask the Graduate Program Coordinator to send a fresh Job Description invite from the Workbench.');
   }
 
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
@@ -386,7 +387,7 @@ function submitInstructorJobDescription(token, payload) {
     const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
       return String(r.Job_Desc_Token || '').trim() === tok;
     });
-    if (!asg) throw new Error('Assignment not found for this token.');
+    if (!asg) throw new Error('Assignment not found for this Job Description link.');
     const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
     if (email !== instrEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to submit this instructor Job Description.');
@@ -644,7 +645,7 @@ function resetJobDescriptionForAssignment(token) {
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
     return String(r.Job_Desc_Token || '').trim() === tok;
   });
-  if (!asg) throw new Error('Assignment not found for this Job Description token.');
+  if (!asg) throw new Error('Assignment not found for this Job Description link.');
 
   const prevStatus = String(asg.Job_Desc_Status || '').trim();
   const supersededCount = supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);

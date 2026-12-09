@@ -508,7 +508,7 @@ function composeTimesheetReminderEmail_(asg, settings) {
         eb_(courseCode + ' (' + qFull + ')'),
         et_(' in your '),
         timesheetUrl ? el_('private weekly TA timesheet', timesheetUrl) : et_('private weekly TA timesheet'),
-        et_('. Keeping it current each week helps you and ' + profName + ' keep workload balanced within your ASE appointment and makes end-of-quarter evaluation upload quick and easy.')
+        et_('. Keeping it current each week helps you and ' + profName + ' keep workload balanced within your Academic Student Employee (ASE) appointment and makes end-of-quarter evaluation upload quick and easy.')
       )
     ],
     after: [
@@ -640,7 +640,7 @@ function sendWeeklyTimesheetReminders(e) {
   try {
     const settings = getSettings_();
     if (String(settings.TIMESHEET_REMINDER_ENABLED || 'TRUE').trim().toUpperCase() === 'FALSE') {
-      return { enabled: false, sent: 0, skipped: 0, errors: 0, message: 'Weekly timesheet reminders are paused in Settings.' };
+      return { enabled: false, sent: 0, skipped: 0, errors: 0, message: 'Weekly timesheet reminders are currently paused.' };
     }
 
     const now = new Date();

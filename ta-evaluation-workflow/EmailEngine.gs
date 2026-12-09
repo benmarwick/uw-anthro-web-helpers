@@ -262,7 +262,7 @@ function whyTa_() {
 function taScopeSeparation_() {
   return para_(
     t_('This request is for a '),
-    b_('TA / ASE employment evaluation'),
+    b_('TA / Academic Student Employee (ASE) employment evaluation'),
     t_(' covering paid teaching assistant duties for the UAW ASE personnel file. It is separate from Graduate Student Course Feedback and Graduate Student Annual Reviews.')
   );
 }
@@ -337,7 +337,7 @@ function sendTAResponseInvite_(params) {
       ),
       para_(
         t_('This is your '),
-        b_('TA / ASE employment evaluation'),
+        b_('TA / Academic Student Employee (ASE) employment evaluation'),
         t_(' for the UAW ASE personnel file, separate from Graduate Student Course Feedback and Graduate Student Annual Reviews.')
       ),
       timesheetNote_(),
@@ -427,7 +427,7 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
       ),
       para_(
         t_('This evaluation becomes part of the TA\'s personnel file. The TA may review the file, request corrections, and attach a written statement in response ('),
-        l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract),
+        l_('UAW Academic Student Employee (ASE) contract, Article 22', POLICY_LINKS_.contract),
         t_(').')
       )
     ]
@@ -529,6 +529,18 @@ function sendReminderEmail_(params) {
   return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
 }
 
+function humanEvalStage_(code) {
+  const map = {
+    PROF_EVAL_PENDING: 'Awaiting instructor evaluation',
+    TA_RESPONSE_PENDING: 'Awaiting TA response',
+    PROF_SIGN_PENDING: 'Awaiting instructor sign-off',
+    COMPLETED: 'Completed',
+    ESCALATED: 'Overdue / escalated'
+  };
+  const key = String(code || '').trim().toUpperCase();
+  return map[key] || String(code || 'Unknown');
+}
+
 function sendEscalationEmail_(params) {
   const { adminEmail, evaluationId, courseCode, term, profName, taName, pendingStage, daysOverdue } = params;
 
@@ -547,7 +559,7 @@ function sendEscalationEmail_(params) {
       para_(
         t_('Instructor: '), b_(profName || 'Unknown'),
         t_('. TA: '), b_(taName || 'Unknown'),
-        t_('. Pending stage: '), b_(pendingStage || 'Unknown'),
+        t_('. Pending stage: '), b_(humanEvalStage_(pendingStage)),
         t_('. Days overdue: '), b_(String(daysOverdue == null ? '' : daysOverdue)),
         t_('.')
       )
