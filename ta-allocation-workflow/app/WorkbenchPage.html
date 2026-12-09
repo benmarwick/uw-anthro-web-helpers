@@ -417,7 +417,8 @@
       flex-direction:column;
       gap:6px;
     }
-    .wb-sync-popover .hdr-btn {
+    .wb-sync-popover .hdr-btn,
+    .wb-sync-popover .hdr-btn-adv {
       width:100%;
       text-align:left;
       display:flex;
@@ -428,7 +429,8 @@
       color:var(--dark);
       border:1px solid var(--border);
     }
-    .wb-sync-popover .hdr-btn:hover { background:var(--tint); border-color:var(--primary); }
+    .wb-sync-popover .hdr-btn:hover,
+    .wb-sync-popover .hdr-btn-adv:hover { background:var(--tint); border-color:var(--primary); }
     .btn.act-btn.act-primary {
       background:var(--primary);
       color:#fff;
@@ -542,6 +544,14 @@
                 <span class="btn-title">Auto-Fill Instructors &amp; Emails</span>
                 <span class="btn-age" id="ageAutoFill">last updated ...</span>
               </button>
+              <div class="uw-adv-only" style="width:100%">
+                <button type="button" id="btnJumpHistory" class="btn hdr-btn-adv" onclick="jumpToAdvancedHistory()"
+                        data-tip="Opens the full-year Assignment Decision Log and Offers History tables on the Allocation Summary tab."
+                        aria-label="Open full-year Decision Log and Offers History">
+                  <span class="btn-title">Decision Log &amp; Offers History</span>
+                  <span class="btn-age" id="ageHistoryCounts">audit views ↓</span>
+                </button>
+              </div>
               <div class="uw-adv-only" style="width:100%">
                 <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn hdr-btn"
                    data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab. A private copy of this sheet is created automatically for each TA when their assignment offer email is sent."
@@ -813,6 +823,55 @@
           </select>
         </div>
         <div id="sumApplicantDirectory"></div>
+      </div>
+
+      <div class="uw-adv-only" id="wbAdvancedHistoryWrap">
+        <div class="card" id="wbDecisionLogCard">
+          <div class="row" style="margin-bottom:6px">
+            <div>
+              <h3 style="font-size:16px;margin-bottom:2px">8. Full-Year Assignment Decision Log (Advanced)</h3>
+              <p class="chart-note" style="margin-bottom:0">Every recorded slot assignment, waitlist move, and course removal for this academic year (from <code>Assignment_Decision_Log</code>).</p>
+            </div>
+            <span id="decLogCountNote" class="muted" style="font-size:11.5px"></span>
+          </div>
+          <div class="filter-bar" style="margin-top:8px">
+            <input type="search" id="decLogSearch" style="min-width:220px" placeholder="Filter student, course, reason, actor..." oninput="renderCycleDecisionLog()">
+            <select id="decLogQuarterFilter" onchange="renderCycleDecisionLog()">
+              <option value="ALL">All Quarters</option>
+            </select>
+            <select id="decLogActionFilter" onchange="renderCycleDecisionLog()">
+              <option value="ALL">All Actions</option>
+              <option value="ASSIGN_TO_SLOT">Assign to Slot</option>
+              <option value="MOVE_TO_WAITLIST">Move to Waitlist</option>
+              <option value="REMOVE_FROM_COURSE">Remove from Course</option>
+            </select>
+          </div>
+          <div id="wbDecisionLogBox"></div>
+        </div>
+
+        <div class="card" id="wbOffersHistoryCard">
+          <div class="row" style="margin-bottom:6px">
+            <div>
+              <h3 style="font-size:16px;margin-bottom:2px">9. Full-Year Offers &amp; Notices History (Advanced)</h3>
+              <p class="chart-note" style="margin-bottom:0">Every TA offer, change notice, and student response recorded for this academic year (from <code>Offers_History</code>).</p>
+            </div>
+            <span id="offersHistCountNote" class="muted" style="font-size:11.5px"></span>
+          </div>
+          <div class="filter-bar" style="margin-top:8px">
+            <input type="search" id="offersHistSearch" style="min-width:220px" placeholder="Filter student, course, offer type, decline reason, notes..." oninput="renderCycleOffersHistory()">
+            <select id="offersHistQuarterFilter" onchange="renderCycleOffersHistory()">
+              <option value="ALL">All Quarters</option>
+            </select>
+            <select id="offersHistStatusFilter" onchange="renderCycleOffersHistory()">
+              <option value="ALL">All Responses</option>
+              <option value="ACCEPTED">Accepted</option>
+              <option value="DECLINED">Declined</option>
+              <option value="PENDING">Pending / Awaiting Response</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <div id="wbOffersHistoryBox"></div>
+        </div>
       </div>
     </section>
 
@@ -4515,6 +4574,173 @@
 
       document.getElementById('sumOpsBox').innerHTML = '<strong style="font-size:12px;display:block;margin-bottom:4px">First-Time TAs (0 Prior Quarters)</strong>' + fttHtml + bufHtml + missHtml + senHtml;
       renderApplicantDirectory();
+      renderAdvancedHistoryViews();
+    }
+
+    function jumpToAdvancedHistory() {
+      const menu = document.getElementById('wbDataSyncMenu');
+      if (menu) menu.open = false;
+      if (typeof uwSetAdvancedMode === 'function') uwSetAdvancedMode(true);
+      switchTab('summary');
+      const wrap = document.getElementById('wbAdvancedHistoryWrap');
+      if (wrap && wrap.scrollIntoView) {
+        setTimeout(() => wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      }
+    }
+
+    function populateHistoryQuarterFilters() {
+      const decRows = (WB && WB.assignmentDecisions && Array.isArray(WB.assignmentDecisions.rows)) ? WB.assignmentDecisions.rows : [];
+      const offRows = (WB && Array.isArray(WB.offersHistory)) ? WB.offersHistory : [];
+      const fillSelect = (id, rows) => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const prev = sel.value || 'ALL';
+        const seen = {};
+        const qs = [];
+        rows.forEach(r => {
+          const q = String((r && r.Quarter) || '').trim();
+          if (q && !seen[q]) { seen[q] = true; qs.push(q); }
+        });
+        qs.sort((a, b) => quarterSortWeight(a) - quarterSortWeight(b));
+        sel.innerHTML = '<option value="ALL">All Quarters</option>' +
+          qs.map(q => '<option value="' + esc(q) + '">' + esc(q) + '</option>').join('');
+        sel.value = (prev === 'ALL' || seen[prev]) ? prev : 'ALL';
+      };
+      fillSelect('decLogQuarterFilter', decRows);
+      fillSelect('offersHistQuarterFilter', offRows);
+    }
+
+    function renderCycleDecisionLog() {
+      const box = document.getElementById('wbDecisionLogBox');
+      const noteEl = document.getElementById('decLogCountNote');
+      if (!box || !WB) return;
+      const allRows = (WB.assignmentDecisions && Array.isArray(WB.assignmentDecisions.rows)) ? WB.assignmentDecisions.rows : [];
+      const qSearch = String((document.getElementById('decLogSearch') || {}).value || '').trim().toLowerCase();
+      const qFilter = String((document.getElementById('decLogQuarterFilter') || {}).value || 'ALL');
+      const actFilter = String((document.getElementById('decLogActionFilter') || {}).value || 'ALL');
+
+      const filtered = allRows.filter(d => {
+        if (qFilter !== 'ALL' && String(d.Quarter || '').trim() !== qFilter) return false;
+        const act = String(d.Action_Type || '').trim().toUpperCase();
+        if (actFilter !== 'ALL') {
+          if (actFilter === 'ASSIGN_TO_SLOT' && act !== 'ASSIGN_TO_SLOT' && act !== 'ASSIGN_SLOT') return false;
+          if (actFilter !== 'ASSIGN_TO_SLOT' && act !== actFilter) return false;
+        }
+        if (!qSearch) return true;
+        const hay = [d.Quarter, d.Course_Code, d.Student_Name, d.Student_Email, d.Action_Type, d.Previous_State, d.New_State, d.Reason_Note, d.Actor_Email].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      if (noteEl) {
+        noteEl.textContent = filtered.length === allRows.length
+          ? plural(allRows.length, 'decision', 'decisions')
+          : ('Showing ' + filtered.length + ' of ' + plural(allRows.length, 'decision', 'decisions'));
+      }
+      if (!filtered.length) {
+        box.innerHTML = '<p class="muted" style="margin:6px 0 0">' +
+          (allRows.length ? 'No decisions match your current filter.' : 'No assignment decisions have been recorded for this academic year yet.') +
+          '</p>';
+        return;
+      }
+
+      box.innerHTML = '<div style="overflow-x:auto"><table class="mini-table" style="width:100%">' +
+        '<thead><tr><th>Recorded</th><th>Quarter</th><th>Course</th><th>Student</th><th>Action</th><th>Transition</th><th>Reason / Note</th><th>Actor</th></tr></thead>' +
+        '<tbody>' +
+          filtered.slice(0, 250).map(d => {
+            const trans = [d.Previous_State, d.New_State].filter(Boolean).map(s => humanStatus(s)).join(' → ') || '—';
+            const verTag = d.Version_Number ? (' <span class="muted">v' + Number(d.Version_Number) + '</span>') : '';
+            return '<tr>' +
+              '<td style="white-space:nowrap">' + esc(formatDecisionTimestamp(d.Recorded_At)) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(d.Quarter || '—') + '</td>' +
+              '<td style="white-space:nowrap"><strong>' + esc(d.Course_Code || '—') + '</strong></td>' +
+              '<td>' + studentProfileLink(d.Student_Name || d.Student_Email, d.Student_Email, false) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(formatDecisionActionLabel(d.Action_Type)) + verTag + '</td>' +
+              '<td>' + esc(trans) + '</td>' +
+              '<td>' + esc(d.Reason_Note || '—') + '</td>' +
+              '<td class="muted" style="white-space:nowrap">' + esc(d.Actor_Email || '—') + '</td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody></table></div>' +
+        (filtered.length > 250 ? '<p class="muted" style="font-size:11.5px;margin:6px 0 0">Showing the newest 250 of ' + filtered.length + ' matching decisions. Use the filters above to narrow results.</p>' : '');
+    }
+
+    function renderCycleOffersHistory() {
+      const box = document.getElementById('wbOffersHistoryBox');
+      const noteEl = document.getElementById('offersHistCountNote');
+      if (!box || !WB) return;
+      const allRows = Array.isArray(WB.offersHistory) ? WB.offersHistory : [];
+      const qSearch = String((document.getElementById('offersHistSearch') || {}).value || '').trim().toLowerCase();
+      const qFilter = String((document.getElementById('offersHistQuarterFilter') || {}).value || 'ALL');
+      const stFilter = String((document.getElementById('offersHistStatusFilter') || {}).value || 'ALL');
+
+      const filtered = allRows.filter(o => {
+        if (qFilter !== 'ALL' && String(o.Quarter || '').trim() !== qFilter) return false;
+        const st = String(o.Response_Status || '').trim().toUpperCase();
+        if (stFilter === 'ACCEPTED' && st !== 'ACCEPTED') return false;
+        if (stFilter === 'DECLINED' && st !== 'DECLINED') return false;
+        if (stFilter === 'PENDING' && st && st !== 'PENDING' && st !== 'SENT' && st !== 'OFFER_SENT' && st !== 'AWAITING_RESPONSE') return false;
+        if (stFilter === 'OTHER' && (!st || ['ACCEPTED', 'DECLINED', 'PENDING', 'SENT', 'OFFER_SENT', 'AWAITING_RESPONSE'].indexOf(st) !== -1)) return false;
+        if (!qSearch) return true;
+        const hay = [o.Quarter, o.Course_Code, o.Student_Name, o.Student_Email, o.Offer_Type, o.Response_Status, o.Decline_Reason, o.Student_Note, o.GPC_Notes, o.Offered_By].join(' ').toLowerCase();
+        return hay.indexOf(qSearch) !== -1;
+      });
+
+      if (noteEl) {
+        noteEl.textContent = filtered.length === allRows.length
+          ? plural(allRows.length, 'offer record', 'offer records')
+          : ('Showing ' + filtered.length + ' of ' + plural(allRows.length, 'offer record', 'offer records'));
+      }
+      if (!filtered.length) {
+        box.innerHTML = '<p class="muted" style="margin:6px 0 0">' +
+          (allRows.length ? 'No offer records match your current filter.' : 'No offers or change notices have been sent for this academic year yet.') +
+          '</p>';
+        return;
+      }
+
+      const formatOfferType = (t) => {
+        const u = String(t || '').trim().toUpperCase();
+        if (u === 'INITIAL' || u === 'INITIAL_OFFER') return 'Initial Offer';
+        if (u === 'CHANGE' || u === 'CHANGE_NOTICE') return 'Change Notice';
+        if (u === 'REMINDER') return 'Reminder';
+        return t ? humanStatus(t) : 'Offer';
+      };
+
+      box.innerHTML = '<div style="overflow-x:auto"><table class="mini-table" style="width:100%">' +
+        '<thead><tr><th>Offered</th><th>Quarter</th><th>Course</th><th>Student</th><th>Type</th><th>Response</th><th>Responded</th><th>Reason / Notes</th><th>Sent By</th></tr></thead>' +
+        '<tbody>' +
+          filtered.slice(0, 250).map(o => {
+            const respRaw = String(o.Response_Status || '').trim();
+            const respLabel = respRaw ? humanStatus(respRaw) : 'Pending';
+            const notesParts = [];
+            if (o.Decline_Reason) notesParts.push('Decline: ' + o.Decline_Reason);
+            if (o.Student_Note) notesParts.push('Student: ' + o.Student_Note);
+            if (o.GPC_Notes) notesParts.push('Coordinator: ' + o.GPC_Notes);
+            return '<tr>' +
+              '<td style="white-space:nowrap">' + esc(formatDecisionTimestamp(o.Offered_At)) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(o.Quarter || '—') + '</td>' +
+              '<td style="white-space:nowrap"><strong>' + esc(o.Course_Code || '—') + '</strong></td>' +
+              '<td>' + studentProfileLink(o.Student_Name || o.Student_Email, o.Student_Email, false) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(formatOfferType(o.Offer_Type)) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(respLabel) + '</td>' +
+              '<td style="white-space:nowrap">' + esc(o.Responded_At ? formatDecisionTimestamp(o.Responded_At) : '—') + '</td>' +
+              '<td>' + esc(notesParts.join(' · ') || '—') + '</td>' +
+              '<td class="muted" style="white-space:nowrap">' + esc(o.Offered_By || '—') + '</td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody></table></div>' +
+        (filtered.length > 250 ? '<p class="muted" style="font-size:11.5px;margin:6px 0 0">Showing the newest 250 of ' + filtered.length + ' matching offer records. Use the filters above to narrow results.</p>' : '');
+    }
+
+    function renderAdvancedHistoryViews() {
+      populateHistoryQuarterFilters();
+      renderCycleDecisionLog();
+      renderCycleOffersHistory();
+      const cntEl = document.getElementById('ageHistoryCounts');
+      if (cntEl && WB) {
+        const dCnt = (WB.assignmentDecisions && Array.isArray(WB.assignmentDecisions.rows)) ? WB.assignmentDecisions.rows.length : 0;
+        const oCnt = Array.isArray(WB.offersHistory) ? WB.offersHistory.length : 0;
+        cntEl.textContent = dCnt + ' decisions · ' + oCnt + ' offers';
+      }
     }
 
     // --- SECTION 7: COMPLETE APPLICANT PLACEMENT & ELIGIBILITY DIRECTORY (WAVE Z13) ---

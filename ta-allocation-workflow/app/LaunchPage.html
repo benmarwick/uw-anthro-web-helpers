@@ -572,6 +572,25 @@
       border-style: solid;
     }
     .status-toggle-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .wf-override-sel {
+      margin-left: 6px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-family: inherit;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--dark);
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    .wf-override-sel.is-manual {
+      border-color: var(--gold);
+      background: #FCF8EE;
+      color: #5C4A22;
+    }
+    .wf-override-sel:disabled { opacity: 0.6; cursor: not-allowed; }
     .tag.ok { background: #EEF7F1; color: var(--ok); border-color: #B7DEC5; }
     .tag.alert { background: #F8F6F0; color: #5C4A22; border-color: #D4C7A3; }
     .cf-ok { background: #EEF7F1; color: var(--ok); font-weight: 600; }
@@ -1223,6 +1242,19 @@
       </div>
     </div>
 
+    <div class="panel uw-adv-only" id="safeModeControlPanel" style="margin-top:12px">
+      <div class="task-tool-hdr" style="margin-bottom:6px">
+        <h3 style="margin:0">Email Safe Mode (Graduate Program Coordinator Only)</h3>
+        <span id="safeModeControlBadge" class="tag">—</span>
+      </div>
+      <p class="muted" style="margin:0 0 8px">When Safe Mode is on, all outgoing TA Allocation emails go only to the Graduate Program Coordinator with nobody copied and no Drive files shared. Test academic years always stay locked in Safe Mode.</p>
+      <div class="actions" style="margin-top:0">
+        <button type="button" class="btn secondary" id="toggleSafeModeBtn" onclick="handleSafeModeSwitchClick()" data-tip="Graduate Program Coordinator only: turn global Safe Mode on or off for the live academic year.">Loading Safe Mode...</button>
+        <span id="safeModeControlNote" class="muted" style="font-size:12px"></span>
+        <span id="safeModeControlMsg" class="status-line" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+
     <!-- 4. PINNED MASTER RESOURCES -->
     <h2 class="section-h">
       <span>Pinned Links</span>
@@ -1848,6 +1880,40 @@
           '<div id="rosterSyncSteps">' + (UI_CACHE.rosterStepsHtml || '') + '</div>' +
           '<p class="muted" style="margin:6px 0 0;font-size:12px">To include inactive students in the sync, open MyGrad\'s <strong>Choose Status to Display</strong> filter, check <strong>Inactive</strong> and <strong>Enrolled last quarter, not enrolled or on-leave this quarter</strong> under <strong>ENROLLMENT STATUS</strong>, then click the bookmarklet. Inactive students are marked as inactive (you can still find them on the Students page and in Advising To-Dos; they are left out of active reviews, course feedback, and alerts).</p>' +
           '<div id="incomingTableBox">' + incomingTableHtml + '</div>' +
+          '<details id="incomingManageBox" class="uw-adv-only" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+            '<summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--primary)">Add or Bulk-Import Incoming Students (Advanced)</summary>' +
+            '<p class="muted" style="margin:6px 0 8px;font-size:12px">Add newly admitted graduate students who are not yet in the Graduate Review roster for ' + esc(yearName((d.cycle && d.cycle.Cycle_ID) || '')) + '. Leave Email blank if the student does not have a UW NetID yet.</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">' +
+              '<div><label for="incFirstName">First Name *</label><input type="text" id="incFirstName" placeholder="e.g. Jordan"></div>' +
+              '<div><label for="incLastName">Last Name *</label><input type="text" id="incLastName" placeholder="e.g. River"></div>' +
+              '<div><label for="incEmail">UW Email or Pending ID</label><input type="text" id="incEmail" placeholder="netid@uw.edu (optional)"></div>' +
+              '<div><label for="incProgram">Program</label><input type="text" id="incProgram" placeholder="PhD or MA"></div>' +
+              '<div><label for="incSubfield">Subfield</label><input type="text" id="incSubfield" placeholder="Archaeology / Biological / Sociocultural"></div>' +
+              '<div><label for="incEntryQuarter">Entry Quarter</label><input type="text" id="incEntryQuarter" value="' + esc((d.cycle && d.cycle.Quarter_AU) || 'AUT27') + '"></div>' +
+              '<div><label for="incMyGradId">MyGrad ID (optional)</label><input type="text" id="incMyGradId" placeholder="Numeric ID"></div>' +
+              '<div><label for="incNotes">Notes</label><input type="text" id="incNotes" placeholder="e.g. 5-yr funding offer"></div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px">' +
+              '<strong>Guaranteed Funding:</strong>' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500"><input type="checkbox" id="incFundedAu" style="width:auto"> Autumn</label>' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500"><input type="checkbox" id="incFundedWi" style="width:auto"> Winter</label>' +
+              '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:500"><input type="checkbox" id="incFundedSp" style="width:auto"> Spring</label>' +
+            '</div>' +
+            '<div class="actions" style="margin-top:8px">' +
+              '<button type="button" class="btn secondary" id="addIncomingStudentBtn" onclick="submitAddIncomingStudent(this)" data-tip="Adds or updates this incoming admitted student for the selected academic year.">Add / Update Incoming Student</button>' +
+              renderStatusSpan('incomingAddMsg') +
+            '</div>' +
+            '<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--border)">' +
+              '<label for="incBulkCsv" style="font-weight:700">Bulk CSV / TSV Import</label>' +
+              '<p class="muted" style="margin:2px 0 6px;font-size:11.5px">Paste comma- or tab-separated rows with a header line (e.g., <code>Email, First_Name, Last_Name, Program, Subfield, Funded_AU, Funded_WI, Funded_SP, Notes</code>) or choose a CSV file.</p>' +
+              '<textarea id="incBulkCsv" rows="4" style="font-family:monospace;font-size:11.5px" placeholder="Email,First_Name,Last_Name,Program,Subfield,Funded_AU,Funded_WI,Funded_SP,Notes&#10;jriver@uw.edu,Jordan,River,PhD,Archaeology,YES,YES,YES,Admitted cohort"></textarea>' +
+              '<div class="actions" style="margin-top:6px">' +
+                '<label class="btn secondary" style="margin:0;cursor:pointer" data-tip="Load a local CSV or TSV file into the box above for review before importing.">Choose CSV File<input type="file" id="incBulkCsvFile" accept=".csv,.tsv,.txt,text/csv" style="display:none" onchange="loadIncomingCsvFile(this)"></label>' +
+                '<button type="button" class="btn secondary" id="bulkImportIncomingBtn" onclick="submitBulkImportIncomingStudents(this)" data-tip="Parses and imports every row above into the incoming students list for this academic year.">Bulk Import Incoming Students</button>' +
+                renderStatusSpan('incomingBulkMsg') +
+              '</div>' +
+            '</div>' +
+          '</details>' +
         '</div>' +
 
         // 0b. MyGrad ID Sync + Full Transcript Eligibility Pre-Fill
@@ -4432,6 +4498,7 @@
       db.className = d.isCustomDates ? 'tag custom' : 'tag';
       db.textContent = d.isCustomDates ? 'Custom dates saved' : 'UW defaults';
       renderActiveCycleControl(d);
+      renderSafeModeControl(d);
       renderCycleEvalDatesReadOnly(d);
       const routineDatesEl = document.getElementById('routineCycleDatesStrip');
       if (routineDatesEl) {
@@ -4529,6 +4596,237 @@
       if (advListEl) {
         advListEl.innerHTML = '<li><a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=selftest') + '">Live Self-Test Runner ↗</a><span class="muted">Diagnostics</span></li>';
       }
+    }
+
+    function renderSafeModeControl(d) {
+      const badge = document.getElementById('safeModeControlBadge');
+      const btn = document.getElementById('toggleSafeModeBtn');
+      const note = document.getElementById('safeModeControlNote');
+      if (!badge || !btn || !d) return;
+      const viewerEm = String(d.viewerEmail || '').trim().toLowerCase();
+      const gpcEm = String((d.gpc && d.gpc.email) || '').trim().toLowerCase();
+      const isGpc = d.isGpc === true || Boolean(viewerEm && gpcEm && viewerEm === gpcEm);
+      const isDryRun = Boolean(d.isDryRunCycle);
+      const isOn = Boolean(d.safeModeEmailOnly);
+      const liveCycle = String(d.activePortalCycleId || (d.cycle && d.cycle.Cycle_ID) || '').trim();
+
+      if (isDryRun) {
+        badge.className = 'tag alert';
+        badge.textContent = 'Locked On (test year)';
+        btn.disabled = true;
+        btn.className = 'btn secondary';
+        btn.textContent = 'Locked in Safe Mode';
+        if (note) note.textContent = 'Test academic years always stay in Safe Mode. Switch to ' + yearName(liveCycle) + ' to change Safe Mode.';
+        return;
+      }
+
+      if (isOn) {
+        badge.className = 'tag alert';
+        badge.textContent = 'Safe Mode: On';
+        btn.className = 'btn danger';
+        btn.textContent = 'Turn Safe Mode Off (Go Live)';
+      } else {
+        badge.className = 'tag ok';
+        badge.textContent = 'Safe Mode: Off (Live)';
+        btn.className = 'btn secondary';
+        btn.textContent = 'Turn Safe Mode On';
+      }
+
+      if (!isGpc) {
+        btn.disabled = true;
+        if (note) note.textContent = 'Only the Graduate Program Coordinator (' + (gpcEm || 'GPC_EMAIL') + ') can change Safe Mode.';
+      } else {
+        btn.disabled = false;
+        if (note) {
+          note.textContent = isOn
+            ? ('Emails for ' + yearName(liveCycle) + ' currently go only to ' + gpcEm + '.')
+            : ('Live emails for ' + yearName(liveCycle) + ' go to real students, TAs, and faculty.');
+        }
+      }
+    }
+
+    function executeSafeModeSwitch(nextEnabled, skipConfirm) {
+      const d = DASH || {};
+      const cid = ACTIVE_CYCLE_ID || (d.cycle && d.cycle.Cycle_ID) || '';
+      const liveCycle = String(d.activePortalCycleId || cid || '').trim();
+      const liveLabel = yearName(liveCycle) || liveCycle || 'the live academic year';
+      const gpcEm = String((d.gpc && d.gpc.email) || '').trim().toLowerCase();
+      const btn = document.getElementById('toggleSafeModeBtn');
+
+      const proceed = () => {
+        setBtnBusy(btn, true);
+        setMsg('safeModeControlMsg', nextEnabled ? 'Turning Safe Mode on...' : 'Turning Safe Mode off...', 'busy');
+        google.script.run
+          .withSuccessHandler(res => {
+            setBtnBusy(btn, false);
+            const nowOn = Boolean(res && res.safeModeEmailOnly);
+            const txt = nowOn
+              ? ('Safe Mode is now ON. Outgoing emails go only to ' + (gpcEm || 'the coordinator') + '.')
+              : ('Safe Mode is now OFF for ' + liveLabel + '. Real recipients will receive outgoing emails.');
+            setMsg('safeModeControlMsg', txt, nowOn ? 'ok' : 'ok');
+            uwToast(txt, {
+              type: nowOn ? 'ok' : 'warn',
+              duration: 15000,
+              actions: [{ label: 'Undo', onClick: () => executeSafeModeSwitch(!nowOn, true) }]
+            });
+            loadDashboard(cid);
+          })
+          .withFailureHandler(e => {
+            setBtnBusy(btn, false);
+            setMsg('safeModeControlMsg', 'Error: ' + e.message, 'bad');
+            uwToast(e.message, { type: 'bad' });
+          })
+          .setSafeModeEmailOnly(Boolean(nextEnabled), cid);
+      };
+
+      if (skipConfirm) {
+        proceed();
+        return;
+      }
+
+      const confirmOpts = nextEnabled
+        ? {
+            title: 'Turn Safe Mode on?',
+            message: 'All outgoing emails will be redirected to the Graduate Program Coordinator (' + (gpcEm || 'GPC_EMAIL') + ') only, with nobody copied and no Drive files shared.',
+            okText: 'Turn Safe Mode On'
+          }
+        : {
+            title: 'Turn Safe Mode off for ' + liveLabel + '?',
+            message: 'Safe Mode is currently ON. Turning it OFF means emails sent for live academic year ' + liveLabel + ' will go to real students, TAs, and faculty (with CCs and Drive file sharing enabled).\n\nTest academic years remain locked in Safe Mode.',
+            okText: 'Turn Safe Mode Off',
+            danger: true
+          };
+
+      uwConfirm(confirmOpts).then(ok => {
+        if (ok) proceed();
+      });
+    }
+
+    function handleSafeModeSwitchClick() {
+      if (!DASH || DASH.isDryRunCycle) return;
+      executeSafeModeSwitch(!Boolean(DASH.safeModeEmailOnly), false);
+    }
+
+    async function submitAddIncomingStudent(btn) {
+      const cid = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '';
+      const firstName = String((document.getElementById('incFirstName') || {}).value || '').trim();
+      const lastName = String((document.getElementById('incLastName') || {}).value || '').trim();
+      if (!firstName || !lastName) {
+        setMsg('incomingAddMsg', 'First name and last name are required.', 'bad');
+        uwToast('Please enter both first name and last name.', { type: 'warn' });
+        return;
+      }
+      const emailOrPendingId = String((document.getElementById('incEmail') || {}).value || '').trim();
+      const program = String((document.getElementById('incProgram') || {}).value || '').trim();
+      const subfield = String((document.getElementById('incSubfield') || {}).value || '').trim();
+      const entryQuarter = String((document.getElementById('incEntryQuarter') || {}).value || '').trim();
+      const mygradId = String((document.getElementById('incMyGradId') || {}).value || '').trim();
+      const notes = String((document.getElementById('incNotes') || {}).value || '').trim();
+      const fundedAu = (document.getElementById('incFundedAu') || {}).checked ? 'YES' : 'NO';
+      const fundedWi = (document.getElementById('incFundedWi') || {}).checked ? 'YES' : 'NO';
+      const fundedSp = (document.getElementById('incFundedSp') || {}).checked ? 'YES' : 'NO';
+      const fundedSummary = ['AU', 'WI', 'SP'].filter((_, idx) => [fundedAu, fundedWi, fundedSp][idx] === 'YES').join(', ') || 'None';
+
+      const ok = await uwConfirm({
+        title: 'Add incoming student?',
+        message: 'Save ' + firstName + ' ' + lastName + (emailOrPendingId ? (' (' + emailOrPendingId + ')') : ' (pending UW NetID)') +
+          ' to incoming students for ' + yearName(cid) + '?\n• Program / Subfield: ' + ([program, subfield].filter(Boolean).join(' · ') || '—') +
+          '\n• Guaranteed funding: ' + fundedSummary,
+        okText: 'Save Incoming Student'
+      });
+      if (!ok) return;
+
+      setBtnBusy(btn, true);
+      setMsg('incomingAddMsg', 'Saving incoming student...', 'busy');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          const verb = (res && res.updated) ? 'Updated' : 'Added';
+          const msg = verb + ' ' + firstName + ' ' + lastName + ' in incoming students for ' + yearName(cid) + '.';
+          setMsg('incomingAddMsg', msg, 'ok');
+          uwToast(msg, { type: 'ok' });
+          ['incFirstName', 'incLastName', 'incEmail', 'incProgram', 'incSubfield', 'incMyGradId', 'incNotes'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+          });
+          ['incFundedAu', 'incFundedWi', 'incFundedSp'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = false;
+          });
+          loadDashboard(cid);
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('incomingAddMsg', 'Error: ' + e.message, 'bad');
+          uwToast(e.message, { type: 'bad' });
+        })
+        .addIncomingStudent({
+          cycleId: cid,
+          firstName: firstName,
+          lastName: lastName,
+          emailOrPendingId: emailOrPendingId,
+          program: program,
+          subfield: subfield,
+          entryQuarter: entryQuarter,
+          mygradId: mygradId,
+          fundedAu: fundedAu,
+          fundedWi: fundedWi,
+          fundedSp: fundedSp,
+          notes: notes
+        });
+    }
+
+    function loadIncomingCsvFile(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const box = document.getElementById('incBulkCsv');
+        if (box) box.value = String((ev && ev.target && ev.target.result) || '');
+        setMsg('incomingBulkMsg', 'Loaded "' + file.name + '" — review and click Bulk Import Incoming Students.', 'ok');
+        if (inputEl) inputEl.value = '';
+      };
+      reader.onerror = function () {
+        setMsg('incomingBulkMsg', 'Could not read CSV file.', 'bad');
+      };
+      reader.readAsText(file);
+    }
+
+    async function submitBulkImportIncomingStudents(btn) {
+      const cid = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '';
+      const box = document.getElementById('incBulkCsv');
+      const rawCsv = String((box && box.value) || '').trim();
+      if (!rawCsv) {
+        setMsg('incomingBulkMsg', 'Paste CSV/TSV rows (including a header row) first.', 'bad');
+        uwToast('Paste CSV/TSV rows before importing.', { type: 'warn' });
+        return;
+      }
+      const nonEmptyLines = rawCsv.split(/\r?\n/).filter(l => l.trim().length > 0);
+      const dataRowEstimate = Math.max(0, nonEmptyLines.length - 1);
+      const ok = await uwConfirm({
+        title: 'Bulk import incoming students?',
+        message: 'Import approximately ' + dataRowEstimate + ' incoming student row(s) into ' + yearName(cid) + '? Existing rows with the same email or pending ID in this academic year will be updated.',
+        okText: 'Import Rows'
+      });
+      if (!ok) return;
+
+      setBtnBusy(btn, true);
+      setMsg('incomingBulkMsg', 'Importing rows...', 'busy');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          const msg = 'Imported ' + ((res && res.total) || 0) + ' incoming student(s) (' + ((res && res.added) || 0) + ' added, ' + ((res && res.updated) || 0) + ' updated).';
+          setMsg('incomingBulkMsg', msg, 'ok');
+          uwToast(msg, { type: 'ok' });
+          if (box) box.value = '';
+          loadDashboard(cid);
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          setMsg('incomingBulkMsg', 'Error: ' + e.message, 'bad');
+          uwToast(e.message, { type: 'bad' });
+        })
+        .bulkImportIncomingStudents(rawCsv, cid);
     }
 
     function renderActiveCycleControl(d) {
@@ -4858,15 +5156,28 @@
         const inProgressByHand = actState === 'in_progress' && Boolean(t.manualOverride);
         let statusToggleHtml = '';
         if (inProgressByHand) {
-          statusToggleHtml = '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'auto\',this)"' + tipAttrs('Set by hand. Click to turn this off; ' + codeLbl + ' then follows its counts again.') + '><span class="tag in-progress">In progress</span></button>';
+          statusToggleHtml = '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'auto\',this)"' + tipAttrs('Set by hand. Click to turn this off; ' + codeLbl + ' then follows its counts again.') + '><span class="tag in-progress">In progress</span></button>' +
+            '<span class="tag by-hand"' + tipAttrs('Manual status override is active for ' + codeLbl + '. Switch back to Auto in Advanced view (or click In progress) to follow counts again.') + '>Manual</span>';
         } else if (actState === 'in_progress') {
           statusToggleHtml = '<span class="tag in-progress"' + tipAttrs('Worked out from the counts for ' + codeLbl + '.') + '>In progress</span>';
         } else {
           statusToggleHtml = '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\' by hand') + '>Set in progress</button>';
         }
+        const curOverrideVal = t.manualOverride ? (actState === 'completed' ? 'completed' : 'in_progress') : 'auto';
+        const overrideSelectHtml =
+          '<select class="wf-override-sel uw-adv-only' + (curOverrideVal !== 'auto' ? ' is-manual' : '') + '" ' +
+            'data-task-key="' + esc(t.key) + '" data-prev-status="' + esc(curOverrideVal) + '" ' +
+            'aria-label="Task status override for ' + esc(codeLbl) + '" ' +
+            'onclick="event.stopPropagation()" onkeydown="event.stopPropagation()" ' +
+            'onchange="setWorkflowTaskOverride(\'' + esc(t.key) + '\',this.value,this)"' +
+            tipAttrs('Advanced: override ' + codeLbl + ' status manually (Auto follows counts; In progress or Complete pins the status with a Manual marker).') + '>' +
+            '<option value="auto"' + (curOverrideVal === 'auto' ? ' selected' : '') + '>Auto</option>' +
+            '<option value="in_progress"' + (curOverrideVal === 'in_progress' ? ' selected' : '') + '>In progress</option>' +
+            '<option value="completed"' + (curOverrideVal === 'completed' ? ' selected' : '') + '>Complete</option>' +
+          '</select>';
         const cmTip = String(t.checkmarkTooltip || (t.checkmarkStatus && t.checkmarkStatus.tooltip) || '').trim();
         const handMarkHtml = (actState === 'completed' && t.manualOverride)
-          ? '<span class="tag by-hand"' + tipAttrs('Someone marked this task complete by hand. Its count did not complete it.') + '>Marked complete by hand</span>'
+          ? '<span class="tag by-hand"' + tipAttrs('Someone marked this task complete by hand (Manual override). Its count did not complete it.') + '>Marked complete by hand</span>'
           : '';
         const movedOnHtml = actState === 'moved_on'
           ? '<span class="tag moved-on"' + tipAttrs(cmTip || 'Later tasks have started, but the count for this task is not complete.') + '>' + esc(t.movedOnText || 'Moved on') + '</span>'
@@ -4896,7 +5207,7 @@
         const rowClsByActivity = { in_progress: ' is-in-progress', completed: ' is-completed', moved_on: ' is-moved-on' };
         const rowCls = 'task-row' + (rowClsByActivity[actState] || '');
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
           '<td class="workflow-pct">' + dispPct + '%</td>' +
@@ -5004,6 +5315,36 @@
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
           setGlobalBanner('alert', 'Could not update workflow status: ' + e.message);
+        })
+        .setWorkflowTaskStatusOverride(cid, taskKey, nextStatus);
+    }
+
+    function setWorkflowTaskOverride(taskKey, nextStatus, selEl) {
+      const cid = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      if (!cid || !taskKey) return;
+      const prevVal = (selEl && selEl.getAttribute && selEl.getAttribute('data-prev-status')) || 'auto';
+      if (selEl) selEl.disabled = true;
+      const labels = { auto: 'Automatic (from counts)', in_progress: 'Manual: In progress', completed: 'Manual: Complete' };
+      google.script.run
+        .withSuccessHandler(res => {
+          const prevFromServer = (res && res.previous) || prevVal;
+          uwToast('Task status set to ' + (labels[nextStatus] || nextStatus) + '.', {
+            type: 'ok',
+            duration: 12000,
+            actions: prevFromServer !== nextStatus ? [{
+              label: 'Undo',
+              onClick: () => setWorkflowTaskOverride(taskKey, prevFromServer, null)
+            }] : []
+          });
+          loadDashboard(cid);
+        })
+        .withFailureHandler(e => {
+          if (selEl) {
+            selEl.disabled = false;
+            selEl.value = prevVal;
+          }
+          setGlobalBanner('alert', 'Could not update workflow status: ' + e.message);
+          uwToast(e.message, { type: 'bad' });
         })
         .setWorkflowTaskStatusOverride(cid, taskKey, nextStatus);
     }

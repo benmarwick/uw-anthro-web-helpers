@@ -231,6 +231,7 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
   const targetCycle = String(cycleId || '').trim();
   const byQuarterEmail = {};
   const byCourseQuarterEmail = {};
+  const allRows = [];
   let totalCount = 0;
 
   (Array.isArray(decisionRows) ? decisionRows : []).forEach(function (r) {
@@ -269,6 +270,7 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
       if (!byCourseQuarterEmail[cqeKey]) byCourseQuarterEmail[cqeKey] = [];
       byCourseQuarterEmail[cqeKey].push(item);
     }
+    allRows.push(item);
     totalCount++;
   });
 
@@ -284,12 +286,52 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
   Object.keys(byCourseQuarterEmail).forEach(function (k) {
     byCourseQuarterEmail[k].sort(cmpDecisions);
   });
+  allRows.sort(function (a, b) {
+    const tDiff = String(b.Recorded_At || '').localeCompare(String(a.Recorded_At || ''));
+    if (tDiff !== 0) return tDiff;
+    return Number(b.Version_Number || 0) - Number(a.Version_Number || 0);
+  });
 
   return {
     byQuarterEmail: byQuarterEmail,
     byCourseQuarterEmail: byCourseQuarterEmail,
+    rows: allRows,
     totalCount: totalCount
   };
+}
+
+/**
+ * Wave AT Part 2: Compact, newest-first cycle-scoped projection of `Offers_History`
+ * for the Workbench Advanced Offers History view (zero extra spreadsheet reads).
+ */
+function buildWorkbenchOffersHistoryRows_(offersHistoryRows) {
+  return (Array.isArray(offersHistoryRows) ? offersHistoryRows : [])
+    .filter(function (r) { return r && typeof r === 'object'; })
+    .map(function (r) {
+      return {
+        Offer_ID: String(r.Offer_ID || '').trim(),
+        Assignment_ID: String(r.Assignment_ID || '').trim(),
+        Cycle_ID: String(r.Cycle_ID || '').trim(),
+        Quarter: String(r.Quarter || '').trim(),
+        Course_Code: String(r.Course_Code || '').trim(),
+        Student_Email: String(r.Student_Email || '').trim().toLowerCase(),
+        Student_Name: String(r.Student_Name || '').trim(),
+        Instructor_Email: String(r.Instructor_Email || '').trim().toLowerCase(),
+        Offer_Type: String(r.Offer_Type || '').trim(),
+        Offered_At: String(r.Offered_At || '').trim(),
+        Offered_By: String(r.Offered_By || '').trim(),
+        Response_Status: String(r.Response_Status || '').trim(),
+        Responded_At: String(r.Responded_At || '').trim(),
+        Student_Note: String(r.Student_Note || '').trim(),
+        GPC_Notes: String(r.GPC_Notes || '').trim(),
+        Decline_Reason: String(r.Decline_Reason || '').trim()
+      };
+    })
+    .sort(function (a, b) {
+      const tDiff = String(b.Offered_At || b.Responded_At || '').localeCompare(String(a.Offered_At || a.Responded_At || ''));
+      if (tDiff !== 0) return tDiff;
+      return String(b.Offer_ID || '').localeCompare(String(a.Offer_ID || ''));
+    });
 }
 
 /**
@@ -3463,6 +3505,7 @@ function buildWorkbenchData_(cycleId) {
     bookmarkletLinks: bookmarkletLinks,
     policy37BlockingByEmail: policy37BlockingByEmail,
     assignmentDecisions: assignmentDecisions,
+    offersHistory: buildWorkbenchOffersHistoryRows_(offersHistory),
     applications: applications,
     workbenchApplications: buildWorkbenchApplicationsRows_(
       allCycleApplications,
@@ -5239,6 +5282,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildNameToEmailLookup_,
     resolveCandidateEmailFromWorkbook_,
     buildAssignmentDecisionsIndex_,
+    buildWorkbenchOffersHistoryRows_,
     appendAssignmentDecisionRecord_,
     addManualAssignmentRow,
     assignCandidateToCourseSlot,

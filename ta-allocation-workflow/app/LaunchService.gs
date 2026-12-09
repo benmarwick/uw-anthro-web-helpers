@@ -5094,6 +5094,7 @@ function buildLaunchDashboardData_(cycleId) {
     },
     safeModeActive: safeModeActive,
     safeModeEmailOnly: String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase().trim() === 'TRUE',
+    isGpc: Boolean(gpcEmailNorm && String(email || '').trim().toLowerCase() === gpcEmailNorm),
     isDryRunCycle: isDryRunCycle,
     activePortalCycleId: String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim(),
     promotedFromCycleId: promotedFromCycleId,
@@ -5311,6 +5312,63 @@ function saveGpcSettings(payload) {
 }
 
 /**
+ * Wave AT Part 2: GPC-only Safe Mode switch (SAFE_MODE_EMAIL_ONLY in Settings).
+ * Only the configured Graduate Program Coordinator (GPC_EMAIL) may toggle it.
+ * Test (-DRYRUN / DRY_RUN) cycles always remain locked in Safe Mode.
+ */
+function setSafeModeEmailOnly(enabled, cycleId) {
+  const actor = assertAdmin_();
+  const settingsBefore = getSettings_();
+  const gpcEmail = String(settingsBefore.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+  if (!gpcEmail || String(actor || '').trim().toLowerCase() !== gpcEmail) {
+    throw new Error('Only the Graduate Program Coordinator (' + (gpcEmail || 'GPC_EMAIL') + ') may change Safe Mode.');
+  }
+  const nextBool = enabled === true || String(enabled || '').toUpperCase().trim() === 'TRUE';
+  const liveCycleId = String(settingsBefore.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  const targetCycleId = String(cycleId || liveCycleId).trim();
+  if (!nextBool && /-DRYRUN$/i.test(targetCycleId)) {
+    throw new Error('Test academic years (' + targetCycleId + ') stay locked in Safe Mode. Switch to the live academic year (' + liveCycleId + ') to turn Safe Mode off.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const settings = getSettings_();
+    const prevBool = String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase().trim() === 'TRUE';
+    upsertSetting_(
+      'SAFE_MODE_EMAIL_ONLY',
+      nextBool ? 'TRUE' : 'FALSE',
+      'When TRUE, all outgoing emails go to GPC_EMAIL only with no CC and no Drive sharing'
+    );
+    if (typeof invalidateSettingsCache_ === 'function') {
+      invalidateSettingsCache_();
+    } else if (typeof SETTINGS_CACHE_ !== 'undefined') {
+      SETTINGS_CACHE_ = null;
+    }
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+      SpreadsheetApp.flush();
+    }
+    logAudit_(
+      'SET_SAFE_MODE_EMAIL_ONLY',
+      'Settings',
+      'SAFE_MODE_EMAIL_ONLY',
+      prevBool ? 'TRUE' : 'FALSE',
+      nextBool ? 'TRUE' : 'FALSE',
+      { actor: actor, liveCycleId: liveCycleId, targetCycleId: targetCycleId }
+    );
+    return {
+      ok: true,
+      safeModeEmailOnly: nextBool,
+      previous: prevBool,
+      liveCycleId: liveCycleId,
+      safeModeActive: nextBool || /-DRYRUN$/i.test(targetCycleId)
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * Admin-gated manual status override for any row in the GPC Task Table (Wave P2 / AD5).
  * Persists per-cycle overrides in Settings.WORKFLOW_STATUS_OVERRIDES_JSON.
  */
@@ -5361,7 +5419,7 @@ function setWorkflowTaskStatusOverride(cycleId, taskKey, status) {
     }
     SpreadsheetApp.flush();
     logAudit_('SET_WORKFLOW_TASK_STATUS', 'WorkflowTask', cid + ':' + tk, prevVal, cleanSt, { actor: actor });
-    return { ok: true, cycleId: cid, taskKey: tk, status: cleanSt };
+    return { ok: true, cycleId: cid, taskKey: tk, status: cleanSt, previous: prevVal };
   } finally {
     lock.releaseLock();
   }
@@ -6427,6 +6485,9 @@ if (typeof module !== 'undefined' && module.exports) {
     setWorkflowTaskStatusOverride,
     parseAdditionalAdminEmails_,
     saveGpcSettings,
+    setSafeModeEmailOnly,
+    addIncomingStudent,
+    bulkImportIncomingStudents,
     computeLifecycleStageState_,
     computeTaskLifecycleState_,
     computeWorkflowTimelineSummary_,
