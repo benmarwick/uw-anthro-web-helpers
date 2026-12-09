@@ -4664,7 +4664,7 @@ function getLaunchDashboardData(cycleId) {
       { view: 'apply', label: 'Student TA Application', url: appUrl + '?view=apply', badge: metrics.drilldownBadges.apply },
       { view: 'mid-quarter-checkin', label: 'Mid-Quarter TA Check-In', url: appUrl + '?view=mid-quarter-checkin', badge: metrics.drilldownBadges['mid-quarter-checkin'] },
       { view: 'workbench', label: 'Allocation Workbench', url: appUrl + '?view=workbench', badge: metrics.drilldownBadges.workbench },
-      { view: 'gpa-todos', label: 'GPA Meeting To-Do List', url: appUrl + '?view=gpa-todos', badge: 'GPA / GPC' },
+      { view: 'gpa-todos', label: 'GPA Meeting To-Do List', url: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=gpa-todos', badge: 'GPA / GPC' },
       { view: 'selftest', label: 'Live Self-Test Runner', url: appUrl + '?view=selftest', badge: metrics.drilldownBadges.selftest }
     ],
     resourceLinks: {
@@ -4676,7 +4676,7 @@ function getLaunchDashboardData(cycleId) {
       taEvalWebAppUrl: settings.TA_EVAL_WEB_APP_URL || CONFIG.TA_EVAL_WEB_APP_URL,
       gradReviewSheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.GRAD_REVIEW_SPREADSHEET_ID + '/edit',
       gradReviewRosterUrl: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=roster#studentsData',
-      gpaTodosUrl: appUrl + '?view=gpa-todos',
+      gpaTodosUrl: (settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL) + '?view=gpa-todos',
       uawContractUrl: settings.UAW_CONTRACT_URL || CONFIG.UAW_CONTRACT_URL,
       workingTogetherUrl: settings.WORKING_TOGETHER_GUIDE_URL || CONFIG.WORKING_TOGETHER_GUIDE_URL,
       midQuarterFormUrl: settings.MID_QUARTER_FORM_URL || CONFIG.MID_QUARTER_FORM_URL,

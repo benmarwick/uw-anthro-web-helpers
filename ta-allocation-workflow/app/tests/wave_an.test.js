@@ -135,7 +135,7 @@ test('AN5: Completed To-Dos never count as activeTodoCount in AdvisingService, S
   assert.strictEqual(spN2.completedTodoCount, 1);
 
   // 3. Both GpaTodosPage.html files update note counts live and render 'All completed'
-  [path.join(gprAppDir, 'GpaTodosPage.html'), path.join(appDir, 'GpaTodosPage.html')].forEach(fp => {
+  [path.join(gprAppDir, 'GpaTodosPage.html'), path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html')].forEach(fp => {
     const html = fs.readFileSync(fp, 'utf8');
     assert(html.includes('n.activeTodoCount = openCnt;') && html.includes('n.completedTodoCount = compCnt;'), fp + ' must recompute note counts live in recomputeCounts');
     assert(html.includes('All completed ('), fp + ' must display All completed badge when open=0 and completed>0');

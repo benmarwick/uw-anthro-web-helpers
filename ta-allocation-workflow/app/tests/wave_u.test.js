@@ -325,7 +325,7 @@ test('U-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
   assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 .html files');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 .html files');
 
   gsFiles.concat(htmlFiles).forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -341,7 +341,7 @@ test('U-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
 // ---------------------------------------------------------------------------
 test('U-GUARD-2: All 12 TA HTML pages pass Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

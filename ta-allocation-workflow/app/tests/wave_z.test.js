@@ -413,7 +413,7 @@ test('Z-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across al
 // ---------------------------------------------------------------------------
 test('Z-GUARD-2: All 12 TA HTML pages pass zero Tufte, Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, Wave D & vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/tufte/i.test(html), f + ' contains banned "tufte" text');

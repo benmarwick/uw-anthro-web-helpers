@@ -1,5 +1,5 @@
 /**
- * Wave AB Comprehensive Verification Suite (AB1–AB8, AB10–AB11 + V8 Global Scope + 13-HTML Guards).
+ * Wave AB Comprehensive Verification Suite (AB1–AB8, AB10–AB11 + V8 Global Scope + 12-HTML Guards).
  *
  * Covers:
  *   - AB1 + AB2 + AB3: Assignment_Decision_Log 27th tab schema, buildAssignmentDecisionsIndex_,
@@ -13,7 +13,7 @@
  *   - AB11: StudentProgressService buildGpaTodosList_ NA metadata + recentNotes, GpaTodosPage NA-only
  *     and mixed rendering in VM
  *   - Guard 1: Combined Apps Script V8 global scope compile across all 23 .gs files
- *   - Guard 2: Visual, a11y, zero-Tufte, zero-999px, single-tooltip, Wave-D, and vm.Script across all 13 HTML pages
+ *   - Guard 2: Visual, a11y, zero-Tufte, zero-999px, single-tooltip, Wave-D, and vm.Script across all 12 HTML pages
  */
 
 const assert = require('assert');
@@ -584,7 +584,7 @@ test('AB11: buildGpaTodosList_ tracks naIgnoredCount & recentNotes; GpaTodosPage
   assert.strictEqual(mixedRes.recentNotes[1].naTodoCount, 1);
 
   // Run GpaTodosPage.html inline script in mocked DOM VM for BOTH scenarios
-  const gpHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const gpHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   const elements = {};
   const getEl = (id) => {
     if (!elements[id]) elements[id] = makeMockElement(id);
@@ -620,21 +620,21 @@ test('AB11: buildGpaTodosList_ tracks naIgnoredCount & recentNotes; GpaTodosPage
   // Scenario A: NA-only -> prominent #naSummaryNotice banner + #recentNotesAcc default OPEN
   gpSandbox.applyPageData(Object.assign({ appUrl }, naOnlyRes));
   assert.strictEqual(getEl('naSummaryNotice').style.display, 'block');
-  assert(getEl('naSummaryNotice').textContent.includes('0 active To-Do items right now') && getEl('naSummaryNotice').textContent.includes('saved meeting note(s) recorded with "NA"'),
+  assert(getEl('naSummaryNotice').textContent.includes('0 active To-Do items right now') && getEl('naSummaryNotice').textContent.includes('saved meeting note(s) without open action items'),
     'AB11: NA-only state must explain saved NA notes in #naSummaryNotice');
   const notesHtmlNaOnly = getEl('recentNotesContainer').innerHTML;
   assert(/<details[^>]*id="recentNotesAcc"[^>]*\bopen\b/i.test(notesHtmlNaOnly),
     'AB11: #recentNotesAcc must open automatically when todos.length === 0 && recentNotes.length > 0');
-  assert(notesHtmlNaOnly.includes('2026-12-06') && notesHtmlNaOnly.includes('Yesenia N') && notesHtmlNaOnly.includes('MyGrad ↗') && notesHtmlNaOnly.includes('NA (no action items)'));
+  assert(notesHtmlNaOnly.includes('2026-12-06') && notesHtmlNaOnly.includes('Yesenia N') && notesHtmlNaOnly.includes('MyGrad ↗') && notesHtmlNaOnly.includes('No action items'));
 
   // Scenario B: Mixed -> quiet NA hidden count + #recentNotesAcc COLLAPSED by default
   gpSandbox.applyPageData(Object.assign({ appUrl }, mixedRes));
-  assert(getEl('naSummaryNotice').textContent.includes('1 entry/entries marked NA are hidden automatically'),
+  assert(getEl('naSummaryNotice').textContent.includes('1 note(s) without action items are listed under Recent Meeting Notes'),
     'AB11: Mixed state must show quiet NA hidden count');
   const notesHtmlMixed = getEl('recentNotesContainer').innerHTML;
   assert(notesHtmlMixed.includes('id="recentNotesAcc"') && !/<details[^>]*id="recentNotesAcc"[^>]*\bopen\b/i.test(notesHtmlMixed),
     'AB11: #recentNotesAcc must be collapsed by default when active To-Dos exist');
-  assert(notesHtmlMixed.includes('1 active To-Do(s)') && notesHtmlMixed.includes('NA (no action items)'));
+  assert(notesHtmlMixed.includes('1 active To-Do(s)') && notesHtmlMixed.includes('No action items'));
 });
 
 // ---------------------------------------------------------------------------
@@ -650,11 +650,11 @@ test('Guard 1: Combined Apps Script V8 global scope compiles cleanly across all 
 });
 
 // ---------------------------------------------------------------------------
-// 6. Guard 2: Strict Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & vm.Script Across All 13 HTML Pages
+// 6. Guard 2: Strict Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & vm.Script Across All 12 HTML Pages
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, and vm.Script guards', () => {
+test('Guard 2: All 12 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, and vm.Script guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
 
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -681,7 +681,7 @@ test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, sing
   assert(sumIdx !== -1 && !wbHtml.slice(sumIdx).includes('🟢') && !wbHtml.slice(sumIdx).includes('🔴'),
     'Wave D guard: zero green/red dots after renderAllocationSummary()');
 
-  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'GpaTodosPage.html'].forEach(f => {
+  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html'].forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/Georgia|Times New Roman/i.test(html), f + ' must stay 100% sans-serif');
   });

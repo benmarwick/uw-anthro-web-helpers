@@ -555,7 +555,7 @@ test('E-DOC-1: ta-allocation-workflow/README.md preserves #privacy-policy and fo
 // ---------------------------------------------------------------------------
 test('E-GUARD-1: All 10 web HTML pages keep UW Husky palette with zero 999px pills; outgoing emails stay warm ochre #8A5A00', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML files');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML files');
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -589,7 +589,7 @@ test('E-GUARD-2: All .gs files, bookmarklet-mygrad-table-audit.js, and all 10 HT
   new vm.Script(bkSrc, { filename: 'bookmarklet-mygrad-table-audit.js' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];

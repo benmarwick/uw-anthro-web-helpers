@@ -499,6 +499,7 @@
   var DEFAULT_TA_LAUNCH_URL = 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch';
   var CFG = null, REG = null, TSD = null, pending = { mygrad: null, ts: null };
   var PREVIEW_DONE = false, IMPORT_DONE = false;
+  var PAGE_ROWS = [];   // the course pages last listed, so a confirmation can name the course
   var CF1_DEFAULT_TEMPLATE = null;
   var CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
   var CF1_SAMPLE_META = null;
@@ -1186,12 +1187,67 @@
     }).then(function () { setBtnBusy(btn, false); });
   };
 
+  /* Wave AP11: the words for each confirmation that sends email, built from what the server reports. */
+  function findPageRow(requestId) {
+    return PAGE_ROWS.filter(function (p) { return p.requestId === requestId; })[0] || null;
+  }
+
+  /* An import emails only the addresses it adds to pages already sent. Returns null when it emails no one. */
+  function lateInviteConfirm(lateInvites) {
+    var list = Array.isArray(lateInvites) ? lateInvites : [];
+    if (!list.length) return null;
+    var count = list.reduce(function (n, x) { return n + x.emails.length; }, 0);
+    var lines = list.map(function (x) { return x.offering + ": " + x.emails.join(", "); });
+    return {
+      title: 'Import and email ' + count + ' instructor' + (count === 1 ? '' : 's') + '?',
+      message: 'This import adds ' + (count === 1 ? 'an address' : count + ' addresses') + ' to pages that were already sent. ' +
+        'Each is emailed the page link now:\n\n' + lines.join('\n') + '\n\nEveryone else waits for Launch.',
+      okText: 'Import and Email'
+    };
+  }
+
+  /* A page already sent emails a new co-instructor straight away; a page not yet sent waits for Launch. */
+  function coInstructorConfirm(page, email) {
+    var course = (page && page.offering) || 'this course';
+    var emailedNow = Boolean(page && page.emailsAddedNow);
+    return {
+      title: 'Add co-instructor to ' + course,
+      message: emailedNow
+        ? 'Add ' + email + ' to the page for ' + course + '? This page has already been sent, so ' + email + ' is emailed the link now.'
+        : 'Add ' + email + ' to the page for ' + course + '? Nothing is emailed until you click Launch.',
+      okText: emailedNow ? 'Add and Email' : 'Add Co-instructor'
+    };
+  }
+
+  function reissueConfirm(page, emailsText) {
+    var course = (page && page.offering) || 'this course';
+    return {
+      title: 'Re-send the page for ' + course,
+      message: 'Email the page for ' + course + ' to: ' + emailsText + '? The email is sent now.',
+      okText: 'Re-send Page'
+    };
+  }
+
   document.getElementById('import').onclick = function () {
     var btn = this;
     setBtnBusy(btn, true);
-    say('Importing…');
-    setInlineMsg('rosterActionsMsg', 'Importing roster…', 'busy');
-    call('importCourseFeedback', q(), REG, TSD).then(function (p) {
+    say('Checking who an import would email…');
+    setInlineMsg('rosterActionsMsg', 'Checking who an import would email…', 'busy');
+    /* Ask the server afresh, because saving an instructor email since the last preview changes the answer. */
+    call('previewCourseFeedback', q(), REG, TSD).then(function (preview) {
+      var confirmOpts = lateInviteConfirm(preview && preview.lateInvites);
+      return confirmOpts ? uwConfirm(confirmOpts) : true;
+    }).then(function (ok) {
+      if (!ok) {
+        say('Import cancelled. Nothing was saved or emailed.');
+        setInlineMsg('rosterActionsMsg', 'Import cancelled. Nothing was saved or emailed.', '');
+        return null;
+      }
+      say('Importing…');
+      setInlineMsg('rosterActionsMsg', 'Importing roster…', 'busy');
+      return call('importCourseFeedback', q(), REG, TSD);
+    }).then(function (p) {
+      if (!p) return;
       PREVIEW_DONE = true; IMPORT_DONE = true;
       markClientFresh('import');
       showPreview(p);
@@ -1417,6 +1473,7 @@
     call('launchReviewData', q()).then(function (d) {
       if (d && d.courseTitles) mergeCourseTitles(d.courseTitles);
       var allRows = (Array.isArray(d.allPages) && d.allPages.length) ? d.allPages : (Array.isArray(d.pages) ? d.pages : []);
+      PAGE_ROWS = allRows;
       var unsent = Array.isArray(d.pages) ? d.pages : allRows.filter(function (p) { return (p.status || 'NOT_STARTED') === 'NOT_STARTED'; });
       if (manualClick === true) {
         setBtnBusy('review', false);
@@ -1530,38 +1587,65 @@
       return;
     }
     var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');
-    if (co) {
+    if (co) addCoInstructorAfterConfirm(co, btn);
+    if (re) reissuePageAfterConfirm(re, btn);
+  });
+
+  /* Wave AP11: both actions can send email, so each asks first and names the course and the address. */
+  function addCoInstructorAfterConfirm(requestId, btn) {
+    var email = String(document.getElementById('co_' + requestId).value || '').trim();
+    if (!email) {
+      say('Enter the co-instructor @uw.edu address first.', 'bad');
+      setInlineMsg('reviewMsg', 'Enter the co-instructor @uw.edu address first.', 'bad');
+      return Promise.resolve(false);
+    }
+    return uwConfirm(coInstructorConfirm(findPageRow(requestId), email)).then(function (ok) {
+      if (!ok) return false;
       setBtnBusy(btn, true);
       setInlineMsg('reviewMsg', 'Adding co-instructor…', 'busy');
-      call('addCoInstructor', co, document.getElementById('co_' + co).value).then(function (res) {
+      return call('addCoInstructor', requestId, email).then(function (res) {
         setBtnBusy(btn, false);
         CLIENT_FRESH.addCoInstructor = new Date().toISOString();
         var okMsg = res && res.invited ? 'Co-instructor added and emailed the page link.' : 'Co-instructor added.';
         say(okMsg, 'ok');
         setInlineMsg('reviewMsg', okMsg, 'ok');
         loadPages();
+        return true;
       }).catch(function (er) {
         setBtnBusy(btn, false);
         say(er.message, 'bad');
         setInlineMsg('reviewMsg', er.message, 'bad');
+        return false;
       });
+    });
+  }
+
+  function reissuePageAfterConfirm(requestId, btn) {
+    var emailsText = String(document.getElementById('re_' + requestId).value || '').trim();
+    if (!emailsText) {
+      say('Enter at least one @uw.edu address first.', 'bad');
+      setInlineMsg('reviewMsg', 'Enter at least one @uw.edu address first.', 'bad');
+      return Promise.resolve(false);
     }
-    if (re) {
+    return uwConfirm(reissueConfirm(findPageRow(requestId), emailsText)).then(function (ok) {
+      if (!ok) return false;
       setBtnBusy(btn, true);
       setInlineMsg('reviewMsg', 'Re-sending page…', 'busy');
-      call('reissueRequest', re, document.getElementById('re_' + re).value).then(function () {
+      return call('reissueRequest', requestId, emailsText).then(function () {
         setBtnBusy(btn, false);
         CLIENT_FRESH.reissue = new Date().toISOString();
         say('Page re-sent.', 'ok');
         setInlineMsg('reviewMsg', 'Page re-sent.', 'ok');
         loadPages();
+        return true;
       }).catch(function (er) {
         setBtnBusy(btn, false);
         say(er.message, 'bad');
         setInlineMsg('reviewMsg', er.message, 'bad');
+        return false;
       });
-    }
-  });
+    });
+  }
 
   var ADVISOR_MATCH_PREVIEW = null;
 

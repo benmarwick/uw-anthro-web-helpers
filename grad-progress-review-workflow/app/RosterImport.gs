@@ -385,6 +385,7 @@ function launchReviewData(quarter) {
       instructors: r.Instructor_Names,
       emails: r.Instructor_Emails,
       status: r.Status || 'NOT_STARTED',
+      emailsAddedNow: pageSendsLateInvitations_(r),
       lastUpdated: reqUpdated,
       lastUpdatedLabel: formatDaysAgoLabel_(reqUpdated),
       recipients: instEmails.map(function(em) { em = normEmail_(em); return { email: em, greeting: greet(em) }; }),
@@ -555,12 +556,51 @@ function gradStudentEmails_() {
 /* Pages that have been sent and can still be edited (co-instructors may edit until the page closes). */
 var LATE_INVITE_STATUSES_ = ['SENT', 'DRAFT', 'SUBMITTED'];
 
+/* True when a page has already gone out and is still open, so an address added to it is emailed its link at once. */
+function pageSendsLateInvitations_(req) {
+  if (LATE_INVITE_STATUSES_.indexOf(req.Status) === -1) return false;
+  return Boolean(req.Secure_Token) && !pageClosed_(req);
+}
+
+/* The addresses a re-import would add to a page that already exists. */
+function addedInstructorEmails_(existingEmails, joinedEmails) {
+  const have = existingEmails.slice();
+  const added = [];
+  (joinedEmails || []).forEach(function(em) {
+    const address = normEmail_(em);
+    if (have.indexOf(address) !== -1) return;
+    have.push(address);
+    added.push(address);
+  });
+  return added;
+}
+
+/* Who an import would email straight away: the addresses it adds to pages already sent. The preview reports
+   this so the Import button can ask first. A page re-sent after "Not my course" keeps the addresses the
+   administrator chose, so nothing is added to it. */
+function lateInvitesForImport_(quarter, joinedRequests, existingRequests) {
+  const byKey = {}, reissued = {};
+  (existingRequests || []).forEach(function(r) {
+    if (r.Quarter !== quarter) return;
+    if (r.Status === 'REISSUED') reissued[r.Request_Key] = true;
+    else byKey[r.Request_Key] = r;
+  });
+  const out = [];
+  (joinedRequests || []).forEach(function(r) {
+    const existing = byKey[r.requestKey];
+    if (!existing || reissued[r.requestKey]) return;
+    if (!pageSendsLateInvitations_(existing)) return;
+    const added = addedInstructorEmails_(splitList_(existing.Instructor_Emails), r.instructorEmails);
+    if (added.length) out.push({ offering: r.offering, emails: added });
+  });
+  return out;
+}
+
 /* A page already sent (it has a link and is still open) gives each address added later its own CF-1, with the
    same link and due date the others had. A page not yet sent waits for Launch. Returns how many were sent. */
 function sendLateInvitations_(req, newEmails) {
   if (!newEmails.length) return 0;
-  if (LATE_INVITE_STATUSES_.indexOf(req.Status) === -1) return 0;
-  if (!req.Secure_Token || pageClosed_(req)) return 0;
+  if (!pageSendsLateInvitations_(req)) return 0;
   const n = activeStudentsForRequest_(req).length;
   newEmails.forEach(function(em) {
     sendTemplate_('CF-1', em, firstNameFor_(em), {
@@ -614,6 +654,7 @@ function previewCourseFeedback(quarter, mygrad, tsData) {
     missingInstructors: res.missingInstructors,
     studentCount: studentRows.length,
     canLaunch: res.canLaunch,
+    lateInvites: lateInvitesForImport_(quarter, res.requests, readTable_(C_().SHEETS.REQUESTS)),
     courseTitles: courseTitles,
     unmatched: res.enrollments.filter(function(e) { return e.exclusionReason === EXCLUSION_.NO_MATCH; })
       .map(function(e) { return e.curric + ' ' + e.number + ' ' + e.section; }),
@@ -707,16 +748,9 @@ function importCourseFeedback(quarter, mygrad, tsData) {
       const ex = reqs[r.requestKey];
       if (ex) {
         /* A page re-sent after "Not my course" keeps the addresses the administrator chose. */
-        const emails = splitList_(ex.Instructor_Emails);
-        const added = [];
-        if (!reissued[r.requestKey]) {
-          r.instructorEmails.forEach(function(em) {
-            const address = normEmail_(em);
-            if (emails.indexOf(address) !== -1) return;
-            emails.push(address);
-            added.push(address);
-          });
-        }
+        const existingEmails = splitList_(ex.Instructor_Emails);
+        const added = reissued[r.requestKey] ? [] : addedInstructorEmails_(existingEmails, r.instructorEmails);
+        const emails = existingEmails.concat(added);
         const reqUpd = { Offering: r.offering, Instructor_Emails: emails.join(', ') };
         /* A course closed before launch (no token sent) reopens if active enrollments return. */
         if (ex.Status === 'CLOSED' && !ex.Secure_Token) reqUpd.Status = 'NOT_STARTED';

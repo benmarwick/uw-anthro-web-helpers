@@ -302,6 +302,63 @@
     });
   }
 
+  /* Wave AP15: who receives what on release, in words. The counts come from the server's own rules. */
+  function releaseSplitLines(split) {
+    var s = split || {};
+    var lines = [];
+    if (s.studentAndAdvisor) lines.push(s.studentAndAdvisor + ' checked: sent to the student and the advisor.');
+    if (s.studentOnly) lines.push(s.studentOnly + ' returned and still unrevised: sent to the student only, with your note.');
+    if (s.notSent) lines.push(s.notSent + ' marked "not enough contact": no comment is sent.');
+    return lines;
+  }
+
+  function releaseConfirm(label, split) {
+    var lines = releaseSplitLines(split);
+    return {
+      title: 'Release ' + label + ' Course Feedback',
+      message: 'Release ' + label + ' comments now?' +
+        (lines.length ? '\n\n' + lines.join('\n') : '') +
+        '\n\nEach student who receives a comment is emailed. An advisor is emailed only about comments the advisor can see.',
+      okText: 'Release Comments'
+    };
+  }
+
+  /* Wave AP11: returning a comment emails the instructor, so it asks first and names who and what. */
+  function findComment(id) {
+    var list = (LAST_DATA && LAST_DATA.comments) || [];
+    return list.filter(function (c) { return c.id === id; })[0] || null;
+  }
+
+  function returnConfirm(comment) {
+    var who = (comment && comment.instructors) || 'the instructor';
+    var about = comment ? (comment.student + ' in ' + comment.course) : 'this student';
+    return {
+      title: 'Return this comment to the instructor',
+      message: 'Return the comment about ' + about + ' to ' + who + '? They are emailed your reason now and can revise the comment. ' +
+        'If it is still unrevised on release day, it goes to the student only.',
+      okText: 'Return and Email'
+    };
+  }
+
+  /* Wave AP11: releasing a record locks its synthesis, so text typed but not yet saved is saved first. */
+  function unsavedSynthesisIds() {
+    return Object.keys(DIRTY_FIELDS).filter(function (eid) {
+      if (!DIRTY_FIELDS[eid] || eid.indexOf('s_') !== 0) return false;
+      var el = document.getElementById(eid);
+      return Boolean(el) && !el.disabled;
+    }).map(function (eid) { return eid.slice(2); });
+  }
+
+  /* Saves each one and resolves with how many were saved. Rejects if any save fails. */
+  function saveUnsavedSyntheses() {
+    var ids = unsavedSynthesisIds();
+    return Promise.all(ids.map(function (id) {
+      return call('saveSynthesis', id, document.getElementById('s_' + id).value).then(function () {
+        delete DIRTY_FIELDS['s_' + id];
+      });
+    })).then(function () { return ids.length; });
+  }
+
   function clearDirtyForCard(cardId) {
     if (!cardId) return;
     ['r_', 'n_', 'o_', 'd_', 'i_', 's_'].forEach(function (p) { delete DIRTY_FIELDS[p + cardId]; });
@@ -340,7 +397,8 @@
         ? 'Release is disabled: ' + unchecked.length + ' comment(s) still need your check before release.'
         : ready.length === 0
           ? 'No unreleased comments are ready to release for ' + (d.quarterLabel || code) + '.'
-          : 'All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '.';
+          : 'All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '. ' +
+            releaseSplitLines(d.releaseSplit).join(' ');
 
       document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
         return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
@@ -375,21 +433,31 @@
         if (!yr) { say('Enter the feedback year to release.', 'bad'); uwToast('Enter the feedback year to release.', { type: 'warn' }); return; }
         uwConfirm({
           title: 'Release Yearly Course Feedback Records',
-          message: 'Generate PDFs and release all assembled Course Feedback Records for ' + yr + ' to students and advisors?',
+          message: 'Generate PDFs and release all assembled Course Feedback Records for ' + yr + ' to students and advisors?' +
+            (unsavedSynthesisIds().length ? '\n\nSynthesis text you have typed but not saved is saved first.' : ''),
           okText: 'Release Records'
         }).then(function (ok) {
           if (!ok) return;
           uwSetBtnBusy(btn, true, 'Releasing…');
-          say('Releasing records…');
-          call('releaseRecords', yr).then(function (n) {
+          say('Saving synthesis text…');
+          saveUnsavedSyntheses().then(function () {
+            say('Releasing records…');
+            return call('releaseRecords', yr).then(function (n) {
+              uwSetBtnBusy(btn, false);
+              say(n + ' record(s) released.', 'ok');
+              uwToast(n + ' yearly record(s) released.', { type: 'ok' });
+              load(true);
+            }).catch(function (e) {
+              uwSetBtnBusy(btn, false);
+              say(e.message, 'bad');
+              uwToast(e.message, { type: 'bad' });
+            });
+          }, function (saveError) {
+            /* A synthesis could not be saved: stop here, because releasing would lock the unsaved text out. */
             uwSetBtnBusy(btn, false);
-            say(n + ' record(s) released.', 'ok');
-            uwToast(n + ' yearly record(s) released.', { type: 'ok' });
-            load(true);
-          }).catch(function (e) {
-            uwSetBtnBusy(btn, false);
-            say(e.message, 'bad');
-            uwToast(e.message, { type: 'bad' });
+            var stopMsg = 'No records were released, because a synthesis could not be saved: ' + saveError.message;
+            say(stopMsg, 'bad');
+            uwToast(stopMsg, { type: 'bad' });
           });
         });
       };
@@ -461,15 +529,7 @@
         load(true, id);
       }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
     }
-    if ((id = t.getAttribute('data-return'))) {
-      uwSetBtnBusy(t, true, 'Returning…');
-      call('returnComment', id, document.getElementById('r_' + id).value, document.getElementById('n_' + id).value)
-        .then(function (until) {
-          say('Returned; the instructor can revise until ' + until + '.', 'ok');
-          uwToast('Comment returned to instructor (revise by ' + until + ').', { type: 'ok' });
-          load(true, id);
-        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
-    }
+    if ((id = t.getAttribute('data-return'))) returnCommentAfterConfirm(id, t);
     if ((id = t.getAttribute('data-close'))) {
       uwSetBtnBusy(t, true, 'Saving…');
       call('closeFollowup', id, document.getElementById('o_' + id).value, document.getElementById('d_' + id).value, document.getElementById('i_' + id).checked)
@@ -490,17 +550,37 @@
         .then(function () { uwSetBtnBusy(t, false); });
     }
   });
+  function returnCommentAfterConfirm(id, btn) {
+    var reason = String(document.getElementById('r_' + id).value || '').trim();
+    if (!reason) {
+      say('Give the reason the instructor will see.', 'bad');
+      uwToast('Give the reason the instructor will see.', { type: 'warn' });
+      return Promise.resolve(false);
+    }
+    return uwConfirm(returnConfirm(findComment(id))).then(function (ok) {
+      if (!ok) return false;
+      uwSetBtnBusy(btn, true, 'Returning…');
+      return call('returnComment', id, reason, document.getElementById('n_' + id).value).then(function (until) {
+        say('Returned; the instructor can revise until ' + until + '.', 'ok');
+        uwToast('Comment returned to instructor (revise by ' + until + ').', { type: 'ok' });
+        load(true, id);
+        return true;
+      }).catch(function (er) {
+        uwSetBtnBusy(btn, false);
+        say(er.message, 'bad');
+        uwToast(er.message, { type: 'bad' });
+        return false;
+      });
+    });
+  }
+
   document.getElementById('load').onclick = function () { load(false); };
   ['qterm', 'qyear'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { if (q()) load(false); }); });
   document.getElementById('release').onclick = function () {
     var code = q();
     var label = (LAST_DATA && LAST_DATA.quarterLabel) || code;
     var btn = this;
-    uwConfirm({
-      title: 'Release ' + label + ' Course Feedback',
-      message: 'Release ' + label + ' comments to students and advisors now? Checked comments will become visible on their read-only pages and notification emails will be sent.',
-      okText: 'Release Comments'
-    }).then(function (ok) {
+    uwConfirm(releaseConfirm(label, LAST_DATA && LAST_DATA.releaseSplit)).then(function (ok) {
       if (!ok) return;
       uwSetBtnBusy(btn, true, 'Releasing…');
       say('Releasing comments…');

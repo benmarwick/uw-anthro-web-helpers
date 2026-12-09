@@ -1984,7 +1984,8 @@ function getUnifiedStudentProfile(studentEmail) {
   profile.policy37 = policy37;
   profile.advisorCommitteeAudit = advisorCommitteeAudit;
   profile.masterSheetLinks = masterSheetLinks;
-  const gradWebAppBase = String((settings && settings.GRAD_REVIEW_WEBAPP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEBAPP_URL) || '').trim().replace(/\/+$/, '');
+  // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
+  const gradWebAppBase = String((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL) || '').trim().replace(/\/+$/, '');
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,
     notes: gpaLogBundle.notes,

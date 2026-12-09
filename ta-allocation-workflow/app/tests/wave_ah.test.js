@@ -15,7 +15,7 @@
  *   - AH3: Grad Review RosterImport advisor auto-populate (parse/match/preview/non-destructive apply/batch save) & RosterPage UI
  *   - AH4: TA Allocation LaunchService setActiveCycleId (dry-run rejection, Settings/Cycles update, Audit_Log) & LaunchPage modal
  *   - Guard 1: Combined Apps Script V8 global scope across ALL 3 APPS (23 TA + 25 Grad Review + 12 TA Eval = 60 .gs files)
- *   - Guard 2: Strict visual/a11y/security & vm.Script guards across 13 TA HTML + 5 Grad Review HTML pages
+ *   - Guard 2: Strict visual/a11y/security & vm.Script guards across 12 TA HTML + 5 Grad Review HTML pages
  */
 
 const assert = require('assert');
@@ -280,7 +280,7 @@ test('AH2-5: Single-quote &#39; escaping & form quick wins across TA Allocation 
     path.join(appDir, 'JobDescriptionPage.html'),
     path.join(appDir, 'OfferConfirmPage.html'),
     path.join(appDir, 'StudentProfilePage.html'),
-    path.join(appDir, 'GpaTodosPage.html'),
+    path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'),
     path.join(appDir, 'LaunchPage.html'),
     path.join(appDir, 'WorkbenchPage.html'),
     path.join(gprAppDir, 'GpaTodosPage.html')
@@ -304,7 +304,7 @@ test('AH2-5: Single-quote &#39; escaping & form quick wins across TA Allocation 
   const spHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(spHtml.includes('id="profileJumpBar"') && spHtml.includes('Open Advising Sheet'));
 
-  const gpHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const gpHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   assert(gpHtml.includes('id="quickAddNoteDrawer"') && gpHtml.includes('Open Advising Sheet'));
 
   const lpHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
@@ -431,11 +431,11 @@ test('Guard 1: Combined V8 global scope compiles cleanly across ALL 3 APPS (23 T
 });
 
 // ---------------------------------------------------------------------------
-// 9. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 13 TA HTML + 5 Grad Review HTML Pages
+// 9. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 12 TA HTML + 5 Grad Review HTML Pages
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 TA HTML pages + 5 Grad Review HTML pages pass visual, a11y, security, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 TA HTML pages + 5 Grad Review HTML pages pass visual, a11y, security, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
   const taHtml = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort().map(f => ({ name: 'TA/' + f, full: path.join(appDir, f), requireHusky: true }));
-  assert.strictEqual(taHtml.length, 13, 'Expected 13 TA Allocation HTML pages');
+  assert.strictEqual(taHtml.length, 12, 'Expected 12 TA Allocation HTML pages');
   const gprHtmlNames = ['RosterPage.html', 'GpaTodosPage.html', 'FeedbackForm.html', 'Program.html', 'ReviewRelease.html'];
   const gprHtml = gprHtmlNames.map(f => ({ name: 'GPR/' + f, full: path.join(gprAppDir, f), requireHusky: (f === 'RosterPage.html' || f === 'GpaTodosPage.html') }));
   const allPages = taHtml.concat(gprHtml);

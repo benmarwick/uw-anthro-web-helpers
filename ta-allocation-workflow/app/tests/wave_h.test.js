@@ -380,7 +380,7 @@ test('H-GUARD-1: Zero double-tooltips, zero native title=, and zero SVG <title> 
 // ---------------------------------------------------------------------------
 test('H-GUARD-2: All 10 web HTML pages keep Husky #4B2E83/#85754D, zero 999px pills, and zero <?= JSON.stringify ?>', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -422,7 +422,7 @@ test('H-GUARD-4: All .gs files, bookmarklets, and all 10 HTML <script> blocks co
   });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];

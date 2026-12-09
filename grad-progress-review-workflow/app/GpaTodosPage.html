@@ -258,6 +258,11 @@
       border-color: #F5C2C2;
       font-weight: 700;
     }
+    /* Wave AP7: carried over from the retired TA Allocation copy. An overdue row is marked along its left edge. */
+    tr.todo-overdue td:first-child {
+      box-shadow: inset 3px 0 0 #991B1B;
+    }
+    tr.todo-overdue { background: #FFFBFB; }
     .meeting-date-stamp {
       display: inline-block;
       padding: 2px 7px;
@@ -611,7 +616,8 @@
         <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPA Meeting To-Do List...</p>
       </div>
       <div id="recentNotesContainer"></div>
-      <div id="gpaHiddenNotesBox" class="uw-adv-only"></div>
+      <!-- Wave AP8: always shown. Hiding a note promises it can be restored here, so this cannot be Advanced-only. -->
+      <div id="gpaHiddenNotesBox"></div>
     </div>
   </main>
 
@@ -1069,7 +1075,7 @@
         const dueCell = t.dueDate
           ? ('<span class="due-tag' + (isOverdue ? ' overdue' : '') + '"' + (isOverdue ? ' data-tip="Overdue action item (due before today)"' : '') + '>' + (isOverdue ? '⚠ ' : '') + esc(t.dueDate) + '</span>')
           : '<span class="muted">—</span>';
-        return '<tr>' +
+        return '<tr' + (isOverdue ? ' class="todo-overdue"' : '') + '>' +
           '<td style="width:145px">' +
             '<select class="status-select ' + statusSelectClass(t.status) + '" aria-label="Status for ' + esc(t.taskText) + '" onchange="onTodoStatusChange(this, \'' + esc(t.todoId) + '\')">' +
               '<option value="Not started"' + (t.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +

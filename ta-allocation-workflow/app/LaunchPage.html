@@ -1490,6 +1490,21 @@
       if (chev) chev.textContent = open ? '▾' : '▸';
     }
 
+    // Wave AP9: while Safe Mode or a dry-run year is on, the Safe Mode banner links to "Promote to Live",
+    // so the go-live tools must show in the Routine view too. Otherwise they stay Advanced-only.
+    function goLiveBarClass(d) {
+      const inSafeModeOrDryRun = Boolean(d && (d.safeModeActive || d.isDryRunCycle));
+      return inSafeModeOrDryRun ? 'go-live-bar' : 'go-live-bar uw-adv-only';
+    }
+
+    // The task whose key matches a "?section=" value, whatever the letter case. '' when there is none.
+    function taskKeyForSection(section, tasks) {
+      const wanted = String(section || '').trim().toLowerCase();
+      if (!wanted) return '';
+      const match = (tasks || []).find(task => String((task && task.key) || '').toLowerCase() === wanted);
+      return match ? match.key : '';
+    }
+
     function openTaskPanel(taskKey, focusId) {
       toggleTaskExpand(taskKey, true);
       const target = (focusId && document.getElementById(focusId)) || document.getElementById('taskRow_' + taskKey);
@@ -1822,14 +1837,17 @@
         '</div>' +
 
         // 0c. Legacy Funding Offer Letters OCR & Verification Queue
-        '<div class="task-tool-card uw-adv-only" id="subLegacy">' +
+        // Wave AP9: the verification queue is routine work, so this card always shows.
+        // Only the legacy OCR import inside it stays an Advanced tool.
+        '<div class="task-tool-card" id="subLegacy">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">C. Legacy Funding Offer Letters (Resumable OCR &amp; Verification Queue) <span class="fresh-meta muted">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></span>' +
             '<span id="ledgerBadge" class="' + ledgerBadgeCls + '">' + esc(ledgerBadgeTxt) + '</span>' +
           '</div>' +
-          '<p class="muted" style="margin:0 0 8px">Resumable Drive OCR import from the legacy Google Form sheet into <code>Student_Funding_Ledger</code> (archives copies in Drive so students do not re-upload every year).</p>' +
+          '<p class="muted" style="margin:0 0 8px">Open the queue to check each funding offer letter and mark it verified.</p>' +
+          '<p class="muted uw-adv-only" style="margin:0 0 8px">Resumable Drive OCR import from the legacy Google Form sheet into <code>Student_Funding_Ledger</code> (archives copies in Drive so students do not re-upload every year).</p>' +
           '<div class="actions" style="margin-top:0">' +
-            '<button type="button" class="btn secondary" id="runLegacyImportBtn" onclick="runLegacyFundingImport()"' + tipAttrs(runLegacyTip) + '>Import / Resume Legacy Letters <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>' +
+            '<button type="button" class="btn secondary uw-adv-only" id="runLegacyImportBtn" onclick="runLegacyFundingImport()"' + tipAttrs(runLegacyTip) + '>Import / Resume Legacy Letters <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>' +
             '<button type="button" class="btn secondary" id="loadLedgerQueueBtn" onclick="loadLedgerQueue()"' + tipAttrs(loadQueueTip) + '>Open Verification Queue</button>' +
             renderStatusSpan('ledgerMsg') +
           '</div>' +
@@ -2275,7 +2293,7 @@
       const readinessTip = 'Runs a read-only preflight check against the selected quarter, verifying Safe Mode status, cycle type, missing instructor/TA emails, PROPOSED rows, leftover live NOT_STARTED evaluations, and weekly timesheet reminder settings.';
       const promoteTip = 'Guarded full live transition (requires typed confirmation): pauses weekly timesheet reminders, clears sandbox test rows, rewrites ' + dryCycleId + ' rows to ' + (derivedLiveId || 'live') + ', marks verified quarter assignments ACTIVE, and turns off Safe Mode.';
       const goLiveBarHtml =
-        '<div class="uw-adv-only" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+        '<div class="' + goLiveBarClass(d) + '" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
           '<div class="actions" style="margin-top:0;gap:6px">' +
             '<button type="button" class="btn secondary" id="checkEvalReadinessBtn" onclick="checkEvalGoLiveReadinessFromLaunch()"' + tipAttrs(readinessTip) + '>Check Go-Live Readiness</button>' +
             ((d.isDryRunCycle && derivedLiveId)
@@ -3014,6 +3032,13 @@
 
     async function publishAseFromLaunch() {
       const cycleId = (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      // Wave AP16: pending faculty updates or forecast gaps are listed first and need "Publish anyway".
+      setMsg('publishAseMsg', 'Checking for open faculty updates and coverage gaps...', 'busy');
+      const mayPublish = await uwConfirmAsePublish(cycleId);
+      setMsg('publishAseMsg', '', '');
+      if (!mayPublish) {
+        return;
+      }
       const ok = await uwConfirm({
         title: 'Publish Official ASE Document',
         message: 'Publish an official ASE Document snapshot (merged Part I + Part II Google Doc & PDF) for ' + cycleId + ' now?',
@@ -4196,6 +4221,10 @@
           if (evalTarget && evalTarget.scrollIntoView) {
             evalTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
+        } else {
+          // Wave AP16: "?section=<task key>" opens that task (used by the ASE Document Editor's "Open Launch (A5)" link).
+          const sectionTaskKey = taskKeyForSection(document.body.getAttribute('data-section'), d.metrics.tasks);
+          if (sectionTaskKey) openTaskPanel(sectionTaskKey);
         }
       }
 

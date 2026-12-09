@@ -76,7 +76,7 @@ test('Contract: Config.gs declares DEPARTMENT_DIRECTORY_URL and appends MyGrad_I
 // ---------------------------------------------------------------------------
 test('Q1: All 10 web app HTML pages use toned-back UW Husky palette (#4B2E83 / #85754D) with zero 999px pill CSS rules', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 web app HTML files (including GpaTodosPage.html)');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 web app HTML files');
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' must use UW Husky purple #4B2E83');

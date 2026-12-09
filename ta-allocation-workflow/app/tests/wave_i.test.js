@@ -478,7 +478,7 @@ test('I-GUARD-2: Zero double-tooltips, zero native title=, zero SVG <title> acro
 // ---------------------------------------------------------------------------
 test('I-GUARD-3: All 10 web HTML pages preserve Husky #4B2E83/#85754D, zero 999px pills, and zero <?= JSON.stringify ?>', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' must preserve UW Husky purple #4B2E83');

@@ -12,7 +12,7 @@
  *   ?view=offer&token=...  TA Offer Confirm / Decline (named TA or GPC)
  *   ?view=job-description&token=...  30-item Digital TA Job Description (Instructor, TA, or GPC)
  *   ?view=mid-quarter-checkin[&token=...]  Mid-Quarter TA Check-In Form (any @uw.edu)
- *   ?view=gpa-todos        Cross-Student GPA Meeting To-Do List (GPA & GPC only)
+ *   ?view=gpa-todos        Forwards to the Advising To-Dos page in the Graduate Review app (Wave AP7)
  *   ?view=ta-eval-sandbox&token=...  Safe-Mode 3-stage TA Evaluation Sandbox (Instructor, TA, or GPC)
  */
 
@@ -41,6 +41,34 @@ function renderTaAuthGateHtml_(heading, bodyHtml, title, accentType) {
     '<a class="btn sec" href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign Out</a>' +
     '</div></div></main></body></html>'
   ).setTitle(title);
+  if (HtmlService && HtmlService.XFrameOptionsMode && typeof htmlOut.setXFrameOptionsMode === 'function') {
+    htmlOut.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  }
+  return htmlOut;
+}
+
+/**
+ * Wave AP7: The Advising To-Dos page lives only in the Graduate Review app. An old TA Allocation
+ * link (?view=gpa-todos) shows this short notice with a button to the page. The script also tries
+ * to go there by itself; a browser may block that inside the Apps Script frame, so the button is
+ * what can be relied on.
+ */
+function renderAdvisingTodosMovedHtml_(targetUrl) {
+  const safeUrl = String(targetUrl || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const htmlOut = HtmlService.createHtmlOutput(
+    '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F8F8FA;color:#1F2933;line-height:1.5}' +
+    'header{background:#4B2E83;color:#fff;padding:16px 24px;border-bottom:4px solid #85754D}' +
+    'header h1{margin:0;font-size:19px;font-weight:700}' +
+    'main{max-width:620px;margin:36px auto;padding:0 16px}' +
+    '.box{background:#fff;border:1px solid #D9D4E3;border-left:5px solid #4B2E83;border-radius:6px;padding:20px 24px}' +
+    'a.btn{display:inline-flex;margin-top:8px;padding:8px 14px;border-radius:4px;font-size:13.5px;font-weight:600;text-decoration:none;background:#4B2E83;color:#fff}</style></head><body>' +
+    '<header><h1>Advising To-Dos has moved</h1></header>' +
+    '<main><div class="box"><p>The Advising To-Dos and meeting notes page is now part of the Graduate Review app. Your notes and to-do items are unchanged.</p>' +
+    '<a class="btn" id="movedLink" target="_top" href="' + safeUrl + '">Open Advising To-Dos</a></div></main>' +
+    '<script>try{window.top.location.href=document.getElementById("movedLink").href;}catch(e){}</script>' +
+    '</body></html>'
+  ).setTitle('Advising To-Dos has moved — UW Anthropology');
   if (HtmlService && HtmlService.XFrameOptionsMode && typeof htmlOut.setXFrameOptionsMode === 'function') {
     htmlOut.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   }
@@ -76,14 +104,10 @@ function doGet(e) {
     );
   }
 
-  if (view === 'gpa-todos' && !isGpaOrGpcEmail_(email)) {
-    return renderTaAuthGateHtml_(
-      'Restricted Advising View',
-      '<p>Signed in as <strong>' + email + '</strong> &middot; <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>. The GPA Meeting To-Do List is restricted to the Graduate Program Advisor (GPA) and Graduate Program Coordinator (GPC).</p>' +
-      '<div class="callout">Need assistance? Contact <a href="mailto:' + advEmail + '">' + advEmail + '</a> or <a href="mailto:' + gpcEmail + '">' + gpcEmail + '</a>.</div>',
-      'Access Restricted — UW Anthropology',
-      'err'
-    );
+  // Wave AP7: the Advising To-Dos page now lives only in the Graduate Review app, which checks access itself.
+  if (view === 'gpa-todos') {
+    const gradReviewBase = String(settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL || '');
+    return renderAdvisingTodosMovedHtml_(gradReviewBase + '?view=gpa-todos');
   }
 
   const activeCycle = settings.ACTIVE_CYCLE_ID;
@@ -113,7 +137,6 @@ function doGet(e) {
     'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
     'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
     'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + cycleId + ')' },
-    'gpa-todos':            { file: 'GpaTodosPage',          title: 'UW Anthropology — GPA Meeting To-Do List' },
     'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Sandbox) — UW Anthropology' },
     'selftest':        { file: 'SelfTestPage',       title: 'UW Anthropology — Live Round-Trip Test Runner' }
   };
@@ -206,7 +229,7 @@ function getTaUiStyles_() {
     '#uwDialogBackdrop.open{display:flex}' +
     '.uw-dialog{background:#fff;border:1px solid #DCD8E6;border-top:4px solid #4B2E83;border-radius:6px;max-width:480px;width:100%;padding:18px 20px;box-shadow:0 16px 40px rgba(15,23,42,.24)}' +
     '.uw-dialog h3{margin:0 0 8px;font-size:16px;color:#331F5C}' +
-    '.uw-dialog p{margin:0 0 12px;font-size:13.5px;color:#1F2933;line-height:1.5}' +
+    '.uw-dialog p{white-space:pre-line;margin:0 0 12px;font-size:13.5px;color:#1F2933;line-height:1.5}' +
     '.uw-dialog textarea,.uw-dialog input[type="text"]{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #B8B2C8;border-radius:4px;font:inherit;font-size:13.5px;margin-bottom:12px}' +
     '.uw-dialog-btns{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}' +
     '.uw-dialog-btns button{padding:7px 14px;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid #4B2E83}' +
@@ -238,6 +261,50 @@ function getTaUiStyles_() {
 }
 
 /**
+ * Wave AP16: The text shown before an ASE Document is published while something is still open.
+ * Returns '' when nothing is open. This function is copied into the shared page script
+ * (see getTaUiCommonScript_), so it runs in the browser. Tests call it directly.
+ */
+function uwAsePublishWarningText_(readiness) {
+  var open = readiness || {};
+  var pendingRequests = open.pendingRequests || [];
+  var missingCourses = open.missingCourses || [];
+  var missingCriteria = open.missingCriteria || [];
+  if (!pendingRequests.length && !missingCourses.length && !missingCriteria.length) return '';
+
+  var maxShown = 8;
+  function listLines(labels) {
+    var lines = labels.slice(0, maxShown).map(function (label) { return '• ' + label; });
+    if (labels.length > maxShown) lines.push('• and ' + (labels.length - maxShown) + ' more');
+    return lines;
+  }
+
+  var lines = [];
+  if (pendingRequests.length) {
+    lines.push(pendingRequests.length === 1
+      ? '1 faculty course update is still waiting for your review:'
+      : pendingRequests.length + ' faculty course updates are still waiting for your review:');
+    lines = lines.concat(listLines(pendingRequests.map(function (request) {
+      var course = request.courseCode || 'Unknown course';
+      return request.requestedBy ? course + ' (from ' + request.requestedBy + ')' : course;
+    })));
+    lines.push('');
+  }
+  if (missingCourses.length) {
+    lines.push('Forecast courses that need TAs but are not in Part II:');
+    lines = lines.concat(listLines(missingCourses));
+    lines.push('');
+  }
+  if (missingCriteria.length) {
+    lines.push('Forecast courses with no eligibility criterion marked "satisfies":');
+    lines = lines.concat(listLines(missingCriteria));
+    lines.push('');
+  }
+  lines.push('If you publish now, the document is frozen without these. You can publish a new version later.');
+  return lines.join('\n');
+}
+
+/**
  * Shared accessible tooltip, toast, modal, and Routine/Advanced session toggle JS.
  * Injected via <?!= getTaUiCommonScript_() ?>.
  */
@@ -265,7 +332,7 @@ function getTaUiCommonScript_() {
         'var txt=document.createElement("div");txt.textContent=String(msg||"");' +
         'var cls=document.createElement("button");cls.type="button";cls.className="uw-toast-close";cls.setAttribute("aria-label","Dismiss notification");cls.innerHTML="&times;";cls.onclick=function(){el.remove();};' +
         'head.appendChild(txt);head.appendChild(cls);el.appendChild(head);' +
-        'if(opts.actions&&opts.actions.length){var bar=document.createElement("div");bar.className="uw-toast-actions";opts.actions.forEach(function(a){var node;if(a.href){node=document.createElement("a");node.href=a.href;if(a.newTab){node.target="_blank";node.rel="noopener";}node.textContent=a.label;}else{node=document.createElement("button");node.type="button";node.textContent=a.label;node.onclick=function(){if(a.onClick)a.onClick();el.remove();};}bar.appendChild(node);});el.appendChild(bar);}' +
+        'if(opts.actions&&opts.actions.length){var bar=document.createElement("div");bar.className="uw-toast-actions";opts.actions.forEach(function(a){var node;if(a.href){node=document.createElement("a");node.href=a.href;if(a.newTab){node.target="_blank";node.rel="noopener";}else{node.target="_top";}node.textContent=a.label;}else{node=document.createElement("button");node.type="button";node.textContent=a.label;node.onclick=function(){if(a.onClick)a.onClick();el.remove();};}bar.appendChild(node);});el.appendChild(bar);}' +
         'stack.appendChild(el);' +
         'var ms=opts.duration!=null?opts.duration:(opts.type==="bad"||(opts.actions&&opts.actions.length)?0:5500);' +
         'if(ms>0)setTimeout(function(){if(el.parentNode)el.remove();},ms);' +
@@ -293,6 +360,18 @@ function getTaUiCommonScript_() {
       'window.uwConfirm=function(opts){return openDialog(Object.assign({mode:"confirm"},typeof opts==="string"?{message:opts}:opts));};' +
       'window.uwPrompt=function(opts){return openDialog(Object.assign({mode:"prompt"},typeof opts==="string"?{message:opts}:opts));};' +
       'window.uwAlert=function(opts){return openDialog(Object.assign({mode:"alert"},typeof opts==="string"?{message:opts}:opts));};' +
+      // Wave AP16: every Publish button asks the server what is still open, and needs "Publish anyway" if anything is.
+      'window.uwAsePublishWarningText=' + uwAsePublishWarningText_.toString() + ';' +
+      'window.uwConfirmAsePublish=function(cycleId){return new Promise(function(resolve){' +
+        'google.script.run.withSuccessHandler(function(readiness){' +
+          'var text=window.uwAsePublishWarningText(readiness);' +
+          'if(!text){resolve(true);return;}' +
+          'window.uwConfirm({title:"Publish with open items?",message:text,okText:"Publish anyway",cancelText:"Go back"}).then(resolve);' +
+        '}).withFailureHandler(function(e){' +
+          'window.uwToast("Nothing was published. The check for open requests and coverage gaps failed: "+(e&&e.message?e.message:e),{type:"bad"});' +
+          'resolve(false);' +
+        '}).getAsePublishReadiness(cycleId||null);' +
+      '});};' +
       'window.uwHumanStatus=function(code){' +
         'var map={NOT_STARTED:"Not started",PROPOSED:"Proposed (draft)",READY_TO_NOTIFY:"Ready to send notice",OFFER_SENT:"Offer sent — awaiting TA",CHANGE_PENDING:"Change pending",CHANGE_SENT:"Updated notice sent",ACCEPTED:"Accepted by TA",DECLINED:"Declined",ACTIVE:"Active",COMPLETED:"Completed",NOT_SENT:"Not submitted yet",SENT:"Invite sent",SUBMITTED:"Submitted",TA_REVIEW_PENDING:"Awaiting TA countersign",INSTRUCTOR_DRAFT:"Instructor draft",NEEDS_REVIEW:"Needs GPC verification",AUTO_PARSED:"Auto-parsed — verify",VERIFIED:"Verified"};' +
         'var k=String(code||"").trim().toUpperCase();return map[k]||String(code||"");' +

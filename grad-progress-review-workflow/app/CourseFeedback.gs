@@ -553,6 +553,7 @@ function releasePageData(quarter) {
   const today = todayIso_();
   return {
     quarter: quarter, quarterLabel: quarterLabel_(quarter), releaseDate: w ? dateLong_(w.release) : '',
+    releaseSplit: releaseSplit_(comments.filter(function(c) { return !c.Released_At; }).map(function(c) { return c.Status; })),
     comments: comments.map(function(c) {
       const s = students[normEmail_(c.Student_Email)] || {};
       return { id: c.Feedback_ID, student: s.Name || c.Student_Email, subfield: s.Subfield || '', course: c.Course, instructors: c.Instructor_Names,

@@ -69,7 +69,7 @@
   <header>
     <div style="max-width:1100px;margin:0 auto" class="row">
       <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE · <span class="uw-wf-pill ta" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.32)">Cycle <?= cycleId ?></span> <a href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;margin-left:6px;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
+        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · GPC CURATION CONSOLE · <span class="uw-wf-pill ta" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.32)">Cycle <?= cycleId ?></span> <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;margin-left:6px;font-weight:600" data-tip="Switch academic year cycles or manage annual workflow steps in the Launch Control Center.">Switch cycle in Launch →</a></div>
         <h1 style="margin:4px 0 2px;font-size:22px">Curate Faculty Updates, Map Criteria &amp; Publish (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -216,6 +216,9 @@
         okText: 'Publish Version'
       });
       if (note === null) return;
+      // Wave AP16: pending faculty updates or forecast gaps are listed and need "Publish anyway".
+      const mayPublish = await uwConfirmAsePublish(VIEWED_CYCLE_ID);
+      if (!mayPublish) return;
       const btn = document.getElementById('pubBtn');
       const metaEl = document.getElementById('pubBtnMeta');
       setBtnBusy(btn, true);
@@ -223,7 +226,8 @@
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         updatePublishButtonDate(new Date().toISOString(), res && res.versionLabel);
-        const launchA5Url = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID) + '#task_openApplications';
+        // Launch opens a task from "section=<task key>"; a "#..." anchor never reaches the page inside its frame.
+        const launchA5Url = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID) + '&section=applicationsAndFunding';
         const card = document.getElementById('pubSuccessCard');
         if (card) {
           card.style.display = 'block';
@@ -233,7 +237,7 @@
                 (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
                 (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
               '</div>' +
-              '<a class="btn" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: Open Launch (A5) to Activate Cycle &amp; Invite Applicants →</a>' +
+              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: Open Launch (A5) to Activate Cycle &amp; Invite Applicants →</a>' +
             '</div>';
         }
         const actions = [{ label: 'Open Launch (A5) →', href: launchA5Url }];
@@ -245,7 +249,7 @@
         setBtnBusy(btn, false);
         uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
         load();
-      }).publishAseDocumentSnapshot(null, note);
+      }).publishAseDocumentSnapshot(VIEWED_CYCLE_ID || null, note);
     });
 
     function load() {

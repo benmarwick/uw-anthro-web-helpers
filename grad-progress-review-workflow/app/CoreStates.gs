@@ -100,6 +100,29 @@ function commentVisibility_(status) {
   };
 }
 
+/* Who a quarter release sends an unreleased comment to, by the rules above:
+   'studentAndAdvisor' (checked), 'studentOnly' (returned and still unrevised on release day),
+   'notSent' (not enough contact: no text, it only counts in the coverage line),
+   or '' when a release does not touch the comment. */
+function releaseAudienceFor_(status) {
+  if (status === 'NO_CONTACT') return 'notSent';
+  var releasedStatus = '';
+  if (status === 'CHECKED') releasedStatus = nextCommentStatus_('CHECKED', 'release');
+  else if (status === 'RETURNED') releasedStatus = nextCommentStatus_('RETURNED', 'releaseDay');
+  else return '';
+  return commentVisibility_(releasedStatus).advisor ? 'studentAndAdvisor' : 'studentOnly';
+}
+
+/* Counts of unreleased comments by who a release would send them to. */
+function releaseSplit_(statuses) {
+  var split = { studentAndAdvisor: 0, studentOnly: 0, notSent: 0 };
+  (statuses || []).forEach(function(status) {
+    var audience = releaseAudienceFor_(status);
+    if (audience) split[audience]++;
+  });
+  return split;
+}
+
 /* The status a comment starts in when the instructor submits. */
 function initialCommentStatus_(contact) {
   return contact === 'enough' ? 'SUBMITTED' : 'NO_CONTACT';

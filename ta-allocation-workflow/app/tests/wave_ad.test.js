@@ -1,5 +1,5 @@
 /**
- * Wave AD Comprehensive Verification Suite (AD1, AD2, AD3, AD5 + V8 Global Scope + Bookmarklet + 13-HTML Guards).
+ * Wave AD Comprehensive Verification Suite (AD1, AD2, AD3, AD5 + V8 Global Scope + Bookmarklet + 12-HTML Guards).
  *
  * Covers:
  *   - AD1: LaunchPage heading renamed from "End-to-End Workflow Status" to "GPC Task Table"
@@ -16,7 +16,7 @@
  *     EvaluationBridge evaluateStudentMilestoneFlags_ & getUnifiedStudentProfile, WebApp.gs initialSection,
  *     StudentProfilePage.html #p37AuditNoticeBox (3 states) + data-section="policy37-audit" auto-prefill (no auto-send)
  *   - Guard 1: Combined Apps Script V8 global scope compile across all 23 .gs files + bookmarklet compile
- *   - Guard 2: Strict visual/a11y/security guards across all 13 HTML pages + zero Confidential reads
+ *   - Guard 2: Strict visual/a11y/security guards across all 12 HTML pages + zero Confidential reads
  */
 
 const assert = require('assert');
@@ -468,11 +468,11 @@ test('Guard 1: Combined Apps Script V8 global scope compiles cleanly across all 
 });
 
 // ---------------------------------------------------------------------------
-// 8. Guard 2: Strict Visual, A11y, Security & Privacy Guards Across All 13 HTML Pages + LaunchService
+// 8. Guard 2: Strict Visual, A11y, Security & Privacy Guards Across All 12 HTML Pages + LaunchService
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, SPIN_HTML, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, SPIN_HTML, zero-Confidential & vm.Script guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
 
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -503,7 +503,7 @@ test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, sing
   assert(!/getSheetByName\(\s*['"]Confidential['"]\s*\)|readExternalSheetTabObjectsSafe_\([^)]*['"]Confidential['"]/.test(launchGs),
     'LaunchService.gs must NEVER read Confidential tab from Grad Review spreadsheet');
 
-  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'GpaTodosPage.html', 'JobDescriptionPage.html'].forEach(f => {
+  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'JobDescriptionPage.html'].forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/Georgia|Times New Roman/i.test(html), f + ' must stay 100% sans-serif');
   });

@@ -429,6 +429,10 @@
           okText: 'Publish Snapshot',
           cancelText: 'Cancel'
         }).then(note => {
+          if (note === null) return null;
+          // Wave AP16: pending faculty updates or forecast gaps are listed and need "Publish anyway".
+          return uwConfirmAsePublish(null).then(mayPublish => (mayPublish ? note : null));
+        }).then(note => {
           if (note === null) return;
           setBtnBusy(pubBtn, true);
           google.script.run.withSuccessHandler(res => {

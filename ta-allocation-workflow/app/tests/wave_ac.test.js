@@ -1,5 +1,5 @@
 /**
- * Wave AC Comprehensive Verification Suite (AC1–AC6, AC8–AC9 + V8 Global Scope + 13-HTML Guards).
+ * Wave AC Comprehensive Verification Suite (AC1–AC6, AC8–AC9 + V8 Global Scope + 12-HTML Guards).
  *
  * Covers:
  *   - AC1: EvalParser extractOeaDriveFileIds_, broadened extractOeaAcmScores_,
@@ -17,7 +17,7 @@
  *   - AC8: JobDescriptionService Token fallback, missing-token diagnostic error, zero-ReferenceError
  *     instructor + TA submissions, JobDescriptionPage COMPLETED & TA_REVIEW_PENDING read-only + edit toggle
  *   - Guard 1: Combined Apps Script V8 global scope compile across all 23 .gs files
- *   - Guard 2: Visual, a11y, zero-Tufte, zero-999px, single-tooltip, Wave-D, and vm.Script across all 13 HTML pages
+ *   - Guard 2: Visual, a11y, zero-Tufte, zero-999px, single-tooltip, Wave-D, and vm.Script across all 12 HTML pages
  */
 
 const assert = require('assert');
@@ -502,7 +502,7 @@ test('AC5 + AC6 (Backend + GpaTodosPage): 12-col GPA_Meeting_Notes, validateGpaN
   assert(auditEvents.some(e => e.action === 'MARK_GPA_NOTE_NA'));
 
   // GpaTodosPage.html renders clickable attachment chip inside #recentNotesAcc
-  const gpHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const gpHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   const gpEls = {};
   const gpGet = (id) => (gpEls[id] || (gpEls[id] = makeMockElement(id)));
   const gpVm = {
@@ -835,11 +835,11 @@ test('Guard 1: Combined Apps Script V8 global scope compiles cleanly across all 
 });
 
 // ---------------------------------------------------------------------------
-// 8. Guard 2: Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & vm.Script Across All 13 HTML Pages
+// 8. Guard 2: Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & vm.Script Across All 12 HTML Pages
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, and vm.Script guards', () => {
+test('Guard 2: All 12 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, and vm.Script guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
 
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -859,7 +859,7 @@ test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, sing
     });
   }
 
-  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'GpaTodosPage.html', 'JobDescriptionPage.html'].forEach(f => {
+  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'JobDescriptionPage.html'].forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/Georgia|Times New Roman/i.test(html), f + ' must stay 100% sans-serif');
   });

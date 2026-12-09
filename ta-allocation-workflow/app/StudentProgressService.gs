@@ -2648,7 +2648,8 @@ function getUnifiedStudentDirectory() {
   try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
   try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
   const mygradLinks = loadMyGradLinksForProgress_();
-  const gradWebAppBase = progressStr_(settings && settings.GRAD_REVIEW_WEBAPP_URL).replace(/\/+$/, '');
+  // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
+  const gradWebAppBase = progressStr_((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL)).replace(/\/+$/, '');
   const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
   const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
   dir.viewerEmail = actor;

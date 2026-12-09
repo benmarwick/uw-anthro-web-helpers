@@ -17,7 +17,7 @@
  *          Assignments & Ranked_Applicants headers + prior DECLINED row + displaced TA sync,
  *          reloading via getWorkbenchData + renderFillTable() -> "Assigned Slot #1 [PROPOSED]"
  *   - Guard 1: Combined Apps Script V8 global-scope compile across all 60 .gs files (3 apps)
- *   - Guard 2: Strict visual, a11y, security & vm.Script guards across 18 HTML pages (13 TA + 5 Grad Review)
+ *   - Guard 2: Strict visual, a11y, security & vm.Script guards across 17 HTML pages (12 TA + 5 Grad Review)
  */
 
 const assert = require('assert');
@@ -706,11 +706,11 @@ test('Guard 1: Combined V8 global scope compiles cleanly across ALL 3 APPS (23 T
 // ---------------------------------------------------------------------------
 // 7. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across 18 HTML Pages
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 TA HTML pages + 5 Grad Review HTML pages pass visual, a11y, security, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 TA HTML pages + 5 Grad Review HTML pages pass visual, a11y, security, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
   const taHtmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort().map(f => path.join(appDir, f));
   const gprHtmlFiles = ['RosterPage.html', 'GpaTodosPage.html', 'FeedbackForm.html', 'Program.html', 'ReviewRelease.html']
     .map(f => path.join(gprAppDir, f));
-  assert.strictEqual(taHtmlFiles.length, 13, 'Expected 13 TA Allocation HTML files');
+  assert.strictEqual(taHtmlFiles.length, 12, 'Expected 12 TA Allocation HTML files');
   assert.strictEqual(gprHtmlFiles.length, 5, 'Expected 5 inspected Grad Review HTML files');
 
   const allHtml = taHtmlFiles.concat(gprHtmlFiles);
