@@ -4644,7 +4644,7 @@
           setBtnBusy(busyTarget, false);
           renderDashboard(d);
           // Wave AQ9: staff readout of where the load time went (only when the address has timing=1).
-          if (window.uwShowLoadTiming) window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now());
+          if (window.uwShowLoadTiming) { window.UW_LAST_LOAD_DATA = d; window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now()); }
         })
         .withFailureHandler(e => {
           setBtnBusy(busyTarget, false);

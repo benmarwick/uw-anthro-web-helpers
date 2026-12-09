@@ -314,9 +314,14 @@ function uwLoadTimingPanel_(report, askedAt, arrivedAt, drawnAt) {
   lines.push(row('Everything after the last step', timing.totalMs - markedMs));
   lines.push('TAB READS, SLOWEST FIRST (already counted in the steps above)');
   var reads = (timing.reads || []).slice().sort(function (a, b) { return b.ms - a.ms; });
-  reads.forEach(function (read) { lines.push(row(read.tab, read.ms, read.rows + ' rows')); });
+  reads.forEach(function (read) { lines.push(row(read.tab, read.ms, read.rows + ' rows' + (read.reused ? '   (reused, not read again)' : ''))); });
   var readMs = reads.reduce(function (sum, read) { return sum + read.ms; }, 0);
   lines.push(row('All ' + reads.length + ' tab reads together', readMs));
+  lines.push('OTHER SPREADSHEETS OPENED (already counted in the steps above; reading them is not timed here)');
+  (timing.opens || []).forEach(function (open) { lines.push(row(open.label, open.ms, open.reused ? '(reused, not opened again)' : '')); });
+  var sentKb = 0;
+  try { sentKb = Math.round(JSON.stringify(window.UW_LAST_LOAD_DATA || {}).length / 1024); } catch (e) {}
+  lines.push('DATA SENT TO THE BROWSER: about ' + sentKb + ' KB');
   var panel = document.getElementById('uwLoadTimingPanel');
   if (!panel) {
     panel = document.createElement('pre');

@@ -2785,6 +2785,16 @@ function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRo
 }
 
 function getWorkbenchData(cycleId) {
+  // Wave AQ9: while the page loads, tabs are read with fewer calls (see "Reads while a page loads" in Config.gs).
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildWorkbenchData_(cycleId);
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
+function buildWorkbenchData_(cycleId) {
   // Wave AQ9: time the steps of this load for the staff timing readout.
   if (typeof uwTimingStart_ === 'function') uwTimingStart_();
   const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
@@ -3054,7 +3064,7 @@ function getWorkbenchData(cycleId) {
   } catch (e) {}
   let gradStudentsRows = [];
   try {
-    const grSs = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const grSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
     const grSh = grSs.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
     if (grSh && grSh.getLastRow() >= 2) {
       const data = grSh.getDataRange().getValues();

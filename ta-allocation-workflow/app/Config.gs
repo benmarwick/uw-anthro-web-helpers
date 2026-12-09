@@ -379,6 +379,8 @@ function getMasterSpreadsheet_() {
 }
 
 function getTab_(tabName) {
+  // Wave AQ9: whoever asks for a tab's sheet may write to it, so a copy kept for a page load is dropped.
+  if (UW_LOAD_READS_) delete UW_LOAD_READS_.kept[tabName];
   const ss = getMasterSpreadsheet_();
   let sh = ss.getSheetByName(tabName);
   const headers = SHEET_SCHEMAS_[tabName];
@@ -625,7 +627,7 @@ var UW_TIMING_ = null;
 
 function uwTimingStart_() {
   const now = Date.now();
-  UW_TIMING_ = { startedAt: now, lastMarkAt: now, marks: [], reads: [] };
+  UW_TIMING_ = { startedAt: now, lastMarkAt: now, marks: [], reads: [], opens: [] };
 }
 
 function uwTimingMark_(label) {
@@ -637,14 +639,105 @@ function uwTimingMark_(label) {
 
 function uwTimingReport_() {
   if (!UW_TIMING_) return null;
-  return { totalMs: Date.now() - UW_TIMING_.startedAt, marks: UW_TIMING_.marks, reads: UW_TIMING_.reads };
+  return {
+    totalMs: Date.now() - UW_TIMING_.startedAt,
+    marks: UW_TIMING_.marks,
+    reads: UW_TIMING_.reads,
+    opens: UW_TIMING_.opens
+  };
+}
+
+/* ---- Reads while a page loads (Wave AQ9) ----
+   Launch and Workbench each read about twenty tabs to draw themselves, and the live timings showed
+   that the cost is the number of calls to the spreadsheet, not the size of the tabs. While one of
+   those two data functions is running (between uwLoadReadsStart_ and uwLoadReadsStop_):
+     - a tab is read with one call for its whole data range, and its headers are checked from the
+       first row of that read, instead of separate calls for the header row, the size and the data;
+     - Settings and Cycles, which a load asks for several times, are read once and then handed out
+       as copies. A copy is dropped as soon as anything asks for that tab's sheet (see getTab_), so
+       a write is always followed by a fresh read;
+     - another spreadsheet that is opened twice is opened once.
+   Outside a page load nothing changes: every other caller of readTabObjects_ reads as before. */
+var UW_LOAD_READS_ = null;
+
+function uwLoadReadsStart_() {
+  UW_LOAD_READS_ = { kept: {}, spreadsheets: {} };
+}
+
+function uwLoadReadsStop_() {
+  UW_LOAD_READS_ = null;
+}
+
+/** The tabs a page load may read once and reuse: the two small configuration tabs. */
+function uwLoadKeptTabs_() {
+  return [CONFIG.TABS.SETTINGS, CONFIG.TABS.CYCLES];
+}
+
+/** A separate copy of each row, so one reader cannot change what the next reader gets. */
+function copyTabRows_(rows) {
+  return rows.map(function (row) {
+    return Object.assign({}, row);
+  });
 }
 
 function readTabObjects_(tabName) {
   const startedAt = Date.now();
-  const rows = readTabObjectsUntimed_(tabName);
-  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length });
+  const keptRows = UW_LOAD_READS_ ? UW_LOAD_READS_.kept[tabName] : null;
+  const rows = keptRows ? copyTabRows_(keptRows) : (UW_LOAD_READS_ ? readTabObjectsForLoad_(tabName) : readTabObjectsUntimed_(tabName));
+  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length, reused: !!keptRows });
   return rows;
+}
+
+/** One tab for a page load: the quick read when it is possible, the ordinary read when it is not. */
+function readTabObjectsForLoad_(tabName) {
+  let rows = null;
+  try {
+    rows = readTabObjectsQuick_(tabName);
+  } catch (err) {
+    rows = null;
+  }
+  if (rows === null) rows = readTabObjectsUntimed_(tabName);
+  if (UW_LOAD_READS_ && uwLoadKeptTabs_().indexOf(tabName) !== -1) {
+    UW_LOAD_READS_.kept[tabName] = rows;
+    return copyTabRows_(rows);
+  }
+  return rows;
+}
+
+/**
+ * Reads a tab with one call for its whole data range. Returns null when the ordinary reader has to
+ * do the work instead: the tab does not exist yet, a column the schema expects is missing (the
+ * ordinary reader adds it), or the sheet cannot give its data range.
+ */
+function readTabObjectsQuick_(tabName) {
+  const sheet = getMasterSpreadsheet_().getSheetByName(tabName);
+  if (!sheet || typeof sheet.getDataRange !== 'function') return null;
+  const data = sheet.getDataRange().getValues();
+  if (!data || !data.length) return null;
+  const headers = data[0].map(function (h) { return String(h || '').trim(); });
+  const expectedHeaders = SHEET_SCHEMAS_[tabName] || [];
+  const hasEveryColumn = expectedHeaders.every(function (h) { return headers.indexOf(h) !== -1; });
+  if (!hasEveryColumn) return null;
+  HEADERS_SYNCED_[tabName] = true;
+  if (data.length < 2) return [];
+  return tabDataToObjects_(data);
+}
+
+/**
+ * Opens another spreadsheet (Graduate Review, TA Evaluations, the course forecast). During a page
+ * load the same spreadsheet is opened once and reused, and each opening is timed for the readout.
+ */
+function uwOpenSpreadsheet_(spreadsheetId, label) {
+  const id = String(spreadsheetId || '');
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.spreadsheets[id]) {
+    if (UW_TIMING_) UW_TIMING_.opens.push({ label: label || 'Spreadsheet', ms: 0, reused: true });
+    return UW_LOAD_READS_.spreadsheets[id];
+  }
+  const startedAt = Date.now();
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  if (UW_TIMING_) UW_TIMING_.opens.push({ label: label || 'Spreadsheet', ms: Date.now() - startedAt, reused: false });
+  if (UW_LOAD_READS_ && spreadsheet) UW_LOAD_READS_.spreadsheets[id] = spreadsheet;
+  return spreadsheet;
 }
 
 function readTabObjectsUntimed_(tabName) {
@@ -653,6 +746,11 @@ function readTabObjectsUntimed_(tabName) {
   const lastCol = sh.getLastColumn();
   if (lastRow < 2 || lastCol < 1) return [];
   const data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  return tabDataToObjects_(data);
+}
+
+/** Turns a tab's cells (header row first) into one object per row that has a value. */
+function tabDataToObjects_(data) {
   const headers = data[0].map(function (h) { return String(h || '').trim(); });
   const rows = [];
   for (let i = 1; i < data.length; i++) {
@@ -889,6 +987,11 @@ if (typeof module !== 'undefined' && module.exports) {
     uwTimingStart_,
     uwTimingMark_,
     uwTimingReport_,
+    uwLoadReadsStart_,
+    uwLoadReadsStop_,
+    uwOpenSpreadsheet_,
+    readTabObjects_,
+    getTab_,
     isGpaOrGpcEmail_,
     isGpcEmail_,
     canReadMidQuarterResponses_,

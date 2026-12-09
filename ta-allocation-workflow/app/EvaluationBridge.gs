@@ -3338,7 +3338,7 @@ function readExternalTaEvalSettings_(settingsOverride, evalSsOverride) {
   };
   if (!ssId && !evalSsOverride) return fallback;
   try {
-    const evalSs = evalSsOverride || SpreadsheetApp.openById(ssId);
+    const evalSs = evalSsOverride || (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'TA Evaluations') : SpreadsheetApp.openById(ssId));
     if (!evalSs) return fallback;
     const sh = evalSs.getSheetByName(TA_EVAL_SETTINGS_TAB_NAME_);
     if (!sh) return fallback;

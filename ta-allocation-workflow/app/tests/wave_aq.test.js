@@ -592,10 +592,10 @@ test('AQ2: Launch and Workbench data carry the strip for the year they describe,
   assert.strictEqual(ctx.taStatusStripHtmlFor_(TA_SETTINGS, '2027-28', yearRows), null, 'A failure gives null, so the page keeps its strip');
 
   const launchService_ = readApp('LaunchService.gs');
-  const launchData = launchService_.slice(launchService_.indexOf('function getLaunchDashboardData('));
+  const launchData = launchService_.slice(launchService_.indexOf('function buildLaunchDashboardData_('));
   assert(launchData.split('\n}\n')[0].includes("statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycleId, allCycles) : null"), 'Launch data');
   const studentService = readApp('StudentAppService.gs');
-  const workbenchData = studentService.slice(studentService.indexOf('function getWorkbenchData('));
+  const workbenchData = studentService.slice(studentService.indexOf('function buildWorkbenchData_('));
   assert(workbenchData.split('\n}\n')[0].includes("statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycle, allCycles) : null"), 'Workbench data');
 
   const launchPage = readApp('LaunchPage.html');
@@ -728,7 +728,7 @@ test('AQ9: the timer records steps and tab reads only once a data function start
 });
 
 test('AQ9: Launch and Workbench data carry the timings, and the services still load without the timer', () => {
-  [['LaunchService.gs', 'function getLaunchDashboardData('], ['StudentAppService.gs', 'function getWorkbenchData(']].forEach(([fileName, signature]) => {
+  [['LaunchService.gs', 'function buildLaunchDashboardData_('], ['StudentAppService.gs', 'function buildWorkbenchData_(']].forEach(([fileName, signature]) => {
     const source = readApp(fileName);
     const body = source.slice(source.indexOf(signature)).split('\n}\n')[0];
     assert(body.includes("if (typeof uwTimingStart_ === 'function') uwTimingStart_();"), fileName + ' starts the timer');
@@ -755,7 +755,7 @@ test('AQ9: the readout is sent only to staff who add timing=1 to the address', (
   ['LaunchPage.html', 'WorkbenchPage.html'].forEach((fileName) => {
     const html = readApp(fileName);
     assert(html.includes('<?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>\n</body>'), fileName + ' includes the readout last');
-    assert(html.includes('if (window.uwShowLoadTiming) window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now());'), fileName + ' hands over its clock readings');
+    assert(html.includes('if (window.uwShowLoadTiming) { window.UW_LAST_LOAD_DATA = d; window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now()); }'), fileName + ' hands over its clock readings');
   });
 });
 
@@ -778,7 +778,8 @@ test('AQ9: the readout lists the page build, the wait, the server steps and the 
   window.uwShowLoadTiming({
     totalMs: 11900,
     marks: [{ label: 'Start-up and assignment status sync', ms: 1500 }, { label: 'Course forecast', ms: 4200 }],
-    reads: [{ tab: 'Cycles', ms: 120, rows: 4 }, { tab: 'Audit_Log', ms: 2300, rows: 5120 }]
+    reads: [{ tab: 'Cycles', ms: 120, rows: 4 }, { tab: 'Audit_Log', ms: 2300, rows: 5120 }, { tab: 'Settings', ms: 0, rows: 22, reused: true }],
+    opens: [{ label: 'Graduate Review', ms: 410, reused: false }, { label: 'Graduate Review', ms: 0, reused: true }]
   }, 1600, 14000, 14420);
   const lines = panel.textContent.split('\n');
   const lineFor = label => lines.find(line => line.indexOf('  ' + label) === 0) || '';
@@ -792,7 +793,188 @@ test('AQ9: the readout lists the page build, the wait, the server steps and the 
   assert(lineFor('Everything after the last step').includes('6,200 ms'), 'Time not covered by a step is shown, not hidden');
   assert(lines.findIndex(line => line.includes('Audit_Log')) < lines.findIndex(line => line.includes('Cycles ')), 'Slowest read first');
   assert(lineFor('Audit_Log').includes('2,300 ms') && lineFor('Audit_Log').includes('5120 rows'));
-  assert(lineFor('All 2 tab reads together').includes('2,420 ms'));
+  assert(lineFor('All 3 tab reads together').includes('2,420 ms'));
+  assert(lineFor('Settings').includes('(reused, not read again)'), 'A reused tab is marked');
+  assert(lines.some(line => line.indexOf('  Graduate Review') === 0 && line.includes('410 ms')) && lines.some(line => line.includes('(reused, not opened again)')), 'Other spreadsheets are listed');
+  assert(lines.some(line => line.indexOf('DATA SENT TO THE BROWSER: about ') === 0), 'The size of the data is shown');
+});
+
+test('AQ9: while a page loads, a tab is read with one call and gives exactly the rows the ordinary reader gives', () => {
+  /* A stand-in spreadsheet that counts every call made to it. */
+  function fakeSpreadsheet(tabs) {
+    const calls = { count: 0, writes: 0 };
+    const sheetFor = (name) => {
+      const cells = tabs[name];
+      const rowCount = () => (cells.length === 1 && cells[0].length === 1 && cells[0][0] === '' ? 0 : cells.length);
+      const colCount = () => (rowCount() === 0 ? 0 : cells[0].length);
+      const rangeOf = (row, col, rows, cols) => ({
+        getValues: () => { calls.count++; return cells.slice(row - 1, row - 1 + rows).map(line => line.slice(col - 1, col - 1 + cols)); },
+        setValues: (values) => {
+          calls.count++;
+          calls.writes++;
+          values.forEach((line, r) => line.forEach((value, c) => {
+            while (cells.length < row + r) cells.push([]);
+            cells[row - 1 + r][col - 1 + c] = value;
+          }));
+          return { setFontWeight: () => ({ setBackground: () => {} }) };
+        }
+      });
+      return {
+        getLastRow: () => { calls.count++; return rowCount(); },
+        getLastColumn: () => { calls.count++; return colCount(); },
+        getRange: rangeOf,
+        getDataRange: () => rangeOf(1, 1, Math.max(cells.length, 1), Math.max(cells[0].length, 1)),
+        setFrozenRows: () => {}
+      };
+    };
+    return {
+      calls: calls,
+      getSheetByName: (name) => { calls.count++; return tabs[name] ? sheetFor(name) : null; },
+      insertSheet: (name) => { calls.count++; calls.writes++; tabs[name] = [['']]; return sheetFor(name); }
+    };
+  }
+  function loadConfig(tabs) {
+    const spreadsheet = fakeSpreadsheet(tabs);
+    const sandbox = { console: console, module: { exports: {} }, SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, openById: () => spreadsheet } };
+    vm.createContext(sandbox);
+    vm.runInContext(readApp('Config.gs'), sandbox);
+    /* Date cells must be dates of the script's own world, as they are in Apps Script. */
+    Object.keys(tabs).forEach((name) => {
+      tabs[name].forEach((line) => {
+        line.forEach((value, index) => {
+          if (value instanceof Date) line[index] = vm.runInContext('new Date(' + value.getTime() + ')', sandbox);
+        });
+      });
+    });
+    return { api: sandbox.module.exports, spreadsheet: spreadsheet, sandbox: sandbox };
+  }
+  const cyclesHeaders = cfg.SHEET_SCHEMAS_.Cycles;
+  const cycleRow = cyclesHeaders.map((header, index) => (header === 'Cycle_ID' ? '2027-28' : (header === 'App_Due_Date' ? new Date('2027-02-12T08:00:00Z') : (index === 1 ? 'ACTIVE' : ''))));
+  const blankRow = cyclesHeaders.map(() => '');
+  const cases = {
+    'a tab with rows, a Date cell and a wholly blank row': [cyclesHeaders.slice(), cycleRow, blankRow, cycleRow.map((value, index) => (index === 0 ? '2028-29' : value))],
+    'a tab with only its header row': [cyclesHeaders.slice()],
+    'a tab with a blank header cell among the columns': [cyclesHeaders.concat(['', 'Extra_Note']), cycleRow.concat(['under a blank header', 'kept'])],
+    'an empty tab': [['']],
+    'a tab missing a column the schema expects': [cyclesHeaders.slice(0, 5), cycleRow.slice(0, 5)]
+  };
+  Object.keys(cases).forEach((name) => {
+    const cloneCells = () => cases[name].map(line => line.slice());
+    const ordinary = loadConfig({ Cycles: cloneCells() });
+    const ordinaryRows = ordinary.api.readTabObjects_('Cycles');
+    const quick = loadConfig({ Cycles: cloneCells() });
+    quick.api.uwLoadReadsStart_();
+    const quickRows = quick.api.readTabObjects_('Cycles');
+    quick.api.uwLoadReadsStop_();
+    assert.strictEqual(JSON.stringify(quickRows), JSON.stringify(ordinaryRows), name + ': same rows either way');
+    assert.strictEqual(quick.spreadsheet.calls.writes, ordinary.spreadsheet.calls.writes, name + ': the same repairs are made to the sheet');
+  });
+
+  const plain = loadConfig({ Cycles: cases['a tab with rows, a Date cell and a wholly blank row'].map(line => line.slice()) });
+  plain.api.readTabObjects_('Cycles');
+  const loading = loadConfig({ Cycles: cases['a tab with rows, a Date cell and a wholly blank row'].map(line => line.slice()) });
+  loading.api.uwLoadReadsStart_();
+  const firstRows = loading.api.readTabObjects_('Cycles');
+  assert.strictEqual(plain.spreadsheet.calls.count, 6, 'The ordinary first read of a tab makes six calls to the spreadsheet');
+  assert.strictEqual(loading.spreadsheet.calls.count, 2, 'During a page load it makes two');
+  assert.strictEqual(firstRows[0].App_Due_Date, '2027-02-12T08:00:00.000Z', 'A Date cell is still returned as text');
+  assert.strictEqual(firstRows[1]._rowNumber, 4, 'Row numbers still count the blank row that was skipped');
+});
+
+test('AQ9: Settings and Cycles are read once per page load, handed out as copies, and re-read after a write', () => {
+  const tabs = {
+    Cycles: [cfg.SHEET_SCHEMAS_.Cycles.slice(), cfg.SHEET_SCHEMAS_.Cycles.map((header, index) => (index === 0 ? '2027-28' : (index === 1 ? 'ACTIVE' : '')))],
+    Applications: [cfg.SHEET_SCHEMAS_.Applications.slice(), cfg.SHEET_SCHEMAS_.Applications.map((header, index) => (index === 0 ? 'APP-1' : ''))]
+  };
+  let reads = 0;
+  const sheetFor = name => ({
+    getLastRow: () => tabs[name].length,
+    getLastColumn: () => tabs[name][0].length,
+    getRange: (row, col, rows, cols) => ({
+      getValues: () => { reads++; return tabs[name].slice(row - 1, row - 1 + rows).map(line => line.slice(col - 1, col - 1 + cols)); },
+      setValue: (value) => { tabs[name][row - 1][col - 1] = value; }
+    }),
+    getDataRange: () => ({ getValues: () => { reads++; return tabs[name].map(line => line.slice()); } })
+  });
+  const spreadsheet = { getSheetByName: name => (tabs[name] ? sheetFor(name) : null) };
+  const sandbox = { console: console, module: { exports: {} }, SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, openById: () => spreadsheet } };
+  vm.createContext(sandbox);
+  vm.runInContext(readApp('Config.gs'), sandbox);
+  const api = sandbox.module.exports;
+
+  api.readTabObjects_('Cycles');
+  api.readTabObjects_('Cycles');
+  assert.strictEqual(reads, 3, 'Outside a page load every call reads the sheet again (header check once, then the data each time)');
+
+  reads = 0;
+  api.uwLoadReadsStart_();
+  const first = api.readTabObjects_('Cycles');
+  const second = api.readTabObjects_('Cycles');
+  assert.strictEqual(reads, 1, 'During a page load Cycles is read once');
+  first[0].Status = 'changed by one reader';
+  assert.strictEqual(second[0].Status, 'ACTIVE', 'Each reader gets its own copy');
+  assert.strictEqual(api.readTabObjects_('Cycles')[0].Status, 'ACTIVE', 'A change made by a reader does not reach the next one');
+
+  api.readTabObjects_('Applications');
+  api.readTabObjects_('Applications');
+  assert.strictEqual(reads, 3, 'Other tabs are read from the sheet every time, so they are never out of date');
+
+  reads = 0;
+  api.getTab_('Cycles').getRange(2, 2, 1, 1).setValue('DRY_RUN');
+  assert.strictEqual(api.readTabObjects_('Cycles')[0].Status, 'DRY_RUN', 'After something takes the sheet to write to it, the tab is read again');
+  assert.strictEqual(reads, 1);
+
+  api.uwLoadReadsStop_();
+  reads = 0;
+  api.readTabObjects_('Cycles');
+  api.readTabObjects_('Cycles');
+  assert.strictEqual(reads, 2, 'After the page load nothing is kept');
+});
+
+test('AQ9: the page-load mode is always switched off again, even when the load fails', () => {
+  [['LaunchService.gs', 'getLaunchDashboardData', 'buildLaunchDashboardData_'], ['StudentAppService.gs', 'getWorkbenchData', 'buildWorkbenchData_']].forEach(([fileName, outer, inner]) => {
+    const source = readApp(fileName);
+    const wrapper = source.slice(source.indexOf('function ' + outer + '(cycleId) {')).split('\n}\n')[0];
+    assert(wrapper.includes("if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();"), outer + ' switches the mode on');
+    assert(/try \{\s+return \w+\(cycleId\);\s+\} finally \{\s+if \(typeof uwLoadReadsStop_ === 'function'\) uwLoadReadsStop_\(\);\s+\}/.test(wrapper), outer + ' switches it off in a finally');
+    const calls = [];
+    const sandbox = { uwLoadReadsStart_: () => calls.push('start'), uwLoadReadsStop_: () => calls.push('stop') };
+    sandbox[inner] = () => { calls.push('load'); throw new Error('sheet problem'); };
+    vm.createContext(sandbox);
+    vm.runInContext(wrapper + '\n}', sandbox);
+    assert.throws(() => sandbox[outer]('2027-28'), /sheet problem/);
+    assert.strictEqual(calls.join(' '), 'start load stop', outer + ': the error still reaches the page, and the mode is off');
+  });
+});
+
+test('AQ9: another spreadsheet is opened once per page load and each opening is timed', () => {
+  let opened = 0;
+  const sandbox = { console: console, module: { exports: {} }, SpreadsheetApp: { openById: (id) => { opened++; return { id: id }; } } };
+  vm.createContext(sandbox);
+  vm.runInContext(readApp('Config.gs'), sandbox);
+  const api = sandbox.module.exports;
+  api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
+  api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
+  assert.strictEqual(opened, 2, 'Outside a page load every call opens the spreadsheet');
+
+  opened = 0;
+  api.uwLoadReadsStart_();
+  api.uwTimingStart_();
+  const first = api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
+  const again = api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
+  api.uwOpenSpreadsheet_('eval-id', 'TA Evaluations');
+  assert.strictEqual(opened, 2, 'Two different spreadsheets, each opened once');
+  assert.strictEqual(first, again);
+  const report = api.uwTimingReport_();
+  assert.strictEqual(report.opens.map(open => open.label + (open.reused ? ' reused' : '')).join(' | '), 'Graduate Review | Graduate Review reused | TA Evaluations');
+  api.uwLoadReadsStop_();
+  api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
+  assert.strictEqual(opened, 3, 'Nothing is kept after the page load');
+
+  [['LaunchService.gs', 2], ['StudentAppService.gs', 1], ['FacultyUpdateService.gs', 1], ['EvaluationBridge.gs', 1]].forEach(([fileName, expected]) => {
+    const count = readApp(fileName).split("(typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(").length - 1;
+    assert.strictEqual(count, expected, fileName + ' opens other spreadsheets through the shared opener on the load path');
+  });
 });
 
 // ---------------------------------------------------------------------------

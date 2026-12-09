@@ -190,7 +190,7 @@ function checkForecastCoverage_(courses, mapRows, forecastRows) {
 function readLiveForecastRows_() {
   const settings = getSettings_();
   try {
-    const ss = SpreadsheetApp.openById(settings.FORECAST_SPREADSHEET_ID);
+    const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.FORECAST_SPREADSHEET_ID, 'Course forecast') : SpreadsheetApp.openById(settings.FORECAST_SPREADSHEET_ID));
     const sh = ss.getSheetByName(settings.FORECAST_SHEET_NAME);
     if (!sh || sh.getLastRow() < 2) return [];
     const data = sh.getDataRange().getValues();

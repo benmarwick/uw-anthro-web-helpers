@@ -750,7 +750,7 @@ function readGradReviewDataForLaunch_(settings) {
     return { students: [], reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
   }
   try {
-    const extSs = SpreadsheetApp.openById(ssId);
+    const extSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'Graduate Review') : SpreadsheetApp.openById(ssId));
     // Explicitly read ONLY non-confidential tabs (NEVER read Confidential!)
     return {
       students: readExternalSheetTabObjectsSafe_(extSs, studentsTabName),
@@ -4101,7 +4101,7 @@ function getRosterFreshnessSummary(cycleId) {
   const gradEmailSet = new Set();
 
   try {
-    const gss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const gss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
     const gsh = gss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
     if (gsh && gsh.getLastRow() > 1) {
       const data = gsh.getDataRange().getValues();
@@ -4197,6 +4197,16 @@ function getActiveTriggerInfo_() {
  * Main data loader for ?view=launch (GPC Launch Control Center & Status Dashboard).
  */
 function getLaunchDashboardData(cycleId) {
+  // Wave AQ9: while the page loads, tabs are read with fewer calls (see "Reads while a page loads" in Config.gs).
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildLaunchDashboardData_(cycleId);
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
+function buildLaunchDashboardData_(cycleId) {
   // Wave AQ9: time the steps of this load for the staff timing readout.
   if (typeof uwTimingStart_ === 'function') uwTimingStart_();
   const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
