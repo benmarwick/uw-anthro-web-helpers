@@ -95,18 +95,30 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0;color:var(--primary)">1. Faculty requests waiting for review <span id="reqYearLabel" class="muted" style="font-weight:400"></span></h2>
-        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="uwSetAdvancedMode(true);var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Turn on the Advanced view to add or update the standard eligibility criteria.">Edit Criteria Catalog (Advanced)</button>
+        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Jump to the standard eligibility criteria picker and editor below.">Jump to Criteria Editor ↓</button>
       </div>
       <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
     </div>
 
-    <div class="card uw-adv-only" id="criteriaCatalogCard">
-      <h2 style="margin-top:0;color:var(--primary)">2. Add or Update Standardized Eligibility Criterion <button type="button" class="uw-help-dot" data-tip="SATISFIES vs RELEVANT: Courses listed under SATISFIES require this criterion as a formal minimum qualification (used to check TA eligibility). Courses listed under RELEVANT treat it as helpful background only. Alt Group ID links 'either/or' pairs (e.g., ALT-ANTH-203 links two alternative qualifications joined by ', or')." aria-label="Explain SATISFIES, RELEVANT, and Alt Group ID">?</button></h2>
-      <p class="muted">Changes automatically regenerate the rendered <code>(satisfies requirements of ..., relevant to requirements of ...)</code> label and add a permanent entry to the version history (the <code>ASE_Versions</code> tab).</p>
+    <div class="card" id="criteriaCatalogCard">
+      <h2 style="margin-top:0;color:var(--primary)">2. Standardized Eligibility Criteria <button type="button" class="uw-help-dot" data-tip="SATISFIES vs RELEVANT: Courses listed under SATISFIES require this criterion as a formal minimum qualification (used to check TA eligibility). Courses listed under RELEVANT treat it as helpful background only. Alt Group ID links 'either/or' pairs (e.g., ALT-ANTH-203 links two alternative qualifications joined by ', or')." aria-label="Explain SATISFIES, RELEVANT, and Alt Group ID">?</button></h2>
+      <p class="muted">Pick an existing criterion below to edit it, or choose <strong>+ Create a new criterion</strong>. Saving updates the course labels in brackets and records the change in the version history.</p>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:8px;align-items:end">
+        <div>
+          <label for="critPicker">Choose an existing criterion to edit (or create new)</label>
+          <select id="critPicker" onchange="onCriterionPick(this.value)">
+            <option value="">+ Create a new criterion</option>
+          </select>
+        </div>
+        <div>
+          <label for="critPickerFilter">Filter criteria list</label>
+          <input type="search" id="critPickerFilter" placeholder="Filter by course or keyword..." oninput="populateCriteriaPicker()">
+        </div>
+      </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-        <div><label>Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
-        <div><label>Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
-        <div><label>Alt Group ID (optional for ", or" pairs) <span class="uw-help-dot" tabindex="0" data-tip="Optional shared ID (e.g. ALT-ANTH-203) to pair two alternative criteria so either one satisfies the requirement. End the first prompt text with ', or'." aria-label="Alt Group ID help">?</span></label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
+        <div><label for="cId">Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
+        <div><label for="cSub">Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
+        <div><label for="cAlt">Alt Group ID (optional for ", or" pairs) <span class="uw-help-dot" tabindex="0" data-tip="Optional shared ID (e.g. ALT-ANTH-203) to pair two alternative criteria so either one satisfies the requirement. End the first prompt text with ', or'." aria-label="Alt Group ID help">?</span></label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
       </div>
       <label>Standardized Prompt Text (without parenthetical; end with ", or" if first of an alternative pair)</label>
       <textarea id="cPrompt" rows="2"></textarea>
@@ -187,8 +199,62 @@
     // Wave AS item 6: what the review step keeps between a load and a click.
     let QUEUE_DATA = null;
     let REQUESTS_BY_ID = {};
+    let CRITERIA_BY_ID = {};
     let PUBLISHED_AT = '';
     let PUBLISH_TIME_KNOWN = false;
+
+    function populateCriteriaPicker() {
+      const sel = document.getElementById('critPicker');
+      if (!sel) return;
+      const filterEl = document.getElementById('critPickerFilter');
+      const q = String((filterEl && filterEl.value) || '').trim().toLowerCase();
+      const prev = sel.value || (document.getElementById('cId') ? document.getElementById('cId').value.trim() : '');
+      const grouped = (QUEUE_DATA && QUEUE_DATA.criteriaBySubfield) || {};
+      CRITERIA_BY_ID = {};
+      let html = '<option value="">+ Create a new criterion</option>';
+      ['ANTH', 'ARCHY', 'BIO A'].concat(Object.keys(grouped).filter(k => ['ANTH', 'ARCHY', 'BIO A'].indexOf(k) === -1)).forEach(sub => {
+        const list = Array.isArray(grouped[sub]) ? grouped[sub] : [];
+        const matched = [];
+        list.forEach(item => {
+          if (!item || !item.criterionId) return;
+          CRITERIA_BY_ID[item.criterionId] = item;
+          const hay = [item.criterionId, item.subfield, item.promptText, (item.satisfies || []).join(' '), (item.relevant || []).join(' ')].join(' ').toLowerCase();
+          if (!q || hay.indexOf(q) !== -1) matched.push(item);
+        });
+        if (!matched.length) return;
+        html += '<optgroup label="' + esc(sub) + ' (' + matched.length + ')">' +
+          matched.map(item => {
+            const satTxt = (item.satisfies || []).slice(0, 3).join(', ') + ((item.satisfies || []).length > 3 ? '…' : '');
+            const snippet = String(item.promptText || '').slice(0, 72) + (String(item.promptText || '').length > 72 ? '…' : '');
+            const lbl = (satTxt ? '[' + satTxt + '] ' : '') + snippet;
+            return '<option value="' + esc(item.criterionId) + '"' + (item.criterionId === prev ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+          }).join('') +
+          '</optgroup>';
+      });
+      sel.innerHTML = html;
+    }
+
+    function onCriterionPick(criterionId) {
+      const id = String(criterionId || '').trim();
+      const item = id ? CRITERIA_BY_ID[id] : null;
+      const setVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val; };
+      if (!item) {
+        setVal('cId', '');
+        setVal('cAlt', '');
+        setVal('cPrompt', '');
+        setVal('cSat', '');
+        setVal('cRel', '');
+        setVal('cNote', '');
+        return;
+      }
+      setVal('cId', item.criterionId || '');
+      if (item.subfield) setVal('cSub', item.subfield);
+      setVal('cAlt', item.altGroupId || '');
+      setVal('cPrompt', item.promptText || '');
+      setVal('cSat', (item.satisfies || []).join(', '));
+      setVal('cRel', (item.relevant || []).join(', '));
+      setVal('cNote', '');
+    }
 
     const REQUEST_TYPE_WORDS = {
       EDIT_COURSE: 'Change to a course',
@@ -556,6 +622,7 @@
           buildDecidedHtml(decided) +
           '<p class="muted" id="proposerDirectoryNote" style="margin:8px 0 0"></p>';
         renderNextStep();
+        populateCriteriaPicker();
         loadProposerChecks();
       }).withFailureHandler(err => {
         document.getElementById('reqList').textContent = 'Error: ' + err.message;

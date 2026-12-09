@@ -4948,8 +4948,11 @@ function deleteCourseFillRow(payload) {
     let deletedAssignmentsCount = 0;
     let deletedRankedCount = 0;
     const deletedAsgIds = [];
+    const deletedAssignmentSnapshots = [];
+    const deletedRankedSnapshots = [];
 
-    // 1. Delete matching rows from Assignments bottom-up
+    // 1. Delete matching rows from Assignments bottom-up (capturing snapshots for restore)
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
     const asgRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (r) {
       return String(r.Cycle_ID || '').trim() === targetCycle &&
         normExclKey(r.Course_Code, r.Quarter) === targetKey &&
@@ -4958,6 +4961,9 @@ function deleteCourseFillRow(payload) {
     if (asgRows.length) {
       const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
       asgRows.forEach(function (r) {
+        const snap = {};
+        asgHeaders.forEach(function (h) { snap[h] = r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        deletedAssignmentSnapshots.push(snap);
         asgTab.deleteRow(r._rowNumber);
         deletedAssignmentsCount++;
         if (r.Assignment_ID) deletedAsgIds.push(String(r.Assignment_ID).trim());
@@ -4978,7 +4984,8 @@ function deleteCourseFillRow(payload) {
       } catch (e) {}
     }
 
-    // 2. Delete matching rows from Ranked_Applicants bottom-up
+    // 2. Delete matching rows from Ranked_Applicants bottom-up (capturing snapshots for restore)
+    const rankedHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
     const rankedRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
       return String(r.Cycle_ID || '').trim() === targetCycle &&
         normExclKey(r.Course, r.Quarter) === targetKey &&
@@ -4987,6 +4994,9 @@ function deleteCourseFillRow(payload) {
     if (rankedRows.length) {
       const rankedTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
       rankedRows.forEach(function (r) {
+        const snap = {};
+        rankedHeaders.forEach(function (h) { snap[h] = r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        deletedRankedSnapshots.push(snap);
         rankedTab.deleteRow(r._rowNumber);
         deletedRankedCount++;
       });
@@ -5048,7 +5058,134 @@ function deleteCourseFillRow(payload) {
       quarter: quarter,
       deletedAssignmentsCount: deletedAssignmentsCount,
       deletedRankedCount: deletedRankedCount,
-      excludedFromForecast: true
+      excludedFromForecast: true,
+      snapshot: {
+        cycleId: targetCycle,
+        courseCode: courseCode,
+        quarter: quarter,
+        targetKey: targetKey,
+        assignments: deletedAssignmentSnapshots.reverse(),
+        rankedApplicants: deletedRankedSnapshots.reverse()
+      }
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/**
+ * Wave AT2: Restores a course row deleted from Course Fill & Ranked Pool, removing the
+ * forecast exclusion and re-inserting any deleted Assignments and Ranked_Applicants rows.
+ */
+function restoreDeletedCourseFillRow(snapshot) {
+  const actor = assertAdmin_();
+  const s = snapshot && typeof snapshot === 'object' ? snapshot : null;
+  const targetCycle = String((s && s.cycleId) || '').trim();
+  const courseCode = String((s && s.courseCode) || '').trim();
+  const quarter = String((s && s.quarter) || '').trim();
+  if (!targetCycle || !courseCode || !quarter) {
+    throw new Error('Deleted course record is missing academic year, course code, or quarter.');
+  }
+  const targetKey = String(s.targetKey || '').trim() || (typeof courseFillExclusionKey_ === 'function'
+    ? courseFillExclusionKey_(courseCode, quarter)
+    : (String(quarter).slice(0, 2).toUpperCase() + '|' + courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase()));
+
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    // 1. Remove exclusion from Settings.EXCLUDED_COURSE_FILL_JSON
+    const settings = typeof getSettings_ === 'function' ? getSettings_() : {};
+    let exclMap = {};
+    if (typeof readExcludedCourseFillMap_ === 'function') {
+      exclMap = Object.assign({}, readExcludedCourseFillMap_(settings));
+    } else if (settings && settings.EXCLUDED_COURSE_FILL_JSON) {
+      try {
+        const parsed = JSON.parse(String(settings.EXCLUDED_COURSE_FILL_JSON));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) exclMap = parsed;
+      } catch (e) {}
+    }
+    if (exclMap[targetCycle] && exclMap[targetCycle][targetKey]) {
+      delete exclMap[targetCycle][targetKey];
+      if (!Object.keys(exclMap[targetCycle]).length) delete exclMap[targetCycle];
+      if (typeof upsertSetting_ === 'function') {
+        upsertSetting_(
+          'EXCLUDED_COURSE_FILL_JSON',
+          JSON.stringify(exclMap),
+          'Cycle-scoped Course Fill rows deleted/excluded by GPC from external Curriculum Forecast'
+        );
+        if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+      }
+    }
+
+    // 2. Re-append Assignments rows that do not already exist
+    const existingAsgIds = {};
+    readTabObjects_(CONFIG.TABS.ASSIGNMENTS).forEach(function (r) {
+      const aid = String(r.Assignment_ID || '').trim();
+      if (aid) existingAsgIds[aid] = true;
+    });
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    let restoredAssignments = 0;
+    const nowIso = new Date().toISOString();
+    (Array.isArray(s.assignments) ? s.assignments : []).forEach(function (rowObj) {
+      const aid = String((rowObj && rowObj.Assignment_ID) || '').trim();
+      if (aid && existingAsgIds[aid]) return;
+      const rec = {};
+      asgHeaders.forEach(function (h) { rec[h] = rowObj && rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : ''; });
+      rec.Updated_At = nowIso;
+      rec.Updated_By = actor;
+      appendTabObject_(CONFIG.TABS.ASSIGNMENTS, rec);
+      if (aid) existingAsgIds[aid] = true;
+      restoredAssignments++;
+    });
+
+    // 3. Re-append Ranked_Applicants rows
+    const existingRankedKeys = {};
+    readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).forEach(function (r) {
+      if (String(r.Cycle_ID || '').trim() !== targetCycle) return;
+      const k = [r.Course, r.Quarter, r.Email, r.Student_Name].map(function (x) { return String(x || '').trim().toLowerCase(); }).join('|');
+      existingRankedKeys[k] = true;
+    });
+    const rankedHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
+    let restoredRanked = 0;
+    (Array.isArray(s.rankedApplicants) ? s.rankedApplicants : []).forEach(function (rowObj) {
+      const k = [rowObj.Course, rowObj.Quarter, rowObj.Email, rowObj.Student_Name].map(function (x) { return String(x || '').trim().toLowerCase(); }).join('|');
+      if (existingRankedKeys[k]) return;
+      const rec = {};
+      rankedHeaders.forEach(function (h) { rec[h] = rowObj && rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : ''; });
+      appendTabObject_(CONFIG.TABS.RANKED_APPLICANTS, rec);
+      existingRankedKeys[k] = true;
+      restoredRanked++;
+    });
+
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+      SpreadsheetApp.flush();
+    }
+
+    logAudit_(
+      'RESTORE_COURSE_FILL_ROW',
+      'CourseFill',
+      targetCycle + ':' + targetKey,
+      'DELETED_AND_EXCLUDED',
+      courseCode + ' (' + quarter + ')',
+      {
+        actor: actor,
+        cycleId: targetCycle,
+        courseCode: courseCode,
+        quarter: quarter,
+        restoredAssignments: restoredAssignments,
+        restoredRanked: restoredRanked
+      }
+    );
+
+    return {
+      ok: true,
+      cycleId: targetCycle,
+      courseCode: courseCode,
+      quarter: quarter,
+      restoredAssignments: restoredAssignments,
+      restoredRanked: restoredRanked
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -5110,6 +5247,7 @@ if (typeof module !== 'undefined' && module.exports) {
     updateAssignmentManualEdit,
     deleteAssignmentRow,
     restoreDeletedAssignmentRow,
-    deleteCourseFillRow
+    deleteCourseFillRow,
+    restoreDeletedCourseFillRow
   };
 }

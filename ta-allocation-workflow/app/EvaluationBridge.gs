@@ -1858,7 +1858,8 @@ function getUnifiedStudentProfile(studentEmail) {
         notes: (canAccessGpaLog && typeof buildStudentGpaMeetingLog_ === 'function')
           ? buildStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
           : [],
-        hiddenNotes: []
+        hiddenNotes: [],
+        deletedNotes: []
       };
 
   let masterSheetUrl = '';
@@ -1990,6 +1991,7 @@ function getUnifiedStudentProfile(studentEmail) {
     canAccess: canAccessGpaLog,
     notes: gpaLogBundle.notes,
     hiddenNotes: gpaLogBundle.hiddenNotes,
+    deletedNotes: gpaLogBundle.deletedNotes || [],
     gpaTodosUrl: gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos'),
     sheetUrl: advisingSheetUrl
   };

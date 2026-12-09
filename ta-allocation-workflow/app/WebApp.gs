@@ -744,9 +744,11 @@ function uwShellBarHtml_(model) {
     '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google in this browser">Sign out</a>' +
   '</span>';
 
-  var advancedHtml = '<button type="button" id="uwAdvancedToggle" class="uw-adv-toggle" aria-pressed="' + (advancedOn ? 'true' : 'false') + '" onclick="uwShellToggleAdvanced()"' +
+  var advancedHtml = model.hideAdvancedToggle ? '' : (
+    '<button type="button" id="uwAdvancedToggle" class="uw-adv-toggle" aria-pressed="' + (advancedOn ? 'true' : 'false') + '" onclick="uwShellToggleAdvanced()"' +
     ' data-tip="Routine shows what day-to-day work needs. Advanced adds setup tools, overrides and diagnostics. Your choice is remembered.">' +
-    '<span class="uw-adv-dot" aria-hidden="true"></span><span class="uw-adv-lbl">' + (advancedOn ? 'Advanced: On' : 'Advanced') + '</span></button>';
+    '<span class="uw-adv-dot" aria-hidden="true"></span><span class="uw-adv-lbl">' + (advancedOn ? 'Advanced: On' : 'Advanced') + '</span></button>'
+  );
 
   return '<style id="uwSuiteBarStyle">' + uwShellBarCss_() + '</style>' +
     '<script id="uwSuiteBarScript">' + uwShellBarScript_(advancedOn) + '</script>' +
@@ -1090,17 +1092,20 @@ function uwShellHumanStatusJs_() {
  * looking at a different academic year from the live one.
  * Call via <?!= renderTaAdminNav_('launch', viewerEmail, cycleId, activeCycleId) ?>.
  */
-function renderTaAdminNav_(activeView, viewerEmail, cycleId, activeCycleId) {
+function renderTaAdminNav_(activeView, viewerEmail, cycleId, activeCycleId, opts) {
   const settings = getSettings_();
   const taBase = String(settings.APP_URL || CONFIG.APP_URL || '');
   const gprBase = String(settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL || '');
   const cycleParam = cycleId ? '&cycle=' + encodeURIComponent(cycleId) : '';
+  const navOpts = opts || {};
+  const hideAdvancedToggle = Boolean(navOpts.hideAdvancedToggle) || activeView === 'curation';
   const barHtml = uwShellBarHtml_({
     thisApp: 'ta',
     // TA Allocation cannot read who may use the Graduate Review pages, so it hides none of them.
     // Graduate Review shows its own "not available to your role" page when needed.
     hiddenLinkIds: [],
     advancedOn: uwShellReadAdvanced_(viewerEmail),
+    hideAdvancedToggle: hideAdvancedToggle,
     status: taStatusStripModel_(settings, cycleId, activeCycleId),
     taBase: taBase,
     gprBase: gprBase,

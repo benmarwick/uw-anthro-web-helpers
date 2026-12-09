@@ -2538,7 +2538,7 @@
         : 'Resets the three stage offset fields back to 14, 7, and 0 days before finals end (click Save Deadlines to apply).';
       const allSettingsLinkTip = 'Opens the settings of the TA Evaluation spreadsheet, where you can edit reminder spacing, the most reminders sent, the copied address and other advanced settings.';
       const evalDeadlinesBoxHtml =
-        '<div id="subEvalDeadlines" class="uw-adv-only" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
+        '<div id="subEvalDeadlines" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
           '<div class="task-tool-hdr" style="margin-bottom:4px">' +
             '<span class="task-tool-title" style="font-size:12.5px">TA Evaluation Deadlines (shared with the TA Evaluation app)</span>' +
             (isSandbox
@@ -2714,7 +2714,7 @@
 
       return '<div class="task-tools-stack">' +
         evalPushCardHtml +
-        '<div class="task-tool-card uw-adv-only" id="subReminders">' +
+        '<div class="task-tool-card" id="subReminders">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
             '<span id="triggerBadge" class="' + trigBadgeCls + '">' + esc(trigBadgeTxt) + '</span>' +
@@ -4122,15 +4122,53 @@
         .importLegacyFundingLettersBatch(null);
     }
 
-    function verifyLedger(ledgerId, tr) {
+    function undoVerifyLedger(prev, who) {
+      if (!prev || !prev.ledgerId) return;
+      setMsg('ledgerMsg', 'Restoring previous verification state for ' + (who || prev.ledgerId) + '...', 'busy');
       google.script.run
-        .withSuccessHandler(() => { setMsg('ledgerMsg', 'Verified ' + ledgerId + '.', 'ok'); loadLedgerQueue(); loadDashboard(); })
+        .withSuccessHandler(() => {
+          setMsg('ledgerMsg', 'Restored previous funding status for ' + (who || prev.ledgerId) + '.', 'ok');
+          uwToast('Undid verification for ' + (who || prev.ledgerId) + '.', { type: 'ok' });
+          loadLedgerQueue();
+          loadDashboard();
+        })
+        .withFailureHandler(e => {
+          setMsg('ledgerMsg', e.message, 'bad');
+          uwToast('Could not undo verification: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .verifyFundingLedgerRow(prev);
+    }
+
+    async function verifyLedger(ledgerId, tr) {
+      const firstCell = tr && tr.querySelector ? tr.querySelector('td') : null;
+      const who = firstCell ? String(firstCell.textContent || '').trim().split('\n')[0].trim() : ledgerId;
+      const au = tr.querySelector('.l-au').checked;
+      const wi = tr.querySelector('.l-wi').checked;
+      const sp = tr.querySelector('.l-sp').checked;
+      const qLabels = [au ? 'Autumn' : '', wi ? 'Winter' : '', sp ? 'Spring' : ''].filter(Boolean);
+      const ok = await uwConfirm({
+        title: 'Verify guaranteed funding?',
+        message: 'Mark guaranteed funding as verified for ' + who + ' (' + (qLabels.length ? qLabels.join(', ') : 'no quarters checked') + ')? You can undo this right after saving.',
+        okText: 'Verify funding'
+      });
+      if (!ok) return;
+      google.script.run
+        .withSuccessHandler(res => {
+          setMsg('ledgerMsg', 'Verified ' + who + '.', 'ok');
+          uwToast('Verified guaranteed funding for ' + who + '.', {
+            type: 'ok',
+            duration: 15000,
+            actions: (res && res.previous) ? [{ label: 'Undo', onClick: () => undoVerifyLedger(res.previous, who) }] : []
+          });
+          loadLedgerQueue();
+          loadDashboard();
+        })
         .withFailureHandler(e => setMsg('ledgerMsg', e.message, 'bad'))
         .verifyFundingLedgerRow({
           ledgerId: ledgerId,
-          au: tr.querySelector('.l-au').checked,
-          wi: tr.querySelector('.l-wi').checked,
-          sp: tr.querySelector('.l-sp').checked,
+          au: au,
+          wi: wi,
+          sp: sp,
           verificationStatus: 'GPC_VERIFIED'
         });
     }
@@ -4576,6 +4614,28 @@
       if (modal) modal.classList.remove('open');
     }
 
+    async function revertActiveCycle(prevCycleId, currentCycleId) {
+      if (!prevCycleId) return;
+      const ok = await uwConfirm({
+        title: 'Switch back to ' + yearName(prevCycleId) + '?',
+        message: 'Switch the live academic year back from ' + yearName(currentCycleId) + ' to ' + yearName(prevCycleId) + ' on the student application, faculty course update, and ASE Document pages?',
+        okText: 'Switch back to ' + yearName(prevCycleId)
+      });
+      if (!ok) return;
+      setMsg('datesMsg', 'Switching live academic year back to ' + yearName(prevCycleId) + '...', 'busy');
+      google.script.run.withSuccessHandler(function () {
+        ACTIVE_CYCLE_ID = prevCycleId;
+        document.body.setAttribute('data-cycle', prevCycleId);
+        setMsg('datesMsg', 'Restored ' + yearName(prevCycleId) + ' as the live academic year.', 'ok');
+        uwToast('Live academic year switched back to ' + yearName(prevCycleId) + '.', { type: 'ok' });
+        loadDashboard(prevCycleId);
+      }).withFailureHandler(function (err) {
+        const errText = err && err.message ? err.message : String(err);
+        setMsg('datesMsg', errText, 'bad');
+        uwToast('Could not switch back: ' + errText, { type: 'bad' });
+      }).setActiveCycleId(prevCycleId);
+    }
+
     function confirmSetActiveCycle() {
       const targetCycle = String(ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
       const btn = document.getElementById('confirmSetActiveCycleBtn');
@@ -4586,6 +4646,7 @@
       google.script.run.withSuccessHandler(function (res) {
         if (btn) setBtnBusy(btn, false);
         const activeNow = (res && res.activeCycleId) || targetCycle;
+        const prevCycle = (res && res.previousCycleId) || '';
         ACTIVE_CYCLE_ID = activeNow;
         document.body.setAttribute('data-cycle', activeNow);
         const switchedTitle = 'Launch ' + yearName(activeNow) + ' — TA Allocation — UW Anthropology';
@@ -4606,6 +4667,12 @@
           ? ' (Note: Safe Mode is still on.)'
           : '';
         setMsg('datesMsg', 'The live academic year is now ' + yearName(activeNow) + ' on the TA application, faculty course update and ASE Document pages.' + safeNote, 'ok');
+        const canUndo = prevCycle && prevCycle !== activeNow && !/-DRYRUN$/i.test(prevCycle);
+        uwToast('The live academic year is now ' + yearName(activeNow) + '.' + safeNote, {
+          type: 'ok',
+          duration: 15000,
+          actions: canUndo ? [{ label: 'Undo (back to ' + yearName(prevCycle) + ')', onClick: () => revertActiveCycle(prevCycle, activeNow) }] : []
+        });
         closeSetActiveCycleModal();
         loadDashboard(activeNow);
       }).withFailureHandler(function (err) {
@@ -4963,9 +5030,30 @@
         .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }
 
-    // Save GPC Identity & Portal Access (Wave R7)
-    document.getElementById('saveGpcBtn').addEventListener('click', () => {
+    // Save GPC Identity & Portal Access (Wave R7 + Wave AT2 confirmation & self-lockout guard)
+    document.getElementById('saveGpcBtn').addEventListener('click', async () => {
       const btn = document.getElementById('saveGpcBtn');
+      const gpcNameVal = String(document.getElementById('gpcName').value || '').trim();
+      const gpcEmailVal = String(document.getElementById('gpcEmail').value || '').trim().toLowerCase();
+      const advisorEmailVal = String((document.getElementById('advisorEmail') && document.getElementById('advisorEmail').value) || '').trim();
+      const additionalVal = String((document.getElementById('additionalAdminEmails') && document.getElementById('additionalAdminEmails').value) || '').trim();
+      const viewerEm = String((DASH && DASH.viewerEmail) || '').trim().toLowerCase();
+      const resultingAdmins = [gpcEmailVal]
+        .concat(advisorEmailVal.split(/[,;\r\n]+/))
+        .concat(additionalVal.split(/[,;\r\n]+/))
+        .map(s => String(s || '').trim().toLowerCase())
+        .filter(Boolean);
+      if (viewerEm && resultingAdmins.indexOf(viewerEm) === -1) {
+        setMsg('gpcMsg', 'Cannot save: your own account (' + viewerEm + ') would lose staff access. Keep it in one of the email fields.', 'bad');
+        uwToast('Your own account (' + viewerEm + ') must stay in one of the staff access email fields.', { type: 'bad' });
+        return;
+      }
+      const ok = await uwConfirm({
+        title: 'Save Coordinator Identity & Access?',
+        message: 'Update outgoing email sender/reply-to and staff access to:\n• Coordinator: ' + (gpcNameVal || '(blank)') + ' (' + (gpcEmailVal || '(blank)') + ')\n• Graduate Program Advisor: ' + (advisorEmailVal || '(none)') + '\n• Additional staff: ' + (additionalVal || '(none)'),
+        okText: 'Save Identity & Access'
+      });
+      if (!ok) return;
       setBtnBusy(btn, true);
       setMsg('gpcMsg', 'Saving...', 'busy');
       google.script.run
@@ -4978,10 +5066,10 @@
         })
         .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('gpcMsg', e.message, 'bad'); })
         .saveGpcSettings({
-          gpcName: document.getElementById('gpcName').value,
-          gpcEmail: document.getElementById('gpcEmail').value,
-          advisorEmail: (document.getElementById('advisorEmail') && document.getElementById('advisorEmail').value) || '',
-          additionalAdminEmails: (document.getElementById('additionalAdminEmails') && document.getElementById('additionalAdminEmails').value) || ''
+          gpcName: gpcNameVal,
+          gpcEmail: gpcEmailVal,
+          advisorEmail: advisorEmailVal,
+          additionalAdminEmails: additionalVal
         });
     });
 
@@ -5062,10 +5150,48 @@
         });
     });
 
-    document.getElementById('resetDatesBtn').addEventListener('click', () => {
+    function undoResetDates(cycleId, prevSchedule) {
+      if (!cycleId || !prevSchedule) return;
+      setDatesBusy(true, 'saveDatesBtn');
+      setMsg('datesMsg', 'Restoring previous custom dates...', 'busy');
+      google.script.run
+        .withSuccessHandler(r => {
+          setDatesBusy(false);
+          if (r && r.saved) applySavedDatesToInputs(r.saved);
+          setMsg('datesMsg', 'Restored previous dates for ' + yearName(cycleId) + '.', 'ok');
+          uwToast('Restored previous dates for ' + yearName(cycleId) + '.', { type: 'ok' });
+          loadDashboard(cycleId);
+        })
+        .withFailureHandler(e => {
+          setDatesBusy(false);
+          setMsg('datesMsg', e.message, 'bad');
+          uwToast('Could not restore dates: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .saveCycleSchedule(cycleId, prevSchedule);
+    }
+
+    document.getElementById('resetDatesBtn').addEventListener('click', async () => {
+      const cycleId = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
+      const prevSchedule = {
+        facultyReviewOpen: document.getElementById('dtFacOpen').value,
+        facultyReviewDue: document.getElementById('dtFacDue').value,
+        appOpenDate: document.getElementById('dtAppOpen').value,
+        appDueDate: document.getElementById('dtAppDue').value,
+        contractStartAu: document.getElementById('dtStartAu').value,
+        contractStartWi: document.getElementById('dtStartWi').value,
+        contractStartSp: document.getElementById('dtStartSp').value,
+        evalLaunchAu: document.getElementById('dtEvalAu').value,
+        evalLaunchWi: document.getElementById('dtEvalWi').value,
+        evalLaunchSp: document.getElementById('dtEvalSp').value
+      };
+      const ok = await uwConfirm({
+        title: 'Reset dates to UW defaults?',
+        message: 'Replace the saved dates for academic year ' + yearName(cycleId) + ' with the UW calendar defaults? You can undo this right after resetting.',
+        okText: 'Reset to UW defaults'
+      });
+      if (!ok) return;
       setDatesBusy(true, 'resetDatesBtn');
       setMsg('datesMsg', 'Resetting...', 'busy');
-      const cycleId = ACTIVE_CYCLE_ID || (DASH && DASH.cycle && DASH.cycle.Cycle_ID) || document.body.getAttribute('data-cycle');
       google.script.run
         .withSuccessHandler(r => {
           setDatesBusy(false);
@@ -5073,7 +5199,12 @@
           forgetFieldEdits(KEPT_FIELD_GROUPS.dates);
           if (r && r.saved) applySavedDatesToInputs(r.saved);
           const savedCycle = (r && r.cycleId) || cycleId;
-          setMsg('datesMsg', 'UW defaults restored for ' + savedCycle + '.', 'ok');
+          setMsg('datesMsg', 'UW defaults restored for ' + yearName(savedCycle) + '.', 'ok');
+          uwToast('UW defaults restored for ' + yearName(savedCycle) + '.', {
+            type: 'ok',
+            duration: 15000,
+            actions: [{ label: 'Undo', onClick: () => undoResetDates(savedCycle, prevSchedule) }]
+          });
           loadDashboard(savedCycle);
         })
         .withFailureHandler(e => { setDatesBusy(false); setMsg('datesMsg', e.message, 'bad'); })

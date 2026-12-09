@@ -978,7 +978,7 @@
   </style>
 </head>
 <body>
-  <?!= renderTaAdminNav_('student-profile', viewerEmail, '', '') ?>
+  <?!= renderTaAdminNav_('student-profile', viewerEmail, '', '', { hideAdvancedToggle: !String(targetEmail || '').trim() }) ?>
   <header>
     <div class="hdr-wrap">
       <div style="flex:1 1 auto;min-width:280px">
@@ -1682,7 +1682,20 @@
       return '<td class="timeline-cell cf-muted">—' + iconStrip + '</td>';
     }
 
-    function verifyProfileLedgerRow(idx, btn) {
+    function undoProfileLedgerVerify(prev, who) {
+      if (!prev || !prev.ledgerId) return;
+      google.script.run
+        .withSuccessHandler(() => {
+          spToast('Restored previous funding verification state for ' + (who || 'this student') + '.', { type: 'ok' });
+          loadProfile();
+        })
+        .withFailureHandler(e => {
+          spToast('Could not undo verification: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .verifyFundingLedgerRow(prev);
+    }
+
+    async function verifyProfileLedgerRow(idx, btn) {
       if (!CURRENT_PROFILE || !Array.isArray(CURRENT_PROFILE.fundingLedger)) return;
       const r = CURRENT_PROFILE.fundingLedger[idx];
       if (!r) return;
@@ -1692,9 +1705,23 @@
       const fundedAU = auEl ? Boolean(auEl.checked) : Boolean(r.fundedAU);
       const fundedWI = wiEl ? Boolean(wiEl.checked) : Boolean(r.fundedWI);
       const fundedSP = spEl ? Boolean(spEl.checked) : Boolean(r.fundedSP !== undefined ? r.fundedSP : r.fundedSp);
+      const who = CURRENT_PROFILE.studentName || CURRENT_PROFILE.studentEmail || 'this student';
+      const yrLbl = window.uwYearName ? window.uwYearName(r.cycleId) : String(r.cycleId || '');
+      const qLabels = [fundedAU ? 'Autumn' : '', fundedWI ? 'Winter' : '', fundedSP ? 'Spring' : ''].filter(Boolean);
+      const ok = await uwConfirm({
+        title: 'Verify guaranteed funding?',
+        message: 'Mark guaranteed funding as verified for ' + who + ' in ' + yrLbl + ' (' + (qLabels.length ? qLabels.join(', ') : 'no quarters checked') + ')? You can undo this right after saving.',
+        okText: 'Verify funding'
+      });
+      if (!ok) return;
       setBtnBusy(btn, true, 'Verifying...');
       google.script.run
-        .withSuccessHandler(() => {
+        .withSuccessHandler(res => {
+          spToast('Verified guaranteed funding for ' + who + ' (' + yrLbl + ').', {
+            type: 'ok',
+            duration: 15000,
+            actions: (res && res.previous) ? [{ label: 'Undo', onClick: () => undoProfileLedgerVerify(res.previous, who) }] : []
+          });
           loadProfile();
         })
         .withFailureHandler(e => {
@@ -3126,16 +3153,54 @@
       if (inp && typeof inp.focus === 'function') inp.focus();
     }
 
+    async function restoreGpaNoteVersion(noteId, revIdx, btn) {
+      const note = findGpaNoteById(noteId);
+      if (!note || !CURRENT_PROFILE) return;
+      const revs = Array.isArray(note.revisionHistory) ? note.revisionHistory : [];
+      const rev = revs[revIdx];
+      if (!rev || !rev.previousText) return;
+      const verLbl = 'v' + String(rev.version || 1);
+      const ok = await uwConfirm({
+        title: 'Restore ' + verLbl + ' of this meeting note?',
+        message: 'Restore the text and meeting date from ' + verLbl + ' (' + (rev.previousDate || note.meetingDate || 'same date') + ') as a new version? The current version will remain in the revision history.',
+        okText: 'Restore ' + verLbl
+      });
+      if (!ok) return;
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          applyGpaLogMutationResponse(res);
+          spToast('Restored meeting note to ' + verLbl + '.', { type: 'ok' });
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          spToast('Could not restore version: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .editGpaMeetingNote({
+          noteId: noteId,
+          studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+          meetingDate: rev.previousDate || note.meetingDate || '',
+          noteText: rev.previousText,
+          reason: 'Restored prior version ' + verLbl + ' from revision history'
+        });
+    }
+
     function buildGpaRevHistoryHtml(n, safeNid) {
       const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
       if (!revs.length) return '';
+      const nid = String(n.noteId || n.Note_ID || '').trim();
       const revBoxId = 'revHist_' + safeNid;
-      const entriesHtml = revs.map(r => {
+      const entriesHtml = revs.map((r, idx) => {
         const ts = String(r.timestamp || '').replace('T', ' ').slice(0, 16);
+        const canRestore = Boolean(nid && r && r.previousText);
         return '<div class="gpa-rev-entry">' +
-          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(statusWords(r.action || 'EDIT')) + ')</strong>' +
-            (r.actor ? (' · ' + esc(r.actor)) : '') +
-            (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">' +
+            '<div><strong>v' + esc(r.version || 1) + ' (' + esc(statusWords(r.action || 'EDIT')) + ')</strong>' +
+              (r.actor ? (' · ' + esc(r.actor)) : '') +
+              (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+            (canRestore ? ('<button type="button" class="pf-btn secondary sm" onclick="restoreGpaNoteVersion(\'' + esc(nid) + '\', ' + idx + ', this)" data-tip="Save this earlier text as a new version (keeping the current version in history)">Restore this version</button>') : '') +
+          '</div>' +
           (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
           (r.previousText ? ('<div style="white-space:pre-line;margin-top:3px;color:#374151">Previous text: ' + esc(r.previousText) + '</div>') : '') +
         '</div>';
@@ -3276,17 +3341,85 @@
       return active.concat(hidden).find(n => String(n.noteId || n.Note_ID || '').trim() === target) || null;
     }
 
+    function renderGpaDeletedNotesHtml(deletedNotes) {
+      const list = Array.isArray(deletedNotes) ? deletedNotes : [];
+      if (!list.length) return '';
+      const cardsHtml = list.map(n => {
+        const nid = String(n.noteId || n.Note_ID || '').trim();
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const mDate = String(n.meetingDate || n.Meeting_Date || n.createdAt || '').slice(0, 10) || 'No date';
+        const author = String(n.createdBy || n.Created_By || '').trim();
+        const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
+        const lastDel = revs.slice().reverse().find(r => r && r.action === 'DELETE');
+        const restoreBoxId = 'restoreDelBox_' + safeNid;
+        return '<div class="gpa-hidden-card">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">' +
+            '<div><span class="gpa-date-badge">' + esc(mDate) + '</span>' +
+              (author ? (' <span class="muted" style="margin-left:6px">Recorded by ' + esc(author) + '</span>') : '') +
+              ' <span class="tag bad" style="margin-left:4px">Deleted</span>' +
+            '</div>' +
+            '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(restoreBoxId) + '\')" data-tip="Restore this soft-deleted note back to the active timeline (Coordinator or original author only)">Restore deleted note</button>' +
+          '</div>' +
+          '<div style="white-space:pre-line;font-size:12.5px;color:#374151">' + esc(n.noteText || n.Note_Text || '') + '</div>' +
+          (lastDel && lastDel.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Deletion reason: ' + esc(lastDel.reason) + '</div>') : '') +
+          '<div id="' + esc(restoreBoxId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
+            '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+              '<input type="text" class="restore-del-reason-inp" style="flex:1 1 240px" placeholder="Reason for restoring (min 5 chars)...">' +
+              '<button type="button" class="pf-btn sm" onclick="submitRestoreDeletedGpaNote(\'' + esc(nid) + '\', \'' + esc(restoreBoxId) + '\', this)">Confirm Restore</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      return '<details id="gpaDeletedNotesAcc" class="gpa-hidden-acc uw-adv-only">' +
+        '<summary data-tip="Advanced: view soft-deleted meeting notes and restore one back to the active timeline (Coordinator or original author only)" aria-label="Show deleted notes">Show deleted notes (' + list.length + ') — Advanced</summary>' +
+        '<div class="gpa-hidden-list">' + cardsHtml + '</div>' +
+      '</details>';
+    }
+
+    function submitRestoreDeletedGpaNote(noteId, boxId, btn) {
+      if (!CURRENT_PROFILE) return;
+      const box = document.getElementById(boxId);
+      const rsnEl = box ? box.querySelector('.restore-del-reason-inp') : null;
+      const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
+      if (reason.length < 5) {
+        spToast('Please enter a brief reason for restoring this deleted note (at least 5 characters).', { type: 'warn' });
+        return;
+      }
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run
+        .withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          applyGpaLogMutationResponse(res);
+          spToast('Deleted meeting note restored to the active timeline.', { type: 'ok' });
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          spToast('Could not restore deleted note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .restoreDeletedGpaMeetingNote({
+          noteId: noteId,
+          studentEmail: CURRENT_PROFILE.studentEmail || TARGET_EMAIL,
+          reason: reason
+        });
+    }
+
     function applyGpaLogMutationResponse(res) {
       const updatedNotes = (res && Array.isArray(res.notes)) ? res.notes : [];
       const updatedHidden = (res && Array.isArray(res.hiddenNotes)) ? res.hiddenNotes : [];
+      const updatedDeleted = (res && Array.isArray(res.deletedNotes))
+        ? res.deletedNotes
+        : ((CURRENT_PROFILE && CURRENT_PROFILE.gpaMeetingLog && Array.isArray(CURRENT_PROFILE.gpaMeetingLog.deletedNotes)) ? CURRENT_PROFILE.gpaMeetingLog.deletedNotes : []);
       if (CURRENT_PROFILE && CURRENT_PROFILE.gpaMeetingLog) {
         CURRENT_PROFILE.gpaMeetingLog.notes = updatedNotes;
         CURRENT_PROFILE.gpaMeetingLog.hiddenNotes = updatedHidden;
+        CURRENT_PROFILE.gpaMeetingLog.deletedNotes = updatedDeleted;
       }
       const listEl = document.getElementById('gpaNotesList');
       if (listEl) listEl.innerHTML = renderGpaNotesListHtml(updatedNotes);
       const hidEl = document.getElementById('gpaHiddenNotesBox');
       if (hidEl) hidEl.innerHTML = renderGpaHiddenNotesHtml(updatedHidden);
+      const delEl = document.getElementById('gpaDeletedNotesBox');
+      if (delEl) delEl.innerHTML = renderGpaDeletedNotesHtml(updatedDeleted);
       const tagEl = document.getElementById('gpaNotesCountTag');
       if (tagEl) tagEl.textContent = updatedNotes.length + ' note' + (updatedNotes.length === 1 ? '' : 's');
       refreshAttentionStrip();
@@ -3536,6 +3669,7 @@
       if (!gpaLog || !gpaLog.canAccess) return '';
       const notes = Array.isArray(gpaLog.notes) ? gpaLog.notes : [];
       const hiddenNotes = Array.isArray(gpaLog.hiddenNotes) ? gpaLog.hiddenNotes : [];
+      const deletedNotes = Array.isArray(gpaLog.deletedNotes) ? gpaLog.deletedNotes : [];
       const todosUrl = studentTodosUrl(gpaLog.gpaTodosUrl, (CURRENT_PROFILE && CURRENT_PROFILE.studentEmail) || TARGET_EMAIL);
       const sheetUrl = gpaLog.sheetUrl || '';
       return '<div class="card" id="secGpaMeetingLog" data-sp-tab="overview">' +
@@ -3594,6 +3728,7 @@
         '</div>' +
         '<div id="gpaNotesList">' + renderGpaNotesListHtml(notes) + '</div>' +
         '<div id="gpaHiddenNotesBox">' + renderGpaHiddenNotesHtml(hiddenNotes) + '</div>' +
+        '<div id="gpaDeletedNotesBox">' + renderGpaDeletedNotesHtml(deletedNotes) + '</div>' +
       '</div>';
     }
 
@@ -4024,10 +4159,12 @@
     async function recordPolicy37WithoutEmail(btn) {
       const payload = collectPolicy37FormPayload();
       if (!hasChosenPolicy37Stage(payload)) return;
+      const who = (CURRENT_PROFILE && (CURRENT_PROFILE.studentName || CURRENT_PROFILE.studentEmail)) || 'this student';
       const ok = await uwConfirm({
         title: 'Record Policy 3.7 Entry (No Email)',
-        message: 'Record this UW Policy 3.7 ' + payload.stage + ' entry to the student record without sending an email?',
-        okText: 'Record Entry'
+        message: 'Record a formal UW Policy 3.7 ' + payload.stage + ' entry for ' + who + ' without sending an email? This adds a permanent entry to their Policy 3.7 record (and updates TA eligibility if this is an Academic Alert or Final Alert).',
+        okText: 'Record Entry',
+        danger: true
       });
       if (!ok) return;
       payload.sendEmail = false;

@@ -5229,12 +5229,6 @@ function saveGpcSettings(payload) {
       ? effectiveAdvisor.split(/[,;\r\n]+/).map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean)
       : [];
 
-    upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
-    upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
-    if (hasAdvisorField) {
-      upsertSetting_('ADVISOR_EMAIL', advisorEmail, 'Graduate Program Advisor UW email(s) (comma-separated role alias and personal UW NetID)');
-    }
-
     const admins = [];
     function addAdmin(em) {
       const clean = String(em || '').trim().toLowerCase();
@@ -5252,12 +5246,23 @@ function saveGpcSettings(payload) {
             return c && c !== String(prev.GPC_EMAIL || '').trim().toLowerCase() && prevAdvList.indexOf(c) === -1;
           });
       extras.forEach(addAdmin);
+      // Wave AT2: guard against locking the signed-in staff member out of admin access.
+      if (actor && admins.indexOf(String(actor).trim().toLowerCase()) === -1) {
+        throw new Error('Cannot save because this would remove your own account (' + actor + ') from staff access. Keep your address in Coordinator email, Graduate Program Advisor email, or Additional authorized access emails.');
+      }
+      upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
+      upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
+      if (hasAdvisorField) {
+        upsertSetting_('ADVISOR_EMAIL', advisorEmail, 'Graduate Program Advisor UW email(s) (comma-separated role alias and personal UW NetID)');
+      }
       upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
     } else {
       const existingAdmins = Array.isArray(prev.ADMIN_EMAILS) ? prev.ADMIN_EMAILS.slice() : [];
       existingAdmins.forEach(addAdmin);
       const hadGpc = admins.indexOf(gpcEmail) !== -1;
       addAdmin(gpcEmail);
+      upsertSetting_('GPC_NAME', gpcName, 'Graduate Program Coordinator full name (used in email headers and signatures)');
+      upsertSetting_('GPC_EMAIL', gpcEmail, 'Graduate Program Coordinator email (used for replyTo and alerts)');
       if (!hadGpc) {
         upsertSetting_('ADMIN_EMAILS', admins.join(', '), 'Comma-separated UW emails with GPC/Admin access');
       }

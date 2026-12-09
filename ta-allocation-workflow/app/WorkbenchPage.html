@@ -779,19 +779,19 @@
       </div>
 
       <div class="card" id="sumDeepDivePrompt" style="text-align:center;padding:12px;background:#FAF9FC">
-        <span class="muted" style="margin-right:10px">Sections 5–7 (Workload Balance, First-Time TAs &amp; Full Applicant Directory) are tucked into Advanced view to keep Routine reviews fast.</span>
-        <button type="button" class="btn secondary sm" onclick="uwSetAdvancedMode(true)" data-tip="Switch to Advanced view to inspect Sections 5–7 deep-dive analytics.">Show Deep-Dive Analytics (Sections 5–7)</button>
+        <span class="muted" style="margin-right:10px">Workload Balance, Match Quality &amp; Course Levels is tucked into Advanced view.</span>
+        <button type="button" class="btn secondary sm" onclick="uwSetAdvancedMode(true)" data-tip="Switch to Advanced view to inspect Workload Balance, Match Quality and Course Levels.">Show Workload Balance (Advanced)</button>
       </div>
       <div class="uw-adv-only" id="sumDeepDiveWrap">
-      <div class="summary-grid">
         <div class="card">
           <h3 style="font-size:16px">5. Workload Balance, Match Quality &amp; Course Levels</h3>
           <div id="workloadBox"></div>
         </div>
-        <div class="card">
-          <h3 style="font-size:16px" id="sumOpsTitle">6. First-Time TAs, Waitlist Depth &amp; Missing CV (D.3)</h3>
-          <div id="sumOpsBox"></div>
-        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:16px" id="sumOpsTitle">6. First-Time TAs, Waitlist Depth &amp; Missing CV (D.3)</h3>
+        <div id="sumOpsBox"></div>
       </div>
 
       <div class="card">
@@ -813,7 +813,6 @@
           </select>
         </div>
         <div id="sumApplicantDirectory"></div>
-      </div>
       </div>
     </section>
 
@@ -2505,6 +2504,33 @@
         : 'No row shown has the status "Ready to send" or "Change to send". Check rows yourself, or change their status first.';
     }
 
+    function confirmStatusOverrideEdits(edits, onProceed) {
+      const changed = [];
+      (edits || []).forEach(edit => {
+        if (!edit || !edit.assignmentId || !edit.assignmentStatus) return;
+        const row = findAssignmentById(edit.assignmentId);
+        if (!row) return;
+        const oldSt = String(row.Assignment_Status || '').trim().toUpperCase();
+        const newSt = String(edit.assignmentStatus || '').trim().toUpperCase();
+        if (oldSt && newSt && oldSt !== newSt) {
+          changed.push('• ' + describeAssignment(edit.assignmentId) + ': ' + humanStatus(oldSt) + ' → ' + humanStatus(newSt));
+        }
+      });
+      if (!changed.length) {
+        if (typeof onProceed === 'function') onProceed();
+        return Promise.resolve(true);
+      }
+      const listTxt = changed.slice(0, 8).join('\n') + (changed.length > 8 ? ('\n• and ' + (changed.length - 8) + ' more') : '');
+      return uwConfirm({
+        title: 'Confirm status override?',
+        message: 'You are manually changing the status for:\n' + listTxt + '\n\nThis pins the chosen status as a manual override and does not send any email.',
+        okText: 'Save status change'
+      }).then(ok => {
+        if (ok && typeof onProceed === 'function') onProceed();
+        return !!ok;
+      });
+    }
+
     function saveAllEditedRows() {
       if (!DIRTY_IDS.size) {
         uwToast('There are no edited rows to save.', { type: 'info' });
@@ -2518,41 +2544,48 @@
         if (edit) edits.push(edit);
       });
       if (!edits.length) return;
-      const sentSnapshots = {};
-      edits.forEach(edit => { sentSnapshots[edit.assignmentId] = JSON.stringify(edit); });
-      const btn = document.getElementById('batchSaveBtn');
-      setBtnBusy(btn, true, 'Saving...');
-      document.getElementById('batchStatusNote').textContent = 'Saving ' + plural(edits.length, 'edited row', 'edited rows') + '...';
-      google.script.run.withSuccessHandler(res => {
-        setBtnBusy(btn, false);
-        // The server reports each row. A row it could not save keeps its edit.
-        const failedReasonById = {};
-        ((res && res.results) || []).forEach(result => {
-          if (result && result.ok === false) failedReasonById[result.assignmentId] = result.error || 'not saved';
-        });
-        const failedIds = Object.keys(failedReasonById);
-        // Only forget a saved row if it was not edited again while the save was running.
-        Object.keys(sentSnapshots).forEach(id => {
-          if (failedReasonById[id]) return;
-          const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshots[id];
-          if (current === sentSnapshots[id]) forgetRowEdit(id);
-        });
-        const savedCount = edits.length - failedIds.length;
-        if (failedIds.length) {
-          const failedMessage = 'Saved ' + plural(savedCount, 'row', 'rows') + '. ' + plural(failedIds.length, 'row was', 'rows were') + ' not saved: ' +
-            failedIds.map(id => describeAssignment(id) + ' (' + failedReasonById[id] + ')').join('; ') + '.';
-          document.getElementById('batchStatusNote').textContent = failedMessage;
-          uwToast(failedMessage, { type: 'bad' });
-        } else {
-          document.getElementById('batchStatusNote').textContent = 'Saved ' + plural(savedCount, 'edited row', 'edited rows') + '.';
-          uwToast('Saved ' + plural(savedCount, 'edited assignment row', 'edited assignment rows') + '.', { type: 'ok' });
-        }
-        load();
-      }).withFailureHandler(e => {
-        setBtnBusy(btn, false);
-        document.getElementById('batchStatusNote').textContent = 'The rows were not saved: ' + e.message;
-        uwToast(e.message, { type: 'bad' });
-      }).updateAssignmentsBatch(edits);
+      const runSave = () => {
+        const sentSnapshots = {};
+        edits.forEach(edit => { sentSnapshots[edit.assignmentId] = JSON.stringify(edit); });
+        const btn = document.getElementById('batchSaveBtn');
+        setBtnBusy(btn, true, 'Saving...');
+        document.getElementById('batchStatusNote').textContent = 'Saving ' + plural(edits.length, 'edited row', 'edited rows') + '...';
+        google.script.run.withSuccessHandler(res => {
+          setBtnBusy(btn, false);
+          // The server reports each row. A row it could not save keeps its edit.
+          const failedReasonById = {};
+          ((res && res.results) || []).forEach(result => {
+            if (result && result.ok === false) failedReasonById[result.assignmentId] = result.error || 'not saved';
+          });
+          const failedIds = Object.keys(failedReasonById);
+          // Only forget a saved row if it was not edited again while the save was running.
+          Object.keys(sentSnapshots).forEach(id => {
+            if (failedReasonById[id]) return;
+            const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshots[id];
+            if (current === sentSnapshots[id]) forgetRowEdit(id);
+          });
+          const savedCount = edits.length - failedIds.length;
+          if (failedIds.length) {
+            const failedMessage = 'Saved ' + plural(savedCount, 'row', 'rows') + '. ' + plural(failedIds.length, 'row was', 'rows were') + ' not saved: ' +
+              failedIds.map(id => describeAssignment(id) + ' (' + failedReasonById[id] + ')').join('; ') + '.';
+            document.getElementById('batchStatusNote').textContent = failedMessage;
+            uwToast(failedMessage, { type: 'bad' });
+          } else {
+            document.getElementById('batchStatusNote').textContent = 'Saved ' + plural(savedCount, 'edited row', 'edited rows') + '.';
+            uwToast('Saved ' + plural(savedCount, 'edited assignment row', 'edited assignment rows') + '.', { type: 'ok' });
+          }
+          load();
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          document.getElementById('batchStatusNote').textContent = 'The rows were not saved: ' + e.message;
+          uwToast(e.message, { type: 'bad' });
+        }).updateAssignmentsBatch(edits);
+      };
+      if (typeof confirmStatusOverrideEdits === 'function') {
+        confirmStatusOverrideEdits(edits, runSave);
+      } else {
+        runSave();
+      }
     }
 
     function openBatchEmailModal() {
@@ -2794,6 +2827,34 @@
       });
     }
 
+    function restoreDeletedCourseFillFromWorkbench(snapshot) {
+      if (!snapshot) return;
+      setActionBanner('info', 'Restoring ' + snapshot.courseCode + ' (' + snapshot.quarter + ')...');
+      google.script.run.withSuccessHandler(res => {
+        const aCnt = Number((res && res.restoredAssignments) || 0);
+        const rCnt = Number((res && res.restoredRanked) || 0);
+        setActionBanner('ok', 'Restored ' + snapshot.courseCode + ' (' + snapshot.quarter + ') (' + plural(aCnt, 'assignment row', 'assignment rows') + ', ' + plural(rCnt, 'ranked row', 'ranked rows') + ').');
+        uwToast('Restored ' + snapshot.courseCode + ' (' + snapshot.quarter + ').', { type: 'ok' });
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setActionBanner('err', 'Could not restore ' + snapshot.courseCode + ': ' + (e && e.message ? e.message : String(e)));
+        uwToast('Restore failed: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+      }).restoreDeletedCourseFillRow(snapshot);
+    }
+
+    function restoreDeletedRowFromWorkbench(deletedRow, label) {
+      if (!deletedRow) return;
+      setActionBanner('info', 'Restoring ' + (label || 'deleted row') + '...');
+      google.script.run.withSuccessHandler(() => {
+        setActionBanner('ok', 'Restored ' + (label || 'assignment row') + '.');
+        uwToast('Restored ' + (label || 'assignment row') + '.', { type: 'ok' });
+        loadWorkbench(ACTIVE_CYCLE_ID);
+      }).withFailureHandler(e => {
+        setActionBanner('err', 'Could not restore ' + (label || 'row') + ': ' + (e && e.message ? e.message : String(e)));
+        uwToast('Restore failed: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+      }).restoreDeletedAssignmentRow(deletedRow);
+    }
+
     function executeConfirmedDeleteFillRow(ck, courseCode, quarter, btn) {
       const targetBtn = btn || document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"] .btn-del-row');
       if (targetBtn) setBtnBusy(targetBtn, true, 'Deleting...');
@@ -2803,6 +2864,13 @@
         const delAsg = Number((res && res.deletedAssignmentsCount) || 0);
         const delRk = Number((res && res.deletedRankedCount) || 0);
         setActionBanner('ok', 'Deleted ' + courseCode + ' (' + quarter + ') from Course Fill & Ranked Pool: ' + plural(delAsg, 'assignment row', 'assignment rows') + ' and ' + plural(delRk, 'ranked applicant row', 'ranked applicant rows') + ' removed, and the course is hidden from this academic year\'s forecast.');
+        if (res && res.snapshot) {
+          uwToast('Removed ' + courseCode + ' (' + quarter + ') from Course Fill.', {
+            type: 'ok',
+            duration: 15000,
+            actions: [{ label: 'Restore course', onClick: () => restoreDeletedCourseFillFromWorkbench(res.snapshot) }]
+          });
+        }
         if (Object.keys(PENDING_FILL_DELETE_TIMERS).length === 0) {
           loadWorkbench(ACTIVE_CYCLE_ID);
         }
@@ -2822,7 +2890,7 @@
       }).deleteCourseFillRow({ cycleId: ACTIVE_CYCLE_ID, courseCode: courseCode, quarter: quarter });
     }
 
-    function deleteCourseFillRowFromWorkbench(ck, courseCode, quarter, btn) {
+    async function deleteCourseFillRowFromWorkbench(ck, courseCode, quarter, btn) {
       if (!ck) return;
       const existing = PENDING_FILL_DELETE_TIMERS[ck];
       const tr = (btn && btn.closest) ? btn.closest('tr') : document.querySelector('#fillTable tr[data-ck="' + CSS.escape(ck) + '"]');
@@ -2841,6 +2909,14 @@
         }
         return;
       }
+
+      const ok = await uwConfirm({
+        title: 'Remove ' + courseCode + ' (' + quarter + ')?',
+        message: 'Remove ' + courseCode + ' (' + quarter + ') from Course Fill & Ranked Pool for ' + yearName(ACTIVE_CYCLE_ID) + '? Its assignment slots and ranked applicants for this academic year will be removed and the course will be excluded from the forecast. You can cancel during the 5-second countdown or restore it afterwards.',
+        okText: 'Remove course',
+        danger: true
+      });
+      if (!ok) return;
 
       const entry = { secondsLeft: 5, timerId: null, deleting: false };
       PENDING_FILL_DELETE_TIMERS[ck] = entry;
@@ -2884,6 +2960,13 @@
         const who = r.TA_Name || r.TA_Email || 'Unassigned';
         const label = [r.Quarter, r.Course_Code].filter(Boolean).join(' ') + ' (' + who + ')';
         setActionBanner('ok', 'Deleted ' + label + '.');
+        if (res && res.deletedRow) {
+          uwToast('Deleted ' + label + '.', {
+            type: 'ok',
+            duration: 15000,
+            actions: [{ label: 'Restore row', onClick: () => restoreDeletedRowFromWorkbench(res.deletedRow, label) }]
+          });
+        }
         if (Object.keys(PENDING_DELETE_TIMERS).length === 0) {
           loadWorkbench(ACTIVE_CYCLE_ID);
         }
@@ -2903,7 +2986,7 @@
       }).deleteAssignmentRow(id);
     }
 
-    function deleteRowFromWorkbench(id, btn) {
+    async function deleteRowFromWorkbench(id, btn) {
       if (!id) return;
       const existing = PENDING_DELETE_TIMERS[id];
       const tr = (btn && btn.closest) ? btn.closest('tr') : document.querySelector('#assignBody tr[data-id="' + CSS.escape(id) + '"]');
@@ -2922,6 +3005,14 @@
         }
         return;
       }
+
+      const ok = await uwConfirm({
+        title: 'Delete assignment row?',
+        message: 'Delete the assignment row for ' + describeAssignment(id) + '? You can cancel during the 5-second countdown or restore it afterwards.',
+        okText: 'Delete row',
+        danger: true
+      });
+      if (!ok) return;
 
       const entry = { secondsLeft: 5, timerId: null, deleting: false };
       PENDING_DELETE_TIMERS[id] = entry;
@@ -2950,18 +3041,25 @@
 
     function saveRow(id, tr, btn) {
       const edit = editPayloadForRow(id, tr);
-      const sentSnapshot = JSON.stringify(edit);
-      setBtnBusy(btn, true, 'Saving...');
-      google.script.run.withSuccessHandler(() => {
-        setBtnBusy(btn, false);
-        // Only forget the row if it was not edited again while the save was running.
-        const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshot;
-        if (current === sentSnapshot) forgetRowEdit(id);
-        load();
-      }).withFailureHandler(e => {
-        setBtnBusy(btn, false);
-        uwToast(e.message, { type: 'bad' });
-      }).updateAssignmentManualEdit(edit);
+      const runSave = () => {
+        const sentSnapshot = JSON.stringify(edit);
+        setBtnBusy(btn, true, 'Saving...');
+        google.script.run.withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          // Only forget the row if it was not edited again while the save was running.
+          const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshot;
+          if (current === sentSnapshot) forgetRowEdit(id);
+          load();
+        }).withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          uwToast(e.message, { type: 'bad' });
+        }).updateAssignmentManualEdit(edit);
+      };
+      if (typeof confirmStatusOverrideEdits === 'function') {
+        confirmStatusOverrideEdits([edit], runSave);
+      } else {
+        runSave();
+      }
     }
 
     async function sendEmail(id, isChange, btn) {

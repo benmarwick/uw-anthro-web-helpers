@@ -946,6 +946,25 @@ function validateGpaNoteMutation_(action, payload, noteRow, actorEmail, settings
     };
   }
 
+  if (act === 'RESTORE_DELETED') {
+    if (currentStatus !== 'DELETED') {
+      throw new Error('Only a deleted meeting note can be restored here.');
+    }
+    const isGpc = Boolean(gpcEmail && actor === gpcEmail);
+    const isOriginalAuthor = Boolean(noteAuthor && actor === noteAuthor);
+    if (!isGpc && !isOriginalAuthor) {
+      throw new Error('Only the Graduate Program Coordinator (GPC) or the original note author (' + (noteAuthor || 'unknown') + ') may restore a deleted meeting note.');
+    }
+    if (reason.length < 5) {
+      throw new Error('Please provide a reason for restoring this deleted note (at least 5 characters).');
+    }
+    return {
+      ok: true,
+      action: 'RESTORE_DELETED',
+      reason: reason
+    };
+  }
+
   throw new Error('Unsupported GPA meeting note action: ' + act);
 }
 
@@ -1084,11 +1103,11 @@ function getStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
 
   const activeNotes = [];
   const hiddenNotes = [];
+  const deletedNotes = [];
   (noteRows || []).forEach(function (n) {
     if (!n || typeof n !== 'object') return;
     if (target && progressStr_(n.Student_Email).toLowerCase() !== target) return;
     const recordStatus = normalizeGpaNoteRecordStatus_(n.Record_Status);
-    if (recordStatus === 'DELETED') return;
     const nid = progressStr_(n.Note_ID);
     const normalized = {
       noteId: nid,
@@ -1106,7 +1125,8 @@ function getStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
       attachments: parseNoteAttachments_(n),
       todos: todosByNote[nid] || []
     };
-    if (recordStatus === 'HIDDEN') hiddenNotes.push(normalized);
+    if (recordStatus === 'DELETED') deletedNotes.push(normalized);
+    else if (recordStatus === 'HIDDEN') hiddenNotes.push(normalized);
     else activeNotes.push(normalized);
   });
 
@@ -1119,10 +1139,12 @@ function getStudentGpaMeetingLog_(noteRows, todoRows, studentEmail) {
   };
   activeNotes.sort(sortNewest);
   hiddenNotes.sort(sortNewest);
+  deletedNotes.sort(sortNewest);
 
   return {
     notes: activeNotes,
-    hiddenNotes: hiddenNotes
+    hiddenNotes: hiddenNotes,
+    deletedNotes: deletedNotes
   };
 }
 
@@ -1465,7 +1487,8 @@ function editGpaMeetingNote(payload) {
       version: nextVersion,
       recordStatus: prevStatus,
       notes: logBundle.notes,
-      hiddenNotes: logBundle.hiddenNotes
+      hiddenNotes: logBundle.hiddenNotes,
+      deletedNotes: logBundle.deletedNotes
     };
   });
 }
@@ -1533,7 +1556,8 @@ function hideGpaMeetingNote(payload) {
       recordStatus: 'HIDDEN',
       archivedTodoCount: archivedTodoCount,
       notes: logBundle.notes,
-      hiddenNotes: logBundle.hiddenNotes
+      hiddenNotes: logBundle.hiddenNotes,
+      deletedNotes: logBundle.deletedNotes
     };
   });
 }
@@ -1593,7 +1617,8 @@ function unhideGpaMeetingNote(payload) {
       version: nextVersion,
       recordStatus: 'ACTIVE',
       notes: logBundle.notes,
-      hiddenNotes: logBundle.hiddenNotes
+      hiddenNotes: logBundle.hiddenNotes,
+      deletedNotes: logBundle.deletedNotes
     };
   });
 }
@@ -1661,7 +1686,68 @@ function softDeleteGpaMeetingNote(payload) {
       recordStatus: 'DELETED',
       archivedTodoCount: archivedTodoCount,
       notes: logBundle.notes,
-      hiddenNotes: logBundle.hiddenNotes
+      hiddenNotes: logBundle.hiddenNotes,
+      deletedNotes: logBundle.deletedNotes
+    };
+  });
+}
+
+function restoreDeletedGpaMeetingNote(payload) {
+  const actor = assertGpaOrGpc_();
+  const p = payload || {};
+  const settings = getSettings_();
+  return withProgressScriptLock_(function () {
+    const match = findStudentGpaNoteRow_(p.noteId, p.studentEmail);
+    const studentEmail = progressStr_(match.Student_Email || p.studentEmail).toLowerCase();
+    const valid = validateGpaNoteMutation_('RESTORE_DELETED', p, match, actor, settings);
+
+    const nowIso = new Date().toISOString();
+    const prevVersion = normalizeGpaNoteVersion_(match.Version);
+    const nextVersion = prevVersion + 1;
+    const history = parseGpaRevisionHistory_(match.Revision_History_JSON);
+    history.push({
+      version: prevVersion,
+      action: 'RESTORE_DELETED',
+      previousText: progressStr_(match.Note_Text),
+      previousDate: formatIsoDateOnly_(match.Meeting_Date),
+      previousStatus: 'DELETED',
+      reason: valid.reason,
+      actor: actor,
+      timestamp: nowIso
+    });
+
+    const noteTab = getAdvisingTab_(CONFIG.TABS.GPA_MEETING_NOTES, settings);
+    const liveHeaders = ensureSheetHeaderColumns_(noteTab, GPA_MEETING_NOTES_AF3_COLS_);
+    writeGpaNoteMutationFields_(noteTab, match._rowNumber, liveHeaders, {
+      Record_Status: 'ACTIVE',
+      Version: nextVersion,
+      Updated_At: nowIso,
+      Updated_By: actor,
+      Revision_History_JSON: JSON.stringify(history)
+    });
+    try { SpreadsheetApp.flush(); } catch (e) {}
+
+    if (typeof logAudit_ === 'function') {
+      logAudit_('RESTORE_DELETED_GPA_NOTE', 'GPA_Meeting_Notes', match.Note_ID, 'DELETED', 'ACTIVE', {
+        studentEmail: studentEmail,
+        reason: valid.reason,
+        actor: actor
+      });
+    }
+
+    const logBundle = getStudentGpaMeetingLog_(
+      readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings),
+      readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings),
+      studentEmail
+    );
+    return {
+      ok: true,
+      noteId: match.Note_ID,
+      version: nextVersion,
+      recordStatus: 'ACTIVE',
+      notes: logBundle.notes,
+      hiddenNotes: logBundle.hiddenNotes,
+      deletedNotes: logBundle.deletedNotes
     };
   });
 }
@@ -2706,6 +2792,7 @@ if (typeof module !== 'undefined' && module.exports) {
     hideGpaMeetingNote,
     unhideGpaMeetingNote,
     softDeleteGpaMeetingNote,
+    restoreDeletedGpaMeetingNote,
     getGpaTodosPageData,
     updateGpaTodoStatus
   };

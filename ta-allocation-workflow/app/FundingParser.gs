@@ -852,6 +852,15 @@ function verifyFundingLedgerRow(payload) {
   }
 
   if (row) {
+    const previous = {
+      ledgerId: row.Ledger_ID,
+      au: String(row.Funded_AU || '').toUpperCase() === 'YES',
+      wi: String(row.Funded_WI || '').toUpperCase() === 'YES',
+      sp: String(row.Funded_SP || '').toUpperCase() === 'YES',
+      fundingType: String(row.Funding_Type || 'TA').toUpperCase().trim(),
+      verificationStatus: String(row.Verification_Status || 'NEEDS_REVIEW').toUpperCase().trim(),
+      exceptionNote: String(row.Exception_Note || '').trim()
+    };
     const updates = {
       Funded_AU: p.au ? 'YES' : 'NO',
       Funded_WI: p.wi ? 'YES' : 'NO',
@@ -867,7 +876,7 @@ function verifyFundingLedgerRow(payload) {
       if (idx !== -1) tab.getRange(row._rowNumber, idx + 1).setValue(updates[col]);
     });
     logAudit_('VERIFY_FUNDING_LEDGER', 'Student_Funding_Ledger', row.Ledger_ID, row.Verification_Status, status, updates);
-    return { success: true, ledgerId: row.Ledger_ID, status: status };
+    return { success: true, ledgerId: row.Ledger_ID, status: status, previous: previous };
   }
 
   const email = String(p.studentEmail || '').trim().toLowerCase();
