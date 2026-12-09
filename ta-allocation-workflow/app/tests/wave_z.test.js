@@ -68,7 +68,17 @@ test('Z4 + Z4a: Both LaunchPage and WorkbenchPage define .live-dot-pulse, uwLive
     assert(/prefers-reduced-motion[^}]*live-dot-pulse/i.test(html), name + ' must disable live-dot-pulse animation under prefers-reduced-motion');
     assert(html.includes('id="hdrLiveIndicator"'), name + ' missing #hdrLiveIndicator next to <h1>');
     assert(html.includes('function buildLiveIndicatorHtml('), name + ' missing buildLiveIndicatorHtml()');
-    assert(html.includes('SAFE_MODE_EMAIL_ONLY = TRUE') && html.includes('-DRYRUN'), name + ' live indicator tooltip must explain how to switch to dry-run mode');
+    if (name === 'LaunchPage.html') {
+      assert(html.includes('SAFE_MODE_EMAIL_ONLY = TRUE') && html.includes('-DRYRUN'), name + ' live indicator tooltip must explain how to switch to dry-run mode');
+    } else {
+      // Wave AS Part 2: the Workbench tooltip says "test academic year" in plain words, and the
+      // SAFE_MODE_EMAIL_ONLY setting is named only in the Advanced tooltip (data-tip-adv).
+      assert(html.includes('To practise without emailing anyone else, choose or create a test academic year in the switcher above.'),
+        name + ' live indicator tooltip must explain how to switch to dry-run mode');
+      assert(html.includes("const tipAdv = 'Safe Mode can also be turned on with the SAFE_MODE_EMAIL_ONLY setting on the Settings tab of the Master Spreadsheet.';") &&
+        html.includes("data-tip=\"' + esc(tip) + '\" data-tip-adv=\"' + esc(tipAdv) + '\""),
+        name + ' live indicator must name SAFE_MODE_EMAIL_ONLY in its Advanced tooltip (data-tip-adv)');
+    }
   });
 
   // LaunchPage Q4 live spots
@@ -221,7 +231,8 @@ test('Z9 + Z10 + Z11: Workbench isAssignmentSlotOpen & formatKeyCount unify Key 
   assert.strictEqual(ctx.formatKeyCount(0, 0, true), '0');
 
   assert(wbHtml.includes('id="openCourseGapNotice"') && wbHtml.includes('function jumpToOpenCourseFillGaps()'));
-  assert(wbHtml.includes('open course gap(s) in Course Fill →'));
+  // Wave AS Part 2: "N open course gap(s) in Course Fill" reads "N course(s) need a TA in Course Fill & Ranked Pool" through plural().
+  assert(wbHtml.includes("' + plural(unrepresentedGaps, 'course needs', 'courses need') + ' a TA in Course Fill &amp; Ranked Pool →</button>'"));
   // Tab 2 filtered tally shows Showing X of Y courses
   const fillStart = wbHtml.indexOf('function renderFillTable()');
   const fillEnd = wbHtml.indexOf('function svgMicroBar(', fillStart);

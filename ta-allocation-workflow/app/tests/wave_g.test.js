@@ -418,8 +418,9 @@ test('G-SAFE-1: Email senders return actual delivered recipient + redirected fla
   assert(mlSrc.includes("delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT'"), 'AssignmentMailer must log SENT_SAFE_MODE in Email_Log');
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('SAFE MODE: Job Description invite redirected ONLY to'), 'Workbench sendJdInvite alert must report Safe Mode redirect clearly');
-  assert(wbHtml.includes('SAFE MODE: Email redirected ONLY to'), 'Workbench sendEmail alert must report Safe Mode redirect clearly');
+  // Wave AS Part 2: the Safe Mode notices are plain sentences without capitals ("went only to").
+  assert(wbHtml.includes("uwToast('Safe Mode: the Job Description invite went only to ' + r.to + "), 'Workbench sendJdInvite alert must report Safe Mode redirect clearly');
+  assert(wbHtml.includes("uwToast('Safe Mode: the email went only to ' + r.to + ', with nobody copied. Outside Safe Mode it would have gone to ' + (r.intendedTo || r.to) + '.'"), 'Workbench sendEmail alert must report Safe Mode redirect clearly');
 });
 
 console.log('\nALL ' + passed + ' WAVE G TESTS PASSED.');

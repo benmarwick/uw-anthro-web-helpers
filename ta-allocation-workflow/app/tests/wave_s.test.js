@@ -641,7 +641,7 @@ test('S8: StudentAppService buildMidQuarterSummaryRowsFallback_ & getWorkbenchDa
     'Send Mid-Quarter Invites',
     'sendMidQuarterCheckInInvites',
     'saveMidQuarterGpcNote',
-    "INIT_TAB_TARGET === 'checkins'",
+    "WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1",
     "switchTab('checkins')"
   ].forEach(tok => {
     assert(wbHtml.includes(tok), 'WorkbenchPage.html missing Wave S token: ' + tok);

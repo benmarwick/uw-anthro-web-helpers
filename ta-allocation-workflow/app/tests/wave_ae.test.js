@@ -300,7 +300,8 @@ test('AE1 (Launch & Workbench): 12 tasks A1..A7 + Q1..Q5, A6 annual offers, Q1 q
   });
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  ['id="annualOffersBtn"', 'id="annualOffersModal"', 'Send Annual Offers (TA-0)', '>Send Course Notices (0 selected)</button>', 'sendAnnualOffersBatch'].forEach(tok => {
+  // Wave AS Part 2: "(TA-0)" left the button label; the button tooltip names it as "email TA-0".
+  ['id="annualOffersBtn"', 'id="annualOffersModal"', '>Send Annual Offers</button>', 'send the Annual TA Appointment Offer emails (email TA-0)."', '>Send Course Notices (0 selected)</button>', 'sendAnnualOffersBatch'].forEach(tok => {
     assert(wbHtml.includes(tok), 'AE1 WorkbenchPage missing token: ' + tok);
   });
 });

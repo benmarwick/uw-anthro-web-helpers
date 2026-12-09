@@ -296,8 +296,10 @@ test('E-BATCH-2: planBatchEmailSend_ deduplicates IDs, infers TA-1 vs TA-2, and 
 // ---------------------------------------------------------------------------
 test('E-WB-1: WorkbenchPage removes underscore GPC_Notes label, moves metadata to Assigned TA, wires batch controls & MyGrad Transcript links', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('Editable Assignments (with Persistent GPC Notes)'));
-  assert(wbHtml.includes('<th>GPC Notes</th>'));
+  // Wave AS Part 2: the card heading matches its tab label ("Assignments").
+  assert(wbHtml.includes('<h2 style="margin:0;font-size:17px">Assignments</h2>'));
+  // Wave AS Part 2: the "GPC Notes" column is headed "Coordinator notes".
+  assert(wbHtml.includes('<th>Coordinator notes</th>'));
   assert(!wbHtml.includes('<th>GPC_Notes</th>'), 'UI column header must say GPC Notes without underscore');
   assert(wbHtml.includes('Prior TA: '), 'Assigned TA cell must show prior TA count');
   assert(wbHtml.includes('MyGrad Transcript →'), 'Workbench must show direct MyGrad Transcript links');

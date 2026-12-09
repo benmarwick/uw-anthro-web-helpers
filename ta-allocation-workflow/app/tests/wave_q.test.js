@@ -442,10 +442,13 @@ test('Q8 & Q10: WorkbenchPage removes 📄 transcriptIcon from Editable Assignme
 
   assert(!html.includes('class="legend-bar"'), 'Top .legend-bar must be removed');
   // The Applications tab also has an .asg-header-row; take the one that holds the Assignments heading.
-  const asgHdrStart = html.lastIndexOf('class="asg-header-row"', html.indexOf('Editable Assignments (with Persistent GPC Notes)'));
+  // Wave AS Part 2: the card heading matches its tab label, so it reads "Assignments" now.
+  const asgHeading = '<h2 style="margin:0;font-size:17px">Assignments</h2>';
+  assert(html.indexOf(asgHeading) !== -1, 'The Assignments card heading must exist');
+  const asgHdrStart = html.lastIndexOf('class="asg-header-row"', html.indexOf(asgHeading));
   assert(asgHdrStart !== -1, 'Editable Assignments heading row (.asg-header-row) must exist');
   const asgHdrChunk = html.slice(asgHdrStart, asgHdrStart + 1200);
-  assert(asgHdrChunk.includes('Editable Assignments (with Persistent GPC Notes)'));
+  assert(asgHdrChunk.includes(asgHeading));
   assert(asgHdrChunk.includes('Course staffed') && asgHdrChunk.includes('id="fillSummaryBadge"'));
 });
 
@@ -455,7 +458,8 @@ test('Q8 & Q10: WorkbenchPage removes 📄 transcriptIcon from Editable Assignme
 test('Q9: WorkbenchPage inline 5-second Undo countdown on delete button cancels with 0 server calls and deletes only after 5s expiry', () => {
   const html = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(!html.includes('id="undoDeleteBar"'), 'Old #undoDeleteBar must be removed');
-  ['PENDING_DELETE_TIMERS', 'btn-del-undo', 'row-pending-delete', 'Undo (', 'executeConfirmedDeleteRow', 'Cancel pending deletion and keep this row'].forEach(tok => {
+  // Wave AS Part 2: the Undo tooltip reads "Cancel the deletion and keep this row".
+  ['PENDING_DELETE_TIMERS', 'btn-del-undo', 'row-pending-delete', 'Undo (', 'executeConfirmedDeleteRow', "delBtn.setAttribute('data-tip', 'Cancel the deletion and keep this row');"].forEach(tok => {
     assert(html.includes(tok), 'WorkbenchPage.html missing Q9 token: ' + tok);
   });
 });

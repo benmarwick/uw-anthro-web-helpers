@@ -391,7 +391,8 @@ test('AB1 + AB2 + AB3 + AB4 (Workbench UI): Extended dropdown, red pulsing .btn-
   blockedSel.value = '2';
   wbSandbox.openPoolDecisionModal('ANTH 101', 'AUT26', 'blocked@uw.edu', 'Blocked B', 'PhD', 'Strong', 'No', 'slotSel_blocked', fakeBtn);
   assert.strictEqual(getEl('poolDecisionModal').classList.contains('open'), true, '#poolDecisionModal must open on valid action');
-  assert(getEl('poolDecisionP37Warn').innerHTML.includes('UW Policy 3.7 Warning') && getEl('poolDecisionP37Warn').style.display === 'block',
+  // Wave AS Part 2: the warning heading is sentence case now ("UW Policy 3.7 warning:").
+  assert(getEl('poolDecisionP37Warn').innerHTML.includes('<strong>UW Policy 3.7 warning:</strong>') &&getEl('poolDecisionP37Warn').style.display === 'block',
     '#poolDecisionModal must surface UW Policy 3.7 warning for blocked student');
 
   // AB3: openDecisionHistoryModal displays versioned history (v1, v2, timestamp, actor, course, action, Previous -> New, reason)

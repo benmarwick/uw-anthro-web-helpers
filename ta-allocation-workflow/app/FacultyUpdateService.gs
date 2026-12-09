@@ -205,9 +205,35 @@ function readLiveForecastRows_() {
   }
 }
 
-function getCurationQueueData() {
+/** The row for one academic year, or the live academic year's row when no id is given or the id is not found. */
+function getCycleRowOrActive_(cycleId) {
+  const wantedId = String(cycleId || '').trim();
+  if (!wantedId) return getActiveCycleRow_();
+  const rows = readTabObjects_(CONFIG.TABS.CYCLES);
+  const found = rows.find(function (r) { return String(r.Cycle_ID || '').trim() === wantedId; });
+  return found || getActiveCycleRow_();
+}
+
+/** The newest published ASE Document of one academic year, or null when that year has none. */
+function latestAseSnapshotForYear_(snapshotRows, cycleId) {
+  const rowsOfYear = (snapshotRows || []).filter(function (s) {
+    return String(s.Cycle_ID || '') === String(cycleId || '');
+  });
+  if (!rowsOfYear.length) return null;
+  const newest = rowsOfYear[rowsOfYear.length - 1];
+  return {
+    versionLabel: newest.Version_Label,
+    publishedAt: newest.Published_At
+  };
+}
+
+/**
+ * Wave AS item 6: the ASE Document Editor shows the requests of the academic year being viewed
+ * (the year it publishes), not always the live year.
+ */
+function getCurationQueueData(cycleId) {
   const email = assertAdmin_();
-  const cycle = getActiveCycleRow_();
+  const cycle = getCycleRowOrActive_(cycleId);
   const settings = getSettings_();
   const courses = readTabObjects_(CONFIG.TABS.COURSES);
   const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
@@ -226,10 +252,13 @@ function getCurationQueueData() {
 
   const coverage = checkForecastCoverage_(courses, mapRows, readLiveForecastRows_());
   const criteriaBySubfield = buildCriteriaBySubfield_(catalog, mapRows);
+  const snapshotRows = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS);
+  const latestSnapshot = latestAseSnapshotForYear_(snapshotRows, cycle.Cycle_ID);
 
   return {
     viewerEmail: email,
     cycle: cycle,
+    latestSnapshot: latestSnapshot,
     requests: enrichedRequests,
     courses: courses,
     criteriaBySubfield: criteriaBySubfield,
@@ -242,19 +271,98 @@ function getCurationQueueData() {
   };
 }
 
+/** The five things an instructor can propose for a course: the request column, the course column and the words shown. */
+const FACULTY_REQUEST_FIELDS_ = [
+  { key: 'title', requestColumn: 'Proposed_Title', courseColumn: 'Title', label: 'Title' },
+  { key: 'quarters', requestColumn: 'Proposed_Quarters', courseColumn: 'Quarters_Offered', label: 'Quarters offered' },
+  { key: 'jobDescription', requestColumn: 'Proposed_Job_Description', courseColumn: 'Job_Description', label: 'Job description' },
+  { key: 'eligibility', requestColumn: 'Proposed_Eligibility', courseColumn: 'Raw_Course_Eligibility', label: 'Eligibility' },
+  { key: 'otherCriteria', requestColumn: 'Proposed_Other_Criteria', courseColumn: 'Other_Criteria', label: 'Other criteria' }
+];
+
+/**
+ * Wave AS item 6: works out what a coordinator's decision on a faculty request means, without
+ * touching the spreadsheet. Returns { error } or { decision, notes, effectiveRequest, modifiedFields }.
+ *
+ * payload.modified holds the coordinator's own text for any of the five fields. An empty box, or
+ * text equal to what would be applied anyway, changes nothing. The instructor's request is left as sent;
+ * the changed text goes only to the course.
+ */
+function buildFacultyRequestDecision_(req, payload, currentCourse) {
+  const input = payload || {};
+  const decision = String(input.decision || '').toUpperCase().trim();
+  const note = String(input.gpcNotes || '').trim();
+  if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+    return { error: 'Choose approve or reject for this request.' };
+  }
+  if (!req) return { error: 'Faculty request not found. Reload the page to see the current list.' };
+
+  const status = String(req.Review_Status || '').trim().toUpperCase();
+  if (status !== 'PENDING') {
+    const statusWords = { APPROVED: 'approved', REJECTED: 'rejected', CONFIRMED: 'confirmed with no changes' };
+    return {
+      error: 'This request was already ' + (statusWords[status] || 'decided') +
+        (req.Reviewed_By ? ' by ' + req.Reviewed_By : '') + '. Reload the page to see the current list.'
+    };
+  }
+  if (decision === 'REJECTED' && !note) {
+    return { error: 'Give a reason for rejecting this request. The reason is saved with the request.' };
+  }
+
+  const effectiveRequest = Object.assign({}, req);
+  const modifiedFields = [];
+  const changes = (input.modified && typeof input.modified === 'object') ? input.modified : {};
+  const course = currentCourse || {};
+  const canModify = decision === 'APPROVED' && req.Request_Type !== 'RETIRE_COURSE' && req.Request_Type !== 'CONFIRM_NO_CHANGE';
+  if (canModify) {
+    FACULTY_REQUEST_FIELDS_.forEach(function (field) {
+      if (changes[field.key] === undefined || changes[field.key] === null) return;
+      const newText = String(changes[field.key]).trim();
+      const proposedText = String(req[field.requestColumn] || '').trim();
+      const currentText = String(course[field.courseColumn] || '').trim();
+      const textWithoutChange = proposedText || currentText;
+      if (!newText || newText === textWithoutChange) return;
+      effectiveRequest[field.requestColumn] = newText;
+      modifiedFields.push(field.label);
+    });
+  }
+
+  let notes = note;
+  if (modifiedFields.length) {
+    notes = 'Changed by the coordinator before applying: ' + modifiedFields.join(', ') + '.' + (note ? ' ' + note : '');
+  }
+  return { decision: decision, notes: notes, effectiveRequest: effectiveRequest, modifiedFields: modifiedFields };
+}
+
 function reviewFacultyRequest(payload) {
   const actor = assertAdmin_();
-  const reqId = String(payload.requestId || '').trim();
-  const decision = String(payload.decision || '').toUpperCase().trim(); // APPROVED | REJECTED
-  const gpcNotes = String(payload.gpcNotes || '').trim();
-  if (!reqId || (decision !== 'APPROVED' && decision !== 'REJECTED')) {
-    throw new Error('Provide requestId and decision (APPROVED or REJECTED).');
-  }
+  const input = payload || {};
+  const reqId = String(input.requestId || '').trim();
+  if (!reqId) throw new Error('No request was named. Reload the page and try again.');
 
   const reqTab = getTab_(CONFIG.TABS.FACULTY_REQUESTS);
   const reqRows = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
   const req = reqRows.find(function (r) { return String(r.Request_ID) === reqId; });
   if (!req) throw new Error('Faculty request not found: ' + reqId);
+
+  // The current course is needed only to tell which of the coordinator's boxes really differ.
+  let currentCourse = null;
+  if (input.modified && typeof input.modified === 'object') {
+    const wantedCode = normalizeCourseCodeSimple_(req.Course_Code);
+    currentCourse = readTabObjects_(CONFIG.TABS.COURSES).find(function (c) {
+      return normalizeCourseCodeSimple_(c.Course_Code) === wantedCode;
+    }) || null;
+  }
+
+  const plan = buildFacultyRequestDecision_(req, input, currentCourse);
+  if (plan.error) throw new Error(plan.error);
+  const decision = plan.decision;
+  const gpcNotes = plan.notes;
+
+  // Change the course first, so a request is never marked approved when the course was not updated.
+  if (decision === 'APPROVED' && req.Request_Type !== 'CONFIRM_NO_CHANGE') {
+    applyApprovedCourseChange_(plan.effectiveRequest, actor, gpcNotes);
+  }
 
   const now = new Date().toISOString();
   const headers = SHEET_SCHEMAS_.Faculty_Change_Requests;
@@ -263,15 +371,148 @@ function reviewFacultyRequest(payload) {
   reqTab.getRange(req._rowNumber, headers.indexOf('Reviewed_At') + 1).setValue(now);
   reqTab.getRange(req._rowNumber, headers.indexOf('GPC_Notes') + 1).setValue(gpcNotes);
 
-  if (decision === 'APPROVED' && req.Request_Type !== 'CONFIRM_NO_CHANGE') {
-    applyApprovedCourseChange_(req, actor, gpcNotes);
-  }
-
+  const appliedText = {};
+  plan.modifiedFields.forEach(function (label) {
+    const field = FACULTY_REQUEST_FIELDS_.filter(function (f) { return f.label === label; })[0];
+    appliedText[label] = { asSent: req[field.requestColumn] || '', applied: plan.effectiveRequest[field.requestColumn] };
+  });
   logAudit_('FACULTY_REQUEST_' + decision, 'Faculty_Change_Request', reqId, req.Review_Status, decision, {
     course: req.Course_Code,
-    gpcNotes: gpcNotes
+    gpcNotes: gpcNotes,
+    modifiedFields: plan.modifiedFields,
+    modifiedText: appliedText
   });
-  return { success: true, requestId: reqId, decision: decision };
+  return { success: true, requestId: reqId, decision: decision, modifiedFields: plan.modifiedFields };
+}
+
+/** The instructor names the Curriculum Forecast lists for each course, keyed by course code without spaces. */
+function forecastInstructorNamesByCourse_(forecastRows) {
+  const namesByCourse = {};
+  (forecastRows || []).forEach(function (row) {
+    const prefix = String(row.Prefix || row.prefix || '').trim();
+    const number = String(row['Course #'] || row.courseNum || '').trim();
+    const key = (prefix + number).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const name = String(row.Instructor || row.instructor || '').trim();
+    if (!key || !name) return;
+    if (typeof isPlaceholderInstructorName_ === 'function' && isPlaceholderInstructorName_(name)) return;
+    if (!namesByCourse[key]) namesByCourse[key] = [];
+    if (namesByCourse[key].indexOf(name) === -1) namesByCourse[key].push(name);
+  });
+  return namesByCourse;
+}
+
+/** The forecast keys for one course code: "ARCHY 235/535" is listed there as ARCHY235 and ARCHY535. */
+function forecastKeysForCourse_(courseCode) {
+  const code = String(courseCode || '');
+  const keys = [code.replace(/[^A-Z0-9]/gi, '').toUpperCase()];
+  const joint = code.match(/^(ANTH|ARCHY|BIO\s*A)\s*(\d{3}[A-Z]?)\s*\/\s*(\d{3}[A-Z]?)$/i);
+  if (joint) {
+    const prefix = joint[1].replace(/\s+/g, '').toUpperCase();
+    keys.push(prefix + joint[2].toUpperCase());
+    keys.push(prefix + joint[3].toUpperCase());
+  }
+  return keys.filter(Boolean);
+}
+
+/**
+ * Wave AS item 6: who sent a faculty request. It compares the signed-in UW account that sent the
+ * request (never the name they typed) with the accounts of the instructors listed for the course.
+ *
+ *   listed = { names: [instructor names listed for the course], emails: [their UW accounts, where found] }
+ *   studentEmails = { 'x@uw.edu': true } for the graduate student roster, or null when it could not be read
+ *
+ * listedInstructor and graduateStudent are each 'yes', 'no' or 'unknown'; both can be 'yes'.
+ */
+function describeRequestProposer_(req, listed, studentEmails) {
+  const account = String((req && req.Instructor_Email) || '').trim().toLowerCase();
+  const names = (listed && listed.names) || [];
+  const emails = ((listed && listed.emails) || []).map(function (e) { return String(e || '').trim().toLowerCase(); });
+
+  let listedInstructor = 'unknown';
+  let listedNote = '';
+  if (!names.length) {
+    listedNote = 'No instructor is listed for this course, so this could not be checked.';
+  } else if (emails.indexOf(account) !== -1) {
+    listedInstructor = 'yes';
+    listedNote = 'This account belongs to an instructor listed for this course.';
+  } else if (!emails.length) {
+    listedNote = 'No UW account was found for the listed instructor (' + names.join('; ') + '), so this could not be checked.';
+  } else {
+    listedInstructor = 'no';
+    listedNote = 'This account is not the instructor listed for this course (' + names.join('; ') + ').';
+  }
+
+  let graduateStudent = 'unknown';
+  if (studentEmails) graduateStudent = studentEmails[account] ? 'yes' : 'no';
+
+  return {
+    requestId: String((req && req.Request_ID) || ''),
+    account: account,
+    listedInstructor: listedInstructor,
+    listedNames: names,
+    listedNote: listedNote,
+    graduateStudent: graduateStudent
+  };
+}
+
+/** True for a row the coordinator made with "confirm all remaining courses", not one an instructor sent. */
+function isCoordinatorBulkConfirmation_(req) {
+  return String((req && req.GPC_Notes) || '').trim() === 'GPC bulk confirmation';
+}
+
+/**
+ * Wave AS item 6: the who-sent-this check for every request of one academic year. The page asks
+ * for it after the requests are on screen, because it reads the instructor directory (several
+ * sheets), which is slow.
+ */
+function getFacultyRequestProposerChecks(cycleId) {
+  assertAdmin_();
+  const cycle = getCycleRowOrActive_(cycleId);
+  const requests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
+    return String(r.Cycle_ID || '') === String(cycle.Cycle_ID) && !isCoordinatorBulkConfirmation_(r);
+  });
+  if (!requests.length) return { cycleId: cycle.Cycle_ID, checks: [], directoryNote: '' };
+
+  const courses = readTabObjects_(CONFIG.TABS.COURSES);
+  const courseByCode = {};
+  courses.forEach(function (c) { courseByCode[normalizeCourseCodeSimple_(c.Course_Code)] = c; });
+  const forecastNames = forecastInstructorNamesByCourse_(readLiveForecastRows_());
+  const directory = resolveInstructorDirectory_(false);
+
+  const studentRows = directory.gradStudentInstructors || [];
+  let studentEmails = null;
+  if (studentRows.length) {
+    studentEmails = {};
+    studentRows.forEach(function (s) { studentEmails[String(s.email || '').trim().toLowerCase()] = true; });
+  }
+
+  const listedByCode = {};
+  function listedFor(courseCode) {
+    const code = normalizeCourseCodeSimple_(courseCode);
+    if (listedByCode[code]) return listedByCode[code];
+    const names = [];
+    forecastKeysForCourse_(code).forEach(function (key) {
+      (forecastNames[key] || []).forEach(function (name) { if (names.indexOf(name) === -1) names.push(name); });
+    });
+    const leads = String((courseByCode[code] && courseByCode[code].Lead_Instructors) || '').trim();
+    if (leads && names.indexOf(leads) === -1) names.push(leads);
+    const emails = [];
+    names.forEach(function (name) {
+      const match = matchInstructorEmail_(name, directory.gradReviewInstructors, directory.peopleDirectory, directory.extraInstructors);
+      (match.emails || []).forEach(function (e) { if (emails.indexOf(e) === -1) emails.push(e); });
+    });
+    listedByCode[code] = { names: names, emails: emails };
+    return listedByCode[code];
+  }
+
+  const checks = requests.map(function (req) {
+    return describeRequestProposer_(req, listedFor(req.Course_Code), studentEmails);
+  });
+  return {
+    cycleId: cycle.Cycle_ID,
+    checks: checks,
+    directoryNote: studentEmails ? '' : 'The graduate student roster could not be read, so student accounts are not flagged.'
+  };
 }
 
 function applyApprovedCourseChange_(req, actor, gpcNotes) {
@@ -581,6 +822,16 @@ if (typeof module !== 'undefined' && module.exports) {
     validateFacultyRequestPayload_,
     checkForecastCoverage_,
     nextCriterionId_,
-    confirmAllCoursesNoChange
+    confirmAllCoursesNoChange,
+    FACULTY_REQUEST_FIELDS_,
+    buildFacultyRequestDecision_,
+    forecastInstructorNamesByCourse_,
+    forecastKeysForCourse_,
+    describeRequestProposer_,
+    isCoordinatorBulkConfirmation_,
+    getCurationQueueData,
+    latestAseSnapshotForYear_,
+    reviewFacultyRequest,
+    getFacultyRequestProposerChecks
   };
 }

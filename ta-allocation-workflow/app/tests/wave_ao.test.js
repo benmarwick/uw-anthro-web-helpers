@@ -107,7 +107,8 @@ test('AO4: All mismatch flags across Profile, Workbench, and Launch have detail 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(wbHtml.includes('function buildSeniorityMismatchTip(m)'), 'WorkbenchPage must define buildSeniorityMismatchTip');
   assert(wbHtml.includes('function buildAppFundingMismatchTip(r)'), 'WorkbenchPage must define buildAppFundingMismatchTip');
-  assert(wbHtml.includes('How to resolve:'), 'Workbench mismatch tooltips must explain how to resolve');
+  // Wave AS item 3: the tooltips now say where on the page the difference is settled.
+  assert(wbHtml.includes('To settle it:'), 'Workbench mismatch tooltips must explain how to resolve');
   assert(!wbHtml.includes('r.seniorityMismatch.inferred'), 'Workbench Applications tab must use mygradSeniority/reportedSeniority, not undefined inferred');
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');

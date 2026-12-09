@@ -98,7 +98,8 @@ test('W2: WorkbenchPage buildCourseFillBulletSvg renders 164x22 two-zone glyph a
   assert.strictEqual((s1.match(/fill="#FCF8EE"/g) || []).length, 0, '2/2 must render 0 open units');
   assert(s1.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), 'Proportional target tick for needed=2 (unitStep=12) must sit at x=25');
   assert.strictEqual((s1.match(/fill="#B4A7CE"/g) || []).length, 6, '2/2 with 8 elig must render 6 reserve pips');
-  assert(s1.includes('spare bench reserve: 6'), 'Tooltip must state exact spare bench reserve');
+  // Wave AS Part 2: "spare bench reserve: N" reads "spare beyond the slots needed: N" (same number).
+  assert(s1.includes('(spare beyond the slots needed: 6)'), 'Tooltip must state exact spare bench reserve');
   assert(!/\stitle="/i.test(s1) && !/<title[\s>]/i.test(s1));
 
   // State 2: Partial staffed (1/2, 3 elig -> 1 purple + 1 hollow gold open unit + 1 reserve pip)
@@ -106,13 +107,15 @@ test('W2: WorkbenchPage buildCourseFillBulletSvg renders 164x22 two-zone glyph a
   assert.strictEqual((s2.match(/fill="#4B2E83"/g) || []).length, 1);
   assert.strictEqual((s2.match(/fill="#FCF8EE" stroke="#85754D"/g) || []).length, 1);
   assert.strictEqual((s2.match(/fill="#B4A7CE"/g) || []).length, 1);
-  assert(s2.includes('Need 1') && s2.includes('spare bench reserve: 1'));
+  // Wave AS Part 2: same tooltip rewording as State 1.
+  assert(s2.includes('Need 1') && s2.includes('(spare beyond the slots needed: 1)'));
 
   // State 3: Zero reserve (1/1, 1 elig -> 1 purple unit, 0 reserve pips)
   const s3 = ctx.buildCourseFillBulletSvg({ quarter: 'AUT26', course: 'ARCHY 205', slotsNeeded: 1, filled: 1, gap: 0, eligible: 1, waitlisted: 0 });
   assert.strictEqual((s3.match(/fill="#4B2E83"/g) || []).length, 1);
   assert.strictEqual((s3.match(/fill="#B4A7CE"/g) || []).length, 0, 'Zero-reserve course must show 0 lavender pips');
-  assert(s3.includes('spare bench reserve: 0'));
+  // Wave AS Part 2: same tooltip rewording as State 1.
+  assert(s3.includes('(spare beyond the slots needed: 0)'));
 
   // State 4: Under-supplied shortfall (0/2, 1 elig -> 2 open units + #EAE6F3 bench width 12px = 1 unit)
   const s4 = ctx.buildCourseFillBulletSvg({ quarter: 'WIN27', course: 'ANTH 300', slotsNeeded: 2, filled: 0, gap: 2, eligible: 1, waitlisted: 1 });
@@ -126,10 +129,12 @@ test('W2: WorkbenchPage buildCourseFillBulletSvg renders 164x22 two-zone glyph a
   assert.strictEqual((s5.match(/fill="#4B2E83"/g) || []).length, 1);
   assert(s5.includes('x="14" y="5" width="10" height="12" fill="#85754D"'), '2/1 must draw gold extra-slot unit at x=14');
   assert(/\+\d+<\/text>/.test(s5), 'Large reserve (14) must render +N overflow label');
-  assert(s5.includes('+1 extra') && s5.includes('spare bench reserve: 14'));
+  // Wave AS Part 2: same tooltip rewording as State 1.
+  assert(s5.includes('+1 extra') && s5.includes('(spare beyond the slots needed: 14)'));
 
+  // Wave AS Part 2: the legend drops "Equal-unit scale" and says "Eligible pool" instead of "Eligible bench".
   assert(
-    wbHtml.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'),
+    wbHtml.includes('1 block = 1 TA: Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible pool.'),
     'WorkbenchPage.html must include updated X7 inline bullet legend'
   );
 });
@@ -210,8 +215,10 @@ test('W3: getWorkbenchTaEvaluations_ always reads live TA_Evaluations in Safe Mo
   assert(stuSrc.includes('liveCount:') && stuSrc.includes('sandboxCount:') && stuSrc.includes('otherCyclesTotal:') && stuSrc.includes('otherCyclesTerms:'));
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('Sandbox</span>'), 'WorkbenchPage.html must render compact Sandbox tag when mixed live + sandbox rows exist');
-  assert(wbHtml.includes('otherCyclesTotal') && wbHtml.includes('switch academic year in the header to view them'),
+  // Wave AS Part 2: the "Sandbox" tag on mixed rows reads "Test copy".
+  assert(wbHtml.includes('<span class="tag warn" style="margin-left:4px">Test copy</span>'), 'WorkbenchPage.html must render compact Sandbox tag when mixed live + sandbox rows exist');
+  // Wave AS Part 2: the cross-year guidance is its own sentence and names the switcher.
+  assert(wbHtml.includes('otherCyclesTotal') && wbHtml.includes("'. To see them, choose that academic year in the switcher at the top of the page.'"),
     'WorkbenchPage.html must render cross-cycle empty-state guidance when otherCyclesTotal > 0');
 });
 

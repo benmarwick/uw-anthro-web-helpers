@@ -355,7 +355,7 @@ test('V4: EvaluationBridge normalizes Live & Safe-Mode evaluations and handles c
     'id="evalStatusFilter"',
     'id="evalsBody"',
     'class="eval-detail-row"',
-    "INIT_TAB_TARGET === 'evals'",
+    "WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1",
     "switchTab('evals')",
     'function buildEvalDetailHtml(ev)',
     'UW Policy 5.1'
@@ -404,7 +404,8 @@ test('V5: buildCourseFillBulletSvg scales independently per course (1/1 purple f
   assert(extra.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), '3/2 target tick must sit at x=25');
   assert(extra.includes('+1 extra') && !/\stitle="/i.test(extra) && !/<title[\s>]/i.test(extra));
 
-  assert(wbHtml.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'), 'Updated X7 inline legend must appear in WorkbenchPage.html');
+  // Wave AS Part 2: the legend drops "Equal-unit scale" and says "Eligible pool" instead of "Eligible bench".
+  assert(wbHtml.includes('1 block = 1 TA: Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible pool.'),'Updated X7 inline legend must appear in WorkbenchPage.html');
 });
 
 // ---------------------------------------------------------------------------

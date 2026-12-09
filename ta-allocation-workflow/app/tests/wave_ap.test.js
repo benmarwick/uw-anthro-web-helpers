@@ -597,6 +597,8 @@ test('AP5: "Save all edited rows" keeps the edit of any row the server could not
   };
   vm.createContext(ctx);
   vm.runInContext([
+    // Wave AS Part 2: saveAllEditedRows words its counts through the page's plural().
+    extractFunction(script, '    function plural(count, one, many) {'),
     extractFunction(script, '    function forgetRowEdit(id) {'),
     extractFunction(script, '    function editPayloadForRow(id, tr) {'),
     extractFunction(script, '    function findAssignmentById(id) {'),
@@ -619,7 +621,8 @@ test('AP5: "Save all edited rows" keeps the edit of any row the server could not
   assert.strictEqual(ctx.DIRTY_IDS.has('ASG-GONE'), true, 'A row the server could not save keeps its edit');
   assert.strictEqual(ctx.DIRTY_EDITS['ASG-GONE'].gpcNotes, 'Row was deleted by someone else');
   assert.strictEqual(toasts[0].opts.type, 'bad');
-  assert(/Saved 1 row/.test(toasts[0].msg) && /1 row\(s\) were NOT saved/.test(toasts[0].msg), toasts[0].msg);
+  // Wave AS Part 2: "1 row(s) were NOT saved" is now "1 row was not saved" (plural(), no capitals).
+  assert(/Saved 1 row\. /.test(toasts[0].msg) && /1 row was not saved: /.test(toasts[0].msg), toasts[0].msg);
   assert(toasts[0].msg.includes('Assignment not found'), 'The reason from the server is shown');
   assert.strictEqual(reloads, 1);
 });

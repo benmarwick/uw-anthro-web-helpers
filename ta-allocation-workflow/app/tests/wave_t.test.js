@@ -334,7 +334,9 @@ test('T3 (Workbench): WorkbenchPage removes #checkInInviteQuarter, updates filte
     'CURRENT_FILTERED_CHECKINS',
     'id="btnSendCheckInInvites"',
     'id="btnSelectReadyChange"',
-    "Select Ready / Change Pending (' + visibleReadyOrChangeCount + ' visible)'",
+    // Wave AS Part 2: the button reads "Select Ready to Send"; it still counts both statuses.
+    "Select Ready to Send (' + visibleReadyOrChangeCount + ' visible)'",
+    "return s === 'READY_TO_NOTIFY' || s === 'CHANGE_PENDING';",
     "Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)'",
     'Filtered view (',
     'sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, null, { assignmentIds: assignmentIds })'

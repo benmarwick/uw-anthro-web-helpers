@@ -552,6 +552,76 @@ function buildSeniorityMismatchAudit_(applications, gradStudentsRows) {
   };
 }
 
+/**
+ * Wave AS item 3: the three seniority levels, spelled as the application form saves them
+ * and as the ranking reads them.
+ */
+const APPLICATION_SENIORITY_TIERS_ = ['PhD Candidate', 'Obtained UW MA', 'Pre-comprehensive'];
+
+/**
+ * Wave AS item 3 (pure): checks a request to correct the seniority saved on one application.
+ * Returns { error } when the request is refused, or { seniority, previous, changed }.
+ */
+function planApplicationSeniorityChange_(applicationRow, payload) {
+  const request = payload || {};
+  const wanted = String(request.seniority || '').trim();
+  if (APPLICATION_SENIORITY_TIERS_.indexOf(wanted) === -1) {
+    return { error: 'Choose one of the three seniority levels.' };
+  }
+  if (!applicationRow) {
+    return { error: 'Application not found. Reload the page to see the current list.' };
+  }
+  const viewedYear = String(request.cycleId || '').trim();
+  const applicationYear = String(applicationRow.Cycle_ID || '').trim();
+  if (viewedYear && applicationYear && viewedYear !== applicationYear) {
+    return { error: 'This application belongs to a different academic year. Reload the page and try again.' };
+  }
+  const previous = String(applicationRow.Seniority || '').trim();
+  return { seniority: wanted, previous: previous, changed: previous !== wanted };
+}
+
+/**
+ * Wave AS item 3: corrects the seniority saved on one application, from the Workbench.
+ * Replaces the earlier instruction to edit the spreadsheet by hand. The change is written
+ * to the audit log with the old and new value. Ranked lists already built keep the old
+ * value until the ranking is run again.
+ */
+function setApplicationSeniority(payload) {
+  const actor = assertAdmin_();
+  const request = payload || {};
+  const applicationId = String(request.applicationId || '').trim();
+  if (!applicationId) throw new Error('No application was named. Reload the page and try again.');
+
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another change is being saved. Try again in a few seconds.');
+  }
+  try {
+    const rows = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+    const row = rows.find(function (r) { return String(r.Application_ID || '').trim() === applicationId; }) || null;
+    const plan = planApplicationSeniorityChange_(row, request);
+    if (plan.error) throw new Error(plan.error);
+    if (!plan.changed) {
+      return { success: true, applicationId: applicationId, seniority: plan.seniority, previous: plan.previous, changed: false };
+    }
+
+    const tab = getTab_(CONFIG.TABS.APPLICATIONS);
+    const headers = readLiveTabHeaders_(tab, SHEET_SCHEMAS_.Applications);
+    const seniorityColumn = headers.indexOf('Seniority') + 1;
+    if (seniorityColumn < 1) throw new Error('The seniority column was not found, so nothing was changed.');
+    tab.getRange(row._rowNumber, seniorityColumn).setValue(plan.seniority);
+
+    logAudit_('SET_APPLICATION_SENIORITY', 'Application', applicationId, plan.previous, plan.seniority, {
+      actor: actor,
+      studentEmail: String(row.Student_Email || '').trim().toLowerCase(),
+      note: String(request.note || '').trim()
+    });
+    return { success: true, applicationId: applicationId, seniority: plan.seniority, previous: plan.previous, changed: true };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
 function enrichRosterProfile_(row, sourceTag) {
   if (!row) return null;
   const rawName = row.Name || [row.First_Name || '', row.Last_Name || ''].filter(Boolean).join(' ');
@@ -1977,6 +2047,85 @@ function attachDeclineReasonsToAssignments_(assignments, offersHistoryRows) {
 }
 
 /**
+ * Wave AS item 3 (pure): adds the date the latest course notice was sent to each assignment,
+ * read from the offers history the page load already has. A notice counts only when it went
+ * to the person who holds the assignment now, so a reassigned slot does not show the earlier
+ * person's date. Adds Notice_Sent_At and Notice_Type ('INITIAL' or 'CHANGE'); originals are not changed.
+ */
+function workbenchTimeText_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  return String(value == null ? '' : value).trim();
+}
+
+function attachNoticeSentToAssignments_(assignments, offersHistoryRows) {
+  const latestByAssignmentAndPerson = {};
+  (offersHistoryRows || []).forEach(function (o) {
+    if (!o) return;
+    const assignmentId = String(o.Assignment_ID || '').trim();
+    const person = String(o.Student_Email || '').trim().toLowerCase();
+    const sentAt = workbenchTimeText_(o.Offered_At);
+    if (!assignmentId || !person || !sentAt) return;
+    const key = assignmentId + '|' + person;
+    const known = latestByAssignmentAndPerson[key];
+    if (known && known.sentAt >= sentAt) return;
+    latestByAssignmentAndPerson[key] = {
+      sentAt: sentAt,
+      type: String(o.Offer_Type || '').trim().toUpperCase() === 'CHANGE' ? 'CHANGE' : 'INITIAL'
+    };
+  });
+
+  return (assignments || []).map(function (a) {
+    const assignmentId = String(a.Assignment_ID || '').trim();
+    const person = String(a.TA_Email || '').trim().toLowerCase();
+    const latest = latestByAssignmentAndPerson[assignmentId + '|' + person] || null;
+    if (!latest) return a;
+    return Object.assign({}, a, { Notice_Sent_At: latest.sentAt, Notice_Type: latest.type });
+  });
+}
+
+/**
+ * Wave AS item 3: the annual appointment offers for one academic year, for the Workbench.
+ * Asked for after the page has drawn, so it adds nothing to the load time. Returns one
+ * entry per student: { studentEmail, studentName, offerStatus, sentAt, respondedAt,
+ * offeredQuarters, guaranteedQuarters }.
+ */
+function getWorkbenchAnnualOffers(cycleId) {
+  assertAdmin_();
+  const wantedYear = String(cycleId || '').trim() || String((getActiveCycleRow_() || {}).Cycle_ID || '').trim();
+  const tabName = (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) || 'Annual_Offers';
+  const rows = readTabObjects_(tabName);
+  return { cycleId: wantedYear, annualOffers: summarizeAnnualOffersForWorkbench_(rows, wantedYear) };
+}
+
+/**
+ * Wave AS item 3 (pure): keeps the annual offers of one academic year, one per student
+ * (the last row wins), matched as the mailer matches them: Cycle_ID plus Student_Email.
+ */
+function summarizeAnnualOffersForWorkbench_(annualOfferRows, cycleId) {
+  const wantedYear = String(cycleId || '').trim();
+  const splitQuarters = function (raw) {
+    return String(raw == null ? '' : raw).split(/[,;\n]+/).map(function (q) { return String(q || '').trim(); }).filter(Boolean);
+  };
+  const byEmail = {};
+  (annualOfferRows || []).forEach(function (r) {
+    if (!r) return;
+    if (String(r.Cycle_ID || '').trim() !== wantedYear) return;
+    const studentEmail = String(r.Student_Email || '').trim().toLowerCase();
+    if (!studentEmail) return;
+    byEmail[studentEmail] = {
+      studentEmail: studentEmail,
+      studentName: String(r.Student_Name || '').trim(),
+      offerStatus: String(r.Offer_Status || '').trim().toUpperCase() || 'NOT_SENT',
+      sentAt: workbenchTimeText_(r.Sent_At),
+      respondedAt: workbenchTimeText_(r.Responded_At),
+      offeredQuarters: splitQuarters(r.Offered_Quarters),
+      guaranteedQuarters: splitQuarters(r.Guaranteed_Funding_Quarters)
+    };
+  });
+  return Object.keys(byEmail).sort().map(function (studentEmail) { return byEmail[studentEmail]; });
+}
+
+/**
  * Wave C1: Pure builder for upserting a manually assigned candidate into an
  * `Assignments` slot (supports both updating an existing slot and creating a
  * brand-new row for understaffed/0-TA courses with no initial proposal row).
@@ -2939,7 +3088,9 @@ function buildWorkbenchData_(cycleId) {
       return String(o.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
   } catch (e) {}
-  const assignments = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+  const assignmentsWithDeclines = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+  // Wave AS item 3: the sent date shown on each assignment row comes from the same history rows.
+  const assignments = attachNoticeSentToAssignments_(assignmentsWithDeclines, offersHistory);
 
   // Q5 + Q6 guardrail closure + AI2 email backfill sources
   let ledgerRows = [];
@@ -3278,6 +3429,8 @@ function buildWorkbenchData_(cycleId) {
     // Wave AQ9: where the time went, for the staff timing readout (address ends with &timing=1).
     loadTiming: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null,
     cycle: targetCycleObj,
+    // Wave AS item 3: where the calendar stands, so the page can open on the tab with work waiting. No spreadsheet read.
+    academicCalendar: typeof computeAcademicQuarterStatus_ === 'function' ? computeAcademicQuarterStatus_(null, targetCycleObj) : null,
     promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,
     safeModeActive: safeModeActive,
@@ -4930,6 +5083,12 @@ if (typeof module !== 'undefined' && module.exports) {
     filterWorkbenchForecastRowsForCycle_,
     buildWorkbenchCycleSwitcherFallback_,
     attachDeclineReasonsToAssignments_,
+    attachNoticeSentToAssignments_,
+    summarizeAnnualOffersForWorkbench_,
+    getWorkbenchAnnualOffers,
+    APPLICATION_SENIORITY_TIERS_,
+    planApplicationSeniorityChange_,
+    setApplicationSeniority,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_,
     updateManualStatusOverridesMap_,

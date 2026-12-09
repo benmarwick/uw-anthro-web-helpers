@@ -275,11 +275,13 @@ test('H16 & H17: WorkbenchPage fixes Launch Control Center target="_blank" and s
 // ---------------------------------------------------------------------------
 test('H8, H10, H11: Detailed single-popover data-tip tooltips explain Push to TA Evaluations, multi-step flows, and row actions', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('TA Evaluation System spreadsheet'), 'Push Quarter to TA Evaluations tooltip must explain what it copies');
-  assert(wbHtml.includes('Saves inline edits on this row'), 'Row Save button must have action tooltip');
-  assert(wbHtml.includes('Initial (TA-1) assignment offer email'), 'Row Email button must have action tooltip');
-  assert(wbHtml.includes('Change (TA-2) assignment notification email'), 'Row Change button must have action tooltip');
-  assert(wbHtml.includes('Sends or resends the Instructor Job Description invite'), 'Row JD Invite button must have action tooltip');
+  // Wave AS Part 2: "TA Evaluation System spreadsheet" is "the TA Evaluation app" in the tooltip.
+  assert(wbHtml.includes("push a quarter's confirmed assignments to the TA Evaluation app"), 'Push Quarter to TA Evaluations tooltip must explain what it copies');
+  // Wave AS Part 2: the row action tooltips were reworded (no sheet names, "email TA-1" / "email TA-2").
+  assert(wbHtml.includes("const saveTip = 'Saves the edits on this row (instructor, assigned TA, status and coordinator notes). No email is sent.';"), 'Row Save button must have action tooltip');
+  assert(wbHtml.includes('sends the initial assignment offer email (email TA-1) to the TA'), 'Row Email button must have action tooltip');
+  assert(wbHtml.includes('Sends the change notice email (email TA-2) to the TA'), 'Row Change button must have action tooltip');
+  assert(wbHtml.includes("const jdTip = 'Sends the Job Description invite email to the instructor, or sends it again,"), 'Row JD Invite button must have action tooltip');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('MyGrad Table Audit bookmarklet'), 'Launch MyGrad button tooltips must describe multi-step bookmarklet flow');
@@ -338,12 +340,13 @@ test('H13 & H14: WorkbenchPage speaks bookmarklet-time-schedule-sections.js exac
 // ---------------------------------------------------------------------------
 // 13. H15: Parse Funding Letters live UI feedback banner & button state
 // ---------------------------------------------------------------------------
-test('H15: WorkbenchPage Parse Funding Letters provides live #wbActionBanner feedback, disabled state, and empty-result message', () => {
+test('H15: WorkbenchPage Parse Funding Letters gives live feedback, a disabled state, and an empty-result message', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('id="wbActionBanner"'), 'WorkbenchPage must include #wbActionBanner');
-  assert(wbHtml.includes('Running Drive v3 OCR on uploaded funding offer letters'), 'runFundingOcr must display live progress banner');
-  assert(wbHtml.includes("titleEl.textContent = 'Parsing...'"), 'runFundingOcr must disable/label button while running');
-  assert(wbHtml.includes('No unparsed funding letters found for '), 'runFundingOcr must report cleanly when 0 letters need parsing');
+  // Wave AS item 3: results are notifications now; the banner and its engineering wording are gone.
+  assert(!wbHtml.includes('id="wbActionBanner"'), 'The Workbench banner was replaced by notifications');
+  assert(wbHtml.includes("setActionBanner('info', 'Reading the uploaded funding offer letters. This takes 10 to 30 seconds.');"), 'runFundingOcr must show progress while it works');
+  assert(wbHtml.includes("titleEl.textContent = 'Reading...'"), 'runFundingOcr must disable/label button while running');
+  assert(wbHtml.includes('No funding letters are waiting to be read for '), 'runFundingOcr must report cleanly when 0 letters need reading');
 });
 
 // ---------------------------------------------------------------------------

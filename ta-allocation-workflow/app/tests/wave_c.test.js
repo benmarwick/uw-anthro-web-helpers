@@ -392,7 +392,8 @@ test('Q6 & Q1/Q2 UI: WorkbenchPage.html wires 3 tabs, Tufte SVGs, expandable poo
   assert(wbHtml.includes('aria-expanded='), 'Course Fill rows must be click-to-expand with aria-expanded');
   assert(wbHtml.includes('assignCandidateToCourseSlot'), 'Expanded pool must call assignCandidateToCourseSlot');
   assert(wbHtml.includes('svgPriorTaHistogram') && wbHtml.includes('svgSeniorityAppointedChart'), 'Allocation Summary must render minimalist Tufte inline SVGs');
-  assert(wbHtml.includes('safeModeBanner') && wbHtml.includes('DRY-RUN SAFE MODE ACTIVE'), 'Workbench must display sticky safe-mode banner');
+  // Wave AS Part 2: the banner reads "Safe Mode is on: ..." instead of "DRY-RUN SAFE MODE ACTIVE".
+  assert(wbHtml.includes('safeModeBanner') && wbHtml.includes('<span id="safeModeBannerText">Safe Mode is on: emails go to the Graduate Program Coordinator only, with nobody copied.'),'Workbench must display sticky safe-mode banner');
   assert(wbHtml.includes('Decline_Reason'), 'Workbench must display structured Decline_Reason on declined rows');
 });
 

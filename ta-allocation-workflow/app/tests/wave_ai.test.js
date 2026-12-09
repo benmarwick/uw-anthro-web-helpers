@@ -676,8 +676,9 @@ test('AI4: Promoting Zdena to Slot #1 of ANTH 377 with reordered live Assignment
   vmCtx.toggleFillExpand(fillKey);
   const renderedHtml = elMap.fillTable.innerHTML;
   assert(renderedHtml.includes('Zdena Porras'), 'Expanded Course Fill Rate table must render Zdena Porras');
-  assert(renderedHtml.includes('Assigned Slot #1 [PROPOSED]'),
-    'After fresh reload, expanded Course Fill Rate table MUST show "Assigned Slot #1 [PROPOSED]" for Zdena even when a prior DECLINED row exists');
+  // Wave AS Part 2: the status code is shown as words through statusWords (PROPOSED -> "Proposed").
+  assert(renderedHtml.includes('Assigned Slot #1 [Proposed]'),
+    'After fresh reload, expanded Course Fill Rate table MUST show "Assigned Slot #1 [Proposed]" for Zdena even when a prior DECLINED row exists');
 });
 
 // ---------------------------------------------------------------------------

@@ -173,12 +173,15 @@ function parseFundingLettersBatch(cycleId) {
 
 function verifyStudentFunding(payload) {
   const actor = assertAdmin_();
+  payload = payload || {};
   const appId = String(payload.applicationId || '').trim();
+  // Wave AS item 3: the Workbench now calls this, so a missing id gets a plain answer.
+  if (!appId) throw new Error('No application was named. Reload the page and try again.');
   const appTab = getTab_(CONFIG.TABS.APPLICATIONS);
   const headers = SHEET_SCHEMAS_.Applications;
   const rows = readTabObjects_(CONFIG.TABS.APPLICATIONS);
   const row = rows.find(function (r) { return String(r.Application_ID) === appId; });
-  if (!row) throw new Error('Application not found: ' + appId);
+  if (!row) throw new Error('Application not found. Reload the page to see the current list.');
 
   appTab.getRange(row._rowNumber, headers.indexOf('Funding_Verification_Status') + 1).setValue('GPC_VERIFIED');
   appTab.getRange(row._rowNumber, headers.indexOf('Verified_Funded_AU') + 1).setValue(payload.au ? 'YES' : 'NO');
@@ -1076,6 +1079,7 @@ if (typeof module !== 'undefined' && module.exports) {
     extractDriveIdsFromUrlCell_,
     parseAcademicStartYearHint_,
     effectiveFundedFlags_,
+    verifyStudentFunding,
     computeGuaranteedFundingCoverage_
   };
 }

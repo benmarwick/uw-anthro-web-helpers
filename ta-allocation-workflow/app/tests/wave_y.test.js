@@ -231,7 +231,9 @@ test('Y2b: getWorkbenchData and getLaunchDashboardData redirect promoted -DRYRUN
 
   // HTML banner checks on WorkbenchPage & LaunchPage
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('id="safeModeBannerText"') && wbHtml.includes('d.promotedFromCycleId') && wbHtml.includes('automatically switched to live'));
+  // Wave AS Part 2: "Workbench has automatically switched to live <id>" reads "was promoted to the live academic year <year>. The Workbench now shows <year>."
+  assert(wbHtml.includes('id="safeModeBannerText"') && wbHtml.includes('d.promotedFromCycleId') &&
+    wbHtml.includes("setActionBanner('ok', yearName(d.promotedFromCycleId) + ' was promoted to the live academic year ' + yearName(ACTIVE_CYCLE_ID) + '. The Workbench now shows ' + yearName(ACTIVE_CYCLE_ID) + '.');"));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('d.promotedFromCycleId') && launchHtml.includes('was promoted to live'));

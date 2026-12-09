@@ -227,7 +227,8 @@ test('R6: computeWorkbenchAnalytics_ deduplicates split BIO A 206 forecast & exc
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(wbHtml.includes('const hasTa = Boolean(String(a.TA_Email || \'\').trim() || String(a.TA_Name || \'\').trim());'));
   assert(wbHtml.includes('const slotNeedsTa = isDeclined || !hasTa;'));
-  assert(wbHtml.includes('additional open slot(s) in Course Fill'));
+  // Wave AS Part 2: "additional open slot(s) in Course Fill" is worded through plural() and names the tab in full.
+  assert(wbHtml.includes("('Slot staffed (the course has ' + plural(courseGap, 'more open slot', 'more open slots') + ' in Course Fill & Ranked Pool)')"));
 });
 
 // ---------------------------------------------------------------------------

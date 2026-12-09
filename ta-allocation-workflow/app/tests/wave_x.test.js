@@ -314,14 +314,23 @@ test('X13 + X16: Both LaunchPage & WorkbenchPage show dry-run disable instructio
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
 
-  // Wave AR Part 1 reworded the Launch banner; the Workbench banner keeps the old words until Part 2.
+  // Wave AR Part 1 reworded the Launch banner; Wave AS Part 2 reworded the Workbench banner (below).
   assert(launchHtml.includes("'SAFE MODE IS ON for academic year '"), 'LaunchPage.html must keep the Safe Mode banner');
   assert(launchHtml.includes("'To go live: choose a live academic year in the year switcher above, or open '"), 'LaunchPage.html must say how to go live');
-  assert(wbHtml.includes('DRY-RUN SAFE MODE ACTIVE'), 'WorkbenchPage.html must preserve DRY-RUN SAFE MODE ACTIVE');
-  assert(wbHtml.includes('To disable dry-run mode:'), 'WorkbenchPage.html must include dry-run disable instructions');
+  // Wave AS Part 2: the Workbench banner reads "Safe Mode is on ..." instead of "DRY-RUN SAFE MODE ACTIVE".
+  assert(wbHtml.includes("d.isDryRunCycle ? ('Safe Mode is on for this test academic year' + cycTag) : ('Safe Mode is on' + cycTag)"), 'WorkbenchPage.html must keep the Safe Mode banner');
+  // Wave AS Part 2: "To disable dry-run mode:" is "To turn Safe Mode off, ...".
+  assert(wbHtml.includes("' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on Launch.'"), 'WorkbenchPage.html must include dry-run disable instructions');
   [launchHtml, wbHtml].forEach((html, i) => {
     const nm = i === 0 ? 'LaunchPage.html' : 'WorkbenchPage.html';
-    assert(html.includes('SAFE_MODE_EMAIL_ONLY = FALSE'), nm + ' must reference SAFE_MODE_EMAIL_ONLY = FALSE');
+    if (i === 0) {
+      assert(html.includes('SAFE_MODE_EMAIL_ONLY = FALSE'), nm + ' must reference SAFE_MODE_EMAIL_ONLY = FALSE');
+    } else {
+      // Wave AS Part 2: on the Workbench the plain banner says the setting must be turned off,
+      // and the setting's name is shown only with Advanced on (uwAdvNote).
+      assert(html.includes("' It stays on until the Safe Mode setting is turned off.'"), nm + ' must say in plain words that the Safe Mode setting must be turned off');
+      assert(html.includes("uwAdvNote('The setting is SAFE_MODE_EMAIL_ONLY on the Settings tab of the Master Spreadsheet.')"), nm + ' must name SAFE_MODE_EMAIL_ONLY in the Advanced-only note');
+    }
     assert(html.includes('Promote to Live'), nm + ' must reference Step 8 Promote to Live');
   });
 

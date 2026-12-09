@@ -64,7 +64,9 @@ test('AN1: WebApp.gs, LaunchPage.html, and WorkbenchPage.html wire server-side d
   const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(wb.includes('<body data-tab="<?= typeof initialTab !== \'undefined\' ? initialTab : \'\' ?>">'), 'WorkbenchPage must set data-tab on body');
   assert(wb.includes("const INIT_TAB_ATTR = String((document.body && document.body.getAttribute && document.body.getAttribute('data-tab')) || '')"));
-  assert(wb.includes("if (INIT_TAB_TARGET === 'applications')"));
+  // Wave AS item 3: every tab can be named in the address, the Applications tab among them.
+  assert(wb.includes("const WB_TAB_IDS = ['applications', 'fill', 'assignments', 'summary', 'jds', 'checkins', 'evals'];"));
+  assert(wb.includes("if (WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1) {"));
 });
 
 test('AN3: StudentProfilePage.html omits ACTIVE from #hdrStatusBox while retaining leave/non-active badges', () => {
