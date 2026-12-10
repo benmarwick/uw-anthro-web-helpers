@@ -237,7 +237,7 @@
     return '<div class="uw-milestone-card" role="status" data-milestone-key="' + esc(k) + '">' +
       '<div class="uw-milestone-body"><strong>&#10003; ' + esc(o.title || 'Milestone reached') + '</strong>' +
       (o.detail ? '<div class="uw-milestone-sub">' + esc(o.detail) + '</div>' : '') +
-      '</div><button type="button" class="uw-milestone-dismiss" onclick="uwDismissMilestone(\'' + esc(k) + '\',this)" aria-label="Dismiss milestone">Dismiss</button></div>';
+      '</div><button type="button" class="uw-milestone-dismiss" onclick="uwDismissMilestone(this.closest(\'.uw-milestone-card\').dataset.milestoneKey,this)" aria-label="Dismiss milestone">Dismiss</button></div>';
   }
   function uwRenderHeaderAccount(elOrId, viewerEmail, pageUrl) {
     var acct = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
@@ -385,6 +385,14 @@
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') hide(); });
     var saved = '0'; try { saved = sessionStorage.getItem(UW_ADV_KEY_) || '0'; } catch (e) {}
     uwSetAdvancedMode(saved === '1');
+  }
+  function uwSafeHref(u, opts) {
+    var s = String(u == null ? '' : u).trim();
+    if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+    if (opts && opts.googleDocsOnly) return /^https:\/\/(docs|drive)\.google\.com\//i.test(s) ? s : '';
+    if (/^https:\/\//i.test(s)) return s;
+    if (opts && opts.allowMailto && /^mailto:/i.test(s)) return s;
+    return '';
   }
   function uwPrintPage(titleText, confLabel) {
     var mainEl = document.querySelector('main') || document.body;

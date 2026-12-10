@@ -1514,6 +1514,12 @@
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
+
     // The second argument is extra text (a setting or tab name) that the tooltip adds in the Advanced view only.
     function tipAttrs(text, advancedText) {
       const safe = esc(text || '');
@@ -1695,7 +1701,7 @@
             const curDim = curAy.isSelected ? '' : ' dim';
             markers.push(
               '<a class="wf-ay-tag cur' + curDim + '" href="#taskRow_' + esc(curAy.currentKey) + '" ' +
-              'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(curAy.cycleId) + '\',\'' + esc(curAy.currentKey) + '\')"' +
+              'data-launch-action="jump-year-step" data-yr-id="' + esc(curAy.cycleId) + '" data-step-key="' + esc(curAy.currentKey) + '"' +
               tipAttrs(curTip) + '>' + esc(curAy.cycleId) + '</a>'
             );
             ayNotes.push('Current AY ' + curAy.cycleId + ' is here');
@@ -1710,7 +1716,7 @@
             const nextDim = nextAy.isSelected ? '' : ' dim';
             markers.push(
               '<a class="wf-ay-tag next' + nextDim + '" href="#taskRow_' + esc(nextAy.currentKey) + '" ' +
-              'onclick="event.preventDefault();jumpToCycleWorkflowStep(\'' + esc(nextAy.cycleId) + '\',\'' + esc(nextAy.currentKey) + '\')"' +
+              'data-launch-action="jump-year-step" data-yr-id="' + esc(nextAy.cycleId) + '" data-step-key="' + esc(nextAy.currentKey) + '"' +
               tipAttrs(nextTip) + '>' + esc(nextAy.cycleId) + '</a>'
             );
             ayNotes.push('Next AY ' + nextAy.cycleId + ' is here');
@@ -1728,7 +1734,7 @@
           return '<div class="' + colCls + '">' +
             markersHtml +
             '<a class="wf-node ' + stCls + '" href="#taskRow_' + esc(s.key) + '" ' +
-              'onclick="event.preventDefault();jumpToWorkflowStep(\'' + esc(s.key) + '\')"' +
+              'data-launch-action="jump-step" data-step-key="' + esc(s.key) + '"' +
               tipAttrs(nodeTip) + '>' + esc(codeLbl) + '</a>' +
             '<span class="wf-cap">' + esc(s.shortLabel) + '</span>' +
           '</div>';
@@ -1932,7 +1938,7 @@
           '<p id="rosterSummary" class="muted" style="margin:0 0 8px">' + rosterSummaryHtml + '</p>' +
           '<div class="actions" style="margin-top:0">' +
             '<button type="button" class="btn" id="syncRosterMyGradBtn" onclick="startContinuingRosterSync()"' + tipAttrs(syncRosterTip) + '>Sync Continuing Roster from MyGrad <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
-            '<a id="lnkGradRoster" target="_blank" rel="noopener" class="btn secondary" onclick="markGradReviewBackupOpened()" href="' + esc(r.gradReviewRosterUrl || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup)</a>' +
+            '<a id="lnkGradRoster" target="_blank" rel="noopener noreferrer" class="btn secondary" onclick="markGradReviewBackupOpened()" href="' + esc(safeHref(r.gradReviewRosterUrl) || '#') + '"' + tipAttrs(rosterRefreshTip) + '>Open Grad Review Roster (backup)</a>' +
             '<button type="button" class="btn secondary" id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"' + tipAttrs(recheckRosterTip) + '>Refresh <span class="fresh-meta">· ' + esc(fr.rosterLabel || 'never refreshed') + '</span></button>' +
             renderStatusSpan('rosterSyncMsg') +
           '</div>' +
@@ -2080,7 +2086,7 @@
           '<div class="task-tool-hdr"><span class="task-tool-title">' + esc(card.title) + '</span></div>' +
           '<p class="task-help"><strong>How this task works:</strong> ' + esc(card.help) + '</p>' +
           '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
-            '<button type="button" class="btn secondary" onclick="copyLaunchDraft(\'' + esc(card.draftId) + '\',\'' + esc(card.msgId) + '\')"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. Launch does not send it.') + '>Copy Announcement</button>' +
+            '<button type="button" class="btn secondary" data-launch-action="copy-draft" data-draft-id="' + esc(card.draftId) + '" data-msg-id="' + esc(card.msgId) + '"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. Launch does not send it.') + '>Copy Announcement</button>' +
             renderStatusSpan(card.msgId) +
           '</div>' +
           '<label for="' + esc(card.draftId) + '">' + esc(card.draftLabel) + '</label>' +
@@ -2092,7 +2098,9 @@
     function copyLaunchDraft(draftId, msgId, btn) {
       const field = document.getElementById(draftId);
       const text = field ? field.value : '';
-      const fallbackBtn = typeof document !== 'undefined' && document.querySelector ? document.querySelector('button[onclick*="' + draftId + '"]') : null;
+      const fallbackBtn = typeof document !== 'undefined' && document.querySelector
+        ? (document.querySelector('button[data-draft-id="' + draftId + '"]') || document.querySelector('button[onclick*="' + draftId + '"]'))
+        : null;
       copyTextToClipboard(text, msgId, 'Copied the announcement.', btn || fallbackBtn);
     }
 
@@ -2720,14 +2728,16 @@
                     const st = String(row.status || row.Status || 'NOT_STARTED').toUpperCase();
                     const canRemind = (st === 'PROF_EVAL_PENDING' || st === 'TA_RESPONSE_PENDING' || st === 'PROF_SIGN_PENDING');
                     const actParts = [];
-                    if (row.formUrl && st !== 'NOT_STARTED') {
-                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.formUrl) + '"' + tipAttrs('Open the 3-stage Safe-Mode TA Evaluation form for ' + eid + ' in a new tab.') + '>Open Form ↗</a>');
+                    const safeSmForm = safeHref(row.formUrl);
+                    if (safeSmForm && st !== 'NOT_STARTED') {
+                      actParts.push('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(safeSmForm) + '"' + tipAttrs('Open the 3-stage Safe-Mode TA Evaluation form for ' + eid + ' in a new tab.') + '>Open Form ↗</a>');
                     }
                     if (canRemind) {
-                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" onclick="sendSafeModeEvalReminderFromLaunch(\'' + esc(eid) + '\', this)"' + tipAttrs('Send one Safe-Mode reminder email for ' + eid + ' redirected exclusively to ' + gpcEmail + '.') + '>Send Reminder</button>');
+                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" data-launch-action="safe-eval-reminder" data-eval-id="' + esc(eid) + '"' + tipAttrs('Send one Safe-Mode reminder email for ' + eid + ' redirected exclusively to ' + gpcEmail + '.') + '>Send Reminder</button>');
                     }
-                    if (row.pdfUrl) {
-                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.pdfUrl) + '"' + tipAttrs('Open the completed Safe-Mode signed evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
+                    const safeSmPdf = safeHref(row.pdfUrl);
+                    if (safeSmPdf) {
+                      actParts.push('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(safeSmPdf) + '"' + tipAttrs('Open the completed Safe-Mode signed evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
                     }
                     return '<tr>' +
                       '<td><code>' + esc(eid) + '</code></td>' +
@@ -2786,10 +2796,11 @@
                     const canRemind = Boolean(eid) && (st === 'PROF_EVAL_PENDING' || st === 'TA_RESPONSE_PENDING' || st === 'PROF_SIGN_PENDING');
                     const actParts = [];
                     if (canRemind) {
-                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" onclick="sendLiveEvalReminderFromLaunch(\'' + esc(eid) + '\', this)"' + tipAttrs('Send one reminder email to the person currently responsible for ' + eid + ' (' + statusWords(st) + ').') + '>Send Reminder</button>');
+                      actParts.push('<button type="button" class="btn secondary" style="padding:2px 7px;font-size:11px" data-launch-action="live-eval-reminder" data-eval-id="' + esc(eid) + '"' + tipAttrs('Send one reminder email to the person currently responsible for ' + eid + ' (' + statusWords(st) + ').') + '>Send Reminder</button>');
                     }
-                    if (row.pdfUrl) {
-                      actParts.push('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(row.pdfUrl) + '"' + tipAttrs('Open the signed TA Evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
+                    const safeLivePdf = safeHref(row.pdfUrl);
+                    if (safeLivePdf) {
+                      actParts.push('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(safeLivePdf) + '"' + tipAttrs('Open the signed TA Evaluation PDF for ' + eid + '.') + '>Signed PDF ↗</a>');
                     }
                     const tsLabel = row.timesheetUploaded ? 'Uploaded' : 'Pending';
                     return '<tr>' +
@@ -3303,7 +3314,10 @@
 
       const resHtml = resources.length
         ? '<div class="task-res-links"><span class="muted">Resources:</span>' +
-            resources.map(r => '<a target="_blank" rel="noopener" href="' + esc(r.url) + '">' + esc(r.label) + ' ↗</a>').join('') +
+            resources.map(r => {
+              const safeRUrl = safeHref(r && r.url);
+              return safeRUrl ? ('<a target="_blank" rel="noopener noreferrer" href="' + esc(safeRUrl) + '">' + esc(r.label) + ' ↗</a>') : ('<span>' + esc(r.label) + '</span>');
+            }).join('') +
           '</div>'
         : '';
 
@@ -3401,11 +3415,13 @@
           const pubCard = document.getElementById('launchPubSuccessCard');
           if (pubCard) {
             pubCard.style.display = 'block';
+            const safeDocUrl = safeHref(r && r.docUrl);
+            const safePdfUrl = safeHref(r && r.pdfUrl);
             pubCard.innerHTML =
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
                 '<div><strong>&#10003; Published ' + esc(ver) + '</strong> for academic year ' + esc(yearName(cycleId)) + '. ' +
-                  (r && r.docUrl ? '<a href="' + esc(r.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
-                  (r && r.pdfUrl ? '<a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+                  (safeDocUrl ? '<a href="' + esc(safeDocUrl) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                  (safePdfUrl ? '<a href="' + esc(safePdfUrl) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
                 '</div>' +
                 '<button type="button" class="btn" style="font-size:13px;padding:7px 13px" onclick="openTaskPanel(\'applicationsAndFunding\')">Next: make this the live academic year and open A5 Applications →</button>' +
               '</div>';
@@ -4340,7 +4356,7 @@
             const verifyTip = 'Marks this funding ledger entry as verified by the coordinator, with the ticked autumn, winter and spring quarters.';
             html = '<table class="mini-table"><thead><tr><th>Student</th><th>Academic year</th><th>AU/WI/SP</th><th>Letter &amp; Excerpt</th><th></th></tr></thead><tbody>' +
               list.slice(0, 20).map(r => {
-                const link = r.Archive_File_ID ? ('<a target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + esc(r.Archive_File_ID) + '/view">PDF ↗</a> ') : '';
+                const link = r.Archive_File_ID ? ('<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/' + encodeURIComponent(String(r.Archive_File_ID).trim()) + '/view">PDF ↗</a> ') : '';
                 return '<tr>' +
                   '<td>' + studentProfileLink(r.Student_Name || r.Student_Email, r.Student_Email, DASH && DASH.appUrl) + '<br><span class="muted">' + esc(statusWords(r.Verification_Status)) + '</span></td>' +
                   '<td>' + esc(r.Cycle_ID) + '</td>' +
@@ -4350,7 +4366,7 @@
                     '<label style="display:inline"><input type="checkbox" class="l-sp"' + (String(r.Funded_SP).toUpperCase() === 'YES' ? ' checked' : '') + '>SP</label>' +
                   '</td>' +
                   '<td class="muted">' + link + esc(String(r.Parsed_Excerpt || '').slice(0, 120)) + '</td>' +
-                  '<td><button type="button" class="btn ok" style="padding:3px 8px;font-size:11.5px" onclick="verifyLedger(\'' + esc(r.Ledger_ID) + '\', this.closest(\'tr\'))"' + tipAttrs(verifyTip) + '>Verify</button></td>' +
+                  '<td><button type="button" class="btn ok" style="padding:3px 8px;font-size:11.5px" data-launch-action="verify-ledger" data-ledger-id="' + esc(r.Ledger_ID) + '"' + tipAttrs(verifyTip) + '>Verify</button></td>' +
                   '</tr>';
               }).join('') + '</tbody></table>';
           }
@@ -4490,7 +4506,7 @@
           const isAct = item.cycleId === ACTIVE_CYCLE_ID;
           const shortLbl = entry.role + ': ' + yearName(item.cycleId) + (item.quartersLabel ? (' (' + item.quartersLabel + ')') : '');
           const tip = 'Show ' + item.label + ' on Launch and in the links to the Workbench.';
-          btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" onclick="switchLaunchCycle(\'' + esc(item.cycleId) + '\', this)"' + tipAttrs(tip) + '>' + esc(shortLbl) + '</button>');
+          btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" data-launch-action="switch-year"' + tipAttrs(tip) + '>' + esc(shortLbl) + '</button>');
         });
         const extraCycles = (sw.cycles || []).filter(c => c && c.cycleId && !primaryIds[c.cycleId]);
         let extraHtml = '';
@@ -4698,12 +4714,13 @@
         { label: 'UW / UAW Local 4121 Contract', url: res.uawContractUrl, tag: 'CBA Policy' },
         { label: 'Working Together Guide', url: res.workingTogetherUrl, tag: 'Dept Guide' }
       ];
-      document.getElementById('resourceList').innerHTML = items.map(it =>
-        '<li' + (it.routine ? '' : ' class="uw-adv-only"') + '>' +
-          (it.url ? '<a target="_blank" rel="noopener" href="' + esc(it.url) + '">' + esc(it.label) + ' ↗</a>' : '<span>' + esc(it.label) + '</span>') +
+      document.getElementById('resourceList').innerHTML = items.map(it => {
+        const safeItUrl = safeHref(it.url);
+        return '<li' + (it.routine ? '' : ' class="uw-adv-only"') + '>' +
+          (safeItUrl ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeItUrl) + '">' + esc(it.label) + ' ↗</a>' : '<span>' + esc(it.label) + '</span>') +
           '<span class="muted">' + esc(it.tag) + '</span>' +
-        '</li>'
-      ).join('');
+        '</li>';
+      }).join('');
       const advListEl = document.getElementById('advancedResourceList');
       if (advListEl) {
         advListEl.innerHTML = '<li><a target="_blank" rel="noopener" href="' + esc(appUrl + '?view=selftest') + '">Live Self-Test Runner ↗</a><span class="muted">Diagnostics</span></li>';
@@ -5179,7 +5196,7 @@
                 focusWhyHtml +
                 '<div class="muted" style="font-size:12px;margin-top:3px">' + esc(t.detail || t.description || '') + ' (' + Number(t.done || 0) + '/' + Number(t.total || 0) + ')</div>' +
               '</div>' +
-              '<button type="button" class="btn" onclick="openTaskPanel(\'' + esc(t.key) + '\')" data-tip="Expand and jump directly to ' + esc(codeLbl) + ': ' + esc(t.label) + '">Work on ' + esc(codeLbl) + ' ↓</button>' +
+              '<button type="button" class="btn" data-launch-action="open-task-panel" data-task-key="' + esc(t.key) + '" data-tip="Expand and jump directly to ' + esc(codeLbl) + ': ' + esc(t.label) + '">Work on ' + esc(codeLbl) + ' ↓</button>' +
             '</div>';
           }).join('') +
         '</div>';
@@ -5391,12 +5408,12 @@
         const inProgressByHand = actState === 'in_progress' && Boolean(t.manualOverride);
         let statusToggleHtml = '';
         if (inProgressByHand) {
-          statusToggleHtml = '<button type="button" class="status-toggle-btn active-toggle" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'auto\',this)"' + tipAttrs('Set by hand. Click to turn this off; ' + codeLbl + ' then follows its counts again.') + '><span class="tag in-progress">In progress</span></button>' +
+          statusToggleHtml = '<button type="button" class="status-toggle-btn active-toggle" data-launch-action="toggle-task-in-progress" data-task-key="' + esc(t.key) + '" data-next-state="auto"' + tipAttrs('Set by hand. Click to turn this off; ' + codeLbl + ' then follows its counts again.') + '><span class="tag in-progress">In progress</span></button>' +
             '<span class="tag by-hand"' + tipAttrs('Manual status override is active for ' + codeLbl + '. Switch back to Auto in Advanced view (or click In progress) to follow counts again.') + '>Manual</span>';
         } else if (actState === 'in_progress') {
           statusToggleHtml = '<span class="tag in-progress"' + tipAttrs('Worked out from the counts for ' + codeLbl + '.') + '>In progress</span>';
         } else {
-          statusToggleHtml = '<button type="button" class="status-toggle-btn quiet uw-adv-only" onclick="event.stopPropagation();toggleWorkflowTaskInProgress(\'' + esc(t.key) + '\',\'in_progress\',this)"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\' by hand') + '>Set in progress</button>';
+          statusToggleHtml = '<button type="button" class="status-toggle-btn quiet uw-adv-only" data-launch-action="toggle-task-in-progress" data-task-key="' + esc(t.key) + '" data-next-state="in_progress"' + tipAttrs('Click to mark ' + codeLbl + ' \'In progress\' by hand') + '>Set in progress</button>';
         }
         const curOverrideVal = t.manualOverride ? (actState === 'completed' ? 'completed' : 'in_progress') : 'auto';
         const overrideSelectHtml =
@@ -5404,7 +5421,7 @@
             'data-task-key="' + esc(t.key) + '" data-prev-status="' + esc(curOverrideVal) + '" ' +
             'aria-label="Task status override for ' + esc(codeLbl) + '" ' +
             'onclick="event.stopPropagation()" onkeydown="event.stopPropagation()" ' +
-            'onchange="setWorkflowTaskOverride(\'' + esc(t.key) + '\',this.value,this)"' +
+            'data-launch-change="task-override"' +
             tipAttrs('Advanced: override ' + codeLbl + ' status manually (Auto follows counts; In progress or Complete pins the status with a Manual marker).') + '>' +
             '<option value="auto"' + (curOverrideVal === 'auto' ? ' selected' : '') + '>Auto</option>' +
             '<option value="in_progress"' + (curOverrideVal === 'in_progress' ? ' selected' : '') + '>In progress</option>' +
@@ -5441,7 +5458,7 @@
 
         const rowClsByActivity = { in_progress: ' is-in-progress', completed: ' is-completed', moved_on: ' is-moved-on' };
         const rowCls = 'task-row' + (rowClsByActivity[actState] || '') + (justEarned ? ' uw-check-pop' : '');
-        return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
+        return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" data-launch-row-expand="' + esc(t.key) + '">' +
           '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
@@ -5465,7 +5482,7 @@
         const tip = q === 'ALL'
           ? ('Show combined AU, WI, and SP counts across ' + qSpanLbl + '.')
           : ('Filter ' + qSpanLbl + ' progress bars and counts to ' + q + ' only.');
-        return '<button type="button" class="wf-q-btn' + (isAct ? ' active' : '') + '" data-wf-q="' + esc(q) + '" onclick="setWorkflowQuarterFilter(\'' + esc(q) + '\')"' + tipAttrs(tip) + '>' + esc(lbl) + '</button>';
+        return '<button type="button" class="wf-q-btn' + (isAct ? ' active' : '') + '" data-wf-q="' + esc(q) + '" data-launch-action="wf-quarter-filter"' + tipAttrs(tip) + '>' + esc(lbl) + '</button>';
       }).join('');
 
       let html = '';
@@ -5952,6 +5969,58 @@
       }
     });
 
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__launchDelegated) {
+      window.__launchDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-launch-action]') : null;
+        if (btn) {
+          const action = btn.getAttribute('data-launch-action');
+          if (action === 'jump-year-step') {
+            ev.preventDefault();
+            jumpToCycleWorkflowStep(btn.getAttribute('data-yr-id') || '', btn.getAttribute('data-step-key') || '');
+          } else if (action === 'jump-step') {
+            ev.preventDefault();
+            jumpToWorkflowStep(btn.getAttribute('data-step-key') || '');
+          } else if (action === 'copy-draft') {
+            copyLaunchDraft(btn.getAttribute('data-draft-id') || '', btn.getAttribute('data-msg-id') || '', btn);
+          } else if (action === 'safe-eval-reminder') {
+            sendSafeModeEvalReminderFromLaunch(btn.getAttribute('data-eval-id') || '', btn);
+          } else if (action === 'live-eval-reminder') {
+            sendLiveEvalReminderFromLaunch(btn.getAttribute('data-eval-id') || '', btn);
+          } else if (action === 'verify-ledger') {
+            verifyLedger(btn.getAttribute('data-ledger-id') || '', btn.closest('tr'));
+          } else if (action === 'switch-year') {
+            switchLaunchCycle(btn.getAttribute('data-cycle-id') || '', btn);
+          } else if (action === 'open-task-panel') {
+            openTaskPanel(btn.getAttribute('data-task-key') || '');
+          } else if (action === 'toggle-task-in-progress') {
+            ev.stopPropagation();
+            toggleWorkflowTaskInProgress(btn.getAttribute('data-task-key') || '', btn.getAttribute('data-next-state') || '', btn);
+          } else if (action === 'wf-quarter-filter') {
+            setWorkflowQuarterFilter(btn.getAttribute('data-wf-q') || '');
+          }
+          return;
+        }
+        const row = ev.target && ev.target.closest ? ev.target.closest('tr[data-launch-row-expand]') : null;
+        if (row) {
+          if (ev.target && ev.target.closest && ev.target.closest('a,button,select,input,textarea')) return;
+          toggleTaskExpand(row.getAttribute('data-launch-row-expand') || '');
+        }
+      });
+      document.addEventListener('keydown', function(ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        const row = ev.target && ev.target.closest ? ev.target.closest('tr[data-launch-row-expand]') : null;
+        if (!row) return;
+        if (ev.target && ev.target.closest && ev.target.closest('a,button,select,input,textarea')) return;
+        ev.preventDefault();
+        toggleTaskExpand(row.getAttribute('data-launch-row-expand') || '');
+      });
+      document.addEventListener('change', function(ev) {
+        const sel = ev.target && ev.target.closest ? ev.target.closest('[data-launch-change="task-override"]') : null;
+        if (!sel) return;
+        setWorkflowTaskOverride(sel.getAttribute('data-task-key') || '', sel.value, sel);
+      });
+    }
     updateRefreshButtonFreshness('');
     loadDashboard();
   </script>

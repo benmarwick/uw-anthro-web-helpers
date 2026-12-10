@@ -368,6 +368,12 @@
       document.getElementById('criteriaContainer').innerHTML = html;
     }
 
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
+
     function renderPart1() {
       const p1 = STATE.part1 || {};
       if (!p1.linked) {
@@ -376,11 +382,14 @@
           : '<p><strong>Part I policy document is not linked yet.</strong> Please contact the Graduate Program Coordinator.</p>';
         return;
       }
-      const header = '<p style="margin-top:0"><a href="' + esc(p1.url) + '" target="_blank" rel="noopener">Open Part I Google Doc directly ↗</a></p>';
+      const safeP1Url = safeHref(p1.url);
+      const header = safeP1Url
+        ? '<p style="margin-top:0"><a href="' + esc(safeP1Url) + '" target="_blank" rel="noopener noreferrer">Open Part I Google Doc directly ↗</a></p>'
+        : '';
       const jumpItems = (p1.paragraphs || []).filter(p => p.anchorId && p.sectionKey);
       const jumpBar = jumpItems.length
         ? '<div class="ase-jump-bar"><span class="muted">Jump to section:</span>' +
-            jumpItems.map(p => '<a href="#' + esc(p.anchorId) + '" onclick="jumpToSection(\'' + esc(p.sectionKey) + '\');return false;">' + esc(p.sectionKey) + '</a>').join('') +
+            jumpItems.map(p => '<a href="#' + esc(p.anchorId) + '" data-jump-sec="' + esc(p.sectionKey) + '">' + esc(p.sectionKey) + '</a>').join('') +
           '</div>'
         : '';
       const body = (p1.paragraphs || []).map(p => {
@@ -487,11 +496,13 @@
             const card = document.getElementById('asePubSuccessCard');
             if (card) {
               card.style.display = 'block';
+              const safeDoc = safeHref(res && res.docUrl);
+              const safePdf = safeHref(res && res.pdfUrl);
               card.innerHTML =
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
                   '<div><strong>&#10003; Published ' + esc(ver) + '</strong> for academic year ' + esc(yrText) + '. ' +
-                    (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
-                    (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+                    (safeDoc ? '<a href="' + esc(safeDoc) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                    (safePdf ? '<a href="' + esc(safePdf) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
                   '</div>' +
                   '<a class="btn" target="_top" href="' + esc(launchUrl) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on Launch, make this the live academic year →</a>' +
                 '</div>';
@@ -513,11 +524,13 @@
     function init() {
       google.script.run.withSuccessHandler(data => {
         STATE = data;
-        if (data.latestSnapshot && data.latestSnapshot.pdfUrl) {
+        if (data.latestSnapshot && safeHref(data.latestSnapshot.pdfUrl)) {
+          const snapPdf = safeHref(data.latestSnapshot.pdfUrl);
+          const snapDoc = safeHref(data.latestSnapshot.docUrl);
           document.getElementById('exportLinks').innerHTML =
             'Latest published version (' + esc(data.latestSnapshot.versionLabel) + '): ' +
-            '<a href="' + esc(data.latestSnapshot.pdfUrl) + '" target="_blank">Download PDF</a> · ' +
-            '<a href="' + esc(data.latestSnapshot.docUrl) + '" target="_blank">Google Doc</a>';
+            '<a href="' + esc(snapPdf) + '" target="_blank" rel="noopener noreferrer">Download PDF</a>' +
+            (snapDoc ? (' · <a href="' + esc(snapDoc) + '" target="_blank" rel="noopener noreferrer">Google Doc</a>') : '');
         } else {
           document.getElementById('exportLinks').innerHTML = 'No published PDF yet.';
         }
@@ -541,6 +554,15 @@
       }).getAseDocumentData();
     }
 
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__aseDocDelegated) {
+      window.__aseDocDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const a = ev.target && ev.target.closest ? ev.target.closest('a[data-jump-sec]') : null;
+        if (!a) return;
+        ev.preventDefault();
+        jumpToSection(a.getAttribute('data-jump-sec') || '');
+      });
+    }
     init();
   </script>
 </body>

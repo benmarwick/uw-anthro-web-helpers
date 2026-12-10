@@ -137,21 +137,29 @@
         const years = [...new Set(allCourses.map(c => c.year))].sort();
         const instructors = [...new Set(allCourses.map(c => c.instructor))].filter(Boolean).sort();
         
+        function safeHref(u) {
+          const s = String(u == null ? '' : u).trim();
+          if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+          return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+        }
         let html = '<div class="filter-group"><h3>Prefix</h3>';
         prefixes.forEach(p => {
           // A prefix with no catalog page on the Settings tab is shown without a link.
-          const label = catalogLinks[p] ? `<a href="${esc(catalogLinks[p])}" target="_blank">${esc(p)}</a>` : esc(p);
+          const catHref = safeHref(catalogLinks[p]);
+          const label = catHref ? `<a href="${esc(catHref)}" target="_blank" rel="noopener noreferrer">${esc(p)}</a>` : esc(p);
           html += `<label class="filter-item"><input type="checkbox" value="${esc(p)}" class="filter-cb" data-category="prefix" onchange="applyFilters()"> ${label}</label>`;
         });
         html += '</div>';
 
         html += createCheckboxGroup('Quarter', quarters, 'quarter');
         html += createCheckboxGroup('Year', years, 'year');
-        html += createCheckboxGroup('<a href="https://advising.uw.edu/degree-overview/general-education/" target="_blank">Gen Ed</a>', genEdCodes, 'genEd');
+        html += createCheckboxGroup('<a href="https://advising.uw.edu/degree-overview/general-education/" target="_blank" rel="noopener noreferrer">Gen Ed</a>', genEdCodes, 'genEd');
         
         html += `<div class="filter-group"><h3>Options</h3>`;
         Object.keys(optionLinks).forEach(opt => {
-          html += `<label class="filter-item"><input type="checkbox" value="${esc(opt)}" class="filter-cb" data-category="option" onchange="applyFilters()"> <a href="${esc(optionLinks[opt])}" target="_blank">${esc(opt)}</a></label>`;
+          const optHref = safeHref(optionLinks[opt]);
+          const optLabel = optHref ? `<a href="${esc(optHref)}" target="_blank" rel="noopener noreferrer">${esc(opt)}</a>` : esc(opt);
+          html += `<label class="filter-item"><input type="checkbox" value="${esc(opt)}" class="filter-cb" data-category="option" onchange="applyFilters()"> ${optLabel}</label>`;
         });
         html += `</div>`;
         
@@ -201,14 +209,18 @@
 
           // Generate clickable Option tags
           const opts = c.options.map(o => {
-            const url = optionLinks[o.name] || "#";
+            const rawUrl = String(optionLinks[o.name] || '').trim();
+            const safeUrl = /^https?:\/\/[^\s"'<>]+$/i.test(rawUrl) ? rawUrl : '';
             const label = esc(o.label);
-            return `<a href="${esc(url)}" target="_blank" class="opt-tag">${o.isBold ? '<b>' + label + '</b>' : label}</a>`;
+            const inner = o.isBold ? '<b>' + label + '</b>' : label;
+            return safeUrl
+              ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="opt-tag">${inner}</a>`
+              : `<span class="opt-tag">${inner}</span>`;
           }).join("");
 
           return `<tr>
             <td class="nowrap">${esc(c.quarter)} ${esc(c.year)}</td>
-            <td class="nowrap"><a href="${myPlan}" target="_blank"><b>${esc(c.prefix)} ${esc(c.courseNum)}</b></a></td>
+            <td class="nowrap"><a href="${myPlan}" target="_blank" rel="noopener noreferrer"><b>${esc(c.prefix)} ${esc(c.courseNum)}</b></a></td>
             <td>
               <div class="course-title" onclick="toggleDescription(${i})">${esc(c.title)}</div>
               <div id="desc-${i}" class="course-desc">${decodeThenEsc(c.description)}</div>

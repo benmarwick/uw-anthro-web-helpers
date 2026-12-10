@@ -270,7 +270,8 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
     LockService: global.LockService
   };
   try {
-    global.assertAdmin_ = () => 'bmarwick@uw.edu';
+    // SEC-01 (Wave AW Part 1): only the current GPC may change GPC or staff access settings.
+    global.assertAdmin_ = () => 'oldgpc@uw.edu';
     global.getSettings_ = () => Object.assign({}, liveSettings);
     global.upsertSetting_ = (k, v) => {
       upserted[k] = v;
@@ -283,13 +284,19 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
     global.SpreadsheetApp = { flush: () => {} };
     global.LockService = { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) };
 
-    // Legacy 2-field call must preserve existing advisor & admins while adding new GPC email
+    // Non-GPC admin must be rejected from modifying GPC/staff access settings (SEC-01)
+    global.assertAdmin_ = () => 'prior-advisor@uw.edu';
+    assert.throws(() => ls.saveGpcSettings({ gpcName: 'Hijack', gpcEmail: 'prior-advisor@uw.edu' }), /Graduate Program Coordinator/);
+    global.assertAdmin_ = () => 'oldgpc@uw.edu';
+
+    // Legacy 2-field call by current GPC must preserve existing advisor & admins while adding new GPC email
     const legacyRes = ls.saveGpcSettings({ gpcName: 'Ben Marwick', gpcEmail: 'bmarwick@uw.edu' });
     assert.strictEqual(legacyRes.success, true);
     assert.strictEqual(legacyRes.advisorEmail, 'prior-advisor@uw.edu');
     assert(legacyRes.adminEmails.includes('existing-chair@uw.edu') && legacyRes.adminEmails.includes('bmarwick@uw.edu'));
 
-    // Full 4-field call
+    // Now bmarwick@uw.edu is the new GPC — full 4-field call succeeds as the new GPC
+    global.assertAdmin_ = () => 'bmarwick@uw.edu';
     const res = ls.saveGpcSettings({
       gpcName: 'Ben Marwick',
       gpcEmail: 'bmarwick@uw.edu',

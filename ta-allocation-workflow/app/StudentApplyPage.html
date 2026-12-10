@@ -1110,7 +1110,7 @@
         }
 
         return '<label class="' + rowClass + '">' +
-          '<input type="checkbox" ' + (isChecked ? 'checked' : '') + ' onchange="toggleCrit(\'' + esc(cid) + '\', this.checked)">' +
+          '<input type="checkbox" data-crit-id="' + esc(cid) + '"' + (isChecked ? ' checked' : '') + ' onchange="toggleCrit(this.dataset.critId, this.checked)">' +
           '<div class="chk-body"><span>' + esc(it.renderedLabel) + '</span>' + extras + '</div>' +
           '</label>';
       }).join('') || '<p class="muted">' + (SHOW_AMBER_ONLY ? 'No amber items currently awaiting confirmation.' : 'No matching criteria.') + '</p>';

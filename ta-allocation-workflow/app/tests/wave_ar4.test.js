@@ -275,7 +275,7 @@ test('AR4: all four READMEs use agreed page names, plain roles, and up-to-date T
 
   assert(taEval.includes('Graduate Program Coordinator (GPC)'), 'TA Eval README expands GPC');
   assert(taEval.includes('`TOKEN_TTL_DAYS` (`90`)'), 'TA Eval README fixes stale 30-day TTL');
-  assert(taEval.includes('rotating 90-day personal links'), 'TA Eval Privacy Policy fixes stale 30-day TTL');
+  assert(/rotating 90-day\s+personal links/.test(taEval), 'TA Eval Privacy Policy fixes stale 30-day TTL');
   assert(taEval.includes('minimalist plain-prose email') && taEval.includes('#8A5A00'), 'TA Eval README keeps wave_x invariants');
 });
 

@@ -174,9 +174,14 @@
     if (r.options.length) h += '<div class="box"><strong>Major options found on their pages</strong><ul class="results">' + r.options.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
       '</ul>If an option shows 0 Core, open Advanced and add the heading its page uses for its core list, then run Set up again.</div>';
     h += '<div class="box"><strong>Data Check:</strong> ' + esc(r.dataCheck) + ' See the Data Check tab.</div>';
-    if (r.webAppUrl) {
+    function safeHttpsUrl(u) {
+      var s = String(u == null ? '' : u).trim();
+      return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+    }
+    var safeWebApp = safeHttpsUrl(r.webAppUrl);
+    if (safeWebApp) {
       // Already published: the page picks up spreadsheet changes by itself; only script changes need a new version.
-      h += '<h2>Your web page</h2><div class="box">Published at <a href="' + esc(r.webAppUrl) + '" target="_blank" rel="noopener">' + esc(r.webAppUrl) + '</a>. ' +
+      h += '<h2>Your web page</h2><div class="box">Published at <a href="' + esc(safeWebApp) + '" target="_blank" rel="noopener noreferrer">' + esc(safeWebApp) + '</a>. ' +
         'It shows the new settings straight away. After changing the scripts, update it with <strong>Deploy &gt; Manage deployments</strong>, the pencil icon, <strong>New version</strong> (README, Part 4). ' +
         'Do not use <strong>New deployment</strong>: it makes a different address.</div>';
     } else {
@@ -209,7 +214,10 @@
     $('core').value = s.phrases.core.join('\n'); $('reqd').value = s.phrases.reqd.join('\n'); $('aprvd').value = s.phrases.aprvd.join('\n');
     $('planningTemplateId').value = s.planningTemplateId || '';
     $('webAppUrl').value = s.webAppUrl || '';
-    if (s.webAppUrl) { $('openUrl').href = s.webAppUrl; $('openUrl').style.display = ''; }
+    if (s.webAppUrl && /^https:\/\/[^\s"'<>]+$/i.test(String(s.webAppUrl).trim())) {
+      $('openUrl').href = String(s.webAppUrl).trim();
+      $('openUrl').style.display = '';
+    }
     var b = '';
     if (st.owner.sharedDrive && st.owner.isOwner) b += '<div class="banner">This spreadsheet is on a Shared Drive, so it has no owner. If you run Set up, the monthly update will run as you (' + esc(st.owner.me) + ').</div>';
     if (!st.owner.isOwner) b += '<div class="banner">Only the spreadsheet\'s owner (' + esc(st.owner.owner || 'unknown') + ') can run Set up, because the monthly update belongs to whoever runs it. You are signed in as ' + esc(st.owner.me || 'unknown') + '.</div>';

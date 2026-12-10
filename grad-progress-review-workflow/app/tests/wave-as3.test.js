@@ -250,10 +250,13 @@ test('AS3: the next step puts overdue first, then not started, then says nothing
 
 test('AS3: "+ Add To-Do" on a note row adds to that note instead of opening Quick Add', () => {
   const rows = pageFunction('buildRecentNotesRowsHtml');
-  assert.ok(rows.includes("onclick=\"openGpaAddTodoModal(\\'' + esc(nid) + '\\')\""));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-gpa-action + delegated listener
+  assert.ok(rows.includes('data-gpa-action="add-todo" data-note-id="\' + esc(nid) + \'"'));
   // An old note with no id cannot take a to-do: its button opens Quick Add and says it makes a new note.
   assert.ok(rows.includes('const addTodoBtnHtml = nid\n'), 'the choice of button depends on the note having an id');
-  assert.ok(rows.includes('openQuickAddForStudent(') && rows.includes('>+ New Note with To-Do</button>'));
+  assert.ok(rows.includes('data-gpa-action="quick-add-student"') && rows.includes('>+ New Note with To-Do</button>'));
+  assert.ok(todosPage.includes("else if (action === 'add-todo') {\n          openGpaAddTodoModal("));
+  assert.ok(todosPage.includes("else if (action === 'quick-add-student') {\n          openQuickAddForStudent("));
   assert.ok(rows.includes('which saves a new note with the to-do'));
   const submit = pageFunction('submitGpaAddTodoModal');
   assert.ok(submit.includes('.addGpaTodoForNote({'));

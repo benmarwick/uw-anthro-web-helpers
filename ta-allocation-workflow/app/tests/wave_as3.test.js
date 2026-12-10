@@ -439,7 +439,9 @@ test('Strip: the Policy 3.7 item keeps what the old banner had (dates, form open
   assert(item.text.includes('overdue by 8 days') && item.text.includes('eligible to TA'));
   assert.strictEqual(item.tone, 'bad', 'An overdue case stands out');
   const html = api.buildAttentionStripHtml(profile, TODAY);
-  assert(html.includes('data-attention="policy37" onclick="openPolicy37Section()"'), 'It opens the section with its form, as the banner did');
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-sp-action="attention-item" + delegated listener
+  assert(html.includes('data-attention="policy37" data-sp-action="attention-item"'), 'It opens the section with its form, as the banner did');
+  assert(profilePage.includes("if (btn.getAttribute('data-attention') === 'policy37') openPolicy37Section();"));
   const opener = pageFunction(profilePage, 'openPolicy37Section');
   assert(opener.includes("setProfileTab('reviews');") && opener.includes('togglePolicy37Composer(true);'));
   // Every section the strip points to exists, under the tab the strip names.

@@ -185,14 +185,15 @@ test('Toggle: "In progress" is a button only when set by hand, and turning it of
 
   const byCounts = rowOf(html, 'facultyReview');
   assert(byCounts.includes('<span class="tag in-progress" data-tip="Worked out from the counts for A3.">In progress</span>'));
-  assert(!byCounts.includes('toggleWorkflowTaskInProgress'), 'A task in progress by its counts has nothing to turn off');
+  assert(!byCounts.includes('toggle-task-in-progress'), 'A task in progress by its counts has nothing to turn off');
 
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-launch-action="toggle-task-in-progress" + delegated listener
   const byHand = rowOf(html, 'courseFeedback');
-  assert(byHand.includes("toggleWorkflowTaskInProgress('courseFeedback','auto',this)"), 'Turning the toggle off asks for automatic');
+  assert(byHand.includes('data-launch-action="toggle-task-in-progress" data-task-key="courseFeedback" data-next-state="auto"'), 'Turning the toggle off asks for automatic');
   assert(byHand.includes('data-tip="Set by hand. Click to turn this off; Q4 then follows its counts again."'));
 
   const notStarted = rowOf(html, 'applicationsAndFunding');
-  assert(notStarted.includes("toggleWorkflowTaskInProgress('applicationsAndFunding','in_progress',this)"));
+  assert(notStarted.includes('data-launch-action="toggle-task-in-progress" data-task-key="applicationsAndFunding" data-next-state="in_progress"'));
   assert(notStarted.includes('class="status-toggle-btn quiet uw-adv-only"'), '"Set in progress" stays an Advanced control');
 
   assert(!readApp('LaunchPage.html').includes("\\'idle\\',this)"), 'The page never asks to save "idle" any more');

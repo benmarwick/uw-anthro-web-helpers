@@ -160,12 +160,25 @@ function requireDirectRun_(e) {
   throw new Error('This can only be run from the forecast spreadsheet (its menus or the script editor).');
 }
 
+/* Wave AW Part 1 (SEC-06): Allow only https:// URLs without control chars or quotes. */
+function safeForecastUrl_(url) {
+  const s = String(url == null ? '' : url).trim();
+  if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
 /* For the web pages: the values they show. No sheet IDs. */
 function getPageSettings() {
   const s = settings_();
   const catalogLinks = {}, optionLinks = {};
-  s.prefixes.forEach(function(p) { if (p.catalogUrl) catalogLinks[p.prefix] = p.catalogUrl; });
-  s.options.forEach(function(o) { optionLinks[o.code] = o.url; });
+  s.prefixes.forEach(function(p) {
+    const safeCat = safeForecastUrl_(p.catalogUrl);
+    if (safeCat) catalogLinks[p.prefix] = safeCat;
+  });
+  s.options.forEach(function(o) {
+    const safeOpt = safeForecastUrl_(o.url);
+    if (safeOpt) optionLinks[o.code] = safeOpt;
+  });
   return { department: s.department, subtitle: s.subtitle, prefixes: s.prefixes.map(function(p) { return p.prefix; }),
            catalogLinks: catalogLinks, optionLinks: optionLinks, genEd: s.genEd };
 }

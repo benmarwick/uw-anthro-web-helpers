@@ -1103,7 +1103,17 @@ function importLegacyDryRunCycle(legacySheetId, options) {
  * Refuses to delete any non-dry-run cycle.
  */
 function cleanupDryRunCycle(cycleId) {
-  const actor = assertAdmin_();
+  const settingsPre = getSettings_();
+  const actor = (typeof assertGpc_ === 'function')
+    ? assertGpc_(settingsPre)
+    : (function () {
+        const a = assertAdmin_();
+        const gpcEm = String((settingsPre && settingsPre.GPC_EMAIL) || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+        if (!gpcEm || String(a || '').trim().toLowerCase() !== gpcEm) {
+          throw new Error('Access denied: only the Graduate Program Coordinator (' + (gpcEm || 'GPC_EMAIL') + ') may remove a test cycle or change Safe Mode.');
+        }
+        return a;
+      })();
   const targetCycleId = String(cycleId || '2026-27-DRYRUN').trim();
   const cycles = readTabObjects_(CONFIG.TABS.CYCLES);
   const targetRow = cycles.find(function (c) { return String(c.Cycle_ID || '').trim() === targetCycleId; });
@@ -1231,9 +1241,18 @@ function quartersMatchForPromote_(rowQuarter, targetQuarter, cycleId) {
  * to a live YYYY-YY production cycle across all 8 operational cycle tabs.
  */
 function promoteDryRunCycleToLive(dryRunCycleId, liveCycleId, options) {
-  const actor = assertAdmin_();
   const opts = options || {};
   const settings = getSettings_();
+  const actor = (typeof assertGpc_ === 'function')
+    ? assertGpc_(settings)
+    : (function () {
+        const a = assertAdmin_();
+        const gpcEm = String((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+        if (!gpcEm || String(a || '').trim().toLowerCase() !== gpcEm) {
+          throw new Error('Access denied: only the Graduate Program Coordinator (' + (gpcEm || 'GPC_EMAIL') + ') may promote a test cycle to live.');
+        }
+        return a;
+      })();
   const fromCycleId = String(dryRunCycleId || settings.ACTIVE_CYCLE_ID || '').trim();
   const targetLiveId = String(liveCycleId || deriveLiveCycleIdFromDryRun_(fromCycleId) || '').trim();
 

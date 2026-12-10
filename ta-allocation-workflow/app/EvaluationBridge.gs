@@ -2861,7 +2861,16 @@ function submitSafeModeTaResponse(token, payload) {
   }
 
   const p = payload || {};
-  const tsUrl = String(p.timesheetUrl || row.Timesheet_URL || '').trim();
+  const rawTsUrl = String(p.timesheetUrl || row.Timesheet_URL || '').trim();
+  let tsUrl = '';
+  if (rawTsUrl) {
+    tsUrl = typeof safeHref_ === 'function'
+      ? safeHref_(rawTsUrl, { googleDocsOnly: true })
+      : (/^https:\/\/(docs|drive)\.google\.com\/[^\s"'<>]+$/i.test(rawTsUrl) ? rawTsUrl : '');
+    if (!tsUrl) {
+      throw new Error('Timesheet URL must be a valid Google Docs or Google Drive https:// link.');
+    }
+  }
   const tsConfirmed = Boolean(p.timesheetConfirmed || tsUrl);
   if (!tsConfirmed) {
     throw new Error('Please confirm your weekly TA timesheet before advancing to instructor final sign-off.');

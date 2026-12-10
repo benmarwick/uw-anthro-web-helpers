@@ -504,6 +504,13 @@ function escapeHtmlCore_(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/* Wave AW Part 1 (SEC-05): Strict URL allowlist for email links (blocks javascript:/data:). */
+function safeEmailUrlCore_(u) {
+  var s = String(u == null ? '' : u).trim();
+  if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+  return /^(https?:\/\/|mailto:)[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
 /* [label](url) -> HTML link / plain "label <url>". Everything else is escaped for HTML. */
 function renderInline_(s, html, linkColor) {
   var color = linkColor || '#1B365D';
@@ -511,7 +518,12 @@ function renderInline_(s, html, linkColor) {
   while ((m = re.exec(s))) {
     var before = s.slice(last, m.index);
     out += html ? escapeHtmlCore_(before) : before;
-    out += html ? '<a href="' + escapeHtmlCore_(m[2]) + '" style="color:' + color + ';font-weight:bold;">' + escapeHtmlCore_(m[1]) + '</a>' : m[1] + ' <' + m[2] + '>';
+    var safeUrl = safeEmailUrlCore_(m[2]);
+    if (safeUrl) {
+      out += html ? '<a href="' + escapeHtmlCore_(safeUrl) + '" style="color:' + color + ';font-weight:bold;">' + escapeHtmlCore_(m[1]) + '</a>' : m[1] + ' <' + safeUrl + '>';
+    } else {
+      out += html ? escapeHtmlCore_(m[1]) : m[1];
+    }
     last = re.lastIndex;
   }
   var rest = s.slice(last);
@@ -557,25 +569,26 @@ function renderEmailTemplate_(id, params, common) {
     text.push(renderInline_(para, false, sys.color), '');
     html.push('<p>' + renderInline_(para, true, sys.color) + '</p>');
   });
-  if (t.cta && t.cta.url) {
-    text.push(t.cta.label + ' <' + t.cta.url + '>', '');
+  var safeCtaUrl = t.cta && t.cta.url ? safeEmailUrlCore_(t.cta.url) : '';
+  if (safeCtaUrl) {
+    text.push(t.cta.label + ' <' + safeCtaUrl + '>', '');
     html.push(
-      '<p style="margin:22px 0 8px;"><a href="' + escapeHtmlCore_(t.cta.url) +
+      '<p style="margin:22px 0 8px;"><a href="' + escapeHtmlCore_(safeCtaUrl) +
       '" style="display:inline-block;padding:12px 22px;background:' + sys.color +
       ';color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">' + escapeHtmlCore_(t.cta.label) + '</a></p>' +
-      '<p style="font-size:13px;color:#555;margin-top:0;">Or copy this link: <a href="' + escapeHtmlCore_(t.cta.url) +
-      '" style="color:' + sys.color + ';word-break:break-all;">' + escapeHtmlCore_(t.cta.url) + '</a></p>'
+      '<p style="font-size:13px;color:#555;margin-top:0;">Or copy this link: <a href="' + escapeHtmlCore_(safeCtaUrl) +
+      '" style="color:' + sys.color + ';word-break:break-all;">' + escapeHtmlCore_(safeCtaUrl) + '</a></p>'
     );
   }
   if (t.signoff.length) {
     text.push(t.signoff.join('\n'), '');
     html.push('<p>' + t.signoff.map(escapeHtmlCore_).join('<br>') + '</p>');
   }
-  var footer = 'UW Department of Anthropology · ' + sys.name + ' · Privacy notice <' + common.privacyUrl + '> · Reference: ' + common.reference + '. Replies to this email go to ' + common.gpcName + '.';
+  var safePrivUrl = safeEmailUrlCore_(common.privacyUrl);
+  var footer = 'UW Department of Anthropology · ' + sys.name + (safePrivUrl ? (' · Privacy notice <' + safePrivUrl + '>') : '') + ' · Reference: ' + common.reference + '. Replies to this email go to ' + common.gpcName + '.';
   text.push('--', footer);
   html.push('<hr style="border:none;border-top:1px solid #ddd;"><p style="font-size:12px;color:#666;">UW Department of Anthropology · ' +
-    escapeHtmlCore_(sys.name) + ' · <a href="' +
-    escapeHtmlCore_(common.privacyUrl) + '" style="color:' + sys.color + ';">Privacy notice</a> · Reference: ' + escapeHtmlCore_(common.reference) +
+    escapeHtmlCore_(sys.name) + (safePrivUrl ? (' · <a href="' + escapeHtmlCore_(safePrivUrl) + '" style="color:' + sys.color + ';">Privacy notice</a>') : '') + ' · Reference: ' + escapeHtmlCore_(common.reference) +
     '. Replies to this email go to ' + escapeHtmlCore_(common.gpcName) + '.</p></div>');
   return { subject: t.subject, text: text.join('\n'), html: html.join(''), senderName: sys.sender };
 }

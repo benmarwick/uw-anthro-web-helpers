@@ -1,0 +1,187 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const APP_DIR = path.join(__dirname, '..');
+const readApp = (name) => fs.readFileSync(path.join(APP_DIR, name), 'utf8');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    console.log('  PASS:', name);
+    passed++;
+  } catch (e) {
+    console.error('  FAIL:', name);
+    console.error('       ', e && e.stack ? e.stack : e);
+    failed++;
+  }
+}
+
+function loadVm(files, extras) {
+  const ctx = Object.assign({
+    console,
+    Date,
+    Math,
+    JSON,
+    RegExp,
+    Error,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    encodeURIComponent,
+    decodeURIComponent,
+    Session: { getScriptTimeZone: () => 'America/Los_Angeles' },
+    Utilities: {
+      formatDate: (d) => new Date(d).toISOString().slice(0, 10)
+    }
+  }, extras || {});
+  vm.createContext(ctx);
+  files.forEach((f) => vm.runInContext(readApp(f), ctx, { filename: f }));
+  return ctx;
+}
+
+console.log('Wave AW Part 1 Security Tests (Graduate Review)');
+
+// --- SEC-03: Decouple global isAdmin_() from external TA Allocation sheet ---
+
+test('SEC-03: Config.gs declares ADDITIONAL_ADMIN_EMAILS and isAdmin_ does NOT trust syncedAdvisorEmailsSafe_', () => {
+  const cfgSrc = readApp('Config.gs');
+  assert(cfgSrc.includes('ADDITIONAL_ADMIN_EMAILS:'), 'Config.gs must declare ADDITIONAL_ADMIN_EMAILS');
+
+  const secSrc = readApp('Security.gs');
+  const isAdminStart = secSrc.indexOf('function isAdmin_(email)');
+  const isAdminEnd = secSrc.indexOf('\nfunction ', isAdminStart + 10);
+  const isAdminBody = secSrc.slice(isAdminStart, isAdminEnd);
+  assert(!isAdminBody.includes('syncedAdvisorEmailsSafe_'), 'isAdmin_() must not consult external TA Allocation sheet');
+  assert(isAdminBody.includes('localScriptAdminEmails_'), 'isAdmin_() must support local ScriptProperties GPR_ADMIN_EMAILS');
+
+  const props = { GPR_ADMIN_EMAILS: 'localadmin@uw.edu' };
+  const ctx = loadVm(['Security.gs'], {
+    PDF_FIELDS_: { student: [], advisor: [] },
+    C_: () => ({
+      ADMIN_EMAIL: 'advisor@uw.edu',
+      GPC_EMAIL: 'gpc@uw.edu',
+      ADDITIONAL_ADMIN_EMAILS: 'chair@uw.edu',
+      TESTING_MODE: false,
+      TESTING_BYPASS_EMAILS: []
+    }),
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: (k) => props[k] || '' })
+    },
+    CacheService: {
+      getScriptCache: () => ({ get: () => JSON.stringify(['external-attacker@uw.edu']), put: () => {} })
+    },
+    normEmail_: (e) => String(e || '').trim().toLowerCase()
+  });
+
+  assert.strictEqual(ctx.isAdmin_('advisor@uw.edu'), true);
+  assert.strictEqual(ctx.isAdmin_('chair@uw.edu'), true);
+  assert.strictEqual(ctx.isAdmin_('localadmin@uw.edu'), true);
+  assert.strictEqual(ctx.isAdmin_('external-attacker@uw.edu'), false, 'External TA Allocation sheet must not grant Graduate Review admin access');
+});
+
+// --- SEC-04: CoreEmail URL allowlist & GpaTodosPage XSS hardening ---
+
+test('SEC-04: CoreEmail safeEmailUrlCore_ blocks javascript:/data: in inline markdown links, CTA, and footer', () => {
+  const ctx = loadVm(['CoreEmail.gs']);
+  assert.strictEqual(ctx.safeEmailUrlCore_('https://uw.edu/anthro'), 'https://uw.edu/anthro');
+  assert.strictEqual(ctx.safeEmailUrlCore_('mailto:gpc@uw.edu'), 'mailto:gpc@uw.edu');
+  assert.strictEqual(ctx.safeEmailUrlCore_('javascript:alert(1)'), '');
+  assert.strictEqual(ctx.safeEmailUrlCore_('data:text/html,evil'), '');
+
+  const renderedBad = ctx.renderInline_('[Click](javascript:alert(1))', true);
+  assert(!renderedBad.includes('<a '), 'renderInline_ must not render anchor for javascript: URL');
+  assert(!renderedBad.includes('javascript:'), 'javascript: scheme must not appear in rendered HTML');
+
+  const renderedGood = ctx.renderInline_('[Portal](https://script.google.com/macros/s/test/exec)', true);
+  assert(renderedGood.includes('href="https://script.google.com/macros/s/test/exec"'));
+});
+
+test('SEC-04: zero esc()-in-inline-JS-handler patterns remain across Graduate Review HTML templates', () => {
+  const htmlFiles = fs.readdirSync(APP_DIR).filter((f) => f.endsWith('.html'));
+  const offenders = [];
+  const re = /on(?:click|change|input|keydown)="[^"\r\n]*\\?'\s*\+\s*esc\(/i;
+  htmlFiles.forEach((f) => {
+    const lines = readApp(f).split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      if (re.test(line)) offenders.push(f + ':' + (idx + 1));
+    });
+  });
+  assert.deepStrictEqual(offenders, [], 'Found inline JS handler interpolating esc(): ' + offenders.join(', '));
+});
+
+// --- SEC-05: AdvisingService input validation & attachment URL allowlist ---
+
+test('SEC-05: AdvisingService advIsoDate_, advSafeUrl_, advSafeDriveId_, and advParseAttachments_ reject malicious values', () => {
+  const ctx = loadVm(['AdvisingService.gs'], {
+    C_: () => ({ SHEETS: {} })
+  });
+
+  // advIsoDate_ returns '' on unparseable / injection strings
+  assert.strictEqual(ctx.advIsoDate_('2026-12-10'), '2026-12-10');
+  assert.strictEqual(ctx.advIsoDate_("');alert(1);//"), '');
+  assert.strictEqual(ctx.advIsoDate_('not-a-date'), '');
+
+  // advSafeUrl_ & advSafeDriveId_
+  assert.strictEqual(ctx.advSafeUrl_('https://drive.google.com/file/d/abc123/view'), 'https://drive.google.com/file/d/abc123/view');
+  assert.strictEqual(ctx.advSafeUrl_('javascript:alert(1)'), '');
+  assert.strictEqual(ctx.advSafeDriveId_('1AbC_dEf-90'), '1AbC_dEf-90');
+  assert.strictEqual(ctx.advSafeDriveId_('abc" onclick="alert(1)'), '');
+
+  // advParseAttachments_ strips malicious URLs and malformed file IDs
+  const parsed = ctx.advParseAttachments_({
+    Attachments_JSON: JSON.stringify([
+      { fileId: '1GoodFileId_12345', fileName: 'committee.pdf', url: 'https://drive.google.com/file/d/1GoodFileId_12345/view' },
+      { fileId: 'bad"id', fileName: 'xss.pdf', url: 'javascript:alert(1)' }
+    ])
+  });
+  assert.strictEqual(parsed.length, 1);
+  assert.strictEqual(parsed[0].fileId, '1GoodFileId_12345');
+});
+
+test('SEC-05: quickAddGpaMeetingNote rejects invalid studentEmail, meetingDate, and todo dueDate', () => {
+  const ctx = loadVm(['AdvisingService.gs'], {
+    assertAdminOrGpc_: () => 'advisor@uw.edu',
+    advWithLock_: (fn) => fn(),
+    advEnsureSheetHeaders_: () => {},
+    nowIso_: () => '2026-12-10T12:00:00.000Z',
+    getSheetCached_: () => ({
+      getLastRow: () => 1,
+      getLastColumn: () => 5,
+      getRange: () => ({ getValues: () => [['Note_ID']], setValues: () => {} })
+    }),
+    readTable_: () => [],
+    C_: () => ({ SHEETS: { STUDENTS: 'Students', GPA_MEETING_NOTES: 'GPA_Meeting_Notes', GPA_TODO_ITEMS: 'GPA_Todo_Items' } })
+  });
+
+  assert.throws(() => ctx.quickAddGpaMeetingNote({
+    studentEmail: "bad@evil.com');alert(1)//",
+    noteText: 'Met with student'
+  }), /@uw\.edu/i);
+
+  assert.throws(() => ctx.quickAddGpaMeetingNote({
+    studentEmail: 'stu@uw.edu',
+    meetingDate: "2026-01-01');alert(1)//",
+    noteText: 'Met with student'
+  }), /YYYY-MM-DD/i);
+
+  assert.throws(() => ctx.quickAddGpaMeetingNote({
+    studentEmail: 'stu@uw.edu',
+    meetingDate: '2026-12-10',
+    noteText: 'Met with student',
+    todos: [{ taskText: 'Submit form', dueDate: 'not-a-date' }]
+  }), /YYYY-MM-DD/i);
+});
+
+console.log('\nWave AW Part 1 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
+if (failed > 0) process.exit(1);

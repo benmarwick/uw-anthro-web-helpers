@@ -9,6 +9,7 @@ const CONFIG = {
   ARCHIVE_FOLDER_ID: '1OJjLmo2DU12-v1lh87-4X07LHvpGvfK6',  // Drive folder for PDFs and CV uploads, owned by the owner account
   APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec',  // the web app deployment
   ADMIN_EMAIL: 'agp-advisor@uw.edu',  // Graduate Student Administrator: runs menus and the Roster page; gets "not my course" notices
+  ADDITIONAL_ADMIN_EMAILS: '',        // optional comma-separated local UW admin emails (also configurable via ScriptProperties GPR_ADMIN_EMAILS)
   GPC_EMAIL: 'bmarwick@uw.edu',     // Graduate Program Coordinator; also owns the script, the spreadsheets and the triggers
   GPC_NAME: 'Ben Marwick',          // signs every email
   ADVISOR_NAME: '',                 // optional: Graduate Program Advisor name for Pacific greeting on Roster

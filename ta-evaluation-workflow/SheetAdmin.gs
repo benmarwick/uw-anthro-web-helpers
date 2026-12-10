@@ -20,6 +20,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Protect Admin Sheets', 'protectAdminSheetsNow')
     .addItem('Regenerate Token for Evaluation', 'regenerateTokenPrompt')
+    .addItem('Regenerate PDF for Evaluation', 'regeneratePdfPrompt')
     .addItem('Unlock & Extend Open Evaluations', 'unlockAndExtendOpenEvaluations')
     .addItem('Fix Corrupted Task Keys', 'fixCorruptedTaskKeys')
     .addSeparator()
@@ -381,6 +382,39 @@ function regenerateTokenPrompt() {
       ui.alert('Evaluation not found: ' + evaluationId);
     }
   } catch (e) {}
+}
+
+/**
+ * SEC-07: Owner-only Sheets menu replacement for the removed GET ?action=regen_pdf endpoint.
+ */
+function regeneratePdfPrompt() {
+  assertOwner_();
+  try {
+    const ui = SpreadsheetApp.getUi();
+    const response = ui.prompt('Regenerate PDF', 'Enter Evaluation ID:', ui.ButtonSet.OK_CANCEL);
+    if (response.getSelectedButton() !== ui.Button.OK) return;
+
+    const evaluationId = response.getResponseText().trim();
+    if (!evaluationId) {
+      ui.alert('Evaluation ID is required.');
+      return;
+    }
+
+    const row = findRowByEvaluationId_(evaluationId);
+    if (!row) {
+      ui.alert('Evaluation ID not found: ' + evaluationId);
+      return;
+    }
+
+    const result = generateAndDistributePdf_(row, { enqueue: false, forceRebuild: true });
+    if (result && result.success) {
+      ui.alert('PDF Regenerated for ' + evaluationId + '\n\nFile URL:\n' + (result.fileUrl || result.fileId || 'Created'));
+    } else {
+      ui.alert('PDF regeneration failed for ' + evaluationId + ':\n' + ((result && result.error) || 'Unknown error'));
+    }
+  } catch (e) {
+    Logger.log('regeneratePdfPrompt error: ' + e.message);
+  }
 }
 
 /* Reopens any legacy ESCALATED rows and extends Token_Expiry in-place (keeping existing emailed

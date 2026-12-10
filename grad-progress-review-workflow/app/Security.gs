@@ -91,13 +91,28 @@ function syncedAdvisorEmailsSafe_() {
   return list;
 }
 
+/* Wave AW Part 1 (SEC-03): Global isAdmin_() is strictly local to Graduate Review
+   (Config.gs ADMIN_EMAIL / ADDITIONAL_ADMIN_EMAILS + ScriptProperties GPR_ADMIN_EMAILS)
+   and NEVER grants global admin access from the external TA Allocation spreadsheet. */
+function localScriptAdminEmails_() {
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
+      const props = PropertiesService.getScriptProperties();
+      const raw = props && typeof props.getProperty === 'function' ? props.getProperty('GPR_ADMIN_EMAILS') : '';
+      return parseAdminEmailList_(raw);
+    }
+  } catch (e) {}
+  return [];
+}
+
 function isAdmin_(email) {
   if (!email) return false;
   const em = normEmail_(email);
   if (!em) return false;
-  const cfgList = parseAdminEmailList_(C_().ADMIN_EMAIL).concat(parseAdminEmailList_(C_().ADDITIONAL_ADMIN_EMAILS));
-  if (cfgList.indexOf(em) !== -1) return true;
-  return syncedAdvisorEmailsSafe_().indexOf(em) !== -1;
+  const cfgList = parseAdminEmailList_(C_().ADMIN_EMAIL)
+    .concat(parseAdminEmailList_(C_().ADDITIONAL_ADMIN_EMAILS))
+    .concat(localScriptAdminEmails_());
+  return cfgList.indexOf(em) !== -1;
 }
 function isGpc_(email) { return !!email && email === normEmail_(C_().GPC_EMAIL); }
 function isAlternate_(email) { return !!email && email === normEmail_(C_().ALTERNATE_EMAIL); }

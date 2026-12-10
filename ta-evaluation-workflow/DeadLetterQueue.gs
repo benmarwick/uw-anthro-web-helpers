@@ -190,13 +190,44 @@ function executeEscalationRetry_(payload) {
   rawSendEmail_(payload.emailParams || payload);
 }
 
+function fileInArchiveFolder_(file, archiveFolderId) {
+  if (!file || !archiveFolderId) return false;
+  try {
+    if (typeof file.isTrashed === 'function' && file.isTrashed()) return false;
+    if (typeof file.getParents !== 'function') return false;
+    const parents = file.getParents();
+    while (parents && parents.hasNext()) {
+      const parent = parents.next();
+      if (parent && typeof parent.getId === 'function' && parent.getId() === archiveFolderId) {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
 function executeCompletionRetry_(payload) {
-  const { profEmail, taEmail, subject, htmlBody, body, fileId, evaluationId } = payload;
-  const cc = payload.cc !== undefined ? payload.cc : completionCc_(profEmail, taEmail);
+  const { subject, htmlBody, body, evaluationId } = payload || {};
+  // SEC-02: Never trust fileId or recipient emails from mutable Dead_Letter_Queue Payload_JSON.
+  // Resolve authoritative row & finalPdfFileId from the master sheet and verify folder membership.
+  const row = (evaluationId && typeof findRowByEvaluationId_ === 'function')
+    ? findRowByEvaluationId_(evaluationId)
+    : null;
+  if (!row) {
+    throw new Error('Cannot retry completion email: master row not found for ' + String(evaluationId || '(missing ID)'));
+  }
+  const profEmail = row.profEmail;
+  const taEmail = row.taEmail;
+  const cc = completionCc_(profEmail, taEmail);
+  const authFileId = String(row.finalPdfFileId || '').trim();
+  const archiveFolderId = String(C_().ARCHIVE_FOLDER_ID || '').trim();
   let pdfBlob = null;
-  if (fileId) {
+  if (authFileId && archiveFolderId) {
     try {
-      pdfBlob = DriveApp.getFileById(fileId).getBlob().getAs('application/pdf');
+      const file = DriveApp.getFileById(authFileId);
+      if (fileInArchiveFolder_(file, archiveFolderId)) {
+        pdfBlob = file.getBlob().getAs('application/pdf');
+      }
     } catch (e) {
       pdfBlob = null;
     }

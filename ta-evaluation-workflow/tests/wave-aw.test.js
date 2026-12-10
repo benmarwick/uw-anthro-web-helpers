@@ -1,0 +1,224 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const ROOT = path.join(__dirname, '..');
+const readGs = (name) => fs.readFileSync(path.join(ROOT, name), 'utf8');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    console.log('  PASS:', name);
+    passed++;
+  } catch (e) {
+    console.error('  FAIL:', name);
+    console.error('       ', e && e.stack ? e.stack : e);
+    failed++;
+  }
+}
+
+function loadVm(files, extras) {
+  const ctx = Object.assign({
+    console,
+    Date,
+    Math,
+    JSON,
+    RegExp,
+    Error,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    Logger: { log: () => {} },
+    Utilities: {
+      getUuid: () => '11111111-2222-4333-8444-555555555555',
+      formatDate: () => 'December 10, 2026'
+    },
+    Session: { getScriptTimeZone: () => 'America/Los_Angeles' }
+  }, extras || {});
+  vm.createContext(ctx);
+  files.forEach((f) => vm.runInContext(readGs(f), ctx, { filename: f }));
+  return ctx;
+}
+
+console.log('Wave AW Part 1 Security Tests (TA Evaluation)');
+
+// --- SEC-02: Pin privileged Settings keys + validate DLQ file ownership ---
+
+test('SEC-02: Settings sheet cannot override pinned ADMIN_EMAIL, APP_URL, ARCHIVE_FOLDER_ID, TEMPLATE_DOC_ID, or SHEET_PROTECTION_ENABLED', () => {
+  const scriptProps = {
+    ADMIN_EMAIL: 'real-gpc@uw.edu',
+    APP_URL: 'https://script.google.com/a/macros/uw.edu/s/REALDEPLOYID/exec',
+    ARCHIVE_FOLDER_ID: 'REAL_ARCHIVE_FOLDER_123',
+    TEMPLATE_DOC_ID: 'REAL_TEMPLATE_DOC_456',
+    SHEET_PROTECTION_ENABLED: 'TRUE'
+  };
+  const tamperedSettingsRows = [
+    ['Setting', 'Value', 'Notes'],
+    ['ADMIN_EMAIL', 'attacker@uw.edu', ''],
+    ['APP_URL', 'https://evil.example/phish', ''],
+    ['ARCHIVE_FOLDER_ID', 'EVIL_FOLDER_999', ''],
+    ['TEMPLATE_DOC_ID', 'EVIL_DOC_999', ''],
+    ['SECURITY.SHEET_PROTECTION_ENABLED', 'FALSE', '']
+  ];
+
+  const ctx = loadVm(['Config.gs'], {
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperties: () => Object.assign({}, scriptProps),
+        getProperty: (k) => scriptProps[k] || null
+      })
+    },
+    SpreadsheetApp: {
+      openById: () => ({
+        getSpreadsheetTimeZone: () => 'America/Los_Angeles',
+        getSheetByName: () => ({
+          getLastRow: () => tamperedSettingsRows.length,
+          getDataRange: () => ({ getValues: () => tamperedSettingsRows })
+        })
+      })
+    }
+  });
+
+  const cfg = ctx.getConfig_();
+  assert.strictEqual(cfg.ADMIN_EMAIL, 'real-gpc@uw.edu');
+  assert.strictEqual(cfg.APP_URL, 'https://script.google.com/a/macros/uw.edu/s/REALDEPLOYID/exec');
+  assert.strictEqual(cfg.ARCHIVE_FOLDER_ID, 'REAL_ARCHIVE_FOLDER_123');
+  assert.strictEqual(cfg.TEMPLATE_DOC_ID, 'REAL_TEMPLATE_DOC_456');
+  assert.strictEqual(cfg.SECURITY.SHEET_PROTECTION_ENABLED, true);
+});
+
+test('SEC-02: DLQ executeCompletionRetry_ ignores tampered Payload_JSON fileId/recipients and requires file in ARCHIVE_FOLDER_ID', () => {
+  let sentTo = null;
+  let fetchedFileId = null;
+
+  const mockFile = (inArchive, trashed) => ({
+    isTrashed: () => trashed,
+    getParents: () => {
+      let yielded = false;
+      return {
+        hasNext: () => !yielded,
+        next: () => {
+          yielded = true;
+          return { getId: () => (inArchive ? 'REAL_ARCHIVE_FOLDER' : 'OTHER_FOLDER') };
+        }
+      };
+    },
+    getBlob: () => ({ getAs: () => ({ mockPdfBlob: true }) })
+  });
+
+  // Case 1: authoritative row has PDF inside ARCHIVE_FOLDER_ID — must send to authoritative row emails, ignoring payload
+  const ctxGood = loadVm(['DeadLetterQueue.gs'], {
+    getConfig_: () => ({ ARCHIVE_FOLDER_ID: 'REAL_ARCHIVE_FOLDER' }),
+    completionCc_: () => 'advisor@uw.edu',
+    mailOptions_: (o) => o,
+    findRowByEvaluationId_: () => ({
+      evaluationId: 'EVAL-1001',
+      profEmail: 'real-prof@uw.edu',
+      taEmail: 'real-ta@uw.edu',
+      finalPdfFileId: 'AUTH_PDF_123'
+    }),
+    DriveApp: {
+      getFileById: (id) => {
+        fetchedFileId = id;
+        return mockFile(true, false);
+      }
+    },
+    GmailApp: {
+      sendEmail: (to) => { sentTo = to; }
+    },
+    generateAndDistributePdf_: () => { throw new Error('Should not regenerate when archived PDF is valid'); }
+  });
+
+  ctxGood.executeCompletionRetry_({
+    evaluationId: 'EVAL-1001',
+    subject: 'Completed',
+    body: 'Body',
+    fileId: 'EXFIL_SENSITIVE_FILE_999',
+    profEmail: 'attacker@evil.com',
+    taEmail: 'attacker2@evil.com'
+  });
+  assert.strictEqual(fetchedFileId, 'AUTH_PDF_123', 'Must load authoritative finalPdfFileId, never payload.fileId');
+  assert.strictEqual(sentTo, 'real-prof@uw.edu,real-ta@uw.edu', 'Must email authoritative row recipients, never payload emails');
+
+  // Case 2: file outside ARCHIVE_FOLDER_ID must NOT be attached/emailed — falls back safely to PDF regeneration
+  let regeneratedFor = null;
+  const ctxOutside = loadVm(['DeadLetterQueue.gs'], {
+    getConfig_: () => ({ ARCHIVE_FOLDER_ID: 'REAL_ARCHIVE_FOLDER' }),
+    completionCc_: () => 'advisor@uw.edu',
+    mailOptions_: (o) => o,
+    findRowByEvaluationId_: () => ({
+      evaluationId: 'EVAL-1002',
+      profEmail: 'real-prof@uw.edu',
+      taEmail: 'real-ta@uw.edu',
+      finalPdfFileId: 'SENSITIVE_OTHER_FILE'
+    }),
+    DriveApp: { getFileById: () => mockFile(false, false) },
+    GmailApp: {
+      sendEmail: () => { throw new Error('Must never attach/email file outside ARCHIVE_FOLDER_ID'); }
+    },
+    generateAndDistributePdf_: (arg) => { regeneratedFor = arg.evaluationId; return { success: true }; }
+  });
+  ctxOutside.executeCompletionRetry_({ evaluationId: 'EVAL-1002' });
+  assert.strictEqual(regeneratedFor, 'EVAL-1002', 'Must fall back to regenerating PDF instead of attaching non-archive file');
+});
+
+// --- SEC-07: Remove state-mutating GET admin actions ---
+
+test('SEC-07: WebApp handleRequest_ refuses ?action=regen and ?action=regen_pdf even for admin', () => {
+  const webAppSrc = readGs('WebApp.gs');
+  assert(!webAppSrc.includes('function handleRegenToken_'), 'handleRegenToken_ must be removed');
+  assert(!webAppSrc.includes('function handleRegenPdf_'), 'handleRegenPdf_ must be removed');
+
+  const ctx = loadVm(['WebApp.gs'], {
+    getConfig_: () => ({ APP_URL: 'https://script.google.com/a/macros/uw.edu/s/test/exec' }),
+    isAdminUser_: () => true,
+    activeEmail_: () => 'gpc@uw.edu',
+    logWarn_: () => {},
+    ContentService: {
+      MimeType: { JSON: 'JSON', TEXT: 'TEXT' },
+      createTextOutput: (txt) => ({
+        body: txt,
+        setMimeType: function () { return this; }
+      })
+    }
+  });
+
+  const r1 = JSON.parse(ctx.handleRequest_({ parameter: { action: 'regen', evalId: 'EVAL-1001' } }).body);
+  assert.strictEqual(r1.success, false);
+  assert(/Google Sheets/i.test(r1.error));
+
+  const r2 = JSON.parse(ctx.handleRequest_({ parameter: { action: 'regen_pdf', evalId: 'EVAL-1001' } }).body);
+  assert.strictEqual(r2.success, false);
+  assert(/Google Sheets/i.test(r2.error));
+});
+
+test('SEC-07: SheetAdmin exposes owner-only regeneratePdfPrompt in onOpen menu', () => {
+  const adminSrc = readGs('SheetAdmin.gs');
+  assert(adminSrc.includes("addItem('Regenerate PDF for Evaluation', 'regeneratePdfPrompt')"));
+  const fnStart = adminSrc.indexOf('function regeneratePdfPrompt()');
+  assert(fnStart !== -1, 'regeneratePdfPrompt must be defined');
+  assert(adminSrc.slice(fnStart, fnStart + 120).includes('assertOwner_()'), 'regeneratePdfPrompt must enforce assertOwner_()');
+});
+
+// --- SEC-16: Rotate Secure_Token on Stage 3 prof_sign ---
+
+test('SEC-16: submitForm rotates Secure_Token on Stage 3 prof_sign too', () => {
+  const webAppSrc = readGs('WebApp.gs');
+  const start = webAppSrc.indexOf('function submitForm(');
+  const slice = webAppSrc.slice(start, start + 2600);
+  assert(!slice.includes("action !== 'prof_sign'"), 'shouldRotateToken must NOT exclude prof_sign');
+  assert(slice.includes('const shouldRotateToken = !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE;'));
+});
+
+console.log('\nWave AW Part 1 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
+if (failed > 0) process.exit(1);

@@ -119,7 +119,12 @@
 
   <script>
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
-    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
     function setBtnBusy(btnOrId, busy) {
       const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
       if (!btn) return;
@@ -340,8 +345,8 @@
         '<label for="chgNote_' + id + '">Note (optional), saved with the request</label>' +
         '<input id="chgNote_' + id + '">' +
         '<div style="display:flex;gap:8px;margin-top:10px">' +
-          '<button class="btn ok" onclick="applyWithChanges(\'' + id + '\', this)">Apply with these changes</button>' +
-          '<button class="btn secondary" onclick="toggleChangeForm(\'' + id + '\')">Cancel</button>' +
+          '<button class="btn ok" data-cur-action="apply-changes" data-req-id="' + id + '">Apply with these changes</button>' +
+          '<button class="btn secondary" data-cur-action="toggle-change" data-req-id="' + id + '">Cancel</button>' +
         '</div>' +
       '</div>';
     }
@@ -355,13 +360,13 @@
         : '<table><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>' + requestFieldRowsHtml(r) + '</tbody></table>';
       const changeBtnHtml = isRetire
         ? ''
-        : '<button class="btn secondary" onclick="toggleChangeForm(\'' + id + '\')" data-tip="Edit the proposed text yourself, then apply it. The instructor\'s request is kept as it was sent.">Change, then apply</button>';
+        : '<button class="btn secondary" data-cur-action="toggle-change" data-req-id="' + id + '" data-tip="Edit the proposed text yourself, then apply it. The instructor\'s request is kept as it was sent.">Change, then apply</button>';
       return '<div class="card" style="background:var(--bg)" id="req_' + id + '">' +
         '<div class="row"><div><strong>' + esc(r.Course_Code) + '</strong> <span class="pill">' + esc(REQUEST_TYPE_WORDS[r.Request_Type] || r.Request_Type) + '</span></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-          '<button class="btn ok" onclick="decide(\'' + id + '\',\'APPROVED\', this)">Approve and apply</button>' +
+          '<button class="btn ok" data-cur-action="decide" data-req-id="' + id + '" data-decision="APPROVED">Approve and apply</button>' +
           changeBtnHtml +
-          '<button class="btn danger" onclick="decide(\'' + id + '\',\'REJECTED\', this)">Reject</button>' +
+          '<button class="btn danger" data-cur-action="decide" data-req-id="' + id + '" data-decision="REJECTED">Reject</button>' +
         '</div></div>' +
         requestSenderHtml(r) +
         '<div class="muted" style="margin:6px 0"><strong>Reason given:</strong> ' + esc(r.Change_Rationale || 'None given') + '</div>' +
@@ -566,9 +571,12 @@
     function load() {
       google.script.run.withSuccessHandler(d => {
         if (d.masterLinks && d.masterLinks.part1DocUrl) {
+          const safeP1 = safeHref(d.masterLinks.part1DocUrl);
           const lp = document.getElementById('lnkPart1');
-          lp.href = d.masterLinks.part1DocUrl;
-          lp.style.display = 'inline-block';
+          if (lp && safeP1) {
+            lp.href = safeP1;
+            lp.style.display = 'inline-block';
+          }
         }
         if (d.latestSnapshot && d.latestSnapshot.publishedAt) {
           updatePublishButtonDate(d.latestSnapshot);
@@ -612,6 +620,18 @@
       }).withFailureHandler(err => {
         document.getElementById('reqList').textContent = typeof uwPlainError === 'function' ? uwPlainError(err, 'load the faculty request queue') : ('Error: ' + err.message);
       }).getCurationQueueData(VIEWED_CYCLE_ID);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__curationDelegated) {
+      window.__curationDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-cur-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-cur-action');
+        const reqId = btn.getAttribute('data-req-id') || '';
+        if (action === 'apply-changes') applyWithChanges(reqId, btn);
+        else if (action === 'toggle-change') toggleChangeForm(reqId);
+        else if (action === 'decide') decide(reqId, btn.getAttribute('data-decision') || '', btn);
+      });
     }
     load();
   </script>

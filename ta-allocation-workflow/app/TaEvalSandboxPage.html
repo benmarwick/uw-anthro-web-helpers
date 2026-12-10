@@ -142,13 +142,14 @@
       setBtnBusy(btn, true, 'Submitting Stage 1...');
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
+        const nextUrl = safeHref(res && res.nextFormUrl);
         document.getElementById('content').innerHTML =
           '<div class="msg-ok">' +
             '<strong>Stage 1 Instructor Evaluation Submitted (' + esc(res.evalId) + ')</strong><br>' +
             'Stage 2 TA Review email sent (Safe Mode) to <strong>' + esc(res.deliveredTo) + '</strong>.<br>' +
             '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn" onclick="advanceToToken(\'' + esc(res.nextToken) + '\')">Continue to Stage 2 (TA Review &amp; Timesheet) →</button>' +
-              '<a class="btn secondary" target="_blank" rel="noopener" href="' + esc(res.nextFormUrl) + '">Open Stage 2 in New Tab ↗</a>' +
+              '<button type="button" class="btn" data-eval-action="advance-token" data-next-token="' + esc(res.nextToken) + '">Continue to Stage 2 (TA Review &amp; Timesheet) →</button>' +
+              (nextUrl ? '<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="' + esc(nextUrl) + '">Open Stage 2 in New Tab ↗</a>' : '') +
             '</div>' +
           '</div>';
       }).withFailureHandler(e => {
@@ -177,13 +178,14 @@
       setBtnBusy(btn, true, 'Submitting Stage 2...');
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
+        const nextUrl = safeHref(res && res.nextFormUrl);
         document.getElementById('content').innerHTML =
           '<div class="msg-ok">' +
             '<strong>Stage 2 TA Review &amp; Timesheet Submitted (' + esc(res.evalId) + ')</strong><br>' +
             'Stage 3 Instructor Final Sign-Off email sent (Safe Mode) to <strong>' + esc(res.deliveredTo) + '</strong>.<br>' +
             '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn" onclick="advanceToToken(\'' + esc(res.nextToken) + '\')">Continue to Stage 3 (Instructor Final Sign-Off) →</button>' +
-              '<a class="btn secondary" target="_blank" rel="noopener" href="' + esc(res.nextFormUrl) + '">Open Stage 3 in New Tab ↗</a>' +
+              '<button type="button" class="btn" data-eval-action="advance-token" data-next-token="' + esc(res.nextToken) + '">Continue to Stage 3 (Instructor Final Sign-Off) →</button>' +
+              (nextUrl ? '<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="' + esc(nextUrl) + '">Open Stage 3 in New Tab ↗</a>' : '') +
             '</div>' +
           '</div>';
       }).withFailureHandler(e => {
@@ -209,8 +211,15 @@
       }).submitSafeModeProfFinalSign(CURRENT_TOKEN, { profFinalNotes: profFinalNotes });
     }
 
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
+
     function renderStageSummaryHtml(p, tsUrl) {
       const duties = Array.isArray(p.selectedDuties) ? p.selectedDuties : (Array.isArray(p.duties) ? p.duties : []);
+      const safeTsUrl = safeHref(tsUrl);
       return '<div class="summary-box">' +
         '<p><strong>Overall Rating:</strong> ' + esc(p.overallRating || 'Not entered yet') + '</p>' +
         '<p><strong>UW Policy 5.1 Observation:</strong> ' + (p.observationCompleted ? 'Confirmed' : 'Pending') +
@@ -223,7 +232,7 @@
           '<hr style="border:none;border-top:1px solid var(--border);margin:10px 0">' +
           '<p><strong>TA Written Response:</strong><br>' + esc(p.taResponseText || 'No additional comments.') + '</p>' +
           '<p><strong>Weekly Timesheet:</strong> ' + (p.timesheetConfirmed || p.timesheetUploaded ? 'Confirmed' : 'Pending') +
-            (tsUrl ? (' — <a target="_blank" rel="noopener" href="' + esc(tsUrl) + '" style="color:var(--primary);font-weight:600">Open Weekly Timesheet ↗</a>') : '') + '</p>'
+            (safeTsUrl ? (' — <a target="_blank" rel="noopener noreferrer" href="' + esc(safeTsUrl) + '" style="color:var(--primary);font-weight:600">Open Weekly Timesheet ↗</a>') : '') + '</p>'
         ) : '') +
       '</div>';
     }
@@ -254,6 +263,8 @@
       }).join('') + '</div>';
 
       const statusLabel = typeof uwHumanStatus === 'function' ? uwHumanStatus(actualStatus) : actualStatus;
+      const safeMetaTs = safeHref(DATA.timesheetUrl);
+      const safeMetaJd = safeHref(DATA.jobDescPdfUrl);
       const metaHtml = '<div class="meta-grid">' +
         '<div><strong>Evaluation ID:</strong> ' + esc(ev.evalId) + '</div>' +
         '<div><strong>Course &amp; Term:</strong> ' + esc(ev.courseCode) + ' (' + esc(ev.term) + ')</div>' +
@@ -261,8 +272,8 @@
         '<div><strong>TA:</strong> ' + esc(ev.taName || '—') + ' <span class="muted">(' + esc(ev.taEmail || '—') + ')</span></div>' +
         '<div><strong>Current Status:</strong> ' + esc(statusLabel) + '</div>' +
         '<div>' +
-          (DATA.timesheetUrl ? '<a target="_blank" rel="noopener" href="' + esc(DATA.timesheetUrl) + '" style="color:var(--primary);font-weight:600">Weekly Timesheet ↗</a>' : '<span class="muted">No timesheet URL</span>') +
-          (DATA.jobDescPdfUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(DATA.jobDescPdfUrl) + '" style="color:var(--primary);font-weight:600">Signed JD PDF ↗</a>' : '') +
+          (safeMetaTs ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMetaTs) + '" style="color:var(--primary);font-weight:600">Weekly Timesheet ↗</a>' : '<span class="muted">No timesheet URL</span>') +
+          (safeMetaJd ? ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(safeMetaJd) + '" style="color:var(--primary);font-weight:600">Signed JD PDF ↗</a>' : '') +
         '</div></div>';
 
       let adminBar = '';
@@ -278,11 +289,12 @@
 
       let bodyHtml = '';
       if (viewStatus === 'COMPLETED') {
+        const safePdfUrl = safeHref(ev.pdfUrl);
         bodyHtml =
           '<div class="msg-ok" style="margin-top:0;margin-bottom:14px">' +
             '<strong>Completed &amp; Signed by Both Parties (Safe Mode Test)</strong><br>' +
             'Watermarked PDF archived and emailed only to the Graduate Program Coordinator (not to the Graduate Program Advisor, agp-advisor@uw.edu).' +
-            (ev.pdfUrl ? '<div style="margin-top:10px"><a class="btn ok" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '">Download Signed Evaluation PDF →</a></div>' : '') +
+            (safePdfUrl ? '<div style="margin-top:10px"><a class="btn ok" target="_blank" rel="noopener noreferrer" href="' + esc(safePdfUrl) + '">Download Signed Evaluation PDF →</a></div>' : '') +
           '</div>' +
           renderStageSummaryHtml(p, DATA.timesheetUrl);
       } else if (viewStatus === 'PROF_EVAL_PENDING' || viewStatus === 'NOT_STARTED') {
@@ -362,6 +374,14 @@
       }).getSafeModeEvaluationFormData(CURRENT_TOKEN);
     }
 
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__taEvalSandboxDelegated) {
+      window.__taEvalSandboxDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-eval-action="advance-token"]') : null;
+        if (!btn) return;
+        advanceToToken(btn.getAttribute('data-next-token') || '');
+      });
+    }
     load();
   </script>
 </body>

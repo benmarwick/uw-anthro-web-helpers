@@ -5203,7 +5203,17 @@ function parseAdditionalAdminEmails_(rawInput) {
  * immediately propagating to outgoing email headers and portal admin access (Wave R7).
  */
 function saveGpcSettings(payload) {
-  const actor = assertAdmin_();
+  const prevCheck = getSettings_();
+  const actor = (typeof assertGpc_ === 'function')
+    ? assertGpc_(prevCheck)
+    : (function () {
+        const a = assertAdmin_();
+        const gpcEm = String((prevCheck && prevCheck.GPC_EMAIL) || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+        if (!gpcEm || String(a || '').trim().toLowerCase() !== gpcEm) {
+          throw new Error('Access denied: only the Graduate Program Coordinator (' + (gpcEm || 'GPC_EMAIL') + ') may change GPC or staff access settings.');
+        }
+        return a;
+      })();
   const p = payload || {};
   const gpcName = String(p.gpcName || '').trim();
   const gpcEmail = String(p.gpcEmail || '').trim().toLowerCase();
@@ -5218,7 +5228,12 @@ function saveGpcSettings(payload) {
   let advisorEmailList = [];
   if (hasAdvisorField) {
     const rawAdv = String(p.advisorEmail || '').trim();
-    if (rawAdv) {
+    if (!rawAdv) {
+      const prevAdv = String((prevCheck && prevCheck.ADVISOR_EMAIL) || '').trim();
+      if (prevAdv && p.allowBlankAdvisor !== true) {
+        throw new Error('Graduate Program Advisor email cannot be blanked out while an advisor is configured.');
+      }
+    } else {
       advisorEmailList = rawAdv.split(/[,;\r\n]+/).map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean);
       const invalidAdv = advisorEmailList.find(function (em) { return !/^[^\s@]+@uw\.edu$/i.test(em); });
       if (invalidAdv) {
@@ -5327,12 +5342,17 @@ function saveGpcSettings(payload) {
  * Test (-DRYRUN / DRY_RUN) cycles always remain locked in Safe Mode.
  */
 function setSafeModeEmailOnly(enabled, cycleId) {
-  const actor = assertAdmin_();
   const settingsBefore = getSettings_();
   const gpcEmail = String(settingsBefore.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
-  if (!gpcEmail || String(actor || '').trim().toLowerCase() !== gpcEmail) {
-    throw new Error('Only the Graduate Program Coordinator (' + (gpcEmail || 'GPC_EMAIL') + ') may change Safe Mode.');
-  }
+  const actor = (typeof assertGpc_ === 'function')
+    ? assertGpc_(settingsBefore)
+    : (function () {
+        const a = assertAdmin_();
+        if (!gpcEmail || String(a || '').trim().toLowerCase() !== gpcEmail) {
+          throw new Error('Only the Graduate Program Coordinator (' + (gpcEmail || 'GPC_EMAIL') + ') may change Safe Mode.');
+        }
+        return a;
+      })();
   const nextBool = enabled === true || String(enabled || '').toUpperCase().trim() === 'TRUE';
   const liveCycleId = String(settingsBefore.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
   const targetCycleId = String(cycleId || liveCycleId).trim();

@@ -121,14 +121,18 @@ function handleRequest_(e) {
   if (action === 'ping') {
     return ContentService.createTextOutput('pong').setMimeType(ContentService.MimeType.TEXT);
   }
-  if (action === 'health' || action === 'regen' || action === 'regen_pdf') {
-    // Health data, working links and PDF rebuilds are for the Graduate Program Coordinator only.
+  if (action === 'health') {
+    // Health data is read-only and for the Graduate Program Coordinator only.
     if (!isAdminUser_()) {
       logWarn_('WebApp.handleRequest', 'Admin endpoint refused', { action: action, user: activeEmail_() || 'ANONYMOUS' });
       return adminJson_({ success: false, error: 'Not authorized.' });
     }
-    if (action === 'health') return handleHealthCheck_();
-    return action === 'regen' ? handleRegenToken_(e) : handleRegenPdf_(e);
+    return handleHealthCheck_();
+  }
+  if (action === 'regen' || action === 'regen_pdf') {
+    // SEC-07: Mutating admin actions must never run over HTTP GET (CSRF risk); use the Google Sheets admin menu.
+    logWarn_('WebApp.handleRequest', 'Mutating GET admin action refused', { action: action, user: activeEmail_() || 'ANONYMOUS' });
+    return adminJson_({ success: false, error: 'This action is no longer available via URL. Use the TA Evaluation System menu in Google Sheets.' });
   }
 
   if (!token) {
@@ -342,7 +346,9 @@ function submitForm(token, action, payload, timesheet) {
     if (!lock) return { success: false, error: 'The system is busy. Please try again in a minute.' };
 
     let row, email, oldStatus, updatedPayload;
-    const shouldRotateToken = !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE && action !== 'prof_sign';
+    // SEC-16: Always rotate Secure_Token on every stage transition including prof_sign
+    // (the instructor's Stage 3 link still works as an authenticated receipt via _priorTokens).
+    const shouldRotateToken = !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE;
     try {
       const ctx = loadAuthorizedRow_(token, action);
       if (ctx.error) return { success: false, error: ctx.error };
@@ -369,8 +375,8 @@ function submitForm(token, action, payload, timesheet) {
       if (JSON.stringify(updatedPayload).length > MAX_PAYLOAD_CHARS_) {
         return { success: false, error: 'Your text is too long to save. Please shorten your answers and try again.' };
       }
-      // A new link for the next stage, written in the same row update below.
-      // Keep the existing token on prof_sign so the emailed link opens CompletedView while PDF_GENERATING or COMPLETED.
+      // A new token is generated on every stage transition (including final sign-off) so no emailed link
+      // remains a live token; prior stage links open authenticated receipts via _priorTokens.
       if (shouldRotateToken) {
         row.secureToken = Utilities.getUuid();
         row.tokenExpiry = computeTokenExpiryIso_(row.term, new Date(now));
@@ -730,104 +736,6 @@ function renderCompleted_(message, row, isGenerating, meta) {
     ? 'TA Evaluation Submitted Receipt · UW Anthropology'
     : (isGenerating ? 'TA Evaluation Signed (Building PDF) · UW Anthropology' : 'TA Evaluation Complete · UW Anthropology');
   return html.evaluate().setTitle(ttl).addMetaTag('viewport', 'width=device-width, initial-scale=1');
-}
-
-function handleRegenToken_(e) {
-  var evalId = e.parameter.evalId;
-  if (!evalId) {
-    return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Missing evalId parameter'}))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-
-  var sheet = getMasterSheet_();
-  var data = sheet.getDataRange().getValues();
-  if (data.length <= 1) {
-    return ContentService.createTextOutput(JSON.stringify({success: false, error: 'No data'}))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-
-  var headers = data[0];
-  var col = {};
-  headers.forEach(function(h, i) { col[h] = i; });
-
-  for (var r = 1; r < data.length; r++) {
-    if (data[r][col.Evaluation_ID] === evalId) {
-      var rotated = rotateToken_(evalId);
-      if (rotated) {
-        return ContentService.createTextOutput(JSON.stringify({
-          success: true,
-          token: rotated.token,
-          expiry: rotated.expiry,
-          link: rotated.link,
-          status: rotated.status,
-          reopened: rotated.reopened
-        }))
-          .setMimeType(ContentService.MimeType.JSON);
-      }
-      return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Token rotation failed'}))
-        .setMimeType(ContentService.MimeType.JSON);
-    }
-  }
-
-  return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Evaluation not found'}))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-function handleRegenPdf_(e) {
-  var evalId = e.parameter.evalId;
-  if (!evalId) {
-    return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Missing evalId parameter'}))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-
-  var sheet = getMasterSheet_();
-  var data = sheet.getDataRange().getValues();
-  if (data.length <= 1) {
-    return ContentService.createTextOutput(JSON.stringify({success: false, error: 'No data'}))
-      .setMimeType(ContentService.MimeType.JSON);
-  }
-
-  var headers = data[0];
-  var col = {};
-  headers.forEach(function(h, i) { col[h] = i; });
-
-  for (var r = 1; r < data.length; r++) {
-    if (data[r][col.Evaluation_ID] === evalId) {
-      var row = {
-        rowNum: r + 1,
-        evaluationId: data[r][col.Evaluation_ID],
-        courseCode: data[r][col.Course_Code],
-        term: data[r][col.Term],
-        profName: data[r][col.Prof_Name],
-        profEmail: data[r][col.Prof_Email],
-        taName: data[r][col.TA_Name],
-        taEmail: data[r][col.TA_Email],
-        status: data[r][col.Status],
-        dataPayload: parsePayload_(data[r][col.Data_Payload]),
-        finalPdfLink: data[r][col.Final_PDF_Link],
-        finalPdfFileId: data[r][col.Final_PDF_File_ID],
-        secureToken: data[r][col.Secure_Token],
-        tokenExpiry: data[r][col.Token_Expiry]
-      };
-
-      var result = generateAndDistributePdf_(row, { enqueue: false, forceRebuild: true });
-      if (result && result.success) {
-        return ContentService.createTextOutput(JSON.stringify({
-          success: true,
-          message: 'PDF regenerated for ' + evalId,
-          fileId: result.fileId,
-          fileUrl: result.fileUrl
-        })).setMimeType(ContentService.MimeType.JSON);
-      }
-      return ContentService.createTextOutput(JSON.stringify({
-        success: false,
-        error: result && result.error ? result.error : 'PDF generation failed'
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-  }
-
-  return ContentService.createTextOutput(JSON.stringify({success: false, error: 'Evaluation not found'}))
-    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function handleHealthCheck_() {

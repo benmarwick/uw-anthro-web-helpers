@@ -776,7 +776,8 @@ test('AS2: A3, A4 and Q2 each have help text and an announcement to copy, kept a
   assert(faculty.includes('Subject: Please review your 2027-28 TA course descriptions by 20 December 2026'));
   assert(faculty.includes('https://example.org/app?view=faculty-update'));
   assert(faculty.includes('Coordinator Name'));
-  assert(faculty.includes("copyLaunchDraft(&#39;facultyUpdateDraft&#39;") || faculty.includes("copyLaunchDraft('facultyUpdateDraft','facultyUpdateDraftMsg')"));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-launch-action="copy-draft" + delegated listener
+  assert(faculty.includes('data-launch-action="copy-draft" data-draft-id="facultyUpdateDraft" data-msg-id="facultyUpdateDraftMsg"'));
 
   const noDate = helpers.buildFacultyReviewToolsHtml({ appUrl: 'https://example.org/app', cycle: { Cycle_ID: '2027-28' } });
   assert(noDate.includes('[set the faculty review due date under Academic Year Dates in A2]'), 'A missing date is flagged in the draft');

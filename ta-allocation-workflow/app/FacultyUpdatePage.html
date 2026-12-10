@@ -315,15 +315,13 @@
     function snapshotOpenEditDrafts() {
       document.querySelectorAll('.edit-box[data-course]').forEach(box => {
         const code = box.dataset.course;
-        if (!code) return;
-        if (box.classList.contains('open')) OPEN_EDIT_COURSES.add(code);
-        else OPEN_EDIT_COURSES.delete(code);
+        if (!code || !box.classList.contains('open')) return;
         const t = box.querySelector('.f-title');
         const q = box.querySelector('.f-q');
         const el = box.querySelector('.f-elig');
         const d = box.querySelector('.f-desc');
         const n = box.querySelector('.f-note');
-        if (OPEN_EDIT_COURSES.has(code) && t) {
+        if (t) {
           DRAFT_EDITS_BY_COURSE[code] = {
             title: t.value,
             quarters: q ? q.value : '',
@@ -760,13 +758,13 @@
         const draft = DRAFT_EDITS_BY_COURSE[c.courseCode] || {};
         const confirmActionHtml = isConfirmedNoChange
           ? '<span class="confirmed-badge" role="status">✓ Confirmed — No Changes Needed</span>'
-          : '<button type="button" class="btn ok" onclick="confirmNoChange(\'' + esc(c.courseCode) + '\', this)">No Changes Needed</button>';
+          : '<button type="button" class="btn ok" data-fac-action="confirm-no-change" data-course="' + esc(c.courseCode) + '">No Changes Needed</button>';
         return '<div class="card' + (isConfirmedNoChange ? ' is-confirmed' : (isRejected ? ' is-rejected' : '')) + '">' +
           '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
           '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
           '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
             confirmActionHtml +
-            '<button type="button" class="btn secondary" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="edit-' + idx + '" onclick="toggleCourseEdit(\'' + esc(c.courseCode) + '\')">' + (isOpen ? 'Close Editor' : 'Propose Edits') + '</button>' +
+            '<button type="button" class="btn secondary" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="edit-' + idx + '" data-fac-action="toggle-edit" data-course="' + esc(c.courseCode) + '">' + (isOpen ? 'Close Editor' : 'Propose Edits') + '</button>' +
           '</div></div>' +
           rejectedBannerHtml +
           '<div class="course-meta-line">' + metaParts.join('') + '</div>' +
@@ -781,13 +779,25 @@
             '<label for="editDesc_' + idx + '">Updated Job Description</label><textarea id="editDesc_' + idx + '" class="f-desc" rows="4">' + esc(draft.desc !== undefined ? draft.desc : c.jobDescription) + '</textarea>' +
             '<label for="editNote_' + idx + '">Brief Reason for Change (required)</label><input id="editNote_' + idx + '" class="f-note" value="' + esc(draft.note || '') + '" placeholder="e.g., Added prerequisite software or updated lab duties">' +
             '<div class="uw-val-err edit-val-err" role="alert"></div>' +
-            '<div style="margin-top:10px"><button type="button" class="btn" onclick="submitEdit(' + idx + ',\'' + esc(c.courseCode) + '\', this)">Submit Proposed Edits</button></div>' +
+            '<div style="margin-top:10px"><button type="button" class="btn" data-fac-action="submit-edit" data-idx="' + idx + '" data-course="' + esc(c.courseCode) + '">Submit Proposed Edits</button></div>' +
           '</div></div>';
       }).join('');
     }
 
     document.getElementById('searchBox').addEventListener('input', render);
     document.getElementById('subFilter').addEventListener('change', render);
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__facUpdateDelegated) {
+      window.__facUpdateDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-fac-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-fac-action');
+        const code = btn.getAttribute('data-course') || '';
+        if (action === 'confirm-no-change') confirmNoChange(code, btn);
+        else if (action === 'toggle-edit') toggleCourseEdit(code);
+        else if (action === 'submit-edit') submitEdit(Number(btn.getAttribute('data-idx') || 0), code, btn);
+      });
+    }
 
     function loadData(onDone) {
       google.script.run.withSuccessHandler(d => {

@@ -176,22 +176,139 @@ function validateFacultyRequestPayload_(payload) {
   return null;
 }
 
+/**
+ * SEC-08: Builds the authoritative instructor allowlist for faculty course actions and
+ * checks whether `email` is authorized to act (admin, Graduate Review `Instructors` tab,
+ * department faculty directory, exact `Assignments.Instructor_Email`, or exact email in
+ * `Courses.Lead_Instructors`). Also derives `displayName` server-side and tracks which
+ * normalized course codes the actor is explicitly matched to teach.
+ */
+function resolveAuthorizedFacultyContext_(email) {
+  const em = String(email || '').trim().toLowerCase();
+  const isAdmin = typeof isAdminEmail_ === 'function' ? Boolean(isAdminEmail_(em)) : false;
+  const instructorNamesByEmail = {};
+  const matchedCourseSet = new Set();
+
+  function recordInstructor_(rawEmail, rawName) {
+    const cleanEm = String(rawEmail || '').trim().toLowerCase();
+    if (!cleanEm || cleanEm.indexOf('@') === -1) return;
+    const cleanName = String(rawName || '').trim();
+    if (!instructorNamesByEmail[cleanEm] || (cleanName && !instructorNamesByEmail[cleanEm])) {
+      instructorNamesByEmail[cleanEm] = cleanName;
+    }
+  }
+
+  // 1. Authoritative Graduate Review Instructors tab & department faculty directory (never students).
+  let directory = null;
+  if (typeof resolveInstructorDirectory_ === 'function') {
+    try { directory = resolveInstructorDirectory_(false); } catch (e) { directory = null; }
+  }
+  if (directory) {
+    (directory.gradReviewInstructors || []).forEach(function (row) {
+      const rowEm = row.Email || row.Instructor_Email || row.UW_Email || row.email || '';
+      const rowName = row.Name || row.Instructor_Name || row.Full_Name || row.name || '';
+      recordInstructor_(rowEm, rowName);
+    });
+    (directory.peopleDirectory || []).forEach(function (p) {
+      recordInstructor_(p && p.email, p && p.name);
+    });
+  }
+
+  // 2. Exact Instructor_Email in Assignments tab (also grants per-course match).
+  let assignments = [];
+  if (typeof readTabObjects_ === 'function' && typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.ASSIGNMENTS) {
+    try { assignments = readTabObjects_(CONFIG.TABS.ASSIGNMENTS) || []; } catch (e) { assignments = []; }
+  }
+  assignments.forEach(function (a) {
+    const iEm = String((a && a.Instructor_Email) || '').trim().toLowerCase();
+    if (!iEm) return;
+    recordInstructor_(iEm, a.Instructor_Name || '');
+    if (iEm === em) {
+      const code = normalizeCourseCodeSimple_(a.Course_Code);
+      if (code) matchedCourseSet.add(code);
+    }
+  });
+
+  // 3. Courses tab: exact email in Lead_Instructors authorizes & matches; for verified instructors,
+  //    directory name resolution via matchInstructorEmail_ also records per-course ownership.
+  let courses = [];
+  if (typeof readTabObjects_ === 'function' && typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.COURSES) {
+    try { courses = readTabObjects_(CONFIG.TABS.COURSES) || []; } catch (e) { courses = []; }
+  }
+  const emailRegex = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+  courses.forEach(function (c) {
+    const code = normalizeCourseCodeSimple_(c && c.Course_Code);
+    const leads = String((c && c.Lead_Instructors) || '').trim();
+    if (!leads) return;
+    const foundEmails = leads.match(emailRegex) || [];
+    foundEmails.forEach(function (foundEm) {
+      const norm = foundEm.toLowerCase();
+      recordInstructor_(norm, '');
+      if (norm === em && code) matchedCourseSet.add(code);
+    });
+  });
+
+  const isListedInstructor = Object.prototype.hasOwnProperty.call(instructorNamesByEmail, em);
+  const authorized = isAdmin || isListedInstructor;
+
+  // For already-verified faculty members, check course Lead_Instructors name matching via directory
+  // (or exact displayName match) so faculty listed by name on a course can confirm their own courses.
+  if (authorized && !isAdmin) {
+    const myDisplayName = String(instructorNamesByEmail[em] || '').trim().toLowerCase();
+    courses.forEach(function (c) {
+      const code = normalizeCourseCodeSimple_(c && c.Course_Code);
+      const leads = String((c && c.Lead_Instructors) || '').trim();
+      if (!code || !leads || matchedCourseSet.has(code)) return;
+      if (directory && typeof matchInstructorEmail_ === 'function') {
+        try {
+          const m = matchInstructorEmail_(leads, directory.gradReviewInstructors, directory.peopleDirectory, directory.extraInstructors);
+          const resolvedEmails = (m && Array.isArray(m.emails)) ? m.emails.map(function (x) { return String(x || '').trim().toLowerCase(); }) : [];
+          if (resolvedEmails.indexOf(em) !== -1) {
+            matchedCourseSet.add(code);
+            return;
+          }
+        } catch (e) {}
+      }
+      if (myDisplayName && myDisplayName.length >= 4 && leads.toLowerCase().indexOf(myDisplayName) !== -1) {
+        matchedCourseSet.add(code);
+      }
+    });
+  }
+
+  return {
+    email: em,
+    authorized: authorized,
+    isAdmin: isAdmin,
+    displayName: instructorNamesByEmail[em] || (em ? em.split('@')[0] : ''),
+    matchedCourseSet: matchedCourseSet
+  };
+}
+
 function submitFacultyCourseAction(payload) {
   const email = assertUwUser_();
   const err = validateFacultyRequestPayload_(payload);
   if (err) throw new Error(err);
 
+  const code = normalizeCourseCodeSimple_(payload.courseCode);
+  const type = String(payload.requestType).toUpperCase().trim();
+  const actorCtx = resolveAuthorizedFacultyContext_(email);
+  if (!actorCtx.authorized) {
+    if (typeof logAudit_ === 'function') {
+      try { logAudit_('FACULTY_REQUEST_DENIED', 'Course', code, '', type, { actor: email }); } catch (e) {}
+    }
+    throw new Error('Only listed UW Anthropology faculty or staff can submit course updates. If you are teaching a course this year and need access, please contact the Graduate Program Coordinator.');
+  }
+
   const cycle = getActiveCycleRow_();
   const requestId = 'FCR-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900);
-  const type = String(payload.requestType).toUpperCase().trim();
-  const code = normalizeCourseCodeSimple_(payload.courseCode);
+  const canAutoConfirm = actorCtx.isAdmin || actorCtx.matchedCourseSet.has(code);
 
   const record = {
     Request_ID: requestId,
     Cycle_ID: cycle.Cycle_ID,
     Submitted_At: new Date().toISOString(),
     Instructor_Email: email,
-    Instructor_Name: String(payload.instructorName || email.split('@')[0]).trim(),
+    Instructor_Name: actorCtx.displayName || email.split('@')[0],
     Request_Type: type,
     Course_Code: code,
     Subfield: String(payload.subfield || (code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0])).trim(),
@@ -201,7 +318,7 @@ function submitFacultyCourseAction(payload) {
     Proposed_Eligibility: String(payload.proposedEligibility || '').trim(),
     Proposed_Other_Criteria: String(payload.proposedOtherCriteria || '').trim(),
     Change_Rationale: String(payload.changeRationale || (type === 'CONFIRM_NO_CHANGE' ? 'Confirmed no changes needed.' : '')).trim(),
-    Review_Status: type === 'CONFIRM_NO_CHANGE' ? 'CONFIRMED' : 'PENDING',
+    Review_Status: (type === 'CONFIRM_NO_CHANGE' && canAutoConfirm) ? 'CONFIRMED' : 'PENDING',
     Reviewed_By: '',
     Reviewed_At: '',
     GPC_Notes: ''
@@ -241,6 +358,20 @@ function confirmCoursesNoChangeBatch(courseCodes) {
     throw new Error('Select at least one course to confirm.');
   }
 
+  const actorCtx = resolveAuthorizedFacultyContext_(email);
+  if (!actorCtx.authorized) {
+    if (typeof logAudit_ === 'function') {
+      try { logAudit_('FACULTY_BATCH_CONFIRM_DENIED', 'Course', normalizedCodes.join(', '), '', email); } catch (e) {}
+    }
+    throw new Error('Only listed UW Anthropology faculty or staff can confirm courses. Please contact the Graduate Program Coordinator if you need access.');
+  }
+  if (!actorCtx.isAdmin) {
+    const unauthorizedCodes = normalizedCodes.filter(function (c) { return !actorCtx.matchedCourseSet.has(c); });
+    if (unauthorizedCodes.length) {
+      throw new Error('You can only batch-confirm courses where you are listed as an instructor: ' + unauthorizedCodes.join(', ') + '.');
+    }
+  }
+
   const cycle = getActiveCycleRow_();
   const existingReqs = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
   const alreadyReviewed = new Set();
@@ -271,7 +402,7 @@ function confirmCoursesNoChangeBatch(courseCodes) {
       Cycle_ID: cycle.Cycle_ID,
       Submitted_At: now,
       Instructor_Email: email,
-      Instructor_Name: email.split('@')[0],
+      Instructor_Name: actorCtx.displayName || email.split('@')[0],
       Request_Type: 'CONFIRM_NO_CHANGE',
       Course_Code: code,
       Subfield: code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0],

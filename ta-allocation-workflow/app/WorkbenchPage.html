@@ -1270,6 +1270,11 @@
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function escJsAttr(s) { return esc(String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')); }
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
     function normalizeCandidateEmail(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
@@ -1825,7 +1830,7 @@
       const step = workbenchNextStep(d);
       const showTabButton = step.tab !== ACTIVE_TAB;
       const tabButton = showTabButton
-        ? ' <button type="button" class="btn secondary sm" onclick="switchTab(\'' + esc(step.tab) + '\')">Show ' + esc(tabLabelFor(step.tab)) + '</button>'
+        ? ' <button type="button" class="btn secondary sm" data-wb-action="switch-tab" data-tab="' + esc(step.tab) + '">Show ' + esc(tabLabelFor(step.tab)) + '</button>'
         : '';
       const launchLink = step.launchLabel
         ? ' <a class="ase-link" target="_top" href="' + esc(launchUrlFor(step.launchSection)) + '">' + esc(step.launchLabel) + ' →</a>'
@@ -2261,14 +2266,16 @@
         const tsDone = Boolean(r.timesheetUploaded || st === 'PROF_SIGN_PENDING' || st === 'COMPLETED');
         const stClass = st === 'COMPLETED' ? 'cf-ok' : (isPending ? 'cf-warn' : 'cf-muted');
         const actions = [];
-        if (isSafe && r.formUrl && st !== 'NOT_STARTED') {
-          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.formUrl) + '" data-tip="Open this test TA Evaluation form (3 stages) in a new tab" aria-label="Open the test evaluation form">Open Form ↗</a>');
+        const safeFormUrl = safeHref(r.formUrl);
+        if (isSafe && safeFormUrl && st !== 'NOT_STARTED') {
+          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeFormUrl) + '" data-tip="Open this test TA Evaluation form (3 stages) in a new tab" aria-label="Open the test evaluation form">Open Form ↗</a>');
         }
         if (isPending && eid && eid !== '—') {
-          actions.push('<button type="button" class="btn secondary sm" onclick="runEvalModalReminder(\'' + esc(eid) + '\', this)" data-tip="Send a reminder email for TA Evaluation ' + esc(eid) + ', which is still waiting for a reply" aria-label="Send reminder for ' + esc(eid) + '">Send Reminder</button>');
+          actions.push('<button type="button" class="btn secondary sm" data-wb-action="eval-modal-reminder" data-eval-id="' + esc(eid) + '" data-tip="Send a reminder email for TA Evaluation ' + esc(eid) + ', which is still waiting for a reply" aria-label="Send reminder for ' + esc(eid) + '">Send Reminder</button>');
         }
-        if (r.pdfUrl) {
-          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.pdfUrl) + '" data-tip="Open the completed signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">Signed PDF ↗</a>');
+        const safePdfUrl = safeHref(r.pdfUrl);
+        if (safePdfUrl) {
+          actions.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safePdfUrl) + '" data-tip="Open the completed signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">Signed PDF ↗</a>');
         }
         return '<tr>' +
           '<td><strong>' + esc(eid) + '</strong></td>' +
@@ -3969,7 +3976,7 @@
           ? buildDecisionNoteIconHtml(a.Quarter, a.TA_Email, a.TA_Name)
           : '';
 
-        const dirtyHandler = 'markRowDirty(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)';
+        const safeAsgTsUrl = safeHref(a.Timesheet_URL);
         const saveTip = 'Saves the edits on this row (instructor, assigned TA, status and coordinator notes). No email is sent.';
         const emailTip = 'Makes a private weekly timesheet copy for the TA if there is none yet, and sends the initial assignment offer email (email TA-1) to the TA, copying the instructor. The status becomes "Sent, waiting for the TA".';
         const changeTip = 'Sends the change notice email (email TA-2) to the TA, copying the instructor, with the new details and a confirmation link. The status becomes "Change sent".';
@@ -3989,19 +3996,19 @@
           '<td style="text-align:center"><input type="checkbox" class="asg-chk" data-id="' + esc(a.Assignment_ID) + '"' + (isChecked ? ' checked' : '') + ' onchange="onAsgChkChange(this)"></td>' +
           '<td><strong>' + esc(a.Quarter) + '</strong><br><span class="muted">Slot #' + esc(a.Slot_Index || 1) + '</span></td>' +
           '<td>' + courseDot + courseTipSpan(a.Course_Code, true) + '</td>' +
-          '<td' + (instructorEdited ? ' class="cell-dirty"' : '') + '><input class="f-iname" value="' + esc(shownInstructorName) + '" oninput="' + dirtyHandler + '" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(shownInstructorEmail) + '" oninput="' + dirtyHandler + '" placeholder="prof@uw.edu"></td>' +
-          '<td' + (taEdited ? ' class="cell-dirty"' : '') + '><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(shownTaName) + '" oninput="' + dirtyHandler + '">' + star + profileIcon + decisionNoteIcon + '</div>' +
-            '<input class="f-temail" style="margin-top:1px" value="' + esc(shownTaEmail) + '" oninput="' + dirtyHandler + '"></td>' +
+          '<td' + (instructorEdited ? ' class="cell-dirty"' : '') + '><input class="f-iname" value="' + esc(shownInstructorName) + '" data-wb-dirty="1" placeholder="Name"><input class="f-iemail" style="margin-top:1px" value="' + esc(shownInstructorEmail) + '" data-wb-dirty="1" placeholder="prof@uw.edu"></td>' +
+          '<td' + (taEdited ? ' class="cell-dirty"' : '') + '><div style="display:flex;align-items:center;gap:3px"><input class="f-tname" value="' + esc(shownTaName) + '" data-wb-dirty="1">' + star + profileIcon + decisionNoteIcon + '</div>' +
+            '<input class="f-temail" style="margin-top:1px" value="' + esc(shownTaEmail) + '" data-wb-dirty="1"></td>' +
           statusCellOpen + '" onchange="onStatusSelectChange(this)">' + opts + '</select>' +
-            (a.Timesheet_URL ? '<br><a target="_blank" rel="noopener" href="' + esc(a.Timesheet_URL) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
+            (safeAsgTsUrl ? '<br><a target="_blank" rel="noopener noreferrer" href="' + esc(safeAsgTsUrl) + '" style="font-size:11px;color:var(--primary)" data-tip="Open this TA\'s private weekly timesheet copy" aria-label="Open TA private weekly timesheet">Timesheet</a>' : '') +
             buildAssignmentChipsHtml(a) + declineHtml + '</td>' +
-          '<td style="min-width:190px"' + (notesEdited ? ' class="cell-dirty"' : '') + '><textarea class="f-notes auto-grow" rows="1" oninput="autoGrowTextarea(this); ' + dirtyHandler + '" placeholder="Notes...">' + esc(shownNotes) + '</textarea></td>' +
+          '<td style="min-width:190px"' + (notesEdited ? ' class="cell-dirty"' : '') + '><textarea class="f-notes auto-grow" rows="1" data-wb-dirty="1" placeholder="Notes...">' + esc(shownNotes) + '</textarea></td>' +
           '<td style="white-space:nowrap"><div class="act-btns">' +
-            '<button type="button" class="btn act-btn btn-save-row" data-tip="' + esc(saveTip) + '" data-tip-adv="The edits are saved to the Assignments tab of the Master Spreadsheet." aria-label="' + esc(saveTip) + '" onclick="saveRow(\'' + esc(a.Assignment_ID) + '\', this.closest(\'tr\'), this)">Save</button>' +
-            '<button type="button" class="btn act-btn' + (emailPrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', false, this)">Send Offer</button>' +
-            '<button type="button" class="btn act-btn' + (changePrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" onclick="sendEmail(\'' + esc(a.Assignment_ID) + '\', true, this)">Send Change</button>' +
-            '<button type="button" class="btn act-btn act-subtle" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(a.Assignment_ID) + '\', this)">JD Invite</button>' +
-            '<button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingDel && pendingDel.deleting ? ' disabled' : '') + ' onclick="deleteRowFromWorkbench(\'' + esc(a.Assignment_ID) + '\', this)">' + delBtnLabel + '</button>' +
+            '<button type="button" class="btn act-btn btn-save-row" data-tip="' + esc(saveTip) + '" data-tip-adv="The edits are saved to the Assignments tab of the Master Spreadsheet." aria-label="' + esc(saveTip) + '" data-wb-action="save-row" data-asg-id="' + esc(a.Assignment_ID) + '">Save</button>' +
+            '<button type="button" class="btn act-btn' + (emailPrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(emailTip) + '" aria-label="' + esc(emailTip) + '" data-wb-action="send-offer" data-asg-id="' + esc(a.Assignment_ID) + '">Send Offer</button>' +
+            '<button type="button" class="btn act-btn' + (changePrimary ? ' act-primary' : ' act-subtle') + '" data-tip="' + esc(changeTip) + '" aria-label="' + esc(changeTip) + '" data-wb-action="send-change" data-asg-id="' + esc(a.Assignment_ID) + '">Send Change</button>' +
+            '<button type="button" class="btn act-btn act-subtle" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" data-wb-action="send-jd" data-asg-id="' + esc(a.Assignment_ID) + '">JD Invite</button>' +
+            '<button type="button" class="' + delBtnClass + '" data-tip="' + esc(delBtnTip) + '" aria-label="' + esc(delBtnAria) + '"' + (pendingDel && pendingDel.deleting ? ' disabled' : '') + ' data-wb-action="delete-row" data-asg-id="' + esc(a.Assignment_ID) + '">' + delBtnLabel + '</button>' +
           '</div></td></tr>';
       }).join('') || ('<tr><td colspan="8" class="muted">' + assignmentsEmptyStateHtml(allAsgs.length) + '</td></tr>');
 
@@ -4319,10 +4326,11 @@
             const cvLink = ap.CV_File_ID
               ? '<a target="_blank" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.CV_File_ID) + '/view">CV</a>'
               : esc(r.CV_Status_D3 || 'Missing');
-            const trLink = (mg && mg.transcriptUrl)
-              ? '<a target="_blank" href="' + esc(mg.transcriptUrl) + '" style="color:var(--primary);font-weight:600">MyGrad Transcript →</a>'
+            const safeMgTrans = safeHref(mg && mg.transcriptUrl);
+            const trLink = safeMgTrans
+              ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgTrans) + '" style="color:var(--primary);font-weight:600">MyGrad Transcript →</a>'
               : (ap.Transcript_File_ID
-                  ? '<a target="_blank" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.Transcript_File_ID) + '/view">Transcript PDF</a>'
+                  ? '<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.Transcript_File_ID) + '/view">Transcript PDF</a>'
                   : '<span class="muted">Update MyGrad IDs (on Launch)</span>');
             const dSummary = aseLink('D.1', 'D.1') + ' ' + esc(r.Readiness_D1 || '-') + ' · ' + aseLink('D.2', 'ACM') + ' ' + esc(r.ACM_Score_D2 !== '' && r.ACM_Score_D2 !== undefined ? r.ACM_Score_D2 : '—') + '<br>' + cvLink + ' · ' + trLink;
 
@@ -4349,7 +4357,7 @@
               '<td>' + esc(r.Seniority) + '</td>' +
               '<td>' + dSummary + '</td>' +
               '<td><div class="assign-ctl">' +
-                '<select id="' + esc(selId) + '" data-initial-val="' + esc(initialVal) + '" onclick="event.stopPropagation();" onchange="onPoolSlotSelectChange(this, \'' + esc(btnId) + '\')">' + slotOptsHtml + '</select>' +
+                '<select id="' + esc(selId) + '" data-initial-val="' + esc(initialVal) + '" onclick="event.stopPropagation();" data-wb-change="pool-slot" data-btn-id="' + esc(btnId) + '">' + slotOptsHtml + '</select>' +
                 '<button type="button" id="' + esc(btnId) + '" class="btn sm" data-tip="Opens the dialog where you give the reason, then assigns this candidate to a slot, moves them to the waitlist, or removes them from this course. The change is kept in the decision history." aria-label="Assign: give a reason for the selected slot or status change" onclick="event.stopPropagation(); openPoolDecisionModal(' +
                   '\'' + escJsAttr(c.course) + '\',' +
                   '\'' + escJsAttr(c.quarter) + '\',' +
@@ -5158,15 +5166,17 @@
         }
 
         let actionHtml = '';
-        if (r.pdfUrl) {
-          actionHtml = '<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.pdfUrl) + '" data-tip="Open the signed Teaching Assistant Job Description PDF archived in Drive" aria-label="Open signed Job Description PDF">📄 Open PDF</a>';
+        const safeJdPdf = safeHref(r.pdfUrl);
+        if (safeJdPdf) {
+          actionHtml = '<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeJdPdf) + '" data-tip="Open the signed Teaching Assistant Job Description PDF archived in Drive" aria-label="Open signed Job Description PDF">📄 Open PDF</a>';
         } else {
           const parts = [];
-          if (r.formUrl) {
-            parts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.formUrl) + '" data-tip="Open this Teaching Assistant Job Description form in a new tab" aria-label="Open Job Description form">Open Form</a>');
+          const safeJdForm = safeHref(r.formUrl);
+          if (safeJdForm) {
+            parts.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeJdForm) + '" data-tip="Open this Teaching Assistant Job Description form in a new tab" aria-label="Open Job Description form">Open Form</a>');
           }
           const jdTip = 'Sends the Job Description invite email to the instructor, or sends it again, for ' + r.courseCode + ' (' + r.quarter + '). Status now: ' + lowerFirst(statusWords(r.jobDescStatus)) + '.';
-          parts.push('<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" onclick="sendJdInvite(\'' + esc(r.assignmentId) + '\', this)">JD Invite</button>');
+          parts.push('<button type="button" class="btn secondary sm" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '" data-wb-action="send-jd" data-asg-id="' + esc(r.assignmentId) + '">JD Invite</button>');
           actionHtml = parts.join(' ');
         }
 
@@ -5285,11 +5295,11 @@
         if (r.couldBeImproved) impHtml = '<div style="white-space:pre-line;max-width:260px">' + esc(r.couldBeImproved) + '</div>';
         else if (!responsesVisible && hasResponse) impHtml = withheldHtml;
 
-        const tsUrl = r.timesheetUrl || r.assignmentTimesheetUrl || '';
+        const tsUrl = safeHref(r.timesheetUrl || r.assignmentTimesheetUrl || '');
         const tsIsUploaded = String(r.timesheetSource || '').toUpperCase().indexOf('UPLOAD') !== -1 || Boolean(r.timesheetFileId);
         const tsTag = tsUrl ? (tsIsUploaded ? ' (uploaded)' : ' (weekly sheet)') : '';
         const tsHtml = tsUrl
-          ? '<a class="ase-link" target="_blank" rel="noopener" href="' + esc(tsUrl) + '" data-tip="Open this TA\'s mid-quarter timesheet in a new tab" aria-label="Open TA timesheet">Open Timesheet ↗</a><div class="muted">' + esc(tsTag.trim()) + '</div>'
+          ? '<a class="ase-link" target="_blank" rel="noopener noreferrer" href="' + esc(tsUrl) + '" data-tip="Open this TA\'s mid-quarter timesheet in a new tab" aria-label="Open TA timesheet">Open Timesheet ↗</a><div class="muted">' + esc(tsTag.trim()) + '</div>'
           : '<span class="muted">—</span>';
 
         let reviewHtml = '';
@@ -5304,10 +5314,10 @@
           reviewHtml =
             '<div style="display:flex;gap:5px;align-items:center;min-width:210px">' +
               '<input type="text" class="ci-gpc-note" value="' + esc(r.gpcNotes || '') + '" placeholder="Coordinator note...">' +
-              '<button type="button" class="btn secondary sm" style="white-space:nowrap" onclick="saveCheckInNoteFromWb(\'' + esc(r.checkInId) + '\', this)" data-tip="Saves your note and marks this mid-quarter TA check-in as read." aria-label="' + esc(btnLbl) + '">' + esc(btnLbl) + '</button>' +
+              '<button type="button" class="btn secondary sm" style="white-space:nowrap" data-wb-action="save-checkin-note" data-checkin-id="' + esc(r.checkInId) + '" data-tip="Saves your note and marks this mid-quarter TA check-in as read." aria-label="' + esc(btnLbl) + '">' + esc(btnLbl) + '</button>' +
             '</div>' + revMeta;
-        } else if (r.checkInUrl) {
-          reviewHtml = '<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(r.checkInUrl) + '" data-tip="Open this TA\'s own Mid-Quarter Check-In form in a new tab" aria-label="Open Mid-Quarter Check-In form">Open Form ↗</a>';
+        } else if (safeHref(r.checkInUrl)) {
+          reviewHtml = '<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.checkInUrl)) + '" data-tip="Open this TA\'s own Mid-Quarter Check-In form in a new tab" aria-label="Open Mid-Quarter Check-In form">Open Form ↗</a>';
         } else {
           reviewHtml = '<span class="muted">Not invited yet</span>';
         }
@@ -5610,9 +5620,9 @@
       if (ev.profSignature) sigParts.push('Instructor signature: ' + esc(ev.profSignature));
       if (ev.taSignature) sigParts.push('TA signature: ' + esc(ev.taSignature));
       const docLinks = [];
-      if (ev.pdfUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '" data-tip="Open the signed TA Evaluation PDF in Drive" aria-label="Open Signed Eval PDF">Signed Eval PDF ↗</a>');
-      if (ev.jobDescPdfUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.jobDescPdfUrl) + '" data-tip="Open the linked Start-of-Quarter Job Description PDF" aria-label="Open Job Description PDF">Job Description PDF ↗</a>');
-      if (ev.timesheetUrl) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.timesheetUrl) + '" data-tip="Open this TA\'s weekly timesheet" aria-label="Open Timesheet">Timesheet ↗</a>');
+      if (safeHref(ev.pdfUrl)) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(ev.pdfUrl)) + '" data-tip="Open the signed TA Evaluation PDF in Drive" aria-label="Open Signed Eval PDF">Signed Eval PDF ↗</a>');
+      if (safeHref(ev.jobDescPdfUrl)) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(ev.jobDescPdfUrl)) + '" data-tip="Open the linked Start-of-Quarter Job Description PDF" aria-label="Open Job Description PDF">Job Description PDF ↗</a>');
+      if (safeHref(ev.timesheetUrl)) docLinks.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(ev.timesheetUrl)) + '" data-tip="Open this TA\'s weekly timesheet" aria-label="Open Timesheet">Timesheet ↗</a>');
 
       return '<div class="eval-detail-box">' +
         bodyContent +
@@ -5740,13 +5750,14 @@
         const ratingBadge = ev.overallRating
           ? ('<div><strong>' + esc(ev.overallRating) + '</strong></div>')
           : '<div class="muted">No rating yet</div>';
-        const tsBadge = ev.timesheetUrl
-          ? ('<a class="ase-link" target="_blank" rel="noopener" href="' + esc(ev.timesheetUrl) + '" onclick="event.stopPropagation()" data-tip="Open this TA\'s weekly timesheet" aria-label="Open TA timesheet">Timesheet ↗</a>')
+        const safeEvTs = safeHref(ev.timesheetUrl);
+        const tsBadge = safeEvTs
+          ? ('<a class="ase-link" target="_blank" rel="noopener noreferrer" href="' + esc(safeEvTs) + '" onclick="event.stopPropagation()" data-tip="Open this TA\'s weekly timesheet" aria-label="Open TA timesheet">Timesheet ↗</a>')
           : (ev.timesheetUploaded ? '<span class="muted">Timesheet confirmed</span>' : '<span class="muted">No timesheet</span>');
 
         const linkParts = [];
-        if (ev.pdfUrl) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.pdfUrl) + '" onclick="event.stopPropagation()" data-tip="Open signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">PDF ↗</a>');
-        if (ev.formUrl) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener" href="' + esc(ev.formUrl) + '" onclick="event.stopPropagation()" data-tip="Open live TA Evaluation form" aria-label="Open TA Evaluation form">Form ↗</a>');
+        if (safeHref(ev.pdfUrl)) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(ev.pdfUrl)) + '" onclick="event.stopPropagation()" data-tip="Open signed TA Evaluation PDF" aria-label="Open signed TA Evaluation PDF">PDF ↗</a>');
+        if (safeHref(ev.formUrl)) linkParts.push('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(ev.formUrl)) + '" onclick="event.stopPropagation()" data-tip="Open live TA Evaluation form" aria-label="Open TA Evaluation form">Form ↗</a>');
         if (!linkParts.length) linkParts.push('<span class="muted">—</span>');
 
         const sandboxTag = (hasMixedSources && ev.isSafeMode)
@@ -5812,7 +5823,7 @@
         return '<button type="button" class="year-btn cycle-btn' + (isOn ? ' active' : '') + '" ' +
           'data-cycle="' + esc(item.cycleId) + '" data-cycle-id="' + esc(item.cycleId) + '" ' +
           'data-tip="' + esc(tip) + '" aria-label="' + esc(item.label) + '" ' +
-          'onclick="switchCycle(\'' + esc(item.cycleId) + '\', this)">' + esc(item.label) + '</button>';
+          'data-wb-action="switch-cycle">' + esc(item.label) + '</button>';
       }).join('');
 
       let extraHtml = '';
@@ -5874,7 +5885,8 @@
       }
       // Wave AQ2: the banner's status strip names the academic year and Live or Safe Mode, so it follows the data.
       if (typeof uwShellReplaceStatusStrip === 'function') uwShellReplaceStatusStrip(d.statusStripHtml);
-      document.getElementById('lnkTimesheet').href = d.masterLinks.timesheetUrl;
+      const safeMasterTs = safeHref(d.masterLinks && d.masterLinks.timesheetUrl);
+      if (safeMasterTs) document.getElementById('lnkTimesheet').href = safeMasterTs;
       document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
       renderCycleSwitcher(d);
 
@@ -6200,7 +6212,7 @@
         '<div class="verify-row"><strong>Guaranteed funding in:</strong>' + boxes + '</div>' +
         '<div class="verify-row">' +
           '<input type="text" id="fundNote_' + esc(appId) + '" value="' + esc(r.fundingExceptionNote || '') + '" placeholder="Note (optional): for example, why this differs from the letter" aria-label="Note about this funding">' +
-          '<button type="button" class="btn sm" onclick="confirmApplicationFunding(\'' + esc(appId) + '\', this)">Confirm funding</button>' +
+          '<button type="button" class="btn sm" data-wb-action="confirm-funding" data-app-id="' + esc(appId) + '">Confirm funding</button>' +
         '</div>' +
         '<div class="muted" style="font-size:12px;margin-top:4px">The boxes start with ' + esc(start.source) + '. Read the offer letter, tick the quarters with guaranteed funding, then confirm. The confirmed quarters are used in place of what the student reported.</div>';
       if (applicationFundingNeedsCheck(r)) {
@@ -6252,7 +6264,7 @@
         ? ('<div class="verify-row">' +
             '<label for="sen_' + esc(appId) + '"><strong>Seniority to use:</strong></label>' +
             '<select id="sen_' + esc(appId) + '">' + options + '</select>' +
-            '<button type="button" class="btn sm" onclick="saveApplicationSeniority(\'' + esc(appId) + '\', this)">Save seniority</button>' +
+            '<button type="button" class="btn sm" data-wb-action="save-seniority" data-app-id="' + esc(appId) + '">Save seniority</button>' +
           '</div>')
         : '';
       return '<div class="dec-p37-warn" style="margin-top:6px;margin-bottom:0;padding:6px 8px">' +
@@ -6308,12 +6320,13 @@
       const docLinks = [];
       const profUrl = (WB && WB.appUrl ? WB.appUrl : '') + '?view=student-profile&email=' + encodeURIComponent(r.studentEmail || '');
       if (r.studentEmail) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(profUrl) + '">Unified Student Profile ↗</a>');
-      if (r.mygradStudentUrl) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener" href="' + esc(r.mygradStudentUrl) + '">MyGrad Student Page ↗</a>');
-      if (r.fundingLetterUrl) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener" href="' + esc(r.fundingLetterUrl) + '">Funding Offer Letter PDF ↗</a>');
-      if (r.cvUrl) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(r.cvUrl) + '">CV PDF ↗</a>');
-      if (r.transcriptUrl) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(r.transcriptUrl) + '">Transcript PDF ↗</a>');
+      if (safeHref(r.mygradStudentUrl)) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.mygradStudentUrl)) + '">MyGrad Student Page ↗</a>');
+      if (safeHref(r.fundingLetterUrl)) docLinks.push('<a class="app-doc-link gold" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.fundingLetterUrl)) + '">Funding Offer Letter PDF ↗</a>');
+      if (safeHref(r.cvUrl)) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.cvUrl)) + '">CV PDF ↗</a>');
+      if (safeHref(r.transcriptUrl)) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.transcriptUrl)) + '">Transcript PDF ↗</a>');
       (r.oeaUrls || []).forEach((u, i) => {
-        docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener" href="' + esc(u) + '">OEA Eval PDF' + ((r.oeaUrls || []).length > 1 ? (' #' + (i + 1)) : '') + ' ↗</a>');
+        const safeOea = safeHref(u);
+        if (safeOea) docLinks.push('<a class="app-doc-link" target="_blank" rel="noopener noreferrer" href="' + esc(safeOea) + '">OEA Eval PDF' + ((r.oeaUrls || []).length > 1 ? (' #' + (i + 1)) : '') + ' ↗</a>');
       });
 
       const priorListHtml = Array.isArray(r.priorTaCourses) && r.priorTaCourses.length
@@ -6538,6 +6551,50 @@
       switchTab(INIT_TAB_TARGET);
     } else if (SAVED_SESSION_TAB) {
       switchTab(SAVED_SESSION_TAB);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__workbenchDelegated) {
+      window.__workbenchDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-wb-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-wb-action');
+        if (action === 'switch-tab') {
+          switchTab(btn.getAttribute('data-tab') || '');
+        } else if (action === 'eval-modal-reminder') {
+          runEvalModalReminder(btn.getAttribute('data-eval-id') || '', btn);
+        } else if (action === 'save-row') {
+          saveRow(btn.getAttribute('data-asg-id') || '', btn.closest('tr'), btn);
+        } else if (action === 'send-offer') {
+          sendEmail(btn.getAttribute('data-asg-id') || '', false, btn);
+        } else if (action === 'send-change') {
+          sendEmail(btn.getAttribute('data-asg-id') || '', true, btn);
+        } else if (action === 'send-jd') {
+          sendJdInvite(btn.getAttribute('data-asg-id') || '', btn);
+        } else if (action === 'delete-row') {
+          deleteRowFromWorkbench(btn.getAttribute('data-asg-id') || '', btn);
+        } else if (action === 'save-checkin-note') {
+          saveCheckInNoteFromWb(btn.getAttribute('data-checkin-id') || '', btn);
+        } else if (action === 'switch-cycle') {
+          switchCycle(btn.getAttribute('data-cycle-id') || '', btn);
+        } else if (action === 'confirm-funding') {
+          confirmApplicationFunding(btn.getAttribute('data-app-id') || '', btn);
+        } else if (action === 'save-seniority') {
+          saveApplicationSeniority(btn.getAttribute('data-app-id') || '', btn);
+        }
+      });
+      document.addEventListener('change', function(ev) {
+        const sel = ev.target && ev.target.closest ? ev.target.closest('[data-wb-change="pool-slot"]') : null;
+        if (!sel) return;
+        onPoolSlotSelectChange(sel, sel.getAttribute('data-btn-id') || '');
+      });
+      document.addEventListener('input', function(ev) {
+        const el = ev.target && ev.target.closest ? ev.target.closest('[data-wb-dirty="1"]') : null;
+        if (!el) return;
+        if (el.classList && el.classList.contains('auto-grow')) autoGrowTextarea(el);
+        const tr = el.closest('tr');
+        const id = tr ? (tr.getAttribute('data-id') || '') : '';
+        if (id && tr) markRowDirty(id, tr, el);
+      });
     }
     load();
   </script>

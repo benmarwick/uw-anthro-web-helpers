@@ -971,7 +971,8 @@ test('AS1: the next-step card names the step, offers its tab only from another t
   workbench.renderWorkbenchNextStep(data);
   assert.strictEqual(workbench.card.style.display, 'block');
   assert(workbench.card.innerHTML.startsWith('<strong>Next step:</strong> 1 application is in and no TA has been assigned yet.'));
-  assert(workbench.card.innerHTML.includes('onclick="switchTab(\'applications\')">Show Applications</button>'));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="switch-tab" + delegated listener
+  assert(workbench.card.innerHTML.includes('data-wb-action="switch-tab" data-tab="applications">Show Applications</button>'));
   assert(workbench.card.innerHTML.includes('target="_top" href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on Launch →</a>'));
 
   workbench.setActiveTab('applications');
@@ -1100,7 +1101,8 @@ test('AS3: funding is confirmed in the application row, starting from the best i
   assert(flagged.includes('id="fund_APP-2_AU" checked> Autumn'));
   assert(flagged.includes('id="fund_APP-2_WI" checked> Winter'));
   assert(flagged.includes('id="fund_APP-2_SP"> Spring'));
-  assert(flagged.includes('onclick="confirmApplicationFunding(\'APP-2\', this)">Confirm funding</button>'));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="confirm-funding" + delegated listener
+  assert(flagged.includes('data-wb-action="confirm-funding" data-app-id="APP-2">Confirm funding</button>'));
   assert(flagged.includes('The boxes start with what was read from the letter.'));
 
   const settled = workbench.fundingCheckFormHtml({ applicationId: 'APP-3', fundingStatus: 'GPC_VERIFIED', verifiedFundedQuarters: ['AU'] });
@@ -1133,7 +1135,8 @@ test('AS3: a seniority difference is settled in the application row, not in the 
   assert(box.includes('<option value="PhD Candidate" selected>PhD Candidate</option>'), 'The menu starts on the level the record suggests');
   assert(box.includes('<option value="Obtained UW MA">Obtained UW MA</option>'));
   assert(box.includes('<option value="Pre-comprehensive">Pre-comprehensive</option>'));
-  assert(box.includes('onclick="saveApplicationSeniority(\'APP-1\', this)">Save seniority</button>'));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="save-seniority" + delegated listener
+  assert(box.includes('data-wb-action="save-seniority" data-app-id="APP-1">Save seniority</button>'));
   assert(box.includes('If the application is right and the record is out of date, leave it as it is'));
   assert(box.includes('only when the ranking is run again on Launch'));
   assert.strictEqual(workbench.seniorityCheckFormHtml({ applicationId: 'APP-5' }), '', 'No box when the application and the record agree');

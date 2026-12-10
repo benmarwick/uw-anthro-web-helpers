@@ -973,7 +973,7 @@ Decisions agreed 2026-12-09:
 
 Still to verify in the live apps: whether a `GRAD_REVIEW_WEBAPP_URL` row exists in the Settings sheet; whether co-advisor and hash-anchor behaviour match the code reading; rendered layout, contrast, mobile and touch behaviour.
 
-## Small Touches of Delight (Wave AV, agreed 2026-12-09) — **ALL 5 PARTS COMPLETE & DEPLOYED LIVE** (`TA Allocation @76`, `Graduate Review @59`, `TA Evaluation @25`)
+## Small Touches of Delight (Wave AV, agreed 2026-12-09)
 
 Covers all three apps (TA Allocation, Graduate Review, TA Evaluation). Based on a full code audit of every page, service and email across all three apps on 2026-12-08 and 2026-12-09. Today the apps work reliably, yet every finished milestone reads like a routine log line, busy faculty hit repetitive chores, anxious students get administrative jargon or generic fallbacks ("Dear there,"), and the Graduate Program Advisor still faces jarring popups and disappearing rows. This wave brings genuine delight and joy to everyone who interacts with the apps by removing small anxieties, saving time on tedious steps, honouring real milestones, and speaking to students, TAs, faculty and staff with warmth and care. Run it after Wave AU. Where an item overlaps Waves AS to AU, it is done there and only verified here.
 
@@ -1035,7 +1035,7 @@ Part 3: waiting feels shorter & movement feels smooth
     - Remember ASE Document page tab (`AseDocPage.html:282-290`), Launch expanded task rows per academic year (`LaunchPage.html:1519-1528`), and Advising To-Dos status tab, sort order and column-filter toggle (`GpaTodosPage.html:718, 774-777`) — explicitly excluding `#todoSearch` text so student names are never written to `sessionStorage`.
 17. Advising To-Dos (`GpaTodosPage.html:933-940, 970-975`): marking a to-do done fades the row out (200 ms, instant under reduced motion) and shows a `"Marked done · Undo"` toast (capturing `prevStatus` and reverting cleanly via `updateGpaTodoStatus`, which already clears `Completed_At`). Quick-add clears the form and student search and pops a toast naming the student.
 
-Part 4: students, TAs and faculty feel seen, supported and respected (after Wave AU's shared header and receipts) — **DONE & DEPLOYED LIVE** (`TA Allocation @75`, `Graduate Review @58`, `TA Evaluation @24`; 75/75 test suites pass; 6/6 read-only Chrome checks pass on `@HEAD` with 0 app JS errors)
+Part 4: students, TAs and faculty feel seen, supported and respected (after Wave AU's shared header and receipts)
 
 18. First-time TA welcome: snapshot an `Is_First_TA` flag on `Annual_Offers` / `Assignments` at offer creation or send time (checking both `Applications.Prior_TA_Count === 0` and zero rows in `Student_TA_History`, so `getOfferViewData` adds 0 tab reads). When true, TA-0, TA-1 and the Offer page add: `"This is your first TA appointment in Anthropology — welcome to the teaching team."` with a link to Teaching@UW resources (`TEACHING_UW_URL` added to `Config.gs`).
 19. Offer accepted & declined (`OfferConfirmPage.html`, `AssignmentMailer.gs`):
@@ -1077,7 +1077,7 @@ Part 4: students, TAs and faculty feel seen, supported and respected (after Wave
     - Formal UW Policy 3.7 notices (`ALERT`, `FINAL_ALERT`, `DROP` in `StudentProgressService.gs:520-538`, which currently inherit `"Warmly,"`!): `"Sincerely,"` (`RESOLVED` stays `"Warmly,"`)
     - Fix all remaining outliers and missing closings: `LaunchPage.html:1973, 2104`, `LaunchService.gs:811-833` (Advisor/Committee Audit), `CoreEmail.gs:210, 224, 312` (AR-3), `:382` (AR-8 student branch), `:480` (AR-12), and `ta-evaluation-workflow/EmailEngine.gs:213-217`.
 
-Part 5: craft, accessibility & everyday polish — **DONE & DEPLOYED LIVE** (`TA Allocation @76`, `Graduate Review @59`, `TA Evaluation @25`; 75/75 test suites pass; 5/5 read-only Chrome checks pass on `@HEAD` with 0 app JS errors)
+Part 5: craft, accessibility & everyday polish
 
 29. Page-first browser tab titles across all three apps (skipping favicons so there is no external asset dependency): because GAS cross-origin iframes ignore client-side `document.title`, front-load every server-side `.setTitle()` across all `HtmlOutput` returns (`ta-allocation-workflow/app/WebApp.gs:43, 71, 132-143, 165, 377`; `grad-progress-review-workflow/app/WebApp.gs:65-66, 78, 142`; `ta-evaluation-workflow/WebApp.gs:125-127, 522, 536`) with the page name first (e.g., `"Workbench (2027-28) — TA Allocation"`, `"Advising To-Dos — UW Anthropology"`, `"TA Evaluation — UW Anthropology"`) instead of `"UW Anthropology — ..."`, so open browser tabs are recognizable at a glance. Show live waiting counts (such as overdue to-dos) as a calm in-page badge rather than a dynamic tab title.
 30. Print styles that actually paginate in Google Apps Script: add shared `@media print` rules (hiding `.uw-suite-bar`, `.uw-status-strip`, `#uwStaffBack` and action buttons, adding page title, printed date and `"Confidential: FERPA"` / `"Confidential: ASE Personnel Record"` footer) AND a small in-page **"Print / Save PDF"** button (`window.print()`) on Student Profile, Workbench Summary, Release, Advising To-Dos, and Annual Review / TA Evaluation receipts (since browser `Ctrl+P` on the outer `script.google.com` frame truncates multi-page iframes).
@@ -1088,15 +1088,21 @@ Part 5: craft, accessibility & everyday polish — **DONE & DEPLOYED LIVE** (`TA
 
 ------------------------------------------------------------------------
 
-## Security Hardening (Wave AW, proposed 2026-12-09, not yet agreed)
+## Security Hardening (Wave AW, agreed 2026-12-09 — Part 1 DEPLOYED LIVE; Parts 2–4 pending)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast) plus repo-wide hygiene. Full findings table (1 Critical, 18 High, 21 Medium, 9 Low) and exact severity breakdown live in [security-audit-plan.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md`). Verified safe in the audit: zero real student PII/FERPA rosters or API keys/credentials in tracked files or git history.
 
-Delivered in four prioritized parts (each with regression tests in `tests/wave_aw.test.js` / `tests/wave-aw.test.js`, diff review, and browser smoke check before deploy). Recommended to run Part 1 (P0) before continuing later UX waves, or execute Parts 1–4 in sequence.
+Agreed decisions (2026-12-09):
+- **Curriculum Forecast iframe embedding (`SEC-06`):** Confirmed from `curriculum-forcast-public-page/README.md` that the department website links (not embeds) the web app -> switch straight to `HtmlService.XFrameOptionsMode.DEFAULT`.
+- **Advising notes on GPC advisees (Part 2):** Keep visible to the GPC with an explicit disclosure note in the Advising UI.
+- **Repo resource IDs (Part 4, Item 11):** Keep current IDs in `Config.gs` and READMEs as-is (private repo).
+- **Order:** Part 1 deployed live 2026-12-10; user directed starting Wave AX next, returning to Wave AW Parts 2–4 afterward.
+
+Delivered in four prioritized parts (each with regression tests in `tests/wave_aw.test.js` / `tests/wave-aw.test.js`, diff review, and browser smoke check before deploy).
 
 Wave AW tasks
 
-Part 1 (P0 — Immediate): Privilege escalation, XSS, CSRF & broken access control
+Part 1 (P0 — Immediate): Privilege escalation, XSS, CSRF & broken access control — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @77`, `Graduate Review @60`, `TA Evaluation @26`; 79/79 suites passing, 10/10 Chrome PASS; Curriculum Forecast hardened in git, ready for Apps Script editor sync)**
 
 1. Lock down privileged role configuration (`SEC-01`, `SEC-02`, `SEC-03`):
    - **TA Allocation:** Add `assertGpc_()` in `Config.gs` and enforce it on `saveGpcSettings()` (`LaunchService.gs:5190-5302`), `promoteDryRunCycleToLive()` (`LegacyDryRunImporter.gs`), and toggling `SAFE_MODE_EMAIL_ONLY`. Prevent blanking `ADVISOR_EMAIL` silently or removing the last active GPC.
@@ -1152,12 +1158,7 @@ Part 4 (P3 — Hardening): Least privilege, scopes & repo hygiene
 11. Eliminate live tokens in DLQ & clean up public docs: store only `{ evaluationId, stage }` in `ta-evaluation-workflow` `Dead_Letter_Queue` (rebuilding token links on retry instead of retaining live `Secure_Token` HTML for 90 days); add SRI `integrity` hashes and `rel="noopener noreferrer"` to `curriculum-forcast-public-page`; move hardcoded production resource IDs (including `CONFIDENTIAL_SPREADSHEET_ID` in `grad-students/README.md`) to `ScriptProperties` if the repo stays public.
 12. Long-term architectural upgrade (optional): deploy the three operational web apps under a dedicated UW Anthropology role/service Google account instead of a personal faculty GPC account to isolate personal Drive/Gmail from `USER_DEPLOYING` web-app execution and resolve the structural conflict where a faculty GPC owns the `Confidential` spreadsheet.
 
-To decide before this wave starts:
-
-- **Advising notes on GPC advisees (`AdvisingService.gs:350-577`):** Hide GPA meeting notes for a GPC's own advisees from the GPC (or add a GPA-private flag), or keep them visible to the GPC with an explicit disclosure in the Advising UI?
-- **Curriculum Forecast iframe embedding (`SEC-06`):** Is `curriculum-forcast-public-page` currently embedded in an external UW webpage (requiring `XFrameOptionsMode.ALLOWALL` and splitting out the admin/setup script), or can it switch straight to `XFrameOptionsMode.DEFAULT`?
-- **Public repo resource IDs (Item 11):** Is this GitHub repository public (meaning Part 4 should scrub `CONFIDENTIAL_SPREADSHEET_ID` and production spreadsheet/script IDs from READMEs and `Config.gs` into `ScriptProperties`)?
-- **Scheduling:** Run Part 1 (P0) immediately before continuing the remaining UX waves, or slot Wave AW after Wave AU/AV?
+Agreed decisions recorded above (2026-12-09).
 
 ------------------------------------------------------------------------
 
@@ -1226,9 +1227,11 @@ To decide before this wave starts:
 
 Wave AY tasks
 
-1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. When I swithc the header button to 2026-27, I see in the  TA evaluations table:  "No TA evaluations yet for 2027-28. There are 14 live evaluations for Autumn 2026. To see them, choose that academic year in the switcher at the top of the page." Diagnose, explain, and fix. 
+1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. When I swithc the header button to 2026-27, I see in the  TA evaluations table:  "No TA evaluations yet for 2027-28. There are 14 live evaluations for Autumn 2026. To see them, choose that academic year in the switcher at the top of the page." I also see in the "all terms" filter: Autumn 2026 (shows a table I expect to see) and 'AUT26' (shows nothing, unexpectedly). Diagnose, explain, and fix. 
 2. 'Instructor Feedback on Graduate Students in Courses' in Q4 should show the full details for the table under 'Check before launch' on the roster. This table should show when we unfold Q4, not the current annual summary. 
 3. Fully remove the three boxes at the top of the launch page:  Guaranteed-Funding Coverage, TA Offer Acceptance Yield, Quarterly TA Slot Fill
 4. Fully remove the six infoboxes near the top of the workbench: 'funded covered' etc.
 5. The logic of button styles on the task table is inscrutable. Devise a simple logic (e.g. button takes you to another page - style A; button copies text - style B; button unfolds a table of data on the same page - style C), write it in our readme, and apply it exactly. 
 6. A7 annual review, unfold should show detailed table of reviews, one row per student
+7. Title banner (with the words "Launch", "workbench" etc) on all pages has too much empty space, misaligned top borders of buttons, Too many different sizes of text. Propose a simpler, more elegant and informative design and apply to all pages.
+8. Remove "TA evaluations" button and "Data Tools" menu from title banner. 

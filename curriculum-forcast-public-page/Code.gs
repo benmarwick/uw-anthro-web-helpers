@@ -2,16 +2,16 @@ function doGet(e) {
   const dept = settings_().department;
   const title = function(what) { return (dept ? dept + ' ' : '') + 'Curriculum ' + what; };
   // 1. Check if the URL has "?page=schedule" at the end
-  if (e.parameter.page === 'schedule') {
+  if (e && e.parameter && e.parameter.page === 'schedule') {
     return HtmlService.createHtmlOutputFromFile('ScheduleDashboard')
       .setTitle(title('Schedule'))
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
   }
 
-  // 2. Otherwise, load our ORIGINAL dashboard named 'Index')
+  // 2. Otherwise, load our ORIGINAL dashboard named 'Index'
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle(title('Forecast'))
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
 // ==========================================

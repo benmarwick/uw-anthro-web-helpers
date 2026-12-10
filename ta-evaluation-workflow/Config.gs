@@ -105,9 +105,38 @@ function cloneDefaultConfig_() {
   };
 }
 
+/**
+ * Wave AW Part 1 (SEC-02): Security-critical config keys (ADMIN_EMAIL, APP_URL,
+ * ARCHIVE_FOLDER_ID, TEMPLATE_DOC_ID, SHEET_PROTECTION_ENABLED) are pinned to
+ * ScriptProperties / Config.gs defaults and NEVER overridden from the editable Settings sheet.
+ */
+const STRICT_EVAL_APP_URL_RE_ = /^https:\/\/script\.google\.com\/a\/macros\/uw\.edu\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+function applyPinnedScriptProperties_(cfg) {
+  try {
+    if (typeof PropertiesService === 'undefined' || !PropertiesService.getScriptProperties) return cfg;
+    const props = PropertiesService.getScriptProperties();
+    if (!props || typeof props.getProperty !== 'function') return cfg;
+    const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const adminProp = String(props.getProperty('ADMIN_EMAIL') || '').trim();
+    if (adminProp && emailRe.test(adminProp)) cfg.ADMIN_EMAIL = adminProp;
+    const appUrlProp = String(props.getProperty('APP_URL') || '').trim();
+    if (appUrlProp && STRICT_EVAL_APP_URL_RE_.test(appUrlProp)) cfg.APP_URL = appUrlProp;
+    const archiveProp = String(props.getProperty('ARCHIVE_FOLDER_ID') || '').trim();
+    if (archiveProp) cfg.ARCHIVE_FOLDER_ID = archiveProp;
+    const tplProp = String(props.getProperty('TEMPLATE_DOC_ID') || '').trim();
+    if (tplProp) cfg.TEMPLATE_DOC_ID = tplProp;
+    const protProp = String(props.getProperty('SHEET_PROTECTION_ENABLED') || '').trim().toUpperCase();
+    if (protProp === 'TRUE' || protProp === 'FALSE') {
+      cfg.SECURITY.SHEET_PROTECTION_ENABLED = protProp === 'TRUE';
+    }
+  } catch (e) {}
+  return cfg;
+}
+
 function getConfig_() {
   if (CONFIG_CACHE_) return CONFIG_CACHE_;
-  const base = cloneDefaultConfig_();
+  const base = applyPinnedScriptProperties_(cloneDefaultConfig_());
   if (LOADING_CONFIG_) return base;
   LOADING_CONFIG_ = true;
   try {
@@ -116,7 +145,7 @@ function getConfig_() {
     if (sh && sh.getLastRow() > 1) {
       const values = sh.getDataRange().getValues();
       const tz = ss.getSpreadsheetTimeZone() || 'America/Los_Angeles';
-      CONFIG_CACHE_ = parseSettingsRows_(values, tz, base);
+      CONFIG_CACHE_ = applyPinnedScriptProperties_(parseSettingsRows_(values, tz, base));
     } else {
       CONFIG_CACHE_ = base;
     }
@@ -450,9 +479,11 @@ function parseSettingsRows_(rows, tz, baseConfig) {
         break;
       }
 
-      // Contacts & IDs
-      case 'ADMIN_EMAIL': {
-        if (emailRe.test(strVal)) out.ADMIN_EMAIL = strVal;
+      // Contacts & IDs (SEC-02: ADMIN_EMAIL, APP_URL, ARCHIVE_FOLDER_ID, TEMPLATE_DOC_ID are pinned in Config.gs / ScriptProperties and ignored here)
+      case 'ADMIN_EMAIL':
+      case 'APP_URL':
+      case 'ARCHIVE_FOLDER_ID':
+      case 'TEMPLATE_DOC_ID': {
         break;
       }
       case 'GPC_NAME': {
@@ -461,18 +492,6 @@ function parseSettingsRows_(rows, tz, baseConfig) {
       }
       case 'COMPLETION_CC_EMAIL': {
         out.COMPLETION_CC_EMAIL = (!strVal || strVal.toUpperCase() === 'NONE') ? '' : strVal;
-        break;
-      }
-      case 'APP_URL': {
-        if (/^https?:\/\/\S+$/i.test(strVal)) out.APP_URL = strVal;
-        break;
-      }
-      case 'ARCHIVE_FOLDER_ID': {
-        if (strVal) out.ARCHIVE_FOLDER_ID = strVal;
-        break;
-      }
-      case 'TEMPLATE_DOC_ID': {
-        if (strVal) out.TEMPLATE_DOC_ID = strVal;
         break;
       }
 
@@ -547,8 +566,7 @@ function parseSettingsRows_(rows, tz, baseConfig) {
         break;
       }
       case 'SECURITY.SHEET_PROTECTION_ENABLED': {
-        const b = parseBoolCell_(rawVal);
-        if (b !== null) out.SECURITY.SHEET_PROTECTION_ENABLED = b;
+        // SEC-02: Pinned to Config.gs / ScriptProperties; cannot be disabled via Settings sheet.
         break;
       }
 

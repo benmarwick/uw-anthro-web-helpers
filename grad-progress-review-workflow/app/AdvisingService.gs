@@ -20,10 +20,28 @@ function advIsoDate_(v) {
   if (v === null || v === undefined || v === '') return '';
   if (v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0, 10);
   const s = String(v).trim();
-  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T\s])/);
   if (m) return m[1];
   const parsed = new Date(s);
-  return isNaN(parsed.getTime()) ? s : parsed.toISOString().slice(0, 10);
+  return isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+}
+
+/**
+ * Wave AW Part 1 (SEC-05): Strict URL allowlist for advising attachments and links.
+ */
+function advSafeUrl_(url, opts) {
+  const s = String(url == null ? '' : url).trim();
+  if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+  const o = opts || {};
+  if (o.googleDocsOnly) {
+    return /^https:\/\/(docs|drive)\.google\.com\/[^\s"'<>]+$/i.test(s) ? s : '';
+  }
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
+function advSafeDriveId_(id) {
+  const s = advStr_(id);
+  return /^[A-Za-z0-9_-]{10,120}$/.test(s) ? s : '';
 }
 
 function advIsIgnoredNaTodo_(text) {
@@ -91,15 +109,16 @@ function advParseAttachments_(noteRow) {
   if (Array.isArray(parsed) && parsed.length) {
     return parsed.map(function (a) {
       if (!a || typeof a !== 'object') return null;
-      const fid = advStr_(a.fileId || a.Attachment_File_ID);
-      const url = advStr_(a.url || a.Attachment_URL) || (fid ? ('https://drive.google.com/file/d/' + fid + '/view') : '');
+      const fid = advSafeDriveId_(a.fileId || a.Attachment_File_ID);
+      const rawUrl = advStr_(a.url || a.Attachment_URL);
+      const safeUrl = advSafeUrl_(rawUrl, { googleDocsOnly: true }) || (fid ? ('https://drive.google.com/file/d/' + fid + '/view') : '');
       const fname = advStr_(a.fileName || a.Attachment_File_Name) || 'Document';
-      if (!fid && !url) return null;
-      return { fileId: fid, fileName: fname, url: url, uploadedAt: advStr_(a.uploadedAt), uploadedBy: advStr_(a.uploadedBy) };
+      if (!fid && !safeUrl) return null;
+      return { fileId: fid, fileName: fname, url: safeUrl, uploadedAt: advStr_(a.uploadedAt), uploadedBy: advStr_(a.uploadedBy) };
     }).filter(Boolean);
   }
-  const singleId = advStr_(noteRow.Attachment_File_ID);
-  const singleUrl = advStr_(noteRow.Attachment_URL) || (singleId ? ('https://drive.google.com/file/d/' + singleId + '/view') : '');
+  const singleId = advSafeDriveId_(noteRow.Attachment_File_ID);
+  const singleUrl = advSafeUrl_(noteRow.Attachment_URL, { googleDocsOnly: true }) || (singleId ? ('https://drive.google.com/file/d/' + singleId + '/view') : '');
   const singleName = advStr_(noteRow.Attachment_File_Name);
   if (singleId || singleUrl) {
     return [{ fileId: singleId, fileName: singleName || 'Document', url: singleUrl, uploadedAt: advStr_(noteRow.Updated_At || noteRow.Created_At), uploadedBy: advStr_(noteRow.Created_By) }];
@@ -124,7 +143,13 @@ function advValidateMutation_(action, payload, noteRow, actorEmail, cfg) {
     const noteText = advStr_(p.noteText);
     if (!noteText) throw new Error('Meeting note text cannot be empty.');
     if (reason.length < 8) throw new Error('Please provide a reason for editing this note (at least 8 characters).');
-    return { ok: true, action: 'EDIT', noteText: noteText, meetingDate: advIsoDate_(p.meetingDate) || advIsoDate_(row.Meeting_Date), reason: reason };
+    const rawDate = advStr_(p.meetingDate);
+    let cleanDate = advIsoDate_(row.Meeting_Date);
+    if (rawDate) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) throw new Error('Meeting date must be a valid YYYY-MM-DD calendar date.');
+      cleanDate = rawDate;
+    }
+    return { ok: true, action: 'EDIT', noteText: noteText, meetingDate: cleanDate, reason: reason };
   }
   if (act === 'HIDE') {
     if (currentStatus === 'DELETED') throw new Error('Cannot hide a deleted meeting note.');
@@ -422,7 +447,23 @@ function quickAddGpaMeetingNote(payload) {
   const studentEmail = advStr_(p.studentEmail).toLowerCase();
   const noteText = advStr_(p.noteText);
   if (!studentEmail) throw new Error('Please choose a student.');
+  if (!/^[^\s@]+@uw\.edu$/i.test(studentEmail)) {
+    throw new Error('Student email must be a valid @uw.edu address.');
+  }
   if (!noteText) throw new Error('Please enter a meeting note before saving.');
+  const rawMeetingDate = advStr_(p.meetingDate);
+  if (rawMeetingDate && !/^\d{4}-\d{2}-\d{2}$/.test(rawMeetingDate)) {
+    throw new Error('Meeting date must be a valid YYYY-MM-DD calendar date.');
+  }
+  const rawTodos = Array.isArray(p.todoItems) ? p.todoItems : (Array.isArray(p.todos) ? p.todos : []);
+  const nonEmptyTodos = rawTodos.map(function (item) {
+    if (typeof item === 'string') return { taskText: item.trim(), dueDate: '' };
+    const rawDue = advStr_(item && item.dueDate);
+    if (rawDue && !/^\d{4}-\d{2}-\d{2}$/.test(rawDue)) {
+      throw new Error('To-do due date must be a valid YYYY-MM-DD calendar date.');
+    }
+    return { taskText: advStr_(item && (item.taskText || item.text)), dueDate: rawDue };
+  }).filter(function (item) { return Boolean(item.taskText); });
 
   return advWithLock_(function () {
     const S = C_().SHEETS;
@@ -437,7 +478,7 @@ function quickAddGpaMeetingNote(payload) {
     }
     if (!studentName) studentName = studentEmail;
     const nowIso = nowIso_();
-    const meetingDate = advIsoDate_(p.meetingDate) || nowIso.slice(0, 10);
+    const meetingDate = rawMeetingDate || nowIso.slice(0, 10);
     const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
     const noteId = 'NOTE-' + meetingDate.replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
 
@@ -459,12 +500,6 @@ function quickAddGpaMeetingNote(payload) {
       Updated_By: actor,
       Revision_History_JSON: '[]'
     }]);
-
-    const rawTodos = Array.isArray(p.todoItems) ? p.todoItems : [];
-    const nonEmptyTodos = rawTodos.map(function (item) {
-      if (typeof item === 'string') return { taskText: item.trim(), dueDate: '' };
-      return { taskText: advStr_(item && (item.taskText || item.text)), dueDate: advIsoDate_(item && item.dueDate) };
-    }).filter(function (item) { return Boolean(item.taskText); });
 
     const itemsToWrite = nonEmptyTodos.length ? nonEmptyTodos : [{ taskText: 'NA', dueDate: '' }];
     const todoObjs = itemsToWrite.map(function (item, idx) {
@@ -501,11 +536,12 @@ function addGpaTodoForNote(payload) {
   const noteId = advStr_(p.noteId);
   const claimedEmail = advStr_(p.studentEmail).toLowerCase();
   const taskText = advStr_(p.taskText || p.text);
-  const dueDate = advIsoDate_(p.dueDate);
+  const rawDueDate = advStr_(p.dueDate);
+  const dueDate = rawDueDate ? advIsoDate_(rawDueDate) : '';
   if (!noteId) throw new Error('Please choose a meeting note first.');
   if (!taskText) throw new Error('Please enter a to-do item.');
   if (advIsIgnoredNaTodo_(taskText)) throw new Error('Please describe the to-do. "NA" and "none" mean there is no to-do.');
-  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('The due date must be a calendar date.');
+  if (rawDueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('The due date must be a calendar date.');
 
   return advWithLock_(function () {
     const S = C_().SHEETS;

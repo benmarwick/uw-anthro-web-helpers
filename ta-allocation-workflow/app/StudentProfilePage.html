@@ -1195,6 +1195,12 @@
         .replace(/'/g, '&#39;');
     }
 
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
+
     function stripHtmlText(s) {
       return String(s == null ? '' : s)
         .replace(/<br\s*\/?>/gi, '; ')
@@ -1338,8 +1344,9 @@
           '<text x="' + st.x + '" y="46" text-anchor="middle" font-size="11.5" font-weight="' + fw + '" fill="' + lblFill + '"' + (st.href ? ' text-decoration="underline"' : '') + '>' + esc(st.label) + '</text>' +
           '<text x="' + st.x + '" y="61" text-anchor="middle" font-size="10.5" font-weight="' + (st.flagged ? '800' : '400') + '" fill="' + subFill + '">' + esc(st.sub) + '</text>' +
           '</g>';
-        svg += st.href
-          ? ('<a href="' + esc(st.href) + '" target="_blank" rel="noopener">' + gMarkup + '</a>')
+        const safeStHref = typeof safeHref === 'function' ? safeHref(st.href) : (/^https:\/\//i.test(String(st.href || '').trim()) ? String(st.href).trim() : '');
+        svg += safeStHref
+          ? ('<a href="' + esc(safeStHref) + '" target="_blank" rel="noopener noreferrer">' + gMarkup + '</a>')
           : gMarkup;
       });
 
@@ -1650,17 +1657,20 @@
       const star = funded ? '<span data-tip="Guaranteed funding quarter" aria-label="Guaranteed funding quarter" style="color:#85754D;font-weight:700;cursor:help">★ </span>' : '';
 
       const icons = [];
-      if (slot.evalPdfUrl) {
+      const safeEvalPdf = safeHref(slot.evalPdfUrl);
+      if (safeEvalPdf) {
         const evalTip = 'Open Signed TA Evaluation PDF' + (slot.evalStatus ? (' (' + slot.evalStatus + ')') : '');
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.evalPdfUrl) + '" data-tip="' + esc(evalTip) + '" aria-label="' + esc(evalTip) + '">📄</a>');
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener noreferrer" href="' + esc(safeEvalPdf) + '" data-tip="' + esc(evalTip) + '" aria-label="' + esc(evalTip) + '">📄</a>');
       }
-      if (slot.timesheetUrl) {
+      const safeTsUrl = safeHref(slot.timesheetUrl);
+      if (safeTsUrl) {
         const tsTip = 'Open Weekly TA Timesheet' + (slot.timesheetUploaded ? ' (Archived in TA Evaluations)' : '');
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.timesheetUrl) + '" data-tip="' + esc(tsTip) + '" aria-label="' + esc(tsTip) + '">🕒</a>');
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener noreferrer" href="' + esc(safeTsUrl) + '" data-tip="' + esc(tsTip) + '" aria-label="' + esc(tsTip) + '">🕒</a>');
       }
-      if (slot.jobDescPdfUrl) {
+      const safeJdPdf = safeHref(slot.jobDescPdfUrl);
+      if (safeJdPdf) {
         const jdTip = 'Open Signed TA Job Description PDF';
-        icons.push('<a class="tl-icon" target="_blank" rel="noopener" href="' + esc(slot.jobDescPdfUrl) + '" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '">📋</a>');
+        icons.push('<a class="tl-icon" target="_blank" rel="noopener noreferrer" href="' + esc(safeJdPdf) + '" data-tip="' + esc(jdTip) + '" aria-label="' + esc(jdTip) + '">📋</a>');
       }
       const iconStrip = icons.length ? '<div class="tl-icons">' + icons.join('') + '</div>' : '';
 
@@ -1808,25 +1818,30 @@
 
       const quickLinks = [];
       const appUrl = p.appUrl || '';
-      if (p.mygradId && p.mygradDetailUrl) {
-        quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '" data-tip="Open this student\'s detail page directly in UW MyGrad" aria-label="Open MyGrad Student Page">MyGrad Student Page ↗</a>');
-        if (p.mygradTranscriptUrl) {
-          quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '" data-tip="Open this student\'s official UW transcript directly in MyGrad (ASE Section D.4)" aria-label="Open MyGrad Transcript">MyGrad Transcript ↗</a>');
+      const safeMgDetail = safeHref(p.mygradDetailUrl);
+      const safeMgTrans = safeHref(p.mygradTranscriptUrl);
+      const safeMgComm = safeHref(p.mygradCommitteeUrl);
+      const safeMgReq = safeHref(p.mygradRequestsUrl);
+      const safeMgMast = safeHref(p.mygradMastersUrl);
+      if (p.mygradId && safeMgDetail) {
+        quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener noreferrer" href="' + esc(safeMgDetail) + '" data-tip="Open this student\'s detail page directly in UW MyGrad" aria-label="Open MyGrad Student Page">MyGrad Student Page ↗</a>');
+        if (safeMgTrans) {
+          quickLinks.push('<a class="hdr-btn gold" target="_blank" rel="noopener noreferrer" href="' + esc(safeMgTrans) + '" data-tip="Open this student\'s official UW transcript directly in MyGrad (ASE Section D.4)" aria-label="Open MyGrad Transcript">MyGrad Transcript ↗</a>');
         }
-        if (p.mygradCommitteeUrl) {
-          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(p.mygradCommitteeUrl) + '" data-tip="Open this student\'s supervisory committee page in MyGrad" aria-label="Open MyGrad Committees">Committees ↗</a>');
+        if (safeMgComm) {
+          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeMgComm) + '" data-tip="Open this student\'s supervisory committee page in MyGrad" aria-label="Open MyGrad Committees">Committees ↗</a>');
         }
-        if (p.mygradRequestsUrl) {
-          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(p.mygradRequestsUrl) + '" data-tip="Open this student\'s doctoral exam requests page in MyGrad" aria-label="Open MyGrad Exam Requests">Exam Requests ↗</a>');
+        if (safeMgReq) {
+          quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeMgReq) + '" data-tip="Open this student\'s doctoral exam requests page in MyGrad" aria-label="Open MyGrad Exam Requests">Exam Requests ↗</a>');
         }
       } else {
         const launchHref = appUrl ? (appUrl + '?view=launch') : '?view=launch';
         quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(launchHref) + '" data-tip="Open Launch in a new tab to sync MyGrad IDs" aria-label="Open Launch to sync MyGrad IDs">Sync MyGrad IDs on Launch to enable direct link ↗</a>');
       }
-      if (el.cvUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.cvUrl) + '">CV PDF ↗</a>');
-      if (el.transcriptUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.transcriptUrl) + '">Uploaded Transcript PDF ↗</a>');
-      if (f && f.fileUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Funding Letter PDF ↗</a>');
-      if (el.oeaPdfUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.oeaPdfUrl) + '">OEA Eval PDF ↗</a>');
+      if (safeHref(el.cvUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.cvUrl)) + '">CV PDF ↗</a>');
+      if (safeHref(el.transcriptUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.transcriptUrl)) + '">Uploaded Transcript PDF ↗</a>');
+      if (f && safeHref(f.fileUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(f.fileUrl)) + '">Funding Letter PDF ↗</a>');
+      if (safeHref(el.oeaPdfUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.oeaPdfUrl)) + '">OEA Eval PDF ↗</a>');
       quickLinks.push('<button type="button" id="btnPrintProfile" class="hdr-btn" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Student Profile\',\'Confidential: FERPA\');else window.print()" data-tip="Print or save a PDF of this student profile." aria-label="Print or save PDF">Print / Save PDF</button>');
       document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
       renderHeaderQuickSwitcher(p);
@@ -1883,11 +1898,11 @@
       const advisorCellCls = noAdvisorFlag ? 'cf-alert flag-red' : '';
       const mygradDirectLinks = p.mygradId
         ? [
-            p.mygradDetailUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradDetailUrl) + '">Student Page ↗</a>' : '',
-            p.mygradTranscriptUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradTranscriptUrl) + '">Transcript ↗</a>' : '',
-            p.mygradCommitteeUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradCommitteeUrl) + '">Committees ↗</a>' : '',
-            p.mygradRequestsUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradRequestsUrl) + '">Exam Requests ↗</a>' : '',
-            p.mygradMastersUrl ? '<a target="_blank" rel="noopener" href="' + esc(p.mygradMastersUrl) + '">Master\'s Requests ↗</a>' : ''
+            safeMgDetail ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgDetail) + '">Student Page ↗</a>' : '',
+            safeMgTrans ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgTrans) + '">Transcript ↗</a>' : '',
+            safeMgComm ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgComm) + '">Committees ↗</a>' : '',
+            safeMgReq ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgReq) + '">Exam Requests ↗</a>' : '',
+            safeMgMast ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgMast) + '">Master\'s Requests ↗</a>' : ''
           ].filter(Boolean).join(' · ')
         : '<a target="_blank" rel="noopener" href="' + esc(appUrl ? (appUrl + '?view=launch') : '?view=launch') + '" style="color:var(--primary);font-weight:600" data-tip="Open Launch in a new tab to sync MyGrad IDs" aria-label="Open Launch to sync MyGrad IDs">Run Sync MyGrad IDs on Launch to enable direct links ↗</a>';
       const recentCourses = Array.isArray(g.recentCourses) ? g.recentCourses : [];
@@ -2078,7 +2093,7 @@
       const activeFundingLine = f
         ? '<p style="margin-top:0"><strong>' + activeFundingLabel + '</strong> <span class="tag ' + (f.status === 'GPC_VERIFIED' || f.status === 'AUTO_MATCHED' ? 'ok' : 'alert') + '" data-tip="' + esc(fStatusTip) + '" aria-label="' + esc(fStatusTip) + '"' + (fStatusAdvTip ? (' data-tip-adv="' + esc(fStatusAdvTip) + '"') : '') + '>' + esc(statusWords(f.status)) + '</span> ' +
           '<strong>Quarters:</strong> ' + (fEffStr || 'None') +
-          (f.fileUrl ? ' · <a target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Offer Letter PDF ↗</a>' : '') +
+          (safeHref(f.fileUrl) ? ' · <a target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(f.fileUrl)) + '">Offer Letter PDF ↗</a>' : '') +
           editAppsLinkHtml + '</p>' +
           (f.snippet ? '<p class="muted" style="margin-top:0"><em>Parsed excerpt:</em> "' + esc(f.snippet) + '"</p>' : '')
         : '<p class="muted" style="margin-top:0">No ' + (activeCycleLabel ? esc(activeCycleLabel) : 'current-year') + ' funding offer letter uploaded.' + editAppsLinkHtml + '</p>';
@@ -2120,7 +2135,7 @@
                 '<td class="' + (fWi === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + statusWords(fWi) + '</td>' +
                 '<td class="' + (fSp === 'YES' ? 'cf-ok' : 'cf-muted') + '">' + statusWords(fSp) + '</td>' +
                 '<td class="' + statusCellClass(r.verificationStatus) + '"' + (rowVerTip ? (' data-tip="' + esc(rowVerTip) + '" aria-label="' + esc(rowVerTip) + '"') : '') + (rowVerAdvTip ? (' data-tip-adv="' + esc(rowVerAdvTip) + '"') : '') + '>' + esc(statusWords(r.verificationStatus)) + verifyControlsHtml + '</td>' +
-                '<td class="muted">' + (r.fileUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.fileUrl) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
+                '<td class="muted">' + (safeHref(r.fileUrl) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.fileUrl)) + '">PDF ↗</a> ' : '') + esc(String(r.excerpt || '').slice(0, 140)) + '</td>' +
                 '</tr>';
             }).join('') +
           '</tbody></table>'
@@ -2166,7 +2181,7 @@
                 '<td>' + esc(e.profName) + '</td>' +
                 '<td class="' + statusCellClass(e.status) + '">' + esc(statusWords(e.status)) + '</td>' +
                 '<td class="' + (e.timesheetUploaded ? 'cf-ok' : 'cf-warn') + '">' + (e.timesheetUploaded ? 'Uploaded' : 'Pending') + '</td>' +
-                '<td>' + (e.finalPdfLink ? '<a target="_blank" rel="noopener" href="' + esc(e.finalPdfLink) + '">Open PDF ↗</a>' : '—') + '</td>' +
+                '<td>' + (safeHref(e.finalPdfLink) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(e.finalPdfLink)) + '">Open PDF ↗</a>' : '—') + '</td>' +
               '</tr>'
             ).join('') +
           '</tbody></table>'
@@ -2188,8 +2203,9 @@
               const tsKind = (tsSrcUp && tsSrcUp !== 'NONE')
                 ? (/UPLOAD/.test(tsSrcUp) ? '(Uploaded)' : (/LINK|WEEKLY|SHEET/.test(tsSrcUp) ? '(Weekly Sheet)' : ('(' + c.timesheetSource + ')')))
                 : '';
-              const tsCell = c.timesheetUrl
-                ? '<td><a target="_blank" rel="noopener" href="' + esc(c.timesheetUrl) + '">Open Timesheet ↗</a>' + (tsKind ? '<div class="muted" style="font-size:11px">' + esc(tsKind) + '</div>' : '') + '</td>'
+              const safeChkTs = safeHref(c.timesheetUrl);
+              const tsCell = safeChkTs
+                ? '<td><a target="_blank" rel="noopener noreferrer" href="' + esc(safeChkTs) + '">Open Timesheet ↗</a>' + (tsKind ? '<div class="muted" style="font-size:11px">' + esc(tsKind) + '</div>' : '') + '</td>'
                 : '<td class="cf-muted">—</td>';
               const revDate = String(c.gpcReviewedAt || '').slice(0, 10);
               const revMeta = revDate
@@ -2243,7 +2259,7 @@
                 '<td class="' + ratingCellClass(r.rating) + '">' + esc(r.rating || '—') + '</td>' +
                 '<td class="num">' + esc(String(r.dueDate || '').slice(0, 10) || '—') + '</td>' +
                 '<td class="num">' + esc(String(r.updatedAt || '').slice(0, 10) || '—') + '</td>' +
-                '<td>' + (r.finalPdfUrl ? '<a target="_blank" rel="noopener" href="' + esc(r.finalPdfUrl) + '">PDF ↗</a>' : '—') + '</td>' +
+                '<td>' + (safeHref(r.finalPdfUrl) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(r.finalPdfUrl)) + '">PDF ↗</a>' : '—') + '</td>' +
               '</tr>'
             ).join('') +
           '</tbody></table>'
@@ -2271,7 +2287,7 @@
       const fbPdfs = Array.isArray(qcr.feedbackRecordPdfs) ? qcr.feedbackRecordPdfs : [];
       const fbPdfHtml = fbPdfs.length
         ? '<p style="margin:10px 0 0"><strong>Released Yearly Course Feedback Records:</strong> ' +
-            fbPdfs.map(x => (x.pdfUrl ? '<a target="_blank" rel="noopener" href="' + esc(x.pdfUrl) + '">' + esc(x.year) + (x.coverage ? ' (' + esc(x.coverage) + ')' : '') + ' PDF ↗</a>' : esc(x.year))).join(' · ') +
+            fbPdfs.map(x => (safeHref(x.pdfUrl) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(x.pdfUrl)) + '">' + esc(x.year) + (x.coverage ? ' (' + esc(x.coverage) + ')' : '') + ' PDF ↗</a>' : esc(x.year))).join(' · ') +
           '</p>'
         : '';
 
@@ -2606,7 +2622,7 @@
       const attention = profileAttention(p, todayIso);
       // The Policy 3.7 item opens its section the way the old banner did (with the form open).
       const itemsHtml = attention.items.map(item =>
-        '<button type="button" class="sp-attention-item ' + esc(item.tone) + '" data-attention="' + esc(item.kind) + '" onclick="' + (item.kind === 'policy37' ? 'openPolicy37Section()' : ('openProfileSection(\'' + esc(item.tab) + '\',\'' + esc(item.section) + '\')')) + '">' + esc(item.text) + '</button>'
+        '<button type="button" class="sp-attention-item ' + esc(item.tone) + '" data-attention="' + esc(item.kind) + '" data-sp-action="attention-item" data-tab="' + esc(item.tab || '') + '" data-section="' + esc(item.section || '') + '">' + esc(item.text) + '</button>'
       ).join('');
       let leadHtml = '';
       if (attention.items.length) {
@@ -3181,7 +3197,7 @@
             '<div><strong>v' + esc(r.version || 1) + ' (' + esc(statusWords(r.action || 'EDIT')) + ')</strong>' +
               (r.actor ? (' · ' + esc(r.actor)) : '') +
               (ts ? (' · ' + esc(ts)) : '') + '</div>' +
-            (canRestore ? ('<button type="button" class="pf-btn secondary sm" onclick="restoreGpaNoteVersion(\'' + esc(nid) + '\', ' + idx + ', this)" data-tip="Save this earlier text as a new version (keeping the current version in history)">Restore this version</button>') : '') +
+            (canRestore ? ('<button type="button" class="pf-btn secondary sm" data-sp-action="restore-version" data-note-id="' + esc(nid) + '" data-rev-idx="' + idx + '" data-tip="Save this earlier text as a new version (keeping the current version in history)">Restore this version</button>') : '') +
           '</div>' +
           (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
           (r.previousText ? ('<div style="white-space:pre-line;margin-top:3px;color:#374151">Previous text: ' + esc(r.previousText) + '</div>') : '') +
@@ -3208,10 +3224,11 @@
         const attachHtml = attachments.length
           ? '<div class="gpa-attach-list">' +
               attachments.map(att => {
-                const aUrl = String(att.url || (att.fileId ? ('https://drive.google.com/file/d/' + att.fileId + '/view') : '')).trim();
+                const rawUrl = String(att.url || (att.fileId ? ('https://drive.google.com/file/d/' + encodeURIComponent(String(att.fileId).trim()) + '/view') : '')).trim();
+                const aUrl = safeHref(rawUrl);
                 const aName = String(att.fileName || 'Document').trim();
                 return aUrl
-                  ? '<a class="gpa-attach-chip" target="_blank" rel="noopener" href="' + esc(aUrl) + '" data-tip="Open attached document in Drive" aria-label="Open attached document ' + esc(aName) + '">📎 ' + esc(aName) + ' ↗</a>'
+                  ? '<a class="gpa-attach-chip" target="_blank" rel="noopener noreferrer" href="' + esc(aUrl) + '" data-tip="Open attached document in Drive" aria-label="Open attached document ' + esc(aName) + '">📎 ' + esc(aName) + ' ↗</a>'
                   : '<span class="gpa-attach-chip">📎 ' + esc(aName) + '</span>';
               }).join('') +
             '</div>'
@@ -3227,15 +3244,15 @@
         const inlineAttachId = 'inlineAttachBox_' + safeNid;
         const revBoxId = 'revHist_' + safeNid;
         const editedBadgeHtml = versionNum > 1
-          ? '<button type="button" class="gpa-edited-badge" onclick="toggleInlineAddTodo(\'' + esc(revBoxId) + '\')" data-tip="Toggle chronological revision history for this meeting note" aria-label="View revision history version ' + versionNum + '">Edited (v' + versionNum + ')</button>'
+          ? '<button type="button" class="gpa-edited-badge" data-sp-action="toggle-box" data-box-id="' + esc(revBoxId) + '" data-tip="Toggle chronological revision history for this meeting note" aria-label="View revision history version ' + versionNum + '">Edited (v' + versionNum + ')</button>'
           : '';
         const manageMenuHtml = nid
           ? '<details class="gpa-manage-menu">' +
               '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +
               '<div class="gpa-manage-popover">' +
-                '<button type="button" class="gpa-manage-item" onclick="openGpaEditModal(\'' + esc(nid) + '\')">Edit Note</button>' +
-                '<button type="button" class="gpa-manage-item" onclick="openGpaHideModal(\'' + esc(nid) + '\')">Hide Note</button>' +
-                '<button type="button" class="gpa-manage-item danger-item" onclick="openGpaDeleteModal(\'' + esc(nid) + '\')">Delete Note</button>' +
+                '<button type="button" class="gpa-manage-item" data-sp-action="edit-note" data-note-id="' + esc(nid) + '">Edit Note</button>' +
+                '<button type="button" class="gpa-manage-item" data-sp-action="hide-note" data-note-id="' + esc(nid) + '">Hide Note</button>' +
+                '<button type="button" class="gpa-manage-item danger-item" data-sp-action="delete-note" data-note-id="' + esc(nid) + '">Delete Note</button>' +
               '</div>' +
             '</details>'
           : '';
@@ -3246,8 +3263,8 @@
               editedBadgeHtml + '</div>' +
             (nid ? (
               '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-                '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(inlineAttachId) + '\')" data-tip="Attach a document (such as a committee signature form) to this saved note" aria-label="Attach document to note">📎 Attach Document</button>' +
-                '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(inlineId) + '\')" data-tip="Attach another To-Do item to this meeting note" aria-label="Add To-Do to note">+ Add To-Do</button>' +
+                '<button type="button" class="pf-btn secondary sm" data-sp-action="toggle-box" data-box-id="' + esc(inlineAttachId) + '" data-tip="Attach a document (such as a committee signature form) to this saved note" aria-label="Attach document to note">📎 Attach Document</button>' +
+                '<button type="button" class="pf-btn secondary sm" data-sp-action="toggle-box" data-box-id="' + esc(inlineId) + '" data-tip="Attach another To-Do item to this meeting note" aria-label="Add To-Do to note">+ Add To-Do</button>' +
                 manageMenuHtml +
               '</div>'
             ) : '') +
@@ -3260,7 +3277,7 @@
             '<div id="' + esc(inlineAttachId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
               '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
                 '<input type="file" class="inline-attach-file" aria-label="Choose document to attach to this meeting note">' +
-                '<button type="button" class="pf-btn sm" onclick="submitInlineUploadDoc(\'' + esc(nid) + '\', \'' + esc(inlineAttachId) + '\', this)">Upload Document</button>' +
+                '<button type="button" class="pf-btn sm" data-sp-action="upload-doc" data-note-id="' + esc(nid) + '" data-box-id="' + esc(inlineAttachId) + '">Upload Document</button>' +
               '</div>' +
             '</div>' +
             '<div id="' + esc(inlineId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
@@ -3271,7 +3288,7 @@
               '<div class="gpa-todo-row">' +
                 '<input type="text" class="inline-todo-task" placeholder="New To-Do item for this meeting...">' +
                 '<input type="date" class="inline-todo-due" aria-label="Complete task before (optional)">' +
-                '<button type="button" class="pf-btn sm" onclick="submitInlineAddTodo(\'' + esc(nid) + '\', \'' + esc(inlineId) + '\', this)">Save To-Do</button>' +
+                '<button type="button" class="pf-btn sm" data-sp-action="add-todo" data-note-id="' + esc(nid) + '" data-box-id="' + esc(inlineId) + '">Save To-Do</button>' +
               '</div>' +
             '</div>'
           ) : '') +
@@ -3297,14 +3314,14 @@
               (author ? (' <span class="muted" style="margin-left:6px">Recorded by ' + esc(author) + '</span>') : '') +
               (versionNum > 1 ? (' <span class="tag" style="margin-left:4px">v' + versionNum + '</span>') : '') +
             '</div>' +
-            '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(unhideBoxId) + '\')" data-tip="Restore this hidden note back to the active meeting timeline" aria-label="Restore hidden note">Restore / Unhide</button>' +
+            '<button type="button" class="pf-btn secondary sm" data-sp-action="toggle-box" data-box-id="' + esc(unhideBoxId) + '" data-tip="Restore this hidden note back to the active meeting timeline" aria-label="Restore hidden note">Restore / Unhide</button>' +
           '</div>' +
           '<div style="white-space:pre-line;font-size:12.5px;color:#374151">' + esc(n.noteText || n.Note_Text || '') + '</div>' +
           (lastHide && lastHide.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Hidden reason: ' + esc(lastHide.reason) + '</div>') : '') +
           '<div id="' + esc(unhideBoxId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
               '<input type="text" class="unhide-reason-inp" style="flex:1 1 240px" placeholder="Reason for restoring (min 5 chars)...">' +
-              '<button type="button" class="pf-btn sm" onclick="submitUnhideGpaNote(\'' + esc(nid) + '\', \'' + esc(unhideBoxId) + '\', this)">Confirm Restore</button>' +
+              '<button type="button" class="pf-btn sm" data-sp-action="unhide-note" data-note-id="' + esc(nid) + '" data-box-id="' + esc(unhideBoxId) + '">Confirm Restore</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -3340,14 +3357,14 @@
               (author ? (' <span class="muted" style="margin-left:6px">Recorded by ' + esc(author) + '</span>') : '') +
               ' <span class="tag bad" style="margin-left:4px">Deleted</span>' +
             '</div>' +
-            '<button type="button" class="pf-btn secondary sm" onclick="toggleInlineAddTodo(\'' + esc(restoreBoxId) + '\')" data-tip="Restore this soft-deleted note back to the active timeline (Coordinator or original author only)">Restore deleted note</button>' +
+            '<button type="button" class="pf-btn secondary sm" data-sp-action="toggle-box" data-box-id="' + esc(restoreBoxId) + '" data-tip="Restore this soft-deleted note back to the active timeline (Coordinator or original author only)">Restore deleted note</button>' +
           '</div>' +
           '<div style="white-space:pre-line;font-size:12.5px;color:#374151">' + esc(n.noteText || n.Note_Text || '') + '</div>' +
           (lastDel && lastDel.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Deletion reason: ' + esc(lastDel.reason) + '</div>') : '') +
           '<div id="' + esc(restoreBoxId) + '" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">' +
             '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
               '<input type="text" class="restore-del-reason-inp" style="flex:1 1 240px" placeholder="Reason for restoring (min 5 chars)...">' +
-              '<button type="button" class="pf-btn sm" onclick="submitRestoreDeletedGpaNote(\'' + esc(nid) + '\', \'' + esc(restoreBoxId) + '\', this)">Confirm Restore</button>' +
+              '<button type="button" class="pf-btn sm" data-sp-action="restore-deleted" data-note-id="' + esc(nid) + '" data-box-id="' + esc(restoreBoxId) + '">Confirm Restore</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -4436,8 +4453,9 @@
         const todoBadge = s.openTodoCount > 0
           ? '<a class="tag warn" style="text-decoration:none" target="_top" href="' + esc(s.profileUrl + '#secGpaMeetingLog') + '" data-tip="Jump straight to this student\'s GPA Advising Meeting Log and open To-Dos." aria-label="Open GPA Advising Log">' + s.openTodoCount + ' open</a>'
           : '<span class="muted">0</span>';
-        const mygradBtn = s.mygradStudentUrl
-          ? '<a class="dir-act-btn gold" target="_blank" rel="noopener" href="' + esc(s.mygradStudentUrl) + '" data-tip="Open this student directly in UW MyGrad." aria-label="Open MyGrad Student Page">MyGrad ↗</a>'
+        const safeMgUrl = safeHref(s.mygradStudentUrl);
+        const mygradBtn = safeMgUrl
+          ? '<a class="dir-act-btn gold" target="_blank" rel="noopener noreferrer" href="' + esc(safeMgUrl) + '" data-tip="Open this student directly in UW MyGrad." aria-label="Open MyGrad Student Page">MyGrad ↗</a>'
           : '';
         return '<tr>' +
           '<td><a class="dir-stu-link" target="_top" href="' + esc(s.profileUrl) + '" data-tip="Open the profile of ' + esc(s.name) + '." aria-label="Open the profile of ' + esc(s.name) + '">' + esc(s.name) + '</a><div class="muted" style="font-size:11.5px">' + esc(s.email) + '</div></td>' +
@@ -4459,8 +4477,9 @@
       const c = counts || {};
       const studentCount = Number(c.withOpenTodos || 0);
       const todoCount = Number(c.openTodos || 0);
-      const todosLinkHtml = gpaTodosUrl
-        ? ' <a target="_blank" rel="noopener" href="' + esc(gpaTodosUrl) + '" style="color:#1B5E38;font-weight:700">Open Advising To-Dos ↗</a>'
+      const safeTodosUrl = typeof safeHref === 'function' ? safeHref(gpaTodosUrl) : (/^https:\/\//i.test(String(gpaTodosUrl || '').trim()) ? String(gpaTodosUrl).trim() : '');
+      const todosLinkHtml = safeTodosUrl
+        ? ' <a target="_blank" rel="noopener noreferrer" href="' + esc(safeTodosUrl) + '" style="color:#1B5E38;font-weight:700">Open Advising To-Dos ↗</a>'
         : '';
       if (!studentCount) {
         return '<strong>Next step:</strong> no student has an open advising to-do. Choose a student below to open their profile.';
@@ -4548,6 +4567,36 @@
           document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(plain) + '</div>';
         })
         .getUnifiedStudentProfile(TARGET_EMAIL);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__studentProfileDelegated) {
+      window.__studentProfileDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-sp-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-sp-action');
+        if (action === 'attention-item') {
+          if (btn.getAttribute('data-attention') === 'policy37') openPolicy37Section();
+          else openProfileSection(btn.getAttribute('data-tab') || '', btn.getAttribute('data-section') || '');
+        } else if (action === 'restore-version') {
+          restoreGpaNoteVersion(btn.getAttribute('data-note-id') || '', Number(btn.getAttribute('data-rev-idx') || 0), btn);
+        } else if (action === 'toggle-box') {
+          toggleInlineAddTodo(btn.getAttribute('data-box-id') || '');
+        } else if (action === 'edit-note') {
+          openGpaEditModal(btn.getAttribute('data-note-id') || '');
+        } else if (action === 'hide-note') {
+          openGpaHideModal(btn.getAttribute('data-note-id') || '');
+        } else if (action === 'delete-note') {
+          openGpaDeleteModal(btn.getAttribute('data-note-id') || '');
+        } else if (action === 'upload-doc') {
+          submitInlineUploadDoc(btn.getAttribute('data-note-id') || '', btn.getAttribute('data-box-id') || '', btn);
+        } else if (action === 'add-todo') {
+          submitInlineAddTodo(btn.getAttribute('data-note-id') || '', btn.getAttribute('data-box-id') || '', btn);
+        } else if (action === 'unhide-note') {
+          submitUnhideGpaNote(btn.getAttribute('data-note-id') || '', btn.getAttribute('data-box-id') || '', btn);
+        } else if (action === 'restore-deleted') {
+          submitRestoreDeletedGpaNote(btn.getAttribute('data-note-id') || '', btn.getAttribute('data-box-id') || '', btn);
+        }
+      });
     }
     if (TARGET_EMAIL) rememberProfileAddress();
     loadProfile();

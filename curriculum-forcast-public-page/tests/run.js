@@ -619,3 +619,33 @@ console.log('Schedule dashboard: 7 checks pass');
   assert(setupHtml.includes('(README, Part 4)') && !setupHtml.includes('Part 5'), 'SetupForm cites README Part 4');
 }
 console.log('Audit MUSTFIX regressions: all checks pass');
+
+// ---------- Wave AW Part 1 (SEC-06): XFrameOptionsMode.DEFAULT & HTTPS URL allowlists ----------
+{
+  const codeGs = fs.readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+  assert(!codeGs.includes('XFrameOptionsMode.ALLOWALL'), 'Code.gs must not use XFrameOptionsMode.ALLOWALL');
+  assert((codeGs.match(/XFrameOptionsMode\.DEFAULT/g) || []).length >= 2, 'Code.gs must set XFrameOptionsMode.DEFAULT on both HTML views');
+
+  // safeForecastUrl_ allows https:// only
+  assert.strictEqual(S('safeForecastUrl_')('https://washington.edu/catalog'), 'https://washington.edu/catalog');
+  assert.strictEqual(S('safeForecastUrl_')('javascript:alert(1)'), '');
+  assert.strictEqual(S('safeForecastUrl_')('http://insecure.example/'), '');
+  assert.strictEqual(S('safeForecastUrl_')('data:text/html,evil'), '');
+
+  // checkSetup rejects javascript: or non-https webAppUrl / catalogUrl / option url with error level
+  const badCheck = plain(S('checkSetup')({
+    department: 'Anth',
+    webAppUrl: 'javascript:alert(1)',
+    prefixes: [{ prefix: 'ANTH', mode: 'make', catalogUrl: 'javascript:alert(2)' }],
+    options: [{ code: 'BAD', url: 'http://evil.example/opt' }]
+  }));
+  assert(badCheck.items.some(i => i.level === 'error' && /web page address must start with https:\/\/script\.google\.com/i.test(i.text)), 'Invalid webAppUrl must fail checkSetup with error');
+  assert(badCheck.items.some(i => i.level === 'error' && /catalog page address must start with https:\/\//i.test(i.text)), 'Non-HTTPS catalogUrl must fail checkSetup with error');
+  assert(badCheck.items.some(i => i.level === 'error' && /Option BAD.*https:\/\//i.test(i.text)), 'Non-HTTPS option URL must fail checkSetup with error');
+
+  const indexHtml = fs.readFileSync(path.join(DIR, 'Index.html'), 'utf8');
+  assert(indexHtml.includes('function safeHref('), 'Index.html must define safeHref guard');
+  const setupHtml = fs.readFileSync(path.join(DIR, 'SetupForm.html'), 'utf8');
+  assert(setupHtml.includes('function safeHttpsUrl('), 'SetupForm.html must define safeHttpsUrl guard');
+}
+console.log('Wave AW Part 1 (SEC-06): all checks pass');

@@ -304,8 +304,9 @@ test('U3b: LaunchPage renders #workflowProgressInline inside .monitors-hdr-row w
   assert.strictEqual(nodeCount, 8, 'Must render 8 clickable .wf-node links');
   assert(renderedDistinct.includes('class="wf-ay-tag cur'), 'Must render Current AY marker (.wf-ay-tag.cur)');
   assert(renderedDistinct.includes('class="wf-ay-tag next'), 'Must render Next AY marker (.wf-ay-tag.next)');
-  assert(renderedDistinct.includes("jumpToWorkflowStep('midQuarterCheckIn')"));
-  assert(renderedDistinct.includes("jumpToCycleWorkflowStep('2027-28','facultyReview')"));
+  // Wave AW Part 1 (SEC-04): refactored inline onclick to data-launch-action + delegated listener
+  assert(renderedDistinct.includes('data-launch-action="jump-step" data-step-key="midQuarterCheckIn"'));
+  assert(renderedDistinct.includes('data-launch-action="jump-year-step" data-yr-id="2027-28" data-step-key="facultyReview"'));
   assert(renderedDistinct.includes('Current Academic Year (2026-27)') && renderedDistinct.includes('Next Academic Year (2027-28)'));
   assert(!/\stitle="/i.test(renderedDistinct) && !/<title[\s>]/i.test(renderedDistinct));
 

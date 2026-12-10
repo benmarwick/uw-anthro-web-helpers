@@ -617,6 +617,36 @@ function assertAdmin_() {
   return email;
 }
 
+/**
+ * Wave AW Part 1 (SEC-01): Strict GPC-only authorization gate for sensitive
+ * role-configuration, Safe Mode, and live-cycle promotion operations.
+ */
+function assertGpc_(settingsOverride) {
+  const email = getActiveUserEmail_();
+  const s = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  if (!isGpcEmail_(email, s)) {
+    const gpcEmail = String((s && s.GPC_EMAIL) || CONFIG.GPC_EMAIL || 'GPC_EMAIL').trim();
+    throw new Error('Access denied: only the Graduate Program Coordinator (' + gpcEmail + ') may perform this action.');
+  }
+  return email;
+}
+
+/**
+ * Wave AW Part 1 (SEC-04): Strict URL allowlist helper preventing javascript:/data: XSS.
+ * Returns normalized URL if valid, or '' if disallowed.
+ */
+function safeHref_(url, opts) {
+  const s = String(url == null ? '' : url).trim();
+  if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+  const o = opts || {};
+  if (o.googleDocsOnly) {
+    return /^https:\/\/(docs|drive)\.google\.com\/[^\s"'<>]+$/i.test(s) ? s : '';
+  }
+  if (o.allowMailto && /^mailto:[^\s"'<>]+$/i.test(s)) return s;
+  if (o.allowHttp && /^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+}
+
 function assertUwUser_() {
   const email = getActiveUserEmail_();
   if (!email || !/@uw\.edu$/i.test(email)) {

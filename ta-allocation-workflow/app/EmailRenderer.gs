@@ -156,10 +156,20 @@ function eb_(s) {
 }
 
 function el_(label, url) {
-  const safeUrl = escapeEmailHtml_(url);
+  const raw = String(url == null ? '' : url).trim();
+  const allowed = typeof safeHref_ === 'function'
+    ? safeHref_(raw, { allowHttp: true, allowMailto: true })
+    : (/^(https?:\/\/|mailto:)[^\s"'<>]+$/i.test(raw) ? raw : '');
+  if (!allowed) {
+    return {
+      html: escapeEmailHtml_(label),
+      text: String(label == null ? '' : label)
+    };
+  }
+  const safeUrl = escapeEmailHtml_(allowed);
   return {
     html: '<a href="' + safeUrl + '" style="color:#8A5A00;font-weight:600;text-decoration:underline;">' + escapeEmailHtml_(label) + '</a>',
-    text: label + ' <' + url + '>'
+    text: label + ' <' + allowed + '>'
   };
 }
 
