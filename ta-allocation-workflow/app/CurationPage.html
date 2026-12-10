@@ -491,7 +491,7 @@
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'save your review decision') : (err && err.message ? err.message : String(err)), { type: 'bad' });
       }).reviewFacultyRequest(payload);
     }
 
@@ -506,7 +506,7 @@
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'save that eligibility criterion') : (err && err.message ? err.message : String(err)), { type: 'bad' });
       }).saveCriterionMapping({
         criterionId: document.getElementById('cId').value,
         subfield: document.getElementById('cSub').value,
@@ -558,7 +558,7 @@
         load();
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
-        uwToast(err && err.message ? err.message : String(err), { type: 'bad' });
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'publish the ASE Document') : (err && err.message ? err.message : String(err)), { type: 'bad' });
         load();
       }).publishAseDocumentSnapshot(VIEWED_CYCLE_ID || null, note);
     });
@@ -582,12 +582,12 @@
         const b = document.getElementById('coverageBanner');
         if (cov.allCovered) {
           b.className = 'banner ok';
-          b.innerHTML = '<strong>Curriculum Forecast Coverage OK:</strong> All ' + cov.checkedForecastCourses + ' forecasted Aut/Win/Spr TA courses have active Part II entries and SATISFIES criteria.';
+          b.innerHTML = '<strong>&#10003; Full Curriculum Forecast coverage:</strong> All ' + cov.checkedForecastCourses + ' forecasted Aut/Win/Spr TA courses have active Part II entries and required eligibility criteria.';
         } else {
           b.className = 'banner warn';
-          b.innerHTML = '<strong>Coverage Gap Detected:</strong> ' +
+          b.innerHTML = '<strong>Coverage gap detected:</strong> ' +
             (cov.missingCourses.length ? 'Missing from Part II: ' + cov.missingCourses.map(x => esc(x.course)).join(', ') + '. ' : '') +
-            (cov.missingCriteria.length ? 'Missing SATISFIES criterion: ' + cov.missingCriteria.map(x => esc(x.course)).join(', ') + '.' : '');
+            (cov.missingCriteria.length ? 'Missing required eligibility criterion: ' + cov.missingCriteria.map(x => esc(x.course)).join(', ') + '.' : '');
         }
         // Wave AS item 6: requests waiting, courses confirmed with no changes, and requests already decided.
         const requests = d.requests || [];
@@ -601,7 +601,7 @@
         if (yearLabel) yearLabel.textContent = '(academic year ' + yearWords() + ')';
         const waitingHtml = pending.length
           ? pending.map(buildPendingCardHtml).join('')
-          : '<p class="muted">No faculty requests are waiting for review for ' + esc(yearWords()) + '.</p>';
+          : '<div class="uw-caught-up"><strong>&#10003; All caught up</strong> — no faculty course requests are waiting for review for ' + esc(yearWords()) + '.</div>';
         document.getElementById('reqList').innerHTML = waitingHtml +
           buildConfirmationsHtml(confirmed) +
           buildDecidedHtml(decided) +
@@ -610,7 +610,7 @@
         populateCriteriaPicker();
         loadProposerChecks();
       }).withFailureHandler(err => {
-        document.getElementById('reqList').textContent = 'Error: ' + err.message;
+        document.getElementById('reqList').textContent = typeof uwPlainError === 'function' ? uwPlainError(err, 'load the faculty request queue') : ('Error: ' + err.message);
       }).getCurationQueueData(VIEWED_CYCLE_ID);
     }
     load();

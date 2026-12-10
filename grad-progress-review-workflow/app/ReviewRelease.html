@@ -558,6 +558,17 @@
     }
 
     var visible = ACTIVE_CFILTER === 'all' ? list : list.filter(function (c) { return commentCategory(c) === ACTIVE_CFILTER; });
+    var emptyCommentsHtml = '';
+    if (!visible.length) {
+      if (ACTIVE_CFILTER === 'needs_check' && list.length > 0 && counts.needs_check === 0) {
+        var hasUnreleasedReady = list.some(function (c) { return !c.released && (c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'); });
+        emptyCommentsHtml = '<div class="uw-caught-up"><strong>&#10003; All caught up</strong> — every comment for this quarter has been checked.' +
+          (hasUnreleasedReady ? ' Use the green Release bar below when you are ready to share them.' : ' All checked comments have been released.') +
+          '</div>';
+      } else {
+        emptyCommentsHtml = '<p class="muted">' + (list.length ? 'No comments in this filter tab. Switch to All to see all ' + list.length + ' comment(s).' : 'No comments for this quarter yet.') + '</p>';
+      }
+    }
     document.getElementById('comments').innerHTML = visible.length ? visible.map(function (c) {
       var actions = actionsFor(c);
       var label = COMMENT_STATUS[c.status] || uwHumanStatus(c.status);
@@ -573,7 +584,7 @@
           : '<p class="muted">' + (c.contact === 'covered' ? 'Covered in the advisor\'s annual review' : 'Not enough contact') + '</p>') +
         (c.returnedReason ? '<p class="warn">Returned: ' + esc(c.returnedReason) + (c.returnUntil ? ' (revise by ' + esc(c.returnUntil) + ')' : '') + '</p>' : '') +
         actions + '</div>';
-    }).join('') : '<p class="muted">' + (list.length ? 'No comments in this filter tab. Switch to All to see all ' + list.length + ' comment(s).' : 'No comments for this quarter yet.') + '</p>';
+    }).join('') : emptyCommentsHtml;
   }
 
   function captureUnsavedReleaseDrafts(excludeId) {
@@ -711,9 +722,25 @@
       relNote.textContent = unchecked.length > 0
         ? 'Release is disabled: ' + unchecked.length + ' comment(s) still need your check before release.'
         : ready.length === 0
-          ? 'No unreleased comments are ready to release for ' + (d.quarterLabel || code) + '.'
-          : 'All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '. ' +
+          ? 'All checked comments for ' + (d.quarterLabel || code) + ' have already been released.'
+          : '✓ All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '. ' +
             releaseSplitLines(d.releaseSplit).join(' ');
+      /* Wave AV Part 2 Item 6: coordinate with #releaseBar.is-ready so two green boxes never stack. */
+      var relMilSlot = document.getElementById('releaseMilestoneSlot');
+      if (!relMilSlot && relBar && relBar.parentNode) {
+        relMilSlot = document.createElement('div');
+        relMilSlot.id = 'releaseMilestoneSlot';
+        relBar.parentNode.insertBefore(relMilSlot, relBar.nextSibling);
+      }
+      if (relMilSlot) {
+        var allCheckedAndReleased = (d.comments || []).length > 0 && unchecked.length === 0 && !canRelease;
+        relMilSlot.innerHTML = (allCheckedAndReleased && typeof uwMilestoneCardHtml === 'function')
+          ? uwMilestoneCardHtml('release_all_checked_' + (d.quarter || code), {
+              title: 'All course feedback comments for ' + (d.quarterLabel || code) + ' are checked and released',
+              detail: 'Students and advisors have been notified.'
+            })
+          : '';
+      }
 
       document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
         return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
@@ -819,7 +846,10 @@
           uwToast('All comments checked! You can now release this quarter\'s comments.', { type: 'ok' });
         }
       }
-    }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); })
+    }).catch(function (e) {
+      var plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load course feedback for this quarter') : e.message;
+      say(plain, 'bad'); uwToast(plain, { type: 'bad' });
+    })
       .then(function () { uwSetBtnBusy(loadBtn, false); });
   }
 
@@ -864,7 +894,7 @@
         say('Marked as passing the check.', 'ok');
         uwToast('Marked as passing the check.', { type: 'ok', duration: 3000 });
         load(true, id, true);
-      }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      }).catch(function (er) { uwSetBtnBusy(t, false); var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'mark that comment checked') : er.message; say(p, 'bad'); uwToast(p, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-resolve'))) {
       uwSetBtnBusy(t, true, 'Resolving…');
@@ -872,7 +902,7 @@
         say('Resolved.', 'ok');
         uwToast('Comment marked resolved.', { type: 'ok' });
         load(true, id);
-      }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      }).catch(function (er) { uwSetBtnBusy(t, false); var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'resolve that comment') : er.message; say(p, 'bad'); uwToast(p, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-return'))) returnCommentAfterConfirm(id, t);
     if ((id = t.getAttribute('data-close'))) {
@@ -882,7 +912,7 @@
           say('Follow-up recorded.', 'ok');
           uwToast('Follow-up recorded.', { type: 'ok' });
           load(true, id);
-        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+        }).catch(function (er) { uwSetBtnBusy(t, false); var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'record that follow-up') : er.message; say(p, 'bad'); uwToast(p, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-step-sec'))) {
       switchSection(id);
@@ -1032,8 +1062,9 @@
         return true;
       }).catch(function (er) {
         uwSetBtnBusy(btn, false);
-        say(er.message, 'bad');
-        uwToast(er.message, { type: 'bad' });
+        var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'return that comment') : er.message;
+        say(p, 'bad');
+        uwToast(p, { type: 'bad' });
         return false;
       });
     });
@@ -1060,8 +1091,9 @@
         load(true);
       }).catch(function (e) {
         uwSetBtnBusy(btn, false);
-        say(e.message, 'bad');
-        uwToast(e.message, { type: 'bad' });
+        var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'release comments for ' + label) : e.message;
+        say(p, 'bad');
+        uwToast(p, { type: 'bad' });
       });
     });
   };

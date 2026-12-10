@@ -252,6 +252,7 @@
           <button class="btn" id="publishBtn">Publish Official ASE Document (Doc + PDF)</button>
         <? } ?>
       </div>
+      <div id="asePubSuccessCard" class="uw-next-card" style="display:none;margin-bottom:12px" role="status"></div>
       <div id="historyContainer"><span class="uw-spin" aria-hidden="true"></span>Loading version history...</div>
     </section>
   </main>
@@ -431,7 +432,8 @@
             '</div>';
         }).join('');
       }).withFailureHandler(err => {
-        document.getElementById('historyContainer').innerHTML = '<p style="color:#9b1c1c">Error: ' + esc(err.message) + '</p>';
+        const plain = typeof uwPlainError === 'function' ? uwPlainError(err, 'load the version history') : (err && err.message ? err.message : String(err));
+        document.getElementById('historyContainer').innerHTML = '<p style="color:#9b1c1c">' + esc(plain) + '</p>';
       }).getAseVersionHistory(100);
     }
 
@@ -458,7 +460,22 @@
           setBtnBusy(pubBtn, true);
           google.script.run.withSuccessHandler(res => {
             setBtnBusy(pubBtn, false);
-            notifyToast('Published ' + res.versionLabel + '!', {
+            const ver = (res && res.versionLabel) || 'ASE Document';
+            const yrText = (typeof uwYearName === 'function' && targetCycleId) ? uwYearName(targetCycleId) : cycTxt;
+            const launchUrl = '<?= appBaseUrl ?>?view=launch' + (targetCycleId ? ('&cycle=' + encodeURIComponent(targetCycleId)) : '') + '&section=applicationsAndFunding';
+            const card = document.getElementById('asePubSuccessCard');
+            if (card) {
+              card.style.display = 'block';
+              card.innerHTML =
+                '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+                  '<div><strong>&#10003; Published ' + esc(ver) + '</strong> for academic year ' + esc(yrText) + '. ' +
+                    (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                    (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+                  '</div>' +
+                  '<a class="btn" target="_top" href="' + esc(launchUrl) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on Launch, make this the live academic year →</a>' +
+                '</div>';
+            }
+            notifyToast('Published ' + ver + '!', {
               type: 'ok',
               actions: res && res.pdfUrl ? [{ label: 'Download PDF ↗', href: res.pdfUrl, newTab: true }] : []
             });
@@ -466,7 +483,7 @@
             loadHistory();
           }).withFailureHandler(err => {
             setBtnBusy(pubBtn, false);
-            notifyToast('Publish failed: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+            notifyToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'publish the ASE Document') : ('Publish failed: ' + (err && err.message ? err.message : String(err))), { type: 'bad' });
           }).publishAseDocumentSnapshot(targetCycleId, note);
         });
       });

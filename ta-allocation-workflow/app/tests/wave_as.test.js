@@ -350,10 +350,10 @@ test('AS1: with nothing to offer, the Focus Now card says "complete" only when n
   context.renderFocusNowCard({ cycle: { Cycle_ID: '2026-27' }, metrics: { tasks: [complete, movedOn], focusTasks: [] } });
   assert(card.innerHTML.includes('Nothing needs attention for 2026-27 right now. 1 task(s) were passed without being finished; they are marked &quot;Moved on&quot; below.') ||
     card.innerHTML.includes('Nothing needs attention for 2026-27 right now. 1 task(s) were passed without being finished; they are marked "Moved on" below.'));
-  assert(!card.innerHTML.includes('are complete'), 'A moved-on task is not called complete');
+  assert(!card.innerHTML.includes('is done') && !card.innerHTML.includes('are complete'), 'A moved-on task is not called complete');
 
   context.renderFocusNowCard({ cycle: { Cycle_ID: '2026-27' }, metrics: { tasks: [complete], focusTasks: [] } });
-  assert(card.innerHTML.includes('All scheduled tasks for 2026-27 are complete.'));
+  assert(card.innerHTML.includes('Everything for 2026-27 is done.'));
 });
 
 test('AS1: the Focus Now card draws the first two tasks the server ranks, each with its reason', () => {

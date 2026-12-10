@@ -50,6 +50,7 @@ const CONFIG = {
   // Department Contacts & Role Access
   GPC_NAME: 'Ben Marwick',
   GPC_EMAIL: 'bmarwick@uw.edu',
+  ADVISOR_NAME: '',
   ADVISOR_EMAIL: 'agp-advisor@uw.edu',
   DESK_EMAIL: 'anthinfo@uw.edu',
   ADMIN_EMAILS: ['bmarwick@uw.edu', 'agp-advisor@uw.edu'],

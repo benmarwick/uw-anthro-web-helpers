@@ -2903,7 +2903,7 @@
             const tagEl = document.getElementById('gpaNotesCountTag');
             if (tagEl) tagEl.textContent = res.notes.length + ' note' + (res.notes.length === 1 ? '' : 's');
           }
-          setGpaAutoSaveStatus('Saved automatically at ' + formatLocalTimeShort(res && res.savedAt), 'ok');
+          setGpaAutoSaveStatus('✓ Saved automatically at ' + formatLocalTimeShort(res && res.savedAt) + ' — safe to close or add a to-do', 'ok');
           showGpaTodoNudge(true);
           if (GPA_AUTOSAVE_QUEUED) {
             GPA_AUTOSAVE_QUEUED = false;
@@ -3677,10 +3677,10 @@
             '<textarea id="gpaNoteText" rows="3" oninput="onGpaNoteInput()" onblur="onGpaNoteBlur()" placeholder="Summarize discussion topics, advising guidance, and follow-up decisions (auto-saves as you type)..."></textarea>' +
           '</div>' +
           '<div id="gpaTodoNudgeBox" class="gpa-nudge-box">' +
-            '<span>Note saved! Any follow-up To-Do items from this meeting?</span>' +
+            '<span>Ready to save — any follow-up to-dos from this meeting?</span>' +
             '<span style="display:flex;gap:6px;flex-wrap:wrap">' +
-              '<button type="button" class="pf-btn secondary sm" onclick="openGpaTodoEditor()">+ Add a To-Do</button>' +
-              '<button type="button" id="btnGpaMarkNa" class="pf-btn secondary sm" onclick="markCurrentDraftNoTodosNa(this)">No To-Dos (Mark NA)</button>' +
+              '<button type="button" class="pf-btn secondary sm" onclick="openGpaTodoEditor()">Add a to-do</button>' +
+              '<button type="button" id="btnGpaMarkNa" class="pf-btn secondary sm" onclick="markCurrentDraftNoTodosNa(this)">No to-dos — save note as-is</button>' +
             '</span>' +
           '</div>' +
           '<div class="pf-field" id="gpaTodoEditorWrap" style="display:none;margin-top:8px">' +
@@ -3751,7 +3751,7 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          spToast('Could not save GPA meeting note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+          spToast(typeof uwPlainError === 'function' ? uwPlainError(e, 'save this advising note') : ('Could not save GPA meeting note: ' + (e && e.message ? e.message : String(e))), { type: 'bad' });
         })
         .saveGpaMeetingNote({
           noteId: ACTIVE_GPA_DRAFT_NOTE_ID,
@@ -4371,7 +4371,7 @@
           { id: 'active', label: 'Active (' + counts.active + ')' },
           { id: 'on_leave', label: 'On Leave (' + counts.onLeave + ')' },
           { id: 'inactive', label: 'Inactive (' + counts.inactive + ')' },
-          { id: 'open_todos', label: 'Open Advising To-Dos (' + counts.withOpenTodos + ')' }
+          { id: 'open_todos', label: 'Has open to-dos (' + counts.withOpenTodos + ')' }
         ];
         bar.innerHTML = btns.map(b =>
           '<button type="button" class="dir-filter-btn' + (DIR_FILTER === b.id ? ' active' : '') + '" onclick="setDirectoryFilter(\'' + b.id + '\')">' + esc(b.label) + '</button>'
@@ -4495,7 +4495,8 @@
         const runner = google.script.run
           .withSuccessHandler(renderDirectoryPage)
           .withFailureHandler(e => {
-            document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
+            const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the student directory') : (e && e.message ? e.message : String(e));
+            document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(plain) + '</div>';
           });
         if (typeof runner.getUnifiedStudentDirectory === 'function') {
           runner.getUnifiedStudentDirectory();
@@ -4505,7 +4506,8 @@
       google.script.run
         .withSuccessHandler(renderProfile)
         .withFailureHandler(e => {
-          document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(e.message) + '</div>';
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load this student profile') : (e && e.message ? e.message : String(e));
+          document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(plain) + '</div>';
         })
         .getUnifiedStudentProfile(TARGET_EMAIL);
     }

@@ -75,6 +75,12 @@ function page_(file, title, data) {
     : (typeof ROSTER_TA_ALLOC_WEB_APP_URL_ !== 'undefined' ? ROSTER_TA_ALLOC_WEB_APP_URL_ : '');
   if (viewer && typeof gprIsStaff_ === 'function' && gprIsStaff_(viewer)) {
     try { enriched.hiddenLinkIds = gprHiddenLinkIds_(viewer); } catch (e) { enriched.hiddenLinkIds = []; }
+    try { enriched.dismissedMilestones = gprReadDismissedMilestones_(viewer); } catch (e) { enriched.dismissedMilestones = []; }
+    try {
+      if (typeof isGpc_ === 'function' && isGpc_(viewer)) enriched.viewerGreetingName = String(cfg.GPC_NAME || '').trim();
+      else if (typeof isAdmin_ === 'function' && isAdmin_(viewer)) enriched.viewerGreetingName = String(cfg.ADVISOR_NAME || '').trim();
+      else enriched.viewerGreetingName = '';
+    } catch (e) { enriched.viewerGreetingName = ''; }
   }
   t.dataJson = JSON.stringify(enriched).replace(/</g, '\\u003c');
   t.viewerEmail = viewer;
@@ -169,6 +175,40 @@ function uwSaveAdvancedPreference(on) {
   var email = activeEmail_();
   if (!gprIsStaff_(email)) throw new Error('Only staff can change the Advanced view.');
   return uwShellWriteAdvanced_(email, on === true);
+}
+
+/* Wave AV Part 2: per-person dismissed quiet milestones in ScriptProperties (zero tab reads). */
+function gprReadDismissedMilestones_(email) {
+  var norm = normEmail_(email);
+  if (!norm || typeof PropertiesService === 'undefined' || !PropertiesService.getScriptProperties) return [];
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty('UW_MILESTONES_' + norm);
+    var arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map(function (k) { return String(k || '').trim(); }).filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function gprWriteDismissedMilestone_(email, key) {
+  var norm = normEmail_(email);
+  var cleanKey = String(key || '').trim().slice(0, 120);
+  if (!norm || !cleanKey) return [];
+  var cur = gprReadDismissedMilestones_(norm);
+  if (cur.indexOf(cleanKey) === -1) cur.push(cleanKey);
+  var trimmed = cur.slice(-60);
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
+      PropertiesService.getScriptProperties().setProperty('UW_MILESTONES_' + norm, JSON.stringify(trimmed));
+    }
+  } catch (e) {}
+  return trimmed;
+}
+
+function uwDismissMilestone(key) {
+  var email = activeEmail_();
+  if (!gprIsStaff_(email)) throw new Error('Only staff can dismiss milestones.');
+  return gprWriteDismissedMilestone_(email, key);
 }
 
 /* Wave AQ7: on a page that students, advisors or instructors use, staff get one link back to their hub.

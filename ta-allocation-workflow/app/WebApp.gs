@@ -416,6 +416,43 @@ function uwSaveAdvancedPreference(on) {
 }
 
 /**
+ * Wave AV Part 2: per-person dismissed quiet milestones stored in ScriptProperties
+ * keyed by email (zero spreadsheet tab reads).
+ */
+function taReadDismissedMilestones_(email) {
+  const norm = String(email || '').trim().toLowerCase();
+  if (!norm || typeof PropertiesService === 'undefined' || !PropertiesService.getScriptProperties) return [];
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('UW_MILESTONES_' + norm);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map(function (k) { return String(k || '').trim(); }).filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function taWriteDismissedMilestone_(email, key) {
+  const norm = String(email || '').trim().toLowerCase();
+  const cleanKey = String(key || '').trim().slice(0, 120);
+  if (!norm || !cleanKey) return [];
+  const cur = taReadDismissedMilestones_(norm);
+  if (cur.indexOf(cleanKey) === -1) cur.push(cleanKey);
+  const trimmed = cur.slice(-60);
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService.getScriptProperties) {
+      PropertiesService.getScriptProperties().setProperty('UW_MILESTONES_' + norm, JSON.stringify(trimmed));
+    }
+  } catch (e) {}
+  return trimmed;
+}
+
+function uwDismissMilestone(key) {
+  const email = getActiveUserEmail_();
+  if (!isAdminEmail_(email)) throw new Error('Only staff can dismiss milestones.');
+  return taWriteDismissedMilestone_(email, key);
+}
+
+/**
  * Wave AQ7: on a page that students, TAs or instructors use, staff get one link back to Launch.
  * Call via <?!= renderTaStaffBack_(isAdmin) ?> as the first thing in the body.
  */
@@ -536,6 +573,16 @@ function getTaUiStyles_() {
     'button.uw-help-dot{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;border-radius:50%;border:1px solid #B5A8CF;background:#F5F2F9;color:#4B2E83;font-size:11px;font-weight:700;cursor:pointer;padding:0;margin-left:5px;vertical-align:middle;line-height:1}' +
     'button.uw-help-dot:hover,button.uw-help-dot:focus{background:#4B2E83;color:#fff;outline:2px solid #85754D;outline-offset:1px}' +
     '.uw-table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+    '.uw-milestone-card{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#EDF6F0;border:1px solid #C2DFCE;border-left:4px solid #1B5E38;color:#1B5E38;border-radius:6px;padding:10px 14px;margin:10px 0;font-size:13.5px;line-height:1.45;transition:opacity 0.18s ease}' +
+    '.uw-milestone-card.is-hiding{opacity:0}' +
+    '.uw-milestone-body{flex:1 1 240px;min-width:0}' +
+    '.uw-milestone-body strong{color:#154C2D}' +
+    '.uw-milestone-sub{font-size:12.5px;color:#2E5940;margin-top:2px}' +
+    '.uw-milestone-dismiss{background:none;border:1px solid #B5D6C3;color:#1B5E38;border-radius:4px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}' +
+    '.uw-milestone-dismiss:hover{background:#DCF0E3}' +
+    '.uw-caught-up{background:#FAF9FC;border:1px solid #DCD8E6;border-left:4px solid #1B5E38;border-radius:6px;padding:12px 15px;font-size:13.5px;color:#1F2933;line-height:1.5}' +
+    '.uw-caught-up strong{color:#1B5E38}' +
+    '.uw-pacific-greet{font-size:14px;font-weight:700;color:#4B2E83;margin:0 0 6px}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}}' +
     '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto !important}.uw-spin{animation:none !important;border-style:dotted !important}.live-dot-pulse{animation:none !important}*,*::before,*::after{transition-duration:0.01ms !important}}' +
   '</style>';
@@ -671,6 +718,12 @@ function getTaUiCommonScript_() {
       'window.uwPrefersReducedMotion=function(){try{return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){return false;}};' +
       'window.uwScrollIntoView=function(el,opts){if(!el||typeof el.scrollIntoView!=="function")return;var o=Object.assign({block:"nearest"},opts||{});o.behavior=window.uwPrefersReducedMotion()?"auto":(o.behavior||"smooth");try{el.scrollIntoView(o);}catch(e){el.scrollIntoView();}};' +
       'window.uwScrollTo=function(opts){if(typeof window.scrollTo!=="function")return;var o=Object.assign({top:0},opts||{});o.behavior=window.uwPrefersReducedMotion()?"auto":(o.behavior||"smooth");try{window.scrollTo(o);}catch(e){window.scrollTo(0,o.top||0);}};' +
+      'window.__UW_DISMISSED_MILESTONES__=' + (function () { try { return JSON.stringify(taReadDismissedMilestones_(typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '')).replace(/</g, '\\u003c'); } catch (e) { return '[]'; } })() + ';' +
+      'window.uwIsMilestoneDismissed=function(key){var k=String(key||"").trim();return !k||(window.__UW_DISMISSED_MILESTONES__||[]).indexOf(k)!==-1;};' +
+      'window.uwDismissMilestone=function(key,btn){var k=String(key||"").trim();if(!k)return;if(!Array.isArray(window.__UW_DISMISSED_MILESTONES__))window.__UW_DISMISSED_MILESTONES__=[];if(window.__UW_DISMISSED_MILESTONES__.indexOf(k)===-1)window.__UW_DISMISSED_MILESTONES__.push(k);var card=btn&&btn.closest?btn.closest(".uw-milestone-card"):document.querySelector(".uw-milestone-card[data-milestone-key=\\""+k.replace(/"/g,"")+"\\"]");if(card){if(window.uwPrefersReducedMotion()){card.remove();}else{card.classList.add("is-hiding");setTimeout(function(){if(card&&card.parentNode)card.remove();},180);}}try{if(typeof google!=="undefined"&&google.script&&google.script.run){google.script.run.withFailureHandler(function(){}).uwDismissMilestone(k);}}catch(e){}};' +
+      'window.uwMilestoneCardHtml=function(key,opts){var k=String(key||"").trim();if(!k||window.uwIsMilestoneDismissed(k))return "";var o=opts||{};var esc=function(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#39;");};return "<div class=\\"uw-milestone-card\\" role=\\"status\\" data-milestone-key=\\""+esc(k)+"\\"><div class=\\"uw-milestone-body\\"><strong>&#10003; "+esc(o.title||"Milestone reached")+"</strong>"+(o.detail?("<div class=\\"uw-milestone-sub\\">"+esc(o.detail)+"</div>"):"")+"</div><button type=\\"button\\" class=\\"uw-milestone-dismiss\\" onclick=\\"uwDismissMilestone(\'"+esc(k)+"\',this)\\" aria-label=\\"Dismiss milestone\\">Dismiss</button></div>";};' +
+      'window.uwPlainError=function(err,action){var raw=(err&&err.message)?String(err.message):String(err||"");var clean=raw.replace(/^Error:\\s*/i,"").trim();var act=String(action||"complete that step").trim();var plain="";if(/not authorized|permission|access denied|only staff|only the|sign in/i.test(clean)){plain="You do not have permission to "+act+". Switch to your UW staff account or ask the Graduate Program Coordinator.";}else if(/network|failed to fetch|deadline|timeout|timed out|unavailable|service error|server error|internal error|script function|too many simultaneous/i.test(clean)){plain="Could not "+act+" right now because Google did not respond in time. Please try again in a moment.";}else if(/lock|concurrent|another user|busy/i.test(clean)){plain="Could not "+act+" because another update is finishing. Please wait a few seconds and try again.";}else if(/too many|rate limit|quota/i.test(clean)){plain="Too many requests in a short time. Please wait a minute and try to "+act+" again.";}else if(clean&&clean.length<=220&&!/typeerror|referenceerror|syntaxerror|exception:|cannot read|cannot set|undefined|stack|spreadsheet|getrange|http\\s*5\\d\\d|json/i.test(clean)){plain=clean;}else{plain="Could not "+act+". Please try again, or refresh the page if it keeps happening.";}var advOn=!!(document.body&&document.body.classList.contains("uw-advanced-on"));if(advOn&&clean&&clean!==plain){return plain+" (Technical detail: "+clean.slice(0,180)+")";}return plain;};' +
+      'window.uwPacificGreeting=function(rawName){var hr=12;try{hr=Number(new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",hour12:false}).format(new Date()));if(isNaN(hr))hr=new Date().getHours();}catch(e){hr=new Date().getHours();}var part=hr<12?"Good morning":(hr<17?"Good afternoon":"Good evening");var s=String(rawName||"").trim();var first="";if(s&&s.indexOf("@")===-1){if(s.indexOf(",")!==-1){s=s.split(",").slice(1).join(" ").trim();}s=s.replace(/^(?:prof(?:essor)?\\.?|dr\\.?|mr\\.?|mrs\\.?|ms\\.?|mx\\.?)\\s+/i,"").trim();first=(s.split(/\\s+/)[0]||"").replace(/^[,;:\\s]+|[,;:\\s]+$/g,"");}return first?(part+", "+first+"."):(part+".");};' +
       'window.uwSetParticipantHeader=function(info){' +
         'if(!info)return;' +
         'var pEl=document.getElementById("uwPartPeriod");' +

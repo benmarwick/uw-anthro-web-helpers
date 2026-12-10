@@ -300,7 +300,18 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .live-dot-pulse { animation: none; }
+      .stage-tip.uw-check-pop { animation: none; }
     }
+    @keyframes uwCheckPop {
+      0% { background: #C2DFCE; color: #1B5E38; }
+      100% { background: transparent; }
+    }
+    .stage-tip.uw-check-pop { border-radius: 3px; padding: 1px 4px; animation: uwCheckPop 0.2s ease-out; }
+    .qfill-done-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 700; background: #EDF6F0; color: #1B5E38; border: 1px solid #C2DFCE; margin-left: 4px; }
+    .uw-reflection-card { background: #EDF6F0; border: 1px solid #C2DFCE; border-left: 4px solid #1B5E38; border-radius: 6px; padding: 14px 16px; color: #1F2933; font-size: 13.5px; line-height: 1.5; }
+    .uw-reflection-card h3 { margin: 0 0 6px; font-size: 15px; color: #1B5E38; }
+    .uw-reflection-stats { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 10px; font-size: 13px; }
+    .uw-reflection-note { width: 100%; min-height: 92px; font: inherit; font-size: 12.5px; padding: 8px 10px; border: 1px solid #C2DFCE; border-radius: 4px; background: #fff; color: #1F2933; margin-top: 6px; }
     .task-chev {
       display: inline-block;
       width: 14px;
@@ -1142,6 +1153,9 @@
 
     <!-- 1C. FOCUS NOW SPOTLIGHT CARD -->
     <div id="uwFocusNowCard" class="uw-focus-card" style="display:none;margin-top:12px" role="region" aria-label="Focus Now recommended tasks"></div>
+    <div id="launchPubSuccessCard" class="uw-next-card" style="display:none;margin-top:10px" role="status"></div>
+    <div id="launchMilestonesSlot" style="margin-top:10px"></div>
+    <div id="launchReflectionSlot" style="margin-top:10px"></div>
 
     <!-- 2. COMPACT GPC TASK TABLE (CLICK-TO-EXPAND, WAVE AD1/AD3) -->
     <h2 class="section-h" style="margin-top:10px">
@@ -3342,7 +3356,19 @@
           setBtnBusy(btn, false);
           const ver = (r && r.versionLabel) ? r.versionLabel : 'snapshot';
           setMsg('publishAseMsg', 'Published ' + ver + ' cleanly.', 'ok');
-          uwToast('Published ASE Document ' + ver + ' for ' + cycleId + '.', {
+          const pubCard = document.getElementById('launchPubSuccessCard');
+          if (pubCard) {
+            pubCard.style.display = 'block';
+            pubCard.innerHTML =
+              '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+                '<div><strong>&#10003; Published ' + esc(ver) + '</strong> for academic year ' + esc(yearName(cycleId)) + '. ' +
+                  (r && r.docUrl ? '<a href="' + esc(r.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                  (r && r.pdfUrl ? '<a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+                '</div>' +
+                '<button type="button" class="btn" style="font-size:13px;padding:7px 13px" onclick="openTaskPanel(\'applicationsAndFunding\')">Next: make this the live academic year and open A5 Applications →</button>' +
+              '</div>';
+          }
+          uwToast('Published ASE Document ' + ver + ' for ' + yearName(cycleId) + '.', {
             type: 'ok',
             actions: [{ label: 'Next: Open A5 Applications →', onClick: () => openTaskPanel('applicationsAndFunding') }]
           });
@@ -3350,7 +3376,9 @@
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          setMsg('publishAseMsg', 'Publish error: ' + e.message, 'bad');
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'publish the ASE Document') : ('Publish error: ' + (e && e.message ? e.message : e));
+          setMsg('publishAseMsg', plain, 'bad');
+          if (typeof uwToast === 'function') uwToast(plain, { type: 'bad' });
         })
         .publishAseDocumentSnapshot(cycleId, 'Published from Launch');
     }
@@ -4295,7 +4323,25 @@
       banner.textContent = text || '';
     }
 
+    let NEWLY_COMPLETED_TASK_KEYS = {};
+
+    function detectNewlyCompletedTasks(d) {
+      const prevCycleId = String((DASH && DASH.cycle && DASH.cycle.Cycle_ID) || '').trim();
+      const nextCycleId = String((d && d.cycle && d.cycle.Cycle_ID) || '').trim();
+      NEWLY_COMPLETED_TASK_KEYS = {};
+      if (prevCycleId && prevCycleId === nextCycleId && DASH && DASH.metrics) {
+        const prevDone = {};
+        ((DASH.metrics.tasks || DASH.metrics.stages) || []).forEach(t => {
+          if (t && t.key && (t.activityState === 'completed' || (!t.activityState && t.state === 'completed'))) prevDone[t.key] = true;
+        });
+        ((d && d.metrics && (d.metrics.tasks || d.metrics.stages)) || []).forEach(t => {
+          if (t && t.key && (t.activityState === 'completed' || (!t.activityState && t.state === 'completed')) && !prevDone[t.key]) NEWLY_COMPLETED_TASK_KEYS[t.key] = true;
+        });
+      }
+    }
+
     function renderDashboard(d) {
+      detectNewlyCompletedTasks(d);
       DASH = d;
       ACTIVE_CYCLE_ID = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
       dropKeptFieldEditsIfCycleChanged(ACTIVE_CYCLE_ID);
@@ -4435,12 +4481,14 @@
             const qItemsHtml = qList.length
               ? qList.map(q => {
                   const qPct = q.needed ? Math.round((q.filled / q.needed) * 100) : 100;
+                  const isQStaffed = Number(q.needed || 0) > 0 && Number(q.gap || 0) === 0;
                   const qTip = q.quarter + ': ' + q.filled + ' of ' + q.needed + ' TA slots filled (' + qPct + '%)' +
                     (q.gap > 0 ? ', ' + q.gap + ' open slot(s)' : ', fully staffed');
                   return '<span class="qfill-item">' +
                     '<strong>' + esc(q.quarter) + '</strong>' +
                     '<span>' + enhanceMetricSvg(q.bulletSvg, qTip) + '</span>' +
                     '<span class="num">' + q.filled + '/' + q.needed + '</span>' +
+                    (isQStaffed ? '<span class="qfill-done-badge">&#10003; Staffed</span>' : '') +
                   '</span>';
                 }).join('')
               : '<span class="muted">No active forecast rows loaded.</span>';
@@ -4467,8 +4515,9 @@
         }).join('');
       }
 
-      // 2. Focus Now spotlight + GPC Task Table grouped into Annual (A1–A7) and Quarterly (Q1–Q4) sub-sections (Wave O5, P2, R4, Y4, Z6-Z8, AD1/AD2/AD5)
+      // 2. Focus Now spotlight + quiet milestones + end-of-year reflection + GPC Task Table
       renderFocusNowCard(d);
+      renderLaunchMilestonesAndReflection(d);
       renderWorkflowStageTable(d);
 
       // 3. GPC Identity, Portal Access & Cycle dates
@@ -4997,8 +5046,13 @@
       const taskList = (d.metrics && (d.metrics.tasks || d.metrics.stages)) || [];
       if (!taskList.length) { card.style.display = 'none'; return; }
       const cal = d.academicCalendar || {};
-      const qLabel = cal.currentQuarter || cal.evalWindowQuarter || (d.cycle && d.cycle.Cycle_ID) || 'This academic year';
+      const qLabel = cal.label || cal.currentQuarter || cal.evalWindowQuarter || (d.cycle && d.cycle.Cycle_ID) || 'This academic year';
       const stateOf = t => t.activityState || (t.state === 'current' ? 'in_progress' : (t.state === 'completed' ? 'completed' : 'idle'));
+      const viewerGreetingName = d.isGpc
+        ? (d.gpc && d.gpc.name)
+        : (d.isAdvisor ? (d.gpc && d.gpc.advisorName) : '');
+      const greetLine = typeof uwPacificGreeting === 'function' ? uwPacificGreeting(viewerGreetingName) : '';
+      const greetHtml = greetLine ? '<div class="uw-pacific-greet">' + esc(greetLine) + '</div>' : '';
 
       // Wave AS item 1: the server ranks the tasks to work on now (open windows with the soonest due
       // date first, then other work in progress, then the next task not started). Show the first two.
@@ -5028,11 +5082,15 @@
       if (!picks.length) {
         const movedOnCount = taskList.filter(t => t && stateOf(t) === 'moved_on').length;
         const focusYear = esc(yearName(d.cycle && d.cycle.Cycle_ID) || 'this academic year');
+        const nextHint = (d.cycle && d.cycle.Contract_Start_AU)
+          ? (' Next: prepare for the upcoming term (contract start ' + esc(d.cycle.Contract_Start_AU) + ').')
+          : ' Expand any row below to inspect details or adjust dates.';
         const nothingToDoText = movedOnCount
           ? ('Nothing needs attention for ' + focusYear + ' right now. ' + movedOnCount + ' task(s) were passed without being finished; they are marked "Moved on" below.')
-          : ('All scheduled tasks for ' + focusYear + ' are complete. Expand any row below to inspect details or adjust dates.');
+          : ('&#10003; Everything for ' + focusYear + ' is done.' + nextHint);
         card.style.display = 'block';
         card.innerHTML =
+          greetHtml +
           '<div class="uw-focus-eyebrow">Focus Now · ' + esc(qLabel) + '</div>' +
           '<div style="font-size:13.5px;color:#1B5E38;font-weight:600">' + nothingToDoText + '</div>';
         return;
@@ -5040,6 +5098,7 @@
 
       card.style.display = 'block';
       card.innerHTML =
+        greetHtml +
         '<div class="uw-focus-eyebrow">Focus Now · ' + esc(qLabel) + '</div>' +
         '<div class="uw-focus-grid">' +
           picks.map(t => {
@@ -5063,6 +5122,118 @@
             '</div>';
           }).join('') +
         '</div>';
+    }
+
+    function copyLaunchReflectionNote(btn) {
+      const ta = document.getElementById('launchReflectionThanks');
+      if (!ta) return;
+      const text = ta.value || '';
+      const done = () => {
+        if (typeof uwToast === 'function') uwToast('Thank-you note copied to clipboard.', { type: 'ok' });
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = '✓ Copied';
+          setTimeout(() => { btn.textContent = orig; }, 2000);
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); } catch (_) {} done(); });
+      } else {
+        ta.select(); try { document.execCommand('copy'); } catch (_) {} done();
+      }
+    }
+
+    function renderLaunchMilestonesAndReflection(d) {
+      const mSlot = document.getElementById('launchMilestonesSlot');
+      const rSlot = document.getElementById('launchReflectionSlot');
+      if (!d || !d.metrics) return;
+      const cycleId = String((d.cycle && d.cycle.Cycle_ID) || '').trim();
+      const yrLabel = yearName(cycleId) || 'this academic year';
+      const tasks = d.metrics.tasks || d.metrics.stages || [];
+      const byKey = {};
+      tasks.forEach(t => { if (t && t.key) byKey[t.key] = t; });
+
+      // Wave AV Part 2 Item 6: Quiet dismissible milestones computed strictly from already-loaded DASH.metrics
+      if (mSlot && typeof uwMilestoneCardHtml === 'function' && cycleId) {
+        const cards = [];
+        const appTask = byKey.applicationsAndFunding;
+        const appSub = Number((appTask && (appTask.submittedCount != null ? appTask.submittedCount : (appTask.breakdown && appTask.breakdown.submitted))) || 0);
+        if (appSub >= 1) {
+          cards.push(uwMilestoneCardHtml('launch_first_app_' + cycleId, {
+            title: 'First TA application received for ' + yrLabel,
+            detail: 'The TA application portal is working — ' + appSub + ' application' + (appSub === 1 ? '' : 's') + ' submitted so far.'
+          }));
+        }
+        const qList = (d.metrics.quarterFill || []);
+        qList.forEach(q => {
+          if (q && Number(q.needed || 0) > 0 && Number(q.gap || 0) === 0) {
+            cards.push(uwMilestoneCardHtml('launch_q_staffed_' + cycleId + '_' + String(q.quarter || '').replace(/\W+/g, ''), {
+              title: 'Every course in ' + String(q.quarter || '') + ' is staffed',
+              detail: 'All ' + q.filled + ' of ' + q.needed + ' TA slots are filled for ' + String(q.quarter || '') + '.'
+            }));
+          }
+        });
+        const offerTask = byKey.rankAndSendOffers;
+        const ann = offerTask && offerTask.annualSummary;
+        if (ann && ann.hasAnnualRows && Number(ann.totalStudents || 0) > 0 && Number(ann.sentCount || 0) === 0 && Number(ann.notSentCount || 0) === 0) {
+          cards.push(uwMilestoneCardHtml('launch_offers_done_' + cycleId, {
+            title: 'Every annual TA offer for ' + yrLabel + ' has been answered',
+            detail: (Number(ann.acceptedCount || 0)) + ' accepted' + (Number(ann.declinedCount || 0) ? (', ' + Number(ann.declinedCount) + ' declined') : '') + '.'
+          }));
+        }
+        const jdTask = byKey.jobDescriptions;
+        if (jdTask && Number(jdTask.total || 0) > 0 && Number(jdTask.done || 0) >= Number(jdTask.total || 0)) {
+          cards.push(uwMilestoneCardHtml('launch_jds_done_' + cycleId, {
+            title: 'Every TA Job Description for ' + yrLabel + ' is signed',
+            detail: 'All ' + jdTask.done + ' active TA appointments have co-signed Job Descriptions on file.'
+          }));
+        }
+        // Keep the top area calm: show at most 2 un-dismissed milestones at once
+        mSlot.innerHTML = cards.filter(Boolean).slice(0, 2).join('');
+      }
+
+      // Wave AV Part 2 Item 13: End-of-year reflection card after Spring's final quarterly task is complete
+      if (rSlot) {
+        const qSp = String((d.cycle && d.cycle.Quarter_SP) || '').trim();
+        const evalTask = byKey.evaluationsAndTimesheets;
+        const spSlice = (evalTask && qSp && evalTask.byQuarter && evalTask.byQuarter[qSp]) ? evalTask.byQuarter[qSp] : null;
+        const spDone = (spSlice && Number(spSlice.total || 0) > 0 && Number(spSlice.done || 0) >= Number(spSlice.total || 0))
+          || (evalTask && evalTask.activityState === 'completed' && Number(evalTask.total || 0) > 0);
+        if (!spDone) {
+          rSlot.innerHTML = '';
+        } else {
+          const monList = d.metrics.monitors || [];
+          const fillMon = monList.find(m => m && m.key === 'quarterFill');
+          const offerMon = monList.find(m => m && m.key === 'offerYield');
+          const jdTask = byKey.jobDescriptions || {};
+          const placed = fillMon ? Number(fillMon.done || 0) : Number(evalTask.total || 0);
+          const offersAns = offerMon ? Number(offerMon.done || 0) : 0;
+          const jdsSigned = Number(jdTask.done || 0);
+          const evalsDone = Number(evalTask.done || 0);
+          const gpcSign = (d.gpc && d.gpc.name) ? String(d.gpc.name).trim() : 'Graduate Program Coordinator';
+          const noteText =
+            'Dear Anthropology faculty,\n\n' +
+            'Thank you for working with our graduate Teaching Assistants across ' + yrLabel + '. Together we placed ' + placed +
+            ' TA appointments, completed ' + jdsSigned + ' Job Descriptions, and wrapped up ' + evalsDone +
+            ' end-of-quarter evaluations. Your mentoring and feedback make a real difference for our students.\n\n' +
+            'With thanks,\n' + gpcSign + '\nDepartment of Anthropology';
+          rSlot.innerHTML =
+            '<div class="uw-reflection-card" role="region" aria-label="End-of-year reflection">' +
+              '<h3>&#10003; ' + esc(yrLabel) + ' TA Year Complete</h3>' +
+              '<div class="uw-reflection-stats">' +
+                '<span><strong>' + placed + '</strong> TA slots filled</span>' +
+                '<span><strong>' + offersAns + '</strong> offers answered</span>' +
+                '<span><strong>' + jdsSigned + '</strong> Job Descriptions signed</span>' +
+                '<span><strong>' + evalsDone + '</strong> evaluations finished</span>' +
+              '</div>' +
+              '<details>' +
+                '<summary style="cursor:pointer;font-weight:600;color:#1B5E38">Copy-ready thank-you note to instructors</summary>' +
+                '<textarea id="launchReflectionThanks" class="uw-reflection-note" readonly>' + esc(noteText) + '</textarea>' +
+                '<div style="margin-top:8px"><button type="button" class="btn secondary sm" onclick="copyLaunchReflectionNote(this)">Copy thank-you note</button></div>' +
+              '</details>' +
+            '</div>';
+        }
+      }
     }
 
     // Wave AS item 1: the buttons to prefer as a task's one primary button, best first. Each is
@@ -5139,6 +5310,7 @@
         const state = t.state || 'upcoming';
         const actState = t.activityState || (state === 'current' ? 'in_progress' : (state === 'completed' ? 'completed' : 'idle'));
         const isOpen = Boolean(EXPANDED_TASKS[t.key]);
+        const justEarned = typeof NEWLY_COMPLETED_TASK_KEYS !== 'undefined' && Boolean(NEWLY_COMPLETED_TASK_KEYS[t.key]);
         const doneMark = actState === 'completed' ? '✓ ' : '';
         const stepNum = Number(t.step || 0);
         const codeLbl = t.cadenceCode || (stepNum <= 7 ? ('A' + stepNum) : ('Q' + (stepNum - 7)));
@@ -5209,7 +5381,7 @@
         const rowClsByActivity = { in_progress: ' is-in-progress', completed: ' is-completed', moved_on: ' is-moved-on' };
         const rowCls = 'task-row' + (rowClsByActivity[actState] || '');
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip' + (justEarned ? ' uw-check-pop' : '') + '"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
           '<td class="workflow-pct">' + dispPct + '%</td>' +

@@ -1162,7 +1162,8 @@
         })
         .withFailureHandler(err => {
           setBtnBusy(btn, false);
-          if (statusEl) { statusEl.className = 'save-state err'; statusEl.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err)); }
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(err, 'save that meeting note') : ('Save failed: ' + (err && err.message ? err.message : String(err)));
+          if (statusEl) { statusEl.className = 'save-state err'; statusEl.textContent = plain; }
         })
         .quickAddGpaMeetingNote({
           studentEmail: studentEmail,
@@ -1197,7 +1198,8 @@
         })
         .withFailureHandler(err => {
           sel.disabled = false;
-          if (stateEl) { stateEl.className = 'save-state err'; stateEl.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err)); }
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(err, 'update that to-do status') : ('Save failed: ' + (err && err.message ? err.message : String(err)));
+          if (stateEl) { stateEl.className = 'save-state err'; stateEl.textContent = plain; }
         })
         .updateGpaTodoStatus(todoId, nextStatus);
     }
@@ -1287,6 +1289,16 @@
     function buildTodoRowsHtml() {
       const filtered = getFilteredSortedTodos();
       if (!filtered.length) {
+        const searchVal = String((document.getElementById('todoSearch') && document.getElementById('todoSearch').value) || '').trim();
+        const hasColFilter = Object.keys(TODO_COL_FILTERS || {}).some(k => k === 'status' ? (TODO_COL_FILTERS[k] && TODO_COL_FILTERS[k] !== 'ALL') : Boolean(String(TODO_COL_FILTERS[k] || '').trim()));
+        const hasRealFilter = Boolean(searchVal || OVERDUE_ONLY || hasColFilter);
+        if (!hasRealFilter && ACTIVE_STATUS_FILTER !== 'ALL') {
+          const stLow = String(ACTIVE_STATUS_FILTER || '').toLowerCase();
+          const msg = stLow === 'completed'
+            ? 'No completed to-dos yet.'
+            : ('<strong>&#10003; All caught up</strong> — no to-dos in ' + esc(ACTIVE_STATUS_FILTER) + ' right now.');
+          return '<tr><td colspan="6" style="text-align:center;padding:16px"><div class="uw-caught-up" style="display:inline-block;text-align:left;margin:0">' + msg + '</div></td></tr>';
+        }
         return '<tr><td colspan="6" class="muted" style="text-align:center;padding:14px">No to-dos match the current filters. <button type="button" class="pf-btn secondary sm" style="margin-left:8px" onclick="clearTodoColFilters()">Clear filters</button></td></tr>';
       }
       const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
@@ -1949,10 +1961,10 @@
         })
         .withFailureHandler(err => {
           if (manualRefresh && refBtn) setBtnBusy(refBtn, false);
-          const msg = err && err.message ? err.message : String(err);
+          const msg = typeof uwPlainError === 'function' ? uwPlainError(err, 'load advising to-dos') : (err && err.message ? err.message : String(err));
           document.getElementById('todoTableContainer').innerHTML =
             '<p style="color:#991B1B;font-weight:700">' + esc(msg) + '</p>';
-          if (manualRefresh) uwToast('Refresh failed: ' + msg, { type: 'bad' });
+          if (manualRefresh) uwToast(msg, { type: 'bad' });
         })
         .getGpaTodosPageData();
     }

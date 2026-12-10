@@ -125,3 +125,101 @@ test('AV1-3 & AV1-4: Unified reduced-motion CSS, <= 200ms ReviewRelease bar, uwS
     assert.ok(!/scrollTo\s*\(\s*\{[^}]*behavior\s*:\s*['"]smooth['"]/.test(src), f + ' must route smooth scrollTo through uwScrollTo');
   });
 });
+
+// ============================================================================
+// Wave AV Part 2 Tests — Good Moments Deserve a Beat (Staff Pages, items 5–13)
+// ============================================================================
+
+test('AV2-1: Graduate Review ADVISOR_NAME config, per-user ScriptProperties milestones, uwPlainError, and uwPacificGreeting', () => {
+  const store = {};
+  let actor = 'bmarwick@uw.edu';
+  const ctx = {
+    console,
+    Date,
+    Math,
+    JSON,
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => (k in store ? store[k] : null),
+        setProperty: (k, v) => { store[k] = String(v); }
+      })
+    },
+    normEmail_: (e) => String(e || '').trim().toLowerCase(),
+    activeEmail_: () => actor,
+    isAdmin_: (e) => String(e || '').toLowerCase() === 'bmarwick@uw.edu',
+    isGpc_: (e) => String(e || '').toLowerCase() === 'bmarwick@uw.edu',
+    isAlternate_: () => false,
+    isSubfieldCoordinator_: () => false
+  };
+  vm.createContext(ctx);
+  ['Config.gs', 'WebApp.gs'].forEach(f => {
+    vm.runInContext(fs.readFileSync(path.join(appDir, f), 'utf8'), ctx, { filename: f });
+  });
+
+  const cfg = vm.runInContext('CONFIG', ctx);
+  assert.equal(cfg.ADVISOR_NAME, '', 'Graduate Review CONFIG declares optional ADVISOR_NAME');
+  assert.deepEqual(Array.from(ctx.gprReadDismissedMilestones_('bmarwick@uw.edu')), []);
+  const res = ctx.uwDismissMilestone('program_all_released_2027');
+  assert.deepEqual(Array.from(res), ['program_all_released_2027']);
+  assert.deepEqual(Array.from(ctx.gprReadDismissedMilestones_('agp-advisor@uw.edu')), [], 'Dismissals are scoped per staff user');
+
+  actor = 'student@uw.edu';
+  assert.throws(() => ctx.uwDismissMilestone('program_all_released_2027'), /Only staff/);
+
+  // Test Common.html uwPlainError and uwPacificGreeting in VM
+  const commonHtml = fs.readFileSync(path.join(appDir, 'Common.html'), 'utf8');
+  const m = commonHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(m);
+  let advOn = false;
+  const bCtx = {
+    window: { matchMedia: () => ({ matches: false }), addEventListener: () => {} },
+    document: {
+      readyState: 'complete',
+      body: { classList: { contains: c => c === 'uw-advanced-on' && advOn, toggle: () => {} }, appendChild: () => {} },
+      getElementById: () => null,
+      querySelector: () => null,
+      createElement: () => ({ setAttribute: () => {}, style: {}, classList: { add: () => {}, remove: () => {} }, appendChild: () => {} }),
+      addEventListener: () => {}
+    },
+    sessionStorage: { getItem: () => '0', setItem: () => {} },
+    console, Intl, Date, Object, Array, String, Number, JSON, setTimeout
+  };
+  vm.createContext(bCtx);
+  vm.runInContext(m[1], bCtx);
+
+  const plain = bCtx.uwPlainError(new Error('Exception: Service timed out'), 'release comments');
+  assert.ok(plain.includes('Google did not respond in time'));
+  assert.ok(!plain.includes('Exception:'), 'Hides raw technical message in Routine mode');
+
+  advOn = true;
+  const plainAdv = bCtx.uwPlainError(new Error('Exception: Service timed out'), 'release comments');
+  assert.ok(plainAdv.includes('Technical detail:') && plainAdv.includes('Service timed out'));
+
+  const g1 = bCtx.uwPacificGreeting('Ben Marwick');
+  assert.ok(/^Good (morning|afternoon|evening), Ben\.$/.test(g1));
+  const g2 = bCtx.uwPacificGreeting('');
+  assert.ok(/^Good (morning|afternoon|evening)\.$/.test(g2));
+});
+
+test('AV2-2: ReviewRelease, Program, RosterPage, and GpaTodosPage Part 2 features (caught-up, coordinated milestones, greeting, uwPlainError)', () => {
+  const rel = fs.readFileSync(path.join(appDir, 'ReviewRelease.html'), 'utf8');
+  assert.ok(rel.includes('All caught up') && rel.includes('every comment for this quarter has been checked'));
+  assert.ok(rel.includes('release_all_checked_') && rel.includes('!canRelease'), 'Release milestone coordinates with #releaseBar.is-ready so two green boxes never stack');
+  assert.ok(rel.includes("uwPlainError(e, 'load course feedback for this quarter')"));
+
+  const prog = fs.readFileSync(path.join(appDir, 'Program.html'), 'utf8');
+  assert.ok(prog.includes('id="programMilestonesSlot"') && prog.includes('program_all_released_'));
+  assert.ok(prog.includes('no annual reviews are waiting for a decision right now'));
+  assert.ok(prog.includes('no overdue or escalated reviews right now'));
+  assert.ok(prog.includes('D && D.subfieldFilter'), 'Preserves filter-miss wording when subfield filter is active');
+  assert.ok(prog.includes("uwPlainError(e, 'load annual reviews')"));
+
+  const roster = fs.readFileSync(path.join(appDir, 'RosterPage.html'), 'utf8');
+  assert.ok(roster.includes('id="rosterPacificGreet"') && roster.includes('uwPacificGreeting'));
+  assert.ok(roster.includes("uwPlainError(e, 'launch course feedback invitations')"));
+
+  const todos = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  assert.ok(todos.includes('hasRealFilter') && todos.includes('All caught up'), 'Empty status tab shows All caught up while search/col filter miss keeps filter message');
+  assert.ok(todos.includes('No to-dos match the current filters.'), 'Filter miss copy preserved for real filters');
+  assert.ok(todos.includes("uwPlainError(err, 'load advising to-dos')"));
+});

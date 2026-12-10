@@ -50,6 +50,7 @@
   </ol>
 
   <div id="programNextStepCard"></div>
+  <div id="programMilestonesSlot"></div>
   <div id="msg" role="status" aria-live="polite"></div>
 
   <details class="note cal-note">
@@ -608,12 +609,28 @@
 
     var visible = ACTIVE_PFILTER === 'all' ? all : all.filter(function (r) { return statusCategory(r) === ACTIVE_PFILTER; });
     var hasExplicitOpen = Object.keys(OPEN_CARDS).some(function (k) { return OPEN_CARDS[k]; });
+    var emptyProgHtml = '';
+    if (!visible.length) {
+      if (D && D.subfieldFilter) {
+        emptyProgHtml = '<p class="muted">No reviews in ' + esc(D.subfieldFilter) + ' match this tab. Switch to All subfields or All statuses.</p>';
+      } else if (ACTIVE_PFILTER === 'needs_decision' && all.length > 0) {
+        var stNow = typeof programState === 'function' ? programState(D) : null;
+        var waitingTail = (stNow && (stNow.atStudent + stNow.atAdvisor) > 0)
+          ? (' ' + (stNow.atStudent + stNow.atAdvisor) + ' review(s) are still with students or advisors.')
+          : ' All decisions for this cycle have been released.';
+        emptyProgHtml = '<div class="uw-caught-up"><strong>&#10003; All caught up</strong> — no annual reviews are waiting for a decision right now.' + waitingTail + '</div>';
+      } else if (ACTIVE_PFILTER === 'escalated' && all.length > 0) {
+        emptyProgHtml = '<div class="uw-caught-up"><strong>&#10003; All caught up</strong> — no overdue or escalated reviews right now.</div>';
+      } else {
+        emptyProgHtml = '<p class="muted">' + (all.length ? 'No reviews in this filter tab. Switch to All to view all ' + all.length + ' review(s).' : 'No reviews to show.') + '</p>';
+      }
+    }
     document.getElementById('list').innerHTML = visible.length
       ? visible.map(function (r, idx) {
           var open = hasExplicitOpen ? !!OPEN_CARDS[r.reviewId] : (idx === 0);
           return card(r, open);
         }).join('')
-      : '<p class="muted">' + (all.length ? 'No reviews in this filter tab. Switch to All to view all ' + all.length + ' review(s).' : 'No reviews to show.') + '</p>';
+      : emptyProgHtml;
     visible.forEach(function (r) { syncCardConditionals(r.reviewId); });
   }
 
@@ -706,13 +723,29 @@
       renderProgramStepper(d);
       renderProgramNextStep(d, LAST_ALERTS);
       renderProgramHandoff(d);
+      var progMilSlot = document.getElementById('programMilestonesSlot');
+      if (progMilSlot && typeof uwMilestoneCardHtml === 'function' && typeof programState === 'function') {
+        var stMil = programState(d);
+        var allReleased = !d.subfieldFilter && stMil.total > 0 && stMil.decisionsDone;
+        progMilSlot.innerHTML = allReleased
+          ? uwMilestoneCardHtml('program_all_released_' + String(d.year || ''), {
+              title: 'All ' + stMil.total + ' Annual Review decisions for ' + String(d.year || '') + ' are released',
+              detail: stMil.allDone
+                ? 'Every student has signed off and final PDFs are archived.'
+                : (stMil.done + ' signed off so far; ' + stMil.atAck + ' waiting for student acknowledgement.')
+            })
+          : '';
+      }
       var cycYrInp = document.getElementById('advLaunchCycleYear');
       if (cycYrInp && !cycYrInp.value && d.year) cycYrInp.value = String(d.year);
       var bldYrInp = document.getElementById('advProgBuildRecYear');
       if (bldYrInp && !bldYrInp.value && d.year) bldYrInp.value = String(d.year);
       renderReviewsList();
       restoreUnsavedProgramDrafts(savedDrafts);
-    }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); });
+    }).catch(function (e) {
+      var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load annual reviews') : e.message;
+      say(p, 'bad'); uwToast(p, { type: 'bad' });
+    });
     call('alertTracker').then(function (a) {
       LAST_ALERTS = Array.isArray(a) ? a : [];
       if (D) renderProgramNextStep(D, LAST_ALERTS);
@@ -721,7 +754,10 @@
           (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button type="button" class="sm" data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
         : '<p class="muted">No Alert recommendations.</p>';
       restoreUnsavedProgramDrafts(savedDrafts);
-    }).catch(function (e) { document.getElementById('alerts').innerHTML = '<div class="warnbox">The Alert tracker could not load: ' + esc(e.message) + '</div>'; });
+    }).catch(function (e) {
+      var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the Alert tracker') : e.message;
+      document.getElementById('alerts').innerHTML = '<div class="warnbox">' + esc(p) + '</div>';
+    });
   }
 
   function payload(id) {

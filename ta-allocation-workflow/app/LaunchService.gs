@@ -5095,6 +5095,10 @@ function buildLaunchDashboardData_(cycleId) {
     safeModeActive: safeModeActive,
     safeModeEmailOnly: String(settings.SAFE_MODE_EMAIL_ONLY || '').toUpperCase().trim() === 'TRUE',
     isGpc: Boolean(gpcEmailNorm && String(email || '').trim().toLowerCase() === gpcEmailNorm),
+    isAdvisor: Boolean(email && (typeof parseUwEmailList_ === 'function'
+      ? parseUwEmailList_(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL)
+      : String(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || '').toLowerCase().split(/[,;\s]+/).filter(Boolean)
+    ).indexOf(String(email || '').trim().toLowerCase()) !== -1),
     isDryRunCycle: isDryRunCycle,
     activePortalCycleId: String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim(),
     promotedFromCycleId: promotedFromCycleId,
@@ -5109,6 +5113,7 @@ function buildLaunchDashboardData_(cycleId) {
     gpc: {
       name: settings.GPC_NAME || CONFIG.GPC_NAME,
       email: gpcEmailNorm,
+      advisorName: String(settings.ADVISOR_NAME || CONFIG.ADVISOR_NAME || '').trim(),
       advisorEmail: advisorEmailNorm,
       additionalAdminEmails: additionalAdminEmails,
       adminEmails: canonicalAdmins,

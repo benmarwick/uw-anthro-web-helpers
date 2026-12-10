@@ -163,3 +163,128 @@ test('AV1-4: Dead CSS/DOM removed, no redundant getAseDocumentData RPC in Curati
   assert.ok(aseHtml.includes('.publishAseDocumentSnapshot(targetCycleId, note)'), 'AseDocPage must pass targetCycleId to publishAseDocumentSnapshot');
   assert.ok(!aseHtml.includes('uwConfirmAsePublish(null)') && !aseHtml.includes('.publishAseDocumentSnapshot(null, note)'));
 });
+
+// ============================================================================
+// Wave AV Part 2 Tests — Good Moments Deserve a Beat (Staff Pages, items 5–13)
+// ============================================================================
+
+test('AV2-1: TA Allocation Config ADVISOR_NAME and per-user ScriptProperties milestone helpers', () => {
+  const store = {};
+  let actor = 'bmarwick@uw.edu';
+  const ctx = loadTaGs(['Config.gs', 'WebApp.gs'], {
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => (k in store ? store[k] : null),
+        setProperty: (k, v) => { store[k] = String(v); }
+      })
+    },
+    Session: { getActiveUser: () => ({ getEmail: () => actor }) }
+  });
+  ctx.isAdminEmail_ = (em) => String(em || '').toLowerCase() === 'bmarwick@uw.edu';
+
+  const cfg = vm.runInContext('CONFIG', ctx);
+  assert.equal(cfg.ADVISOR_NAME, '', 'CONFIG declares optional ADVISOR_NAME with zero extra tab reads');
+  assert.deepEqual(Array.from(ctx.taReadDismissedMilestones_('bmarwick@uw.edu')), []);
+  const after = ctx.uwDismissMilestone('launch_first_app_2027-28');
+  assert.deepEqual(Array.from(after), ['launch_first_app_2027-28']);
+  assert.deepEqual(Array.from(ctx.taReadDismissedMilestones_('bmarwick@uw.edu')), ['launch_first_app_2027-28']);
+  // Per-person isolation: another staff member has not dismissed it
+  assert.deepEqual(Array.from(ctx.taReadDismissedMilestones_('agp-advisor@uw.edu')), []);
+  // Deduplication
+  const dup = ctx.uwDismissMilestone('launch_first_app_2027-28');
+  assert.equal(dup.length, 1);
+
+  // Non-staff caller rejected
+  actor = 'student@uw.edu';
+  assert.throws(() => ctx.uwDismissMilestone('launch_first_app_2027-28'), /Only staff/);
+});
+
+test('AV2-2: Shared uwPlainError and uwPacificGreeting behavior in TA Allocation WebApp.gs', () => {
+  const webAppSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  const ctx = loadTaGs(['Config.gs', 'WebApp.gs'], {
+    getActiveUserEmail_: () => 'bmarwick@uw.edu',
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null, setProperty: () => {} }) }
+  });
+  const scriptHtml = ctx.getTaUiCommonScript_();
+  const m = scriptHtml.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i);
+  assert.ok(m, 'getTaUiCommonScript_ emits script tag');
+
+  let advOn = false;
+  const win = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+  const doc = {
+    readyState: 'complete',
+    body: { classList: { contains: c => c === 'uw-advanced-on' && advOn, toggle: () => {} }, appendChild: () => {} },
+    getElementById: () => null,
+    createElement: () => ({ setAttribute: () => {}, style: {}, classList: { add: () => {}, remove: () => {} }, appendChild: () => {} }),
+    addEventListener: () => {}
+  };
+  const browserCtx = { window: win, document: doc, sessionStorage: { getItem: () => '0', setItem: () => {} }, console, Intl, Date, Object, Array, String, Number, JSON, setTimeout };
+  vm.createContext(browserCtx);
+  vm.runInContext(m[1], browserCtx);
+
+  // Plain-English error hides technical stack/TypeError when Advanced is off
+  const techErr = new Error('TypeError: Cannot read properties of undefined (reading getRange)');
+  const plainRoutine = win.uwPlainError(techErr, 'save that row');
+  assert.ok(plainRoutine.includes('Could not save that row'), 'Routine error is plain English');
+  assert.ok(!plainRoutine.includes('getRange'), 'Technical details hidden in Routine mode');
+
+  // Technical details appended when Advanced is on
+  advOn = true;
+  const plainAdv = win.uwPlainError(techErr, 'save that row');
+  assert.ok(plainAdv.includes('Technical detail:') && plainAdv.includes('getRange'), 'Technical details tucked under Advanced');
+
+  // Clear human validation errors pass through unchanged
+  advOn = false;
+  assert.equal(win.uwPlainError(new Error('Please select a quarter first.'), 'load data'), 'Please select a quarter first.');
+
+  // Pacific greeting formats name cleanly and omits unknown/email names
+  const gNamed = win.uwPacificGreeting('Marwick, Ben');
+  assert.ok(/^Good (morning|afternoon|evening), Ben\.$/.test(gNamed), 'Expected Pacific greeting with first name, got: ' + gNamed);
+  const gAnon = win.uwPacificGreeting('');
+  assert.ok(/^Good (morning|afternoon|evening)\.$/.test(gAnon), 'Expected name-free Pacific greeting, got: ' + gAnon);
+  const gEmail = win.uwPacificGreeting('staff@uw.edu');
+  assert.ok(/^Good (morning|afternoon|evening)\.$/.test(gEmail), 'Never greet with an email address');
+
+  assert.ok(webAppSrc.includes('.uw-milestone-card') && webAppSrc.includes('.uw-caught-up'));
+});
+
+test('AV2-3: LaunchPage, CurationPage, and AseDocPage Part 2 features (caught-up, milestones, publish next-step, checkmark pop, greeting, reflection)', () => {
+  const launch = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert.ok(launch.includes('id="launchPubSuccessCard"'), 'LaunchPage has publish next-step card');
+  assert.ok(launch.includes('id="launchMilestonesSlot"'), 'LaunchPage has quiet milestones slot');
+  assert.ok(launch.includes('id="launchReflectionSlot"'), 'LaunchPage has end-of-year reflection slot');
+  assert.ok(launch.includes('uwPacificGreeting(viewerGreetingName)'), 'LaunchPage renders Pacific greeting');
+  assert.ok(launch.includes('movedOnCount') && launch.includes('Everything for '), 'LaunchPage preserves movedOnCount guard on all-done message');
+  assert.ok(launch.includes('qfill-done-badge') && launch.includes('Staffed'), 'LaunchPage surfaces fully-staffed quarter badge');
+  assert.ok(launch.includes('uw-check-pop') && launch.includes('NEWLY_COMPLETED_TASK_KEYS'), 'LaunchPage highlights newly earned checkmark');
+  assert.ok(launch.includes('launch_first_app_') && launch.includes('launch_q_staffed_') && launch.includes('launch_offers_done_') && launch.includes('launch_jds_done_'));
+  assert.ok(launch.includes('Copy-ready thank-you note to instructors') && launch.includes('copyLaunchReflectionNote'));
+  assert.ok(launch.includes('uwPlainError(e, \'publish the ASE Document\')'));
+
+  const curation = fs.readFileSync(path.join(appDir, 'CurationPage.html'), 'utf8');
+  assert.ok(curation.includes('All caught up') && curation.includes('Full Curriculum Forecast coverage'));
+  assert.ok(!curation.includes('have active Part II entries and SATISFIES criteria'), 'Drop shouting SATISFIES on full coverage banner');
+  assert.ok(curation.includes("uwPlainError(err, 'publish the ASE Document')"));
+
+  const aseDoc = fs.readFileSync(path.join(appDir, 'AseDocPage.html'), 'utf8');
+  assert.ok(aseDoc.includes('id="asePubSuccessCard"') && aseDoc.includes('Next: on Launch, make this the live academic year'));
+  assert.ok(aseDoc.includes("uwPlainError(err, 'publish the ASE Document')"));
+});
+
+test('AV2-4: WorkbenchPage and StudentProfilePage Part 2 features (funding milestone, Safe Mode safety, Retry, dirty bar saved beat, GPA comfort)', () => {
+  const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  assert.ok(wb.includes('guaranteed-funding student-quarters are covered.') && wb.includes('wb_funding_covered_'));
+  assert.ok(wb.includes('No guaranteed-funding obligations are recorded'));
+  assert.ok(wb.includes('Nothing is sent until you click the button below.'));
+  assert.ok(wb.includes('Send Test Emails to Coordinator Only ('));
+  assert.ok(wb.includes('Sent to you only, as a test (Safe Mode is on).'));
+  assert.ok(wb.includes('retryFailedAnnualOffers') && wb.includes('retryFailedBatchEmails'));
+  assert.ok(wb.includes('showDirtySavedBeat') && wb.includes('#uwDirtyBar.is-saved') && wb.includes('2500'));
+  assert.ok(wb.includes("uwPlainError(e, 'save those edited rows')"));
+
+  const sp = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
+  assert.ok(sp.includes('— safe to close or add a to-do'), 'StudentProfilePage expands autosave reassurance line');
+  assert.ok(sp.includes('>Add a to-do</button>') && sp.includes('>No to-dos — save note as-is</button>'), 'StudentProfilePage has calm inline 2-button choice above Save');
+  assert.ok(sp.includes("'Has open to-dos (' + counts.withOpenTodos + ')'"), 'Student Directory has 1-click Has open to-dos (N) filter pill');
+  assert.ok(sp.includes("uwPlainError(e, 'save this advising note')"));
+});

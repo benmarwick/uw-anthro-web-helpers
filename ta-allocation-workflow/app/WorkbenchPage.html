@@ -352,6 +352,8 @@
       box-shadow:0 2px 8px rgba(31,41,51,.08);
     }
     #uwDirtyBar.show { display:flex; }
+    #uwDirtyBar.is-saved { background:#EDF6F0; border-color:#C2DFCE; border-left-color:#1B5E38; color:#1B5E38; }
+    #uwDirtyBar.is-saved button { display:none; }
     .wb-sync-menu { position:relative; display:inline-block; }
     .wb-sync-menu > summary {
       list-style:none;
@@ -539,6 +541,7 @@
 
   <main>
     <div id="guardrailBar" class="guardrail ok"><span class="uw-spin" aria-hidden="true"></span>Checking guaranteed funding coverage...</div>
+    <div id="wbMilestonesSlot"></div>
     <div id="uwDirtyBar" role="status" aria-live="polite">
       <span id="uwDirtyBarText"><strong>Unsaved edits:</strong> none.</span>
       <button type="button" class="btn sm" onclick="saveAllEditedRows()" data-tip="Saves every highlighted edited assignment row in one go.">Save All Edited Rows</button>
@@ -1097,7 +1100,7 @@
       <div id="batchEmailSafeWarn" class="safe-warn-box" style="display:none;margin-bottom:10px;font-weight:600">
         Safe Mode is on: every email below goes to the Graduate Program Coordinator only, with nobody copied and no files shared.
       </div>
-      <p class="muted" style="margin-top:0">Check who each email goes to, the course, and the kind of notice (initial or change). A private timesheet copy is made automatically for each assignment that does not have one.</p>
+      <p class="muted" style="margin-top:0">Nothing is sent until you click the button below. Check who each email goes to, the course, and the kind of notice (initial or change). A private timesheet copy is made automatically for each assignment that does not have one.</p>
       <div id="batchEmailPreviewTable" style="max-height:320px;overflow-y:auto;margin-bottom:12px"></div>
       <div class="row">
         <span id="batchEmailModalStatus" class="muted"></span>
@@ -1119,7 +1122,7 @@
       <div id="annualOffersSafeWarn" class="safe-warn-box" style="display:none;margin-bottom:10px;font-weight:600">
         Safe Mode is on: every Annual TA Appointment Offer email below goes to the Graduate Program Coordinator only, with nobody copied.
       </div>
-      <p class="muted" style="margin-top:0">Each graduate student and the TA appointment quarters they are offered for the academic year. No course codes or instructor names are included. The course notices for each quarter are sent separately before that quarter begins.</p>
+      <p class="muted" style="margin-top:0">Nothing is sent until you click the button below. Each graduate student and the TA appointment quarters they are offered for the academic year are listed below (no course codes or instructor names).</p>
       <div id="annualOffersPreviewTable" style="max-height:320px;overflow-y:auto;margin-bottom:12px"></div>
       <div class="row">
         <span id="annualOffersModalStatus" class="muted"></span>
@@ -2367,6 +2370,25 @@
       };
     }
 
+    let DIRTY_SAVED_BEAT_TIMER = null;
+    let DIRTY_SAVED_BEAT_ACTIVE = false;
+
+    function showDirtySavedBeat(savedCount) {
+      const dirtyBar = document.getElementById('uwDirtyBar');
+      const dirtyTxt = document.getElementById('uwDirtyBarText');
+      if (!dirtyBar || !dirtyTxt) return;
+      if (DIRTY_SAVED_BEAT_TIMER) { clearTimeout(DIRTY_SAVED_BEAT_TIMER); DIRTY_SAVED_BEAT_TIMER = null; }
+      DIRTY_SAVED_BEAT_ACTIVE = true;
+      dirtyBar.classList.add('show', 'is-saved');
+      dirtyTxt.innerHTML = '<strong>&#10003; All ' + Number(savedCount || 0) + ' ' + (Number(savedCount || 0) === 1 ? 'row' : 'rows') + ' saved</strong>';
+      DIRTY_SAVED_BEAT_TIMER = setTimeout(() => {
+        DIRTY_SAVED_BEAT_TIMER = null;
+        DIRTY_SAVED_BEAT_ACTIVE = false;
+        dirtyBar.classList.remove('is-saved');
+        updateBatchButtons();
+      }, 2500);
+    }
+
     function updateBatchButtons() {
       const saveBtn = document.getElementById('batchSaveBtn');
       const emailBtn = document.getElementById('batchEmailBtn');
@@ -2374,6 +2396,12 @@
       if (emailBtn) emailBtn.textContent = 'Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)';
       const dirtyBar = document.getElementById('uwDirtyBar');
       const dirtyTxt = document.getElementById('uwDirtyBarText');
+      if (DIRTY_IDS.size > 0 && DIRTY_SAVED_BEAT_ACTIVE) {
+        if (DIRTY_SAVED_BEAT_TIMER) { clearTimeout(DIRTY_SAVED_BEAT_TIMER); DIRTY_SAVED_BEAT_TIMER = null; }
+        DIRTY_SAVED_BEAT_ACTIVE = false;
+        if (dirtyBar) dirtyBar.classList.remove('is-saved');
+      }
+      if (DIRTY_SAVED_BEAT_ACTIVE && DIRTY_IDS.size === 0) return;
       if (dirtyBar) dirtyBar.classList.toggle('show', DIRTY_IDS.size > 0);
       if (dirtyTxt && DIRTY_IDS.size > 0) {
         dirtyTxt.innerHTML = '<strong>Unsaved edits:</strong> ' + plural(DIRTY_IDS.size, 'edited assignment row', 'edited assignment rows') + '. Click Save on a row, or save them all together.';
@@ -2594,13 +2622,15 @@
             uwToast(failedMessage, { type: 'bad' });
           } else {
             document.getElementById('batchStatusNote').textContent = 'Saved ' + plural(savedCount, 'edited row', 'edited rows') + '.';
+            showDirtySavedBeat(savedCount);
             uwToast('Saved ' + plural(savedCount, 'edited assignment row', 'edited assignment rows') + '.', { type: 'ok' });
           }
           load();
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
-          document.getElementById('batchStatusNote').textContent = 'The rows were not saved: ' + e.message;
-          uwToast(e.message, { type: 'bad' });
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'save those edited rows') : (e && e.message ? e.message : String(e));
+          document.getElementById('batchStatusNote').textContent = plain;
+          uwToast(plain, { type: 'bad' });
         }).updateAssignmentsBatch(edits);
       };
       if (typeof confirmStatusOverrideEdits === 'function') {
@@ -2621,7 +2651,14 @@
       const selectedRows = Array.from(SELECTED_ASG_IDS).map(id => asgMap[id]).filter(Boolean);
       if (!selectedRows.length) return;
 
-      document.getElementById('batchEmailSafeWarn').style.display = (WB && (WB.safeModeActive || WB.isDryRunCycle)) ? 'block' : 'none';
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      document.getElementById('batchEmailSafeWarn').style.display = isSafe ? 'block' : 'none';
+      const sendBtn = document.getElementById('confirmBatchSendBtn');
+      if (sendBtn) {
+        sendBtn.textContent = isSafe
+          ? ('Send Test Emails to Coordinator Only (' + selectedRows.length + ')')
+          : ('Send Course Notices (' + selectedRows.length + ')');
+      }
       document.getElementById('batchEmailModalStatus').textContent = plural(selectedRows.length, 'email', 'emails') + ' ready to send.';
       document.getElementById('batchEmailPreviewTable').innerHTML =
         '<table><thead><tr><th>Course</th><th>Quarter</th><th>To (TA)</th><th>CC (Instructor)</th><th>Kind of Notice</th></tr></thead><tbody>' +
@@ -2731,10 +2768,17 @@
         uwToast('There is nobody to send an annual offer to yet: no assignment for this academic year has a TA email (declined assignments are left out).', { type: 'warn' });
         return;
       }
-      document.getElementById('annualOffersSafeWarn').style.display = (WB && (WB.safeModeActive || WB.isDryRunCycle)) ? 'block' : 'none';
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      document.getElementById('annualOffersSafeWarn').style.display = isSafe ? 'block' : 'none';
       const defaultCheckedCount = rows.filter(r => r.offerStatus === 'NOT_SENT').length;
       document.getElementById('annualOffersModalStatus').textContent =
         defaultCheckedCount + ' of ' + plural(rows.length, 'student', 'students') + ' selected for the annual offer.';
+      const annBtn = document.getElementById('confirmAnnualOffersBtn');
+      if (annBtn) {
+        annBtn.textContent = isSafe
+          ? ('Send Test Emails to Coordinator Only (' + defaultCheckedCount + ')')
+          : ('Send Annual Offers (' + defaultCheckedCount + ')');
+      }
       document.getElementById('annualOffersPreviewTable').innerHTML =
         '<table><thead><tr><th style="width:28px"><input type="checkbox" id="annualOfferChkAll" onchange="toggleAllAnnualOffers(this.checked)"' + (defaultCheckedCount === rows.length ? ' checked' : '') + ' aria-label="Select all students for annual offer"></th><th>Student</th><th>Offered TA Quarters</th><th>Guaranteed Funding</th><th>Status</th></tr></thead><tbody>' +
         rows.map(r => {
@@ -2769,6 +2813,30 @@
       const sel = document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk:checked');
       const st = document.getElementById('annualOffersModalStatus');
       if (st) st.textContent = sel.length + ' of ' + plural(all.length, 'student', 'students') + ' selected for the annual offer.';
+      const annBtn = document.getElementById('confirmAnnualOffersBtn');
+      const isSafe = Boolean(WB && (WB.safeModeActive || WB.isDryRunCycle));
+      if (annBtn) {
+        annBtn.textContent = isSafe
+          ? ('Send Test Emails to Coordinator Only (' + sel.length + ')')
+          : ('Send Annual Offers (' + sel.length + ')');
+      }
+    }
+
+    function retryFailedAnnualOffers(failedEmails) {
+      openAnnualOffersModal();
+      const set = {};
+      (failedEmails || []).forEach(em => { set[String(em || '').trim().toLowerCase()] = true; });
+      document.querySelectorAll('#annualOffersPreviewTable input.annual-offer-chk').forEach(chk => {
+        chk.checked = Boolean(set[String(chk.value || '').trim().toLowerCase()]);
+      });
+      updateAnnualOffersModalCount();
+    }
+
+    function retryFailedBatchEmails(failedIds) {
+      SELECTED_ASG_IDS.clear();
+      (failedIds || []).forEach(id => { if (id) SELECTED_ASG_IDS.add(id); });
+      updateBatchButtons();
+      openBatchEmailModal();
     }
 
     function confirmSendAnnualOffers() {
@@ -2789,17 +2857,32 @@
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         closeAnnualOffersModal();
-        const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => (r.studentEmail || r.email || '') + ': ' + (r.error || 'failed'));
-        uwToast(
-          'Annual TA Appointment Offers finished' + (res && res.safeModeActive ? ' (Safe Mode: sent to the Graduate Program Coordinator only)' : '') +
-          ': ' + (res && res.sent || 0) + ' sent, ' + (res && res.failed || 0) + ' failed' +
-          (failLines.length ? (' (' + failLines.join('; ') + ')') : '') + '.',
-          { type: failLines.length ? 'warn' : 'ok' }
-        );
+        const nameByEmail = {};
+        buildWorkbenchAnnualOfferRows().forEach(r => { nameByEmail[String(r.studentEmail || '').toLowerCase()] = r.studentName || r.studentEmail; });
+        const failedRows = ((res && res.results) || []).filter(r => !r.ok);
+        const failedEmails = failedRows.map(r => String(r.studentEmail || r.email || '').trim().toLowerCase()).filter(Boolean);
+        const failedNames = failedRows.map(r => {
+          const em = String(r.studentEmail || r.email || '').trim().toLowerCase();
+          return nameByEmail[em] || em || 'Unknown student';
+        });
+        const sentN = Number((res && res.sent) || 0);
+        const isSafeRes = Boolean(res && res.safeModeActive);
+        let msg = isSafeRes
+          ? ('Sent ' + plural(sentN, 'annual offer test email', 'annual offer test emails') + ' to you only, as a test (Safe Mode is on).')
+          : ('Sent ' + plural(sentN, 'annual offer email', 'annual offer emails') + '.');
+        if (failedNames.length) {
+          msg += ' ' + failedNames.length + ' could not be sent: ' + failedNames.join(', ') + '.';
+        }
+        uwToast(msg, {
+          type: failedNames.length ? 'warn' : 'ok',
+          actions: failedEmails.length ? [{ label: 'Retry (' + failedEmails.length + ')', onClick: () => retryFailedAnnualOffers(failedEmails) }] : []
+        });
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        document.getElementById('annualOffersModalStatus').textContent = 'Error: ' + e.message;
+        const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'send annual offers') : ('Error: ' + e.message);
+        document.getElementById('annualOffersModalStatus').textContent = plain;
+        uwToast(plain, { type: 'bad' });
       }).sendAnnualOffersBatch({ cycleId: cycleId, studentEmails: emails });
     }
 
@@ -2819,17 +2902,30 @@
         setBtnBusy(btn, false);
         closeBatchEmailModal();
         SELECTED_ASG_IDS.clear();
-        const failLines = ((res && res.results) || []).filter(r => !r.ok).map(r => describeAssignment(r.assignmentId) + ': ' + r.error);
-        uwToast(
-          'Course notices finished' + (res && res.safeModeActive ? ' (Safe Mode: sent to the Graduate Program Coordinator only)' : '') +
-          ': ' + (res && res.sent || 0) + ' sent, ' + (res && res.failed || 0) + ' failed' +
-          (failLines.length ? (' (' + failLines.join('; ') + ')') : '') + '.',
-          { type: failLines.length ? 'warn' : 'ok' }
-        );
+        const failedRows = ((res && res.results) || []).filter(r => !r.ok);
+        const failedIds = failedRows.map(r => r.assignmentId).filter(Boolean);
+        const failedNames = failedRows.map(r => {
+          const row = findAssignmentById(r.assignmentId);
+          return (row && row.TA_Name) ? row.TA_Name : describeAssignment(r.assignmentId);
+        });
+        const sentN = Number((res && res.sent) || 0);
+        const isSafeRes = Boolean(res && res.safeModeActive);
+        let msg = isSafeRes
+          ? ('Sent ' + plural(sentN, 'assignment test email', 'assignment test emails') + ' to you only, as a test (Safe Mode is on).')
+          : ('Sent ' + plural(sentN, 'assignment email', 'assignment emails') + '.');
+        if (failedNames.length) {
+          msg += ' ' + failedNames.length + ' could not be sent: ' + failedNames.join(', ') + '.';
+        }
+        uwToast(msg, {
+          type: failedNames.length ? 'warn' : 'ok',
+          actions: failedIds.length ? [{ label: 'Retry (' + failedIds.length + ')', onClick: () => retryFailedBatchEmails(failedIds) }] : []
+        });
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        document.getElementById('batchEmailModalStatus').textContent = 'Error: ' + e.message;
+        const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'send assignment emails') : ('Error: ' + e.message);
+        document.getElementById('batchEmailModalStatus').textContent = plain;
+        uwToast(plain, { type: 'bad' });
       }).sendAssignmentEmailsBatch(items);
     }
 
@@ -3074,7 +3170,7 @@
           load();
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
-          uwToast(e.message, { type: 'bad' });
+          uwToast(typeof uwPlainError === 'function' ? uwPlainError(e, 'save that assignment row') : e.message, { type: 'bad' });
         }).updateAssignmentManualEdit(edit);
       };
       if (typeof confirmStatusOverrideEdits === 'function') {
@@ -3105,14 +3201,14 @@
         setBtnBusy(btn, false);
         const actions = r && r.timesheetUrl ? [{ label: 'Open Timesheet ↗', href: r.timesheetUrl, newTab: true }] : [];
         if (r && r.redirected) {
-          uwToast('Safe Mode: the email went only to ' + r.to + ', with nobody copied. Outside Safe Mode it would have gone to ' + (r.intendedTo || r.to) + '.', { type: 'warn', actions: actions });
+          uwToast('Sent to you only, as a test (Safe Mode is on).', { type: 'warn', actions: actions });
         } else {
           uwToast('Email sent to ' + r.to + (r.cc ? ' (CC: ' + r.cc + ')' : '') + '.', { type: 'ok', actions: actions });
         }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        uwToast(e.message, { type: 'bad' });
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(e, 'send that assignment email') : e.message, { type: 'bad' });
       }).sendAssignmentEmail({ assignmentId: id, isChange: isChange });
     }
 
@@ -3135,14 +3231,14 @@
       google.script.run.withSuccessHandler(r => {
         setBtnBusy(btn, false);
         if (r && r.redirected) {
-          uwToast('Safe Mode: the Job Description invite went only to ' + r.to + ' (status: ' + lowerFirst(statusWords(r.jobDescStatus)) + ').', { type: 'warn' });
+          uwToast('Sent to you only, as a test (Safe Mode is on). Job Description status: ' + lowerFirst(statusWords(r.jobDescStatus)) + '.', { type: 'warn' });
         } else {
-          uwToast('Job Description invite sent to ' + r.to + ' (status: ' + lowerFirst(statusWords(r.jobDescStatus)) + ').', { type: 'ok' });
+          uwToast('Job Description invite sent to ' + r.to + ' (' + lowerFirst(statusWords(r.jobDescStatus)) + ').', { type: 'ok' });
         }
         load();
       }).withFailureHandler(e => {
         setBtnBusy(btn, false);
-        uwToast(e.message, { type: 'bad' });
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(e, 'send that Job Description invite') : e.message, { type: 'bad' });
       }).sendInstructorJobDescriptionInvite(id);
     }
 
@@ -5735,10 +5831,25 @@
       const an = d.analytics || {};
       const cov = an.guaranteedCoverage || { allCovered: true, coveredCount: 0, totalObligations: 0, uncoveredCount: 0, doubleBookedCount: 0, uncoveredItems: [] };
       const gb = document.getElementById('guardrailBar');
+      const wbMilSlot = document.getElementById('wbMilestonesSlot');
       if (cov.allCovered) {
         gb.className = 'guardrail ok';
-        gb.innerHTML = 'Guaranteed funding check passed: ' + cov.coveredCount + ' of ' + cov.totalObligations + ' funded student-quarters covered (0 uncovered, 0 double-booked).';
+        const totalOb = Number(cov.totalObligations || 0);
+        if (totalOb > 0) {
+          gb.innerHTML = '&#10003; All ' + totalOb + ' guaranteed-funding student-quarters are covered.';
+        } else {
+          gb.innerHTML = 'No guaranteed-funding obligations are recorded for ' + esc(yearName(ACTIVE_CYCLE_ID)) + ' yet.';
+        }
+        if (wbMilSlot && typeof uwMilestoneCardHtml === 'function') {
+          wbMilSlot.innerHTML = totalOb > 0
+            ? uwMilestoneCardHtml('wb_funding_covered_' + ACTIVE_CYCLE_ID, {
+                title: 'All ' + totalOb + ' guaranteed-funding student-quarters for ' + yearName(ACTIVE_CYCLE_ID) + ' are covered',
+                detail: 'Zero uncovered quarters and zero double-booked assignments.'
+              })
+            : '';
+        }
       } else {
+        if (wbMilSlot) wbMilSlot.innerHTML = '';
         const alertParts = [];
         if (Number(cov.uncoveredCount || 0) > 0) alertParts.push(cov.uncoveredCount + ' uncovered');
         if (Number(cov.doubleBookedCount || 0) > 0) alertParts.push(cov.doubleBookedCount + ' double-booked');

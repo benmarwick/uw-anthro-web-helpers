@@ -350,6 +350,7 @@
     <li><span class="st-num">4</span><span class="st-body"><span class="st-title">Yearly Records</span></span></li>
   </ol>
 
+  <div id="rosterPacificGreet" class="uw-pacific-greet"></div>
   <div id="rosterNextStepCard"></div>
   <div id="msg" role="status" aria-live="polite"></div>
 
@@ -645,6 +646,10 @@
   }
 
   function renderRosterNextStep(c) {
+    var gEl = document.getElementById('rosterPacificGreet');
+    if (gEl && typeof uwPacificGreeting === 'function') {
+      gEl.textContent = uwPacificGreeting((typeof DATA !== 'undefined' && DATA && DATA.viewerGreetingName) || '');
+    }
     var box = document.getElementById('rosterNextStepCard');
     if (!box) return;
     var step = rosterNextStep(c);
@@ -1573,9 +1578,10 @@
         loadPages();
       }).catch(function (e) {
         setBtnBusy(btn, false);
-        say(e.message, 'bad');
-        setInlineMsg('launchStatusMsg', e.message, 'bad');
-        uwToast(e.message, { type: 'bad' });
+        var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'launch course feedback invitations') : e.message;
+        say(p, 'bad');
+        setInlineMsg('launchStatusMsg', p, 'bad');
+        uwToast(p, { type: 'bad' });
       });
     });
   };
@@ -1659,11 +1665,12 @@
         say(refMsg, 'ok');
       }
     }).catch(function (e) {
+      var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the roster for this quarter') : e.message;
       if (manualRefresh === true) {
         setBtnBusy('refreshRosterBtn', false);
-        setInlineMsg('refreshMsg', e.message, 'bad');
+        setInlineMsg('refreshMsg', p, 'bad');
       }
-      say(e.message, 'bad');
+      say(p, 'bad');
     });
   }
 

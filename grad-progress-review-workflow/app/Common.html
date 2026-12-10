@@ -131,6 +131,79 @@
     o.behavior = uwPrefersReducedMotion() ? 'auto' : (o.behavior || 'smooth');
     try { window.scrollTo(o); } catch (e) { window.scrollTo(0, o.top || 0); }
   }
+  function uwPlainError(err, action) {
+    var raw = (err && err.message) ? String(err.message) : String(err || '');
+    var clean = raw.replace(/^Error:\s*/i, '').trim();
+    var act = String(action || 'complete that step').trim();
+    var plain = '';
+    if (/not authorized|permission|access denied|only staff|only the|sign in/i.test(clean)) {
+      plain = 'You do not have permission to ' + act + '. Switch to your UW staff account or ask the Graduate Program Coordinator.';
+    } else if (/network|failed to fetch|deadline|timeout|timed out|unavailable|service error|server error|internal error|script function|too many simultaneous/i.test(clean)) {
+      plain = 'Could not ' + act + ' right now because Google did not respond in time. Please try again in a moment.';
+    } else if (/lock|concurrent|another user|busy/i.test(clean)) {
+      plain = 'Could not ' + act + ' because another update is finishing. Please wait a few seconds and try again.';
+    } else if (/too many|rate limit|quota/i.test(clean)) {
+      plain = 'Too many requests in a short time. Please wait a minute and try to ' + act + ' again.';
+    } else if (clean && clean.length <= 220 && !/typeerror|referenceerror|syntaxerror|exception:|cannot read|cannot set|undefined|stack|spreadsheet|getrange|http\s*5\d\d|json/i.test(clean)) {
+      plain = clean;
+    } else {
+      plain = 'Could not ' + act + '. Please try again, or refresh the page if it keeps happening.';
+    }
+    var advOn = !!(document.body && document.body.classList.contains('uw-advanced-on'));
+    if (advOn && clean && clean !== plain) {
+      return plain + ' (Technical detail: ' + clean.slice(0, 180) + ')';
+    }
+    return plain;
+  }
+  function uwPacificGreeting(rawName) {
+    var hr = 12;
+    try {
+      hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hour12: false }).format(new Date()));
+      if (isNaN(hr)) hr = new Date().getHours();
+    } catch (e) { hr = new Date().getHours(); }
+    var part = hr < 12 ? 'Good morning' : (hr < 17 ? 'Good afternoon' : 'Good evening');
+    var s = String(rawName || '').trim();
+    var first = '';
+    if (s && s.indexOf('@') === -1) {
+      if (s.indexOf(',') !== -1) s = s.split(',').slice(1).join(' ').trim();
+      s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+      first = (s.split(/\s+/)[0] || '').replace(/^[,;:\s]+|[,;:\s]+$/g, '');
+    }
+    return first ? (part + ', ' + first + '.') : (part + '.');
+  }
+  function uwGetDismissedMilestones() {
+    if (!Array.isArray(window.__UW_DISMISSED_MILESTONES__)) {
+      window.__UW_DISMISSED_MILESTONES__ = (typeof DATA !== 'undefined' && DATA && Array.isArray(DATA.dismissedMilestones))
+        ? DATA.dismissedMilestones.slice()
+        : [];
+    }
+    return window.__UW_DISMISSED_MILESTONES__;
+  }
+  function uwIsMilestoneDismissed(key) {
+    var k = String(key || '').trim();
+    return !k || uwGetDismissedMilestones().indexOf(k) !== -1;
+  }
+  function uwDismissMilestone(key, btn) {
+    var k = String(key || '').trim();
+    if (!k) return;
+    var list = uwGetDismissedMilestones();
+    if (list.indexOf(k) === -1) list.push(k);
+    var card = btn && btn.closest ? btn.closest('.uw-milestone-card') : document.querySelector('.uw-milestone-card[data-milestone-key="' + k.replace(/"/g, '') + '"]');
+    if (card) {
+      if (uwPrefersReducedMotion()) card.remove();
+      else { card.classList.add('is-hiding'); setTimeout(function () { if (card && card.parentNode) card.remove(); }, 180); }
+    }
+    try { call('uwDismissMilestone', k).catch(function () {}); } catch (e) {}
+  }
+  function uwMilestoneCardHtml(key, opts) {
+    var k = String(key || '').trim();
+    if (!k || uwIsMilestoneDismissed(k)) return '';
+    var o = opts || {};
+    return '<div class="uw-milestone-card" role="status" data-milestone-key="' + esc(k) + '">' +
+      '<div class="uw-milestone-body"><strong>&#10003; ' + esc(o.title || 'Milestone reached') + '</strong>' +
+      (o.detail ? '<div class="uw-milestone-sub">' + esc(o.detail) + '</div>' : '') +
+      '</div><button type="button" class="uw-milestone-dismiss" onclick="uwDismissMilestone(\'' + esc(k) + '\',this)" aria-label="Dismiss milestone">Dismiss</button></div>';
+  }
   function uwRenderHeaderAccount(elOrId, viewerEmail, pageUrl) {
     var acct = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
     if (!acct) return;

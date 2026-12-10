@@ -11,6 +11,7 @@ const CONFIG = {
   ADMIN_EMAIL: 'agp-advisor@uw.edu',  // Graduate Student Administrator: runs menus and the Roster page; gets "not my course" notices
   GPC_EMAIL: 'bmarwick@uw.edu',     // Graduate Program Coordinator; also owns the script, the spreadsheets and the triggers
   GPC_NAME: 'Ben Marwick',          // signs every email
+  ADVISOR_NAME: '',                 // optional: Graduate Program Advisor name for Pacific greeting on Roster
   ALTERNATE_EMAIL: 'csaulter@uw.edu',  // alternate reviewer for the GPC's advisees (default: department chair)
   ALERT_EMAIL: 'bmarwick@uw.edu',   // who maintains the system: receives system alerts (failed emails, trigger health, quotas)
   SUBFIELD_COORDINATORS: {},        // { 'Archaeology': 'x@uw.edu', 'Sociocultural': ..., 'Biological': ..., 'MA': ... }
