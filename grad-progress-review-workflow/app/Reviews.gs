@@ -141,22 +141,185 @@ function reviewAccess_(review) {
   return checkReviewAccess_(review);
 }
 
+/* Wave AU Part 2: Prior submitted stage token hashes stored on Reviews.Prior_Tokens_JSON
+   so reopening a rotated link shows a read-only receipt of strictly that stage's own answers. */
+function parsePriorTokens_(raw) {
+  if (!raw) return [];
+  try {
+    const arr = Array.isArray(raw) ? raw : JSON.parse(String(raw));
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function appendPriorToken_(raw, entry) {
+  const list = parsePriorTokens_(raw).filter(function(item) {
+    return item && item.hash && item.hash !== entry.hash;
+  });
+  list.push(entry);
+  return JSON.stringify(list.slice(-12));
+}
+
+function describeNextReviewHolder_(review) {
+  const st = String((review && review.Status) || '').trim().toUpperCase();
+  if (st === 'STUDENT_PENDING') return 'the student';
+  if (st === 'ADVISOR_PENDING') return 'your faculty advisor(s)';
+  if (st === 'PROGRAM_PENDING' || st === 'ESCALATED') return 'the Graduate Program Coordinator for review';
+  if (st === 'STUDENT_ACK_PENDING') return 'the student for letter acknowledgement';
+  if (st === 'PDF_GENERATING' || st === 'COMPLETED') return 'completed and archived';
+  return 'the Graduate Program Office';
+}
+
+function findPriorStageByToken_(token) {
+  const h = hashToken_(token);
+  if (!h) return null;
+  const rows = readTable_(C_().SHEETS.REVIEWS) || [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || !r.Prior_Tokens_JSON) continue;
+    const list = parsePriorTokens_(r.Prior_Tokens_JSON);
+    for (let j = list.length - 1; j >= 0; j--) {
+      if (list[j] && list[j].hash === h) {
+        return { review: r, entry: list[j] };
+      }
+    }
+  }
+  return null;
+}
+
+function checkReceiptAccess_(review, stage) {
+  const email = activeEmail_();
+  if (!email) {
+    return {
+      ok: false,
+      error: 'Sign in with your UW Google account to open this review.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'not_signed_in', kind: 'review', expectedRole: 'A @uw.edu Google account', viewerEmail: '' })
+        : null
+    };
+  }
+  if (stage === 'student' || stage === 'ack') {
+    if (email !== normEmail_(review.Student_Email)) {
+      return {
+        ok: false,
+        error: 'This link is for the student. You are signed in as ' + email + '.',
+        errorContext: typeof buildGprAccessError_ === 'function'
+          ? buildGprAccessError_({ code: 'wrong_account', kind: 'review', expectedRole: 'The graduate student', expectedEmail: review.Student_Email, viewerEmail: email })
+          : null
+      };
+    }
+  } else if (stage === 'advisor') {
+    if (splitList_(review.Advisor_Emails).indexOf(email) === -1) {
+      return {
+        ok: false,
+        error: 'This link is for the advisor. You are signed in as ' + email + '.',
+        errorContext: typeof buildGprAccessError_ === 'function'
+          ? buildGprAccessError_({ code: 'wrong_account', kind: 'review', expectedRole: 'The faculty advisor(s)', expectedEmail: review.Advisor_Emails, viewerEmail: email })
+          : null
+      };
+    }
+  } else {
+    return { ok: false, error: 'This step is not available as a participant receipt.' };
+  }
+  return { ok: true, email: email, stage: stage };
+}
+
 function reviewByToken_(token) {
-  if (!isTokenShape_(token)) return { error: 'This link is not valid.' };
+  if (!isTokenShape_(token)) {
+    return {
+      error: 'This link is not valid.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'review', token: token, message: 'This link is not valid.' })
+        : null
+    };
+  }
   const r = findOne_(C_().SHEETS.REVIEWS, 'Secure_Token', token);
-  if (!r) return { error: 'This link is not valid or has been replaced by a newer one.' };
-  if (isExpired_(r.Token_Expiry)) return { error: 'This link has expired. Reply to the email and we will send a new one.' };
+  if (!r) {
+    const prior = findPriorStageByToken_(token);
+    if (prior) {
+      const acc = checkReceiptAccess_(prior.review, prior.entry.stage);
+      if (!acc.ok) {
+        if (acc.errorContext) acc.errorContext.token = token;
+        return { error: acc.error, errorContext: acc.errorContext || null };
+      }
+      return {
+        review: prior.review,
+        access: { ok: true, email: acc.email, stage: prior.entry.stage, readOnly: true, receipt: true, receiptMeta: prior.entry }
+      };
+    }
+    return {
+      error: 'This link is not valid or has been replaced by a newer one.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'review', token: token, message: 'This link is not valid or has been replaced by a newer one.' })
+        : null
+    };
+  }
+  if (isExpired_(r.Token_Expiry)) {
+    return {
+      error: 'This link has expired. Reply to the email and we will send a new one.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'expired_link', kind: 'review', token: token, message: 'This link has expired. Reply to the email and we will send a new one.' })
+        : null
+    };
+  }
   const access = reviewAccess_(r);
-  if (!access.ok) return { error: access.error };
+  if (!access.ok) {
+    let errCtx = null;
+    if (typeof buildGprAccessError_ === 'function') {
+      const email = activeEmail_();
+      const stage = STAGE_OF_STATUS_[r.Status] || (r.Type === 'INTERIM' && r.Status === 'COMPLETED' ? 'summary' : '');
+      const isStudentStage = stage === 'student' || stage === 'ack' || stage === 'summary';
+      errCtx = buildGprAccessError_({
+        code: !email ? 'not_signed_in' : (stage === 'program' || !stage ? 'not_open' : 'wrong_account'),
+        kind: 'review',
+        token: token,
+        message: access.error,
+        expectedRole: !email ? 'A @uw.edu Google account' : (isStudentStage ? 'The graduate student' : (stage === 'advisor' ? 'The faculty advisor(s)' : '')),
+        expectedEmail: !email ? '' : (isStudentStage ? r.Student_Email : (stage === 'advisor' ? r.Advisor_Emails : '')),
+        viewerEmail: email
+      });
+    }
+    return { error: access.error, errorContext: errCtx };
+  }
   return { review: r, access: access };
 }
 
-/* Everything Index.html shows for the current stage. */
+/* Everything Index.html shows for the current stage (or read-only receipt for a used stage link). */
 function loadReview(token) {
   const x = reviewByToken_(token);
-  if (x.error) return { error: x.error };
+  if (x.error) return { error: x.error, errorContext: x.errorContext || null };
   const r = x.review, stage = x.access.stage;
   const student = studentByEmail_(r.Student_Email) || {};
+  const sp = parseJson_(r.Student_Payload), ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), dp = parseJson_(r.Development_Payload);
+
+  if (x.access.receipt) {
+    const meta = x.access.receiptMeta || {};
+    const submitterEmail = normEmail_(meta.submittedBy || '');
+    const submittedByCoAdvisor = stage === 'advisor' && !!submitterEmail && submitterEmail !== x.access.email;
+    const submittedDate = meta.submittedAt ? dateLong_(String(meta.submittedAt).slice(0, 10)) : '';
+    const receiptOut = {
+      reviewId: r.Review_ID, type: r.Type, program: r.Program, cycle: r.Cycle,
+      cycleLabel: r.Type === 'ANNUAL' ? String(r.Cycle || '') : (quarterLabel_(r.Cycle) || String(r.Cycle || '')),
+      stage: stage, status: r.Status, due: r.Due_Date ? dateLong_(r.Due_Date) : '',
+      studentName: student.Name || r.Student_Email, coAdvised: splitList_(r.Advisor_Emails).length > 1,
+      readOnly: true, isReceipt: true, receiptStage: stage,
+      submittedAt: meta.submittedAt || '', submittedDate: submittedDate,
+      submittedBy: submitterEmail, submittedByName: meta.submittedByName || (submitterEmail ? firstNameFor_(submitterEmail) : ''),
+      submittedByCoAdvisor: submittedByCoAdvisor,
+      nextHolder: describeNextReviewHolder_(r)
+    };
+    /* Strictly this stage's own submitted answers — never later stages or another role's confidential notes. */
+    if (stage === 'student') {
+      receiptOut.ownAnswers = stageDraft_(r, 'student', sp, dp);
+    } else if (stage === 'advisor') {
+      receiptOut.ownAnswers = stageDraft_(r, 'advisor', ap, dp);
+    } else if (stage === 'ack') {
+      receiptOut.ownAnswers = parseJson_(r.Response_Payload);
+    }
+    return receiptOut;
+  }
+
   const out = {
     reviewId: r.Review_ID, type: r.Type, program: r.Program, cycle: r.Cycle,
     cycleLabel: r.Type === 'ANNUAL' ? String(r.Cycle || '') : (quarterLabel_(r.Cycle) || String(r.Cycle || '')),
@@ -166,7 +329,6 @@ function loadReview(token) {
     /* Flags are for the advisor and the GPC, never the student. */
     flags: stage === 'advisor' ? computeFlags_(student, r) : []
   };
-  const sp = parseJson_(r.Student_Payload), ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), dp = parseJson_(r.Development_Payload);
   if (stage === 'student') {
     out.draft = stageDraft_(r, stage, sp, dp); out.prefill = sp.prefill || {}; out.development = dp;
     /* What the first box of the report asks the student to check. */
@@ -303,6 +465,15 @@ function saveReviewStage(token, payload, final) {
     if (!final) { updateRow_(S.REVIEWS, r._row, updates); return { ok: true, final: false }; }
 
     const student = studentByEmail_(r.Student_Email) || {};
+    const submitterName = String(merged.signatureName || firstNameFor_(x.access.email) || x.access.email).trim();
+    if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(S.REVIEWS, ['Prior_Tokens_JSON']);
+    updates.Prior_Tokens_JSON = appendPriorToken_(r.Prior_Tokens_JSON, {
+      hash: hashToken_(token),
+      stage: stage,
+      submittedAt: updates.Updated_At,
+      submittedBy: x.access.email,
+      submittedByName: submitterName
+    });
     if (x.access.returned) {
       updates.Advisor_Return_Until = '';
       updateRow_(S.REVIEWS, r._row, updates);
@@ -320,6 +491,27 @@ function saveReviewStage(token, payload, final) {
     if (next === 'PROGRAM_PENDING') updates.Due_Date = r.Type === 'ANNUAL' ? annualCycleDates_(Number(r.Cycle)).lettersRelease : addDays_(todayIso_(), 14);
     updateRow_(S.REVIEWS, r._row, updates);
     logEvent_({ action: C_().ACTIONS.STAGE_SUBMIT, evaluationId: r.Review_ID, oldStatus: r.Status, newStatus: next, details: { stage: stage }, actorEmail: x.access.email });
+    /* Wave AU Part 2: When one co-advisor submits, send the other co-advisor(s) a short confirmation
+       with the submitted token link (which now opens the read-only receipt). */
+    if (stage === 'advisor') {
+      const otherAdvisors = splitList_(r.Advisor_Emails).filter(function(a) { return a !== x.access.email; });
+      otherAdvisors.forEach(function(other) {
+        try {
+          sendTemplate_('AR-15', other, firstNameFor_(other), {
+            isAnnual: r.Type === 'ANNUAL',
+            isMa: r.Program === 'MA',
+            year: r.Cycle,
+            quarter: quarterLabel_(r.Cycle) || String(r.Cycle || ''),
+            studentName: student.Name || r.Student_Email,
+            submittedByName: submitterName,
+            submittedDate: dateLong_(todayIso_()),
+            url: appUrl_({ t: token })
+          }, r.Review_ID);
+        } catch (err) {
+          logWarn_('Reviews.saveReviewStage', 'Co-advisor confirmation email failed', { reviewId: r.Review_ID, error: err.message });
+        }
+      });
+    }
     if (r.Type === 'INTERIM' && next === 'COMPLETED') {
       sendTemplate_('AR-14', normEmail_(r.Student_Email), student.Preferred_First || firstNameFor_(r.Student_Email), {
         quarter: quarterLabel_(r.Cycle) || '', url: appUrl_({ t: t.token }), isInterim: r.Program !== 'MA'

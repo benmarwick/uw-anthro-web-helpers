@@ -12,8 +12,9 @@
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
-    if (p.f) return page_('FeedbackForm', 'Grad Student Course Feedback', { token: String(p.f), notMine: p.nmc === '1' });
-    if (p.t) return page_('Index', 'Grad Student Annual Review / Check-In', { token: String(p.t) });
+    var baseUrl = (C_() && C_().APP_URL) || '';
+    if (p.f) return page_('FeedbackForm', 'Grad Student Course Feedback', { token: String(p.f), notMine: p.nmc === '1', pageUrl: baseUrl ? baseUrl + '?f=' + encodeURIComponent(String(p.f)) : '' });
+    if (p.t) return page_('Index', 'Grad Student Annual Review / Check-In', { token: String(p.t), pageUrl: baseUrl ? baseUrl + '?t=' + encodeURIComponent(String(p.t)) : '' });
     const eUser = activeEmail_();
     // Wave AQ7: the bare app address sends staff to their own hub. Everyone else gets the student page.
     const view = String(p.view || '') || gprStaffHubView_(eUser) || 'student';
@@ -38,7 +39,7 @@ function doGet(e) {
     }
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
       const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';
-      return page_('Home', homeTitle, { view: view });
+      return page_('Home', homeTitle, { view: view, pageUrl: baseUrl ? baseUrl + '?view=' + encodeURIComponent(view) : '' });
     }
     return message_('Page not found.');
   } catch (err) {
@@ -78,6 +79,7 @@ function page_(file, title, data) {
   t.dataJson = JSON.stringify(enriched).replace(/</g, '\\u003c');
   t.viewerEmail = viewer;
   t.appUrl = enriched.appUrl;
+  t.pageUrl = enriched.pageUrl || enriched.appUrl || '';
   t.taAppUrl = enriched.taAppUrl;
   return t.evaluate().setTitle(title + ' · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
@@ -90,8 +92,10 @@ function message_(text) {
   try { viewer = activeEmail_(); } catch (err) { viewer = ''; }
   t.text = text;
   t.viewerEmail = viewer;
+  t.pageUrl = cfg.APP_URL || '';
   t.adminEmail = cfg.ADMIN_EMAIL || 'agp-advisor@uw.edu';
   t.gpcEmail = cfg.GPC_EMAIL || 'bmarwick@uw.edu';
+  t.openItems = viewer ? getGprParticipantOpenItems_(viewer) : [];
   return t.evaluate().setTitle('UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -787,7 +791,7 @@ function uploadCv(formOrToken, legacyForm) {
   const token = isFormOnly ? formOrToken.token : formOrToken;
   const x = reviewByToken_(token);
   if (x.error) throw new Error(x.error);
-  if (x.access.stage !== 'student') throw new Error('Only the student can upload a CV.');
+  if (x.access.receipt || x.access.stage !== 'student') throw new Error('Only the student can upload a CV.');
   const blob = form && form.cv;
   if (!blob || typeof blob.getBytes !== 'function') throw new Error('Choose a PDF file.');
   if (blob.getContentType() !== 'application/pdf') throw new Error('The CV must be a PDF.');
@@ -799,4 +803,112 @@ function uploadCv(formOrToken, legacyForm) {
   });
   updateRow_(C_().SHEETS.REVIEWS, x.review._row, { CV_File_ID: file.getId(), Updated_At: nowIso_() });
   return true;
+}
+
+/* Wave AU Part 2: Participant open items & unified wrong-account / invalid-link error builder.
+   Called ONLY on error screens or Message.html (zero extra reads on normal loads). */
+function getGprParticipantOpenItems_(viewerEmail) {
+  var em = normEmail_(viewerEmail);
+  if (!em) return [];
+  var cfg = C_();
+  var base = String(cfg.APP_URL || '').trim();
+  if (!base) return [];
+  var items = [];
+  var S = cfg.SHEETS || {};
+
+  // 1. Open Annual Reviews & Check-Ins for this student or advisor
+  try {
+    var reviews = readTable_(S.REVIEWS) || [];
+    reviews.forEach(function(r) {
+      if (!r || !r.Secure_Token) return;
+      if (isExpired_(r.Token_Expiry)) return;
+      var st = String(r.Status || '').trim().toUpperCase();
+      var isStu = normEmail_(r.Student_Email) === em;
+      var isAdv = splitList_(r.Advisor_Emails).indexOf(em) !== -1;
+      var returnedOpen = st === 'PROGRAM_PENDING' && r.Advisor_Return_Until && daysBetween_(todayIso_(), r.Advisor_Return_Until) >= 0;
+      var cycLbl = r.Type === 'ANNUAL' ? String(r.Cycle || '') : (quarterLabel_(r.Cycle) || String(r.Cycle || ''));
+      if (isStu && (st === 'STUDENT_PENDING' || st === 'STUDENT_ACK_PENDING')) {
+        items.push({
+          label: (r.Type === 'ANNUAL' ? 'Annual Review' : (r.Program === 'MA' ? 'MA Check-In' : 'Interim Check-In')) +
+            (st === 'STUDENT_ACK_PENDING' ? ' — Letter Acknowledgement' : ' — Student Report'),
+          detail: cycLbl + (r.Due_Date ? (' · Due ' + dateShort_(r.Due_Date)) : ''),
+          href: base + '?t=' + encodeURIComponent(String(r.Secure_Token).trim())
+        });
+      } else if (isAdv && (st === 'ADVISOR_PENDING' || returnedOpen)) {
+        items.push({
+          label: (r.Type === 'ANNUAL' ? 'Advisor Annual Review' : 'Advisor Check-In') + ' (' + String(r.Student_Email || '') + ')',
+          detail: cycLbl + (r.Due_Date ? (' · Due ' + dateShort_(r.Due_Date)) : ''),
+          href: base + '?t=' + encodeURIComponent(String(r.Secure_Token).trim())
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 2. Open Course Feedback instructor pages
+  try {
+    var reqs = readTable_(S.REQUESTS) || [];
+    reqs.forEach(function(r) {
+      if (!r || !r.Secure_Token) return;
+      if (isExpired_(r.Token_Expiry)) return;
+      if (splitList_(r.Instructor_Emails).indexOf(em) === -1) return;
+      if (typeof pageClosed_ === 'function' && pageClosed_(r)) return;
+      if (['SENT', 'DRAFT'].indexOf(String(r.Status || '').toUpperCase()) !== -1) {
+        items.push({
+          label: 'Course Feedback: ' + String(r.Offering || 'Course'),
+          detail: (quarterLabel_(r.Quarter) || String(r.Quarter || '')) + (r.Due_Date ? (' · Due ' + dateShort_(r.Due_Date)) : ''),
+          href: base + '?f=' + encodeURIComponent(String(r.Secure_Token).trim())
+        });
+      }
+    });
+  } catch (e) {}
+
+  return items;
+}
+
+function buildGprAccessError_(opts) {
+  var o = opts || {};
+  var cfg = C_();
+  var base = String(cfg.APP_URL || '').trim();
+  var viewer = o.viewerEmail !== undefined ? normEmail_(o.viewerEmail) : activeEmail_();
+  var kind = String(o.kind || '').trim();
+  var tok = String(o.token || '').trim();
+  var pageUrl = o.pageUrl || (base ? (kind === 'feedback' && tok ? base + '?f=' + encodeURIComponent(tok) : (kind === 'review' && tok ? base + '?t=' + encodeURIComponent(tok) : base)) : '');
+  var switchUrl = 'https://accounts.google.com/AccountChooser' + (pageUrl ? ('?continue=' + encodeURIComponent(pageUrl)) : '');
+  var gpcEmail = parseAdminEmailList_(cfg.GPC_EMAIL)[0] || '';
+  var advisorEmail = parseAdminEmailList_(cfg.ADMIN_EMAIL)[0] || '';
+  var expectedMasked = o.expectedEmail ? maskUwEmail_(o.expectedEmail) : '';
+  var title = o.title || (o.code === 'not_signed_in'
+    ? 'UW Google Account Required'
+    : (o.code === 'wrong_account'
+        ? 'This link belongs to a different UW account'
+        : (o.code === 'expired_link' ? 'This link has expired' : 'Cannot open this link')));
+  return {
+    code: o.code || 'invalid_link',
+    title: title,
+    message: o.message || 'This link is not valid for your account or has been replaced.',
+    expectedRole: String(o.expectedRole || ''),
+    expectedMasked: expectedMasked,
+    viewerEmail: viewer,
+    switchUrl: switchUrl,
+    signOutUrl: 'https://accounts.google.com/Logout',
+    gpcEmail: gpcEmail,
+    advisorEmail: advisorEmail,
+    openItems: viewer ? getGprParticipantOpenItems_(viewer) : []
+  };
+}
+
+function getGprAccessErrorContext(kind, token) {
+  var k = String(kind || '').trim().toLowerCase();
+  var tok = String(token || '').trim();
+  if (k === 'review') {
+    var x = reviewByToken_(tok);
+    if (x && x.errorContext) return x.errorContext;
+    return buildGprAccessError_({ code: 'invalid_link', kind: 'review', token: tok, message: (x && x.error) || 'This link is not valid.' });
+  }
+  if (k === 'feedback') {
+    var a = loadRequestForInstructor_(tok);
+    if (a && a.errorContext) return a.errorContext;
+    return buildGprAccessError_({ code: 'invalid_link', kind: 'feedback', token: tok, message: (a && a.error) || 'This link is not valid.' });
+  }
+  return buildGprAccessError_({ code: 'invalid_link', kind: k, token: tok });
 }

@@ -28,9 +28,10 @@
 <header class="top">
   <div class="top-inner">
     <div>
-      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Annual Review (Policy 3.7)</div>
+      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Review (Policy 3.7)</div>
       <h1 id="title">Graduate Student Annual Review</h1>
       <p id="sub"></p>
+      <div class="uw-part-chips" id="hdrChips" style="display:none"></div>
     </div>
     <div class="top-meta" id="hdrAccount"></div>
   </div>
@@ -148,10 +149,9 @@
   function section(title, body) { return '<h2>' + esc(title) + '</h2>' + body; }
 
   (function renderHeaderAccount() {
-    var acct = document.getElementById('hdrAccount');
-    if (!acct) return;
-    var who = (DATA && DATA.viewerEmail) ? ('Signed in as <strong>' + esc(DATA.viewerEmail) + '</strong> · ') : '';
-    acct.innerHTML = '<span>' + who + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out to switch UW NetID or Google accounts">Sign out</a></span>';
+    if (typeof uwRenderHeaderAccount === 'function') {
+      uwRenderHeaderAccount('hdrAccount', DATA && DATA.viewerEmail, DATA && DATA.pageUrl);
+    }
   })();
 
   var FIELD_AUDIENCE = {
@@ -195,6 +195,57 @@
     { id: 'sec-plans', num: 3, title: 'Plans & Funding', keys: ['lastGoals', 'nextPlan', 'funding', 'actionItemsProgress', 'careerCheckin', 'mentoringMap'] },
     { id: 'sec-advising', num: 4, title: 'Advising & Sign-Off', keys: ['challenges', 'actualMeetings', 'advising', 'asks', 'gpcOnly', 'signatureName'] }
   ];
+
+  var ADVISOR_ANNUAL_SECTIONS = [
+    { id: 'adv-sec-meeting', num: 1, title: 'Meeting & Milestones', keys: ['meetingDate', 'milestoneDeterminations', 'mentorChecklist', 'actionItems'] },
+    { id: 'adv-sec-assess', num: 2, title: 'Assessment & Goals', keys: ['agreement', 'accomplishments', 'developmentAreas', 'timelineComments', 'goalsAdded', 'careerSkillsComment'] },
+    { id: 'adv-sec-rating', num: 3, title: 'Rating & Follow-Up', keys: ['recommendedRating', 'concerns', 'checkinMonths'] },
+    { id: 'adv-sec-sign', num: 4, title: 'Letter & Sign-Off', keys: ['letterParagraph', 'discussedCourseFeedback', 'advisingChallenges', 'signatureName'] }
+  ];
+
+  var RATING_DEFINITIONS_HTML =
+    '<div class="rating-defs" role="note" aria-label="UW Policy 3.7 rating definitions">' +
+      '<strong>UW Graduate School Policy 3.7 Rating Definitions:</strong>' +
+      '<ul>' +
+        '<li><strong>Satisfactory:</strong> Meeting degree milestones, academic expectations, and progress benchmarks on schedule.</li>' +
+        '<li><strong>Satisfactory with concerns:</strong> Overall satisfactory, but specific milestone, timeline, or coursework issues require a written benchmark, deadline, support plan, and 3- or 6-month check-in.</li>' +
+        '<li><strong>Unsatisfactory:</strong> Not meeting academic or milestone expectations; requires a written benchmark, deadline, support plan, consequence statement, and formal follow-up (may trigger Academic Notification or Alert).</li>' +
+      '</ul>' +
+    '</div>';
+
+  function renderReceiptView(m) {
+    document.body.className = m.isAnnual ? 'theme-annual' : 'theme-checkin';
+    document.title = m.shortTag + ' (Submitted Receipt): ' + R.studentName + ' · UW Anthropology';
+    document.getElementById('eyebrow').textContent = m.eyebrow;
+    document.getElementById('title').textContent = m.processName + ': ' + m.stageLabel + ' (Read-Only Receipt)';
+    document.getElementById('sub').textContent = 'Student: ' + R.studentName + ' · Your role: ' + m.roleLabel;
+    if (typeof uwSetHeaderChips === 'function') {
+      uwSetHeaderChips('hdrChips', { period: m.cycle || '', deadline: R.submittedDate ? ('Submitted ' + R.submittedDate) : 'Submitted' });
+    }
+    var whoLine = R.submittedByCoAdvisor
+      ? ('Your co-advisor <strong>' + esc(R.submittedByName || R.submittedBy || 'a co-advisor') + '</strong> submitted this' + (R.submittedDate ? (' on <strong>' + esc(R.submittedDate) + '</strong>') : '') + '.')
+      : ('You submitted this' + (R.submittedDate ? (' on <strong>' + esc(R.submittedDate) + '</strong>') : '') + '.');
+    var nextLine = R.nextHolder
+      ? (R.nextHolder === 'completed and archived'
+          ? 'This review is now <strong>completed and archived</strong>.'
+          : ('It is now with <strong>' + esc(R.nextHolder) + '</strong>.'))
+      : '';
+    var stageFieldDefs = [];
+    if (R.receiptStage === 'student') stageFieldDefs = R.type === 'ANNUAL' ? STUDENT_ANNUAL : STUDENT_MA;
+    else if (R.receiptStage === 'advisor') stageFieldDefs = R.type === 'ANNUAL' ? ADVISOR_ANNUAL : (m.isMa ? ADVISOR_MA_CHECKIN : ADVISOR_CHECKIN);
+    else if (R.receiptStage === 'ack') stageFieldDefs = ACK;
+    var h = renderStepperHtml(m) +
+      '<div class="uw-next-card" role="status">' +
+        '<h2 style="margin-top:0;border:0">Submitted — Read-Only Receipt</h2>' +
+        '<p style="margin:0 0 6px">' + whoLine + (nextLine ? (' ' + nextLine) : '') + '</p>' +
+        '<p class="muted" style="margin:0">Below is a read-only copy of the answers submitted for this stage. No further action is needed on this link.</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<h2 style="margin-top:0">Your Submitted ' + esc(m.stageLabel) + '</h2>' +
+        (renderReadOnlyFields(R.ownAnswers || {}, stageFieldDefs, ['prefill'], EXTRA_LABELS) || '<p class="muted">No answers recorded.</p>') +
+      '</div>';
+    document.getElementById('main').innerHTML = h;
+  }
 
   function renderStepperHtml(m) {
     if (m.isAnnual) {
@@ -372,7 +423,8 @@
   function validateRequiredFields() {
     var form = document.getElementById('form');
     if (!form) return { ok: true };
-    form.querySelectorAll('.field-invalid').forEach(function (el) { el.classList.remove('field-invalid'); });
+    if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(form);
+    else form.querySelectorAll('.field-invalid').forEach(function (el) { el.classList.remove('field-invalid'); });
     var data = collectForm(form);
     var missing = [];
     var firstEl = null;
@@ -387,7 +439,8 @@
         missing.push(f.label);
         var el = document.getElementById('f_' + f.key) || form.querySelector('[data-rows="' + f.key + '"]');
         if (el) {
-          el.classList.add('field-invalid');
+          if (typeof uwShowFieldError === 'function') uwShowFieldError(el, 'Required before submitting');
+          else el.classList.add('field-invalid');
           if (!firstEl) firstEl = el;
         }
       }
@@ -401,7 +454,8 @@
             missing.push('Concerns: ' + k);
             var el = document.getElementById('f_concerns.' + k);
             if (el) {
-              el.classList.add('field-invalid');
+              if (typeof uwShowFieldError === 'function') uwShowFieldError(el, 'Required for this rating');
+              else el.classList.add('field-invalid');
               if (!firstEl) firstEl = el;
             }
           }
@@ -437,11 +491,18 @@
 
   function render() {
     var m = reviewMeta();
+    if (R.isReceipt) {
+      renderReceiptView(m);
+      return;
+    }
     document.body.className = m.isAnnual ? 'theme-annual' : 'theme-checkin';
     document.title = m.shortTag + ' (' + m.roleLabel + '): ' + R.studentName + ' · UW Anthropology';
     document.getElementById('eyebrow').textContent = m.eyebrow;
     document.getElementById('title').textContent = m.processName + ': ' + m.stageLabel;
     document.getElementById('sub').textContent = 'Student: ' + R.studentName + ' · Your role: ' + m.roleLabel + (R.due ? ' · Due ' + R.due : '');
+    if (typeof uwSetHeaderChips === 'function') {
+      uwSetHeaderChips('hdrChips', { period: m.cycle || '', deadline: R.due ? ('Due ' + R.due) : '' });
+    }
     var h = renderStepperHtml(m) + scopeBox(m);
     if (R.returned) h += '<div class="warnbox"><strong>The Graduate Program Coordinator (GPC) asked you to look again at your annual review evaluation:</strong> ' + nl2br(R.returnNote) + '</div>';
     if (R.flags && R.flags.length && R.stage === 'advisor') h += '<div class="note"><strong>Flags</strong><ul>' + R.flags.map(function (f) { return '<li>' + esc(f.text) + '</li>'; }).join('') + '</ul></div>';
@@ -514,14 +575,28 @@
           '</section>';
       }).join('');
     } else if (R.stage === 'advisor' && R.type === 'ANNUAL') {
-      formBodyHtml = FIELDS.map(function (f) {
-        if (f.key === 'concerns') {
-          var ciField = FIELDS.filter(function (x) { return x.key === 'checkinMonths'; })[0];
-          return '<div id="concernsWrap" style="display:none">' + renderFieldWithBadges(f, draft[f.key]) +
-            (ciField ? renderFieldWithBadges(ciField, draft[ciField.key]) : '') + '</div>';
-        }
-        if (f.key === 'checkinMonths') return '';
-        return renderFieldWithBadges(f, draft[f.key]);
+      var afMap = {};
+      FIELDS.forEach(function (f) { afMap[f.key] = f; });
+      h += '<nav class="sec-jump-bar" aria-label="Advisor evaluation sections"><span class="jump-lbl">Jump to:</span>' +
+        ADVISOR_ANNUAL_SECTIONS.map(function (s) {
+          return '<a href="#' + s.id + '">' + s.num + '. ' + esc(s.title) + '</a>';
+        }).join('') + '</nav>';
+      formBodyHtml = ADVISOR_ANNUAL_SECTIONS.map(function (sec) {
+        var secHtml = sec.keys.map(function (k) {
+          var f = afMap[k];
+          if (!f) return '';
+          if (f.key === 'recommendedRating') {
+            return renderFieldWithBadges(f, draft[f.key]) + RATING_DEFINITIONS_HTML;
+          }
+          if (f.key === 'concerns') {
+            var ciField = afMap.checkinMonths;
+            return '<div id="concernsWrap" style="display:none">' + renderFieldWithBadges(f, draft[f.key]) +
+              (ciField ? renderFieldWithBadges(ciField, draft[ciField.key]) : '') + '</div>';
+          }
+          if (f.key === 'checkinMonths') return '';
+          return renderFieldWithBadges(f, draft[f.key]);
+        }).join('');
+        return '<section class="form-sec-card" id="' + sec.id + '"><h3 class="sec-hd"><span>' + sec.num + '. ' + esc(sec.title) + '</span></h3>' + secHtml + '</section>';
       }).join('');
     } else {
       formBodyHtml = FIELDS.map(function (f) { return renderFieldWithBadges(f, draft[f.key]); }).join('');
@@ -708,9 +783,26 @@
   }
 
   call('loadReview', DATA.token).then(function (r) {
-    if (r.error) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(r.error) + '</div>'; return; }
+    if (r.error) {
+      if (typeof uwRenderParticipantError === 'function') {
+        uwRenderParticipantError('main', r.errorContext || { title: 'Cannot open review link', message: r.error });
+      } else {
+        document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(r.error) + '</div>';
+      }
+      return;
+    }
     R = r; render();
-  }).catch(function (e) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>'; });
+  }).catch(function (e) {
+    if (typeof uwRenderParticipantError === 'function') {
+      call('getGprAccessErrorContext', 'review', DATA.token).then(function (ctx) {
+        uwRenderParticipantError('main', Object.assign({ message: e.message }, ctx || {}));
+      }).catch(function () {
+        uwRenderParticipantError('main', { title: 'Cannot open review link', message: e.message });
+      });
+    } else {
+      document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>';
+    }
+  });
 </script>
 </body>
 </html>

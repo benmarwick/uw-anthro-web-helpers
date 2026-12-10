@@ -467,6 +467,24 @@ var EMAIL_TEMPLATES_ = {
       signoff: ['Warmly,', p.gpcName]
     };
   },
+  'AR-15': function(p) {
+    var isAnnual = p.isAnnual !== false;
+    var prefix = isAnnual ? '[Grad Student Annual Review]' : (p.isMa ? '[Grad Student MA Check-In]' : '[Grad Student Interim Check-In]');
+    var kindLabel = isAnnual
+      ? (p.year ? p.year + ' PhD Annual Progress Review' : 'PhD Annual Progress Review')
+      : ((p.quarter ? p.quarter + ' ' : '') + (p.isMa ? 'MA quarterly check-in' : 'PhD interim check-in'));
+    return {
+      subject: prefix + ' Your co-advisor submitted the evaluation for ' + p.studentName,
+      role: 'Faculty Co-Advisor',
+      scope: kindLabel + ' · Co-advisor confirmation (read-only receipt)',
+      body: [
+        'Your co-advisor ' + (p.submittedByName || 'a co-advisor') + ' submitted the faculty advisor evaluation for ' + p.studentName + '\'s ' + kindLabel + (p.submittedDate ? (' on ' + p.submittedDate) : '') + '. No further advisor action is needed.',
+        'You can open your original link anytime to view a read-only copy of the submitted advisor evaluation.'
+      ],
+      cta: p.url ? { label: 'View Read-Only Receipt', url: p.url } : null,
+      signoff: ['With thanks,', p.gpcName]
+    };
+  },
   'AR-12': function(p) {
     return {
       subject: '[Grad Student Annual Review] Anonymous feedback survey on this year\'s review',

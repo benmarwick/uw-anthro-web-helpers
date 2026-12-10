@@ -31,9 +31,10 @@
 <header class="top">
   <div class="top-inner">
     <div>
-      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Student Course Feedback</div>
+      <div class="eyebrow" id="eyebrow">UW Anthropology · Graduate Review · Course Feedback</div>
       <h1 id="title">Your Graduate Student Course Feedback</h1>
       <p id="sub"></p>
+      <div class="uw-part-chips" id="hdrChips" style="display:none"></div>
     </div>
     <div class="top-meta no-print">
       <div id="hdrAccount"></div>
@@ -46,13 +47,22 @@
 <script>
   var DATA = <?!= dataJson ?> || {};
   var main = document.getElementById('main');
-  function fail(e) { main.innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>'; }
+  function fail(e) {
+    if (typeof uwRenderParticipantError === 'function') {
+      call('getGprAccessErrorContext', 'home', '').then(function (ctx) {
+        uwRenderParticipantError(main, Object.assign({}, ctx || {}, { title: 'Could not load this page', message: e.message }));
+      }).catch(function () {
+        uwRenderParticipantError(main, { title: 'Could not load this page', message: e.message });
+      });
+    } else {
+      main.innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>';
+    }
+  }
 
   (function renderHeaderAccount() {
-    var acct = document.getElementById('hdrAccount');
-    if (!acct) return;
-    var who = DATA.viewerEmail ? ('Signed in as <strong>' + esc(DATA.viewerEmail) + '</strong> · ') : '';
-    acct.innerHTML = who + '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out to switch UW NetID or Google accounts">Sign out</a>';
+    if (typeof uwRenderHeaderAccount === 'function') {
+      uwRenderHeaderAccount('hdrAccount', DATA && DATA.viewerEmail, DATA && DATA.pageUrl);
+    }
   })();
 
   function academicYearForQuarter(label) {

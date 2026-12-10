@@ -369,15 +369,57 @@ function candidacyStatus_(student) {
 /* ---------- The instructor page ---------- */
 
 function loadRequestForInstructor_(token) {
-  if (!isTokenShape_(token)) return { error: 'This link is not valid.' };
+  if (!isTokenShape_(token)) {
+    return {
+      error: 'This link is not valid.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'feedback', token: token, message: 'This link is not valid.' })
+        : null
+    };
+  }
   const r = findOne_(C_().SHEETS.REQUESTS, 'Secure_Token', token);
-  if (!r) return { error: 'This link is not valid or has been replaced.' };
-  if (isExpired_(r.Token_Expiry)) return { error: 'This link has expired. Reply to the invitation email and we will send a new one.' };
+  if (!r) {
+    return {
+      error: 'This link is not valid or has been replaced.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'feedback', token: token, message: 'This link is not valid or has been replaced.' })
+        : null
+    };
+  }
+  if (isExpired_(r.Token_Expiry)) {
+    return {
+      error: 'This link has expired. Reply to the invitation email and we will send a new one.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'expired_link', kind: 'feedback', token: token, message: 'This link has expired. Reply to the invitation email and we will send a new one.' })
+        : null
+    };
+  }
   const email = activeEmail_();
-  if (!email) return { error: 'Sign in with your UW Google account to open this page.' };
+  if (!email) {
+    return {
+      error: 'Sign in with your UW Google account to open this page.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'not_signed_in', kind: 'feedback', token: token, expectedRole: 'A @uw.edu Google account', viewerEmail: '' })
+        : null
+    };
+  }
   const isInstructor = splitList_(r.Instructor_Emails).indexOf(email) !== -1;
   if (!isInstructor && !isAdmin_(email)) {
-    return { error: 'This page is for the instructors of ' + r.Offering + '. You are signed in as ' + email + '.' };
+    const errMsg = 'This page is for the instructors of ' + r.Offering + '. You are signed in as ' + email + '.';
+    return {
+      error: errMsg,
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({
+            code: 'wrong_account',
+            kind: 'feedback',
+            token: token,
+            message: errMsg,
+            expectedRole: 'The course instructor(s) for ' + r.Offering,
+            expectedEmail: r.Instructor_Emails,
+            viewerEmail: email
+          })
+        : null
+    };
   }
   /* The administrator may open the page to look at it (privacy notice), but never takes the lock or saves. */
   return { request: r, email: email, viewOnly: !isInstructor };
@@ -400,7 +442,7 @@ function commentsForRequest_(requestId) {
 /* Everything FeedbackForm.html shows. */
 function loadFeedbackPage(token) {
   const a = loadRequestForInstructor_(token);
-  if (a.error) return { error: a.error };
+  if (a.error) return { error: a.error, errorContext: a.errorContext || null };
   const r = a.request, S = C_().SHEETS;
   const closed = pageClosed_(r);
   const lock = lockDecision_(r.Lock_Owner, r.Lock_Until ? new Date(r.Lock_Until).getTime() : 0, a.email, Date.now(), C_().CF_LOCK_MINUTES);
@@ -451,7 +493,8 @@ function validateFeedbackEntry_(f, final) {
    to a submitted comment go in with Submit, which sends it back through the GPC's check. */
 function saveFeedbackPage(token, data, final) {
   const a = loadRequestForEditing_(token);
-  const rl = checkRateLimit_(a.email, 'cf_save', 120);
+  /* Drafts and submits use separate buckets so autosaves can never block Submit. */
+  const rl = checkRateLimit_(a.email, final ? 'cf_submit' : 'cf_save', 120);
   if (!rl.allowed) throw new Error('Too many saves in an hour. Please wait a few minutes.');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);

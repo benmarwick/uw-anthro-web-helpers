@@ -30,6 +30,7 @@
     }
     if (!document.getElementById('uwDialogBackdrop')) {
       var b = document.createElement('div'); b.id = 'uwDialogBackdrop'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true');
+      b.setAttribute('aria-labelledby', 'uwDlgTitle'); b.setAttribute('aria-describedby', 'uwDlgBody');
       b.innerHTML = '<div class="uw-dialog"><h3 id="uwDlgTitle"></h3><p id="uwDlgBody"></p><div class="uw-dialog-btns" id="uwDlgBtns"></div></div>';
       document.body.appendChild(b);
     }
@@ -74,18 +75,122 @@
     uwEnsureShell_();
     if (typeof opts === 'string') opts = { message: opts };
     return new Promise(function (resolve) {
+      var prevFocus = document.activeElement;
       var bd = document.getElementById('uwDialogBackdrop');
       document.getElementById('uwDlgTitle').textContent = opts.title || 'Confirm Action';
       document.getElementById('uwDlgBody').textContent = opts.message || '';
       var btns = document.getElementById('uwDlgBtns'); btns.innerHTML = '';
-      function done(v) { bd.classList.remove('open'); document.removeEventListener('keydown', onKey); resolve(v); }
-      function onKey(ev) { if (ev.key === 'Escape') done(false); }
+      function done(v) {
+        bd.classList.remove('open');
+        document.removeEventListener('keydown', onKey);
+        if (prevFocus && typeof prevFocus.focus === 'function') { try { prevFocus.focus(); } catch (e) {} }
+        resolve(v);
+      }
+      function onKey(ev) {
+        if (ev.key === 'Escape') { ev.preventDefault(); done(false); return; }
+        if (ev.key === 'Tab') {
+          var focusables = Array.prototype.slice.call(bd.querySelectorAll('button,a[href],input,textarea,select')).filter(function (el) {
+            return !el.disabled && el.offsetParent !== null;
+          });
+          if (!focusables.length) return;
+          var first = focusables[0], last = focusables[focusables.length - 1];
+          if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+          else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+        }
+      }
       document.addEventListener('keydown', onKey);
       var cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = opts.cancelText || 'Cancel'; cancel.onclick = function () { done(false); };
       var ok = document.createElement('button'); ok.type = 'button'; ok.className = opts.danger ? 'btn-danger' : 'primary'; ok.textContent = opts.okText || 'Confirm'; ok.onclick = function () { done(true); };
       btns.appendChild(cancel); btns.appendChild(ok);
-      bd.classList.add('open'); ok.focus();
+      bd.classList.add('open');
+      (opts.danger ? cancel : ok).focus();
     });
+  }
+  function uwFormatLocalTime(v) {
+    var d = v instanceof Date ? v : (v ? new Date(v) : new Date());
+    if (isNaN(d.getTime())) return '';
+    try { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    catch (e) { return d.toTimeString().slice(0, 5); }
+  }
+  function uwRenderHeaderAccount(elOrId, viewerEmail, pageUrl) {
+    var acct = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!acct) return;
+    var switchUrl = 'https://accounts.google.com/AccountChooser' + (pageUrl ? ('?continue=' + encodeURIComponent(pageUrl)) : '');
+    var who = viewerEmail ? ('Signed in as <strong>' + esc(viewerEmail) + '</strong>') : 'Not signed in';
+    acct.innerHTML = '<span class="uw-part-acct-links"><span>' + who + '</span> · ' +
+      '<a href="' + esc(switchUrl) + '" target="_top" rel="noopener">Switch account</a> · ' +
+      '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></span>';
+  }
+  function uwSetHeaderChips(elOrId, info) {
+    var box = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+    if (!box || !info) return;
+    var chips = [];
+    if (info.period) chips.push('<span class="uw-part-chip">' + esc(info.period) + '</span>');
+    if (info.deadline) chips.push('<span class="uw-part-chip is-due">' + esc(info.deadline) + '</span>');
+    box.innerHTML = chips.join('');
+    box.style.display = chips.length ? 'flex' : 'none';
+  }
+  function uwClearFieldErrors(root) {
+    var r = root || document;
+    r.querySelectorAll('.uw-field-invalid,.field-invalid').forEach(function (el) {
+      el.classList.remove('uw-field-invalid');
+      el.classList.remove('field-invalid');
+      el.removeAttribute('aria-invalid');
+    });
+    r.querySelectorAll('.uw-val-err[data-uw-auto]').forEach(function (el) { el.remove(); });
+  }
+  function uwShowFieldError(el, msg) {
+    if (!el) return;
+    el.classList.add('uw-field-invalid');
+    el.setAttribute('aria-invalid', 'true');
+    var eid = (el.id || 'fld') + '_uw_err';
+    var err = document.getElementById(eid);
+    if (!err) {
+      err = document.createElement('span');
+      err.id = eid;
+      err.className = 'uw-val-err';
+      err.setAttribute('data-uw-auto', '1');
+      err.setAttribute('role', 'alert');
+      if (el.parentNode) el.parentNode.insertBefore(err, el.nextSibling);
+    }
+    err.textContent = String(msg || 'Required');
+    var prev = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+    if (prev.indexOf(eid) === -1) { prev.push(eid); el.setAttribute('aria-describedby', prev.join(' ')); }
+  }
+  function uwRenderParticipantError(containerOrId, errObj) {
+    var box = typeof containerOrId === 'string' ? document.getElementById(containerOrId) : containerOrId;
+    if (!box) return;
+    var e = errObj || {};
+    var sw = e.switchUrl || 'https://accounts.google.com/AccountChooser';
+    var so = e.signOutUrl || 'https://accounts.google.com/Logout';
+    var isWarn = e.code === 'not_signed_in' || e.code === 'wrong_account';
+    var expHtml = (e.expectedRole || e.expectedMasked)
+      ? '<div class="uw-err-expected"><strong>Expected account:</strong> ' + esc(e.expectedRole || 'Assigned UW account') +
+        (e.expectedMasked ? (' (' + esc(e.expectedMasked) + ')') : '') +
+        (e.viewerEmail ? ('<br><span class="muted">Currently signed in as: <strong>' + esc(e.viewerEmail) + '</strong></span>') : '') + '</div>'
+      : '';
+    var cParts = [];
+    if (e.gpcEmail) cParts.push('Graduate Program Coordinator (<a href="mailto:' + esc(e.gpcEmail) + '">' + esc(e.gpcEmail) + '</a>)');
+    if (e.advisorEmail) cParts.push('Graduate Program Advisor (<a href="mailto:' + esc(e.advisorEmail) + '">' + esc(e.advisorEmail) + '</a>)');
+    var contactHtml = cParts.length ? ('<p class="muted" style="margin:10px 0 0">Need help? Contact ' + cParts.join(' or ') + '.</p>') : '';
+    var items = Array.isArray(e.openItems) ? e.openItems : [];
+    var openHtml = e.viewerEmail
+      ? '<div class="uw-open-items"><h3>Your open items (' + esc(e.viewerEmail) + ')</h3>' +
+        (items.length
+          ? '<ul>' + items.map(function (it) {
+              return '<li><div><strong>' + esc(it.label) + '</strong>' + (it.detail ? (' <span class="muted">· ' + esc(it.detail) + '</span>') : '') +
+                '</div><a href="' + esc(it.href) + '" target="_top" style="color:var(--uw);font-weight:600">Open →</a></li>';
+            }).join('') + '</ul>'
+          : '<p class="muted" style="margin:0">No open Graduate Review or Course Feedback forms were found for this account.</p>') +
+        '</div>'
+      : '';
+    box.innerHTML = '<div class="uw-err-card' + (isWarn ? ' is-warn' : '') + '" role="alert">' +
+      '<h2>' + esc(e.title || 'Cannot open this link') + '</h2>' +
+      '<p style="margin:0 0 8px">' + esc(e.message || 'This link is not valid for your account or has expired.') + '</p>' +
+      expHtml +
+      '<div class="uw-err-actions"><a class="uw-err-btn" href="' + esc(sw) + '" target="_top" rel="noopener">Switch Google Account</a>' +
+      '<a class="uw-err-btn sec" href="' + esc(so) + '" target="_top" rel="noopener">Sign Out</a></div>' +
+      contactHtml + openHtml + '</div>';
   }
   function uwSetBtnBusy(btn, busy, busyLabel) {
     if (!btn) return;
@@ -116,16 +221,40 @@
       /* Wave AS Part 3: technical detail kept for Advanced, the same rule as TA Allocation. */
       var advTxt = el.getAttribute('data-tip-adv');
       if (advTxt && document.body.classList.contains('uw-advanced-on')) txt = txt + '\n\n' + advTxt;
+      if (activeEl && activeEl !== el) {
+        var prev = (activeEl.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) { return id && id !== 'uwGlobalTooltip'; });
+        if (prev.length) activeEl.setAttribute('aria-describedby', prev.join(' '));
+        else if (activeEl.removeAttribute) activeEl.removeAttribute('aria-describedby');
+      }
       activeEl = el; tip.textContent = txt; tip.classList.add('visible');
-      el.setAttribute('aria-describedby', 'uwGlobalTooltip');
+      var cur = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (cur.indexOf('uwGlobalTooltip') === -1) { cur.push('uwGlobalTooltip'); el.setAttribute('aria-describedby', cur.join(' ')); }
       pos(el.getBoundingClientRect(), ev && ev.clientX, ev && ev.clientY);
     }
-    function hide() { if (activeEl) { activeEl.removeAttribute('aria-describedby'); activeEl = null; } tip.classList.remove('visible'); }
+    function hide() {
+      if (activeEl) {
+        var prev = (activeEl.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) { return id && id !== 'uwGlobalTooltip'; });
+        if (prev.length) activeEl.setAttribute('aria-describedby', prev.join(' '));
+        else if (activeEl.removeAttribute) activeEl.removeAttribute('aria-describedby');
+        activeEl = null;
+      }
+      tip.classList.remove('visible');
+    }
     document.addEventListener('mouseover', function (ev) { var el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null; if (el) show(el, ev); });
     document.addEventListener('mousemove', function (ev) { if (activeEl && tip.classList.contains('visible')) pos(activeEl.getBoundingClientRect(), ev.clientX, ev.clientY); });
     document.addEventListener('mouseout', function (ev) { if (activeEl && (!ev.relatedTarget || !activeEl.contains(ev.relatedTarget))) hide(); });
     document.addEventListener('focusin', function (ev) { var el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null; if (el) show(el, null); });
     document.addEventListener('focusout', function () { hide(); });
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('button.uw-help-dot[data-tip]') : null;
+      if (btn) {
+        ev.preventDefault();
+        if (activeEl === btn && tip.classList.contains('visible')) hide();
+        else show(btn, null);
+      } else if (activeEl && activeEl.matches && activeEl.matches('button.uw-help-dot') && !activeEl.contains(ev.target)) {
+        hide();
+      }
+    });
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') hide(); });
     var saved = '0'; try { saved = sessionStorage.getItem(UW_ADV_KEY_) || '0'; } catch (e) {}
     uwSetAdvancedMode(saved === '1');
@@ -166,8 +295,8 @@
     if (f.type === 'rows') {
       var rows = Array.isArray(v) && v.length ? v : [{}];
       return '<fieldset data-rows="' + f.key + '"><legend>' + esc(f.label) + req + '</legend>' + help +
-        '<table class="rows"><thead><tr>' + f.columns.map(function (c) { return '<th scope="col">' + esc(c.label) + '</th>'; }).join('') + '<th><span class="sr-only">Remove</span></th></tr></thead><tbody>' +
-        rows.map(function (r) { return rowHtml(f, r); }).join('') + '</tbody></table><button type="button" data-addrow="' + f.key + '">Add a row</button></fieldset>';
+        '<div class="uw-table-scroll"><table class="rows"><thead><tr>' + f.columns.map(function (c) { return '<th scope="col">' + esc(c.label) + '</th>'; }).join('') + '<th><span class="sr-only">Remove</span></th></tr></thead><tbody>' +
+        rows.map(function (r) { return rowHtml(f, r); }).join('') + '</tbody></table></div><button type="button" data-addrow="' + f.key + '">Add a row</button></fieldset>';
     }
     if (f.type === 'group') {
       return '<fieldset data-group="' + f.key + '"><legend>' + esc(f.label) + req + '</legend>' + help +
@@ -251,7 +380,7 @@
           ? cols.map(function (c) { return '<td>' + esc(r[c.key] == null ? '' : r[c.key]) + '</td>'; }).join('')
           : '<td colspan="' + cols.length + '">' + esc(r) + '</td>') + '</tr>';
       }).join('') + '</tbody>';
-      return '<table class="rows">' + thead + tbody + '</table>';
+      return '<div class="uw-table-scroll"><table class="rows">' + thead + tbody + '</table></div>';
     }
     if (v && typeof v === 'object') {
       var subFields = (fieldDef && Array.isArray(fieldDef.fields)) ? fieldDef.fields : [];
@@ -288,9 +417,9 @@
   function recordHtml(rec) {
     if (!rec) return '<p class="muted">No course feedback has been released yet.</p>';
     var h = '<p><strong>' + esc(rec.coverage) + '</strong></p>' + (rec.thinNote ? '<p class="muted">' + esc(rec.thinNote) + '</p>' : '');
-    if (rec.grid && rec.grid.length) h += '<table class="rows"><thead><tr><th>Course</th><th>Written work</th><th>Discussion and presentation</th><th>Literature, theory or methods</th></tr></thead><tbody>' +
+    if (rec.grid && rec.grid.length) h += '<div class="uw-table-scroll"><table class="rows"><thead><tr><th>Course</th><th>Written work</th><th>Discussion and presentation</th><th>Literature, theory or methods</th></tr></thead><tbody>' +
       rec.grid.map(function (g) { return '<tr><td>' + esc(g.course) + ' <span class="muted">' + esc(g.quarterLabel || g.quarter) + '</span></td><td>' + esc(g.written) + '</td><td>' + esc(g.discussion) + '</td><td>' + esc(g.literature) + '</td></tr>'; }).join('') +
-      '</tbody></table><p class="muted">Levels are relative to the student\'s stage, are not averaged, and are not compared across instructors or students.</p>';
+      '</tbody></table></div><p class="muted">Levels are relative to the student\'s stage, are not averaged, and are not compared across instructors or students.</p>';
     (rec.comments || []).forEach(function (c) {
       h += '<div class="card"><h3>' + esc(c.course) + ' <span class="muted">' + esc(c.quarterLabel || c.quarter) + ' · ' + esc(c.instructors) + '</span></h3><p><strong>Did well:</strong> ' + nl2br(c.strength) +
         '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>' + (c.gpcNote ? '<p class="muted"><strong>Note from the Graduate Program Coordinator (GPC):</strong> ' + nl2br(c.gpcNote) + '</p>' : '') + '</div>';

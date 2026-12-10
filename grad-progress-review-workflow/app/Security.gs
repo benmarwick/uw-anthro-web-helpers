@@ -181,6 +181,36 @@ function newToken_() {
 
 function isExpired_(iso) { return !iso || new Date(iso).getTime() < Date.now(); }
 
+/* SHA-256 hash of a token for storing used-link receipts without keeping raw prior tokens. */
+function hashToken_(token) {
+  const s = String(token || '').trim();
+  if (!s) return '';
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.computeDigest === 'function' && Utilities.DigestAlgorithm && Utilities.DigestAlgorithm.SHA_256) {
+    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s);
+    return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+  }
+  // Safe fallback for Node unit tests when Utilities.computeDigest is not mocked
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h1 ^= s.charCodeAt(i);
+    h1 = (h1 + ((h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24))) >>> 0;
+  }
+  return 'fnv_' + h1.toString(16) + '_' + s.length;
+}
+
+/* Masks UW email local part(s) for wrong-account screens (e.g., jdoe@uw.edu -> j***@uw.edu). */
+function maskUwEmail_(rawEmail) {
+  const str = String(rawEmail || '').trim();
+  if (!str) return '';
+  return str.split(/[,;\r\n]+/).map(function(part) {
+    const clean = String(part || '').trim().toLowerCase();
+    if (!clean) return '';
+    const at = clean.indexOf('@');
+    if (at === -1) return clean.slice(0, 1) + '***';
+    return clean.slice(0, 1) + '***' + clean.slice(at);
+  }).filter(Boolean).join(', ');
+}
+
 /* ---------- Annual review stage access ---------- */
 
 const STAGE_OF_STATUS_ = {
