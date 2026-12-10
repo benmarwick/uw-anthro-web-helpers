@@ -320,8 +320,8 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(profHtml.includes('id="secGpaMeetingLog"') && profHtml.includes('id="btnSaveGpaNote"'), 'StudentProfilePage must render GPA Meeting Log section');
-  assert(profHtml.includes('@keyframes uwDirtyBtnPulse') && profHtml.includes('.btn-save-dirty') && profHtml.includes('beforeunload'),
-    'AA7: StudentProfilePage must include dirty Save button pulse and beforeunload protection');
+  assert(profHtml.includes('.btn-save-dirty') && profHtml.includes('beforeunload'),
+    'AA7 (updated Wave AV Part 1): StudentProfilePage must include calm-gold dirty Save button styling and beforeunload protection');
 });
 
 // ---------------------------------------------------------------------------

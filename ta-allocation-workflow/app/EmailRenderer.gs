@@ -85,6 +85,59 @@ function formatProfessorName_(rawName, fallback) {
   return segments.slice(0, -1).join(', ') + ', and ' + segments[segments.length - 1];
 }
 
+/**
+ * Extracts a clean first name for email salutations (Wave AV Part 1).
+ * Preference order: preferredFirst -> parsed first name from rawName (handling
+ * "Last, First Middle" and stripping honorifics/trailing commas) -> empty string.
+ * Rejects email addresses and generic placeholders ("there", "colleague", "student", etc.).
+ */
+function taExtractFirstName_(rawName, preferredFirst) {
+  const GENERIC = /^(there|colleague|student|graduate\s+student|ta|teaching\s+assistant|instructor|your\s+ta|your\s+instructor|unknown|n\/a|tbd|staff)$/i;
+  function normalizeToken(val) {
+    let s = String(val == null ? '' : val).trim();
+    if (!s || s.indexOf('@') !== -1 || GENERIC.test(s)) return '';
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    let prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^(?:(?:assoc|associate|asst|assistant|adjunct|visiting|emeritus|affiliate)\.?\s+)?(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+    }
+    if (!s) return '';
+    if (s.indexOf(',') !== -1) {
+      const after = s.split(',').slice(1).join(' ').trim();
+      if (!after) return '';
+      s = after;
+      prev = '';
+      while (s !== prev) {
+        prev = s;
+        s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+      }
+    }
+    let tok = (s.split(/\s+/)[0] || '').replace(/^[,;:\s]+|[,;:\s]+$/g, '');
+    if (!tok || tok.indexOf('@') !== -1 || GENERIC.test(tok)) return '';
+    if (tok === tok.toUpperCase() || tok === tok.toLowerCase()) {
+      tok = tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+    }
+    return tok;
+  }
+  const pref = normalizeToken(preferredFirst);
+  if (pref) return pref;
+  return normalizeToken(rawName);
+}
+
+/**
+ * Formats a warm, accurate email greeting (Wave AV Part 1).
+ * Uses Preferred_First -> parsed first name -> name-free "Hello,".
+ */
+function taFormatGreeting_(rawName, preferredFirst, opts) {
+  const o = opts || {};
+  const first = taExtractFirstName_(rawName, preferredFirst);
+  if (!first) return o.emptyGreeting || 'Hello,';
+  const salutation = o.salutation || 'Dear';
+  const suffix = o.suffix !== undefined ? o.suffix : ',';
+  return salutation + ' ' + first + suffix;
+}
+
 function escapeEmailHtml_(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -305,6 +358,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     escapeEmailHtml_,
     formatProfessorName_,
+    taExtractFirstName_,
+    taFormatGreeting_,
     et_,
     eb_,
     el_,

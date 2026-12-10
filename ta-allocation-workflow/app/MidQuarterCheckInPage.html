@@ -314,7 +314,7 @@
       border-top-color: #fff;
     }
     @keyframes uwSpin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration: 2s; } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
   </style>
 </head>
 <body>
@@ -732,7 +732,7 @@
             (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--ok);font-weight:600">' + esc(gpcEmail) + '</a>)' : '') +
             ', and the Graduate Program Advisor.' + tsNote;
           confirmEl.style.display = 'block';
-          confirmEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          uwScrollIntoView(confirmEl, { block: 'nearest' });
           notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });
           loadData(true);
         })

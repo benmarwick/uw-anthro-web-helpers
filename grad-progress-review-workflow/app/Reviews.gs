@@ -68,7 +68,7 @@ function launchAnnualCycle_(year, actor) {
     const row = createReviewRow_({ Cycle: year, Type: 'ANNUAL', Program: 'PHD', Student_Email: email, Advisor_Emails: s.Advisor_Emails,
       Chair_Email: s.Chair_Email, Status: 'STUDENT_PENDING', Due_Date: dates.studentDue, Secure_Token: t.token, Token_Expiry: t.expiry,
       Student_Payload: jsonCell_({ prefill: prefillStudent_(s) }) });
-    sendTemplate_('AR-1', email, s.Preferred_First || firstNameFor_(email), { year: year, url: appUrl_({ t: t.token }), dueLong: dateLong_(dates.studentDue), dueShort: dateShort_(dates.studentDue) }, row.Review_ID);
+    sendTemplate_('AR-1', email, studentFirstNameFor_(s, email), { year: year, url: appUrl_({ t: t.token }), dueLong: dateLong_(dates.studentDue), dueShort: dateShort_(dates.studentDue) }, row.Review_ID);
     launched++;
   });
   logEvent_({ action: C_().ACTIONS.LAUNCH, evaluationId: 'ANNUAL ' + year, details: { launched: launched }, actorEmail: actor || 'SYSTEM' });
@@ -93,7 +93,7 @@ function launchMaCheckins_(quarter, actor) {
     const row = createReviewRow_({ Cycle: quarter, Type: 'INTERIM', Program: 'MA', Student_Email: email, Advisor_Emails: s.Advisor_Emails,
       Chair_Email: s.Chair_Email, Status: 'STUDENT_PENDING', Due_Date: w.due, Secure_Token: t.token, Token_Expiry: t.expiry,
       Student_Payload: jsonCell_({ prefill: prefill }), Advisor_Payload: advisorInit });
-    sendTemplate_('AR-10', email, s.Preferred_First || firstNameFor_(email), { quarter: quarterLabel_(quarter), url: appUrl_({ t: t.token }), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), isInterim: false }, row.Review_ID);
+    sendTemplate_('AR-10', email, studentFirstNameFor_(s, email), { quarter: quarterLabel_(quarter), url: appUrl_({ t: t.token }), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), isInterim: false }, row.Review_ID);
     n++;
   });
   logEvent_({ action: C_().ACTIONS.LAUNCH, evaluationId: 'MA ' + quarter, details: { launched: n }, actorEmail: actor || 'SYSTEM' });
@@ -120,7 +120,7 @@ function createInterimReview_(student, parentId, advisorMonths, missingOrLowGpa,
   const quarterText = quarterLabel_(quarterForDate_(due) || '');
   const url = appUrl_({ t: t.token });
   if (isMa) {
-    sendTemplate_('AR-10', email, student.Preferred_First || 'there', { quarter: quarterText, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: true }, row.Review_ID);
+    sendTemplate_('AR-10', email, studentFirstNameFor_(student, email), { quarter: quarterText, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: true }, row.Review_ID);
   } else {
     splitList_(student.Advisor_Emails).forEach(function(a) {
       sendTemplate_('AR-13', a, firstNameFor_(a), { studentName: student.Name, quarter: quarterText, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: true }, row.Review_ID);
@@ -305,7 +305,7 @@ function loadReview(token) {
       studentName: student.Name || r.Student_Email, coAdvised: splitList_(r.Advisor_Emails).length > 1,
       readOnly: true, isReceipt: true, receiptStage: stage,
       submittedAt: meta.submittedAt || '', submittedDate: submittedDate,
-      submittedBy: submitterEmail, submittedByName: meta.submittedByName || (submitterEmail ? firstNameFor_(submitterEmail) : ''),
+      submittedBy: submitterEmail, submittedByName: meta.submittedByName || (submitterEmail ? (firstNameFor_(submitterEmail) || submitterEmail) : ''),
       submittedByCoAdvisor: submittedByCoAdvisor,
       nextHolder: describeNextReviewHolder_(r)
     };
@@ -513,7 +513,7 @@ function saveReviewStage(token, payload, final) {
       });
     }
     if (r.Type === 'INTERIM' && next === 'COMPLETED') {
-      sendTemplate_('AR-14', normEmail_(r.Student_Email), student.Preferred_First || firstNameFor_(r.Student_Email), {
+      sendTemplate_('AR-14', normEmail_(r.Student_Email), studentFirstNameFor_(student, normEmail_(r.Student_Email)), {
         quarter: quarterLabel_(r.Cycle) || '', url: appUrl_({ t: t.token }), isInterim: r.Program !== 'MA'
       }, r.Review_ID);
     }
@@ -529,7 +529,7 @@ function notifyAdvisorStage_(r, student, token, dueIso) {
   const advisors = splitList_(r.Advisor_Emails);
   advisors.forEach(function(a) {
     if (r.Type === 'ANNUAL') {
-      sendTemplate_('AR-3', a, firstNameFor_(a), { year: r.Cycle, studentName: student.Name, studentFirstName: student.Preferred_First || student.Name,
+      sendTemplate_('AR-3', a, firstNameFor_(a), { year: r.Cycle, studentName: student.Name, studentFirstName: gprExtractFirstName_(student.Name, student.Preferred_First) || student.Name,
         url: appUrl_({ t: token }), dueLong: dateLong_(dueIso), dueShort: dateShort_(dueIso), coAdvised: advisors.length > 1 }, r.Review_ID);
     } else {
       sendTemplate_('AR-13', a, firstNameFor_(a), { studentName: student.Name, quarter: quarterLabel_(r.Cycle), url: appUrl_({ t: token }),
@@ -562,9 +562,10 @@ function finishReview_(reviewId, opts) {
     if (r.Chair_Email && people.indexOf(normEmail_(r.Chair_Email)) === -1) people.push(normEmail_(r.Chair_Email));
     people.forEach(function(p) {
       const isStudent = p === normEmail_(r.Student_Email);
-      sendTemplate_('AR-8', p, isStudent ? (student.Preferred_First || 'there') : firstNameFor_(p), { year: r.Cycle, isStudent: isStudent, studentName: student.Name, pdfUrl: pdf.url }, reviewId);
+      const greetFirst = isStudent ? studentFirstNameFor_(student, p) : firstNameFor_(p);
+      sendTemplate_('AR-8', p, greetFirst, { year: r.Cycle, isStudent: isStudent, studentName: student.Name, pdfUrl: pdf.url }, reviewId);
       if (C_().SURVEY_URL && (isStudent || splitList_(r.Advisor_Emails).indexOf(p) !== -1)) {
-        sendTemplate_('AR-12', p, isStudent ? (student.Preferred_First || 'there') : firstNameFor_(p), { year: r.Cycle, url: C_().SURVEY_URL }, reviewId);
+        sendTemplate_('AR-12', p, greetFirst, { year: r.Cycle, url: C_().SURVEY_URL }, reviewId);
       }
     });
   } catch (err) {
@@ -651,7 +652,7 @@ function programViewData(subfield) {
 
 /* A starting letter, which the GPC edits. */
 function defaultLetter_(s, ap) {
-  const lines = ['Dear ' + (s.Preferred_First || s.Name || '') + ','];
+  const lines = [gprFormatGreeting_(s && s.Name, s && s.Preferred_First)];
   if (ap.accomplishments) lines.push('Recognition of your accomplishments this year: ' + ap.accomplishments);
   if (ap.benchmarkProgress) lines.push('Progress on benchmarks: ' + ap.benchmarkProgress);
   if (ap.milestoneDeterminations && ap.milestoneDeterminations.length) {
@@ -761,7 +762,7 @@ function releaseLetterLocked_(reviewId, narrativeChecked) {
   const ack = addDays_(todayIso_(), 14);
   updateRow_(C_().SHEETS.REVIEWS, r._row, { Status: 'STUDENT_ACK_PENDING', Secure_Token: t.token, Token_Expiry: t.expiry, Due_Date: ack, Reminder_Count: 0,
     Stage_Started: todayIso_(), Alert_Quarter: pp.statusAction === 'Alert' || pp.statusAction === 'Final Alert' ? (pp.alertQuarter || defaultAlertQuarter_(Number(r.Cycle) || C_().CYCLE_YEAR, false)) : '', Updated_At: nowIso_() });
-  sendTemplate_('AR-7', normEmail_(r.Student_Email), x.s.Preferred_First || 'there', { url: appUrl_({ t: t.token }), ackDueLong: dateLong_(ack) }, reviewId);
+  sendTemplate_('AR-7', normEmail_(r.Student_Email), studentFirstNameFor_(x.s, normEmail_(r.Student_Email)), { url: appUrl_({ t: t.token }), ackDueLong: dateLong_(ack) }, reviewId);
   if (pp.finalRating !== 'Satisfactory' && r.Type === 'ANNUAL') {
     const missing = (ap.milestoneDeterminations || []).some(function(m) { return m.result === 'not satisfied' || m.result === 'not yet satisfied'; }) ||
       (Number(x.s.GPA) > 0 && Number(x.s.GPA) < 3.0);
@@ -833,7 +834,7 @@ function notifyAfterEscalation_(r, student, action, status, token, dueIso) {
   const url = appUrl_({ t: token });
   const due = String(dueIso || '').slice(0, 10);
   const studentEmail = normEmail_(r.Student_Email);
-  const studentFirst = student.Preferred_First || 'there';
+  const studentFirst = studentFirstNameFor_(student, studentEmail);
   if (status === 'STUDENT_PENDING') {
     if (r.Type === 'ANNUAL') sendTemplate_('AR-2', studentEmail, studentFirst, { year: r.Cycle, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due) }, r.Review_ID);
     else sendTemplate_('AR-10', studentEmail, studentFirst, { quarter: quarterLabel_(r.Cycle), url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: false }, r.Review_ID);

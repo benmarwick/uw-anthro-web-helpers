@@ -486,9 +486,12 @@ function evaluateTimesheetReminderEligibility_(asg, ctx) {
  */
 function composeTimesheetReminderEmail_(asg, settings) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
-  const taFirst = typeof firstNameOf_ === 'function'
-    ? firstNameOf_(asg.TA_Name)
-    : (String(asg.TA_Name || '').trim().split(/\s+/)[0] || 'there');
+  const taFirst = typeof taExtractFirstName_ === 'function'
+    ? taExtractFirstName_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst)
+    : (typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst) : '');
+  const tsGreeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst, { salutation: 'Hi' })
+    : (taFirst ? ('Hi ' + taFirst + ',') : 'Hello,');
   const profName = (asg.Instructor_Name && typeof formatProfessorName_ === 'function')
     ? formatProfessorName_(asg.Instructor_Name, 'your instructor')
     : 'your instructor';
@@ -501,7 +504,7 @@ function composeTimesheetReminderEmail_(asg, settings) {
   const subject = prefix + ' Weekly timesheet check-in - ' + courseCode + ' (' + qShort + ')';
   const rendered = renderTaAllocEmail_({
     settings: s,
-    greeting: 'Hi ' + taFirst + ',',
+    greeting: tsGreeting,
     before: [
       epara_(
         et_('Here is a friendly weekly reminder to take two minutes to log your hours for '),

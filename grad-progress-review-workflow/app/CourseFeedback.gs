@@ -866,7 +866,7 @@ function releaseQuarter(quarter) {
     });
     Object.keys(notified).forEach(function(st) {
       const s = findOne_(S.STUDENTS, 'Email', st) || {};
-      sendTemplate_('CF-9', st, s.Preferred_First || firstNameFor_(st), { quarter: quarterLabel_(quarter), url: appUrl_({ view: 'student' }) }, quarter);
+      sendTemplate_('CF-9', st, studentFirstNameFor_(s, st), { quarter: quarterLabel_(quarter), url: appUrl_({ view: 'student' }) }, quarter);
       if (!advisorSees[st]) return;
       splitList_(s.Advisor_Emails).forEach(function(a) { advisorCounts[a] = (advisorCounts[a] || 0) + 1; });
     });
@@ -1062,7 +1062,7 @@ function releaseRecords(feedbackYear) {
       }
       updateRow_(S.RECORDS, r._row, upd);
       const s = findOne_(S.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
-      sendTemplate_('CF-11', normEmail_(r.Student_Email), s.Preferred_First || 'there', { feedbackYear: wantedYear.replace('–', ' to '), url: appUrl_({ view: 'student' }) }, r.Record_ID);
+      sendTemplate_('CF-11', normEmail_(r.Student_Email), studentFirstNameFor_(s, normEmail_(r.Student_Email)), { feedbackYear: wantedYear.replace('–', ' to '), url: appUrl_({ view: 'student' }) }, r.Record_ID);
       n++;
     });
     logEvent_({ action: C_().ACTIONS.RECORD_RELEASED, evaluationId: wantedYear, details: { records: n }, actorEmail: email });

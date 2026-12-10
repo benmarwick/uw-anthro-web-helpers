@@ -47,15 +47,16 @@ function runReviewReminders_(today) {
     const url = appUrl_({ t: r.Secure_Token });
     const due = String(r.Due_Date).slice(0, 10);
     if (r.Status === 'STUDENT_PENDING') {
-      if (r.Type === 'ANNUAL') sendTemplate_('AR-2', normEmail_(r.Student_Email), student.Preferred_First || 'there', { year: r.Cycle, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due) }, r.Review_ID);
-      else sendTemplate_('AR-10', normEmail_(r.Student_Email), student.Preferred_First || 'there', { quarter: quarterLabel_(r.Cycle), url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: false }, r.Review_ID);
+      const stuFirst = studentFirstNameFor_(student, normEmail_(r.Student_Email));
+      if (r.Type === 'ANNUAL') sendTemplate_('AR-2', normEmail_(r.Student_Email), stuFirst, { year: r.Cycle, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due) }, r.Review_ID);
+      else sendTemplate_('AR-10', normEmail_(r.Student_Email), stuFirst, { quarter: quarterLabel_(r.Cycle), url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: false }, r.Review_ID);
     } else if (r.Status === 'ADVISOR_PENDING') {
       splitList_(r.Advisor_Emails).forEach(function(a) {
         if (r.Type === 'ANNUAL') sendTemplate_('AR-4', a, firstNameFor_(a), { year: r.Cycle, studentName: student.Name, url: url, dueLong: dateLong_(due), dueShort: dateShort_(due) }, r.Review_ID);
         else sendTemplate_('AR-13', a, firstNameFor_(a), { studentName: student.Name, quarter: quarterLabel_(r.Cycle), url: url, dueLong: dateLong_(due), dueShort: dateShort_(due), isInterim: r.Program !== 'MA' }, r.Review_ID);
       });
     } else {
-      sendTemplate_('AR-7', normEmail_(r.Student_Email), student.Preferred_First || 'there', { url: url, ackDueLong: dateLong_(due) }, r.Review_ID);
+      sendTemplate_('AR-7', normEmail_(r.Student_Email), studentFirstNameFor_(student, normEmail_(r.Student_Email)), { url: url, ackDueLong: dateLong_(due) }, r.Review_ID);
     }
     updateRow_(S.REVIEWS, r._row, { Reminder_Count: count + 1, Last_Reminder: today });
     logEvent_({ action: C_().ACTIONS.REMINDER_SENT, evaluationId: r.Review_ID, details: { count: count + 1 }, actorEmail: 'SYSTEM' });

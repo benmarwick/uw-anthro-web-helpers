@@ -314,14 +314,19 @@ function ensurePolicy37AdvisorCc_(rawCc, settings) {
   return out.join(', ');
 }
 
-function progressFirstName_(rawName, fallback) {
-  const s = String(rawName || '').trim();
-  if (!s) return fallback || 'Student';
+function progressFirstName_(rawName, fallback, preferredFirst) {
+  if (typeof taExtractFirstName_ === 'function') {
+    const extracted = taExtractFirstName_(rawName, preferredFirst);
+    return extracted || (fallback !== undefined ? String(fallback) : '');
+  }
+  const s = String(preferredFirst || rawName || '').trim();
+  if (!s || s.indexOf('@') !== -1) return fallback !== undefined ? String(fallback) : '';
   if (s.indexOf(',') !== -1) {
     const after = s.split(',').slice(1).join(' ').trim();
-    if (after) return after.split(/\s+/)[0];
+    if (after) return after.split(/\s+/)[0].replace(/[,;:]+$/, '');
+    return fallback !== undefined ? String(fallback) : '';
   }
-  return s.split(/\s+/)[0] || fallback || 'Student';
+  return s.split(/\s+/)[0].replace(/[,;:]+$/, '') || (fallback !== undefined ? String(fallback) : '');
 }
 
 /**
@@ -419,7 +424,12 @@ function composePolicy37Email_(payload, settings) {
   const stageKey = progressStr_(p.stage || 'ALERT').toUpperCase();
   const stageInfo = POLICY_37_STAGES_[stageKey] || POLICY_37_STAGES_.ALERT;
   const studentName = progressStr_(p.studentName) || progressStr_(p.studentEmail) || 'Student';
-  const firstName = progressFirstName_(studentName, 'Student');
+  const policyGreeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(progressStr_(p.studentName), progressStr_(p.preferredFirst || p.Preferred_First))
+    : (function () {
+        const fn = progressFirstName_(progressStr_(p.studentName), '', progressStr_(p.preferredFirst || p.Preferred_First));
+        return fn ? ('Dear ' + fn + ',') : 'Hello,';
+      })();
   const to = progressStr_(p.emailTo || p.studentEmail);
   const cc = ensurePolicy37AdvisorCc_(p.emailCc !== undefined ? p.emailCc : p.cc, s);
   const quarter = progressStr_(p.quarter);
@@ -519,7 +529,7 @@ function composePolicy37Email_(payload, settings) {
 
     rendered = renderTaAllocEmail_({
       settings: s,
-      greeting: 'Dear ' + firstName + ',',
+      greeting: policyGreeting,
       before: before,
       after: after,
       referenceId: 'POLICY37-' + stageKey,
@@ -527,7 +537,7 @@ function composePolicy37Email_(payload, settings) {
     });
   } else {
     const lines = [
-      'Dear ' + firstName + ',',
+      policyGreeting,
       '',
       customBody || (stageInfo.label + ' (' + (quarter || 'Current Term') + ') effective ' + effectiveDate + ' under UW Graduate School Policy 3.7 (' + POLICY_37_URL_ + ').'),
       conditions ? ('Conditions for resolution: ' + conditions) : '',

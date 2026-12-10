@@ -515,21 +515,6 @@
       font-weight: 700;
       margin-bottom: 10px;
     }
-    #todoTooltip {
-      display: none;
-      position: fixed;
-      z-index: 999;
-      max-width: 340px;
-      background: #1F2933;
-      color: #fff;
-      font-size: 12px;
-      line-height: 1.45;
-      padding: 8px 10px;
-      border-radius: 4px;
-      box-shadow: 0 4px 12px rgba(0,0,0,.22);
-      pointer-events: none;
-      white-space: pre-line;
-    }
     .uw-spin {
       display: inline-block;
       width: 12px;
@@ -543,7 +528,7 @@
       flex-shrink: 0;
     }
     @keyframes uwSpin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
   </style>
 </head>
 <body class="theme-admin wide-admin">
@@ -1136,7 +1121,7 @@
       if (sel && studentEmail) sel.value = studentEmail;
       const dateEl = document.getElementById('qaMeetingDate');
       if (dateEl && meetingDate) dateEl.value = String(meetingDate).slice(0, 10);
-      if (drawer && drawer.scrollIntoView) drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (drawer) uwScrollIntoView(drawer, { block: 'start' });
       const taskEl = document.getElementById('qaTodoTask');
       if (taskEl) taskEl.focus();
     }

@@ -477,10 +477,8 @@ test('P15: deleteAssignmentRow & restoreDeletedAssignmentRow round-trip cleanly 
 test('P16 & P17: WorkbenchPage unifies all 5 Actions buttons (.btn.act-btn), uses 4px pulsing dirty border, and styles dirty Save red/black/4px', () => {
   const html = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(html.includes('.btn.act-btn'));
-  assert(/inset 0 0 0 4px rgba\(220,\s*38,\s*38/.test(html), 'td.cell-dirty must pulse with thick 4px red border');
-  assert(html.includes('tr.row-dirty .btn-save-row'));
-  assert(html.includes('#EF4444') && html.includes('#000000'), 'Dirty Save button must have bright red #EF4444 fill and black #000000 text');
-  assert(html.includes('@keyframes uwDirtyBtnPulse'));
+  assert(html.includes('td.cell-dirty') && html.includes('tr.row-dirty .btn-save-row'));
+  assert(html.includes('#85754D') && !html.includes('@keyframes uwDirtyBtnPulse'), 'Wave AV Part 1: calm gold dirty Save button replaces dead red pulse');
   assert(html.includes('class="btn act-btn btn-save-row"') && html.includes("const delBtnClass = 'btn act-btn btn-del-row'"));
 });
 

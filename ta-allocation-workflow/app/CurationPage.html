@@ -54,21 +54,6 @@
     .proposer-check { margin:4px 0; font-size:13px; }
     .muted { color:var(--muted); font-size:13px; }
     .btn-meta { display:block; font-size:11px; font-weight:400; opacity:0.9; margin-top:2px; }
-    #curationTooltip {
-      display:none;
-      position:fixed;
-      z-index:999;
-      max-width:340px;
-      background:#1F2933;
-      color:#fff;
-      font-size:12px;
-      line-height:1.45;
-      padding:8px 10px;
-      border-radius:4px;
-      box-shadow:0 4px 12px rgba(0,0,0,.22);
-      pointer-events:none;
-      white-space:pre-line;
-    }
   </style>
 </head>
 <body>
@@ -95,7 +80,7 @@
     <div class="card">
       <div class="row" style="margin-bottom:8px">
         <h2 style="margin:0;color:var(--primary)">1. Faculty requests waiting for review <span id="reqYearLabel" class="muted" style="font-weight:400"></span></h2>
-        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="var el=document.getElementById('criteriaCatalogCard');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});" data-tip="Jump to the standard eligibility criteria picker and editor below.">Jump to Criteria Editor ↓</button>
+        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="var el=document.getElementById('criteriaCatalogCard');if(el)uwScrollIntoView(el,{block:'start'});" data-tip="Jump to the standard eligibility criteria picker and editor below.">Jump to Criteria Editor ↓</button>
       </div>
       <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
     </div>
@@ -131,7 +116,6 @@
       <div style="margin-top:12px"><button class="btn" id="saveCritBtn" data-tip="Saves this criterion, updates the courses that use it, rewrites the standard label in brackets, and adds an entry to the version history." data-tip-adv="Tabs: Criteria_Catalog, Course_Criteria_Map and ASE_Versions." aria-label="Save Criterion and Log Version">Save Criterion &amp; Log Version</button></div>
     </div>
   </main>
-  <div id="curationTooltip" role="tooltip"></div>
 
   <script>
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
@@ -581,8 +565,6 @@
 
     function load() {
       google.script.run.withSuccessHandler(d => {
-        const lnkTs = document.getElementById('lnkTimesheet');
-        if (lnkTs && d.masterLinks && d.masterLinks.timesheetUrl) lnkTs.href = d.masterLinks.timesheetUrl;
         if (d.masterLinks && d.masterLinks.part1DocUrl) {
           const lp = document.getElementById('lnkPart1');
           lp.href = d.masterLinks.part1DocUrl;

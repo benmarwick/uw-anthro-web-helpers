@@ -282,7 +282,7 @@
       border-top-color: #fff;
     }
     @media (prefers-reduced-motion: reduce) {
-      .uw-spin { animation-duration: 2s; }
+      .uw-spin { animation: none; border-style: dotted; }
     }
     /* Wave Z4/Z4a: Pulsing live production indicator */
     @keyframes uwLivePulse {
@@ -1577,8 +1577,9 @@
     function openTaskPanel(taskKey, focusId) {
       toggleTaskExpand(taskKey, true);
       const target = (focusId && document.getElementById(focusId)) || document.getElementById('taskRow_' + taskKey);
-      if (target && target.scrollIntoView) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (target) {
+        if (typeof uwScrollIntoView === 'function') uwScrollIntoView(target, { block: 'center' });
+        else if (target.scrollIntoView) target.scrollIntoView({ behavior: 'auto', block: 'center' });
       }
     }
 
@@ -4546,8 +4547,9 @@
           const evalTarget = document.getElementById('subEvalDeadlines') ||
             document.getElementById('subEvalPush') ||
             document.getElementById('taskRow_evaluationsAndTimesheets');
-          if (evalTarget && evalTarget.scrollIntoView) {
-            evalTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (evalTarget) {
+            if (typeof uwScrollIntoView === 'function') uwScrollIntoView(evalTarget, { block: 'center' });
+            else if (evalTarget.scrollIntoView) evalTarget.scrollIntoView({ behavior: 'auto', block: 'center' });
           }
         } else {
           // Wave AP16: "?section=<task key>" opens that task (used by the ASE Document Editor's "Open Launch (A5)" link).

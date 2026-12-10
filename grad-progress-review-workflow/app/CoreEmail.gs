@@ -549,8 +549,9 @@ function renderEmailTemplate_(id, params, common) {
   );
 
   if (t.greet !== false) {
-    text.push('Dear ' + common.firstName + ',', '');
-    html.push('<p>Dear ' + escapeHtmlCore_(common.firstName) + ',</p>');
+    var greetLine = gprFormatGreeting_(common.firstName);
+    text.push(greetLine, '');
+    html.push('<p>' + escapeHtmlCore_(greetLine) + '</p>');
   }
   t.body.forEach(function(para) {
     text.push(renderInline_(para, false, sys.color), '');
@@ -584,6 +585,56 @@ function renderEmailTemplate_(id, params, common) {
 function emailMentionsAny_(rendered, names) {
   var hay = (rendered.subject + '\n' + rendered.text).toLowerCase();
   return (names || []).some(function(n) { return n && hay.indexOf(String(n).toLowerCase()) !== -1; });
+}
+
+/* Wave AV Part 1: Shared greeting helper for Graduate Review.
+   Preference order: preferredFirst -> parsed first name from rawName (handling
+   "Last, First" and stripping honorifics/trailing commas) -> empty string.
+   Rejects email addresses and generic placeholders ("there", "colleague", "student"). */
+function gprExtractFirstName_(rawName, preferredFirst) {
+  var GENERIC = /^(there|colleague|student|graduate\s+student|ta|teaching\s+assistant|instructor|advisor|unknown|n\/a|tbd|staff)$/i;
+  function normalizeToken(val) {
+    var s = String(val == null ? '' : val).trim();
+    if (!s || s.indexOf('@') !== -1 || GENERIC.test(s)) return '';
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    var prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^(?:(?:assoc|associate|asst|assistant|adjunct|visiting|emeritus|affiliate)\.?\s+)?(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+    }
+    if (!s) return '';
+    if (s.indexOf(',') !== -1) {
+      var after = s.split(',').slice(1).join(' ').trim();
+      if (!after) return '';
+      s = after;
+      prev = '';
+      while (s !== prev) {
+        prev = s;
+        s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+      }
+    }
+    var tok = (s.split(/\s+/)[0] || '').replace(/^[,;:\s]+|[,;:\s]+$/g, '');
+    if (!tok || tok.indexOf('@') !== -1 || GENERIC.test(tok)) return '';
+    if (tok === tok.toUpperCase() || tok === tok.toLowerCase()) {
+      tok = tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+    }
+    return tok;
+  }
+  var pref = normalizeToken(preferredFirst);
+  if (pref) return pref;
+  return normalizeToken(rawName);
+}
+
+function gprFormatGreeting_(rawName, preferredFirst) {
+  var first = gprExtractFirstName_(rawName, preferredFirst);
+  return first ? ('Dear ' + first + ',') : 'Hello,';
+}
+
+function studentFirstNameFor_(student, email) {
+  var s = student || {};
+  var fn = gprExtractFirstName_(s.Name, s.Preferred_First);
+  if (fn) return fn;
+  return (email && typeof firstNameFor_ === 'function') ? firstNameFor_(email) : '';
 }
 
 /* 'Fri 2 Apr' and 'Friday 2 April 2027' from an ISO date. */

@@ -132,8 +132,7 @@ test('L4 & L5: LaunchPage simplifies End-to-End Workflow Status heading and wire
 // ---------------------------------------------------------------------------
 test('L6 & L7: WorkbenchPage pulses td.cell-dirty with prefers-reduced-motion fallback, clears on save, and unifies .batch-bar buttons', () => {
   const html = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(html.includes('@keyframes uwDirtyPulse'));
-  assert(html.includes('td.cell-dirty') && html.includes('uwDirtyPulse'));
+  assert(html.includes('td.cell-dirty') && !html.includes('@keyframes uwDirtyPulse'), 'Wave AV Part 1: dead uwDirtyPulse removed while td.cell-dirty highlight remains');
   assert(html.includes('prefers-reduced-motion: reduce'));
   assert(html.includes('function markRowDirty(id, tr, el)'));
   assert(html.includes("classList.add('cell-dirty')"));

@@ -41,7 +41,7 @@
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
   </style>
 </head>
 <body>

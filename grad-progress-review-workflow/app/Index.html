@@ -409,10 +409,11 @@
   });
 
   function formatTimeNow() {
+    if (typeof uwFormatLocalTime === 'function') return uwFormatLocalTime(new Date());
     var d = new Date();
-    var hh = String(d.getHours()).padStart(2, '0');
+    var hr = d.getHours();
     var mm = String(d.getMinutes()).padStart(2, '0');
-    return hh + ':' + mm;
+    return (hr % 12 || 12) + ':' + mm + ' ' + (hr >= 12 ? 'PM' : 'AM');
   }
 
   function updateAutosaveStamp(prefix) {
@@ -463,7 +464,7 @@
       }
     }
     if (missing.length) {
-      if (firstEl && firstEl.scrollIntoView) firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (firstEl) uwScrollIntoView(firstEl, { block: 'center' });
       if (firstEl && firstEl.focus) firstEl.focus();
       return { ok: false, missing: missing };
     }

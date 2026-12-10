@@ -784,7 +784,7 @@
       }
       if (nScroll) {
         var sEl = document.getElementById(nScroll);
-        if (sEl && sEl.scrollIntoView) sEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (sEl) uwScrollIntoView(sEl, { block: 'start' });
       }
       return;
     }

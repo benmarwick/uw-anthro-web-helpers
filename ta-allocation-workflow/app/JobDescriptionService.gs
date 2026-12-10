@@ -103,13 +103,14 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
   const o = opts || {};
   const settings = o.settings || CONFIG;
   const profName = typeof formatProfessorName_ === 'function'
-    ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
-    : String(asg.Instructor_Name || 'Instructor').trim();
+    ? formatProfessorName_(asg.Instructor_Name, '')
+    : String(asg.Instructor_Name || '').trim();
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   const taName = String(asg.TA_Name || 'your assigned TA').trim();
-  const taFirst = typeof firstNameOf_ === 'function'
-    ? firstNameOf_(taName)
-    : (taName.split(/\s+/)[0] || 'your TA');
+  const taFirstRaw = typeof taExtractFirstName_ === 'function'
+    ? taExtractFirstName_(asg.TA_Name, asg.Preferred_First)
+    : (typeof firstNameOf_ === 'function' ? firstNameOf_(taName) : '');
+  const taFirst = taFirstRaw || 'your TA';
   const qShort = String(asg.Quarter || '').trim();
   const qFull = typeof quarterDisplayName_ === 'function' ? quarterDisplayName_(qShort) : qShort;
   const contractStart = typeof formatContractStartDate_ === 'function'
@@ -139,7 +140,7 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    greeting: 'Dear ' + profName + ',',
+    greeting: profName ? ('Dear ' + profName + ',') : 'Hello,',
     before: beforeParas,
     after: afterParas,
     signInNote: 'Open this link while signed in to Google as ' + instrEmail + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
@@ -447,9 +448,12 @@ function submitInstructorJobDescription(token, payload) {
       ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
       : String(asg.Instructor_Name || 'your course instructor').trim();
     if (rec.TA_Email) {
+      const taGreeting = typeof taFormatGreeting_ === 'function'
+        ? taFormatGreeting_(asg.TA_Name, asg.Preferred_First)
+        : (firstNameOf_(asg.TA_Name) ? ('Dear ' + firstNameOf_(asg.TA_Name) + ',') : 'Hello,');
       const jdInvite = renderTaAllocEmail_({
         settings: settings,
-        greeting: 'Dear ' + firstNameOf_(asg.TA_Name) + ',',
+        greeting: taGreeting,
         before: [
           epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
           epara_(
@@ -658,11 +662,16 @@ function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
     const profName = typeof formatProfessorName_ === 'function'
       ? formatProfessorName_(asg.Instructor_Name, 'Instructor')
       : String(asg.Instructor_Name || 'Instructor').trim();
-    const taFirst = typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name) : String(asg.TA_Name || 'TA').trim();
+    const taFirst = typeof taExtractFirstName_ === 'function'
+      ? taExtractFirstName_(asg.TA_Name, asg.Preferred_First)
+      : (typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name) : '');
     const recipients = [settings.ADVISOR_EMAIL, asg.Instructor_Email, asg.TA_Email].filter(Boolean).join(',');
+    const doneGreeting = profName && profName !== 'Instructor'
+      ? ('Dear ' + profName + (taFirst ? (' and ' + taFirst) : '') + ',')
+      : (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,');
     const doneMail = renderTaAllocEmail_({
       settings: settings,
-      greeting: 'Dear ' + profName + ' and ' + taFirst + ',',
+      greeting: doneGreeting,
       before: [
         epara_(
           et_('Both parties have signed the Teaching Assistant Job Description form for '),

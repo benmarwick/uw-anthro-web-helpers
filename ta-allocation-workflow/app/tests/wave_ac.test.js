@@ -545,6 +545,8 @@ test('AC5 + AC6 + AC9 (StudentProfilePage VM): Always-open <div class="card"> se
     window: { addEventListener: () => {}, innerWidth: 1280, innerHeight: 800, open: () => {} },
     document: { getElementById: getEl, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, body: makeMockElement('body') },
     localStorage: {
+      get length() { return Object.keys(storage).length; },
+      key: (i) => Object.keys(storage)[i] || null,
       getItem: (k) => (k in storage ? storage[k] : null),
       setItem: (k, v) => { storage[k] = String(v); },
       removeItem: (k) => { delete storage[k]; }
@@ -621,16 +623,15 @@ test('AC5 + AC6 + AC9 (StudentProfilePage VM): Always-open <div class="card"> se
   assert(mainHtml.includes('📎 signed_plan.pdf ↗'), 'AC5: saved note must display clickable attachment chip');
   assert(mainHtml.includes('📎 Attach Document'), 'AC5: saved note must display Attach Document button');
 
-  // AC6 Layer 2: localStorage draft auto-restored on renderProfile()
-  assert.strictEqual(getEl('gpaNoteText').value, 'Recovered draft from earlier tab close.', 'AC6 Layer 2: localStorage draft must auto-restore into #gpaNoteText');
-  assert.strictEqual(getEl('gpaMeetingDate').value, '2026-12-05');
-  assert(getEl('gpaDraftRestoredBanner').style.display !== 'none' && getEl('gpaDraftRestoredBanner').textContent.includes('Restored unsaved draft'),
-    'AC6 Layer 2: must show #gpaDraftRestoredBanner');
+  // Wave AV Part 1: legacy localStorage student draft keys are purged on load (zero third-party student text in localStorage)
+  assert.strictEqual('uw_gpa_note_draft_alice@uw.edu' in storage, false, 'Wave AV Part 1: renderProfile must purge legacy localStorage draft key');
 
-  // AC6 Layer 1 + Layer 3: blur auto-saves draft, clears localStorage, shows Saved automatically + #gpaTodoNudgeBox
+  // AC6 Layer 1 + Layer 3: typing + blur auto-saves draft to server, shows Saved automatically + #gpaTodoNudgeBox
+  getEl('gpaMeetingDate').value = '2026-12-05';
+  getEl('gpaNoteText').value = 'In-memory draft note for server autosave.';
   spVm.onGpaNoteBlur();
-  assert(lastAutoSaveArg && lastAutoSaveArg.noteText === 'Recovered draft from earlier tab close.', 'AC6 Layer 1: onGpaNoteBlur must invoke autoSaveGpaMeetingNoteDraft');
-  assert.strictEqual('uw_gpa_note_draft_alice@uw.edu' in storage, false, 'AC6 Layer 1: confirmed auto-save must clear localStorage backup');
+  assert(lastAutoSaveArg && lastAutoSaveArg.noteText === 'In-memory draft note for server autosave.', 'AC6 Layer 1: onGpaNoteBlur must invoke autoSaveGpaMeetingNoteDraft');
+  assert.strictEqual(Object.keys(storage).length, 0, 'Wave AV Part 1: server auto-save must never write student text to localStorage');
   assert(getEl('gpaAutoSaveStatus').textContent.includes('Saved automatically at'), 'AC6 Layer 1: must display Saved automatically timestamp');
   assert.strictEqual(getEl('gpaTodoNudgeBox').classList.contains('open'), true, 'AC6 Layer 3: must display #gpaTodoNudgeBox after auto-save');
 

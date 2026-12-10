@@ -19,7 +19,8 @@
     .queue-bar-wrap { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin: 10px 0 12px; }
     .queue-bar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
     .queue-track { height: 8px; background: #ece8f3; border-radius: 3px; overflow: hidden; }
-    .queue-fill { height: 100%; background: var(--ok); transition: width 0.25s ease; }
+    .queue-fill { height: 100%; background: var(--ok); transition: width 0.2s ease; }
+    @media (prefers-reduced-motion: reduce) { .queue-fill { transition: none; } }
     .card-actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
     .return-disclosure { margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; background: #faf9fc; padding: 6px 10px; }
     .return-disclosure > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--warn); }
@@ -811,9 +812,9 @@
         var nextBtn = document.querySelector('#comments [data-check]');
         if (nextBtn) {
           nextBtn.focus();
-          if (nextBtn.scrollIntoView) nextBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          uwScrollIntoView(nextBtn, { block: 'center' });
         } else if (canRelease && relBar) {
-          if (relBar.scrollIntoView) relBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          uwScrollIntoView(relBar, { block: 'center' });
           relBtn.focus();
           uwToast('All comments checked! You can now release this quarter\'s comments.', { type: 'ok' });
         }
@@ -898,7 +899,7 @@
       }
       if (nFocus) {
         var fEl = document.getElementById(nFocus);
-        if (fEl) { fEl.focus(); if (fEl.scrollIntoView) fEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        if (fEl) { fEl.focus(); uwScrollIntoView(fEl, { block: 'center' }); }
       }
       return;
     }

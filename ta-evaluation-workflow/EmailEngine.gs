@@ -87,18 +87,54 @@ function formatProfessorName_(rawName, fallback) {
   return segments.slice(0, -1).join(', ') + ', and ' + segments[segments.length - 1];
 }
 
-function firstNameOf_(rawName, fallback) {
-  const defaultFallback = fallback !== undefined ? String(fallback) : 'there';
-  let s = String(rawName || '').trim();
-  if (!s) return defaultFallback;
-  s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
-  if (s.indexOf(',') !== -1) {
-    const afterComma = s.split(',').slice(1).join(' ').trim();
-    if (afterComma) s = afterComma;
+/* Wave AV Part 1: Shared greeting helper for TA Evaluation.
+   Preference order: preferredFirst -> parsed first name from rawName (handling
+   "Last, First" and stripping honorifics/trailing commas) -> empty string ("Hello,"). */
+function evalExtractFirstName_(rawName, preferredFirst) {
+  const GENERIC = /^(there|colleague|student|graduate\s+student|ta|teaching\s+assistant|instructor|unknown|n\/a|tbd|staff)$/i;
+  function normalizeToken(val) {
+    let s = String(val == null ? '' : val).trim();
+    if (!s || s.indexOf('@') !== -1 || GENERIC.test(s)) return '';
+    s = s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    let prev = '';
+    while (s !== prev) {
+      prev = s;
+      s = s.replace(/^(?:(?:assoc|associate|asst|assistant|adjunct|visiting|emeritus|affiliate)\.?\s+)?(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+    }
+    if (!s) return '';
+    if (s.indexOf(',') !== -1) {
+      const after = s.split(',').slice(1).join(' ').trim();
+      if (!after) return '';
+      s = after;
+      prev = '';
+      while (s !== prev) {
+        prev = s;
+        s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
+      }
+    }
+    let tok = (s.split(/\s+/)[0] || '').replace(/^[,;:\s]+|[,;:\s]+$/g, '');
+    if (!tok || tok.indexOf('@') !== -1 || GENERIC.test(tok)) return '';
+    if (tok === tok.toUpperCase() || tok === tok.toLowerCase()) {
+      tok = tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+    }
+    return tok;
   }
-  s = s.replace(/^(?:prof(?:essor)?\.?|dr\.?|mr\.?|mrs\.?|ms\.?|mx\.?)\s+/i, '').trim();
-  const first = s.split(/\s+/).filter(Boolean)[0] || '';
-  return first || defaultFallback;
+  const pref = normalizeToken(preferredFirst);
+  if (pref) return pref;
+  return normalizeToken(rawName);
+}
+
+function evalFormatGreeting_(rawName, preferredFirst) {
+  const first = evalExtractFirstName_(rawName, preferredFirst);
+  return first ? ('Dear ' + first + ',') : 'Hello,';
+}
+
+function firstNameOf_(rawName, fallback) {
+  const extracted = evalExtractFirstName_(rawName);
+  if (extracted) return extracted;
+  const fb = fallback !== undefined ? String(fallback).trim() : '';
+  if (!fb || /^(there|colleague|student|ta|instructor|unknown|n\/a)$/i.test(fb)) return '';
+  return fb;
 }
 
 /* Gmail options shared by every email: sender name, reply-to and a plain-text body. */
@@ -181,8 +217,13 @@ function renderEmail_(o) {
     '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.55;color:#1F2937;max-width:600px;background:#FFFFFF;border-top:3px solid #8A5A00;padding:14px 4px 10px;">'
   );
 
-  if (opts.greetName) {
-    const greeting = 'Dear ' + opts.greetName + ',';
+  if (opts.greeting) {
+    html.push('<p style="margin:0 0 12px;">' + escapeHtml_(opts.greeting) + '</p>');
+    text.push(opts.greeting, '');
+  } else if (opts.greetName !== undefined) {
+    const cleanGreet = String(opts.greetName || '').trim().replace(/,+$/g, '');
+    const isGeneric = !cleanGreet || /^(there|colleague|student|ta|instructor|unknown|n\/a)$/i.test(cleanGreet) || cleanGreet.indexOf('@') !== -1;
+    const greeting = isGeneric ? 'Hello,' : ('Dear ' + cleanGreet + ',');
     html.push('<p style="margin:0 0 12px;">' + escapeHtml_(greeting) + '</p>');
     text.push(greeting, '');
   }
@@ -285,7 +326,7 @@ function sendProfEvaluationInvite_(params) {
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': evaluate your TA ' + taName + ' (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: formatProfessorName_(profName, 'Instructor'),
+    greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
     before: [
@@ -323,7 +364,7 @@ function sendTAResponseInvite_(params) {
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': respond to your TA evaluation (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: firstNameOf_(taName, 'there'),
+    greetName: evalExtractFirstName_(taName),
     evaluationId: evaluationId,
     signInEmail: taEmail,
     before: [
@@ -363,7 +404,7 @@ function sendProfSignInvite_(params) {
 
   const subject = '[TA Evaluation] Action needed by ' + formatDueShort_(due) + ': sign off TA evaluation for ' + taName + ' (' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: formatProfessorName_(profName, 'Instructor'),
+    greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
     before: [
@@ -414,8 +455,11 @@ function completionCc_(profEmail, taEmail) {
 
 function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
   const subject = '[TA Evaluation] Signed: ' + row.taName + ' (' + row.courseCode + ', ' + row.term + ')';
+  const profPart = formatProfessorName_(row.profName, '');
+  const taPart = evalExtractFirstName_(row.taName);
+  const combinedGreet = (profPart && taPart) ? (profPart + ' and ' + taPart) : (profPart || taPart);
   const mail = renderEmail_({
-    greetName: formatProfessorName_(row.profName, 'Instructor') + ' and ' + firstNameOf_(row.taName, row.taName || 'TA'),
+    greetName: combinedGreet,
     evaluationId: row.evaluationId,
     before: [
       para_(
@@ -472,7 +516,7 @@ function sendReminderEmail_(params) {
   const steps = {
     PROF_EVAL_PENDING: {
       subject: '[TA Evaluation] Reminder: evaluate your TA ' + taName + ' by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      greet: formatProfessorName_(name || profName, 'Instructor'),
+      greet: formatProfessorName_(name || profName, ''),
       what: para_(
         t_('Your TA evaluation of '),
         b_(taName),
@@ -484,7 +528,7 @@ function sendReminderEmail_(params) {
     },
     TA_RESPONSE_PENDING: {
       subject: '[TA Evaluation] Reminder: respond to your TA evaluation by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      greet: firstNameOf_(name || taName, 'there'),
+      greet: evalExtractFirstName_(name || taName),
       what: para_(
         t_('Your response to ' + profLabel + '\'s TA evaluation for ' + courseCode + ' (' + term + ') has been waiting ' + daysWaiting + ' days, and the evaluation cannot be finalized until you respond. Open the '),
         l_('Review and Respond to TA Evaluation', link),
@@ -494,7 +538,7 @@ function sendReminderEmail_(params) {
     },
     PROF_SIGN_PENDING: {
       subject: '[TA Evaluation] Reminder: sign off TA evaluation for ' + taName + ' by ' + formatDueShort_(due) + ' (' + courseCode + ')',
-      greet: formatProfessorName_(name || profName, 'Instructor'),
+      greet: formatProfessorName_(name || profName, ''),
       what: para_(
         t_(taName + ' responded ' + daysWaiting + ' days ago, and the TA evaluation for ' + courseCode + ' (' + term + ') is waiting for your final signature. Open the '),
         l_('Review and Sign TA Evaluation', link),
@@ -546,7 +590,7 @@ function sendEscalationEmail_(params) {
 
   const subject = '[TA Evaluation] Escalation: TA Evaluation Overdue (' + evaluationId + ', ' + courseCode + ', ' + term + ')';
   const mail = renderEmail_({
-    greetName: firstNameOf_(gpcDisplayName_(), 'Coordinator'),
+    greetName: evalExtractFirstName_(gpcDisplayName_()),
     evaluationId: evaluationId,
     before: [
       para_(

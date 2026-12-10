@@ -401,9 +401,7 @@
       if (!el) return;
       document.querySelectorAll('.ase-highlight').forEach(n => n.classList.remove('ase-highlight'));
       el.classList.add('ase-highlight');
-      if (typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      uwScrollIntoView(el, { block: 'center' });
     }
 
     function loadHistory() {
@@ -443,6 +441,7 @@
     const pubBtn = document.getElementById('publishBtn');
     if (pubBtn) {
       pubBtn.addEventListener('click', () => {
+        const targetCycleId = (STATE && STATE.cycleId) || null;
         const cycTxt = (document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent.trim()) || '2027-28';
         promptDialog({
           title: 'Publish Official ASE Document',
@@ -453,7 +452,7 @@
         }).then(note => {
           if (note === null) return null;
           // Wave AP16: pending faculty updates or forecast gaps are listed and need "Publish anyway".
-          return uwConfirmAsePublish(null).then(mayPublish => (mayPublish ? note : null));
+          return uwConfirmAsePublish(targetCycleId).then(mayPublish => (mayPublish ? note : null));
         }).then(note => {
           if (note === null) return;
           setBtnBusy(pubBtn, true);
@@ -468,7 +467,7 @@
           }).withFailureHandler(err => {
             setBtnBusy(pubBtn, false);
             notifyToast('Publish failed: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
-          }).publishAseDocumentSnapshot(null, note);
+          }).publishAseDocumentSnapshot(targetCycleId, note);
         });
       });
     }

@@ -989,7 +989,7 @@ Decisions agreed for this wave:
 
 Wave AV tasks
 
-Part 1: fix first (trust, privacy & comfort)
+Part 1: fix first (trust, privacy & comfort) — **DONE & DEPLOYED LIVE 2026-12-09 — TA Allocation `@72`, Graduate Review `@55`, TA Evaluation `@23`** (`wave_av.test.js` 4/4, `wave-av.test.js` 3/3, TA Eval `wave-av.test.js` 2/2, all 75 test suites across all 3 apps passing; verified 11/11 read-only in Chrome on `@HEAD` incl. `prefers-reduced-motion: reduce`)
 
 1. Warm, accurate greetings everywhere — no "Dear there,", "Dear colleague,", "Dear Student," or comma-flipped surnames (`"Dear Marwick,,"`). Introduce one shared greeting helper per app using `Preferred_First`, then parsed first name (handling `"Last, First"`), then a clean name-free `"Hello,"`. Fixes: Graduate Review `Automation.gs:50, 51, 58`, `Reviews.gs:123, 368, 370, 440, 550, 622`, `CourseFeedback.gs:810`, `EmailEngine.gs:19, 34-43`, `RosterImport.gs:361-370`, `CoreEmail.gs:533-536`; TA Allocation `AssignmentMailer.gs:14-17`, `StudentAppService.gs:1548-1549, 1618`, `StudentProgressService.gs:422, 522, 530`, `TimesheetReminderService.gs:489, 504`; TA Evaluation `EmailEngine.gs:91, 184-188, 326, 487`.
 2. Remove third-party student text from `localStorage` (zero new spreadsheet tabs needed):

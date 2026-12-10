@@ -16,7 +16,7 @@ function rawSendEmail_(p) {
 /* Renders and sends one template. to: an address; firstName: the greeting; reference: shown in the footer. */
 function sendTemplate_(id, to, firstName, params, reference) {
   const out = renderEmailTemplate_(id, params, {
-    firstName: firstName || 'colleague', gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator',
+    firstName: firstName || '', gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator',
     privacyUrl: C_().PRIVACY_URL, reference: reference || id
   });
   const emailParams = { to: to, subject: out.subject, body: out.text, htmlBody: out.html, name: out.senderName };
@@ -30,16 +30,19 @@ function sendTemplate_(id, to, firstName, params, reference) {
   return out;
 }
 
-/* First name for a greeting: the Students sheet's preferred name, else the part of the address before the @. */
+/* First name for a greeting: Preferred_First -> parsed Name -> parsed Instructors.TS_Name -> empty string ("Hello,"). */
 function firstNameFor_(email) {
   const s = findOne_(C_().SHEETS.STUDENTS, 'Email', normEmail_(email));
-  if (s && s.Preferred_First) return s.Preferred_First;
-  const i = findOne_(C_().SHEETS.INSTRUCTORS, 'Email', normEmail_(email));
-  if (i && i.TS_Name && String(i.TS_Name).indexOf(',') !== -1) {
-    const given = String(i.TS_Name).split(',')[1].trim().split(/\s+/)[0];
-    if (given) return given.charAt(0).toUpperCase() + given.slice(1).toLowerCase();
+  if (s) {
+    const sf = gprExtractFirstName_(s.Name, s.Preferred_First);
+    if (sf) return sf;
   }
-  return 'colleague';
+  const i = findOne_(C_().SHEETS.INSTRUCTORS, 'Email', normEmail_(email));
+  if (i && i.TS_Name) {
+    const inf = gprExtractFirstName_(i.TS_Name);
+    if (inf) return inf;
+  }
+  return '';
 }
 
 function appUrl_(params) {

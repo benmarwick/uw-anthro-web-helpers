@@ -309,9 +309,10 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const taEmail = mq_normEmail_(asg && asg.TA_Email);
   const taName = String((asg && asg.TA_Name) || '').trim();
-  const taFirst = typeof firstNameOf_ === 'function'
-    ? firstNameOf_(taName)
-    : ((taName.split(/\s+/)[0]) || 'there');
+  const taPref = String((asg && (asg.Preferred_First || asg.preferredFirst)) || '').trim();
+  const taFirst = typeof taExtractFirstName_ === 'function'
+    ? taExtractFirstName_(taName, taPref)
+    : (typeof firstNameOf_ === 'function' ? firstNameOf_(taName, taPref) : '');
   const courseCode = String((asg && asg.Course_Code) || 'your course').trim();
   const qShort = String((asg && asg.Quarter) || '').trim();
   const qFull = typeof quarterDisplayName_ === 'function' ? quarterDisplayName_(qShort) : qShort;
@@ -320,7 +321,9 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   const gpcName = String(settings.GPC_NAME || 'Graduate Program Coordinator').trim();
   const gpcEmail = mq_normEmail_(settings.GPC_EMAIL);
   const prefix = String(settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]').trim();
-  const greeting = 'Dear ' + taFirst + ',';
+  const greeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(taName, taPref)
+    : (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,');
 
   const vars = {
     TA_FIRST_NAME: taFirst,

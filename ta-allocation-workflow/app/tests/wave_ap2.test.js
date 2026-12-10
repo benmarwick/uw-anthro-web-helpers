@@ -280,9 +280,9 @@ test('AP16: the ASE Document Editor and the ASE Document page run the same check
     'The editor publishes the year it is showing, which is the year named in its dialog');
 
   const docPage = readApp('AseDocPage.html');
-  const docCheckAt = docPage.indexOf('return uwConfirmAsePublish(null).then(mayPublish => (mayPublish ? note : null));');
-  const docPublishAt = docPage.indexOf('.publishAseDocumentSnapshot(null, note);');
-  assert(docCheckAt !== -1 && docPublishAt > docCheckAt, 'The ASE Document page checks, then publishes');
+  const docCheckAt = docPage.indexOf('return uwConfirmAsePublish(targetCycleId).then(mayPublish => (mayPublish ? note : null));');
+  const docPublishAt = docPage.indexOf('.publishAseDocumentSnapshot(targetCycleId, note);');
+  assert(docCheckAt !== -1 && docPublishAt > docCheckAt, 'The ASE Document page checks, then publishes with explicit targetCycleId');
   assert(docPage.slice(docCheckAt, docPublishAt).includes('if (note === null) return;'));
 });
 

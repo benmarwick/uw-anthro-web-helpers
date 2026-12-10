@@ -109,8 +109,27 @@
   function uwFormatLocalTime(v) {
     var d = v instanceof Date ? v : (v ? new Date(v) : new Date());
     if (isNaN(d.getTime())) return '';
-    try { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
-    catch (e) { return d.toTimeString().slice(0, 5); }
+    try { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }); }
+    catch (e) {
+      var h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
+      return (h % 12 || 12) + ':' + m + ' ' + (h >= 12 ? 'PM' : 'AM');
+    }
+  }
+  function uwPrefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { return false; }
+  }
+  function uwScrollIntoView(el, opts) {
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    var o = Object.assign({ block: 'nearest' }, opts || {});
+    o.behavior = uwPrefersReducedMotion() ? 'auto' : (o.behavior || 'smooth');
+    try { el.scrollIntoView(o); } catch (e) { el.scrollIntoView(); }
+  }
+  function uwScrollTo(opts) {
+    if (typeof window.scrollTo !== 'function') return;
+    var o = Object.assign({ top: 0 }, opts || {});
+    o.behavior = uwPrefersReducedMotion() ? 'auto' : (o.behavior || 'smooth');
+    try { window.scrollTo(o); } catch (e) { window.scrollTo(0, o.top || 0); }
   }
   function uwRenderHeaderAccount(elOrId, viewerEmail, pageUrl) {
     var acct = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;

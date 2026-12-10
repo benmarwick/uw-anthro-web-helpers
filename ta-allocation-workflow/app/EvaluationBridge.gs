@@ -2236,12 +2236,14 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
   const gpcEmail = String(settings.GPC_EMAIL || 'bmarwick@uw.edu').trim();
   const prefix = '[TA Evaluation]';
   const profName = typeof formatProfessorName_ === 'function'
-    ? formatProfessorName_(row.Prof_Name, 'Instructor')
-    : String(row.Prof_Name || 'Instructor').trim();
+    ? formatProfessorName_(row.Prof_Name, '')
+    : String(row.Prof_Name || '').trim();
   const taName = String(row.TA_Name || 'Teaching Assistant').trim();
-  const taFirst = typeof firstNameOf_ === 'function'
-    ? firstNameOf_(taName)
-    : (taName.split(/\s+/)[0] || 'TA');
+  const taFirst = typeof taExtractFirstName_ === 'function'
+    ? taExtractFirstName_(row.TA_Name, row.Preferred_First)
+    : (typeof firstNameOf_ === 'function' ? firstNameOf_(row.TA_Name) : '');
+  const profGreetingLine = profName ? ('Dear ' + profName + ',') : 'Hello,';
+  const taGreetingLine = taFirst ? ('Dear ' + taFirst + ',') : 'Hello,';
   const courseCode = String(row.Course_Code || '').trim();
   const term = String(row.Term || '').trim();
   const formUrl = String(o.formUrl || '').trim();
@@ -2249,7 +2251,7 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
   const evalId = String(row.Evaluation_ID || '').trim();
   const st = String(stage || '').trim().toUpperCase();
 
-  let greeting = 'Dear ' + profName + ',';
+  let greeting = profGreetingLine;
   let subject = '[SAFE MODE] ' + prefix + ' TA Evaluation — ' + courseCode + ' (' + term + ')';
   let before = [];
   let after = [];
@@ -2274,11 +2276,11 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
     ];
   } else if (st === 'TA_RESPONSE') {
     templateCode = 'SAFE-EVAL-TA';
-    greeting = 'Dear ' + taFirst + ',';
+    greeting = taGreetingLine;
     subject = '[SAFE MODE] ' + prefix + ' Action Needed: Review TA Evaluation & Confirm Timesheet — ' + courseCode + ' (' + term + ')';
     before = [
       epara_(
-        eb_(profName),
+        eb_(profName || 'Your instructor'),
         et_(' has completed Stage 1 of your TA evaluation for '),
         eb_(courseCode + ' (' + term + ')'),
         et_('. Please '),
@@ -2305,7 +2307,9 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
     ];
   } else if (st === 'COMPLETED') {
     templateCode = 'SAFE-EVAL-COMPLETE';
-    greeting = 'Dear ' + profName + ' and ' + taFirst + ',';
+    greeting = profName && taFirst
+      ? ('Dear ' + profName + ' and ' + taFirst + ',')
+      : (profName ? profGreetingLine : taGreetingLine);
     subject = '[SAFE MODE] ' + prefix + ' Completed TA Evaluation PDF — ' + courseCode + ' (' + term + ')';
     before = [
       epara_(
@@ -2325,7 +2329,7 @@ function composeSafeModeEvalEmail_(stage, row, opts) {
     templateCode = 'SAFE-EVAL-REMINDER';
     const rowSt = String(row.Status || '').trim().toUpperCase();
     const isTaStep = rowSt === 'TA_RESPONSE_PENDING';
-    greeting = isTaStep ? ('Dear ' + taFirst + ',') : ('Dear ' + profName + ',');
+    greeting = isTaStep ? taGreetingLine : profGreetingLine;
     const stepLabel = rowSt === 'TA_RESPONSE_PENDING'
       ? 'Stage 2 TA review and timesheet confirmation'
       : (rowSt === 'PROF_SIGN_PENDING' ? 'Stage 3 instructor final sign-off' : 'Stage 1 instructor evaluation');
@@ -3443,17 +3447,19 @@ function composeLiveTaEvalEmail_(stage, row, opts) {
   const st = String(stage || 'PROF_EVAL').trim().toUpperCase();
 
   const profGreeting = typeof formatProfessorName_ === 'function'
-    ? formatProfessorName_(profNameRaw, 'Instructor')
-    : (profNameRaw || 'Instructor');
-  const taFirst = typeof firstNameOf_ === 'function'
-    ? firstNameOf_(taName)
-    : (taName.split(/\s+/)[0] || 'TA');
+    ? formatProfessorName_(profNameRaw, '')
+    : String(profNameRaw || '').trim();
+  const taFirst = typeof taExtractFirstName_ === 'function'
+    ? taExtractFirstName_(taName, r.Preferred_First)
+    : (typeof firstNameOf_ === 'function' ? firstNameOf_(taName) : '');
 
   const isReminder = st === 'REMINDER';
   const action = isReminder ? (liveActionForStatus_(rowStatus) || 'prof_eval') : 'prof_eval';
   const isTaRecipient = action === 'ta_respond';
   const recipientEmail = isTaRecipient ? taEmail : profEmail;
-  const greeting = isTaRecipient ? ('Dear ' + taFirst + ',') : ('Dear ' + profGreeting + ',');
+  const greeting = isTaRecipient
+    ? (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,')
+    : (profGreeting ? ('Dear ' + profGreeting + ',') : 'Hello,');
   const due = liveTaEvalDueDate_(term, action, o.now, o.evalSettings);
   const evalMinutes = (o.evalSettings && o.evalSettings.evalMinutes) ? Number(o.evalSettings.evalMinutes) : 10;
   const dueShort = formatLiveEvalDueDate_(due, 'short');

@@ -363,13 +363,16 @@ function launchReviewData(quarter) {
   /* The greeting firstNameFor_ would use, from tables read once. */
   const greet = function(em) {
     const s = students[em];
-    if (s && s.Preferred_First) return String(s.Preferred_First);
-    const i = instByEmail[em];
-    if (i && String(i.TS_Name).indexOf(',') !== -1) {
-      const given = String(i.TS_Name).split(',')[1].trim().split(/\s+/)[0];
-      if (given) return given.charAt(0).toUpperCase() + given.slice(1).toLowerCase();
+    if (s) {
+      const sf = gprExtractFirstName_(s.Name, s.Preferred_First);
+      if (sf) return sf;
     }
-    return 'colleague';
+    const i = instByEmail[em];
+    if (i && i.TS_Name) {
+      const inf = gprExtractFirstName_(i.TS_Name);
+      if (inf) return inf;
+    }
+    return '';
   };
   const byKey = {}, excluded = {};
   readTable_(S.ENROLLMENTS).forEach(function(e) {
@@ -414,7 +417,7 @@ function launchReviewData(quarter) {
     offering: 'ANTH 501 (example)',
     requestId: 'EXAMPLE',
     students: [{}, {}, {}],
-    recipients: [{ email: 'instructor@uw.edu', greeting: 'colleague' }]
+    recipients: [{ email: 'instructor@uw.edu', greeting: '' }]
   };
   const sample = renderEmailTemplate_('CF-1', {
     course: sampleSource.offering, quarter: quarterLabel_(quarter), n: sampleSource.students.length,

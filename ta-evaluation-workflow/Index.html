@@ -185,7 +185,11 @@
     @keyframes uwSpin { to { transform: rotate(360deg); } }
     .uw-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: uwSpin 0.7s linear infinite; }
     .btn-secondary .uw-spin { border-color: rgba(75,46,131,0.25); border-top-color: var(--uw-purple); }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration: 2.5s; } }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto !important; }
+      .uw-spin { animation: none !important; border-style: dotted !important; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
 
     footer { text-align: center; padding: 18px; color: var(--uw-muted); font-size: 12.5px; }
     footer a { color: var(--uw-purple); }
@@ -877,7 +881,7 @@
         var jump = document.getElementById('btnJumpUnmarked');
         if (jump) {
           jump.style.display = (rated > 0 && rated < total) ? 'inline-flex' : 'none';
-          jump.onclick = function() { if (firstUnmarked) firstUnmarked.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+          jump.onclick = function() { if (firstUnmarked) uwScrollIntoView(firstUnmarked, { block: 'center' }); };
         }
         var up = document.getElementById('unsatPrompt');
         if (up) up.style.display = unsat > 0 ? 'block' : 'none';
@@ -989,11 +993,27 @@
         var prev = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
         if (prev.indexOf(errId) === -1) { prev.push(errId); el.setAttribute('aria-describedby', prev.join(' ')); }
       }
+      function uwPrefersReducedMotion() {
+        try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+        catch (e) { return false; }
+      }
+      function uwScrollIntoView(el, opts) {
+        if (!el || typeof el.scrollIntoView !== 'function') return;
+        var o = Object.assign({ block: 'nearest' }, opts || {});
+        o.behavior = uwPrefersReducedMotion() ? 'auto' : (o.behavior || 'smooth');
+        try { el.scrollIntoView(o); } catch (e) { el.scrollIntoView(); }
+      }
+      function uwScrollTo(opts) {
+        if (typeof window.scrollTo !== 'function') return;
+        var o = Object.assign({ top: 0 }, opts || {});
+        o.behavior = uwPrefersReducedMotion() ? 'auto' : (o.behavior || 'smooth');
+        try { window.scrollTo(o); } catch (e) { window.scrollTo(0, o.top || 0); }
+      }
       function showAlert(message, type) {
         if (!alertSlot) return;
         alertSlot.innerHTML = '<div class="alert alert-' + type + '" role="alert" tabindex="-1">' + escHtml(message) + '</div>';
         var box = alertSlot.firstElementChild;
-        if (box) { box.focus(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+        if (box) { box.focus(); uwScrollIntoView(box, { block: 'nearest' }); }
       }
       function fieldLabel(el) {
         if (el.getAttribute('data-label')) return el.getAttribute('data-label');
@@ -1088,8 +1108,8 @@
 
         if (errors.length > 0) {
           showAlert('Please complete before submitting: ' + errors.join(' · '), 'error');
-          if (firstProblemEl && firstProblemEl.scrollIntoView) {
-            setTimeout(function() { firstProblemEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
+          if (firstProblemEl) {
+            setTimeout(function() { uwScrollIntoView(firstProblemEl, { block: 'center' }); }, 80);
           }
           return;
         }
@@ -1154,7 +1174,7 @@
                 detail +
                 '<p class="field-hint" style="margin-top:14px;">You may safely close this browser tab.</p>' +
                 '</div>';
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              uwScrollTo({ top: 0 });
             } else {
               showAlert((result && result.error) || 'Submission failed. Please try again.', 'error');
               setSubmitBusy(false);
@@ -1255,7 +1275,13 @@
         draftChip.textContent = text;
       }
       function fmtTime() {
-        try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return 'just now'; }
+        var d = new Date();
+        try { return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }); }
+        catch (e) {
+          var hr = d.getHours();
+          var mm = String(d.getMinutes()).padStart(2, '0');
+          return (hr % 12 || 12) + ':' + mm + ' ' + (hr >= 12 ? 'PM' : 'AM');
+        }
       }
       function scheduleDraftSave() {
         if (action !== 'prof_eval' && action !== 'ta_respond') return;

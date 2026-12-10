@@ -152,15 +152,6 @@
     details.ts-fallback summary { cursor:pointer; font-size:12px; font-weight:600; color:var(--dark); }
     .ase-link { color:var(--primary); text-decoration:underline; text-decoration-style:dotted; font-weight:600; }
     .ase-link:hover { color:var(--dark); text-decoration-style:solid; }
-    @keyframes uwDirtyPulse {
-      0%, 100% { box-shadow:inset 0 0 0 4px rgba(220,38,38,0.95); background-color:#FEF2F2; }
-      50% { box-shadow:inset 0 0 0 4px rgba(220,38,38,0.35); background-color:#FFF8F8; }
-    }
-    @keyframes uwDirtyBtnPulse {
-      0%, 100% { border-color:#991B1B; box-shadow:0 0 0 2px rgba(220,38,38,0.55); }
-      50% { border-color:#FCA5A5; box-shadow:0 0 0 2px rgba(220,38,38,0.12); }
-    }
-    td.cell-dirty { animation:uwDirtyPulse 2.2s ease-in-out infinite; }
     /* Wave P1: Compact frameless click-to-edit inputs in Editable Assignments */
     #assignBody td { padding:4px 6px; }
     #assignBody input.f-iname, #assignBody input.f-iemail,
@@ -202,32 +193,6 @@
     }
     .btn.act-btn:hover { background:var(--tint); border-color:var(--primary); color:var(--primary); }
     .btn.act-btn .uw-spin { border-color:rgba(75,46,131,0.25); border-top-color:var(--primary); }
-    /* Wave P17: Bright red fill, black text, thick 4px pulsing border on dirty row Save button */
-    tr.row-dirty .btn-save-row {
-      background:#EF4444;
-      color:#000000;
-      font-weight:800;
-      border:4px solid #991B1B;
-      padding:1px 6px;
-      animation:uwDirtyBtnPulse 2.2s ease-in-out infinite;
-    }
-    tr.row-dirty .btn-save-row:hover {
-      background:#DC2626;
-      color:#000000;
-    }
-    /* Wave AB4: Red pulsing Assign button matching dirty row Save button */
-    .btn.btn-pool-dirty {
-      background:#EF4444;
-      color:#000000;
-      font-weight:800;
-      border:4px solid #991B1B;
-      padding:1px 7px;
-      animation:uwDirtyBtnPulse 2.2s ease-in-out infinite;
-    }
-    .btn.btn-pool-dirty:hover {
-      background:#DC2626;
-      color:#000000;
-    }
     /* Wave AB2/AB3: Quarter-scoped decision history button & modal styles */
     .btn.act-btn.note-hist-btn {
       padding:1px 5px;
@@ -485,10 +450,7 @@
     .btn:not(.secondary):not(.hdr-btn):not(.act-btn) .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
     @media (prefers-reduced-motion: reduce) {
       .live-dot-pulse { animation:none; }
-      .uw-spin { animation-duration:2s; }
-      td.cell-dirty { animation:none; box-shadow:inset 0 0 0 4px #DC2626; background-color:#FEF2F2; }
-      tr.row-dirty .btn-save-row { animation:none; border:4px solid #991B1B; }
-      .btn.btn-pool-dirty { animation:none; border:4px solid #991B1B; }
+      .uw-spin { animation:none; border-style:dotted; }
     }
   </style>
 </head>
@@ -4584,8 +4546,8 @@
       if (typeof uwSetAdvancedMode === 'function') uwSetAdvancedMode(true);
       switchTab('summary');
       const wrap = document.getElementById('wbAdvancedHistoryWrap');
-      if (wrap && wrap.scrollIntoView) {
-        setTimeout(() => wrap.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      if (wrap) {
+        setTimeout(() => uwScrollIntoView(wrap, { block: 'start' }), 60);
       }
     }
 

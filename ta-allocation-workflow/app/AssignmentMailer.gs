@@ -11,9 +11,20 @@ const DECLINE_REASONS_ = [
   'Other (please explain)'
 ];
 
-function firstNameOf_(fullName) {
-  const s = String(fullName || '').trim();
-  return s ? s.split(/\s+/)[0] : 'there';
+function firstNameOf_(fullName, preferredFirst) {
+  if (typeof taExtractFirstName_ === 'function') {
+    return taExtractFirstName_(fullName, preferredFirst);
+  }
+  const raw = String(preferredFirst || fullName || '').trim();
+  if (!raw || raw.indexOf('@') !== -1) return '';
+  let s = raw;
+  if (s.indexOf(',') !== -1) {
+    s = s.split(',').slice(1).join(' ').trim();
+    if (!s) return '';
+  }
+  const tok = (s.split(/\s+/)[0] || '').replace(/^[,;:\s]+|[,;:\s]+$/g, '');
+  if (!tok || /^(there|colleague|student|ta|instructor|unknown|n\/a)$/i.test(tok)) return '';
+  return tok;
 }
 
 function quarterDisplayName_(q) {
@@ -59,10 +70,13 @@ function formatContractStartDate_(rawVal) {
 function composeAssignmentEmail_(asg, opts) {
   const settings = opts.settings || CONFIG;
   const isChange = Boolean(opts.isChange);
-  const taFirst = firstNameOf_(asg.TA_Name);
+  const taFirst = firstNameOf_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst);
   const profName = typeof formatProfessorName_ === 'function'
     ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
     : String(asg.Instructor_Name || 'your course instructor').trim();
+  const taGreeting = taFirst
+    ? ('Dear ' + taFirst + ', (cc ' + profName + ' as instructor),')
+    : ('Hello (cc ' + profName + ' as instructor),');
   const qShort = String(asg.Quarter || '').trim();
   const qFull = quarterDisplayName_(qShort);
   const schedPart = asg.Meeting_Schedule ? (asg.Meeting_Schedule + ', ') : '';
@@ -89,10 +103,10 @@ function composeAssignmentEmail_(asg, opts) {
 
   const taLeadPart = offerUrl
     ? {
-        html: '<strong>' + escapeEmailHtml_(taFirst) + ': ' + el_('Formally confirm or decline your assignment by clicking here', offerUrl).html + '.</strong> ',
-        text: taFirst + ': ' + el_('Formally confirm or decline your assignment by clicking here', offerUrl).text + '. '
+        html: '<strong>' + (taFirst ? (escapeEmailHtml_(taFirst) + ': ') : '') + el_('Formally confirm or decline your assignment by clicking here', offerUrl).html + '.</strong> ',
+        text: (taFirst ? (taFirst + ': ') : '') + el_('Formally confirm or decline your assignment by clicking here', offerUrl).text + '. '
       }
-    : eb_(taFirst + ': ');
+    : (taFirst ? eb_(taFirst + ': ') : et_(''));
 
   const taActionPara = epara_(
     taLeadPart,
@@ -103,7 +117,7 @@ function composeAssignmentEmail_(asg, opts) {
 
   const instrNotePara = epara_(
     eb_(profName + ': '),
-    et_('Once ' + taFirst + ' confirms this assignment, you will receive a direct link to complete the '),
+    et_('Once ' + (taFirst || 'your TA') + ' confirms this assignment, you will receive a direct link to complete the '),
     jobDescUrl ? el_('Teaching Assistant Job Description form', jobDescUrl) : et_('Teaching Assistant Job Description form'),
     et_(' before the first day of class (contract starts ' + contractStart + '). After both of you sign, a completed PDF copy is emailed automatically to ' + settings.ADVISOR_EMAIL + ' and to both of you. Please make clear what you expect from your TA, what constitutes satisfactory performance, and how you will provide written feedback.')
   );
@@ -119,7 +133,7 @@ function composeAssignmentEmail_(asg, opts) {
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    greeting: 'Dear ' + taFirst + ', (cc ' + profName + ' as instructor),',
+    greeting: taGreeting,
     before: [openingPara, taActionPara, instrNotePara, resourcesPara],
     after: [
       epara_(
@@ -756,7 +770,9 @@ function composeDeclineAlertEmail_(asg, opts) {
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    greeting: 'Hello ' + firstNameOf_(settings.GPC_NAME || 'Ben') + ',',
+    greeting: typeof taFormatGreeting_ === 'function'
+      ? taFormatGreeting_(settings.GPC_NAME || 'Ben', '', { salutation: 'Hello' })
+      : ('Hello ' + (firstNameOf_(settings.GPC_NAME || 'Ben') || '') + ',').replace(/\s+,$/, ','),
     before: bodyParas,
     after: afterParas,
     referenceId: asg.Assignment_ID
@@ -1093,8 +1109,11 @@ function composeAnnualOfferEmail_(offerRow, opts) {
   const o = opts || {};
   const settings = o.settings || CONFIG;
   const studentEmail = String(row.Student_Email || row.studentEmail || '').trim();
-  const studentName = String(row.Student_Name || row.studentName || studentEmail).trim();
-  const taFirst = firstNameOf_(studentName);
+  const studentName = String(row.Student_Name || row.studentName || '').trim();
+  const taFirst = firstNameOf_(studentName, row.Preferred_First || row.preferredFirst);
+  const annualGreeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(studentName, row.Preferred_First || row.preferredFirst)
+    : (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,');
   const cycleId = String(row.Cycle_ID || row.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
   const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const offeredQuarters = splitAnnualQuarterList_(row.Offered_Quarters || row.offeredQuarters);
@@ -1125,7 +1144,7 @@ function composeAnnualOfferEmail_(offerRow, opts) {
 
   const actionPara = offerUrl
     ? epara_(
-        eb_(taFirst + ': '),
+        taFirst ? eb_(taFirst + ': ') : et_(''),
         el_('Formally confirm or decline your annual TA appointment offer by clicking here', offerUrl),
         et_('. Confirming lets the department finalize staffing for the upcoming academic year.')
       )
@@ -1143,7 +1162,7 @@ function composeAnnualOfferEmail_(offerRow, opts) {
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    greeting: 'Dear ' + taFirst + ',',
+    greeting: annualGreeting,
     before: [openingPara, separateNoticePara, actionPara, resourcesPara],
     after: [
       epara_(et_('Please reply directly to this email if you have any questions about your TA appointment or funding schedule.'))
@@ -1216,7 +1235,9 @@ function composeAnnualDeclineAlertEmail_(offerRow, opts) {
 
   const rendered = renderTaAllocEmail_({
     settings: settings,
-    greeting: 'Hello ' + firstNameOf_(settings.GPC_NAME || 'Ben') + ',',
+    greeting: typeof taFormatGreeting_ === 'function'
+      ? taFormatGreeting_(settings.GPC_NAME || 'Ben', '', { salutation: 'Hello' })
+      : ('Hello ' + (firstNameOf_(settings.GPC_NAME || 'Ben') || '') + ',').replace(/\s+,$/, ','),
     before: bodyParas,
     after: afterParas,
     referenceId: String(row.Annual_Offer_ID || row.annualOfferId || ('ANNUAL-' + cycleId))

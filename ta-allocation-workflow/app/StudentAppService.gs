@@ -1693,8 +1693,11 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const rec = o.record || {};
   const isUpdate = Boolean(o.isUpdate);
-  const firstName = String(rec.First_Name || o.firstName || '').trim();
-  const greetingName = firstName || 'Graduate Student';
+  const preferredFirst = String(rec.Preferred_First || o.preferredFirst || '').trim();
+  const rawName = String(rec.First_Name || o.firstName || rec.Student_Name || '').trim();
+  const receiptGreeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(rawName, preferredFirst)
+    : (preferredFirst || rawName ? ('Dear ' + (preferredFirst || rawName) + ',') : 'Hello,');
   const appId = String(rec.Application_ID || o.applicationId || '').trim();
   const appUrl = String(o.appUrl || settings.APP_URL || '').replace(/\/+$/, '');
   const applyLinkUrl = appUrl ? (appUrl + '?view=apply') : '';
@@ -1784,15 +1787,15 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   const rendered = typeof renderTaAllocEmail_ === 'function'
     ? renderTaAllocEmail_({
         settings: settings,
-        greeting: 'Dear ' + greetingName + ',',
+        greeting: receiptGreeting,
         before: beforeParas,
         after: afterParas,
         signInNote: 'Sign in with your @uw.edu Google account when opening the application portal.',
         referenceId: appId || ('APP-' + cycleId)
       })
     : {
-        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + yearName + ' TA Application (' + appId + ').</p></div>',
-        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + yearName + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
+        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>' + receiptGreeting + '</p><p>We have received your ' + yearName + ' TA Application (' + appId + ').</p></div>',
+        body: receiptGreeting + '\n\nWe have received your ' + yearName + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
         senderName: (settings.GPC_NAME || 'Ben Marwick') + ', Graduate Program Coordinator (UW Anthropology)',
         replyTo: settings.GPC_EMAIL || 'bmarwick@uw.edu'
       };

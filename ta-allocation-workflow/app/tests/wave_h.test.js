@@ -287,7 +287,7 @@ test('H8, H10, H11: Detailed single-popover data-tip tooltips explain Push to TA
   assert(launchHtml.includes('MyGrad Table Audit bookmarklet'), 'Launch MyGrad button tooltips must describe multi-step bookmarklet flow');
 
   const curHtml = fs.readFileSync(path.join(appDir, 'CurationPage.html'), 'utf8');
-  assert(curHtml.includes('id="curationTooltip"') && curHtml.includes('data-tip='), 'CurationPage must wire single-popover button tooltips');
+  assert(!curHtml.includes('id="curationTooltip"') && curHtml.includes('data-tip='), 'CurationPage must wire global tooltip via data-tip= without unused #curationTooltip');
 });
 
 // ---------------------------------------------------------------------------

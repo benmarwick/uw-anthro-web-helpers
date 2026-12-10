@@ -139,7 +139,7 @@
     @keyframes uwSpin { to { transform:rotate(360deg); } }
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary) .uw-spin, header .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
-    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
     @media (max-width: 680px) {
       main { margin:14px auto 48px; padding:0 12px; }
       .card { padding:14px; }
@@ -1215,8 +1215,9 @@
         '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
           '<strong>What happens next and when:</strong> 1. The Graduate Program Coordinator verifies guaranteed funding and academic standing after the application deadline' + dueStr + ' &rarr; 2. Applicants are ranked by Academic Student Employee (ASE) Document eligibility &rarr; 3. Annual TA Appointment Offers are emailed to selected applicants for acceptance.' +
         '</div>';
-      if (o.scroll && typeof confirmCard.scrollIntoView === 'function') {
-        confirmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (o.scroll) {
+        if (typeof uwScrollIntoView === 'function') uwScrollIntoView(confirmCard, { block: 'nearest' });
+        else if (typeof confirmCard.scrollIntoView === 'function') confirmCard.scrollIntoView({ behavior: 'auto', block: 'nearest' });
       }
     }
 
@@ -1236,9 +1237,8 @@
         if (step4Err) {
           step4Err.innerHTML = htmlMsg;
           step4Err.classList.add('show');
-          if (typeof step4Err.scrollIntoView === 'function') {
-            step4Err.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
+          if (typeof uwScrollIntoView === 'function') uwScrollIntoView(step4Err, { block: 'nearest' });
+          else if (typeof step4Err.scrollIntoView === 'function') step4Err.scrollIntoView({ behavior: 'auto', block: 'nearest' });
         }
       }
 

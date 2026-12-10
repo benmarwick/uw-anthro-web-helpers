@@ -255,11 +255,9 @@ test('AB1 + AB2 + AB3 (Backend): 27th tab Assignment_Decision_Log, buildAssignme
 test('AB1 + AB2 + AB3 + AB4 (Workbench UI): Extended dropdown, red pulsing .btn-pool-dirty, #poolDecisionModal + Policy 3.7 warning, quarter-scoped note icon on Tab 1 & Tab 2, #decisionHistoryModal', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
 
-  // AB4 CSS parity with tr.row-dirty .btn-save-row
+  // AB4 (updated Wave AV Part 1): calm gold .btn.btn-pool-dirty parity with tr.row-dirty .btn-save-row (dead red pulse removed)
   assert(wbHtml.includes('.btn.btn-pool-dirty'), 'WorkbenchPage must style .btn.btn-pool-dirty');
-  assert(wbHtml.includes('background: #EF4444') || wbHtml.includes('background:#EF4444'), 'Dirty pool button must use #EF4444 red');
-  assert(wbHtml.includes('border: 4px solid #991B1B') || wbHtml.includes('border:4px solid #991B1B'), 'Dirty pool button must use 4px solid #991B1B');
-  assert(wbHtml.includes('uwDirtyBtnPulse'), 'Dirty pool button must animate with uwDirtyBtnPulse');
+  assert(wbHtml.includes('#85754D') && !wbHtml.includes('uwDirtyBtnPulse'), 'Dirty pool button must use calm gold without dead red pulse');
 
   // Execute WorkbenchPage script in mocked DOM VM
   const elements = {};

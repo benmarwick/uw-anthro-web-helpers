@@ -537,6 +537,7 @@ function getTaUiStyles_() {
     'button.uw-help-dot:hover,button.uw-help-dot:focus{background:#4B2E83;color:#fff;outline:2px solid #85754D;outline-offset:1px}' +
     '.uw-table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}}' +
+    '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto !important}.uw-spin{animation:none !important;border-style:dotted !important}.live-dot-pulse{animation:none !important}*,*::before,*::after{transition-duration:0.01ms !important}}' +
   '</style>';
 }
 
@@ -666,7 +667,10 @@ function getTaUiCommonScript_() {
       // Wave AQ5: one status-label map, shared with Graduate Review.
       uwShellHumanStatusJs_() +
       'window.uwYearName=function(id){var s=String(id||"");return /-DRYRUN$/i.test(s)?s.replace(/-DRYRUN$/i,"")+" (test)":s;};' +
-      'window.uwFormatLocalTime=function(v){var d=v instanceof Date?v:(v?new Date(v):new Date());if(isNaN(d.getTime()))return "";try{return d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});}catch(e){return d.toTimeString().slice(0,5);}};' +
+      'window.uwFormatLocalTime=function(v){var d=v instanceof Date?v:(v?new Date(v):new Date());if(isNaN(d.getTime()))return "";try{return d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",hour12:true});}catch(e){var h=d.getHours(),m=String(d.getMinutes()).padStart(2,"0");return (h%12||12)+":"+m+" "+(h>=12?"PM":"AM");}};' +
+      'window.uwPrefersReducedMotion=function(){try{return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){return false;}};' +
+      'window.uwScrollIntoView=function(el,opts){if(!el||typeof el.scrollIntoView!=="function")return;var o=Object.assign({block:"nearest"},opts||{});o.behavior=window.uwPrefersReducedMotion()?"auto":(o.behavior||"smooth");try{el.scrollIntoView(o);}catch(e){el.scrollIntoView();}};' +
+      'window.uwScrollTo=function(opts){if(typeof window.scrollTo!=="function")return;var o=Object.assign({top:0},opts||{});o.behavior=window.uwPrefersReducedMotion()?"auto":(o.behavior||"smooth");try{window.scrollTo(o);}catch(e){window.scrollTo(0,o.top||0);}};' +
       'window.uwSetParticipantHeader=function(info){' +
         'if(!info)return;' +
         'var pEl=document.getElementById("uwPartPeriod");' +

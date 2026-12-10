@@ -37,10 +37,11 @@
   var DATA = <?!= dataJson ?>;
   var page = null;
   var dirty = false;
-  var draftSaveTimer = null;
   var serverDraftTimer = null;
   var serverDraftInFlight = false;
   var serverDraftQueued = false;
+  var serverAutosavePaused = false;
+  var lastSavedSnapshot = '';
 
   (function renderHeaderAccount() {
     if (typeof uwRenderHeaderAccount === 'function') {
@@ -48,63 +49,89 @@
     }
   })();
 
-  function setAutosaveStamp(text) {
+  function purgeLegacyLocalDrafts() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('uw_anthro_cf_draft_') === 0) keys.push(k);
+      }
+      keys.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    } catch (e) {}
+  }
+
+  function setAutosaveStamp(text, showRetry) {
     var el = document.getElementById('cfAutosaveStamp');
-    if (el) el.textContent = text || '';
+    if (!el) return;
+    el.textContent = text || '';
+    if (showRetry) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sm';
+      btn.style.marginLeft = '6px';
+      btn.textContent = 'Retry save';
+      btn.onclick = function () {
+        serverAutosavePaused = false;
+        flushServerDraftSave();
+      };
+      el.appendChild(btn);
+    }
+  }
+
+  function isServerAutosaveEligible() {
+    return !!(page && !page.viewOnly && !page.readOnlyLock && !page.closed &&
+      page.status !== 'SUBMITTED' && page.status !== 'NOT_MY_COURSE' && page.status !== 'REISSUED');
   }
 
   function flushServerDraftSave() {
-    if (!page || page.viewOnly || page.readOnlyLock || page.closed || page.status === 'SUBMITTED' || page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED') return;
+    if (!isServerAutosaveEligible() || serverAutosavePaused) return;
+    var payload = gather();
+    var snap = JSON.stringify(payload);
+    if (snap === lastSavedSnapshot) {
+      dirty = false;
+      return;
+    }
     if (serverDraftInFlight) { serverDraftQueued = true; return; }
     serverDraftInFlight = true;
     serverDraftQueued = false;
     setAutosaveStamp('Saving draft on server…');
-    call('saveFeedbackPage', DATA.token, gather(), false).then(function () {
+    call('saveFeedbackPage', DATA.token, payload, false).then(function () {
       serverDraftInFlight = false;
+      lastSavedSnapshot = snap;
       if (!serverDraftQueued) dirty = false;
-      clearLocalDraft();
       var clock = typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(new Date()) : '';
       setAutosaveStamp('Draft saved on server' + (clock ? (' at ' + clock) : ''));
       if (serverDraftQueued) {
         serverDraftQueued = false;
         scheduleServerDraftSave();
       }
-    }).catch(function () {
+    }).catch(function (err) {
       serverDraftInFlight = false;
-      setAutosaveStamp('Saved in browser (click Save draft to retry server)');
+      var msg = String((err && err.message) || '');
+      if (/too many saves|rate limit/i.test(msg)) {
+        serverAutosavePaused = true;
+        setAutosaveStamp('Autosave paused briefly (save limit reached) — your edits are still in this tab. Click Save draft in a minute.');
+      } else {
+        setAutosaveStamp('Could not auto-save right now — your edits are still in this tab.', true);
+      }
     });
   }
 
   function scheduleServerDraftSave() {
-    if (!page || page.viewOnly || page.readOnlyLock || page.closed || page.status === 'SUBMITTED' || page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED') return;
+    if (!page || page.viewOnly || page.readOnlyLock || page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED') return;
+    if (page.closed || page.status === 'SUBMITTED') {
+      setAutosaveStamp('Autosave is paused on ' + (page.closed ? 'closed' : 'submitted') + ' pages — click ' + submitBtnLabel() + ' when ready.');
+      return;
+    }
+    if (serverAutosavePaused) return;
     if (serverDraftTimer) clearTimeout(serverDraftTimer);
-    serverDraftTimer = setTimeout(flushServerDraftSave, 2000);
+    serverDraftTimer = setTimeout(flushServerDraftSave, 3000);
   }
 
-  function draftStorageKey() {
-    return 'uw_anthro_cf_draft_' + String((DATA && DATA.token) || 'unknown');
-  }
-
-  function saveLocalDraftDebounced() {
-    if (draftSaveTimer) clearTimeout(draftSaveTimer);
-    draftSaveTimer = setTimeout(function () {
-      draftSaveTimer = null;
-      try {
-        if (typeof localStorage === 'undefined') return;
-        var payload = gather();
-        payload._savedAt = new Date().toISOString();
-        localStorage.setItem(draftStorageKey(), JSON.stringify(payload));
-      } catch (e) {}
-    }, 600);
-  }
-
-  function clearLocalDraft() {
-    if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+  function cancelPendingAutosave() {
     if (serverDraftTimer) { clearTimeout(serverDraftTimer); serverDraftTimer = null; }
     serverDraftQueued = false;
-    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(draftStorageKey()); } catch (e) {}
-    var b = document.getElementById('draftRestoredBanner');
-    if (b) b.style.display = 'none';
   }
 
   function updateCompletionPill() {
@@ -129,62 +156,6 @@
     });
     pill.textContent = done + ' of ' + total + ' student' + (total === 1 ? '' : 's') + ' completed';
     pill.className = 'pill cf-prog-pill' + (total > 0 && done === total ? ' ok' : '');
-  }
-
-  function restoreLocalDraftIfPresent(isLocked) {
-    if (isLocked) return;
-    try {
-      if (typeof localStorage === 'undefined') return;
-      var raw = localStorage.getItem(draftStorageKey());
-      if (!raw) return;
-      var saved = JSON.parse(raw);
-      if (!saved || typeof saved !== 'object') return;
-      var restored = false;
-      if (saved.students && typeof saved.students === 'object') {
-        document.querySelectorAll('[data-student]').forEach(function (card) {
-          var em = card.getAttribute('data-student');
-          var st = saved.students[em];
-          if (!st || typeof st !== 'object') return;
-          card.querySelectorAll('[data-f]').forEach(function (el) {
-            if (el.disabled) return;
-            var k = el.getAttribute('data-f');
-            if (!Object.prototype.hasOwnProperty.call(st, k)) return;
-            if (el.type === 'radio') {
-              el.checked = (el.value === st[k]);
-              restored = true;
-            } else if (el.type === 'checkbox') {
-              el.checked = !!st[k];
-              restored = true;
-            } else {
-              el.value = String(st[k] == null ? '' : st[k]);
-              restored = true;
-            }
-          });
-          var isEnough = st.contact === 'enough';
-          var det = card.querySelector('[data-details]');
-          if (det) det.style.display = isEnough ? '' : 'none';
-          var fuBox = card.querySelector('[data-fu]');
-          if (fuBox) fuBox.style.display = (isEnough && st.followup) ? '' : 'none';
-        });
-      }
-      var sigEl = document.getElementById('sig');
-      if (sigEl && !sigEl.disabled && saved.signature !== undefined) { sigEl.value = String(saved.signature || ''); restored = true; }
-      var minsEl = document.getElementById('mins');
-      if (minsEl && !minsEl.disabled && saved.minutes !== undefined) { minsEl.value = String(saved.minutes || ''); restored = true; }
-      if (restored) {
-        dirty = true;
-        var b = document.getElementById('draftRestoredBanner');
-        if (b) {
-          b.style.display = 'block';
-          b.textContent = 'Restored unsaved local draft from this browser. Press Save draft or ' + submitBtnLabel() + ' to save to the server.';
-        }
-        document.querySelectorAll('textarea[maxlength]').forEach(function (t) {
-          var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
-          if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength');
-        });
-        updateCompletionPill();
-      }
-    } catch (e) {}
   }
 
   window.addEventListener('beforeunload', function (e) {
@@ -278,7 +249,6 @@
       h += '<div class="note" id="submittedBanner" style="display:none"></div>';
     }
     h += '<div id="cfNextStepsBox"></div>';
-    h += '<div id="draftRestoredBanner" class="note" style="display:none"></div>';
     h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
     h += page.students.map(function (s, i) { return studentBlock(s, i, isReplaced); }).join('');
     var minOpts = [
@@ -295,7 +265,7 @@
     var main = document.getElementById('main');
     var nmLink = document.getElementById('notMineLink');
     if (nmLink) nmLink.onclick = function (e) { e.preventDefault(); notMine(); };
-    main.oninput = function () { dirty = true; if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main); updateCompletionPill(); if (!isFullyLocked) { saveLocalDraftDebounced(); scheduleServerDraftSave(); } };
+    main.oninput = function () { dirty = true; if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main); updateCompletionPill(); if (!isFullyLocked) scheduleServerDraftSave(); };
     main.onchange = function (e) {
       dirty = true;
       if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main);
@@ -314,7 +284,7 @@
         if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
       }
       updateCompletionPill();
-      if (!isFullyLocked) { saveLocalDraftDebounced(); scheduleServerDraftSave(); }
+      if (!isFullyLocked) scheduleServerDraftSave();
     };
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
       var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
@@ -332,7 +302,11 @@
       document.getElementById('save').disabled = true;
     }
     updateCompletionPill();
-    restoreLocalDraftIfPresent(isFullyLocked);
+    purgeLegacyLocalDrafts();
+    lastSavedSnapshot = JSON.stringify(gather());
+    if (!isFullyLocked && (page.closed || page.status === 'SUBMITTED')) {
+      setAutosaveStamp('Autosave is paused on ' + (page.closed ? 'closed' : 'submitted') + ' pages — click ' + submitBtnLabel() + ' when ready.');
+    }
   }
 
   function gather() {
@@ -417,7 +391,7 @@
       if (!firstBad) firstBad = sig;
     }
     if (problems.length) {
-      if (firstBad && firstBad.scrollIntoView) firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (firstBad) uwScrollIntoView(firstBad, { block: 'center' });
       if (firstBad && firstBad.focus) firstBad.focus();
       say('Please fix the highlighted fields before submitting.', 'bad');
       uwToast('Please fix the highlighted fields before submitting.', { type: 'bad' });
@@ -437,9 +411,12 @@
     submitBtn.disabled = true;
     setBtnBusy(final ? submitBtn : saveBtn, true, busyLabel);
     say(busyLabel);
-    call('saveFeedbackPage', DATA.token, gather(), final).then(function (res) {
+    var payloadNow = gather();
+    call('saveFeedbackPage', DATA.token, payloadNow, final).then(function (res) {
       dirty = false;
-      clearLocalDraft();
+      serverAutosavePaused = false;
+      lastSavedSnapshot = JSON.stringify(payloadNow);
+      cancelPendingAutosave();
       var skippedNote = res && res.skipped ? (' Changes to comments you had already submitted were not saved; press ' + submitBtnLabel() + ' to send them.') : '';
       if (final) {
         if (page.closed) {
@@ -462,7 +439,7 @@
             '<li>On the quarter\'s release date, comments are released to each student and their faculty advisor.</li>' +
             (page.closed ? '' : '<li>You can still edit and press <strong>Update Previous Submission</strong> on this page until <strong>' + esc(page.due || 'the page closes') + '</strong>.</li>') +
             '</ol></div>';
-          if (nxt.scrollIntoView) nxt.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          uwScrollIntoView(nxt, { block: 'nearest' });
         }
         uwToast('Course feedback ' + (isUpdate ? 'updated' : 'submitted') + ' for ' + page.offering + '.', { type: 'ok' });
       } else {

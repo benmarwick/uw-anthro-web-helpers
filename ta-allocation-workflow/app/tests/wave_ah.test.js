@@ -267,7 +267,7 @@ test('AH2-4: Advising separated to Grad Review (Config, WebApp, AdvisingService,
   assert(gprRel.includes('captureUnsavedReleaseDrafts') && gprRel.includes('restoreUnsavedReleaseDrafts'));
   const gprFb = fs.readFileSync(path.join(gprAppDir, 'FeedbackForm.html'), 'utf8');
   assert(!/for the pilot/i.test(gprFb), 'FeedbackForm.html must remove stale "for the pilot" copy');
-  assert(gprFb.includes('localStorage') && gprFb.includes('draftRestoredBanner'));
+  assert(gprFb.includes('flushServerDraftSave') && gprFb.includes('purgeLegacyLocalDrafts'));
 });
 
 // ---------------------------------------------------------------------------
