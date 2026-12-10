@@ -185,7 +185,7 @@ test('H5: LaunchPage removes standalone Step 0 section and integrates all 5 util
   assert(html.includes('function buildStep0ToolsHtml('), 'Step 0 tools must be embedded via buildStep0ToolsHtml');
   assert(html.includes('function buildStep4ToolsHtml('), 'Step 4 Auto-Fill must be embedded via buildStep4ToolsHtml');
   assert(html.includes('function buildStep6ToolsHtml('), 'Step 6 Reminders must be embedded via buildStep6ToolsHtml');
-  ['subRoster', 'subMyGrad', 'subLegacy', 'subAutoFill', 'subReminders', 'openTaskPanel('].forEach(tok => {
+  ['subRoster', 'subMyGrad', 'subLegacy', 'subAutoFill', 'subEvalPush', 'openTaskPanel('].forEach(tok => {
     assert(html.includes(tok), 'LaunchPage missing embedded workflow panel token: ' + tok);
   });
 });

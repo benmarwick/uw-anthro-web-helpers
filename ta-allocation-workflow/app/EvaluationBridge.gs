@@ -154,9 +154,6 @@ function checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externa
   const safeModeActive = typeof isSafeModeActive_ === 'function'
     ? Boolean(isSafeModeActive_(s, c))
     : (String(s.SAFE_MODE_EMAIL_ONLY || '').trim().toUpperCase() === 'TRUE' || isDryRunCycle);
-  const weeklyRemindersEnabled = String(
-    s.TIMESHEET_REMINDER_ENABLED !== undefined ? s.TIMESHEET_REMINDER_ENABLED : 'TRUE'
-  ).trim().toUpperCase() !== 'FALSE';
 
   const activeStatuses = ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE'];
   const proposedStatuses = ['PROPOSED', 'READY_TO_NOTIFY', 'CHANGE_PENDING'];
@@ -235,9 +232,6 @@ function checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externa
   if (missingEmailCount > 0) {
     warnings.push(missingEmailCount + ' active assignment(s) in ' + (targetTerm || 'this quarter') + ' are missing the TA or instructor email address and will be skipped.');
   }
-  if (!weeklyRemindersEnabled) {
-    warnings.push('Weekly TA timesheet reminders are turned off.');
-  }
   if (alreadyInLiveEval > 0 && readyToPush === 0) {
     warnings.push('All ' + alreadyInLiveEval + ' live evaluation(s) for ' + (targetTerm || 'this quarter') + ' have already been pushed to the TA Evaluation spreadsheet.');
   }
@@ -256,8 +250,7 @@ function checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externa
       alreadyInLiveEval: alreadyInLiveEval,
       liveNotStartedCount: liveNotStartedCount,
       safeModeActive: safeModeActive,
-      isDryRunCycle: isDryRunCycle,
-      weeklyRemindersEnabled: weeklyRemindersEnabled
+      isDryRunCycle: isDryRunCycle
     }
   };
 }

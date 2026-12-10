@@ -63,9 +63,6 @@ function bootstrapWorkspaceAndSeed2027_28(opts) {
   if (!getSettings_().APP_URL) setSettingValue_('APP_URL', CONFIG.APP_URL);
   const ensureDefaults = [
     ['GPC_NAME', CONFIG.GPC_NAME],
-    ['TIMESHEET_REMINDER_ENABLED', CONFIG.TIMESHEET_REMINDER_ENABLED || 'TRUE'],
-    ['TIMESHEET_REMINDER_DAY', CONFIG.TIMESHEET_REMINDER_DAY || 'FRIDAY'],
-    ['TIMESHEET_REMINDER_HOUR', CONFIG.TIMESHEET_REMINDER_HOUR || '9'],
     ['LEGACY_RESPONSES_SPREADSHEET_ID', CONFIG.LEGACY_RESPONSES_SPREADSHEET_ID || '1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw']
   ];
   ensureDefaults.forEach(function (pair) {

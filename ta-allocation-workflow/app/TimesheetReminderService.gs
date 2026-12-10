@@ -807,6 +807,20 @@ function sendWeeklyTimesheetReminders(e) {
   if (!isTrigger) {
     assertAdmin_();
   }
+  // Weekly timesheet reminders are retired: delete any leftover trigger and send zero emails.
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      if (t.getHandlerFunction() === TIMESHEET_REMINDER_HANDLER_) ScriptApp.deleteTrigger(t);
+    });
+  } catch (_) {}
+  return { enabled: false, retired: true, sent: 0, skipped: 0, errors: 0, message: 'Weekly timesheet reminders are retired.' };
+}
+
+function _retiredSendWeeklyTimesheetReminders_unused_(e) {
+  const isTrigger = isVerifiedTimesheetTriggerCall_(e);
+  if (!isTrigger) {
+    assertAdmin_();
+  }
 
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) {

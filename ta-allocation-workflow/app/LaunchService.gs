@@ -2135,7 +2135,7 @@ function buildLaunchStageMetrics_(datasets) {
     annualGradReview: 'A7 (Students, Advisors & GPC): Annual Graduate Student Progress Review across Student self-report, Advisor evaluation, Program/GPC review, Student response, and archived signed PDF in the Graduate Review app.',
     midQuarterCheckIn: 'Q3 (TAs & GPC): Midway through each quarter, active TAs receive a personal link to the confidential Mid-Quarter TA Check-In form to report what is going well, what could be improved, and confirm or upload their weekly hours timesheet. Responses stay private with the GPC and appear on the Workbench and Student Profile.',
     courseFeedback: 'Q4 (Instructors & GPC): Quarterly Instructor Feedback on Graduate Students in Courses via the Graduate Review app (MyGrad enrollment import, instructor feedback form, GPC review and release, and synthesis record).',
-    evaluationsAndTimesheets: 'Q5 (GPC, Instructors & TAs): Weekly warm timesheet reminders run automatically until end-of-quarter TA evaluations start. Confirmed assignments push to the TA Evaluation app, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
+    evaluationsAndTimesheets: 'Q5 (GPC, Instructors & TAs): Confirmed assignments push to the TA Evaluation app, syncing completed signed evaluations and archived timesheets back here. Completes once evaluations are signed for active quarters.'
   };
 
   const stages = [
@@ -2245,13 +2245,10 @@ function buildLaunchStageMetrics_(datasets) {
       total: activeAssignments.length,
       pending: Math.max(0, evalStarted - evalCompleted),
       pct: activeAssignments.length ? Math.round((evalCompleted / activeAssignments.length) * 100) : 0,
-      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived' +
-        (reminderLogs.length ? '; ' + reminderLogs.length + ' weekly reminder(s) sent' : ''),
+      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived',
       alert: false,
       view: 'workbench',
       timesheetUploaded: timesheetUploaded,
-      lastReminderAt: lastReminderAt,
-      weeklyRemindersSent: reminderLogs.length,
       evalQuarterSummary: evalQuarterSummary
     }
   ];
@@ -2867,29 +2864,25 @@ function buildLaunchStageMetrics_(datasets) {
       cadenceCode: 'Q5',
       byQuarter: evalByQuarter,
       prerequisite: 'Needs at least one course notice sent (Q1): only confirmed assignments are sent to the TA Evaluation app.',
-      label: 'Weekly Timesheet Reminders & TA Evaluations',
+      label: 'TA Evaluations',
       tooltip: stageTooltips.evaluationsAndTimesheets,
-      description: 'Automated weekly warm timesheet reminders run each week until end-of-quarter TA evaluations open. Confirmed assignments push to the TA Evaluation app, syncing completed evaluations and archived timesheets back here.',
+      description: 'Confirmed assignments push to the TA Evaluation app, syncing completed evaluations and archived timesheets back here.',
       completionCriteria: 'Complete once active-quarter timesheets are archived and end-of-quarter TA evaluations are signed.',
       done: evalCompleted,
       total: activeAssignments.length,
       pending: evalInProgress,
       pct: activeAssignments.length ? Math.round((evalCompleted / activeAssignments.length) * 100) : 0,
-      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived' +
-        (reminderLogs.length ? '; ' + reminderLogs.length + ' weekly reminder(s) sent' : ''),
+      detail: timesheetUploaded + '/' + activeAssignments.length + ' timesheets archived',
       alert: false,
       view: 'workbench',
       primaryActionLabel: 'Sync TA Evaluations',
       timesheetUploaded: timesheetUploaded,
-      lastReminderAt: lastReminderAt,
-      weeklyRemindersSent: reminderLogs.length,
       evalQuarterSummary: evalQuarterSummary,
       breakdown: {
         evalCompleted: evalCompleted,
         evalInProgress: evalInProgress,
         evalNotStarted: evalNotStarted,
         timesheetUploaded: timesheetUploaded,
-        weeklyRemindersSent: reminderLogs.length,
         totalActive: activeAssignments.length
       },
       detailSvg: buildMetricStackedBarSvg_([
@@ -5671,12 +5664,6 @@ function buildLaunchDashboardData_(cycleId) {
       adminEmails: canonicalAdmins,
       senderPreview: senderDisplayName_(settings)
     },
-    reminders: {
-      enabled: String(settings.TIMESHEET_REMINDER_ENABLED || CONFIG.TIMESHEET_REMINDER_ENABLED).toUpperCase() !== 'FALSE',
-      day: String(settings.TIMESHEET_REMINDER_DAY || CONFIG.TIMESHEET_REMINDER_DAY).toUpperCase(),
-      hour: Number(settings.TIMESHEET_REMINDER_HOUR || CONFIG.TIMESHEET_REMINDER_HOUR || 9),
-      trigger: getActiveTriggerInfo_()
-    },
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     applicationsSummary: buildLaunchApplicationsSummary_(applications, normalizedCycle, fullCoverage, fundingLedger, incomingStudents),
@@ -6292,59 +6279,16 @@ function setActiveCycleId(targetCycleId) {
 }
 
 /**
- * Updates weekly TA timesheet reminder preferences in Settings and syncs the
- * Apps Script time-driven trigger when TimesheetReminderService is loaded.
+ * Retired: weekly TA timesheet reminders are no longer used. Removes any legacy trigger if present.
  */
-function saveTimesheetReminderSettings(payload) {
-  const actor = assertAdmin_();
-  const p = payload || {};
-  const enabled = (p.enabled === true || String(p.enabled || '').toUpperCase() === 'TRUE') ? 'TRUE' : 'FALSE';
-  const day = String(p.day || 'FRIDAY').trim().toUpperCase();
-  if (VALID_REMINDER_DAYS_.indexOf(day) === -1) {
-    throw new Error('Reminder day must be one of: ' + VALID_REMINDER_DAYS_.join(', '));
-  }
-  const hour = parseInt(p.hour !== undefined ? p.hour : 9, 10);
-  if (isNaN(hour) || hour < 0 || hour > 23) {
-    throw new Error('Reminder hour must be between 0 and 23.');
-  }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+function saveTimesheetReminderSettings() {
+  assertAdmin_();
   try {
-    upsertSetting_('TIMESHEET_REMINDER_ENABLED', enabled, 'TRUE or FALSE: send weekly warm timesheet reminder emails to active TAs');
-    upsertSetting_('TIMESHEET_REMINDER_DAY', day, 'Weekday for weekly TA timesheet reminders (e.g., FRIDAY)');
-    upsertSetting_('TIMESHEET_REMINDER_HOUR', String(hour), 'Hour (0-23, America/Los_Angeles) for weekly TA timesheet reminders');
-    invalidateSettingsCache_();
-    SpreadsheetApp.flush();
-
-    let triggerResult = null;
-    if (p.syncTrigger !== false) {
-      if (enabled === 'TRUE' && typeof installWeeklyTimesheetReminderTrigger === 'function') {
-        triggerResult = installWeeklyTimesheetReminderTrigger(day, hour);
-      } else if (enabled === 'FALSE') {
-        try {
-          ScriptApp.getProjectTriggers().forEach(function (t) {
-            if (t.getHandlerFunction() === 'sendWeeklyTimesheetReminders') ScriptApp.deleteTrigger(t);
-          });
-          triggerResult = { removed: true };
-        } catch (e) {
-          triggerResult = { error: e.message };
-        }
-      }
-    }
-
-    logAudit_('SAVE_TIMESHEET_REMINDER_SETTINGS', 'Settings', 'TIMESHEET_REMINDER', '', enabled + ' ' + day + '@' + hour, { actor: actor });
-    return {
-      success: true,
-      enabled: enabled === 'TRUE',
-      day: day,
-      hour: hour,
-      trigger: getActiveTriggerInfo_(),
-      triggerResult: triggerResult
-    };
-  } finally {
-    lock.releaseLock();
-  }
+    ScriptApp.getProjectTriggers().forEach(function (t) {
+      if (t.getHandlerFunction() === 'sendWeeklyTimesheetReminders') ScriptApp.deleteTrigger(t);
+    });
+  } catch (_) {}
+  return { success: true, enabled: false, retired: true };
 }
 
 /**

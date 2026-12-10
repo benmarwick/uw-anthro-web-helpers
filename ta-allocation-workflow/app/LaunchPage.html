@@ -1574,7 +1574,7 @@
 
     const EXPANDED_TASKS = {};
     const SUB_DETAILS_OPEN = {};
-    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', remPreviewHtml: '', rosterStepsHtml: '', mygradIdsStepsHtml: '', evalReadinessHtml: '', mqCustomSubject: null, mqCustomBody: null, mqSelectedQuarter: 'ALL' };
+    const UI_CACHE = { msgs: {}, ledgerQueueHtml: '', rosterStepsHtml: '', mygradIdsStepsHtml: '', evalReadinessHtml: '', mqCustomSubject: null, mqCustomBody: null, mqSelectedQuarter: 'ALL' };
 
     function workbenchUrl(appUrl, cycleId) {
       const base = String(appUrl || '') + '?view=workbench';
@@ -2852,17 +2852,8 @@
     }
 
     function buildStep6ToolsHtml(d) {
-      const fr = d.freshness || {};
       const cal = d.academicCalendar || {};
       const cyc = d.cycle || {};
-      const rem = d.reminders || { enabled: true, day: 'FRIDAY', hour: 9, trigger: { installed: false } };
-      const trigInstalled = Boolean(rem.trigger && rem.trigger.installed);
-      const trigBadgeCls = trigInstalled ? 'tag ok' : 'tag';
-      const trigBadgeTxt = trigInstalled ? ('Active (' + rem.day + ' ' + rem.hour + ':00)') : 'Not installed';
-      const days = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
-      const dayOpts = days.map(day => '<option value="' + day + '"' + (rem.day === day ? ' selected' : '') + '>' + day + '</option>').join('');
-      const saveRemTip = 'Saves the weekly reminder choices (on or paused, weekday and Pacific hour) and turns the weekly schedule on or off to match.';
-      const previewRemTip = 'Lists who would get a weekly timesheet reminder right now, using all 5 rules, the active TA assignments and the TA Evaluation records. No email is sent.';
 
       const qChoices = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].filter(Boolean);
       const defaultPushQ = (cal.evalWindowQuarter && qChoices.indexOf(cal.evalWindowQuarter) !== -1)
@@ -2883,8 +2874,8 @@
       const smByStatus = smEvals.byStatus || {};
       const dryCycleId = String((d.cycle && d.cycle.Cycle_ID) || '').trim();
       const derivedLiveId = /-DRYRUN$/i.test(dryCycleId) ? dryCycleId.replace(/-DRYRUN$/i, '') : '';
-      const readinessTip = 'Checks the selected quarter without changing anything: whether Safe Mode is on, whether this is a test academic year, missing instructor or TA email addresses, assignments that are still proposed, live evaluations that have not started, and the weekly timesheet reminder settings.';
-      const promoteTip = 'Makes the test academic year live (you must type a confirmation): pauses weekly timesheet reminders, clears the Safe Mode test rows, moves everything from ' + yearName(dryCycleId) + ' to ' + (derivedLiveId || 'the live year') + ', marks verified quarter assignments as active, and turns off Safe Mode.';
+      const readinessTip = 'Checks the selected quarter without changing anything: whether Safe Mode is on, whether this is a test academic year, missing instructor or TA email addresses, assignments that are still proposed, and live evaluations that have not started.';
+      const promoteTip = 'Makes the test academic year live (you must type a confirmation): clears the Safe Mode test rows, moves everything from ' + yearName(dryCycleId) + ' to ' + (derivedLiveId || 'the live year') + ', marks verified quarter assignments as active, and turns off Safe Mode.';
       const goLiveBarHtml =
         '<div class="' + goLiveBarClass(d) + '" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)">' +
           '<div class="actions" style="margin-top:0;gap:6px">' +
@@ -2894,7 +2885,7 @@
               : '') +
           '</div>' +
           ((d.isDryRunCycle && derivedLiveId)
-            ? '<p class="muted" style="margin:4px 0 0;font-size:11.5px">Promoting pauses weekly timesheet reminders, clears the Safe Mode test rows, moves the test academic year to ' + esc(derivedLiveId) + ', marks verified quarter assignments as active, and turns off Safe Mode (you must type a confirmation).</p>'
+            ? '<p class="muted" style="margin:4px 0 0;font-size:11.5px">Promoting clears the Safe Mode test rows, moves the test academic year to ' + esc(derivedLiveId) + ', marks verified quarter assignments as active, and turns off Safe Mode (you must type a confirmation).</p>'
             : '') +
           '<div id="evalReadinessOut" style="margin-top:6px">' + (UI_CACHE.evalReadinessHtml || '') + '</div>' +
         '</div>';
@@ -3097,24 +3088,6 @@
 
       return '<div class="task-tools-stack">' +
         evalPushCardHtml +
-        '<div class="task-tool-card" id="subReminders">' +
-          '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">Automated Weekly TA Timesheet Reminders <span class="fresh-meta muted">· ' + esc(fr.remindersLabel || 'never sent') + '</span></span>' +
-            '<span id="triggerBadge" class="' + trigBadgeCls + '">' + esc(trigBadgeTxt) + '</span>' +
-          '</div>' +
-          '<p class="muted" style="margin:0 0 6px">Warmly emails confirmed active TAs their personal timesheet link each week until their evaluation has started or the quarter ends.</p>' +
-          '<div class="dates-grid" style="grid-template-columns:1fr 1fr 1fr;max-width:520px">' +
-            '<div><label for="remEnabled">Enabled</label><select id="remEnabled"><option value="TRUE"' + (rem.enabled ? ' selected' : '') + '>On (enabled)</option><option value="FALSE"' + (!rem.enabled ? ' selected' : '') + '>Off (paused)</option></select></div>' +
-            '<div><label for="remDay">Weekday</label><select id="remDay">' + dayOpts + '</select></div>' +
-            '<div><label for="remHour">Hour (PT, 0–23)</label><input type="number" id="remHour" min="0" max="23" value="' + esc(rem.hour) + '"></div>' +
-          '</div>' +
-          '<div class="actions">' +
-            '<button type="button" class="btn btn-action" id="saveRemBtn" onclick="saveReminderSettingsFromLaunch()"' + tipAttrs(saveRemTip, 'Saved on the Settings tab. The schedule is the Apps Script weekly trigger for sendWeeklyTimesheetReminders.') + '>▶ Save Reminder Schedule</button>' +
-            '<button type="button" class="btn btn-preview" id="previewRemBtn" onclick="previewRemindersFromLaunch()"' + tipAttrs(previewRemTip) + '>▸ Preview Recipients <span class="fresh-meta">· ' + esc(fr.remindersLabel || 'never sent') + '</span></button>' +
-            renderStatusSpan('remMsg') +
-          '</div>' +
-          '<div id="remPreviewOut" class="muted" style="margin-top:6px">' + (UI_CACHE.remPreviewHtml || '') + '</div>' +
-        '</div>' +
       '</div>';
     }
 
@@ -3924,51 +3897,6 @@
         .autoFillInstructorsAndSchedules(cycleId, {});
     }
 
-    function saveReminderSettingsFromLaunch() {
-      const btn = document.getElementById('saveRemBtn');
-      setBtnBusy(btn, true);
-      setMsg('remMsg', 'Saving...', 'busy');
-      google.script.run
-        .withSuccessHandler(r => {
-          setBtnBusy(btn, false);
-          setMsg('remMsg', r.enabled ? ('Active: ' + r.day + ' at ' + r.hour + ':00 PT.') : 'Reminders paused.', 'ok');
-          loadDashboard();
-        })
-        .withFailureHandler(e => { setBtnBusy(btn, false); setMsg('remMsg', e.message, 'bad'); })
-        .saveTimesheetReminderSettings({
-          enabled: document.getElementById('remEnabled').value === 'TRUE',
-          day: document.getElementById('remDay').value,
-          hour: Number(document.getElementById('remHour').value)
-        });
-    }
-
-    function previewRemindersFromLaunch() {
-      const btn = document.getElementById('previewRemBtn');
-      const out = document.getElementById('remPreviewOut');
-      setBtnBusy(btn, true);
-      if (out) out.textContent = 'Checking active TA assignments and TA Evaluation records...';
-      google.script.run
-        .withSuccessHandler(r => {
-          setBtnBusy(btn, false);
-          const allItems = Array.isArray(r && r.items) ? r.items : [];
-          const sends = allItems.length ? allItems.filter(x => x.eligible) : ((r && r.wouldSend) || []);
-          const skips = allItems.length ? allItems.filter(x => !x.eligible) : ((r && r.skipped) || []);
-          const html = '<strong>Would send: ' + sends.length + '</strong> · Skipped: ' + skips.length +
-            (sends.length ? ('<ul style="margin:4px 0 0 18px;padding:0">' + sends.map(x => '<li>' + esc(x.taName || x.taEmail) + ' — ' + esc(x.courseCode) + ' (' + esc(x.quarter) + ')</li>').join('') + '</ul>') : '');
-          UI_CACHE.remPreviewHtml = html;
-          const box = document.getElementById('remPreviewOut');
-          if (box) box.innerHTML = html;
-        })
-        .withFailureHandler(e => {
-          setBtnBusy(btn, false);
-          const html = '<span class="cf-alert">' + esc(e.message) + '</span>';
-          UI_CACHE.remPreviewHtml = html;
-          const box = document.getElementById('remPreviewOut');
-          if (box) box.innerHTML = html;
-        })
-        .previewWeeklyTimesheetReminders();
-    }
-
     let gradReviewBackupOpened = false;
 
     function markGradReviewBackupOpened() {
@@ -4281,7 +4209,6 @@
               ' · <strong>Proposed:</strong> ' + (c.proposedCount || 0) +
               ' · <strong>Missing email:</strong> ' + (c.missingEmailCount || 0) +
               ' · <strong>Live evaluations not started:</strong> ' + (c.liveNotStartedCount || 0) +
-              ' · <strong>Weekly reminders:</strong> ' + (c.weeklyRemindersEnabled ? 'On' : 'Paused') +
             '</div>';
           const blockersHtml = blockers.length
             ? '<ul style="margin:5px 0 0 16px;padding:0;font-size:12px;color:var(--alert)">' +
@@ -4326,7 +4253,7 @@
       const typed = typeof uwPrompt === 'function'
         ? await uwPrompt({
             title: 'Promote the Test Academic Year to Live',
-            message: 'Type ' + liveId + ' to promote ' + yearName(dryId) + ' to live, pause weekly timesheet reminders, mark verified ' + q + ' assignments as active, and turn off Safe Mode:',
+            message: 'Type ' + liveId + ' to promote ' + yearName(dryId) + ' to live, mark verified ' + q + ' assignments as active, and turn off Safe Mode:',
             placeholder: liveId,
             okText: 'Promote to Live',
             danger: true
@@ -4346,7 +4273,7 @@
           UI_CACHE.evalReadinessHtml = '';
           const res = r || {};
           const msg = 'Promoted ' + yearName(res.fromCycleId || dryId) + ' to live ' + (res.liveCycleId || liveId) +
-            ' (' + (res.rowsPromoted || 0) + ' rows updated, ' + (res.quarterActivatedCount || 0) + ' ' + q + ' assignment(s) marked active, Safe Mode off, weekly reminders paused). Live Push ' + q + ' to TA Evaluations is ready.';
+            ' (' + (res.rowsPromoted || 0) + ' rows updated, ' + (res.quarterActivatedCount || 0) + ' ' + q + ' assignment(s) marked active, Safe Mode off). Live Push ' + q + ' to TA Evaluations is ready.';
           setMsg('evalPushMsg', msg, 'ok');
           uwToast('Promoted ' + dryId + ' to live ' + liveId + '.', { type: 'ok' });
           loadDashboard();

@@ -33,11 +33,6 @@ const CONFIG = {
   LEGACY_RESPONSES_SPREADSHEET_ID: '1AciklpugU7b5dmF8QMEo0oQBhXkEVpzGwO5oWJQ8qlw',
   MASTER_TIMESHEET_ID: '1UiPLvl3cb1R06zwCwvEN5-X1hbDYcWuc',
 
-  // Automated Weekly TA Timesheet Reminders (editable from ?view=launch)
-  TIMESHEET_REMINDER_ENABLED: 'TRUE',
-  TIMESHEET_REMINDER_DAY: 'FRIDAY',
-  TIMESHEET_REMINDER_HOUR: '9',
-
   // Global Dry-Run / Safe-Mode Lock (TRUE redirects all email to GPC_EMAIL, strips CC, skips Drive sharing, blocks Eval pushes)
   SAFE_MODE_EMAIL_ONLY: 'FALSE',
   CYCLE_SCHEDULES_JSON: '',

@@ -205,14 +205,12 @@ test('AT1: Workbench Sections 6 & 7 moved to Routine while Section 5 stays in Ad
   assert(!html.slice(sec7CardIdx, sec7Idx).includes('uw-adv-only'), 'Section 7 must be Routine');
 });
 
-test('AT1: Launch Q5 TA Evaluation Deadlines and Weekly Timesheet Reminders are in Routine', () => {
+test('AT1: Launch Q5 TA Evaluation Deadlines is in Routine and retired Weekly Timesheet Reminders card is removed', () => {
   const html = readFile(path.join(taAppDir, 'LaunchPage.html'));
   const evalTag = html.match(/<div[^>]*id="subEvalDeadlines"[^>]*>/);
-  const remTag = html.match(/<div[^>]*id="subReminders"[^>]*>/);
   assert(evalTag, '#subEvalDeadlines must exist');
-  assert(remTag, '#subReminders must exist');
   assert(!evalTag[0].includes('uw-adv-only'), '#subEvalDeadlines must be visible in Routine');
-  assert(!remTag[0].includes('uw-adv-only'), '#subReminders must be visible in Routine');
+  assert(!html.includes('id="subReminders"'), 'Retired #subReminders card must not exist');
 });
 
 test('AT1: ASE Document Editor Criteria Editor is in Routine with a zero-read Criteria Picker', () => {

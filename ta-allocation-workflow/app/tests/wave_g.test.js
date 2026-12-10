@@ -103,7 +103,7 @@ test('G1 & G2: LaunchPage wires freshness display on Refresh Status (with localS
   assert(html.includes('id="refreshStatusBtn"') && html.includes('id="refreshStatusAge"'), 'Refresh Status header button must display freshness span');
   assert(html.includes('localStorage'), 'LaunchPage must persist last refreshed timestamp in localStorage');
   assert(html.includes('fr.rosterLabel') && html.includes('fr.mygradIdsLabel') && html.includes('fr.transcriptPrefillLabel'));
-  assert(html.includes('fr.legacyFundingLabel') && html.includes('fr.instructorsLabel') && html.includes('fr.remindersLabel'));
+  assert(html.includes('fr.legacyFundingLabel') && html.includes('fr.instructorsLabel'));
 });
 
 // ---------------------------------------------------------------------------

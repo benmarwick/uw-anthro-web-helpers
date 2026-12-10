@@ -399,5 +399,29 @@ test('AZ-5: Workbench saveRow() and saveAllEditedRows() show clear success and f
   assert.strictEqual(toasts[3].opts.type, 'warn');
 });
 
+// 7. Weekly timesheet reminders retired across UI, menus, config, readiness checks, and READMEs
+test('Weekly timesheet reminders removed everywhere while preserving private weekly TA timesheets', () => {
+  const launchHtml = readTa('LaunchPage.html');
+  assert(!launchHtml.includes('id="subReminders"'), 'LaunchPage removes #subReminders card');
+  assert(!/weekly.{0,15}timesheet.{0,15}reminder|weekly reminder/i.test(launchHtml), 'LaunchPage has zero weekly timesheet reminder copy');
+
+  const launchSvc = readTa('LaunchService.gs');
+  assert(!launchSvc.includes('Weekly Timesheet Reminders'), 'Q5 label no longer says Weekly Timesheet Reminders');
+  assert(launchSvc.includes("label: 'TA Evaluations'"), 'Q5 label is cleanly TA Evaluations');
+
+  const sheetAdmin = readTa('SheetAdmin.gs');
+  assert(!sheetAdmin.includes('installTimesheetRemindersFromMenu') && !sheetAdmin.includes('previewTimesheetRemindersFromMenu'));
+  assert(!/weekly.{0,15}timesheet.{0,15}reminder/i.test(sheetAdmin));
+
+  const evalBridge = readTa('EvaluationBridge.gs');
+  assert(!/weekly.{0,15}timesheet.{0,15}reminder/i.test(evalBridge));
+
+  const taReadme = fs.readFileSync(path.join(REPO_ROOT, 'ta-allocation-workflow', 'README.md'), 'utf8');
+  const masterReadme = fs.readFileSync(path.join(REPO_ROOT, 'grad-students', 'README.md'), 'utf8');
+  assert(!/weekly.{0,15}timesheet.{0,15}reminder/i.test(taReadme), 'TA Allocation README omits weekly timesheet reminders');
+  assert(!/weekly.{0,15}timesheet.{0,15}reminder/i.test(masterReadme), 'Master README omits weekly timesheet reminders');
+  assert(taReadme.includes('private weekly timesheets') || taReadme.includes('weekly TA timesheet'), 'Private weekly TA timesheets remain documented');
+});
+
 console.log('\nWave AZ: ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

@@ -255,12 +255,11 @@ test('M3: checkTaEvaluationGoLiveReadiness_ reports exact blockers/warnings when
   assert.strictEqual(blocked.counts.missingEmailCount, 1);
   assert.strictEqual(blocked.counts.alreadyInLiveEval, 1);
   assert.strictEqual(blocked.counts.liveNotStartedCount, 1);
-  assert.strictEqual(blocked.counts.weeklyRemindersEnabled, false);
   assert(blocked.blockers.some(b => b.includes('Safe Mode is on, or this is a test academic year')));
   assert(blocked.blockers.some(b => b.includes('is a test academic year. Switch to a live academic year before pushing.')));
   assert(blocked.warnings.some(w => w.includes('are still proposed, ready to send or waiting on a change')));
   assert(blocked.warnings.some(w => w.includes('are missing the TA or instructor email address')));
-  assert(blocked.warnings.some(w => w.includes('Weekly TA timesheet reminders are turned off.')));
+  assert(!blocked.warnings.some(w => /weekly.+timesheet.+reminder/i.test(w)), 'Retired weekly timesheet reminder warning must not appear');
 
   // Ready state: live cycle, Safe Mode OFF, eligible ACCEPTED/ACTIVE rows with both emails, reminders ON
   const ready = eb.checkTaEvaluationGoLiveReadiness_(
@@ -280,7 +279,6 @@ test('M3: checkTaEvaluationGoLiveReadiness_ reports exact blockers/warnings when
   assert.strictEqual(ready.counts.readyToPush, 2);
   assert.strictEqual(ready.counts.safeModeActive, false);
   assert.strictEqual(ready.counts.isDryRunCycle, false);
-  assert.strictEqual(ready.counts.weeklyRemindersEnabled, true);
 });
 
 // ---------------------------------------------------------------------------

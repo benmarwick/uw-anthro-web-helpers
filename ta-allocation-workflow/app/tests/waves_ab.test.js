@@ -75,7 +75,7 @@ test('Shared Contract: Config.gs defines all 21 tabs, new Settings keys, and ext
   assert.strictEqual(cfg.CONFIG.TABS.STUDENT_FUNDING_LEDGER, 'Student_Funding_Ledger');
   assert.strictEqual(cfg.CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL, 'Student_Transcript_Prefill');
 
-  ['GPC_NAME', 'TIMESHEET_REMINDER_ENABLED', 'TIMESHEET_REMINDER_DAY', 'TIMESHEET_REMINDER_HOUR', 'LEGACY_RESPONSES_SPREADSHEET_ID'].forEach(k => {
+  ['GPC_NAME', 'LEGACY_RESPONSES_SPREADSHEET_ID'].forEach(k => {
     assert(cfg.CONFIG[k] !== undefined, 'CONFIG must declare default key: ' + k);
   });
 
@@ -135,7 +135,6 @@ test('Q1: seed_2027_28_bundle.json & SeedBootstrap.gs carry Match_Rule_JSON on a
 
   const bootstrapSrc = fs.readFileSync(path.resolve(__dirname, '../SeedBootstrap.gs'), 'utf8');
   assert(bootstrapSrc.includes('"Match_Rule_JSON"'), 'SeedBootstrap.gs must include Match_Rule_JSON');
-  assert(bootstrapSrc.includes('TIMESHEET_REMINDER_ENABLED'), 'SeedBootstrap.gs must seed TIMESHEET_REMINDER_ENABLED');
 });
 
 test('Q1: in-browser transcript rule evaluator enforces grade thresholds, exclusions, and zero grade leakage', () => {

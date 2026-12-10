@@ -27,8 +27,6 @@ function onOpen() {
     .addItem('Sync Time Schedule JSON to Assignments', 'promptSyncTimeScheduleFromMenu')
     .addItem('Import Legacy Funding Offer Letters (Resumable OCR)', 'runLegacyFundingImportFromMenu')
     .addSeparator()
-    .addItem('Install / Refresh Weekly TA Timesheet Reminders', 'installTimesheetRemindersFromMenu')
-    .addItem('Preview Weekly TA Timesheet Reminder Recipients', 'previewTimesheetRemindersFromMenu')
     .addItem('Install Business-Hours Cache Pre-Warmer (5 min)', 'installPrewarmTriggerFromMenu')
     .addItem('Remove Business-Hours Cache Pre-Warmer', 'removePrewarmTriggerFromMenu')
     .addSeparator()
@@ -44,12 +42,12 @@ function showLaunchDashboardDialog() {
   const url = getAppUrl_() + '?view=launch';
   const html = HtmlService.createHtmlOutput(
     '<div style="font-family:system-ui,sans-serif;padding:14px;line-height:1.55">' +
-    '<h3 style="margin-top:0;color:#4B2E83">Launch</h3>' +
-    '<p>Update GPC name/email, cycle dates, incoming cohort roster, weekly timesheet reminders, and review live workflow progress.</p>' +
-    '<p><a target="_blank" href="' + url + '" style="display:inline-block;padding:9px 16px;background:#4B2E83;color:#fff;text-decoration:none;border-radius:6px;font-weight:600">Open GPC Launch Dashboard</a></p>' +
+    '<h3 style="margin-top:0;color:#4B2E83">MyAnthGrad</h3>' +
+    '<p>Update GPC name/email, cycle dates, incoming cohort roster, and review live workflow progress.</p>' +
+    '<p><a target="_blank" href="' + url + '" style="display:inline-block;padding:9px 16px;background:#4B2E83;color:#fff;text-decoration:none;border-radius:6px;font-weight:600">Open MyAnthGrad</a></p>' +
     '</div>'
   ).setWidth(420).setHeight(190);
-  SpreadsheetApp.getUi().showModalDialog(html, 'Launch');
+  SpreadsheetApp.getUi().showModalDialog(html, 'MyAnthGrad');
 }
 
 function runAutoFillInstructorsFromMenu() {
@@ -172,39 +170,6 @@ function runLegacyFundingImportFromMenu() {
     ((res.remaining || 0) > 0
       ? ('\nTime budget reached (' + res.remaining + ' remaining). Run this menu item again to resume cleanly.')
       : '\nAll rows complete.')
-  );
-}
-
-function installTimesheetRemindersFromMenu() {
-  assertAdmin_();
-  if (typeof installWeeklyTimesheetReminderTrigger !== 'function') {
-    SpreadsheetApp.getUi().alert('installWeeklyTimesheetReminderTrigger is not loaded in this project.');
-    return;
-  }
-  const s = getSettings_();
-  const res = installWeeklyTimesheetReminderTrigger(s.TIMESHEET_REMINDER_DAY, Number(s.TIMESHEET_REMINDER_HOUR || 9));
-  SpreadsheetApp.getUi().alert('Weekly TA timesheet reminder trigger active: ' + JSON.stringify(res));
-}
-
-function previewTimesheetRemindersFromMenu() {
-  assertAdmin_();
-  if (typeof previewWeeklyTimesheetReminders !== 'function') {
-    SpreadsheetApp.getUi().alert('previewWeeklyTimesheetReminders is not loaded in this project.');
-    return;
-  }
-  const res = previewWeeklyTimesheetReminders();
-  const allItems = Array.isArray(res && res.items) ? res.items : [];
-  const sends = allItems.length ? allItems.filter(function (x) { return x.eligible; }) : ((res && res.wouldSend) || []);
-  const skips = allItems.length ? allItems.filter(function (x) { return !x.eligible; }) : ((res && res.skipped) || []);
-  const lines = sends.map(function (r) {
-    return 'SEND: ' + (r.taName || r.taEmail) + ' (' + r.taEmail + ') — ' + r.courseCode + ' ' + r.quarter;
-  }).concat(skips.slice(0, 15).map(function (r) {
-    return 'SKIP: ' + (r.taName || r.assignmentId) + ' — ' + r.reason;
-  }));
-  SpreadsheetApp.getUi().alert(
-    'Weekly Timesheet Reminder Preview\n' +
-    'Would send: ' + sends.length + ' | Skipped: ' + skips.length + '\n\n' +
-    (lines.join('\n') || 'No active assignments found.')
   );
 }
 
@@ -778,9 +743,6 @@ function initializeAllSheets() {
     ['GPC_EMAIL', CONFIG.GPC_EMAIL, 'Graduate Program Coordinator email (used for replyTo and alerts)'],
     ['ADVISOR_EMAIL', CONFIG.ADVISOR_EMAIL, 'Graduate Student Administrator email (copied on job descriptions)'],
     ['ADMIN_EMAILS', CONFIG.ADMIN_EMAILS.join(', '), 'Comma-separated UW emails with GPC/Admin access'],
-    ['TIMESHEET_REMINDER_ENABLED', CONFIG.TIMESHEET_REMINDER_ENABLED, 'TRUE or FALSE: send weekly warm timesheet reminder emails to active TAs'],
-    ['TIMESHEET_REMINDER_DAY', CONFIG.TIMESHEET_REMINDER_DAY, 'Weekday for weekly TA timesheet reminders (e.g., FRIDAY)'],
-    ['TIMESHEET_REMINDER_HOUR', CONFIG.TIMESHEET_REMINDER_HOUR, 'Hour (0-23, America/Los_Angeles) for weekly TA timesheet reminders'],
     ['SAFE_MODE_EMAIL_ONLY', CONFIG.SAFE_MODE_EMAIL_ONLY, 'TRUE redirects all emails to GPC_EMAIL, strips CC, skips Drive sharing, and blocks TA Evaluation pushes']
   ];
   if (settingsTab.getLastRow() < 2) {

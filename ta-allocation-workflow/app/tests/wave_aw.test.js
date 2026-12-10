@@ -404,7 +404,7 @@ test('SEC-18 & AW3-TA1: sanitizeSheetCell_ neutralizes formulas; writers, SheetA
   [
     'showLaunchDashboardDialog', 'runAutoFillInstructorsFromMenu', 'promptSyncTimeScheduleFromMenu',
     'runLegacyDryRunImportFromMenu', 'menuImportLegacyManualEdit_', 'cleanupLegacyDryRunFromMenu',
-    'runLegacyFundingImportFromMenu', 'installTimesheetRemindersFromMenu', 'previewTimesheetRemindersFromMenu',
+    'runLegacyFundingImportFromMenu',
     'promptMatchTimeScheduleFromMenu', 'runBootstrapFromMenu', 'runRoundTripKeepFromMenu',
     'cleanupAllRoundTripTestsFromMenu', 'runRoundTripFromMenu', 'runFundingOcrFromMenu',
     'runOeaOcrFromMenu', 'syncEvalsFromMenu', 'runRankingAndPopulateAssignments',
