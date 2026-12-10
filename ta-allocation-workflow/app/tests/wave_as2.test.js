@@ -828,7 +828,7 @@ test('AS3: the Workbench tabs are in the order the work is done, and any of them
   });
   const switchTab = pageFunction('WorkbenchPage.html', 'switchTab');
   assert(switchTab.includes('function switchTab(tabName, chosenAutomatically) {'));
-  assert(switchTab.includes('if (!chosenAutomatically) PERSON_CHOSE_TAB = true;'), 'A click on a tab, or a tab in the address, is the person\'s choice');
+  assert(switchTab.includes('if (!chosenAutomatically)') && switchTab.includes('PERSON_CHOSE_TAB = true;'), 'A click on a tab, or a tab in the address, is the person\'s choice');
 });
 
 test('AS3: the page opens on the tab with work waiting once, and never over the person\'s own choice', () => {
@@ -850,7 +850,8 @@ test('AS3: the page opens on the tab with work waiting once, and never over the 
   const page = readApp('WorkbenchPage.html');
   const apply = pageFunction('WorkbenchPage.html', 'applyWorkbenchData');
   assert(apply.includes('const nextStep = renderWorkbenchNextStep(d);\n      openTabWithWorkWaiting(nextStep);'));
-  assert(!page.includes('sessionStorage'), 'Nothing about the open tab is kept in the browser in this part');
+  // Superseded in Wave AV Part 3 (item 16): active tab is now remembered per academic year in sessionStorage (layout-only).
+  assert(page.includes('uw_wb_tab_'), 'Active tab is remembered per academic year via layout-only sessionStorage');
 });
 
 test('AS1: the Workbench next step follows the calendar only for the academic year it belongs to', () => {

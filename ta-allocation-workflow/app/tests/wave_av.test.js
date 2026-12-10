@@ -288,3 +288,40 @@ test('AV2-4: WorkbenchPage and StudentProfilePage Part 2 features (funding miles
   assert.ok(sp.includes("'Has open to-dos (' + counts.withOpenTodos + ')'"), 'Student Directory has 1-click Has open to-dos (N) filter pill');
   assert.ok(sp.includes("uwPlainError(e, 'save this advising note')"));
 });
+
+// ============================================================================
+// Wave AV Part 3 Tests — Waiting Feels Shorter & Movement Feels Smooth (14–17)
+// ============================================================================
+
+test('AV3-1: Launch & Workbench skeletons, honest 10–20s / 25s status, "–" tab counts, and hover/focus-pausing toasts', () => {
+  const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(webApp.includes('.uw-toast.is-in') && webApp.includes('.uw-toast.is-out') && webApp.includes('150ms'));
+  assert.ok(webApp.includes('mouseenter') && webApp.includes('focusin') && webApp.includes('pauseTimer') && webApp.includes('resumeTimer'));
+  assert.ok(webApp.includes('hasUndo?8000') && webApp.includes('undoSeconds'));
+  assert.ok(webApp.includes('.uw-skel-wrap') && webApp.includes('.uw-skel-card'));
+
+  const launch = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert.ok(launch.includes('id="launchSkeleton"') && launch.includes('Gathering from four spreadsheets; this usually takes 10 to 20 seconds.'));
+  assert.ok(launch.includes('Still working…') && launch.includes('25000'));
+
+  const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  assert.ok(wb.includes('id="wbSkeleton"') && wb.includes('Gathering from four spreadsheets; this usually takes 10 to 20 seconds.'));
+  assert.ok(wb.includes('Still working…') && wb.includes('25000'));
+  ['tabCntApps', 'tabCntFill', 'tabCntAsg', 'tabCntJd', 'tabCntCheckIns', 'tabCntEvals'].forEach(id => {
+    assert.ok(wb.includes('id="' + id + '">–</span>'), 'Workbench tab ' + id + ' must initialize to "–" instead of "0"');
+  });
+});
+
+test('AV3-2: Layout-only sessionStorage & google.script.history.replace state memory on Workbench, ASE Doc, and Launch', () => {
+  const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  assert.ok(wb.includes('google.script.history.replace(null, params)'), 'Workbench updates address via google.script.history.replace');
+  assert.ok(wb.includes("'uw_wb_tab_'") && wb.includes('readSavedWbTab(ACTIVE_CYCLE_ID)'));
+  assert.ok(wb.includes('if (WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1)') && wb.includes('else if (SAVED_SESSION_TAB)'),
+    'Workbench tab precedence: explicit URL ?tab= > sessionStorage > Wave AS default');
+
+  const ase = fs.readFileSync(path.join(appDir, 'AseDocPage.html'), 'utf8');
+  assert.ok(ase.includes("const ASE_TAB_STORAGE_KEY = 'uw_asedoc_tab'") && ase.includes('function restoreAseTab()'));
+
+  const launch = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert.ok(launch.includes("'uw_launch_expanded_'") && launch.includes('saveExpandedTasksState()') && launch.includes('restoreExpandedTasksForCycle(ACTIVE_CYCLE_ID)'));
+});

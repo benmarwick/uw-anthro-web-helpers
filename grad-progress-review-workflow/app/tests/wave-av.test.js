@@ -223,3 +223,34 @@ test('AV2-2: ReviewRelease, Program, RosterPage, and GpaTodosPage Part 2 feature
   assert.ok(todos.includes('No to-dos match the current filters.'), 'Filter miss copy preserved for real filters');
   assert.ok(todos.includes("uwPlainError(err, 'load advising to-dos')"));
 });
+
+// ============================================================================
+// Wave AV Part 3 Tests — Waiting Feels Shorter & Movement Feels Smooth (14–17)
+// ============================================================================
+
+test('AV3-1: Graduate Review smooth 150ms toasts pause on hover/focus and align Undo lifetimes', () => {
+  const styles = fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8');
+  assert.ok(styles.includes('.uw-toast.is-in') && styles.includes('.uw-toast.is-out') && styles.includes('150ms'));
+
+  const common = fs.readFileSync(path.join(appDir, 'Common.html'), 'utf8');
+  assert.ok(common.includes("el.addEventListener('mouseenter'") && common.includes("el.addEventListener('focusin'"));
+  assert.ok(common.includes('pauseTimer') && common.includes('resumeTimer') && common.includes('hasUndo ? 8000'));
+});
+
+test('AV3-2: Advising To-Dos remembers layout-only state (excluding #todoSearch), fades done rows with Undo toast, and clears quick-add', () => {
+  const todos = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  assert.ok(todos.includes("const TODOS_LAYOUT_KEY = 'uw_gpatodos_layout_v1'"));
+  assert.ok(todos.includes('saveTodosLayoutState()') && todos.includes('restoreTodosLayoutState()'));
+  // Explicitly verify #todoSearch is NOT saved to sessionStorage
+  const saveFn = todos.slice(todos.indexOf('function saveTodosLayoutState()'), todos.indexOf('function restoreTodosLayoutState()'));
+  assert.ok(!saveFn.includes('todoSearch') && !saveFn.includes('TODO_COL_FILTERS'), 'sessionStorage layout must exclude search/student text');
+
+  // Fade-out + Undo toast on Completed
+  assert.ok(todos.includes('tr.todo-fading-out') && todos.includes('200ms'));
+  assert.ok(todos.includes("uwToast('Marked done'") && todos.includes('undoTodoCompletion(todoId, prevStatus)'));
+
+  // Quick-add clears student search + selector and toasts naming the student
+  const qaFn = todos.slice(todos.indexOf('function submitQuickAddNote'), todos.indexOf('function undoTodoCompletion'));
+  assert.ok(qaFn.includes("document.getElementById('qaStudentSearch')") && qaFn.includes("populateQuickAddStudents('')"));
+  assert.ok(qaFn.includes("uwToast('Saved advising note for ' + stuDisplay + '.'"));
+});

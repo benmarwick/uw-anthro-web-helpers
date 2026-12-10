@@ -288,19 +288,40 @@
       }
     }
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => {
-          b.classList.remove('active');
-          b.setAttribute('aria-selected', 'false');
-        });
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        btn.setAttribute('aria-selected', 'true');
-        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
-        if (btn.dataset.tab === 'history') loadHistory();
+    const ASE_TAB_STORAGE_KEY = 'uw_asedoc_tab';
+    const ASE_VALID_TABS = ['courses', 'criteria', 'part1', 'history'];
+
+    function activateAseTab(tabId, skipSave) {
+      const target = ASE_VALID_TABS.indexOf(tabId) !== -1 ? tabId : 'courses';
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b.dataset.tab === target;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
       });
+      document.querySelectorAll('.panel').forEach(p => {
+        p.classList.toggle('active', p.id === 'panel-' + target);
+      });
+      if (!skipSave) {
+        try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(ASE_TAB_STORAGE_KEY, target); } catch (e) {}
+      }
+      if (target === 'history') loadHistory();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => { activateAseTab(btn.dataset.tab); });
     });
+
+    (function restoreAseTab() {
+      const sec = String((document.getElementById('aseMain') && document.getElementById('aseMain').dataset.section) || '').trim();
+      if (sec) return;
+      try {
+        if (typeof sessionStorage === 'undefined') return;
+        const saved = String(sessionStorage.getItem(ASE_TAB_STORAGE_KEY) || '').trim();
+        if (ASE_VALID_TABS.indexOf(saved) !== -1 && saved !== 'courses') {
+          activateAseTab(saved, true);
+        }
+      } catch (e) {}
+    })();
 
     function renderCourses() {
       if (!STATE) return;

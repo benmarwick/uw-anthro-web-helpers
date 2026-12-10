@@ -300,13 +300,13 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .live-dot-pulse { animation: none; }
-      .stage-tip.uw-check-pop { animation: none; }
+      tr.uw-check-pop .stage-tip { animation: none; }
     }
     @keyframes uwCheckPop {
       0% { background: #C2DFCE; color: #1B5E38; }
       100% { background: transparent; }
     }
-    .stage-tip.uw-check-pop { border-radius: 3px; padding: 1px 4px; animation: uwCheckPop 0.2s ease-out; }
+    tr.uw-check-pop .stage-tip { border-radius: 3px; padding: 1px 4px; animation: uwCheckPop 0.2s ease-out; }
     .qfill-done-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 700; background: #EDF6F0; color: #1B5E38; border: 1px solid #C2DFCE; margin-left: 4px; }
     .uw-reflection-card { background: #EDF6F0; border: 1px solid #C2DFCE; border-left: 4px solid #1B5E38; border-radius: 6px; padding: 14px 16px; color: #1F2933; font-size: 13.5px; line-height: 1.5; }
     .uw-reflection-card h3 { margin: 0 0 6px; font-size: 15px; color: #1B5E38; }
@@ -1139,6 +1139,20 @@
     <div id="safeModeBanner" role="alert"></div>
     <div id="globalBanner" role="status" aria-live="polite"></div>
 
+    <!-- Wave AV Part 3: One calm page-shaped skeleton while initial Launch data loads -->
+    <div id="launchSkeleton" class="uw-skel-wrap" role="status" aria-live="polite">
+      <div id="launchSkelStatus" class="uw-skel-status"><span class="uw-spin" aria-hidden="true"></span><span>Gathering from four spreadsheets; this usually takes 10 to 20 seconds.</span></div>
+      <div class="uw-skel-grid">
+        <div class="uw-skel-card"><div class="uw-skel-bar w60"></div><div class="uw-skel-bar h18 w85"></div><div class="uw-skel-bar w40"></div></div>
+        <div class="uw-skel-card"><div class="uw-skel-bar w60"></div><div class="uw-skel-bar h18 w85"></div><div class="uw-skel-bar w40"></div></div>
+        <div class="uw-skel-card"><div class="uw-skel-bar w60"></div><div class="uw-skel-bar h18 w85"></div><div class="uw-skel-bar w40"></div></div>
+      </div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+    </div>
+
     <!-- 1B. LIVE STATUS MONITORS STRIP + SEPARATE ANNUAL & QUARTERLY WORKFLOW PROGRESS TRACKS (WAVE G7 / H6 / U3 / Z5) -->
     <div class="monitors-hdr-row">
       <div class="monitors-hdr-left">
@@ -1148,7 +1162,7 @@
       <div id="workflowProgressInline" class="wf-inline-wrap" role="navigation" aria-label="Annual and quarterly workflow progress timelines"></div>
     </div>
     <div class="monitors-grid" id="healthMonitorsStrip">
-      <div class="monitor-card"><span class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading status monitors...</span></div>
+      <div class="monitor-card"><span class="muted">Loading status monitors…</span></div>
     </div>
 
     <!-- 1C. FOCUS NOW SPOTLIGHT CARD -->
@@ -1175,7 +1189,7 @@
           </tr>
         </thead>
         <tbody id="workflowStageBody">
-          <tr><td colspan="6" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading the task table...</td></tr>
+          <tr><td colspan="6" class="muted">Loading the task table…</td></tr>
         </tbody>
       </table>
 
@@ -1562,6 +1576,35 @@
       span.textContent = age === 'never' ? '' : ('· last refreshed ' + age);
     }
 
+    let RESTORED_EXPANDED_CYCLE = '';
+
+    function launchExpandedStorageKey(cid) {
+      return 'uw_launch_expanded_' + String(cid || ACTIVE_CYCLE_ID || 'default').trim();
+    }
+
+    function saveExpandedTasksState() {
+      try {
+        if (typeof sessionStorage === 'undefined') return;
+        const openKeys = Object.keys(EXPANDED_TASKS).filter(k => Boolean(EXPANDED_TASKS[k]));
+        sessionStorage.setItem(launchExpandedStorageKey(ACTIVE_CYCLE_ID), JSON.stringify(openKeys));
+      } catch (e) {}
+    }
+
+    function restoreExpandedTasksForCycle(cid) {
+      const target = String(cid || ACTIVE_CYCLE_ID || '').trim();
+      if (!target || RESTORED_EXPANDED_CYCLE === target) return;
+      RESTORED_EXPANDED_CYCLE = target;
+      try {
+        if (typeof sessionStorage === 'undefined') return;
+        const raw = sessionStorage.getItem(launchExpandedStorageKey(target));
+        if (!raw) return;
+        const keys = JSON.parse(raw);
+        if (Array.isArray(keys)) {
+          keys.forEach(k => { if (typeof k === 'string' && k.trim()) EXPANDED_TASKS[k.trim()] = true; });
+        }
+      } catch (e) {}
+    }
+
     function toggleTaskExpand(key, forceOpen) {
       EXPANDED_TASKS[key] = (forceOpen === true) ? true : !EXPANDED_TASKS[key];
       const detRow = document.getElementById('taskDetail_' + key);
@@ -1571,6 +1614,7 @@
       if (detRow) detRow.style.display = open ? '' : 'none';
       if (mainRow) mainRow.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (chev) chev.textContent = open ? '▾' : '▸';
+      saveExpandedTasksState();
     }
 
     // Wave AP9: while Safe Mode or a dry-run year is on, the Safe Mode banner links to "Promote to Live",
@@ -4344,6 +4388,9 @@
       detectNewlyCompletedTasks(d);
       DASH = d;
       ACTIVE_CYCLE_ID = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
+      restoreExpandedTasksForCycle(ACTIVE_CYCLE_ID);
+      const skelEl = document.getElementById('launchSkeleton');
+      if (skelEl) skelEl.style.display = 'none';
       dropKeptFieldEditsIfCycleChanged(ACTIVE_CYCLE_ID);
       document.body.setAttribute('data-cycle', ACTIVE_CYCLE_ID);
       const appUrl = d.appUrl;
@@ -5379,9 +5426,9 @@
           : '<a class="portal-link" target="_blank" rel="noopener" href="' + esc(rowHref) + '" onclick="event.stopPropagation()"' + tipAttrs(portalTip) + '>' + esc(portalLbl) + ' →</a>';
 
         const rowClsByActivity = { in_progress: ' is-in-progress', completed: ' is-completed', moved_on: ' is-moved-on' };
-        const rowCls = 'task-row' + (rowClsByActivity[actState] || '');
+        const rowCls = 'task-row' + (rowClsByActivity[actState] || '') + (justEarned ? ' uw-check-pop' : '');
         return '<tr id="taskRow_' + esc(t.key) + '" class="' + rowCls + '" tabindex="0" role="button" aria-expanded="' + (isOpen ? 'true' : 'false') + '" onclick="toggleTaskExpand(\'' + esc(t.key) + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();toggleTaskExpand(\'' + esc(t.key) + '\');}">' +
-          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip' + (justEarned ? ' uw-check-pop' : '') + '"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
+          '<td><span id="taskChev_' + esc(t.key) + '" class="task-chev">' + (isOpen ? '▾' : '▸') + '</span><span class="stage-tip"' + tipAttrs(stepTip) + '>' + doneMark + esc(codeLbl) + ': ' + esc(t.label) + '</span>' + handMarkHtml + movedOnHtml + statusToggleHtml + overrideSelectHtml + '</td>' +
           '<td>' + enhanceMetricSvg(dispBullet, barTip) + '</td>' +
           '<td class="workflow-frac">' + dispDone + ' / ' + dispTotal + '</td>' +
           '<td class="workflow-pct">' + dispPct + '%</td>' +
@@ -5523,15 +5570,26 @@
         .setWorkflowTaskStatusOverride(cid, taskKey, nextStatus);
     }
 
+    let LAUNCH_STILL_WORKING_TIMER = null;
+
     function loadDashboard(cycleId, triggerBtn) {
       if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
         ACTIVE_CYCLE_ID = String(cycleId).trim();
       }
       const busyTarget = triggerBtn || 'refreshStatusBtn';
       setBtnBusy(busyTarget, true);
+      if (LAUNCH_STILL_WORKING_TIMER) { clearTimeout(LAUNCH_STILL_WORKING_TIMER); LAUNCH_STILL_WORKING_TIMER = null; }
+      const skelStatus = document.getElementById('launchSkelStatus');
+      if (skelStatus && !DASH) {
+        LAUNCH_STILL_WORKING_TIMER = setTimeout(() => {
+          const st = document.getElementById('launchSkelStatus');
+          if (st) st.innerHTML = '<span class="uw-spin" aria-hidden="true"></span><span>Still working…</span>';
+        }, 25000);
+      }
       const askedAt = Date.now();
       google.script.run
         .withSuccessHandler(d => {
+          if (LAUNCH_STILL_WORKING_TIMER) { clearTimeout(LAUNCH_STILL_WORKING_TIMER); LAUNCH_STILL_WORKING_TIMER = null; }
           const arrivedAt = Date.now();
           setBtnBusy(busyTarget, false);
           renderDashboard(d);
@@ -5539,8 +5597,11 @@
           if (window.uwShowLoadTiming) { window.UW_LAST_LOAD_DATA = d; window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now()); }
         })
         .withFailureHandler(e => {
+          if (LAUNCH_STILL_WORKING_TIMER) { clearTimeout(LAUNCH_STILL_WORKING_TIMER); LAUNCH_STILL_WORKING_TIMER = null; }
+          const skel = document.getElementById('launchSkeleton');
+          if (skel) skel.style.display = 'none';
           setBtnBusy(busyTarget, false);
-          setGlobalBanner('alert', 'Launch could not load: ' + e.message);
+          setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load Launch') : ('Launch could not load: ' + e.message));
         })
         .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }

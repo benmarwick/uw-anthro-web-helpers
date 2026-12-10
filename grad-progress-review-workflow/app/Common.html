@@ -51,24 +51,59 @@
     uwEnsureShell_(); opts = opts || {};
     var stack = document.getElementById('uwToastStack');
     var el = document.createElement('div'); el.className = 'uw-toast ' + (opts.type || 'info');
+    var closed = false, timerId = null, startedAt = 0, remaining = 0, pausedHover = false, pausedFocus = false;
+    function dismiss() {
+      if (closed) return;
+      closed = true;
+      if (timerId) { clearTimeout(timerId); timerId = null; }
+      if (typeof uwPrefersReducedMotion === 'function' && uwPrefersReducedMotion()) {
+        if (el.parentNode) el.remove();
+        return;
+      }
+      el.classList.remove('is-in');
+      el.classList.add('is-out');
+      setTimeout(function () { if (el.parentNode) el.remove(); }, 150);
+    }
     var head = document.createElement('div'); head.className = 'uw-toast-head';
     var txt = document.createElement('div'); txt.textContent = String(msg || '');
     var cls = document.createElement('button'); cls.type = 'button'; cls.className = 'uw-toast-close'; cls.setAttribute('aria-label', 'Dismiss notification'); cls.innerHTML = '&times;';
-    cls.onclick = function () { el.remove(); };
+    cls.onclick = dismiss;
     head.appendChild(txt); head.appendChild(cls); el.appendChild(head);
+    var hasUndo = false;
     if (opts.actions && opts.actions.length) {
       var bar = document.createElement('div'); bar.className = 'uw-toast-actions';
       opts.actions.forEach(function (a) {
+        if (a && /undo/i.test(String(a.label || ''))) hasUndo = true;
         var node;
         if (a.href) { node = document.createElement('a'); node.href = a.href; if (a.newTab) { node.target = '_blank'; node.rel = 'noopener'; } node.textContent = a.label; }
-        else { node = document.createElement('button'); node.type = 'button'; node.textContent = a.label; node.onclick = function () { if (a.onClick) a.onClick(); el.remove(); }; }
+        else { node = document.createElement('button'); node.type = 'button'; node.textContent = a.label; node.onclick = function () { if (a.onClick) a.onClick(); dismiss(); }; }
         bar.appendChild(node);
       });
       el.appendChild(bar);
     }
     stack.appendChild(el);
-    var ms = opts.duration != null ? opts.duration : (opts.type === 'bad' || (opts.actions && opts.actions.length) ? 0 : 5500);
-    if (ms > 0) setTimeout(function () { if (el.parentNode) el.remove(); }, ms);
+    if (typeof uwPrefersReducedMotion === 'function' && uwPrefersReducedMotion()) el.classList.add('is-in');
+    else setTimeout(function () { el.classList.add('is-in'); }, 10);
+    var ms = opts.duration != null ? opts.duration : (opts.undoSeconds != null ? Number(opts.undoSeconds) * 1000 : (opts.type === 'bad' ? 0 : (hasUndo ? 8000 : (opts.actions && opts.actions.length ? 0 : 5500))));
+    function startTimer(d) {
+      if (closed || d <= 0) return;
+      remaining = d; startedAt = Date.now();
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(dismiss, d);
+    }
+    function pauseTimer() {
+      if (timerId) { clearTimeout(timerId); timerId = null; remaining = Math.max(1500, remaining - (Date.now() - startedAt)); }
+    }
+    function resumeTimer() {
+      if (!pausedHover && !pausedFocus && remaining > 0) startTimer(remaining);
+    }
+    if (ms > 0) {
+      el.addEventListener('mouseenter', function () { pausedHover = true; pauseTimer(); });
+      el.addEventListener('mouseleave', function () { pausedHover = false; resumeTimer(); });
+      el.addEventListener('focusin', function () { pausedFocus = true; pauseTimer(); });
+      el.addEventListener('focusout', function () { pausedFocus = false; resumeTimer(); });
+      startTimer(ms);
+    }
     return el;
   }
   function uwConfirm(opts) {

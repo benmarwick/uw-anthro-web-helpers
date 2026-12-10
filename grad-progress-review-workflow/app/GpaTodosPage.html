@@ -529,6 +529,8 @@
     }
     @keyframes uwSpin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
+    tr.todo-fading-out { opacity: 0; transition: opacity 200ms ease; }
+    @media (prefers-reduced-motion: reduce) { tr.todo-fading-out { transition: none; } }
   </style>
 </head>
 <body class="theme-admin wide-admin">
@@ -787,6 +789,50 @@
       });
     })();
 
+    const TODOS_LAYOUT_KEY = 'uw_gpatodos_layout_v1';
+    const TODO_VALID_STATUS_TABS = ['ALL', 'Not started', 'In progress', 'Completed'];
+    const TODO_VALID_SORT_COLS = ['status', 'student', 'task', 'dueDate', 'meetingDate'];
+
+    function saveTodosLayoutState() {
+      try {
+        if (typeof sessionStorage === 'undefined') return;
+        sessionStorage.setItem(TODOS_LAYOUT_KEY, JSON.stringify({
+          statusFilter: ACTIVE_STATUS_FILTER,
+          sortCol: TODO_SORT.col,
+          sortDir: TODO_SORT.dir,
+          showColFilters: Boolean(SHOW_COL_FILTERS)
+        }));
+      } catch (e) {}
+    }
+
+    function restoreTodosLayoutState() {
+      try {
+        if (typeof sessionStorage === 'undefined') return;
+        const raw = sessionStorage.getItem(TODOS_LAYOUT_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || typeof saved !== 'object') return;
+        if (TODO_VALID_STATUS_TABS.indexOf(saved.statusFilter) !== -1) {
+          ACTIVE_STATUS_FILTER = saved.statusFilter;
+          const bar = document.getElementById('todoFilterBar');
+          if (bar && bar.querySelectorAll) {
+            bar.querySelectorAll('.filter-btn').forEach(btn => {
+              btn.classList.toggle('active', btn.getAttribute('data-status') === ACTIVE_STATUS_FILTER);
+            });
+          }
+        }
+        if (TODO_VALID_SORT_COLS.indexOf(saved.sortCol) !== -1) {
+          TODO_SORT.col = saved.sortCol;
+          TODO_SORT.dir = saved.sortDir === -1 ? -1 : 1;
+        }
+        if (typeof saved.showColFilters === 'boolean') {
+          SHOW_COL_FILTERS = saved.showColFilters;
+          const btn = document.getElementById('btnToggleColFilters');
+          if (btn) btn.setAttribute('aria-pressed', SHOW_COL_FILTERS ? 'true' : 'false');
+        }
+      } catch (e) {}
+    }
+
     function toggleColFilters() {
       SHOW_COL_FILTERS = !SHOW_COL_FILTERS;
       const btn = document.getElementById('btnToggleColFilters');
@@ -794,6 +840,7 @@
       document.querySelectorAll('#todoTableContainer table, #recentNotesContainer table').forEach(tbl => {
         tbl.classList.toggle('show-col-filters', SHOW_COL_FILTERS);
       });
+      saveTodosLayoutState();
     }
 
     const TODO_SORT = { col: 'status', dir: 1 };
@@ -1084,6 +1131,7 @@
           btn.classList.toggle('active', btn.getAttribute('data-status') === ACTIVE_STATUS_FILTER);
         });
       }
+      saveTodosLayoutState();
       renderTodosTable();
     }
 
@@ -1149,6 +1197,7 @@
       if (taskText) todoItems.push({ taskText: taskText, dueDate: dueDate });
 
       const stuObj = (PAGE_DATA.studentsList || []).find(s => s.email === studentEmail);
+      const stuDisplay = (stuObj && stuObj.name) ? stuObj.name : studentEmail;
       setBtnBusy(btn, true, 'Saving...');
       if (statusEl) { statusEl.className = 'save-state'; statusEl.textContent = ''; }
       google.script.run
@@ -1157,7 +1206,12 @@
           if (noteEl) noteEl.value = '';
           if (todoEl) todoEl.value = '';
           if (dueEl) dueEl.value = '';
-          if (statusEl) { statusEl.className = 'save-state ok'; statusEl.textContent = 'Saved meeting note.'; }
+          const searchEl = document.getElementById('qaStudentSearch');
+          if (searchEl) searchEl.value = '';
+          populateQuickAddStudents('');
+          if (stuEl && !STUDENT_FILTER) stuEl.value = '';
+          if (statusEl) { statusEl.className = 'save-state ok'; statusEl.textContent = 'Saved meeting note for ' + stuDisplay + '.'; }
+          if (typeof uwToast === 'function') uwToast('Saved advising note for ' + stuDisplay + '.', { type: 'ok' });
           loadTodos();
         })
         .withFailureHandler(err => {
@@ -1174,7 +1228,27 @@
         });
     }
 
+    function undoTodoCompletion(todoId, prevStatus) {
+      const targetStatus = prevStatus || 'Not started';
+      google.script.run
+        .withSuccessHandler(() => {
+          const item = (PAGE_DATA.todos || []).find(t => t.todoId === todoId);
+          if (item) item.status = targetStatus;
+          recomputeCounts();
+          renderRecentNotesRowsOnly();
+          renderTodosTable();
+          if (typeof uwToast === 'function') uwToast('Restored to-do to "' + targetStatus + '".', { type: 'ok', duration: 4000 });
+        })
+        .withFailureHandler(err => {
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(err, 'undo that status change') : (err && err.message ? err.message : String(err));
+          if (typeof uwToast === 'function') uwToast(plain, { type: 'bad' });
+        })
+        .updateGpaTodoStatus(todoId, targetStatus);
+    }
+
     function onTodoStatusChange(sel, todoId) {
+      const itemBefore = (PAGE_DATA.todos || []).find(t => t.todoId === todoId);
+      const prevStatus = (itemBefore && itemBefore.status) || 'Not started';
       const nextStatus = sel.value;
       sel.className = 'status-select ' + statusSelectClass(nextStatus);
       const stateEl = document.getElementById('saveState_' + todoId);
@@ -1190,8 +1264,23 @@
           if (item) item.status = nextStatus;
           recomputeCounts();
           renderRecentNotesRowsOnly();
-          if (OVERDUE_ONLY || (ACTIVE_STATUS_FILTER !== 'ALL' && ACTIVE_STATUS_FILTER !== nextStatus)) {
-            renderTodosTable();
+          if (nextStatus === 'Completed' && prevStatus !== 'Completed' && typeof uwToast === 'function') {
+            uwToast('Marked done', {
+              type: 'ok',
+              duration: 8000,
+              actions: [{ label: 'Undo', onClick: () => undoTodoCompletion(todoId, prevStatus) }]
+            });
+          }
+          const leavesView = OVERDUE_ONLY || (ACTIVE_STATUS_FILTER !== 'ALL' && ACTIVE_STATUS_FILTER !== nextStatus);
+          if (leavesView) {
+            const rowEl = sel && sel.closest ? sel.closest('tr') : null;
+            const reduced = typeof uwPrefersReducedMotion === 'function' && uwPrefersReducedMotion();
+            if (rowEl && !reduced) {
+              rowEl.classList.add('todo-fading-out');
+              setTimeout(() => { renderTodosTable(); }, 200);
+            } else {
+              renderTodosTable();
+            }
             return;
           }
           if (stateEl) { stateEl.className = 'save-state ok'; stateEl.textContent = 'Saved'; }
@@ -1207,6 +1296,7 @@
     function toggleTodoSort(col) {
       if (TODO_SORT.col === col) TODO_SORT.dir = -TODO_SORT.dir;
       else { TODO_SORT.col = col; TODO_SORT.dir = (col === 'meetingDate' || col === 'dueDate') ? -1 : 1; }
+      saveTodosLayoutState();
       renderTodosTable();
     }
 
@@ -1972,6 +2062,7 @@
       const emailEl = document.getElementById('hdrViewerEmail');
       if (emailEl) emailEl.textContent = INITIAL_DATA.viewerEmail;
     }
+    restoreTodosLayoutState();
     loadTodos();
   </script>
 </body>

@@ -165,7 +165,9 @@
   #uwGlobalTooltip { position: fixed; z-index: 99999; max-width: 340px; background: #1f2933; color: #fff; padding: 8px 11px; border-radius: 4px; font-size: 12px; line-height: 1.45; box-shadow: 0 6px 20px rgba(15,23,42,0.28); pointer-events: none; opacity: 0; transition: opacity 0.12s; border-left: 3px solid var(--gold-soft); }
   #uwGlobalTooltip.visible { opacity: 1; }
   #uwToastStack { position: fixed; right: 18px; bottom: 18px; z-index: 99990; display: flex; flex-direction: column; gap: 8px; max-width: 400px; width: calc(100vw - 36px); }
-  .uw-toast { background: #fff; color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--theme); border-radius: 4px; padding: 11px 14px; box-shadow: 0 8px 24px rgba(15,23,42,0.16); font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 8px; }
+  .uw-toast { background: #fff; color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--theme); border-radius: 4px; padding: 11px 14px; box-shadow: 0 8px 24px rgba(15,23,42,0.16); font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 8px; opacity: 0; transform: translateY(8px); transition: opacity 150ms ease, transform 150ms ease; }
+  .uw-toast.is-in { opacity: 1; transform: translateY(0); }
+  .uw-toast.is-out { opacity: 0; transform: translateY(4px); }
   .uw-toast.ok { border-left-color: var(--ok); background: var(--ok-bg); }
   .uw-toast.warn { border-left-color: var(--warn); background: var(--warn-bg); }
   .uw-toast.bad { border-left-color: var(--bad); background: var(--bad-bg); }

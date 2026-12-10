@@ -540,7 +540,19 @@
   </header>
 
   <main>
-    <div id="guardrailBar" class="guardrail ok"><span class="uw-spin" aria-hidden="true"></span>Checking guaranteed funding coverage...</div>
+    <div id="guardrailBar" class="guardrail ok">Loading guaranteed funding coverage…</div>
+    <div id="wbSkeleton" class="uw-skel-wrap" role="status" aria-live="polite">
+      <div id="wbSkelStatus" class="uw-skel-status"><span class="uw-spin" aria-hidden="true"></span><span>Gathering from four spreadsheets; this usually takes 10 to 20 seconds.</span></div>
+      <div class="uw-skel-grid">
+        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
+        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
+        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
+        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
+      </div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+      <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
+    </div>
     <div id="wbMilestonesSlot"></div>
     <div id="uwDirtyBar" role="status" aria-live="polite">
       <span id="uwDirtyBarText"><strong>Unsaved edits:</strong> none.</span>
@@ -553,13 +565,13 @@
 
     <!-- Wave AS item 3: tabs in the order the work is done. -->
     <div class="tab-strip" role="tablist">
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="applications" onclick="switchTab('applications')">Applications (<span id="tabCntApps">0</span>)</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">0</span>)</button>
-      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="applications" onclick="switchTab('applications')">Applications (<span id="tabCntApps">–</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="fill" onclick="switchTab('fill')">Course Fill &amp; Ranked Pool (<span id="tabCntFill">–</span>)</button>
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="assignments" onclick="switchTab('assignments')">Assignments (<span id="tabCntAsg">–</span>)</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-tab="summary" onclick="switchTab('summary')">Allocation Summary</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="jds" onclick="switchTab('jds')">Job Descriptions (<span id="tabCntJd">0</span>)</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="checkins" onclick="switchTab('checkins')">Mid-Quarter Check-Ins (<span id="tabCntCheckIns">0</span>)</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evals" onclick="switchTab('evals')">TA Evaluations (<span id="tabCntEvals">0</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="jds" onclick="switchTab('jds')">Job Descriptions (<span id="tabCntJd">–</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="checkins" onclick="switchTab('checkins')">Mid-Quarter Check-Ins (<span id="tabCntCheckIns">–</span>)</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evals" onclick="switchTab('evals')">TA Evaluations (<span id="tabCntEvals">–</span>)</button>
     </div>
 
     <!-- TAB 0: APPLICATIONS RECEIVED (WAVE AM6) -->
@@ -677,7 +689,7 @@
         </div>
         <table>
           <thead id="assignHead"></thead>
-          <tbody id="assignBody"><tr><td colspan="8"><span class="uw-spin" aria-hidden="true"></span>Loading assignments...</td></tr></tbody>
+          <tbody id="assignBody"><tr><td colspan="8" class="muted">Loading assignments…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -707,7 +719,7 @@
             <option value="ZERO_WAITLIST">Zero Waitlist Buffer</option>
           </select>
         </div>
-        <div id="fillTable"><span class="uw-spin" aria-hidden="true"></span>Loading course fill rates...</div>
+        <div id="fillTable" class="muted">Loading course fill rates…</div>
       </div>
     </section>
 
@@ -1515,9 +1527,33 @@
         esc(label) + '<span class="sort-arrow">' + arrow + '</span></th>';
     }
 
+    function wbTabStorageKey(cid) {
+      return 'uw_wb_tab_' + String(cid || ACTIVE_CYCLE_ID || 'default').trim();
+    }
+
+    function readSavedWbTab(cid) {
+      try {
+        if (typeof sessionStorage === 'undefined') return '';
+        const t = String(sessionStorage.getItem(wbTabStorageKey(cid)) || '').trim().toLowerCase();
+        return (typeof WB_TAB_IDS !== 'undefined' && WB_TAB_IDS.indexOf(t) !== -1) ? t : '';
+      } catch (e) { return ''; }
+    }
+
     // chosenAutomatically is true only when the page itself picks the opening tab.
     function switchTab(tabName, chosenAutomatically) {
-      if (!chosenAutomatically) PERSON_CHOSE_TAB = true;
+      if (!chosenAutomatically) {
+        PERSON_CHOSE_TAB = true;
+        try {
+          if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(wbTabStorageKey(ACTIVE_CYCLE_ID), String(tabName || ''));
+        } catch (e) {}
+        try {
+          if (typeof google !== 'undefined' && google.script && google.script.history && typeof google.script.history.replace === 'function') {
+            const params = { view: 'workbench', tab: String(tabName || '') };
+            if (ACTIVE_CYCLE_ID) params.cycle = String(ACTIVE_CYCLE_ID);
+            google.script.history.replace(null, params);
+          }
+        } catch (e) {}
+      }
       ACTIVE_TAB = tabName;
       document.querySelectorAll('.tab-btn').forEach(b => {
         const on = b.dataset.tab === tabName;
@@ -6394,10 +6430,22 @@
       }).join('');
     }
 
+    let WB_STILL_WORKING_TIMER = null;
+
     function loadWorkbench(cycleId, triggerBtn, onDone) {
       const target = String(cycleId || ACTIVE_CYCLE_ID || '').trim() || null;
+      if (WB_STILL_WORKING_TIMER) { clearTimeout(WB_STILL_WORKING_TIMER); WB_STILL_WORKING_TIMER = null; }
+      if (!WB) {
+        WB_STILL_WORKING_TIMER = setTimeout(() => {
+          const st = document.getElementById('wbSkelStatus');
+          if (st) st.innerHTML = '<span class="uw-spin" aria-hidden="true"></span><span>Still working…</span>';
+        }, 25000);
+      }
       const askedAt = Date.now();
       google.script.run.withSuccessHandler(d => {
+        if (WB_STILL_WORKING_TIMER) { clearTimeout(WB_STILL_WORKING_TIMER); WB_STILL_WORKING_TIMER = null; }
+        const skel = document.getElementById('wbSkeleton');
+        if (skel) skel.style.display = 'none';
         const arrivedAt = Date.now();
         if (triggerBtn) setBtnBusy(triggerBtn, false);
         applyWorkbenchData(d);
@@ -6405,8 +6453,11 @@
         if (window.uwShowLoadTiming) { window.UW_LAST_LOAD_DATA = d; window.uwShowLoadTiming(d.loadTiming, askedAt, arrivedAt, Date.now()); }
         if (typeof onDone === 'function') onDone(d);
       }).withFailureHandler(e => {
+        if (WB_STILL_WORKING_TIMER) { clearTimeout(WB_STILL_WORKING_TIMER); WB_STILL_WORKING_TIMER = null; }
+        const skel = document.getElementById('wbSkeleton');
+        if (skel) skel.style.display = 'none';
         if (triggerBtn) setBtnBusy(triggerBtn, false);
-        setActionBanner('err', 'The Workbench could not load its data: ' + (e && e.message ? e.message : String(e)));
+        setActionBanner('err', typeof uwPlainError === 'function' ? uwPlainError(e, 'load the Workbench') : ('The Workbench could not load its data: ' + (e && e.message ? e.message : String(e))));
       }).getWorkbenchData(target);
     }
 
@@ -6429,9 +6480,12 @@
       } catch (_) { return ''; }
     })();
     const INIT_TAB_TARGET = INIT_TAB_ATTR || INIT_TAB_PARAM || (INIT_HASH ? INIT_HASH.replace(/^#/, '') : '');
-    // Wave AS item 3: any tab can be named in the address, and a tab named there is kept.
+    // Precedence (Wave AV Part 3): explicit URL ?tab= > sessionStorage for same academic year > Wave AS default.
+    const SAVED_SESSION_TAB = readSavedWbTab(ACTIVE_CYCLE_ID);
     if (WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1) {
       switchTab(INIT_TAB_TARGET);
+    } else if (SAVED_SESSION_TAB) {
+      switchTab(SAVED_SESSION_TAB);
     }
     load();
   </script>

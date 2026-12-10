@@ -149,7 +149,7 @@ test('AP2: setGlobalBanner shows an error even after the banner was hidden, and 
   assert(!/gb\.style\.display\s*=\s*'none'/.test(html), 'No code may hide #globalBanner with an inline style');
   assert(!/getElementById\('globalBanner'\)[\s\S]{0,80}\.className\s*=/.test(html.replace(fnSrc, '')),
     'Every banner write must go through setGlobalBanner');
-  assert(html.includes("setGlobalBanner('alert', 'Launch could not load: ' + e.message)"));
+  assert(html.includes("setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load Launch')"));
   assert(html.includes("setGlobalBanner('alert', 'Could not update workflow status: ' + e.message)"));
 });
 
