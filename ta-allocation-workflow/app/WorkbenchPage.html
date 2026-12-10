@@ -633,6 +633,7 @@
           </select>
           <select id="appFlagFilter" onchange="renderApplicationsTable()">
             <option value="ALL">All Applicants</option>
+            <option value="SUBMITTED_LATE">Submitted Late</option>
             <option value="SENIORITY_MISMATCH">Seniority Check vs. MyGrad</option>
             <option value="POLICY_37">Policy 3.7 Alert</option>
             <option value="HAS_NOTES">Has Additional Notes</option>
@@ -5940,6 +5941,7 @@
         if (fuF === 'NEEDS_REVIEW' && !applicationFundingNeedsCheck(r)) return false;
         if (fuF === 'VERIFIED' && !applicationFundingIsConfirmed(r)) return false;
         if (qtrF !== 'ALL' && (!Array.isArray(r.availQuarters) || r.availQuarters.indexOf(qtrF) === -1)) return false;
+        if (flgF === 'SUBMITTED_LATE' && !r.isLate) return false;
         if (flgF === 'SENIORITY_MISMATCH' && !r.seniorityMismatch) return false;
         if (flgF === 'POLICY_37' && !r.policy37Alert) return false;
         if (flgF === 'HAS_NOTES' && !r.additionalDetails) return false;
@@ -6181,7 +6183,9 @@
         '<div class="app-detail-box">' +
           '<h4>Profile, Standing &amp; Links</h4>' +
           '<div class="app-detail-kv"><strong>Application:</strong> ' + esc(statusWords(r.status) || '—') + '<span class="uw-adv-only"> · <strong>Application ID:</strong> ' + esc(r.applicationId || '—') + '</span></div>' +
-          '<div class="app-detail-kv"><strong>Submitted:</strong> ' + esc(formatAppTimestampShort(r.submittedAt)) + ' · <strong>Updated:</strong> ' + esc(formatAppTimestampShort(r.updatedAt)) + '</div>' +
+          '<div class="app-detail-kv"><strong>Submitted:</strong> ' + esc(formatAppTimestampShort(r.submittedAt)) +
+            (r.isLate ? (' <span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span>') : '') +
+            ' · <strong>Updated:</strong> ' + esc(formatAppTimestampShort(r.updatedAt)) + '</div>' +
           '<div class="app-detail-kv"><strong>Program &amp; Subfield:</strong> ' + esc([r.program, r.subfield].filter(Boolean).join(' · ') || '—') + '</div>' +
           '<div class="app-detail-kv"><strong>Seniority:</strong> ' + esc(r.seniority || '—') + '</div>' +
           '<div class="app-detail-kv"><strong>UW Teaching Status:</strong> ' + esc(r.teachingUwStatus || '—') + ' · <strong>Self-Reported Alert:</strong> ' + esc(r.academicAlert || 'None') + '</div>' +
@@ -6223,6 +6227,7 @@
       if (!head || !body) return;
       const all = (WB && Array.isArray(WB.workbenchApplications)) ? WB.workbenchApplications : [];
       const submittedCnt = all.filter(r => r && r.status === 'SUBMITTED').length;
+      const lateCnt = all.filter(r => r && r.status === 'SUBMITTED' && r.isLate).length;
       const draftCnt = all.filter(r => r && r.status !== 'SUBMITTED').length;
       const fundedCnt = all.filter(r => r && r.hasGuaranteedFunding).length;
       const reviewCnt = all.filter(r => r && applicationFundingNeedsCheck(r)).length;
@@ -6230,7 +6235,8 @@
       const sumEl = document.getElementById('appsSummaryCounts');
       if (sumEl) {
         sumEl.innerHTML =
-          '<strong>' + submittedCnt + ' submitted</strong> · ' +
+          '<strong>' + submittedCnt + ' submitted</strong>' +
+          (lateCnt ? (' (<span style="color:#7A5412;font-weight:700">' + lateCnt + ' late</span>)') : '') + ' · ' +
           draftCnt + ' draft' + (draftCnt === 1 ? '' : 's') + ' · ' +
           fundedCnt + ' with guaranteed funding ⭐' +
           (reviewCnt ? (' · <span style="color:#991B1B;font-weight:700">' + plural(reviewCnt, 'application has', 'applications have') + ' funding to check</span>') : '') +
@@ -6301,7 +6307,9 @@
         return '<tr>' +
           '<td style="text-align:center"><button type="button" class="app-unfold-btn" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="Toggle full application details for ' + esc(r.studentName) + '" data-tip="Click to see the whole application: every field, the documents, the eligible criteria and the notes." onclick="toggleAppDetail(\'' + escJsAttr(key) + '\')">' + (isOpen ? '▾' : '▸') + '</button></td>' +
           '<td>' + studentProfileLink(r.studentName, r.studentEmail, true) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>' + p37Tag + '</td>' +
-          '<td><span class="' + stCls + '">' + esc(statusWords(r.status)) + '</span><div class="muted" style="font-size:11px;margin-top:2px">' + esc(formatAppTimestampShort(r.submittedAt || r.updatedAt)) + '</div></td>' +
+          '<td><span class="' + stCls + '">' + esc(statusWords(r.status)) + '</span>' +
+            (r.isLate ? ('<div style="margin-top:3px"><span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span></div>') : '') +
+            '<div class="muted" style="font-size:11px;margin-top:2px">' + esc(formatAppTimestampShort(r.submittedAt || r.updatedAt)) + '</div></td>' +
           '<td><strong>' + esc(r.program || '—') + '</strong><div class="muted" style="font-size:11.5px">' + esc(r.subfield || '—') + '</div></td>' +
           '<td>' + esc(r.seniority || '—') + mismatchTag + '</td>' +
           '<td><div style="font-weight:600">' + esc(qStr) + '</div><div style="margin-top:2px">' + fundBadge + '</div></td>' +

@@ -318,22 +318,19 @@
   </style>
 </head>
 <body>
-  <header>
-    <div class="hdr-inner">
-      <div>
-        <div class="eyebrow">UW ANTHROPOLOGY · MID-QUARTER TA CHECK-IN</div>
-        <h1>Anthropology Department Mid-Quarter TA Check-In</h1>
-      </div>
-      <div class="hdr-user">
-        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaParticipantHeader_({
+    title: 'Anthropology Department Mid-Quarter TA Check-In',
+    subtitle: 'UW ANTHROPOLOGY · MID-QUARTER TA CHECK-IN',
+    viewerEmail: viewerEmail,
+    isAdmin: isAdmin,
+    cycleId: cycleId,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : ''
+  }) ?>
 
   <main data-token="<?= token ?>" data-viewer="<?= viewerEmail ?>" data-cycle="<?= cycleId ?>">
     <div id="introCard" class="tip" style="display:none"></div>
     <div id="adminPreviewBanner" class="tip gold" style="display:none"></div>
-    <div id="confirmBox" class="tip ok" style="display:none" role="status" aria-live="polite"></div>
+    <div id="confirmBox" class="uw-next-card" style="display:none" role="status" aria-live="polite"></div>
     <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading your Mid-Quarter TA Check-In form...</div>
   </main>
 
@@ -548,23 +545,25 @@
 
       if (asg) {
         const stCode = ci ? (ci.Status || 'NOT_SENT') : 'NOT_SENT';
-        const participantSt = { NOT_SENT: 'Not submitted yet', INVITED: 'Not submitted yet', SUBMITTED: 'Submitted', REVIEWED: 'Submitted & reviewed' };
+        const participantSt = { NOT_SENT: 'Not submitted yet', INVITED: 'Not submitted yet', DRAFT: 'Draft saved', SUBMITTED: 'Submitted', REVIEWED: 'Submitted & reviewed' };
         const stLabel = participantSt[String(stCode || '').toUpperCase()] || humanStatus(stCode);
         const stPillCls = (stCode === 'SUBMITTED' || stCode === 'REVIEWED') ? 'pill ok' : 'pill gold';
+        const dueLbl = (DATA && DATA.deadline && DATA.deadline.label) ? DATA.deadline.label : 'Mid-quarter (Weeks 5–6)';
         html +=
           '<div class="ctx-grid">' +
             '<div class="ctx-item"><div class="ctx-lbl">Course</div><div class="ctx-val">' + esc(asg.Course_Code || '—') + '</div></div>' +
             '<div class="ctx-item"><div class="ctx-lbl">Quarter</div><div class="ctx-val">' + esc(asg.Quarter || '—') + '</div></div>' +
             '<div class="ctx-item"><div class="ctx-lbl">Instructor</div><div class="ctx-val">' + esc(asg.Instructor_Name || '—') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Target Deadline</div><div class="ctx-val">' + esc(dueLbl) + '</div></div>' +
             '<div class="ctx-item"><div class="ctx-lbl">Check-In Status</div><div class="ctx-val"><span class="' + stPillCls + '">' + esc(stLabel) + '</span></div></div>' +
           '</div>';
       }
 
       if (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') && ci.Submitted_At) {
         html +=
-          '<div class="tip ok" style="margin-top:14px;margin-bottom:12px">' +
-            '<strong>Previous submission recorded:</strong> Submitted on ' + esc(String(ci.Submitted_At).slice(0, 10)) +
-            '. You may review or update your responses below and submit again if needed.' +
+          '<div class="uw-next-card" style="margin-top:14px;margin-bottom:12px" role="status">' +
+            '<strong>Submission recorded:</strong> Submitted on ' + esc(String(ci.Submitted_At).slice(0, 10)) + '.' +
+            '<br><strong>What happens next:</strong> Only the Graduate Program Coordinator (' + esc(gpcName) + ') and the Graduate Program Advisor read your response and follow up privately if you flagged workload or support needs. You may update your responses below if anything changes.' +
           '</div>';
       }
 
@@ -574,14 +573,17 @@
       const checkedLinked = Boolean(
         hasLinkedTs && (!ci || !ci.Timesheet_Source || ci.Timesheet_Source === 'LINKED_GOOGLE_SHEET')
       );
+      const savedDraftStamp = (ci && ci.Status === 'DRAFT' && ci.Updated_At)
+        ? ('Draft saved on server at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(ci.Updated_At) : String(ci.Updated_At).slice(11, 16)))
+        : '';
 
       html +=
-        '<form id="checkInForm" onsubmit="submitCheckInForm(event)">' +
+        '<form id="checkInForm" novalidate onsubmit="submitCheckInForm(event)">' +
           '<label class="fld" for="goingWell">1. What\'s going well in your TA work?<span class="req">*</span></label>' +
-          '<textarea id="goingWell" rows="4" required placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
+          '<textarea id="goingWell" rows="4" required oninput="scheduleMqDraftSave()" placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
 
-          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <span class="uw-help-dot" tabindex="0" role="note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</span></label>' +
-          '<textarea id="couldBeImproved" rows="4" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
+          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <button type="button" class="uw-help-dot" aria-label="Confidentiality note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</button></label>' +
+          '<textarea id="couldBeImproved" rows="4" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
 
           '<div class="upload-card">' +
             '<div class="upload-head">' +
@@ -621,11 +623,49 @@
             '<button type="submit" id="btnSubmitCheckIn" class="btn"' + ((DATA.isAdminPreview || staffCannotSave()) ? ' disabled' : '') + '>' +
               (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') ? 'Update Mid-Quarter Check-In' : 'Submit Mid-Quarter Check-In') +
             '</button>' +
+            '<span id="mqDraftStamp" class="uw-autosave-stamp' + (savedDraftStamp ? ' is-ok' : '') + '" role="status" aria-live="polite">' + esc(savedDraftStamp) + '</span>' +
             (DATA.isAdminPreview ? '<span class="muted">Disabled in preview mode.</span>' : '') +
           '</div>' +
         '</form>';
 
       box.innerHTML = html;
+    }
+
+    let MQ_DRAFT_TIMER = null;
+    let MQ_DRAFT_SAVING = false;
+    function scheduleMqDraftSave() {
+      if (!DATA || DATA.isAdminPreview || DATA.viewingAsStaff) return;
+      const ci = getCurrentCheckIn();
+      if (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED')) return;
+      if (MQ_DRAFT_TIMER) clearTimeout(MQ_DRAFT_TIMER);
+      MQ_DRAFT_TIMER = setTimeout(() => {
+        if (MQ_DRAFT_SAVING) return;
+        const asg = getCurrentAssignment();
+        const gwEl = document.getElementById('goingWell');
+        const impEl = document.getElementById('couldBeImproved');
+        if (!asg || !gwEl) return;
+        MQ_DRAFT_SAVING = true;
+        const stamp = document.getElementById('mqDraftStamp');
+        if (stamp) { stamp.className = 'uw-autosave-stamp'; stamp.textContent = 'Saving draft...'; }
+        google.script.run
+          .withSuccessHandler(res => {
+            MQ_DRAFT_SAVING = false;
+            if (stamp && res && res.ok && res.savedAt) {
+              stamp.className = 'uw-autosave-stamp is-ok';
+              stamp.textContent = 'Draft saved on server at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(res.savedAt) : String(res.savedAt).slice(11, 16));
+            }
+          })
+          .withFailureHandler(() => {
+            MQ_DRAFT_SAVING = false;
+            if (stamp) { stamp.className = 'uw-autosave-stamp is-warn'; stamp.textContent = 'Autosave paused — submit when ready.'; }
+          })
+          .saveMidQuarterCheckInDraft({
+            token: TOKEN,
+            assignmentId: asg.Assignment_ID,
+            goingWell: gwEl.value || '',
+            couldBeImproved: impEl ? (impEl.value || '') : ''
+          });
+      }, 1800);
     }
 
     async function submitCheckInForm(ev) {
@@ -638,9 +678,13 @@
       const useLinkedTimesheet = Boolean(linkedChk && linkedChk.checked);
 
       if (!goingWell) {
+        if (typeof uwShowFieldError === 'function') uwShowFieldError(document.getElementById('goingWell'), 'Please share what is going well in your TA work.');
         showErr('Please answer "What\'s going well in your TA work?" before submitting.');
+        const gwEl = document.getElementById('goingWell');
+        if (gwEl) gwEl.focus();
         return;
       }
+      if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(document.getElementById('checkInForm'));
       showErr('');
 
       // Wave AP9: staff saving on behalf of a TA confirm it first, by name.
@@ -709,12 +753,27 @@
           if (!SELECTED_ASSIGNMENT_ID && DATA.activeAssignment) {
             SELECTED_ASSIGNMENT_ID = DATA.activeAssignment.Assignment_ID || '';
           }
+          if (typeof uwSetParticipantHeader === 'function') {
+            const a = DATA.activeAssignment;
+            const periodTxt = a ? ([a.Quarter, a.Course_Code].filter(Boolean).join(' · ')) : ('Academic year ' + (typeof uwYearName === 'function' ? uwYearName(DATA.cycleId) : String(DATA.cycleId || '')));
+            const dueLbl = (DATA.deadline && DATA.deadline.label) ? ('Due: ' + DATA.deadline.label) : '';
+            uwSetParticipantHeader({ period: periodTxt, deadline: dueLbl });
+          }
           renderIntro();
           renderForm();
         })
         .withFailureHandler(function (err) {
-          document.getElementById('content').innerHTML =
-            '<div class="err-box show" role="alert">' + esc(err && err.message ? err.message : 'Unable to load Mid-Quarter TA Check-In form.') + '</div>';
+          const msg = err && err.message ? err.message : 'Unable to load Mid-Quarter TA Check-In form.';
+          google.script.run.withSuccessHandler(function (errObj) {
+            if (typeof uwRenderParticipantError === 'function') uwRenderParticipantError('content', errObj);
+            else document.getElementById('content').innerHTML = '<div class="err-box show" role="alert">' + esc(msg) + '</div>';
+          }).withFailureHandler(function () {
+            if (typeof uwRenderParticipantError === 'function') {
+              uwRenderParticipantError('content', { code: 'invalid_link', title: 'Cannot open Mid-Quarter Check-In', message: msg });
+            } else {
+              document.getElementById('content').innerHTML = '<div class="err-box show" role="alert">' + esc(msg) + '</div>';
+            }
+          }).getParticipantAccessErrorContext('mid-quarter-checkin', TOKEN);
         })
         .getMidQuarterCheckInPageData(TOKEN);
     }

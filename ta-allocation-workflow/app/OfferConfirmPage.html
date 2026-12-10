@@ -75,17 +75,13 @@
   </style>
 </head>
 <body>
-  <header>
-    <div style="max-width:680px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-      <div>
-        <div id="hdrKicker" style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
-        <h1 id="hdrTitle" style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
-      </div>
-      <div style="font-size:12.5px;text-align:right;opacity:.95">
-        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaParticipantHeader_({
+    title: 'Confirm or Decline Your TA Assignment',
+    viewerEmail: viewerEmail,
+    isAdmin: isAdmin,
+    cycleId: cycleId,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : ''
+  }) ?>
   <main data-token="<?= token ?>">
     <div id="staffBanner" role="status" style="display:none;max-width:680px;margin:0 auto 12px;padding:10px 12px;border-radius:6px;background:#F8F6F0;border:1px solid #D4C7A3;border-left:4px solid #85754D;color:#5C4A22;font-size:13.5px"></div>
     <div class="card" id="box"><span class="uw-spin" aria-hidden="true"></span>Loading assignment details...</div>
@@ -313,8 +309,18 @@
       const hdrKicker = document.getElementById('hdrKicker');
       const hdrTitle = document.getElementById('hdrTitle');
       if (isAnnual) {
-        if (hdrKicker) hdrKicker.textContent = 'UW ANTHROPOLOGY · ANNUAL TA APPOINTMENT OFFER';
-        if (hdrTitle) hdrTitle.textContent = 'Annual TA Appointment Offer';
+        const h1 = document.querySelector('.uw-part-hdr h1');
+        if (h1) h1.textContent = 'Annual TA Appointment Offer';
+      }
+      if (typeof uwSetParticipantHeader === 'function') {
+        const periodTxt = isAnnual
+          ? ('Academic year ' + yearName(d.cycleId))
+          : ((d.quarter ? (d.quarter + ' · ') : '') + (d.courseCode || ''));
+        const dueLbl = d.responseDeadlineLabel || d.responseDeadline || '';
+        uwSetParticipantHeader({
+          period: periodTxt,
+          deadline: dueLbl ? ('Respond by ' + dueLbl) : ''
+        });
       }
 
       const statusUpper = String((d && d.status) || '').trim().toUpperCase();
@@ -322,22 +328,28 @@
       let alreadyBannerHtml = '';
       if (statusUpper === 'ACCEPTED') {
         alreadyBannerHtml =
-          '<div class="already-banner ok" role="status">' +
-            '<strong>Already responded:</strong> You previously accepted this offer' + (respDate ? ' on ' + esc(respDate) : '') + '. You may update your response below if needed.' +
+          '<div class="uw-next-card" role="status">' +
+            '<strong>Response recorded:</strong> You accepted this offer' + (respDate ? ' on ' + esc(respDate) : '') + '.' +
+            '<br><strong>What happens next:</strong> ' +
+            (isAnnual
+              ? 'Specific course and instructor assignments will be emailed separately before each quarter begins.'
+              : ('Your instructor will complete the TA Job Description form before the first day of class' + (d.contractStartDate ? (' (contract starts ' + esc(d.contractStartDate) + ')') : '') + '.')) +
+            ' You may update your response below if your plans change.' +
           '</div>';
       } else if (statusUpper === 'DECLINED') {
         alreadyBannerHtml =
           '<div class="already-banner bad" role="status">' +
-            '<strong>Already responded:</strong> You previously declined this offer' + (respDate ? ' on ' + esc(respDate) : '') + '. You may update your response below if needed.' +
+            '<strong>Response recorded:</strong> You declined this offer' + (respDate ? ' on ' + esc(respDate) : '') + '. The Graduate Program Coordinator has been notified to update staffing records. You may update your response below if needed.' +
           '</div>';
       }
 
-      const radiosHtml = DECLINE_REASONS.map((r, idx) =>
-        '<label class="reason-opt">' +
-          '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
-          '<span>' + esc(r.value) + (r.requiresDetails ? ' <span class="muted">(details required)</span>' : '') + '</span>' +
-        '</label>'
-      ).join('');
+      const radiosHtml = '<fieldset style="border:0;padding:0;margin:0"><legend class="sr-only">Reason for declining</legend>' +
+        DECLINE_REASONS.map((r, idx) =>
+          '<label class="reason-opt" for="dr_' + idx + '">' +
+            '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
+            '<span>' + esc(r.value) + (r.requiresDetails ? ' <span class="muted">(details required)</span>' : '') + '</span>' +
+          '</label>'
+        ).join('') + '</fieldset>';
 
       const qListText = isAnnual
         ? (d.offeredQuartersDisplay || (Array.isArray(d.offeredQuarters) ? d.offeredQuarters.join(', ') : String(d.offeredQuarters || '')))
@@ -345,7 +357,7 @@
       const guarText = isAnnual && Array.isArray(d.guaranteedQuarters) && d.guaranteedQuarters.length
         ? d.guaranteedQuarters.join(', ')
         : '';
-      const deadlineText = (d && (d.responseDeadline || d.dueDate)) ? String(d.responseDeadline || d.dueDate).trim() : '';
+      const deadlineText = (d && (d.responseDeadlineLabel || d.responseDeadline || d.dueDate)) ? String(d.responseDeadlineLabel || d.responseDeadline || d.dueDate).trim() : '';
 
       const detailsHtml = isAnnual
         ? '<h2 style="margin:0 0 8px;color:#331F5C;font-size:18px">Annual TA Appointment Offer</h2>' +
@@ -397,7 +409,16 @@
           '</div>' +
         '</div>';
     }).withFailureHandler(e => {
-      document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+      google.script.run.withSuccessHandler(errObj => {
+        if (typeof uwRenderParticipantError === 'function') uwRenderParticipantError('box', errObj);
+        else document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+      }).withFailureHandler(() => {
+        if (typeof uwRenderParticipantError === 'function') {
+          uwRenderParticipantError('box', { code: 'invalid_link', title: 'Cannot open offer link', message: e.message, signOutUrl: 'https://accounts.google.com/Logout' });
+        } else {
+          document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+        }
+      }).getParticipantAccessErrorContext('offer', TOKEN);
     }).getOfferViewData(TOKEN);
   </script>
 </body>

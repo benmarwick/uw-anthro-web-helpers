@@ -16,6 +16,58 @@ function normalizeCourseCodeSimple_(code) {
     .trim();
 }
 
+function normalizeIsoTimestamp_(raw) {
+  if (!raw) return '';
+  if (raw instanceof Date && !isNaN(raw.getTime())) return raw.toISOString();
+  const s = String(raw).trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s;
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? s : d.toISOString();
+}
+
+function facultyMatchesCourse_(viewerEmail, leadInstructors) {
+  const lead = String(leadInstructors || '').trim().toLowerCase();
+  const em = String(viewerEmail || '').trim().toLowerCase();
+  if (!lead || !em) return false;
+  if (lead.indexOf(em) !== -1) return true;
+  const local = em.split('@')[0].replace(/[^a-z0-9._-]/g, '');
+  if (local.length >= 3 && lead.indexOf(local) !== -1) return true;
+  const tokens = local.split(/[._-]+/).filter(function (t) { return t.length >= 4; });
+  if (local.length >= 5 && /^[a-z]+$/.test(local)) {
+    tokens.push(local.slice(1));
+  }
+  const leadWords = lead.split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.some(function (tok) {
+    return leadWords.some(function (w) {
+      return w === tok || (tok.length >= 5 && w.indexOf(tok) === 0);
+    });
+  });
+}
+
+function computeFacultyRequestLateInfo_(submittedAt, dueDate) {
+  let isLateFn = typeof isSubmittedLateInSeattle_ === 'function' ? isSubmittedLateInSeattle_ : null;
+  let isoFn = typeof formatIsoDateInSeattle_ === 'function' ? formatIsoDateInSeattle_ : null;
+  let shortFn = typeof formatShortDateLabel_ === 'function' ? formatShortDateLabel_ : null;
+  if ((!isLateFn || !isoFn || !shortFn) && typeof require === 'function') {
+    try {
+      const cfgMod = require('./Config.gs');
+      if (!isLateFn && typeof cfgMod.isSubmittedLateInSeattle_ === 'function') isLateFn = cfgMod.isSubmittedLateInSeattle_;
+      if (!isoFn && typeof cfgMod.formatIsoDateInSeattle_ === 'function') isoFn = cfgMod.formatIsoDateInSeattle_;
+      if (!shortFn && typeof cfgMod.formatShortDateLabel_ === 'function') shortFn = cfgMod.formatShortDateLabel_;
+    } catch (e) {}
+  }
+  const isoTs = normalizeIsoTimestamp_(submittedAt);
+  const isLate = isLateFn ? isLateFn(isoTs, dueDate) : false;
+  if (!isLate) return { isLate: false, submittedLateLabel: '' };
+  const isoDay = isoFn ? isoFn(isoTs) : isoTs.slice(0, 10);
+  const shortDate = shortFn ? shortFn(isoDay) : isoDay;
+  return {
+    isLate: true,
+    submittedLateLabel: shortDate ? ('Submitted late on ' + shortDate) : 'Submitted late'
+  };
+}
+
 function getActiveCycleRow_() {
   const settings = getSettings_();
   const rows = readTabObjects_(CONFIG.TABS.CYCLES);
@@ -42,17 +94,50 @@ function getFacultyUpdateData() {
   const email = assertUwUser_();
   const cycle = getActiveCycleRow_();
   const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
-  const myRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
-    return String(r.Cycle_ID || '') === String(cycle.Cycle_ID) &&
-      String(r.Instructor_Email || '').trim().toLowerCase() === email;
+  const facultyReviewDue = String((cycle && cycle.Faculty_Review_Due) || '').trim();
+  const facultyReviewDueLabel = typeof formatShortDateLabel_ === 'function'
+    ? formatShortDateLabel_(facultyReviewDue)
+    : facultyReviewDue;
+
+  const myRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS)
+    .filter(function (r) {
+      return String(r.Cycle_ID || '') === String(cycle.Cycle_ID) &&
+        String(r.Instructor_Email || '').trim().toLowerCase() === email;
+    })
+    .map(function (r) {
+      const submittedAt = normalizeIsoTimestamp_(r.Submitted_At);
+      const reviewedAt = normalizeIsoTimestamp_(r.Reviewed_At);
+      const lateInfo = computeFacultyRequestLateInfo_(submittedAt, facultyReviewDue);
+      return Object.assign({}, r, {
+        Submitted_At: submittedAt,
+        Reviewed_At: reviewedAt,
+        isLate: lateInfo.isLate,
+        submittedLateLabel: lateInfo.submittedLateLabel
+      });
+    })
+    .sort(function (a, b) {
+      return String(b.Submitted_At || '').localeCompare(String(a.Submitted_At || ''));
+    });
+
+  const matchedCodes = [];
+  (ase.courses || []).forEach(function (c) {
+    if (facultyMatchesCourse_(email, c.leadInstructors)) {
+      matchedCodes.push(c.courseCode);
+    }
   });
 
-  const emailPrefix = email.split('@')[0];
-  const matchedCodes = [];
-  ase.courses.forEach(function (c) {
-    const leads = String(c.leadInstructors || '').toLowerCase();
-    if (leads && (leads.indexOf(email) !== -1 || (emailPrefix.length >= 4 && leads.indexOf(emailPrefix) !== -1))) {
-      matchedCodes.push(c.courseCode);
+  const latestByCode = {};
+  myRequests.forEach(function (r) {
+    const code = normalizeCourseCodeSimple_(r.Course_Code);
+    if (code && !latestByCode[code]) latestByCode[code] = r;
+  });
+  let myCoursesReviewedCount = 0;
+  matchedCodes.forEach(function (code) {
+    const latest = latestByCode[normalizeCourseCodeSimple_(code)];
+    if (!latest) return;
+    const st = String(latest.Review_Status || '').trim().toUpperCase();
+    if (st === 'CONFIRMED' || st === 'PENDING' || st === 'APPROVED') {
+      myCoursesReviewedCount++;
     }
   });
 
@@ -60,8 +145,12 @@ function getFacultyUpdateData() {
     viewerEmail: email,
     isAdmin: isAdminEmail_(email),
     cycle: cycle,
+    facultyReviewDue: facultyReviewDue,
+    facultyReviewDueLabel: facultyReviewDueLabel,
     courses: ase.courses,
     matchedCourseCodes: matchedCodes,
+    myCoursesCount: matchedCodes.length,
+    myCoursesReviewedCount: myCoursesReviewedCount,
     myRequests: myRequests
   };
 }
@@ -121,7 +210,15 @@ function submitFacultyCourseAction(payload) {
   appendTabObject_(CONFIG.TABS.FACULTY_REQUESTS, record);
   logAudit_('FACULTY_REQUEST_SUBMIT', 'Course', code, '', type, { requestId: requestId });
 
-  return { success: true, requestId: requestId, status: record.Review_Status };
+  const lateInfo = computeFacultyRequestLateInfo_(record.Submitted_At, cycle.Faculty_Review_Due);
+  return {
+    success: true,
+    requestId: requestId,
+    status: record.Review_Status,
+    submittedAt: record.Submitted_At,
+    isLate: lateInfo.isLate,
+    submittedLateLabel: lateInfo.submittedLateLabel
+  };
 }
 
 /**
@@ -245,9 +342,19 @@ function getCurationQueueData(cycleId) {
   const courseByCode = {};
   courses.forEach(function (c) { courseByCode[normalizeCourseCodeSimple_(c.Course_Code)] = c; });
 
+  const facultyReviewDue = String((cycle && cycle.Faculty_Review_Due) || '').trim();
   const enrichedRequests = requests.map(function (req) {
     const current = courseByCode[normalizeCourseCodeSimple_(req.Course_Code)] || null;
-    return Object.assign({}, req, { currentCourse: current });
+    const submittedAt = normalizeIsoTimestamp_(req.Submitted_At);
+    const reviewedAt = normalizeIsoTimestamp_(req.Reviewed_At);
+    const lateInfo = computeFacultyRequestLateInfo_(submittedAt, facultyReviewDue);
+    return Object.assign({}, req, {
+      Submitted_At: submittedAt,
+      Reviewed_At: reviewedAt,
+      isLate: lateInfo.isLate,
+      submittedLateLabel: lateInfo.submittedLateLabel,
+      currentCourse: current
+    });
   });
 
   const coverage = checkForecastCoverage_(courses, mapRows, readLiveForecastRows_());
@@ -832,6 +939,11 @@ if (typeof module !== 'undefined' && module.exports) {
     getCurationQueueData,
     latestAseSnapshotForYear_,
     reviewFacultyRequest,
-    getFacultyRequestProposerChecks
+    getFacultyRequestProposerChecks,
+    facultyMatchesCourse_,
+    normalizeIsoTimestamp_,
+    computeFacultyRequestLateInfo_,
+    getFacultyUpdateData,
+    submitFacultyCourseAction
   };
 }

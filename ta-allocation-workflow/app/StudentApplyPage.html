@@ -13,10 +13,10 @@
     main { max-width:980px; margin:20px auto 72px; padding:0 20px; }
     .window-bar { background:#fff; border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:13px; display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
     .window-bar.show { display:flex; }
-    .stepper { display:flex; gap:6px; margin-bottom:18px; flex-wrap:wrap; }
-    .step { flex:1; min-width:140px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:12px; cursor:pointer; }
-    .step.active { background:var(--tint); border-color:var(--primary); color:var(--dark); font-weight:700; }
-    .step.is-done { background:#EDF6F0; border-color:#C2DFCE; color:#1B5E38; }
+    .uw-stepper li.step { padding:0; }
+    .uw-stepper .uw-step-btn { width:100%; display:flex; align-items:center; gap:8px; padding:9px 12px; background:transparent; border:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+    .uw-stepper .uw-step-btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px; border-radius:4px; }
+    .autosave-row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; font-size:12.5px; color:var(--muted); }
     .val-err { display:none; margin:12px 0; padding:10px 14px; border:1px solid #F5C2C2; border-left:4px solid #991B1B; background:#FDF0F0; color:#991B1B; border-radius:6px; font-size:13px; font-weight:600; }
     .val-err.show { display:block; }
     .q-card { margin:0; transition:background .15s, border-color .15s, opacity .15s; }
@@ -140,37 +140,49 @@
     .uw-spin { display:inline-block; width:12px; height:12px; border:2px solid rgba(75,46,131,0.25); border-top-color:var(--primary); border-radius:50%; animation:uwSpin 0.7s linear infinite; vertical-align:-2px; margin-right:6px; flex-shrink:0; }
     .btn:not(.secondary) .uw-spin, header .uw-spin { border-color:rgba(255,255,255,0.35); border-top-color:#fff; }
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration:2s; } }
+    @media (max-width: 680px) {
+      main { margin:14px auto 48px; padding:0 12px; }
+      .card { padding:14px; }
+      #critSearch { max-width:100% !important; width:100%; }
+      .row { align-items:stretch; }
+      .row > div[style*="display:flex"] { flex-wrap:wrap; width:100%; }
+      .sub-tabs { width:100%; }
+      .sub-tab { flex:1; text-align:center; padding:8px 10px; font-size:13px; }
+    }
   </style>
 </head>
 <body data-cycle="<?= cycleId ?>">
   <?!= renderTaStaffBack_(isAdmin) ?>
-  <header>
-    <div style="max-width:980px;margin:0 auto" class="row">
-      <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · GRADUATE TA APPLICATION</div>
-        <h1 style="margin:4px 0 2px;font-size:22px">Teaching Assistant Application (<span id="hdrCycle"><?= uwShellYearName_(cycleId) ?></span>)</h1>
-      </div>
-      <div style="text-align:right;font-size:13px">
-        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a><br>
-        <span id="saveIndicator" style="opacity:.9"><span class="uw-spin" aria-hidden="true"></span>Loading application...</span>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaParticipantHeader_({
+    isAdmin: isAdmin,
+    skipStaffBack: true,
+    viewerEmail: viewerEmail,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : '',
+    title: 'Teaching Assistant Application',
+    subtitle: 'UW ANTHROPOLOGY · GRADUATE TA APPLICATION',
+    period: uwShellYearName_(cycleId),
+    deadline: ''
+  }) ?>
 
-  <main>
+  <main id="applyMain">
+    <div id="accessErrorRoot"></div>
     <div id="cyclePreviewBanner" class="tip warn" style="display:none" role="status"></div>
     <div id="cycleWindowBar" class="window-bar" role="status">
       <div id="cycleWindowText"></div>
       <div id="cycleWindowBadge" class="pill"></div>
     </div>
+    <div class="autosave-row" aria-live="polite">
+      <span id="hdrCycle" style="display:none"><?= uwShellYearName_(cycleId) ?></span>
+      <span id="saveIndicator" class="uw-autosave-stamp"><span class="uw-spin" aria-hidden="true"></span>Loading application...</span>
+    </div>
     <div id="localDraftBanner" class="tip warn" style="display:none"></div>
 
-    <div class="stepper">
-      <div class="step active" data-step="1">1. Profile &amp; Funding</div>
-      <div class="step" data-step="2">2. Prior TA History</div>
-      <div class="step" data-step="3">3. Course Eligibility</div>
-      <div class="step" data-step="4">4. Uploads &amp; Review</div>
-    </div>
+    <ol class="uw-stepper" aria-label="Application sections">
+      <li class="step active" data-step="1" aria-current="step"><button type="button" class="uw-step-btn" onclick="goStep(1)"><span class="st-num">1</span><span>Profile &amp; Funding</span></button></li>
+      <li class="step" data-step="2"><button type="button" class="uw-step-btn" onclick="goStep(2)"><span class="st-num">2</span><span>Prior TA History</span></button></li>
+      <li class="step" data-step="3"><button type="button" class="uw-step-btn" onclick="goStep(3)"><span class="st-num">3</span><span>Course Eligibility</span></button></li>
+      <li class="step" data-step="4"><button type="button" class="uw-step-btn" onclick="goStep(4)"><span class="st-num">4</span><span>Uploads &amp; Review</span></button></li>
+    </ol>
 
     <!-- SECTION 1 -->
     <section class="section active card" id="sec-1">
@@ -180,9 +192,9 @@
       </div>
       <div id="verifiedFundingStep1Banner" class="tip ok" style="display:none"></div>
       <div class="grid2">
-        <div><label>First Name</label><input id="firstName" type="text"></div>
-        <div><label>Last Name</label><input id="lastName" type="text"></div>
-        <div><label>Graduate Program</label>
+        <div><label for="firstName">First Name</label><input id="firstName" type="text" autocomplete="given-name"></div>
+        <div><label for="lastName">Last Name</label><input id="lastName" type="text" autocomplete="family-name"></div>
+        <div><label for="program">Graduate Program</label>
           <select id="program">
             <option value="">Select program...</option>
             <option>Sociocultural PhD</option>
@@ -192,7 +204,7 @@
             <option>Other UW Graduate Program</option>
           </select>
         </div>
-        <div><label>Seniority (<a class="ase-lnk" data-sec="A" target="_blank" href="#">Academic Student Employee (ASE) Document, Part I-A-4</a>)</label>
+        <div><label for="seniority">Seniority (<a class="ase-lnk" data-sec="A" target="_blank" href="#">Academic Student Employee (ASE) Document, Part I-A-4</a>)</label>
           <select id="seniority">
             <option value="Pre-comprehensive">Priority 3: Pre-comprehensive exam level</option>
             <option value="Obtained UW MA">Priority 2: Obtained UW MA / passed comps</option>
@@ -202,17 +214,17 @@
         </div>
       </div>
 
-      <label>Have you been informed in writing that you are on Academic Notification, Academic Alert, or Final Academic Alert?</label>
+      <label for="academicAlert">Have you been informed in writing that you are on Academic Notification, Academic Alert, or Final Academic Alert?</label>
       <select id="academicAlert"><option value="NO">No</option><option value="YES">Yes</option></select>
 
-      <label>Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>) <span class="uw-help-dot" tabindex="0" role="note" data-tip="UW Center for Teaching and Learning orientation workshop required before or at the start of your first UW TA appointment (ASE Part I, Section D.1).">?</span></label>
+      <label for="teachingUw">Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>) <button type="button" class="uw-help-dot" aria-label="About Teaching at UW orientation" data-tip="UW Center for Teaching and Learning orientation workshop required before or at the start of your first UW TA appointment (ASE Part I, Section D.1).">?</button></label>
       <select id="teachingUw">
         <option value="YES">Yes, completed</option>
         <option value="INTEND TO COMPLETE">No, I intend to complete before my TA appointment</option>
         <option value="NO">No</option>
       </select>
 
-      <h3 style="margin-top:18px;margin-bottom:4px;color:var(--dark)">Quarter Availability &amp; Guaranteed Funding <span class="uw-help-dot" tabindex="0" role="note" data-tip="Check Guaranteed departmental funding only for quarters explicitly promised in your UW Anthropology admission or funding offer letter. Guaranteed quarters receive top allocation priority.">?</span></h3>
+      <h3 style="margin-top:18px;margin-bottom:4px;color:var(--dark)">Quarter Availability &amp; Guaranteed Funding <button type="button" class="uw-help-dot" aria-label="About guaranteed departmental funding" data-tip="Check Guaranteed departmental funding only for quarters explicitly promised in your UW Anthropology admission or funding offer letter. Guaranteed quarters receive top allocation priority.">?</button></h3>
       <p class="muted" style="margin:0 0 10px">All three quarters are checked as available by default — please uncheck any quarter when you plan to be on leave, conducting fieldwork, or funded externally.</p>
       <div class="grid2">
         <div class="card q-card" id="qCardAU">
@@ -273,17 +285,17 @@
       <h2 style="margin-top:0;color:var(--primary)">3. Declare Course Eligibility by Subfield</h2>
       <div class="tip">
         <strong>Tip:</strong> Check <em>all</em> criteria you meet so you are eligible for as many courses as possible. None of the three subfield tabs are individually required, so only check criteria in subfields you are qualified to TA.
-        <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="SATISFIES means you meet the primary required qualification for a course (highest credential tier). RELEVANT TO means you have related coursework or skills and are considered after applicants who directly satisfy the criterion.">?</span>.
+        <strong>"Satisfies"</strong> gives higher credential priority than <strong>"Relevant To"</strong> <button type="button" class="uw-help-dot" aria-label="Difference between Satisfies and Relevant To" data-tip="SATISFIES means you meet the primary required qualification for a course (highest credential tier). RELEVANT TO means you have related coursework or skills and are considered after applicants who directly satisfy the criterion.">?</button>.
       </div>
       <div id="prefillStep3Banner" class="tip warn" style="display:none"></div>
       <div id="retiredCriteriaWrap"></div>
       <div class="row">
-        <div class="sub-tabs">
-          <button class="sub-tab active" data-sub="ANTH">ANTH (<span id="cnt-ANTH">0</span>)</button>
-          <button class="sub-tab" data-sub="ARCHY">ARCHY (<span id="cnt-ARCHY">0</span>)</button>
-          <button class="sub-tab" data-sub="BIO A">BIO A (<span id="cnt-BIOA">0</span>)</button>
+        <div class="sub-tabs" role="tablist" aria-label="Eligibility subfields">
+          <button type="button" class="sub-tab active" role="tab" aria-selected="true" data-sub="ANTH">ANTH (<span id="cnt-ANTH">0</span>)</button>
+          <button type="button" class="sub-tab" role="tab" aria-selected="false" data-sub="ARCHY">ARCHY (<span id="cnt-ARCHY">0</span>)</button>
+          <button type="button" class="sub-tab" role="tab" aria-selected="false" data-sub="BIO A">BIO A (<span id="cnt-BIOA">0</span>)</button>
         </div>
-        <input type="search" id="critSearch" style="max-width:300px" placeholder="Filter criteria by course or keyword...">
+        <input type="search" id="critSearch" aria-label="Filter eligibility criteria by course or keyword" style="max-width:300px" placeholder="Filter criteria by course or keyword...">
       </div>
       <div id="step3ReviewBar" class="review-bar" role="status">
         <span id="step3CounterText">0 criteria checked</span>
@@ -291,7 +303,7 @@
       </div>
       <div id="criteriaList"><span class="uw-spin" aria-hidden="true"></span>Loading standardized eligibility criteria...</div>
 
-      <label style="margin-top:14px">Additional Eligibility Details (course equivalents, instructor approvals, lab skills)</label>
+      <label for="additionalDetails" style="margin-top:14px">Additional Eligibility Details (course equivalents, instructor approvals, lab skills)</label>
       <textarea id="additionalDetails" rows="3" placeholder="Add any supporting context for the criteria you checked above..."></textarea>
 
       <div class="row" style="margin-top:18px">
@@ -307,7 +319,7 @@
     <section class="section card" id="sec-4">
       <h2 style="margin-top:0;color:var(--primary)">4. Supporting Documents &amp; Final Submission</h2>
       <div class="tip">
-        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted. <span class="uw-help-dot" tabindex="0" role="note" data-tip="All uploads are stored in a FERPA-restricted department Drive folder visible only to the Graduate Program Coordinator (GPC) and the Graduate Program Advisor. No UW transcript upload is needed because UW coursework is verified directly from university records.">?</span>
+        <strong>Privacy:</strong> Uploaded files are stored in a restricted UW Anthropology Drive folder protected under FERPA. PDF files up to 10 MB are accepted. <button type="button" class="uw-help-dot" aria-label="Privacy details for uploaded files" data-tip="All uploads are stored in a FERPA-restricted department Drive folder visible only to the Graduate Program Coordinator (GPC) and the Graduate Program Advisor. No UW transcript upload is needed because UW coursework is verified directly from university records.">?</button>
       </div>
       <div id="fundingOnFileBanner" class="tip ok" style="display:none"></div>
       <div id="fundingUploadWrap" class="upload-card gold-card">
@@ -371,6 +383,9 @@
     const SELECTED_IDS = new Set();
     let IS_DIRTY = false;
     let DRAFT_TIMER = null;
+    let SERVER_DRAFT_TIMER = null;
+    let SERVER_DRAFT_IN_FLIGHT = false;
+    let SERVER_DRAFT_QUEUED = false;
 
     function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 
@@ -464,6 +479,73 @@
       };
     }
 
+    function buildApplicationPayload(submitFinal, uploads) {
+      const existingFundingFileId = (APP && APP.existingApp && APP.existingApp.Funding_Letter_File_ID) || '';
+      const confirmed = Boolean(document.getElementById('prefillConfirmChk') && document.getElementById('prefillConfirmChk').checked);
+      return {
+        cycleId: (APP && APP.cycle && APP.cycle.Cycle_ID) || REQUESTED_CYCLE_ID,
+        submitFinal: Boolean(submitFinal),
+        prefillReviewed: confirmed,
+        fundingLetterFileId: existingFundingFileId,
+        firstName: document.getElementById('firstName').value,
+        lastName: document.getElementById('lastName').value,
+        program: document.getElementById('program').value,
+        seniority: document.getElementById('seniority').value,
+        academicAlert: document.getElementById('academicAlert').value === 'YES',
+        teachingUwStatus: document.getElementById('teachingUw').value,
+        availAU: document.getElementById('availAU').checked,
+        availWI: document.getElementById('availWI').checked,
+        availSP: document.getElementById('availSP').checked,
+        selfFundedAU: document.getElementById('fundAU').checked,
+        selfFundedWI: document.getElementById('fundWI').checked,
+        selfFundedSP: document.getElementById('fundSP').checked,
+        priorTaRows: readPriorRows(),
+        selectedCriteriaIds: Array.from(SELECTED_IDS),
+        additionalDetails: document.getElementById('additionalDetails').value,
+        uploads: uploads || {}
+      };
+    }
+
+    function flushServerDraftSave() {
+      if (!APP || isSubmittedApplication()) return;
+      if (SERVER_DRAFT_IN_FLIGHT) {
+        SERVER_DRAFT_QUEUED = true;
+        return;
+      }
+      SERVER_DRAFT_IN_FLIGHT = true;
+      SERVER_DRAFT_QUEUED = false;
+      const ind = document.getElementById('saveIndicator');
+      if (ind) ind.textContent = 'Saving draft on server...';
+      google.script.run.withSuccessHandler(res => {
+        SERVER_DRAFT_IN_FLIGHT = false;
+        if (APP && res) {
+          APP.existingApp = Object.assign({}, APP.existingApp || {}, {
+            Application_ID: res.applicationId,
+            Cycle_ID: res.cycleId || (APP.cycle && APP.cycle.Cycle_ID) || REQUESTED_CYCLE_ID,
+            Status: res.status || 'DRAFT',
+            Updated_At: res.savedAt
+          });
+        }
+        try { localStorage.removeItem(getLocalDraftKey()); } catch (e) {}
+        if (!SERVER_DRAFT_QUEUED) IS_DIRTY = false;
+        const clock = typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(res && res.savedAt) : formatClockTime(res && res.savedAt);
+        if (ind) ind.textContent = 'Draft saved on server at ' + (clock || 'just now');
+        if (SERVER_DRAFT_QUEUED) {
+          SERVER_DRAFT_QUEUED = false;
+          scheduleServerDraftSave();
+        }
+      }).withFailureHandler(() => {
+        SERVER_DRAFT_IN_FLIGHT = false;
+        if (ind) ind.textContent = 'Draft saved in this browser (server retry on next edit or Save Draft)';
+      }).saveStudentApplication(buildApplicationPayload(false, {}));
+    }
+
+    function scheduleServerDraftSave() {
+      if (!APP || isSubmittedApplication()) return;
+      if (SERVER_DRAFT_TIMER) clearTimeout(SERVER_DRAFT_TIMER);
+      SERVER_DRAFT_TIMER = setTimeout(flushServerDraftSave, 2000);
+    }
+
     function scheduleLocalDraftSave() {
       if (!APP) return;
       IS_DIRTY = true;
@@ -473,14 +555,22 @@
           const snap = captureLocalDraft();
           localStorage.setItem(getLocalDraftKey(), JSON.stringify(snap));
           const ind = document.getElementById('saveIndicator');
-          if (ind) ind.textContent = 'Local draft saved at ' + snap.savedAt.slice(11, 16);
+          const clock = typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(snap.savedAt) : formatClockTime(snap.savedAt);
+          if (ind) {
+            ind.textContent = isSubmittedApplication()
+              ? 'Unsaved changes — click Save changes when ready'
+              : ('Draft saved in browser at ' + (clock || 'just now') + ' · syncing to server...');
+          }
         } catch (e) {}
       }, 600);
+      if (!isSubmittedApplication()) scheduleServerDraftSave();
     }
 
     function clearLocalDraft() {
       IS_DIRTY = false;
       if (DRAFT_TIMER) { clearTimeout(DRAFT_TIMER); DRAFT_TIMER = null; }
+      if (SERVER_DRAFT_TIMER) { clearTimeout(SERVER_DRAFT_TIMER); SERVER_DRAFT_TIMER = null; }
+      SERVER_DRAFT_QUEUED = false;
       try { localStorage.removeItem(getLocalDraftKey()); } catch (e) {}
       const b = document.getElementById('localDraftBanner');
       if (b) { b.style.display = 'none'; b.innerHTML = ''; }
@@ -533,9 +623,12 @@
         if (serverAt && d.savedAt <= serverAt) return;
         const b = document.getElementById('localDraftBanner');
         if (!b) return;
+        const savedDisplay = typeof uwFormatLocalTime === 'function'
+          ? (formatIsoDateLabel(d.savedAt) + ' at ' + uwFormatLocalTime(d.savedAt))
+          : d.savedAt.slice(0, 16).replace('T', ' ');
         b.style.display = 'block';
-        b.innerHTML = '<div class="row"><div><strong>Unsaved local draft found</strong> (saved ' + esc(d.savedAt.slice(0, 16).replace('T', ' ')) + ' UTC). Restore it to continue where you left off?</div>' +
-          '<div style="display:flex;gap:8px"><button type="button" class="btn" id="btnRestoreLocalDraft" onclick="restoreLocalDraft()">Restore Local Draft</button>' +
+        b.innerHTML = '<div class="row"><div><strong>Unsaved browser draft found</strong> (saved ' + esc(savedDisplay) + '). Restore it to continue where you left off?</div>' +
+          '<div style="display:flex;gap:8px"><button type="button" class="btn" id="btnRestoreLocalDraft" onclick="restoreLocalDraft()">Restore Draft</button>' +
           '<button type="button" class="btn secondary" onclick="clearLocalDraft()">Dismiss</button></div></div>';
       } catch (e) {}
     }
@@ -580,6 +673,9 @@
       const dateLabel = isTimestamp
         ? when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' })
         : formatIsoDateLabel(raw);
+      if (APP && (APP.submittedLateLabel || APP.isLate)) {
+        return APP.submittedLateLabel || (dateLabel ? ('Submitted late on ' + dateLabel) : 'Submitted late');
+      }
       return dateLabel ? ('Submitted on ' + dateLabel) : 'Submitted';
     }
 
@@ -641,7 +737,13 @@
       const todayIso = new Date().toLocaleDateString('en-CA');
       const openIso = openRaw.slice(0, 10);
       const dueIso = dueRaw.slice(0, 10);
-      if (openIso && /^\d{4}-\d{2}-\d{2}$/.test(openIso) && todayIso < openIso) {
+      if (isSubmittedApplication() && APP && APP.isLate) {
+        badge.textContent = APP.submittedLateLabel || 'Submitted late';
+        badge.className = 'uw-late-badge';
+      } else if (isSubmittedApplication()) {
+        badge.textContent = submittedOnLabel();
+        badge.className = 'pill transcript';
+      } else if (openIso && /^\d{4}-\d{2}-\d{2}$/.test(openIso) && todayIso < openIso) {
         badge.textContent = 'Opens ' + formatIsoDateLabel(openIso);
         badge.className = 'pill amber';
       } else if (dueIso && /^\d{4}-\d{2}-\d{2}$/.test(dueIso) && todayIso > dueIso) {
@@ -800,12 +902,15 @@
       if (target === 4) renderReviewSummary();
       window.scrollTo(0, 0);
     }
-    document.querySelectorAll('.step').forEach(el => el.addEventListener('click', () => goStep(Number(el.dataset.step))));
 
     document.querySelectorAll('.sub-tab').forEach(el => {
       el.addEventListener('click', () => {
-        document.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.sub-tab').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
         el.classList.add('active');
+        el.setAttribute('aria-selected', 'true');
         ACTIVE_SUB = el.dataset.sub;
         renderCriteria();
       });
@@ -817,10 +922,10 @@
       div.className = 'row';
       div.style.marginBottom = '8px';
       div.innerHTML =
-        '<input type="text" class="pr-q" style="max-width:160px" placeholder="e.g. AUT2025" value="' + esc(quarter) + '">' +
-        '<input type="text" class="pr-c" style="flex:1" placeholder="e.g. ANTH 203" value="' + esc(courseCode) + '">' +
+        '<input type="text" class="pr-q" aria-label="Prior TA quarter" style="max-width:160px" placeholder="e.g. AUT2025" value="' + esc(quarter) + '">' +
+        '<input type="text" class="pr-c" aria-label="Prior TA course code" style="flex:1" placeholder="e.g. ANTH 203" value="' + esc(courseCode) + '">' +
         (source ? '<span class="pill">' + esc(source) + '</span>' : '') +
-        '<button type="button" class="btn secondary" onclick="this.parentElement.remove()">Remove</button>';
+        '<button type="button" class="btn secondary" onclick="this.parentElement.remove();scheduleLocalDraftSave();">Remove</button>';
       document.getElementById('priorRows').appendChild(div);
     }
 
@@ -1063,6 +1168,58 @@
       }
     }
 
+    function renderSubmittedReceiptCard(opts) {
+      const confirmCard = document.getElementById('submitConfirmCard');
+      if (!confirmCard || !APP || !isSubmittedApplication()) return;
+      const o = opts || {};
+      const cyc = (APP && APP.cycle) || {};
+      const existing = APP.existingApp || {};
+      const appId = o.applicationId || existing.Application_ID || '';
+      const isLate = Boolean(APP.isLate);
+      const lateBadgeHtml = isLate
+        ? (' <span class="uw-late-badge">' + esc(APP.submittedLateLabel || 'Submitted late') + '</span>')
+        : '';
+      const availQuarters = [
+        document.getElementById('availAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
+        document.getElementById('availWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
+        document.getElementById('availSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
+      ].filter(Boolean);
+      const fundedQuarters = [
+        document.getElementById('fundAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
+        document.getElementById('fundWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
+        document.getElementById('fundSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
+      ].filter(Boolean);
+      const docsList = Array.isArray(o.docs) ? o.docs : [
+        hasFundingLetterAlreadyOnFile(APP) ? 'Funding Letter (on file)' : '',
+        existing.CV_File_ID ? 'CV (on file)' : '',
+        existing.OEA_File_IDs ? 'OEA Evaluations (on file)' : ''
+      ].filter(Boolean);
+      let emailNote = 'Your application is saved in department records.';
+      if (o.confirmationEmailSent) {
+        emailNote = o.confirmationEmailRedirected
+          ? 'Safe Mode active: your confirmation email was routed to the Graduate Program Coordinator.'
+          : 'A confirmation email has been sent to ' + esc((APP && APP.viewerEmail) || 'your @uw.edu address') + '.';
+      }
+      const dueStr = APP.appDueDateLabel ? (' (' + esc(APP.appDueDateLabel) + ')') : '';
+      confirmCard.className = 'uw-next-card';
+      confirmCard.style.display = 'block';
+      confirmCard.innerHTML =
+        '<div style="font-size:15px;font-weight:700;color:#1B5E38;margin-bottom:6px">✓ Application Submitted' + (appId ? (' (' + esc(appId) + ')') : '') + lateBadgeHtml + '</div>' +
+        '<p style="margin:0 0 8px">' + esc(submittedOnLabel()) + '. ' + emailNote + ' You may return and update your application anytime' + (isLate ? '' : (' before the deadline' + dueStr)) + '.</p>' +
+        '<ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
+          '<li><strong>Available quarters:</strong> ' + esc(availQuarters.length ? availQuarters.join(', ') : 'None selected') +
+            (fundedQuarters.length ? (' · <strong>Guaranteed funding:</strong> ' + esc(fundedQuarters.join(', '))) : '') + '</li>' +
+          '<li><strong>Eligibility criteria checked:</strong> ' + SELECTED_IDS.size + '</li>' +
+          '<li><strong>Documents on file:</strong> ' + esc(docsList.length ? docsList.join(' · ') : 'None uploaded') + '</li>' +
+        '</ul>' +
+        '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
+          '<strong>What happens next and when:</strong> 1. The Graduate Program Coordinator verifies guaranteed funding and academic standing after the application deadline' + dueStr + ' &rarr; 2. Applicants are ranked by Academic Student Employee (ASE) Document eligibility &rarr; 3. Annual TA Appointment Offers are emailed to selected applicants for acceptance.' +
+        '</div>';
+      if (o.scroll && typeof confirmCard.scrollIntoView === 'function') {
+        confirmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
     function readFileAsBase64(file) {
       return new Promise((resolve, reject) => {
         const r = new FileReader();
@@ -1181,6 +1338,8 @@
             CV_File_ID: res.cvFileId || (APP.existingApp && APP.existingApp.CV_File_ID) || '',
             OEA_File_IDs: res.oeaFileIds || (APP.existingApp && APP.existingApp.OEA_File_IDs) || ''
           });
+          if (res.isLate !== undefined) APP.isLate = Boolean(res.isLate);
+          if (res.submittedLateLabel !== undefined) APP.submittedLateLabel = String(res.submittedLateLabel || '');
         }
         ['fileFunding', 'fileCv', 'fileOea'].forEach(id => {
           const inp = document.getElementById(id);
@@ -1188,51 +1347,32 @@
         });
         renderVerifiedFundingBanners(APP);
         renderReviewSummary();
+        renderCycleWindow(APP && APP.cycle);
         refreshSaveLabels();
+        if (typeof uwSetParticipantHeader === 'function' && APP && APP.cycle) {
+          const yr = typeof uwYearName === 'function' ? uwYearName(APP.cycle.Cycle_ID || '') : (APP.cycle.Cycle_ID || '');
+          uwSetParticipantHeader({
+            period: yr,
+            deadline: APP.appDueDateLabel ? ('Due ' + APP.appDueDateLabel) : '',
+            isLate: Boolean(APP.isLate)
+          });
+        }
         const savedClock = formatClockTime(res.savedAt);
         const stillSubmitted = String(res.status || '').toUpperCase() === 'SUBMITTED';
         document.getElementById('saveIndicator').textContent = stillSubmitted
           ? (submittedOnLabel() + ' · last saved ' + savedClock)
-          : ('Draft saved ' + savedClock);
+          : ('Draft saved on server at ' + savedClock);
         if (submitFinal) {
-          const cyc = (APP && APP.cycle) || {};
-          const availQuarters = [
-            document.getElementById('availAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
-            document.getElementById('availWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
-            document.getElementById('availSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
-          ].filter(Boolean);
-          const fundedQuarters = [
-            document.getElementById('fundAU').checked ? (cyc.Quarter_AU || 'Autumn') : '',
-            document.getElementById('fundWI').checked ? (cyc.Quarter_WI || 'Winter') : '',
-            document.getElementById('fundSP').checked ? (cyc.Quarter_SP || 'Spring') : ''
-          ].filter(Boolean);
-          const emailNote = res.confirmationEmailSent
-            ? (res.confirmationEmailRedirected
-                ? 'Safe Mode active: your confirmation email was routed to the Graduate Program Coordinator.'
-                : 'A confirmation email has been sent to ' + esc((APP && APP.viewerEmail) || 'your @uw.edu address') + '.')
-            : 'Your application is saved in department records.';
-          const confirmCard = document.getElementById('submitConfirmCard');
-          if (confirmCard) {
-            confirmCard.className = 'uw-next-card';
-            confirmCard.style.display = 'block';
-            confirmCard.innerHTML =
-              '<div style="font-size:15px;font-weight:700;color:#1B5E38;margin-bottom:6px">✓ Application Submitted (' + esc(res.applicationId) + ')</div>' +
-              '<p style="margin:0 0 8px">' + emailNote + ' You may return and update your application anytime before the deadline.</p>' +
-              '<ul style="margin:0 0 8px;padding-left:20px;font-size:13px">' +
-                '<li><strong>Available quarters:</strong> ' + esc(availQuarters.length ? availQuarters.join(', ') : 'None selected') +
-                  (fundedQuarters.length ? (' · <strong>Guaranteed funding:</strong> ' + esc(fundedQuarters.join(', '))) : '') + '</li>' +
-                '<li><strong>Eligibility criteria checked:</strong> ' + SELECTED_IDS.size + '</li>' +
-                '<li><strong>Documents on file:</strong> ' + esc(uploadedNamesForSummary.length ? uploadedNamesForSummary.join(' · ') : 'None uploaded') + '</li>' +
-              '</ul>' +
-              '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
-                '<strong>What happens next:</strong> 1. Funding verification by the Graduate Program Coordinator &rarr; 2. ASE eligibility ranking across open courses &rarr; 3. Annual TA Appointment Offers sent by email.' +
-              '</div>';
-            if (typeof confirmCard.scrollIntoView === 'function') {
-              confirmCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }
-          }
+          renderSubmittedReceiptCard({
+            applicationId: res.applicationId,
+            docs: uploadedNamesForSummary,
+            confirmationEmailSent: res.confirmationEmailSent,
+            confirmationEmailRedirected: res.confirmationEmailRedirected,
+            scroll: true
+          });
           notifyToast('TA application submitted (' + res.applicationId + ')!', { type: 'ok' });
         } else if (stillSubmitted) {
+          renderSubmittedReceiptCard({ applicationId: res.applicationId, docs: uploadedNamesForSummary, scroll: false });
           notifyToast('Changes saved. Your application is still submitted.', { type: 'ok' });
         } else {
           notifyToast('Draft saved. It is not submitted yet.', { type: 'ok' });
@@ -1274,6 +1414,13 @@
         const hdrCyc = document.getElementById('hdrCycle');
         if (hdrCyc) hdrCyc.textContent = loadedYearName;
         document.title = 'UW Anthropology — Graduate TA Application (' + loadedYearName + ')';
+      }
+      if (typeof uwSetParticipantHeader === 'function') {
+        uwSetParticipantHeader({
+          period: loadedYearName,
+          deadline: d.appDueDateLabel ? ('Due ' + d.appDueDateLabel) : '',
+          isLate: Boolean(d.isLate)
+        });
       }
       const prevBar = document.getElementById('cyclePreviewBanner');
       if (prevBar) {
@@ -1356,6 +1503,10 @@
       renderCriteria();
       updateQuarterAvailBadges();
       renderReviewSummary();
+      renderCycleWindow(d.cycle);
+      if (isSubmittedApplication()) {
+        renderSubmittedReceiptCard({ scroll: false });
+      }
       let loadedText = 'Draft autosave ready';
       if (isSubmittedApplication()) loadedText = submittedOnLabel();
       else if (d.existingApp) loadedText = 'Draft loaded, not submitted yet';
@@ -1371,7 +1522,15 @@
     }).withFailureHandler(err => {
       document.getElementById('saveIndicator').textContent = 'Load failed';
       document.getElementById('criteriaList').innerHTML = '<p class="muted">Could not load eligibility criteria.</p>';
-      notifyToast('Error loading application: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+      const errMsg = err && err.message ? err.message : String(err);
+      if (typeof uwRenderParticipantError === 'function') {
+        google.script.run.withSuccessHandler(ctx => {
+          uwRenderParticipantError(document.getElementById('accessErrorRoot'), Object.assign({ message: errMsg }, ctx || {}));
+        }).withFailureHandler(() => {
+          uwRenderParticipantError(document.getElementById('accessErrorRoot'), { title: 'Could not load your TA application', message: errMsg, signOutUrl: 'https://accounts.google.com/Logout' });
+        }).getParticipantAccessErrorContext('apply', '');
+      }
+      notifyToast('Error loading application: ' + errMsg, { type: 'bad' });
     }).getStudentApplicationData(REQUESTED_CYCLE_ID || null);
   </script>
 </body>

@@ -969,6 +969,151 @@ const BOOKMARKLET_README_URLS_ = {
   timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
 };
 
+/**
+ * Wave AU Part 1: Pure date, Seattle-timezone late check, calendar deadline, and email masking helpers.
+ * Zero spreadsheet reads.
+ */
+function formatIsoDateInSeattle_(val) {
+  if (!val) return '';
+  if (typeof val === 'string') {
+    const raw = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  }
+  const d = val instanceof Date ? val : new Date(val);
+  if (isNaN(d.getTime())) {
+    const m = String(val || '').trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+  }
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+      return Utilities.formatDate(d, 'America/Los_Angeles', 'yyyy-MM-dd');
+    }
+  } catch (e) {}
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(d);
+    const y = (parts.find(function (p) { return p.type === 'year'; }) || {}).value;
+    const m = (parts.find(function (p) { return p.type === 'month'; }) || {}).value;
+    const day = (parts.find(function (p) { return p.type === 'day'; }) || {}).value;
+    if (y && m && day) return y + '-' + m + '-' + day;
+  } catch (e) {}
+  return d.toISOString().slice(0, 10);
+}
+
+function isSubmittedLateInSeattle_(submittedAtIso, dueDateIso) {
+  const due = formatIsoDateInSeattle_(dueDateIso);
+  const sub = formatIsoDateInSeattle_(submittedAtIso);
+  if (!due || !sub) return false;
+  return sub > due;
+}
+
+function formatShortDateLabel_(isoDate) {
+  const iso = formatIsoDateInSeattle_(isoDate);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const parts = iso.split('-');
+  const mi = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  return (months[mi] || parts[1]) + ' ' + day + ', ' + parts[0];
+}
+
+function addDaysToIsoDate_(isoDate, days) {
+  const iso = formatIsoDateInSeattle_(isoDate);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const parts = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + Number(days || 0)));
+  if (isNaN(dt.getTime())) return '';
+  return dt.toISOString().slice(0, 10);
+}
+
+function normalizeCalendarQuarterKey_(quarterCode) {
+  const raw = String(quarterCode || '').trim().toUpperCase();
+  if (!raw) return '';
+  const m4 = raw.match(/^(AUT|WIN|SPR|SUM)(\d{4})$/);
+  if (m4) return m4[1] + m4[2];
+  const m2 = raw.match(/^(AUT|WIN|SPR|SUM|AU|WI|SP|SU)\s*'?(\d{2,4})$/);
+  if (m2) {
+    const p = m2[1].slice(0, 2);
+    const pref = p === 'AU' ? 'AUT' : (p === 'WI' ? 'WIN' : (p === 'SP' ? 'SPR' : 'SUM'));
+    const yr = m2[2].length === 2 ? ('20' + m2[2]) : m2[2];
+    return pref + yr;
+  }
+  const mWord = raw.match(/^(AUTUMN|FALL|WINTER|SPRING|SUMMER)\s+(\d{4})$/);
+  if (mWord) {
+    const pref = (mWord[1] === 'AUTUMN' || mWord[1] === 'FALL') ? 'AUT' : mWord[1].slice(0, 3);
+    return pref + mWord[2];
+  }
+  return '';
+}
+
+function computeOfferDeadlineIso_(sentAtIso, isAnnual, contractStartIso) {
+  const baseIso = formatIsoDateInSeattle_(sentAtIso);
+  const startIso = formatIsoDateInSeattle_(contractStartIso);
+  let targetIso = '';
+  if (baseIso) {
+    targetIso = addDaysToIsoDate_(baseIso, isAnnual ? 14 : 7);
+    if (!isAnnual && startIso && startIso < targetIso) {
+      targetIso = startIso;
+    }
+  } else if (startIso) {
+    targetIso = startIso;
+  }
+  return {
+    iso: targetIso,
+    label: targetIso ? formatShortDateLabel_(targetIso) : ''
+  };
+}
+
+function computeJdDeadlineInfo_(quarterCode, contractStartIso) {
+  const calKey = normalizeCalendarQuarterKey_(quarterCode);
+  const calRow = (calKey && UW_QUARTER_CALENDAR_[calKey]) || null;
+  const firstDay = calRow ? String(calRow[0] || '') : '';
+  const startIso = formatIsoDateInSeattle_(contractStartIso);
+  const effectiveIso = firstDay || startIso;
+  let label = 'Before first day of class';
+  if (firstDay) {
+    label = 'Before first day of class (' + formatShortDateLabel_(firstDay) + ')';
+  } else if (startIso) {
+    label = 'Before first day of class (contract starts ' + formatShortDateLabel_(startIso) + ')';
+  }
+  return {
+    iso: effectiveIso,
+    firstDayOfClass: firstDay,
+    contractStartDate: startIso,
+    label: label
+  };
+}
+
+function computeMidQuarterDeadlineIso_(quarterCode) {
+  const calKey = normalizeCalendarQuarterKey_(quarterCode);
+  const calRow = (calKey && UW_QUARTER_CALENDAR_[calKey]) || null;
+  const firstDay = calRow ? String(calRow[0] || '') : '';
+  // Week 1 starts on Monday (firstDay); Friday of Week 6 is firstDay + 39 days.
+  const iso = firstDay ? addDaysToIsoDate_(firstDay, 39) : '';
+  return {
+    iso: iso,
+    label: iso ? ('End of Week 6 (' + formatShortDateLabel_(iso) + ')') : 'Mid-quarter (Weeks 5–6)'
+  };
+}
+
+function maskUwEmail_(rawEmail) {
+  const str = String(rawEmail || '').trim();
+  if (!str) return '';
+  return str.split(/[,;\r\n]+/).map(function (part) {
+    const clean = String(part || '').trim().toLowerCase();
+    if (!clean) return '';
+    const at = clean.indexOf('@');
+    if (at === -1) return clean.slice(0, 1) + '***';
+    const local = clean.slice(0, at);
+    const domain = clean.slice(at);
+    return local.slice(0, 1) + '***' + domain;
+  }).filter(Boolean).join(', ');
+}
+
 // Export hooks for Node.js unit testing (ignored in Apps Script V8 runtime)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -1002,6 +1147,15 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveExistingOrPromotedCycleId_,
     courseFillExclusionKey_,
     readExcludedCourseFillMap_,
-    filterExcludedCourseFill_
+    filterExcludedCourseFill_,
+    formatIsoDateInSeattle_,
+    isSubmittedLateInSeattle_,
+    formatShortDateLabel_,
+    addDaysToIsoDate_,
+    normalizeCalendarQuarterKey_,
+    computeOfferDeadlineIso_,
+    computeJdDeadlineInfo_,
+    computeMidQuarterDeadlineIso_,
+    maskUwEmail_
   };
 }

@@ -1430,6 +1430,28 @@ function resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, all
   };
 }
 
+function computeSubmissionLateInfo_(submittedAt, dueDate) {
+  let isLateFn = typeof isSubmittedLateInSeattle_ === 'function' ? isSubmittedLateInSeattle_ : null;
+  let isoFn = typeof formatIsoDateInSeattle_ === 'function' ? formatIsoDateInSeattle_ : null;
+  let shortFn = typeof formatShortDateLabel_ === 'function' ? formatShortDateLabel_ : null;
+  if ((!isLateFn || !isoFn || !shortFn) && typeof require === 'function') {
+    try {
+      const cfgMod = require('./Config.gs');
+      if (!isLateFn && typeof cfgMod.isSubmittedLateInSeattle_ === 'function') isLateFn = cfgMod.isSubmittedLateInSeattle_;
+      if (!isoFn && typeof cfgMod.formatIsoDateInSeattle_ === 'function') isoFn = cfgMod.formatIsoDateInSeattle_;
+      if (!shortFn && typeof cfgMod.formatShortDateLabel_ === 'function') shortFn = cfgMod.formatShortDateLabel_;
+    } catch (e) {}
+  }
+  const isLate = isLateFn ? isLateFn(submittedAt, dueDate) : false;
+  if (!isLate) return { isLate: false, submittedLateLabel: '' };
+  const isoDay = isoFn ? isoFn(submittedAt) : String(submittedAt || '').slice(0, 10);
+  const shortDate = shortFn ? shortFn(isoDay) : isoDay;
+  return {
+    isLate: true,
+    submittedLateLabel: shortDate ? ('Submitted late on ' + shortDate) : 'Submitted late'
+  };
+}
+
 function getStudentApplicationData(requestedCycleId) {
   const email = assertUwUser_();
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
@@ -1486,6 +1508,15 @@ function getStudentApplicationData(requestedCycleId) {
   const incomingHintRow = rosterProfile && rosterProfile._source === 'INCOMING_STUDENTS' ? rosterProfile : null;
   const verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, ledgerRows, incomingHintRow);
 
+  const appDueDate = String((cycle && cycle.App_Due_Date) || '').trim();
+  const appDueDateLabel = typeof formatShortDateLabel_ === 'function'
+    ? formatShortDateLabel_(appDueDate)
+    : appDueDate;
+  const existingIsSubmitted = Boolean(resolved.existingApp && String(resolved.existingApp.Status || '').trim().toUpperCase() === 'SUBMITTED');
+  const lateInfo = existingIsSubmitted
+    ? computeSubmissionLateInfo_(resolved.existingApp.Submitted_At, appDueDate)
+    : { isLate: false, submittedLateLabel: '' };
+
   return {
     viewerEmail: email,
     isAdmin: isAdmin,
@@ -1498,6 +1529,10 @@ function getStudentApplicationData(requestedCycleId) {
     criteriaBySubfield: ase.criteriaBySubfield,
     coursesIndex: nonSummerCourses,
     existingApp: resolved.existingApp,
+    isLate: lateInfo.isLate,
+    submittedLateLabel: lateInfo.submittedLateLabel,
+    appDueDate: appDueDate,
+    appDueDateLabel: appDueDateLabel,
     selectedCriteriaIds: resolved.selectedCriteriaIds,
     hasPrefilledCriteria: resolved.hasPrefilledCriteria,
     priorPrefill: resolved.priorPrefill,
@@ -1706,22 +1741,43 @@ function buildStudentApplicationConfirmationEmail_(opts) {
     summaryBits.push('Supporting documents: ' + fileNotes.join(', '));
   }
 
+  const lateInfo = computeSubmissionLateInfo_(rec.Submitted_At || o.submittedAt, dueDate);
+  const dueDateDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(dueDate)) || dueDate;
+  const lateDateIso = typeof formatIsoDateInSeattle_ === 'function'
+    ? formatIsoDateInSeattle_(rec.Submitted_At || o.submittedAt)
+    : String(rec.Submitted_At || o.submittedAt || '').slice(0, 10);
+  const lateDateDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(lateDateIso)) || lateDateIso;
+
   const beforeParas = [
     epara_(
       et_('We have received your '),
       eb_(yearName + ' UW Anthropology Graduate TA Application'),
       et_(' (Reference ID: ' + appId + ').')
-    ),
-    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
+    )
   ];
+  if (lateInfo.isLate) {
+    beforeParas.push(
+      epara_(
+        eb_('Received late on ' + (lateDateDisplay || 'submission date')),
+        et_(dueDateDisplay ? (' (after the ' + dueDateDisplay + ' deadline). Your application has been recorded for coordinator review.') : ' (after the application deadline). Your application has been recorded for coordinator review.')
+      )
+    );
+  }
+  beforeParas.push(
+    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
+  );
+
+  const editWindowText = lateInfo.isLate
+    ? ('Your application was submitted after the ' + (dueDateDisplay || 'application') + ' deadline, and you can still review or update your details')
+    : ('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline'));
   const afterParas = [
     applyLinkUrl
       ? epara_(
-          et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + ' at the '),
+          et_(editWindowText + ' at the '),
           el_('Graduate TA Application portal', applyLinkUrl),
           et_('.')
         )
-      : epara_(et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + '.')),
+      : epara_(et_(editWindowText + '.')),
     epara_(et_('If you notice anything that needs correction or have questions about guaranteed funding or course eligibility, simply reply to this email.'))
   ];
 
@@ -2026,6 +2082,10 @@ function saveStudentApplication(rawPayload) {
       confirmationEmailRedirected: confirmationEmailRedirected
     });
 
+    const saveLateInfo = record.Status === 'SUBMITTED'
+      ? computeSubmissionLateInfo_(record.Submitted_At, cycle.App_Due_Date)
+      : { isLate: false, submittedLateLabel: '' };
+
     return {
       success: true,
       applicationId: appId,
@@ -2033,6 +2093,8 @@ function saveStudentApplication(rawPayload) {
       status: record.Status,
       savedAt: now,
       submittedAt: record.Submitted_At,
+      isLate: saveLateInfo.isLate,
+      submittedLateLabel: saveLateInfo.submittedLateLabel,
       fundingLetterFileId: fundingFileId,
       cvFileId: cvFileId,
       oeaFileIds: oeaIds,
@@ -2790,7 +2852,10 @@ function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
  * fallback), prior TA courses, OEA breakdowns, seniority audit mismatches,
  * Policy 3.7 alerts, and current-cycle assignments.
  */
-function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRows, seniorityAudit, priorTaCountByEmail, mygradLinksByEmail, policy37ByEmail, assignments) {
+function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRows, seniorityAudit, priorTaCountByEmail, mygradLinksByEmail, policy37ByEmail, assignments, cycleOrDueDate) {
+  const appDueDate = (cycleOrDueDate && typeof cycleOrDueDate === 'object')
+    ? String(cycleOrDueDate.App_Due_Date || '').trim()
+    : String(cycleOrDueDate || '').trim();
   function parseJsonSafe(raw, fallback) {
     if (Array.isArray(raw) || (raw && typeof raw === 'object')) return raw;
     const s = String(raw || '').trim();
@@ -2927,11 +2992,17 @@ function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRo
       ? Number(a.Prior_TA_Count)
       : (priorMap[em] !== undefined ? Number(priorMap[em]) : (Array.isArray(priorCourses) ? priorCourses.length : 0));
 
+    const rowLateInfo = status === 'SUBMITTED'
+      ? computeSubmissionLateInfo_(a.Submitted_At, appDueDate)
+      : { isLate: false, submittedLateLabel: '' };
+
     return {
       applicationId: aid,
       status: status,
       submittedAt: String(a.Submitted_At || '').trim(),
       updatedAt: String(a.Updated_At || '').trim(),
+      isLate: rowLateInfo.isLate,
+      submittedLateLabel: rowLateInfo.submittedLateLabel,
       studentEmail: em,
       studentName: fullName,
       program: String(a.Program || '').trim(),
@@ -3515,7 +3586,8 @@ function buildWorkbenchData_(cycleId) {
       priorTaCountByEmail,
       mygradLinksByEmail,
       policy37BlockingByEmail,
-      assignments
+      assignments,
+      cycle
     ),
     applicationEligibility: applicationEligibility,
     assignments: assignments,
@@ -5292,6 +5364,7 @@ if (typeof module !== 'undefined' && module.exports) {
     deleteAssignmentRow,
     restoreDeletedAssignmentRow,
     deleteCourseFillRow,
-    restoreDeletedCourseFillRow
+    restoreDeletedCourseFillRow,
+    computeSubmissionLateInfo_
   };
 }

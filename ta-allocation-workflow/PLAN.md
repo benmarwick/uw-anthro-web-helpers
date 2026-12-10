@@ -953,6 +953,16 @@ Decisions agreed 2026-12-09:
 
 Wave AU tasks (participant pages: students, TAs, faculty)
 
+Delivered in three parts by app, each tested, browser-checked, and approved before it goes live (decisions agreed 2026-12-09):
+- Part 1 (**DONE & DEPLOYED LIVE 2026-12-09 — TA Allocation `@71`**): TA Allocation participant pages (`StudentApplyPage`, `FacultyUpdatePage`, `OfferConfirmPage`, `JobDescriptionPage`, `MidQuarterCheckInPage`, `AseDocPage`, plus `WorkbenchPage`/`CurationPage` late labels and shared participant shell/error/a11y/mobile helpers; `wave_au1.test.js` 12/12 + all 54 TA Allocation suites + Graduate Review `wave-aq.test.js` 20/20 passing; verified read-only on `@HEAD` in Chrome across all 6 views, fixing template `appUrl` + `AseDocPage` 390px wrapping before deploying `@71`). Note: Wave AS6 privacy invariant preserved on `FacultyUpdatePage` (`GPC_Notes` remains coordinator-internal; rejected requests display `.pill.rej`, accurate label, dates, and plain-English next-step guidance).
+- Part 2: Graduate Review participant pages (`Index`, `FeedbackForm`, `Message`, `Home`, used-link receipts + co-advisor fix, sectioned advisor form + rating definitions, Course Feedback server autosave & stepper, a11y/mobile).
+- Part 3: TA Evaluation participant pages (`Index`, `CompletedView`, `ErrorView`, used-link receipts for Stages 1–3 + completed-view identity check, wrong-account/open-items, tooltips, autosave/validation/a11y/mobile).
+
+Decisions agreed 2026-12-09:
+- Wrong-account screen: show expected role + masked UW email (e.g. `the assigned TA (j***@uw.edu)`), Switch account (`AccountChooser?continue=...`), coordinator contact, and the signed-in user's open items.
+- TA Allocation deadlines (calendar-derived defaults, zero extra tab reads): Offer = `Sent_At + 14 days` (annual) / `Sent_At + 7 days` (course, capped at contract start); Job Description = before first day of class (from `UW_QUARTER_CALENDAR_` + contract start); Mid-Quarter = end of Week 6 of the assignment's quarter.
+- Used-link receipts & co-advisors (Parts 2 & 3): keep active token rotation; store hashed prior submitted stage tokens + `submittedAt`/`submittedBy` so reopening any used link opens a read-only receipt of strictly that stage's own answers (including `"Your co-advisor [Name] submitted on [date]"`), and email the other co-advisor a short confirmation when one co-advisor submits.
+
 1. One participant header in all three apps: app name, page title, academic year or quarter, deadline, signed-in account with Switch account.
 2. A used link opens a read-only receipt ("You submitted this on [date]. It is now with [next person].") with the person's own answers, in Graduate Review and TA Evaluation; link replacement stays. Fix the co-advisor case (both hold the same link).
 3. One wrong-account / invalid-link page: which account is expected, Switch account, contact, the person's open items.
@@ -1213,3 +1223,7 @@ To decide before this wave starts:
 - **Business-hours pre-warmer trigger (Item 5):** Confirm you want a lightweight M–F 7 AM–7 PM 5-minute trigger to keep Launch, Workbench, Roster, and Curriculum Forecast warm for instant first-click loads (uses negligible quota; external sheets stay within 5 min of live and Refresh always bypasses cache).
 - **Schedule Dashboard chart renderer (Item 7):** Replace Plotly + jQuery + Select2 with a zero-dependency pure CSS Grid/SVG weekly schedule renderer (~98% less JS, recommended), or keep `plotly-basic` with `defer` (~75% less JS)?
 - **Deploy-time minification (Part 4):** Include the optional pre-`clasp push` minifier, or evaluate after Parts 1–3 measurements first?
+
+Wave AY tasks
+
+1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. 

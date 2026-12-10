@@ -181,24 +181,32 @@
     }
     @keyframes uwSpin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
+    @media (max-width: 680px) {
+      html, body { max-width: 100%; overflow-x: clip; }
+      main { margin: 14px auto 48px; padding: 0 12px; max-width: 100%; }
+      .context-bar, .course-card, .diff-card { padding: 14px; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+      .course-code, .crit-list li { overflow-wrap: anywhere; word-break: break-word; }
+      .tab-btn { padding: 8px 10px; font-size: 13.5px; max-width: 100%; text-align: left; white-space: normal; }
+      input[type="search"], select { width: 100%; max-width: 100%; min-width: 0; flex: 1 1 100%; }
+    }
   </style>
 </head>
 <body>
   <?!= renderTaStaffBack_(isAdmin) ?>
-  <header>
-    <div class="header-inner">
-      <div>
-        <span class="badge">TA ALLOCATION · ACADEMIC STUDENT EMPLOYEE (ASE) DOCUMENT</span>
-        <h1>Academic Student Employee (ASE) Document &amp; Course Eligibility (<span id="hdrCycle"><?= uwShellYearName_(cycleId) ?></span>)</h1>
-        <div class="sub">UW Department of Anthropology · Single Source of Truth for Faculty and Graduate Students</div>
-      </div>
-      <div style="text-align:right;font-size:13px">
-        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline">Sign out</a>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaParticipantHeader_({
+    isAdmin: isAdmin,
+    skipStaffBack: true,
+    viewerEmail: viewerEmail,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : '',
+    title: 'Academic Student Employee (ASE) Document & Course Eligibility',
+    subtitle: 'UW DEPARTMENT OF ANTHROPOLOGY · POLICY & COURSE ELIGIBILITY',
+    period: uwShellYearName_(cycleId),
+    deadline: ''
+  }) ?>
 
   <main id="aseMain" data-section="<?= initialSection ?>" data-admin="<?= isAdmin ? '1' : '0' ?>">
+    <span id="hdrCycle" style="display:none"><?= uwShellYearName_(cycleId) ?></span>
+    <div id="accessErrorRoot"></div>
     <div class="context-bar" id="contextBar">
       <div>
         <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= uwShellYearName_(cycleId) ?></strong>.
@@ -207,17 +215,17 @@
       <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published document...</div>
     </div>
 
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="part2">Part II: Course Criteria &amp; Descriptions</button>
-      <button class="tab-btn" data-tab="criteria">Standardized Application Criteria</button>
-      <button class="tab-btn" data-tab="part1">Part I: Department Policy</button>
-      <button class="tab-btn" data-tab="history">Version History &amp; Diffs</button>
+    <div class="tabs" role="tablist" aria-label="ASE Document sections">
+      <button type="button" class="tab-btn active" role="tab" id="tab-part2" aria-selected="true" aria-controls="panel-part2" data-tab="part2">Part II: Course Criteria &amp; Descriptions</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-criteria" aria-selected="false" aria-controls="panel-criteria" data-tab="criteria">Standardized Application Criteria</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-part1" aria-selected="false" aria-controls="panel-part1" data-tab="part1">Part I: Department Policy</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-history" aria-selected="false" aria-controls="panel-history" data-tab="history">Version History &amp; Diffs</button>
     </div>
 
-    <section id="panel-part2" class="panel active">
+    <section id="panel-part2" class="panel active" role="tabpanel" aria-labelledby="tab-part2">
       <div class="controls">
-        <input type="search" id="courseSearch" placeholder="Search by course code, title, topic, or prerequisite (e.g., GIS, BIOST 511, ANTH 213)...">
-        <select id="subfieldFilter">
+        <input type="search" id="courseSearch" aria-label="Search courses by code, title, topic, or prerequisite" placeholder="Search by course code, title, topic, or prerequisite (e.g., GIS, BIOST 511, ANTH 213)...">
+        <select id="subfieldFilter" aria-label="Filter courses by subfield">
           <option value="ALL">All Subfields</option>
           <option value="ANTH">ANTH (Sociocultural)</option>
           <option value="ARCHY">ARCHY (Archaeology)</option>
@@ -228,16 +236,16 @@
       <div id="coursesContainer"></div>
     </section>
 
-    <section id="panel-criteria" class="panel">
+    <section id="panel-criteria" class="panel" role="tabpanel" aria-labelledby="tab-criteria">
       <p class="muted">These standardized statements are fed directly into the graduate student TA application portal, grouped by subfield and sorted by the lowest satisfied course number.</p>
       <div id="criteriaContainer"></div>
     </section>
 
-    <section id="panel-part1" class="panel">
+    <section id="panel-part1" class="panel" role="tabpanel" aria-labelledby="tab-part1">
       <div id="part1Container" class="course-card"><span class="uw-spin" aria-hidden="true"></span>Loading Part I policy document...</div>
     </section>
 
-    <section id="panel-history" class="panel">
+    <section id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <span class="muted">Every approved change to Part II courses, eligibility criteria, or mappings is logged permanently below.</span>
         <? if (isAdmin) { ?>
@@ -281,9 +289,13 @@
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
         document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
         document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
         if (btn.dataset.tab === 'history') loadHistory();
       });
@@ -326,7 +338,7 @@
         return '<div class="course-card"><h3 style="margin-top:0;color:var(--primary)">' + esc(sub) + ' (' + items.length + ' criteria)</h3>' +
           '<ol class="crit-list">' + items.map(it => {
             if (IS_ADMIN_VIEW) {
-              return '<li><code style="font-size:12px;color:var(--muted)" data-tip="Internal standardized criteria ID">' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>';
+              return '<li><code tabindex="0" style="font-size:12px;color:var(--muted)" data-tip="Internal standardized criteria ID">' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>';
             }
             return '<li>' + esc(it.renderedLabel) + '</li>';
           }).join('') + '</ol></div>';
@@ -374,7 +386,11 @@
     function jumpToSection(sectionCode) {
       const anchor = normalizeSectionAnchor(sectionCode);
       if (!anchor) return;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'part1'));
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const isPart1 = b.dataset.tab === 'part1';
+        b.classList.toggle('active', isPart1);
+        b.setAttribute('aria-selected', isPart1 ? 'true' : 'false');
+      });
       document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-part1'));
 
       let el = document.getElementById(anchor);
@@ -400,9 +416,9 @@
         const changeLabels = { CREATE: 'Created', UPDATE: 'Updated', RETIRE: 'Retired', PUBLISH: 'Published', IMPORT: 'Imported', IMPORTED: 'Imported' };
         document.getElementById('historyContainer').innerHTML = rows.map(r => {
           const diffTable = (r.fieldDiffs && r.fieldDiffs.length)
-            ? '<table class="diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
+            ? '<div class="uw-table-scroll"><table class="diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
               r.fieldDiffs.map(d => '<tr><td><strong>' + esc(d.field) + '</strong></td><td class="diff-before">' + esc(d.before) + '</td><td class="diff-after">' + esc(d.after) + '</td></tr>').join('') +
-              '</tbody></table>'
+              '</tbody></table></div>'
             : '';
           const rawChg = String(r.changeType || '').trim();
           const chgLbl = changeLabels[rawChg.toUpperCase()] || (rawChg ? rawChg.toLowerCase().replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()) : '');
@@ -474,7 +490,17 @@
         const initSec = ((document.getElementById('aseMain') && document.getElementById('aseMain').dataset.section) || '').trim();
         if (initSec) jumpToSection(initSec);
       }).withFailureHandler(err => {
-        document.getElementById('coursesContainer').innerHTML = '<p style="color:#9b1c1c">Error loading ASE data: ' + esc(err.message) + '</p>';
+        const msg = err && err.message ? err.message : String(err);
+        document.getElementById('coursesContainer').innerHTML = '';
+        if (typeof uwRenderParticipantError === 'function') {
+          google.script.run.withSuccessHandler(ctx => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), Object.assign({ message: msg }, ctx || {}));
+          }).withFailureHandler(() => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), { title: 'Could not load ASE Document', message: msg });
+          }).getParticipantAccessErrorContext('ase-doc', '');
+        } else {
+          document.getElementById('coursesContainer').innerHTML = '<p style="color:#9b1c1c">Error loading ASE data: ' + esc(msg) + '</p>';
+        }
       }).getAseDocumentData();
     }
 

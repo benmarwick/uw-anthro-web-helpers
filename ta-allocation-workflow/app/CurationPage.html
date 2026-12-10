@@ -285,9 +285,10 @@
       const account = String(r.Instructor_Email || '').trim();
       const nameGiven = String(r.Instructor_Name || '').trim();
       const sentOn = dateWords(r.Submitted_At);
+      const lateBadge = r.isLate ? (' <span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span>') : '';
       return '<div class="muted" style="margin:4px 0">Sent from UW account <strong>' + esc(account || 'unknown') + '</strong>' +
         (nameGiven ? ' · name given: ' + esc(nameGiven) : '') +
-        (sentOn ? ' · sent ' + esc(sentOn) : '') + '</div>' +
+        (sentOn ? ' · sent ' + esc(sentOn) : '') + lateBadge + '</div>' +
         '<div class="proposer-check" data-request-id="' + esc(r.Request_ID) + '"><span class="muted">Checking who sent this…</span></div>';
     }
 
@@ -393,7 +394,8 @@
           ? 'The coordinator (' + esc(r.Reviewed_By || r.Instructor_Email) + '), for all remaining courses at once'
           : esc(r.Instructor_Email) + (r.Instructor_Name ? ' · name given: ' + esc(r.Instructor_Name) : '') +
             '<div class="proposer-check" data-request-id="' + esc(r.Request_ID) + '"><span class="muted">Checking who sent this…</span></div>';
-        return '<tr><td>' + esc(r.Course_Code) + '</td><td>' + whoHtml + '</td><td>' + esc(dateWords(r.Submitted_At)) + '</td></tr>';
+        const lateCell = r.isLate ? ('<div style="margin-top:3px"><span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span></div>') : '';
+        return '<tr><td>' + esc(r.Course_Code) + '</td><td>' + whoHtml + '</td><td>' + esc(dateWords(r.Submitted_At)) + lateCell + '</td></tr>';
       }).join('');
       return '<details class="req-section" id="confirmedSection"><summary>Courses confirmed with no changes (' + list.length + ')</summary>' +
         '<table><thead><tr><th>Course</th><th>Confirmed by</th><th>Date</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></details>';
@@ -405,9 +407,10 @@
       const newestFirst = list.slice().sort((a, b) => String(b.Reviewed_At || '').localeCompare(String(a.Reviewed_At || '')));
       const rowsHtml = newestFirst.map(r => {
         const approved = r.Review_Status === 'APPROVED';
+        const lateDecided = r.isLate ? ('<div style="margin-top:3px"><span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span></div>') : '';
         return '<tr><td>' + esc(r.Course_Code) + '</td>' +
           '<td>' + esc(REQUEST_TYPE_WORDS[r.Request_Type] || r.Request_Type) + '</td>' +
-          '<td>' + esc(r.Instructor_Email) + '<br><span class="muted">sent ' + esc(dateWords(r.Submitted_At)) + '</span></td>' +
+          '<td>' + esc(r.Instructor_Email) + '<br><span class="muted">sent ' + esc(dateWords(r.Submitted_At)) + '</span>' + lateDecided + '</td>' +
           '<td><span class="pill ' + (approved ? 'ok' : 'warn') + '">' + (approved ? 'Approved' : 'Rejected') + '</span><br><span class="muted">' + esc(r.Reviewed_By || '') + ', ' + esc(dateWords(r.Reviewed_At)) + '</span></td>' +
           '<td>' + esc(r.GPC_Notes || '') + '</td></tr>';
       }).join('');

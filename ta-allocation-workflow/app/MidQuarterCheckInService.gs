@@ -628,6 +628,9 @@ function getMidQuarterCheckInPageData(token) {
       scopedCheckInsMap[aid] = checkInByAid[aid];
     }
 
+    const mqDueTok = typeof computeMidQuarterDeadlineIso_ === 'function'
+      ? computeMidQuarterDeadlineIso_(matchedAsg.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: isAdmin,
@@ -636,6 +639,7 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: String(matchedAsg.Cycle_ID || cycleId).trim(),
+      deadline: mqDueTok,
       activeAssignment: mq_serializeAssignment_(matchedAsg),
       availableAssignments: serializedAvail,
       existingCheckIn: serializeForViewer(matchedCi),
@@ -675,6 +679,9 @@ function getMidQuarterCheckInPageData(token) {
       if (checkInByAid[a.Assignment_ID]) ownCheckInsMap[a.Assignment_ID] = checkInByAid[a.Assignment_ID];
     });
 
+    const mqDueDirect = typeof computeMidQuarterDeadlineIso_ === 'function'
+      ? computeMidQuarterDeadlineIso_(chosen.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: isAdmin,
@@ -683,6 +690,7 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: String(chosen.Cycle_ID || cycleId).trim(),
+      deadline: mqDueDirect,
       activeAssignment: chosen,
       availableAssignments: serializedOwn,
       existingCheckIn: existingCi,
@@ -704,6 +712,9 @@ function getMidQuarterCheckInPageData(token) {
     const serializedPreview = cycleAsgs.map(mq_serializeAssignment_);
     const firstAsg = serializedPreview.length ? serializedPreview[0] : null;
     const firstCi = firstAsg ? (checkInByAid[firstAsg.Assignment_ID] || null) : null;
+    const mqDuePrev = typeof computeMidQuarterDeadlineIso_ === 'function' && firstAsg
+      ? computeMidQuarterDeadlineIso_(firstAsg.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: true,
@@ -712,6 +723,7 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: cycleId,
+      deadline: mqDuePrev,
       activeAssignment: firstAsg,
       availableAssignments: serializedPreview,
       existingCheckIn: firstCi,
@@ -740,6 +752,86 @@ function getMidQuarterCheckInPageData(token) {
     existingCheckInsByAssignment: {},
     legacyFormUrl: legacyFormUrl
   };
+}
+
+/**
+ * Wave AU Part 1: Server-side draft autosave for Mid-Quarter TA Check-In.
+ * Saves DRAFT text without requiring goingWell or marking the check-in SUBMITTED.
+ * Never demotes an already SUBMITTED/REVIEWED check-in.
+ */
+function saveMidQuarterCheckInDraft(payload) {
+  const viewerEmail = assertUwUser_();
+  const settings = getSettings_();
+  const isAdmin = isAdminEmail_(viewerEmail, settings);
+  const p = payload || {};
+  const tok = String(p.token || '').trim();
+  const reqAid = String(p.assignmentId || '').trim();
+  const goingWell = String(p.goingWell || '').trim();
+  const couldBeImproved = String(p.couldBeImproved || '').trim();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = getTab_(CONFIG.TABS.MID_QUARTER_CHECKINS);
+    const headerMap = mq_getHeaderMap_(sh);
+    const allCheckIns = readTabObjects_(CONFIG.TABS.MID_QUARTER_CHECKINS);
+    const allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS);
+
+    let existingRow = tok
+      ? (allCheckIns.find(function (ci) { return String(ci.Token || '').trim() === tok; }) || null)
+      : null;
+    if (!existingRow && reqAid) {
+      existingRow = allCheckIns.find(function (ci) { return String(ci.Assignment_ID || '').trim() === reqAid; }) || null;
+    }
+    const lookupAid = reqAid || (existingRow ? String(existingRow.Assignment_ID || '').trim() : '');
+    const asg = lookupAid
+      ? (allAssignments.find(function (a) { return String(a.Assignment_ID || '').trim() === lookupAid; }) || null)
+      : null;
+    if (!asg && !existingRow) return { ok: false, skipped: true, reason: 'No active TA assignment.' };
+
+    const ownerEmail = mq_normEmail_((asg && asg.TA_Email) || (existingRow && existingRow.TA_Email));
+    if (!isAdmin && (!ownerEmail || viewerEmail !== ownerEmail)) {
+      throw new Error('Access denied: you may only save a draft for your own TA assignment.');
+    }
+    if (isAdmin && ownerEmail && viewerEmail !== ownerEmail) {
+      return { ok: false, skipped: true, reason: 'Staff preview does not autosave over TA responses.' };
+    }
+    const curSt = mq_normalizeStatus_(existingRow);
+    if (curSt === 'SUBMITTED' || curSt === 'REVIEWED') {
+      return { ok: false, skipped: true, reason: 'Already submitted; click Update Check-In to save edits.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const checkInId = (existingRow && existingRow.CheckIn_ID) || ('MQCI-' + lookupAid + '-' + Date.now());
+    const cycleId = String((asg && asg.Cycle_ID) || (existingRow && existingRow.Cycle_ID) || settings.ACTIVE_CYCLE_ID || '').trim();
+    const rec = {
+      CheckIn_ID: checkInId,
+      Assignment_ID: lookupAid,
+      Cycle_ID: cycleId,
+      Quarter: String((asg && asg.Quarter) || (existingRow && existingRow.Quarter) || '').trim(),
+      Course_Code: String((asg && asg.Course_Code) || (existingRow && existingRow.Course_Code) || '').trim(),
+      Instructor_Name: String((asg && asg.Instructor_Name) || (existingRow && existingRow.Instructor_Name) || '').trim(),
+      TA_Name: String((asg && asg.TA_Name) || (existingRow && existingRow.TA_Name) || ownerEmail).trim(),
+      TA_Email: ownerEmail,
+      Token: (existingRow && existingRow.Token) || tok || Utilities.getUuid(),
+      Status: 'DRAFT',
+      Going_Well: goingWell,
+      Could_Be_Improved: couldBeImproved,
+      Updated_At: nowIso
+    };
+    if (existingRow) {
+      Object.keys(rec).forEach(function (k) {
+        const colIdx = headerMap[k];
+        if (colIdx) sh.getRange(existingRow._rowNumber, colIdx).setValue(rec[k]);
+      });
+    } else {
+      appendTabObject_(CONFIG.TABS.MID_QUARTER_CHECKINS, rec);
+    }
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    return { ok: true, checkInId: checkInId, status: 'DRAFT', savedAt: nowIso };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -1172,6 +1264,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildMidQuarterSummaryRows_,
     composeMidQuarterCheckInInviteEmail_,
     getMidQuarterCheckInPageData,
+    saveMidQuarterCheckInDraft,
     submitMidQuarterCheckIn,
     sendMidQuarterCheckInInvites,
     saveMidQuarterGpcNote

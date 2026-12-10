@@ -610,6 +610,9 @@ function getOfferViewData(token) {
     if (email !== taEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to view this TA offer link.');
     }
+    const courseDue = typeof computeOfferDeadlineIso_ === 'function'
+      ? computeOfferDeadlineIso_(asg.Offer_Sent_At || asg.Updated_At || '', false, asg.Contract_Start_Date || '')
+      : { iso: '', label: '' };
     return {
       offerKind: 'COURSE',
       viewerEmail: email,
@@ -622,6 +625,8 @@ function getOfferViewData(token) {
       instructorEmail: asg.Instructor_Email,
       taName: asg.TA_Name,
       contractStartDate: asg.Contract_Start_Date,
+      responseDeadline: courseDue.iso,
+      responseDeadlineLabel: courseDue.label,
       status: asg.Assignment_Status,
       timesheetUrl: asg.Timesheet_URL,
       // Wave AP9: a staff member has opened a TA personal link.
@@ -648,6 +653,9 @@ function getOfferViewData(token) {
   }
   const offeredQuarters = splitAnnualQuarterList_(annualMatch.Offered_Quarters);
   const guaranteedQuarters = splitAnnualQuarterList_(annualMatch.Guaranteed_Funding_Quarters);
+  const annualDue = typeof computeOfferDeadlineIso_ === 'function'
+    ? computeOfferDeadlineIso_(annualMatch.Offer_Sent_At || annualMatch.Updated_At || '', true, '')
+    : { iso: '', label: '' };
   return {
     offerKind: 'ANNUAL',
     viewerEmail: email,
@@ -658,6 +666,8 @@ function getOfferViewData(token) {
     offeredQuarters: offeredQuarters,
     offeredQuartersDisplay: formatAnnualQuartersDisplay_(offeredQuarters),
     guaranteedQuarters: guaranteedQuarters,
+    responseDeadline: annualDue.iso,
+    responseDeadlineLabel: annualDue.label,
     status: String(annualMatch.Offer_Status || 'OFFER_SENT').trim(),
     respondedAt: String(annualMatch.Responded_At || '').trim(),
     // Wave AP9: a staff member has opened a student personal link.

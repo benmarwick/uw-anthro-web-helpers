@@ -16,11 +16,23 @@
  *   ?view=ta-eval-sandbox&token=...  Safe-Mode 3-stage TA Evaluation Sandbox (Instructor, TA, or GPC)
  */
 
-function renderTaAuthGateHtml_(heading, bodyHtml, title, accentType) {
+function renderTaAuthGateHtml_(heading, bodyHtml, title, accentType, opts) {
+  const o = opts || {};
   const isWarn = accentType === 'warn';
   const borderCol = isWarn ? '#E6D3A3' : '#F5C2C2';
   const bgCol = isWarn ? '#FFF8EB' : '#FDF0F0';
   const titleCol = isWarn ? '#7C5200' : '#991B1B';
+  const switchUrl = 'https://accounts.google.com/AccountChooser' +
+    (o.pageUrl ? ('?continue=' + encodeURIComponent(o.pageUrl)) : '');
+  const gpcEmail = String(o.gpcEmail || '').trim();
+  const advEmail = String(o.advisorEmail || '').trim();
+  const contactHtml = (gpcEmail || advEmail)
+    ? '<p style="margin:12px 0 0;font-size:13px;color:#5F6368">Need help? Contact ' +
+      (gpcEmail ? ('the Graduate Program Coordinator (<a href="mailto:' + uwShellEsc_(gpcEmail) + '">' + uwShellEsc_(gpcEmail) + '</a>)') : '') +
+      (gpcEmail && advEmail ? ' or ' : '') +
+      (advEmail ? ('the Graduate Program Advisor (<a href="mailto:' + uwShellEsc_(advEmail.split(/[,;\s]+/)[0]) + '">' + uwShellEsc_(advEmail.split(/[,;\s]+/)[0]) + '</a>)') : '') +
+      '.</p>'
+    : '';
   const htmlOut = HtmlService.createHtmlOutput(
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<style>body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F8F8FA;color:#1F2933;line-height:1.5}' +
@@ -37,9 +49,9 @@ function renderTaAuthGateHtml_(heading, bodyHtml, title, accentType) {
     '<header><div class="ey">UW Anthropology &middot; TA Allocation</div><h1>' + heading + '</h1></header>' +
     '<main><div class="box"><h2>' + heading + '</h2>' + bodyHtml +
     '<div class="actions">' +
-    '<a class="btn" href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener">Switch Google Account</a>' +
+    '<a class="btn" href="' + uwShellEsc_(switchUrl) + '" target="_top" rel="noopener">Switch Google Account</a>' +
     '<a class="btn sec" href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign Out</a>' +
-    '</div></div></main></body></html>'
+    '</div>' + contactHtml + '</div></main></body></html>'
   ).setTitle(title);
   if (HtmlService && HtmlService.XFrameOptionsMode && typeof htmlOut.setXFrameOptionsMode === 'function') {
     htmlOut.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
@@ -86,13 +98,23 @@ function doGet(e) {
   const gpcEmail = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || 'bmarwick@uw.edu');
   const advEmail = String(settings.ADVISOR_EMAIL || CONFIG.ADVISOR_EMAIL || 'agp-advisor@uw.edu');
 
+  const appBase = String(settings.APP_URL || CONFIG.APP_URL || '');
+  const queryParts = ['view=' + encodeURIComponent(view)];
+  if (params.token) queryParts.push('token=' + encodeURIComponent(String(params.token).trim()));
+  if (params.cycle) queryParts.push('cycle=' + encodeURIComponent(String(params.cycle).trim()));
+  if (params.section) queryParts.push('section=' + encodeURIComponent(String(params.section).trim()));
+  if (params.tab) queryParts.push('tab=' + encodeURIComponent(String(params.tab).trim()));
+  if (params.email) queryParts.push('email=' + encodeURIComponent(String(params.email).trim()));
+  const pageUrl = appBase ? (appBase + '?' + queryParts.join('&')) : '';
+
   if (!email || !/@uw\.edu$/i.test(email)) {
     return renderTaAuthGateHtml_(
       'UW Google Account Required',
       '<p>Please sign in with your <strong>@uw.edu</strong> Google account to open the UW Anthropology TA Allocation and Academic Student Employee (ASE) Policy portal.</p>' +
       '<div class="callout"><strong>Tip:</strong> If your browser defaults to a personal Gmail account, click <strong>Switch Google Account</strong> below or open this link in a Private/Incognito window and sign in with <code>netid@uw.edu</code>.</div>',
       'Sign In Required — UW Anthropology',
-      'warn'
+      'warn',
+      { pageUrl: pageUrl, gpcEmail: gpcEmail, advisorEmail: advEmail }
     );
   }
 
@@ -150,7 +172,9 @@ function doGet(e) {
   tpl.isAdmin = isAdminEmail_(email);
   tpl.cycleId = cycleId;
   tpl.activeCycleId = activeCycle;
-  tpl.appBaseUrl = String(settings.APP_URL || CONFIG.APP_URL || '');
+  tpl.appBaseUrl = appBase;
+  tpl.appUrl = appBase;
+  tpl.pageUrl = pageUrl;
   tpl.gradReviewBaseUrl = String(settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL || '');
   tpl.gpcEmail = gpcEmail;
   tpl.advisorEmail = advEmail;
@@ -477,7 +501,42 @@ function getTaUiStyles_() {
     '.tag.alert{background:#FDF0F0;color:#991B1B;border-color:#F5C2C2}' +
     '.status-line.err{color:#991B1B;font-weight:600}' +
     '.status-line.busy{color:#4B2E83;font-weight:600}' +
-    '@media(max-width:720px){.uw-stepper li{min-width:100%}}' +
+    '/* Wave AU Part 1: Unified Participant Header, Validation, Autosave, Error Card & Mobile */' +
+    '.uw-part-hdr{background:#4B2E83;color:#fff;padding:14px 20px;border-bottom:4px solid #85754D}' +
+    '.uw-part-hdr-inner{max-width:980px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}' +
+    '.uw-part-eyebrow{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#E8E3D3;margin-bottom:2px}' +
+    '.uw-part-hdr h1{margin:0;font-size:20px;line-height:1.25;color:#fff}' +
+    '.uw-part-sub{margin:3px 0 0;font-size:12.5px;color:#E8E3D3}' +
+    '.uw-part-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}' +
+    '.uw-part-chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:4px;font-size:12px;font-weight:600;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.25)}' +
+    '.uw-part-chip.is-due{background:#FCF6E8;color:#5C4A22;border-color:#E6D3A3}' +
+    '.uw-part-chip.is-late{background:#FDF0F0;color:#991B1B;border-color:#F5C2C2}' +
+    '.uw-part-acct{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#E8E3D3;background:rgba(255,255,255,.12);padding:5px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.2)}' +
+    '.uw-part-acct strong{color:#fff}' +
+    '.uw-part-acct a{color:#fff;text-decoration:underline;font-weight:600}' +
+    '.uw-val-err{display:block;color:#991B1B;font-size:12px;font-weight:600;margin-top:4px}' +
+    '.uw-field-invalid{border-color:#991B1B !important;box-shadow:0 0 0 2px rgba(153,27,27,.14)}' +
+    '.uw-autosave-stamp{font-size:12px;color:#5F6368;font-weight:600;display:inline-flex;align-items:center;gap:5px}' +
+    '.uw-autosave-stamp.is-ok{color:#1B5E38}' +
+    '.uw-autosave-stamp.is-warn{color:#7C5200}' +
+    '.uw-autosave-stamp.is-bad{color:#991B1B}' +
+    '.uw-late-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:700;background:#FFF8EB;color:#7C5200;border:1px solid #E6D3A3}' +
+    '.uw-err-card{background:#fff;border:1px solid #F5C2C2;border-left:5px solid #991B1B;border-radius:6px;padding:18px 22px;margin:16px 0}' +
+    '.uw-err-card.is-warn{border-color:#E6D3A3;border-left-color:#7C5200}' +
+    '.uw-err-card h2{margin:0 0 8px;font-size:18px;color:#991B1B}' +
+    '.uw-err-card.is-warn h2{color:#7C5200}' +
+    '.uw-err-expected{background:#FAF9FC;border:1px solid #DCD8E6;border-radius:4px;padding:9px 12px;margin:10px 0;font-size:13.5px}' +
+    '.uw-err-actions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}' +
+    '.uw-err-actions a.uw-err-btn{display:inline-flex;align-items:center;padding:8px 14px;border-radius:4px;font-size:13.5px;font-weight:600;text-decoration:none;border:1px solid #4B2E83;background:#4B2E83;color:#fff}' +
+    '.uw-err-actions a.uw-err-btn.sec{background:#fff;color:#4B2E83}' +
+    '.uw-open-items{margin:14px 0 0;padding-top:12px;border-top:1px solid #E5E7EB}' +
+    '.uw-open-items h3{margin:0 0 8px;font-size:14px;color:#331F5C}' +
+    '.uw-open-items ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}' +
+    '.uw-open-items li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;background:#FAF9FC;border:1px solid #DCD8E6;border-radius:4px;font-size:13px}' +
+    'button.uw-help-dot{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;min-width:20px;border-radius:50%;border:1px solid #B5A8CF;background:#F5F2F9;color:#4B2E83;font-size:11px;font-weight:700;cursor:pointer;padding:0;margin-left:5px;vertical-align:middle;line-height:1}' +
+    'button.uw-help-dot:hover,button.uw-help-dot:focus{background:#4B2E83;color:#fff;outline:2px solid #85754D;outline-offset:1px}' +
+    '.uw-table-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+    '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}}' +
   '</style>';
 }
 
@@ -536,7 +595,7 @@ function getTaUiCommonScript_() {
       'function ensureShell(){' +
         'if(!document.getElementById("uwGlobalTooltip")){var t=document.createElement("div");t.id="uwGlobalTooltip";t.setAttribute("role","tooltip");document.body.appendChild(t);}' +
         'if(!document.getElementById("uwToastStack")){var s=document.createElement("div");s.id="uwToastStack";s.setAttribute("aria-live","polite");document.body.appendChild(s);}' +
-        'if(!document.getElementById("uwDialogBackdrop")){var b=document.createElement("div");b.id="uwDialogBackdrop";b.setAttribute("role","dialog");b.setAttribute("aria-modal","true");b.innerHTML=\'<div class="uw-dialog"><h3 id="uwDlgTitle"></h3><p id="uwDlgBody"></p><div id="uwDlgInputWrap" style="display:none"><textarea id="uwDlgInput" rows="3"></textarea></div><div class="uw-dialog-btns" id="uwDlgBtns"></div></div>\';document.body.appendChild(b);}' +
+        'if(!document.getElementById("uwDialogBackdrop")){var b=document.createElement("div");b.id="uwDialogBackdrop";b.setAttribute("role","dialog");b.setAttribute("aria-modal","true");b.setAttribute("aria-labelledby","uwDlgTitle");b.setAttribute("aria-describedby","uwDlgBody");b.innerHTML=\'<div class="uw-dialog"><h3 id="uwDlgTitle"></h3><p id="uwDlgBody"></p><div id="uwDlgInputWrap" style="display:none"><textarea id="uwDlgInput" rows="3" aria-label="Additional input"></textarea></div><div class="uw-dialog-btns" id="uwDlgBtns"></div></div>\';document.body.appendChild(b);}' +
       '}' +
       'window.uwSetAdvancedMode=function(on){' +
         'var enabled=!!on;' +
@@ -561,21 +620,32 @@ function getTaUiCommonScript_() {
       '};' +
       'function openDialog(opts){' +
         'ensureShell();return new Promise(function(resolve){' +
+          'var prevFocus=document.activeElement;' +
           'var bd=document.getElementById("uwDialogBackdrop");' +
           'document.getElementById("uwDlgTitle").textContent=opts.title||"Confirm Action";' +
           'document.getElementById("uwDlgBody").textContent=opts.message||"";' +
           'var iw=document.getElementById("uwDlgInputWrap");var inp=document.getElementById("uwDlgInput");' +
-          'if(opts.mode==="prompt"){iw.style.display="block";inp.value=opts.defaultValue||"";inp.placeholder=opts.placeholder||"";}else{iw.style.display="none";}' +
+          'if(opts.mode==="prompt"){iw.style.display="block";inp.value=opts.defaultValue||"";inp.placeholder=opts.placeholder||"";inp.setAttribute("aria-label",opts.title||"Input");}else{iw.style.display="none";}' +
           'var btns=document.getElementById("uwDlgBtns");btns.innerHTML="";' +
-          'function close(val){bd.classList.remove("open");document.removeEventListener("keydown",onKey);resolve(val);}' +
-          'function onKey(ev){if(ev.key==="Escape")close(opts.mode==="prompt"?null:false);}' +
+          'function close(val){bd.classList.remove("open");document.removeEventListener("keydown",onKey);if(prevFocus&&typeof prevFocus.focus==="function"){try{prevFocus.focus();}catch(e){}}resolve(val);}' +
+          'function onKey(ev){' +
+            'if(ev.key==="Escape"){ev.preventDefault();close(opts.mode==="prompt"?null:false);return;}' +
+            'if(ev.key==="Tab"){' +
+              'var f=Array.prototype.slice.call(bd.querySelectorAll("button,textarea,input,a[href]")).filter(function(el){return !el.disabled&&el.offsetParent!==null;});' +
+              'if(!f.length)return;' +
+              'var first=f[0],last=f[f.length-1];' +
+              'if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}' +
+              'else if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}' +
+            '}' +
+          '}' +
           'document.addEventListener("keydown",onKey);' +
+          'var cancelBtn=null;' +
           'if(opts.mode!=="alert"){' +
-            'var c=document.createElement("button");c.type="button";c.className="uw-btn-sec";c.textContent=opts.cancelText||"Cancel";c.onclick=function(){close(opts.mode==="prompt"?null:false);};btns.appendChild(c);' +
+            'cancelBtn=document.createElement("button");cancelBtn.type="button";cancelBtn.className="uw-btn-sec";cancelBtn.textContent=opts.cancelText||"Cancel";cancelBtn.onclick=function(){close(opts.mode==="prompt"?null:false);};btns.appendChild(cancelBtn);' +
           '}' +
           'var ok=document.createElement("button");ok.type="button";ok.className=opts.danger?"uw-btn-bad":"uw-btn-pri";ok.textContent=opts.okText||(opts.mode==="alert"?"OK":"Confirm");' +
           'ok.onclick=function(){close(opts.mode==="prompt"?inp.value:true);};btns.appendChild(ok);' +
-          'bd.classList.add("open");(opts.mode==="prompt"?inp:ok).focus();' +
+          'bd.classList.add("open");(opts.mode==="prompt"?inp:(opts.danger&&cancelBtn?cancelBtn:ok)).focus();' +
         '});' +
       '}' +
       'window.uwConfirm=function(opts){return openDialog(Object.assign({mode:"confirm"},typeof opts==="string"?{message:opts}:opts));};' +
@@ -596,6 +666,64 @@ function getTaUiCommonScript_() {
       // Wave AQ5: one status-label map, shared with Graduate Review.
       uwShellHumanStatusJs_() +
       'window.uwYearName=function(id){var s=String(id||"");return /-DRYRUN$/i.test(s)?s.replace(/-DRYRUN$/i,"")+" (test)":s;};' +
+      'window.uwFormatLocalTime=function(v){var d=v instanceof Date?v:(v?new Date(v):new Date());if(isNaN(d.getTime()))return "";try{return d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});}catch(e){return d.toTimeString().slice(0,5);}};' +
+      'window.uwSetParticipantHeader=function(info){' +
+        'if(!info)return;' +
+        'var pEl=document.getElementById("uwPartPeriod");' +
+        'if(pEl&&info.period!==undefined){pEl.textContent=String(info.period||"");pEl.style.display=info.period?"":"none";}' +
+        'var dEl=document.getElementById("uwPartDeadline");' +
+        'if(dEl&&info.deadline!==undefined){' +
+          'dEl.textContent=String(info.deadline||"");' +
+          'dEl.style.display=info.deadline?"":"none";' +
+          'dEl.classList.toggle("is-late",!!info.isLate);' +
+          'dEl.classList.toggle("is-due",!info.isLate&&!!info.deadline);' +
+        '}' +
+        'var sEl=document.getElementById("uwPartSubtitle");' +
+        'if(sEl&&info.subtitle!==undefined){sEl.textContent=String(info.subtitle||"");sEl.style.display=info.subtitle?"":"none";}' +
+      '};' +
+      'window.uwClearFieldErrors=function(root){' +
+        'var r=root||document;' +
+        'r.querySelectorAll(".uw-field-invalid").forEach(function(el){el.classList.remove("uw-field-invalid");el.removeAttribute("aria-invalid");});' +
+        'r.querySelectorAll(".uw-val-err[data-uw-auto]").forEach(function(el){el.remove();});' +
+      '};' +
+      'window.uwShowFieldError=function(el,msgOrBox,maybeMsg){' +
+        'var box=(maybeMsg!==undefined&&msgOrBox&&typeof msgOrBox==="object")?msgOrBox:null;' +
+        'var msg=maybeMsg!==undefined?maybeMsg:msgOrBox;' +
+        'if(box){box.textContent=String(msg||"Required");box.classList.add("show");}' +
+        'if(!el)return;' +
+        'el.classList.add("uw-field-invalid");el.setAttribute("aria-invalid","true");' +
+        'if(!box){' +
+          'var eid=(el.id||"fld")+"_uw_err";' +
+          'var err=document.getElementById(eid);' +
+          'if(!err){err=document.createElement("span");err.id=eid;err.className="uw-val-err";err.setAttribute("data-uw-auto","1");err.setAttribute("role","alert");if(el.parentNode)el.parentNode.insertBefore(err,el.nextSibling);}' +
+          'err.textContent=String(msg||"Required");' +
+          'var prev=(el.getAttribute("aria-describedby")||"").split(/\\s+/).filter(Boolean);' +
+          'if(prev.indexOf(eid)===-1){prev.push(eid);el.setAttribute("aria-describedby",prev.join(" "));}' +
+        '}' +
+        'if(typeof el.focus==="function"){try{el.focus();}catch(e){}}' +
+      '};' +
+      'window.uwRenderParticipantError=function(containerId,errObj){' +
+        'var box=typeof containerId==="string"?document.getElementById(containerId):containerId;' +
+        'if(!box)return;' +
+        'var e=errObj||{};' +
+        'var esc=function(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");};' +
+        'var sw=e.switchUrl||"https://accounts.google.com/AccountChooser";' +
+        'var so=e.signOutUrl||"https://accounts.google.com/Logout";' +
+        'var isWarn=e.code==="not_signed_in"||e.code==="wrong_account";' +
+        'var expHtml=(e.expectedRole||e.expectedMasked)?("<div class=\\"uw-err-expected\\"><strong>Expected account:</strong> "+esc(e.expectedRole||"Assigned UW account")+(e.expectedMasked?(" ("+esc(e.expectedMasked)+")"):"")+(e.viewerEmail?("<br><span style=\\"color:#5F6368\\">Currently signed in as: <strong>"+esc(e.viewerEmail)+"</strong></span>"):"")+"</div>"):"";' +
+        'var cParts=[];' +
+        'if(e.gpcEmail)cParts.push("Graduate Program Coordinator (<a href=\\"mailto:"+esc(e.gpcEmail)+"\\">"+esc(e.gpcEmail)+"</a>)");' +
+        'if(e.advisorEmail){var firstAdv=String(e.advisorEmail).split(/[,;\\s]+/)[0];if(firstAdv)cParts.push("Graduate Program Advisor (<a href=\\"mailto:"+esc(firstAdv)+"\\">"+esc(firstAdv)+"</a>)");}' +
+        'var contactHtml=cParts.length?("<p style=\\"margin:10px 0 0;font-size:13px;color:#5F6368\\">Need help? Contact "+cParts.join(" or ")+".</p>"):"";' +
+        'var items=Array.isArray(e.openItems)?e.openItems:[];' +
+        'var openHtml=e.viewerEmail?("<div class=\\"uw-open-items\\"><h3>Your open items ("+esc(e.viewerEmail)+")</h3>"+(items.length?("<ul>"+items.map(function(it){return "<li><div><strong>"+esc(it.label)+"</strong>"+(it.detail?(" <span style=\\"color:#5F6368\\">&middot; "+esc(it.detail)+"</span>"):"")+"</div><a href=\\""+esc(it.href)+"\\" target=\\"_top\\" style=\\"color:#4B2E83;font-weight:600\\">Open &rarr;</a></li>";}).join("")+"</ul>"):"<p style=\\"margin:0;font-size:13px;color:#5F6368\\">No open TA Allocation items were found for this account.</p>")+"</div>"):"";' +
+        'box.innerHTML="<div class=\\"uw-err-card"+(isWarn?" is-warn":"")+"\\" role=\\"alert\\">" +' +
+          '"<h2>"+esc(e.title||"Cannot open this link")+"</h2>" +' +
+          '"<p style=\\"margin:0 0 8px\\">"+esc(e.message||"This link is not valid for your account or has expired.")+"</p>" +' +
+          'expHtml +' +
+          '"<div class=\\"uw-err-actions\\"><a class=\\"uw-err-btn\\" href=\\""+esc(sw)+"\\" target=\\"_top\\" rel=\\"noopener\\">Switch Google Account</a><a class=\\"uw-err-btn sec\\" href=\\""+esc(so)+"\\" target=\\"_top\\" rel=\\"noopener\\">Sign Out</a></div>" +' +
+          'contactHtml + openHtml + "</div>";' +
+      '};' +
       'function initTooltips(){' +
         'ensureShell();var tip=document.getElementById("uwGlobalTooltip");var activeEl=null;' +
         'function position(rect,cx,cy){' +
@@ -610,16 +738,18 @@ function getTaUiCommonScript_() {
           'var txt=el.getAttribute("data-tip");if(!txt)return;' +
           'var advTxt=el.getAttribute("data-tip-adv");' +
           'if(advTxt&&document.body.classList.contains("uw-advanced-on"))txt=txt+"\\n\\n"+advTxt;' +
+          'if(activeEl&&activeEl!==el){var pr=(activeEl.getAttribute("aria-describedby")||"").split(/\\s+/).filter(function(id){return id&&id!=="uwGlobalTooltip";});if(pr.length)activeEl.setAttribute("aria-describedby",pr.join(" "));else if(activeEl.removeAttribute)activeEl.removeAttribute("aria-describedby");}' +
           'activeEl=el;tip.textContent=txt;tip.classList.add("visible");' +
-          'el.setAttribute("aria-describedby","uwGlobalTooltip");' +
+          'var cur=(el.getAttribute("aria-describedby")||"").split(/\\s+/).filter(Boolean);if(cur.indexOf("uwGlobalTooltip")===-1){cur.push("uwGlobalTooltip");el.setAttribute("aria-describedby",cur.join(" "));}' +
           'position(el.getBoundingClientRect(),ev&&ev.clientX,ev&&ev.clientY);' +
         '}' +
-        'function hide(){if(activeEl){activeEl.removeAttribute("aria-describedby");activeEl=null;}tip.classList.remove("visible");}' +
+        'function hide(){if(activeEl){var pr=(activeEl.getAttribute("aria-describedby")||"").split(/\\s+/).filter(function(id){return id&&id!=="uwGlobalTooltip";});if(pr.length)activeEl.setAttribute("aria-describedby",pr.join(" "));else if(activeEl.removeAttribute)activeEl.removeAttribute("aria-describedby");activeEl=null;}tip.classList.remove("visible");}' +
         'document.addEventListener("mouseover",function(ev){var el=ev.target&&ev.target.closest?ev.target.closest("[data-tip]"):null;if(el)show(el,ev);});' +
         'document.addEventListener("mousemove",function(ev){if(activeEl&&tip.classList.contains("visible"))position(activeEl.getBoundingClientRect(),ev.clientX,ev.clientY);});' +
         'document.addEventListener("mouseout",function(ev){if(activeEl&&(!ev.relatedTarget||!activeEl.contains(ev.relatedTarget)))hide();});' +
         'document.addEventListener("focusin",function(ev){var el=ev.target&&ev.target.closest?ev.target.closest("[data-tip]"):null;if(el)show(el,null);});' +
         'document.addEventListener("focusout",function(){hide();});' +
+        'document.addEventListener("click",function(ev){var btn=ev.target&&ev.target.closest?ev.target.closest("button.uw-help-dot[data-tip]"):null;if(btn){ev.preventDefault();if(activeEl===btn&&tip.classList.contains("visible"))hide();else show(btn,null);}else if(activeEl&&activeEl.matches&&activeEl.matches("button.uw-help-dot")&&!activeEl.contains(ev.target)){hide();}});' +
         'document.addEventListener("keydown",function(ev){if(ev.key==="Escape")hide();});' +
       '}' +
       'function boot(){' +
@@ -1123,4 +1253,281 @@ function renderTaAdminNav_(activeView, viewerEmail, cycleId, activeCycleId, opts
       '</div></div>'
     : '';
   return barHtml + cycleWarnHtml;
+}
+
+/**
+ * Wave AU Part 1: One unified participant header across all 6 TA Allocation participant pages.
+ * Renders staff-back bar (if staff), app name, page title, academic year/quarter, deadline chip,
+ * and signed-in account with Switch account (?continue=pageUrl) and Sign out.
+ * Lives outside UW SHARED SHELL so Graduate Review parity stays byte-identical.
+ */
+function renderTaParticipantHeader_(opts) {
+  const o = opts || {};
+  const staffBack = (o.isAdmin && !o.skipStaffBack) ? renderTaStaffBack_(true) : '';
+  const title = uwShellEsc_(o.title || 'TA Allocation');
+  const subtitle = String(o.subtitle || '').trim();
+  const period = String(o.period || (o.cycleId ? ('Academic year ' + uwShellYearName_(o.cycleId)) : '')).trim();
+  const deadline = String(o.deadline || '').trim();
+  const viewerEmail = String(o.viewerEmail || '').trim();
+  const switchUrl = 'https://accounts.google.com/AccountChooser' +
+    (o.pageUrl ? ('?continue=' + encodeURIComponent(o.pageUrl)) : '');
+
+  return staffBack +
+    '<header class="uw-part-hdr">' +
+      '<div class="uw-part-hdr-inner">' +
+        '<div>' +
+          '<div class="uw-part-eyebrow">UW Anthropology &middot; TA Allocation</div>' +
+          '<h1>' + title + '</h1>' +
+          '<div class="uw-part-sub" id="uwPartSubtitle"' + (subtitle ? '' : ' style="display:none"') + '>' + uwShellEsc_(subtitle) + '</div>' +
+          '<div class="uw-part-meta">' +
+            '<span class="uw-part-chip" id="uwPartPeriod"' + (period ? '' : ' style="display:none"') + '>' + uwShellEsc_(period) + '</span>' +
+            '<span class="uw-part-chip uw-part-deadline' + (deadline ? ' is-due' : '') + '" id="uwPartDeadline"' + (deadline ? '' : ' style="display:none"') + '>' + uwShellEsc_(deadline) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="uw-part-acct">' +
+          '<span>Signed in as <strong>' + uwShellEsc_(viewerEmail || 'Not signed in') + '</strong></span>' +
+          '<a href="' + uwShellEsc_(switchUrl) + '" target="_top" rel="noopener">Switch account</a>' +
+          '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>' +
+        '</div>' +
+      '</div>' +
+    '</header>';
+}
+
+/**
+ * Wave AU Part 1: Collects open TA Allocation items for the signed-in @uw.edu user.
+ * Called ONLY on wrong-account / invalid-link / empty-state error screens (zero cost on normal loads).
+ */
+function getParticipantOpenItems_(viewerEmail, settingsOpt) {
+  const em = String(viewerEmail || '').trim().toLowerCase();
+  if (!em || em.indexOf('@') === -1) return [];
+  const settings = settingsOpt || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const base = String((settings && settings.APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.APP_URL) || '').trim();
+  const activeCycle = String((settings && settings.ACTIVE_CYCLE_ID) || (typeof CONFIG !== 'undefined' && CONFIG.ACTIVE_CYCLE_ID) || '').trim();
+  const items = [];
+  if (!base) return items;
+
+  // 1. Draft TA application
+  try {
+    const apps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+    const myApp = apps.find(function (a) {
+      return String(a.Cycle_ID || '').trim() === activeCycle &&
+        String(a.Student_Email || '').trim().toLowerCase() === em;
+    });
+    if (myApp && String(myApp.Status || '').toUpperCase() === 'DRAFT') {
+      items.push({ label: 'Graduate TA Application (Draft)', detail: uwShellYearName_(activeCycle), href: base + '?view=apply' });
+    }
+  } catch (e) {}
+
+  // 2. Pending Annual Offers
+  try {
+    const ann = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS);
+    ann.forEach(function (o) {
+      if (String(o.Cycle_ID || '').trim() !== activeCycle) return;
+      if (String(o.Student_Email || '').trim().toLowerCase() !== em) return;
+      const annTok = String(o.Offer_Token || o.Confirm_Token || '').trim();
+      if (String(o.Offer_Status || '').toUpperCase() === 'OFFER_SENT' && annTok) {
+        items.push({
+          label: 'Confirm Annual TA Funding Offer',
+          detail: String(o.Offered_Quarters || uwShellYearName_(activeCycle)),
+          href: base + '?view=offer&token=' + encodeURIComponent(annTok)
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 3. Pending Course Offers
+  try {
+    const asgs = readTabObjects_(CONFIG.TABS.ASSIGNMENTS);
+    asgs.forEach(function (a) {
+      if (String(a.Cycle_ID || '').trim() !== activeCycle) return;
+      if (String(a.TA_Email || '').trim().toLowerCase() !== em) return;
+      const st = String(a.Assignment_Status || '').toUpperCase();
+      const asgTok = String(a.Offer_Token || a.Confirm_Token || '').trim();
+      if ((st === 'OFFER_SENT' || st === 'CHANGE_SENT') && asgTok) {
+        items.push({
+          label: 'Confirm TA Assignment (' + String(a.Course_Code || 'Course') + ')',
+          detail: String(a.Quarter || ''),
+          href: base + '?view=offer&token=' + encodeURIComponent(asgTok)
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 4. Pending Job Descriptions (as Instructor or TA)
+  try {
+    const jds = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
+    jds.forEach(function (j) {
+      if (String(j.Cycle_ID || '').trim() !== activeCycle) return;
+      const st = String(j.Status || '').toUpperCase();
+      const jdTok = String(j.Token || j.JD_Token || '').trim();
+      if (st === 'COMPLETED' || !jdTok) return;
+      const isInst = String(j.Instructor_Email || '').trim().toLowerCase() === em;
+      const isTa = String(j.TA_Email || '').trim().toLowerCase() === em;
+      if ((isInst && (st === 'INSTRUCTOR_PENDING' || st === 'INSTRUCTOR_DRAFT' || st === 'PENDING_INSTRUCTOR')) ||
+          (isTa && (st === 'AWAITING_TA_ACCEPT' || st === 'TA_PENDING' || st === 'TA_REVIEW_PENDING'))) {
+        items.push({
+          label: 'TA Job Description (' + String(j.Course_Code || 'Course') + ')',
+          detail: (isInst ? 'Instructor form' : 'TA sign-off') + (j.Quarter ? (' · ' + j.Quarter) : ''),
+          href: base + '?view=job-description&token=' + encodeURIComponent(jdTok)
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 5. Open Mid-Quarter Check-Ins
+  try {
+    const mq = readTabObjects_(CONFIG.TABS.MID_QUARTER_CHECKINS);
+    mq.forEach(function (m) {
+      if (String(m.Cycle_ID || '').trim() !== activeCycle) return;
+      if (String(m.TA_Email || '').trim().toLowerCase() !== em) return;
+      const st = String(m.Status || '').toUpperCase();
+      if ((st === 'INVITED' || st === 'DRAFT' || st === 'PENDING') && m.CheckIn_Token) {
+        items.push({
+          label: 'Mid-Quarter TA Check-In (' + String(m.Course_Code || 'Course') + ')',
+          detail: String(m.Quarter || ''),
+          href: base + '?view=mid-quarter-checkin&token=' + encodeURIComponent(String(m.CheckIn_Token).trim())
+        });
+      }
+    });
+  } catch (e) {}
+
+  return items;
+}
+
+/**
+ * Wave AU Part 1: Structured wrong-account / invalid-link payload returned to participant pages.
+ */
+function buildParticipantAccessError_(opts) {
+  const o = opts || {};
+  const settings = o.settings || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const gpcEmail = String((settings && settings.GPC_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_EMAIL) || '').trim();
+  const advisorEmail = String((settings && settings.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || '').trim();
+  const base = String((settings && settings.APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.APP_URL) || '').trim();
+  const pageUrl = o.pageUrl || (base && o.view ? (base + '?view=' + encodeURIComponent(o.view) + (o.token ? ('&token=' + encodeURIComponent(o.token)) : '')) : base);
+  const viewerEmail = String(o.viewerEmail || '').trim().toLowerCase();
+  const expectedMasked = o.expectedEmail && typeof maskUwEmail_ === 'function'
+    ? maskUwEmail_(o.expectedEmail)
+    : '';
+  return {
+    accessError: true,
+    code: String(o.code || 'invalid_link'),
+    title: String(o.title || 'Cannot open this link'),
+    message: String(o.message || 'This link is invalid or cannot be opened with your current account.'),
+    expectedRole: String(o.expectedRole || ''),
+    expectedMasked: expectedMasked,
+    viewerEmail: viewerEmail,
+    switchUrl: 'https://accounts.google.com/AccountChooser' + (pageUrl ? ('?continue=' + encodeURIComponent(pageUrl)) : ''),
+    signOutUrl: 'https://accounts.google.com/Logout',
+    gpcEmail: gpcEmail,
+    advisorEmail: advisorEmail,
+    openItems: viewerEmail ? getParticipantOpenItems_(viewerEmail, settings) : []
+  };
+}
+
+/**
+ * Wave AU Part 1: Server endpoint called ONLY when a tokenized participant page hits an
+ * access-denied or invalid/expired-link error. Returns expected role + masked email,
+ * Switch account link (?continue=...), coordinator contact, and the signed-in user's open items.
+ */
+function getParticipantAccessErrorContext(view, token) {
+  const viewerEmail = getActiveUserEmail_();
+  const settings = getSettings_();
+  const v = String(view || '').trim().toLowerCase();
+  const tok = String(token || '').trim();
+
+  if (!viewerEmail || !/@uw\.edu$/i.test(viewerEmail)) {
+    return buildParticipantAccessError_({
+      code: 'not_signed_in',
+      title: 'UW Google Account Required',
+      message: 'Please sign in with your @uw.edu Google account to open this link.',
+      expectedRole: 'A @uw.edu Google account',
+      viewerEmail: viewerEmail,
+      view: v,
+      token: tok,
+      settings: settings
+    });
+  }
+
+  let expectedRole = '';
+  let expectedEmail = '';
+  let found = false;
+
+  if (v === 'offer' && tok) {
+    try {
+      const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+        return String(r.Offer_Token || '').trim() === tok;
+      });
+      if (asg) {
+        found = true;
+        expectedRole = 'The assigned Teaching Assistant';
+        expectedEmail = String(asg.TA_Email || '').trim();
+      } else if (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) {
+        const ann = readTabObjects_(CONFIG.TABS.ANNUAL_OFFERS).find(function (r) {
+          return String(r.Offer_Token || '').trim() === tok;
+        });
+        if (ann) {
+          found = true;
+          expectedRole = 'The student who received this annual TA offer';
+          expectedEmail = String(ann.Student_Email || '').trim();
+        }
+      }
+    } catch (e) {}
+  } else if (v === 'job-description' && tok) {
+    try {
+      const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+        return String(r.Job_Desc_Token || '').trim() === tok;
+      });
+      if (asg) {
+        found = true;
+        expectedRole = 'The course instructor or assigned TA';
+        expectedEmail = [asg.Instructor_Email, asg.TA_Email].filter(Boolean).join(', ');
+      } else {
+        const jd = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS).find(function (j) {
+          return String(j.Token || '').trim() === tok;
+        });
+        if (jd) {
+          found = true;
+          expectedRole = 'The course instructor or assigned TA';
+          expectedEmail = [jd.Instructor_Email, jd.TA_Email].filter(Boolean).join(', ');
+        }
+      }
+    } catch (e) {}
+  } else if (v === 'mid-quarter-checkin' && tok) {
+    try {
+      const ci = readTabObjects_(CONFIG.TABS.MID_QUARTER_CHECKINS).find(function (r) {
+        return String(r.Token || '').trim() === tok;
+      });
+      if (ci) {
+        found = true;
+        expectedRole = 'The assigned Teaching Assistant';
+        expectedEmail = String(ci.TA_Email || '').trim();
+      }
+    } catch (e) {}
+  }
+
+  if (found) {
+    return buildParticipantAccessError_({
+      code: 'wrong_account',
+      title: 'This link belongs to a different UW account',
+      message: 'You are signed in as ' + viewerEmail + ', which is not listed on this form. Switch to the UW account that received the email.',
+      expectedRole: expectedRole,
+      expectedEmail: expectedEmail,
+      viewerEmail: viewerEmail,
+      view: v,
+      token: tok,
+      settings: settings
+    });
+  }
+
+  return buildParticipantAccessError_({
+    code: 'invalid_link',
+    title: 'This link is invalid or has expired',
+    message: 'We could not find an active record for this link. It may have been replaced by a newer email or typed incompletely.',
+    expectedRole: '',
+    expectedEmail: '',
+    viewerEmail: viewerEmail,
+    view: v,
+    token: tok,
+    settings: settings
+  });
 }
