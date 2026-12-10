@@ -501,6 +501,7 @@
   var PREVIEW_DONE = false, IMPORT_DONE = false;
   var PAGE_ROWS = [];   // the course pages last listed, so a confirmation can name the course
   var CF1_DEFAULT_TEMPLATE = null;
+  var CF1_SAVED_WORDING = null;
   var CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
   var CF1_SAMPLE_META = null;
   var COURSE_TITLES = {};
@@ -1041,22 +1042,58 @@
       say(er.message, 'bad');
     }).then(function () { setDatesBusy(false); });
   };
-  document.getElementById('resetDates').onclick = function () {
-    var code = q();
-    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(code)) { setDatesMsg('Choose the quarter and year first.', 'bad'); say('Choose the quarter and year first.', 'bad'); return; }
-    setDatesBusy(true, 'resetDates');
-    setDatesMsg('Resetting…', 'busy');
-    say('Restoring calendar defaults…');
-    call('resetCourseFeedbackWindow', code).then(function (w) {
+  function undoResetCfDates(code, prevDates) {
+    if (!code || !prevDates) return;
+    setDatesBusy(true, 'saveDates');
+    setDatesMsg('Restoring previous dates…', 'busy');
+    call('saveCourseFeedbackWindow', code, prevDates).then(function (w) {
       if (w) showWindow(w);
-      markClientFresh('resetDates');
-      setDatesMsg('Calendar defaults restored.', 'ok');
-      say('Calendar defaults restored for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
+      setDatesMsg('Previous dates restored.', 'ok');
+      say('Previous custom dates restored for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
+      uwToast('Previous custom dates restored.', { type: 'ok' });
       loadPages();
     }).catch(function (er) {
       setDatesMsg(er.message, 'bad');
       say(er.message, 'bad');
     }).then(function () { setDatesBusy(false); });
+  }
+  document.getElementById('resetDates').onclick = function () {
+    var code = q();
+    if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(code)) { setDatesMsg('Choose the quarter and year first.', 'bad'); say('Choose the quarter and year first.', 'bad'); return; }
+    var prevDates = {
+      opens: document.getElementById('dtOpens').value.trim(),
+      reminder1: document.getElementById('dtRem1').value.trim(),
+      reminder2: document.getElementById('dtRem2').value.trim(),
+      due: document.getElementById('dtDue').value.trim(),
+      release: document.getElementById('dtRelease').value.trim()
+    };
+    var hasAllPrev = Boolean(prevDates.opens && prevDates.reminder1 && prevDates.reminder2 && prevDates.due && prevDates.release);
+    var qLbl = (CFG && CFG.quarterLabel) || code;
+    uwConfirm({
+      title: 'Reset dates to calendar defaults?',
+      message: 'Restore standard UW calendar dates for ' + qLbl + ' and update open instructor page due dates?',
+      okText: 'Reset to defaults'
+    }).then(function (ok) {
+      if (!ok) return;
+      setDatesBusy(true, 'resetDates');
+      setDatesMsg('Resetting…', 'busy');
+      say('Restoring calendar defaults…');
+      call('resetCourseFeedbackWindow', code).then(function (w) {
+        if (w) showWindow(w);
+        markClientFresh('resetDates');
+        setDatesMsg('Calendar defaults restored.', 'ok');
+        say('Calendar defaults restored for ' + qLbl + '.', 'ok');
+        uwToast('Calendar defaults restored for ' + qLbl + '.', {
+          type: 'ok',
+          duration: 15000,
+          actions: hasAllPrev ? [{ label: 'Undo', onClick: function () { undoResetCfDates(code, prevDates); } }] : []
+        });
+        loadPages();
+      }).catch(function (er) {
+        setDatesMsg(er.message, 'bad');
+        say(er.message, 'bad');
+      }).then(function () { setDatesBusy(false); });
+    });
   };
 
   function showPrefill(res) {
@@ -1474,8 +1511,13 @@
     var payload = getActiveCf1CustomPayload();
     CF1_CUSTOM_DRAFT.modified = Boolean(payload);
     if (badgeEl) {
-      badgeEl.className = payload ? 'role-pill' : 'pill';
-      badgeEl.textContent = payload ? 'Custom wording (used on Launch)' : 'Default wording';
+      var matchesSaved = Boolean(CF1_SAVED_WORDING && CF1_SAVED_WORDING.quarter === q() &&
+        String(CF1_SAVED_WORDING.subject || '').trim() === String(subEl.value || '').trim() &&
+        String(CF1_SAVED_WORDING.body || '').trim() === String(bodyEl.value || '').trim());
+      badgeEl.className = (payload || matchesSaved) ? 'role-pill' : 'pill';
+      badgeEl.textContent = matchesSaved
+        ? 'Saved custom wording (used on Launch)'
+        : (payload ? 'Custom wording (unsaved — click Save to persist)' : 'Default wording');
     }
     if (CF1_SAMPLE_META && prevSubEl && prevBodyEl) {
       prevSubEl.textContent = resolveCf1PreviewStr(subEl.value, CF1_SAMPLE_META);
@@ -1645,57 +1687,79 @@
         setInlineMsg('reviewMsg', rMsg, 'ok');
         say(rMsg, 'ok');
       }
-      if (!allRows.length) { out.innerHTML = '<p class="muted">No pages yet for ' + esc(d.quarterLabel) + '. Import first.</p>'; return; }
-      var sending = unsent.filter(function (p) { return p.students && p.students.length; });
-      var emails = sending.reduce(function (n, p) { return n + (p.recipients ? p.recipients.length : 0); }, 0);
-      var closing = unsent.length - sending.length;
-      var otherCount = Math.max(0, allRows.length - unsent.length);
-      var summaryHtml = unsent.length
-        ? ('<p style="margin:0 0 6px"><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' unsent course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
-            (closing ? ' ' + closing + ' page(s) have no students and will close without an email.' : '') +
-            (otherCount ? ' <span class="muted">(' + otherCount + ' additional page(s) already sent, submitted, or closed.)</span>' : '') + '</p>')
-        : ('<p style="margin:0 0 6px"><strong>No unsent pages waiting to launch</strong> for ' + esc(d.quarterLabel) + ' <span class="muted">(' + allRows.length + ' page(s) already sent, submitted, or closed).</span></p>');
-      var h = summaryHtml;
-      h += '<table class="rows"><thead><tr><th>Course</th><th>Email goes to</th><th>Students on the page</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
-        allRows.map(function (p) {
-          var stCode = p.status || 'NOT_STARTED';
-          var statusText = PAGE_STATUS[stCode] || stCode;
-          var pillCls = stCode === 'NOT_MY_COURSE' ? 'pill warn' : (stCode === 'SUBMITTED' ? 'pill ok' : 'pill');
-          var to = (p.recipients && p.recipients.length)
-            ? p.recipients.map(function (r) { return esc(r.email) + '<br><span class="muted">Dear ' + esc(r.greeting) + '</span>'; }).join('<br>')
-            : (p.emails ? esc(p.emails) : '<span class="bad">No address</span>');
-          if (p.missing && p.missing.length) to += '<br><span class="bad">Missing: ' + esc(p.missing.join(', ')) + '</span>';
-          var st = (p.students && p.students.length) ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
-            return unifiedStudentLink(x.name, x.email) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
-          }).join('; ') : (stCode === 'NOT_STARTED' ? '<span class="warn">None: closes at launch, no email</span>' : '<span class="muted">None</span>');
-          var act = stCode === 'NOT_MY_COURSE'
-            ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(p.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(p.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(p.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send</button></div>'
-            : (stCode === 'CLOSED' || stCode === 'REISSUED')
-              ? '<span class="muted">None</span>'
-              : '<button type="button" class="sm" data-toggle-co="' + esc(p.requestId) + '"' + tipAttrs('Show the co-instructor input to add another @uw.edu instructor to this course page.') + '>+ Co-instructor</button>' +
-                '<div class="page-act-wrap" id="coWrap_' + esc(p.requestId) + '" style="display:none;margin-top:4px"><label class="sr-only" for="co_' + esc(p.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(p.requestId) + '" placeholder="co-instructor @uw.edu"><button type="button" class="sm" data-co="' + esc(p.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add</button></div>';
-          return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
-        }).join('') + '</tbody></table>';
-      h += d.excluded && d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
+      var h = '';
+      if (!allRows.length) {
+        h = '<p class="muted">No pages yet for ' + esc(d.quarterLabel) + '. Import first.</p>';
+      } else {
+        var sending = unsent.filter(function (p) { return p.students && p.students.length; });
+        var emails = sending.reduce(function (n, p) { return n + (p.recipients ? p.recipients.length : 0); }, 0);
+        var closing = unsent.length - sending.length;
+        var otherCount = Math.max(0, allRows.length - unsent.length);
+        var summaryHtml = unsent.length
+          ? ('<p style="margin:0 0 6px"><strong>Launch would send ' + emails + ' email(s) for ' + sending.length + ' unsent course page(s)</strong>, due ' + esc(d.dueLong) + '.' +
+              (closing ? ' ' + closing + ' page(s) have no students and will close without an email.' : '') +
+              (otherCount ? ' <span class="muted">(' + otherCount + ' additional page(s) already sent, submitted, or closed.)</span>' : '') + '</p>')
+          : ('<p style="margin:0 0 6px"><strong>No unsent pages waiting to launch</strong> for ' + esc(d.quarterLabel) + ' <span class="muted">(' + allRows.length + ' page(s) already sent, submitted, or closed).</span></p>');
+        h = summaryHtml;
+        h += '<table class="rows"><thead><tr><th>Course</th><th>Email goes to</th><th>Students on the page</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+          allRows.map(function (p) {
+            var stCode = p.status || 'NOT_STARTED';
+            var statusText = PAGE_STATUS[stCode] || stCode;
+            var pillCls = stCode === 'NOT_MY_COURSE' ? 'pill warn' : (stCode === 'SUBMITTED' ? 'pill ok' : 'pill');
+            var to = (p.recipients && p.recipients.length)
+              ? p.recipients.map(function (r) { return esc(r.email) + '<br><span class="muted">Dear ' + esc(r.greeting) + '</span>'; }).join('<br>')
+              : (p.emails ? esc(p.emails) : '<span class="bad">No address</span>');
+            if (p.missing && p.missing.length) to += '<br><span class="bad">Missing: ' + esc(p.missing.join(', ')) + '</span>';
+            var st = (p.students && p.students.length) ? '<strong>' + p.students.length + '</strong>: ' + p.students.map(function (x) {
+              return unifiedStudentLink(x.name, x.email) + (x.program ? ' <span class="muted">(' + esc(x.program) + (x.section ? ', section ' + esc(x.section) : '') + ')</span>' : '') + (x.advisee ? ' <span class="pill">advisee</span>' : '');
+            }).join('; ') : (stCode === 'NOT_STARTED' ? '<span class="warn">None: closes at launch, no email</span>' : '<span class="muted">None</span>');
+            var act = stCode === 'NOT_MY_COURSE'
+              ? '<div class="page-act-wrap"><label class="sr-only" for="re_' + esc(p.requestId) + '">Right instructor emails</label><input type="text" id="re_' + esc(p.requestId) + '" placeholder="right instructor email(s)"><button type="button" data-reissue="' + esc(p.requestId) + '"' + tipAttrs('Re-issues this feedback page to the corrected instructor email(s) and sends a new link.') + '>Re-send</button></div>'
+              : (stCode === 'CLOSED' || stCode === 'REISSUED')
+                ? (stCode === 'CLOSED'
+                    ? '<button type="button" class="sm uw-adv-only" data-toggle-reopen="' + esc(p.requestId) + '"' + tipAttrs('Advanced: reopen this closed feedback page so the instructor can submit.') + '>Reopen page</button>' +
+                      '<div class="page-act-wrap uw-adv-only" id="reopenWrap_' + esc(p.requestId) + '" style="display:none;margin-top:4px"><label class="sr-only" for="reopenRsn_' + esc(p.requestId) + '">Reason for reopening</label><input type="text" id="reopenRsn_' + esc(p.requestId) + '" placeholder="Reason (min 5 chars)"><button type="button" class="sm btn-danger" data-reopen="' + esc(p.requestId) + '">Reopen</button></div>'
+                    : '<span class="muted">None</span>')
+                : '<button type="button" class="sm" data-toggle-co="' + esc(p.requestId) + '"' + tipAttrs('Show the co-instructor input to add another @uw.edu instructor to this course page.') + '>+ Co-instructor</button>' +
+                  '<div class="page-act-wrap" id="coWrap_' + esc(p.requestId) + '" style="display:none;margin-top:4px"><label class="sr-only" for="co_' + esc(p.requestId) + '">Co-instructor email</label><input type="email" id="co_' + esc(p.requestId) + '" placeholder="co-instructor @uw.edu"><button type="button" class="sm" data-co="' + esc(p.requestId) + '"' + tipAttrs('Adds a co-instructor @uw.edu email to this page (and emails them immediately if already sent).') + '>Add</button></div>' +
+                  (stCode === 'SUBMITTED'
+                    ? '<button type="button" class="sm uw-adv-only" style="margin-left:4px" data-toggle-reopen="' + esc(p.requestId) + '"' + tipAttrs('Advanced: reopen this submitted feedback page to Draft so the instructor can revise.') + '>Reopen</button>' +
+                      '<div class="page-act-wrap uw-adv-only" id="reopenWrap_' + esc(p.requestId) + '" style="display:none;margin-top:4px"><label class="sr-only" for="reopenRsn_' + esc(p.requestId) + '">Reason for reopening</label><input type="text" id="reopenRsn_' + esc(p.requestId) + '" placeholder="Reason (min 5 chars)"><button type="button" class="sm btn-danger" data-reopen="' + esc(p.requestId) + '">Reopen</button></div>'
+                    : '');
+            return '<tr><td>' + formatCourseWithTitleTip(p.offering, d.courseTitles) + '<br><span class="muted">' + esc(p.instructors) + '</span></td><td>' + to + '</td><td>' + st + '</td><td><span class="' + pillCls + '">' + esc(statusText) + '</span></td><td>' + act + '</td></tr>';
+          }).join('') + '</tbody></table>';
+        h += d.excluded && d.excluded.length ? '<p class="muted">Left out of every page: ' + d.excluded.map(function (x) { return esc(x.reason) + ' (' + x.n + ')'; }).join('; ') + '.</p>' : '';
+      }
       if (d.cf1DefaultTemplate) CF1_DEFAULT_TEMPLATE = d.cf1DefaultTemplate;
+      CF1_SAVED_WORDING = (d.cf1SavedWording && d.cf1SavedWording.quarter === q()) ? d.cf1SavedWording : null;
       CF1_SAMPLE_META = d.sampleMeta || null;
       if (d.sample) {
-        var useSub = (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() && CF1_CUSTOM_DRAFT.subject)
+        var hasDraft = Boolean(CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q());
+        var hasSaved = Boolean(CF1_SAVED_WORDING && (CF1_SAVED_WORDING.subject || CF1_SAVED_WORDING.body));
+        var useSub = (hasDraft && CF1_CUSTOM_DRAFT.subject)
           ? CF1_CUSTOM_DRAFT.subject
-          : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.subjectTemplate) || d.sample.subject || '');
-        var useBody = (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() && CF1_CUSTOM_DRAFT.body)
+          : ((hasSaved && CF1_SAVED_WORDING.subject)
+              ? CF1_SAVED_WORDING.subject
+              : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.subjectTemplate) || d.sample.subject || ''));
+        var useBody = (hasDraft && CF1_CUSTOM_DRAFT.body)
           ? CF1_CUSTOM_DRAFT.body
-          : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.bodyTemplate) || d.sample.text || '');
-        h += '<details class="guide-acc uw-adv-only" id="cf1EmailDetails"><summary>Instructor invitation email template (Advanced) — example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ' <span id="cf1EditStatusBadge" class="' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'role-pill' : 'pill') + '" style="margin-left:6px">' + (CF1_CUSTOM_DRAFT.modified && CF1_CUSTOM_DRAFT.quarter === q() ? 'Custom wording (used on Launch)' : 'Default wording') + '</span></summary>' +
+          : ((hasSaved && CF1_SAVED_WORDING.body)
+              ? CF1_SAVED_WORDING.body
+              : ((CF1_DEFAULT_TEMPLATE && CF1_DEFAULT_TEMPLATE.bodyTemplate) || d.sample.text || ''));
+        var badgeCls = (hasDraft || hasSaved) ? 'role-pill' : 'pill';
+        var badgeTxt = hasSaved ? 'Saved custom wording (used on Launch)' : (hasDraft ? 'Custom wording (unsaved)' : 'Default wording');
+        h += '<details class="guide-acc" id="cf1EmailDetails"><summary>Instructor invitation email preview &amp; wording — example: ' + esc(d.sample.offering) + ', to ' + esc(d.sample.to) + ' <span id="cf1EditStatusBadge" class="' + badgeCls + '" style="margin-left:6px">' + badgeTxt + '</span></summary>' +
           '<div style="margin-top:8px">' +
           (d.sample.senderName ? '<p style="margin:0 0 6px;font-size:12.5px"><strong>From:</strong> ' + esc(d.sample.senderName) + '</p>' : '') +
-          '<p class="muted" style="margin:0 0 8px;font-size:12px">Edit the subject or body below before clicking <strong>Launch course feedback</strong>. Separate paragraphs with a blank line. Keep placeholders so each instructor gets their own course details and secure link: <code>{{COURSE}}</code>, <code>{{QUARTER}}</code>, <code>{{STUDENT_COUNT_TEXT}}</code>, <code>{{DUE_LONG}}</code>, <code>{{DUE_SHORT}}</code>, <code>{{NOT_MINE_LINK}}</code>. The greeting, tokenized form button, sign-off, and footer are added automatically.</p>' +
+          '<p class="muted" style="margin:0 0 8px;font-size:12px">Review or edit the subject and body below before clicking <strong>Launch course feedback</strong>. Save your wording to keep it across reloads for this quarter. Separate paragraphs with a blank line. Keep placeholders so each instructor gets their own course details and secure link: <code>{{COURSE}}</code>, <code>{{QUARTER}}</code>, <code>{{STUDENT_COUNT_TEXT}}</code>, <code>{{DUE_LONG}}</code>, <code>{{DUE_SHORT}}</code>, <code>{{NOT_MINE_LINK}}</code>. The greeting, tokenized form button, sign-off, and footer are added automatically.</p>' +
           '<label for="cf1SubjectInput" style="display:block;font-size:12px;font-weight:600;margin:0 0 3px">Subject template</label>' +
           '<input type="text" id="cf1SubjectInput" style="width:100%;margin-bottom:8px" value="' + esc(useSub) + '">' +
           '<label for="cf1BodyInput" style="display:block;font-size:12px;font-weight:600;margin:0 0 3px">Message body (blank line between paragraphs)</label>' +
           '<textarea id="cf1BodyInput" rows="10" style="width:100%;font-family:inherit;line-height:1.45">' + esc(useBody) + '</textarea>' +
           '<div class="action-bar" style="margin-top:6px">' +
-            '<button type="button" id="resetCf1EmailBtn"' + tipAttrs('Restores the default invitation email subject and body wording.') + '>Reset to default email</button>' +
+            '<button type="button" class="primary" id="saveCf1EmailBtn"' + tipAttrs('Saves this custom invitation email wording for this quarter so it persists across page reloads and is used on Launch.') + '>Save wording for this quarter</button>' +
+            '<button type="button" id="resetCf1EmailBtn"' + tipAttrs('Restores the default invitation email subject and body wording and clears any saved custom wording for this quarter.') + '>Reset to default email</button>' +
+            '<span id="cf1SaveMsg" class="inline-status" role="status" aria-live="polite"></span>' +
           '</div>' +
           '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">' +
             '<p style="margin:0 0 4px;font-size:12px;font-weight:700;color:var(--dark)">Live preview for ' + esc(d.sample.offering) + ' (' + esc(d.sample.to) + ')</p>' +
@@ -1706,17 +1770,90 @@
       out.innerHTML = h;
       var cf1Sub = document.getElementById('cf1SubjectInput');
       var cf1Body = document.getElementById('cf1BodyInput');
+      var cf1Save = document.getElementById('saveCf1EmailBtn');
       var cf1Reset = document.getElementById('resetCf1EmailBtn');
       if (cf1Sub) cf1Sub.addEventListener('input', updateCf1LivePreview);
       if (cf1Body) cf1Body.addEventListener('input', updateCf1LivePreview);
+      if (cf1Save) {
+        cf1Save.addEventListener('click', function () {
+          if (!cf1Sub || !cf1Body) return;
+          var code = q();
+          setBtnBusy(cf1Save, true);
+          setInlineMsg('cf1SaveMsg', 'Saving wording…', 'busy');
+          call('saveCf1CustomWording', code, { subject: cf1Sub.value, body: cf1Body.value }).then(function (res) {
+            setBtnBusy(cf1Save, false);
+            CF1_SAVED_WORDING = (res && res.saved) || { quarter: code, subject: cf1Sub.value, body: cf1Body.value };
+            updateCf1LivePreview();
+            setInlineMsg('cf1SaveMsg', 'Saved for ' + ((CFG && CFG.quarterLabel) || code) + '.', 'ok');
+            var prev = res && res.previous;
+            uwToast('Saved custom invitation wording for ' + ((CFG && CFG.quarterLabel) || code) + '.', {
+              type: 'ok',
+              duration: 12000,
+              actions: [{
+                label: 'Undo',
+                onClick: function () {
+                  if (prev && (prev.subject || prev.body)) {
+                    call('saveCf1CustomWording', code, { subject: prev.subject, body: prev.body }).then(function () {
+                      CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
+                      loadReview(false);
+                      uwToast('Previous custom wording restored.', { type: 'ok' });
+                    });
+                  } else {
+                    call('resetCf1CustomWording', code).then(function () {
+                      CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
+                      loadReview(false);
+                      uwToast('Restored default wording.', { type: 'ok' });
+                    });
+                  }
+                }
+              }]
+            });
+          }).catch(function (er) {
+            setBtnBusy(cf1Save, false);
+            setInlineMsg('cf1SaveMsg', er.message, 'bad');
+            uwToast(er.message, { type: 'bad' });
+          });
+        });
+      }
       if (cf1Reset) {
         cf1Reset.addEventListener('click', function () {
-          if (CF1_DEFAULT_TEMPLATE && cf1Sub && cf1Body) {
-            cf1Sub.value = CF1_DEFAULT_TEMPLATE.subjectTemplate || '';
-            cf1Body.value = CF1_DEFAULT_TEMPLATE.bodyTemplate || '';
-            updateCf1LivePreview();
-            say('Restored default instructor email text.', 'ok');
-          }
+          if (!CF1_DEFAULT_TEMPLATE || !cf1Sub || !cf1Body) return;
+          var code = q();
+          uwConfirm({
+            title: 'Reset invitation email to default?',
+            message: 'Restore the default instructor invitation subject and body and clear any saved custom wording for ' + ((CFG && CFG.quarterLabel) || code) + '?',
+            okText: 'Reset to default'
+          }).then(function (ok) {
+            if (!ok) return;
+            setBtnBusy(cf1Reset, true);
+            call('resetCf1CustomWording', code).then(function (res) {
+              setBtnBusy(cf1Reset, false);
+              CF1_SAVED_WORDING = null;
+              cf1Sub.value = CF1_DEFAULT_TEMPLATE.subjectTemplate || '';
+              cf1Body.value = CF1_DEFAULT_TEMPLATE.bodyTemplate || '';
+              updateCf1LivePreview();
+              setInlineMsg('cf1SaveMsg', 'Default wording restored.', 'ok');
+              var prev = res && res.previous;
+              uwToast('Restored default instructor email text.', {
+                type: 'ok',
+                duration: 12000,
+                actions: (prev && (prev.subject || prev.body)) ? [{
+                  label: 'Undo',
+                  onClick: function () {
+                    call('saveCf1CustomWording', code, { subject: prev.subject, body: prev.body }).then(function () {
+                      CF1_CUSTOM_DRAFT = { subject: '', body: '', modified: false, quarter: '' };
+                      loadReview(false);
+                      uwToast('Previous custom wording restored.', { type: 'ok' });
+                    });
+                  }
+                }] : []
+              });
+            }).catch(function (er) {
+              setBtnBusy(cf1Reset, false);
+              setInlineMsg('cf1SaveMsg', er.message, 'bad');
+              uwToast(er.message, { type: 'bad' });
+            });
+          });
         });
       }
       if (cf1Sub && cf1Body) updateCf1LivePreview();
@@ -1747,6 +1884,51 @@
           if (inp) inp.focus();
         }
       }
+      return;
+    }
+    var toggleReopen = btn.getAttribute('data-toggle-reopen');
+    if (toggleReopen) {
+      var rWrap = document.getElementById('reopenWrap_' + toggleReopen);
+      if (rWrap) {
+        var isOpen = rWrap.style.display === 'none';
+        rWrap.style.display = isOpen ? 'flex' : 'none';
+        if (isOpen) {
+          var rInp = document.getElementById('reopenRsn_' + toggleReopen);
+          if (rInp) rInp.focus();
+        }
+      }
+      return;
+    }
+    var reopenId = btn.getAttribute('data-reopen');
+    if (reopenId) {
+      var rsnEl = document.getElementById('reopenRsn_' + reopenId);
+      var rsn = String((rsnEl && rsnEl.value) || '').trim();
+      if (rsn.length < 5) {
+        say('Enter a reason for reopening (at least 5 characters).', 'bad');
+        uwToast('Enter a reason for reopening (at least 5 characters).', { type: 'warn' });
+        if (rsnEl) rsnEl.focus();
+        return;
+      }
+      var row = findPageRow(reopenId);
+      uwConfirm({
+        title: 'Reopen course feedback page?',
+        message: 'Reopen ' + ((row && row.offering) || reopenId) + ' back to Draft so the instructor can edit and resubmit?\n\nReason: "' + rsn + '"\n\nNote: emails already sent cannot be recalled.',
+        okText: 'Reopen Page',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        setBtnBusy(btn, true);
+        call('reopenFeedbackPage', reopenId, rsn).then(function () {
+          setBtnBusy(btn, false);
+          say('Feedback page reopened to Draft.', 'ok');
+          uwToast('Feedback page reopened to Draft.', { type: 'ok' });
+          loadPages();
+        }).catch(function (er) {
+          setBtnBusy(btn, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
       return;
     }
     var co = btn.getAttribute('data-co'), re = btn.getAttribute('data-reissue');

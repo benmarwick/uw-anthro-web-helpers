@@ -720,3 +720,44 @@ function retryReviewPdf(reviewId) {
     lock.releaseLock();
   }
 }
+
+/* Wave AT Part 3 (Advanced): Reopens an EXEMPT or STUDENT_ACK_PENDING review.
+   COMPLETED reviews with archived PDFs remain strictly immutable. */
+function reopenAnnualReview(reviewId, reason) {
+  const x0 = reviewForReviewer_(reviewId);
+  const cleanReason = sanitizeText_(reason || '', 1000);
+  if (cleanReason.length < 5) throw new Error('Please provide a reason (at least 5 characters).');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const r = reviewById_(reviewId);
+    if (!r) throw new Error('Review not found.');
+    const target = reopenReviewTargetStatus_({ status: r.Status, type: r.Type, program: r.Program });
+    const upd = {
+      Status: target.status,
+      Stage_Started: todayIso_(),
+      Reminder_Count: 0,
+      Escalated_From: '',
+      Updated_At: nowIso_()
+    };
+    if (target.status === 'STUDENT_PENDING' || target.status === 'ADVISOR_PENDING') {
+      const tok = newToken_();
+      upd.Secure_Token = tok.token;
+      upd.Token_Expiry = tok.expiry;
+    }
+    updateRow_(C_().SHEETS.REVIEWS, r._row, upd);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: r.Review_ID,
+      oldStatus: r.Status,
+      newStatus: target.status,
+      details: { action: 'reopenAnnualReview', student: x0.s.Email || r.Student_Email, reason: cleanReason },
+      actorEmail: x0.email
+    });
+    return { ok: true, reviewId: r.Review_ID, previousStatus: r.Status, status: target.status };
+  } finally {
+    lock.releaseLock();
+  }
+}

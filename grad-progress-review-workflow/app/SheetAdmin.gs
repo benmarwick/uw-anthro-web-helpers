@@ -89,3 +89,75 @@ function menuCreateTriggers() {
 }
 function menuRunDaily() { assertAdminOrGpc_(); dailyRun({}); SpreadsheetApp.getUi().alert('Daily tasks run. See the Logs sheet.'); }
 function menuProcessDlq() { assertAdminOrGpc_(); processDeadLetterQueue_(); SpreadsheetApp.getUi().alert('Dead letter queue processed.'); }
+
+/* ---------- Wave AT Part 3: Web-app wrappers for Advanced operations (formerly spreadsheet-menu-only) ---------- */
+
+function adminBuildFeedbackRecords(springYear) {
+  const actor = assertAdminOrGpc_();
+  const y = Number(String(springYear || '').trim());
+  if (!/^\d{4}$/.test(String(y))) throw new Error('Enter a four-digit spring year (for example 2027).');
+  const count = buildFeedbackRecords_(y, actor);
+  const label = recordWindow_(y).label;
+  return { ok: true, count: count, year: y, label: label };
+}
+
+function adminLaunchAnnualCycle(year) {
+  const actor = assertAdminOrGpc_();
+  const y = Number(String(year || '').trim());
+  if (!/^\d{4}$/.test(String(y))) throw new Error('Enter a four-digit academic year (for example 2027).');
+  const count = launchAnnualCycle_(y, actor);
+  return { ok: true, count: count, year: y };
+}
+
+function adminLaunchMaCheckins(quarter) {
+  const actor = assertAdminOrGpc_();
+  const q = String(quarter || '').trim().toUpperCase();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) throw new Error('Enter a quarter code (for example WIN2027).');
+  const count = launchMaCheckins_(q, actor);
+  return { ok: true, count: count, quarter: q, label: quarterLabel_(q) };
+}
+
+function adminRunDailyTasks() {
+  const actor = assertAdminOrGpc_();
+  dailyRun({});
+  logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: todayIso_(), details: { action: 'adminRunDailyTasks' }, actorEmail: actor });
+  return { ok: true, ranAt: nowIso_() };
+}
+
+function adminGetDeadLetterQueue() {
+  assertAdminOrGpc_();
+  return {
+    ok: true,
+    stats: getDeadLetterStats_(),
+    items: listDeadLetterItems_(50)
+  };
+}
+
+function adminRequeueDeadLetter(id) {
+  const actor = assertAdminOrGpc_();
+  const cleanId = String(id || '').trim();
+  if (!cleanId) throw new Error('Dead-letter item ID is required.');
+  const requeued = requeueDeadLetter_(cleanId);
+  if (!requeued) throw new Error('Dead-letter item not found: ' + cleanId);
+  logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: cleanId, details: { action: 'adminRequeueDeadLetter' }, actorEmail: actor });
+  return {
+    ok: true,
+    id: cleanId,
+    requeued: true,
+    stats: getDeadLetterStats_(),
+    items: listDeadLetterItems_(50)
+  };
+}
+
+function adminProcessDeadLetterQueue() {
+  const actor = assertAdminOrGpc_();
+  const result = processDeadLetterQueue_();
+  try { if (typeof generatePendingPdfs_ === 'function') generatePendingPdfs_(); } catch (err) {}
+  logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: todayIso_(), details: { action: 'adminProcessDeadLetterQueue', result: result }, actorEmail: actor });
+  return {
+    ok: true,
+    result: result,
+    stats: getDeadLetterStats_(),
+    items: listDeadLetterItems_(50)
+  };
+}

@@ -216,6 +216,40 @@ function getDeadLetterStats_() {
   return { pending, success, maxRetries, total: data.length - 1 };
 }
 
+/* Wave AT Part 3: Safe, payload-redacted list of Dead-Letter Queue entries for the Advanced web UI. */
+function listDeadLetterItems_(limit) {
+  const maxItems = Math.max(1, Number(limit || 50));
+  const sheet = ensureDeadLetterSheet_();
+  const data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return [];
+  const col = {};
+  data[0].forEach(function(h, i) { col[h] = i; });
+  const items = [];
+  for (let r = 1; r < data.length; r++) {
+    const row = data[r];
+    const id = String(row[col.ID] || '').trim();
+    if (!id) continue;
+    items.push({
+      id: id,
+      createdAt: String(row[col.Created_Timestamp] || '').trim(),
+      action: String(row[col.Action] || '').trim(),
+      status: String(row[col.Status] || '').trim(),
+      retryCount: Number(row[col.Retry_Count] || 0),
+      maxRetries: Number(row[col.Max_Retries] || 0),
+      nextRetryAt: String(row[col.Next_Retry_Timestamp] || '').trim(),
+      lastAttemptAt: String(row[col.Last_Attempt_Timestamp] || '').trim(),
+      error: String(row[col.Last_Attempt_Error] || row[col.Error_Message] || '').trim().slice(0, 300)
+    });
+  }
+  const rank = { MAX_RETRIES_EXCEEDED: 0, PENDING: 1, SUCCESS: 2 };
+  items.sort(function(a, b) {
+    const ra = rank[a.status] !== undefined ? rank[a.status] : 9;
+    const rb = rank[b.status] !== undefined ? rank[b.status] : 9;
+    return ra - rb || String(b.createdAt).localeCompare(String(a.createdAt));
+  });
+  return items.slice(0, maxItems);
+}
+
 function requeueDeadLetter_(id) {
   const sheet = ensureDeadLetterSheet_();
   const data = sheet.getDataRange().getValues();

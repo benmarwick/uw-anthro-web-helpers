@@ -149,6 +149,16 @@ function advValidateMutation_(action, payload, noteRow, actorEmail, cfg) {
     if (confirmText !== 'DELETE') throw new Error('Type DELETE to confirm removing this meeting note.');
     return { ok: true, action: 'DELETE', reason: reason, archiveLinkedTodos: Boolean(p.archiveLinkedTodos) };
   }
+  if (act === 'RESTORE_DELETED') {
+    if (currentStatus !== 'DELETED') throw new Error('Only deleted meeting notes can be restored from deleted.');
+    const isGpc = Boolean(gpcEmail && actor === gpcEmail);
+    const isAuthor = Boolean(noteAuthor && actor === noteAuthor);
+    if (!isGpc && !isAuthor) {
+      throw new Error('Only the Graduate Program Coordinator or the original note author (' + (noteAuthor || 'unknown') + ') may restore a deleted meeting note.');
+    }
+    if (reason.length < 5) throw new Error('Please provide a brief reason for restoring this note (at least 5 characters).');
+    return { ok: true, action: 'RESTORE_DELETED', reason: reason };
+  }
   throw new Error('Unsupported advising note action: ' + act);
 }
 
@@ -336,6 +346,10 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     return n && typeof n === 'object' && advNormalizeRecordStatus_(n.Record_Status) === 'HIDDEN' && Boolean(advStr_(n.Note_ID) || advStr_(n.Note_Text));
   }).map(function (n) { return buildNoteObj(n, 'HIDDEN'); }).sort(sortNewest);
 
+  const deletedNotes = (noteRows || []).filter(function (n) {
+    return n && typeof n === 'object' && advNormalizeRecordStatus_(n.Record_Status) === 'DELETED' && Boolean(advStr_(n.Note_ID) || advStr_(n.Note_Text));
+  }).map(function (n) { return buildNoteObj(n, 'DELETED'); }).sort(sortNewest);
+
   return {
     todos: todos,
     counts: { notStarted: notStarted, inProgress: inProgress, completed: completed, total: todos.length },
@@ -343,6 +357,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     totalNotesCount: recentNotes.length,
     recentNotes: recentNotes,
     hiddenNotes: hiddenNotes,
+    deletedNotes: deletedNotes,
     studentsList: studentsList
   };
 }
@@ -370,6 +385,7 @@ function getGpaTodosPageData() {
     totalNotesCount: list.totalNotesCount,
     recentNotes: list.recentNotes,
     hiddenNotes: list.hiddenNotes,
+    deletedNotes: list.deletedNotes,
     studentsList: list.studentsList,
     sheetUrl: sheetUrl,
     mygradListUrl: ADV_MYGRAD_LIST_URL_
@@ -634,6 +650,30 @@ function softDeleteGpaMeetingNote(payload) {
   });
 }
 
+function restoreDeletedGpaMeetingNote(payload) {
+  const actor = assertAdminOrGpc_();
+  const p = payload || {};
+  return advWithLock_(function () {
+    const S = C_().SHEETS;
+    advEnsureSheetHeaders_(S.GPA_MEETING_NOTES);
+    invalidateTable_(S.GPA_MEETING_NOTES);
+    const match = (readTable_(S.GPA_MEETING_NOTES) || []).find(function (r) { return advStr_(r.Note_ID) === advStr_(p.noteId); });
+    const valid = advValidateMutation_('RESTORE_DELETED', p, match, actor, C_());
+    const nowIso = nowIso_();
+    const prevVer = advNormalizeVersion_(match.Version);
+    const nextVer = prevVer + 1;
+    const hist = advParseRevisionHistory_(match.Revision_History_JSON);
+    hist.push({ version: prevVer, action: 'RESTORE_DELETED', previousText: advStr_(match.Note_Text), previousDate: advIsoDate_(match.Meeting_Date), previousStatus: 'DELETED', reason: valid.reason, actor: actor, timestamp: nowIso });
+    updateRow_(S.GPA_MEETING_NOTES, match._row, {
+      Record_Status: 'ACTIVE', Version: nextVer, Updated_At: nowIso, Updated_By: actor, Revision_History_JSON: JSON.stringify(hist)
+    });
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: 'RESTORE_DELETED_GPA_NOTE', evaluationId: match.Note_ID, oldStatus: 'DELETED', newStatus: 'ACTIVE', details: { reason: valid.reason }, actorEmail: actor });
+    }
+    return { ok: true, noteId: match.Note_ID, version: nextVer, recordStatus: 'ACTIVE' };
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     advParseRevisionHistory_,
@@ -646,6 +686,7 @@ if (typeof module !== 'undefined' && module.exports) {
     editGpaMeetingNote,
     hideGpaMeetingNote,
     unhideGpaMeetingNote,
-    softDeleteGpaMeetingNote
+    softDeleteGpaMeetingNote,
+    restoreDeletedGpaMeetingNote
   };
 }

@@ -189,6 +189,80 @@ function resetCourseFeedbackWindow(quarter) {
   }
 }
 
+/* ---------- Persisted CF-1 custom invitation wording (Wave AT Part 3) ---------- */
+
+function cf1CustomWordingPropKey_(quarter) {
+  const q = String(quarter || '').trim().toUpperCase();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) throw new Error('Choose a quarter.');
+  return 'CF1_CUSTOM_WORDING_' + q;
+}
+
+/* Stored in ScriptProperties so it survives CF_Schedule row resets and adds zero sheet reads. */
+function readCf1CustomWording_(quarter) {
+  const q = String(quarter || '').trim().toUpperCase();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) return null;
+  if (typeof PropertiesService === 'undefined' || !PropertiesService || !PropertiesService.getScriptProperties) return null;
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('CF1_CUSTOM_WORDING_' + q);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const subject = String(parsed.subject || '').trim();
+    const body = String(parsed.body || '').trim();
+    if (!subject && !body) return null;
+    return {
+      quarter: q,
+      subject: subject,
+      body: body,
+      updatedBy: String(parsed.updatedBy || ''),
+      updatedAt: String(parsed.updatedAt || '')
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveCf1CustomWording(quarter, customEmail) {
+  const actor = assertAdminOrGpc_();
+  const key = cf1CustomWordingPropKey_(quarter);
+  const q = String(quarter || '').trim().toUpperCase();
+  const ce = (customEmail && typeof customEmail === 'object') ? customEmail : {};
+  const subject = sanitizeText_(ce.subject || '', 300, false);
+  const body = sanitizeText_(ce.body || '', 6000, true);
+  if (!subject && !body) {
+    throw new Error('Enter custom subject or body wording before saving.');
+  }
+  const previous = readCf1CustomWording_(q);
+  const rec = { quarter: q, subject: subject, body: body, updatedBy: actor, updatedAt: nowIso_() };
+  if (typeof PropertiesService !== 'undefined' && PropertiesService && PropertiesService.getScriptProperties) {
+    PropertiesService.getScriptProperties().setProperty(key, JSON.stringify(rec));
+  }
+  logEvent_({
+    action: C_().ACTIONS.MANUAL_OVERRIDE,
+    evaluationId: q,
+    details: { cf1Wording: 'saved', hasSubject: Boolean(subject), hasBody: Boolean(body) },
+    actorEmail: actor
+  });
+  return { ok: true, quarter: q, saved: rec, previous: previous };
+}
+
+function resetCf1CustomWording(quarter) {
+  const actor = assertAdminOrGpc_();
+  const key = cf1CustomWordingPropKey_(quarter);
+  const q = String(quarter || '').trim().toUpperCase();
+  const previous = readCf1CustomWording_(q);
+  if (typeof PropertiesService !== 'undefined' && PropertiesService && PropertiesService.getScriptProperties) {
+    PropertiesService.getScriptProperties().deleteProperty(key);
+  }
+  logEvent_({
+    action: C_().ACTIONS.MANUAL_OVERRIDE,
+    evaluationId: q,
+    details: { cf1Wording: 'reset' },
+    actorEmail: actor
+  });
+  return { ok: true, quarter: q, previous: previous };
+}
+
 /* ---------- Launch ---------- */
 
 /* Sends every NOT_STARTED page for the quarter. Refuses before the window opens and while any instructor has no email. */
@@ -203,8 +277,15 @@ function launchCourseFeedback_(quarter, actor, customEmail) {
   const noEmail = pending.filter(function(r) { return pageMissingInstructors_(r, inst).length > 0 || !splitList_(r.Instructor_Emails).length; });
   if (noEmail.length) throw new Error(noEmail.length + ' page(s) are missing an instructor email. Add the missing emails on the Roster page first.');
   const ce = (customEmail && typeof customEmail === 'object') ? customEmail : {};
-  const customSubject = sanitizeText_(ce.subject || '', 300, false);
-  const customBody = sanitizeText_(ce.body || '', 6000, true);
+  let customSubject = sanitizeText_(ce.subject || '', 300, false);
+  let customBody = sanitizeText_(ce.body || '', 6000, true);
+  if (!customSubject && !customBody) {
+    const saved = readCf1CustomWording_(quarter);
+    if (saved) {
+      customSubject = sanitizeText_(saved.subject || '', 300, false);
+      customBody = sanitizeText_(saved.body || '', 6000, true);
+    }
+  }
   let sent = 0;
   const canSaveSentDate = ensureSentAtColumn_();
   pending.forEach(function(r) {
@@ -943,6 +1024,119 @@ function releaseRecords(feedbackYear) {
     });
     logEvent_({ action: C_().ACTIONS.RECORD_RELEASED, evaluationId: wantedYear, details: { records: n }, actorEmail: email });
     return n;
+  } finally {
+    lockSvc.releaseLock();
+  }
+}
+
+/* Wave AT Part 3 (Advanced): Reopens a CLOSED or SUBMITTED course feedback page to DRAFT so the
+   instructor can submit or revise via their link. Requires a reason (>= 5 chars). */
+function reopenFeedbackPage(requestId, reason) {
+  const actor = assertAdminOrGpc_();
+  const cleanReason = sanitizeText_(reason || '', 1000);
+  if (cleanReason.length < 5) throw new Error('Please provide a reason (at least 5 characters).');
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    const S = C_().SHEETS;
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.REQUESTS);
+    const req = findOne_(S.REQUESTS, 'Request_ID', requestId);
+    if (!req) throw new Error('Course feedback page not found.');
+    const prevStatus = String(req.Status || '').trim();
+    if (prevStatus !== 'CLOSED' && prevStatus !== 'SUBMITTED') {
+      throw new Error('Only closed or submitted course feedback pages can be reopened (current status: ' + prevStatus + ').');
+    }
+    const w = cfWindowFor_(req.Quarter);
+    const minExp = new Date(Date.now() + 14 * 86400000).toISOString();
+    const releaseExp = w && w.release ? new Date(isoToUtc_(w.release) + 30 * 86400000).toISOString() : minExp;
+    const token = String(req.Secure_Token || '').trim() || newToken_().token;
+    const tokenExpiry = (String(req.Token_Expiry || '') > minExp) ? req.Token_Expiry : (releaseExp > minExp ? releaseExp : minExp);
+    updateRow_(S.REQUESTS, req._row, {
+      Status: 'DRAFT',
+      Secure_Token: token,
+      Token_Expiry: tokenExpiry
+    });
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: req.Request_ID,
+      oldStatus: prevStatus,
+      newStatus: 'DRAFT',
+      details: { action: 'reopenFeedbackPage', quarter: req.Quarter, offering: req.Offering, reason: cleanReason },
+      actorEmail: actor
+    });
+    return { ok: true, requestId: req.Request_ID, previousStatus: prevStatus, status: 'DRAFT' };
+  } finally {
+    lockSvc.releaseLock();
+  }
+}
+
+/* Wave AT Part 3 (Advanced): Un-releases a RELEASED or STUDENT_ONLY course feedback comment back to
+   CHECKED or RETURNED (clearing Released_At). Honors recusal and requires a reason (>= 5 chars). */
+function unreleaseFeedbackComment(commentId, reason) {
+  const email = activeEmail_();
+  const cleanReason = sanitizeText_(reason || '', 1000);
+  if (cleanReason.length < 5) throw new Error('Please provide a reason (at least 5 characters).');
+  const S = C_().SHEETS;
+  const c0 = findOne_(S.COMMENTS, 'Comment_ID', commentId);
+  if (!c0) throw new Error('Comment not found.');
+  const stu = findOne_(S.STUDENTS, 'Email', normEmail_(c0.Student_Email)) || {};
+  if (!canReviewStudent_(email, stu)) throw new Error('You cannot update this comment (recusal).');
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.COMMENTS);
+    const c = findOne_(S.COMMENTS, 'Comment_ID', commentId);
+    if (!c) throw new Error('Comment not found.');
+    const prevStatus = String(c.Status || '').trim();
+    const nextStatus = nextCommentStatus_(prevStatus, 'unrelease');
+    updateRow_(S.COMMENTS, c._row, { Status: nextStatus, Released_At: '' });
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: c.Comment_ID,
+      oldStatus: prevStatus,
+      newStatus: nextStatus,
+      details: { action: 'unreleaseFeedbackComment', quarter: c.Quarter, reason: cleanReason },
+      actorEmail: email
+    });
+    return { ok: true, commentId: c.Comment_ID, previousStatus: prevStatus, status: nextStatus };
+  } finally {
+    lockSvc.releaseLock();
+  }
+}
+
+/* Wave AT Part 3 (Advanced): Un-releases a released yearly Course Feedback Record back to draft so
+   its synthesis can be edited and re-released. Honors recusal and requires a reason (>= 5 chars). */
+function unreleaseFeedbackRecord(recordId, reason) {
+  const email = activeEmail_();
+  const cleanReason = sanitizeText_(reason || '', 1000);
+  if (cleanReason.length < 5) throw new Error('Please provide a reason (at least 5 characters).');
+  const S = C_().SHEETS;
+  const r0 = findOne_(S.RECORDS, 'Record_ID', recordId);
+  if (!r0) throw new Error('Record not found.');
+  const stu = findOne_(S.STUDENTS, 'Email', normEmail_(r0.Student_Email)) || {};
+  if (!canReviewStudent_(email, stu)) throw new Error('You cannot update this record (recusal).');
+  const lockSvc = LockService.getScriptLock();
+  lockSvc.waitLock(20000);
+  try {
+    if (typeof invalidateTable_ === 'function') invalidateTable_(S.RECORDS);
+    const r = findOne_(S.RECORDS, 'Record_ID', recordId);
+    if (!r) throw new Error('Record not found.');
+    if (!r.Released_At) throw new Error('This yearly record is not currently released.');
+    const upd = { Released_At: '', Released_By: '', PDF_File_ID: '' };
+    if (r.PDF_Error) upd.PDF_Error = '';
+    updateRow_(S.RECORDS, r._row, upd);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: r.Record_ID,
+      oldStatus: 'RELEASED',
+      newStatus: 'DRAFT',
+      details: { action: 'unreleaseFeedbackRecord', year: r.Feedback_Year, reason: cleanReason },
+      actorEmail: email
+    });
+    return { ok: true, recordId: r.Record_ID, year: r.Feedback_Year, status: 'DRAFT' };
   } finally {
     lockSvc.releaseLock();
   }

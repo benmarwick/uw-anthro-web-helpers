@@ -81,6 +81,55 @@
   <h2>Alert tracker</h2>
   <div id="alerts"></div>
   <div id="programHandoffCard"></div>
+
+  <details class="card uw-adv-only" id="advProgramOpsDrawer" style="margin-top:16px">
+    <summary style="cursor:pointer;font-weight:700;font-size:15px;color:var(--dark)">Annual Operations &amp; Maintenance (Advanced)</summary>
+    <p class="muted" style="margin:6px 0 12px">Administrative tools previously available only in the spreadsheet menu. Every action asks for confirmation before running.</p>
+
+    <div class="grid2" style="gap:12px;margin-bottom:12px">
+      <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
+        <h3 style="margin:0 0 4px">Launch Annual Review Cycle</h3>
+        <p class="muted" style="margin:0 0 8px;font-size:12.5px">Creates annual reviews for all active students not yet launched for the year and sends student invitations.</p>
+        <label for="advLaunchCycleYear">Cycle year (4 digits, e.g. 2027)</label>
+        <input type="text" id="advLaunchCycleYear" placeholder="2027" style="max-width:140px;margin-bottom:8px">
+        <div><button type="button" class="btn-danger" id="btnAdvLaunchCycle">Launch Annual Cycle</button></div>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
+        <h3 style="margin:0 0 4px">Launch MA Quarterly Check-ins</h3>
+        <p class="muted" style="margin:0 0 8px;font-size:12.5px">Starts quarterly MA check-ins for active MA students (also runs automatically on Monday of finals week).</p>
+        <label for="advLaunchMaQuarter">Quarter code (e.g. WIN2027)</label>
+        <input type="text" id="advLaunchMaQuarter" placeholder="WIN2027" style="max-width:140px;margin-bottom:8px">
+        <div><button type="button" class="primary" id="btnAdvLaunchMa">Launch MA Check-ins</button></div>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
+        <h3 style="margin:0 0 4px">Build Yearly Feedback Records</h3>
+        <p class="muted" style="margin:0 0 8px;font-size:12.5px">Assembles draft four-quarter Course Feedback Records so you can add synthesis notes on Release.</p>
+        <label for="advProgBuildRecYear">Spring year (4 digits, e.g. 2027)</label>
+        <input type="text" id="advProgBuildRecYear" placeholder="2027" style="max-width:140px;margin-bottom:8px">
+        <div><button type="button" id="btnAdvProgBuildRec">Build Feedback Records</button></div>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
+        <h3 style="margin:0 0 4px">Daily Scheduled Tasks</h3>
+        <p class="muted" style="margin:0 0 8px;font-size:12.5px">Runs reminders, overdue escalations, course feedback closing/reminders, MA check-in checks, and log pruning now.</p>
+        <button type="button" id="btnAdvRunDaily">Run Daily Tasks Now</button>
+      </div>
+    </div>
+
+    <div style="border:1px solid var(--border);border-radius:6px;padding:10px" id="advDlqBox">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <h3 style="margin:0">Dead-Letter Queue (Failed Emails &amp; PDFs)</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" id="btnLoadDlq">Load / Refresh Queue</button>
+          <button type="button" class="primary" id="btnProcessDlq">Process Queue Now</button>
+        </div>
+      </div>
+      <div id="dlqStatsBar" class="muted" style="font-size:12.5px;margin-bottom:8px">Click <strong>Load / Refresh Queue</strong> to inspect failed email or PDF retries (loaded on demand to keep page loads fast).</div>
+      <div id="dlqItemsBox"></div>
+    </div>
+  </details>
 </main>
 <?!= include_('Common') ?>
 <script>
@@ -445,7 +494,19 @@
       h += (r.developmentAreas.length ? '<p><strong>Areas for development:</strong> ' + r.developmentAreas.map(function (a) { return esc(a.area) + ' (' + esc(a.seriousness) + ')'; }).join('; ') + '</p>' : '') +
         (r.concerns && r.concerns.benchmark ? '<p><strong>Concerns:</strong> ' + esc(r.concerns.benchmark) + ' · by ' + esc(r.concerns.deadline) + ' · support: ' + esc(r.concerns.support) + ' · consequence: ' + esc(r.concerns.consequence) + '</p>' : '');
     }
-    if (r.status !== 'PROGRAM_PENDING') return h + renderNonPendingOutcome(r, id) + '</div></details></div>';
+    if (r.status !== 'PROGRAM_PENDING') {
+      var reopenHtml = (r.status === 'EXEMPT' || r.status === 'STUDENT_ACK_PENDING')
+        ? '<details class="prog-disclosure uw-adv-only" style="margin-top:8px"><summary>Reopen review (Advanced)…</summary>' +
+            '<p class="muted" style="margin:4px 0">' +
+            (r.status === 'EXEMPT'
+              ? 'Reopens this Exempt review back to active progress. Completed archived PDFs cannot be reopened.'
+              : 'Reopens this Awaiting-Sign-Off review back to Program Decision so the letter can be revised and re-released. Emails already sent cannot be recalled.') +
+            '</p>' +
+            '<label for="rr_' + id + '">Reason (required, min 5 characters)</label><input type="text" id="rr_' + id + '" placeholder="Explain why this review is being reopened">' +
+            '<button type="button" class="btn-danger" data-reopen-review="' + id + '">Reopen review</button></details>'
+        : '';
+      return h + renderNonPendingOutcome(r, id) + reopenHtml + '</div></details></div>';
+    }
 
     var showOverride = Boolean((r.finalRating && r.recommendedRating && r.finalRating !== r.recommendedRating) || r.overrideReason);
     var showAlertQ = Boolean(r.statusAction === 'Alert' || r.statusAction === 'Final Alert' || r.alertQuarter);
@@ -605,6 +666,35 @@
     });
   }
 
+  function renderDlqData(res) {
+    var statsEl = document.getElementById('dlqStatsBar');
+    var boxEl = document.getElementById('dlqItemsBox');
+    if (!statsEl || !boxEl) return;
+    var st = (res && res.stats) || { pending: 0, maxRetries: 0, success: 0, total: 0 };
+    statsEl.innerHTML = '<strong>Pending:</strong> ' + st.pending +
+      ' · <strong>Failed (max retries):</strong> ' + st.maxRetries +
+      ' · <strong>Succeeded:</strong> ' + st.success +
+      ' · <strong>Total logged:</strong> ' + st.total;
+    var items = (res && res.items) || [];
+    if (!items.length) {
+      boxEl.innerHTML = '<p class="muted" style="margin:0">No entries in the dead-letter queue.</p>';
+      return;
+    }
+    boxEl.innerHTML = '<div style="overflow-x:auto"><table class="rows"><thead><tr><th>Created</th><th>Action</th><th>Status</th><th>Retries</th><th>Error</th><th>Recover</th></tr></thead><tbody>' +
+      items.map(function (it) {
+        var pillCls = it.status === 'MAX_RETRIES_EXCEEDED' ? 'pill bad' : (it.status === 'PENDING' ? 'pill warn' : 'pill ok');
+        var canReq = it.status !== 'SUCCESS';
+        return '<tr>' +
+          '<td style="white-space:nowrap">' + esc(String(it.createdAt || '').replace('T', ' ').slice(0, 16)) + '</td>' +
+          '<td style="white-space:nowrap">' + esc(it.action) + '</td>' +
+          '<td><span class="' + pillCls + '">' + esc(uwHumanStatus(it.status)) + '</span></td>' +
+          '<td>' + esc(it.retryCount + '/' + it.maxRetries) + '</td>' +
+          '<td>' + esc(it.error || '—') + '</td>' +
+          '<td>' + (canReq ? ('<button type="button" class="sm" data-requeue-dlq="' + esc(it.id) + '">Requeue</button>') : '<span class="muted">Done</span>') + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   function load(excludeId) {
     var savedDrafts = captureUnsavedProgramDrafts(excludeId || '');
     if (excludeId) delete DIRTY_CARDS[excludeId];
@@ -616,6 +706,10 @@
       renderProgramStepper(d);
       renderProgramNextStep(d, LAST_ALERTS);
       renderProgramHandoff(d);
+      var cycYrInp = document.getElementById('advLaunchCycleYear');
+      if (cycYrInp && !cycYrInp.value && d.year) cycYrInp.value = String(d.year);
+      var bldYrInp = document.getElementById('advProgBuildRecYear');
+      if (bldYrInp && !bldYrInp.value && d.year) bldYrInp.value = String(d.year);
       renderReviewsList();
       restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) { say(e.message, 'bad'); uwToast(e.message, { type: 'bad' }); });
@@ -692,6 +786,148 @@
         var sEl = document.getElementById(nScroll);
         if (sEl && sEl.scrollIntoView) sEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+      return;
+    }
+    if (t.id === 'btnAdvLaunchCycle') {
+      var lyr = String((document.getElementById('advLaunchCycleYear') || {}).value || '').trim();
+      if (!/^\d{4}$/.test(lyr)) { uwToast('Enter a four-digit cycle year (e.g. 2027).', { type: 'warn' }); return; }
+      uwConfirm({
+        title: 'Launch Annual Review cycle for ' + lyr + '?',
+        message: 'Create annual reviews for all active students not yet launched in ' + lyr + ' and email them their report invitations now?',
+        okText: 'Launch Annual Cycle',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Launching…');
+        call('adminLaunchAnnualCycle', lyr).then(function (res) {
+          uwSetBtnBusy(t, false);
+          var msg = ((res && res.count) || 0) + ' annual review(s) launched for ' + lyr + '.';
+          say(msg, 'ok'); uwToast(msg, { type: 'ok' }); load();
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if (t.id === 'btnAdvLaunchMa') {
+      var maQ = String((document.getElementById('advLaunchMaQuarter') || {}).value || '').trim().toUpperCase();
+      if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(maQ)) { uwToast('Enter a quarter code (e.g. WIN2027).', { type: 'warn' }); return; }
+      uwConfirm({
+        title: 'Launch MA Check-ins for ' + maQ + '?',
+        message: 'Create and email quarterly MA check-in invitations for active MA students for ' + maQ + '?',
+        okText: 'Launch MA Check-ins'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Launching…');
+        call('adminLaunchMaCheckins', maQ).then(function (res) {
+          uwSetBtnBusy(t, false);
+          var msg = ((res && res.count) || 0) + ' MA check-in(s) launched for ' + ((res && res.label) || maQ) + '.';
+          say(msg, 'ok'); uwToast(msg, { type: 'ok' }); load();
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if (t.id === 'btnAdvProgBuildRec') {
+      var byr = String((document.getElementById('advProgBuildRecYear') || {}).value || '').trim();
+      if (!/^\d{4}$/.test(byr)) { uwToast('Enter a four-digit spring year (e.g. 2027).', { type: 'warn' }); return; }
+      uwConfirm({
+        title: 'Build Yearly Course Feedback Records?',
+        message: 'Assemble draft four-quarter Course Feedback Records for spring year ' + byr + '? No emails are sent until released on the Release page.',
+        okText: 'Build Feedback Records'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Building…');
+        call('adminBuildFeedbackRecords', byr).then(function (res) {
+          uwSetBtnBusy(t, false);
+          var msg = ((res && res.count) || 0) + ' draft record(s) assembled for ' + ((res && res.label) || byr) + '.';
+          say(msg, 'ok'); uwToast(msg, { type: 'ok' });
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if (t.id === 'btnAdvRunDaily') {
+      uwConfirm({
+        title: 'Run daily scheduled tasks now?',
+        message: 'Run due reminders, overdue escalations, course feedback schedule checks, MA check-in launch checks, and log pruning immediately?',
+        okText: 'Run Daily Tasks'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Running…');
+        call('adminRunDailyTasks').then(function () {
+          uwSetBtnBusy(t, false);
+          say('Daily tasks completed.', 'ok'); uwToast('Daily tasks completed.', { type: 'ok' }); load();
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if (t.id === 'btnLoadDlq') {
+      uwSetBtnBusy(t, true, 'Loading…');
+      call('adminGetDeadLetterQueue').then(function (res) {
+        uwSetBtnBusy(t, false);
+        renderDlqData(res);
+      }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      return;
+    }
+    if (t.id === 'btnProcessDlq') {
+      uwConfirm({
+        title: 'Process Dead-Letter Queue now?',
+        message: 'Retry all due pending emails and PDF generations in the dead-letter queue now?',
+        okText: 'Process Queue'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Processing…');
+        call('adminProcessDeadLetterQueue').then(function (res) {
+          uwSetBtnBusy(t, false);
+          renderDlqData(res);
+          var r = (res && res.result) || {};
+          var msg = 'Queue processed: ' + (r.processed || 0) + ' tried (' + (r.succeeded || 0) + ' succeeded, ' + (r.failed || 0) + ' failed).';
+          say(msg, 'ok'); uwToast(msg, { type: 'ok' });
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if ((id = t.getAttribute('data-requeue-dlq'))) {
+      uwConfirm({
+        title: 'Requeue failed item?',
+        message: 'Reset retry count and schedule ' + id + ' for immediate retry?',
+        okText: 'Requeue'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Requeuing…');
+        call('adminRequeueDeadLetter', id).then(function (res) {
+          uwSetBtnBusy(t, false);
+          renderDlqData(res);
+          uwToast('Item ' + id + ' requeued.', { type: 'ok' });
+        }).catch(function (er) { uwSetBtnBusy(t, false); say(er.message, 'bad'); uwToast(er.message, { type: 'bad' }); });
+      });
+      return;
+    }
+    if ((id = t.getAttribute('data-reopen-review'))) {
+      var rrEl = document.getElementById('rr_' + id);
+      var rrReason = String((rrEl && rrEl.value) || '').trim();
+      if (rrReason.length < 5) {
+        say('Enter a reason for reopening this review (at least 5 characters).', 'bad');
+        uwToast('Enter a reason (at least 5 characters).', { type: 'warn' });
+        if (rrEl) rrEl.focus();
+        return;
+      }
+      var revReopen = findReviewById(id);
+      uwConfirm({
+        title: 'Reopen this review?',
+        message: 'Reopen ' + (revReopen ? revReopen.student : id) + ' from ' + (revReopen ? programStatusLabel(revReopen.status) : 'current status') + '?\n\nReason: "' + rrReason + '"\n\nWarning: notification emails already sent cannot be recalled.',
+        okText: 'Reopen Review',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Reopening…');
+        call('reopenAnnualReview', id, rrReason).then(function () {
+          say('Review reopened.', 'ok');
+          uwToast('Review reopened.', { type: 'ok' });
+          load(id);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
       return;
     }
     if ((id = t.getAttribute('data-retry-pdf'))) {

@@ -407,12 +407,21 @@ function launchReviewData(quarter) {
     .map(formatReviewPage)
     .sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
   const pages = allPages.filter(function(p) { return p.status === 'NOT_STARTED'; });
-  const first = pages.filter(function(p) { return p.students.length && p.recipients.length; })[0];
-  const sample = first ? renderEmailTemplate_('CF-1', {
-    course: first.offering, quarter: quarterLabel_(quarter), n: first.students.length,
+  const realFirst = pages.filter(function(p) { return p.students.length && p.recipients.length; })[0]
+    || allPages.filter(function(p) { return p.students.length && p.recipients.length; })[0]
+    || null;
+  const sampleSource = realFirst || {
+    offering: 'ANTH 501 (example)',
+    requestId: 'EXAMPLE',
+    students: [{}, {}, {}],
+    recipients: [{ email: 'instructor@uw.edu', greeting: 'colleague' }]
+  };
+  const sample = renderEmailTemplate_('CF-1', {
+    course: sampleSource.offering, quarter: quarterLabel_(quarter), n: sampleSource.students.length,
     url: '(link to the page, created at launch)', notMineUrl: 'https://link-created-at-launch', dueLong: dateLong_(w.due), dueShort: dateShort_(w.due)
-  }, { firstName: first.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: first.requestId }) : null;
+  }, { firstName: sampleSource.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: sampleSource.requestId });
   const cf1DefaultTemplate = typeof defaultCf1EmailTemplate_ === 'function' ? defaultCf1EmailTemplate_() : null;
+  const cf1SavedWording = typeof readCf1CustomWording_ === 'function' ? readCf1CustomWording_(quarter) : null;
   return {
     quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), launchOpen: todayIso_() >= w.opens,
     pages: pages,
@@ -420,19 +429,20 @@ function launchReviewData(quarter) {
     excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
     courseTitles: courseTitles,
     cf1DefaultTemplate: cf1DefaultTemplate,
-    sampleMeta: first ? {
-      offering: first.offering,
-      to: first.recipients[0].email,
-      greeting: first.recipients[0].greeting,
+    cf1SavedWording: cf1SavedWording,
+    sampleMeta: {
+      offering: sampleSource.offering,
+      to: sampleSource.recipients[0].email,
+      greeting: sampleSource.recipients[0].greeting,
       quarter: quarterLabel_(quarter),
-      n: first.students.length,
+      n: sampleSource.students.length,
       dueLong: dateLong_(w.due),
       dueShort: dateShort_(w.due),
       gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator',
       senderName: sample ? sample.senderName : '',
-      referenceId: first.requestId
-    } : null,
-    sample: sample ? { offering: first.offering, to: first.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
+      referenceId: sampleSource.requestId
+    },
+    sample: sample ? { offering: sampleSource.offering, to: sampleSource.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
   };
 }
 

@@ -628,6 +628,8 @@
       <div id="recentNotesContainer"></div>
       <!-- Wave AP8: always shown. Hiding a note promises it can be restored here, so this cannot be Advanced-only. -->
       <div id="gpaHiddenNotesBox"></div>
+      <!-- Wave AT Part 3: Soft-deleted notes recovery stays in Advanced view. -->
+      <div id="gpaDeletedNotesBox"></div>
     </div>
   </main>
 
@@ -873,6 +875,11 @@
 
     function scopedHiddenNotes() {
       const notes = Array.isArray(PAGE_DATA.hiddenNotes) ? PAGE_DATA.hiddenNotes : [];
+      return notes.filter(inStudentScope);
+    }
+
+    function scopedDeletedNotes() {
+      const notes = Array.isArray(PAGE_DATA.deletedNotes) ? PAGE_DATA.deletedNotes : [];
       return notes.filter(inStudentScope);
     }
 
@@ -1379,7 +1386,7 @@
     }
 
     // What was done to a note, in words, for its revision history.
-    const NOTE_ACTION_WORDS = { EDIT: 'Edited', HIDE: 'Hidden', UNHIDE: 'Restored', DELETE: 'Deleted' };
+    const NOTE_ACTION_WORDS = { EDIT: 'Edited', HIDE: 'Hidden', UNHIDE: 'Restored', DELETE: 'Deleted', RESTORE_DELETED: 'Restored from deleted' };
 
     function noteActionWords(action) {
       const key = String(action || 'EDIT').trim().toUpperCase();
@@ -1389,13 +1396,18 @@
     function buildNoteRevHistoryHtml(n, safeNid) {
       const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
       if (!revs.length) return '';
+      const nid = String(n.noteId || n.Note_ID || '').trim();
       const revBoxId = 'revHist_' + safeNid;
-      const entriesHtml = revs.map(r => {
+      const entriesHtml = revs.map((r, idx) => {
         const ts = String(r.timestamp || '').replace('T', ' ').slice(0, 16);
+        const canRestore = Boolean(nid && r.previousText);
         return '<div class="gpa-rev-entry">' +
-          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(noteActionWords(r.action)) + ')</strong>' +
-            (r.actor ? (' · ' + esc(r.actor)) : '') +
-            (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div><strong>v' + esc(r.version || 1) + ' (' + esc(noteActionWords(r.action)) + ')</strong>' +
+              (r.actor ? (' · ' + esc(r.actor)) : '') +
+              (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+            (canRestore ? ('<button type="button" class="pf-btn secondary sm" onclick="restoreGpaTodoNoteVersion(\'' + esc(nid) + '\', ' + idx + ', this)" data-tip="Save this earlier wording as a new version (the current text stays in revision history).">Restore this version</button>') : '') +
+          '</div>' +
           (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
           (r.previousText ? ('<div style="white-space:pre-line;margin-top:3px;color:#374151">Previous text: ' + esc(r.previousText) + '</div>') : '') +
         '</div>';
@@ -1403,6 +1415,41 @@
       return '<div id="' + esc(revBoxId) + '" class="gpa-rev-history" style="display:none">' +
         '<div style="font-weight:700;margin-bottom:4px;color:var(--dark)">Revision History (' + revs.length + ' prior version' + (revs.length === 1 ? '' : 's') + ')</div>' +
         entriesHtml + '</div>';
+    }
+
+    function restoreGpaTodoNoteVersion(noteId, revIndex, btn) {
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      const revs = Array.isArray(note.revisionHistory) ? note.revisionHistory : [];
+      const rev = revs[Number(revIndex)];
+      if (!rev || !rev.previousText) return;
+      const targetVer = rev.version || 1;
+      const studentLabel = String(note.studentName || note.studentEmail || 'this student');
+      uwConfirm({
+        title: 'Restore earlier version (v' + targetVer + ')?',
+        message: 'Restore the v' + targetVer + ' text for ' + studentLabel + ' as a new version? The current note text will remain preserved in revision history.',
+        okText: 'Restore v' + targetVer
+      }).then(ok => {
+        if (!ok) return;
+        setBtnBusy(btn, true, 'Restoring...');
+        google.script.run
+          .withSuccessHandler(() => {
+            setBtnBusy(btn, false);
+            uwToast('Restored v' + targetVer + ' as a new version.', { type: 'ok' });
+            loadTodos();
+          })
+          .withFailureHandler(e => {
+            setBtnBusy(btn, false);
+            uwToast('Could not restore version: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+          })
+          .editGpaMeetingNote({
+            noteId: String(note.noteId || note.Note_ID || '').trim(),
+            studentEmail: String(note.studentEmail || '').trim(),
+            meetingDate: String(rev.previousDate || note.meetingDate || '').slice(0, 10),
+            noteText: String(rev.previousText),
+            reason: 'Restored version v' + targetVer + ' from revision history'
+          });
+      });
     }
 
     function findTodoPageNoteById(noteId) {
@@ -1606,6 +1653,65 @@
           confirmText: confEl ? String(confEl.value || '').trim() : '',
           archiveLinkedTodos: Boolean(archEl && archEl.checked)
         });
+    }
+
+    function submitRestoreDeletedGpaNote(noteId, studentEmail, boxId, btn) {
+      const box = document.getElementById(boxId);
+      const rsnEl = box ? box.querySelector('.restore-del-reason-inp') : null;
+      const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
+      if (reason.length < 5) {
+        uwToast('Please enter a brief reason for restoring this deleted note (at least 5 characters).', { type: 'warn' });
+        if (rsnEl) rsnEl.focus();
+        return;
+      }
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          uwToast('Deleted meeting note restored to active timeline.', { type: 'ok' });
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          uwToast('Could not restore deleted note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .restoreDeletedGpaMeetingNote({ noteId: noteId, studentEmail: studentEmail, reason: reason });
+    }
+
+    function renderDeletedNotesSection() {
+      const box = document.getElementById('gpaDeletedNotesBox');
+      if (!box) return;
+      const deletedNotes = scopedDeletedNotes();
+      if (!deletedNotes.length) { box.innerHTML = ''; return; }
+      const rowsHtml = deletedNotes.map(n => {
+        const nid = String(n.noteId || n.Note_ID || '').trim();
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const restoreBoxId = 'restoreDelTodoBox_' + safeNid;
+        const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
+        const lastDel = revs.slice().reverse().find(r => r && r.action === 'DELETE');
+        return '<tr>' +
+          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+          '<td class="student-cell" style="width:230px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+          '</td>' +
+          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') +
+            (lastDel && lastDel.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Deleted reason: ' + esc(lastDel.reason) + '</div>') : '') +
+            '<div id="' + esc(restoreBoxId) + '" style="display:none;margin-top:6px;padding:6px 8px;background:#FAF9FC;border:1px solid var(--border);border-radius:6px">' +
+              '<input type="text" class="restore-del-reason-inp" placeholder="Reason for restoring (min 5 chars)..." style="width:100%;font-size:12px;margin-bottom:6px">' +
+              '<div style="display:flex;gap:6px">' +
+                '<button type="button" class="pf-btn sm" onclick="submitRestoreDeletedGpaNote(\'' + esc(nid) + '\', \'' + esc(n.studentEmail || '') + '\', \'' + esc(restoreBoxId) + '\', this)">Confirm Restore</button>' +
+                '<button type="button" class="pf-btn secondary sm" onclick="document.getElementById(\'' + esc(restoreBoxId) + '\').style.display=\'none\'">Cancel</button>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td style="width:150px"><button type="button" class="pf-btn secondary sm" onclick="var b=document.getElementById(\'' + esc(restoreBoxId) + '\');if(b){b.style.display=b.style.display===\'none\'?\'block\':\'none\';}" data-tip="Graduate Program Coordinator or original author only: restore this deleted note to active status.">Restore Note</button></td>' +
+        '</tr>';
+      }).join('');
+      box.innerHTML = '<details id="gpaDeletedNotesAcc" class="gpa-hidden-acc uw-adv-only" style="margin-top:12px">' +
+        '<summary data-tip="Soft-deleted advising meeting notes can be restored here by the Graduate Program Coordinator or original author.">Show deleted notes (' + deletedNotes.length + ') — Advanced</summary>' +
+        '<div class="notes-acc-body"><div class="table-wrap"><table><thead><tr><th>Meeting Date</th><th>Student</th><th>Deleted Note</th><th>Recover</th></tr></thead><tbody>' +
+        rowsHtml + '</tbody></table></div></div></details>';
     }
 
     function renderHiddenNotesSection() {
@@ -1822,6 +1928,7 @@
         }
       }
       renderHiddenNotesSection();
+      renderDeletedNotesSection();
     }
 
     function applyPageData(data) {

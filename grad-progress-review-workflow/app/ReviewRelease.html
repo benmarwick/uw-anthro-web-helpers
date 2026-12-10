@@ -143,6 +143,19 @@
     <h2 style="margin-top:4px">Yearly Course Feedback Records</h2>
     <p class="muted" style="margin-top:0">Assembled each spring across four quarters (Spring through Winter<span class="uw-adv-only">, format <code>SPR2026–WIN2027</code></span>). Add an optional 2–4 sentence synthesis before releasing.</p>
     <div id="records"></div>
+    <div class="card uw-adv-only" id="advBuildRecordsCard" style="margin-top:12px">
+      <h3 style="margin-top:0">Build Yearly Feedback Records (Advanced)</h3>
+      <p class="muted" style="margin:0 0 8px">Assembles draft four-quarter Course Feedback Records for all active students so you can review, add synthesis notes, and release them above.</p>
+      <div class="yr-row">
+        <div>
+          <label for="advBuildRecYear">Spring year of the record (4 digits, e.g. 2027)</label>
+          <input type="text" id="advBuildRecYear" placeholder="2027" style="max-width:160px">
+        </div>
+        <div>
+          <button type="button" id="btnAdvBuildRecords" data-tip="Assembles draft yearly Course Feedback Records for this spring year without releasing or emailing students.">Build Feedback Records</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <div id="releaseHandoffCard"></div>
@@ -487,10 +500,18 @@
         '<button type="button" data-return="' + esc(c.id) + '">Return to the instructor</button></details>';
     }
     if (c.status === 'STUDENT_ONLY') {
-      return '<div class="card-actions-bar">' + pill + '<button type="button" class="btn-ok" data-resolve="' + esc(c.id) + '" data-tip="Marks this unrevised student-only comment as resolved after speaking with the instructor or student.">Mark resolved</button></div>';
+      return '<div class="card-actions-bar">' + pill + '<button type="button" class="btn-ok" data-resolve="' + esc(c.id) + '" data-tip="Marks this unrevised student-only comment as resolved after speaking with the instructor or student.">Mark resolved</button></div>' +
+        '<details class="return-disclosure uw-adv-only"><summary>Un-release comment (Advanced)…</summary>' +
+        '<p class="muted" style="margin:4px 0">Moves this comment back to Returned and clears its release date. Emails already sent cannot be recalled.</p>' +
+        '<label for="ur_' + esc(c.id) + '">Reason (required, min 5 characters)</label><input type="text" id="ur_' + esc(c.id) + '" placeholder="Explain why this comment is being un-released">' +
+        '<button type="button" class="btn-danger" data-unrelease-comment="' + esc(c.id) + '">Un-release comment</button></details>';
     }
     if (c.released && c.status === 'RELEASED') {
-      return '<p class="muted" style="margin-bottom:0">Released to student and advisor.</p>';
+      return '<p class="muted" style="margin-bottom:4px">Released to student and advisor.</p>' +
+        '<details class="return-disclosure uw-adv-only"><summary>Un-release comment (Advanced)…</summary>' +
+        '<p class="muted" style="margin:4px 0">Moves this comment back to Checked and clears its release date so it can be re-checked or returned. Emails already sent cannot be recalled.</p>' +
+        '<label for="ur_' + esc(c.id) + '">Reason (required, min 5 characters)</label><input type="text" id="ur_' + esc(c.id) + '" placeholder="Explain why this comment is being un-released">' +
+        '<button type="button" class="btn-danger" data-unrelease-comment="' + esc(c.id) + '">Un-release comment</button></details>';
     }
     return pill;
   }
@@ -715,6 +736,10 @@
               (r.pdfError ? (': ' + esc(r.pdfError)) : '.') +
               ' <button type="button" class="sm" data-retry-rec-pdf="' + esc(r.id) + '" style="margin-left:6px">Retry PDF</button></div>';
           }
+          pdfStatusHtml += '<details class="return-disclosure uw-adv-only" style="margin-top:8px"><summary>Un-release yearly record (Advanced)…</summary>' +
+            '<p class="muted" style="margin:4px 0">Returns this yearly Course Feedback Record to Draft so the synthesis can be edited and re-released. Emails already sent cannot be recalled.</p>' +
+            '<label for="urr_' + esc(r.id) + '">Reason (required, min 5 characters)</label><input type="text" id="urr_' + esc(r.id) + '" placeholder="Explain why this record is being un-released">' +
+            '<button type="button" class="btn-danger" data-unrelease-record="' + esc(r.id) + '">Un-release record</button></details>';
         }
         return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
           '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
@@ -730,6 +755,11 @@
         : '<p class="muted">No yearly records have been assembled yet (assembled in spring week 2).<span class="uw-adv-only"> In the spreadsheet, run <strong>Graduate review → Build Feedback Records</strong>.</span></p>';
 
       var rr = document.getElementById('relRec');
+      var advYrInp = document.getElementById('advBuildRecYear');
+      if (advYrInp && !advYrInp.value) {
+        var mYr = String(q() || '').match(/(\d{4})$/);
+        advYrInp.value = mYr ? mYr[1] : String(new Date().getFullYear());
+      }
       if (rr) rr.onclick = function () {
         var btn = this;
         var yr = document.getElementById('yr').value.trim();
@@ -870,6 +900,94 @@
         var fEl = document.getElementById(nFocus);
         if (fEl) { fEl.focus(); if (fEl.scrollIntoView) fEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       }
+      return;
+    }
+    if (t.id === 'btnAdvBuildRecords') {
+      var yrVal = String((document.getElementById('advBuildRecYear') || {}).value || '').trim();
+      if (!/^\d{4}$/.test(yrVal)) {
+        say('Enter a four-digit spring year (for example 2027).', 'bad');
+        uwToast('Enter a four-digit spring year (e.g. 2027).', { type: 'warn' });
+        return;
+      }
+      uwConfirm({
+        title: 'Build yearly Course Feedback Records?',
+        message: 'Assemble draft yearly Course Feedback Records for spring year ' + yrVal + '? No emails are sent until you click Release records.',
+        okText: 'Build Feedback Records'
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Building…');
+        call('adminBuildFeedbackRecords', yrVal).then(function (res) {
+          uwSetBtnBusy(t, false);
+          var msg = ((res && res.count) || 0) + ' draft record(s) assembled for ' + ((res && res.label) || yrVal) + '.';
+          say(msg, 'ok');
+          uwToast(msg, { type: 'ok' });
+          load(true);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
+      return;
+    }
+    if ((id = t.getAttribute('data-unrelease-comment'))) {
+      var cRsnEl = document.getElementById('ur_' + id);
+      var cRsn = String((cRsnEl && cRsnEl.value) || '').trim();
+      if (cRsn.length < 5) {
+        say('Enter a reason for un-releasing this comment (at least 5 characters).', 'bad');
+        uwToast('Enter a reason (at least 5 characters).', { type: 'warn' });
+        if (cRsnEl) cRsnEl.focus();
+        return;
+      }
+      var cm = findComment(id);
+      uwConfirm({
+        title: 'Un-release this course feedback comment?',
+        message: 'Un-release the comment for ' + (cm ? (cm.student + ' in ' + cm.course) : id) + '?\n\nReason: "' + cRsn + '"\n\nWarning: notification emails already sent cannot be recalled.',
+        okText: 'Un-release Comment',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Un-releasing…');
+        call('unreleaseFeedbackComment', id, cRsn).then(function () {
+          say('Comment un-released.', 'ok');
+          uwToast('Comment un-released.', { type: 'ok' });
+          load(true, id);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
+      return;
+    }
+    if ((id = t.getAttribute('data-unrelease-record'))) {
+      var rRsnEl = document.getElementById('urr_' + id);
+      var rRsn = String((rRsnEl && rRsnEl.value) || '').trim();
+      if (rRsn.length < 5) {
+        say('Enter a reason for un-releasing this yearly record (at least 5 characters).', 'bad');
+        uwToast('Enter a reason (at least 5 characters).', { type: 'warn' });
+        if (rRsnEl) rRsnEl.focus();
+        return;
+      }
+      var recObj = ((LAST_DATA && LAST_DATA.records) || []).filter(function (x) { return x.id === id; })[0] || null;
+      uwConfirm({
+        title: 'Un-release this yearly Course Feedback Record?',
+        message: 'Return the yearly record for ' + (recObj ? (recObj.student + ' (' + recObj.year + ')') : id) + ' to Draft so it can be edited and re-released?\n\nReason: "' + rRsn + '"\n\nWarning: notification emails already sent cannot be recalled.',
+        okText: 'Un-release Record',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        uwSetBtnBusy(t, true, 'Un-releasing…');
+        call('unreleaseFeedbackRecord', id, rRsn).then(function () {
+          say('Yearly record un-released to Draft.', 'ok');
+          uwToast('Yearly record returned to Draft.', { type: 'ok' });
+          load(true, id);
+        }).catch(function (er) {
+          uwSetBtnBusy(t, false);
+          say(er.message, 'bad');
+          uwToast(er.message, { type: 'bad' });
+        });
+      });
       return;
     }
     if ((id = t.getAttribute('data-retry-rec-pdf'))) {
