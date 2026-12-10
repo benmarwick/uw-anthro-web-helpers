@@ -18,6 +18,8 @@ function onOpen() {
     .addItem('Compute Metrics', 'menuComputeMetrics')
     .addSeparator()
     .addItem('Create Triggers', 'menuCreateTriggers')
+    .addItem('Install Business-Hours Cache Pre-Warmer (5 min)', 'menuInstallPrewarmTrigger')
+    .addItem('Remove Business-Hours Cache Pre-Warmer', 'menuRemovePrewarmTrigger')
     .addItem('Run Daily Tasks Now', 'menuRunDaily')
     .addItem('Process Dead Letter Queue Now', 'menuProcessDlq')
     .addToUi();
@@ -40,6 +42,16 @@ function openLink_(title, url) {
 function menuOpenRoster() { assertAdminOrGpc_(); openLink_('the Roster page', appUrl_({ view: 'roster' })); }
 function menuOpenRelease() { assertAdminOrGpc_(); openLink_('Review and Release', appUrl_({ view: 'release' })); }
 function menuOpenProgram() { assertAdminOrGpc_(); openLink_('the program stage', appUrl_({ view: 'program' })); }
+
+function menuInstallPrewarmTrigger() {
+  const res = installGprPrewarmTrigger();
+  SpreadsheetApp.getUi().alert('Business-Hours Cache Pre-Warmer Installed\n\n' + res.schedule + ' (replaced ' + res.removedExisting + ' existing trigger(s)).');
+}
+
+function menuRemovePrewarmTrigger() {
+  const res = removeGprPrewarmTrigger();
+  SpreadsheetApp.getUi().alert('Removed ' + res.removed + ' business-hours cache pre-warmer trigger(s).');
+}
 
 function promptValue_(title, prompt, re) {
   const ui = SpreadsheetApp.getUi();

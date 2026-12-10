@@ -3128,13 +3128,33 @@ function getWorkbenchData(cycleId) {
   }
 }
 
+/**
+ * Wave AX Part 3: Explicit fresh reload (Refresh / post-mutation reload) that bypasses
+ * the CacheService snapshot and stores a fresh compressed snapshot.
+ */
+function getWorkbenchDataFresh(cycleId) {
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildWorkbenchData_(cycleId, { bypassCache: true });
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
 function buildWorkbenchData_(cycleId) {
+  const opts = arguments.length > 1 ? arguments[1] : null;
   // Wave AQ9: time the steps of this load for the staff timing readout.
   if (typeof uwTimingStart_ === 'function') uwTimingStart_();
   const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
   const email = assertAdmin_();
-  const cycle = getActiveCycleRow_();
   const settings = getSettings_();
+  const bypassCache = Boolean(opts && opts.bypassCache);
+  const cacheCycleId = String(cycleId || '').trim() || String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  if (!bypassCache && typeof uwGetViewSnapshot_ === 'function') {
+    const cached = uwGetViewSnapshot_('workbench', cacheCycleId, email, settings);
+    if (cached) return cached;
+  }
+  const cycle = getActiveCycleRow_();
 
   let allCycles = [];
   try {
@@ -3653,7 +3673,7 @@ function buildWorkbenchData_(cycleId) {
       : [];
   } catch (e) {}
 
-  return {
+  const result = {
     viewerEmail: email,
     appUrl: appUrl,
     // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
@@ -3696,7 +3716,14 @@ function buildWorkbenchData_(cycleId) {
     policy37BlockingByEmail: policy37BlockingByEmail,
     assignmentDecisions: assignmentDecisions,
     offersHistory: buildWorkbenchOffersHistoryRows_(offersHistory),
-    applications: applications,
+    // Wave AX Part 3: Slim raw applications & applicationEligibility arrays (workbenchApplications holds the full UI rows).
+    applications: applications.map(function (a) {
+      const slim = Object.assign({}, a);
+      delete slim.Prior_TA_Courses_JSON;
+      delete slim.Additional_Details;
+      delete slim.Funding_OCR_Excerpt;
+      return slim;
+    }),
     workbenchApplications: buildWorkbenchApplicationsRows_(
       allCycleApplications,
       applicationEligibility,
@@ -3708,7 +3735,14 @@ function buildWorkbenchData_(cycleId) {
       assignments,
       cycle
     ),
-    applicationEligibility: applicationEligibility,
+    applicationEligibility: applicationEligibility.map(function (el) {
+      return {
+        Student_Email: el.Student_Email || '',
+        Subfield: el.Subfield || '',
+        Criterion_ID: el.Criterion_ID || '',
+        Rendered_Label: el.Rendered_Label || ''
+      };
+    }),
     assignments: assignments,
     rankedApplicants: ranked,
     analytics: analytics,
@@ -3717,6 +3751,14 @@ function buildWorkbenchData_(cycleId) {
       part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : ''
     }
   };
+  if (typeof uwPutViewSnapshot_ === 'function') {
+    const resolvedId = String((result.cycle && result.cycle.Cycle_ID) || cacheCycleId || '').trim();
+    uwPutViewSnapshot_('workbench', resolvedId, email, settings, result);
+    if (cacheCycleId && cacheCycleId !== resolvedId) {
+      uwPutViewSnapshot_('workbench', cacheCycleId, email, settings, result);
+    }
+  }
+  return result;
 }
 
 /**

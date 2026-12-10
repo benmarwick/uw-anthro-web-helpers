@@ -4688,12 +4688,104 @@ function getLaunchDashboardData(cycleId) {
   }
 }
 
+/**
+ * Wave AX Part 3: Explicit fresh reload (Refresh Status button / post-mutation reload) that
+ * bypasses the CacheService snapshot and rewrites a fresh compressed snapshot.
+ */
+function getLaunchDashboardDataFresh(cycleId) {
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildLaunchDashboardData_(cycleId, { bypassCache: true });
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
+/**
+ * Wave AX Part 3: Lightweight M–F 7 AM–7 PM Pacific 5-minute pre-warmer trigger.
+ * Pre-warms Launch & Workbench CacheService snapshots for the active academic year
+ * so the first staff click of the morning hits an instant <1 s inline bootstrap cache!
+ */
+function runBusinessHoursPrewarm_(opts) {
+  const force = Boolean(opts && opts.force);
+  if (!force && typeof uwIsPacificBusinessHours_ === 'function' && !uwIsPacificBusinessHours_(new Date())) {
+    return { skipped: true, reason: 'outside_business_hours' };
+  }
+  const settings = getSettings_();
+  const activeCycle = String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  const gpcEmail = String(settings.GPC_EMAIL || CONFIG.GPC_EMAIL || '').trim().toLowerCase();
+  const warmed = [];
+
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    const launchHit = !force && typeof uwGetViewSnapshot_ === 'function'
+      ? uwGetViewSnapshot_('launch', activeCycle, gpcEmail, settings)
+      : null;
+    if (!launchHit) {
+      const launchData = buildLaunchDashboardData_(activeCycle);
+      if (launchData && typeof uwPutViewSnapshot_ === 'function') {
+        uwPutViewSnapshot_('launch', activeCycle, gpcEmail, settings, launchData);
+        warmed.push('launch:' + activeCycle);
+      }
+    }
+    if (typeof buildWorkbenchData_ === 'function') {
+      const wbHit = !force && typeof uwGetViewSnapshot_ === 'function'
+        ? uwGetViewSnapshot_('workbench', activeCycle, gpcEmail, settings)
+        : null;
+      if (!wbHit) {
+        const wbData = buildWorkbenchData_(activeCycle);
+        if (wbData && typeof uwPutViewSnapshot_ === 'function') {
+          uwPutViewSnapshot_('workbench', activeCycle, gpcEmail, settings, wbData);
+          warmed.push('workbench:' + activeCycle);
+        }
+      }
+    }
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+  return { skipped: false, cycleId: activeCycle, warmed: warmed };
+}
+
+function installBusinessHoursPrewarmTrigger() {
+  if (typeof assertAdmin_ === 'function') assertAdmin_();
+  const triggers = ScriptApp.getProjectTriggers();
+  let removed = 0;
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'runBusinessHoursPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  ScriptApp.newTrigger('runBusinessHoursPrewarm_').timeBased().everyMinutes(5).create();
+  return { ok: true, removedExisting: removed, schedule: 'Every 5 minutes (active M–F 7 AM–7 PM Pacific)' };
+}
+
+function removeBusinessHoursPrewarmTrigger() {
+  if (typeof assertAdmin_ === 'function') assertAdmin_();
+  const triggers = ScriptApp.getProjectTriggers();
+  let removed = 0;
+  triggers.forEach(function (t) {
+    if (t.getHandlerFunction() === 'runBusinessHoursPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  return { ok: true, removed: removed };
+}
+
 function buildLaunchDashboardData_(cycleId) {
+  const opts = arguments.length > 1 ? arguments[1] : null;
   // Wave AQ9: time the steps of this load for the staff timing readout.
   if (typeof uwTimingStart_ === 'function') uwTimingStart_();
   const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
   const email = assertAdmin_();
   const settings = getSettings_();
+  const bypassCache = Boolean(opts && opts.bypassCache);
+  const cacheCycleId = String(cycleId || '').trim() || String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
+  if (!bypassCache && typeof uwGetViewSnapshot_ === 'function') {
+    const cached = uwGetViewSnapshot_('launch', cacheCycleId, email, settings);
+    if (cached) return cached;
+  }
   const allCycles = readTabObjects_(CONFIG.TABS.CYCLES);
   const defaultActiveCycle = String(settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID).trim();
   const resolvedCycleInfo = typeof resolveExistingOrPromotedCycleId_ === 'function'
@@ -5046,7 +5138,12 @@ function buildLaunchDashboardData_(cycleId) {
   const bookmarkletLinks = (typeof BOOKMARKLET_README_URLS_ !== 'undefined' && BOOKMARKLET_README_URLS_)
     ? BOOKMARKLET_README_URLS_
     : LAUNCH_FALLBACK_BOOKMARKLET_URLS_;
-  const prefillBridge = buildTranscriptPrefillBridgeConfig_(settings);
+  const prefillBridgeRaw = buildTranscriptPrefillBridgeConfig_(settings);
+  // Wave AX Part 3: Omit heavy prefillBridge.rules from initial Launch payload (getTranscriptPrefillBridgeConfig() loads them on demand).
+  const prefillBridge = Object.assign({}, prefillBridgeRaw, {
+    ruleCount: Array.isArray(prefillBridgeRaw && prefillBridgeRaw.rules) ? prefillBridgeRaw.rules.length : 0,
+    rules: []
+  });
 
   markStep('Counts, task status and timeline');
   // Wave L12: Load isolated Safe-Mode TA Evaluation Sandbox state when Safe Mode or Dry-Run is active
@@ -5152,7 +5249,11 @@ function buildLaunchDashboardData_(cycleId) {
     return em !== gpcEmailNorm && em !== advisorEmailNorm;
   });
 
-  return {
+  // Wave AX Part 3: LaunchPage reads metrics.tasks (keep computeLaunchDashboardMetrics_ untouched for unit tests).
+  const payloadMetrics = Object.assign({}, metrics);
+  delete payloadMetrics.stages;
+
+  const result = {
     viewerEmail: email,
     appUrl: appUrl,
     studentApplyUrl: appUrl + '?view=apply',
@@ -5206,8 +5307,8 @@ function buildLaunchDashboardData_(cycleId) {
     },
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
-    metrics: metrics,
-    annualOffers: metrics.annualOffers,
+    metrics: payloadMetrics,
+    annualOffers: payloadMetrics.annualOffers,
     advisorAudit: advisorAudit,
     gradReviewSummary: gradReviewSummary,
     gradReviewLinks: gradReviewLinks,
@@ -5241,6 +5342,14 @@ function buildLaunchDashboardData_(cycleId) {
       academicCalendarUrl: UW_ACADEMIC_CALENDAR_URL_
     }
   };
+  if (typeof uwPutViewSnapshot_ === 'function') {
+    const resolvedId = String((result.cycle && result.cycle.Cycle_ID) || cacheCycleId || '').trim();
+    uwPutViewSnapshot_('launch', resolvedId, email, settings, result);
+    if (cacheCycleId && cacheCycleId !== resolvedId) {
+      uwPutViewSnapshot_('launch', cacheCycleId, email, settings, result);
+    }
+  }
+  return result;
 }
 
 /**

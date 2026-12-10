@@ -15,6 +15,160 @@ var GPR_TIMING_ = null;
 const CELL_LIMIT_ = 45000; // Google Sheets cells hold at most 50,000 characters
 const GPR_SHEET_META_CACHE_KEY_ = 'GPR_SHEET_META_V1';
 const GPR_SHEET_META_TTL_SEC_ = 3600;
+const GPR_DATA_VER_KEY_ = 'GPR_DATA_VER_V1';
+const GPR_SNAPSHOT_TTL_SEC_ = 300; // 5 minutes
+const GPR_SNAPSHOT_CHUNK_CHARS_ = 88000;
+var GPR_DATA_VER_MEM_ = null;
+
+function gprScriptPropsSafe_() {
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      return PropertiesService.getScriptProperties();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function gprGetDataVersion_() {
+  if (GPR_DATA_VER_MEM_) return GPR_DATA_VER_MEM_;
+  const cache = gprScriptCacheSafe_();
+  if (cache) {
+    try {
+      const c = cache.get(GPR_DATA_VER_KEY_);
+      if (c && /^\d+$/.test(String(c))) {
+        GPR_DATA_VER_MEM_ = String(c);
+        return GPR_DATA_VER_MEM_;
+      }
+    } catch (_) {}
+  }
+  const props = gprScriptPropsSafe_();
+  let ver = '1';
+  if (props) {
+    try {
+      const p = props.getProperty(GPR_DATA_VER_KEY_);
+      if (p && /^\d+$/.test(String(p))) ver = String(p);
+    } catch (_) {}
+  }
+  GPR_DATA_VER_MEM_ = ver;
+  if (cache) {
+    try { cache.put(GPR_DATA_VER_KEY_, ver, 21600); } catch (_) {}
+  }
+  return ver;
+}
+
+function gprBumpDataVersion_() {
+  const cur = parseInt(gprGetDataVersion_(), 10) || 1;
+  const next = String(cur + 1);
+  GPR_DATA_VER_MEM_ = next;
+  const props = gprScriptPropsSafe_();
+  if (props) {
+    try { props.setProperty(GPR_DATA_VER_KEY_, next); } catch (_) {}
+  }
+  const cache = gprScriptCacheSafe_();
+  if (cache) {
+    try { cache.put(GPR_DATA_VER_KEY_, next, 21600); } catch (_) {}
+  }
+  return next;
+}
+
+function gprPutCompressedSnapshot_(cacheKey, obj, ttlSec) {
+  const cache = gprScriptCacheSafe_();
+  if (!cache || !cacheKey || obj === undefined) return false;
+  const ttl = Number(ttlSec) > 0 ? Number(ttlSec) : GPR_SNAPSHOT_TTL_SEC_;
+  try {
+    const json = JSON.stringify(obj);
+    let payload = json;
+    let gzipped = false;
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.gzip === 'function' &&
+        typeof Utilities.newBlob === 'function' && typeof Utilities.base64Encode === 'function') {
+      const gzBytes = Utilities.gzip(Utilities.newBlob(json, 'application/json')).getBytes();
+      payload = Utilities.base64Encode(gzBytes);
+      gzipped = true;
+    }
+    const chunks = [];
+    for (let i = 0; i < payload.length; i += GPR_SNAPSHOT_CHUNK_CHARS_) {
+      chunks.push(payload.slice(i, i + GPR_SNAPSHOT_CHUNK_CHARS_));
+    }
+    if (!chunks.length || chunks.length > 15) return false;
+    const entries = {};
+    entries[cacheKey] = JSON.stringify({ c: chunks.length, g: gzipped ? 1 : 0, ts: Date.now() });
+    for (let i = 0; i < chunks.length; i++) entries[cacheKey + '_' + i] = chunks[i];
+    if (typeof cache.putAll === 'function') cache.putAll(entries, ttl);
+    else Object.keys(entries).forEach(function(k) { cache.put(k, entries[k], ttl); });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function gprGetCompressedSnapshot_(cacheKey) {
+  const cache = gprScriptCacheSafe_();
+  if (!cache || !cacheKey) return null;
+  try {
+    const rawMeta = cache.get(cacheKey);
+    if (!rawMeta) return null;
+    const meta = JSON.parse(rawMeta);
+    const count = Number(meta && meta.c);
+    if (!count || count < 1 || count > 15) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) keys.push(cacheKey + '_' + i);
+    const parts = [];
+    if (count === 1) {
+      const single = cache.get(keys[0]);
+      if (single === null || single === undefined) return null;
+      parts.push(single);
+    } else if (typeof cache.getAll === 'function') {
+      const all = cache.getAll(keys) || {};
+      for (let i = 0; i < count; i++) {
+        if (all[keys[i]] === undefined || all[keys[i]] === null) return null;
+        parts.push(all[keys[i]]);
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        const chunk = cache.get(keys[i]);
+        if (chunk === null || chunk === undefined) return null;
+        parts.push(chunk);
+      }
+    }
+    const joined = parts.join('');
+    let jsonStr = joined;
+    if (meta.g) {
+      if (typeof Utilities === 'undefined' || !Utilities || typeof Utilities.ungzip !== 'function' ||
+          typeof Utilities.base64Decode !== 'function' || typeof Utilities.newBlob !== 'function') {
+        return null;
+      }
+      const bytes = Utilities.base64Decode(joined);
+      jsonStr = Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8');
+    }
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
+function gprRosterSnapshotKey_(quarter, versionOverride) {
+  const ver = versionOverride || gprGetDataVersion_();
+  const qClean = String(quarter || 'active').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return 'gpr_v' + ver + '_roster_' + qClean;
+}
+
+function gprIsPacificBusinessHours_(nowDate) {
+  const d = (nowDate && typeof nowDate.getTime === 'function' && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    const dow = Utilities.formatDate(d, 'America/Los_Angeles', 'u');
+    const hr = parseInt(Utilities.formatDate(d, 'America/Los_Angeles', 'H'), 10);
+    return Number(dow) >= 1 && Number(dow) <= 5 && hr >= 7 && hr < 19;
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false
+  }).formatToParts(d);
+  let wd = '', hr = -1;
+  parts.forEach(function(p) {
+    if (p.type === 'weekday') wd = p.value;
+    if (p.type === 'hour') hr = parseInt(p.value, 10);
+  });
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd) !== -1 && hr >= 7 && hr < 19;
+}
 
 /* ---- Load timing (Wave AX Part 2) ---- */
 function gprTimingStart_() {
@@ -331,6 +485,7 @@ function readTable_(name) {
 function invalidateTable_(name) {
   delete TABLE_CACHE_[name];
   delete TABLE_PRUNED_[name];
+  if (typeof gprBumpDataVersion_ === 'function') gprBumpDataVersion_();
   try {
     if (typeof clearGpcRecusedCache_ === 'function' && typeof C_ === 'function' && C_().SHEETS && name === C_().SHEETS.REVIEWS) {
       clearGpcRecusedCache_();

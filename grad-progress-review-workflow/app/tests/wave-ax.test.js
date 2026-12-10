@@ -321,5 +321,67 @@ test('AX2-GR3: Graduate Review admin pages wire batchReadTables_ and ?timing=1 r
   });
 });
 
+// ===========================================================================
+// Wave AX Part 3: Version-keyed gzipped Roster snapshot, inline bootstrap, pre-warmer, lazy tabs
+// ===========================================================================
+test('AX3-GR1: DATA_VERSION bumps in invalidateTable_, multi-chunk snapshots round-trip, business hours check works', () => {
+  const cache = makeFakeCache();
+  const props = makeFakeProps();
+  const ctx = {
+    console, Date, JSON, Object, Array, String, Number, Boolean, Math, RegExp, Error,
+    C_: () => ({ SPREADSHEET_ID: 'GPR_SS_ID', SHEETS: { STUDENTS: 'Students', REVIEWS: 'Reviews' } }),
+    CacheService: { getScriptCache: () => cache },
+    PropertiesService: { getScriptProperties: () => props },
+    clearGpcRecusedCache_: () => {}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readApp('Sheets.gs'), ctx);
+
+  assert.strictEqual(ctx.gprGetDataVersion_(), '1', 'DATA_VERSION starts at 1');
+  const k1 = ctx.gprRosterSnapshotKey_('SPR27');
+  assert.strictEqual(ctx.gprPutCompressedSnapshot_(k1, { quarter: 'SPR27', pad: 'Z'.repeat(95000) }, 300), true);
+  const got = ctx.gprGetCompressedSnapshot_(k1);
+  assert(got && got.pad.length === 95000, 'Multi-chunk (>88KB) Graduate Review snapshot round-trips cleanly');
+
+  // Missing chunk returns null gracefully
+  const chunk1 = Object.keys(cache.store).find(k => k.endsWith('_1'));
+  assert(chunk1, 'Over-88KB snapshot splits into chunk _1');
+  delete cache.store[chunk1];
+  assert.strictEqual(ctx.gprGetCompressedSnapshot_(k1), null, 'Missing chunk falls back to null');
+
+  // invalidateTable_ bumps DATA_VERSION so subsequent key changes automatically
+  ctx.invalidateTable_('Students');
+  assert.strictEqual(ctx.gprGetDataVersion_(), '2', 'invalidateTable_ bumps DATA_VERSION');
+  const k2 = ctx.gprRosterSnapshotKey_('SPR27');
+  assert.notStrictEqual(k1, k2, 'DATA_VERSION bump changes snapshot key for zero staleness');
+
+  // Business-hours window (America/Los_Angeles M-F 07:00-18:59)
+  assert.strictEqual(ctx.gprIsPacificBusinessHours_(new Date('2026-12-09T18:00:00Z')), true, 'Wed 10 AM PST is business hours');
+  assert.strictEqual(ctx.gprIsPacificBusinessHours_(new Date('2026-12-09T06:00:00Z')), false, 'Tue 10 PM PST is outside business hours');
+  assert.strictEqual(ctx.gprIsPacificBusinessHours_(new Date('2026-12-13T18:00:00Z')), false, 'Sun 10 AM PST is outside business hours');
+});
+
+test('AX3-GR2: RosterPage inline bootstrap, pre-warmer, and lazy rendering in ReviewRelease & GpaTodosPage', () => {
+  const webGs = readApp('WebApp.gs');
+  assert(webGs.includes('t.bootstrapJson'), 'WebApp injects bootstrapJson for RosterPage');
+  const rosterGs = readApp('RosterImport.gs');
+  assert(rosterGs.includes('gprRosterSnapshotKey_') && rosterGs.includes('gprPutCompressedSnapshot_'), 'rosterPageData reads/writes snapshot cache');
+  assert(rosterGs.includes('function runGprBusinessHoursPrewarm_(') && rosterGs.includes('function installGprPrewarmTrigger('), 'RosterImport defines pre-warmer and trigger helpers');
+
+  const rosterHtml = readApp('RosterPage.html');
+  const bootPos = rosterHtml.indexOf('id="uw-bootstrap"');
+  const timingPos = rosterHtml.indexOf('getGprLoadTimingScript_(');
+  const mainPos = rosterHtml.indexOf('\n<script>\n');
+  assert(bootPos > 0 && timingPos > 0 && mainPos > 0, 'RosterPage contains bootstrap, timing, and main script');
+  assert(bootPos < mainPos && timingPos < mainPos, 'RosterPage places bootstrap and timing scripts BEFORE main <script>');
+  assert(rosterHtml.includes('bypassCache'), 'RosterPage passes bypassCache on Refresh/reloads');
+
+  const relHtml = readApp('ReviewRelease.html');
+  assert(relHtml.includes('REL_SECTION_RENDERED') && relHtml.includes('function ensureReleaseSectionRendered('), 'ReviewRelease lazy-renders secondary sections');
+
+  const todosHtml = readApp('GpaTodosPage.html');
+  assert(todosHtml.includes('function buildDeletedNotesTableHtml(') && todosHtml.includes('function buildHiddenNotesTableHtml('), 'GpaTodosPage lazy-renders large collapsed note tables on toggle');
+});
+
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' GRADUATE REVIEW WAVE AX TESTS PASSED.')));
 process.exit(failed ? 1 : 0);

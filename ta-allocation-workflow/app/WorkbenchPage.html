@@ -1230,6 +1230,8 @@
     </div>
   </div>
 
+  <?!= getTaUiCommonScript_() ?>
+  <script id="uw-bootstrap" type="application/json"><?!= bootstrapJson ?></script>
   <script>
     let WB = null;
     let ACTIVE_CYCLE_ID = String((document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent) || '').trim();
@@ -1570,6 +1572,9 @@
       document.querySelectorAll('.tab-panel').forEach(p => {
         p.classList.toggle('active', p.id === 'tab-' + tabName);
       });
+      if (WB && typeof ensureWorkbenchTabRendered === 'function') {
+        ensureWorkbenchTabRendered(tabName);
+      }
       if (tabName === 'assignments') {
         document.querySelectorAll('#assignBody textarea.auto-grow').forEach(autoGrowTextarea);
       }
@@ -3730,17 +3735,61 @@
       }).getWorkbenchAnnualOffers(year);
     }
 
+    // Wave AX Part 3: Pre-indexed O(1) lookup maps for job descriptions and TA evaluations per assignment.
+    let WB_JD_STATUS_BY_ASG_ID = {};
+    let WB_EVAL_STATUS_BY_ASG_ID = {};
+    let WB_APPLICANT_DIR_CACHE_WB = null;
+    let WB_APPLICANT_DIR_CACHE_ROWS = null;
+    let WB_TAB_RENDERED = {};
+
+    function rebuildWorkbenchLookupIndexes(d) {
+      WB_JD_STATUS_BY_ASG_ID = {};
+      const jdRows = (d && d.jobDescriptionSummary && Array.isArray(d.jobDescriptionSummary.rows)) ? d.jobDescriptionSummary.rows : [];
+      for (let i = 0; i < jdRows.length; i++) {
+        const id = String((jdRows[i] && jdRows[i].assignmentId) || '');
+        if (id && !WB_JD_STATUS_BY_ASG_ID[id]) WB_JD_STATUS_BY_ASG_ID[id] = jdRows[i];
+      }
+      WB_EVAL_STATUS_BY_ASG_ID = {};
+      const evRows = (d && Array.isArray(d.taEvaluations)) ? d.taEvaluations : [];
+      for (let i = 0; i < evRows.length; i++) {
+        const id = String((evRows[i] && evRows[i].sourceAssignmentId) || '');
+        if (id && !WB_EVAL_STATUS_BY_ASG_ID[id]) WB_EVAL_STATUS_BY_ASG_ID[id] = evRows[i];
+      }
+      WB_APPLICANT_DIR_CACHE_WB = null;
+      WB_APPLICANT_DIR_CACHE_ROWS = null;
+    }
+
+    function ensureWorkbenchTabRendered(tabName) {
+      if (!WB || !tabName || WB_TAB_RENDERED[tabName]) return;
+      WB_TAB_RENDERED[tabName] = true;
+      if (tabName === 'applications') renderApplicationsTable();
+      else if (tabName === 'assignments') renderTable();
+      else if (tabName === 'fill') renderFillTable();
+      else if (tabName === 'summary') renderAllocationSummary();
+      else if (tabName === 'jobdesc') renderJdTable();
+      else if (tabName === 'checkins') renderCheckInsTable();
+      else if (tabName === 'evals') renderEvalsTable();
+    }
+
     // The job description and evaluation records for one assignment, from data the page already has.
     function jobDescriptionStatusFor(a) {
-      const rows = (WB && WB.jobDescriptionSummary && Array.isArray(WB.jobDescriptionSummary.rows)) ? WB.jobDescriptionSummary.rows : [];
-      const hit = rows.find(r => String(r.assignmentId || '') === String(a.Assignment_ID || ''));
-      return String((hit && hit.jobDescStatus) || a.Job_Desc_Status || '').trim().toUpperCase();
+      const asgId = String((a && a.Assignment_ID) || '');
+      const jdMap = (typeof WB_JD_STATUS_BY_ASG_ID !== 'undefined' && WB_JD_STATUS_BY_ASG_ID) ? WB_JD_STATUS_BY_ASG_ID : null;
+      let hit = (asgId && jdMap) ? jdMap[asgId] : null;
+      if (!hit && WB && WB.jobDescriptionSummary && Array.isArray(WB.jobDescriptionSummary.rows) && (!jdMap || Object.keys(jdMap).length === 0)) {
+        hit = WB.jobDescriptionSummary.rows.find(r => String(r.assignmentId || '') === asgId);
+      }
+      return String((hit && hit.jobDescStatus) || (a && a.Job_Desc_Status) || '').trim().toUpperCase();
     }
 
     function evaluationStatusFor(a) {
-      const rows = (WB && Array.isArray(WB.taEvaluations)) ? WB.taEvaluations : [];
-      const hit = rows.find(r => String(r.sourceAssignmentId || '') === String(a.Assignment_ID || ''));
-      return String((hit && hit.status) || a.Eval_Status || '').trim().toUpperCase();
+      const asgId = String((a && a.Assignment_ID) || '');
+      const evMap = (typeof WB_EVAL_STATUS_BY_ASG_ID !== 'undefined' && WB_EVAL_STATUS_BY_ASG_ID) ? WB_EVAL_STATUS_BY_ASG_ID : null;
+      let hit = (asgId && evMap) ? evMap[asgId] : null;
+      if (!hit && WB && Array.isArray(WB.taEvaluations) && (!evMap || Object.keys(evMap).length === 0)) {
+        hit = WB.taEvaluations.find(r => String(r.sourceAssignmentId || '') === asgId);
+      }
+      return String((hit && hit.status) || (a && a.Eval_Status) || '').trim().toUpperCase();
     }
 
     /**
@@ -4898,6 +4947,9 @@
     // --- SECTION 7: COMPLETE APPLICANT PLACEMENT & ELIGIBILITY DIRECTORY (WAVE Z13) ---
     function buildApplicantDirectoryRows(wb) {
       if (!wb) return [];
+      if (typeof WB_APPLICANT_DIR_CACHE_WB !== 'undefined' && wb === WB_APPLICANT_DIR_CACHE_WB && Array.isArray(WB_APPLICANT_DIR_CACHE_ROWS)) {
+        return WB_APPLICANT_DIR_CACHE_ROWS;
+      }
       const byKey = {};
       function getOrCreate(emailRaw, nameRaw, programRaw) {
         const em = String(emailRaw || '').trim().toLowerCase();
@@ -4988,7 +5040,7 @@
       });
 
       const senMismatchByEmail = (wb.seniorityAudit && wb.seniorityAudit.byEmail) || {};
-      return Object.keys(byKey).map(k => {
+      const result = Object.keys(byKey).map(k => {
         const rec = byKey[k];
         rec.assignments.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
         rec.rankedCourses.sort((a, b) => quarterSortWeight(a.quarter) - quarterSortWeight(b.quarter) || (a.rank === null ? 999 : a.rank) - (b.rank === null ? 999 : b.rank) || String(a.courseCode).localeCompare(String(b.courseCode), undefined, { numeric: true }));
@@ -4996,6 +5048,11 @@
         const seniorityMismatch = rec.email ? (senMismatchByEmail[rec.email] || null) : null;
         return Object.assign({}, rec, { status: status, seniorityMismatch: seniorityMismatch });
       }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+      if (typeof WB_APPLICANT_DIR_CACHE_WB !== 'undefined') {
+        WB_APPLICANT_DIR_CACHE_WB = wb;
+        WB_APPLICANT_DIR_CACHE_ROWS = result;
+      }
+      return result;
     }
 
     function renderApplicantDirectory() {
@@ -6063,17 +6120,14 @@
         WB.annualOffers = ANNUAL_OFFERS_BY_YEAR[ACTIVE_CYCLE_ID] || null;
       }
 
-      renderApplicationsTable();
-      renderTable();
-      renderFillTable();
-      renderAllocationSummary();
-      renderJdTable();
-      renderCheckInsTable();
-      renderEvalsTable();
+      // Wave AX Part 3: Pre-index lookups & lazy-render only the active tab on initial paint.
+      rebuildWorkbenchLookupIndexes(d);
+      WB_TAB_RENDERED = {};
 
       // Wave AS items 1 and 3: the "next step" card, and (first load only) the tab with work waiting.
       const nextStep = renderWorkbenchNextStep(d);
       openTabWithWorkWaiting(nextStep);
+      ensureWorkbenchTabRendered(ACTIVE_TAB || 'applications');
       if (!Array.isArray(d.annualOffers)) loadAnnualOffers();
 
       const evalModal = document.getElementById('taEvalModal');
@@ -6502,9 +6556,46 @@
     }
 
     let WB_STILL_WORKING_TIMER = null;
+    let WB_BOOTSTRAP_CONSUMED = false;
 
-    function loadWorkbench(cycleId, triggerBtn, onDone) {
+    function consumeInlineWorkbenchBootstrap() {
+      if (WB_BOOTSTRAP_CONSUMED) return null;
+      WB_BOOTSTRAP_CONSUMED = true;
+      try {
+        const el = document.getElementById('uw-bootstrap');
+        const raw = el ? String(el.textContent || '').trim() : '';
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function loadWorkbench(cycleId, triggerBtn, onDone, bypassCache) {
       const target = String(cycleId || ACTIVE_CYCLE_ID || '').trim() || null;
+      if (!WB && !bypassCache && !triggerBtn) {
+        const boot = consumeInlineWorkbenchBootstrap();
+        if (boot && boot.cycle) {
+          const skel = document.getElementById('wbSkeleton');
+          if (skel) skel.style.display = 'none';
+          const t0 = Date.now();
+          applyWorkbenchData(boot);
+          const doneAt = Date.now();
+          if (window.uwShowLoadTiming) {
+            window.UW_LAST_LOAD_DATA = boot;
+            window.uwShowLoadTiming(boot.loadTiming, t0, t0, doneAt);
+          } else {
+            setTimeout(function () {
+              if (window.uwShowLoadTiming) {
+                window.UW_LAST_LOAD_DATA = boot;
+                window.uwShowLoadTiming(boot.loadTiming, t0, t0, doneAt);
+              }
+            }, 0);
+          }
+          if (typeof onDone === 'function') onDone(boot);
+          return;
+        }
+      }
       if (WB_STILL_WORKING_TIMER) { clearTimeout(WB_STILL_WORKING_TIMER); WB_STILL_WORKING_TIMER = null; }
       if (!WB) {
         WB_STILL_WORKING_TIMER = setTimeout(() => {
@@ -6513,7 +6604,8 @@
         }, 25000);
       }
       const askedAt = Date.now();
-      google.script.run.withSuccessHandler(d => {
+      const shouldBypass = Boolean(bypassCache || (WB && (!target || String(target) === String(ACTIVE_CYCLE_ID || ''))));
+      const runner = google.script.run.withSuccessHandler(d => {
         if (WB_STILL_WORKING_TIMER) { clearTimeout(WB_STILL_WORKING_TIMER); WB_STILL_WORKING_TIMER = null; }
         const skel = document.getElementById('wbSkeleton');
         if (skel) skel.style.display = 'none';
@@ -6529,7 +6621,9 @@
         if (skel) skel.style.display = 'none';
         if (triggerBtn) setBtnBusy(triggerBtn, false);
         setActionBanner('err', typeof uwPlainError === 'function' ? uwPlainError(e, 'load the Workbench') : ('The Workbench could not load its data: ' + (e && e.message ? e.message : String(e))));
-      }).getWorkbenchData(target);
+      });
+      if (shouldBypass) runner.getWorkbenchDataFresh(target);
+      else runner.getWorkbenchData(target);
     }
 
     window.addEventListener('beforeunload', function (e) {
@@ -6604,7 +6698,6 @@
     }
     load();
   </script>
-  <?!= getTaUiCommonScript_() ?>
   <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

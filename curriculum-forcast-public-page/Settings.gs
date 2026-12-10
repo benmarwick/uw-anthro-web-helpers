@@ -114,6 +114,7 @@ function writeSettingsTab_(ss, s) {
   sh.setColumnWidth(1, 170); sh.setColumnWidth(2, 420); sh.setColumnWidth(3, 380);
   sh.getRange(1, 1, rows.length, 3).setVerticalAlignment('top').setWrap(true);
   settingsCache_ = null;
+  if (typeof clearForecastCache_ === 'function') clearForecastCache_();
   return sh;
 }
 

@@ -1199,7 +1199,7 @@ Part 2: Sheets API v4 `batchGet`, column pruning & O(1) lookups (cold loads drop
    - **TA Evaluation (`WebApp.gs:328-369`):** Replace O(N) full-sheet `findRowByToken_()` scans with a `CacheService` row-index cache (`tok_<token> -> { rowNum, colMap }`) + single-row read (falling back to `createTextFinder(token)` on only the token column on miss) so load latency stays O(1) as historical rows grow.
    - Extend `?timing=1` instrumentation to Student Profile, Curation, Student Apply, and Graduate Review admin pages.
 
-Part 3: Write-through `CacheService`, inline `doGet()` bootstrap, progressive hydration & zero-CDN Forecast (warm & morning loads drop to <0.5–1.5 s)
+Part 3: Write-through `CacheService`, inline `doGet()` bootstrap, progressive hydration & zero-CDN Forecast (warm & morning loads drop to <0.5–1.5 s) — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @80`, `Graduate Review @63`; Curriculum Forecast updated in git for manual Apps Script editor sync; 57/57 TA Allocation + 20/20 Graduate Review + 4/4 TA Evaluation + 100% Curriculum Forecast tests passing; 100% Chrome `@HEAD` PASS with 0 app JS errors; `?timing=1` warm inline `#uw-bootstrap` hits: Launch `0.40–0.41 s` [`Waiting: 0 ms`, 0 sheet reads], Workbench `0.51–0.88 s` [`Waiting: 0 ms`, draw `2–3 ms`, lazy secondary tabs verified], Roster `0.49–0.71 s` [`Waiting: 0 ms`, 0 sheet reads], Release `2.92 s` [lazy tabs verified], Advising To-Dos `3.36 s`)**
 
 5. **Zero-staleness write-through `CacheService` + inline `doGet()` bootstrap + business-hours pre-warmer:**
    - Maintain a tiny `DATA_VERSION` counter in `ScriptProperties` + `CacheService` bumped centrally by every Master/Main write helper.

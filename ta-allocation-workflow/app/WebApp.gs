@@ -185,10 +185,30 @@ function doGet(e) {
   // Wave AQ9: staff can add &timing=1 to the address of Launch or Workbench to see where load time goes.
   tpl.showTiming = String(params.timing || '') === '1' && isAdminEmail_(email);
   tpl.requestStartedAt = requestStartedAt;
+  // Wave AX Part 3: Inline CacheService bootstrap on Launch/Workbench hit (0 RPCs, 0 sheet reads on warm load!).
+  tpl.bootstrapJson = '';
+  if ((view === 'launch' || view === 'workbench') && viewerIsAdmin && typeof uwGetViewSnapshot_ === 'function') {
+    try {
+      const snap = uwGetViewSnapshot_(view, cycleId, email, settings);
+      if (snap) tpl.bootstrapJson = uwSafeJsonForScript_(snap);
+    } catch (_) {
+      tpl.bootstrapJson = '';
+    }
+  }
 
   return tpl.evaluate()
     .setTitle(target.title)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+/** Wave AX Part 3: Script-safe JSON serializer for inline <script type="application/json"> bootstrap payloads. */
+function uwSafeJsonForScript_(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /** The academic years doGet read for this request, if it read them. The banner reuses them. */
@@ -816,9 +836,9 @@ function getTaUiCommonScript_() {
           'contactHtml + openHtml + "</div>";' +
       '};' +
       'function initTooltips(){' +
-        'ensureShell();var tip=document.getElementById("uwGlobalTooltip");var activeEl=null;' +
+        'ensureShell();var tip=document.getElementById("uwGlobalTooltip");var activeEl=null;var tipW=240,tipH=48;' +
         'function position(rect,cx,cy){' +
-          'var tw=tip.offsetWidth||240,th=tip.offsetHeight||48,vw=window.innerWidth,vh=window.innerHeight;' +
+          'var tw=tipW||240,th=tipH||48,vw=window.innerWidth,vh=window.innerHeight;' +
           'var x=(cx!=null?cx+14:(rect.left+rect.width/2-tw/2));' +
           'var y=(cy!=null?cy+16:(rect.bottom+8));' +
           'if(x+tw>vw-10)x=vw-tw-10;if(x<10)x=10;' +
@@ -830,13 +850,13 @@ function getTaUiCommonScript_() {
           'var advTxt=el.getAttribute("data-tip-adv");' +
           'if(advTxt&&document.body.classList.contains("uw-advanced-on"))txt=txt+"\\n\\n"+advTxt;' +
           'if(activeEl&&activeEl!==el){var pr=(activeEl.getAttribute("aria-describedby")||"").split(/\\s+/).filter(function(id){return id&&id!=="uwGlobalTooltip";});if(pr.length)activeEl.setAttribute("aria-describedby",pr.join(" "));else if(activeEl.removeAttribute)activeEl.removeAttribute("aria-describedby");}' +
-          'activeEl=el;tip.textContent=txt;tip.classList.add("visible");' +
+          'activeEl=el;tip.textContent=txt;tip.classList.add("visible");tipW=tip.offsetWidth||240;tipH=tip.offsetHeight||48;' +
           'var cur=(el.getAttribute("aria-describedby")||"").split(/\\s+/).filter(Boolean);if(cur.indexOf("uwGlobalTooltip")===-1){cur.push("uwGlobalTooltip");el.setAttribute("aria-describedby",cur.join(" "));}' +
           'position(el.getBoundingClientRect(),ev&&ev.clientX,ev&&ev.clientY);' +
         '}' +
         'function hide(){if(activeEl){var pr=(activeEl.getAttribute("aria-describedby")||"").split(/\\s+/).filter(function(id){return id&&id!=="uwGlobalTooltip";});if(pr.length)activeEl.setAttribute("aria-describedby",pr.join(" "));else if(activeEl.removeAttribute)activeEl.removeAttribute("aria-describedby");activeEl=null;}tip.classList.remove("visible");}' +
         'document.addEventListener("mouseover",function(ev){var el=ev.target&&ev.target.closest?ev.target.closest("[data-tip]"):null;if(el)show(el,ev);});' +
-        'document.addEventListener("mousemove",function(ev){if(activeEl&&tip.classList.contains("visible"))position(activeEl.getBoundingClientRect(),ev.clientX,ev.clientY);});' +
+        'document.addEventListener("mousemove",function(ev){if(activeEl&&tip.classList.contains("visible"))position(null,ev.clientX,ev.clientY);});' +
         'document.addEventListener("mouseout",function(ev){if(activeEl&&(!ev.relatedTarget||!activeEl.contains(ev.relatedTarget)))hide();});' +
         'document.addEventListener("focusin",function(ev){var el=ev.target&&ev.target.closest?ev.target.closest("[data-tip]"):null;if(el)show(el,null);});' +
         'document.addEventListener("focusout",function(){hide();});' +

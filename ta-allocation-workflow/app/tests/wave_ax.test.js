@@ -662,5 +662,104 @@ test('AX2-TA3: Extended ?timing=1 wired into StudentProfilePage, CurationPage, S
   assert(readApp('StudentAppService.gs').includes('timing: isAdmin && typeof uwTimingReport_'), 'getStudentApplicationData returns timing for admins');
 });
 
+// ===========================================================================
+// Wave AX Part 3: Version-keyed gzipped snapshots, inline bootstrap, pre-warmer, lazy render
+// ===========================================================================
+test('AX3-TA1: DATA_VERSION bumps on writes and isolates snapshot keys by viewer tier', () => {
+  const cache = makeFakeCache();
+  const props = makeFakeProps();
+  const settingsSheet = makeSheet('Settings', ['Setting_Key', 'Value', 'Description'], [
+    ['ACTIVE_CYCLE_ID', '2027-28', 'Active'],
+    ['GPC_EMAIL', 'gpc@uw.edu', 'GPC'],
+    ['GPA_EMAIL', 'gpa@uw.edu', 'GPA']
+  ]);
+  const coursesSheet = makeSheet('Courses', ['Course_Code', 'Title'], [['ANTH 101', 'Intro']]);
+  const masterSs = makeSpreadsheet('master-id', { Settings: settingsSheet, Courses: coursesSheet });
+
+  const ctx = {
+    console, Date, JSON, Object, Array, String, Number, Boolean, Math, RegExp, Error,
+    CacheService: { getScriptCache: () => cache },
+    PropertiesService: { getScriptProperties: () => props },
+    SpreadsheetApp: {
+      openById: () => masterSs,
+      getActiveSpreadsheet: () => masterSs
+    },
+    Session: { getActiveUser: () => ({ getEmail: () => 'gpc@uw.edu' }) }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readApp('Config.gs'), ctx);
+
+  assert.strictEqual(ctx.uwGetDataVersion_(), '1', 'DATA_VERSION initializes to 1');
+  assert.strictEqual(ctx.uwViewerCacheTier_('gpc@uw.edu', { GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu' }), 'gpc');
+  assert.strictEqual(ctx.uwViewerCacheTier_('gpa@uw.edu', { GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu' }), 'gpa');
+  assert.strictEqual(ctx.uwViewerCacheTier_('chair@uw.edu', { GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu' }), 'admin');
+
+  const testSettings = { GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu' };
+  const kGpc1 = ctx.uwViewSnapshotKey_('launch', '2027-28', 'gpc');
+  const kAdmin1 = ctx.uwViewSnapshotKey_('launch', '2027-28', 'admin');
+  assert.notStrictEqual(kGpc1, kAdmin1, 'GPC and admin snapshot keys are strictly isolated');
+
+  ctx.uwPutViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings, { ok: true, big: 'X'.repeat(95000) }, 300);
+  assert.strictEqual(ctx.uwGetViewSnapshot_('launch', '2027-28', 'chair@uw.edu', testSettings), null, 'Admin never receives GPC snapshot');
+  const gotGpc = ctx.uwGetViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings);
+  assert(gotGpc && gotGpc.big.length === 95000, 'Multi-chunk (>88KB) snapshot round-trips cleanly');
+
+  // Corrupt/missing chunk returns null gracefully
+  const chunkKey = Object.keys(cache.store).find(k => k.endsWith('_1'));
+  assert(chunkKey, 'Over-88KB payload creates chunk _1');
+  delete cache.store[chunkKey];
+  assert.strictEqual(ctx.uwGetViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings), null, 'Missing chunk falls back to null');
+
+  // Re-store and verify writes bump DATA_VERSION -> instant zero-staleness invalidation
+  ctx.uwPutViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings, { fresh: true }, 300);
+  assert.strictEqual(ctx.uwGetViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings).fresh, true);
+  ctx.upsertSetting_('ACTIVE_CYCLE_ID', '2028-29', 'Next');
+  assert.strictEqual(ctx.uwGetDataVersion_(), '2', 'upsertSetting_ bumps DATA_VERSION');
+  assert.strictEqual(ctx.uwGetViewSnapshot_('launch', '2027-28', 'gpc@uw.edu', testSettings), null, 'Version bump instantly invalidates prior snapshot');
+
+  ctx.appendTabObject_('Courses', { Course_Code: 'ANTH 201', Title: 'Bio' });
+  assert.strictEqual(ctx.uwGetDataVersion_(), '3', 'appendTabObject_ bumps DATA_VERSION');
+
+  ctx.writeCellByHeader_(coursesSheet, 2, 'Title', 'Intro Updated');
+  assert.strictEqual(ctx.uwGetDataVersion_(), '4', 'writeCellByHeader_ bumps DATA_VERSION');
+
+  // Business-hours window (America/Los_Angeles M-F 07:00-18:59)
+  assert.strictEqual(ctx.uwIsPacificBusinessHours_(new Date('2026-12-09T18:00:00Z')), true, 'Wed 10 AM PST is business hours');
+  assert.strictEqual(ctx.uwIsPacificBusinessHours_(new Date('2026-12-09T06:00:00Z')), false, 'Tue 10 PM PST is outside business hours');
+  assert.strictEqual(ctx.uwIsPacificBusinessHours_(new Date('2026-12-13T18:00:00Z')), false, 'Sun 10 AM PST is outside business hours');
+});
+
+test('AX3-TA2: Inline bootstrap ordering, tooltip caching, slimmed payloads, lazy Workbench tabs, and pre-warmer', () => {
+  const webGs = readApp('WebApp.gs');
+  assert(webGs.includes('function uwSafeJsonForScript_('), 'WebApp defines uwSafeJsonForScript_');
+  assert(webGs.includes('tpl.bootstrapJson'), 'WebApp embeds bootstrapJson in doGet');
+  assert(webGs.includes('var tipW=240,tipH='), 'initTooltips caches tooltip dimensions off mousemove');
+
+  const launchGs = readApp('LaunchService.gs');
+  assert(launchGs.includes('uwGetViewSnapshot_') && launchGs.includes('uwPutViewSnapshot_'), 'getLaunchDashboardData reads/writes snapshot cache');
+  assert(launchGs.includes('function runBusinessHoursPrewarm_('), 'LaunchService defines runBusinessHoursPrewarm_');
+  assert(launchGs.includes('function installBusinessHoursPrewarmTrigger('), 'LaunchService defines installBusinessHoursPrewarmTrigger');
+  assert(launchGs.includes('function removeBusinessHoursPrewarmTrigger('), 'LaunchService defines removeBusinessHoursPrewarmTrigger');
+
+  const appGs = readApp('StudentAppService.gs');
+  assert(appGs.includes("uwGetViewSnapshot_('workbench'"), 'getWorkbenchData reads/writes snapshot cache');
+
+  ['LaunchPage.html', 'WorkbenchPage.html'].forEach(file => {
+    const html = readApp(file);
+    const commonPos = html.indexOf('getTaUiCommonScript_()');
+    const bootPos = html.indexOf('id="uw-bootstrap"');
+    const timingPos = html.indexOf('getTaLoadTimingScript_(');
+    const mainScriptPos = html.search(/\r?\n  <script>\r?\n/);
+    assert(commonPos > 0 && bootPos > 0 && timingPos > 0 && mainScriptPos > 0, file + ' contains all bootstrap/timing blocks');
+    assert(commonPos < mainScriptPos && bootPos < mainScriptPos, file + ' places common and bootstrap scripts BEFORE main <script>');
+    assert(/getTaLoadTimingScript_\(showTiming, Date\.now\(\) - requestStartedAt\) \?>\r?\n<\/body>/.test(html), file + ' keeps timing script last');
+    assert(html.includes('bypassCache'), file + ' supports bypassCache on Refresh/reloads');
+  });
+
+  const wbHtml = readApp('WorkbenchPage.html');
+  assert(wbHtml.includes('WB_JD_STATUS_BY_ASG_ID') && wbHtml.includes('WB_EVAL_STATUS_BY_ASG_ID'), 'Workbench uses O(1) assignment lookup maps');
+  assert(wbHtml.includes('WB_TAB_RENDERED') && wbHtml.includes('function ensureWorkbenchTabRendered('), 'Workbench lazy-renders secondary tabs');
+});
+
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' TA ALLOCATION WAVE AX TESTS PASSED.')));
 process.exit(failed ? 1 : 0);

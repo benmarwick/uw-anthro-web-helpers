@@ -112,6 +112,39 @@ function page_(file, title, data) {
   t.taAppUrl = enriched.taAppUrl;
   t.showTiming = Boolean(enriched.showTiming || (isStaffTemplate && GPR_REQUEST_TIMING_ && GPR_REQUEST_TIMING_.showTiming));
   t.requestStartedAt = Number(enriched.requestStartedAt || (GPR_REQUEST_TIMING_ && GPR_REQUEST_TIMING_.requestStartedAt) || Date.now());
+  // Wave AX Part 3: Inline CacheService bootstrap on RosterPage hit (0 RPCs, 0 sheet reads on warm load!).
+  t.bootstrapJson = '';
+  if (file === 'RosterPage' && typeof gprGetCompressedSnapshot_ === 'function' && typeof gprRosterSnapshotKey_ === 'function') {
+    try {
+      const qInit = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(enriched.quarter || ''))
+        ? String(enriched.quarter)
+        : (typeof activeCourseFeedbackQuarter_ === 'function' ? activeCourseFeedbackQuarter_() : '');
+      if (qInit) {
+        const t0 = Date.now();
+        const snap = gprGetCompressedSnapshot_(gprRosterSnapshotKey_(qInit));
+        if (snap && typeof snap === 'object') {
+          const elapsed = Date.now() - t0;
+          snap.viewerEmail = viewer;
+          snap.fromCache = true;
+          snap.timing = {
+            totalMs: elapsed,
+            marks: [{ label: 'CacheService inline bootstrap hit (v' + gprGetDataVersion_() + ')', ms: elapsed }],
+            reads: [],
+            opens: [],
+            cacheHit: true
+          };
+          t.bootstrapJson = JSON.stringify(snap)
+            .replace(/</g, '\\u003c')
+            .replace(/>/g, '\\u003e')
+            .replace(/&/g, '\\u0026')
+            .replace(/\u2028/g, '\\u2028')
+            .replace(/\u2029/g, '\\u2029');
+        }
+      }
+    } catch (_) {
+      t.bootstrapJson = '';
+    }
+  }
   return t.evaluate().setTitle(title + ' · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }

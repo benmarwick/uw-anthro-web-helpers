@@ -29,6 +29,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Install / Refresh Weekly TA Timesheet Reminders', 'installTimesheetRemindersFromMenu')
     .addItem('Preview Weekly TA Timesheet Reminder Recipients', 'previewTimesheetRemindersFromMenu')
+    .addItem('Install Business-Hours Cache Pre-Warmer (5 min)', 'installPrewarmTriggerFromMenu')
+    .addItem('Remove Business-Hours Cache Pre-Warmer', 'removePrewarmTriggerFromMenu')
     .addSeparator()
     .addItem('Import & Match Prior TA History (from Drive JSON)', 'promptMatchTimeScheduleFromMenu')
     .addItem('Sync TA Evaluation Status & Timesheets Back', 'syncEvalsFromMenu')
@@ -910,6 +912,18 @@ function importSeedBundleJson(jsonStringOrBundle, opts) {
   });
 
   return { courses: courseRows.length, criteria: catRows.length, mappings: mapRows.length };
+}
+
+function installPrewarmTriggerFromMenu() {
+  assertAdmin_();
+  const res = installBusinessHoursPrewarmTrigger();
+  SpreadsheetApp.getUi().alert('Business-Hours Cache Pre-Warmer Installed\n\n' + res.schedule + ' (replaced ' + res.removedExisting + ' existing trigger(s)).');
+}
+
+function removePrewarmTriggerFromMenu() {
+  assertAdmin_();
+  const res = removeBusinessHoursPrewarmTrigger();
+  SpreadsheetApp.getUi().alert('Removed ' + res.removed + ' business-hours cache pre-warmer trigger(s).');
 }
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -493,6 +493,8 @@
   <div id="rosterHandoffCard"></div>
 </main>
 <?!= include_('Common') ?>
+<script id="uw-bootstrap" type="application/json"><?!= bootstrapJson ?></script>
+<?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 <script>
   var DATA = <?!= dataJson ?> || {};
   var MYGRAD = 'https://webappssecure.grad.uw.edu', TS = 'https://www.washington.edu';
@@ -1588,13 +1590,7 @@
 
   function loadPages() {
     var manualRefresh = arguments[0] === true;
-    if (manualRefresh) {
-      setBtnBusy('refreshRosterBtn', true);
-      setInlineMsg('refreshMsg', 'Refreshing…', 'busy');
-    }
-    var askedAt = Date.now();
-    return call('rosterPageData', q()).then(function (c) {
-      var arrivedAt = Date.now();
+    var applyRosterPayload = function (c, askedAt, arrivedAt) {
       if (LAST_QUARTER_FOR_FRESH && c.quarter && LAST_QUARTER_FOR_FRESH !== c.quarter) {
         ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'reissue', 'addCoInstructor'].forEach(function (k) {
           delete CLIENT_FRESH[k];
@@ -1675,6 +1671,29 @@
         setInlineMsg('refreshMsg', refMsg, 'ok');
         say(refMsg, 'ok');
       }
+    };
+    if (!manualRefresh && !window.__GPR_ROSTER_BOOT_USED) {
+      window.__GPR_ROSTER_BOOT_USED = true;
+      try {
+        var bootEl = document.getElementById('uw-bootstrap');
+        var bootRaw = bootEl ? String(bootEl.textContent || '').trim() : '';
+        if (bootRaw) {
+          var bootData = JSON.parse(bootRaw);
+          if (bootData && bootData.quarter && (!q() || bootData.quarter === q())) {
+            var t0 = Date.now();
+            applyRosterPayload(bootData, t0, t0);
+            return Promise.resolve();
+          }
+        }
+      } catch (_) {}
+    }
+    if (manualRefresh) {
+      setBtnBusy('refreshRosterBtn', true);
+      setInlineMsg('refreshMsg', 'Refreshing…', 'busy');
+    }
+    var askedAt = Date.now();
+    return call('rosterPageData', q(), { bypassCache: Boolean(manualRefresh || CFG) }).then(function (c) {
+      applyRosterPayload(c, askedAt, Date.now());
     }).catch(function (e) {
       var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the roster for this quarter') : e.message;
       if (manualRefresh === true) {
@@ -2129,6 +2148,5 @@
   loadPages();
 </script>
   <div id="rosterTooltip" style="display:none" aria-hidden="true"></div>
-  <?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

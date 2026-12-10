@@ -114,6 +114,7 @@ function applySettings(removeOld) {
     });
   });
   SpreadsheetApp.flush();
+  if (typeof clearForecastCache_ === 'function') clearForecastCache_();
   log.push('Rebuilt the student tab (A6, K6), TA needs (A2) and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
   Logger.log(log.join('\n'));
   return log;

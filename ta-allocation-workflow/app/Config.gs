@@ -471,6 +471,7 @@ function upsertSetting_(key, value, description) {
     sh.appendRow([k, v, description !== undefined ? String(description) : '']);
   }
   invalidateSettingsCache_();
+  if (typeof uwBumpDataVersion_ === 'function') uwBumpDataVersion_();
 }
 
 function getSettings_() {
@@ -1209,6 +1210,7 @@ function appendTabObject_(tabName, obj) {
   sh.appendRow(row);
   if (tabName === CONFIG.TABS.SETTINGS) invalidateSettingsCache_();
   else if (tabName === CONFIG.TABS.CYCLES) invalidateCyclesCache_();
+  if (typeof uwBumpDataVersion_ === 'function') uwBumpDataVersion_();
   return sh.getLastRow();
 }
 
@@ -1237,7 +1239,213 @@ function writeCellByHeader_(sheet, rowNum, colName, value) {
   const colIdx = headers.indexOf(target);
   if (colIdx === -1) return false;
   sheet.getRange(rowNum, colIdx + 1).setValue(value);
+  if (typeof uwBumpDataVersion_ === 'function') uwBumpDataVersion_();
   return true;
+}
+
+/* ---- Write-through DATA_VERSION & Gzipped CacheService Snapshots (Wave AX Part 3) ---- */
+const UW_TA_DATA_VER_KEY_ = 'UW_TA_DATA_VER_V1';
+const UW_TA_SNAPSHOT_TTL_SEC_ = 300; // 5 minutes (keeps external read-only sheets fresh; Refresh bypasses)
+const UW_TA_SNAPSHOT_CHUNK_CHARS_ = 88000; // safely below GAS CacheService 100 KB per-key limit
+var UW_TA_DATA_VER_MEM_ = null;
+
+function uwScriptPropsSafe_() {
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      return PropertiesService.getScriptProperties();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function uwGetDataVersion_() {
+  if (UW_TA_DATA_VER_MEM_) return UW_TA_DATA_VER_MEM_;
+  const cache = uwScriptCacheSafe_();
+  if (cache) {
+    try {
+      const c = cache.get(UW_TA_DATA_VER_KEY_);
+      if (c && /^\d+$/.test(String(c))) {
+        UW_TA_DATA_VER_MEM_ = String(c);
+        return UW_TA_DATA_VER_MEM_;
+      }
+    } catch (_) {}
+  }
+  const props = uwScriptPropsSafe_();
+  let ver = '1';
+  if (props) {
+    try {
+      const p = props.getProperty(UW_TA_DATA_VER_KEY_);
+      if (p && /^\d+$/.test(String(p))) ver = String(p);
+    } catch (_) {}
+  }
+  UW_TA_DATA_VER_MEM_ = ver;
+  if (cache) {
+    try { cache.put(UW_TA_DATA_VER_KEY_, ver, 21600); } catch (_) {}
+  }
+  return ver;
+}
+
+function uwBumpDataVersion_() {
+  const cur = parseInt(uwGetDataVersion_(), 10) || 1;
+  const next = String(cur + 1);
+  UW_TA_DATA_VER_MEM_ = next;
+  const props = uwScriptPropsSafe_();
+  if (props) {
+    try { props.setProperty(UW_TA_DATA_VER_KEY_, next); } catch (_) {}
+  }
+  const cache = uwScriptCacheSafe_();
+  if (cache) {
+    try { cache.put(UW_TA_DATA_VER_KEY_, next, 21600); } catch (_) {}
+  }
+  return next;
+}
+
+function uwViewerCacheTier_(email, settings) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  if (typeof isGpcEmail_ === 'function' && isGpcEmail_(email, s)) return 'gpc';
+  if (typeof isGpaOrGpcEmail_ === 'function' && isGpaOrGpcEmail_(email, s)) return 'gpa';
+  return 'admin';
+}
+
+function uwViewSnapshotKey_(viewName, cycleId, tier, versionOverride) {
+  const ver = versionOverride || uwGetDataVersion_();
+  const cleanView = String(viewName || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const cleanCycle = String(cycleId || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  const cleanTier = String(tier || 'admin').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return 'uw_v' + ver + '_' + cleanView + '_' + cleanCycle + '_' + cleanTier;
+}
+
+function uwPutCompressedSnapshot_(cacheKey, obj, ttlSec) {
+  const cache = uwScriptCacheSafe_();
+  if (!cache || !cacheKey || obj === undefined) return false;
+  const ttl = Number(ttlSec) > 0 ? Number(ttlSec) : UW_TA_SNAPSHOT_TTL_SEC_;
+  try {
+    const json = JSON.stringify(obj);
+    let payload = json;
+    let gzipped = false;
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.gzip === 'function' &&
+        typeof Utilities.newBlob === 'function' && typeof Utilities.base64Encode === 'function') {
+      const gzBytes = Utilities.gzip(Utilities.newBlob(json, 'application/json')).getBytes();
+      payload = Utilities.base64Encode(gzBytes);
+      gzipped = true;
+    }
+    const chunks = [];
+    for (let i = 0; i < payload.length; i += UW_TA_SNAPSHOT_CHUNK_CHARS_) {
+      chunks.push(payload.slice(i, i + UW_TA_SNAPSHOT_CHUNK_CHARS_));
+    }
+    if (!chunks.length || chunks.length > 15) return false;
+    const entries = {};
+    entries[cacheKey] = JSON.stringify({ c: chunks.length, g: gzipped ? 1 : 0, ts: Date.now() });
+    for (let i = 0; i < chunks.length; i++) {
+      entries[cacheKey + '_' + i] = chunks[i];
+    }
+    if (typeof cache.putAll === 'function') {
+      cache.putAll(entries, ttl);
+    } else {
+      Object.keys(entries).forEach(function (k) { cache.put(k, entries[k], ttl); });
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function uwGetCompressedSnapshot_(cacheKey) {
+  const cache = uwScriptCacheSafe_();
+  if (!cache || !cacheKey) return null;
+  try {
+    const rawMeta = cache.get(cacheKey);
+    if (!rawMeta) return null;
+    const meta = JSON.parse(rawMeta);
+    const count = Number(meta && meta.c);
+    if (!count || count < 1 || count > 15) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) keys.push(cacheKey + '_' + i);
+    let parts = [];
+    if (count === 1) {
+      const single = cache.get(keys[0]);
+      if (single === null || single === undefined) return null;
+      parts = [single];
+    } else if (typeof cache.getAll === 'function') {
+      const all = cache.getAll(keys) || {};
+      for (let i = 0; i < count; i++) {
+        if (all[keys[i]] === undefined || all[keys[i]] === null) return null;
+        parts.push(all[keys[i]]);
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        const chunk = cache.get(keys[i]);
+        if (chunk === null || chunk === undefined) return null;
+        parts.push(chunk);
+      }
+    }
+    const joined = parts.join('');
+    let jsonStr = joined;
+    if (meta.g) {
+      if (typeof Utilities === 'undefined' || !Utilities || typeof Utilities.ungzip !== 'function' ||
+          typeof Utilities.base64Decode !== 'function' || typeof Utilities.newBlob !== 'function') {
+        return null;
+      }
+      const bytes = Utilities.base64Decode(joined);
+      jsonStr = Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8');
+    }
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
+function uwGetViewSnapshot_(viewName, cycleId, viewerEmail, settings) {
+  const startedAt = Date.now();
+  const tier = uwViewerCacheTier_(viewerEmail, settings);
+  const ver = uwGetDataVersion_();
+  const key = uwViewSnapshotKey_(viewName, cycleId, tier, ver);
+  const snap = uwGetCompressedSnapshot_(key);
+  if (!snap || typeof snap !== 'object') return null;
+  const elapsed = Date.now() - startedAt;
+  snap.viewerEmail = String(viewerEmail || snap.viewerEmail || '').trim().toLowerCase();
+  snap.fromCache = true;
+  snap.cacheVersion = ver;
+  snap.loadTiming = {
+    totalMs: elapsed,
+    marks: [{ label: 'CacheService snapshot hit (v' + ver + ', ' + tier + ')', ms: elapsed }],
+    reads: [],
+    opens: [],
+    cacheHit: true
+  };
+  return snap;
+}
+
+function uwPutViewSnapshot_(viewName, cycleId, viewerEmail, settings, payload, ttlSec) {
+  if (!payload || typeof payload !== 'object') return false;
+  const tier = uwViewerCacheTier_(viewerEmail, settings);
+  const key = uwViewSnapshotKey_(viewName, cycleId, tier);
+  const copy = Object.assign({}, payload);
+  delete copy.loadTiming;
+  delete copy.fromCache;
+  return uwPutCompressedSnapshot_(key, copy, ttlSec);
+}
+
+/**
+ * Pure helper (Wave AX Part 3): returns true Monday–Friday between 07:00 and 18:59 America/Los_Angeles.
+ */
+function uwIsPacificBusinessHours_(nowDate) {
+  const d = (nowDate && typeof nowDate.getTime === 'function' && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    const dow = Utilities.formatDate(d, 'America/Los_Angeles', 'u'); // 1=Mon..7=Sun
+    const hr = parseInt(Utilities.formatDate(d, 'America/Los_Angeles', 'H'), 10);
+    return Number(dow) >= 1 && Number(dow) <= 5 && hr >= 7 && hr < 19;
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false
+  }).formatToParts(d);
+  let wd = '';
+  let hr = -1;
+  parts.forEach(function (p) {
+    if (p.type === 'weekday') wd = p.value;
+    if (p.type === 'hour') hr = parseInt(p.value, 10);
+  });
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd) !== -1 && hr >= 7 && hr < 19;
 }
 
 function isSafeModeActive_(settings, cycleOrId) {
@@ -1561,6 +1769,15 @@ if (typeof module !== 'undefined' && module.exports) {
     uwFormatA1Range_,
     uwGetSheetTitlesForBatch_,
     uwInvalidateSheetTitlesCache_,
+    uwGetDataVersion_,
+    uwBumpDataVersion_,
+    uwViewerCacheTier_,
+    uwViewSnapshotKey_,
+    uwPutCompressedSnapshot_,
+    uwGetCompressedSnapshot_,
+    uwGetViewSnapshot_,
+    uwPutViewSnapshot_,
+    uwIsPacificBusinessHours_,
     tabDataToObjects_,
     uwOpenSpreadsheet_,
     readTabObjects_,

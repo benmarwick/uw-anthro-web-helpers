@@ -1818,11 +1818,7 @@
         .restoreDeletedGpaMeetingNote({ noteId: noteId, studentEmail: studentEmail, reason: reason });
     }
 
-    function renderDeletedNotesSection() {
-      const box = document.getElementById('gpaDeletedNotesBox');
-      if (!box) return;
-      const deletedNotes = scopedDeletedNotes();
-      if (!deletedNotes.length) { box.innerHTML = ''; return; }
+    function buildDeletedNotesTableHtml(deletedNotes) {
       const rowsHtml = deletedNotes.map(n => {
         const nid = String(n.noteId || n.Note_ID || '').trim();
         const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
@@ -1852,17 +1848,33 @@
           '<td style="width:150px"><button type="button" class="pf-btn secondary sm" data-gpa-action="toggle-box" data-box-id="' + esc(restoreBoxId) + '" data-tip="Graduate Program Coordinator or original author only: restore this deleted note to active status.">Restore Note</button></td>' +
         '</tr>';
       }).join('');
-      box.innerHTML = '<details id="gpaDeletedNotesAcc" class="gpa-hidden-acc uw-adv-only" style="margin-top:12px">' +
-        '<summary data-tip="Soft-deleted advising meeting notes can be restored here by the Graduate Program Coordinator or original author.">Show deleted notes (' + deletedNotes.length + ') — Advanced</summary>' +
-        '<div class="notes-acc-body"><div class="table-wrap"><table><thead><tr><th>Meeting Date</th><th>Student</th><th>Deleted Note</th><th>Recover</th></tr></thead><tbody>' +
-        rowsHtml + '</tbody></table></div></div></details>';
+      return '<div class="table-wrap"><table><thead><tr><th>Meeting Date</th><th>Student</th><th>Deleted Note</th><th>Recover</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>';
     }
 
-    function renderHiddenNotesSection() {
-      const box = document.getElementById('gpaHiddenNotesBox');
+    function renderDeletedNotesSection() {
+      const box = document.getElementById('gpaDeletedNotesBox');
       if (!box) return;
-      const hiddenNotes = scopedHiddenNotes();
-      if (!hiddenNotes.length) { box.innerHTML = ''; return; }
+      const deletedNotes = scopedDeletedNotes();
+      if (!deletedNotes.length) { box.innerHTML = ''; return; }
+      // Wave AX Part 3: Lazy-render large (>5) collapsed deleted note tables only on <details> toggle.
+      const eager = deletedNotes.length <= 5;
+      box.innerHTML = '<details id="gpaDeletedNotesAcc" class="gpa-hidden-acc uw-adv-only" style="margin-top:12px">' +
+        '<summary data-tip="Soft-deleted advising meeting notes can be restored here by the Graduate Program Coordinator or original author.">Show deleted notes (' + deletedNotes.length + ') — Advanced</summary>' +
+        '<div class="notes-acc-body" id="gpaDeletedNotesBody">' + (eager ? buildDeletedNotesTableHtml(deletedNotes) : '') + '</div></details>';
+      if (!eager) {
+        const acc = document.getElementById('gpaDeletedNotesAcc');
+        if (acc && acc.addEventListener) {
+          acc.addEventListener('toggle', function () {
+            if (!acc.open || acc.dataset.rendered === '1') return;
+            acc.dataset.rendered = '1';
+            const body = document.getElementById('gpaDeletedNotesBody');
+            if (body) body.innerHTML = buildDeletedNotesTableHtml(scopedDeletedNotes());
+          });
+        }
+      }
+    }
+
+    function buildHiddenNotesTableHtml(hiddenNotes) {
       const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
       const rowsHtml = hiddenNotes.map(n => {
         const nid = String(n.noteId || n.Note_ID || '').trim();
@@ -1899,14 +1911,32 @@
           '<td style="width:150px"><button type="button" class="pf-btn secondary sm" data-gpa-action="toggle-box" data-box-id="' + esc(unhideBoxId) + '" data-tip="Restore this hidden note back to active timelines" aria-label="Restore hidden note">Restore / Unhide</button></td>' +
         '</tr>';
       }).join('');
+      return '<div class="table-wrap"><table><thead><tr><th>Meeting Date</th><th>Student</th><th>Hidden Meeting Note</th><th>Action</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>';
+    }
+
+    function renderHiddenNotesSection() {
+      const box = document.getElementById('gpaHiddenNotesBox');
+      if (!box) return;
+      const hiddenNotes = scopedHiddenNotes();
+      if (!hiddenNotes.length) { box.innerHTML = ''; return; }
+      // Wave AX Part 3: Lazy-render large (>5) collapsed hidden note tables only on <details> toggle.
+      const eager = hiddenNotes.length <= 5;
       box.innerHTML =
         '<details id="gpaHiddenNotesAcc" class="gpa-hidden-acc">' +
           '<summary data-tip="Expand to view hidden meeting notes across students and restore any note" aria-label="Show hidden notes">Show hidden notes (' + hiddenNotes.length + ')</summary>' +
-          '<div class="gpa-hidden-body"><div class="table-wrap"><table>' +
-            '<thead><tr><th>Meeting Date</th><th>Student</th><th>Hidden Meeting Note</th><th>Action</th></tr></thead>' +
-            '<tbody>' + rowsHtml + '</tbody>' +
-          '</table></div></div>' +
+          '<div class="gpa-hidden-body" id="gpaHiddenNotesBody">' + (eager ? buildHiddenNotesTableHtml(hiddenNotes) : '') + '</div>' +
         '</details>';
+      if (!eager) {
+        const acc = document.getElementById('gpaHiddenNotesAcc');
+        if (acc && acc.addEventListener) {
+          acc.addEventListener('toggle', function () {
+            if (!acc.open || acc.dataset.rendered === '1') return;
+            acc.dataset.rendered = '1';
+            const body = document.getElementById('gpaHiddenNotesBody');
+            if (body) body.innerHTML = buildHiddenNotesTableHtml(scopedHiddenNotes());
+          });
+        }
+      }
     }
 
     function toggleNotesSort(col) {

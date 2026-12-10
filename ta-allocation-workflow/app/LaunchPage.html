@@ -1322,6 +1322,8 @@
   </div>
   <div id="launchTooltip" role="tooltip"></div>
 
+  <?!= getTaUiCommonScript_() ?>
+  <script id="uw-bootstrap" type="application/json"><?!= bootstrapJson ?></script>
   <script>
     const MYGRAD_ORIGIN = 'https://webappssecure.grad.uw.edu';
     const REFRESH_STORAGE_KEY = 'uw_ta_launch_last_refreshed_at';
@@ -5602,10 +5604,44 @@
     }
 
     let LAUNCH_STILL_WORKING_TIMER = null;
+    let LAUNCH_BOOTSTRAP_CONSUMED = false;
 
-    function loadDashboard(cycleId, triggerBtn) {
+    function consumeInlineLaunchBootstrap() {
+      if (LAUNCH_BOOTSTRAP_CONSUMED) return null;
+      LAUNCH_BOOTSTRAP_CONSUMED = true;
+      try {
+        const el = document.getElementById('uw-bootstrap');
+        const raw = el ? String(el.textContent || '').trim() : '';
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function loadDashboard(cycleId, triggerBtn, bypassCache) {
       if (cycleId !== undefined && cycleId !== null && String(cycleId).trim() !== '') {
         ACTIVE_CYCLE_ID = String(cycleId).trim();
+      }
+      if (!DASH && !bypassCache && !triggerBtn) {
+        const boot = consumeInlineLaunchBootstrap();
+        if (boot && boot.cycle) {
+          const t0 = Date.now();
+          renderDashboard(boot);
+          const doneAt = Date.now();
+          if (window.uwShowLoadTiming) {
+            window.UW_LAST_LOAD_DATA = boot;
+            window.uwShowLoadTiming(boot.loadTiming, t0, t0, doneAt);
+          } else {
+            setTimeout(function () {
+              if (window.uwShowLoadTiming) {
+                window.UW_LAST_LOAD_DATA = boot;
+                window.uwShowLoadTiming(boot.loadTiming, t0, t0, doneAt);
+              }
+            }, 0);
+          }
+          return;
+        }
       }
       const busyTarget = triggerBtn || 'refreshStatusBtn';
       setBtnBusy(busyTarget, true);
@@ -5618,7 +5654,8 @@
         }, 25000);
       }
       const askedAt = Date.now();
-      google.script.run
+      const shouldBypass = Boolean(bypassCache || (DASH && (!cycleId || String(cycleId).trim() === String(ACTIVE_CYCLE_ID || '').trim())));
+      const runner = google.script.run
         .withSuccessHandler(d => {
           if (LAUNCH_STILL_WORKING_TIMER) { clearTimeout(LAUNCH_STILL_WORKING_TIMER); LAUNCH_STILL_WORKING_TIMER = null; }
           const arrivedAt = Date.now();
@@ -5633,8 +5670,9 @@
           if (skel) skel.style.display = 'none';
           setBtnBusy(busyTarget, false);
           setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load Launch') : ('Launch could not load: ' + e.message));
-        })
-        .getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
+        });
+      if (shouldBypass) runner.getLaunchDashboardDataFresh(ACTIVE_CYCLE_ID || null);
+      else runner.getLaunchDashboardData(ACTIVE_CYCLE_ID || null);
     }
 
     // Save GPC Identity & Portal Access (Wave R7 + Wave AT2 confirmation & self-lockout guard)
@@ -6024,7 +6062,6 @@
     updateRefreshButtonFreshness('');
     loadDashboard();
   </script>
-  <?!= getTaUiCommonScript_() ?>
   <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

@@ -469,6 +469,109 @@
   }
   setQ(DATA.quarter || '');
 
+  var REL_SECTION_RENDERED = {};
+
+  function renderFollowupsSection(d) {
+    if (!d) return;
+    document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
+      return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
+        '<div class="grid2"><div><label for="o_' + esc(f.id) + '">Outcome</label><select id="o_' + esc(f.id) + '" data-outcome="' + esc(f.id) + '"><option value="">Choose…</option><option>Discussed</option><option>Support arranged</option><option>Raised as an interim check-in</option></select></div>' +
+        '<div><label for="d_' + esc(f.id) + '">Date of the conversation</label><input type="date" id="d_' + esc(f.id) + '"></div></div>' +
+        '<label class="radio"><input type="checkbox" id="i_' + esc(f.id) + '" disabled> Create the interim check-in now <span class="uw-help-dot" tabindex="0" data-tip="Available only when Outcome is &quot;Raised as an interim check-in&quot;. Immediately creates an Interim Check-In review record and notifies the student/advisor.">?</span></label>' +
+        '<button type="button" class="primary" data-close="' + esc(f.id) + '">Record Follow-up</button></div>';
+    }).join('') : '<p class="muted">No open follow-ups.</p>';
+  }
+
+  function renderRecordsSection(d) {
+    if (!d) return;
+    var hasUnreleasedRecords = (d.records || []).some(function (r) { return !r.released; });
+    var uniqueYears = [];
+    (d.records || []).forEach(function (r) { if (r.year && uniqueYears.indexOf(r.year) === -1) uniqueYears.push(r.year); });
+    document.getElementById('records').innerHTML = (d.records || []).length ? d.records.map(function (r) {
+      var dis = r.released ? ' disabled' : '';
+      var pdfStatusHtml = '';
+      if (r.released) {
+        if (r.pdfFileId && r.pdfUrl) {
+          pdfStatusHtml = '<p class="muted" style="margin:8px 0 0"><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open archived PDF ↗</a> · Synthesis is locked.</p>';
+        } else {
+          pdfStatusHtml = '<div class="pdf-error-box"><strong>PDF not generated.</strong> This record was released, but its PDF could not be created' +
+            (r.pdfError ? (': ' + esc(r.pdfError)) : '.') +
+            ' <button type="button" class="sm" data-retry-rec-pdf="' + esc(r.id) + '" style="margin-left:6px">Retry PDF</button></div>';
+        }
+        pdfStatusHtml += '<details class="return-disclosure uw-adv-only" style="margin-top:8px"><summary>Un-release yearly record (Advanced)…</summary>' +
+          '<p class="muted" style="margin:4px 0">Returns this yearly Course Feedback Record to Draft so the synthesis can be edited and re-released. Emails already sent cannot be recalled.</p>' +
+          '<label for="urr_' + esc(r.id) + '">Reason (required, min 5 characters)</label><input type="text" id="urr_' + esc(r.id) + '" placeholder="Explain why this record is being un-released">' +
+          '<button type="button" class="btn-danger" data-unrelease-record="' + esc(r.id) + '">Un-release record</button></details>';
+      }
+      return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
+        '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
+        '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
+        '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
+        pdfStatusHtml + '</div>';
+    }).join('') +
+      '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Four-quarter span<span class="uw-adv-only"> (format: SPR2026–WIN2027)</span></span></label>' +
+      '<input type="text" id="yr" list="yrOptions" placeholder="SPR2026–WIN2027" value="' + esc(uniqueYears[0] || '') + '">' +
+      '<datalist id="yrOptions">' + uniqueYears.map(function (y) { return '<option value="' + esc(y) + '">'; }).join('') + '</datalist></div>' +
+      '<div><button type="button" id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
+      (hasUnreleasedRecords ? '' : '<p class="muted" style="margin:6px 0 0">All listed records have already been released.</p>') + '</div>'
+      : '<p class="muted">No yearly records have been assembled yet (assembled in spring week 2).<span class="uw-adv-only"> In the spreadsheet, run <strong>Graduate review → Build Feedback Records</strong>.</span></p>';
+
+      var rr = document.getElementById('relRec');
+      if (rr) rr.onclick = function () {
+        var btn = this;
+        var yr = document.getElementById('yr').value.trim();
+        if (!yr) { say('Enter the feedback year to release.', 'bad'); uwToast('Enter the feedback year to release.', { type: 'warn' }); return; }
+        uwConfirm({
+          title: 'Release Yearly Course Feedback Records',
+          message: 'Generate PDFs and release all assembled Course Feedback Records for ' + yr + ' to students and advisors?' +
+            (unsavedSynthesisIds().length ? '\n\nSynthesis text you have typed but not saved is saved first.' : ''),
+          okText: 'Release Records'
+        }).then(function (ok) {
+          if (!ok) return;
+          uwSetBtnBusy(btn, true, 'Releasing…');
+          say('Saving synthesis text…');
+          saveUnsavedSyntheses().then(function () {
+            say('Releasing records…');
+            return call('releaseRecords', yr).then(function (n) {
+              uwSetBtnBusy(btn, false);
+              return Promise.resolve(load(true)).then(function () {
+                var normYr = yr.replace(/[\u2013\u2014-]/g, '–');
+                var failed = ((LAST_DATA && LAST_DATA.records) || []).filter(function (rec) {
+                  return rec.released && !rec.pdfFileId && String(rec.year || '').replace(/[\u2013\u2014-]/g, '–') === normYr;
+                });
+                if (failed.length) {
+                  var warnMsg = n + ' record(s) released, but ' + failed.length + ' PDF(s) could not be generated. Use Retry PDF below.';
+                  say(warnMsg, 'bad');
+                  uwToast(warnMsg, { type: 'bad' });
+                } else {
+                  say(n + ' record(s) released.', 'ok');
+                  uwToast(n + ' yearly record(s) released.', { type: 'ok' });
+                }
+              });
+            }).catch(function (e) {
+              uwSetBtnBusy(btn, false);
+              say(e.message, 'bad');
+              uwToast(e.message, { type: 'bad' });
+            });
+          }, function (saveError) {
+            /* A synthesis could not be saved: stop here, because releasing would lock the unsaved text out. */
+            uwSetBtnBusy(btn, false);
+            var stopMsg = 'No records were released, because a synthesis could not be saved: ' + saveError.message;
+            say(stopMsg, 'bad');
+            uwToast(stopMsg, { type: 'bad' });
+          });
+        });
+      };
+  }
+
+  function ensureReleaseSectionRendered(sec) {
+    if (!LAST_DATA || !sec || REL_SECTION_RENDERED[sec]) return;
+    REL_SECTION_RENDERED[sec] = true;
+    if (sec === 'missing') renderMissingList(LAST_DATA);
+    else if (sec === 'followups') renderFollowupsSection(LAST_DATA);
+    else if (sec === 'records') renderRecordsSection(LAST_DATA);
+  }
+
   function switchSection(sec) {
     ACTIVE_SECTION = sec;
     document.querySelectorAll('#mainSectionTabs [data-sec]').forEach(function (b) {
@@ -480,6 +583,7 @@
       var el = document.getElementById('panel-' + id);
       if (el) el.classList.toggle('is-active', id === sec);
     });
+    ensureReleaseSectionRendered(sec);
   }
   if (DATA && DATA.tab) switchSection(DATA.tab);
 
@@ -709,55 +813,18 @@
       renderReleaseStepper(d);
       renderReleaseNextStep(d);
       renderReleaseHandoff(d.quarter || code, d);
-      renderMissingList(d);
+      // Wave AX Part 3: Lazy-render secondary sections (missing / followups / records) on tab click.
+      REL_SECTION_RENDERED = { comments: true };
       renderCommentsList(d.comments || []);
+      if (ACTIVE_SECTION && ACTIVE_SECTION !== 'comments') {
+        ensureReleaseSectionRendered(ACTIVE_SECTION);
+      }
 
       var barState = renderReleaseBar(d, code);
       var canRelease = barState.canRelease;
       var relBar = barState.relBar;
       var relBtn = barState.relBtn;
 
-      document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
-        return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
-          '<div class="grid2"><div><label for="o_' + esc(f.id) + '">Outcome</label><select id="o_' + esc(f.id) + '" data-outcome="' + esc(f.id) + '"><option value="">Choose…</option><option>Discussed</option><option>Support arranged</option><option>Raised as an interim check-in</option></select></div>' +
-          '<div><label for="d_' + esc(f.id) + '">Date of the conversation</label><input type="date" id="d_' + esc(f.id) + '"></div></div>' +
-          '<label class="radio"><input type="checkbox" id="i_' + esc(f.id) + '" disabled> Create the interim check-in now <span class="uw-help-dot" tabindex="0" data-tip="Available only when Outcome is &quot;Raised as an interim check-in&quot;. Immediately creates an Interim Check-In review record and notifies the student/advisor.">?</span></label>' +
-          '<button type="button" class="primary" data-close="' + esc(f.id) + '">Record Follow-up</button></div>';
-      }).join('') : '<p class="muted">No open follow-ups.</p>';
-
-      var hasUnreleasedRecords = (d.records || []).some(function (r) { return !r.released; });
-      var uniqueYears = [];
-      (d.records || []).forEach(function (r) { if (r.year && uniqueYears.indexOf(r.year) === -1) uniqueYears.push(r.year); });
-      document.getElementById('records').innerHTML = (d.records || []).length ? d.records.map(function (r) {
-        var dis = r.released ? ' disabled' : '';
-        var pdfStatusHtml = '';
-        if (r.released) {
-          if (r.pdfFileId && r.pdfUrl) {
-            pdfStatusHtml = '<p class="muted" style="margin:8px 0 0"><a href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">Open archived PDF ↗</a> · Synthesis is locked.</p>';
-          } else {
-            pdfStatusHtml = '<div class="pdf-error-box"><strong>PDF not generated.</strong> This record was released, but its PDF could not be created' +
-              (r.pdfError ? (': ' + esc(r.pdfError)) : '.') +
-              ' <button type="button" class="sm" data-retry-rec-pdf="' + esc(r.id) + '" style="margin-left:6px">Retry PDF</button></div>';
-          }
-          pdfStatusHtml += '<details class="return-disclosure uw-adv-only" style="margin-top:8px"><summary>Un-release yearly record (Advanced)…</summary>' +
-            '<p class="muted" style="margin:4px 0">Returns this yearly Course Feedback Record to Draft so the synthesis can be edited and re-released. Emails already sent cannot be recalled.</p>' +
-            '<label for="urr_' + esc(r.id) + '">Reason (required, min 5 characters)</label><input type="text" id="urr_' + esc(r.id) + '" placeholder="Explain why this record is being un-released">' +
-            '<button type="button" class="btn-danger" data-unrelease-record="' + esc(r.id) + '">Un-release record</button></details>';
-        }
-        return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
-          '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
-          '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
-          '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
-          pdfStatusHtml + '</div>';
-      }).join('') +
-        '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Four-quarter span<span class="uw-adv-only"> (format: SPR2026–WIN2027)</span></span></label>' +
-        '<input type="text" id="yr" list="yrOptions" placeholder="SPR2026–WIN2027" value="' + esc(uniqueYears[0] || '') + '">' +
-        '<datalist id="yrOptions">' + uniqueYears.map(function (y) { return '<option value="' + esc(y) + '">'; }).join('') + '</datalist></div>' +
-        '<div><button type="button" id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
-        (hasUnreleasedRecords ? '' : '<p class="muted" style="margin:6px 0 0">All listed records have already been released.</p>') + '</div>'
-        : '<p class="muted">No yearly records have been assembled yet (assembled in spring week 2).<span class="uw-adv-only"> In the spreadsheet, run <strong>Graduate review → Build Feedback Records</strong>.</span></p>';
-
-      var rr = document.getElementById('relRec');
       var advYrInp = document.getElementById('advBuildRecYear');
       if (advYrInp && !advYrInp.value) {
         var mYr = String(q() || '').match(/(\d{4})$/);
@@ -767,51 +834,6 @@
         window.UW_LAST_LOAD_DATA = d;
         window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
       }
-      if (rr) rr.onclick = function () {
-        var btn = this;
-        var yr = document.getElementById('yr').value.trim();
-        if (!yr) { say('Enter the feedback year to release.', 'bad'); uwToast('Enter the feedback year to release.', { type: 'warn' }); return; }
-        uwConfirm({
-          title: 'Release Yearly Course Feedback Records',
-          message: 'Generate PDFs and release all assembled Course Feedback Records for ' + yr + ' to students and advisors?' +
-            (unsavedSynthesisIds().length ? '\n\nSynthesis text you have typed but not saved is saved first.' : ''),
-          okText: 'Release Records'
-        }).then(function (ok) {
-          if (!ok) return;
-          uwSetBtnBusy(btn, true, 'Releasing…');
-          say('Saving synthesis text…');
-          saveUnsavedSyntheses().then(function () {
-            say('Releasing records…');
-            return call('releaseRecords', yr).then(function (n) {
-              uwSetBtnBusy(btn, false);
-              return Promise.resolve(load(true)).then(function () {
-                var normYr = yr.replace(/[\u2013\u2014-]/g, '–');
-                var failed = ((LAST_DATA && LAST_DATA.records) || []).filter(function (rec) {
-                  return rec.released && !rec.pdfFileId && String(rec.year || '').replace(/[\u2013\u2014-]/g, '–') === normYr;
-                });
-                if (failed.length) {
-                  var warnMsg = n + ' record(s) released, but ' + failed.length + ' PDF(s) could not be generated. Use Retry PDF below.';
-                  say(warnMsg, 'bad');
-                  uwToast(warnMsg, { type: 'bad' });
-                } else {
-                  say(n + ' record(s) released.', 'ok');
-                  uwToast(n + ' yearly record(s) released.', { type: 'ok' });
-                }
-              });
-            }).catch(function (e) {
-              uwSetBtnBusy(btn, false);
-              say(e.message, 'bad');
-              uwToast(e.message, { type: 'bad' });
-            });
-          }, function (saveError) {
-            /* A synthesis could not be saved: stop here, because releasing would lock the unsaved text out. */
-            uwSetBtnBusy(btn, false);
-            var stopMsg = 'No records were released, because a synthesis could not be saved: ' + saveError.message;
-            say(stopMsg, 'bad');
-            uwToast(stopMsg, { type: 'bad' });
-          });
-        });
-      };
       restoreUnsavedReleaseDrafts(savedDrafts);
 
       if (afterCheckFocus) {

@@ -230,6 +230,10 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Forecast setup')
     .addItem('Set up or change settings', 'openSetupForm')
+    .addSeparator()
+    .addItem('Clear public page cache', 'clearForecastCache')
+    .addItem('Install Business-Hours Cache Pre-Warmer (5 min)', 'installForecastPrewarmTrigger')
+    .addItem('Remove Business-Hours Cache Pre-Warmer', 'removeForecastPrewarmTrigger')
     .addToUi();
 }
 

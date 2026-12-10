@@ -328,10 +328,29 @@ function computeRosterButtonFreshness_(quarter, opts) {
 
 /* What the Roster page needs to start. */
 /* quarter: the quarter chosen on the Roster page; without one, the active course feedback quarter. */
-function rosterPageData(quarter) {
+function rosterPageData(quarter, opts) {
+  const bypassCache = Boolean(opts && opts.bypassCache);
+  const viewerEmail = assertAdminOrGpc_() || '';
+  const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : activeCourseFeedbackQuarter_();
+  if (!bypassCache && q && typeof gprGetCompressedSnapshot_ === 'function' && typeof gprRosterSnapshotKey_ === 'function') {
+    const t0 = Date.now();
+    const cached = gprGetCompressedSnapshot_(gprRosterSnapshotKey_(q));
+    if (cached && typeof cached === 'object') {
+      const elapsed = Date.now() - t0;
+      cached.viewerEmail = viewerEmail;
+      cached.fromCache = true;
+      cached.timing = {
+        totalMs: elapsed,
+        marks: [{ label: 'CacheService snapshot hit (v' + gprGetDataVersion_() + ')', ms: elapsed }],
+        reads: [],
+        opens: [],
+        cacheHit: true
+      };
+      return cached;
+    }
+  }
   if (typeof gprTimingStart_ === 'function') gprTimingStart_();
   const markStep = typeof gprTimingMark_ === 'function' ? gprTimingMark_ : function() {};
-  const viewerEmail = assertAdminOrGpc_() || '';
   const S = C_().SHEETS;
   if (typeof batchReadTables_ === 'function') {
     const batchSpec = {};
@@ -346,7 +365,6 @@ function rosterPageData(quarter) {
   }
   markStep('Batch preload');
   const today = todayIso_();
-  const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : activeCourseFeedbackQuarter_();
   const w = q ? cfWindowFor_(q) : null;
   const inst = instructorsMap_();
   const missingSet = {};
@@ -401,7 +419,7 @@ function rosterPageData(quarter) {
         includePages: false
       })
     : null;
-  return {
+  const result = {
     viewerEmail: viewerEmail,
     todayIso: today,
     quarter: q,
@@ -426,6 +444,56 @@ function rosterPageData(quarter) {
     timeScheduleUrl: q ? 'https://www.washington.edu/students/timeschd/' + q + '/' : '',
     timing: typeof gprTimingReport_ === 'function' ? gprTimingReport_() : null
   };
+  if (q && typeof gprPutCompressedSnapshot_ === 'function' && typeof gprRosterSnapshotKey_ === 'function') {
+    const cacheCopy = Object.assign({}, result);
+    delete cacheCopy.timing;
+    delete cacheCopy.fromCache;
+    gprPutCompressedSnapshot_(gprRosterSnapshotKey_(q), cacheCopy);
+  }
+  return result;
+}
+
+/**
+ * Wave AX Part 3: Lightweight M–F 7 AM–7 PM Pacific 5-minute pre-warmer trigger for Roster.
+ */
+function runGprBusinessHoursPrewarm_(opts) {
+  const force = Boolean(opts && opts.force);
+  if (!force && typeof gprIsPacificBusinessHours_ === 'function' && !gprIsPacificBusinessHours_(new Date())) {
+    return { skipped: true, reason: 'outside_business_hours' };
+  }
+  const q = activeCourseFeedbackQuarter_();
+  if (!q) return { skipped: false, warmed: [] };
+  const hit = !force && typeof gprGetCompressedSnapshot_ === 'function' && typeof gprRosterSnapshotKey_ === 'function'
+    ? gprGetCompressedSnapshot_(gprRosterSnapshotKey_(q))
+    : null;
+  if (hit) return { skipped: false, quarter: q, warmed: [] };
+  rosterPageData(q, { bypassCache: true });
+  return { skipped: false, quarter: q, warmed: ['roster:' + q] };
+}
+
+function installGprPrewarmTrigger() {
+  assertAdminOrGpc_();
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'runGprBusinessHoursPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  ScriptApp.newTrigger('runGprBusinessHoursPrewarm_').timeBased().everyMinutes(5).create();
+  return { ok: true, removedExisting: removed, schedule: 'Every 5 minutes (active M–F 7 AM–7 PM Pacific)' };
+}
+
+function removeGprPrewarmTrigger() {
+  assertAdminOrGpc_();
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'runGprBusinessHoursPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  return { ok: true, removed: removed };
 }
 
 /* Links to the app's spreadsheet and to the tabs the Roster page fills (Students, Instructors). */
