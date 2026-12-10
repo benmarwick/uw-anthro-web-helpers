@@ -57,7 +57,7 @@
   <p class="hint">The address of your published forecast page, ending in /exec. Leave it blank until you publish the page (the steps appear after Set up); then come back here, paste it and click Save address.</p>
   <label for="webAppUrl">Web page address</label>
   <input type="text" id="webAppUrl" placeholder="https://script.google.com/a/macros/uw.edu/s/.../exec">
-  <button type="button" class="small" id="saveUrl">Save address</button> <a id="openUrl" href="#" target="_blank" rel="noopener" style="display:none">Open the page</a> <span id="urlStatus" role="status" aria-live="polite"></span>
+  <button type="button" class="small" id="saveUrl">Save address</button> <a id="openUrl" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Open the page</a> <span id="urlStatus" role="status" aria-live="polite"></span>
 
   <details>
     <summary>Advanced</summary>
@@ -168,7 +168,7 @@
     var h = '<h2>Set up finished</h2><div class="box"><strong>What changed</strong><ul class="results">' +
       r.log.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
     if (r.created.length) h += '<div class="box"><strong>New planning sheets</strong><ul class="results">' + r.created.map(function (c) {
-      return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.prefix) + ' course planning</a></li>'; }).join('') + '</ul></div>';
+      return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.prefix) + ' course planning</a></li>'; }).join('') + '</ul></div>';
     if (r.refTabs.length) h += '<div class="banner"><strong>Allow access needed.</strong> Open each of these tabs, click cell B2 and choose <strong>Allow access</strong>: ' +
       esc(r.refTabs.join(', ')) + '. Then check that the student tab and TA needs fill in.</div>';
     if (r.options.length) h += '<div class="box"><strong>Major options found on their pages</strong><ul class="results">' + r.options.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +

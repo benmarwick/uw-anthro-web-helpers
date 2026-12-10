@@ -290,8 +290,8 @@ function getCourseData_(ss, batch) {
       })();
   if (!data || !data.length) return [];
 
-  const genEdMap = getGenEdMap(ss, batch);
-  const optionsMap = getOptionsMap(ss, batch);
+  const genEdMap = getGenEdMap_(ss, batch);
+  const optionsMap = getOptionsMap_(ss, batch);
   let headerRowIdx = -1;
   for (let i = 0; i < Math.min(20, data.length); i++) {
     // Look for Quarter and Course (or Course #) to find the header row
@@ -356,7 +356,7 @@ function getCourseData_(ss, batch) {
   return courses;
 }
 
-function getGenEdMap(ss, batch) {
+function getGenEdMap_(ss, batch) {
   let data = batch && batch['Ref_GenEd'];
   if (!data) {
     const sheet = ss.getSheetByName("Ref_GenEd");
@@ -370,7 +370,7 @@ function getGenEdMap(ss, batch) {
   return map;
 }
 
-function getOptionsMap(ss, batch) {
+function getOptionsMap_(ss, batch) {
   let data = batch && batch['Ref_Options'];
   if (!data) {
     const sheet = ss.getSheetByName("Ref_Options");

@@ -105,7 +105,12 @@ function page_(file, title, data) {
       else enriched.viewerGreetingName = '';
     } catch (e) { enriched.viewerGreetingName = ''; }
   }
-  t.dataJson = JSON.stringify(enriched).replace(/</g, '\\u003c');
+  t.dataJson = JSON.stringify(enriched)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
   t.viewerEmail = viewer;
   t.appUrl = enriched.appUrl;
   t.pageUrl = enriched.pageUrl || enriched.appUrl || '';
@@ -208,7 +213,8 @@ function message_(text) {
   t.adminEmail = cfg.ADMIN_EMAIL || 'agp-advisor@uw.edu';
   t.gpcEmail = cfg.GPC_EMAIL || 'bmarwick@uw.edu';
   t.openItems = viewer ? getGprParticipantOpenItems_(viewer) : [];
-  return t.evaluate().setTitle('Message — UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return t.evaluate().setTitle('Message — UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
 /* Wave AQ4: who each staff page is for, in words. */
@@ -273,7 +279,8 @@ function roleGate_(view, viewerEmail) {
     homeLabel: 'Open my course feedback page'
   });
   return HtmlService.createHtmlOutput(html).setTitle(page.name + ' is not available to your role · UW Anthropology')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
 /* Wave AQ6: called by the Advanced switch in the top banner. Remembers the choice for this person. */

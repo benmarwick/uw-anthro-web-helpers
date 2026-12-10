@@ -302,5 +302,94 @@ test('SEC-18 & AW3-TE1: sanitizeSheetCell_, OOXML macro validation, Time sheets 
   assert(readGs('Alerting.gs').includes('escAlert(a.message)'), 'Alerting.gs HTML-escapes alert fields');
 });
 
-console.log('\nWave AW Parts 1-3 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 4 (P3 — Hardening): Scope minimization & token-free DLQ
+// ===========================================================================
+
+test('AW4-TE1: appsscript.json drops script.external_request; DLQ stores zero live tokens/bodies and rebuilds from live row on retry', () => {
+  const manifest = JSON.parse(readGs('appsscript.json'));
+  assert(!manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'),
+    'appsscript.json must not request unused script.external_request scope');
+
+  // Verify failed invite & completion emails enqueue only minimal metadata (no token, no htmlBody, no emailParams)
+  const queued = [];
+  const sent = [];
+  let failSend = true;
+  let liveRow = {
+    evaluationId: 'EVAL-AW4-1',
+    status: 'PROF_EVAL_PENDING',
+    secureToken: 'LIVE_FRESH_SECRET_TOKEN_999',
+    courseCode: 'ANTH 201',
+    term: 'Autumn 2026',
+    profName: 'Dr. Jane Doe',
+    profEmail: 'prof@uw.edu',
+    taName: 'Sam TA',
+    taEmail: 'ta@uw.edu'
+  };
+
+  const ctx = loadVm(['EmailEngine.gs', 'DeadLetterQueue.gs'], {
+    getConfig_: () => ({
+      APP_URL: 'https://script.google.com/a/macros/uw.edu/s/TEST/exec',
+      ADMIN_EMAIL: 'gpc@uw.edu',
+      GPC_NAME: 'Ben Marwick',
+      EVAL_MINUTES: 10,
+      COMPLETION_CC_EMAIL: ''
+    }),
+    Session: { getScriptTimeZone: () => 'America/Los_Angeles' },
+    Utilities: { formatDate: () => 'Fri, Dec 18' },
+    dueDateForStep_: () => new Date('2026-12-18T00:00:00Z'),
+    normEmail_: (s) => String(s || '').trim().toLowerCase(),
+    logError_: () => {},
+    logInfo_: () => {},
+    enqueueDeadLetter_: (action, payload) => { queued.push({ action, payload }); },
+    findRowByEvaluationId_: (id) => (id === liveRow.evaluationId ? liveRow : null),
+    GmailApp: {
+      sendEmail: (to, subject, body, opts) => {
+        if (failSend) throw new Error('Transient Gmail quota');
+        sent.push({ to, subject, body, htmlBody: opts && opts.htmlBody });
+      }
+    }
+  });
+
+  ctx.enqueueDeadLetter_ = (action, payload) => { queued.push({ action, payload }); };
+
+  const r1 = ctx.sendProfEvaluationInvite_({
+    evaluationId: 'EVAL-AW4-1',
+    token: 'OLD_SECRET_TOKEN_111',
+    courseCode: 'ANTH 201',
+    term: 'Autumn 2026',
+    profName: 'Dr. Jane Doe',
+    profEmail: 'prof@uw.edu',
+    taName: 'Sam TA'
+  });
+  assert.strictEqual(r1.success, false);
+  assert.strictEqual(queued.length, 1);
+  const q1Json = JSON.stringify(queued[0].payload);
+  assert(!q1Json.includes('OLD_SECRET_TOKEN_111'), 'DLQ payload must NEVER retain live Secure_Token');
+  assert(!q1Json.includes('htmlBody') && !q1Json.includes('emailParams'), 'DLQ payload must NEVER store rendered email bodies');
+  assert.strictEqual(queued[0].payload.evaluationId, 'EVAL-AW4-1');
+  assert.strictEqual(queued[0].payload.stage, 'PROF_EVAL_PENDING');
+
+  // Failed completion email also stores zero body/fileId/recipients in DLQ
+  ctx.sendCompletionEmail_('prof@uw.edu', 'ta@uw.edu', { mockPdf: true }, liveRow);
+  assert.strictEqual(queued.length, 2);
+  const q2Json = JSON.stringify(queued[1].payload);
+  assert(!q2Json.includes('htmlBody') && !q2Json.includes('fileId') && !q2Json.includes('prof@uw.edu'),
+    'SEND_COMPLETION DLQ payload must omit body, fileId, and recipients');
+
+  // Retry rebuilds invite using live row's current fresh token
+  failSend = false;
+  ctx.executeEmailRetry_(queued[0].payload);
+  assert.strictEqual(sent.length, 1);
+  assert(sent[0].htmlBody.includes('LIVE_FRESH_SECRET_TOKEN_999'), 'Retry must rebuild link from current live master row token');
+  assert(!sent[0].htmlBody.includes('OLD_SECRET_TOKEN_111'), 'Retry must not use old token');
+
+  // Retry skips cleanly if evaluation already advanced past queued stage
+  liveRow.status = 'COMPLETED';
+  const skipRes = ctx.executeEmailRetry_(queued[0].payload);
+  assert.strictEqual(skipRes.skipped, true, 'Retry skips stale invite once evaluation progressed');
+  assert.strictEqual(sent.length, 1, 'No duplicate stale email sent');
+});
+
+console.log('\nWave AW Parts 1-4 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

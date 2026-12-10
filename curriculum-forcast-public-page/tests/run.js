@@ -230,7 +230,7 @@ for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'sa
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'getGenEdMap', 'getOptionsMap', 'getMinutesFromMidnight', 'daysOverlap', 'timesOverlap', 'onOpen', 'openSetupForm'];
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
@@ -470,7 +470,7 @@ console.log('Schedule dashboard: 8 checks pass');
   const spaceDayProbs = run([row(2, Object.assign({}, ok, { M: 'X ' }))]);
   assert(spaceDayProbs.some(p => p.level === 'Fix' && p.type === 'Day cell has extra spaces'), 'trailing space on day cell is Fix');
 
-  assert(S('daysOverlap')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap trims whitespace');
+  assert(S('daysOverlap_')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap_ trims whitespace');
   assert.strictEqual(S('formatMinutes_')(8 * 60 + 5), '8:05', 'single-digit minutes are zero-padded');
   assert.strictEqual(S('formatMinutes_')(10 * 60), '10:00', 'zero minutes are zero-padded');
 
@@ -727,3 +727,34 @@ console.log('Wave AX Part 3: all checks pass');
   assert(ssrfCheck.items.some(i => i.level === 'error' && /washington\.edu/i.test(i.text)), 'checkSetup blocks non-washington.edu option URLs');
 }
 console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');
+
+// ---------- Wave AW Part 4: Pinned appsscript.json, requireDirectRun_ handler check, internal _ helpers, rel=noopener noreferrer ----------
+{
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIR, 'appsscript.json'), 'utf8'));
+  assert(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'appsscript.json pins least-privilege scopes');
+  assert(!manifest.oauthScopes.some(s => /drive|gmail|documents/i.test(s)), 'appsscript.json excludes unused Drive/Gmail/Docs scopes');
+  assert.strictEqual(manifest.webapp && manifest.webapp.access, 'ANYONE_ANONYMOUS');
+
+  // Internal helpers renamed with trailing _
+  ['getGenEdMap_', 'getOptionsMap_', 'getMinutesFromMidnight_', 'daysOverlap_', 'timesOverlap_'].forEach(fn => {
+    assert(fnNames[fn], fn + ' must be defined with trailing underscore');
+    assert(!fnNames[fn.slice(0, -1)], fn.slice(0, -1) + ' must not be exposed without trailing underscore');
+  });
+
+  // requireDirectRun_(e, handlerName) rejects trigger ID belonging to a different handler
+  ctx.Session = { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@uw.edu' }) };
+  ctx.ScriptApp = { getProjectTriggers: () => [{ getUniqueId: () => 'T-1', getHandlerFunction: () => 'otherHandler' }] };
+  assert.throws(() => S('requireDirectRun_')({ triggerUid: 'T-1' }, 'runFullUpdate'), /only be run from the forecast spreadsheet/, 'Mismatched trigger handler must be rejected');
+  ctx.ScriptApp = { getProjectTriggers: () => [{ getUniqueId: () => 'T-1', getHandlerFunction: () => 'runFullUpdate' }] };
+  assert.doesNotThrow(() => S('requireDirectRun_')({ triggerUid: 'T-1' }, 'runFullUpdate'), 'Matching trigger handler is allowed');
+
+  // All target="_blank" links across HTML templates carry rel="noopener noreferrer"
+  ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html'].forEach(f => {
+    const html = fs.readFileSync(path.join(DIR, f), 'utf8');
+    const blankTags = html.match(/<a\b[^>]*target="_blank"[^>]*>/gi) || [];
+    blankTags.forEach(tag => {
+      assert(/rel="noopener noreferrer"/i.test(tag), f + ' target="_blank" link missing rel="noopener noreferrer": ' + tag);
+    });
+  });
+}
+console.log('Wave AW Part 4 (Manifest, Trigger Handler & Links): all checks pass');

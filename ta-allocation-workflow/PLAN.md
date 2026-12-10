@@ -1088,7 +1088,7 @@ Part 5: craft, accessibility & everyday polish
 
 ------------------------------------------------------------------------
 
-## Security Hardening (Wave AW, agreed 2026-12-09 — Parts 1–3 DEPLOYED LIVE; Part 4 pending)
+## Security Hardening (Wave AW, agreed 2026-12-09 — Parts 1–4 DEPLOYED LIVE)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast) plus repo-wide hygiene. Full findings table (1 Critical, 18 High, 21 Medium, 9 Low) and exact severity breakdown live in [security-audit-plan.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md`). Verified safe in the audit: zero real student PII/FERPA rosters or API keys/credentials in tracked files or git history.
 
@@ -1152,7 +1152,7 @@ Part 3 (P2 — Medium): Formula injection, file/input hardening & concurrency lo
    - Fix `StudentAppService.gs:1850-1857` to write updated rows before trimming only trailing rows (removing the full-tab `clearContent()` data-loss window).
    - Route `EvaluationBridge.gs:3794, 3947` through `sendFormattedTaEmail_()` and add `assertAdmin_()` at line 1 of all 19 `SheetAdmin.gs` menu wrappers.
 
-Part 4 (P3 — Hardening): Least privilege, scopes & repo hygiene
+Part 4 (P3 — Hardening): Least privilege, scopes & repo hygiene — **DEPLOYED LIVE 2026-12-10 (`Graduate Review @66`, `TA Evaluation @31`; Curriculum Forecast pinned `appsscript.json`, internal `_` helpers, trigger handler check & `rel="noopener noreferrer"` committed in git; TA Allocation unchanged on `@83`; 20/20 Graduate Review + 4/4 TA Evaluation + 100% Curriculum Forecast tests passing; 5/5 Chrome `@HEAD` views PASS with 0 app JS errors; repo resource IDs kept as-is per 2026-12-09 decision; Item 12 optional future upgrade)**
 
 10. Minimize OAuth scopes & harden manifests: remove unused `script.external_request` from `ta-evaluation-workflow/appsscript.json`, commit a pinned least-privilege `appsscript.json` for `curriculum-forcast-public-page`, add explicit `XFrameOptionsMode.DEFAULT` on `message_()` and `roleGate_()` (`grad-progress-review-workflow/app/WebApp.gs:78, 142`), escape `\u2028`/`\u2029` in `dataJson` (`:61`), and rename unguarded internal helpers in `curriculum-forcast-public-page` with trailing `_` while tightening `requireDirectRun_(e, handlerName)`.
 11. Eliminate live tokens in DLQ & clean up public docs: store only `{ evaluationId, stage }` in `ta-evaluation-workflow` `Dead_Letter_Queue` (rebuilding token links on retry instead of retaining live `Secure_Token` HTML for 90 days); add SRI `integrity` hashes and `rel="noopener noreferrer"` to `curriculum-forcast-public-page`; move hardcoded production resource IDs (including `CONFIDENTIAL_SPREADSHEET_ID` in `grad-students/README.md`) to `ScriptProperties` if the repo stays public.

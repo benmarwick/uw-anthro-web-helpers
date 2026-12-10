@@ -9,7 +9,7 @@
    A tab is left as it was when its pages could not all be read, or the new list is much shorter (see
    updateReferenceTab_). Problems end the run with an error, so the trigger's failure email tells the owner. */
 function runFullUpdate(e) {
-  requireDirectRun_(e);
+  requireDirectRun_(e, 'runFullUpdate');
   const problems = updateReferenceTabs_();
   if (problems.length) throw new Error('Catalog update incomplete: ' + problems.join(' | '));
 }

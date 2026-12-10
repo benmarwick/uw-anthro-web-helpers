@@ -115,7 +115,7 @@ function loadWebApp(options) {
       XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
       createHtmlOutputFromFile: name => ({ getContent: () => (opts.files && opts.files[name]) || '' }),
       createHtmlOutput: (html) => {
-        const out = { kind: 'gate', html: html, setTitle: (title) => { out.title = title; return out; }, addMetaTag: () => out };
+        const out = { kind: 'gate', html: html, setTitle: (title) => { out.title = title; return out; }, addMetaTag: () => out, setXFrameOptionsMode: () => out };
         served.push(out);
         return out;
       },

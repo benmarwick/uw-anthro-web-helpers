@@ -280,5 +280,24 @@ test('SEC-18 & AW3-GR1: sanitizeSheetCell_, Drive scrub/private, uploadCv harden
   assert(readApp('Reviews.gs').includes('withGprScriptLock_'), 'Reviews mutators acquire ScriptLock');
 });
 
-console.log('\nWave AW Parts 1-3 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 4 (P3 — Hardening): XFrameOptionsMode.DEFAULT & Unicode line-separator escaping
+// ===========================================================================
+
+test('AW4-GR1: WebApp.gs escapes \\u2028/\\u2029 in dataJson and enforces XFrameOptionsMode.DEFAULT on message_ and roleGate_', () => {
+  const webSrc = readApp('WebApp.gs');
+  const pageFn = webSrc.slice(webSrc.indexOf('function page_('), webSrc.indexOf('function getGprLoadTimingScript_('));
+  assert(pageFn.includes(".replace(/\\u2028/g, '\\\\u2028')") && pageFn.includes(".replace(/\\u2029/g, '\\\\u2029')"),
+    'page_ escapes U+2028 and U+2029 in t.dataJson');
+
+  const msgFn = webSrc.slice(webSrc.indexOf('function message_('), webSrc.indexOf('var GPR_STAFF_PAGES_'));
+  assert(msgFn.includes('setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)'),
+    'message_ sets explicit XFrameOptionsMode.DEFAULT');
+
+  const gateFn = webSrc.slice(webSrc.indexOf('function roleGate_('), webSrc.indexOf('function uwSaveAdvancedPreference('));
+  assert(gateFn.includes('setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT)'),
+    'roleGate_ sets explicit XFrameOptionsMode.DEFAULT');
+});
+
+console.log('\nWave AW Parts 1-4 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

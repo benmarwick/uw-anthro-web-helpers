@@ -174,8 +174,89 @@ function updateDeadLetterStatus_(rowNum, col, status, timestamp, error) {
   if (error) sheet.getRange(rowNum, col.Last_Attempt_Error + 1).setValue(error);
 }
 
+function rebuildAndSendEvalEmail_(payload) {
+  const evalId = String((payload && payload.evaluationId) || '').trim();
+  const stage = String((payload && payload.stage) || '').trim().toUpperCase();
+  const kind = String((payload && payload.kind) || 'invite').trim().toLowerCase();
+  const row = (evalId && typeof findRowByEvaluationId_ === 'function')
+    ? findRowByEvaluationId_(evalId)
+    : null;
+  if (!row) {
+    throw new Error('Cannot retry email: master row not found for ' + (evalId || '(missing ID)'));
+  }
+  const currentStatus = String(row.status || '').trim().toUpperCase();
+  if (kind === 'escalation') {
+    return sendEscalationEmail_({
+      adminEmail: C_().ADMIN_EMAIL,
+      evaluationId: row.evaluationId,
+      courseCode: row.courseCode,
+      term: row.term,
+      profName: row.profName,
+      taName: row.taName,
+      pendingStage: stage || currentStatus,
+      daysOverdue: payload.daysOverdue != null ? payload.daysOverdue : ''
+    }, { enqueue: false });
+  }
+  // If evaluation has already progressed past the queued stage, skip cleanly without re-sending stale links.
+  if (stage && currentStatus && currentStatus !== stage) {
+    if (typeof logInfo_ === 'function') {
+      logInfo_('DeadLetterQueue.rebuildAndSendEvalEmail', 'Skipping stale email retry because evaluation moved to ' + currentStatus, {
+        evaluationId: evalId, queuedStage: stage, currentStatus: currentStatus, kind: kind
+      }, { evaluationId: evalId });
+    }
+    return { success: true, skipped: true };
+  }
+  const activeStage = stage || currentStatus;
+  if (kind === 'reminder') {
+    const actionMap = {
+      PROF_EVAL_PENDING: { email: row.profEmail, name: row.profName, queryAction: 'prof_eval' },
+      TA_RESPONSE_PENDING: { email: row.taEmail, name: row.taName, queryAction: 'ta_respond' },
+      PROF_SIGN_PENDING: { email: row.profEmail, name: row.profName, queryAction: 'prof_sign' }
+    };
+    const info = actionMap[activeStage];
+    if (!info) return { success: true, skipped: true };
+    const link = C_().APP_URL + '?action=' + info.queryAction + '&token=' + row.secureToken;
+    return sendReminderEmail_({
+      email: info.email,
+      name: info.name,
+      action: activeStage,
+      link: link,
+      evaluationId: row.evaluationId,
+      courseCode: row.courseCode,
+      term: row.term,
+      reminderCount: payload.reminderCount != null ? payload.reminderCount : (Number(row.reminderCount) || 1),
+      taName: row.taName,
+      profName: row.profName,
+      tokenExpiry: row.tokenExpiry,
+      stepStartedAt: row.lastActionDate
+    }, { enqueue: false });
+  }
+  if (activeStage === 'PROF_EVAL_PENDING') {
+    return sendProfEvaluationInvite_({
+      evaluationId: row.evaluationId, token: row.secureToken, courseCode: row.courseCode,
+      term: row.term, profName: row.profName, profEmail: row.profEmail, taName: row.taName
+    }, { enqueue: false });
+  }
+  if (activeStage === 'TA_RESPONSE_PENDING') {
+    return sendTAResponseInvite_({
+      evaluationId: row.evaluationId, token: row.secureToken, courseCode: row.courseCode,
+      term: row.term, profName: row.profName, taName: row.taName, taEmail: row.taEmail
+    }, { enqueue: false });
+  }
+  if (activeStage === 'PROF_SIGN_PENDING') {
+    return sendProfSignInvite_({
+      evaluationId: row.evaluationId, token: row.secureToken, courseCode: row.courseCode,
+      term: row.term, profName: row.profName, profEmail: row.profEmail, taName: row.taName
+    }, { enqueue: false });
+  }
+  return { success: true, skipped: true };
+}
+
 function executeEmailRetry_(payload) {
-  const params = payload.emailParams || payload;
+  if (payload && payload.evaluationId && (payload.stage || payload.kind) && !payload.emailParams) {
+    return rebuildAndSendEvalEmail_(payload);
+  }
+  const params = (payload && payload.emailParams) || payload;
   rawSendEmail_(params);
 }
 
@@ -184,11 +265,17 @@ function executePdfRetry_(payload) {
 }
 
 function executeReminderRetry_(payload) {
-  rawSendEmail_(payload.emailParams || payload);
+  if (payload && payload.evaluationId && (payload.stage || payload.kind) && !payload.emailParams) {
+    return rebuildAndSendEvalEmail_(Object.assign({ kind: 'reminder' }, payload));
+  }
+  rawSendEmail_((payload && payload.emailParams) || payload);
 }
 
 function executeEscalationRetry_(payload) {
-  rawSendEmail_(payload.emailParams || payload);
+  if (payload && payload.evaluationId && (payload.stage || payload.kind) && !payload.emailParams) {
+    return rebuildAndSendEvalEmail_(Object.assign({ kind: 'escalation' }, payload));
+  }
+  rawSendEmail_((payload && payload.emailParams) || payload);
 }
 
 function fileInArchiveFolder_(file, archiveFolderId) {
@@ -208,15 +295,19 @@ function fileInArchiveFolder_(file, archiveFolderId) {
 }
 
 function executeCompletionRetry_(payload) {
-  const { subject, htmlBody, body, evaluationId } = payload || {};
-  // SEC-02: Never trust fileId or recipient emails from mutable Dead_Letter_Queue Payload_JSON.
-  // Resolve authoritative row & finalPdfFileId from the master sheet and verify folder membership.
+  const evaluationId = payload && payload.evaluationId;
+  // SEC-02 & Wave AW Part 4: Never trust fileId, recipient emails, or stale HTML from mutable Dead_Letter_Queue Payload_JSON.
+  // Resolve authoritative row & finalPdfFileId from the master sheet and rebuild email content if omitted.
   const row = (evaluationId && typeof findRowByEvaluationId_ === 'function')
     ? findRowByEvaluationId_(evaluationId)
     : null;
   if (!row) {
     throw new Error('Cannot retry completion email: master row not found for ' + String(evaluationId || '(missing ID)'));
   }
+  const built = (typeof buildCompletionEmail_ === 'function') ? buildCompletionEmail_(row) : null;
+  const subject = (built && built.subject) || (payload && payload.subject) || ('[TA Evaluation] Signed: ' + row.taName);
+  const htmlBody = (built && built.htmlBody) || (payload && payload.htmlBody) || '';
+  const body = (built && built.body) || (payload && payload.body) || '';
   const profEmail = row.profEmail;
   const taEmail = row.taEmail;
   const cc = completionCc_(profEmail, taEmail);

@@ -151,12 +151,16 @@ function phrasePattern_(list) {
    The web pages run as the owner, and a visitor can call any function whose name does not end in _ from the
    browser console. Allowed: a person running it directly (a menu, the setup form, the script editor), where the
    active user and the user the script runs as are the same person; and the monthly trigger, recognised by its ID. */
-function requireDirectRun_(e) {
+function requireDirectRun_(e, handlerName) {
   const active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
   const runsAs = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
   if (active && active === runsAs) return;
   const triggerId = e && e.triggerUid ? String(e.triggerUid) : '';
-  const isOurTrigger = triggerId && ScriptApp.getProjectTriggers().some(function(t) { return t.getUniqueId() === triggerId; });
+  const isOurTrigger = triggerId && ScriptApp.getProjectTriggers().some(function(t) {
+    if (t.getUniqueId() !== triggerId) return false;
+    if (handlerName && typeof t.getHandlerFunction === 'function' && t.getHandlerFunction() !== handlerName) return false;
+    return true;
+  });
   if (isOurTrigger) return;
   throw new Error('This can only be run from the forecast spreadsheet (its menus or the script editor).');
 }

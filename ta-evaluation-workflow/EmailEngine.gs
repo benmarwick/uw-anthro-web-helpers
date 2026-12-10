@@ -152,7 +152,8 @@ function rawSendEmail_(params) {
   GmailApp.sendEmail(params.to, params.subject, params.body || '', mailOptions_(params));
 }
 
-function sendEmailSafely_(dlqPayload, params) {
+function sendEmailSafely_(dlqPayload, params, opts) {
+  const shouldEnqueue = !(opts && opts.enqueue === false);
   try {
     GmailApp.sendEmail(params.to, params.subject, params.body || '', mailOptions_(params));
     return { success: true };
@@ -162,7 +163,19 @@ function sendEmailSafely_(dlqPayload, params) {
       subject: params.subject,
       error: err.message || String(err)
     }, { evaluationId: dlqPayload && dlqPayload.evaluationId });
-    enqueueDeadLetter_(DLQ_ACTIONS.SEND_EMAIL, dlqPayload, err);
+    if (shouldEnqueue) {
+      // Wave AW Part 4: Never store live Secure_Token URLs or email bodies in Dead_Letter_Queue.
+      const minimalPayload = {
+        evaluationId: String((dlqPayload && dlqPayload.evaluationId) || '').trim(),
+        stage: String((dlqPayload && dlqPayload.stage) || '').trim(),
+        kind: String((dlqPayload && dlqPayload.kind) || 'invite').trim()
+      };
+      if (dlqPayload && dlqPayload.reminderCount !== undefined) minimalPayload.reminderCount = Number(dlqPayload.reminderCount) || 0;
+      if (dlqPayload && dlqPayload.daysOverdue !== undefined) minimalPayload.daysOverdue = Number(dlqPayload.daysOverdue) || 0;
+      enqueueDeadLetter_(DLQ_ACTIONS.SEND_EMAIL, minimalPayload, err);
+    } else {
+      throw err;
+    }
     return { success: false };
   }
 }
@@ -320,7 +333,7 @@ function timesheetNote_() {
 
 /* ---------- The emails ---------- */
 
-function sendProfEvaluationInvite_(params) {
+function sendProfEvaluationInvite_(params, opts) {
   const { evaluationId, token, courseCode, term, profName, profEmail, taName } = params;
   const link = C_().APP_URL + '?action=prof_eval&token=' + token;
   const due = dueDateForStep_(term, 'prof_eval');
@@ -355,10 +368,10 @@ function sendProfEvaluationInvite_(params) {
   });
 
   const emailParams = { to: profEmail, subject: subject, htmlBody: mail.htmlBody, body: mail.body };
-  return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
+  return sendEmailSafely_({ evaluationId, stage: 'PROF_EVAL_PENDING', kind: 'invite' }, emailParams, opts);
 }
 
-function sendTAResponseInvite_(params) {
+function sendTAResponseInvite_(params, opts) {
   const { evaluationId, token, courseCode, term, profName, taName, taEmail } = params;
   const link = C_().APP_URL + '?action=ta_respond&token=' + token;
   const due = dueDateForStep_(term, 'ta_respond');
@@ -396,10 +409,10 @@ function sendTAResponseInvite_(params) {
   });
 
   const emailParams = { to: taEmail, subject: subject, htmlBody: mail.htmlBody, body: mail.body };
-  return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
+  return sendEmailSafely_({ evaluationId, stage: 'TA_RESPONSE_PENDING', kind: 'invite' }, emailParams, opts);
 }
 
-function sendProfSignInvite_(params) {
+function sendProfSignInvite_(params, opts) {
   const { evaluationId, token, courseCode, term, profName, profEmail, taName } = params;
   const link = C_().APP_URL + '?action=prof_sign&token=' + token;
   const due = dueDateForStep_(term, 'prof_sign');
@@ -431,7 +444,7 @@ function sendProfSignInvite_(params) {
   });
 
   const emailParams = { to: profEmail, subject: subject, htmlBody: mail.htmlBody, body: mail.body };
-  return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
+  return sendEmailSafely_({ evaluationId, stage: 'PROF_SIGN_PENDING', kind: 'invite' }, emailParams, opts);
 }
 
 /* Extra recipient(s) copied on the signed completion PDF, excluding anyone already in To. */
@@ -456,7 +469,7 @@ function completionCc_(profEmail, taEmail) {
   return out.join(',');
 }
 
-function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
+function buildCompletionEmail_(row) {
   const subject = '[TA Evaluation] Signed: ' + row.taName + ' (' + row.courseCode + ', ' + row.term + ')';
   const profPart = formatProfessorName_(row.profName, '');
   const taPart = evalExtractFirstName_(row.taName);
@@ -482,12 +495,18 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
       )
     ]
   });
-  const htmlBody = mail.htmlBody;
+  return { subject: subject, htmlBody: mail.htmlBody, body: mail.body };
+}
+
+function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
+  const built = buildCompletionEmail_(row);
+  const subject = built.subject;
+  const htmlBody = built.htmlBody;
   const cc = completionCc_(profEmail, taEmail);
   const options = mailOptions_({ htmlBody: htmlBody, attachments: [pdfBlob], cc: cc });
 
   try {
-    GmailApp.sendEmail([profEmail, taEmail].join(','), subject, mail.body, options);
+    GmailApp.sendEmail([profEmail, taEmail].join(','), subject, built.body, options);
     return { success: true };
   } catch (err) {
     logError_('EmailEngine.sendCompletionEmail', 'Failed to send completion email: ' + (err.message || String(err)), {
@@ -495,22 +514,17 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
       subject: subject,
       error: err.message || String(err)
     }, { evaluationId: row.evaluationId });
-    // Blob cannot be JSON-serialized into the DLQ; store the Drive file ID and re-fetch on retry.
+    // Wave AW Part 4: Store only { evaluationId, stage, kind } in DLQ; rebuild recipients, PDF, and body from live master row on retry.
     enqueueDeadLetter_(DLQ_ACTIONS.SEND_COMPLETION, {
       evaluationId: row.evaluationId,
-      profEmail,
-      taEmail,
-      cc,
-      subject,
-      htmlBody,
-      body: mail.body,
-      fileId: row.finalPdfFileId
+      stage: 'COMPLETED',
+      kind: 'completion'
     }, err);
     return { success: false };
   }
 }
 
-function sendReminderEmail_(params) {
+function sendReminderEmail_(params, opts) {
   const { email, name, action, link, evaluationId, courseCode, term, reminderCount, taName, profName, tokenExpiry, stepStartedAt } = params;
   const parsedStart = stepStartedAt ? new Date(stepStartedAt) : null;
   const started = (parsedStart && !isNaN(parsedStart.getTime())) ? parsedStart : stepStartFromExpiry_(tokenExpiry);
@@ -577,7 +591,7 @@ function sendReminderEmail_(params) {
   });
 
   const emailParams = { to: email, subject: step.subject, htmlBody: mail.htmlBody, body: mail.body };
-  return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
+  return sendEmailSafely_({ evaluationId, stage: action, kind: 'reminder', reminderCount: reminderCount }, emailParams, opts);
 }
 
 function humanEvalStage_(code) {
@@ -592,7 +606,7 @@ function humanEvalStage_(code) {
   return map[key] || String(code || 'Unknown');
 }
 
-function sendEscalationEmail_(params) {
+function sendEscalationEmail_(params, opts) {
   const { adminEmail, evaluationId, courseCode, term, profName, taName, pendingStage, daysOverdue } = params;
 
   const subject = '[TA Evaluation] Escalation: TA Evaluation Overdue (' + evaluationId + ', ' + courseCode + ', ' + term + ')';
@@ -627,7 +641,7 @@ function sendEscalationEmail_(params) {
     body: mail.body,
     name: emailSenderName_()
   };
-  return sendEmailSafely_({ evaluationId, emailParams }, emailParams);
+  return sendEmailSafely_({ evaluationId, stage: pendingStage || 'ESCALATED', kind: 'escalation', daysOverdue: daysOverdue }, emailParams, opts);
 }
 
 function sendAdminAlert_(params) {
