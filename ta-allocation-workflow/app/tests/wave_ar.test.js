@@ -272,8 +272,8 @@ test('AR1: Launch shows a year id through yearName wherever it writes one into a
 
 test('AR2: Launch and the ASE Document Editor use the agreed page names', () => {
   const launch = readApp('LaunchPage.html');
-  assert(launch.includes('<title>Launch — TA Allocation — UW Anthropology</title>'));
-  assert(/<h1[^>]*>Launch<span id="hdrCycle" hidden>/.test(launch), 'The Launch heading is the page name');
+  assert(launch.includes('<title>MyAnthGrad — TA Allocation — UW Anthropology</title>'));
+  assert(/<h1[^>]*>MyAnthGrad<span id="hdrCycle" hidden>/.test(launch), 'The MyAnthGrad heading is the page name');
   const editor = readApp('CurationPage.html');
   assert(editor.includes('<title>ASE Document Editor — TA Allocation — UW Anthropology</title>'));
   assert(/<h1[^>]*>ASE Document Editor<span id="hdrCycle" hidden>/.test(editor));
@@ -455,7 +455,7 @@ test('AR4: Launch writes a status through the shared labels, never as a raw code
   assert(html.includes("statusWords(x.NetID_Status || 'PENDING')"), 'The incoming-student status uses the shared labels');
   assert(!html.includes('esc(r.Verification_Status)'));
   assert(html.includes("esc(st === 'NOT_SENT' ? 'Not sent' : statusWords(st))"), 'An offer that was not sent reads "Not sent"');
-  assert.strictEqual(html.split('esc(statusWords(st))').length - 1, 2, 'Both evaluation tables use the shared labels');
+  assert(html.split('esc(statusWords(st))').length - 1 >= 2, 'Evaluation and application tables use the shared labels');
   assert(html.includes('esc(statusWords(r.Verification_Status))'));
 
   const statusCodes = /\b(NOT_STARTED|PROPOSED|AUTO_PARSED|NEEDS_REVIEW|GPC_VERIFIED|PROF_EVAL_PENDING|TA_RESPONSE_PENDING|PROF_SIGN_PENDING|ESCALATED|INACTIVE)\b|\bmarked ACTIVE\b|ACCEPTED to ACTIVE/;
@@ -487,7 +487,7 @@ test('AR5: the labels other pages quote match the buttons on Launch and the Work
   const launch = readApp('LaunchPage.html');
   const workbench = readApp('WorkbenchPage.html');
   assert(launch.includes("'>Make ' + esc(yearName(viewingCycle)) + ' the live academic year</button>'"));
-  assert(readApp('StudentApplyPage.html').includes("until you click <strong>Make ' + esc(loadedYearName) + ' the live academic year</strong> on Launch."));
+  assert(readApp('StudentApplyPage.html').includes("until you click <strong>Make ' + esc(loadedYearName) + ' the live academic year</strong> on MyAnthGrad."));
 
   assert(workbench.includes('>Send Course Notices (0 selected)</button>'));
   assert(workbench.includes("emailBtn.textContent = 'Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)';"));

@@ -302,7 +302,7 @@
       const participantLabel = staffActingForName(role);
       if (!participantLabel) return '';
       const backLink = JD.launchUrl
-        ? ' <a target="_top" href="' + esc(JD.launchUrl) + '" style="font-weight:700">Back to Launch</a>'
+        ? ' <a target="_top" href="' + esc(JD.launchUrl) + '" style="font-weight:700">Back to MyAnthGrad</a>'
         : '';
       return '<div class="role-bar" role="status"><span><strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' +
         ' Signing here signs on their behalf and is recorded as done by you.' + backLink + '</span></div>';

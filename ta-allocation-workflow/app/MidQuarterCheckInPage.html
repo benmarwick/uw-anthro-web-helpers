@@ -437,7 +437,7 @@
           ? ' Anything you save here is recorded as saved by you on their behalf.'
           : ' Their answers are visible only to the Graduate Program Coordinator and the Graduate Program Advisor, so they are not shown to you and you cannot save this form.';
         const backLink = DATA.launchUrl
-          ? ' <a target="_top" href="' + esc(DATA.launchUrl) + '" style="font-weight:700">Back to Launch</a>'
+          ? ' <a target="_top" href="' + esc(DATA.launchUrl) + '" style="font-weight:700">Back to MyAnthGrad</a>'
           : '';
         prevEl.innerHTML =
           '<strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' + cannotReadNote + backLink;

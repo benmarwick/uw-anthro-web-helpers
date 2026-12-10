@@ -278,8 +278,8 @@ test('K7: WorkbenchPage svgPriorTaHistogram removes max-width cap and renders fu
 // ---------------------------------------------------------------------------
 test('K8: StudentProfilePage converts both MyGrad IDs sync hints into target="_blank" ?view=launch links', () => {
   const html = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
-  assert(html.includes('target="_blank" rel="noopener" href="\' + esc(launchHref) + \'"') && html.includes('>Sync MyGrad IDs on Launch to enable direct link ↗</a>'));
-  assert(html.includes('target="_blank" rel="noopener" href="\' + esc(appUrl ? (appUrl + \'?view=launch\') : \'?view=launch\') + \'"') && html.includes('>Run Sync MyGrad IDs on Launch to enable direct links ↗</a>'));
+  assert(html.includes('target="_blank" rel="noopener" href="\' + esc(launchHref) + \'"') && html.includes('>Sync MyGrad IDs on MyAnthGrad to enable direct link ↗</a>'));
+  assert(html.includes('target="_blank" rel="noopener" href="\' + esc(appUrl ? (appUrl + \'?view=launch\') : \'?view=launch\') + \'"') && html.includes('>Run Sync MyGrad IDs on MyAnthGrad to enable direct links ↗</a>'));
 });
 
 // ---------------------------------------------------------------------------

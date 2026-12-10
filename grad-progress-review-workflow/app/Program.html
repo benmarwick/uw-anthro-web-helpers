@@ -136,6 +136,7 @@
   var DIRTY_CARDS = {};
   var ACTIVE_PFILTER = null;
   var OPEN_CARDS = {};
+  var INITIAL_REVIEW_FOCUSED = false;
   var PROGRAM_STATUS_LOCAL = {
     EXEMPT: 'Exempt',
     ON_LEAVE: 'On leave'
@@ -291,9 +292,9 @@
     if (!st.allDone || (d && d.subfieldFilter)) return { due: false, text: '' };
     var out = { due: true, text: 'All ' + st.total + ' are signed off and archived.', href: '', linkText: '' };
     if (!isLinkHidden('launch') && DATA.taAppUrl) {
-      out.text += ' Go back to Launch task A7 for what comes next.';
+      out.text += ' Go back to MyAnthGrad task A7 for what comes next.';
       out.href = DATA.taAppUrl + '?view=launch&section=annualGradReview';
-      out.linkText = 'Open Launch task A7';
+      out.linkText = 'Open MyAnthGrad task A7';
     }
     return out;
   }
@@ -323,7 +324,7 @@
       links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=roster') + '">Roster</a>');
     }
     var taskHtml = (!isLinkHidden('launch') && DATA.taAppUrl)
-      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=annualGradReview') + '">Launch task A7</a></span>'
+      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=annualGradReview') + '">MyAnthGrad task A7</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
     var handoff = d ? programHandoffDue(d) : { due: false, text: '' };
@@ -749,7 +750,21 @@
       if (cycYrInp && !cycYrInp.value && d.year) cycYrInp.value = String(d.year);
       var bldYrInp = document.getElementById('advProgBuildRecYear');
       if (bldYrInp && !bldYrInp.value && d.year) bldYrInp.value = String(d.year);
+      // Wave AZ-2: When opened via ?view=program&review=<Review_ID> from MyAnthGrad A7,
+      // show all reviews, open that student's full review card, and scroll directly to it.
+      var targetReviewId = (!INITIAL_REVIEW_FOCUSED && DATA && DATA.reviewId) ? String(DATA.reviewId).trim() : '';
+      if (targetReviewId && Array.isArray(d.reviews) && d.reviews.some(function (r) { return r && r.reviewId === targetReviewId; })) {
+        INITIAL_REVIEW_FOCUSED = true;
+        ACTIVE_PFILTER = 'all';
+        OPEN_CARDS[targetReviewId] = true;
+      }
       renderReviewsList();
+      if (targetReviewId) {
+        var targetCardEl = document.getElementById('c_' + targetReviewId);
+        if (targetCardEl && typeof uwScrollIntoView === 'function') {
+          uwScrollIntoView(targetCardEl, { block: 'start' });
+        }
+      }
       // Wave AX Part 1: Render merged d.alerts without firing a second RPC (fallback kept if older payload omits alerts).
       if (Array.isArray(d.alerts)) {
         renderAlerts(d.alerts, savedDrafts);

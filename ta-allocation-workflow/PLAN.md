@@ -1237,11 +1237,13 @@ Wave AY tasks — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @84` [minified], `G
 7. Title banner (with the words "Launch", "workbench" etc) on all pages has too much empty space, misaligned top and bottom borders of buttons, Too many different sizes of text. Propose a simpler, more elegant and informative design and apply to all pages.
 8. Remove "TA evaluations" button and "Data Tools" menu from title banner. 
 
-Wave AZ tasks
+Wave AZ tasks — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @85` [minified], `Graduate Review @68`; 59/59 TA Allocation + 19/19 Graduate Review tests passing; all 6 items verified read-only on `@HEAD` with 0 app JS errors)**
 
 1. A5 unfold we want to see a table similar to workbench -> applications, simpler version of that, keep the table of funded students, that's useful. Follow example of Q5 table of TA evals
 2. A7 unfold we want to see a table of submitted reviews, one row per student, click to view page with full review. Follow example of Q5 table of TA evals
 3. Q1 we only want to see the table of the current quarter, one row per course, simple version  not the full year view here. Follow example of Q5 table of TA evals
-3. Q4 we only want to see the table of the current quarter, one row per course, simple version  not the full year view here. Follow example of Q5 table of TA evals
+3. Q4 unfold table is a little crowded, overlapping text in coloumns, delete "Check Before Launch" as table title. 
+4. Replace 'Launch' with 'MyAnthGrad' everywhere
+5. I made some changes to Assignments table, clicked save, but got no feedback of any kind. Give confirmation in a toast notification that the change was saved or failed, if failed, say why in a useful way. 
 
 

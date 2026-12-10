@@ -375,9 +375,9 @@
       ? 'Nothing more is needed for this quarter. The yearly records for this year are released in spring week 2.'
       : 'Nothing more is needed for this quarter. The yearly records are assembled in spring week 2.';
     if (!isLinkHidden('launch') && DATA.taAppUrl) {
-      out.text = 'Course feedback for this quarter is finished. Go back to Launch task Q4 for what comes next. ' + (st.yearRecords ? 'The yearly records for this year are released in spring week 2.' : 'The yearly records are assembled in spring week 2.');
+      out.text = 'Course feedback for this quarter is finished. Go back to MyAnthGrad task Q4 for what comes next. ' + (st.yearRecords ? 'The yearly records for this year are released in spring week 2.' : 'The yearly records are assembled in spring week 2.');
       out.href = DATA.taAppUrl + '?view=launch&section=courseFeedback';
-      out.linkText = 'Open Launch task Q4';
+      out.linkText = 'Open MyAnthGrad task Q4';
     }
     return out;
   }
@@ -407,7 +407,7 @@
       links.push('<a target="_top" href="' + esc(DATA.appUrl + '?view=program') + '">Annual Review →</a>');
     }
     var taskHtml = (!isLinkHidden('launch') && DATA.taAppUrl)
-      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
+      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(DATA.taAppUrl + '?view=launch&section=courseFeedback') + '">MyAnthGrad task Q4</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
     var handoff = d ? releaseHandoffDue(d) : { due: false, text: '' };

@@ -378,7 +378,7 @@
       const p1 = STATE.part1 || {};
       if (!p1.linked) {
         document.getElementById('part1Container').innerHTML = IS_ADMIN_VIEW
-          ? '<p><strong>Part I Google Doc not linked yet.</strong> Link the Part I policy Google Doc in Launch settings<span class="uw-adv-only"> (<code>PART1_DOC_ID</code> on the <code>Settings</code> tab)</span>.</p>'
+          ? '<p><strong>Part I Google Doc not linked yet.</strong> Link the Part I policy Google Doc in MyAnthGrad settings<span class="uw-adv-only"> (<code>PART1_DOC_ID</code> on the <code>Settings</code> tab)</span>.</p>'
           : '<p><strong>Part I policy document is not linked yet.</strong> Please contact the Graduate Program Coordinator.</p>';
         return;
       }
@@ -504,7 +504,7 @@
                     (safeDoc ? '<a href="' + esc(safeDoc) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
                     (safePdf ? '<a href="' + esc(safePdf) + '" target="_blank" rel="noopener noreferrer" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
                   '</div>' +
-                  '<a class="btn" target="_top" href="' + esc(launchUrl) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on Launch, make this the live academic year →</a>' +
+                  '<a class="btn" target="_top" href="' + esc(launchUrl) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on MyAnthGrad, make this the live academic year →</a>' +
                 '</div>';
             }
             notifyToast('Published ' + ver + '!', {

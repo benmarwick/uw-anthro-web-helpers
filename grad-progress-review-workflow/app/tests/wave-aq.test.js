@@ -170,7 +170,7 @@ test('AQ1: the Graduate Review wrapper draws the three groups, marks the current
   ['TA Allocation', 'Students &amp; Advising', 'Graduate Review'].forEach((label) => {
     assert.ok(html.includes('<span class="uw-suite-group-label">' + label + '</span>'), 'group label: ' + label);
   });
-  ['Launch', 'Workbench', 'ASE Editor', 'Students', 'Advising To-Dos', 'Roster', 'Release', 'Annual Review'].forEach((label) => {
+  ['MyAnthGrad', 'Workbench', 'ASE Editor', 'Students', 'Advising To-Dos', 'Roster', 'Release', 'Annual Review'].forEach((label) => {
     assert.ok(html.includes('>' + label + '</a>'), 'link: ' + label);
   });
   assert.ok(html.includes('href="https://example.test/ta/exec?view=launch&amp;adv=0" target="_top" data-other-app="1"'), 'TA Allocation links use its address and carry the Advanced choice');
@@ -284,7 +284,7 @@ test('AQ4: the banner hides the links a person cannot use', () => {
 
   const bar = loadWebApp({ viewer: ADVISOR, taStaff: [] }).renderGprAdminNav_('roster', ADVISOR);
   assert.ok(bar.includes('>Roster</a>') && !bar.includes('>Release</a>') && !bar.includes('>Annual Review</a>'));
-  assert.ok(bar.includes('>Launch</a>') && bar.includes('>Advising To-Dos</a>'));
+  assert.ok(bar.includes('>MyAnthGrad</a>') && bar.includes('>Advising To-Dos</a>'));
 });
 
 test('AQ4: the hidden links are worked out once and then kept, so a page does not re-read the sheets', () => {

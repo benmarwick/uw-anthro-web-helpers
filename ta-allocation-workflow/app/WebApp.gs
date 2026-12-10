@@ -152,7 +152,7 @@ function doGet(e) {
   }
   const yearTitle = uwShellYearName_(cycleId);
   const routeMap = {
-    'launch':          { file: 'LaunchPage',         title: 'Launch (' + yearTitle + ') — TA Allocation' },
+    'launch':          { file: 'LaunchPage',         title: 'MyAnthGrad (' + yearTitle + ') — TA Allocation' },
     'ase-doc':         { file: 'AseDocPage',         title: 'ASE Document (' + yearTitle + ') — UW Anthropology' },
     'faculty-update':  { file: 'FacultyUpdatePage',  title: 'Faculty Course Update (' + yearTitle + ') — UW Anthropology' },
     'curation':        { file: 'CurationPage',       title: 'ASE Document Editor (' + yearTitle + ') — TA Allocation' },
@@ -392,7 +392,7 @@ function uwLoadTimingPanel_(report, askedAt, arrivedAt, drawnAt) {
 
 /** The page name people see for each staff-only view. */
 const TA_STAFF_PAGE_NAMES_ = {
-  'launch': 'Launch',
+  'launch': 'MyAnthGrad',
   'curation': 'ASE Document Editor',
   'workbench': 'Workbench',
   'student-profile': 'Students',
@@ -480,7 +480,7 @@ function renderTaStaffBack_(isStaff) {
   if (!isStaff) return '';
   const settings = getSettings_();
   const taBase = String(settings.APP_URL || CONFIG.APP_URL || '');
-  return uwShellStaffBackHtml_(taBase + '?view=launch', 'Launch');
+  return uwShellStaffBackHtml_(taBase + '?view=launch', 'MyAnthGrad');
 }
 
 /**
@@ -913,7 +913,7 @@ function uwShellGroups_(taBase, gprBase, cycleParam) {
     {
       label: 'TA Allocation',
       links: [
-        { id: 'launch', app: 'ta', label: 'Launch', href: taBase + '?view=launch' + yearPart, tip: 'Annual and quarterly task list for the coordinator' },
+        { id: 'launch', app: 'ta', label: 'MyAnthGrad', href: taBase + '?view=launch' + yearPart, tip: 'Annual and quarterly task list for the coordinator' },
         { id: 'workbench', app: 'ta', label: 'Workbench', href: taBase + '?view=workbench' + yearPart, tip: 'Review TA applications, edit assignments and send offers' },
         { id: 'curation', app: 'ta', label: 'ASE Editor', href: taBase + '?view=curation' + yearPart, tip: 'ASE Document Editor: approve faculty course updates and publish the ASE Document' }
       ]

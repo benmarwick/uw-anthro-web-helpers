@@ -266,7 +266,7 @@ test('AV2-3: LaunchPage, CurationPage, and AseDocPage Part 2 features (caught-up
   assert.ok(curation.includes("uwPlainError(err, 'publish the ASE Document')"));
 
   const aseDoc = fs.readFileSync(path.join(appDir, 'AseDocPage.html'), 'utf8');
-  assert.ok(aseDoc.includes('id="asePubSuccessCard"') && aseDoc.includes('Next: on Launch, make this the live academic year'));
+  assert.ok(aseDoc.includes('id="asePubSuccessCard"') && aseDoc.includes('Next: on MyAnthGrad, make this the live academic year'));
   assert.ok(aseDoc.includes("uwPlainError(err, 'publish the ASE Document')"));
 });
 
@@ -516,7 +516,7 @@ test('AV5-1: Page-first server tab titles, shared @media print + in-page Print b
   const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
   assert.ok(!webApp.includes("title: 'UW Anthropology —"), 'All TA Allocation routeMap titles put the page name first');
   assert.ok(webApp.includes("title: 'Workbench (' + yearTitle + ') — TA Allocation'"));
-  assert.ok(webApp.includes("title: 'Launch (' + yearTitle + ') — TA Allocation'"));
+  assert.ok(webApp.includes("title: 'MyAnthGrad (' + yearTitle + ') — TA Allocation'"));
   assert.ok(webApp.includes(':focus-visible{outline:3px solid #B7A57A !important;outline-offset:2px !important}'));
   assert.ok(webApp.includes('@media print{') && webApp.includes('window.uwPrintPage=function'));
 

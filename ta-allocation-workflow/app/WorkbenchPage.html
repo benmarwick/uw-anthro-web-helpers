@@ -1621,7 +1621,7 @@
           text: 'The TA evaluation window is open for ' + (cal.evalWindowLabel || cal.label || 'this quarter') + ': ' +
             evalDone + ' of ' + evalTotal + ' evaluations are complete.',
           launchSection: 'evaluationsAndTimesheets',
-          launchLabel: 'Evaluation steps on Launch'
+          launchLabel: 'Evaluation steps on MyAnthGrad'
         };
       }
 
@@ -1646,7 +1646,7 @@
             plural(checkInsNotAnswered, 'TA has', 'TAs have') + ' not sent a check-in' +
             (checkInsNotInvited > 0 ? (', and ' + checkInsNotInvited + ' of them ' + (checkInsNotInvited === 1 ? 'has' : 'have') + ' not been invited') : '') + '.',
           launchSection: 'midQuarterCheckIn',
-          launchLabel: 'Check-in steps on Launch'
+          launchLabel: 'Check-in steps on MyAnthGrad'
         };
       }
 
@@ -1672,7 +1672,7 @@
           tab: 'jds',
           text: plural(jdWithInstructors + jdWithTas, 'job description is', 'job descriptions are') + ' not finished: ' + parts.join(', ') + '.',
           launchSection: 'jobDescriptions',
-          launchLabel: 'Job description steps on Launch'
+          launchLabel: 'Job description steps on MyAnthGrad'
         };
       }
 
@@ -1708,9 +1708,9 @@
       if (submitted > 0 && assignments.length === 0) {
         return {
           tab: 'applications',
-          text: plural(submitted, 'application is', 'applications are') + ' in and no TA has been assigned yet. The ranking is run on Launch.',
+          text: plural(submitted, 'application is', 'applications are') + ' in and no TA has been assigned yet. The ranking is run on MyAnthGrad.',
           launchSection: 'rankAndSendOffers',
-          launchLabel: 'Run the ranking on Launch'
+          launchLabel: 'Run the ranking on MyAnthGrad'
         };
       }
 
@@ -1730,18 +1730,18 @@
       if (applications.length === 0 && assignments.length === 0) {
         return {
           tab: 'applications',
-          text: 'No applications have arrived yet for this academic year. Applicants are invited from Launch.',
+          text: 'No applications have arrived yet for this academic year. Applicants are invited from MyAnthGrad.',
           launchSection: 'applicationsAndFunding',
-          launchLabel: 'Invite applicants on Launch'
+          launchLabel: 'Invite applicants on MyAnthGrad'
         };
       }
 
       // 10. Nothing on this page is waiting.
       return {
         tab: 'assignments',
-        text: 'Nothing on this page is waiting for you. Launch shows the next step for the year.',
+        text: 'Nothing on this page is waiting for you. MyAnthGrad shows the next step for the year.',
         launchSection: 'focus',
-        launchLabel: 'Open Launch'
+        launchLabel: 'Open MyAnthGrad'
       };
     }
 
@@ -2272,7 +2272,7 @@
           const msg = 'Test copy made for ' + q + ' (Safe Mode, nothing sent to the live TA Evaluation app): ' + Number((r && r.pushed) || 0) + ' added, ' +
             Number((r && r.skipped) || 0) + ' skipped, ' + Number((r && r.totalInSandbox) || 0) + ' in the test copy in total.';
           setEvalModalStatus(msg, 'ok');
-          setActionBanner('ok', msg, [{ label: 'Evaluation steps on Launch', href: launchUrlFor('evaluationsAndTimesheets'), newTab: true }]);
+          setActionBanner('ok', msg, [{ label: 'Evaluation steps on MyAnthGrad', href: launchUrlFor('evaluationsAndTimesheets'), newTab: true }]);
           loadWorkbench(ACTIVE_CYCLE_ID);
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
@@ -2639,13 +2639,17 @@
         const edit = editPayloadForRow(id, tr);
         if (edit) edits.push(edit);
       });
-      if (!edits.length) return;
+      if (!edits.length) {
+        uwToast('No valid edited rows were found to save.', { type: 'warn' });
+        return;
+      }
       const runSave = () => {
         const sentSnapshots = {};
         edits.forEach(edit => { sentSnapshots[edit.assignmentId] = JSON.stringify(edit); });
         const btn = document.getElementById('batchSaveBtn');
         setBtnBusy(btn, true, 'Saving...');
-        document.getElementById('batchStatusNote').textContent = 'Saving ' + plural(edits.length, 'edited row', 'edited rows') + '...';
+        const noteEl = document.getElementById('batchStatusNote');
+        if (noteEl) noteEl.textContent = 'Saving ' + plural(edits.length, 'edited row', 'edited rows') + '...';
         google.script.run.withSuccessHandler(res => {
           setBtnBusy(btn, false);
           // The server reports each row. A row it could not save keeps its edit.
@@ -2664,19 +2668,24 @@
           if (failedIds.length) {
             const failedMessage = 'Saved ' + plural(savedCount, 'row', 'rows') + '. ' + plural(failedIds.length, 'row was', 'rows were') + ' not saved: ' +
               failedIds.map(id => describeAssignment(id) + ' (' + failedReasonById[id] + ')').join('; ') + '.';
-            document.getElementById('batchStatusNote').textContent = failedMessage;
+            if (noteEl) noteEl.textContent = failedMessage;
             uwToast(failedMessage, { type: 'bad' });
           } else {
-            document.getElementById('batchStatusNote').textContent = 'Saved ' + plural(savedCount, 'edited row', 'edited rows') + '.';
+            const okMessage = 'Saved changes to ' + plural(savedCount, 'assignment row', 'assignment rows') + '.';
+            if (noteEl) noteEl.textContent = okMessage;
             showDirtySavedBeat(savedCount);
-            uwToast('Saved ' + plural(savedCount, 'edited assignment row', 'edited assignment rows') + '.', { type: 'ok' });
+            uwToast(okMessage, { type: 'ok' });
           }
           load();
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
-          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'save those edited rows') : (e && e.message ? e.message : String(e));
-          document.getElementById('batchStatusNote').textContent = plain;
-          uwToast(plain, { type: 'bad' });
+          const rawMsg = (e && e.message) ? String(e.message).trim() : String(e || 'Unknown error');
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'save those edited rows') : rawMsg;
+          const reason = (plain && rawMsg && plain.toLowerCase().indexOf(rawMsg.toLowerCase()) === -1 && rawMsg.length < 180)
+            ? (plain + ' (' + rawMsg + ')')
+            : (plain || rawMsg);
+          if (noteEl) noteEl.textContent = reason;
+          uwToast(reason, { type: 'bad' });
         }).updateAssignmentsBatch(edits);
       };
       if (typeof confirmStatusOverrideEdits === 'function') {
@@ -3205,18 +3214,41 @@
 
     function saveRow(id, tr, btn) {
       const edit = editPayloadForRow(id, tr);
+      const rowLabel = describeAssignment(id);
+      if (!edit) {
+        uwToast('Could not read changes for ' + rowLabel + '. Reload the page and try again.', { type: 'bad' });
+        return;
+      }
       const runSave = () => {
         const sentSnapshot = JSON.stringify(edit);
+        const noteEl = document.getElementById('batchStatusNote');
         setBtnBusy(btn, true, 'Saving...');
-        google.script.run.withSuccessHandler(() => {
+        if (noteEl) noteEl.textContent = 'Saving changes to ' + rowLabel + '...';
+        google.script.run.withSuccessHandler(res => {
           setBtnBusy(btn, false);
+          if (res && res.ok === false) {
+            const failMsg = 'Could not save ' + rowLabel + ': ' + (res.error || 'server rejected the edit') + '.';
+            if (noteEl) noteEl.textContent = failMsg;
+            uwToast(failMsg, { type: 'bad' });
+            return;
+          }
           // Only forget the row if it was not edited again while the save was running.
           const current = DIRTY_EDITS[id] ? JSON.stringify(DIRTY_EDITS[id]) : sentSnapshot;
           if (current === sentSnapshot) forgetRowEdit(id);
+          const okMsg = 'Saved changes to ' + rowLabel + '.';
+          if (noteEl) noteEl.textContent = okMsg;
+          showDirtySavedBeat(1);
+          uwToast(okMsg, { type: 'ok' });
           load();
         }).withFailureHandler(e => {
           setBtnBusy(btn, false);
-          uwToast(typeof uwPlainError === 'function' ? uwPlainError(e, 'save that assignment row') : e.message, { type: 'bad' });
+          const rawMsg = (e && e.message) ? String(e.message).trim() : String(e || 'Unknown error');
+          const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'save ' + rowLabel) : rawMsg;
+          const failMsg = (plain && rawMsg && plain.toLowerCase().indexOf(rawMsg.toLowerCase()) === -1 && rawMsg.length < 180)
+            ? (plain + ' (' + rawMsg + ')')
+            : (plain || ('Could not save ' + rowLabel + ': ' + rawMsg));
+          if (noteEl) noteEl.textContent = failMsg;
+          uwToast(failMsg, { type: 'bad' });
         }).updateAssignmentManualEdit(edit);
       };
       if (typeof confirmStatusOverrideEdits === 'function') {
@@ -3770,7 +3802,7 @@
 
     // Wave AS item 3: an empty list says why it is empty and where the step that fills it is done.
     function launchRankingLinkHtml() {
-      return 'The ranking is run on Launch: <a class="ase-link" target="_top" href="' + esc(launchUrlFor('rankAndSendOffers')) + '">Run the ranking on Launch →</a>';
+      return 'The ranking is run on MyAnthGrad: <a class="ase-link" target="_top" href="' + esc(launchUrlFor('rankAndSendOffers')) + '">Run the ranking on MyAnthGrad →</a>';
     }
 
     function assignmentsEmptyStateHtml(totalAssignments) {
@@ -4329,7 +4361,7 @@
               ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgTrans) + '" style="color:var(--primary);font-weight:600">MyGrad Transcript →</a>'
               : (ap.Transcript_File_ID
                   ? '<a target="_blank" rel="noopener noreferrer" href="https://drive.google.com/file/d/' + encodeURIComponent(ap.Transcript_File_ID) + '/view">Transcript PDF</a>'
-                  : '<span class="muted">Update MyGrad IDs (on Launch)</span>');
+                  : '<span class="muted">Update MyGrad IDs (on MyAnthGrad)</span>');
             const dSummary = aseLink('D.1', 'D.1') + ' ' + esc(r.Readiness_D1 || '-') + ' · ' + aseLink('D.2', 'ACM') + ' ' + esc(r.ACM_Score_D2 !== '' && r.ACM_Score_D2 !== undefined ? r.ACM_Score_D2 : '—') + '<br>' + cvLink + ' · ' + trLink;
 
             const selId = 'slotSel_' + ck.replace(/[^A-Z0-9]/g, '') + '_' + rIdx;
@@ -5758,7 +5790,7 @@
             'Due (' + esc(termLabel) + '): Evaluation ' + esc(info.profEval || '—') +
             ' · TA response ' + esc(info.taRespond || '—') +
             ' · Sign-off ' + esc(info.profSign || '—') +
-            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens the TA evaluation deadlines on Launch, where you set the quarter end date and the timing of each stage." data-tip-adv="The dates are copied to the Settings tab of the TA_Evaluations spreadsheet." aria-label="Adjust the TA evaluation due dates on Launch">Adjust dates ↗</a>';
+            ' · <a href="' + esc(adjUrl) + '" target="_blank" rel="noopener" class="ase-link" data-tip="Opens the TA evaluation deadlines on MyAnthGrad, where you set the quarter end date and the timing of each stage." data-tip-adv="The dates are copied to the Settings tab of the TA_Evaluations spreadsheet." aria-label="Adjust the TA evaluation due dates on MyAnthGrad">Adjust dates ↗</a>';
           dueInline.style.display = 'inline-block';
         } else {
           dueInline.innerHTML = '';
@@ -5968,7 +6000,7 @@
         const cycTag = ACTIVE_CYCLE_ID ? (' (' + yearName(ACTIVE_CYCLE_ID) + ')') : '';
         const safeModeLead = d.isDryRunCycle ? ('Safe Mode is on for this test academic year' + cycTag) : ('Safe Mode is on' + cycTag);
         const safeModeOffHint = d.isDryRunCycle
-          ? ' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on Launch.'
+          ? ' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on MyAnthGrad.'
           : (' It stays on until the Safe Mode setting is turned off.' + (typeof uwAdvNote === 'function' ? uwAdvNote('The setting is SAFE_MODE_EMAIL_ONLY on the Settings tab of the Master Spreadsheet.') : ''));
         safeBannerTxt.textContent = safeModeLead + ': emails go to the Graduate Program Coordinator only, with nobody copied. No files are shared, and Push Quarter fills the test copy and sends nothing to the live TA Evaluation app.' + safeModeOffHint;
       }
@@ -6320,7 +6352,7 @@
         '<strong>Seniority differs from the student record:</strong> the application says <em>' + esc(reported) + '</em>; the record suggests <em>' + esc(fromRecord) + '</em>.' +
         (m.evidence ? (' ' + esc(m.evidence)) : '') +
         control +
-        '<div class="muted" style="font-size:12px;margin-top:4px">Check the student record first. If the application is right and the record is out of date, leave it as it is: this note stays until the record is corrected in Graduate Review. A change saved here reaches ranked lists only when the ranking is run again on Launch.</div>' +
+        '<div class="muted" style="font-size:12px;margin-top:4px">Check the student record first. If the application is right and the record is out of date, leave it as it is: this note stays until the record is corrected in Graduate Review. A change saved here reaches ranked lists only when the ranking is run again on MyAnthGrad.</div>' +
       '</div>';
     }
 
@@ -6334,7 +6366,7 @@
         const rankingNote = hasRanking ? ' Ranked lists already built keep the earlier level until the ranking is run again.' : '';
         if (r && r.changed) {
           setActionBanner('ok', 'Seniority saved as ' + r.seniority + ' (was ' + (r.previous || 'blank') + ').' + rankingNote,
-            hasRanking ? [{ label: 'Run the ranking on Launch', href: launchUrlFor('rankAndSendOffers') }] : null);
+            hasRanking ? [{ label: 'Run the ranking on MyAnthGrad', href: launchUrlFor('rankAndSendOffers') }] : null);
         } else {
           setActionBanner('ok', 'The application already says ' + seniority + ', so nothing was changed.');
         }
@@ -6489,7 +6521,7 @@
         body.innerHTML = '<tr><td colspan="9" class="muted" style="text-align:center;padding:20px">' +
           (all.length
             ? 'No applications match these filters.'
-            : ('No TA applications yet for ' + esc(yearName(ACTIVE_CYCLE_ID)) + '. Submitted applications and saved drafts appear here automatically once students apply. <a class="ase-link" target="_blank" rel="noopener" href="' + esc(launchA5Url) + '">Open Launch to make this the live academic year &amp; copy the announcement →</a>')) +
+            : ('No TA applications yet for ' + esc(yearName(ACTIVE_CYCLE_ID)) + '. Submitted applications and saved drafts appear here automatically once students apply. <a class="ase-link" target="_blank" rel="noopener" href="' + esc(launchA5Url) + '">Open MyAnthGrad to make this the live academic year &amp; copy the announcement →</a>')) +
         '</td></tr>';
         return;
       }

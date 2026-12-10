@@ -1835,7 +1835,7 @@
         }
       } else {
         const launchHref = appUrl ? (appUrl + '?view=launch') : '?view=launch';
-        quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(launchHref) + '" data-tip="Open Launch in a new tab to sync MyGrad IDs" aria-label="Open Launch to sync MyGrad IDs">Sync MyGrad IDs on Launch to enable direct link ↗</a>');
+        quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(launchHref) + '" data-tip="Open MyAnthGrad in a new tab to sync MyGrad IDs" aria-label="Open MyAnthGrad to sync MyGrad IDs">Sync MyGrad IDs on MyAnthGrad to enable direct link ↗</a>');
       }
       if (safeHref(el.cvUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.cvUrl)) + '">CV PDF ↗</a>');
       if (safeHref(el.transcriptUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.transcriptUrl)) + '">Uploaded Transcript PDF ↗</a>');
@@ -1869,7 +1869,7 @@
         : (Number(g.currentCredits) < 10 ? 'cf-alert' : 'cf-ok');
       const credCellText = hasCurCreds
         ? (String(g.currentCredits) + ' cr' + (g.aseCreditEligibility ? (' · ' + g.aseCreditEligibility) : ''))
-        : 'Not synced (run MyGrad sync on Launch)';
+        : 'Not synced (run MyGrad sync on MyAnthGrad)';
       const cleanMygradAdvisor = stripHtmlText(g.mygradAdvisorChair || '') || advisorDisplay || chairDisplay;
       const hasAdvisorOrChair = isYes(g.hasAdvisor) ||
         Boolean(cleanMygradAdvisor && !/^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i.test(cleanMygradAdvisor));
@@ -1903,7 +1903,7 @@
             safeMgReq ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgReq) + '">Exam Requests ↗</a>' : '',
             safeMgMast ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(safeMgMast) + '">Master\'s Requests ↗</a>' : ''
           ].filter(Boolean).join(' · ')
-        : '<a target="_blank" rel="noopener" href="' + esc(appUrl ? (appUrl + '?view=launch') : '?view=launch') + '" style="color:var(--primary);font-weight:600" data-tip="Open Launch in a new tab to sync MyGrad IDs" aria-label="Open Launch to sync MyGrad IDs">Run Sync MyGrad IDs on Launch to enable direct links ↗</a>';
+        : '<a target="_blank" rel="noopener" href="' + esc(appUrl ? (appUrl + '?view=launch') : '?view=launch') + '" style="color:var(--primary);font-weight:600" data-tip="Open MyAnthGrad in a new tab to sync MyGrad IDs" aria-label="Open MyAnthGrad to sync MyGrad IDs">Run Sync MyGrad IDs on MyAnthGrad to enable direct links ↗</a>';
       const recentCourses = Array.isArray(g.recentCourses) ? g.recentCourses : [];
       const recentCoursesHtml = recentCourses.length
         ? '<details class="elig-acc" style="margin-top:10px">' +
@@ -2142,7 +2142,7 @@
 
       const sec2Html =
         '<div class="card" data-sp-tab="funding">' +
-          '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' academic year(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on Launch" aria-label="Verify in Launch Funding Queue">Verify in Launch Funding Queue ↗</a></small></h2>' +
+          '<h2>Multi-Year Guaranteed Funding Ledger <small>' + ledger.length + ' academic year(s) · <a target="_blank" rel="noopener" href="' + esc(launchFundingUrl) + '" data-tip="Open the Funding Ledger Verification Queue on MyAnthGrad" aria-label="Verify in MyAnthGrad Funding Queue">Verify in MyAnthGrad Funding Queue ↗</a></small></h2>' +
           fundingLedgerEditGuideHtml + activeFundingLine + ledgerTable +
         '</div>';
 
@@ -4525,7 +4525,7 @@
           links.push('<a class="hdr-btn gold" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.gpaTodosUrl) + '" data-tip="Open Advising To-Dos, the meeting notes and to-dos of every student, in a new tab." aria-label="Open Advising To-Dos">Advising To-Dos ↗</a>');
         }
         if (DIRECTORY_DATA.launchUrl) {
-          links.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.launchUrl) + '" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>');
+          links.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(DIRECTORY_DATA.launchUrl) + '" data-tip="Open MyAnthGrad in a new tab." aria-label="Open MyAnthGrad">MyAnthGrad ↗</a>');
         }
         hdrLinks.innerHTML = links.join('');
       }

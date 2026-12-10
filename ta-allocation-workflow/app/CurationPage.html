@@ -428,8 +428,8 @@
       } else if (approvedSince) {
         text = 'publish the ASE Document again. ' + approvedSince + ' approved change' + (approvedSince === 1 ? ' was' : 's were') + ' applied after it was last published (' + dateWords(publishedAt) + ').';
       } else {
-        text = 'continue on Launch. The ASE Document for ' + yearWords() + ' is published and no request is waiting.';
-        linkHtml = ' <a target="_top" href="' + esc(launchUrl) + '" style="color:#1B5E38;font-weight:700">Open Launch →</a>';
+        text = 'continue on MyAnthGrad. The ASE Document for ' + yearWords() + ' is published and no request is waiting.';
+        linkHtml = ' <a target="_top" href="' + esc(launchUrl) + '" style="color:#1B5E38;font-weight:700">Open MyAnthGrad →</a>';
       }
       return '<strong>Next step:</strong> ' + esc(text) + linkHtml;
     }
@@ -552,10 +552,10 @@
                 (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
                 (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
               '</div>' +
-              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on Launch, make this the live academic year and invite applicants →</a>' +
+              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on MyAnthGrad, make this the live academic year and invite applicants →</a>' +
             '</div>';
         }
-        const actions = [{ label: 'Open Launch →', href: launchA5Url }];
+        const actions = [{ label: 'Open MyAnthGrad →', href: launchA5Url }];
         if (res && res.pdfUrl) actions.unshift({ label: 'Open PDF ↗', href: res.pdfUrl, newTab: true });
         if (res && res.docUrl) actions.unshift({ label: 'Open Doc ↗', href: res.docUrl, newTab: true });
         uwToast('Published ' + ((res && res.versionLabel) || 'ASE Document') + ' successfully.', { type: 'ok', actions: actions });

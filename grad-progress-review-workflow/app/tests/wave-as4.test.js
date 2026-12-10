@@ -394,7 +394,7 @@ test('AS4: Roster stepper, next-step card, and role-aware hand-off card (Launch 
   gpaApi.renderRosterHandoff('AUT2026');
   assert.ok(!handoffHtml.includes('?view=release'), 'Release link hidden for Graduate Program Advisor');
   assert.ok(!handoffHtml.includes('?view=program'), 'Annual Review link hidden for Graduate Program Advisor');
-  assert.ok(handoffHtml.includes('Launch task Q4') && handoffHtml.includes('section=courseFeedback'));
+  assert.ok(handoffHtml.includes('MyAnthGrad task Q4') && handoffHtml.includes('section=courseFeedback'));
 });
 
 const RELEASE_FNS = ['isLinkHidden', 'sameFeedbackYear', 'plural', 'releaseState', 'releaseCurrentStep', 'releaseStepModel', 'releaseNextStep', 'releaseHandoffDue', 'renderReleaseHandoff', 'invitedText'];
@@ -429,7 +429,7 @@ test('AS4: Release stepper, next-step card, and hand-off card prioritize PDFs, c
   });
   altApi.renderReleaseHandoff('AUT2026');
   assert.ok(!handoffHtml.includes('?view=roster'));
-  assert.ok(!handoffHtml.includes('Launch task Q4'));
+  assert.ok(!handoffHtml.includes('MyAnthGrad task Q4'));
   assert.ok(handoffHtml.includes('?view=program'));
 });
 
@@ -486,7 +486,7 @@ test('AS4: Annual Review renders outcome detail on non-pending cards, collapsed 
     document: { getElementById: () => ({ set innerHTML(v) { handoffHtml = v; } }) }
   });
   hApi.renderProgramHandoff();
-  assert.ok(handoffHtml.includes('Launch task A7') && handoffHtml.includes('section=annualGradReview'));
+  assert.ok(handoffHtml.includes('MyAnthGrad task A7') && handoffHtml.includes('section=annualGradReview'));
   assert.ok(handoffHtml.includes('?view=release&amp;tab=records'));
 });
 
@@ -626,7 +626,7 @@ test('AS4 fix: the Release hand-off is due whenever the quarter is fully release
   const api = evalPageFunctions(releaseHtml, RELEASE_FNS);
   const step = api.releaseNextStep(done);
   assert.match(step.heading, /All Autumn 2026 comments are released/);
-  assert.match(step.text, /Launch task Q4/);
+  assert.match(step.text, /MyAnthGrad task Q4/);
   assert.ok(step.href.includes('?view=launch&section=courseFeedback'));
   assert.equal(api.releaseHandoffDue(done).due, true);
   assert.equal(api.releaseHandoffDue(Object.assign({}, done, { requestSummary: ONE_OUT })).due, false, 'not due while a page is outstanding');
@@ -642,7 +642,7 @@ test('AS4 fix: the Release hand-off is due whenever the quarter is fully release
   const altApi = evalPageFunctions(releaseHtml, RELEASE_FNS, { DATA: { appUrl: 'https://example.test/gr/exec', taAppUrl: 'https://example.test/ta/exec', hiddenLinkIds: ['roster', 'launch'] } });
   const altStep = altApi.releaseNextStep(done);
   assert.ok(!altStep.href, 'no link to a page the reader cannot open');
-  assert.ok(!/Launch task Q4/.test(altStep.text));
+  assert.ok(!/MyAnthGrad task Q4/.test(altStep.text));
 
   // With the year's records released too, the hand-off points at Annual Review.
   const withRecords = Object.assign({}, done, { records: [{ year: 'SPR2026–WIN2027', released: true, pdfFileId: 'PDF-1' }] });
@@ -759,7 +759,7 @@ test('AS4 fix: the Annual Review stepper counts this year\'s Annual Reviews only
   assert.equal(Array.from(doneSteps).filter(s => s.current).length, 0);
   const handoff = api.programNextStep(allDone, []);
   assert.match(handoff.heading, /All Annual Reviews for 2027 are complete/);
-  assert.match(handoff.text, /All 2 are signed off and archived\. Go back to Launch task A7/);
+  assert.match(handoff.text, /All 2 are signed off and archived\. Go back to MyAnthGrad task A7/);
   assert.ok(handoff.href.includes('?view=launch&section=annualGradReview'));
 
   // With a subfield chosen, part of the list is hidden, so the hand-off is not claimed.

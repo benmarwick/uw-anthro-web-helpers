@@ -175,7 +175,7 @@ test('AQ1: three labelled groups hold the eight page links, in the agreed order 
   const groups = shell.uwShellGroups_('TA', 'GR', '&cycle=2027-28');
   const summary = groups.map(group => group.label + ': ' + group.links.map(link => link.label).join(', ')).join(' | ');
   assert.strictEqual(summary,
-    'TA Allocation: Launch, Workbench, ASE Editor | Students & Advising: Students, Advising To-Dos | Graduate Review: Roster, Release, Annual Review');
+    'TA Allocation: MyAnthGrad, Workbench, ASE Editor | Students & Advising: Students, Advising To-Dos | Graduate Review: Roster, Release, Annual Review');
 
   const hrefs = {};
   groups.forEach(group => group.links.forEach((link) => { hrefs[link.id] = link.href; }));
@@ -1088,7 +1088,7 @@ test('AQ7: pages for students and instructors give staff one link back to Launch
   const ctx = loadTaWebApp(TA_SETTINGS, { viewer: 'coordinator@uw.edu', staff: ['coordinator@uw.edu'] });
   const strip = ctx.renderTaStaffBack_(true);
   assert(strip.includes('id="uwStaffBack"') && strip.includes('You are signed in as staff.'));
-  assert(strip.includes('<a href="https://example.test/ta/exec?view=launch" target="_top"') && strip.includes('Back to Launch</a>'));
+  assert(strip.includes('<a href="https://example.test/ta/exec?view=launch" target="_top"') && strip.includes('Back to MyAnthGrad</a>'));
   assert.strictEqual(ctx.renderTaStaffBack_(false), '', 'Students and instructors see nothing extra');
 
   ['AseDocPage.html', 'StudentApplyPage.html', 'FacultyUpdatePage.html'].forEach((fileName) => {

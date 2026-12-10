@@ -323,7 +323,7 @@
       <h1>Roster <span id="hdrQuarterBadge" class="uw-page-hdr-pill">Loading…</span></h1>
       <p id="sheetLinks" class="uw-page-hdr-sub uw-adv-only"></p>
       <span class="hdr-meta-links" style="display:none">
-        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_top">Launch</a>
+        <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_top">MyAnthGrad</a>
       </span>
     </div>
     <div class="uw-page-hdr-actions">
@@ -668,7 +668,7 @@
     }
     var taBase = DATA.taAppUrl || (CFG && CFG.taLaunchUrl ? CFG.taLaunchUrl.split('?')[0] : '');
     var taskHtml = (!isLinkHidden('launch') && taBase)
-      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(taBase + '?view=launch&section=courseFeedback') + '">Launch task Q4</a></span>'
+      ? '<span class="uw-handoff-task">Back to <a target="_top" href="' + esc(taBase + '?view=launch&section=courseFeedback') + '">MyAnthGrad task Q4</a></span>'
       : '';
     if (!links.length && !taskHtml) { box.innerHTML = ''; return; }
     var handoff = c ? rosterHandoffDue(c) : { due: false, text: '' };
@@ -2071,8 +2071,8 @@
     var unresolved = Array.isArray(res.unresolved) ? res.unresolved : [];
     var syncUrl = taLaunchMyGradSyncUrl();
     var syncLinkHtml = '<a target="_top" href="' + esc(syncUrl) + '"' +
-      tipAttrs('Opens Launch directly to the MyGrad ID Sync tool (Launch task A1).') +
-      '>Sync MyGrad IDs on Launch (Launch task A1)</a>';
+      tipAttrs('Opens MyAnthGrad directly to the MyGrad ID Sync tool (MyAnthGrad task A1).') +
+      '>Sync MyGrad IDs on MyAnthGrad (MyAnthGrad task A1)</a>';
     var missingSnap = Number(res.missingSnapshotCount || 0);
     var h = '<p style="margin:8px 0 6px;font-size:12.5px"><strong>' + matched.length + ' student(s) ready to auto-populate</strong> · ' +
       esc(res.alreadyPopulated || 0) + ' already populated · ' +

@@ -471,7 +471,7 @@ test('Q11, Q12, Q13: StudentProfilePage uses "Guaranteed Funding", wires inline 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(!profHtml.includes('Funded · Open'), 'Must replace "Funded · Open" with "Guaranteed Funding"');
   assert(profHtml.includes('Guaranteed Funding') && profHtml.includes('Verified guaranteed funding quarter on file; no TA course assigned yet.'));
-  assert(profHtml.includes('verifyFundingLedgerRow') && profHtml.includes('Verify in Launch Funding Queue'));
+  assert(profHtml.includes('verifyFundingLedgerRow') && profHtml.includes('Verify in MyAnthGrad Funding Queue'));
 
   const ebProfile = eb.aggregateStudentProfile_('carly@uw.edu', {
     applications: [],

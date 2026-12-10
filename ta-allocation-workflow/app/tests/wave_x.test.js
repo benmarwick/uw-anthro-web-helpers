@@ -302,7 +302,7 @@ test('X13 + X16: Both LaunchPage & WorkbenchPage show dry-run disable instructio
   // Wave AS Part 2: the Workbench banner reads "Safe Mode is on ..." instead of "DRY-RUN SAFE MODE ACTIVE".
   assert(wbHtml.includes("d.isDryRunCycle ? ('Safe Mode is on for this test academic year' + cycTag) : ('Safe Mode is on' + cycTag)"), 'WorkbenchPage.html must keep the Safe Mode banner');
   // Wave AS Part 2: "To disable dry-run mode:" is "To turn Safe Mode off, ...".
-  assert(wbHtml.includes("' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on Launch.'"), 'WorkbenchPage.html must include dry-run disable instructions');
+  assert(wbHtml.includes("' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on MyAnthGrad.'"), 'WorkbenchPage.html must include dry-run disable instructions');
   [launchHtml, wbHtml].forEach((html, i) => {
     const nm = i === 0 ? 'LaunchPage.html' : 'WorkbenchPage.html';
     if (i === 0) {

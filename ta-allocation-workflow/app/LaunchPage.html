@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Launch — TA Allocation — UW Anthropology</title>
+  <title>MyAnthGrad — TA Allocation — UW Anthropology</title>
   <?!= getTaUiStyles_() ?>
   <style>
     :root {
@@ -319,7 +319,7 @@
       font-weight: 700;
       font-size: 12px;
     }
-    .workflow-table tr.task-detail-row td {
+    .workflow-table tr.task-detail-row > td {
       padding: 0;
       background: #FAF9FC;
       border-bottom: 1px solid var(--border);
@@ -678,9 +678,34 @@
     }
     .res-list a { color: var(--dark); font-weight: 600; text-decoration: none; }
     .res-list a:hover { text-decoration: underline; }
-    .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
-    .mini-table th, .mini-table td { border-bottom: 1px solid var(--rule); padding: 4px 6px; text-align: left; }
-    .mini-table th { color: var(--muted); font-size: 10.5px; text-transform: uppercase; }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; background: #fff; }
+    .mini-table th, .mini-table td,
+    .workflow-table tr.task-detail-row .mini-table th,
+    .workflow-table tr.task-detail-row .mini-table td {
+      border-bottom: 1px solid var(--rule);
+      padding: 6px 9px;
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.45;
+      background: transparent;
+    }
+    .mini-table th,
+    .workflow-table tr.task-detail-row .mini-table th {
+      color: var(--muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      border-bottom: 1px solid #D1D5DB;
+    }
+    #q4CheckBeforeLaunchTable { width: 100%; border-collapse: collapse; table-layout: auto; }
+    #q4CheckBeforeLaunchTable th, #q4CheckBeforeLaunchTable td { padding: 7px 10px; vertical-align: top; line-height: 1.45; }
+    #q4CheckBeforeLaunchTable .q4-col-course { min-width: 140px; }
+    #q4CheckBeforeLaunchTable .q4-col-email { min-width: 170px; overflow-wrap: anywhere; word-break: break-word; }
+    #q4CheckBeforeLaunchTable .q4-col-students { min-width: 220px; overflow-wrap: break-word; }
+    #q4CheckBeforeLaunchTable .q4-col-status { white-space: nowrap; }
+    #q4CheckBeforeLaunchTable .q4-col-date { white-space: nowrap; }
+    .q4-stu-line { margin: 0 0 3px; }
+    .q4-stu-line:last-child { margin-bottom: 0; }
     .inline-nav { font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
     .inline-nav a { color: var(--dark); font-weight: 600; text-decoration: none; }
     .inline-nav a:hover { text-decoration: underline; }
@@ -1194,7 +1219,7 @@
   <header class="uw-page-hdr">
     <div class="uw-page-hdr-inner" style="max-width:1160px">
       <div class="uw-page-hdr-left">
-        <h1>Launch<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator"></span></h1>
+        <h1>MyAnthGrad<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator"></span></h1>
         <div id="cycleSwitcherBar" class="cycle-switcher-bar" role="region" aria-label="Academic Year Switcher">
           <span class="cycle-switcher-lbl">Year:</span>
           <div class="cycle-switcher-btns"><span style="font-size:12px;opacity:.85">Loading…</span></div>
@@ -2153,7 +2178,7 @@
           '<div class="task-tool-hdr"><span class="task-tool-title">' + esc(card.title) + '</span></div>' +
           '<p class="task-help"><strong>How this task works:</strong> ' + esc(card.help) + '</p>' +
           '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
-            '<button type="button" class="btn btn-copy" data-launch-action="copy-draft" data-draft-id="' + esc(card.draftId) + '" data-msg-id="' + esc(card.msgId) + '"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. Launch does not send it.') + '>📋 Copy Announcement</button>' +
+            '<button type="button" class="btn btn-copy" data-launch-action="copy-draft" data-draft-id="' + esc(card.draftId) + '" data-msg-id="' + esc(card.msgId) + '"' + tipAttrs('Copies the announcement below to your clipboard so you can paste it into an email. MyAnthGrad does not send it.') + '>📋 Copy Announcement</button>' +
             renderStatusSpan(card.msgId) +
           '</div>' +
           '<label for="' + esc(card.draftId) + '">' + esc(card.draftLabel) + '</label>' +
@@ -2342,29 +2367,125 @@
       const checklistOpen = SUB_DETAILS_OPEN.subGoLiveAppsChecklist ? ' open' : '';
       const activePortalCid = String(d.activePortalCycleId || '').trim();
       const portalMismatchTip = (activePortalCid && cid && activePortalCid.toLowerCase() !== cid.toLowerCase())
-        ? ('You are looking at academic year ' + yearName(cid) + ', but students and faculty currently see ' + yearName(activePortalCid) + ' on the TA application, faculty course update and ASE Document pages. To fix this, click "Make ' + yearName(cid) + ' the live academic year" at the top of Launch, or switch the year selector back to ' + yearName(activePortalCid) + '.')
+        ? ('You are looking at academic year ' + yearName(cid) + ', but students and faculty currently see ' + yearName(activePortalCid) + ' on the TA application, faculty course update and ASE Document pages. To fix this, click "Make ' + yearName(cid) + ' the live academic year" at the top of MyAnthGrad, or switch the year selector back to ' + yearName(activePortalCid) + '.')
         : '';
       const portalMismatchTag = (activePortalCid && cid && activePortalCid.toLowerCase() !== cid.toLowerCase())
         ? '<span class="tag alert"' + tipAttrs(portalMismatchTip) + '>Students currently see ' + esc(yearName(activePortalCid)) + '</span>'
         : '';
+      const appSum = (d && d.applicationsSummary) || { totalCount: 0, submittedCount: 0, draftCount: 0, applications: [], fundedStudents: [] };
+      const appRows = Array.isArray(appSum.applications) ? appSum.applications : [];
+      const fundedRows = Array.isArray(appSum.fundedStudents) ? appSum.fundedStudents : [];
+      const wbAppsHref = appUrl + '?view=workbench&cycle=' + encodeURIComponent(cid) + '&tab=applications#applications';
+      const fundingStatusLabels = {
+        GPC_VERIFIED: 'Verified',
+        AUTO_VERIFIED: 'Auto-verified',
+        NEEDS_REVIEW: 'Needs review',
+        MISMATCH: 'Mismatch',
+        UNVERIFIED: 'Unverified',
+        INCOMING_ADMIT: 'Incoming admit'
+      };
+      const fundedStateLabels = {
+        COVERED: 'Covered',
+        EXEMPT: 'Exempt',
+        DOUBLE_BOOKED: 'Double-booked',
+        DECLINED_NEEDS_REPLACEMENT: 'Declined — backfill',
+        MISSING_APPLICATION: 'No application yet',
+        INCOMING_NOT_APPLIED: 'Incoming — not applied',
+        UNASSIGNED: 'Not yet assigned'
+      };
+
+      const a5AppsTableHtml = appRows.length
+        ? '<div style="margin-top:6px;overflow-x:auto">' +
+            '<table class="mini-table" id="a5ApplicationsTable">' +
+              '<thead><tr><th>Student</th><th>Program / Subfield</th><th>Quarters</th><th>Funding</th><th>Status</th><th>Submitted</th></tr></thead>' +
+              '<tbody>' +
+                appRows.map(r => {
+                  const st = String(r.status || 'DRAFT').toUpperCase();
+                  const stCls = st === 'SUBMITTED' ? 'tag ok' : 'tag';
+                  const progSub = [r.program, r.subfield].filter(Boolean).join(' · ') || '—';
+                  const qReq = Array.isArray(r.availQuarters) && r.availQuarters.length ? r.availQuarters.join(', ') : '—';
+                  const fQ = Array.isArray(r.fundedQuarters) && r.fundedQuarters.length ? r.fundedQuarters.join(', ') : '';
+                  const fSt = String(r.fundingStatus || '').toUpperCase();
+                  const fStLbl = fundingStatusLabels[fSt] || (fSt ? statusWords(fSt) : '');
+                  const fundCell = fQ
+                    ? ('<strong>' + esc(fQ) + '</strong>' + (fStLbl ? (' <span class="tag' + (fSt === 'GPC_VERIFIED' || fSt === 'AUTO_VERIFIED' ? ' ok' : (fSt === 'NEEDS_REVIEW' || fSt === 'MISMATCH' ? ' alert' : '')) + '">' + esc(fStLbl) + '</span>') : ''))
+                    : '<span class="muted">None</span>';
+                  return '<tr>' +
+                    '<td>' + studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail || '') + '</div></td>' +
+                    '<td>' + esc(progSub) + '</td>' +
+                    '<td>' + esc(qReq) + '</td>' +
+                    '<td>' + fundCell + '</td>' +
+                    '<td><span class="' + stCls + '">' + esc(statusWords(st)) + '</span></td>' +
+                    '<td class="num muted">' + esc(r.submittedAt || '—') + '</td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>'
+        : '<p class="muted" style="margin:6px 0 0">No TA applications submitted for ' + esc(yearName(cid)) + ' yet.</p>';
+
+      const a5FundedTableHtml = fundedRows.length
+        ? '<div style="margin-top:6px;overflow-x:auto">' +
+            '<table class="mini-table" id="a5FundedStudentsTable">' +
+              '<thead><tr><th>Funded Student</th><th>Program</th><th>Funded Quarters</th><th>Coverage</th><th>Status</th></tr></thead>' +
+              '<tbody>' +
+                fundedRows.map(r => {
+                  const st = String(r.state || 'UNASSIGNED').toUpperCase();
+                  const stLbl = fundedStateLabels[st] || statusWords(st);
+                  const stCls = (st === 'COVERED' || st === 'EXEMPT') ? 'tag ok' : ((st === 'DOUBLE_BOOKED' || st === 'DECLINED_NEEDS_REPLACEMENT') ? 'tag alert' : 'tag in-progress');
+                  const qList = Array.isArray(r.fundedQuarters) && r.fundedQuarters.length ? r.fundedQuarters.join(', ') : '—';
+                  const covTxt = Number(r.coveredCount || 0) + ' / ' + Number(r.totalCount || 0) + ' covered' +
+                    (Array.isArray(r.assignedCourses) && r.assignedCourses.length ? (' (' + r.assignedCourses.join(', ') + ')') : '');
+                  return '<tr>' +
+                    '<td>' + studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + (r.studentEmail ? ('<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>') : '') + '</td>' +
+                    '<td>' + esc(r.program || '—') + '</td>' +
+                    '<td><strong>' + esc(qList) + '</strong></td>' +
+                    '<td class="muted">' + esc(covTxt) + '</td>' +
+                    '<td><span class="' + stCls + '">' + esc(stLbl) + '</span></td>' +
+                  '</tr>';
+                }).join('') +
+              '</tbody>' +
+            '</table>' +
+          '</div>'
+        : '<p class="muted" style="margin:6px 0 0">No guaranteed-funding students recorded for ' + esc(yearName(cid)) + ' yet.</p>';
+
       return '<div class="task-tools-stack">' +
-        '<div class="task-tool-card" id="subCallForApps">' +
+        '<div class="task-tool-card" id="subA5Applications">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">Call for Student TA Applications (' + esc(yearName(cid)) + ')</span>' +
+            '<span class="task-tool-title">TA Applications (' + esc(yearName(cid)) + ')</span>' +
             '<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap">' +
               portalMismatchTag +
+              '<span class="tag' + (Number(appSum.submittedCount || 0) > 0 ? ' ok' : '') + '">' + Number(appSum.submittedCount || 0) + ' submitted' + (Number(appSum.draftCount || 0) ? (' · ' + Number(appSum.draftCount || 0) + ' draft') : '') + '</span>' +
               '<span class="tag">' + esc(cyc.App_Due_Date ? ('Due ' + cyc.App_Due_Date) : 'Due date not set') + '</span>' +
             '</span>' +
           '</div>' +
-          '<p class="muted" style="margin:0 0 6px">Direct application link for students: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></p>' +
-          '<div class="actions" style="margin-top:0;margin-bottom:8px;gap:6px">' +
-            '<a class="btn btn-nav" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(appUrl + '?view=workbench&cycle=' + encodeURIComponent(cid) + '&tab=applications#applications') + '"' + tipAttrs('Opens the Workbench on its Applications tab, which lists every submitted and draft TA application for ' + yearName(cid) + '.') + '>Open Incoming Applications on Workbench ↗</a>' +
+          '<div class="actions" style="margin-top:0;margin-bottom:6px;gap:6px">' +
+            '<a class="btn btn-nav" id="viewIncomingAppsBtn" target="_blank" rel="noopener" href="' + esc(wbAppsHref) + '"' + tipAttrs('Opens the full Workbench Applications table for ' + yearName(cid) + ' to verify funding letters, edit seniority, or inspect criteria.') + '>Open Full Applications on Workbench ↗</a>' +
             '<button type="button" class="btn btn-copy" id="copyApplyLinkBtn" onclick="copyCallForAppsLink()"' + tipAttrs('Copies the link to the Student TA Application Form to your clipboard.') + '>📋 Copy Form Link</button>' +
             '<button type="button" class="btn btn-copy" id="copyApplyEmailBtn" onclick="copyCallForAppsEmail()"' + tipAttrs('Copies the ready-to-send graduate student listserv email announcement (including the application dates, the ASE Document link and the TA application link) to your clipboard.') + '>📋 Copy Announcement</button>' +
             renderStatusSpan('callForAppsMsg') +
           '</div>' +
-          '<label for="callForAppsDraft">Copy-Ready Email Announcement to Graduate Student Listserv</label>' +
-          '<textarea id="callForAppsDraft" rows="10" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(draftText) + '</textarea>' +
+          a5AppsTableHtml +
+        '</div>' +
+        '<div class="task-tool-card" id="subA5FundedStudents">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Guaranteed-Funding Students (' + esc(yearName(cid)) + ')</span>' +
+            '<span class="tag' + (fundedRows.length && fundedRows.every(r => r.state === 'COVERED' || r.state === 'EXEMPT') ? ' ok' : '') + '">' + fundedRows.length + ' funded student' + (fundedRows.length === 1 ? '' : 's') + '</span>' +
+          '</div>' +
+          a5FundedTableHtml +
+        '</div>' +
+        '<div class="task-tool-card" id="subCallForApps">' +
+          '<div class="task-tool-hdr">' +
+            '<span class="task-tool-title">Call for Applications Announcement &amp; Go-Live Checklist</span>' +
+            '<span class="muted" style="font-size:11.5px">Direct link: <a target="_blank" rel="noopener" class="portal-link" href="' + esc(applyUrl) + '">' + esc(applyUrl) + ' ↗</a></span>' +
+          '</div>' +
+          '<details class="sub-acc" id="subCallForAppsDraftAcc">' +
+            '<summary>Copy-Ready Email Announcement to Graduate Student Listserv</summary>' +
+            '<div style="margin-top:6px">' +
+              '<label for="callForAppsDraft" class="sr-only">Copy-Ready Email Announcement to Graduate Student Listserv</label>' +
+              '<textarea id="callForAppsDraft" rows="10" style="font-size:12px;line-height:1.45;font-family:inherit">' + esc(draftText) + '</textarea>' +
+            '</div>' +
+          '</details>' +
           '<details class="sub-acc" id="subGoLiveAppsChecklist"' + checklistOpen + ' ontoggle="SUB_DETAILS_OPEN.subGoLiveAppsChecklist=this.open">' +
             '<summary>Go-Live Checklist: Opening the Call for Applications <span class="muted">(' + readyCount + '/' + checklistItems.length + ' ready)</span></summary>' +
             '<div class="sync-checklist" style="margin-top:6px">' +
@@ -2636,35 +2757,96 @@
     }
 
     function buildQuarterlyNoticesToolsHtml(t, d) {
+      const appUrl = (d && d.appUrl) || '';
       const cyc = (d && d.cycle) || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim();
       const qList = [cyc.Quarter_AU, cyc.Quarter_WI, cyc.Quarter_SP].map(q => String(q || '').trim()).filter(Boolean);
       const byQ = (t && t.byQuarter) || {};
-      const rowsHtml = qList.map(qCode => {
-        const sl = byQ[qCode] || {};
-        const qDone = Number(sl.done || 0);
-        const qTot = Number(sl.total || 0);
-        const qReady = Number(sl.readyToSend || 0);
-        const qProp = Number(sl.proposed || 0);
-        const qPct = Number(sl.pct || 0);
+      const cal = (d && d.academicCalendar) || {};
+
+      // Wave AZ-3a: Show ONLY the current quarter, one row per course (Q5 compact table style).
+      function matchQuarterInList(candidate) {
+        const c = String(candidate || '').trim().toUpperCase();
+        if (!c) return '';
+        const exact = qList.find(q => q.toUpperCase() === c);
+        if (exact) return exact;
+        const cPref = c.slice(0, 2);
+        const cYr = (c.match(/(\d{2})$/) || [])[1] || '';
+        return qList.find(q => {
+          const qu = q.toUpperCase();
+          const qYr = (qu.match(/(\d{2})$/) || [])[1] || '';
+          return qu.slice(0, 2) === cPref && (!cYr || !qYr || qYr === cYr);
+        }) || '';
+      }
+
+      let curQ = '';
+      if (typeof WORKFLOW_QUARTER_FILTER !== 'undefined' && WORKFLOW_QUARTER_FILTER && WORKFLOW_QUARTER_FILTER !== 'ALL') {
+        curQ = matchQuarterInList(WORKFLOW_QUARTER_FILTER);
+      }
+      if (!curQ && cal.matchesActiveCycle) {
+        curQ = matchQuarterInList(cal.quarterShort || cal.quarterCode || cal.evalWindowQuarter);
+      }
+      if (!curQ) {
+        curQ = matchQuarterInList(cal.quarterShort || cal.quarterCode || cal.evalWindowQuarter);
+      }
+      if (!curQ) {
+        curQ = qList.find(q => byQ[q] && Number(byQ[q].total || 0) > 0) || qList[0] || '';
+      }
+
+      const sl = (curQ && byQ[curQ]) ? byQ[curQ] : {};
+      const courses = Array.isArray(sl.courses) ? sl.courses : [];
+      const qDone = Number(sl.done || 0);
+      const qTot = Number(sl.total || 0);
+      const wbUrl = appUrl ? (appUrl + '?view=workbench' + (cid ? ('&cycle=' + encodeURIComponent(cid)) : '')) : '';
+
+      const courseStatusLabel = {
+        SENT: 'Sent',
+        PARTIAL: 'Partially sent',
+        READY_TO_NOTIFY: 'Ready to notify',
+        PROPOSED: 'Proposed'
+      };
+
+      const rowsHtml = courses.map(c => {
+        const st = String(c.status || 'PROPOSED').toUpperCase();
+        const stLbl = courseStatusLabel[st] || statusWords(st);
+        const stCls = st === 'SENT' ? 'tag ok' : (st === 'PARTIAL' || st === 'READY_TO_NOTIFY' ? 'tag in-progress' : 'tag');
+        const instrCell = c.instructorName
+          ? (esc(c.instructorName) + (c.instructorEmail ? ('<div class="muted" style="font-size:11px">' + esc(c.instructorEmail) + '</div>') : ''))
+          : (c.instructorEmail ? esc(c.instructorEmail) : '<span class="muted">—</span>');
+        const taList = Array.isArray(c.tas) ? c.tas : [];
+        const taCell = taList.length
+          ? taList.map(ta => {
+              const link = ta.email ? studentProfileLink(ta.name || ta.email, ta.email, appUrl) : esc(ta.name || 'TBD');
+              return '<div>' + link + '</div>';
+            }).join('')
+          : '<span class="muted">—</span>';
+        const sentCell = c.lastSentAt ? esc(c.lastSentAt) : '<span class="muted">—</span>';
+        const actionCell = wbUrl
+          ? ('<a target="_blank" rel="noopener" class="portal-link" href="' + esc(wbUrl) + '">Workbench ↗</a>')
+          : '<span class="muted">—</span>';
         return '<tr>' +
-          '<td><strong>' + esc(qCode) + '</strong></td>' +
-          '<td class="num"><strong>' + qDone + ' / ' + qTot + '</strong> (' + qPct + '%)</td>' +
-          '<td class="num">' + qReady + '</td>' +
-          '<td class="num">' + qProp + '</td>' +
-          '<td class="muted">' + esc(sl.detail || 'No planned assignments') + '</td>' +
+          '<td><strong>' + esc(c.courseCode || '—') + '</strong></td>' +
+          '<td>' + instrCell + '</td>' +
+          '<td>' + taCell + '</td>' +
+          '<td><span class="' + stCls + '">' + esc(stLbl) + '</span>' + (c.totalCount > 1 ? (' <span class="muted" style="font-size:11px">(' + Number(c.notifiedCount || 0) + '/' + Number(c.totalCount || 0) + ')</span>') : '') + '</td>' +
+          '<td class="num">' + sentCell + '</td>' +
+          '<td>' + actionCell + '</td>' +
         '</tr>';
       }).join('');
+
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subQuarterlyNotices">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">Course &amp; Instructor Notices by Quarter</span>' +
-            '<span class="tag' + (Number(t.total || 0) > 0 && Number(t.done || 0) >= Number(t.total || 0) ? ' ok' : '') + '">' + Number(t.done || 0) + ' / ' + Number(t.total || 0) + ' sent</span>' +
+            '<span class="task-tool-title">Course &amp; Instructor Notices — ' + esc(curQ || 'Current Quarter') + '</span>' +
+            '<span class="tag' + (qTot > 0 && qDone >= qTot ? ' ok' : '') + '">' + qDone + ' / ' + qTot + ' sent (' + courses.length + ' course' + (courses.length === 1 ? '' : 's') + ')</span>' +
           '</div>' +
-          '<p class="muted" style="margin:0 0 8px">Run before each quarter begins: select the quarter\'s rows on the Workbench and click <strong>Send Course Notices</strong> to email each TA and instructor (CC instructor) with the course assignment and private weekly TA timesheet link.</p>' +
-          '<table class="mini-table">' +
-            '<thead><tr><th>Quarter</th><th>Notices Sent</th><th>Ready to Notify</th><th>Proposed</th><th>Status</th></tr></thead>' +
-            '<tbody>' + (rowsHtml || '<tr><td colspan="5" class="muted">No quarters are set up for this academic year.</td></tr>') + '</tbody>' +
-          '</table>' +
+          '<p class="muted" style="margin:0 0 6px">Showing <strong>' + esc(curQ || 'the current quarter') + '</strong> (one row per course). Select rows on the Workbench and click <strong>Send Course Notices</strong> to email each TA and instructor.</p>' +
+          '<div style="overflow-x:auto">' +
+            '<table class="mini-table" id="q1CurrentQuarterTable">' +
+              '<thead><tr><th>Course</th><th>Instructor</th><th>TA(s)</th><th>Status</th><th>Last Sent</th><th>Action</th></tr></thead>' +
+              '<tbody>' + (rowsHtml || '<tr><td colspan="6" class="muted">No planned course assignments for ' + esc(curQ || 'this quarter') + ' yet.</td></tr>') + '</tbody>' +
+            '</table>' +
+          '</div>' +
         '</div>' +
       '</div>';
     }
@@ -3027,12 +3209,21 @@
     function buildAnnualGradReviewToolsHtml(t, d) {
       const appUrl = (d && d.appUrl) || '';
       const gr = (d && d.gradReviewSummary) || {};
+      const grLinks = (d && d.gradReviewLinks) || {};
+      const programBaseUrl = safeHref(grLinks.programUrl || '');
       const ar = (gr.annualReview && typeof gr.annualReview === 'object') ? gr.annualReview : ((t && t.breakdown) || {});
       const total = Number(ar.total || 0);
       const cycleYr = gr.cycleYear || ar.cycleYear || '';
       const cycleLbl = cycleYr ? ('Spring ' + cycleYr) : 'Current annual review';
-      const rows = Array.isArray(ar.rows) ? ar.rows : [];
-      const hasLaunched = Boolean(ar.hasLaunchedReviews || total > 0);
+      const allRows = Array.isArray(ar.rows) ? ar.rows : [];
+      const launchedRows = Array.isArray(ar.launchedRows) ? ar.launchedRows : allRows.filter(r => r && r.reviewId);
+      const submittedRows = Array.isArray(ar.submittedRows)
+        ? ar.submittedRows
+        : launchedRows.filter(r => {
+            const st = String((r && r.status) || '').toUpperCase();
+            return Boolean(st) && st !== 'NOT_STARTED' && st !== 'STUDENT_PENDING' && st !== 'ON_LEAVE' && st !== 'EXEMPT';
+          });
+      const pendingRows = launchedRows.filter(r => String((r && r.status) || '').toUpperCase() === 'STUDENT_PENDING');
       const errHtml = gr.error
         ? '<p class="cf-alert" style="margin:0 0 6px;font-size:12px">Graduate Review read notice: ' + esc(gr.error) + '</p>'
         : '';
@@ -3044,6 +3235,7 @@
         STUDENT_PENDING: 'Awaiting student',
         RESPONSE_PENDING: 'Awaiting student response',
         STUDENT_ACK_PENDING: 'Awaiting student sign-off',
+        PDF_GENERATING: 'Generating PDF',
         ESCALATED: 'Overdue / escalated',
         NOT_STARTED: 'Not started yet'
       };
@@ -3051,54 +3243,94 @@
 
       const summaryPills =
         '<div style="display:flex;flex-wrap:wrap;gap:6px 10px;margin:0 0 8px;font-size:12px">' +
+          '<span class="tag ok">Submitted: ' + submittedRows.length + '</span>' +
           '<span class="tag ok">Completed: ' + Number(ar.completed || 0) + '</span>' +
           '<span class="tag">Ready for decision: ' + Number(ar.programPending || 0) + '</span>' +
           '<span class="tag">Awaiting advisor: ' + Number(ar.advisorPending || 0) + '</span>' +
           '<span class="tag">Awaiting student: ' + Number(ar.studentPending || 0) + '</span>' +
-          '<span class="tag">Awaiting sign-off: ' + Number(ar.responsePending || 0) + '</span>' +
           (Number(ar.escalated || 0) > 0 ? ('<span class="tag alert">Escalated: ' + Number(ar.escalated || 0) + '</span>') : '') +
-          '<span class="tag">Records released: ' + Number(ar.recordsReleased || 0) + '</span>' +
         '</div>';
 
-      const preLaunchNote = (!hasLaunched && rows.length)
-        ? '<p class="muted" style="margin:0 0 8px">Annual reviews for ' + esc(cycleLbl) + ' have not opened yet. Showing the ' + rows.length + ' active graduate student' + (rows.length === 1 ? '' : 's') + ' scheduled for this academic year.</p>'
-        : '<p class="muted" style="margin:0 0 8px">One row per student from the Graduate Review spreadsheet. Confidential student responses are never read here.<span class="uw-adv-only"> Tabs read: <code>Students</code>, <code>Reviews</code> (A:N) and <code>Feedback_Records</code>.</span></p>';
+      function reviewHrefFor(r) {
+        if (!programBaseUrl) return '';
+        if (r && r.reviewId) {
+          const sep = programBaseUrl.indexOf('?') === -1 ? '?' : '&';
+          return programBaseUrl + sep + 'review=' + encodeURIComponent(r.reviewId);
+        }
+        return programBaseUrl;
+      }
 
-      const rowsHtml = rows.map(r => {
+      const submittedRowsHtml = submittedRows.map(r => {
         const stCode = String(r.status || 'NOT_STARTED').toUpperCase();
         const stLbl = reviewStatusLabels[stCode] || statusWords(stCode) || stCode;
-        const stTagCls = stCode === 'COMPLETED' ? 'tag ok' : (stCode === 'ESCALATED' ? 'tag alert' : (stCode === 'PROGRAM_PENDING' ? 'tag in-progress' : 'tag'));
+        const stTagCls = stCode === 'COMPLETED' ? 'tag ok' : (stCode === 'ESCALATED' ? 'tag alert' : (stCode === 'PROGRAM_PENDING' || stCode === 'ADVISOR_PENDING' ? 'tag in-progress' : 'tag'));
         const progSub = [r.program, r.subfield].filter(Boolean).join(' · ') || '—';
         const typeLbl = reviewTypeLabels[String(r.type || 'ANNUAL').toUpperCase()] || (r.type || 'Annual');
-        const stuLink = r.studentEmail
-          ? (studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>')
-          : esc(r.studentName || '—');
+        const fullRevUrl = reviewHrefFor(r);
+        const stuNameCell = fullRevUrl
+          ? ('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(fullRevUrl) + '"' + tipAttrs('Open the full Annual Review page for ' + (r.studentName || r.studentEmail || 'this student') + '.') + '>' + esc(r.studentName || r.studentEmail || '—') + ' ↗</a>' +
+              (r.studentEmail ? ('<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>') : ''))
+          : (r.studentEmail
+              ? (studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>')
+              : esc(r.studentName || '—'));
+        const actionCell = fullRevUrl
+          ? ('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(fullRevUrl) + '"' + tipAttrs('Open full review on the Annual Review page in a new tab.') + '>Open Review ↗</a>')
+          : '<span class="muted">—</span>';
         return '<tr>' +
-          '<td>' + stuLink + '</td>' +
+          '<td>' + stuNameCell + '</td>' +
           '<td>' + esc(progSub) + '</td>' +
           '<td>' + esc(typeLbl) + '</td>' +
           '<td style="font-size:11.5px">' + esc(r.advisors || '—') + '</td>' +
           '<td><span class="' + stTagCls + '">' + esc(stLbl) + '</span></td>' +
-          '<td class="num">' + esc(r.dueDate || '—') + '</td>' +
-          '<td class="num">' + esc(r.recordReleasedAt || '—') + '</td>' +
+          '<td>' + actionCell + '</td>' +
         '</tr>';
       }).join('');
+
+      const emptyMsg = launchedRows.length
+        ? ('No students have submitted their annual review yet for ' + esc(cycleLbl) + ' (' + pendingRows.length + ' awaiting student submission).')
+        : ('No annual reviews have been submitted yet for ' + esc(cycleLbl) + '.');
+
+      const notSubmittedList = launchedRows.length ? pendingRows : allRows;
+      const scheduledDetailsHtml = (!submittedRows.length && notSubmittedList.length)
+        ? '<details class="sub-acc" id="a7ScheduledStudentsAcc">' +
+            '<summary>' + (launchedRows.length ? ('Awaiting student submission (' + notSubmittedList.length + ')') : ('Active graduate students scheduled for ' + esc(cycleLbl) + ' (' + notSubmittedList.length + ')')) + '</summary>' +
+            '<div style="overflow-x:auto;margin-top:6px">' +
+              '<table class="mini-table">' +
+                '<thead><tr><th>Student</th><th>Program / Subfield</th><th>Advisor(s)</th><th>Status</th></tr></thead>' +
+                '<tbody>' +
+                  notSubmittedList.map(r => {
+                    const stCode = String(r.status || 'NOT_STARTED').toUpperCase();
+                    const stLbl = reviewStatusLabels[stCode] || statusWords(stCode) || stCode;
+                    const progSub = [r.program, r.subfield].filter(Boolean).join(' · ') || '—';
+                    return '<tr>' +
+                      '<td>' + (r.studentEmail ? studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) : esc(r.studentName || '—')) + '</td>' +
+                      '<td>' + esc(progSub) + '</td>' +
+                      '<td style="font-size:11.5px">' + esc(r.advisors || '—') + '</td>' +
+                      '<td><span class="tag">' + esc(stLbl) + '</span></td>' +
+                    '</tr>';
+                  }).join('') +
+                '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</details>'
+        : '';
 
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subAnnualGradReview">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">Annual Review of Graduate Students (' + esc(cycleLbl) + ')</span>' +
-            '<span class="tag' + (total > 0 && Number(ar.completed || 0) >= total ? ' ok' : '') + '">' + Number(ar.completed || 0) + ' / ' + total + ' completed</span>' +
+            '<span class="task-tool-title">Submitted Annual Reviews (' + esc(cycleLbl) + ')</span>' +
+            '<span class="tag' + (total > 0 && Number(ar.completed || 0) >= total ? ' ok' : '') + '">' + submittedRows.length + ' submitted · ' + Number(ar.completed || 0) + ' / ' + total + ' completed</span>' +
           '</div>' +
           errHtml +
           summaryPills +
-          preLaunchNote +
+          '<p class="muted" style="margin:0 0 6px">One row per student with a submitted review. Click a student or <strong>Open Review ↗</strong> to view the full review page.<span class="uw-adv-only"> Confidential student responses are never read here.</span></p>' +
           '<div style="overflow-x:auto">' +
             '<table class="mini-table" id="a7AnnualReviewTable">' +
-              '<thead><tr><th>Student</th><th>Program / Subfield</th><th>Type</th><th>Advisor(s)</th><th>Status</th><th>Due Date</th><th>Record Released</th></tr></thead>' +
-              '<tbody>' + (rowsHtml || '<tr><td colspan="7" class="muted">No graduate students or annual reviews found for ' + esc(cycleLbl) + '.</td></tr>') + '</tbody>' +
+              '<thead><tr><th>Student</th><th>Program / Subfield</th><th>Type</th><th>Advisor(s)</th><th>Status</th><th>Action</th></tr></thead>' +
+              '<tbody>' + (submittedRowsHtml || '<tr><td colspan="6" class="muted">' + emptyMsg + '</td></tr>') + '</tbody>' +
             '</table>' +
           '</div>' +
+          scheduledDetailsHtml +
         '</div>' +
       '</div>';
     }
@@ -3162,27 +3394,28 @@
         const stCode = String(p.status || 'NOT_STARTED').toUpperCase();
         const stText = pageStatusLabels[stCode] || statusWords(stCode) || stCode;
         const pillCls = stCode === 'NOT_MY_COURSE' ? 'tag alert' : (stCode === 'SUBMITTED' ? 'tag ok' : (stCode === 'SENT' || stCode === 'DRAFT' ? 'tag in-progress' : 'tag'));
-        const emailCell = p.emails
-          ? esc(p.emails)
+        const emailParts = String(p.emails || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+        const emailCell = emailParts.length
+          ? emailParts.map(em => '<div>' + esc(em) + '</div>').join('')
           : '<span class="cf-alert">No address</span>';
         const stuList = Array.isArray(p.students) ? p.students : [];
         const stuCell = stuList.length
-          ? ('<strong>' + stuList.length + '</strong>: ' + stuList.map(x => {
+          ? stuList.map(x => {
               const link = x.email ? studentProfileLink(x.name || x.email, x.email, appUrl) : esc(x.name || '—');
               const meta = x.program ? (' <span class="muted">(' + esc(x.program) + (x.section ? (', sec ' + esc(x.section)) : '') + ')</span>') : '';
               const adv = x.advisee ? ' <span class="tag">advisee</span>' : '';
-              return link + meta + adv;
-            }).join('; '))
+              return '<div class="q4-stu-line">' + link + meta + adv + '</div>';
+            }).join('')
           : (stCode === 'NOT_STARTED' ? '<span class="muted">None (closes at launch)</span>' : '<span class="muted">None</span>');
         const dateCell = p.submittedAt
           ? ('Submitted ' + esc(p.submittedAt))
           : (p.dueDate ? ('Due ' + esc(p.dueDate)) : (slice.due ? ('Due ' + esc(slice.due)) : '—'));
         return '<tr>' +
-          '<td><strong>' + esc(p.offering || '—') + '</strong>' + (p.instructors ? ('<div class="muted" style="font-size:11.5px">' + esc(p.instructors) + '</div>') : '') + '</td>' +
-          '<td style="font-size:11.5px">' + emailCell + '</td>' +
-          '<td style="font-size:12px">' + stuCell + '</td>' +
-          '<td><span class="' + pillCls + '">' + esc(stText) + '</span></td>' +
-          '<td class="num" style="font-size:11.5px">' + dateCell + '</td>' +
+          '<td class="q4-col-course"><strong>' + esc(p.offering || '—') + '</strong>' + (p.instructors ? ('<div class="muted" style="font-size:11.5px">' + esc(p.instructors) + '</div>') : '') + '</td>' +
+          '<td class="q4-col-email" style="font-size:11.5px">' + emailCell + '</td>' +
+          '<td class="q4-col-students" style="font-size:12px">' + stuCell + '</td>' +
+          '<td class="q4-col-status"><span class="' + pillCls + '">' + esc(stText) + '</span></td>' +
+          '<td class="q4-col-date num" style="font-size:11.5px">' + dateCell + '</td>' +
         '</tr>';
       }).join('');
 
@@ -3193,7 +3426,7 @@
       return '<div class="task-tools-stack">' +
         '<div class="task-tool-card" id="subCourseFeedback">' +
           '<div class="task-tool-hdr">' +
-            '<span class="task-tool-title">Check Before Launch — Course Feedback Pages</span>' +
+            '<span class="task-tool-title">Course Feedback Pages</span>' +
             qTabsHtml +
           '</div>' +
           errHtml +
@@ -3401,7 +3634,7 @@
         const viewedCid = String((d.cycle && d.cycle.Cycle_ID) || ACTIVE_CYCLE_ID || '').trim();
         const wbUrl = workbenchUrl(appUrl, viewedCid);
         const applyPreviewUrl = appUrl + '?view=apply' + (viewedCid ? ('&cycle=' + encodeURIComponent(viewedCid)) : '');
-        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(applyPreviewUrl) + '"' + tipAttrs('Opens the Student TA Application Form for ' + yearName(viewedCid) + ' in a new tab (the academic year you are looking at on Launch).') + '>Open Student Application Form →</a>');
+        actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(applyPreviewUrl) + '"' + tipAttrs('Opens the Student TA Application Form for ' + yearName(viewedCid) + ' in a new tab (the academic year you are looking at on MyAnthGrad).') + '>Open Student Application Form →</a>');
         actions.push('<button type="button" class="btn btn-preview" onclick="openTaskPanel(\'prepareCycle\',\'subLegacy\');loadLedgerQueue()"' + tipAttrs('Opens task A2 and lists the funding ledger entries waiting to be verified, so you can check the funding letters and approve autumn, winter and spring funding.') + '>▸ Preview Funding Ledger Queue <span class="fresh-meta">· ' + esc(fr.legacyFundingLabel || 'never synced') + '</span></button>');
         actions.push('<a target="_blank" rel="noopener" class="btn btn-nav" href="' + esc(wbUrl) + '"' + tipAttrs('Opens the Workbench in a new tab to review submitted applications, funding verification status, and missing CV alerts.') + '>Open Workbench to Verify →</a>');
         resources.push({ label: 'ASE Part I Sections C &amp; D', url: appUrl + '?view=ase-doc&section=C' });
@@ -3615,7 +3848,7 @@
           setMsg('publishAseMsg', plain, 'bad');
           if (typeof uwToast === 'function') uwToast(plain, { type: 'bad' });
         })
-        .publishAseDocumentSnapshot(cycleId, 'Published from Launch');
+        .publishAseDocumentSnapshot(cycleId, 'Published from MyAnthGrad');
     }
 
     async function sendMidQuarterInvitesFromLaunch(btn) {
@@ -4607,12 +4840,12 @@
       // Wave AQ2: the banner's status strip names the academic year and Live or Safe Mode, so it follows the data.
       if (typeof uwShellReplaceStatusStrip === 'function') uwShellReplaceStatusStrip(d.statusStripHtml);
       if (typeof uwShellSyncCycleLinks === 'function') uwShellSyncCycleLinks(d.cycle.Cycle_ID);
-      const nextDocTitle = 'Launch ' + yearName(d.cycle.Cycle_ID) + ' — TA Allocation — UW Anthropology';
+      const nextDocTitle = 'MyAnthGrad ' + yearName(d.cycle.Cycle_ID) + ' — TA Allocation — UW Anthropology';
       document.title = nextDocTitle;
       const hdrLiveEl = document.getElementById('hdrLiveIndicator');
       if (hdrLiveEl) {
         hdrLiveEl.innerHTML = (!d.safeModeActive && !d.isDryRunCycle)
-          ? buildLiveIndicatorHtml('Launch for ' + yearName(d.cycle.Cycle_ID))
+          ? buildLiveIndicatorHtml('MyAnthGrad for ' + yearName(d.cycle.Cycle_ID))
           : '';
       }
       const wfYrEl = document.getElementById('workflowYearLabel');
@@ -4661,7 +4894,7 @@
       if (stFc && stFc.alert) {
         setGlobalBanner('alert', 'Curriculum Forecast Gap: ' + stFc.detail + '. Open the ASE Document Editor to map courses.');
       } else if (d.promotedFromCycleId && !d.safeModeActive && !d.isDryRunCycle) {
-        setGlobalBanner('ok', 'Academic year ' + yearName(d.promotedFromCycleId) + ' was promoted to live ' + ACTIVE_CYCLE_ID + '. Launch now shows ' + ACTIVE_CYCLE_ID + '.');
+        setGlobalBanner('ok', 'Academic year ' + yearName(d.promotedFromCycleId) + ' was promoted to live ' + ACTIVE_CYCLE_ID + '. MyAnthGrad now shows ' + ACTIVE_CYCLE_ID + '.');
       } else {
         setGlobalBanner('', '');
       }
@@ -4683,7 +4916,7 @@
           primaryIds[item.cycleId] = true;
           const isAct = item.cycleId === ACTIVE_CYCLE_ID;
           const shortLbl = entry.role + ': ' + yearName(item.cycleId) + (item.quartersLabel ? (' (' + item.quartersLabel + ')') : '');
-          const tip = 'Show ' + item.label + ' on Launch and in the links to the Workbench.';
+          const tip = 'Show ' + item.label + ' on MyAnthGrad and in the links to the Workbench.';
           btns.push('<button type="button" class="cycle-btn' + (isAct ? ' active' : '') + '" data-cycle-id="' + esc(item.cycleId) + '" data-launch-action="switch-year"' + tipAttrs(tip) + '>' + esc(shortLbl) + '</button>');
         });
         const extraCycles = (sw.cycles || []).filter(c => c && c.cycleId && !primaryIds[c.cycleId]);
@@ -5204,7 +5437,7 @@
         const prevCycle = (res && res.previousCycleId) || '';
         ACTIVE_CYCLE_ID = activeNow;
         document.body.setAttribute('data-cycle', activeNow);
-        const switchedTitle = 'Launch ' + yearName(activeNow) + ' — TA Allocation — UW Anthropology';
+        const switchedTitle = 'MyAnthGrad ' + yearName(activeNow) + ' — TA Allocation — UW Anthropology';
         document.title = switchedTitle;
         if (DASH) {
           DASH.activePortalCycleId = activeNow;
@@ -5216,7 +5449,7 @@
         }
         if (msgEl) {
           msgEl.className = 'status-line ok';
-          msgEl.textContent = 'The live academic year is now ' + yearName(activeNow) + '. Refreshing Launch...';
+          msgEl.textContent = 'The live academic year is now ' + yearName(activeNow) + '. Refreshing MyAnthGrad...';
         }
         const safeNote = (res && res.safeModeEmailOnly)
           ? ' (Note: Safe Mode is still on.)'
@@ -5760,7 +5993,7 @@
           const skel = document.getElementById('launchSkeleton');
           if (skel) skel.style.display = 'none';
           setBtnBusy(busyTarget, false);
-          setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load Launch') : ('Launch could not load: ' + e.message));
+          setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load MyAnthGrad') : ('MyAnthGrad could not load: ' + e.message));
         });
       if (shouldBypass) runner.getLaunchDashboardDataFresh(ACTIVE_CYCLE_ID || null);
       else runner.getLaunchDashboardData(ACTIVE_CYCLE_ID || null);

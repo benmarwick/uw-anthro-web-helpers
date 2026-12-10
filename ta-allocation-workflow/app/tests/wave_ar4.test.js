@@ -139,7 +139,7 @@ test('AR4: TA Allocation participant pages use plain wording, expanded GPC/ASE, 
   assert(!sb.includes('TA_Evaluations'), 'TaEvalSandboxPage hides internal tab name');
   assert(!sb.includes('Assignments.Eval_Status'), 'TaEvalSandboxPage hides column name');
   assert(sb.includes('uwHumanStatus(actualStatus)'), 'TaEvalSandboxPage humanizes status codes');
-  assert(sb.includes('Launch task Q5'), 'TaEvalSandboxPage uses Launch task Q5 casing');
+  assert(sb.includes('MyAnthGrad task Q5'), 'TaEvalSandboxPage uses MyAnthGrad task Q5 casing');
 });
 
 test('AR4: TA Allocation emails, services, and AR Part 1 leftovers use plain wording', () => {

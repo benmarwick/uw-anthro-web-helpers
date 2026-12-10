@@ -124,6 +124,8 @@ test('AY-2 & AY-6: buildGradReviewLaunchMetrics_ emits Q4 per-course pages & exc
   assert(fnA7Start !== -1 && fnEnd > fnA7Start);
   const uiCtx = {
     esc: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    safeHref: (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : ''),
+    tipAttrs: () => '',
     statusWords: (s) => String(s || ''),
     studentProfileLink: (name) => '<a>' + name + '</a>',
     WORKFLOW_QUARTER_FILTER: 'ALL',
@@ -132,7 +134,7 @@ test('AY-2 & AY-6: buildGradReviewLaunchMetrics_ emits Q4 per-course pages & exc
   };
   vm.createContext(uiCtx);
   vm.runInContext(launchHtml.slice(fnA7Start, fnEnd), uiCtx);
-  const a7Html = uiCtx.buildAnnualGradReviewToolsHtml({}, { appUrl: 'https://example.test', gradReviewSummary: m });
+  const a7Html = uiCtx.buildAnnualGradReviewToolsHtml({}, { appUrl: 'https://example.test', gradReviewLinks: { programUrl: 'https://example.test/gr?view=program' }, gradReviewSummary: m });
   assert(a7Html.includes('id="a7AnnualReviewTable"') && a7Html.includes('Alice Student'));
   const q4Html = uiCtx.buildCourseFeedbackToolsHtml({}, { appUrl: 'https://example.test', cycle, gradReviewSummary: m });
   assert(q4Html.includes('id="q4CheckBeforeLaunchTable"') && q4Html.includes('ANTH 501 A') && q4Html.includes('data-launch-action="q4-preview-quarter"'));

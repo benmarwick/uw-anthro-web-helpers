@@ -509,7 +509,7 @@ test('E-PROF-1: EvaluationBridge enriches timeline cells with eval/timesheet/job
 test('E-PROF-2: StudentProfilePage renders direct MyGrad buttons or quiet notice, collapsible eligibility accordions, and timeline icons', () => {
   const html = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(html.includes('MyGrad Student Page ↗') && html.includes('MyGrad Transcript ↗'));
-  assert(html.includes('Sync MyGrad IDs on Launch to enable direct link'));
+  assert(html.includes('Sync MyGrad IDs on MyAnthGrad to enable direct link'));
   assert(!html.includes('p.mygradListUrl'), 'StudentProfilePage must not fall back to generic mygradListUrl');
   assert(html.includes('<details class="elig-acc">'));
   assert(html.includes('slot.evalPdfUrl') && html.includes('slot.timesheetUrl') && html.includes('slot.jobDescPdfUrl'));

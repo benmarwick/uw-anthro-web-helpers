@@ -36,7 +36,7 @@ function doGet(e) {
     }
     if (view === 'program') {
       if (!canOpenProgramPage_(eUser)) return roleGate_('program', eUser);
-      return page_('Program', 'Annual Review', {});
+      return page_('Program', 'Annual Review', { reviewId: gprReviewIdParam_(p) });
     }
     if (view === 'gpa-todos') {
       if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);
@@ -81,6 +81,14 @@ function gprStudentFilterParam_(params) {
 function gprReleaseTabParam_(params) {
   const raw = String((params && params.tab) || '').trim().toLowerCase();
   return ['comments', 'missing', 'followups', 'records'].indexOf(raw) !== -1 ? raw : '';
+}
+
+/* Wave AZ-2: optional review parameter for Annual Review (?view=program&review=<Review_ID>)
+   so clicking a student row in A7 opens and scrolls directly to that student's full review. */
+function gprReviewIdParam_(params) {
+  const raw = String((params && params.review) || '').trim();
+  if (!raw || raw.length > 64) return '';
+  return /^[A-Za-z0-9._-]+$/.test(raw) ? raw : '';
 }
 
 function page_(file, title, data) {
@@ -495,7 +503,7 @@ function uwShellGroups_(taBase, gprBase, cycleParam) {
     {
       label: 'TA Allocation',
       links: [
-        { id: 'launch', app: 'ta', label: 'Launch', href: taBase + '?view=launch' + yearPart, tip: 'Annual and quarterly task list for the coordinator' },
+        { id: 'launch', app: 'ta', label: 'MyAnthGrad', href: taBase + '?view=launch' + yearPart, tip: 'Annual and quarterly task list for the coordinator' },
         { id: 'workbench', app: 'ta', label: 'Workbench', href: taBase + '?view=workbench' + yearPart, tip: 'Review TA applications, edit assignments and send offers' },
         { id: 'curation', app: 'ta', label: 'ASE Editor', href: taBase + '?view=curation' + yearPart, tip: 'ASE Document Editor: approve faculty course updates and publish the ASE Document' }
       ]

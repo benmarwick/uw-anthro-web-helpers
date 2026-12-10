@@ -713,6 +713,14 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
       recordReleasedAt: releasedRecordByEmail[em] || ''
     };
   });
+  annualReviewRows.sort(function (a, b) {
+    return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+  });
+  // Wave AZ-2: separate submitted reviews (past STUDENT_PENDING) from all launched reviews and pre-launch active students.
+  const annualSubmittedRows = annualReviewRows.filter(function (r) {
+    const st = String(r.status || '').toUpperCase();
+    return Boolean(st) && st !== 'NOT_STARTED' && st !== 'STUDENT_PENDING' && st !== 'ON_LEAVE' && st !== 'EXEMPT';
+  });
   // When no annual reviews have started yet for the cycle, include active graduate students as NOT_STARTED.
   const annualStudentPreviewRows = annualReviewRows.length
     ? annualReviewRows
@@ -867,6 +875,8 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
       escalated: escalated,
       recordsReleased: recordsReleased,
       hasLaunchedReviews: reviews.length > 0,
+      launchedRows: annualReviewRows,
+      submittedRows: annualSubmittedRows,
       rows: annualStudentPreviewRows
     },
     courseFeedback: {
@@ -1834,14 +1844,70 @@ function buildLaunchStageMetrics_(datasets) {
     let qSent = 0;
     let qReady = 0;
     let qProp = 0;
+    const courseMap = {};
     qAsgs.forEach(function (a) {
-      if (isQ1CourseNotified(a)) {
+      const notified = isQ1CourseNotified(a);
+      const st = String(a.Assignment_Status || 'PROPOSED').toUpperCase().trim();
+      if (notified) {
         qSent++;
       } else {
-        const st = String(a.Assignment_Status || '').toUpperCase().trim();
         if (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING') qReady++;
         else qProp++;
       }
+      // Wave AZ-3a: Group Q1 course notices one row per course for the current-quarter table.
+      const code = String(a.Course_Code || 'Unassigned').trim() || 'Unassigned';
+      const cKey = code.toUpperCase().replace(/\s+/g, ' ');
+      if (!courseMap[cKey]) {
+        courseMap[cKey] = {
+          courseCode: code,
+          quarter: qCode,
+          instructorName: '',
+          instructorEmail: '',
+          tas: [],
+          notifiedCount: 0,
+          readyCount: 0,
+          totalCount: 0,
+          lastSentAt: ''
+        };
+      }
+      const cRec = courseMap[cKey];
+      const instrName = String(a.Instructor_Name || '').trim();
+      const instrEmail = String(a.Instructor_Email || '').trim();
+      if (!cRec.instructorName && instrName) cRec.instructorName = instrName;
+      if (!cRec.instructorEmail && instrEmail) cRec.instructorEmail = instrEmail;
+      const taName = String(a.TA_Name || '').trim();
+      const taEmail = String(a.TA_Email || '').trim().toLowerCase();
+      cRec.tas.push({
+        name: taName || taEmail || 'TBD',
+        email: taEmail,
+        status: st,
+        notified: notified
+      });
+      cRec.totalCount++;
+      if (notified) cRec.notifiedCount++;
+      else if (st === 'READY_TO_NOTIFY' || st === 'CHANGE_PENDING') cRec.readyCount++;
+      const sentIso = toIsoDateOrEmpty_(a.Last_Email_Sent_At);
+      if (sentIso && sentIso > cRec.lastSentAt) cRec.lastSentAt = sentIso;
+    });
+    const qCourses = Object.keys(courseMap).map(function (k) {
+      const c = courseMap[k];
+      let cStatus = 'PROPOSED';
+      if (c.totalCount > 0 && c.notifiedCount >= c.totalCount) cStatus = 'SENT';
+      else if (c.notifiedCount > 0) cStatus = 'PARTIAL';
+      else if (c.readyCount > 0) cStatus = 'READY_TO_NOTIFY';
+      return {
+        courseCode: c.courseCode,
+        quarter: c.quarter,
+        instructorName: c.instructorName,
+        instructorEmail: c.instructorEmail,
+        tas: c.tas,
+        notifiedCount: c.notifiedCount,
+        totalCount: c.totalCount,
+        status: cStatus,
+        lastSentAt: c.lastSentAt
+      };
+    }).sort(function (a, b) {
+      return String(a.courseCode || '').localeCompare(String(b.courseCode || ''));
     });
     const qTot = qAsgs.length;
     const qPend = Math.max(0, qTot - qSent);
@@ -1854,6 +1920,7 @@ function buildLaunchStageMetrics_(datasets) {
       readyToSend: qReady,
       proposed: qProp,
       pct: qP,
+      courses: qCourses,
       detail: qSent + '/' + qTot + ' course notices sent' +
         (qReady ? (' · ' + qReady + ' ready to notify') : '') +
         (qProp ? (' · ' + qProp + ' proposed') : ''),
@@ -4902,6 +4969,182 @@ function removeBusinessHoursPrewarmTrigger() {
   return { ok: true, removed: removed };
 }
 
+/**
+ * Wave AZ-1: Compact Applications + Guaranteed-Funding Students summary for the A5 unfold on MyAnthGrad.
+ * Pure helper built strictly from already-loaded tab arrays (zero extra spreadsheet reads).
+ */
+function buildLaunchApplicationsSummary_(applications, cycle, guaranteedCoverage, fundingLedger, incomingStudents) {
+  const cyc = cycle || {};
+  const cycleId = String(cyc.Cycle_ID || '').trim();
+  const qAu = String(cyc.Quarter_AU || 'AU').trim();
+  const qWi = String(cyc.Quarter_WI || 'WI').trim();
+  const qSp = String(cyc.Quarter_SP || 'SP').trim();
+  const isYes = function (v) {
+    const s = String(v || '').trim().toUpperCase();
+    return s === 'YES' || s === 'TRUE' || s === '1' || s === 'Y';
+  };
+
+  const cycApps = (Array.isArray(applications) ? applications : []).filter(function (a) {
+    return a && (!cycleId || !a.Cycle_ID || String(a.Cycle_ID).trim() === cycleId);
+  });
+
+  let submittedCount = 0;
+  let draftCount = 0;
+  const appRows = cycApps.map(function (a) {
+    const st = String(a.Status || 'DRAFT').trim().toUpperCase();
+    if (st === 'SUBMITTED') submittedCount++;
+    else if (st === 'DRAFT') draftCount++;
+    const em = String(a.Student_Email || '').trim().toLowerCase();
+    const fullName = (String(a.First_Name || '').trim() + ' ' + String(a.Last_Name || '').trim()).trim() || em || '—';
+    const availQuarters = [];
+    if (isYes(a.Avail_AU)) availQuarters.push(qAu);
+    if (isYes(a.Avail_WI)) availQuarters.push(qWi);
+    if (isYes(a.Avail_SP)) availQuarters.push(qSp);
+    const verSt = String(a.Funding_Verification_Status || '').trim().toUpperCase();
+    const hasVer = verSt === 'GPC_VERIFIED' || verSt === 'AUTO_VERIFIED';
+    const fundedQuarters = [];
+    if (hasVer ? isYes(a.Verified_Funded_AU) : isYes(a.Self_Funded_AU)) fundedQuarters.push(qAu);
+    if (hasVer ? isYes(a.Verified_Funded_WI) : isYes(a.Self_Funded_WI)) fundedQuarters.push(qWi);
+    if (hasVer ? isYes(a.Verified_Funded_SP) : isYes(a.Self_Funded_SP)) fundedQuarters.push(qSp);
+    return {
+      studentName: fullName,
+      studentEmail: em,
+      program: String(a.Program || '').trim(),
+      subfield: String(a.Subfield || '').trim(),
+      status: st,
+      availQuarters: availQuarters,
+      fundedQuarters: fundedQuarters,
+      fundingStatus: verSt || (fundedQuarters.length ? 'UNVERIFIED' : ''),
+      submittedAt: toIsoDateOrEmpty_(a.Submitted_At) || toIsoDateOrEmpty_(a.Updated_At) || ''
+    };
+  });
+  appRows.sort(function (a, b) {
+    const sa = a.status === 'SUBMITTED' ? 0 : 1;
+    const sb = b.status === 'SUBMITTED' ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+  });
+
+  // Aggregate guaranteed-funding students (one row per student)
+  const fundedMap = {};
+  const obligations = (guaranteedCoverage && Array.isArray(guaranteedCoverage.obligations)) ? guaranteedCoverage.obligations : [];
+  obligations.forEach(function (ob) {
+    if (!ob) return;
+    const em = String(ob.studentEmail || '').trim().toLowerCase();
+    const key = em || String(ob.studentName || '').trim().toLowerCase();
+    if (!key) return;
+    if (!fundedMap[key]) {
+      fundedMap[key] = {
+        studentName: String(ob.studentName || em || '—').trim(),
+        studentEmail: em,
+        program: String(ob.program || '').trim(),
+        fundedQuarters: [],
+        coveredCount: 0,
+        totalCount: 0,
+        states: {},
+        verificationStatus: String(ob.verificationStatus || '').trim().toUpperCase(),
+        assignedCourses: []
+      };
+    }
+    const rec = fundedMap[key];
+    const qLbl = String(ob.quarterLabel || ob.quarterKey || '').trim();
+    if (qLbl && rec.fundedQuarters.indexOf(qLbl) === -1) rec.fundedQuarters.push(qLbl);
+    rec.totalCount++;
+    const st = String(ob.state || 'UNASSIGNED').trim().toUpperCase();
+    rec.states[st] = true;
+    if (st === 'COVERED' || st === 'DOUBLE_BOOKED' || st === 'EXEMPT') rec.coveredCount++;
+    if (Array.isArray(ob.assignedCourses) && ob.assignedCourses.length) {
+      ob.assignedCourses.forEach(function (cc) {
+        const tag = qLbl ? (qLbl + ': ' + cc) : cc;
+        if (rec.assignedCourses.indexOf(tag) === -1) rec.assignedCourses.push(tag);
+      });
+    }
+  });
+
+  // Fallback when guaranteedCoverage.obligations wasn't populated (e.g. direct unit tests): include verified ledger/incoming rows.
+  if (!obligations.length) {
+    (Array.isArray(fundingLedger) ? fundingLedger : []).forEach(function (lr) {
+      if (!lr) return;
+      if (cycleId && lr.Cycle_ID && String(lr.Cycle_ID).trim() !== cycleId) return;
+      const qs = [];
+      if (isYes(lr.Funded_AU)) qs.push(qAu);
+      if (isYes(lr.Funded_WI)) qs.push(qWi);
+      if (isYes(lr.Funded_SP)) qs.push(qSp);
+      if (!qs.length) return;
+      const em = String(lr.Student_Email || '').trim().toLowerCase();
+      const key = em || String(lr.Student_Name || '').trim().toLowerCase();
+      if (!key || fundedMap[key]) return;
+      fundedMap[key] = {
+        studentName: String(lr.Student_Name || em || '—').trim(),
+        studentEmail: em,
+        program: String(lr.Program || '').trim(),
+        fundedQuarters: qs,
+        coveredCount: 0,
+        totalCount: qs.length,
+        states: { UNASSIGNED: true },
+        verificationStatus: String(lr.Verification_Status || 'UNVERIFIED').trim().toUpperCase(),
+        assignedCourses: []
+      };
+    });
+    (Array.isArray(incomingStudents) ? incomingStudents : []).forEach(function (inc) {
+      if (!inc) return;
+      if (cycleId && inc.Cycle_ID && String(inc.Cycle_ID).trim() !== cycleId) return;
+      const qs = [];
+      if (isYes(inc.Funded_AU)) qs.push(qAu);
+      if (isYes(inc.Funded_WI)) qs.push(qWi);
+      if (isYes(inc.Funded_SP)) qs.push(qSp);
+      if (!qs.length) return;
+      const em = String(inc.Email_Or_Pending_ID || '').trim().toLowerCase();
+      const nm = (String(inc.First_Name || '').trim() + ' ' + String(inc.Last_Name || '').trim()).trim() || em;
+      const key = em || nm.toLowerCase();
+      if (!key || fundedMap[key]) return;
+      fundedMap[key] = {
+        studentName: nm,
+        studentEmail: em,
+        program: String(inc.Program || '').trim(),
+        fundedQuarters: qs,
+        coveredCount: 0,
+        totalCount: qs.length,
+        states: { INCOMING_NOT_APPLIED: true },
+        verificationStatus: 'INCOMING_ADMIT',
+        assignedCourses: []
+      };
+    });
+  }
+
+  const fundedStudents = Object.keys(fundedMap).map(function (k) {
+    const r = fundedMap[k];
+    let overallState = 'COVERED';
+    if (r.states.DOUBLE_BOOKED) overallState = 'DOUBLE_BOOKED';
+    else if (r.states.DECLINED_NEEDS_REPLACEMENT) overallState = 'DECLINED_NEEDS_REPLACEMENT';
+    else if (r.states.MISSING_APPLICATION) overallState = 'MISSING_APPLICATION';
+    else if (r.states.INCOMING_NOT_APPLIED) overallState = 'INCOMING_NOT_APPLIED';
+    else if (r.coveredCount < r.totalCount) overallState = 'UNASSIGNED';
+    else if (r.states.EXEMPT && r.coveredCount === r.totalCount && !r.states.COVERED) overallState = 'EXEMPT';
+    return {
+      studentName: r.studentName,
+      studentEmail: r.studentEmail,
+      program: r.program,
+      fundedQuarters: r.fundedQuarters,
+      coveredCount: r.coveredCount,
+      totalCount: r.totalCount,
+      state: overallState,
+      verificationStatus: r.verificationStatus,
+      assignedCourses: r.assignedCourses
+    };
+  }).sort(function (a, b) {
+    return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+  });
+
+  return {
+    totalCount: appRows.length,
+    submittedCount: submittedCount,
+    draftCount: draftCount,
+    applications: appRows,
+    fundedStudents: fundedStudents
+  };
+}
+
 function buildLaunchDashboardData_(cycleId) {
   const opts = arguments.length > 1 ? arguments[1] : null;
   // Wave AQ9: time the steps of this load for the staff timing readout.
@@ -5436,6 +5679,7 @@ function buildLaunchDashboardData_(cycleId) {
     },
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
+    applicationsSummary: buildLaunchApplicationsSummary_(applications, normalizedCycle, fullCoverage, fundingLedger, incomingStudents),
     metrics: payloadMetrics,
     annualOffers: payloadMetrics.annualOffers,
     advisorAudit: advisorAudit,
@@ -6821,6 +7065,7 @@ if (typeof module !== 'undefined' && module.exports) {
     launchQuarterSeasonYearKey_,
     buildGradReviewLaunchMetrics_,
     buildGradReviewLinks_,
+    buildLaunchApplicationsSummary_,
     buildLaunchAnnualOffersSummary_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,

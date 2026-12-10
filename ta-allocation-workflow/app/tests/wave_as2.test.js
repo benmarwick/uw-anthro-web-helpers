@@ -560,7 +560,7 @@ test('AS1: the editor shows one next step, worked out from requests, coverage an
 
   const allDone = { requests: [approvedEarlier], forecastCoverage: covered };
   const doneHtml = editor.buildEditorNextStepHtml(allDone, '2026-12-06T18:00:00.000Z');
-  assert(doneHtml.includes('continue on Launch. The ASE Document for 2027-28 is published and no request is waiting.'));
+  assert(doneHtml.includes('continue on MyAnthGrad. The ASE Document for 2027-28 is published and no request is waiting.'));
   assert(!doneHtml.includes('invite applicants'), 'The card does not guess which Launch task comes next');
   assert(doneHtml.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28"'), 'The link opens Launch for the year, with no task named');
 
@@ -913,7 +913,7 @@ test('AS1: without a calendar step, the Workbench next step is the earliest unfi
 
   const toRank = workbench.workbenchNextStep({ workbenchApplications: [submitted, submitted, { status: 'DRAFT' }], assignments: [] });
   assert.strictEqual(toRank.tab, 'applications');
-  assert.strictEqual(toRank.text, '2 applications are in and no TA has been assigned yet. The ranking is run on Launch.');
+  assert.strictEqual(toRank.text, '2 applications are in and no TA has been assigned yet. The ranking is run on MyAnthGrad.');
   assert.strictEqual(toRank.launchSection, 'rankAndSendOffers');
 
   const coursesShort = workbench.workbenchNextStep({
@@ -930,7 +930,7 @@ test('AS1: without a calendar step, the Workbench next step is the earliest unfi
 
   const nothingWaiting = workbench.workbenchNextStep({ workbenchApplications: [submitted], assignments: [{ Assignment_Status: 'ACCEPTED' }], analytics: { courseFill: [{ gap: 0 }] } });
   assert.strictEqual(nothingWaiting.tab, 'assignments');
-  assert.strictEqual(nothingWaiting.text, 'Nothing on this page is waiting for you. Launch shows the next step for the year.');
+  assert.strictEqual(nothingWaiting.text, 'Nothing on this page is waiting for you. MyAnthGrad shows the next step for the year.');
 });
 
 test('AS3: funding letters not yet read come before the checks, and the filter, the count and the card agree', () => {
@@ -972,7 +972,7 @@ test('AS1: the next-step card names the step, offers its tab only from another t
   assert(workbench.card.innerHTML.startsWith('<strong>Next step:</strong> 1 application is in and no TA has been assigned yet.'));
   // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="switch-tab" + delegated listener
   assert(workbench.card.innerHTML.includes('data-wb-action="switch-tab" data-tab="applications">Show Applications</button>'));
-  assert(workbench.card.innerHTML.includes('target="_top" href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on Launch →</a>'));
+  assert(workbench.card.innerHTML.includes('target="_top" href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on MyAnthGrad →</a>'));
 
   workbench.setActiveTab('applications');
   workbench.renderWorkbenchNextStep(data);
@@ -1071,8 +1071,8 @@ test('AS3: status menus and tags show words while the saved code stays the same'
 test('AS3: an empty list says why and links to the ranking on Launch', () => {
   const workbench = loadWorkbenchPage({ appUrl: 'https://example.test/exec' });
   const none = workbench.assignmentsEmptyStateHtml(0);
-  assert(none.startsWith('No TA has been assigned yet for this academic year. The ranking is run on Launch: '));
-  assert(none.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on Launch →</a>'));
+  assert(none.startsWith('No TA has been assigned yet for this academic year. The ranking is run on MyAnthGrad: '));
+  assert(none.includes('href="https://example.test/exec?view=launch&amp;cycle=2027-28&amp;section=rankAndSendOffers">Run the ranking on MyAnthGrad →</a>'));
   assert.strictEqual(workbench.assignmentsEmptyStateHtml(36), 'No assignments match these filters.', 'A filter that matches nothing is not sent to Launch');
   const page = readApp('WorkbenchPage.html');
   assert(page.includes("'). ' + launchRankingLinkHtml() + '</div>') +"), 'The Course Fill row with no ranked applicants links there too');
@@ -1137,7 +1137,7 @@ test('AS3: a seniority difference is settled in the application row, not in the 
   // Wave AW Part 1 (SEC-04): refactored inline onclick to data-wb-action="save-seniority" + delegated listener
   assert(box.includes('data-wb-action="save-seniority" data-app-id="APP-1">Save seniority</button>'));
   assert(box.includes('If the application is right and the record is out of date, leave it as it is'));
-  assert(box.includes('only when the ranking is run again on Launch'));
+  assert(box.includes('only when the ranking is run again on MyAnthGrad'));
   assert.strictEqual(workbench.seniorityCheckFormHtml({ applicationId: 'APP-5' }), '', 'No box when the application and the record agree');
 
   const save = pageFunction('WorkbenchPage.html', 'saveApplicationSeniority');

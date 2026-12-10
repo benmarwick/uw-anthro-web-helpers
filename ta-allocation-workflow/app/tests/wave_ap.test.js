@@ -149,7 +149,7 @@ test('AP2: setGlobalBanner shows an error even after the banner was hidden, and 
   assert(!/gb\.style\.display\s*=\s*'none'/.test(html), 'No code may hide #globalBanner with an inline style');
   assert(!/getElementById\('globalBanner'\)[\s\S]{0,80}\.className\s*=/.test(html.replace(fnSrc, '')),
     'Every banner write must go through setGlobalBanner');
-  assert(html.includes("setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load Launch')"));
+  assert(html.includes("setGlobalBanner('alert', typeof uwPlainError === 'function' ? uwPlainError(e, 'load MyAnthGrad')"));
   assert(html.includes("setGlobalBanner('alert', 'Could not update workflow status: ' + e.message)"));
 });
 
@@ -1173,7 +1173,7 @@ testAsync('AP9: the participant pages ask staff to confirm by name before sendin
   ['OfferConfirmPage.html', 'MidQuarterCheckInPage.html', 'JobDescriptionPage.html'].forEach(fileName => {
     const html = readApp(fileName);
     assert(html.includes('Viewing as staff, not as '), fileName + ' must show the staff banner');
-    assert(html.includes('Back to Launch'), fileName + ' must link back to Launch');
+    assert(html.includes('Back to MyAnthGrad'), fileName + ' must link back to MyAnthGrad');
     assert(/target="_top" href="' \+ esc\((d|DATA|JD)\.launchUrl\)/.test(html), fileName + ' must open Launch in the top window');
   });
 });
