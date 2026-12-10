@@ -473,20 +473,25 @@
 
   function nextStageCardHtml() {
     var m = reviewMeta();
+    var isSelfStage = R.stage === 'student' || R.stage === 'ack';
+    var forClause = isSelfStage ? '' : (' for <strong>' + esc(R.studentName) + '</strong>');
+    var heading = R.stage === 'ack'
+      ? 'All done. Thank you.'
+      : ('Thank you — ' + esc(m.stageLabel) + ' Submitted');
     var body = '';
     if (R.stage === 'student' && m.isAnnual) {
-      body = '<strong>Next step — Faculty Advisor:</strong> Your annual review report has been routed to your faculty advisor(s). Meet with your advisor before they submit their Advisor Evaluation. You will receive an email when your final Annual Review letter is ready for acknowledgement.';
+      body = '<strong>Thank you for reflecting on your year.</strong> Your annual review report has been routed to your faculty advisor(s). You can reopen this link or print a copy before meeting with your advisor. You will receive an email when your final Annual Review letter is ready for acknowledgement.';
     } else if (R.stage === 'student') {
-      body = '<strong>Next step — Faculty Advisor:</strong> Your quarterly check-in has been sent to your faculty advisor for review. You will receive a read-only summary email once they complete their part.';
+      body = '<strong>Thank you for reflecting on your quarter.</strong> Your quarterly check-in has been sent to your faculty advisor for review. You can reopen this link or print a copy before meeting with your advisor, and you will receive a read-only summary email once they complete their part.';
     } else if (R.stage === 'advisor' && m.isAnnual) {
       body = '<strong>Next step — Graduate Program Coordinator (GPC):</strong> Your advisor evaluation for ' + esc(R.studentName) + ' has been sent to the GPC for subfield calibration and final letter review. Once released, ' + esc(R.studentName) + ' will receive a link to acknowledge the letter.';
     } else if (R.stage === 'advisor') {
       body = '<strong>Next step:</strong> Your check-in for ' + esc(R.studentName) + ' is saved. If you chose <em>escalate</em>, it has been routed to the Graduate Program Coordinator (GPC); otherwise a read-only summary email has been sent to the student.';
     } else {
-      body = '<strong>All done — Archiving to PDF:</strong> Your acknowledgement is recorded. The final Annual Review PDF will be generated and archived to Google Drive shortly, and a copy will be emailed to you and your advisor(s).';
+      body = '<strong>All done. Thank you.</strong> Your acknowledgement is recorded. The final Annual Review PDF will be generated and archived to Google Drive shortly, and a copy will be emailed to you and your advisor(s).';
     }
-    return '<div class="uw-next-card"><h2 style="margin-top:0;border:0">Thank you — ' + esc(m.stageLabel) + ' Submitted</h2>' +
-      '<p>Your <strong>' + esc(m.processName + ' (' + m.stageLabel + ')') + '</strong> for <strong>' + esc(R.studentName) + '</strong> has been saved.</p>' +
+    return '<div class="uw-next-card"><h2 style="margin-top:0;border:0">' + heading + '</h2>' +
+      '<p>Your <strong>' + esc(m.processName + ' (' + m.stageLabel + ')') + '</strong>' + forClause + ' has been saved.</p>' +
       '<p style="margin-bottom:0">' + body + '</p></div>';
   }
 
@@ -521,8 +526,8 @@
           (of.entryQuarter ? ' · entered ' + esc(of.entryQuarter) : '') + ' · advisor' + ((of.advisors || []).length === 1 ? '' : 's') + ': ' + esc((of.advisors || []).join(', ') || 'none recorded') +
           ' · committee chair: ' + esc(of.chair || 'none recorded') + (of.gsr ? ' · GSR: ' + esc(of.gsr) : '') + (of.leaveEnds ? ' · on leave until ' + esc(of.leaveEnds) : '') + '</div>';
         var mg = pre.mygrad || {};
-        h += '<div class="note"><strong>From MyGrad:</strong> candidacy ' + esc(mg.candidacyDate || 'not yet') + ' · ANTH 800 credits ' + esc(mg.anth800Credits || 0) +
-          ' · doctoral committee ' + esc(mg.hasDocComm || '?') + ' · UW degrees ' + esc(mg.uwDegrees || 'none') + '. Answer the questions in the first box below to confirm or correct this record.</div>';
+        h += '<div class="note"><strong>From MyGrad (pre-filled from UW records — please check and update anything below):</strong> candidacy ' + esc(mg.candidacyDate || 'not yet') + ' · ANTH 800 credits ' + esc(mg.anth800Credits || 0) +
+          ' · doctoral committee ' + esc(mg.hasDocComm || 'not yet recorded') + ' · UW degrees ' + esc(mg.uwDegrees || 'none') + '. Answer the questions in the first box below to confirm or correct this record.</div>';
         if (R.courseFeedback) {
           h += '<details class="ref-panel"><summary><span>▸ Your Course Feedback Record (read-only)</span><span class="muted" style="font-weight:400;font-size:12.5px">Click to expand</span></summary><div class="ref-panel-body">' + recordHtml(R.courseFeedback) + '</div></details>';
         }
@@ -549,6 +554,7 @@
       var advisorFields = R.type === 'ANNUAL' ? ADVISOR_ANNUAL : (m.isMa ? ADVISOR_MA_CHECKIN : ADVISOR_CHECKIN);
       h += section("Your advisor's evaluation", renderReadOnlyFields(R.advisor || {}, advisorFields, ['signatureName'], EXTRA_LABELS));
       if (R.advisingChallenges) h += section("Your advisor's note on advising", nl2br(R.advisingChallenges));
+      h += '<div class="note" role="note"><strong>Take your time with your letter.</strong> Acknowledging below simply confirms that you have read your annual review — it does not mean you agree with everything in it. You are welcome to add a written response (which stays with your review) or request a meeting with your advisor or the Graduate Program Coordinator.</div>';
       h += section('Final rating', esc(R.finalRating)) + section('Your letter', '<div class="card">' + nl2br(R.letterText) + '</div>');
       h += '<div class="note">You can respond in writing, ask to meet the GPC, use informal resolution with the GPC or the Office of the Ombud, and then the College of Arts &amp; Sciences grievance procedure (Policy 3.8).</div>';
     }
@@ -568,7 +574,7 @@
       FIELDS.forEach(function (f) { fMap[f.key] = f; });
       h += '<nav class="sec-jump-bar" aria-label="Form sections"><span class="jump-lbl">Jump to:</span>' +
         STUDENT_ANNUAL_SECTIONS.map(function (s) {
-          return '<a href="#' + s.id + '">' + s.num + '. ' + esc(s.title) + '</a>';
+          return '<a href="#' + s.id + '" data-sec-link="' + s.id + '">' + s.num + '. ' + esc(s.title) + '<span class="sec-done-mark" data-sec-mark="' + s.id + '" style="margin-left:4px;color:#1B5E38;font-weight:700" aria-hidden="true"></span></a>';
         }).join('') + '</nav>';
       formBodyHtml = STUDENT_ANNUAL_SECTIONS.map(function (sec) {
         return '<section class="form-sec-card" id="' + sec.id + '"><h3 class="sec-hd"><span>' + sec.num + '. ' + esc(sec.title) + '</span></h3>' +
@@ -648,9 +654,10 @@
         return;
       }
       var cvWarn = CV_FILE_PENDING ? '\n\nNote: You selected a CV file but have not clicked "Upload CV" yet. Cancel to upload it first, or continue without uploading.' : '';
+      var isSelfSubmit = R.stage === 'student' || R.stage === 'ack';
       uwConfirm({
         title: 'Submit ' + m.stageLabel,
-        message: 'Submit your ' + m.processName + ' (' + m.stageLabel + ') for ' + R.studentName + '? You will not be able to edit it afterwards.' + cvWarn,
+        message: 'Submit your ' + m.processName + ' (' + m.stageLabel + ')' + (isSelfSubmit ? '' : (' for ' + R.studentName)) + '? You will not be able to edit it afterwards.' + cvWarn,
         okText: m.submitLabel
       }).then(function (ok) {
         if (ok) send(true);
@@ -691,6 +698,33 @@
       }).uploadCv(document.getElementById('cvform'));
     };
     setBaseline(injected);
+    if (R.stage === 'student' && R.type === 'ANNUAL') {
+      var updateSectionProgress = function () {
+        var formEl = document.getElementById('form');
+        if (!formEl) return;
+        var cur = collectForm(formEl);
+        var fByKey = {};
+        FIELDS.forEach(function (f) { fByKey[f.key] = f; });
+        STUDENT_ANNUAL_SECTIONS.forEach(function (sec) {
+          var markEl = document.querySelector('[data-sec-mark="' + sec.id + '"]');
+          if (!markEl) return;
+          var reqKeys = sec.keys.filter(function (k) { return fByKey[k] && fByKey[k].req; });
+          var checkKeys = reqKeys.length ? reqKeys : sec.keys;
+          var allDone = checkKeys.length > 0 && checkKeys.every(function (k) {
+            var v = cur[k];
+            if (Array.isArray(v)) return v.length > 0;
+            return String(v == null ? '' : v).trim() !== '';
+          });
+          markEl.textContent = allDone ? '✓' : '';
+        });
+      };
+      var formElForProg = document.getElementById('form');
+      if (formElForProg) {
+        formElForProg.addEventListener('input', updateSectionProgress);
+        formElForProg.addEventListener('change', updateSectionProgress);
+      }
+      updateSectionProgress();
+    }
     AUTOSAVE = setInterval(function () { send(false, true); }, 60000);
   }
 
@@ -757,8 +791,9 @@
         if (typeof nextStageCardHtml === 'function') {
           document.getElementById('main').innerHTML = nextStageCardHtml();
         } else {
+          var isSelfDone = R.stage === 'student' || R.stage === 'ack';
           var label = (typeof reviewMeta === 'function' && typeof esc === 'function')
-            ? '<strong>' + esc(reviewMeta().processName + ' (' + reviewMeta().stageLabel + ')') + '</strong> for <strong>' + esc(R.studentName) + '</strong>'
+            ? '<strong>' + esc(reviewMeta().processName + ' (' + reviewMeta().stageLabel + ')') + '</strong>' + (isSelfDone ? '' : (' for <strong>' + esc(R.studentName) + '</strong>'))
             : (R.stage === 'ack' ? 'acknowledgement' : 'submission');
           document.getElementById('main').innerHTML = '<div class="card"><h2>Thank you</h2><p>Your ' + label + ' is saved. You will receive an email when there is a next step.</p></div>';
         }

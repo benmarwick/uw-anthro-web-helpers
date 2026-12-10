@@ -143,6 +143,7 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
     greeting: profName ? ('Dear ' + profName + ',') : 'Hello,',
     before: beforeParas,
     after: afterParas,
+    closing: 'With thanks,',
     signInNote: 'Open this link while signed in to Google as ' + instrEmail + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
     referenceId: asg.Assignment_ID || (asg.Course_Code + '-' + qShort)
   });
@@ -151,7 +152,7 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
   return {
     templateCode: 'JD-INSTRUCTOR-INVITE',
     to: instrEmail,
-    subject: subjectPrefix + settings.EMAIL_PREFIX_ALLOC + ' Action Needed: Complete TA Job Description — ' + asg.Course_Code + ' (' + qShort + ')',
+    subject: subjectPrefix + settings.EMAIL_PREFIX_ALLOC + ' Action Needed: Complete TA Job Description — ' + asg.Course_Code + ' (' + (qFull || qShort) + ')',
     body: rendered.body,
     htmlBody: rendered.htmlBody,
     senderName: rendered.senderName,
@@ -271,6 +272,49 @@ function sendInstructorJobDescriptionInvite(assignmentId) {
   return res;
 }
 
+/**
+ * Wave AV Part 4 (item 24): Zero-extra-read lookup of the instructor's most recent completed
+ * Job Description for the same course. Strictly copies duties, hours, cadence, expectations,
+ * and feedback plan — NEVER copies prior TA names, emails, notes, or signatures.
+ */
+function findPriorCompletedCourseJd_(allJdRows, courseCode, instrEmail, excludeAssignmentId) {
+  const normCourse = String(courseCode || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const normInstr = String(instrEmail || '').trim().toLowerCase();
+  const exclAid = String(excludeAssignmentId || '').trim();
+  if (!normCourse || !normInstr || !Array.isArray(allJdRows)) return null;
+
+  const matches = allJdRows.filter(function (j) {
+    if (!j) return false;
+    if (String(j.Status || '').trim().toUpperCase() !== 'COMPLETED') return false;
+    if (String(j.Course_Code || '').trim().toUpperCase().replace(/\s+/g, ' ') !== normCourse) return false;
+    if (String(j.Instructor_Email || '').trim().toLowerCase() !== normInstr) return false;
+    if (exclAid && String(j.Assignment_ID || '').trim() === exclAid) return false;
+    return true;
+  });
+  if (!matches.length) return null;
+
+  matches.sort(function (a, b) {
+    const ta = String(a.Instructor_Signed_At || a.TA_Signed_At || '');
+    const tb = String(b.Instructor_Signed_At || b.TA_Signed_At || '');
+    return ta.localeCompare(tb);
+  });
+  const latest = matches[matches.length - 1];
+  let duties = [];
+  try {
+    const parsed = JSON.parse(latest.Duties_JSON || '[]');
+    if (Array.isArray(parsed)) duties = parsed.map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+  } catch (e) {}
+  return {
+    quarter: String(latest.Quarter || '').trim(),
+    cycleId: String(latest.Cycle_ID || '').trim(),
+    duties: duties,
+    weeklyHours: Number(latest.Weekly_Hours || 20) || 20,
+    meetingCadence: String(latest.Meeting_Cadence || '').trim(),
+    expectationsText: String(latest.Expectations_Text || '').trim(),
+    feedbackPlanText: String(latest.Feedback_Plan_Text || '').trim()
+  };
+}
+
 function getJobDescriptionData(token) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
@@ -335,6 +379,9 @@ function getJobDescriptionData(token) {
   const jdDeadline = typeof computeJdDeadlineInfo_ === 'function'
     ? computeJdDeadlineInfo_(asg.Quarter, asg.Contract_Start_Date)
     : { iso: '', firstDayOfClass: '', contractStartDate: String(asg.Contract_Start_Date || ''), label: 'Before first day of class' };
+  const priorCourseJd = (roleInfo.canActAsInstructor && String(effectiveJdStatus || '').toUpperCase() !== 'COMPLETED')
+    ? findPriorCompletedCourseJd_(allJdRows, asg.Course_Code, instrEmail, asg.Assignment_ID)
+    : null;
   return {
     viewerEmail: email,
     role: roleInfo.role,
@@ -347,6 +394,7 @@ function getJobDescriptionData(token) {
     launchUrl: admin ? (getAppUrl_() + '?view=launch') : '',
     deadline: jdDeadline,
     dutyList: DUTY_LIST_,
+    priorCourseJd: priorCourseJd,
     assignment: {
       assignmentId: asg.Assignment_ID,
       cycleId: asg.Cycle_ID,
@@ -448,6 +496,7 @@ function submitInstructorJobDescription(token, payload) {
       ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
       : String(asg.Instructor_Name || 'your course instructor').trim();
     if (rec.TA_Email) {
+      const qFullTa = typeof quarterDisplayName_ === 'function' ? (quarterDisplayName_(asg.Quarter) || asg.Quarter) : asg.Quarter;
       const taGreeting = typeof taFormatGreeting_ === 'function'
         ? taFormatGreeting_(asg.TA_Name, asg.Preferred_First)
         : (firstNameOf_(asg.TA_Name) ? ('Dear ' + firstNameOf_(asg.TA_Name) + ',') : 'Hello,');
@@ -455,7 +504,7 @@ function submitInstructorJobDescription(token, payload) {
         settings: settings,
         greeting: taGreeting,
         before: [
-          epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + asg.Quarter + ')'), et_('.')),
+          epara_(eb_(profName), et_(' has completed the Teaching Assistant Job Description form for '), eb_(asg.Course_Code + ' (' + qFullTa + ')'), et_('.')),
           epara_(
             et_('Please '),
             jdUrl ? el_('review and sign the Teaching Assistant Job Description form', jdUrl) : et_('review and sign the Teaching Assistant Job Description form'),
@@ -470,7 +519,7 @@ function submitInstructorJobDescription(token, payload) {
       });
       sendFormattedTaEmail_({
         to: rec.TA_Email,
-        subject: settings.EMAIL_PREFIX_ALLOC + ' Review & Sign TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
+        subject: settings.EMAIL_PREFIX_ALLOC + ' Review & Sign TA Job Description — ' + asg.Course_Code + ' (' + qFullTa + ')',
         body: jdInvite.body,
         htmlBody: jdInvite.htmlBody,
         senderName: jdInvite.senderName,
@@ -669,13 +718,14 @@ function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
     const doneGreeting = profName && profName !== 'Instructor'
       ? ('Dear ' + profName + (taFirst ? (' and ' + taFirst) : '') + ',')
       : (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,');
+    const qFullDone = typeof quarterDisplayName_ === 'function' ? (quarterDisplayName_(asg.Quarter) || asg.Quarter) : asg.Quarter;
     const doneMail = renderTaAllocEmail_({
       settings: settings,
       greeting: doneGreeting,
       before: [
         epara_(
-          et_('Both parties have signed the Teaching Assistant Job Description form for '),
-          eb_(asg.Course_Code + ' (' + asg.Quarter + ')'),
+          et_('You\'re all set for the first day of class — both of you have signed the Teaching Assistant Job Description form for '),
+          eb_(asg.Course_Code + ' (' + qFullDone + ')'),
           et_('. The signed PDF is attached to this email, and you can also '),
           pdf.url ? el_('open the archived Job Description PDF', pdf.url) : et_('view the archived Job Description PDF'),
           et_(' in UW Anthropology Drive.')
@@ -687,7 +737,7 @@ function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
     });
     sendFormattedTaEmail_({
       to: recipients,
-      subject: settings.EMAIL_PREFIX_ALLOC + ' Completed TA Job Description — ' + asg.Course_Code + ' (' + asg.Quarter + ')',
+      subject: settings.EMAIL_PREFIX_ALLOC + ' Completed TA Job Description — ' + asg.Course_Code + ' (' + qFullDone + ')',
       body: doneMail.body,
       htmlBody: doneMail.htmlBody,
       senderName: doneMail.senderName,

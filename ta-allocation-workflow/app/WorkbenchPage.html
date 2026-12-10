@@ -5225,6 +5225,9 @@
         // and the Graduate Program Advisor. Everyone else sees that an answer exists, not its text.
         const responsesVisible = !WB || WB.midQuarterResponsesVisible !== false;
         const hasResponse = (st === 'SUBMITTED' || st === 'REVIEWED');
+        const checkInReqBadge = (responsesVisible && r.wantsGpcCheckIn)
+          ? '<div style="margin-top:4px"><span class="uw-wf-pill" style="background:#FFF8EB;color:#7C5200;border:1px solid #E6D3A3;font-weight:700" data-tip="This TA checked the box asking for a brief check-in from the Coordinator.">Requested check-in</span></div>'
+          : '';
         const withheldHtml = '<span class="muted" data-tip="TAs are told that only the Graduate Program Coordinator and the Graduate Program Advisor see their responses.">Coordinator and advisor only</span>';
         let wellHtml = '<span class="muted">—</span>';
         if (r.goingWell) wellHtml = '<div style="white-space:pre-line;max-width:260px">' + esc(r.goingWell) + '</div>';
@@ -5262,7 +5265,7 @@
 
         return '<tr>' +
           '<td><strong>' + esc(r.quarter || '—') + '</strong><br>' + courseTipSpan(r.courseCode, true) + '</td>' +
-          '<td>' + taDisplay + '</td>' +
+          '<td>' + taDisplay + checkInReqBadge + '</td>' +
           '<td class="' + stClass + '"><strong>' + esc(stLabel) + '</strong>' + dateNote + '</td>' +
           '<td>' + wellHtml + '</td>' +
           '<td>' + impHtml + '</td>' +

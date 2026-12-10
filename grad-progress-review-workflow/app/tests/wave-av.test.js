@@ -254,3 +254,60 @@ test('AV3-2: Advising To-Dos remembers layout-only state (excluding #todoSearch)
   assert.ok(qaFn.includes("document.getElementById('qaStudentSearch')") && qaFn.includes("populateQuickAddStudents('')"));
   assert.ok(qaFn.includes("uwToast('Saved advising note for ' + stuDisplay + '.'"));
 });
+
+// ============================================================================
+// Wave AV Part 4 Tests — Warmth on Sensitive Pages & Consistent Sign-Offs (27–28)
+// ============================================================================
+
+test('AV4-1: Index.html, FeedbackForm.html, and Home.html warmth & usability improvements', () => {
+  const indexHtml = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.ok(!indexHtml.includes("mg.hasDocComm || '?'"), 'Replaces raw doctoral committee ?');
+  assert.ok(indexHtml.includes("mg.hasDocComm || 'not yet recorded'"));
+  assert.ok(indexHtml.includes('data-sec-mark=') && indexHtml.includes('updateSectionProgress'), 'Sticky 4-section jump bar shows quiet ✓ section progress');
+  assert.ok(indexHtml.includes('isSelfStage') && indexHtml.includes('isSelfSubmit') && indexHtml.includes('isSelfDone'), 'Fixes all three "for [your own name]" bugs');
+  assert.ok(indexHtml.includes("'All done. Thank you.'"), 'Final ack heading reads All done. Thank you.');
+  assert.ok(indexHtml.includes('Thank you for reflecting on your year.'));
+  assert.ok(indexHtml.includes('Take your time with your letter.') && indexHtml.includes('does not mean you agree'), 'Calm rating-neutral intro note on ack stage');
+
+  const cfHtml = fs.readFileSync(path.join(appDir, 'FeedbackForm.html'), 'utf8');
+  assert.ok(cfHtml.includes('data-card-ready') && cfHtml.includes('✓ Ready'), 'Student card header has quiet ✓ Ready badge');
+  assert.ok(cfHtml.includes('cfNextIncompleteBtn') && cfHtml.includes('Next incomplete ↓') && cfHtml.includes('jumpToNextIncompleteCard'));
+
+  const homeHtml = fs.readFileSync(path.join(appDir, 'Home.html'), 'utf8');
+  const webAppGs = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(homeHtml.includes('DATA.nextFeedbackExpectation'), 'Home empty states show expected next course feedback release');
+  assert.ok(webAppGs.includes('nextFeedbackExpectation') && webAppGs.includes('dates.feedbackRelease = activeWindow.release'));
+});
+
+test('AV4-2: CoreEmail.gs AR-8 subject/signoffs, consistent closings (CF-7/CF-8/AR-3/AR-12), and AR-7 byte-identical guarantee', () => {
+  const ctx = loadGprCore();
+  const meta = { firstName: 'Maya', gpcName: 'Ben Marwick', privacyUrl: 'https://example.edu/p', reference: 'REF-1' };
+
+  // AR-8 leads with thanks, stays student-name-free, uses Warmly for student and With thanks for advisor
+  const ar8Stu = ctx.renderEmailTemplate_('AR-8', {
+    studentName: 'Maya Chen', year: 2027, isStudent: true, pdfUrl: 'https://example.edu/pdf', gpcName: 'Ben Marwick'
+  }, meta);
+  assert.ok(ar8Stu.subject.startsWith('[Grad Student Annual Review] Thank you'));
+  assert.ok(!ar8Stu.subject.includes('Maya') && !ar8Stu.subject.includes('Chen'));
+  assert.ok(ar8Stu.text.includes('Warmly,\nBen Marwick'), 'AR-8 student branch closes with Warmly,');
+
+  const ar8Adv = ctx.renderEmailTemplate_('AR-8', {
+    studentName: 'Maya Chen', year: 2027, isStudent: false, pdfUrl: 'https://example.edu/pdf', gpcName: 'Ben Marwick'
+  }, Object.assign({}, meta, { firstName: 'Alex' }));
+  assert.ok(ar8Adv.text.includes('With thanks,\nBen Marwick'), 'AR-8 advisor branch closes with With thanks,');
+
+  // CF-7, CF-8, AR-3, AR-12 sign-offs
+  const cf7 = ctx.renderEmailTemplate_('CF-7', { quarter: 'AUT27', deadlineLong: 'Dec 10, 2027', isAdvisor: true, gpcName: 'Ben Marwick' }, meta);
+  assert.ok(cf7.text.includes('With thanks,\nBen Marwick'));
+  const cf8 = ctx.renderEmailTemplate_('CF-8', { quarter: 'AUT27', deadlineShort: 'Dec 10', deadlineLong: 'Dec 10, 2027', url: 'https://example.edu', gpcName: 'Ben Marwick' }, meta);
+  assert.ok(cf8.text.includes('With thanks,\nBen Marwick'));
+  const ar3 = ctx.renderEmailTemplate_('AR-3', { studentName: 'Maya Chen', studentFirstName: 'Maya', year: 2027, dueShort: 'May 1', dueLong: 'May 1, 2027', url: 'https://example.edu', gpcName: 'Ben Marwick' }, meta);
+  assert.ok(ar3.text.includes('With thanks,\nBen Marwick'));
+  const ar12 = ctx.renderEmailTemplate_('AR-12', { year: 2027, url: 'https://example.edu', gpcName: 'Ben Marwick' }, meta);
+  assert.ok(ar12.text.includes('Warmly,\nBen Marwick'));
+
+  // AR-7 remains byte-for-byte identical regardless of rating
+  const ar7a = ctx.renderEmailTemplate_('AR-7', { ackDueLong: 'June 1, 2027', url: 'https://example.edu', gpcName: 'Ben Marwick', finalRating: 'Satisfactory' }, meta);
+  const ar7b = ctx.renderEmailTemplate_('AR-7', { ackDueLong: 'June 1, 2027', url: 'https://example.edu', gpcName: 'Ben Marwick', finalRating: 'Unsatisfactory' }, meta);
+  assert.deepEqual(ar7a, ar7b);
+});

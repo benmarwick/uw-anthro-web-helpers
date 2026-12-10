@@ -121,3 +121,49 @@ test('AV1-2 & AV1-3: TA Evaluation Index.html harmonizes 12-hour timestamps, sto
   const cleanedJs = m[1].replace(/<\?(?:!=|=)[\s\S]*?\?>/g, '""');
   new vm.Script(cleanedJs, { filename: 'ta-eval-index-av1.js' });
 });
+
+// ============================================================================
+// Wave AV Part 4 Tests — Less Fatigue & More Warmth in TA Evaluation (26 & 28)
+// ============================================================================
+
+test('AV4-1: TA Evaluation post-submit Next TA handoff, Stage 1 Undo + No concerns helper, Stage 2 safety line, and personal thanks', () => {
+  const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(webApp.includes('nextOpenLinks: nextOpenLinks'), 'submitForm returns remaining open links on submit');
+  assert.ok(webApp.includes('html.openLinks = openLinks'), 'renderCompleted_ passes openLinks to CompletedView');
+  assert.ok(webApp.includes('emailed to the instructor, the TA, and the Graduate Program Advisor.'), 'Finalized view names Graduate Program Advisor');
+
+  const indexHtml = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="dutyUndoBar"') && indexHtml.includes('btnUndoDutyBulk') && indexHtml.includes('Cleared '));
+  assert.ok(indexHtml.includes('id="btnInsertNoConcerns"') && indexHtml.includes("'No concerns at this time.'"));
+  assert.ok(indexHtml.includes('This is your space to share context, reflect on what went well'));
+  assert.ok(indexHtml.includes("profName: '<?= row.profName ?>'") && indexHtml.includes("term: '<?= row.term ?>'"));
+  assert.ok(indexHtml.includes('result.nextOpenLinks') && indexHtml.includes('Open next &rarr;'));
+  assert.ok(indexHtml.includes('thank you for wrapping up the quarter with your teaching team.'));
+
+  const compHtml = fs.readFileSync(path.join(appDir, 'CompletedView.html'), 'utf8');
+  assert.ok(compHtml.includes('for teaching together this quarter.') && compHtml.includes('Open next &rarr;'));
+  assert.ok(compHtml.includes('thank you for wrapping up the quarter with your teaching team.'));
+
+  // Verify Index.html JS still compiles cleanly
+  const noNonce = indexHtml.replace(/<script\s+nonce="<\?=\s*nonce\s*\|\|\s*''\s*\?>">/, '<script>');
+  const m = noNonce.match(/<script>([\s\S]*?)<\/script>/i);
+  assert.ok(m);
+  new vm.Script(m[1].replace(/<\?(?:!=|=)[\s\S]*?\?>/g, '""'), { filename: 'ta-eval-index-av4.js' });
+});
+
+test('AV4-2: TA Evaluation EmailEngine personal completion thanks, audience-appropriate sign-offs, and zero em-dashes', () => {
+  const { ctx, sent } = loadEvalEmailCtx();
+
+  ctx.sendProfEvaluationInvite_({ evaluationId: 'E1', token: 't1', courseCode: 'ANTH 101', term: 'Spring 2027', profName: 'Min Kim', profEmail: 'mkim@uw.edu', taName: 'Maya Chen' });
+  ctx.sendTAResponseInvite_({ evaluationId: 'E1', token: 't2', courseCode: 'ANTH 101', term: 'Spring 2027', profName: 'Min Kim', taName: 'Maya Chen', taEmail: 'maya@uw.edu' });
+  ctx.sendCompletionEmail_('mkim@uw.edu', 'maya@uw.edu', null, { evaluationId: 'E1', courseCode: 'ANTH 101', term: 'Spring 2027', profName: 'Min Kim', taName: 'Maya Chen' });
+
+  assert.ok(sent[0].body.includes('With thanks,'), 'Faculty invite closes with With thanks,');
+  assert.ok(sent[1].body.includes('Warmly,'), 'TA invite closes with Warmly,');
+  assert.ok(sent[2].body.includes('Thank you, Prof. Kim and Maya, for teaching together in ANTH 101 this quarter.'));
+  assert.ok(sent[2].body.includes('Warmly,'));
+  sent.forEach(m => {
+    const html = (m.opts && m.opts.htmlBody) || '';
+    assert.ok(!m.subject.includes('\u2014') && !m.body.includes('\u2014') && !html.includes('\u2014'), 'TA Eval emails keep zero em-dashes');
+  });
+});

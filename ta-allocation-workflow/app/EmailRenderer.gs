@@ -294,8 +294,9 @@ function renderTaAllocEmail_(opts) {
   }
 
   // Sign-off clearly naming Graduate Program Coordinator
+  const defaultClosing = String(opts.closing || 'Warmly,').trim();
   const signoffLines = opts.signoff || [
-    'Warmly,',
+    defaultClosing,
     gpcName,
     'Graduate Program Coordinator, Department of Anthropology'
   ];

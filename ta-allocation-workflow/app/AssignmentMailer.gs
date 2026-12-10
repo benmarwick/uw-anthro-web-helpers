@@ -63,43 +63,100 @@ function formatContractStartDate_(rawVal) {
 }
 
 /**
+ * Wave AV Part 4 (item 18): Pure helper to determine whether a student is a first-time
+ * Anthropology TA. Checks BOTH Applications.Prior_TA_Count === 0 (for the cycle or latest
+ * application) AND zero rows in Student_TA_History for this student email.
+ * Snapshotted onto Annual_Offers / Assignments at offer send time so getOfferViewData adds 0 reads.
+ */
+function computeIsFirstTaFlag_(studentEmail, cycleId, appsRows, historyRows) {
+  const email = String(studentEmail || '').trim().toLowerCase();
+  if (!email) return 'NO';
+  const cid = String(cycleId || '').trim();
+  const history = Array.isArray(historyRows) ? historyRows : [];
+  const hasHistory = history.some(function (h) {
+    return String(h && h.Student_Email || '').trim().toLowerCase() === email;
+  });
+  if (hasHistory) return 'NO';
+
+  const apps = Array.isArray(appsRows) ? appsRows : [];
+  const matchingApps = apps.filter(function (a) {
+    return String(a && a.Student_Email || '').trim().toLowerCase() === email;
+  });
+  if (!matchingApps.length) return 'YES';
+  const cycleApp = cid
+    ? matchingApps.find(function (a) { return String(a.Cycle_ID || '').trim() === cid; })
+    : null;
+  const app = cycleApp || matchingApps[matchingApps.length - 1];
+  const priorCount = Number(app && app.Prior_TA_Count);
+  if (!isNaN(priorCount) && priorCount > 0) return 'NO';
+  return 'YES';
+}
+
+function lookupIsFirstTaForStudent_(studentEmail, cycleId, existingFlag) {
+  const cur = String(existingFlag || '').trim().toUpperCase();
+  if (cur === 'YES' || cur === 'NO') return cur;
+  let appsRows = [];
+  let historyRows = [];
+  try {
+    if (typeof readTabObjects_ === 'function' && CONFIG && CONFIG.TABS) {
+      if (CONFIG.TABS.APPLICATIONS) appsRows = readTabObjects_(CONFIG.TABS.APPLICATIONS) || [];
+      if (CONFIG.TABS.HISTORY) historyRows = readTabObjects_(CONFIG.TABS.HISTORY) || [];
+    }
+  } catch (e) {
+    return 'NO';
+  }
+  return computeIsFirstTaFlag_(studentEmail, cycleId, appsRows, historyRows);
+}
+
+/**
  * Pure email builder for Initial (TA-1) and Change (TA-2) TA assignment emails.
  * Uses renderTaAllocEmail_() for minimalist plain-prose formatting (zero tables,
  * zero buttons, zero pre-salutation header, Prof. <Surname> instructor formatting).
  */
 function composeAssignmentEmail_(asg, opts) {
-  const settings = opts.settings || CONFIG;
-  const isChange = Boolean(opts.isChange);
+  const o = opts || {};
+  const settings = o.settings || CONFIG;
+  const isChange = Boolean(o.isChange);
   const taFirst = firstNameOf_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst);
   const profName = typeof formatProfessorName_ === 'function'
     ? formatProfessorName_(asg.Instructor_Name, 'your course instructor')
     : String(asg.Instructor_Name || 'your course instructor').trim();
-  const taGreeting = taFirst
-    ? ('Dear ' + taFirst + ', (cc ' + profName + ' as instructor),')
-    : ('Hello (cc ' + profName + ' as instructor),');
+  const taGreeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst)
+    : (taFirst ? ('Dear ' + taFirst + ',') : 'Hello,');
   const qShort = String(asg.Quarter || '').trim();
-  const qFull = quarterDisplayName_(qShort);
-  const schedPart = asg.Meeting_Schedule ? (asg.Meeting_Schedule + ', ') : '';
+  const qFull = quarterDisplayName_(qShort) || qShort;
+  const schedPart = asg.Meeting_Schedule ? (' (' + asg.Meeting_Schedule + ')') : '';
   const contractStart = formatContractStartDate_(asg.Contract_Start_Date) || 'the contract start date';
-  const timesheetUrl = opts.timesheetUrl || ('https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit');
-  const offerUrl = opts.offerUrl || '';
-  const jobDescUrl = opts.jobDescUrl || '';
+  const timesheetUrl = o.timesheetUrl || ('https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit');
+  const offerUrl = o.offerUrl || '';
+  const jobDescUrl = o.jobDescUrl || '';
+  const isFirstTa = o.isFirstTa === true || String(asg.Is_First_TA || o.isFirstTa || '').trim().toUpperCase() === 'YES';
+  const teachingUwUrl = String(settings.TEACHING_UW_URL || CONFIG.TEACHING_UW_URL || 'https://teaching.washington.edu/').trim();
 
   const subject = settings.EMAIL_PREFIX_ALLOC + ' ' +
     (isChange ? 'Change to your TA assignment' : 'Your TA assignment') +
-    ' for ' + qShort + ' — ' + asg.Course_Code;
+    ' for ' + qFull + ' — ' + asg.Course_Code;
 
   const openingPara = isChange
     ? epara_(
-        et_('I am writing to let you know of a change to your TA assignment for '), eb_(qShort),
-        et_('. Your assignment is now '), eb_(asg.Course_Code),
-        et_(' (' + schedPart + 'the instructor is ' + profName + ').')
+        et_('There has been a change to your TA assignment for '), eb_(qFull),
+        et_(': you will be the TA for '), eb_(asg.Course_Code),
+        et_(' with ' + profName + schedPart + '. ' + profName + ' is copied on this email as the course instructor.')
       )
     : epara_(
-        et_('I am writing to let you know of your TA assignment for '), eb_(qShort),
-        et_('. Your assignment is '), eb_(asg.Course_Code),
-        et_(' (' + schedPart + 'the instructor is ' + profName + ').')
+        et_('You will be the TA for '), eb_(asg.Course_Code),
+        et_(' with ' + profName + ' in '), eb_(qFull),
+        et_(schedPart + '. ' + profName + ' is copied on this email as the course instructor.')
       );
+
+  const firstTaPara = (!isChange && isFirstTa)
+    ? epara_(
+        et_('This is your first TA appointment in Anthropology — welcome to the teaching team. You can explore teaching guides and workshops through '),
+        el_('Teaching@UW', teachingUwUrl),
+        et_('.')
+      )
+    : null;
 
   const taLeadPart = offerUrl
     ? {
@@ -131,10 +188,14 @@ function composeAssignmentEmail_(asg, opts) {
     et_(' before the contract begins. For Denny Hall 4th floor loft desk space in ' + qFull + ', contact ' + settings.DESK_EMAIL + '.')
   );
 
+  const beforeParas = [openingPara];
+  if (firstTaPara) beforeParas.push(firstTaPara);
+  beforeParas.push(taActionPara, instrNotePara, resourcesPara);
+
   const rendered = renderTaAllocEmail_({
     settings: settings,
     greeting: taGreeting,
-    before: [openingPara, taActionPara, instrNotePara, resourcesPara],
+    before: beforeParas,
     after: [
       epara_(
         et_('I hope you both have a satisfying quarter working together. Please reply directly to this email with any questions.')
@@ -402,13 +463,15 @@ function sendAssignmentEmail(payload) {
     const jdToken = asg.Job_Desc_Token || Utilities.getUuid();
     const appUrl = getAppUrl_();
     const offerUrl = appUrl ? (appUrl + '?view=offer&token=' + encodeURIComponent(offerToken)) : '';
+    const isFirstTaFlag = lookupIsFirstTaForStudent_(asg.TA_Email, asg.Cycle_ID || settings.ACTIVE_CYCLE_ID, asg.Is_First_TA);
 
     const msg = composeAssignmentEmail_(asg, {
       settings: settings,
       isChange: isChange,
       timesheetUrl: ts.url,
       offerUrl: offerUrl,
-      jobDescUrl: ''
+      jobDescUrl: '',
+      isFirstTa: isFirstTaFlag === 'YES'
     });
 
     const delivered = sendFormattedTaEmail_({
@@ -436,10 +499,12 @@ function sendAssignmentEmail(payload) {
       Last_Email_Type: msg.templateCode,
       Last_Email_Sent_At: now,
       Updated_At: now,
-      Updated_By: actor
+      Updated_By: actor,
+      Is_First_TA: isFirstTaFlag
     };
     Object.keys(updates).forEach(function (k) {
-      tab.getRange(asg._rowNumber, headers.indexOf(k) + 1).setValue(updates[k]);
+      const colIdx = headers.indexOf(k);
+      if (colIdx !== -1) tab.getRange(asg._rowNumber, colIdx + 1).setValue(updates[k]);
     });
 
     // Record in Offers_History ledger
@@ -624,8 +689,9 @@ function getOfferViewData(token) {
     if (email !== taEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to view this TA offer link.');
     }
+    const settings = typeof getSettings_ === 'function' ? getSettings_() : CONFIG;
     const courseDue = typeof computeOfferDeadlineIso_ === 'function'
-      ? computeOfferDeadlineIso_(asg.Offer_Sent_At || asg.Updated_At || '', false, asg.Contract_Start_Date || '')
+      ? computeOfferDeadlineIso_(asg.Last_Email_Sent_At || asg.Offer_Sent_At || asg.Updated_At || '', false, asg.Contract_Start_Date || '')
       : { iso: '', label: '' };
     return {
       offerKind: 'COURSE',
@@ -643,6 +709,9 @@ function getOfferViewData(token) {
       responseDeadlineLabel: courseDue.label,
       status: asg.Assignment_Status,
       timesheetUrl: asg.Timesheet_URL,
+      isFirstTa: String(asg.Is_First_TA || '').trim().toUpperCase() === 'YES',
+      teachingUwUrl: String((settings && settings.TEACHING_UW_URL) || CONFIG.TEACHING_UW_URL || 'https://teaching.washington.edu/').trim(),
+      gpcName: String((settings && settings.GPC_NAME) || CONFIG.GPC_NAME || 'the Graduate Program Coordinator').trim(),
       // Wave AP9: a staff member has opened a TA personal link.
       viewingAsStaff: Boolean(email !== taEmail && isAdminEmail_(email)),
       participantName: String(asg.TA_Name || taEmail).trim(),
@@ -665,10 +734,11 @@ function getOfferViewData(token) {
   if (email !== stuEmail && !isAdminEmail_(email)) {
     throw new Error('Access denied: you are not authorized to view this TA offer link.');
   }
+  const settingsAnn = typeof getSettings_ === 'function' ? getSettings_() : CONFIG;
   const offeredQuarters = splitAnnualQuarterList_(annualMatch.Offered_Quarters);
   const guaranteedQuarters = splitAnnualQuarterList_(annualMatch.Guaranteed_Funding_Quarters);
   const annualDue = typeof computeOfferDeadlineIso_ === 'function'
-    ? computeOfferDeadlineIso_(annualMatch.Offer_Sent_At || annualMatch.Updated_At || '', true, '')
+    ? computeOfferDeadlineIso_(annualMatch.Sent_At || annualMatch.Offer_Sent_At || annualMatch.Updated_At || '', true, '')
     : { iso: '', label: '' };
   return {
     offerKind: 'ANNUAL',
@@ -684,6 +754,9 @@ function getOfferViewData(token) {
     responseDeadlineLabel: annualDue.label,
     status: String(annualMatch.Offer_Status || 'OFFER_SENT').trim(),
     respondedAt: String(annualMatch.Responded_At || '').trim(),
+    isFirstTa: String(annualMatch.Is_First_TA || '').trim().toUpperCase() === 'YES',
+    teachingUwUrl: String((settingsAnn && settingsAnn.TEACHING_UW_URL) || CONFIG.TEACHING_UW_URL || 'https://teaching.washington.edu/').trim(),
+    gpcName: String((settingsAnn && settingsAnn.GPC_NAME) || CONFIG.GPC_NAME || 'the Graduate Program Coordinator').trim(),
     // Wave AP9: a staff member has opened a student personal link.
     viewingAsStaff: Boolean(email !== stuEmail && isAdminEmail_(email)),
     participantName: String(annualMatch.Student_Name || stuEmail).trim(),
@@ -788,6 +861,115 @@ function composeDeclineAlertEmail_(asg, opts) {
   };
 }
 
+/**
+ * Wave AV Part 4 (item 19): Short confirmation receipt emailed to the student when they
+ * accept or decline an annual or quarterly TA offer (honors Safe Mode via sendFormattedTaEmail_).
+ */
+function composeOfferResponseReceiptEmail_(opts) {
+  const o = opts || {};
+  const settings = o.settings || CONFIG;
+  const decision = String(o.decision || '').trim().toUpperCase();
+  const isAnnual = Boolean(o.isAnnual);
+  const studentEmail = String(o.studentEmail || '').trim();
+  const studentName = String(o.studentName || '').trim();
+  const greeting = typeof taFormatGreeting_ === 'function'
+    ? taFormatGreeting_(studentName, o.preferredFirst || '')
+    : (firstNameOf_(studentName) ? ('Dear ' + firstNameOf_(studentName) + ',') : 'Hello,');
+  const prefix = settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]';
+  const cycleId = String(o.cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
+  const qFull = o.quarter ? (quarterDisplayName_(o.quarter) || String(o.quarter)) : '';
+  const courseCode = String(o.courseCode || '').trim();
+  const profName = o.instructorName
+    ? (typeof formatProfessorName_ === 'function' ? formatProfessorName_(o.instructorName, String(o.instructorName)) : String(o.instructorName))
+    : '';
+  const contractStart = o.contractStartDate ? (formatContractStartDate_(o.contractStartDate) || String(o.contractStartDate)) : '';
+  const timesheetUrl = String(o.timesheetUrl || '').trim();
+  const quartersDisplay = String(o.quartersDisplay || '').trim();
+  const declineReason = String(o.declineReason || '').trim();
+  const isExternalFunding = /funding from elsewhere/i.test(declineReason);
+  const gpcName = String(settings.GPC_NAME || CONFIG.GPC_NAME || 'the Graduate Program Coordinator').trim();
+
+  let subject = '';
+  const before = [];
+  const after = [];
+
+  if (decision === 'ACCEPTED') {
+    if (isAnnual) {
+      subject = prefix + ' Confirmed: Your ' + yearName + ' TA Appointment';
+      before.push(epara_(
+        et_('Thank you — you are confirmed for a TA appointment in UW Anthropology for '),
+        eb_(yearName),
+        quartersDisplay ? et_(' (' + quartersDisplay + ').') : et_('.')
+      ));
+      after.push(epara_(
+        et_('Specific course and instructor assignments will be sent separately before each quarter begins. Reply directly to this email if your plans change or you have any questions.')
+      ));
+    } else {
+      subject = prefix + ' Confirmed: TA for ' + courseCode + (qFull ? (' (' + qFull + ')') : '');
+      before.push(epara_(
+        et_('You are confirmed as TA for '),
+        eb_(courseCode),
+        profName ? et_(' with ' + profName) : et_(''),
+        qFull ? et_(' in ' + qFull + '.') : et_('.')
+      ));
+      before.push(epara_(
+        contractStart ? et_('Your contract starts on ') : et_(''),
+        contractStart ? eb_(contractStart) : et_(''),
+        contractStart ? et_('. ') : et_(''),
+        timesheetUrl ? et_('You can bookmark your ') : et_(''),
+        timesheetUrl ? el_('private weekly TA timesheet', timesheetUrl) : et_(''),
+        timesheetUrl ? et_(' now so it is ready to log hours each week.') : et_('')
+      ));
+      after.push(epara_(
+        et_((profName || 'Your instructor') + ' will next send you the Start-of-Quarter TA Job Description to review and co-sign before classes begin. Reply directly to this email with any questions.')
+      ));
+    }
+  } else {
+    subject = isAnnual
+      ? (prefix + ' Response recorded: ' + yearName + ' TA Appointment Offer')
+      : (prefix + ' Response recorded: ' + courseCode + (qFull ? (' (' + qFull + ')') : '') + ' TA Offer');
+    if (isExternalFunding) {
+      before.push(epara_(
+        et_('Congratulations on your other funding, and thank you for letting us know about your '),
+        isAnnual ? eb_(yearName + ' TA offer') : eb_(courseCode + (qFull ? (' (' + qFull + ')') : '') + ' TA offer'),
+        et_('.')
+      ));
+    } else {
+      before.push(epara_(
+        et_('Thank you for letting us know. We have updated our TA records for your '),
+        isAnnual ? eb_(yearName + ' TA offer') : eb_(courseCode + (qFull ? (' (' + qFull + ')') : '') + ' TA offer'),
+        et_(' and notified ' + gpcName + '.')
+      ));
+    }
+    if (declineReason) {
+      before.push(epara_(eb_('Reason recorded: '), et_(declineReason + '.')));
+    }
+    after.push(epara_(
+      et_('If your plans change or you have any questions, please reply directly to this email.')
+    ));
+  }
+
+  const rendered = renderTaAllocEmail_({
+    settings: settings,
+    greeting: greeting,
+    before: before,
+    after: after,
+    referenceId: String(o.referenceId || cycleId)
+  });
+
+  return {
+    templateCode: decision === 'ACCEPTED' ? 'TA-OFFER-ACCEPT-RECEIPT' : 'TA-OFFER-DECLINE-RECEIPT',
+    to: studentEmail,
+    cc: '',
+    subject: subject,
+    body: rendered.body,
+    htmlBody: rendered.htmlBody,
+    senderName: rendered.senderName,
+    replyTo: rendered.replyTo
+  };
+}
+
 function respondToTaOffer(token, decision, studentNote, declineReason, confirmedActingAsStaff) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
@@ -850,11 +1032,11 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
         const idx = annHeaders.indexOf(col);
         if (idx !== -1) annTab.getRange(ann._rowNumber, idx + 1).setValue(annUpdates[col]);
       });
+      const settingsAnn = getSettings_();
       if (dec === 'DECLINED') {
-        const settings = getSettings_();
         try {
           const alertMail = composeAnnualDeclineAlertEmail_(ann, {
-            settings: settings,
+            settings: settingsAnn,
             studentEmail: stuEmail,
             declineReason: check.declineReason,
             studentNote: check.studentNote,
@@ -867,11 +1049,36 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
             htmlBody: alertMail.htmlBody,
             senderName: alertMail.senderName,
             replyTo: alertMail.replyTo,
-            cycleId: ann.Cycle_ID || settings.ACTIVE_CYCLE_ID,
-            cycle: ann.Cycle_ID || settings.ACTIVE_CYCLE_ID
+            cycleId: ann.Cycle_ID || settingsAnn.ACTIVE_CYCLE_ID,
+            cycle: ann.Cycle_ID || settingsAnn.ACTIVE_CYCLE_ID
           });
         } catch (e) {}
       }
+      // Wave AV Part 4 (item 19): Send short receipt email on both accept and decline (honoring Safe Mode).
+      try {
+        const annReceipt = composeOfferResponseReceiptEmail_({
+          settings: settingsAnn,
+          decision: dec,
+          isAnnual: true,
+          studentEmail: stuEmail,
+          studentName: ann.Student_Name || stuEmail,
+          cycleId: ann.Cycle_ID || settingsAnn.ACTIVE_CYCLE_ID,
+          quartersDisplay: formatAnnualQuartersDisplay_(ann.Offered_Quarters),
+          declineReason: check.declineReason,
+          referenceId: ann.Annual_Offer_ID
+        });
+        sendFormattedTaEmail_({
+          to: annReceipt.to,
+          cc: '',
+          subject: annReceipt.subject,
+          body: annReceipt.body,
+          htmlBody: annReceipt.htmlBody,
+          senderName: annReceipt.senderName,
+          replyTo: annReceipt.replyTo,
+          cycleId: ann.Cycle_ID || settingsAnn.ACTIVE_CYCLE_ID,
+          cycle: ann.Cycle_ID || settingsAnn.ACTIVE_CYCLE_ID
+        });
+      } catch (e) {}
       logAudit_('TA_ANNUAL_OFFER_' + dec, 'Annual_Offer', ann.Annual_Offer_ID, ann.Offer_Status, dec, {
         studentEmail: stuEmail,
         cycleId: ann.Cycle_ID,
@@ -933,12 +1140,12 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
       } catch (e) {}
     }
 
+    const settingsCourse = getSettings_();
     // Notify GPC immediately if a TA declines so funding guardrails and backfill happen promptly
     if (dec === 'DECLINED') {
-      const settings = getSettings_();
       try {
         const alertMail = composeDeclineAlertEmail_(asg, {
-          settings: settings,
+          settings: settingsCourse,
           taEmail: taEmail,
           declineReason: check.declineReason,
           studentNote: check.studentNote,
@@ -951,11 +1158,41 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
           htmlBody: alertMail.htmlBody,
           senderName: alertMail.senderName,
           replyTo: alertMail.replyTo,
-          cycleId: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID,
-          cycle: asg.Cycle_ID || settings.ACTIVE_CYCLE_ID
+          cycleId: asg.Cycle_ID || settingsCourse.ACTIVE_CYCLE_ID,
+          cycle: asg.Cycle_ID || settingsCourse.ACTIVE_CYCLE_ID
         });
       } catch (e) {}
     }
+
+    // Wave AV Part 4 (item 19): Send short receipt email on both accept and decline (honoring Safe Mode).
+    try {
+      const courseReceipt = composeOfferResponseReceiptEmail_({
+        settings: settingsCourse,
+        decision: dec,
+        isAnnual: false,
+        studentEmail: taEmail,
+        studentName: asg.TA_Name || taEmail,
+        cycleId: asg.Cycle_ID || settingsCourse.ACTIVE_CYCLE_ID,
+        quarter: asg.Quarter,
+        courseCode: asg.Course_Code,
+        instructorName: asg.Instructor_Name,
+        contractStartDate: asg.Contract_Start_Date,
+        timesheetUrl: asg.Timesheet_URL,
+        declineReason: check.declineReason,
+        referenceId: asg.Assignment_ID
+      });
+      sendFormattedTaEmail_({
+        to: courseReceipt.to,
+        cc: '',
+        subject: courseReceipt.subject,
+        body: courseReceipt.body,
+        htmlBody: courseReceipt.htmlBody,
+        senderName: courseReceipt.senderName,
+        replyTo: courseReceipt.replyTo,
+        cycleId: asg.Cycle_ID || settingsCourse.ACTIVE_CYCLE_ID,
+        cycle: asg.Cycle_ID || settingsCourse.ACTIVE_CYCLE_ID
+      });
+    } catch (e) {}
 
     logAudit_('TA_OFFER_' + dec, 'Assignment', asg.Assignment_ID, asg.Assignment_Status, dec, {
       declineReason: check.declineReason,
@@ -1127,6 +1364,17 @@ function composeAnnualOfferEmail_(offerRow, opts) {
   const subject = (settings.EMAIL_PREFIX_ALLOC || '[TA Allocation]') +
     ' Annual TA Appointment Offer for ' + yearName;
 
+  const isFirstTa = o.isFirstTa === true || String(row.Is_First_TA || o.isFirstTa || '').trim().toUpperCase() === 'YES';
+  const teachingUwUrl = String(settings.TEACHING_UW_URL || CONFIG.TEACHING_UW_URL || 'https://teaching.washington.edu/').trim();
+  const dueInfo = o.responseDeadlineLabel
+    ? { label: String(o.responseDeadlineLabel).trim() }
+    : (typeof computeOfferDeadlineIso_ === 'function'
+        ? computeOfferDeadlineIso_(row.Sent_At || o.sentAt || new Date().toISOString(), true, '')
+        : { label: '' });
+  const deadlineSentence = dueInfo && dueInfo.label
+    ? (' Please respond by ' + dueInfo.label + ' so the department can finalize staffing for the upcoming academic year.')
+    : ' Confirming lets the department finalize staffing for the upcoming academic year.';
+
   const openingPara = epara_(
     et_('I am pleased to offer you a Teaching Assistant (TA) appointment in the UW Department of Anthropology for the '),
     eb_(yearName),
@@ -1134,6 +1382,14 @@ function composeAnnualOfferEmail_(offerRow, opts) {
     eb_(quartersDisplay),
     et_('.')
   );
+
+  const firstTaPara = isFirstTa
+    ? epara_(
+        et_('This is your first TA appointment in Anthropology — welcome to the teaching team. You can explore teaching guides and workshops through '),
+        el_('Teaching@UW', teachingUwUrl),
+        et_('.')
+      )
+    : null;
 
   const separateNoticePara = epara_(
     et_('Specific course and instructor assignments will be sent separately before each quarter begins.'),
@@ -1146,10 +1402,10 @@ function composeAnnualOfferEmail_(offerRow, opts) {
     ? epara_(
         taFirst ? eb_(taFirst + ': ') : et_(''),
         el_('Formally confirm or decline your annual TA appointment offer by clicking here', offerUrl),
-        et_('. Confirming lets the department finalize staffing for the upcoming academic year.')
+        et_('.' + deadlineSentence)
       )
     : epara_(
-        et_('Please reply to this email to confirm or decline your annual TA appointment offer.')
+        et_('Please reply to this email to confirm or decline your annual TA appointment offer.' + (dueInfo && dueInfo.label ? (' Please respond by ' + dueInfo.label + '.') : ''))
       );
 
   const resourcesPara = epara_(
@@ -1160,10 +1416,14 @@ function composeAnnualOfferEmail_(offerRow, opts) {
     et_('.')
   );
 
+  const annualBefore = [openingPara];
+  if (firstTaPara) annualBefore.push(firstTaPara);
+  annualBefore.push(separateNoticePara, actionPara, resourcesPara);
+
   const rendered = renderTaAllocEmail_({
     settings: settings,
     greeting: annualGreeting,
-    before: [openingPara, separateNoticePara, actionPara, resourcesPara],
+    before: annualBefore,
     after: [
       epara_(et_('Please reply directly to this email if you have any questions about your TA appointment or funding schedule.'))
     ],
@@ -1290,6 +1550,7 @@ function sendAnnualOfferEmail(payload) {
     const annualOfferId = (existing && String(existing.Annual_Offer_ID || '').trim()) ||
       ('ANN-' + targetCycle + '-' + netId + '-' + Math.floor(100 + Math.random() * 900));
 
+    const isFirstTaFlag = lookupIsFirstTaForStudent_(studentEmail, targetCycle, existing && existing.Is_First_TA);
     const rowObj = {
       Annual_Offer_ID: annualOfferId,
       Cycle_ID: targetCycle,
@@ -1305,7 +1566,8 @@ function sendAnnualOfferEmail(payload) {
       Decline_Reason: existing ? String(existing.Decline_Reason || '') : '',
       Student_Note: existing ? String(existing.Student_Note || '') : '',
       GPC_Notes: String(p.gpcNotes !== undefined ? p.gpcNotes : ((existing && existing.GPC_Notes) || '')),
-      Updated_At: now
+      Updated_At: now,
+      Is_First_TA: isFirstTaFlag
     };
 
     const tab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);

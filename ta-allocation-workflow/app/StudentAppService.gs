@@ -1746,6 +1746,10 @@ function buildStudentApplicationConfirmationEmail_(opts) {
 
   const lateInfo = computeSubmissionLateInfo_(rec.Submitted_At || o.submittedAt, dueDate);
   const dueDateDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(dueDate)) || dueDate;
+  const offersTargetRaw = String((cycle && cycle.Offers_Target_Date) || '').trim();
+  const offersTargetDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(offersTargetRaw)) || '';
+  const contractStartAuRaw = String((cycle && cycle.Contract_Start_AU) || '').trim();
+  const contractStartAuDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(contractStartAuRaw)) || '';
   const lateDateIso = typeof formatIsoDateInSeattle_ === 'function'
     ? formatIsoDateInSeattle_(rec.Submitted_At || o.submittedAt)
     : String(rec.Submitted_At || o.submittedAt || '').slice(0, 10);
@@ -1766,13 +1770,32 @@ function buildStudentApplicationConfirmationEmail_(opts) {
       )
     );
   }
-  beforeParas.push(
-    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
-  );
+  const summaryHtmlLines = summaryBits.map(function (line) {
+    const idx = line.indexOf(': ');
+    if (idx === -1) return escapeEmailHtml_(line);
+    return '<strong>' + escapeEmailHtml_(line.slice(0, idx + 1)) + '</strong> ' + escapeEmailHtml_(line.slice(idx + 2));
+  }).join('<br>');
+  beforeParas.push({
+    html: '<strong>Submission summary</strong><br>' + summaryHtmlLines,
+    text: 'Submission summary:\n' + summaryBits.map(function (line) { return '- ' + line; }).join('\n')
+  });
+  beforeParas.push(epara_(eb_('What happens next:')));
+
+  const nextSteps = [
+    epara_(
+      et_('After the application deadline' + (dueDateDisplay ? (' (' + dueDateDisplay + ')') : '') + ', the Graduate Program Coordinator verifies guaranteed funding and academic standing.')
+    ),
+    epara_(
+      et_('Applicants are matched to courses using the department\'s published TA eligibility guidelines.')
+    ),
+    epara_(
+      et_('Annual TA appointment offers are emailed ' + (offersTargetDisplay ? ('around ' + offersTargetDisplay) : 'in late spring') + (contractStartAuDisplay ? (', ahead of Autumn contracts starting ' + contractStartAuDisplay) : '') + '.')
+    )
+  ];
 
   const editWindowText = lateInfo.isLate
     ? ('Your application was submitted after the ' + (dueDateDisplay || 'application') + ' deadline, and you can still review or update your details')
-    : ('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline'));
+    : ('You can review or update your application anytime' + (dueDateDisplay ? (' before ' + dueDateDisplay) : ' before the application deadline'));
   const afterParas = [
     applyLinkUrl
       ? epara_(
@@ -1789,6 +1812,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
         settings: settings,
         greeting: receiptGreeting,
         before: beforeParas,
+        nextSteps: nextSteps,
         after: afterParas,
         signInNote: 'Sign in with your @uw.edu Google account when opening the application portal.',
         referenceId: appId || ('APP-' + cycleId)
@@ -2052,16 +2076,15 @@ function saveStudentApplication(rawPayload) {
         confirmationEmailRedirected = Boolean(mailRes && mailRes.redirected);
         try {
           appendTabObject_(CONFIG.TABS.EMAIL_LOG, {
-            Email_ID: 'EML-' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss') + '-' + Math.floor(100 + Math.random() * 900),
             Timestamp: now,
-            Cycle_ID: cycle.Cycle_ID,
-            Assignment_ID: appId,
-            Email_Type: 'APPLICATION_CONFIRMATION',
+            Template_Code: 'APPLICATION_CONFIRMATION',
             To_Email: (mailRes && mailRes.to) || email,
             CC_Email: (mailRes && mailRes.cc) || '',
             Subject: (mailRes && mailRes.subject) || mailParams.subject,
-            Status: confirmationEmailRedirected ? 'SAFE_MODE_REDIRECTED' : 'SENT',
-            Notes: confirmationEmailRedirected ? ('Original recipient: ' + email) : 'Automatic student submission confirmation'
+            Cycle_ID: cycle.Cycle_ID,
+            Entity_ID: appId,
+            Status: confirmationEmailRedirected ? 'SENT_SAFE_MODE' : 'SENT',
+            Error_Message: ''
           });
         } catch (logErr) {}
       } catch (mailErr) {
@@ -2799,6 +2822,7 @@ function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
       gpcReviewedBy: ci ? String(ci.GPC_Reviewed_By || '').trim() : '',
       gpcReviewedAt: ci ? String(ci.GPC_Reviewed_At || '').trim() : '',
       gpcNotes: ci ? String(ci.GPC_Notes || '').trim() : '',
+      wantsGpcCheckIn: Boolean(ci && String(ci.Wants_GPC_CheckIn || '').trim().toUpperCase() === 'YES'),
       token: token,
       checkInUrl: checkInLink(token)
     });

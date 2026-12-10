@@ -1220,6 +1220,7 @@
             <div><label for="dtFacDue">Faculty review due</label><input type="date" id="dtFacDue"></div>
             <div><label for="dtAppOpen">Student app opens</label><input type="date" id="dtAppOpen"></div>
             <div><label for="dtAppDue">Student app due</label><input type="date" id="dtAppDue"></div>
+            <div><label for="dtOffersTarget">Target date for annual TA offers (optional)</label><input type="date" id="dtOffersTarget"></div>
             <div><label for="dtStartAu">Autumn contract start</label><input type="date" id="dtStartAu"></div>
             <div><label for="dtStartWi">Winter contract start</label><input type="date" id="dtStartWi"></div>
             <div><label for="dtStartSp">Spring contract start</label><input type="date" id="dtStartSp"></div>
@@ -2095,9 +2096,9 @@
       copyTextToClipboard(text, msgId, 'Copied the announcement.');
     }
 
-    function launchSignatureLines(d) {
+    function launchSignatureLines(d, closing) {
       const gpcName = (d.gpc && d.gpc.name) || 'Graduate Program Coordinator';
-      return ['Best regards,', gpcName, 'Graduate Program Coordinator, UW Department of Anthropology'];
+      return [closing || 'With thanks,', gpcName, 'Graduate Program Coordinator, UW Department of Anthropology'];
     }
 
     // Wave AS item 2 (A3): how faculty course updates work, and an announcement to faculty.
@@ -2226,11 +2227,8 @@
         '- Click Submit TA Application before ' + dueDate + ' (you will receive an automatic confirmation email).',
         '',
         'Questions about TA eligibility, funding guarantees, or course criteria? Reply directly to this email' + (gpcEmail ? (' (' + gpcEmail + ')') : '') + '.',
-        '',
-        'Best regards,',
-        gpcName,
-        'Graduate Program Coordinator, UW Department of Anthropology'
-      ].join('\n');
+        ''
+      ].concat(launchSignatureLines(d, 'Warmly,')).join('\n');
 
       const fr = d.freshness || {};
       const roster = d.roster || {};
@@ -4583,6 +4581,8 @@
       document.getElementById('dtFacDue').value = d.cycle.Faculty_Review_Due || '';
       document.getElementById('dtAppOpen').value = d.cycle.App_Open_Date || '';
       document.getElementById('dtAppDue').value = d.cycle.App_Due_Date || '';
+      const dtOffersEl = document.getElementById('dtOffersTarget');
+      if (dtOffersEl) dtOffersEl.value = d.cycle.Offers_Target_Date || '';
       document.getElementById('dtStartAu').value = d.cycle.Contract_Start_AU || '';
       document.getElementById('dtStartWi').value = d.cycle.Contract_Start_WI || '';
       document.getElementById('dtStartSp').value = d.cycle.Contract_Start_SP || '';
@@ -5667,6 +5667,7 @@
         dtFacDue: saved.Faculty_Review_Due,
         dtAppOpen: saved.App_Open_Date,
         dtAppDue: saved.App_Due_Date,
+        dtOffersTarget: saved.Offers_Target_Date,
         dtStartAu: saved.Contract_Start_AU,
         dtStartWi: saved.Contract_Start_WI,
         dtStartSp: saved.Contract_Start_SP,
@@ -5717,6 +5718,7 @@
           facultyReviewDue: document.getElementById('dtFacDue').value,
           appOpenDate: document.getElementById('dtAppOpen').value,
           appDueDate: document.getElementById('dtAppDue').value,
+          offersTargetDate: (document.getElementById('dtOffersTarget') && document.getElementById('dtOffersTarget').value) || '',
           contractStartAu: document.getElementById('dtStartAu').value,
           contractStartWi: document.getElementById('dtStartWi').value,
           contractStartSp: document.getElementById('dtStartSp').value,

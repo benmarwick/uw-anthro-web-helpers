@@ -187,6 +187,7 @@
     <!-- SECTION 1 -->
     <section class="section active card" id="sec-1">
       <h2 style="margin-top:0;color:var(--primary)">1. Applicant Profile, Standing &amp; Guaranteed Funding</h2>
+      <div id="step1WelcomeBanner" class="tip" style="display:none;background:#F5F2F9;border-color:#DCD8E6;border-left:4px solid var(--primary)"></div>
       <div class="tip">
         <strong>Tip:</strong> Any signed-in <code>@uw.edu</code> graduate student may apply. If you have guaranteed funding for any quarter, check those quarters below. In Section 4, you will only be asked to upload your funding offer letter if the department does not already have one on file for you.
       </div>
@@ -330,24 +331,33 @@
         </div>
         <input type="file" id="fileFunding" class="upload-input" accept=".pdf,.docx,.doc" onchange="renderReviewSummary()">
         <div class="upload-help" id="fundingFileNote">Upload your offer letter with details of your guaranteed funding before submitting.</div>
+        <div class="upload-help" id="fundingFilePicked" style="display:none;color:#1B5E38;font-weight:600"></div>
         <div id="fundingStep1Hint" class="confirm-note" style="display:none"></div>
       </div>
       <div class="grid2">
         <div class="upload-card" style="margin-bottom:0">
           <div class="upload-card-head">
             <label for="fileOea">OEA / Faculty Teaching Evaluations (<a class="ase-lnk" data-sec="D.2" target="_blank" href="#">Section D.2</a>)</label>
-            <span class="pill">Optional</span>
+            <span style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center">
+              <span id="oeaOnFileBadge" class="pill transcript" style="display:none">✓ On file (upload only to replace)</span>
+              <span class="pill">Optional</span>
+            </span>
           </div>
           <input type="file" id="fileOea" class="upload-input" accept=".pdf" multiple onchange="renderReviewSummary()">
           <div class="upload-help">PDF files (you may select multiple past teaching evaluations).</div>
+          <div class="upload-help" id="oeaFilePicked" style="display:none;color:#1B5E38;font-weight:600"></div>
         </div>
         <div class="upload-card" style="margin-bottom:0">
           <div class="upload-card-head">
             <label for="fileCv">Current CV (<a class="ase-lnk" data-sec="D.3" target="_blank" href="#">Section D.3</a>)</label>
-            <span class="pill prior-ta">Recommended</span>
+            <span style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center">
+              <span id="cvOnFileBadge" class="pill transcript" style="display:none">✓ On file (upload only to replace)</span>
+              <span class="pill prior-ta">Recommended</span>
+            </span>
           </div>
           <input type="file" id="fileCv" class="upload-input" accept=".pdf,.docx" onchange="renderReviewSummary()">
           <div class="upload-help">PDF or Word document showing relevant coursework and teaching experience.</div>
+          <div class="upload-help" id="cvFilePicked" style="display:none;color:#1B5E38;font-weight:600"></div>
         </div>
       </div>
 
@@ -695,6 +705,49 @@
         button.textContent = label;
         button.setAttribute('data-tip', tip);
       });
+      const submitBtn = typeof document.getElementById === 'function' ? document.getElementById('submitBtn') : null;
+      if (submitBtn) {
+        submitBtn.textContent = submitted ? 'Save Updates to Application' : 'Submit TA Application';
+      }
+    }
+
+    function renderStep1Welcome(d) {
+      const box = document.getElementById('step1WelcomeBanner');
+      if (!box || !d) return;
+      const rp = d.rosterProfile || {};
+      const ex = d.existingApp || {};
+      const fallback = parseClientNameFallback(rp.Name, rp.Preferred_First);
+      const first = String(rp.Preferred_First || rp.parsedFirstName || ex.First_Name || fallback.firstName || '').trim();
+      const dueLbl = d.appDueDateLabel || formatIsoDateLabel(d.cycle && d.cycle.App_Due_Date);
+      const greeting = first ? ('Welcome, ' + esc(first)) : 'Welcome';
+      const deadlinePart = dueLbl ? (' before ' + esc(dueLbl)) : '';
+      const hasPrefill = Boolean(d.rosterProfile || (d.priorPrefill && d.priorPrefill.profile) || (d.verifiedFunding && d.verifiedFunding.anyFunded));
+      const prefillLine = hasPrefill
+        ? '<div style="margin-top:4px;font-size:13px;color:var(--muted)">We\'ve filled in what UW already has on file — please check it and add anything new.</div>'
+        : '';
+      box.innerHTML = '<strong>' + greeting + '</strong> — this usually takes about 10 minutes, and you can save a draft and return anytime' + deadlinePart + '.' + prefillLine;
+      box.style.display = 'block';
+    }
+
+    function formatPickedFileSize(bytes) {
+      const n = Number(bytes || 0);
+      if (!n || isNaN(n)) return '';
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+      return (n / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function countCoveredCoursesFromChecked() {
+      const covered = new Set();
+      if (!APP || !APP.criteriaBySubfield) return 0;
+      Object.keys(APP.criteriaBySubfield).forEach(function (sub) {
+        (APP.criteriaBySubfield[sub] || []).forEach(function (it) {
+          if (!SELECTED_IDS.has(it.criterionId)) return;
+          (it.satisfies || []).forEach(function (c) { covered.add(c); });
+          (it.relevant || []).forEach(function (c) { covered.add(c); });
+        });
+      });
+      return covered.size;
     }
 
     function formatIsoDateLabel(raw) {
@@ -984,10 +1037,14 @@
       if (!txtEl) return;
       const stats = getAmberStats();
       const checkedCount = SELECTED_IDS.size;
+      const coveredCourses = countCoveredCoursesFromChecked();
+      const encouragePart = coveredCourses > 0
+        ? (' · <span style="color:#1B5E38;font-weight:600">Covers ' + coveredCourses + ' ' + (coveredCourses === 1 ? 'course' : 'courses') + '</span> <span class="muted">(you only need to check subfields you want to teach)</span>')
+        : ' · <span class="muted">You only need to check the subfields you want to teach.</span>';
       const amberPart = stats.awaiting > 0
         ? (' · <strong style="color:#7C5200">' + stats.awaiting + ' amber ' + (stats.awaiting === 1 ? 'item' : 'items') + ' awaiting your confirmation</strong>')
         : (stats.totalAmber > 0 ? ' · <span style="color:#1B5E38;font-weight:600">All amber items reviewed</span>' : '');
-      txtEl.innerHTML = '<strong>' + checkedCount + '</strong> ' + (checkedCount === 1 ? 'criterion' : 'criteria') + ' checked' + amberPart;
+      txtEl.innerHTML = '<strong>' + checkedCount + '</strong> ' + (checkedCount === 1 ? 'criterion' : 'criteria') + ' checked' + encouragePart + amberPart;
       if (btnEl) {
         const showBtn = stats.totalAmber > 0 || SHOW_AMBER_ONLY;
         btnEl.style.display = showBtn ? 'inline-flex' : 'none';
@@ -1133,6 +1190,41 @@
 
       const fCvFile = document.getElementById('fileCv').files && document.getElementById('fileCv').files[0];
       const fOeaFiles = Array.from((document.getElementById('fileOea').files) || []);
+      const hasCvOnFile = Boolean(APP && APP.existingApp && APP.existingApp.CV_File_ID);
+      const hasOeaOnFile = Boolean(APP && APP.existingApp && APP.existingApp.OEA_File_IDs);
+      const cvBadge = document.getElementById('cvOnFileBadge');
+      if (cvBadge) cvBadge.style.display = hasCvOnFile ? 'inline-flex' : 'none';
+      const oeaBadge = document.getElementById('oeaOnFileBadge');
+      if (oeaBadge) oeaBadge.style.display = hasOeaOnFile ? 'inline-flex' : 'none';
+      const fundPickedEl = document.getElementById('fundingFilePicked');
+      if (fundPickedEl) {
+        if (fFundFile) {
+          fundPickedEl.textContent = 'Selected: ' + fFundFile.name + (fFundFile.size ? (' (' + formatPickedFileSize(fFundFile.size) + ')') : '');
+          fundPickedEl.style.display = 'block';
+        } else {
+          fundPickedEl.style.display = 'none';
+        }
+      }
+      const cvPickedEl = document.getElementById('cvFilePicked');
+      if (cvPickedEl) {
+        if (fCvFile) {
+          cvPickedEl.textContent = 'Selected: ' + fCvFile.name + (fCvFile.size ? (' (' + formatPickedFileSize(fCvFile.size) + ')') : '');
+          cvPickedEl.style.display = 'block';
+        } else {
+          cvPickedEl.style.display = 'none';
+        }
+      }
+      const oeaPickedEl = document.getElementById('oeaFilePicked');
+      if (oeaPickedEl) {
+        if (fOeaFiles.length) {
+          oeaPickedEl.textContent = 'Selected: ' + fOeaFiles.map(function (f) {
+            return f.name + (f.size ? (' (' + formatPickedFileSize(f.size) + ')') : '');
+          }).join(', ');
+          oeaPickedEl.style.display = 'block';
+        } else {
+          oeaPickedEl.style.display = 'none';
+        }
+      }
       const uploadParts = [];
       if (fFundFile) uploadParts.push('Funding: ' + esc(fFundFile.name));
       else if (funded.length && alreadyHasLetter) uploadParts.push('Funding: already on file');
@@ -1201,6 +1293,10 @@
           : 'A confirmation email has been sent to ' + esc((APP && APP.viewerEmail) || 'your @uw.edu address') + '.';
       }
       const dueStr = APP.appDueDateLabel ? (' (' + esc(APP.appDueDateLabel) + ')') : '';
+      const offersTargetLbl = formatIsoDateLabel(cyc.Offers_Target_Date);
+      const offersTiming = offersTargetLbl ? ('around ' + esc(offersTargetLbl)) : 'in late spring';
+      const startAuLbl = formatIsoDateLabel(cyc.Contract_Start_AU);
+      const startAuTail = startAuLbl ? (', ahead of Autumn contracts starting ' + esc(startAuLbl)) : '';
       confirmCard.className = 'uw-next-card';
       confirmCard.style.display = 'block';
       confirmCard.innerHTML =
@@ -1213,7 +1309,10 @@
           '<li><strong>Documents on file:</strong> ' + esc(docsList.length ? docsList.join(' · ') : 'None uploaded') + '</li>' +
         '</ul>' +
         '<div style="font-size:13px;border-top:1px solid #C2DFCE;padding-top:8px">' +
-          '<strong>What happens next and when:</strong> 1. The Graduate Program Coordinator verifies guaranteed funding and academic standing after the application deadline' + dueStr + ' &rarr; 2. Applicants are ranked by Academic Student Employee (ASE) Document eligibility &rarr; 3. Annual TA Appointment Offers are emailed to selected applicants for acceptance.' +
+          '<strong>What happens next and when:</strong> ' +
+          '1. After the application deadline' + dueStr + ', the Graduate Program Coordinator verifies guaranteed funding and academic standing &rarr; ' +
+          '2. Applicants are matched to courses using the department\'s published eligibility guidelines &rarr; ' +
+          '3. Annual TA appointment offers are emailed ' + offersTiming + startAuTail + '.' +
         '</div>';
       if (o.scroll) {
         if (typeof uwScrollIntoView === 'function') uwScrollIntoView(confirmCard, { block: 'nearest' });
@@ -1444,6 +1543,7 @@
       document.getElementById('qWiLbl').textContent = d.cycle.Quarter_WI || 'Winter';
       document.getElementById('qSpLbl').textContent = d.cycle.Quarter_SP || 'Spring';
       renderCycleWindow(d.cycle);
+      renderStep1Welcome(d);
       renderSeniorityPrefillNote(d);
       renderVerifiedFundingBanners(d);
       renderPrefillBanners(d);

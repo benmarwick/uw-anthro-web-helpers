@@ -420,7 +420,7 @@
         ? '<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary);font-weight:600">' + esc(gpcEmail) + '</a>'
         : '';
       introEl.innerHTML =
-        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator and the Graduate Program Advisor see your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
+        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator and the Graduate Program Advisor see your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: <strong>Takes ~3–5 minutes.</strong> Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
         'Your responses are confidential. Only the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
         (mailLink ? ' (' + mailLink + ')' : '') + ', and the Graduate Program Advisor see them, to support your teaching experience.';
       introEl.style.display = 'block';
@@ -584,6 +584,10 @@
 
           '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <button type="button" class="uw-help-dot" aria-label="Confidentiality note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</button></label>' +
           '<textarea id="couldBeImproved" rows="4" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
+          '<label class="chk-line" style="margin:10px 0 6px;padding:8px 10px;background:#F8F6F0;border:1px solid #E6DEC8;border-radius:6px">' +
+            '<input type="checkbox" id="wantsGpcCheckIn"' + (ci && String(ci.Wants_GPC_CheckIn || '').toUpperCase() === 'YES' ? ' checked' : '') + ' onchange="scheduleMqDraftSave()">' +
+            '<span>I\'d appreciate a brief check-in from <strong>' + esc(DATA.gpcName || 'the Graduate Program Coordinator') + '</strong> about something I shared above.</span>' +
+          '</label>' +
 
           '<div class="upload-card">' +
             '<div class="upload-head">' +
@@ -652,7 +656,7 @@
             MQ_DRAFT_SAVING = false;
             if (stamp && res && res.ok && res.savedAt) {
               stamp.className = 'uw-autosave-stamp is-ok';
-              stamp.textContent = 'Draft saved on server at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(res.savedAt) : String(res.savedAt).slice(11, 16));
+              stamp.textContent = 'Draft saved at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(res.savedAt) : String(res.savedAt).slice(11, 16));
             }
           })
           .withFailureHandler(() => {
@@ -663,7 +667,8 @@
             token: TOKEN,
             assignmentId: asg.Assignment_ID,
             goingWell: gwEl.value || '',
-            couldBeImproved: impEl ? (impEl.value || '') : ''
+            couldBeImproved: impEl ? (impEl.value || '') : '',
+            wantsGpcCheckIn: Boolean(document.getElementById('wantsGpcCheckIn') && document.getElementById('wantsGpcCheckIn').checked)
           });
       }, 1800);
     }
@@ -706,11 +711,14 @@
       const btn = document.getElementById('btnSubmitCheckIn');
       setBtnBusy(btn, true, 'Submitting check-in...');
 
+      const wantsCheckInChk = document.getElementById('wantsGpcCheckIn');
+      const wantsGpcCheckIn = Boolean(wantsCheckInChk && wantsCheckInChk.checked);
       const payload = {
         token: TOKEN,
         assignmentId: asg ? asg.Assignment_ID : '',
         goingWell: goingWell,
         couldBeImproved: couldBeImproved,
+        wantsGpcCheckIn: wantsGpcCheckIn,
         useLinkedTimesheet: useLinkedTimesheet,
         timesheetFile: PENDING_FILE,
         confirmedActingAsStaff: confirmedActingAsStaff
@@ -725,12 +733,15 @@
           const tsNote = res && res.timesheetUrl
             ? ' Timesheet recorded (<a target="_blank" rel="noopener" href="' + esc(res.timesheetUrl) + '" style="color:var(--ok);font-weight:600">view timesheet ↗</a>).'
             : '';
+          const followUpNote = wantsGpcCheckIn
+            ? (' Because you requested a brief check-in, <strong>' + esc(gpcName) + '</strong> will follow up with you privately by email within a few business days.')
+            : (' <strong>' + esc(gpcName) + '</strong> reviews mid-quarter check-ins during Weeks 5–6 and will reach out privately by email if you flagged workload or support needs.');
           const confirmEl = document.getElementById('confirmBox');
           confirmEl.innerHTML =
             '<strong>Thank you! Your Mid-Quarter TA Check-In has been saved.</strong>' +
             ' Your confidential response is available only to the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
             (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--ok);font-weight:600">' + esc(gpcEmail) + '</a>)' : '') +
-            ', and the Graduate Program Advisor.' + tsNote;
+            ', and the Graduate Program Advisor.' + followUpNote + tsNote;
           confirmEl.style.display = 'block';
           uwScrollIntoView(confirmEl, { block: 'nearest' });
           notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });

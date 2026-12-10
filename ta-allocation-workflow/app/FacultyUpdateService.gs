@@ -222,6 +222,93 @@ function submitFacultyCourseAction(payload) {
 }
 
 /**
+ * Wave AV Part 4 (item 23): Non-admin batch endpoint for faculty with >= 2 unreviewed courses
+ * to confirm all their remaining courses as "No Changes Needed" in one click.
+ */
+function confirmCoursesNoChangeBatch(courseCodes) {
+  const email = assertUwUser_();
+  const list = Array.isArray(courseCodes) ? courseCodes : [];
+  const normalizedCodes = [];
+  const seen = new Set();
+  list.forEach(function (raw) {
+    const code = normalizeCourseCodeSimple_(raw);
+    if (code && !seen.has(code)) {
+      seen.add(code);
+      normalizedCodes.push(code);
+    }
+  });
+  if (!normalizedCodes.length) {
+    throw new Error('Select at least one course to confirm.');
+  }
+
+  const cycle = getActiveCycleRow_();
+  const existingReqs = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
+  const alreadyReviewed = new Set();
+  existingReqs.forEach(function (r) {
+    if (String(r.Cycle_ID || '').trim() !== String(cycle.Cycle_ID || '').trim()) return;
+    if (String(r.Instructor_Email || '').trim().toLowerCase() !== email) return;
+    const st = String(r.Review_Status || '').trim().toUpperCase();
+    if (st === 'CONFIRMED' || st === 'PENDING' || st === 'APPROVED') {
+      alreadyReviewed.add(normalizeCourseCodeSimple_(r.Course_Code));
+    }
+  });
+
+  const now = new Date().toISOString();
+  const stamp = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMMdd-HHmmss');
+  const headers = SHEET_SCHEMAS_.Faculty_Change_Requests;
+  const rowsToAppend = [];
+  const records = [];
+  let skippedCount = 0;
+
+  normalizedCodes.forEach(function (code, idx) {
+    if (alreadyReviewed.has(code)) {
+      skippedCount++;
+      return;
+    }
+    const requestId = 'FCR-' + stamp + '-' + String(100 + ((idx * 17 + Math.floor(Math.random() * 700)) % 899));
+    const rec = {
+      Request_ID: requestId,
+      Cycle_ID: cycle.Cycle_ID,
+      Submitted_At: now,
+      Instructor_Email: email,
+      Instructor_Name: email.split('@')[0],
+      Request_Type: 'CONFIRM_NO_CHANGE',
+      Course_Code: code,
+      Subfield: code.indexOf('BIO A') === 0 ? 'BIO A' : code.split(' ')[0],
+      Proposed_Title: '',
+      Proposed_Quarters: '',
+      Proposed_Job_Description: '',
+      Proposed_Eligibility: '',
+      Proposed_Other_Criteria: '',
+      Change_Rationale: 'Confirmed no changes needed.',
+      Review_Status: 'CONFIRMED',
+      Reviewed_By: '',
+      Reviewed_At: '',
+      GPC_Notes: ''
+    };
+    records.push(rec);
+    rowsToAppend.push(headers.map(function (h) { return rec[h] !== undefined ? rec[h] : ''; }));
+  });
+
+  if (rowsToAppend.length) {
+    const tab = getTab_(CONFIG.TABS.FACULTY_REQUESTS);
+    const startRow = Math.max(2, tab.getLastRow() + 1);
+    tab.getRange(startRow, 1, rowsToAppend.length, headers.length).setValues(rowsToAppend);
+    logAudit_('FACULTY_BATCH_CONFIRM_NO_CHANGE', 'Cycle', cycle.Cycle_ID, '', String(rowsToAppend.length), {
+      instructorEmail: email,
+      courses: records.map(function (r) { return r.Course_Code; })
+    });
+  }
+
+  return {
+    success: true,
+    confirmedCount: records.length,
+    skippedCount: skippedCount,
+    records: records
+  };
+}
+
+/**
  * Cross-checks the live Curriculum Forecast (`TA needs` tab) against active
  * Part II courses and `Course_Criteria_Map` so no forecasted TA course is
  * accidentally missing from the ASE Document or student application.

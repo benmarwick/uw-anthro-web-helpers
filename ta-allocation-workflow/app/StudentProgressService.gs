@@ -527,15 +527,22 @@ function composePolicy37Email_(payload, settings) {
       ));
     }
 
+    const policyClosing = (stageKey === 'ALERT' || stageKey === 'FINAL_ALERT' || stageKey === 'DROP')
+      ? 'Sincerely,'
+      : 'Warmly,';
     rendered = renderTaAllocEmail_({
       settings: s,
       greeting: policyGreeting,
       before: before,
       after: after,
+      closing: policyClosing,
       referenceId: 'POLICY37-' + stageKey,
       systemLabel: 'Graduate Academic Progress (UW Policy 3.7)'
     });
   } else {
+    const policyClosingFallback = (stageKey === 'ALERT' || stageKey === 'FINAL_ALERT' || stageKey === 'DROP')
+      ? 'Sincerely,'
+      : 'Warmly,';
     const lines = [
       policyGreeting,
       '',
@@ -544,7 +551,7 @@ function composePolicy37Email_(payload, settings) {
       deadline ? ('Resolution deadline: ' + deadline) : '',
       resolutionNote ? ('Resolution summary: ' + resolutionNote) : '',
       '',
-      'Warmly,',
+      policyClosingFallback,
       gpcName,
       'Graduate Program Coordinator, Department of Anthropology'
     ].filter(function (x, i, arr) { return x !== '' || (i > 0 && arr[i - 1] !== ''); });

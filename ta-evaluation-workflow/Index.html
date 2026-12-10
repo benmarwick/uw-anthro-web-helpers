@@ -524,6 +524,10 @@
           <button type="button" id="btnClearDuties" class="btn-mini">Clear all</button>
         </div>
       </div>
+      <div id="dutyUndoBar" role="status" aria-live="polite" style="display:none;margin:0 0 10px;padding:6px 10px;border-radius:4px;background:#F8F6F0;border:1px solid #DDD2B8;font-size:12.5px;color:#5C4A22;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span id="dutyUndoText"></span>
+        <button type="button" id="btnUndoDutyBulk" class="btn-mini" style="font-weight:700">Undo</button>
+      </div>
 
       <div class="duty-wrap">
         <table class="duty-table" id="dutyMatrixTable" aria-label="Job duties evaluation">
@@ -575,7 +579,10 @@
         <strong>Note:</strong> You marked one or more duties <em>Unsatisfactory</em>. Please explain specific expectations and concrete support below and discuss them with the TA (EO 28).
       </div>
       <div class="form-group">
-        <label for="concerns" class="required">Concerns or challenges</label>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <label for="concerns" class="required" style="margin-bottom:0">Concerns or challenges</label>
+          <button type="button" id="btnInsertNoConcerns" class="btn-mini" style="font-size:12px">Insert &ldquo;No concerns at this time.&rdquo;</button>
+        </div>
         <div class="field-hint">If there are no concerns, you may write "No concerns at this time."</div>
         <textarea id="concerns" name="concerns" rows="3" maxlength="5000" required placeholder="Specific challenges or areas needing improvement (or 'No concerns at this time')..."></textarea>
       </div>
@@ -623,6 +630,10 @@
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
       <span class="field-hint" style="margin:0;">Read your instructor's evaluation below, then complete your self-evaluation and time sheet upload.</span>
       <a href="#taResponseSection" class="btn-mini accent">Jump to Your Self-Evaluation &darr;</a>
+    </div>
+
+    <div class="alert alert-info" style="margin-bottom:14px;">
+      This is your space to share context, reflect on what went well, and note any support that would help in future quarters.
     </div>
 
     <details class="ref-accordion" open>
@@ -789,6 +800,8 @@
       var EVAL_META = {
         id: '<?= row.evaluationId ?>',
         course: '<?= row.courseCode ?> (<?= row.term ?>)',
+        term: '<?= row.term ?>',
+        profName: '<?= row.profName ?>',
         profEmail: '<?= row.profEmail ?>',
         taName: '<?= row.taName ?>',
         taEmail: '<?= row.taEmail ?>',
@@ -907,22 +920,77 @@
           updateDutyProgress();
           scheduleDraftSave();
         });
+        var dutyUndoSnapshot = null;
+        function snapshotDutyRatings() {
+          var snap = {};
+          form.querySelectorAll('tr.duty-row').forEach(function(tr) {
+            var name = tr.getAttribute('data-duty-name');
+            var checked = form.querySelector('input[name="' + name + '"]:checked');
+            snap[name] = checked ? checked.value : '';
+          });
+          return snap;
+        }
+        function showDutyUndo(messageText, prevSnap) {
+          dutyUndoSnapshot = prevSnap;
+          var bar = document.getElementById('dutyUndoBar');
+          var txt = document.getElementById('dutyUndoText');
+          if (txt) txt.textContent = messageText;
+          if (bar) bar.style.display = 'flex';
+        }
+        var btnUndoDuty = document.getElementById('btnUndoDutyBulk');
+        if (btnUndoDuty) btnUndoDuty.addEventListener('click', function() {
+          if (!dutyUndoSnapshot) return;
+          Object.keys(dutyUndoSnapshot).forEach(function(name) {
+            var val = dutyUndoSnapshot[name];
+            form.querySelectorAll('input[name="' + name + '"]').forEach(function(el) {
+              el.checked = Boolean(val && el.value === val);
+            });
+          });
+          dutyUndoSnapshot = null;
+          var bar = document.getElementById('dutyUndoBar');
+          if (bar) bar.style.display = 'none';
+          updateDutyProgress();
+          scheduleDraftSave();
+        });
         var btnSat = document.getElementById('btnMarkAllSat');
         if (btnSat) btnSat.addEventListener('click', function() {
+          var prev = snapshotDutyRatings();
+          var count = 0;
           form.querySelectorAll('tr.duty-row').forEach(function(tr) {
             var name = tr.getAttribute('data-duty-name');
             var sat = form.querySelector('input[name="' + name + '"][value="satisfactory"]');
-            if (sat) sat.checked = true;
+            if (sat) { sat.checked = true; count++; }
           });
           updateDutyProgress();
           scheduleDraftSave();
+          showDutyUndo('Marked ' + count + ' ratings Satisfactory.', prev);
         });
         var btnClr = document.getElementById('btnClearDuties');
         if (btnClr) btnClr.addEventListener('click', function() {
-          form.querySelectorAll('input[name^="task_"]:checked').forEach(function(el) { el.checked = false; });
+          var prev = snapshotDutyRatings();
+          var checkedEls = form.querySelectorAll('input[name^="task_"]:checked');
+          var clearedCount = checkedEls.length;
+          checkedEls.forEach(function(el) { el.checked = false; });
           updateDutyProgress();
           scheduleDraftSave();
+          if (clearedCount > 0) showDutyUndo('Cleared ' + clearedCount + ' rating' + (clearedCount === 1 ? '' : 's') + '.', prev);
         });
+        var concernsEl = document.getElementById('concerns');
+        var btnNoConcerns = document.getElementById('btnInsertNoConcerns');
+        function syncNoConcernsBtn() {
+          if (!btnNoConcerns || !concernsEl) return;
+          btnNoConcerns.style.display = String(concernsEl.value || '').trim() ? 'none' : 'inline-block';
+        }
+        if (btnNoConcerns && concernsEl) {
+          syncNoConcernsBtn();
+          concernsEl.addEventListener('input', syncNoConcernsBtn);
+          btnNoConcerns.addEventListener('click', function() {
+            concernsEl.value = 'No concerns at this time.';
+            syncNoConcernsBtn();
+            concernsEl.focus();
+            scheduleDraftSave();
+          });
+        }
         form.querySelectorAll('[data-group-na]').forEach(function(btn) {
           btn.addEventListener('click', function() {
             var gi = btn.getAttribute('data-group-na');
@@ -1150,28 +1218,48 @@
               var body = document.getElementById('cardBody');
               var heading = action === 'prof_sign' ? 'Evaluation Finalized' : 'Step Submitted';
               var detail = '';
+              var profDisplay = EVAL_META.profName || 'your instructor';
+              var taDisplay = EVAL_META.taName || 'your TA';
               if (action === 'prof_eval') {
-                detail = '<p style="margin-bottom:10px;">Your evaluation for <strong>' + escHtml(EVAL_META.taName) + '</strong> (' + escHtml(EVAL_META.course) + ') has been recorded.</p>' +
+                detail = '<p style="margin-bottom:10px;">Your evaluation for <strong>' + escHtml(taDisplay) + '</strong> (' + escHtml(EVAL_META.course) + ') has been recorded.</p>' +
                   '<div class="next-callout" style="text-align:left;"><strong>Next steps:</strong><br>' +
-                  '1. <strong>' + escHtml(EVAL_META.taName) + '</strong> has been emailed a secure link to complete Step 2 (Self-Evaluation &amp; Time Sheet).<br>' +
+                  '1. <strong>' + escHtml(taDisplay) + '</strong> has been emailed a secure link to complete Step 2 (Self-Evaluation &amp; Time Sheet).<br>' +
                   '2. Remember to meet and discuss this evaluation together per UW Executive Order 28.<br>' +
                   '3. Once the TA responds, you will receive one final email for Step 3 sign-off.</div>';
               } else if (action === 'ta_respond') {
                 detail = '<p style="margin-bottom:10px;">Your self-evaluation and time sheet (<strong>' + escHtml(tsName) + '</strong>) have been recorded for ' + escHtml(EVAL_META.course) + '.</p>' +
                   '<div class="next-callout" style="text-align:left;"><strong>Next steps:</strong><br>' +
-                  '1. Your instructor has been emailed to review your response and complete Step 3 final sign-off.<br>' +
-                  '2. Once finalized, the signed PDF will be emailed to you, your instructor, and ' + escHtml(EVAL_META.ccEmail) + '.</div>';
+                  '1. <strong>' + escHtml(profDisplay) + '</strong> has been emailed to review your response and complete Step 3 final sign-off.<br>' +
+                  '2. Once finalized, the signed PDF will be emailed to you, ' + escHtml(profDisplay) + ', and ' + escHtml(EVAL_META.ccEmail) + '.</div>';
               } else {
-                detail = '<p style="margin-bottom:10px;">All three steps are complete for <strong>' + escHtml(EVAL_META.course) + '</strong> (Ref: ' + escHtml(EVAL_META.id) + ').</p>' +
+                detail = '<p style="margin-bottom:10px;">Thank you, <strong>' + escHtml(profDisplay) + '</strong> and <strong>' + escHtml(taDisplay) + '</strong>, for teaching together in <strong>' + escHtml(EVAL_META.course) + '</strong>. All three steps are complete (Ref: ' + escHtml(EVAL_META.id) + ').</p>' +
                   '<div class="next-callout" style="text-align:left;"><strong>PDF Delivery:</strong> Within 1&ndash;5 minutes, the signed PDF will be archived by the department and emailed to:<br>' +
                   '&bull; ' + escHtml(EVAL_META.profEmail) + '<br>&bull; ' + escHtml(EVAL_META.taEmail) + '<br>&bull; ' + escHtml(EVAL_META.ccEmail) + ' (Graduate Program Advisor, ASE Personnel File)<br>' +
                   '<span style="color:var(--uw-muted);font-size:12.5px;">If the email does not arrive after 10 minutes, contact the Graduate Program Coordinator (' + escHtml(EVAL_META.coordEmail) + ').</span></div>';
+              }
+              var openLinks = (result && Array.isArray(result.nextOpenLinks)) ? result.nextOpenLinks : [];
+              var handoffHtml = '';
+              if (openLinks.length > 0) {
+                handoffHtml = '<div class="next-callout" style="text-align:left;margin-top:12px;">' +
+                  '<strong>Next TA evaluation' + (openLinks.length === 1 ? '' : 's') + ' waiting for you (' + openLinks.length + '):</strong>' +
+                  '<ul style="margin:8px 0 0;padding-left:18px;">' +
+                  openLinks.map(function(item) {
+                    return '<li style="margin:5px 0;"><strong>' + escHtml(item.taName || 'TA') + '</strong> (' + escHtml(item.courseCode || '') + (item.term ? (', ' + escHtml(item.term)) : '') + ' &mdash; ' + escHtml(item.stageLabel || '') + ') ' +
+                      '<a href="' + escHtml(item.url) + '" target="_top" style="color:var(--uw-purple);font-weight:700;margin-left:6px;">Open next &rarr;</a></li>';
+                  }).join('') +
+                  '</ul></div>';
+              } else if (action === 'prof_eval' || action === 'prof_sign') {
+                var termLabel = EVAL_META.term || 'this quarter';
+                handoffHtml = '<div class="alert alert-ok" style="text-align:left;margin-top:12px;">' +
+                  'That&rsquo;s all of your TA evaluations for <strong>' + escHtml(termLabel) + '</strong> &mdash; thank you for wrapping up the quarter with your teaching team.' +
+                  '</div>';
               }
               body.innerHTML =
                 '<div style="text-align:center;padding:24px 12px;">' +
                 '<div style="width:48px;height:48px;margin:0 auto 14px;border-radius:4px;background:var(--uw-ok-bg);color:var(--uw-ok);border:1px solid var(--uw-ok-border);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;">&#10003;</div>' +
                 '<h2 style="color:var(--uw-purple);margin-bottom:10px;">' + heading + '</h2>' +
                 detail +
+                handoffHtml +
                 '<p class="field-hint" style="margin-top:14px;">You may safely close this browser tab.</p>' +
                 '</div>';
               uwScrollTo({ top: 0 });

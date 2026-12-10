@@ -203,7 +203,7 @@ function handleRequest_(e) {
     return renderCompleted_(
       isGen
         ? 'This evaluation is signed and locked. The signed PDF is being generated now and will be emailed within 1 to 5 minutes.'
-        : 'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Office.',
+        : 'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Advisor.',
       row,
       isGen,
       { pageUrl: pageUrl }
@@ -411,9 +411,23 @@ function submitForm(token, action, payload, timesheet) {
       schedulePdfRun_();
     }
 
+    // Wave AV Part 4 (item 26): On submit only (never on page load), find remaining open
+    // TA evaluations for this signed-in user so instructors with multiple TAs can jump right to the next one.
+    let nextOpenLinks = [];
+    try {
+      if (typeof findOpenRowsForActiveUser_ === 'function') {
+        nextOpenLinks = findOpenRowsForActiveUser_().filter(function (item) {
+          return item && String(item.evaluationId || '') !== String(row.evaluationId || '');
+        });
+      }
+    } catch (_) {
+      nextOpenLinks = [];
+    }
+
     return {
       success: true,
       newStatus: nextStatus,
+      nextOpenLinks: nextOpenLinks,
       message: action === 'prof_sign'
         ? 'Your sign-off is saved. The signed PDF will be emailed to you, the TA, and the Graduate Program Coordinator within a few minutes.'
         : 'Submitted successfully.'
@@ -684,6 +698,19 @@ function renderError_(message, openLinks, meta) {
 function renderCompleted_(message, row, isGenerating, meta) {
   const cfg = C_();
   const m = meta || {};
+  let openLinks = Array.isArray(m.openLinks) ? m.openLinks : null;
+  if (openLinks === null) {
+    try {
+      const curId = row && row.evaluationId ? String(row.evaluationId) : '';
+      openLinks = typeof findOpenRowsForActiveUser_ === 'function'
+        ? findOpenRowsForActiveUser_().filter(function (item) {
+            return item && (!curId || String(item.evaluationId || '') !== curId);
+          })
+        : [];
+    } catch (_) {
+      openLinks = [];
+    }
+  }
   const html = HtmlService.createTemplateFromFile('CompletedView');
   html.message = message;
   html.row = row || null;
@@ -693,6 +720,7 @@ function renderCompleted_(message, row, isGenerating, meta) {
   html.submittedDate = m.submittedDate || '';
   html.nextHolder = m.nextHolder || '';
   html.ownSummary = m.ownSummary || null;
+  html.openLinks = openLinks;
   html.pageUrl = m.pageUrl || cfg.APP_URL || '';
   html.signedInEmail = activeEmail_() || '';
   html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';

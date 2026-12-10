@@ -99,7 +99,7 @@ test('AE1 (Backend & Offer Portal): 28th tab Annual_Offers, buildAnnualOfferCand
     'Annual_Offer_ID', 'Cycle_ID', 'Student_Email', 'Student_Name',
     'Offered_Quarters', 'Guaranteed_Funding_Quarters', 'Offer_Status',
     'Offer_Token', 'Sent_At', 'Sent_By', 'Responded_At',
-    'Decline_Reason', 'Student_Note', 'GPC_Notes', 'Updated_At'
+    'Decline_Reason', 'Student_Note', 'GPC_Notes', 'Updated_At', 'Is_First_TA'
   ]);
 
   // buildAnnualOfferCandidates_ groups by TA_Email, ignores DECLINED, preserves zero-course Annual_Offers row

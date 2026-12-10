@@ -251,8 +251,9 @@ function renderEmail_(o) {
     text.push(note, '');
   }
 
+  const defaultClosing = String(opts.closing || 'Warmly,').trim();
   const signoffLines = opts.signoff || [
-    'Warmly,',
+    defaultClosing,
     gpcName,
     'Graduate Program Coordinator, Department of Anthropology'
   ];
@@ -329,6 +330,7 @@ function sendProfEvaluationInvite_(params) {
     greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
+    closing: 'With thanks,',
     before: [
       para_(
         t_('It is time to evaluate '),
@@ -407,6 +409,7 @@ function sendProfSignInvite_(params) {
     greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
+    closing: 'With thanks,',
     before: [
       para_(
         b_(taName),
@@ -468,6 +471,9 @@ function sendCompletionEmail_(profEmail, taEmail, pdfBlob, row) {
         t_(' in '),
         b_(row.courseCode),
         t_(' (' + row.term + ') is complete. The signed PDF is attached, and the department has archived a copy. Nothing further is needed from either of you.')
+      ),
+      para_(
+        t_('Thank you, ' + (profPart || row.profName || 'instructor') + ' and ' + (taPart || row.taName || 'TA') + ', for teaching together in ' + row.courseCode + ' this quarter.')
       ),
       para_(
         t_('This evaluation becomes part of the TA\'s personnel file. The TA may review the file, request corrections, and attach a written statement in response ('),
@@ -557,6 +563,7 @@ function sendReminderEmail_(params) {
     greetName: step.greet,
     evaluationId: evaluationId,
     signInEmail: email,
+    closing: step.facultyScope ? 'With thanks,' : 'Warmly,',
     before: before,
     after: [
       para_(

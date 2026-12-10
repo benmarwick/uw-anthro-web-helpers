@@ -173,6 +173,7 @@ function buildMidQuarterSummaryRows_(assignments, checkIns, appUrl) {
       gpcReviewedBy: ci ? String(ci.GPC_Reviewed_By || '').trim() : '',
       gpcReviewedAt: ci ? String(ci.GPC_Reviewed_At || '').trim() : '',
       gpcNotes: ci ? String(ci.GPC_Notes || '').trim() : '',
+      wantsGpcCheckIn: Boolean(ci && String(ci.Wants_GPC_CheckIn || '').trim().toUpperCase() === 'YES'),
       token: token,
       checkInUrl: mq_buildCheckInUrl_(baseUrl, token)
     });
@@ -210,6 +211,7 @@ function buildMidQuarterSummaryRows_(assignments, checkIns, appUrl) {
       gpcReviewedBy: String(ci.GPC_Reviewed_By || '').trim(),
       gpcReviewedAt: String(ci.GPC_Reviewed_At || '').trim(),
       gpcNotes: String(ci.GPC_Notes || '').trim(),
+      wantsGpcCheckIn: String(ci.Wants_GPC_CheckIn || '').trim().toUpperCase() === 'YES',
       token: token,
       checkInUrl: mq_buildCheckInUrl_(baseUrl, token)
     });
@@ -341,7 +343,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   const rawCustomBody = String(o.customBody || '').trim();
   const resolvedSubject = rawCustomSubject
     ? mq_substituteTemplate_(rawCustomSubject, vars).trim()
-    : (prefix + ' Mid-Quarter TA Check-In — ' + courseCode + (qShort ? (' (' + qShort + ')') : ''));
+    : (prefix + ' Mid-Quarter TA Check-In — ' + courseCode + ((qFull || qShort) ? (' (' + (qFull || qShort) + ')') : ''));
 
   if (typeof renderTaAllocEmail_ === 'function' && typeof epara_ === 'function') {
     let beforeParas = [];
@@ -518,7 +520,8 @@ function mq_serializeCheckIn_(ci, isAdmin) {
     Could_Be_Improved: String(ci.Could_Be_Improved || '').trim(),
     Timesheet_File_ID: String(ci.Timesheet_File_ID || '').trim(),
     Timesheet_URL: String(ci.Timesheet_URL || '').trim(),
-    Timesheet_Source: String(ci.Timesheet_Source || '').trim()
+    Timesheet_Source: String(ci.Timesheet_Source || '').trim(),
+    Wants_GPC_CheckIn: String(ci.Wants_GPC_CheckIn || '').trim().toUpperCase() === 'YES' ? 'YES' : ''
   };
   if (isAdmin) {
     base.Token = String(ci.Token || '').trim();
@@ -562,6 +565,7 @@ function getMidQuarterCheckInPageData(token) {
     if (isOwnCheckIn || canReadResponses) return serialized;
     serialized.Going_Well = '';
     serialized.Could_Be_Improved = '';
+    serialized.Wants_GPC_CheckIn = '';
     if (Object.prototype.hasOwnProperty.call(serialized, 'GPC_Notes')) serialized.GPC_Notes = '';
     serialized.Responses_Withheld = true;
     return serialized;
@@ -771,6 +775,7 @@ function saveMidQuarterCheckInDraft(payload) {
   const reqAid = String(p.assignmentId || '').trim();
   const goingWell = String(p.goingWell || '').trim();
   const couldBeImproved = String(p.couldBeImproved || '').trim();
+  const wantsGpcCheckIn = (p.wantsGpcCheckIn === true || String(p.wantsGpcCheckIn || '').trim().toUpperCase() === 'YES') ? 'YES' : 'NO';
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -820,6 +825,7 @@ function saveMidQuarterCheckInDraft(payload) {
       Status: 'DRAFT',
       Going_Well: goingWell,
       Could_Be_Improved: couldBeImproved,
+      Wants_GPC_CheckIn: wantsGpcCheckIn,
       Updated_At: nowIso
     };
     if (existingRow) {
@@ -856,6 +862,7 @@ function submitMidQuarterCheckIn(payload) {
     throw new Error('Please answer "What\'s going well in your TA work?" before submitting.');
   }
   const couldBeImproved = String(p.couldBeImproved || '').trim();
+  const wantsGpcCheckIn = (p.wantsGpcCheckIn === true || String(p.wantsGpcCheckIn || '').trim().toUpperCase() === 'YES') ? 'YES' : 'NO';
   const tok = String(p.token || '').trim();
   const reqAid = String(p.assignmentId || '').trim();
 
@@ -968,7 +975,8 @@ function submitMidQuarterCheckIn(payload) {
       Could_Be_Improved: couldBeImproved,
       Timesheet_File_ID: timesheetFileId,
       Timesheet_URL: timesheetUrl,
-      Timesheet_Source: timesheetSource
+      Timesheet_Source: timesheetSource,
+      Wants_GPC_CheckIn: wantsGpcCheckIn
     };
 
     if (existingRow && existingRow._rowNumber) {

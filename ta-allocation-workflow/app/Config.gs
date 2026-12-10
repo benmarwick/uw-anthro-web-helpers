@@ -46,6 +46,7 @@ const CONFIG = {
   WORKING_TOGETHER_GUIDE_URL: 'https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?tab=t.0#heading=h.m4jl7znax0o8',
   UAW_CONTRACT_URL: 'https://hr.uw.edu/labor/unions/uaw/contract',
   MID_QUARTER_FORM_URL: 'https://docs.google.com/forms/d/1TXlCeGKFrGUNbM5pS0gxIkfYyuIgfnHQ8L_Uz3JFK-Y/edit',
+  TEACHING_UW_URL: 'https://teaching.washington.edu/',
 
   // Department Contacts & Role Access
   GPC_NAME: 'Ben Marwick',
@@ -208,7 +209,7 @@ const SHEET_SCHEMAS_ = {
     'Cycle_ID', 'Status', 'Quarter_AU', 'Quarter_WI', 'Quarter_SP',
     'Contract_Start_AU', 'Contract_Start_WI', 'Contract_Start_SP',
     'Faculty_Review_Open', 'Faculty_Review_Due',
-    'App_Open_Date', 'App_Due_Date',
+    'App_Open_Date', 'App_Due_Date', 'Offers_Target_Date',
     'Published_Version', 'Published_At', 'Published_Doc_URL', 'Published_PDF_URL',
     'Eval_Launch_AU', 'Eval_Launch_WI', 'Eval_Launch_SP'
   ],
@@ -295,7 +296,7 @@ const SHEET_SCHEMAS_ = {
     'Timesheet_File_ID', 'Timesheet_URL',
     'Job_Desc_Status', 'Job_Desc_Token', 'Job_Desc_PDF_URL',
     'Eval_ID', 'Eval_Status', 'Eval_Timesheet_Uploaded', 'Eval_PDF_URL',
-    'Last_Email_Type', 'Last_Email_Sent_At', 'GPC_Notes', 'Updated_At', 'Updated_By'
+    'Last_Email_Type', 'Last_Email_Sent_At', 'GPC_Notes', 'Updated_At', 'Updated_By', 'Is_First_TA'
   ],
   Offers_History: [
     'Offer_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
@@ -307,7 +308,7 @@ const SHEET_SCHEMAS_ = {
     'Annual_Offer_ID', 'Cycle_ID', 'Student_Email', 'Student_Name',
     'Offered_Quarters', 'Guaranteed_Funding_Quarters', 'Offer_Status',
     'Offer_Token', 'Sent_At', 'Sent_By', 'Responded_At',
-    'Decline_Reason', 'Student_Note', 'GPC_Notes', 'Updated_At'
+    'Decline_Reason', 'Student_Note', 'GPC_Notes', 'Updated_At', 'Is_First_TA'
   ],
   Job_Descriptions: [
     'Job_Desc_ID', 'Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code',
@@ -332,7 +333,7 @@ const SHEET_SCHEMAS_ = {
     'TA_Email', 'TA_Name', 'Instructor_Name', 'Status', 'Token',
     'Invited_At', 'Submitted_At', 'Going_Well', 'Could_Be_Improved',
     'Timesheet_File_ID', 'Timesheet_URL', 'Timesheet_Source',
-    'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes'
+    'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes', 'Wants_GPC_CheckIn'
   ],
   Academic_Progress_Actions: [
     'Action_ID', 'Student_Email', 'Student_Name', 'Stage', 'Status_State',
@@ -546,11 +547,15 @@ function canReadMidQuarterResponses_(email, settingsOverride) {
  */
 function withholdMidQuarterResponseText_(checkInRows) {
   return (checkInRows || []).map(function (row) {
-    return Object.assign({}, row, {
+    const out = Object.assign({}, row, {
       Going_Well: '',
       Could_Be_Improved: '',
       GPC_Notes: ''
     });
+    if (row && Object.prototype.hasOwnProperty.call(row, 'Wants_GPC_CheckIn')) {
+      out.Wants_GPC_CheckIn = '';
+    }
+    return out;
   });
 }
 

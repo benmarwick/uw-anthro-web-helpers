@@ -422,11 +422,25 @@
 
     function confirmNoChange(courseCode, btn) {
       setBtnBusy(btn, true, 'Confirming...');
-      google.script.run.withSuccessHandler(() => {
+      google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
         notifyToast('Confirmed ' + courseCode + ' — no changes needed.', { type: 'ok' });
-        setFacultyStep(3);
-        loadData();
+        if (DATA) {
+          if (!Array.isArray(DATA.myRequests)) DATA.myRequests = [];
+          DATA.myRequests.unshift({
+            Request_ID: (res && res.requestId) || '',
+            Cycle_ID: (DATA.cycle && DATA.cycle.Cycle_ID) || '',
+            Submitted_At: (res && res.submittedAt) || new Date().toISOString(),
+            Instructor_Email: DATA.viewerEmail || '',
+            Request_Type: 'CONFIRM_NO_CHANGE',
+            Course_Code: courseCode,
+            Review_Status: (res && res.status) || 'CONFIRMED',
+            Change_Rationale: 'Confirmed no changes needed.'
+          });
+          render();
+        } else {
+          loadData();
+        }
       }).withFailureHandler(err => {
         setBtnBusy(btn, false);
         notifyToast('Could not confirm ' + courseCode + ': ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
@@ -434,6 +448,29 @@
         requestType: 'CONFIRM_NO_CHANGE',
         courseCode: courseCode
       });
+    }
+
+    function confirmMyRemainingNoChange(codesJson, btn) {
+      let codes = [];
+      try { codes = JSON.parse(codesJson || '[]'); } catch (_) { codes = []; }
+      if (!codes.length) return;
+      setBtnBusy(btn, true, 'Confirming ' + codes.length + ' courses...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        const recs = (res && Array.isArray(res.records)) ? res.records : [];
+        if (DATA) {
+          if (!Array.isArray(DATA.myRequests)) DATA.myRequests = [];
+          recs.forEach(r => DATA.myRequests.unshift(r));
+          render();
+        } else {
+          loadData();
+        }
+        const n = (res && res.confirmedCount) || recs.length || codes.length;
+        notifyToast('Confirmed ' + n + ' remaining course' + (n === 1 ? '' : 's') + ' — no changes needed.', { type: 'ok' });
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        notifyToast('Could not confirm remaining courses: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+      }).confirmCoursesNoChangeBatch(codes);
     }
 
     function confirmAllCoursesNoChangeFromPage(btn) {
@@ -564,13 +601,14 @@
         }
       });
 
-      const myTotal = myCourses.length;
-      const myReviewed = myCourses.filter(c => {
+      const myUnreviewedCourses = myCourses.filter(c => {
         const latest = reqByCourse[c.courseCode];
-        if (!latest) return false;
+        if (!latest) return true;
         const st = String(latest.Review_Status || '').trim().toUpperCase();
-        return st === 'CONFIRMED' || st === 'PENDING' || st === 'APPROVED';
-      }).length;
+        return !(st === 'CONFIRMED' || st === 'PENDING' || st === 'APPROVED');
+      });
+      const myTotal = myCourses.length;
+      const myReviewed = myTotal - myUnreviewedCourses.length;
       const myRejectedCount = myCourses.filter(c => {
         const latest = reqByCourse[c.courseCode];
         return Boolean(latest && String(latest.Review_Status || '').trim().toUpperCase() === 'REJECTED');
@@ -580,11 +618,17 @@
       if (progBanner) {
         if (myTotal > 0) {
           const allReviewed = myReviewed >= myTotal;
+          const batchRemBtn = myUnreviewedCourses.length >= 2
+            ? (' <button type="button" id="btnConfirmMyRemaining" class="btn secondary" style="padding:5px 11px;font-size:12.5px" onclick="confirmMyRemainingNoChange(this.dataset.codes, this)" data-codes="' + esc(JSON.stringify(myUnreviewedCourses.map(c => c.courseCode))) + '">Confirm all ' + myUnreviewedCourses.length + ' remaining — no changes needed</button>')
+            : '';
           progBanner.className = 'progress-banner show' + (allReviewed ? ' all-done' : '');
           progBanner.innerHTML =
             '<div><strong>Your review progress: ' + myReviewed + ' of ' + myTotal + ' of your courses reviewed</strong>' +
             (myRejectedCount ? (' · <span style="color:#991B1B">' + myRejectedCount + ' need revision</span>') : '') + '</div>' +
-            '<span class="pill ' + (allReviewed ? 'done' : 'pend') + '">' + (allReviewed ? 'All your courses reviewed' : (myTotal - myReviewed) + ' remaining') + '</span>';
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              batchRemBtn +
+              '<span class="pill ' + (allReviewed ? 'done' : 'pend') + '">' + (allReviewed ? 'All your courses reviewed' : (myTotal - myReviewed) + ' remaining') + '</span>' +
+            '</div>';
         } else {
           progBanner.className = 'progress-banner';
           progBanner.innerHTML = '';
@@ -597,11 +641,15 @@
         const allMineDone = myTotal > 0 ? myReviewed >= myTotal : hasAnyActiveSubmission;
         if (allMineDone && sortedRequests.length > 0) {
           const cyc = DATA.cycle || {};
+          const yearLbl = typeof uwYearName === 'function' ? uwYearName(cyc.Cycle_ID || '') : (cyc.Cycle_ID || 'this academic year');
           const dueLbl = DATA.facultyReviewDueLabel || formatIsoDateLabel(cyc.Faculty_Review_Due || '');
           const appOpenLbl = formatIsoDateLabel(cyc.App_Open_Date || '');
+          const doneHeading = myTotal > 0
+            ? ('✓ All ' + myTotal + ' of your ' + (myTotal === 1 ? 'course' : 'courses') + ' for ' + esc(yearLbl) + ' ' + (myTotal === 1 ? 'is' : 'are') + ' reviewed. Thank you — you\'re all set.')
+            : '✓ Thank you — your course responses are recorded';
           nextCard.style.display = 'block';
           nextCard.innerHTML =
-            '<div style="font-size:14.5px;font-weight:700;color:#1B5E38;margin-bottom:4px">✓ Thank you — your course responses are recorded</div>' +
+            '<div style="font-size:14.5px;font-weight:700;color:#1B5E38;margin-bottom:4px">' + doneHeading + '</div>' +
             '<div style="font-size:13.5px"><strong>What happens next and when:</strong> ' +
             'The Graduate Program Coordinator reviews all proposed edits' + (dueLbl ? (' after the ' + esc(dueLbl) + ' faculty review deadline') : '') +
             ' and publishes the updated Academic Student Employee (ASE) Document' +

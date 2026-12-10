@@ -325,3 +325,186 @@ test('AV3-2: Layout-only sessionStorage & google.script.history.replace state me
   const launch = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert.ok(launch.includes("'uw_launch_expanded_'") && launch.includes('saveExpandedTasksState()') && launch.includes('restoreExpandedTasksForCycle(ACTIVE_CYCLE_ID)'));
 });
+
+// ============================================================================
+// Wave AV Part 4 Tests — Students, TAs & Faculty Feel Seen, Supported & Respected (18–28)
+// ============================================================================
+
+function loadFreshTaGs(files, extraGlobals) {
+  const ctx = Object.assign({ console, Date, Math, JSON, Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) } }, extraGlobals || {});
+  vm.createContext(ctx);
+  files.forEach(f => {
+    vm.runInContext(fs.readFileSync(path.join(appDir, f), 'utf8'), ctx, { filename: f });
+  });
+  return ctx;
+}
+
+test('AV4-1: First-time TA welcome (Is_First_TA + TEACHING_UW_URL), TA-0 deadline, TA-1/TA-2 full quarter & clean greeting, and accept/decline receipts', () => {
+  const ctx = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'AssignmentMailer.gs']);
+  const cfg = vm.runInContext('CONFIG', ctx);
+  const schemas = vm.runInContext('SHEET_SCHEMAS_', ctx);
+  assert.ok(cfg.TEACHING_UW_URL && cfg.TEACHING_UW_URL.includes('teaching.washington.edu'));
+  assert.ok(schemas.Assignments.includes('Is_First_TA'));
+  assert.ok(schemas.Annual_Offers.includes('Is_First_TA'));
+  assert.ok(schemas.Cycles.includes('Offers_Target_Date'));
+  assert.ok(schemas.Mid_Quarter_CheckIns.includes('Wants_GPC_CheckIn'));
+
+  // computeIsFirstTaFlag_ checks BOTH Applications.Prior_TA_Count === 0 AND zero rows in Student_TA_History
+  assert.equal(ctx.computeIsFirstTaFlag_('new@uw.edu', '2027-28', [{ Student_Email: 'new@uw.edu', Cycle_ID: '2027-28', Prior_TA_Count: 0 }], []), 'YES');
+  assert.equal(ctx.computeIsFirstTaFlag_('vet1@uw.edu', '2027-28', [{ Student_Email: 'vet1@uw.edu', Cycle_ID: '2027-28', Prior_TA_Count: 2 }], []), 'NO');
+  assert.equal(ctx.computeIsFirstTaFlag_('vet2@uw.edu', '2027-28', [{ Student_Email: 'vet2@uw.edu', Cycle_ID: '2027-28', Prior_TA_Count: 0 }], [{ Student_Email: 'vet2@uw.edu', Quarter: 'AU26' }]), 'NO');
+
+  // TA-0 includes first-time welcome + Teaching@UW + response deadline
+  const ta0 = ctx.composeAnnualOfferEmail_({
+    Annual_Offer_ID: 'ANN-1', Cycle_ID: '2027-28', Student_Email: 'maya@uw.edu', Student_Name: 'Chen, Maya',
+    Offered_Quarters: 'AUT27, WIN28', Offer_Token: 'tok-ann', Sent_At: '2027-04-20T18:00:00Z', Is_First_TA: 'YES'
+  }, { appUrl: 'https://example.edu/app' });
+  assert.ok(ta0.body.includes('This is your first TA appointment in Anthropology — welcome to the teaching team.'));
+  assert.ok(ta0.body.includes('teaching.washington.edu'));
+  assert.ok(ta0.body.includes('Please respond by '), 'TA-0 wires real offer response deadline');
+
+  // TA-1 uses full quarter name, clean greeting without (cc ...), opens with good news, and welcomes first-time TA
+  const ta1 = ctx.composeAssignmentEmail_({
+    Assignment_ID: 'ASG-1', Quarter: 'AUT27', Course_Code: 'ANTH 101', TA_Name: 'Chen, Maya', TA_Email: 'maya@uw.edu',
+    Instructor_Name: 'Kim, Min', Instructor_Email: 'mkim@uw.edu', Contract_Start_Date: '2027-09-16', Is_First_TA: 'YES'
+  }, { offerUrl: 'https://example.edu/app?view=offer&token=t1', timesheetUrl: 'https://example.edu/ts' });
+  assert.ok(ta1.subject.includes('Autumn 2027') && !ta1.subject.includes('AUT27'));
+  assert.ok(ta1.body.startsWith('Dear Maya,\n'), 'TA-1 greeting moves (cc Prof. X) out of the greeting line');
+  assert.ok(ta1.body.includes('You will be the TA for ANTH 101 with Prof. Kim in Autumn 2027'));
+  assert.ok(ta1.body.includes('This is your first TA appointment in Anthropology — welcome to the teaching team.'));
+
+  // Offer accept/decline receipts
+  const accMail = ctx.composeOfferResponseReceiptEmail_({
+    decision: 'ACCEPTED', isAnnual: false, studentEmail: 'maya@uw.edu', studentName: 'Chen, Maya',
+    quarter: 'AUT27', courseCode: 'ANTH 101', instructorName: 'Min Kim',
+    contractStartDate: '2027-09-16', timesheetUrl: 'https://example.edu/ts'
+  });
+  assert.ok(accMail.body.includes('You are confirmed as TA for ANTH 101 with Prof. Kim in Autumn 2027'));
+  assert.ok(accMail.body.includes('https://example.edu/ts'));
+
+  const decFund = ctx.composeOfferResponseReceiptEmail_({
+    decision: 'DECLINED', isAnnual: false, studentEmail: 'maya@uw.edu', studentName: 'Chen, Maya',
+    quarter: 'AUT27', courseCode: 'ANTH 101', declineReason: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)'
+  });
+  assert.ok(decFund.body.includes('Congratulations on your other funding, and thank you for letting us know'));
+
+  const offerHtml = fs.readFileSync(path.join(appDir, 'OfferConfirmPage.html'), 'utf8');
+  assert.ok(offerHtml.includes("You\\'re confirmed as TA for ") || offerHtml.includes("You're confirmed as TA for "));
+  assert.ok(offerHtml.includes('calendar.google.com/calendar/render'));
+  assert.ok(offerHtml.includes('buildProfMailtoUrl'));
+  assert.ok(offerHtml.includes('Congratulations on your other funding, and thank you for letting us know.'));
+  assert.ok(!offerHtml.includes('reassigned promptly'), 'OfferConfirmPage removes reassigned promptly language');
+  assert.ok(!offerHtml.includes('btn danger'), 'OfferConfirmPage replaces punitive crimson danger buttons with calm slate');
+});
+
+test('AV4-2: TA Application (warm greeting, covered courses, inline on-file badges, Offers_Target_Date, crisp receipt & Email_Log fix)', () => {
+  const applyHtml = fs.readFileSync(path.join(appDir, 'StudentApplyPage.html'), 'utf8');
+  assert.ok(applyHtml.includes('id="step1WelcomeBanner"') && applyHtml.includes('this usually takes about 10 minutes'));
+  assert.ok(applyHtml.includes("We\\'ve filled in what UW already has on file") || applyHtml.includes("We've filled in what UW already has on file"));
+  assert.ok(applyHtml.includes('countCoveredCoursesFromChecked') && applyHtml.includes('you only need to check subfields you want to teach'));
+  assert.ok(applyHtml.includes('✓ On file (upload only to replace)') && applyHtml.includes('formatPickedFileSize'));
+  assert.ok(applyHtml.includes("'Save Updates to Application'"));
+  assert.ok(applyHtml.includes('cyc.Offers_Target_Date') && applyHtml.includes('in late spring'));
+
+  const ctx = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'StudentAppService.gs']);
+  const mail = ctx.buildStudentApplicationConfirmationEmail_({
+    record: {
+      Application_ID: 'APP-2027-28-maya-1', Cycle_ID: '2027-28', Student_Email: 'maya@uw.edu',
+      First_Name: 'Maya', Program: 'Archaeology PhD', Seniority: 'PhD Candidate',
+      Avail_AU: 'YES', Avail_WI: 'YES', Avail_SP: 'NO', Prior_TA_Count: 1, CV_File_ID: 'cv1'
+    },
+    cycle: {
+      Cycle_ID: '2027-28', Quarter_AU: 'AUT27', Quarter_WI: 'WIN28', Quarter_SP: 'SPR28',
+      App_Due_Date: '2027-04-15', Offers_Target_Date: '2027-05-10', Contract_Start_AU: '2027-09-16'
+    },
+    criteriaCount: 6, appUrl: 'https://example.edu/app'
+  });
+  assert.ok(mail.body.includes('- Program: Archaeology PhD'), 'Receipt uses crisp summary lines instead of semicolon run-on');
+  assert.ok(mail.body.includes('1. After the application deadline (Apr 15, 2027)') && mail.body.includes('around May 10, 2027'));
+  assert.ok(!mail.body.includes('before 2027-04-15'), 'Receipt replaces raw ISO due date with formatted date');
+
+  const svcSrc = fs.readFileSync(path.join(appDir, 'StudentAppService.gs'), 'utf8');
+  assert.ok(svcSrc.includes("Template_Code: 'APPLICATION_CONFIRMATION'") && svcSrc.includes('Entity_ID: appId'), 'Fixes Email_Log column keys');
+});
+
+test('AV4-3: Week-aware weekly timesheet reminders, Faculty Update batch/optimistic flow, JD prior draft/Pacific stamps/full quarter, and Mid-Quarter Check-In', () => {
+  const ctxTs = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'AssignmentMailer.gs', 'TimesheetReminderService.gs']);
+  const tsCfg = vm.runInContext('CONFIG', ctxTs);
+  const asgTs = {
+    Assignment_ID: 'ASG-9', Quarter: 'AUT27', Course_Code: 'ANTH 201', TA_Name: 'Kim, Hana', TA_Email: 'hana@uw.edu',
+    Instructor_Name: 'Ben Marwick', Contract_Start_Date: '2027-09-16', Timesheet_URL: 'https://example.edu/ts'
+  };
+  const wk2 = ctxTs.composeTimesheetReminderEmail_(asgTs, tsCfg, { now: new Date('2027-09-25T18:00:00Z') });
+  assert.ok(wk2.subject.includes('Autumn 2027') && !wk2.subject.includes('AUT27'));
+  assert.ok(wk2.body.includes('Week 2'));
+  const wk5 = ctxTs.composeTimesheetReminderEmail_(asgTs, tsCfg, { weekNum: 5 });
+  assert.ok(wk5.body.includes('halfway through the quarter (Week 5)'));
+  const wk10 = ctxTs.composeTimesheetReminderEmail_(asgTs, tsCfg, { weekNum: 10 });
+  assert.ok(wk10.body.includes('home stretch of the quarter (Week 10)'));
+
+  const facHtml = fs.readFileSync(path.join(appDir, 'FacultyUpdatePage.html'), 'utf8');
+  const facSvc = fs.readFileSync(path.join(appDir, 'FacultyUpdateService.gs'), 'utf8');
+  assert.ok(facSvc.includes('function confirmCoursesNoChangeBatch(courseCodes)'));
+  assert.ok(facHtml.includes('btnConfirmMyRemaining') && facHtml.includes('remaining — no changes needed'));
+  assert.ok(facHtml.includes('Thank you — you\\\'re all set.') || facHtml.includes("Thank you — you're all set."));
+
+  const ctxJd = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'AssignmentMailer.gs', 'JobDescriptionService.gs']);
+  const prior = ctxJd.findPriorCompletedCourseJd_([
+    {
+      Assignment_ID: 'OLD-1', Course_Code: 'ANTH 101', Instructor_Email: 'prof@uw.edu', Status: 'COMPLETED',
+      Quarter: 'AUT26', Cycle_ID: '2026-27', TA_Name: 'Secret Prior TA', TA_Email: 'secret@uw.edu',
+      Duties_JSON: '["Lead sections"]', Weekly_Hours: 20, Meeting_Cadence: 'Mondays',
+      Expectations_Text: 'Grade weekly', Feedback_Plan_Text: 'Week 5 observation', Instructor_Signed_At: '2026-09-10T18:00:00Z'
+    }
+  ], 'ANTH 101', 'prof@uw.edu', 'NEW-2');
+  assert.ok(prior && prior.weeklyHours === 20 && prior.meetingCadence === 'Mondays');
+  assert.equal(prior.TA_Name, undefined, 'Prior JD draft strictly excludes prior TA identity');
+  assert.equal(prior.TA_Email, undefined);
+
+  const jdInvite = ctxJd.composeInstructorJobDescriptionInviteEmail_(asgTs, { jdUrl: 'https://example.edu/jd' });
+  assert.ok(jdInvite.subject.includes('Autumn 2027') && jdInvite.body.includes('With thanks,'));
+
+  const jdHtml = fs.readFileSync(path.join(appDir, 'JobDescriptionPage.html'), 'utf8');
+  assert.ok(jdHtml.includes('btnLoadPriorJd') && jdHtml.includes('loadPriorCourseJdDraft'));
+  assert.ok(jdHtml.includes('formatPacificStamp') && jdHtml.includes('buildJdGcalUrl'));
+  assert.ok(jdHtml.includes('Your part is done — sent to '));
+  assert.ok(jdHtml.includes("You\\'re all set for the first day of class") || jdHtml.includes("You're all set for the first day of class"));
+
+  // Mid-Quarter Check-In: orientation, checkbox, invite full quarter, AP8 withholding, Workbench & Profile badges
+  const mqHtml = fs.readFileSync(path.join(appDir, 'MidQuarterCheckInPage.html'), 'utf8');
+  assert.ok(mqHtml.includes('Takes ~3–5 minutes.') && mqHtml.includes('id="wantsGpcCheckIn"') && mqHtml.includes("'Draft saved at '"));
+  const ctxMq = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'AssignmentMailer.gs', 'MidQuarterCheckInService.gs']);
+  const withheld = ctxMq.withholdMidQuarterResponseText_([{ Going_Well: 'x', Could_Be_Improved: 'y', GPC_Notes: 'z', Wants_GPC_CheckIn: 'YES' }]);
+  assert.equal(withheld[0].Wants_GPC_CheckIn, '', 'Wave AP8 withholds Wants_GPC_CheckIn from non-GPC/GPA admins');
+  const mqMail = ctxMq.composeMidQuarterCheckInInviteEmail_(asgTs, { checkInUrl: 'https://example.edu/mq' });
+  assert.ok(mqMail.subject.includes('Autumn 2027'));
+
+  const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  const spHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
+  assert.ok(wbHtml.includes('Requested check-in') && spHtml.includes('Requested check-in'));
+});
+
+test('AV4-4: Consistent audience-appropriate sign-offs (Policy 3.7 Sincerely vs Warmly, Launch faculty With thanks vs student Warmly, Audit notice)', () => {
+  const ctx = loadFreshTaGs(['Config.gs', 'EmailRenderer.gs', 'StudentProgressService.gs', 'LaunchService.gs']);
+  const cfg = vm.runInContext('CONFIG', ctx);
+  const auditText = vm.runInContext('ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_', ctx);
+  const alertMail = ctx.composePolicy37Email_({
+    stage: 'ALERT', studentName: 'Patel, Priya', studentEmail: 'priya@uw.edu', quarter: 'AUT27',
+    effectiveDate: '2027-10-01', conditions: 'Meet with chair'
+  }, cfg);
+  assert.ok(alertMail.body.includes('Sincerely,'), 'Policy 3.7 ALERT uses Sincerely,');
+  assert.ok(!alertMail.body.includes('Warmly,'), 'Policy 3.7 ALERT does not use Warmly,');
+
+  const resolvedMail = ctx.composePolicy37Email_({
+    stage: 'RESOLVED', studentName: 'Patel, Priya', studentEmail: 'priya@uw.edu', quarter: 'WIN28',
+    effectiveDate: '2028-01-10', resolutionNote: 'Completed milestone'
+  }, cfg);
+  assert.ok(resolvedMail.body.includes('Warmly,'), 'Policy 3.7 RESOLVED stays Warmly,');
+
+  assert.ok(auditText.includes('With thanks,'), 'Advisor/Committee Audit notice includes closing');
+
+  const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert.ok(launchHtml.includes("closing || 'With thanks,'"), 'Launch faculty drafts default to With thanks,');
+  assert.ok(launchHtml.includes("launchSignatureLines(d, 'Warmly,')"), 'Launch student call-for-apps draft uses Warmly,');
+  assert.ok(!launchHtml.includes("'Best regards,'"), 'Launch removes stiff Best regards, from announcement drafts');
+});

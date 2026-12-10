@@ -262,7 +262,7 @@ test('AJ5: buildStudentApplicationConfirmationEmail_ & saveStudentApplication se
   assert.strictEqual(finalRes.confirmationEmailSent, true);
   assert.strictEqual(sentEmails.length, 1);
   assert.strictEqual(sentEmails[0].to, 'stu1@uw.edu');
-  assert(appendedTabs.some(x => x.tab === cfg.CONFIG.TABS.EMAIL_LOG && x.obj.Email_Type === 'APPLICATION_CONFIRMATION'));
+  assert(appendedTabs.some(x => x.tab === cfg.CONFIG.TABS.EMAIL_LOG && x.obj.Template_Code === 'APPLICATION_CONFIRMATION'));
 });
 
 // ---------------------------------------------------------------------------

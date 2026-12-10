@@ -481,11 +481,53 @@ function evaluateTimesheetReminderEligibility_(asg, ctx) {
 }
 
 /**
+ * Wave AV Part 4 (item 22): derive the current quarter week number (1..11)
+ * from already-loaded assignment/cycle contract start date (0 extra reads).
+ */
+function computeTimesheetQuarterWeek_(asg, cycleRow, nowDate) {
+  const ref = nowDate instanceof Date && !isNaN(nowDate.getTime()) ? nowDate : new Date();
+  let startDate = null;
+  if (typeof contractStartForAssignment_ === 'function') {
+    startDate = contractStartForAssignment_(asg || {}, cycleRow || null);
+  }
+  if (!startDate && typeof normalizeCalendarQuarterKey_ === 'function' && typeof UW_QUARTER_CALENDAR_ !== 'undefined') {
+    const qKey = normalizeCalendarQuarterKey_(asg && asg.Quarter);
+    const cal = qKey && UW_QUARTER_CALENDAR_[qKey];
+    if (cal && cal[0]) {
+      const m = String(cal[0]).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) startDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+  }
+  if (!startDate || isNaN(startDate.getTime())) return null;
+  const startMidnight = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const refMidnight = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
+  const diffDays = Math.floor((refMidnight.getTime() - startMidnight.getTime()) / 86400000);
+  if (diffDays < 0) return 1;
+  const wk = Math.floor(diffDays / 7) + 1;
+  return wk <= 12 ? wk : null;
+}
+
+function timesheetWeekOpeningText_(weekNum) {
+  const wk = Number(weekNum || 0);
+  if (wk >= 1 && wk <= 2) {
+    return 'As the quarter gets underway (Week ' + wk + '), here is a quick reminder to take two minutes to log your hours for ';
+  }
+  if (wk === 5) {
+    return 'You are halfway through the quarter (Week 5) — here is a quick reminder to take two minutes to log your hours for ';
+  }
+  if (wk >= 9 && wk <= 10) {
+    return 'You are in the home stretch of the quarter (Week ' + wk + ') — here is a quick reminder to take two minutes to log your hours for ';
+  }
+  return 'Here is a friendly weekly reminder to take two minutes to log your hours for ';
+}
+
+/**
  * Composes a warm, plain-prose weekly timesheet reminder email for an active TA
  * (To TA only, no instructor CC; inline warm-ochre link, zero tables, zero buttons).
  */
-function composeTimesheetReminderEmail_(asg, settings) {
+function composeTimesheetReminderEmail_(asg, settings, opts) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const o = opts || {};
   const taFirst = typeof taExtractFirstName_ === 'function'
     ? taExtractFirstName_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst)
     : (typeof firstNameOf_ === 'function' ? firstNameOf_(asg.TA_Name, asg.Preferred_First || asg.preferredFirst) : '');
@@ -500,14 +542,17 @@ function composeTimesheetReminderEmail_(asg, settings) {
   const courseCode = String(asg.Course_Code || '').trim();
   const timesheetUrl = String(asg.Timesheet_URL || '').trim();
   const prefix = s.EMAIL_PREFIX_ALLOC || '[TA Allocation]';
+  const weekNum = o.weekNum !== undefined
+    ? o.weekNum
+    : (o.now || o.cycleRow ? computeTimesheetQuarterWeek_(asg, o.cycleRow || null, o.now || null) : null);
 
-  const subject = prefix + ' Weekly timesheet check-in - ' + courseCode + ' (' + qShort + ')';
+  const subject = prefix + ' Weekly timesheet check-in - ' + courseCode + ' (' + (qFull || qShort) + ')';
   const rendered = renderTaAllocEmail_({
     settings: s,
     greeting: tsGreeting,
     before: [
       epara_(
-        et_('Here is a friendly weekly reminder to take two minutes to log your hours for '),
+        et_(timesheetWeekOpeningText_(weekNum)),
         eb_(courseCode + ' (' + qFull + ')'),
         et_(' in your '),
         timesheetUrl ? el_('private weekly TA timesheet', timesheetUrl) : et_('private weekly TA timesheet'),
@@ -694,7 +739,7 @@ function sendWeeklyTimesheetReminders(e) {
         return;
       }
 
-      const msg = composeTimesheetReminderEmail_(asg, settings);
+      const msg = composeTimesheetReminderEmail_(asg, settings, { now: now, cycleRow: activeCycle });
       const sentAt = new Date().toISOString();
       try {
         sendFormattedTaEmail_({

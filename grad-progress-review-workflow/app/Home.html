@@ -105,7 +105,8 @@
         ensureYear(academicYearForQuarter(q.quarter)).quarters.push(q);
       });
       if (!yearOrder.length) {
-        h += '<p class="muted">No course feedback has been released to you yet.</p>';
+        var stuNextNote = DATA.nextFeedbackExpectation ? (' ' + esc(DATA.nextFeedbackExpectation)) : '';
+        h += '<p class="muted">No course feedback has been released to you yet.' + stuNextNote + '</p>';
       } else {
         yearOrder.sort().reverse();
         if (yearOrder.length > 1) {
@@ -139,7 +140,8 @@
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes written by your advisees\' class instructors. No form needs to be filled out on this page.</p></div>' +
         '<div class="scope-col not-this"><h3>Separate systems (not an action form)</h3><p>This is separate from TA / Academic Student Employee (ASE) employment evaluations (purple system) and separate from your spring Graduate Student Annual Review advisor evaluation (deep navy system).</p></div></div></div>';
       if (!list.length) {
-        main.innerHTML = intro + '<p class="muted">No course feedback has been released for your advisees yet.</p>';
+        var advNextNote = DATA.nextFeedbackExpectation ? (' ' + esc(DATA.nextFeedbackExpectation)) : '';
+        main.innerHTML = intro + '<p class="muted">No course feedback has been released for your advisees yet.' + advNextNote + '</p>';
         return;
       }
       var toolbar = '<div class="home-toolbar no-print">' +

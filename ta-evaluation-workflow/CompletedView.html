@@ -144,11 +144,36 @@
         <? if (receiptMode) { ?>
           No further action is needed on this link. When the next step is ready or the final signed PDF is archived, you will receive a new <code>[TA Evaluation]</code> email.
         <? } else if (isGenerating) { ?>
+          <? if (typeof row !== 'undefined' && row && row.profName && row.taName) { ?>
+            Thank you, <strong><?= row.profName ?></strong> and <strong><?= row.taName ?></strong>, for teaching together this quarter.
+          <? } ?>
           The signed PDF is generated automatically in the background and emailed within 1&ndash;5 minutes to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>). You may safely close this tab.
         <? } else { ?>
+          <? if (typeof row !== 'undefined' && row && row.profName && row.taName) { ?>
+            Thank you, <strong><?= row.profName ?></strong> and <strong><?= row.taName ?></strong>, for teaching together this quarter.
+          <? } ?>
           No further action is needed. Copies of the signed PDF were sent to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>) for the ASE personnel file. You may safely close this tab.
         <? } ?>
       </div>
+
+      <? var nextOpen = (typeof openLinks !== 'undefined' && Array.isArray(openLinks)) ? openLinks : []; ?>
+      <? if (nextOpen.length > 0) { ?>
+        <div class="next-box" style="margin-top:12px;">
+          <strong>Next TA evaluation<?= nextOpen.length === 1 ? '' : 's' ?> waiting for you (<?= nextOpen.length ?>):</strong>
+          <ul style="margin:8px 0 0;padding-left:18px;">
+            <? for (var oi = 0; oi < nextOpen.length; oi++) { var oItem = nextOpen[oi]; ?>
+              <li style="margin:5px 0;">
+                <strong><?= oItem.taName ?></strong> (<?= oItem.courseCode ?><?= oItem.term ? ', ' + oItem.term : '' ?> &mdash; <?= oItem.stageLabel ?>)
+                <a href="<?= oItem.url ?>" target="_top" style="color:var(--uw-purple);font-weight:700;margin-left:6px;">Open next &rarr;</a>
+              </li>
+            <? } ?>
+          </ul>
+        </div>
+      <? } else if (typeof row !== 'undefined' && row && row.term) { ?>
+        <div class="next-box" style="margin-top:12px;background:#EDF6F0;border-color:#C2DFCE;">
+          That&rsquo;s all of your TA evaluations for <strong><?= row.term ?></strong> &mdash; thank you for wrapping up the quarter with your teaching team.
+        </div>
+      <? } ?>
 
       <p class="muted">
         Didn't receive the PDF email after 10 minutes? Check spam or contact the Graduate Program Coordinator (

@@ -207,7 +207,7 @@ var EMAIL_TEMPLATES_ = {
         'This is a coursework follow-up flag from a class instructor, separate from TA/ASE (Academic Student Employee) evaluations and annual reviews. The aim is to talk with the student by ' + p.deadlineLong + ', so they hear about it while there is still time to act on it.' + (p.isAdvisor ? ' I will be in touch to share the note and agree which of us has that conversation.' : '')
       ],
       cta: p.isAdvisor ? null : { label: 'Open the note (Course Feedback Follow-Up)', url: p.url },
-      signoff: ['Thank you,', p.gpcName]
+      signoff: ['With thanks,', p.gpcName]
     };
   },
   'CF-8': function(p) {
@@ -221,7 +221,7 @@ var EMAIL_TEMPLATES_ = {
         'If something is getting in the way, reply and we will work it out together.'
       ],
       cta: { label: 'Record Course Feedback Follow-Up', url: p.url },
-      signoff: ['Thank you,', p.gpcName]
+      signoff: ['With thanks,', p.gpcName]
     };
   },
   'CF-9': function(p) {
@@ -309,7 +309,7 @@ var EMAIL_TEMPLATES_ = {
         'Thank you for the time and care this takes.'
       ],
       cta: { label: 'Open Annual Review Evaluation', url: p.url },
-      signoff: [p.gpcName, 'Graduate Program Coordinator, Anthropology']
+      signoff: ['With thanks,', p.gpcName, 'Graduate Program Coordinator, Anthropology']
     };
   },
   'AR-4': function(p) {
@@ -370,7 +370,7 @@ var EMAIL_TEMPLATES_ = {
   },
   'AR-8': function(p) {
     return {
-      subject: '[Grad Student Annual Review] Complete (' + p.year + '): final PDF available',
+      subject: '[Grad Student Annual Review] Thank you — your ' + p.year + ' annual review PDF is ready',
       role: p.isStudent ? 'Graduate Student' : 'Faculty Advisor / Committee Chair',
       scope: p.year + ' Annual Progress Review · Final record',
       body: [
@@ -379,7 +379,7 @@ var EMAIL_TEMPLATES_ = {
         'The final annual review PDF, including any student response, is shared only with your UW account.'
       ],
       cta: { label: 'Open Final Annual Review PDF', url: p.pdfUrl },
-      signoff: ['With thanks,', p.gpcName]
+      signoff: [p.isStudent ? 'Warmly,' : 'With thanks,', p.gpcName]
     };
   },
   'AR-9': function(p) {
@@ -495,7 +495,7 @@ var EMAIL_TEMPLATES_ = {
         'Every answer helps us make next year\'s annual review clearer and more useful.'
       ],
       cta: { label: 'Take Annual Review Survey', url: p.url },
-      signoff: ['With thanks,', p.gpcName]
+      signoff: ['Warmly,', p.gpcName]
     };
   }
 };

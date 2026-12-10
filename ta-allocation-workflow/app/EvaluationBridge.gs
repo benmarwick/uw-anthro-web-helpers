@@ -1569,7 +1569,8 @@ function aggregateStudentProfile_(studentEmail, datasets) {
       timesheetSource: strVal(r.Timesheet_Source),
       gpcReviewedBy: strVal(r.GPC_Reviewed_By),
       gpcReviewedAt: strVal(r.GPC_Reviewed_At),
-      gpcNotes: strVal(r.GPC_Notes)
+      gpcNotes: strVal(r.GPC_Notes),
+      wantsGpcCheckIn: strVal(r.Wants_GPC_CheckIn).toUpperCase() === 'YES'
     };
   }).sort(function (a, b) {
     const ka = a.submittedAt || a.invitedAt || a.cycleId || '';

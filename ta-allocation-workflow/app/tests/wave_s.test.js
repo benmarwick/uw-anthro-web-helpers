@@ -134,10 +134,10 @@ test('S1: Config.gs defines MID_QUARTER_FORM_URL, 23 tabs, exact 20-col Mid_Quar
     'TA_Email', 'TA_Name', 'Instructor_Name', 'Status', 'Token',
     'Invited_At', 'Submitted_At', 'Going_Well', 'Could_Be_Improved',
     'Timesheet_File_ID', 'Timesheet_URL', 'Timesheet_Source',
-    'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes'
+    'GPC_Reviewed_By', 'GPC_Reviewed_At', 'GPC_Notes', 'Wants_GPC_CheckIn'
   ];
   assert.deepStrictEqual(cfg.SHEET_SCHEMAS_.Mid_Quarter_CheckIns, expectedCols);
-  assert.strictEqual(cfg.SHEET_SCHEMAS_.Mid_Quarter_CheckIns.length, 20);
+  assert.strictEqual(cfg.SHEET_SCHEMAS_.Mid_Quarter_CheckIns.length, 21);
 
   const webAppSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
   assert(

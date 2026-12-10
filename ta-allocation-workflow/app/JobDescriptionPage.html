@@ -429,18 +429,23 @@
         const bothSignedDates = ex.Instructor_Signed_At && ex.TA_Signed_At
           ? ('Instructor signed on ' + formatJdDate(ex.Instructor_Signed_At) + ' · TA countersigned on ' + formatJdDate(ex.TA_Signed_At) + '.')
           : 'Signed by both parties and archived.';
+        const gcalHref = buildJdGcalUrl(d);
+        const gcalBtnHtml = gcalHref
+          ? '<a class="btn secondary" style="text-decoration:none;display:inline-flex" target="_blank" rel="noopener" href="' + esc(gcalHref) + '">Add first day of class to Google Calendar ↗</a>'
+          : '';
         const adminResetHtml = d.isAdmin
           ? ' <span class="uw-wf-pill advising" style="margin-left:8px" data-tip="Admin-only control to supersede this signed record and reopen editing.">Admin</span>' +
             '<button type="button" id="btnResetJd" class="btn secondary" onclick="resetJdDraft(this)">Reopen / Reset Draft (Admin)</button>'
           : '';
         document.getElementById('content').innerHTML = meta +
           '<div class="jd-done-banner" role="status">Form completed on ' + esc(primaryDoneDate) +
-            '<span class="jd-done-sub">' + esc(bothSignedDates) + '</span>' +
+            '<span class="jd-done-sub">You\'re all set for the first day of class. ' + esc(bothSignedDates) + '</span>' +
           '</div>' +
           '<div class="uw-next-card">' +
             '<strong>Signed PDF Archived &amp; Distributed:</strong> A copy has been archived in department records and emailed to <code>' + esc(ADVISOR_EMAIL) + '</code>, the instructor, and the TA.' +
             '<div style="margin-top:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px">' +
               '<a class="btn ok" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="' + esc(ex.PDF_URL) + '">Download Signed Job Description PDF →</a>' +
+              gcalBtnHtml +
               adminResetHtml +
             '</div>' +
           '</div>' +
@@ -450,7 +455,7 @@
             '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
             '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
             (ex.TA_Notes ? '<p><strong>TA Notes:</strong><br>' + esc(ex.TA_Notes) + '</p>' : '') +
-            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(String(ex.Instructor_Signed_At || '').slice(0, 19)) + ' · TA countersigned: ' + esc(String(ex.TA_Signed_At || '').slice(0, 19)) + '</p>' +
+            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(formatPacificStamp(ex.Instructor_Signed_At)) + ' · TA countersigned: ' + esc(formatPacificStamp(ex.TA_Signed_At)) + '</p>' +
           '</div>';
         return;
       }
@@ -468,7 +473,7 @@
         const dueTxt = (d.deadline && d.deadline.label) ? d.deadline.label.toLowerCase() : 'before the first day of class';
         document.getElementById('content').innerHTML = meta + roleSwitcher +
           '<div class="jd-done-banner" role="status">Form completed on ' + esc(instrSignedDate) + ' (awaiting TA countersignature)' +
-            '<span class="jd-done-sub">Your completed draft has been sent to ' + esc(a.taName || a.taEmail || 'the TA') + ' for review and countersignature.</span>' +
+            '<span class="jd-done-sub">Your part is done — sent to ' + esc(a.taName || a.taEmail || 'the TA') + ' to review and co-sign.</span>' +
           '</div>' +
           '<div class="uw-next-card">' +
             '<strong>What happens next:</strong> ' + esc(a.taName || a.taEmail || 'Your TA') + ' has been emailed a link to review these duties and co-sign ' + esc(dueTxt) + '. Once signed, the finalized PDF will automatically be sent to both of you and <code>' + esc(ADVISOR_EMAIL) + '</code>.' +
@@ -478,7 +483,7 @@
             '<p><strong>Assigned Duties (' + savedDuties.length + '):</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
             '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
             '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
-            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(String(ex.Instructor_Signed_At || '').slice(0, 19)) + '</p>' +
+            '<p style="margin-bottom:0;font-size:12px;color:#5F6368">Instructor signed: ' + esc(formatPacificStamp(ex.Instructor_Signed_At)) + '</p>' +
           '</div>' +
           '<div style="margin-top:12px"><button type="button" id="btnEditInstrDraft" class="btn secondary" onclick="enableInstructorDraftEdit()">Edit &amp; Resubmit Instructor Draft</button></div>';
         return;
@@ -538,11 +543,15 @@
         : '';
 
       const totalDutyCount = (d.dutyList && d.dutyList.length) || 30;
+      const priorJdBtnHtml = d.priorCourseJd
+        ? '<button type="button" id="btnLoadPriorJd" class="btn secondary" onclick="loadPriorCourseJdDraft()">Load my previous ' + esc(a.courseCode || 'course') + ' draft</button>'
+        : '';
       document.getElementById('content').innerHTML = meta + roleSwitcher +
         '<div class="jd-toolbar">' +
           '<h3 style="margin:0">Select Assigned Duties (30-item UW Anthropology Checklist) <span class="req">*</span> <button type="button" class="uw-help-dot" aria-label="About UW-UAW ASE Job Description requirements" data-tip="Under the UW–UAW Local 4121 Academic Student Employee (ASE) contract, instructors provide a written job description detailing expected TA duties, hours, and feedback plans before classes start.">?</button></h3>' +
           '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
             '<span id="dutyCountBadge" class="uw-wf-pill ta">' + activeDuties.length + ' of ' + totalDutyCount + ' duties selected</span>' +
+            priorJdBtnHtml +
             '<button type="button" id="btnFillTypicalDuties" class="btn secondary" onclick="fillTypical50PctDuties()">Fill Typical 50% TA Duties</button>' +
             '<button type="button" id="btnClearAllDuties" class="btn secondary" onclick="clearAllJdDuties()">Clear all</button>' +
           '</div>' +
@@ -555,12 +564,64 @@
         '<label class="fld" for="meetingCadence">Weekly Instructor–TA Meeting Schedule <span class="req">*</span></label>' +
         '<input type="text" id="meetingCadence" required value="' + esc(initMeeting) + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am" oninput="saveJdLocalDraftDebounced()">' +
         '<label class="fld" for="expectations">Expectations for Satisfactory Performance <span class="req">*</span></label>' +
-        '<textarea id="expectations" rows="3" required oninput="saveJdLocalDraftDebounced()">' + esc(initExp) + '</textarea>' +
+        '<textarea id="expectations" rows="3" required placeholder="e.g. Lead weekly quiz sections, return graded assignments within 7 days using the shared rubric, hold 2 office hours/week, and flag workload concerns early." oninput="saveJdLocalDraftDebounced()">' + esc(initExp) + '</textarea>' +
         '<label class="fld" for="feedbackPlan">How Written Feedback Will Be Provided <span class="req">*</span></label>' +
-        '<textarea id="feedbackPlan" rows="2" required oninput="saveJdLocalDraftDebounced()">' + esc(initFb) + '</textarea>' +
+        '<textarea id="feedbackPlan" rows="2" required placeholder="e.g. Brief written notes after a Week 4 section observation plus an end-of-quarter written evaluation discussed together." oninput="saveJdLocalDraftDebounced()">' + esc(initFb) + '</textarea>' +
         '<div id="jdErr" class="jd-err" role="alert"></div>' +
         '<div style="margin-top:14px"><button type="button" id="btnSubmitInstr" class="btn" onclick="submitInstructor(this)">Sign Instructor Draft &amp; Send to TA</button></div>';
       updateJdDutyCount();
+    }
+
+    function formatPacificStamp(isoStr) {
+      const s = String(isoStr || '').trim();
+      if (!s) return '—';
+      const dt = new Date(s);
+      if (isNaN(dt.getTime())) return s;
+      return dt.toLocaleString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: 'numeric', minute: '2-digit', hour12: true,
+        timeZone: 'America/Los_Angeles'
+      }) + ' PT';
+    }
+
+    function buildJdGcalUrl(d) {
+      const dl = (d && d.deadline) || {};
+      const a = (d && d.assignment) || {};
+      const raw = String(dl.firstDayOfClass || dl.contractStartDate || a.contractStartDate || '').trim();
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return '';
+      const iso = m[1] + m[2] + m[3];
+      const next = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
+      const endIso = String(next.getUTCFullYear()) + String(next.getUTCMonth() + 1).padStart(2, '0') + String(next.getUTCDate()).padStart(2, '0');
+      const title = (a.courseCode || 'Course') + ' — First Day of Class (' + (a.quarter || '') + ')';
+      const details = 'TA Job Description signed for ' + (a.courseCode || '') +
+        (a.instructorName ? ('\nInstructor: ' + a.instructorName) : '') +
+        (a.taName ? ('\nTA: ' + a.taName) : '');
+      return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+        '&text=' + encodeURIComponent(title) +
+        '&dates=' + iso + '/' + endIso +
+        '&details=' + encodeURIComponent(details);
+    }
+
+    function loadPriorCourseJdDraft() {
+      const prior = JD && JD.priorCourseJd;
+      if (!prior) return;
+      const wanted = new Set(Array.isArray(prior.duties) ? prior.duties : []);
+      document.querySelectorAll('.duty-chk').forEach(function (chk) {
+        chk.checked = wanted.has(chk.value);
+      });
+      const hrs = document.getElementById('weeklyHours');
+      if (hrs && prior.weeklyHours) hrs.value = prior.weeklyHours;
+      const cad = document.getElementById('meetingCadence');
+      if (cad) cad.value = prior.meetingCadence || '';
+      const exp = document.getElementById('expectations');
+      if (exp) exp.value = prior.expectationsText || '';
+      const fb = document.getElementById('feedbackPlan');
+      if (fb) fb.value = prior.feedbackPlanText || '';
+      updateJdDutyCount();
+      saveJdLocalDraftDebounced();
+      const fromLbl = prior.quarter ? (' from ' + prior.quarter) : '';
+      if (typeof uwToast === 'function') uwToast('Loaded your previous ' + ((JD.assignment && JD.assignment.courseCode) || 'course') + ' draft' + fromLbl + '. Review and update anything that changed.', { type: 'ok' });
     }
 
     function load() {

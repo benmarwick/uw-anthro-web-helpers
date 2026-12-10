@@ -451,6 +451,7 @@ function validateCycleSchedule_(dates) {
     ['facultyReviewDue', 'Faculty review due'],
     ['appOpenDate', 'Student application open'],
     ['appDueDate', 'Student application due'],
+    ['offersTargetDate', 'Target date for annual TA offers'],
     ['contractStartAu', 'Autumn contract start'],
     ['contractStartWi', 'Winter contract start'],
     ['contractStartSp', 'Spring contract start'],
@@ -838,7 +839,11 @@ const ADVISOR_COMMITTEE_AUDIT_NOTICE_TEXT_ = [
   '',
   'Per Graduate School guidance, the Graduate Program Coordinator, Graduate Program Advisor, and Department Chair remain available to assist students and advisors in the search for potential committee members if they are experiencing difficulties in committee formation. We want you to succeed, and we are here to help.',
   '',
-  'Thank you for your cooperation in ensuring our program records are accurate and that we are in compliance with university milestones.'
+  'Thank you for your cooperation in ensuring our program records are accurate and that we are in compliance with university milestones.',
+  '',
+  'With thanks,',
+  'Graduate Program Coordinator',
+  'Department of Anthropology'
 ].join('\n');
 
 const DISBANDED_COMMITTEE_RE_ = /disband|dissolv|inactive|terminat|expired/i;
@@ -5487,6 +5492,7 @@ function saveCycleSchedule(cycleId, dates) {
       Faculty_Review_Due: c.facultyReviewDue,
       App_Open_Date: c.appOpenDate,
       App_Due_Date: c.appDueDate,
+      Offers_Target_Date: c.offersTargetDate || '',
       Contract_Start_AU: c.contractStartAu || defs.contractStartAu,
       Contract_Start_WI: c.contractStartWi || defs.contractStartWi,
       Contract_Start_SP: c.contractStartSp || defs.contractStartSp,

@@ -134,28 +134,56 @@
     serverDraftQueued = false;
   }
 
+  function isStudentCardComplete(card) {
+    if (!card) return false;
+    var contactEl = card.querySelector('input[data-f="contact"]:checked');
+    var contact = contactEl ? contactEl.value : '';
+    if (contact === 'not_enough' || contact === 'covered') return true;
+    if (contact === 'enough') {
+      var w = (card.querySelector('[data-f="written"]') || {}).value || '';
+      var d = (card.querySelector('[data-f="discussion"]') || {}).value || '';
+      var l = (card.querySelector('[data-f="literature"]') || {}).value || '';
+      var st = ((card.querySelector('[data-f="strength"]') || {}).value || '').trim();
+      var ns = ((card.querySelector('[data-f="nextStep"]') || {}).value || '').trim();
+      var fuChk = card.querySelector('[data-f="followup"]');
+      var fuNote = ((card.querySelector('[data-f="followupNote"]') || {}).value || '').trim();
+      if (fuChk && fuChk.checked && !fuNote) return false;
+      return Boolean(w && d && l && st && ns);
+    }
+    return false;
+  }
+
+  function jumpToNextIncompleteCard() {
+    var cards = document.querySelectorAll('[data-student]');
+    for (var i = 0; i < cards.length; i++) {
+      if (!isStudentCardComplete(cards[i])) {
+        if (typeof uwScrollIntoView === 'function') uwScrollIntoView(cards[i], { block: 'start' });
+        else cards[i].scrollIntoView({ behavior: 'auto', block: 'start' });
+        var firstInput = cards[i].querySelector('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+        if (firstInput && typeof firstInput.focus === 'function') firstInput.focus();
+        return;
+      }
+    }
+  }
+
   function updateCompletionPill() {
     var pill = document.getElementById('cfCompletionPill');
+    var nextBtn = document.getElementById('cfNextIncompleteBtn');
     if (!pill) return;
     var cards = document.querySelectorAll('[data-student]');
     var total = cards.length;
     var done = 0;
     cards.forEach(function (card) {
-      var contactEl = card.querySelector('input[data-f="contact"]:checked');
-      var contact = contactEl ? contactEl.value : '';
-      if (contact === 'not_enough' || contact === 'covered') {
-        done++;
-      } else if (contact === 'enough') {
-        var w = (card.querySelector('[data-f="written"]') || {}).value || '';
-        var d = (card.querySelector('[data-f="discussion"]') || {}).value || '';
-        var l = (card.querySelector('[data-f="literature"]') || {}).value || '';
-        var st = ((card.querySelector('[data-f="strength"]') || {}).value || '').trim();
-        var ns = ((card.querySelector('[data-f="nextStep"]') || {}).value || '').trim();
-        if (w && d && l && st && ns) done++;
-      }
+      var ready = isStudentCardComplete(card);
+      if (ready) done++;
+      var badge = card.querySelector('[data-card-ready]');
+      if (badge) badge.style.display = ready ? 'inline-block' : 'none';
     });
     pill.textContent = done + ' of ' + total + ' student' + (total === 1 ? '' : 's') + ' completed';
     pill.className = 'pill cf-prog-pill' + (total > 0 && done === total ? ' ok' : '');
+    if (nextBtn) {
+      nextBtn.style.display = (total > 0 && done < total) ? 'inline-block' : 'none';
+    }
   }
 
   window.addEventListener('beforeunload', function (e) {
@@ -189,7 +217,7 @@
     var radio = function (val, label) {
       return '<label class="radio"><input type="radio" name="' + id + 'c" value="' + val + '" data-f="contact"' + (s.contact === val ? ' checked' : '') + dis + '> ' + label + '</label>';
     };
-    return '<section class="card" data-student="' + esc(s.email) + '"><h2 style="margin-top:0">' + esc(s.name) + '</h2>' +
+    return '<section class="card" data-student="' + esc(s.email) + '"><h2 style="margin-top:0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>' + esc(s.name) + '</span><span class="pill" data-card-ready style="display:none;background:#EDF6F0;color:#1B5E38;border-color:#C2DFCE;font-size:12px">✓ Ready</span></h2>' +
       '<p style="margin:4px 0 6px"><span class="role-pill">Enrolled grad student in ' + esc(s.course) + '</span>' +
       (s.isAdvisee ? '<span class="pill">Your advisee</span>' : '') + '</p>' +
       '<p class="muted">' + esc(s.program) + (s.subfield ? ' · ' + esc(s.subfield) : '') + (s.year ? ' · year ' + esc(s.year) + ' in the program' : '') + (s.candidacy ? ' · ' + esc(s.candidacy) : '') + '</p>' +
@@ -259,7 +287,7 @@
     h += '<section class="card"><label for="sig">Type your name to sign this Graduate Student Course Feedback for ' + esc(page.offering) + '</label><input type="text" id="sig" value="' + esc(page.signature) + '">' +
       '<label for="mins">How long did this take? <span class="uw-aud opt">Optional</span></label><select id="mins"><option value="">Choose…</option>' +
       minOpts.map(function (m) { return '<option value="' + esc(m.value) + '"' + (m.value === page.minutes ? ' selected' : '') + '>' + esc(m.label) + '</option>'; }).join('') + '</select></section>';
-    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(submitBtnLabel()) + '</button><div id="msg" role="status" aria-live="polite"></div><span id="cfAutosaveStamp" class="muted" style="font-size:12px" aria-live="polite"></span><span id="cfCompletionPill" class="pill cf-prog-pill" aria-live="polite"></span></div>' +
+    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(submitBtnLabel()) + '</button><div id="msg" role="status" aria-live="polite"></div><span id="cfAutosaveStamp" class="muted" style="font-size:12px" aria-live="polite"></span><span id="cfCompletionPill" class="pill cf-prog-pill" aria-live="polite"></span><button type="button" id="cfNextIncompleteBtn" style="display:none;font-size:12.5px;padding:5px 10px" onclick="jumpToNextIncompleteCard()">Next incomplete ↓</button></div>' +
       '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Update Previous Submission.</p>';
     document.getElementById('main').innerHTML = h;
     var main = document.getElementById('main');

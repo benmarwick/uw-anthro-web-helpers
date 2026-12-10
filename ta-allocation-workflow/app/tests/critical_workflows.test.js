@@ -249,9 +249,9 @@ test('Phase 4: Assignment email matches Ben\'s Initial & Change templates with a
   assert.strictEqual(email.cc, 'jp@uw.edu');
   assert(email.senderName.includes('Ben Marwick') && email.senderName.includes('Graduate Program Coordinator'), 'Sender display name must name Ben Marwick and Graduate Program Coordinator');
   assert.strictEqual(email.replyTo, 'bmarwick@uw.edu');
-  assert(email.body.includes('Dear Zdena, (cc Prof. Pfeiffer as instructor)'));
-  assert(email.body.includes('change to your TA assignment for WI27'));
-  assert(email.body.includes('ANTH 377 (TTh 330-520, no sections, the instructor is Prof. Pfeiffer)'));
+  assert(email.body.includes('Dear Zdena,\n'));
+  assert(email.body.includes('change to your TA assignment for Winter 2027'));
+  assert(email.body.includes('ANTH 377 with Prof. Pfeiffer (TTh 330-520, no sections)'));
   assert(email.body.includes('16 Dec 26'));
   assert(email.body.includes('PRIVATE_COPY'));
   assert(email.body.includes('view=offer&token=TOK1'));

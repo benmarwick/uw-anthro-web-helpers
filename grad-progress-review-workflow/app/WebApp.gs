@@ -39,7 +39,23 @@ function doGet(e) {
     }
     if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
       const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';
-      return page_('Home', homeTitle, { view: view, pageUrl: baseUrl ? baseUrl + '?view=' + encodeURIComponent(view) : '' });
+      let nextFeedbackExpectation = '';
+      if (view === 'student' || view === 'advisor') {
+        try {
+          const sd = gprStatusDates_(todayIso_());
+          if (sd && sd.activeQuarterLabel && sd.feedbackRelease) {
+            const relM = String(sd.feedbackRelease).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            const relLabel = relM ? (months[Number(relM[2]) - 1] + ' ' + Number(relM[3]) + ', ' + relM[1]) : sd.feedbackRelease;
+            nextFeedbackExpectation = sd.activeQuarterLabel + ' course feedback is expected to be released around ' + relLabel + '.';
+          }
+        } catch (e) {}
+      }
+      return page_('Home', homeTitle, {
+        view: view,
+        pageUrl: baseUrl ? baseUrl + '?view=' + encodeURIComponent(view) : '',
+        nextFeedbackExpectation: nextFeedbackExpectation
+      });
     }
     return message_('Page not found.');
   } catch (err) {
@@ -289,7 +305,7 @@ function gprStatusDates_(todayIso) {
     var cached = CacheService.getScriptCache().get(cacheKey);
     if (cached) return JSON.parse(cached);
   } catch (e) {}
-  var dates = { feedbackOpens: '', feedbackDue: '', deadlines: [] };
+  var dates = { feedbackOpens: '', feedbackDue: '', feedbackRelease: '', activeQuarterLabel: '', deadlines: [] };
   var offsets = C_().CF_RELEASE_OFFSET_DAYS;
   var overrides = cfScheduleOverrides_();
   var quarterCodes = Object.keys(QUARTER_CALENDAR_).sort(function (a, b) {
@@ -301,6 +317,8 @@ function gprStatusDates_(todayIso) {
     var activeWindow = courseFeedbackWindow_(activeQuarter, offsets, overrides);
     dates.feedbackOpens = activeWindow.opens;
     dates.feedbackDue = activeWindow.due;
+    dates.feedbackRelease = activeWindow.release || '';
+    dates.activeQuarterLabel = quarterLabel_(activeQuarter);
     dates.deadlines.push({ label: 'Course feedback due (' + quarterLabel_(activeQuarter) + ')', dateIso: activeWindow.due });
     var nextQuarter = quarterCodes[activeIndex + 1];
     if (nextQuarter) {

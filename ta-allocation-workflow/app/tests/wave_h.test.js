@@ -131,7 +131,7 @@ test('H3 & H4: AssignmentMailer uses Prof. surname, exact TA confirm/decline cop
   );
 
   const offerUrlHtml = offerUrl.replace(/&/g, '&amp;');
-  assert(mail.body.startsWith('Dear Carly, (cc Prof. Marwick as instructor),'), 'Greeting must address TA first name and cc Prof. Surname');
+  assert(mail.body.startsWith('Dear Carly,\n') && mail.body.includes('Prof. Marwick is copied on this email as the course instructor.'), 'Greeting addresses TA first name cleanly and notes Prof. Surname cc in opening');
   assert(mail.htmlBody.includes('<strong>Carly: <a href="' + offerUrlHtml + '"'), 'TA action must bold Carly and inline-link confirm/decline');
   assert(mail.htmlBody.includes('Formally confirm or decline your assignment by clicking here</a>.</strong>'));
   assert(mail.body.includes('Update your private weekly TA timesheet <' + tsUrl + '> every week of your contract and share it in your weekly meetings with Prof. Marwick so workload stays aligned with your appointment.'));
