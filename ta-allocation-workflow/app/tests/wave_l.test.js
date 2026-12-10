@@ -119,11 +119,12 @@ test('L3: Routine warnings use calm Husky Gold/Slate across Launch, Workbench, a
 test('L4 & L5: LaunchPage simplifies End-to-End Workflow Status heading and wires recheckRosterFreshnessFromLaunch()', () => {
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const bodyOnly = html.slice(0, html.indexOf('<script'));
-  assert(bodyOnly.includes('GPC Task Table (<span id="workflowYearLabel">'), 'Heading must show GPC Task Table with live academic year label (Wave AD1)');
+  assert(bodyOnly.includes('<span>Task Table (<span id="workflowYearLabel">'), 'Heading must show GPC Task Table with live academic year label (Wave AD1)');
   assert(!bodyOnly.includes('(Core Tasks, Steps 0'), 'Must remove (Core Tasks, Steps 0-6) from visible heading');
   assert(html.includes('onclick="recheckRosterFreshnessFromLaunch()"'));
   assert(html.includes('function recheckRosterFreshnessFromLaunch()'));
-  assert(html.includes('Freshness checked:') && html.includes("setBtnBusy(btn, true)"));
+  // Wave AS catch-up: the roster button reads "Refresh", so its result reads "Refreshed: ...".
+  assert(html.includes("setMsg('rosterSyncMsg', 'Refreshed: ' +") && html.includes("setBtnBusy(btn, true)"));
 });
 
 // ---------------------------------------------------------------------------
@@ -150,7 +151,8 @@ test('L8: bookmarklet norm() and studentFields() coerce numeric Kendo Grid value
   // Execute norm() & studentFields() inside an isolated VM snippet against numeric Kendo row fields
   const startNorm = bkSrc.indexOf('function norm(s)');
   const endNorm = bkSrc.indexOf('function esc(');
-  const startSf = bkSrc.indexOf('const MYGRAD_QTR');
+  // studentFields() and its helpers now start at quarterFromGrid() (MYGRAD_QTR was replaced).
+  const startSf = bkSrc.indexOf('function quarterFromGrid(');
   const endSf = bkSrc.indexOf('function extractMyGradIdRows');
   assert(startNorm !== -1 && endNorm > startNorm && startSf !== -1 && endSf > startSf);
 
@@ -624,7 +626,7 @@ test('L-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Scri
 // ---------------------------------------------------------------------------
 test('L-GUARD-2: All 11 HTML pages pass single-tooltip, Husky palette, zero 999px pills, and zero <?= JSON.stringify ?> guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages (including GpaTodosPage.html)');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

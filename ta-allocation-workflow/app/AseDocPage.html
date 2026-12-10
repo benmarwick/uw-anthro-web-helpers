@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>UW Anthropology — ASE Policy &amp; Course Criteria</title>
+  <title>UW Anthropology — Academic Student Employee (ASE) Document</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root {
       --primary: #4B2E83;
-      --primary-dark: #331F5C;
+      --dark: #331F5C;
       --accent: #85754D;
       --gold-soft: #B7A57A;
       --tint: #F5F2F9;
@@ -66,7 +67,7 @@
       gap: 10px;
       font-size: 14px;
     }
-    .context-bar a { color: var(--primary-dark); font-weight: 600; }
+    .context-bar a { color: var(--dark); font-weight: 600; }
     .tabs {
       display: flex;
       gap: 6px;
@@ -116,7 +117,7 @@
       flex-wrap: wrap;
       gap: 8px;
     }
-    .course-code { font-weight: 700; color: var(--primary-dark); font-size: 17px; }
+    .course-code { font-weight: 700; color: var(--dark); font-size: 17px; }
     .pill {
       font-size: 11.5px;
       font-weight: 600;
@@ -154,14 +155,14 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .btn:hover { background: var(--primary-dark); }
+    .btn:hover { background: var(--dark); }
     .muted { color: var(--muted); font-size: 13px; }
     .ase-jump-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); align-items: center; font-size: 12px; }
-    .ase-jump-bar a { padding: 2px 7px; border-radius: 2px; border: 1px solid var(--border); background: var(--tint); color: var(--primary-dark); text-decoration: none; font-weight: 600; }
+    .ase-jump-bar a { padding: 2px 7px; border-radius: 2px; border: 1px solid var(--border); background: var(--tint); color: var(--dark); text-decoration: none; font-weight: 600; }
     .ase-jump-bar a:hover { background: var(--gold-tint); border-color: var(--accent); }
     .ase-clause { padding: 4px 8px; margin: 4px 0; border-left: 3px solid transparent; border-radius: 2px; transition: background 0.4s ease, border-color 0.4s ease; }
     .ase-highlight { background: var(--gold-tint); border-left: 3px solid var(--accent); }
-    .ase-sec-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; margin-right: 6px; border-radius: 2px; background: var(--tint); border: 1px solid var(--border); color: var(--primary-dark); }
+    .ase-sec-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; margin-right: 6px; border-radius: 2px; background: var(--tint); border: 1px solid var(--border); color: var(--dark); }
     .uw-spin {
       display: inline-block;
       width: 12px;
@@ -180,42 +181,51 @@
     }
     @keyframes uwSpin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
+    @media (max-width: 680px) {
+      html, body { max-width: 100%; overflow-x: clip; }
+      main { margin: 14px auto 48px; padding: 0 12px; max-width: 100%; }
+      .context-bar, .course-card, .diff-card { padding: 14px; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+      .course-code, .crit-list li { overflow-wrap: anywhere; word-break: break-word; }
+      .tab-btn { padding: 8px 10px; font-size: 13.5px; max-width: 100%; text-align: left; white-space: normal; }
+      input[type="search"], select { width: 100%; max-width: 100%; min-width: 0; flex: 1 1 100%; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div>
-        <span class="badge">TA ALLOCATION &amp; ASE POLICY SYSTEM</span>
-        <h1>ASE Appointment Document &amp; Course Eligibility (<span id="hdrCycle"><?= cycleId ?></span>)</h1>
-        <div class="sub">UW Department of Anthropology · Single Source of Truth for Faculty and Graduate Students</div>
-      </div>
-      <div style="text-align:right;font-size:13px">
-        Signed in as <strong><?= viewerEmail ?></strong>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaStaffBack_(isAdmin) ?>
+  <?!= renderTaParticipantHeader_({
+    isAdmin: isAdmin,
+    skipStaffBack: true,
+    viewerEmail: viewerEmail,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : '',
+    title: 'Academic Student Employee (ASE) Document & Course Eligibility',
+    subtitle: 'UW DEPARTMENT OF ANTHROPOLOGY · POLICY & COURSE ELIGIBILITY',
+    period: uwShellYearName_(cycleId),
+    deadline: ''
+  }) ?>
 
-  <main id="aseMain" data-section="<?= initialSection ?>">
+  <main id="aseMain" data-section="<?= initialSection ?>" data-admin="<?= isAdmin ? '1' : '0' ?>">
+    <span id="hdrCycle" style="display:none"><?= uwShellYearName_(cycleId) ?></span>
+    <div id="accessErrorRoot"></div>
     <div class="context-bar" id="contextBar">
       <div>
-        <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= cycleId ?></strong>.
+        <strong>You are viewing:</strong> The live official ASE Document for <strong id="ctxCycle"><?= uwShellYearName_(cycleId) ?></strong>.
         Use the tabs below to read Part I policies, search Part II course criteria, or inspect the edit history.
       </div>
-      <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published snapshot...</div>
+      <div id="exportLinks" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading latest published document...</div>
     </div>
 
-    <div class="tabs">
-      <button class="tab-btn active" data-tab="part2">Part II: Course Criteria &amp; Descriptions</button>
-      <button class="tab-btn" data-tab="criteria">Standardized Application Criteria</button>
-      <button class="tab-btn" data-tab="part1">Part I: Department Policy</button>
-      <button class="tab-btn" data-tab="history">Version History &amp; Diffs</button>
+    <div class="tabs" role="tablist" aria-label="ASE Document sections">
+      <button type="button" class="tab-btn active" role="tab" id="tab-part2" aria-selected="true" aria-controls="panel-part2" data-tab="part2">Part II: Course Criteria &amp; Descriptions</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-criteria" aria-selected="false" aria-controls="panel-criteria" data-tab="criteria">Standardized Application Criteria</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-part1" aria-selected="false" aria-controls="panel-part1" data-tab="part1">Part I: Department Policy</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-history" aria-selected="false" aria-controls="panel-history" data-tab="history">Version History &amp; Diffs</button>
     </div>
 
-    <section id="panel-part2" class="panel active">
+    <section id="panel-part2" class="panel active" role="tabpanel" aria-labelledby="tab-part2">
       <div class="controls">
-        <input type="search" id="courseSearch" placeholder="Search by course code, title, topic, or prerequisite (e.g., GIS, BIOST 511, ANTH 213)...">
-        <select id="subfieldFilter">
+        <input type="search" id="courseSearch" aria-label="Search courses by code, title, topic, or prerequisite" placeholder="Search by course code, title, topic, or prerequisite (e.g., GIS, BIOST 511, ANTH 213)...">
+        <select id="subfieldFilter" aria-label="Filter courses by subfield">
           <option value="ALL">All Subfields</option>
           <option value="ANTH">ANTH (Sociocultural)</option>
           <option value="ARCHY">ARCHY (Archaeology)</option>
@@ -226,32 +236,43 @@
       <div id="coursesContainer"></div>
     </section>
 
-    <section id="panel-criteria" class="panel">
+    <section id="panel-criteria" class="panel" role="tabpanel" aria-labelledby="tab-criteria">
       <p class="muted">These standardized statements are fed directly into the graduate student TA application portal, grouped by subfield and sorted by the lowest satisfied course number.</p>
       <div id="criteriaContainer"></div>
     </section>
 
-    <section id="panel-part1" class="panel">
+    <section id="panel-part1" class="panel" role="tabpanel" aria-labelledby="tab-part1">
       <div id="part1Container" class="course-card"><span class="uw-spin" aria-hidden="true"></span>Loading Part I policy document...</div>
     </section>
 
-    <section id="panel-history" class="panel">
+    <section id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
         <span class="muted">Every approved change to Part II courses, eligibility criteria, or mappings is logged permanently below.</span>
         <? if (isAdmin) { ?>
-          <button class="btn" id="publishBtn">Publish Official Snapshot (Doc + PDF)</button>
+          <button class="btn" id="publishBtn">Publish Official ASE Document (Doc + PDF)</button>
         <? } ?>
       </div>
       <div id="historyContainer"><span class="uw-spin" aria-hidden="true"></span>Loading version history...</div>
     </section>
   </main>
 
+  <?!= getTaUiCommonScript_() ?>
   <script>
     let STATE = null;
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    const IS_ADMIN_VIEW = Boolean(document.getElementById('aseMain') && document.getElementById('aseMain').dataset.admin === '1');
 
     function esc(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function promptDialog(opts) {
+      if (typeof uwPrompt === 'function') return uwPrompt(opts);
+      return Promise.resolve(opts && opts.defaultValue != null ? opts.defaultValue : '');
     }
 
     function setBtnBusy(btnOrId, busy) {
@@ -268,9 +289,13 @@
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
         document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
         document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
         if (btn.dataset.tab === 'history') loadHistory();
       });
@@ -311,7 +336,12 @@
       const html = subs.map(sub => {
         const items = (STATE.criteriaBySubfield && STATE.criteriaBySubfield[sub]) || [];
         return '<div class="course-card"><h3 style="margin-top:0;color:var(--primary)">' + esc(sub) + ' (' + items.length + ' criteria)</h3>' +
-          '<ol class="crit-list">' + items.map(it => '<li><code>' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>').join('') + '</ol></div>';
+          '<ol class="crit-list">' + items.map(it => {
+            if (IS_ADMIN_VIEW) {
+              return '<li><code tabindex="0" style="font-size:12px;color:var(--muted)" data-tip="Internal standardized criteria ID">' + esc(it.criterionId) + '</code>: ' + esc(it.renderedLabel) + '</li>';
+            }
+            return '<li>' + esc(it.renderedLabel) + '</li>';
+          }).join('') + '</ol></div>';
       }).join('');
       document.getElementById('criteriaContainer').innerHTML = html;
     }
@@ -319,8 +349,9 @@
     function renderPart1() {
       const p1 = STATE.part1 || {};
       if (!p1.linked) {
-        document.getElementById('part1Container').innerHTML =
-          '<p><strong>Part I Google Doc not linked yet.</strong> Add <code>PART1_DOC_ID</code> on the <code>Settings</code> tab of the Master Spreadsheet.</p>';
+        document.getElementById('part1Container').innerHTML = IS_ADMIN_VIEW
+          ? '<p><strong>Part I Google Doc not linked yet.</strong> Link the Part I policy Google Doc in Launch settings<span class="uw-adv-only"> (<code>PART1_DOC_ID</code> on the <code>Settings</code> tab)</span>.</p>'
+          : '<p><strong>Part I policy document is not linked yet.</strong> Please contact the Graduate Program Coordinator.</p>';
         return;
       }
       const header = '<p style="margin-top:0"><a href="' + esc(p1.url) + '" target="_blank" rel="noopener">Open Part I Google Doc directly ↗</a></p>';
@@ -355,7 +386,11 @@
     function jumpToSection(sectionCode) {
       const anchor = normalizeSectionAnchor(sectionCode);
       if (!anchor) return;
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'part1'));
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const isPart1 = b.dataset.tab === 'part1';
+        b.classList.toggle('active', isPart1);
+        b.setAttribute('aria-selected', isPart1 ? 'true' : 'false');
+      });
       document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-part1'));
 
       let el = document.getElementById(anchor);
@@ -378,15 +413,19 @@
           document.getElementById('historyContainer').innerHTML = '<p class="muted">No revision history logged yet.</p>';
           return;
         }
+        const changeLabels = { CREATE: 'Created', UPDATE: 'Updated', RETIRE: 'Retired', PUBLISH: 'Published', IMPORT: 'Imported', IMPORTED: 'Imported' };
         document.getElementById('historyContainer').innerHTML = rows.map(r => {
           const diffTable = (r.fieldDiffs && r.fieldDiffs.length)
-            ? '<table class="diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
+            ? '<div class="uw-table-scroll"><table class="diff-table"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
               r.fieldDiffs.map(d => '<tr><td><strong>' + esc(d.field) + '</strong></td><td class="diff-before">' + esc(d.before) + '</td><td class="diff-after">' + esc(d.after) + '</td></tr>').join('') +
-              '</tbody></table>'
+              '</tbody></table></div>'
             : '';
+          const rawChg = String(r.changeType || '').trim();
+          const chgLbl = changeLabels[rawChg.toUpperCase()] || (rawChg ? rawChg.toLowerCase().replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()) : '');
+          const yrLbl = typeof uwYearName === 'function' ? uwYearName(r.cycleId) : String(r.cycleId || '');
           return '<div class="diff-card">' +
             '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">' +
-              '<div><strong>' + esc(r.entityId) + '</strong> <span class="pill">' + esc(r.changeType) + '</span> <span class="pill">' + esc(r.cycleId) + '</span></div>' +
+              '<div><strong>' + esc(r.entityId) + '</strong> <span class="pill">' + esc(chgLbl) + '</span> <span class="pill">' + esc(yrLbl) + '</span></div>' +
               '<div class="muted">' + esc(r.timestamp.slice(0, 16).replace('T', ' ')) + ' · ' + esc(r.actorEmail) + '</div>' +
             '</div>' +
             '<div style="margin-top:6px;font-size:14px">' + esc(r.changeNote || r.diffSummary) + '</div>' +
@@ -404,18 +443,33 @@
     const pubBtn = document.getElementById('publishBtn');
     if (pubBtn) {
       pubBtn.addEventListener('click', () => {
-        const note = prompt('Optional revision note for this published snapshot:', 'Annual 2027-28 ASE Document snapshot');
-        if (note === null) return;
-        setBtnBusy(pubBtn, true);
-        google.script.run.withSuccessHandler(res => {
-          setBtnBusy(pubBtn, false);
-          alert('Published ' + res.versionLabel + '!\nPDF: ' + res.pdfUrl);
-          init();
-          loadHistory();
-        }).withFailureHandler(err => {
-          setBtnBusy(pubBtn, false);
-          alert('Publish failed: ' + err.message);
-        }).publishAseDocumentSnapshot(null, note);
+        const cycTxt = (document.getElementById('hdrCycle') && document.getElementById('hdrCycle').textContent.trim()) || '2027-28';
+        promptDialog({
+          title: 'Publish Official ASE Document',
+          message: 'Enter an optional revision note for this published Google Doc and PDF:',
+          defaultValue: 'Annual ' + cycTxt + ' ASE Document',
+          okText: 'Publish',
+          cancelText: 'Cancel'
+        }).then(note => {
+          if (note === null) return null;
+          // Wave AP16: pending faculty updates or forecast gaps are listed and need "Publish anyway".
+          return uwConfirmAsePublish(null).then(mayPublish => (mayPublish ? note : null));
+        }).then(note => {
+          if (note === null) return;
+          setBtnBusy(pubBtn, true);
+          google.script.run.withSuccessHandler(res => {
+            setBtnBusy(pubBtn, false);
+            notifyToast('Published ' + res.versionLabel + '!', {
+              type: 'ok',
+              actions: res && res.pdfUrl ? [{ label: 'Download PDF ↗', href: res.pdfUrl, newTab: true }] : []
+            });
+            init();
+            loadHistory();
+          }).withFailureHandler(err => {
+            setBtnBusy(pubBtn, false);
+            notifyToast('Publish failed: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+          }).publishAseDocumentSnapshot(null, note);
+        });
       });
     }
 
@@ -424,11 +478,11 @@
         STATE = data;
         if (data.latestSnapshot && data.latestSnapshot.pdfUrl) {
           document.getElementById('exportLinks').innerHTML =
-            'Latest official snapshot (' + esc(data.latestSnapshot.versionLabel) + '): ' +
+            'Latest published version (' + esc(data.latestSnapshot.versionLabel) + '): ' +
             '<a href="' + esc(data.latestSnapshot.pdfUrl) + '" target="_blank">Download PDF</a> · ' +
             '<a href="' + esc(data.latestSnapshot.docUrl) + '" target="_blank">Google Doc</a>';
         } else {
-          document.getElementById('exportLinks').innerHTML = 'No published PDF snapshot yet.';
+          document.getElementById('exportLinks').innerHTML = 'No published PDF yet.';
         }
         renderCourses();
         renderCriteria();
@@ -436,7 +490,17 @@
         const initSec = ((document.getElementById('aseMain') && document.getElementById('aseMain').dataset.section) || '').trim();
         if (initSec) jumpToSection(initSec);
       }).withFailureHandler(err => {
-        document.getElementById('coursesContainer').innerHTML = '<p style="color:#9b1c1c">Error loading ASE data: ' + esc(err.message) + '</p>';
+        const msg = err && err.message ? err.message : String(err);
+        document.getElementById('coursesContainer').innerHTML = '';
+        if (typeof uwRenderParticipantError === 'function') {
+          google.script.run.withSuccessHandler(ctx => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), Object.assign({ message: msg }, ctx || {}));
+          }).withFailureHandler(() => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), { title: 'Could not load ASE Document', message: msg });
+          }).getParticipantAccessErrorContext('ase-doc', '');
+        } else {
+          document.getElementById('coursesContainer').innerHTML = '<p style="color:#9b1c1c">Error loading ASE data: ' + esc(msg) + '</p>';
+        }
       }).getAseDocumentData();
     }
 

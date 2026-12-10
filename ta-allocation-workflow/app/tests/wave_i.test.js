@@ -176,7 +176,7 @@ test('I1: buildLaunchFreshness_ picks up SYNC_CONTINUING_ROSTER and syncContinui
     ]
   }, nowMs);
   assert.strictEqual(fr.rosterUpdatedAt, '2027-05-14T12:00:00Z');
-  assert.strictEqual(fr.rosterAge, '1 day ago');
+  assert.strictEqual(fr.rosterAge, '1 day ago (14 May 2027)');
 
   const launchGs = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
   assert(launchGs.includes('function syncContinuingRosterFromMyGrad(payload)'));
@@ -296,7 +296,7 @@ test('I2/AJ3a: StudentApplyPage.html hides funding upload when letter is on file
   assert(html.includes('id="fundingOnFileBanner"'));
   assert(html.includes('const showFundingUpload = !alreadyHasLetter;'));
   assert(html.includes('id="fundingUploadPill"') && html.includes('id="fundingStep1Hint"'));
-  assert(html.includes('if (submitFinal && anyFunded && !fFund && !alreadyHasLetter)'));
+  assert(html.includes('if (mustBeComplete && anyFunded && !fFund && !alreadyHasLetter)'));
   assert(html.includes('goStep(4);'));
   assert(html.includes('id="fileFunding"') && html.includes('onchange="renderReviewSummary()"'));
 });
@@ -478,7 +478,7 @@ test('I-GUARD-2: Zero double-tooltips, zero native title=, zero SVG <title> acro
 // ---------------------------------------------------------------------------
 test('I-GUARD-3: All 10 web HTML pages preserve Husky #4B2E83/#85754D, zero 999px pills, and zero <?= JSON.stringify ?>', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' must preserve UW Husky purple #4B2E83');

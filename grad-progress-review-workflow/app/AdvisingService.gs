@@ -149,6 +149,16 @@ function advValidateMutation_(action, payload, noteRow, actorEmail, cfg) {
     if (confirmText !== 'DELETE') throw new Error('Type DELETE to confirm removing this meeting note.');
     return { ok: true, action: 'DELETE', reason: reason, archiveLinkedTodos: Boolean(p.archiveLinkedTodos) };
   }
+  if (act === 'RESTORE_DELETED') {
+    if (currentStatus !== 'DELETED') throw new Error('Only deleted meeting notes can be restored from deleted.');
+    const isGpc = Boolean(gpcEmail && actor === gpcEmail);
+    const isAuthor = Boolean(noteAuthor && actor === noteAuthor);
+    if (!isGpc && !isAuthor) {
+      throw new Error('Only the Graduate Program Coordinator or the original note author (' + (noteAuthor || 'unknown') + ') may restore a deleted meeting note.');
+    }
+    if (reason.length < 5) throw new Error('Please provide a brief reason for restoring this note (at least 5 characters).');
+    return { ok: true, action: 'RESTORE_DELETED', reason: reason };
+  }
   throw new Error('Unsupported advising note action: ' + act);
 }
 
@@ -336,6 +346,10 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     return n && typeof n === 'object' && advNormalizeRecordStatus_(n.Record_Status) === 'HIDDEN' && Boolean(advStr_(n.Note_ID) || advStr_(n.Note_Text));
   }).map(function (n) { return buildNoteObj(n, 'HIDDEN'); }).sort(sortNewest);
 
+  const deletedNotes = (noteRows || []).filter(function (n) {
+    return n && typeof n === 'object' && advNormalizeRecordStatus_(n.Record_Status) === 'DELETED' && Boolean(advStr_(n.Note_ID) || advStr_(n.Note_Text));
+  }).map(function (n) { return buildNoteObj(n, 'DELETED'); }).sort(sortNewest);
+
   return {
     todos: todos,
     counts: { notStarted: notStarted, inProgress: inProgress, completed: completed, total: todos.length },
@@ -343,6 +357,7 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
     totalNotesCount: recentNotes.length,
     recentNotes: recentNotes,
     hiddenNotes: hiddenNotes,
+    deletedNotes: deletedNotes,
     studentsList: studentsList
   };
 }
@@ -370,6 +385,7 @@ function getGpaTodosPageData() {
     totalNotesCount: list.totalNotesCount,
     recentNotes: list.recentNotes,
     hiddenNotes: list.hiddenNotes,
+    deletedNotes: list.deletedNotes,
     studentsList: list.studentsList,
     sheetUrl: sheetUrl,
     mygradListUrl: ADV_MYGRAD_LIST_URL_
@@ -471,6 +487,64 @@ function quickAddGpaMeetingNote(payload) {
       logEvent_({ action: 'SAVE_GPA_MEETING_NOTE', evaluationId: noteId, details: { studentEmail: studentEmail, todoCount: nonEmptyTodos.length }, actorEmail: actor });
     }
     return { ok: true, noteId: noteId, todoIds: todoObjs.map(function (o) { return o.Todo_ID; }) };
+  });
+}
+
+/* Wave AS Part 3: adds one to-do to a meeting note that already exists, so "+ Add To-Do" on a
+   note row no longer has to create a second note. It takes the same payload as the TA Allocation
+   function of the same name. The student is read from the note itself, never from the page, and
+   the note must still be active. A "NA" placeholder row of the note is left as it is: every page
+   already ignores those rows when a note has a real to-do. */
+function addGpaTodoForNote(payload) {
+  const actor = assertAdminOrGpc_();
+  const p = payload || {};
+  const noteId = advStr_(p.noteId);
+  const claimedEmail = advStr_(p.studentEmail).toLowerCase();
+  const taskText = advStr_(p.taskText || p.text);
+  const dueDate = advIsoDate_(p.dueDate);
+  if (!noteId) throw new Error('Please choose a meeting note first.');
+  if (!taskText) throw new Error('Please enter a to-do item.');
+  if (advIsIgnoredNaTodo_(taskText)) throw new Error('Please describe the to-do. "NA" and "none" mean there is no to-do.');
+  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('The due date must be a calendar date.');
+
+  return advWithLock_(function () {
+    const S = C_().SHEETS;
+    advEnsureSheetHeaders_(S.GPA_MEETING_NOTES);
+    advEnsureSheetHeaders_(S.GPA_TODO_ITEMS);
+    invalidateTable_(S.GPA_MEETING_NOTES);
+    const noteRows = readTable_(S.GPA_MEETING_NOTES) || [];
+    const note = noteRows.find(function (r) { return advStr_(r.Note_ID) === noteId; });
+    if (!note) throw new Error('That meeting note was not found. Refresh the page and try again.');
+    if (advNormalizeRecordStatus_(note.Record_Status) !== 'ACTIVE') {
+      throw new Error('That meeting note is hidden or deleted, so a to-do cannot be added to it.');
+    }
+    const studentEmail = advStr_(note.Student_Email).toLowerCase();
+    if (!studentEmail) throw new Error('That meeting note has no student, so a to-do cannot be added to it.');
+    if (claimedEmail && claimedEmail !== studentEmail) {
+      throw new Error('That meeting note belongs to a different student. Refresh the page and try again.');
+    }
+    const studentName = advStr_(note.Student_Name) || studentEmail;
+    const nowIso = nowIso_();
+    const netId = studentEmail.split('@')[0].replace(/[^a-z0-9_-]/gi, '');
+    const todoId = 'TODO-' + nowIso.slice(0, 10).replace(/-/g, '') + '-' + netId + '-' + Math.floor(100 + Math.random() * 900);
+
+    appendObjects_(S.GPA_TODO_ITEMS, [{
+      Todo_ID: todoId,
+      Note_ID: noteId,
+      Student_Email: studentEmail,
+      Student_Name: studentName,
+      Task_Text: taskText,
+      Due_Date: dueDate,
+      Status: 'Not started',
+      Created_By: actor,
+      Created_At: nowIso,
+      Completed_At: '',
+      Updated_At: nowIso
+    }]);
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: 'ADD_GPA_TODO', evaluationId: todoId, details: { studentEmail: studentEmail, noteId: noteId }, actorEmail: actor });
+    }
+    return { ok: true, todoId: todoId, noteId: noteId, studentEmail: studentEmail };
   });
 }
 
@@ -576,6 +650,30 @@ function softDeleteGpaMeetingNote(payload) {
   });
 }
 
+function restoreDeletedGpaMeetingNote(payload) {
+  const actor = assertAdminOrGpc_();
+  const p = payload || {};
+  return advWithLock_(function () {
+    const S = C_().SHEETS;
+    advEnsureSheetHeaders_(S.GPA_MEETING_NOTES);
+    invalidateTable_(S.GPA_MEETING_NOTES);
+    const match = (readTable_(S.GPA_MEETING_NOTES) || []).find(function (r) { return advStr_(r.Note_ID) === advStr_(p.noteId); });
+    const valid = advValidateMutation_('RESTORE_DELETED', p, match, actor, C_());
+    const nowIso = nowIso_();
+    const prevVer = advNormalizeVersion_(match.Version);
+    const nextVer = prevVer + 1;
+    const hist = advParseRevisionHistory_(match.Revision_History_JSON);
+    hist.push({ version: prevVer, action: 'RESTORE_DELETED', previousText: advStr_(match.Note_Text), previousDate: advIsoDate_(match.Meeting_Date), previousStatus: 'DELETED', reason: valid.reason, actor: actor, timestamp: nowIso });
+    updateRow_(S.GPA_MEETING_NOTES, match._row, {
+      Record_Status: 'ACTIVE', Version: nextVer, Updated_At: nowIso, Updated_By: actor, Revision_History_JSON: JSON.stringify(hist)
+    });
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: 'RESTORE_DELETED_GPA_NOTE', evaluationId: match.Note_ID, oldStatus: 'DELETED', newStatus: 'ACTIVE', details: { reason: valid.reason }, actorEmail: actor });
+    }
+    return { ok: true, noteId: match.Note_ID, version: nextVer, recordStatus: 'ACTIVE' };
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     advParseRevisionHistory_,
@@ -584,9 +682,11 @@ if (typeof module !== 'undefined' && module.exports) {
     getGpaTodosPageData,
     updateGpaTodoStatus,
     quickAddGpaMeetingNote,
+    addGpaTodoForNote,
     editGpaMeetingNote,
     hideGpaMeetingNote,
     unhideGpaMeetingNote,
-    softDeleteGpaMeetingNote
+    softDeleteGpaMeetingNote,
+    restoreDeletedGpaMeetingNote
   };
 }

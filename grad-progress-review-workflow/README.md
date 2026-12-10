@@ -12,7 +12,7 @@ A web app for three connected graduate advising and progress processes in the De
 
 - the **annual review of graduate students** (Graduate School [Policy 3.7](https://grad.uw.edu/policies/3-7-academic-performance-and-progress/)), with quarterly check-ins for MA students and for students with concerns;
 - **instructor feedback on graduate students in courses**, released to students each quarter and gathered into a yearly Course Feedback Record that feeds the annual review;
-- **GPA and GPC academic advising logs** (`GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`), housed natively in the Graduate Review spreadsheet and accessible through the **GPA Meeting To-Do List** view (`?view=gpa-todos`) so advising records remain separated from TA employment files.
+- **Advising Meeting Notes and to-dos** (`GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`), kept by the Graduate Program Advisor and Graduate Program Coordinator (GPC) natively in the Graduate Review spreadsheet and accessible through **Advising To-Dos** (`?view=gpa-todos`) so advising records remain separated from TA employment files.
 
 **Email codes:** `CF-1` to `CF-11` for course feedback (`CF-1` is the instructor invitation), `AR-1` to `AR-14` for annual reviews and check-ins (`AR-1` is the student invitation; `AR-14` sends non-escalated interim check-in action items to the student). All texts live in [`app/CoreEmail.gs`](app/CoreEmail.gs).
 
@@ -22,11 +22,11 @@ Shared UW links, shared roles, and companion system links (`ta-allocation-workfl
 
 | What | Link | Who Can Open It |
 |---|---|---|
-| Roster page | [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) | Administrator, GPC |
-| Review and Release | [Review and Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) | GPC, alternate |
-| Program stage | [Program stage](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) | GPC, alternate |
-| GPA Meeting To-Do List | [GPA To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) (links to **Student Directory ↗** in header) | Administrator, GPC |
-| Graduate Student Directory (Unified Profiles) | [Student Directory](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) (searchable GSA/GPC entry point to every student's Unified Profile) | Administrator (GSA), GPC |
+| Roster | [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) | Graduate Program Advisor, GPC |
+| Release | [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) | GPC, alternate |
+| Annual Review | [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) | GPC, alternate |
+| Advising To-Dos | [Advising To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) | Graduate Program Advisor, GPC |
+| Students | [Students](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=student-profile) (searchable entry point to every student's record) | Graduate Program Advisor, GPC |
 | Student course feedback view | [Your course feedback](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=student) | Each student, for their own |
 | Advisor course feedback view | [Advisees' course feedback](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=advisor) | Each advisor, for their advisees |
 | Subfield summary | [Subfield summary](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=coordinator) | Subfield coordinators |
@@ -36,7 +36,7 @@ Shared UW links, shared roles, and companion system links (`ta-allocation-workfl
 | Apps Script editor | [Script editor](https://script.google.com/d/1tENrIKuOq5vag5eiD6m273r1NBr83XkVYSsEimfiXzICtmn6qrPexeJl/edit) | Owner |
 | Anonymous student feedback form | [Anonymous feedback form](https://forms.cloud.microsoft/r/33dZKZyZtW) (also on the [Advising page](https://anthropology.washington.edu/advising)) | UW students |
 
-Instructor, student, and advisor form pages use personal tokenized links sent by email rather than fixed URLs.
+Instructor, student, and advisor form pages use personal links sent by email rather than fixed URLs.
 
 ## Status
 
@@ -47,9 +47,9 @@ The app is deployed and ready for use (single deployment URL that never changes)
 1. Install the [MyGrad Table Audit](../readme.md#mygrad-table-audit-bookmarklet) and [Time Schedule Sections](../readme.md#time-schedule-sections-bookmarklet) bookmarklets.
 2. Owner approves app permissions once (including external service fetch for the department people page).
 3. GPC loads `Students` via **Get MyGrad data** on the Roster page, runs **Preview Advisor Matches** -> **Apply Matched Advisor Emails** to auto-fill blank `Advisor_Emails` and `Chair_Email` cells from MyGrad, and checks `Subfield`.
-4. Administrator reviews **Course feedback dates**, imports the quarter's roster, and saves missing instructor emails.
+4. Graduate Program Advisor reviews **Course feedback dates**, imports the quarter's roster, and saves missing instructor emails.
 5. GPC runs **Graduate review -> Create Triggers** (launches MA check-ins automatically on opening day).
-6. On opening day, administrator re-imports to drop withdrawals and clicks **Launch course feedback**.
+6. On opening day, the Graduate Program Advisor re-imports to drop withdrawals and clicks **Launch course feedback**.
 
 ## How to Use
 
@@ -59,11 +59,11 @@ See [Roles Across All Three Workflows](../grad-students/README.md#roles-across-a
 
 | Person | Where | What |
 |---|---|---|
-| Administrator | Roster page, GPA Meeting To-Do List | Imports MyGrad registrations and Time Schedule sections each quarter, adds instructor emails, launches course feedback, re-sends pages, tracks GPA advising notes and To-Dos |
-| GPC (or alternate) | Roster page, Review and Release, Program stage, GPA Meeting To-Do List, **Graduate review** menu | Maintains `Students` and auto-populates blank advisor emails; checks and releases course feedback; builds and releases Course Feedback Records; launches annual cycle and MA check-ins; sets final ratings and releases letters; tracks Alerts and advising notes |
-| Instructor | Tokenized page from `CF-1` email | Comments on each graduate student in their course |
-| Student | Tokenized page from `AR-1` or `AR-10` email; [Your course feedback](#quick-links) | Writes annual report or check-in, reads course feedback, acknowledges the letter |
-| Advisor | Tokenized page from `AR-3` email; [Advisees' course feedback](#quick-links) | Meets the student, evaluates, recommends a rating |
+| Graduate Program Advisor | Roster, Advising To-Dos | Imports MyGrad registrations and Time Schedule sections each quarter, adds instructor emails, launches course feedback, re-sends pages, tracks Advising Meeting Notes and to-dos |
+| GPC (or alternate) | Roster, Release, Annual Review, Advising To-Dos, **Graduate review** menu | Maintains `Students` and auto-populates blank advisor emails; checks and releases course feedback; builds and releases Course Feedback Records; launches annual review and MA check-ins; sets final ratings and releases letters; tracks Alerts and Advising Meeting Notes |
+| Instructor | Personal page from `CF-1` email | Comments on each graduate student in their course |
+| Student | Personal page from `AR-1` or `AR-10` email; [Your course feedback](#quick-links) | Writes annual report or check-in, reads course feedback, acknowledges the letter |
+| Advisor | Personal page from `AR-3` email; [Advisees' course feedback](#quick-links) | Meets the student, evaluates, recommends a rating |
 | Subfield coordinator | [Subfield summary](#quick-links) | Prepares the calibration meeting |
 
 Spreadsheet menu items run as whoever clicks them (so the GPC runs email-sending menu items). Web app buttons run as the owner. Every page verifies the signed-in UW account.
@@ -72,7 +72,7 @@ Spreadsheet menu items run as whoever clicks them (so the GPC runs email-sending
 
 See [Course Feedback Calendar](#course-feedback-calendar) for default dates and overrides.
 
-**Administrator, a few weeks before opening day:**
+**Graduate Program Advisor, a few weeks before opening day:**
 
 1. **Check `Students`:** On the Husky-styled (`#4B2E83` / `#85754D`) [Roster page](#quick-links), click **Get MyGrad data** to refresh statuses (`ON_LEAVE` or `LEFT`) and use **Auto-Populate Advisor Emails from MyGrad** (**Preview Advisor Matches** -> **Apply Matched Advisor Emails**) to fill blank `Advisor_Emails` and `Chair_Email` cells non-destructively from MyGrad advisor/chair records matched against `Instructors` and the department directory. Roster action buttons show freshness labels (`last updated N days ago`) so you can see when `Students`, registrations, and sections were last refreshed.
 2. **Choose the quarter and year:** Under **Course feedback dates**, review the five dates or edit and click **Save dates** (`CF_Schedule`); click **Reset to calendar defaults** to restore UW calendar defaults (calendar and UW holidays cover through Autumn 2031).
@@ -80,9 +80,9 @@ See [Course Feedback Calendar](#course-feedback-calendar) for default dates and 
 4. **Get Time Schedule sections:** Click **Get Time Schedule sections**, then click the **Time Schedule Sections** bookmarklet in the Time Schedule tab.
 5. **Preview and Import:** Click **Preview** to inspect exclusion counts ([who is asked](#who-is-asked-about-whom)) and any `No Time Schedule match` rows, then click **Import** (creates unsent pages in a single batch rewrite). If a bookmarklet cannot message the app, upload its CSV fallback under **Upload CSVs instead**.
 6. **Add missing instructor emails:** Under "Instructors without an email", click **Suggest emails from the department directory** (reads the department people page), review suggestions, click **Save All Suggested Emails** to batch-save matched entries in one click (or look up remaining non-department instructors in the [UW Directory](https://directory.uw.edu/) and mark any graduate student instructor as `graduate student` with a blank email so they are never asked). Saved emails are reused in future quarters.
-7. **Check before launch:** Review the unified 5-column **Check before launch** table showing recipients, greetings, full course-title tooltips, and students (with direct Unified Student Profile links). To fix a wrong email already saved, edit `Instructor_Emails` in `Feedback_Requests` and `Email` in `Instructors`, then click **Refresh the list**.
+7. **Check before launch:** Review the unified 5-column **Check before launch** table showing recipients, greetings, full course-title tooltips, and students (with direct Students profile links). To fix a wrong email already saved, edit `Instructor_Emails` in `Feedback_Requests` and `Email` in `Instructors`, then click **Refresh**.
 
-**Administrator, on opening day:** Repeat steps 2 to 6 to drop withdrawals and instructor changes, then click **Launch course feedback** (enabled once every page has instructor emails and opening day has arrived).
+**Graduate Program Advisor, on opening day:** Repeat steps 2 to 6 to drop withdrawals and instructor changes, then click **Launch course feedback** (enabled once every page has instructor emails and opening day has arrived).
 
 **While pages are open:** Add an unlisted co-instructor via the **Add** box beside the page (sends `CF-1` immediately if already launched); handle "Not my course" notices via **Re-send** (new page with the same due date). Reminders (`CF-2`, `CF-3`) go out automatically.
 
@@ -90,11 +90,11 @@ See [Course Feedback Calendar](#course-feedback-calendar) for default dates and 
 
 **GPC, the week after pages close:**
 
-1. Open [Review and Release](#quick-links), read each comment against the four-item check, and click **Passes the check** or **Return to the instructor** (5 days to revise; the GPC never edits instructor text; acting on one card preserves unsaved edits in other open cards).
+1. Open [Release](#quick-links), read each comment against the four-item check, and click **Passes the check** or **Return to the instructor** (5 days to revise; the GPC never edits instructor text; acting on one card preserves unsaved edits in other open cards).
 2. Click **Release this quarter's comments** (makes comments visible to students and advisors and emails students a content-free notice).
 3. Under **Follow-up conversations**, log outcomes within 21 days of any flag (ticking "Raised as an interim check-in" creates an `INTERIM` review).
 
-**GPC, spring week 2:** Run **Graduate review -> Build Feedback Records...**, add optional non-AI syntheses on Review and Release, and click **Release records**.
+**GPC, spring week 2:** Run **Graduate review -> Build Feedback Records...**, add optional non-AI syntheses on Release, and click **Release records**.
 
 ### Each Spring: The Annual Review
 
@@ -105,14 +105,14 @@ See [Annual Review Calendar](#annual-review-calendar) for timing.
 3. **Student:** Submits the report via `AR-1` (prefilled with MyGrad data, last year's goals, and the Course Feedback Record; autosaves every minute; "Only for the GPC" stays in the confidential spreadsheet and is written only after payload and cell-limit validation succeed). Submitting triggers `AR-3` to the advisor.
 4. **Advisor:** Meets the student, completes the evaluation, and recommends a rating (any rating below Satisfactory requires benchmark, deadline, support, and consequence per Policy 3.7.2). Co-advisors share one draft.
 5. **Subfield coordinators (weeks 7 and 8):** Use [Subfield summary](#quick-links) to prepare calibration.
-6. **GPC (after calibration):** Open [Program stage](#quick-links), review flags and course feedback, set the final rating and any status action, edit the letter, tick the five narrative checks, and click **Release the letter** (or **Return to the advisor** for 5-day revision; acting on one card preserves unsaved edits in other cards). Recusal checks both live `Students` rows and snapshotted `Reviews` advisor/chair columns so mid-cycle edits cannot bypass recusal. For escalated rows, use **Extend**, **Skip the stage**, or **Exempt**. Log Graduate School Alert submission dates in the **Alert tracker** (due 10th business day of the Alert quarter).
+6. **GPC (after calibration):** Open [Annual Review](#quick-links), review flags and course feedback, set the final rating and any status action, edit the letter, tick the five narrative checks, and click **Release the letter** (or **Return to the advisor** for 5-day revision; acting on one card preserves unsaved edits in other cards). Recusal checks both live `Students` rows and snapshotted `Reviews` advisor/chair columns so mid-year edits cannot bypass recusal. For escalated rows, use **Extend**, **Skip the stage**, or **Exempt**. Log Graduate School Alert submission dates in the **Alert tracker** (due 10th business day of the Alert quarter).
 7. **Student (after letter):** Reads and acknowledges the evaluation and letter (optionally adding a written response or meeting request). The signed PDF is built and shared with student, advisors, committee chair, and GPC.
 
 **Check-ins:** A *Satisfactory with concerns* or *Unsatisfactory* rating creates an `INTERIM` review ([details](#interim-and-ma-check-ins)); non-escalated interim check-ins email `AR-14` with action items to the student. MA students receive a quarterly check-in at the end of every enrolled quarter (auto-launched on course feedback opening day, or manually via **Launch MA Check-ins...**).
 
-### GPA Meeting Log and Advising To-Dos
+### Advising Meeting Notes and Advising To-Dos
 
-Open the native [GPA Meeting To-Do List](#quick-links) (`?view=gpa-todos`, served by `app/AdvisingService.gs` and `app/GpaTodosPage.html`) to review active advising action items across students, record routine or follow-up meeting notes directly through the **+ Quick Add Meeting Note** drawer, filter by status, and perform protected Edit, Hide/Restore, or Soft-Delete actions with full revision history.
+Open the native [Advising To-Dos](#quick-links) page (`?view=gpa-todos`, served by `app/AdvisingService.gs` and `app/GpaTodosPage.html`) to review active advising to-dos across students, record routine or follow-up Advising Meeting Notes directly through the **+ Quick Add Meeting Note** drawer, filter by status, and perform protected Edit, Hide/Restore, or Soft-Delete actions with full revision history.
 
 ### What Runs by Itself
 
@@ -136,7 +136,7 @@ Missed daily tasks catch up on the next run without duplicating. Two hourly trig
 | Annual report, advisor evaluation, check-ins, acknowledgement | [`app/Index.html`](app/Index.html): `reviewMeta()`, `scopeBox()`, `STUDENT_ANNUAL`, `STUDENT_MA`, `ADVISOR_ANNUAL`, `ADVISOR_CHECKIN`, `ACK` |
 | Rating levels and review ratings | [`app/Config.gs`](app/Config.gs): `CF_LEVELS_`, `REVIEW_RATINGS_` |
 | GPC checklists | [`app/ReviewRelease.html`](app/ReviewRelease.html), [`app/Program.html`](app/Program.html) (`CHECKS`) |
-| Roster, GPA To-Dos, and student course feedback pages | [`app/RosterPage.html`](app/RosterPage.html), [`app/GpaTodosPage.html`](app/GpaTodosPage.html), [`app/Home.html`](app/Home.html) |
+| Roster, Advising To-Dos, and student course feedback pages | [`app/RosterPage.html`](app/RosterPage.html), [`app/GpaTodosPage.html`](app/GpaTodosPage.html), [`app/Home.html`](app/Home.html) |
 
 ## How It Works
 
@@ -166,7 +166,7 @@ The roster joins MyGrad registrations to Time Schedule sections (quarter, curric
 |---|---|
 | Courses in `ANTH`, `ARCHY`, `BIO A` | Included (`CF_CURRICULA_PHASE1`; `CF_ALL_DEPARTMENTS` includes all departments) |
 | Registered under another department's side of a joint listing (e.g., `LING 203 A`) | Excluded while phase-1 curricula apply |
-| Graduate student instructor or quiz-section TA | Excluded (CEC appointment verified by administrator; quiz sections match to lecture) |
+| Graduate student instructor or quiz-section TA | Excluded (CEC appointment verified by the Graduate Program Advisor; quiz sections match to lecture) |
 | Individual / research credits (`600`, `601`, `700`, `800`, `801`) | Excluded (covered in advisor annual review) |
 | Student not in `Students`, on leave, left, or withdrew (`W` grade) | Excluded |
 | Instructor is the student's advisor | Asked, with one-click "Covered in my annual review" |
@@ -175,7 +175,7 @@ The roster joins MyGrad registrations to Time Schedule sections (quarter, curric
 
 #### The Instructor Page, Follow-Up Flags, GPC Check, and Course Feedback Record
 
-- **Instructor page:** Shows name, program, subfield, year in program, candidacy status, course, quarter, contact choice, three stage-relative ratings (*Below expectations at this stage*, *Approaching*, *Meeting*, *Beyond*, *Not observed*) for written work, discussion/presentation, and literature/theory/methods, one strength, one next step, optional follow-up flag, and signature. Administrators can view pages read-only.
+- **Instructor page:** Shows name, program, subfield, year in program, candidacy status, course, quarter, contact choice, three stage-relative ratings (*Below expectations at this stage*, *Approaching*, *Meeting*, *Beyond*, *Not observed*) for written work, discussion/presentation, and literature/theory/methods, one strength, one next step, optional follow-up flag, and signature. The Graduate Program Advisor and GPC can view pages read-only.
 - **Follow-up flags:** Content-free email goes to GPC (or alternate) and advisor next day (`CF-7`), reminder at day 14 (`CF-8`), conversation expected within 21 days; outcome ("Discussed", "Support arranged", or "Raised as an interim check-in") becomes visible to the student once recorded.
 - **GPC check and release:** Checks each comment against four criteria (person-focused, outside course work, unclear, or hedged/faint praise). Unrevised returned comments release **to the student only** with a GPC note and stay out of advisor, calibration, and PDF views until resolved.
 - **Course Feedback Record (Spring week 2):** Compiles spring, autumn, and winter feedback into coverage line, unaveraged ratings grid, verbatim attributed comments, combined next-steps list, follow-up outcomes, and optional 2 to 4 sentence non-AI GPC synthesis. Records with fewer than two comments note that the record is too thin to show patterns.
@@ -210,7 +210,7 @@ Each spring, PhD students move through five steps: (1) student self-report, (2) 
 
 #### Interim and MA Check-Ins
 
-A *Satisfactory with concerns* or *Unsatisfactory* rating creates an `INTERIM` review (due in 3 months and quarterly until resolved if a milestone is missed or GPA < 3.0 per Policy 3.7.2; otherwise 3 or 6 months). **MA (Archaeological Heritage)** students complete a short quarterly check-in instead of an annual review; only check-ins raising a concern route to the GPC.
+A *Satisfactory with concerns* or *Unsatisfactory* rating creates an `INTERIM` review (due in 3 months and quarterly until resolved if a milestone is missed or UW grade average is below 3.0 per Policy 3.7.2; otherwise 3 or 6 months). **MA (Archaeological Heritage)** students complete a short quarterly check-in instead of an annual review; only check-ins raising a concern route to the GPC.
 
 #### Ratings, Flags, Letter, and Confidential Channel
 
@@ -220,7 +220,7 @@ A *Satisfactory with concerns* or *Unsatisfactory* rating creates an `INTERIM` r
 | Satisfactory with concerns | On track overall, specific issues | Benchmark fields required; interim check-in created | GPC may record an internal Academic Notification |
 | Unsatisfactory | Not meeting expectations | Benchmark fields required; interim check-in created; GPC alerted | GPC and faculty decide whether to recommend a Policy 3.7 Academic Alert |
 
-- **Flags (advisory only):** Year 8+ PhD / Year 5+ MA (Graduate School time limit), overdue milestone, no committee chair, GPA below 3.0, third consecutive *with concerns*, no advisor meeting this year. Expected time-to-degree flag stays off (`EXPECTED_TTD_YEARS: null`) until faculty set one.
+- **Flags (advisory only):** Year 8+ PhD / Year 5+ MA (Graduate School time limit), overdue milestone, no committee chair, UW grade average below 3.0, third consecutive *with concerns*, no advisor meeting this year. Expected time-to-degree flag stays off (`EXPECTED_TTD_YEARS: null`) until faculty set one.
 - **Letter contents:** Accomplishments, upcoming milestones, advice and goals, milestone determinations and action items, concern benchmarks/deadlines/support/consequences (Policy 3.7.2), and rights/resources ([Ombud](https://www.washington.edu/ombud/), [Policy 3.8](https://grad.uw.edu/policies/3-8-academic-grievance-procedure/), [Graduate Student Affairs](https://grad.uw.edu/graduate-student-affairs/), [Counseling Center](https://www.washington.edu/counseling/), [DRS](https://depts.washington.edu/uwdrs/), [Husky HelpLine](https://wellbeing.uw.edu/unit/husky-helpline/), GSR). Separate Alert letter due 10th business day of Alert quarter.
 - **Confidential channel:** Students can use the [anonymous feedback form](https://forms.cloud.microsoft/r/33dZKZyZtW), the "Only for the GPC" box (separate spreadsheet, never shown to advisors or PDFs), or the [Office of the Ombud](https://www.washington.edu/ombud/).
 
@@ -249,7 +249,7 @@ All eight screenshots below were rendered from the real `.html` files with inven
 
 ![Instructor course feedback page](screenshots/live-feedback-form.png)
 
-![Review and release page](screenshots/live-review-release.png)
+![Release page](screenshots/live-review-release.png)
 
 ![Student annual report](screenshots/annual-report.png)
 
@@ -257,7 +257,7 @@ All eight screenshots below were rendered from the real `.html` files with inven
 
 ![Advisor MA quarterly check-in page](screenshots/advisor-checkin.png)
 
-![Program stage page](screenshots/program.png)
+![Annual Review page](screenshots/program.png)
 
 ![Student course feedback page](screenshots/student-feedback.png)
 
@@ -281,7 +281,7 @@ node --test "grad-progress-review-workflow/app/tests/*.js"
 
 ### Architecture, States, and Email Privacy Rules
 
-- **Pages (7 views + 3 shared partials):** `Index.html` (annual review, check-ins, advisor stage, acknowledgement), `Home.html` (student/advisor course feedback views, subfield summary), `FeedbackForm.html` (instructor course feedback with `localStorage` draft autosave), `RosterPage.html` (Husky-styled roster, advisor auto-populate, and unified pre-launch table), `ReviewRelease.html`, `Program.html`, `GpaTodosPage.html` (GPA Meeting To-Do List and quick-add meeting note composer), plus `Common.html`, `Message.html`, and `Styles.html`.
+- **Pages (7 views + 3 shared partials):** `Index.html` (annual review, check-ins, advisor stage, acknowledgement), `Home.html` (student/advisor course feedback views, subfield summary), `FeedbackForm.html` (instructor course feedback with `localStorage` draft autosave), `RosterPage.html` (Husky-styled Roster, advisor auto-populate, and unified pre-launch table), `ReviewRelease.html` (Release), `Program.html` (Annual Review), `GpaTodosPage.html` (Advising To-Dos and quick-add meeting note composer), plus `Common.html`, `Message.html`, and `Styles.html`.
 - **Course feedback states:** `Feedback_Requests.Status` (`NOT_STARTED -> SENT -> DRAFT -> SUBMITTED -> CLOSED`; `NOT_MY_COURSE`, `REISSUED`); `Course_Feedback.Status` (`NO_CONTACT`, `SUBMITTED -> CHECKED -> RELEASED`, `RETURNED -> REVISED`, `STUDENT_ONLY -> RELEASED/RESOLVED`, `REVISED_AFTER_RELEASE`); `Followups` (`OPEN -> CONTACTED -> CLOSED`).
 - **Annual review states:** `ANNUAL`: `NOT_STARTED -> STUDENT_PENDING -> ADVISOR_PENDING -> PROGRAM_PENDING -> STUDENT_ACK_PENDING -> PDF_GENERATING -> COMPLETED`. PhD `INTERIM`: `ADVISOR_PENDING -> COMPLETED` (or `PROGRAM_PENDING`). MA `INTERIM`: `STUDENT_PENDING -> ADVISOR_PENDING -> COMPLETED` (or `PROGRAM_PENDING`). Pending stages move to `ESCALATED` after due date and 2 reminders.
 - **Email privacy rules:** Course feedback emails never name a student or include comments, ratings, or flags. Annual review and check-in emails never put student names in subjects and never include ratings, comments, flags, or concern status.
@@ -297,16 +297,16 @@ node --test "grad-progress-review-workflow/app/tests/*.js"
 
 ## Privacy Notice
 
-*Last reviewed: December 7, 2026. This notice covers the Anthropology Graduate Review System (annual review of graduate students, instructor course feedback, and GPA/GPC academic advising logs). See [Shared Privacy, Security, and Infrastructure Baseline](../grad-students/README.md#shared-privacy-security-and-infrastructure-baseline) for UW Workspace controls.*
+*Last reviewed: December 9, 2026. This notice covers the Anthropology Graduate Review System (annual review of graduate students, instructor course feedback, and Advising Meeting Notes and to-dos). See [Shared Privacy, Security, and Infrastructure Baseline](../grad-students/README.md#shared-privacy-security-and-infrastructure-baseline) for UW Workspace controls.*
 
 **What the system keeps:**
 
-- *For each graduate student:* annual review reports and check-ins, advisor evaluations, program ratings, letters, status actions, acknowledgements, written responses, uploaded CVs, attributed instructor course feedback, and academic advising records (`GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`, separated from TA Allocation ASE employment records).
-- *From MyGrad:* UW email, name, program, entry quarter, GPA, leave dates, committee flags, UW degrees, candidacy date, ANTH 800 credits, and the year's courses with grades (used only to pre-fill the student's own annual report; course feedback collects no grades).
+- *For each graduate student:* annual review reports and check-ins, advisor evaluations, program ratings, letters, status actions, acknowledgements, written responses, uploaded CVs, attributed instructor course feedback, and Advising Meeting Notes and to-dos (`GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`, separated from TA Allocation Academic Student Employee (ASE) employment records).
+- *From MyGrad:* UW email, name, program, entry quarter, UW grade average, leave dates, committee flags, UW degrees, candidacy date, ANTH 800 credits, and the year's courses with grades (used only to pre-fill the student's own annual report; course feedback collects no grades).
 - *For each instructor:* name, UW email, and CEC appointment type (faculty vs. graduate student).
 - *Logs:* `Audit_Log` and `Logs` entries for imports, launches, submissions, releases, advising edits, and sent emails.
 
-**Why and legal basis:** To conduct graduate progress reviews, course feedback, and academic advising under Graduate School Policy 3.7. Records are FERPA education records classified *Confidential* by UW; every non-sole-possession note (including follow-up flags, returned comments, and GPA advising logs) is open to the student on request ([UW Registrar FERPA](https://registrar.washington.edu/staff-faculty/ferpa/)). Course feedback covers course work only, not TA/RA work (covered in [TA Evaluations](../ta-evaluation-workflow/README.md)).
+**Why and legal basis:** To conduct graduate progress reviews, course feedback, and academic advising under Graduate School Policy 3.7. Records are FERPA education records classified *Confidential* by UW; every non-sole-possession note (including follow-up flags, returned comments, and Advising Meeting Notes) is open to the student on request ([UW Registrar FERPA](https://registrar.washington.edu/staff-faculty/ferpa/)). Course feedback covers course work only, not TA/RA work (covered in [TA Evaluations](../ta-evaluation-workflow/README.md)).
 
 **Who sees what:**
 
@@ -317,8 +317,8 @@ node --test "grad-progress-review-workflow/app/tests/*.js"
 - **"Only for the GPC"** self-report notes stay in the separate owner-only `Confidential` spreadsheet and never appear to advisors or in PDFs.
 - **Fellow students** see nothing.
 
-**Storage and cross-app access:** Records live in UW Google Workspace under the GPC's UW account; review PDFs are shared by link only with the student, advisors, committee chair, and reviewer. The graduate program office (`agp-advisor@uw.edu`) runs the roster, manages the GPA Meeting To-Do List, and can view instructor pages. The companion [TA Allocation System](../ta-allocation-workflow/README.md) (restricted to the GPC, Graduate Program Advisor, and authorized department staff) reads non-confidential `Students`, `Reviews`, `Course_Feedback`, and `Feedback_Records` tabs and reads/writes `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions` for GPC-only Unified Student Profiles; it **never** opens or reads the `Confidential` spreadsheet.
+**Storage and cross-app access:** Records live in UW Google Workspace under the GPC's UW account; review PDFs are shared by link only with the student, advisors, committee chair, and reviewer. The Graduate Program Advisor (`agp-advisor@uw.edu`) runs Roster, manages Advising To-Dos, and can view instructor pages. The companion [TA Allocation System](../ta-allocation-workflow/README.md) (restricted to the GPC, Graduate Program Advisor, and authorized department staff) reads non-confidential `Students`, `Reviews`, `Course_Feedback`, and `Feedback_Records` tabs and reads/writes `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions` for Students profiles; it **never** opens or reads the `Confidential` spreadsheet.
 
 **Your rights, email, retention, and no AI:** Under FERPA you may inspect records within 45 days ([WAC 478-140-022](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)) and request amendments ([WAC 478-140](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)). Emails never contain reviews, ratings, comments, or letters. System logs prune after 90 days; review records are retained until deleted by the department (likely UW Student Folders series, 6 years after degree or last activity). **No AI** runs anywhere in the system.
 
-**Questions:** Contact the Graduate Program Coordinator or the graduate program office (`agp-advisor@uw.edu`) in the Department of Anthropology.
+**Questions:** Contact the Graduate Program Coordinator or the Graduate Program Advisor (`agp-advisor@uw.edu`) in the Department of Anthropology.

@@ -231,6 +231,7 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
   const targetCycle = String(cycleId || '').trim();
   const byQuarterEmail = {};
   const byCourseQuarterEmail = {};
+  const allRows = [];
   let totalCount = 0;
 
   (Array.isArray(decisionRows) ? decisionRows : []).forEach(function (r) {
@@ -269,6 +270,7 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
       if (!byCourseQuarterEmail[cqeKey]) byCourseQuarterEmail[cqeKey] = [];
       byCourseQuarterEmail[cqeKey].push(item);
     }
+    allRows.push(item);
     totalCount++;
   });
 
@@ -284,12 +286,52 @@ function buildAssignmentDecisionsIndex_(decisionRows, cycleId) {
   Object.keys(byCourseQuarterEmail).forEach(function (k) {
     byCourseQuarterEmail[k].sort(cmpDecisions);
   });
+  allRows.sort(function (a, b) {
+    const tDiff = String(b.Recorded_At || '').localeCompare(String(a.Recorded_At || ''));
+    if (tDiff !== 0) return tDiff;
+    return Number(b.Version_Number || 0) - Number(a.Version_Number || 0);
+  });
 
   return {
     byQuarterEmail: byQuarterEmail,
     byCourseQuarterEmail: byCourseQuarterEmail,
+    rows: allRows,
     totalCount: totalCount
   };
+}
+
+/**
+ * Wave AT Part 2: Compact, newest-first cycle-scoped projection of `Offers_History`
+ * for the Workbench Advanced Offers History view (zero extra spreadsheet reads).
+ */
+function buildWorkbenchOffersHistoryRows_(offersHistoryRows) {
+  return (Array.isArray(offersHistoryRows) ? offersHistoryRows : [])
+    .filter(function (r) { return r && typeof r === 'object'; })
+    .map(function (r) {
+      return {
+        Offer_ID: String(r.Offer_ID || '').trim(),
+        Assignment_ID: String(r.Assignment_ID || '').trim(),
+        Cycle_ID: String(r.Cycle_ID || '').trim(),
+        Quarter: String(r.Quarter || '').trim(),
+        Course_Code: String(r.Course_Code || '').trim(),
+        Student_Email: String(r.Student_Email || '').trim().toLowerCase(),
+        Student_Name: String(r.Student_Name || '').trim(),
+        Instructor_Email: String(r.Instructor_Email || '').trim().toLowerCase(),
+        Offer_Type: String(r.Offer_Type || '').trim(),
+        Offered_At: String(r.Offered_At || '').trim(),
+        Offered_By: String(r.Offered_By || '').trim(),
+        Response_Status: String(r.Response_Status || '').trim(),
+        Responded_At: String(r.Responded_At || '').trim(),
+        Student_Note: String(r.Student_Note || '').trim(),
+        GPC_Notes: String(r.GPC_Notes || '').trim(),
+        Decline_Reason: String(r.Decline_Reason || '').trim()
+      };
+    })
+    .sort(function (a, b) {
+      const tDiff = String(b.Offered_At || b.Responded_At || '').localeCompare(String(a.Offered_At || a.Responded_At || ''));
+      if (tDiff !== 0) return tDiff;
+      return String(b.Offer_ID || '').localeCompare(String(a.Offer_ID || ''));
+    });
 }
 
 /**
@@ -550,6 +592,76 @@ function buildSeniorityMismatchAudit_(applications, gradStudentsRows) {
     items: items,
     byEmail: byEmail
   };
+}
+
+/**
+ * Wave AS item 3: the three seniority levels, spelled as the application form saves them
+ * and as the ranking reads them.
+ */
+const APPLICATION_SENIORITY_TIERS_ = ['PhD Candidate', 'Obtained UW MA', 'Pre-comprehensive'];
+
+/**
+ * Wave AS item 3 (pure): checks a request to correct the seniority saved on one application.
+ * Returns { error } when the request is refused, or { seniority, previous, changed }.
+ */
+function planApplicationSeniorityChange_(applicationRow, payload) {
+  const request = payload || {};
+  const wanted = String(request.seniority || '').trim();
+  if (APPLICATION_SENIORITY_TIERS_.indexOf(wanted) === -1) {
+    return { error: 'Choose one of the three seniority levels.' };
+  }
+  if (!applicationRow) {
+    return { error: 'Application not found. Reload the page to see the current list.' };
+  }
+  const viewedYear = String(request.cycleId || '').trim();
+  const applicationYear = String(applicationRow.Cycle_ID || '').trim();
+  if (viewedYear && applicationYear && viewedYear !== applicationYear) {
+    return { error: 'This application belongs to a different academic year. Reload the page and try again.' };
+  }
+  const previous = String(applicationRow.Seniority || '').trim();
+  return { seniority: wanted, previous: previous, changed: previous !== wanted };
+}
+
+/**
+ * Wave AS item 3: corrects the seniority saved on one application, from the Workbench.
+ * Replaces the earlier instruction to edit the spreadsheet by hand. The change is written
+ * to the audit log with the old and new value. Ranked lists already built keep the old
+ * value until the ranking is run again.
+ */
+function setApplicationSeniority(payload) {
+  const actor = assertAdmin_();
+  const request = payload || {};
+  const applicationId = String(request.applicationId || '').trim();
+  if (!applicationId) throw new Error('No application was named. Reload the page and try again.');
+
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another change is being saved. Try again in a few seconds.');
+  }
+  try {
+    const rows = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+    const row = rows.find(function (r) { return String(r.Application_ID || '').trim() === applicationId; }) || null;
+    const plan = planApplicationSeniorityChange_(row, request);
+    if (plan.error) throw new Error(plan.error);
+    if (!plan.changed) {
+      return { success: true, applicationId: applicationId, seniority: plan.seniority, previous: plan.previous, changed: false };
+    }
+
+    const tab = getTab_(CONFIG.TABS.APPLICATIONS);
+    const headers = readLiveTabHeaders_(tab, SHEET_SCHEMAS_.Applications);
+    const seniorityColumn = headers.indexOf('Seniority') + 1;
+    if (seniorityColumn < 1) throw new Error('The seniority column was not found, so nothing was changed.');
+    tab.getRange(row._rowNumber, seniorityColumn).setValue(plan.seniority);
+
+    logAudit_('SET_APPLICATION_SENIORITY', 'Application', applicationId, plan.previous, plan.seniority, {
+      actor: actor,
+      studentEmail: String(row.Student_Email || '').trim().toLowerCase(),
+      note: String(request.note || '').trim()
+    });
+    return { success: true, applicationId: applicationId, seniority: plan.seniority, previous: plan.previous, changed: true };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 function enrichRosterProfile_(row, sourceTag) {
@@ -1318,6 +1430,28 @@ function resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, all
   };
 }
 
+function computeSubmissionLateInfo_(submittedAt, dueDate) {
+  let isLateFn = typeof isSubmittedLateInSeattle_ === 'function' ? isSubmittedLateInSeattle_ : null;
+  let isoFn = typeof formatIsoDateInSeattle_ === 'function' ? formatIsoDateInSeattle_ : null;
+  let shortFn = typeof formatShortDateLabel_ === 'function' ? formatShortDateLabel_ : null;
+  if ((!isLateFn || !isoFn || !shortFn) && typeof require === 'function') {
+    try {
+      const cfgMod = require('./Config.gs');
+      if (!isLateFn && typeof cfgMod.isSubmittedLateInSeattle_ === 'function') isLateFn = cfgMod.isSubmittedLateInSeattle_;
+      if (!isoFn && typeof cfgMod.formatIsoDateInSeattle_ === 'function') isoFn = cfgMod.formatIsoDateInSeattle_;
+      if (!shortFn && typeof cfgMod.formatShortDateLabel_ === 'function') shortFn = cfgMod.formatShortDateLabel_;
+    } catch (e) {}
+  }
+  const isLate = isLateFn ? isLateFn(submittedAt, dueDate) : false;
+  if (!isLate) return { isLate: false, submittedLateLabel: '' };
+  const isoDay = isoFn ? isoFn(submittedAt) : String(submittedAt || '').slice(0, 10);
+  const shortDate = shortFn ? shortFn(isoDay) : isoDay;
+  return {
+    isLate: true,
+    submittedLateLabel: shortDate ? ('Submitted late on ' + shortDate) : 'Submitted late'
+  };
+}
+
 function getStudentApplicationData(requestedCycleId) {
   const email = assertUwUser_();
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
@@ -1374,6 +1508,15 @@ function getStudentApplicationData(requestedCycleId) {
   const incomingHintRow = rosterProfile && rosterProfile._source === 'INCOMING_STUDENTS' ? rosterProfile : null;
   const verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, ledgerRows, incomingHintRow);
 
+  const appDueDate = String((cycle && cycle.App_Due_Date) || '').trim();
+  const appDueDateLabel = typeof formatShortDateLabel_ === 'function'
+    ? formatShortDateLabel_(appDueDate)
+    : appDueDate;
+  const existingIsSubmitted = Boolean(resolved.existingApp && String(resolved.existingApp.Status || '').trim().toUpperCase() === 'SUBMITTED');
+  const lateInfo = existingIsSubmitted
+    ? computeSubmissionLateInfo_(resolved.existingApp.Submitted_At, appDueDate)
+    : { isLate: false, submittedLateLabel: '' };
+
   return {
     viewerEmail: email,
     isAdmin: isAdmin,
@@ -1386,6 +1529,10 @@ function getStudentApplicationData(requestedCycleId) {
     criteriaBySubfield: ase.criteriaBySubfield,
     coursesIndex: nonSummerCourses,
     existingApp: resolved.existingApp,
+    isLate: lateInfo.isLate,
+    submittedLateLabel: lateInfo.submittedLateLabel,
+    appDueDate: appDueDate,
+    appDueDateLabel: appDueDateLabel,
     selectedCriteriaIds: resolved.selectedCriteriaIds,
     hasPrefilledCriteria: resolved.hasPrefilledCriteria,
     priorPrefill: resolved.priorPrefill,
@@ -1528,7 +1675,7 @@ function validateFundingLetterUploadRequirement_(payload, existingApp, verifiedF
   if (!hasLetterAlreadyOnFile) {
     return {
       ok: false,
-      error: 'Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Step 4 before submitting.'
+      error: 'Please upload your offer letter with details of your guaranteed funding (PDF or Word) in Section 4 before submitting.'
     };
   }
   return { ok: true, error: '' };
@@ -1543,6 +1690,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   const settings = o.settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const cycle = o.cycle || {};
   const cycleId = String(cycle.Cycle_ID || o.cycleId || '').trim() || '2027-28';
+  const yearName = typeof uwShellYearName_ === 'function' ? uwShellYearName_(cycleId) : cycleId.replace(/-DRYRUN$/i, ' (test)');
   const rec = o.record || {};
   const isUpdate = Boolean(o.isUpdate);
   const firstName = String(rec.First_Name || o.firstName || '').trim();
@@ -1579,7 +1727,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
 
   const prefix = (settings && settings.EMAIL_PREFIX_ALLOC) || '[TA Allocation]';
   const subject = prefix + ' ' + (isUpdate ? 'Application Updated' : 'Application Received') +
-    ' — ' + cycleId + ' Graduate TA Application';
+    ' — ' + yearName + ' Graduate TA Application';
 
   const summaryBits = [
     'Program: ' + (rec.Program || 'Not specified'),
@@ -1593,22 +1741,43 @@ function buildStudentApplicationConfirmationEmail_(opts) {
     summaryBits.push('Supporting documents: ' + fileNotes.join(', '));
   }
 
+  const lateInfo = computeSubmissionLateInfo_(rec.Submitted_At || o.submittedAt, dueDate);
+  const dueDateDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(dueDate)) || dueDate;
+  const lateDateIso = typeof formatIsoDateInSeattle_ === 'function'
+    ? formatIsoDateInSeattle_(rec.Submitted_At || o.submittedAt)
+    : String(rec.Submitted_At || o.submittedAt || '').slice(0, 10);
+  const lateDateDisplay = (typeof formatShortDateLabel_ === 'function' && formatShortDateLabel_(lateDateIso)) || lateDateIso;
+
   const beforeParas = [
     epara_(
       et_('We have received your '),
-      eb_(cycleId + ' UW Anthropology Graduate TA Application'),
+      eb_(yearName + ' UW Anthropology Graduate TA Application'),
       et_(' (Reference ID: ' + appId + ').')
-    ),
-    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
+    )
   ];
+  if (lateInfo.isLate) {
+    beforeParas.push(
+      epara_(
+        eb_('Received late on ' + (lateDateDisplay || 'submission date')),
+        et_(dueDateDisplay ? (' (after the ' + dueDateDisplay + ' deadline). Your application has been recorded for coordinator review.') : ' (after the application deadline). Your application has been recorded for coordinator review.')
+      )
+    );
+  }
+  beforeParas.push(
+    epara_(et_('Submission summary: ' + summaryBits.join('; ') + '.'))
+  );
+
+  const editWindowText = lateInfo.isLate
+    ? ('Your application was submitted after the ' + (dueDateDisplay || 'application') + ' deadline, and you can still review or update your details')
+    : ('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline'));
   const afterParas = [
     applyLinkUrl
       ? epara_(
-          et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + ' at the '),
+          et_(editWindowText + ' at the '),
           el_('Graduate TA Application portal', applyLinkUrl),
           et_('.')
         )
-      : epara_(et_('You can review or update your application anytime' + (dueDate ? (' before ' + dueDate) : ' before the application deadline') + '.')),
+      : epara_(et_(editWindowText + '.')),
     epara_(et_('If you notice anything that needs correction or have questions about guaranteed funding or course eligibility, simply reply to this email.'))
   ];
 
@@ -1622,8 +1791,8 @@ function buildStudentApplicationConfirmationEmail_(opts) {
         referenceId: appId || ('APP-' + cycleId)
       })
     : {
-        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + cycleId + ' TA Application (' + appId + ').</p></div>',
-        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + cycleId + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
+        htmlBody: '<div style="border-top:3px solid #8A5A00"><p>Dear ' + greetingName + ',</p><p>We have received your ' + yearName + ' TA Application (' + appId + ').</p></div>',
+        body: 'Dear ' + greetingName + ',\n\nWe have received your ' + yearName + ' TA Application (' + appId + ').\n\n' + summaryBits.join('\n'),
         senderName: (settings.GPC_NAME || 'Ben Marwick') + ', Graduate Program Coordinator (UW Anthropology)',
         replyTo: settings.GPC_EMAIL || 'bmarwick@uw.edu'
       };
@@ -1698,7 +1867,13 @@ function saveStudentApplication(rawPayload) {
       transcriptFileId: trustedTranscriptClientId
     });
 
-    if (isFinal) {
+    // Wave AP3: a submitted application is never demoted to DRAFT by a later save.
+    // "Save changes" on a submitted application keeps it SUBMITTED, so it stays in the
+    // ranking pool, and it must therefore pass the same checks as a first submission.
+    const wasAlreadySubmitted = Boolean(existing && String(existing.Status || '').toUpperCase() === 'SUBMITTED');
+    const willBeSubmitted = isFinal || wasAlreadySubmitted;
+
+    if (willBeSubmitted) {
       if (!String(payload.firstName || '').trim() || !String(payload.lastName || '').trim()) {
         throw new Error('First and last name are required.');
       }
@@ -1771,12 +1946,11 @@ function saveStudentApplication(rawPayload) {
     }
 
     const priorRows = (payload.priorTaRows || []).filter(function (r) { return r && (r.courseCode || r.quarter); });
-    const wasAlreadySubmitted = Boolean(existing && String(existing.Status || '').toUpperCase() === 'SUBMITTED');
     const record = {
       Application_ID: appId,
       Cycle_ID: cycle.Cycle_ID,
-      Status: isFinal ? 'SUBMITTED' : 'DRAFT',
-      Submitted_At: isFinal ? (existing && existing.Submitted_At ? existing.Submitted_At : now) : (existing ? existing.Submitted_At : ''),
+      Status: willBeSubmitted ? 'SUBMITTED' : 'DRAFT',
+      Submitted_At: (existing && existing.Submitted_At) ? existing.Submitted_At : (willBeSubmitted ? now : ''),
       Updated_At: now,
       Student_Email: email,
       First_Name: String(payload.firstName || '').trim(),
@@ -1892,7 +2066,13 @@ function saveStudentApplication(rawPayload) {
       }
     }
 
-    logAudit_(isFinal ? 'APPLICATION_SUBMITTED' : 'APPLICATION_DRAFT_SAVED', 'Application', appId, existing ? existing.Status : '', record.Status, {
+    let auditAction = 'APPLICATION_DRAFT_SAVED';
+    if (isFinal) {
+      auditAction = 'APPLICATION_SUBMITTED';
+    } else if (wasAlreadySubmitted) {
+      auditAction = 'APPLICATION_UPDATED_AFTER_SUBMIT';
+    }
+    logAudit_(auditAction, 'Application', appId, existing ? existing.Status : '', record.Status, {
       cycleId: cycle.Cycle_ID,
       criteriaCount: newRows.length,
       priorTaCount: priorRows.length,
@@ -1902,6 +2082,10 @@ function saveStudentApplication(rawPayload) {
       confirmationEmailRedirected: confirmationEmailRedirected
     });
 
+    const saveLateInfo = record.Status === 'SUBMITTED'
+      ? computeSubmissionLateInfo_(record.Submitted_At, cycle.App_Due_Date)
+      : { isLate: false, submittedLateLabel: '' };
+
     return {
       success: true,
       applicationId: appId,
@@ -1909,6 +2093,8 @@ function saveStudentApplication(rawPayload) {
       status: record.Status,
       savedAt: now,
       submittedAt: record.Submitted_At,
+      isLate: saveLateInfo.isLate,
+      submittedLateLabel: saveLateInfo.submittedLateLabel,
       fundingLetterFileId: fundingFileId,
       cvFileId: cvFileId,
       oeaFileIds: oeaIds,
@@ -1966,6 +2152,85 @@ function attachDeclineReasonsToAssignments_(assignments, offersHistoryRows) {
 }
 
 /**
+ * Wave AS item 3 (pure): adds the date the latest course notice was sent to each assignment,
+ * read from the offers history the page load already has. A notice counts only when it went
+ * to the person who holds the assignment now, so a reassigned slot does not show the earlier
+ * person's date. Adds Notice_Sent_At and Notice_Type ('INITIAL' or 'CHANGE'); originals are not changed.
+ */
+function workbenchTimeText_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
+  return String(value == null ? '' : value).trim();
+}
+
+function attachNoticeSentToAssignments_(assignments, offersHistoryRows) {
+  const latestByAssignmentAndPerson = {};
+  (offersHistoryRows || []).forEach(function (o) {
+    if (!o) return;
+    const assignmentId = String(o.Assignment_ID || '').trim();
+    const person = String(o.Student_Email || '').trim().toLowerCase();
+    const sentAt = workbenchTimeText_(o.Offered_At);
+    if (!assignmentId || !person || !sentAt) return;
+    const key = assignmentId + '|' + person;
+    const known = latestByAssignmentAndPerson[key];
+    if (known && known.sentAt >= sentAt) return;
+    latestByAssignmentAndPerson[key] = {
+      sentAt: sentAt,
+      type: String(o.Offer_Type || '').trim().toUpperCase() === 'CHANGE' ? 'CHANGE' : 'INITIAL'
+    };
+  });
+
+  return (assignments || []).map(function (a) {
+    const assignmentId = String(a.Assignment_ID || '').trim();
+    const person = String(a.TA_Email || '').trim().toLowerCase();
+    const latest = latestByAssignmentAndPerson[assignmentId + '|' + person] || null;
+    if (!latest) return a;
+    return Object.assign({}, a, { Notice_Sent_At: latest.sentAt, Notice_Type: latest.type });
+  });
+}
+
+/**
+ * Wave AS item 3: the annual appointment offers for one academic year, for the Workbench.
+ * Asked for after the page has drawn, so it adds nothing to the load time. Returns one
+ * entry per student: { studentEmail, studentName, offerStatus, sentAt, respondedAt,
+ * offeredQuarters, guaranteedQuarters }.
+ */
+function getWorkbenchAnnualOffers(cycleId) {
+  assertAdmin_();
+  const wantedYear = String(cycleId || '').trim() || String((getActiveCycleRow_() || {}).Cycle_ID || '').trim();
+  const tabName = (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) || 'Annual_Offers';
+  const rows = readTabObjects_(tabName);
+  return { cycleId: wantedYear, annualOffers: summarizeAnnualOffersForWorkbench_(rows, wantedYear) };
+}
+
+/**
+ * Wave AS item 3 (pure): keeps the annual offers of one academic year, one per student
+ * (the last row wins), matched as the mailer matches them: Cycle_ID plus Student_Email.
+ */
+function summarizeAnnualOffersForWorkbench_(annualOfferRows, cycleId) {
+  const wantedYear = String(cycleId || '').trim();
+  const splitQuarters = function (raw) {
+    return String(raw == null ? '' : raw).split(/[,;\n]+/).map(function (q) { return String(q || '').trim(); }).filter(Boolean);
+  };
+  const byEmail = {};
+  (annualOfferRows || []).forEach(function (r) {
+    if (!r) return;
+    if (String(r.Cycle_ID || '').trim() !== wantedYear) return;
+    const studentEmail = String(r.Student_Email || '').trim().toLowerCase();
+    if (!studentEmail) return;
+    byEmail[studentEmail] = {
+      studentEmail: studentEmail,
+      studentName: String(r.Student_Name || '').trim(),
+      offerStatus: String(r.Offer_Status || '').trim().toUpperCase() || 'NOT_SENT',
+      sentAt: workbenchTimeText_(r.Sent_At),
+      respondedAt: workbenchTimeText_(r.Responded_At),
+      offeredQuarters: splitQuarters(r.Offered_Quarters),
+      guaranteedQuarters: splitQuarters(r.Guaranteed_Funding_Quarters)
+    };
+  });
+  return Object.keys(byEmail).sort().map(function (studentEmail) { return byEmail[studentEmail]; });
+}
+
+/**
  * Wave C1: Pure builder for upserting a manually assigned candidate into an
  * `Assignments` slot (supports both updating an existing slot and creating a
  * brand-new row for understaffed/0-TA courses with no initial proposal row).
@@ -1984,7 +2249,7 @@ function buildManualSlotUpsertRecord_(existingRow, payload, context) {
     : quarter.slice(0, 2).toUpperCase();
 
   if (!courseCode || !quarter || !taEmail) {
-    throw new Error('courseCode, quarter, and taEmail are required to assign a candidate to a slot.');
+    throw new Error('Course code, quarter, and TA email are required to assign a candidate to a slot.');
   }
 
   const now = ctx.now || new Date().toISOString();
@@ -2587,7 +2852,10 @@ function buildMidQuarterSummaryRowsFallback_(assignments, checkIns, appUrl) {
  * fallback), prior TA courses, OEA breakdowns, seniority audit mismatches,
  * Policy 3.7 alerts, and current-cycle assignments.
  */
-function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRows, seniorityAudit, priorTaCountByEmail, mygradLinksByEmail, policy37ByEmail, assignments) {
+function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRows, seniorityAudit, priorTaCountByEmail, mygradLinksByEmail, policy37ByEmail, assignments, cycleOrDueDate) {
+  const appDueDate = (cycleOrDueDate && typeof cycleOrDueDate === 'object')
+    ? String(cycleOrDueDate.App_Due_Date || '').trim()
+    : String(cycleOrDueDate || '').trim();
   function parseJsonSafe(raw, fallback) {
     if (Array.isArray(raw) || (raw && typeof raw === 'object')) return raw;
     const s = String(raw || '').trim();
@@ -2724,11 +2992,17 @@ function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRo
       ? Number(a.Prior_TA_Count)
       : (priorMap[em] !== undefined ? Number(priorMap[em]) : (Array.isArray(priorCourses) ? priorCourses.length : 0));
 
+    const rowLateInfo = status === 'SUBMITTED'
+      ? computeSubmissionLateInfo_(a.Submitted_At, appDueDate)
+      : { isLate: false, submittedLateLabel: '' };
+
     return {
       applicationId: aid,
       status: status,
       submittedAt: String(a.Submitted_At || '').trim(),
       updatedAt: String(a.Updated_At || '').trim(),
+      isLate: rowLateInfo.isLate,
+      submittedLateLabel: rowLateInfo.submittedLateLabel,
       studentEmail: em,
       studentName: fullName,
       program: String(a.Program || '').trim(),
@@ -2774,6 +3048,19 @@ function buildWorkbenchApplicationsRows_(cycleAppsAll, eligibilityRows, ledgerRo
 }
 
 function getWorkbenchData(cycleId) {
+  // Wave AQ9: while the page loads, tabs are read with fewer calls (see "Reads while a page loads" in Config.gs).
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildWorkbenchData_(cycleId);
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
+function buildWorkbenchData_(cycleId) {
+  // Wave AQ9: time the steps of this load for the staff timing readout.
+  if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+  const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
   const email = assertAdmin_();
   const cycle = getActiveCycleRow_();
   const settings = getSettings_();
@@ -2859,6 +3146,7 @@ function getWorkbenchData(cycleId) {
     }
   } catch (e) {}
 
+  markStep('Start-up and assignment status sync');
   const allCycleApplications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
     return String(a.Cycle_ID) === String(targetCycle);
   });
@@ -2914,7 +3202,9 @@ function getWorkbenchData(cycleId) {
       return String(o.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
   } catch (e) {}
-  const assignments = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+  const assignmentsWithDeclines = attachDeclineReasonsToAssignments_(rawAssignments, offersHistory);
+  // Wave AS item 3: the sent date shown on each assignment row comes from the same history rows.
+  const assignments = attachNoticeSentToAssignments_(assignmentsWithDeclines, offersHistory);
 
   // Q5 + Q6 guardrail closure + AI2 email backfill sources
   let ledgerRows = [];
@@ -2950,8 +3240,10 @@ function getWorkbenchData(cycleId) {
     ranked = dedupeRankedApplicantsByCourseQuarter_(ranked, assignments);
   }
 
+  markStep('Applications, assignments, ranking and ledgers');
   const rawForecast = readLiveForecastRows_();
   const cycleForecastRows = filterWorkbenchForecastRowsForCycle_(rawForecast, targetCycleObj);
+  markStep('Course forecast');
   const cycleQuarterLabels = {
     AU: String(targetCycleObj.Quarter_AU || (canonForTarget && canonForTarget.AU) || '').trim(),
     WI: String(targetCycleObj.Quarter_WI || (canonForTarget && canonForTarget.WI) || '').trim(),
@@ -3037,7 +3329,7 @@ function getWorkbenchData(cycleId) {
   } catch (e) {}
   let gradStudentsRows = [];
   try {
-    const grSs = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const grSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
     const grSh = grSs.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
     if (grSh && grSh.getLastRow() >= 2) {
       const data = grSh.getDataRange().getValues();
@@ -3049,6 +3341,7 @@ function getWorkbenchData(cycleId) {
       });
     }
   } catch (e) {}
+  markStep('Fill counts, courses, transcripts and Graduate Review roster');
   const mygradLinksByEmail = buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
   const seniorityAudit = buildSeniorityMismatchAudit_(applications, gradStudentsRows);
 
@@ -3092,6 +3385,7 @@ function getWorkbenchData(cycleId) {
   try {
     jobDescRows = readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS);
   } catch (e) {}
+  markStep('Seniority check, TA history and audit log');
   const jobDescriptionSummary = buildJobDescriptionSummaryRows_(assignments, jobDescRows, appUrl);
 
   let rawCheckIns = [];
@@ -3101,6 +3395,16 @@ function getWorkbenchData(cycleId) {
       return String(r.Cycle_ID || '').trim() === String(targetCycle).trim();
     });
   } catch (e) {}
+  // Wave AP8: only the Graduate Program Coordinator and Graduate Program Advisor read what
+  // a TA wrote. For any other administrator the text is removed here, on the server.
+  const midQuarterResponsesVisible = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(email, settings)
+    : false;
+  if (!midQuarterResponsesVisible) {
+    rawCheckIns = typeof withholdMidQuarterResponseText_ === 'function'
+      ? withholdMidQuarterResponseText_(rawCheckIns)
+      : [];
+  }
   const midQuarterCheckIns = typeof buildMidQuarterSummaryRows_ === 'function'
     ? buildMidQuarterSummaryRows_(assignments, rawCheckIns, appUrl)
     : buildMidQuarterSummaryRowsFallback_(assignments, rawCheckIns, appUrl);
@@ -3139,6 +3443,7 @@ function getWorkbenchData(cycleId) {
     cycleSwitcher = buildWorkbenchCycleSwitcherFallback_(allCycles, targetCycle);
   }
 
+  markStep('Job descriptions and mid-quarter check-ins');
   let liveTaEvaluations = null;
   let safeModeEvaluations = null;
   if (safeModeActive || isDryRunCycle) {
@@ -3222,6 +3527,7 @@ function getWorkbenchData(cycleId) {
   );
   const launchEvalDeadlinesUrl = (appUrl || '') + '?view=launch&cycle=' + encodeURIComponent(targetCycle) + '&section=eval-deadlines';
 
+  markStep('TA evaluation data');
   let assignmentDecisions = buildAssignmentDecisionsIndex_([], targetCycle);
   try {
     const decTab = (CONFIG.TABS && CONFIG.TABS.ASSIGNMENT_DECISION_LOG) || 'Assignment_Decision_Log';
@@ -3232,7 +3538,13 @@ function getWorkbenchData(cycleId) {
   return {
     viewerEmail: email,
     appUrl: appUrl,
+    // Wave AQ2: the status strip for the year this data describes (the page can change year without reloading).
+    statusStripHtml: typeof taStatusStripHtmlFor_ === 'function' ? taStatusStripHtmlFor_(settings, targetCycle, allCycles) : null,
+    // Wave AQ9: where the time went, for the staff timing readout (address ends with &timing=1).
+    loadTiming: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null,
     cycle: targetCycleObj,
+    // Wave AS item 3: where the calendar stands, so the page can open on the tab with work waiting. No spreadsheet read.
+    academicCalendar: typeof computeAcademicQuarterStatus_ === 'function' ? computeAcademicQuarterStatus_(null, targetCycleObj) : null,
     promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,
     safeModeActive: safeModeActive,
@@ -3259,10 +3571,12 @@ function getWorkbenchData(cycleId) {
     actionTimestamps: actionTimestamps,
     jobDescriptionSummary: jobDescriptionSummary,
     midQuarterCheckIns: midQuarterCheckIns,
+    midQuarterResponsesVisible: midQuarterResponsesVisible,
     midQuarterSummary: midQuarterSummary,
     bookmarkletLinks: bookmarkletLinks,
     policy37BlockingByEmail: policy37BlockingByEmail,
     assignmentDecisions: assignmentDecisions,
+    offersHistory: buildWorkbenchOffersHistoryRows_(offersHistory),
     applications: applications,
     workbenchApplications: buildWorkbenchApplicationsRows_(
       allCycleApplications,
@@ -3272,7 +3586,8 @@ function getWorkbenchData(cycleId) {
       priorTaCountByEmail,
       mygradLinksByEmail,
       policy37BlockingByEmail,
-      assignments
+      assignments,
+      cycle
     ),
     applicationEligibility: applicationEligibility,
     assignments: assignments,
@@ -3512,7 +3827,7 @@ function addManualAssignmentRow(payload) {
   try {
     const activeCycle = getActiveCycleRow_();
     const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
-    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+    if (!targetCycle) throw new Error('Could not determine the academic year.');
 
     let allCycles = [];
     try {
@@ -4095,7 +4410,7 @@ function updateRankedCandidateStatus(payload) {
   const rawQuarter = String(p.quarter || '').trim();
   const rawTaName = String(p.taName || '').trim();
   if (!courseCode || !rawQuarter) {
-    throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
+    throw new Error('Course code, quarter, and TA email are required to update candidate status.');
   }
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
@@ -4115,7 +4430,7 @@ function updateRankedCandidateStatus(payload) {
       if (resolvedC && typeof resolvedC === 'object' && resolvedC.cycleId) targetCycle = resolvedC.cycleId;
       else if (typeof resolvedC === 'string' && resolvedC.trim()) targetCycle = resolvedC.trim();
     }
-    if (!targetCycle) throw new Error('Could not resolve target Cycle_ID.');
+    if (!targetCycle) throw new Error('Could not determine the academic year.');
 
     const taEmail = resolveCandidateEmailFromWorkbook_(p.taEmail, rawTaName, targetCycle);
     const taNameKey = normalizeCandidateNameKey_(rawTaName);
@@ -4123,7 +4438,7 @@ function updateRankedCandidateStatus(payload) {
       if (rawTaName) {
         throw new Error('No UW email is on file for ' + rawTaName + '. Enter their @uw.edu email in the dialog before saving.');
       }
-      throw new Error('courseCode, quarter, and taEmail are required to update candidate status.');
+      throw new Error('Course code, quarter, and TA email are required to update candidate status.');
     }
 
     const targetCycleObj = (cycle && String(cycle.Cycle_ID || '').trim() === targetCycle)
@@ -4635,7 +4950,7 @@ function updateAssignmentManualEdit(payload) {
 function deleteAssignmentRow(assignmentId) {
   const actor = assertAdmin_();
   const aid = String(assignmentId || '').trim();
-  if (!aid) throw new Error('Missing Assignment_ID to delete.');
+  if (!aid) throw new Error('An assignment ID is required to delete this row.');
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
   if (lock && !lock.tryLock(20000)) {
@@ -4680,7 +4995,7 @@ function restoreDeletedAssignmentRow(rowObj) {
   if (!rowObj || typeof rowObj !== 'object') throw new Error('Invalid deleted assignment snapshot.');
   const aid = String(rowObj.Assignment_ID || '').trim();
   const cid = String(rowObj.Cycle_ID || '').trim();
-  if (!aid || !cid) throw new Error('Deleted assignment snapshot must include Assignment_ID and Cycle_ID.');
+  if (!aid || !cid) throw new Error('The deleted assignment record is missing an assignment ID or academic year.');
 
   const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
   if (lock && !lock.tryLock(20000)) {
@@ -4726,8 +5041,8 @@ function deleteCourseFillRow(payload) {
   const targetCycle = String(p.cycleId || (activeCycle && activeCycle.Cycle_ID) || '').trim();
   const courseCode = String(p.courseCode || '').trim();
   const quarter = String(p.quarter || '').trim();
-  if (!targetCycle) throw new Error('Missing cycleId for Course Fill deletion.');
-  if (!courseCode || !quarter) throw new Error('Both courseCode and quarter are required to delete a Course Fill row.');
+  if (!targetCycle) throw new Error('Could not determine the academic year for removing this course.');
+  if (!courseCode || !quarter) throw new Error('Both a course code and quarter are required to remove a course row.');
 
   function normExclKey(courseRaw, quarterRaw) {
     if (typeof courseFillExclusionKey_ === 'function') {
@@ -4748,8 +5063,11 @@ function deleteCourseFillRow(payload) {
     let deletedAssignmentsCount = 0;
     let deletedRankedCount = 0;
     const deletedAsgIds = [];
+    const deletedAssignmentSnapshots = [];
+    const deletedRankedSnapshots = [];
 
-    // 1. Delete matching rows from Assignments bottom-up
+    // 1. Delete matching rows from Assignments bottom-up (capturing snapshots for restore)
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
     const asgRows = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).filter(function (r) {
       return String(r.Cycle_ID || '').trim() === targetCycle &&
         normExclKey(r.Course_Code, r.Quarter) === targetKey &&
@@ -4758,6 +5076,9 @@ function deleteCourseFillRow(payload) {
     if (asgRows.length) {
       const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
       asgRows.forEach(function (r) {
+        const snap = {};
+        asgHeaders.forEach(function (h) { snap[h] = r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        deletedAssignmentSnapshots.push(snap);
         asgTab.deleteRow(r._rowNumber);
         deletedAssignmentsCount++;
         if (r.Assignment_ID) deletedAsgIds.push(String(r.Assignment_ID).trim());
@@ -4778,7 +5099,8 @@ function deleteCourseFillRow(payload) {
       } catch (e) {}
     }
 
-    // 2. Delete matching rows from Ranked_Applicants bottom-up
+    // 2. Delete matching rows from Ranked_Applicants bottom-up (capturing snapshots for restore)
+    const rankedHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
     const rankedRows = readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).filter(function (r) {
       return String(r.Cycle_ID || '').trim() === targetCycle &&
         normExclKey(r.Course, r.Quarter) === targetKey &&
@@ -4787,6 +5109,9 @@ function deleteCourseFillRow(payload) {
     if (rankedRows.length) {
       const rankedTab = getTab_(CONFIG.TABS.RANKED_APPLICANTS);
       rankedRows.forEach(function (r) {
+        const snap = {};
+        rankedHeaders.forEach(function (h) { snap[h] = r[h] !== undefined && r[h] !== null ? r[h] : ''; });
+        deletedRankedSnapshots.push(snap);
         rankedTab.deleteRow(r._rowNumber);
         deletedRankedCount++;
       });
@@ -4848,7 +5173,134 @@ function deleteCourseFillRow(payload) {
       quarter: quarter,
       deletedAssignmentsCount: deletedAssignmentsCount,
       deletedRankedCount: deletedRankedCount,
-      excludedFromForecast: true
+      excludedFromForecast: true,
+      snapshot: {
+        cycleId: targetCycle,
+        courseCode: courseCode,
+        quarter: quarter,
+        targetKey: targetKey,
+        assignments: deletedAssignmentSnapshots.reverse(),
+        rankedApplicants: deletedRankedSnapshots.reverse()
+      }
+    };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/**
+ * Wave AT2: Restores a course row deleted from Course Fill & Ranked Pool, removing the
+ * forecast exclusion and re-inserting any deleted Assignments and Ranked_Applicants rows.
+ */
+function restoreDeletedCourseFillRow(snapshot) {
+  const actor = assertAdmin_();
+  const s = snapshot && typeof snapshot === 'object' ? snapshot : null;
+  const targetCycle = String((s && s.cycleId) || '').trim();
+  const courseCode = String((s && s.courseCode) || '').trim();
+  const quarter = String((s && s.quarter) || '').trim();
+  if (!targetCycle || !courseCode || !quarter) {
+    throw new Error('Deleted course record is missing academic year, course code, or quarter.');
+  }
+  const targetKey = String(s.targetKey || '').trim() || (typeof courseFillExclusionKey_ === 'function'
+    ? courseFillExclusionKey_(courseCode, quarter)
+    : (String(quarter).slice(0, 2).toUpperCase() + '|' + courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase()));
+
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(20000)) {
+    throw new Error('Another assignment edit is in progress. Please retry in a few seconds.');
+  }
+  try {
+    // 1. Remove exclusion from Settings.EXCLUDED_COURSE_FILL_JSON
+    const settings = typeof getSettings_ === 'function' ? getSettings_() : {};
+    let exclMap = {};
+    if (typeof readExcludedCourseFillMap_ === 'function') {
+      exclMap = Object.assign({}, readExcludedCourseFillMap_(settings));
+    } else if (settings && settings.EXCLUDED_COURSE_FILL_JSON) {
+      try {
+        const parsed = JSON.parse(String(settings.EXCLUDED_COURSE_FILL_JSON));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) exclMap = parsed;
+      } catch (e) {}
+    }
+    if (exclMap[targetCycle] && exclMap[targetCycle][targetKey]) {
+      delete exclMap[targetCycle][targetKey];
+      if (!Object.keys(exclMap[targetCycle]).length) delete exclMap[targetCycle];
+      if (typeof upsertSetting_ === 'function') {
+        upsertSetting_(
+          'EXCLUDED_COURSE_FILL_JSON',
+          JSON.stringify(exclMap),
+          'Cycle-scoped Course Fill rows deleted/excluded by GPC from external Curriculum Forecast'
+        );
+        if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+      }
+    }
+
+    // 2. Re-append Assignments rows that do not already exist
+    const existingAsgIds = {};
+    readTabObjects_(CONFIG.TABS.ASSIGNMENTS).forEach(function (r) {
+      const aid = String(r.Assignment_ID || '').trim();
+      if (aid) existingAsgIds[aid] = true;
+    });
+    const asgHeaders = SHEET_SCHEMAS_.Assignments;
+    let restoredAssignments = 0;
+    const nowIso = new Date().toISOString();
+    (Array.isArray(s.assignments) ? s.assignments : []).forEach(function (rowObj) {
+      const aid = String((rowObj && rowObj.Assignment_ID) || '').trim();
+      if (aid && existingAsgIds[aid]) return;
+      const rec = {};
+      asgHeaders.forEach(function (h) { rec[h] = rowObj && rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : ''; });
+      rec.Updated_At = nowIso;
+      rec.Updated_By = actor;
+      appendTabObject_(CONFIG.TABS.ASSIGNMENTS, rec);
+      if (aid) existingAsgIds[aid] = true;
+      restoredAssignments++;
+    });
+
+    // 3. Re-append Ranked_Applicants rows
+    const existingRankedKeys = {};
+    readTabObjects_(CONFIG.TABS.RANKED_APPLICANTS).forEach(function (r) {
+      if (String(r.Cycle_ID || '').trim() !== targetCycle) return;
+      const k = [r.Course, r.Quarter, r.Email, r.Student_Name].map(function (x) { return String(x || '').trim().toLowerCase(); }).join('|');
+      existingRankedKeys[k] = true;
+    });
+    const rankedHeaders = SHEET_SCHEMAS_.Ranked_Applicants;
+    let restoredRanked = 0;
+    (Array.isArray(s.rankedApplicants) ? s.rankedApplicants : []).forEach(function (rowObj) {
+      const k = [rowObj.Course, rowObj.Quarter, rowObj.Email, rowObj.Student_Name].map(function (x) { return String(x || '').trim().toLowerCase(); }).join('|');
+      if (existingRankedKeys[k]) return;
+      const rec = {};
+      rankedHeaders.forEach(function (h) { rec[h] = rowObj && rowObj[h] !== undefined && rowObj[h] !== null ? rowObj[h] : ''; });
+      appendTabObject_(CONFIG.TABS.RANKED_APPLICANTS, rec);
+      existingRankedKeys[k] = true;
+      restoredRanked++;
+    });
+
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) {
+      SpreadsheetApp.flush();
+    }
+
+    logAudit_(
+      'RESTORE_COURSE_FILL_ROW',
+      'CourseFill',
+      targetCycle + ':' + targetKey,
+      'DELETED_AND_EXCLUDED',
+      courseCode + ' (' + quarter + ')',
+      {
+        actor: actor,
+        cycleId: targetCycle,
+        courseCode: courseCode,
+        quarter: quarter,
+        restoredAssignments: restoredAssignments,
+        restoredRanked: restoredRanked
+      }
+    );
+
+    return {
+      ok: true,
+      cycleId: targetCycle,
+      courseCode: courseCode,
+      quarter: quarter,
+      restoredAssignments: restoredAssignments,
+      restoredRanked: restoredRanked
     };
   } finally {
     if (lock) lock.releaseLock();
@@ -4884,6 +5336,12 @@ if (typeof module !== 'undefined' && module.exports) {
     filterWorkbenchForecastRowsForCycle_,
     buildWorkbenchCycleSwitcherFallback_,
     attachDeclineReasonsToAssignments_,
+    attachNoticeSentToAssignments_,
+    summarizeAnnualOffersForWorkbench_,
+    getWorkbenchAnnualOffers,
+    APPLICATION_SENIORITY_TIERS_,
+    planApplicationSeniorityChange_,
+    setApplicationSeniority,
     buildManualSlotUpsertRecord_,
     applyAssignmentEditToRow_,
     updateManualStatusOverridesMap_,
@@ -4896,6 +5354,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildNameToEmailLookup_,
     resolveCandidateEmailFromWorkbook_,
     buildAssignmentDecisionsIndex_,
+    buildWorkbenchOffersHistoryRows_,
     appendAssignmentDecisionRecord_,
     addManualAssignmentRow,
     assignCandidateToCourseSlot,
@@ -4904,6 +5363,8 @@ if (typeof module !== 'undefined' && module.exports) {
     updateAssignmentManualEdit,
     deleteAssignmentRow,
     restoreDeletedAssignmentRow,
-    deleteCourseFillRow
+    deleteCourseFillRow,
+    restoreDeletedCourseFillRow,
+    computeSubmissionLateInfo_
   };
 }

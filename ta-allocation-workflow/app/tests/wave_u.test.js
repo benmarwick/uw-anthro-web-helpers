@@ -167,14 +167,16 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(staffedHtml.includes('class="bullet-num"'), 'Must include compact .bullet-num inline caption');
   assert(staffedHtml.includes('2/2') && staffedHtml.includes('8 elig'), 'Caption must show filled/needed and eligible count');
   assert(staffedHtml.includes('data-tip="') && staffedHtml.includes('aria-label="'), 'Must include single rich data-tip + aria-label');
-  assert(staffedHtml.includes('Filled: 2 of 2 needed') && staffedHtml.includes('Eligible pool: 8') && staffedHtml.includes('Waitlisted: 6'));
+  // Wave AS Part 2: the tooltip starts "<quarter> <course>: filled N of M needed" (no em dash).
+  assert(staffedHtml.includes('AUT26 ANTH 202: filled 2 of 2 needed (Full)') &&staffedHtml.includes('Eligible pool: 8') && staffedHtml.includes('Waitlisted: 6'));
   assert(!/\stitle="/i.test(staffedHtml) && !/<title[\s>]/i.test(staffedHtml), 'Bullet SVG must have zero native title= and zero SVG <title>');
 
   const openHtml = bulletCtx.buildCourseFillBulletSvg(
     { quarter: 'AUT26', course: 'BIO A 206', slotsNeeded: 2, filled: 1, gap: 1, eligible: 5, waitlisted: 4 }
   );
   assert(openHtml.includes('#85754D'), 'Open-gap bar must use UW gold #85754D');
-  assert(openHtml.includes('Filled: 1 of 2 needed') && openHtml.includes('Need 1') && openHtml.includes('Eligible pool: 5'));
+  // Wave AS Part 2: same tooltip rewording as above.
+  assert(openHtml.includes('filled 1 of 2 needed') &&openHtml.includes('Need 1') && openHtml.includes('Eligible pool: 5'));
 
   // Structural check on renderFillTable()
   const fillStart = wbHtml.indexOf('function renderFillTable()');
@@ -187,7 +189,8 @@ test('U2: WorkbenchPage buildCourseFillBulletSvg renders shared-scale bullet SVG
   assert(!fillBlock.includes("sortTh('fill', 'eligible', 'Eligible'"), 'Separate Eligible column must be removed');
   assert(fillBlock.includes('colspan="7"'), 'Expanded & empty rows must use colspan="7" (Wave Z12 added Actions column)');
   assert(!fillBlock.includes('colspan="8"'), 'No legacy colspan="8" should remain in renderFillTable');
-  assert(fillBlock.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'), 'Must include concise inline bullet legend in #fillTallyLine');
+  // Wave AS Part 2: the legend drops "Equal-unit scale" and says "Eligible pool" instead of "Eligible bench".
+  assert(fillBlock.includes('1 block = 1 TA: Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible pool.'),'Must include concise inline bullet legend in #fillTallyLine');
 });
 
 // ---------------------------------------------------------------------------
@@ -325,7 +328,7 @@ test('U-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
   assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 .html files');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 .html files');
 
   gsFiles.concat(htmlFiles).forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -341,7 +344,7 @@ test('U-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
 // ---------------------------------------------------------------------------
 test('U-GUARD-2: All 12 TA HTML pages pass Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

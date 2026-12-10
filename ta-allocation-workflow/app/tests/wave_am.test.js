@@ -98,7 +98,7 @@ test('AM1: AdvisingService & StudentProgressService include INACTIVE students an
 test('AM2 & AM4: Both GpaTodosPage.html files support all-column sort/filter and fixed-position Manage popover', () => {
   [
     path.join(gprAppDir, 'GpaTodosPage.html'),
-    path.join(appDir, 'GpaTodosPage.html')
+    path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html')
   ].forEach(fp => {
     const html = fs.readFileSync(fp, 'utf8');
     assert(html.includes('function toggleTodoSort(col)'), fp + ' missing toggleTodoSort');

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Confirm TA Assignment — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
   <style>
     :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
     * { box-sizing:border-box; }
@@ -11,7 +12,18 @@
     header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
     main { max-width:680px; margin:24px auto; padding:0 18px; }
     .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:20px; }
-    .btn { background:var(--primary); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer; font-size:15px; }
+    .ctx-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px 12px; margin:12px 0 14px; }
+    .ctx-item { background:var(--bg); border:1px solid #ECEAF2; border-radius:6px; padding:9px 11px; }
+    .ctx-lbl { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); margin-bottom:2px; }
+    .ctx-val { font-size:14px; font-weight:600; color:var(--text); }
+    .already-banner { padding:11px 14px; border-radius:6px; margin-bottom:14px; font-size:13.5px; border:1px solid var(--border); }
+    .already-banner.ok { background:#EDF6F0; border-color:#C2DFCE; border-left:4px solid #1B5E38; color:#1B5E38; }
+    .already-banner.bad { background:#FDF0F0; border-color:#F5C2C2; border-left:4px solid #991B1B; color:#991B1B; }
+    .status-pill { display:inline-block; padding:2px 8px; border-radius:3px; font-size:12px; font-weight:700; border:1px solid var(--border); background:#F5F2F9; color:var(--dark); }
+    .status-pill.ok { background:#EDF6F0; border-color:#C2DFCE; color:#1B5E38; }
+    .status-pill.bad { background:#FDF0F0; border-color:#F5C2C2; color:#991B1B; }
+    .status-pill.warn { background:#FFF8EB; border-color:#E6D3A3; color:#7C5200; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:10px 18px; border-radius:6px; font-weight:600; cursor:pointer; font-size:15px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
     .btn.ok { background:#166534; }
     .btn.danger { background:#991B1B; }
     .btn.secondary { background:#fff; color:var(--text); border:1px solid #D1D5DB; }
@@ -63,33 +75,62 @@
   </style>
 </head>
 <body>
-  <header>
-    <div style="max-width:680px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-      <div>
-        <div id="hdrKicker" style="font-size:12px;font-weight:600;opacity:.9">UW ANTHROPOLOGY · TA ASSIGNMENT OFFER</div>
-        <h1 id="hdrTitle" style="margin:4px 0 0;font-size:21px">Confirm or Decline Your TA Assignment</h1>
-      </div>
-      <div style="font-size:12.5px;text-align:right;opacity:.95">
-        Signed in as <strong><?= viewerEmail ?></strong> · <a href="https://accounts.google.com/Logout" target="_top" style="color:#fff;text-decoration:underline">Sign out</a>
-      </div>
-    </div>
-  </header>
+  <?!= renderTaParticipantHeader_({
+    title: 'Confirm or Decline Your TA Assignment',
+    viewerEmail: viewerEmail,
+    isAdmin: isAdmin,
+    cycleId: cycleId,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : ''
+  }) ?>
   <main data-token="<?= token ?>">
+    <div id="staffBanner" role="status" style="display:none;max-width:680px;margin:0 auto 12px;padding:10px 12px;border-radius:6px;background:#F8F6F0;border:1px solid #D4C7A3;border-left:4px solid #85754D;color:#5C4A22;font-size:13.5px"></div>
     <div class="card" id="box"><span class="uw-spin" aria-hidden="true"></span>Loading assignment details...</div>
   </main>
+  <?!= getTaUiCommonScript_() ?>
   <script>
     const TOKEN = (document.querySelector('main').dataset.token || '').trim();
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    let OFFER_DATA = null;
     const DECLINE_REASONS = [
       { value: 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)', requiresDetails: true, placeholder: 'Please give details (e.g., fellowship/RA source and quarters covered) so we can update our records and reassign this slot...' },
-      { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the GPC can update your record...' },
+      { value: 'Academic leave / fieldwork / not enrolled this quarter', requiresDetails: false, placeholder: 'Optional: share leave or fieldwork dates so the Graduate Program Coordinator can update your record...' },
       { value: 'Scheduling conflict with courses or research', requiresDetails: false, placeholder: 'Optional: share the conflicting course or schedule constraints...' },
-      { value: 'Personal or health reasons', requiresDetails: false, placeholder: 'Optional note for the GPC...' },
+      { value: 'Personal or health reasons', requiresDetails: false, placeholder: 'Optional note for the Graduate Program Coordinator...' },
       { value: 'Other (please explain)', requiresDetails: true, placeholder: 'Please briefly explain your reason for declining...' }
     ];
 
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function humanStatus(code) {
+      const k = String(code || '').trim().toUpperCase();
+      const participantMap = {
+        OFFER_SENT: 'Awaiting your response',
+        CHANGE_SENT: 'Updated offer — awaiting your response',
+        ACCEPTED: 'Accepted',
+        DECLINED: 'Declined'
+      };
+      if (participantMap[k]) return participantMap[k];
+      if (typeof uwHumanStatus === 'function') return uwHumanStatus(code);
+      return String(code || '');
+    }
+
+    function yearName(id) {
+      if (typeof uwYearName === 'function') return uwYearName(id);
+      const s = String(id || '');
+      return /-DRYRUN$/i.test(s) ? s.replace(/-DRYRUN$/i, '') + ' (test)' : s;
+    }
+
+    function statusPillClass(code) {
+      const u = String(code || '').trim().toUpperCase();
+      if (u === 'ACCEPTED' || u === 'COMPLETED') return 'status-pill ok';
+      if (u === 'DECLINED') return 'status-pill bad';
+      return 'status-pill warn';
     }
 
     function setBtnBusy(btnOrId, busy, busyLabel) {
@@ -136,25 +177,93 @@
       if (err) err.textContent = '';
     }
 
-    function acceptOffer() {
+    // Wave AP9: a staff member has opened someone else's personal offer link.
+    function renderStaffBanner(d) {
+      const banner = document.getElementById('staffBanner');
+      if (!banner) return;
+      if (!d || !d.viewingAsStaff) {
+        banner.style.display = 'none';
+        return;
+      }
+      const participantLabel = d.participantName || 'this student';
+      const backLink = d.launchUrl
+        ? ' <a target="_top" href="' + esc(d.launchUrl) + '" style="font-weight:700;color:#5C4A22">Back to Launch</a>'
+        : '';
+      banner.innerHTML =
+        '<strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' +
+        ' Accepting or declining here answers on their behalf and is recorded as done by you.' + backLink;
+      banner.style.display = 'block';
+    }
+
+    // Resolves true when the action may go ahead: always for the person the link belongs to,
+    // and for staff only after they confirm, by name, that they are answering for that person.
+    async function confirmStaffAction(actionLabel) {
+      const d = OFFER_DATA || {};
+      if (!d.viewingAsStaff) return true;
+      const participantLabel = d.participantName || 'this student';
+      const ok = await uwConfirm({
+        title: actionLabel + ' on behalf of ' + participantLabel + '?',
+        message: 'You are signed in as staff, not as ' + participantLabel + '. This records their answer to the offer and is logged as done by you on their behalf.',
+        okText: actionLabel + ' on their behalf',
+        danger: true
+      });
+      if (!ok) notifyToast('Nothing was recorded.', { type: 'info' });
+      return ok;
+    }
+
+    async function acceptOffer() {
+      const staffConfirmed = await confirmStaffAction('Accept');
+      if (!staffConfirmed) return;
+      const actingAsStaff = Boolean(OFFER_DATA && OFFER_DATA.viewingAsStaff);
       const note = (document.getElementById('note').value || '').trim();
       const btn = document.getElementById('acceptBtn');
       setBtnBusy(btn, true, 'Recording acceptance...');
       google.script.run
         .withSuccessHandler(res => {
           setBtnBusy(btn, false);
+          const d = OFFER_DATA || {};
+          const isAnnual = Boolean(d.offerKind === 'ANNUAL');
+          const statusLabel = humanStatus((res && res.status) || 'ACCEPTED');
+          notifyToast('TA offer acceptance recorded!', { type: 'ok' });
+
+          let nextCardHtml = '';
+          if (isAnnual) {
+            const qText = d.offeredQuartersDisplay || (Array.isArray(d.offeredQuarters) ? d.offeredQuarters.join(', ') : '');
+            nextCardHtml =
+              '<div class="uw-next-card" role="status">' +
+                '<strong>What happens next (Annual TA Offer):</strong>' +
+                '<p style="margin:6px 0 0">Your acceptance for <strong>' + esc(yearName(d.cycleId) || 'the academic year') + '</strong>' +
+                (qText ? ' (' + esc(qText) + ')' : '') + ' is saved in department records. ' +
+                'Specific quarterly course and instructor assignment notices will be emailed separately before each quarter begins.</p>' +
+              '</div>';
+          } else {
+            const tsBtn = d.timesheetUrl
+              ? '<div style="margin:10px 0 6px"><a class="btn ok" target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '">Open Your Private Weekly TA Timesheet ↗</a></div>'
+              : '';
+            nextCardHtml =
+              '<div class="uw-next-card" role="status">' +
+                '<strong>What happens next for ' + esc(d.courseCode || 'your course') + (d.quarter ? ' (' + esc(d.quarter) + ')' : '') + ':</strong>' +
+                '<ol style="margin:6px 0 8px;padding-left:20px">' +
+                  '<li><strong>Track your weekly hours:</strong> Bookmark your private weekly TA timesheet below and log your hours each week starting on <strong>' + esc(d.contractStartDate || 'your contract start date') + '</strong>.</li>' +
+                  '<li><strong>Review &amp; co-sign your TA Job Description:</strong> Your instructor' + (d.instructorName ? ' (' + esc(d.instructorName) + ')' : '') + ' will next send you the Start-of-Quarter Digital TA Job Description to review and co-sign before classes begin.</li>' +
+                '</ol>' +
+                tsBtn +
+              '</div>';
+          }
+
           document.getElementById('box').innerHTML =
-            '<h2 style="color:#166534;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
-            '<p>Thank you. Your confirmation has been saved in our department records.</p>';
+            '<h2 style="color:#166534;margin-top:0">Response Recorded: ' + esc(statusLabel) + '</h2>' +
+            '<p>Thank you. Your confirmation has been saved in UW Anthropology department records.</p>' +
+            nextCardHtml;
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
-          alert(e.message);
+          notifyToast(e && e.message ? e.message : 'Unable to record acceptance.', { type: 'bad' });
         })
-        .respondToTaOffer(TOKEN, 'ACCEPTED', note, '');
+        .respondToTaOffer(TOKEN, 'ACCEPTED', note, '', actingAsStaff);
     }
 
-    function submitDecline() {
+    async function submitDecline() {
       const checked = document.querySelector('input[name="declineReason"]:checked');
       const err = document.getElementById('declineErr');
       if (!checked) {
@@ -170,38 +279,77 @@
         return;
       }
       err.textContent = '';
+      const staffConfirmed = await confirmStaffAction('Decline');
+      if (!staffConfirmed) return;
+      const actingAsStaff = Boolean(OFFER_DATA && OFFER_DATA.viewingAsStaff);
       const btn = document.getElementById('submitDeclineBtn');
       setBtnBusy(btn, true, 'Recording decline...');
       google.script.run
         .withSuccessHandler(res => {
           setBtnBusy(btn, false);
+          notifyToast('Decline response recorded.', { type: 'info' });
           document.getElementById('box').innerHTML =
-            '<h2 style="color:#991B1B;margin-top:0">Response Recorded: ' + esc(res.status) + '</h2>' +
+            '<h2 style="color:#991B1B;margin-top:0">Response Recorded: ' + esc(humanStatus((res && res.status) || 'DECLINED')) + '</h2>' +
             '<p><strong>Reason recorded:</strong> ' + esc(res.declineReason || reason) + '</p>' +
-            '<p>Thank you for letting us know. The Graduate Program Coordinator has been notified so our records can be updated and the slot reassigned.</p>';
+            '<div class="uw-next-card" style="background:#F8F6F0;border-color:#DDD2B8;border-left-color:#85754D">' +
+              '<strong style="color:#5C4A22">Next step:</strong> Thank you for letting us know. The Graduate Program Coordinator has been notified so department records can be updated and this TA slot reassigned promptly.' +
+            '</div>';
         })
         .withFailureHandler(e => {
           setBtnBusy(btn, false);
           err.textContent = e.message;
         })
-        .respondToTaOffer(TOKEN, 'DECLINED', details, reason);
+        .respondToTaOffer(TOKEN, 'DECLINED', details, reason, actingAsStaff);
     }
 
     google.script.run.withSuccessHandler(d => {
+      OFFER_DATA = d || {};
+      renderStaffBanner(OFFER_DATA);
       const isAnnual = Boolean(d && d.offerKind === 'ANNUAL');
       const hdrKicker = document.getElementById('hdrKicker');
       const hdrTitle = document.getElementById('hdrTitle');
       if (isAnnual) {
-        if (hdrKicker) hdrKicker.textContent = 'UW ANTHROPOLOGY · ANNUAL TA APPOINTMENT OFFER';
-        if (hdrTitle) hdrTitle.textContent = 'Annual TA Appointment Offer';
+        const h1 = document.querySelector('.uw-part-hdr h1');
+        if (h1) h1.textContent = 'Annual TA Appointment Offer';
+      }
+      if (typeof uwSetParticipantHeader === 'function') {
+        const periodTxt = isAnnual
+          ? ('Academic year ' + yearName(d.cycleId))
+          : ((d.quarter ? (d.quarter + ' · ') : '') + (d.courseCode || ''));
+        const dueLbl = d.responseDeadlineLabel || d.responseDeadline || '';
+        uwSetParticipantHeader({
+          period: periodTxt,
+          deadline: dueLbl ? ('Respond by ' + dueLbl) : ''
+        });
       }
 
-      const radiosHtml = DECLINE_REASONS.map((r, idx) =>
-        '<label class="reason-opt">' +
-          '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
-          '<span>' + esc(r.value) + (r.requiresDetails ? ' <span class="muted">(details required)</span>' : '') + '</span>' +
-        '</label>'
-      ).join('');
+      const statusUpper = String((d && d.status) || '').trim().toUpperCase();
+      const respDate = d && d.respondedAt ? String(d.respondedAt).slice(0, 10) : '';
+      let alreadyBannerHtml = '';
+      if (statusUpper === 'ACCEPTED') {
+        alreadyBannerHtml =
+          '<div class="uw-next-card" role="status">' +
+            '<strong>Response recorded:</strong> You accepted this offer' + (respDate ? ' on ' + esc(respDate) : '') + '.' +
+            '<br><strong>What happens next:</strong> ' +
+            (isAnnual
+              ? 'Specific course and instructor assignments will be emailed separately before each quarter begins.'
+              : ('Your instructor will complete the TA Job Description form before the first day of class' + (d.contractStartDate ? (' (contract starts ' + esc(d.contractStartDate) + ')') : '') + '.')) +
+            ' You may update your response below if your plans change.' +
+          '</div>';
+      } else if (statusUpper === 'DECLINED') {
+        alreadyBannerHtml =
+          '<div class="already-banner bad" role="status">' +
+            '<strong>Response recorded:</strong> You declined this offer' + (respDate ? ' on ' + esc(respDate) : '') + '. The Graduate Program Coordinator has been notified to update staffing records. You may update your response below if needed.' +
+          '</div>';
+      }
+
+      const radiosHtml = '<fieldset style="border:0;padding:0;margin:0"><legend class="sr-only">Reason for declining</legend>' +
+        DECLINE_REASONS.map((r, idx) =>
+          '<label class="reason-opt" for="dr_' + idx + '">' +
+            '<input type="radio" name="declineReason" value="' + esc(r.value) + '" id="dr_' + idx + '" onchange="updateDeclinePrompt()">' +
+            '<span>' + esc(r.value) + (r.requiresDetails ? ' <span class="muted">(details required)</span>' : '') + '</span>' +
+          '</label>'
+        ).join('') + '</fieldset>';
 
       const qListText = isAnnual
         ? (d.offeredQuartersDisplay || (Array.isArray(d.offeredQuarters) ? d.offeredQuarters.join(', ') : String(d.offeredQuarters || '')))
@@ -209,23 +357,32 @@
       const guarText = isAnnual && Array.isArray(d.guaranteedQuarters) && d.guaranteedQuarters.length
         ? d.guaranteedQuarters.join(', ')
         : '';
+      const deadlineText = (d && (d.responseDeadlineLabel || d.responseDeadline || d.dueDate)) ? String(d.responseDeadlineLabel || d.responseDeadline || d.dueDate).trim() : '';
 
       const detailsHtml = isAnnual
-        ? '<h2 style="margin:0 0 10px;color:#331F5C;font-size:18px">Annual TA Appointment Offer</h2>' +
-          '<p><strong>Academic Year:</strong> ' + esc(d.cycleId) + '<br>' +
-          '<strong>Student:</strong> ' + esc(d.studentName || d.studentEmail) + '<br>' +
-          '<strong>Offered Quarters:</strong> ' + esc(qListText) + '<br>' +
-          (guarText ? '<strong>Guaranteed Funding Quarters:</strong> ' + esc(guarText) + '<br>' : '') +
-          '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
+        ? '<h2 style="margin:0 0 8px;color:#331F5C;font-size:18px">Annual TA Appointment Offer</h2>' +
+          alreadyBannerHtml +
+          '<div class="ctx-grid">' +
+            '<div class="ctx-item"><div class="ctx-lbl">Academic Year</div><div class="ctx-val">' + esc(yearName(d.cycleId)) + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Student</div><div class="ctx-val">' + esc(d.studentName || d.studentEmail) + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Offered Quarters</div><div class="ctx-val">' + esc(qListText) + '</div></div>' +
+            (guarText ? '<div class="ctx-item"><div class="ctx-lbl">Guaranteed Funding</div><div class="ctx-val">' + esc(guarText) + '</div></div>' : '') +
+            (deadlineText ? '<div class="ctx-item"><div class="ctx-lbl">Response Deadline</div><div class="ctx-val">' + esc(deadlineText) + '</div></div>' : '') +
+            '<div class="ctx-item"><div class="ctx-lbl">Current Status</div><div class="ctx-val"><span class="' + statusPillClass(d.status) + '">' + esc(humanStatus(d.status)) + '</span></div></div>' +
+          '</div>' +
           '<div style="margin:12px 0;padding:10px 14px;background:#F5F2F9;border:1px solid #DCD8E6;border-left:4px solid #4B2E83;border-radius:4px;font-size:13.5px">' +
             'Specific course and instructor assignments will be sent separately before each quarter begins.' +
           '</div>'
-        : '<p><strong>Quarter:</strong> ' + esc(d.quarter) + '<br>' +
-          '<strong>Course:</strong> ' + esc(d.courseCode) + (d.meetingSchedule ? ' (' + esc(d.meetingSchedule) + ')' : '') + '<br>' +
-          '<strong>Instructor:</strong> ' + esc(d.instructorName) + ' (' + esc(d.instructorEmail) + ')<br>' +
-          '<strong>Contract Start:</strong> ' + esc(d.contractStartDate) + '<br>' +
-          '<strong>Current Status:</strong> ' + esc(d.status) + '</p>' +
-          (d.timesheetUrl ? '<p><a target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '">Open your private weekly TA timesheet copy →</a></p>' : '');
+        : alreadyBannerHtml +
+          '<div class="ctx-grid">' +
+            '<div class="ctx-item"><div class="ctx-lbl">Quarter</div><div class="ctx-val">' + esc(d.quarter) + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Course</div><div class="ctx-val">' + esc(d.courseCode) + (d.meetingSchedule ? ' <span class="muted">(' + esc(d.meetingSchedule) + ')</span>' : '') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Instructor</div><div class="ctx-val">' + esc(d.instructorName) + (d.instructorEmail ? ' <span class="muted">(' + esc(d.instructorEmail) + ')</span>' : '') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Contract Start</div><div class="ctx-val">' + esc(d.contractStartDate || 'See offer email') + '</div></div>' +
+            (deadlineText ? '<div class="ctx-item"><div class="ctx-lbl">Response Deadline</div><div class="ctx-val">' + esc(deadlineText) + '</div></div>' : '') +
+            '<div class="ctx-item"><div class="ctx-lbl">Current Status</div><div class="ctx-val"><span class="' + statusPillClass(d.status) + '">' + esc(humanStatus(d.status)) + '</span></div></div>' +
+          '</div>' +
+          (d.timesheetUrl ? '<p style="margin:8px 0 4px"><a target="_blank" rel="noopener" href="' + esc(d.timesheetUrl) + '" style="color:var(--primary);font-weight:600">Open your private weekly TA timesheet copy →</a></p>' : '');
 
       const acceptLabel = isAnnual ? 'Confirm &amp; Accept Annual TA Offer' : 'Confirm &amp; Accept Assignment';
       const declineLabel = isAnnual ? 'Decline Annual Offer' : 'Decline Assignment';
@@ -233,7 +390,7 @@
 
       document.getElementById('box').innerHTML =
         detailsHtml +
-        '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the GPC (when accepting)</label>' +
+        '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the Graduate Program Coordinator (GPC) (when accepting)</label>' +
         '<textarea id="note" rows="2" placeholder="Optional scheduling note or question..."></textarea>' +
         '<div id="primaryActions" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">' +
           '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">' + acceptLabel + '</button>' +
@@ -252,7 +409,16 @@
           '</div>' +
         '</div>';
     }).withFailureHandler(e => {
-      document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+      google.script.run.withSuccessHandler(errObj => {
+        if (typeof uwRenderParticipantError === 'function') uwRenderParticipantError('box', errObj);
+        else document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+      }).withFailureHandler(() => {
+        if (typeof uwRenderParticipantError === 'function') {
+          uwRenderParticipantError('box', { code: 'invalid_link', title: 'Cannot open offer link', message: e.message, signOutUrl: 'https://accounts.google.com/Logout' });
+        } else {
+          document.getElementById('box').innerHTML = '<p style="color:#991B1B">' + esc(e.message) + '</p>';
+        }
+      }).getParticipantAccessErrorContext('offer', TOKEN);
     }).getOfferViewData(TOKEN);
   </script>
 </body>

@@ -77,10 +77,28 @@ var COMMENT_TRANSITIONS_ = {
   RETURNED: { revise: 'REVISED', releaseDay: 'STUDENT_ONLY' },
   REVISED: { check: 'CHECKED', 'return': 'RETURNED' },
   CHECKED: { release: 'RELEASED', revise: 'REVISED', 'return': 'RETURNED' },
-  STUDENT_ONLY: { revisePassed: 'RELEASED', resolve: 'RESOLVED', revise: 'REVISED_AFTER_RELEASE' },
+  RELEASED: { unrelease: 'CHECKED' },
+  STUDENT_ONLY: { revisePassed: 'RELEASED', resolve: 'RESOLVED', revise: 'REVISED_AFTER_RELEASE', unrelease: 'RETURNED' },
   REVISED_AFTER_RELEASE: { check: 'RELEASED', 'return': 'STUDENT_ONLY' },
   NO_CONTACT: { release: 'NO_CONTACT' }
 };
+
+/* Wave AT Part 3: Computes target status when reopening an EXEMPT or STUDENT_ACK_PENDING review.
+   COMPLETED reviews with archived PDFs are strictly immutable. */
+function reopenReviewTargetStatus_(row) {
+  var st = String((row && row.status) || '').trim();
+  if (st === 'COMPLETED') {
+    throw new Error('Completed reviews with archived PDFs are immutable and cannot be reopened.');
+  }
+  if (st === 'EXEMPT') {
+    var flow = flowFor_(row.type || 'ANNUAL', row.program || 'PHD');
+    return { status: flow[1] || 'STUDENT_PENDING', note: 'Reopened from Exempt' };
+  }
+  if (st === 'STUDENT_ACK_PENDING') {
+    return { status: 'PROGRAM_PENDING', note: 'Reopened from Awaiting student sign-off' };
+  }
+  throw new Error('Only Exempt or Awaiting-Sign-Off reviews can be reopened (current status: ' + (st || 'unknown') + ').');
+}
 
 function nextCommentStatus_(status, event) {
   var t = COMMENT_TRANSITIONS_[status];
@@ -98,6 +116,29 @@ function commentVisibility_(status) {
     calibration: shared,
     pdf: shared
   };
+}
+
+/* Who a quarter release sends an unreleased comment to, by the rules above:
+   'studentAndAdvisor' (checked), 'studentOnly' (returned and still unrevised on release day),
+   'notSent' (not enough contact: no text, it only counts in the coverage line),
+   or '' when a release does not touch the comment. */
+function releaseAudienceFor_(status) {
+  if (status === 'NO_CONTACT') return 'notSent';
+  var releasedStatus = '';
+  if (status === 'CHECKED') releasedStatus = nextCommentStatus_('CHECKED', 'release');
+  else if (status === 'RETURNED') releasedStatus = nextCommentStatus_('RETURNED', 'releaseDay');
+  else return '';
+  return commentVisibility_(releasedStatus).advisor ? 'studentAndAdvisor' : 'studentOnly';
+}
+
+/* Counts of unreleased comments by who a release would send them to. */
+function releaseSplit_(statuses) {
+  var split = { studentAndAdvisor: 0, studentOnly: 0, notSent: 0 };
+  (statuses || []).forEach(function(status) {
+    var audience = releaseAudienceFor_(status);
+    if (audience) split[audience]++;
+  });
+  return split;
 }
 
 /* The status a comment starts in when the instructor submits. */

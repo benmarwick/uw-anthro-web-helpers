@@ -167,14 +167,15 @@ function sendInstructorJobDescriptionInviteForRow_(asg, opts) {
   if (!asg) throw new Error('Assignment row is required.');
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
   if (!instrEmail) {
-    return { sent: false, skipped: true, reason: 'Instructor_Email is missing on this assignment.' };
+    return { sent: false, skipped: true, reason: 'Instructor email is missing on this assignment.' };
   }
   const curJdStatus = String(asg.Job_Desc_Status || '').trim().toUpperCase();
   if (curJdStatus === 'COMPLETED') {
-    return { sent: false, skipped: true, reason: 'Job Description is already COMPLETED.' };
+    return { sent: false, skipped: true, reason: 'Job Description is already completed.' };
   }
   if (o.skipIfAlreadySent && (curJdStatus === 'INSTRUCTOR_PENDING' || curJdStatus === 'TA_REVIEW_PENDING')) {
-    return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + curJdStatus + ').' };
+    const jdStatusLbl = typeof uwShellStatusLabels_ === 'function' ? (uwShellStatusLabels_()[curJdStatus] || curJdStatus) : curJdStatus;
+    return { sent: false, skipped: true, reason: 'Job Description invite already sent (' + jdStatusLbl + ').' };
   }
 
   // Wave L11: when sending a fresh invite for NOT_SENT/AWAITING_TA_ACCEPT/INSTRUCTOR_PENDING, supersede any orphaned old JD rows
@@ -317,7 +318,7 @@ function getJobDescriptionData(token) {
   }
 
   if (!asg) {
-    throw new Error('Job Description link not found. This usually happens if the link was from an earlier auto-cleaned test run or if the assignment row was deleted or replaced; ask the Graduate Program Coordinator to resend a fresh JD Invite from the Allocation Workbench.');
+    throw new Error('Job Description link not found. Ask the Graduate Program Coordinator to send a fresh Job Description invite from the Workbench.');
   }
 
   const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
@@ -330,12 +331,20 @@ function getJobDescriptionData(token) {
     throw new Error('Access denied: you are not authorized to access this Job Description form.');
   }
 
+  const jdDeadline = typeof computeJdDeadlineInfo_ === 'function'
+    ? computeJdDeadlineInfo_(asg.Quarter, asg.Contract_Start_Date)
+    : { iso: '', firstDayOfClass: '', contractStartDate: String(asg.Contract_Start_Date || ''), label: 'Before first day of class' };
   return {
     viewerEmail: email,
     role: roleInfo.role,
     canActAsInstructor: roleInfo.canActAsInstructor,
     canActAsTa: roleInfo.canActAsTa,
     isAdmin: admin,
+    // Wave AP9: a staff member has opened a link that belongs to the instructor or the TA.
+    staffActingAsInstructor: Boolean(admin && email !== instrEmail),
+    staffActingAsTa: Boolean(admin && email !== taEmail),
+    launchUrl: admin ? (getAppUrl_() + '?view=launch') : '',
+    deadline: jdDeadline,
     dutyList: DUTY_LIST_,
     assignment: {
       assignmentId: asg.Assignment_ID,
@@ -382,10 +391,15 @@ function submitInstructorJobDescription(token, payload) {
     const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
       return String(r.Job_Desc_Token || '').trim() === tok;
     });
-    if (!asg) throw new Error('Assignment not found for this token.');
+    if (!asg) throw new Error('Assignment not found for this Job Description link.');
     const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
     if (email !== instrEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to submit this instructor Job Description.');
+    }
+    // Wave AP9: staff signing for the instructor confirm it first; the actor is the signed-in account.
+    const actingAsStaff = Boolean(email !== instrEmail && isAdminEmail_(email));
+    if (actingAsStaff && checkedPayload.confirmedActingAsStaff !== true) {
+      throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.Instructor_Name || instrEmail).trim() + '.');
     }
 
     const now = new Date().toISOString();
@@ -464,8 +478,81 @@ function submitInstructorJobDescription(token, payload) {
       });
     }
 
-    logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', { dutiesCount: payload.selectedDuties.length });
+    logAudit_('JOB_DESC_INSTRUCTOR_SIGNED', 'Job_Description', jdId, '', 'TA_REVIEW_PENDING', {
+      dutiesCount: payload.selectedDuties.length,
+      actor: email,
+      actedAsStaff: actingAsStaff,
+      onBehalfOf: actingAsStaff ? instrEmail : ''
+    });
     return { success: true, jobDescId: jdId, status: 'TA_REVIEW_PENDING' };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/**
+ * Wave AU Part 1: Server-side draft autosave for Instructor Job Description form.
+ * Saves INSTRUCTOR_DRAFT without sending any email to the TA or requiring signature/complete fields.
+ */
+function saveInstructorJobDescriptionDraft(token, payload) {
+  const email = assertUwUser_();
+  const tok = String(token || '').trim();
+  if (!tok) throw new Error('Job Description link is missing or invalid.');
+  const p = payload || {};
+  const lock = typeof LockService !== 'undefined' ? LockService.getScriptLock() : null;
+  if (lock) lock.waitLock(15000);
+  try {
+    const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
+      return String(r.Job_Desc_Token || '').trim() === tok;
+    });
+    if (!asg) throw new Error('Job Description link not found.');
+    const instrEmail = String(asg.Instructor_Email || '').trim().toLowerCase();
+    const admin = isAdminEmail_(email);
+    if (email !== instrEmail && !admin) {
+      throw new Error('Only the course instructor or staff can save a Job Description draft.');
+    }
+    const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
+    const curSt = String((existing && existing.Status) || asg.Job_Desc_Status || 'INSTRUCTOR_PENDING').trim().toUpperCase();
+    if (curSt === 'COMPLETED' || curSt === 'TA_REVIEW_PENDING' || curSt === 'AWAITING_TA_ACCEPT') {
+      return { ok: false, skipped: true, reason: 'Already submitted for TA review.' };
+    }
+    const nowIso = new Date().toISOString();
+    const jdId = (existing && existing.Job_Desc_ID) || ('JD-' + asg.Assignment_ID + '-' + Date.now());
+    const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
+    const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
+    const dutiesArr = Array.isArray(p.selectedDuties) ? p.selectedDuties : [];
+    const rec = {
+      Job_Desc_ID: jdId,
+      Assignment_ID: asg.Assignment_ID,
+      Cycle_ID: asg.Cycle_ID,
+      Quarter: asg.Quarter,
+      Course_Code: asg.Course_Code,
+      Instructor_Email: instrEmail,
+      TA_Email: String(asg.TA_Email || '').trim().toLowerCase(),
+      Token: tok,
+      Status: 'INSTRUCTOR_DRAFT',
+      Selected_Duties_JSON: JSON.stringify(dutiesArr),
+      Other_Duty_Text: String(p.otherDutyText || '').trim(),
+      Estimated_Weekly_Hours: String(p.estimatedWeeklyHours || '').trim(),
+      Additional_Expectations: String(p.additionalExpectations || '').trim(),
+      Feedback_Plan: String(p.feedbackPlan || '').trim(),
+      Instructor_Signed_At: (existing && existing.Instructor_Signed_At) || '',
+      Instructor_Signed_Name: (existing && existing.Instructor_Signed_Name) || '',
+      TA_Signed_At: (existing && existing.TA_Signed_At) || '',
+      TA_Signed_Name: (existing && existing.TA_Signed_Name) || '',
+      TA_Notes: (existing && existing.TA_Notes) || '',
+      PDF_File_ID: (existing && existing.PDF_File_ID) || '',
+      PDF_URL: (existing && existing.PDF_URL) || '',
+      Updated_At: nowIso
+    };
+    if (existing) {
+      jdTab.getRange(existing._rowNumber, 1, 1, jdHeaders.length)
+        .setValues([jdHeaders.map(function (h) { return rec[h] !== undefined ? rec[h] : ''; })]);
+    } else {
+      appendTabObject_(CONFIG.TABS.JOB_DESCRIPTIONS, rec);
+    }
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    return { ok: true, jobDescId: jdId, status: 'INSTRUCTOR_DRAFT', savedAt: nowIso };
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -518,7 +605,7 @@ function generateJobDescriptionPdf_(asg, jdRec) {
   return { fileId: pdfFile.getId(), url: pdfFile.getUrl(), blob: pdfBlob };
 }
 
-function submitTaJobDescriptionSignoff(token, taNotes) {
+function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
   const email = assertUwUser_();
   const tok = String(token || '').trim();
   if (!tok) {
@@ -540,6 +627,11 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
     const taEmail = String(asg.TA_Email || '').trim().toLowerCase();
     if (email !== taEmail && !isAdminEmail_(email)) {
       throw new Error('Access denied: you are not authorized to countersign this Job Description.');
+    }
+    // Wave AP9: staff countersigning for the TA confirm it first; the actor is the signed-in account.
+    const actingAsStaff = Boolean(email !== taEmail && isAdminEmail_(email));
+    if (actingAsStaff && confirmedActingAsStaff !== true) {
+      throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.TA_Name || taEmail).trim() + '.');
     }
 
     const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
@@ -598,7 +690,12 @@ function submitTaJobDescriptionSignoff(token, taNotes) {
       entityId: jd.Job_Desc_ID
     });
 
-    logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', { pdfFileId: pdf.fileId });
+    logAudit_('JOB_DESC_COMPLETED', 'Job_Description', jd.Job_Desc_ID, 'TA_REVIEW_PENDING', 'COMPLETED', {
+      pdfFileId: pdf.fileId,
+      actor: email,
+      actedAsStaff: actingAsStaff,
+      onBehalfOf: actingAsStaff ? taEmail : ''
+    });
     return { success: true, status: 'COMPLETED', pdfUrl: pdf.url };
   } finally {
     if (lock) lock.releaseLock();
@@ -620,7 +717,7 @@ function resetJobDescriptionForAssignment(token) {
   const asg = readTabObjects_(CONFIG.TABS.ASSIGNMENTS).find(function (r) {
     return String(r.Job_Desc_Token || '').trim() === tok;
   });
-  if (!asg) throw new Error('Assignment not found for this Job Description token.');
+  if (!asg) throw new Error('Assignment not found for this Job Description link.');
 
   const prevStatus = String(asg.Job_Desc_Status || '').trim();
   const supersededCount = supersedeJobDescriptionRowsForAssignment_(asg.Assignment_ID);
@@ -651,6 +748,7 @@ if (typeof module !== 'undefined' && module.exports) {
     composeInstructorJobDescriptionInviteEmail_,
     getJobDescriptionData,
     getJobDescriptionByToken,
+    saveInstructorJobDescriptionDraft,
     submitInstructorJobDescription,
     submitTaJobDescriptionSignoff
   };

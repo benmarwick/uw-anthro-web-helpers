@@ -69,8 +69,8 @@ test('G1: LaunchService.formatRelativeAge_ formats just now, today, 1 day ago, N
   assert.strictEqual(lnc.formatRelativeAge_('not-a-date', nowMs), 'never');
   assert.strictEqual(lnc.formatRelativeAge_('2027-05-10T17:58:00Z', nowMs), 'just now');
   assert.strictEqual(lnc.formatRelativeAge_('2027-05-10T12:00:00Z', nowMs), 'today');
-  assert.strictEqual(lnc.formatRelativeAge_('2027-05-09T12:00:00Z', nowMs), '1 day ago');
-  assert.strictEqual(lnc.formatRelativeAge_('2027-05-05T12:00:00Z', nowMs), '5 days ago');
+  assert.strictEqual(lnc.formatRelativeAge_('2027-05-09T12:00:00Z', nowMs), '1 day ago (9 May 2027)');
+  assert.strictEqual(lnc.formatRelativeAge_('2027-05-05T12:00:00Z', nowMs), '5 days ago (5 May 2027)');
 
   const fr = lnc.buildLaunchFreshness_({
     roster: { lastUpdatedAt: '2027-05-08T10:00:00Z' },
@@ -83,15 +83,15 @@ test('G1: LaunchService.formatRelativeAge_ formats just now, today, 1 day ago, N
     emailLog: [{ Template_Code: 'TS-REMINDER', Status: 'SENT', Timestamp: '2027-05-03T16:00:00Z' }]
   }, nowMs);
 
-  assert.strictEqual(fr.rosterAge, '2 days ago');
-  assert.strictEqual(fr.rosterLabel, 'last refreshed 2 days ago');
-  assert.strictEqual(fr.mygradIdsAge, '1 day ago');
-  assert.strictEqual(fr.mygradIdsLabel, 'last synced 1 day ago');
-  assert.strictEqual(fr.transcriptPrefillAge, '3 days ago');
-  assert.strictEqual(fr.legacyFundingAge, '4 days ago');
+  assert.strictEqual(fr.rosterAge, '2 days ago (8 May 2027)');
+  assert.strictEqual(fr.rosterLabel, 'last refreshed 2 days ago (8 May 2027)');
+  assert.strictEqual(fr.mygradIdsAge, '1 day ago (9 May 2027)');
+  assert.strictEqual(fr.mygradIdsLabel, 'last synced 1 day ago (9 May 2027)');
+  assert.strictEqual(fr.transcriptPrefillAge, '3 days ago (7 May 2027)');
+  assert.strictEqual(fr.legacyFundingAge, '4 days ago (6 May 2027)');
   assert.strictEqual(fr.instructorsAge, 'just now');
-  assert.strictEqual(fr.remindersAge, '7 days ago');
-  assert.strictEqual(fr.remindersLabel, 'last sent 7 days ago');
+  assert.strictEqual(fr.remindersAge, '7 days ago (3 May 2027)');
+  assert.strictEqual(fr.remindersLabel, 'last sent 7 days ago (3 May 2027)');
   assert.strictEqual(fr.dashboardLoadedAge, 'just now');
 });
 
@@ -175,7 +175,8 @@ test('G4: WorkbenchPage removes Schedule & Sections column and StudentAppService
   assert(!wbHtml.includes('class="f-sched"'), 'Editable Assignments rows must not render .f-sched input');
   assert(!wbHtml.includes('meetingSchedule: tr.querySelector'), 'readEditPayloadFromRow must not read meetingSchedule');
   assert(wbHtml.includes('colspan="8"'), 'Loading/empty row colspan must be updated to 8');
-  assert(!wbHtml.includes('colspan="9"'), 'Stale colspan="9" must be removed');
+  // The 9-column Applications tab (added later) legitimately uses colspan="9"; only the Assignments table must not.
+  assert(!/colspan="9"[^<]*(Loading assignments|No matching assignments)/.test(wbHtml), 'Stale colspan="9" must be removed from the Assignments table');
 
   // StudentAppService preserves existing Meeting_Schedule when edit omits meetingSchedule
   const row = { Assignment_ID: 'ASG-1', Meeting_Schedule: 'TTh 1:30-3:20, sections AA, AB', TA_Email: 'a@uw.edu', Assignment_Status: 'ACCEPTED', GPC_Notes: '' };
@@ -357,7 +358,7 @@ test('G7 & G8: LaunchPage renders #healthMonitorsStrip outside tasks and click-t
 // ---------------------------------------------------------------------------
 test('G-GUARD-1: All 10 web HTML pages keep Husky #4B2E83/#85754D, zero 999px pills, zero <?= JSON.stringify ?>; emails stay warm ochre #8A5A00', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -390,7 +391,7 @@ test('G-GUARD-2: All .gs files, bookmarklet-mygrad-table-audit.js, and all 10 HT
   new vm.Script(bkSrc, { filename: 'bookmarklet-mygrad-table-audit.js' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];
@@ -417,8 +418,9 @@ test('G-SAFE-1: Email senders return actual delivered recipient + redirected fla
   assert(mlSrc.includes("delivered.redirected ? 'SENT_SAFE_MODE' : 'SENT'"), 'AssignmentMailer must log SENT_SAFE_MODE in Email_Log');
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('SAFE MODE: Job Description invite redirected ONLY to'), 'Workbench sendJdInvite alert must report Safe Mode redirect clearly');
-  assert(wbHtml.includes('SAFE MODE: Email redirected ONLY to'), 'Workbench sendEmail alert must report Safe Mode redirect clearly');
+  // Wave AS Part 2: the Safe Mode notices are plain sentences without capitals ("went only to").
+  assert(wbHtml.includes("uwToast('Safe Mode: the Job Description invite went only to ' + r.to + "), 'Workbench sendJdInvite alert must report Safe Mode redirect clearly');
+  assert(wbHtml.includes("uwToast('Safe Mode: the email went only to ' + r.to + ', with nobody copied. Outside Safe Mode it would have gone to ' + (r.intendedTo || r.to) + '.'"), 'Workbench sendEmail alert must report Safe Mode redirect clearly');
 });
 
 console.log('\nALL ' + passed + ' WAVE G TESTS PASSED.');

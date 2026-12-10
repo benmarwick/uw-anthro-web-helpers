@@ -141,22 +141,185 @@ function reviewAccess_(review) {
   return checkReviewAccess_(review);
 }
 
+/* Wave AU Part 2: Prior submitted stage token hashes stored on Reviews.Prior_Tokens_JSON
+   so reopening a rotated link shows a read-only receipt of strictly that stage's own answers. */
+function parsePriorTokens_(raw) {
+  if (!raw) return [];
+  try {
+    const arr = Array.isArray(raw) ? raw : JSON.parse(String(raw));
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function appendPriorToken_(raw, entry) {
+  const list = parsePriorTokens_(raw).filter(function(item) {
+    return item && item.hash && item.hash !== entry.hash;
+  });
+  list.push(entry);
+  return JSON.stringify(list.slice(-12));
+}
+
+function describeNextReviewHolder_(review) {
+  const st = String((review && review.Status) || '').trim().toUpperCase();
+  if (st === 'STUDENT_PENDING') return 'the student';
+  if (st === 'ADVISOR_PENDING') return 'your faculty advisor(s)';
+  if (st === 'PROGRAM_PENDING' || st === 'ESCALATED') return 'the Graduate Program Coordinator for review';
+  if (st === 'STUDENT_ACK_PENDING') return 'the student for letter acknowledgement';
+  if (st === 'PDF_GENERATING' || st === 'COMPLETED') return 'completed and archived';
+  return 'the Graduate Program Office';
+}
+
+function findPriorStageByToken_(token) {
+  const h = hashToken_(token);
+  if (!h) return null;
+  const rows = readTable_(C_().SHEETS.REVIEWS) || [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || !r.Prior_Tokens_JSON) continue;
+    const list = parsePriorTokens_(r.Prior_Tokens_JSON);
+    for (let j = list.length - 1; j >= 0; j--) {
+      if (list[j] && list[j].hash === h) {
+        return { review: r, entry: list[j] };
+      }
+    }
+  }
+  return null;
+}
+
+function checkReceiptAccess_(review, stage) {
+  const email = activeEmail_();
+  if (!email) {
+    return {
+      ok: false,
+      error: 'Sign in with your UW Google account to open this review.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'not_signed_in', kind: 'review', expectedRole: 'A @uw.edu Google account', viewerEmail: '' })
+        : null
+    };
+  }
+  if (stage === 'student' || stage === 'ack') {
+    if (email !== normEmail_(review.Student_Email)) {
+      return {
+        ok: false,
+        error: 'This link is for the student. You are signed in as ' + email + '.',
+        errorContext: typeof buildGprAccessError_ === 'function'
+          ? buildGprAccessError_({ code: 'wrong_account', kind: 'review', expectedRole: 'The graduate student', expectedEmail: review.Student_Email, viewerEmail: email })
+          : null
+      };
+    }
+  } else if (stage === 'advisor') {
+    if (splitList_(review.Advisor_Emails).indexOf(email) === -1) {
+      return {
+        ok: false,
+        error: 'This link is for the advisor. You are signed in as ' + email + '.',
+        errorContext: typeof buildGprAccessError_ === 'function'
+          ? buildGprAccessError_({ code: 'wrong_account', kind: 'review', expectedRole: 'The faculty advisor(s)', expectedEmail: review.Advisor_Emails, viewerEmail: email })
+          : null
+      };
+    }
+  } else {
+    return { ok: false, error: 'This step is not available as a participant receipt.' };
+  }
+  return { ok: true, email: email, stage: stage };
+}
+
 function reviewByToken_(token) {
-  if (!isTokenShape_(token)) return { error: 'This link is not valid.' };
+  if (!isTokenShape_(token)) {
+    return {
+      error: 'This link is not valid.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'review', token: token, message: 'This link is not valid.' })
+        : null
+    };
+  }
   const r = findOne_(C_().SHEETS.REVIEWS, 'Secure_Token', token);
-  if (!r) return { error: 'This link is not valid or has been replaced by a newer one.' };
-  if (isExpired_(r.Token_Expiry)) return { error: 'This link has expired. Reply to the email and we will send a new one.' };
+  if (!r) {
+    const prior = findPriorStageByToken_(token);
+    if (prior) {
+      const acc = checkReceiptAccess_(prior.review, prior.entry.stage);
+      if (!acc.ok) {
+        if (acc.errorContext) acc.errorContext.token = token;
+        return { error: acc.error, errorContext: acc.errorContext || null };
+      }
+      return {
+        review: prior.review,
+        access: { ok: true, email: acc.email, stage: prior.entry.stage, readOnly: true, receipt: true, receiptMeta: prior.entry }
+      };
+    }
+    return {
+      error: 'This link is not valid or has been replaced by a newer one.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'review', token: token, message: 'This link is not valid or has been replaced by a newer one.' })
+        : null
+    };
+  }
+  if (isExpired_(r.Token_Expiry)) {
+    return {
+      error: 'This link has expired. Reply to the email and we will send a new one.',
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'expired_link', kind: 'review', token: token, message: 'This link has expired. Reply to the email and we will send a new one.' })
+        : null
+    };
+  }
   const access = reviewAccess_(r);
-  if (!access.ok) return { error: access.error };
+  if (!access.ok) {
+    let errCtx = null;
+    if (typeof buildGprAccessError_ === 'function') {
+      const email = activeEmail_();
+      const stage = STAGE_OF_STATUS_[r.Status] || (r.Type === 'INTERIM' && r.Status === 'COMPLETED' ? 'summary' : '');
+      const isStudentStage = stage === 'student' || stage === 'ack' || stage === 'summary';
+      errCtx = buildGprAccessError_({
+        code: !email ? 'not_signed_in' : (stage === 'program' || !stage ? 'not_open' : 'wrong_account'),
+        kind: 'review',
+        token: token,
+        message: access.error,
+        expectedRole: !email ? 'A @uw.edu Google account' : (isStudentStage ? 'The graduate student' : (stage === 'advisor' ? 'The faculty advisor(s)' : '')),
+        expectedEmail: !email ? '' : (isStudentStage ? r.Student_Email : (stage === 'advisor' ? r.Advisor_Emails : '')),
+        viewerEmail: email
+      });
+    }
+    return { error: access.error, errorContext: errCtx };
+  }
   return { review: r, access: access };
 }
 
-/* Everything Index.html shows for the current stage. */
+/* Everything Index.html shows for the current stage (or read-only receipt for a used stage link). */
 function loadReview(token) {
   const x = reviewByToken_(token);
-  if (x.error) return { error: x.error };
+  if (x.error) return { error: x.error, errorContext: x.errorContext || null };
   const r = x.review, stage = x.access.stage;
   const student = studentByEmail_(r.Student_Email) || {};
+  const sp = parseJson_(r.Student_Payload), ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), dp = parseJson_(r.Development_Payload);
+
+  if (x.access.receipt) {
+    const meta = x.access.receiptMeta || {};
+    const submitterEmail = normEmail_(meta.submittedBy || '');
+    const submittedByCoAdvisor = stage === 'advisor' && !!submitterEmail && submitterEmail !== x.access.email;
+    const submittedDate = meta.submittedAt ? dateLong_(String(meta.submittedAt).slice(0, 10)) : '';
+    const receiptOut = {
+      reviewId: r.Review_ID, type: r.Type, program: r.Program, cycle: r.Cycle,
+      cycleLabel: r.Type === 'ANNUAL' ? String(r.Cycle || '') : (quarterLabel_(r.Cycle) || String(r.Cycle || '')),
+      stage: stage, status: r.Status, due: r.Due_Date ? dateLong_(r.Due_Date) : '',
+      studentName: student.Name || r.Student_Email, coAdvised: splitList_(r.Advisor_Emails).length > 1,
+      readOnly: true, isReceipt: true, receiptStage: stage,
+      submittedAt: meta.submittedAt || '', submittedDate: submittedDate,
+      submittedBy: submitterEmail, submittedByName: meta.submittedByName || (submitterEmail ? firstNameFor_(submitterEmail) : ''),
+      submittedByCoAdvisor: submittedByCoAdvisor,
+      nextHolder: describeNextReviewHolder_(r)
+    };
+    /* Strictly this stage's own submitted answers — never later stages or another role's confidential notes. */
+    if (stage === 'student') {
+      receiptOut.ownAnswers = stageDraft_(r, 'student', sp, dp);
+    } else if (stage === 'advisor') {
+      receiptOut.ownAnswers = stageDraft_(r, 'advisor', ap, dp);
+    } else if (stage === 'ack') {
+      receiptOut.ownAnswers = parseJson_(r.Response_Payload);
+    }
+    return receiptOut;
+  }
+
   const out = {
     reviewId: r.Review_ID, type: r.Type, program: r.Program, cycle: r.Cycle,
     cycleLabel: r.Type === 'ANNUAL' ? String(r.Cycle || '') : (quarterLabel_(r.Cycle) || String(r.Cycle || '')),
@@ -166,7 +329,6 @@ function loadReview(token) {
     /* Flags are for the advisor and the GPC, never the student. */
     flags: stage === 'advisor' ? computeFlags_(student, r) : []
   };
-  const sp = parseJson_(r.Student_Payload), ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), dp = parseJson_(r.Development_Payload);
   if (stage === 'student') {
     out.draft = stageDraft_(r, stage, sp, dp); out.prefill = sp.prefill || {}; out.development = dp;
     /* What the first box of the report asks the student to check. */
@@ -303,6 +465,15 @@ function saveReviewStage(token, payload, final) {
     if (!final) { updateRow_(S.REVIEWS, r._row, updates); return { ok: true, final: false }; }
 
     const student = studentByEmail_(r.Student_Email) || {};
+    const submitterName = String(merged.signatureName || firstNameFor_(x.access.email) || x.access.email).trim();
+    if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(S.REVIEWS, ['Prior_Tokens_JSON']);
+    updates.Prior_Tokens_JSON = appendPriorToken_(r.Prior_Tokens_JSON, {
+      hash: hashToken_(token),
+      stage: stage,
+      submittedAt: updates.Updated_At,
+      submittedBy: x.access.email,
+      submittedByName: submitterName
+    });
     if (x.access.returned) {
       updates.Advisor_Return_Until = '';
       updateRow_(S.REVIEWS, r._row, updates);
@@ -320,6 +491,27 @@ function saveReviewStage(token, payload, final) {
     if (next === 'PROGRAM_PENDING') updates.Due_Date = r.Type === 'ANNUAL' ? annualCycleDates_(Number(r.Cycle)).lettersRelease : addDays_(todayIso_(), 14);
     updateRow_(S.REVIEWS, r._row, updates);
     logEvent_({ action: C_().ACTIONS.STAGE_SUBMIT, evaluationId: r.Review_ID, oldStatus: r.Status, newStatus: next, details: { stage: stage }, actorEmail: x.access.email });
+    /* Wave AU Part 2: When one co-advisor submits, send the other co-advisor(s) a short confirmation
+       with the submitted token link (which now opens the read-only receipt). */
+    if (stage === 'advisor') {
+      const otherAdvisors = splitList_(r.Advisor_Emails).filter(function(a) { return a !== x.access.email; });
+      otherAdvisors.forEach(function(other) {
+        try {
+          sendTemplate_('AR-15', other, firstNameFor_(other), {
+            isAnnual: r.Type === 'ANNUAL',
+            isMa: r.Program === 'MA',
+            year: r.Cycle,
+            quarter: quarterLabel_(r.Cycle) || String(r.Cycle || ''),
+            studentName: student.Name || r.Student_Email,
+            submittedByName: submitterName,
+            submittedDate: dateLong_(todayIso_()),
+            url: appUrl_({ t: token })
+          }, r.Review_ID);
+        } catch (err) {
+          logWarn_('Reviews.saveReviewStage', 'Co-advisor confirmation email failed', { reviewId: r.Review_ID, error: err.message });
+        }
+      });
+    }
     if (r.Type === 'INTERIM' && next === 'COMPLETED') {
       sendTemplate_('AR-14', normEmail_(r.Student_Email), student.Preferred_First || firstNameFor_(r.Student_Email), {
         quarter: quarterLabel_(r.Cycle) || '', url: appUrl_({ t: t.token }), isInterim: r.Program !== 'MA'
@@ -360,7 +552,12 @@ function finishReview_(reviewId, opts) {
   try {
     const pdf = generateReviewPdf_(reviewId, { enqueue: enqueue });
     if (!pdf) return;
-    updateRow_(C_().SHEETS.REVIEWS, r._row, { Status: 'COMPLETED', Final_PDF_ID: pdf.id, Updated_At: nowIso_() });
+    const upd = { Status: 'COMPLETED', Final_PDF_ID: pdf.id, Updated_At: nowIso_() };
+    if (r.PDF_Error) {
+      if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['PDF_Error']);
+      upd.PDF_Error = '';
+    }
+    updateRow_(C_().SHEETS.REVIEWS, r._row, upd);
     const people = [normEmail_(r.Student_Email)].concat(splitList_(r.Advisor_Emails));
     if (r.Chair_Email && people.indexOf(normEmail_(r.Chair_Email)) === -1) people.push(normEmail_(r.Chair_Email));
     people.forEach(function(p) {
@@ -371,6 +568,10 @@ function finishReview_(reviewId, opts) {
       }
     });
   } catch (err) {
+    try {
+      if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['PDF_Error']);
+      updateRow_(C_().SHEETS.REVIEWS, r._row, { PDF_Error: sanitizeText_(String(err.message || err || 'Could not generate PDF.'), 500), Updated_At: nowIso_() });
+    } catch (e) {}
     logError_('Reviews.finishReview', 'PDF or completion failed', { reviewId: reviewId, error: err.message });
     if (opts.fromRetry) throw err;   // the dead-letter queue counts the failed attempt
   }
@@ -385,7 +586,7 @@ function computeFlags_(student, review) {
   if (C_().EXPECTED_TTD_YEARS && year && year > C_().EXPECTED_TTD_YEARS && program === 'PHD') flags.push({ code: 'pastExpected', text: 'Past the expected time to degree: a plan to completion is required.' });
   if (year && year >= C_().GS_LIMIT_FLAG_FROM_YEAR[program]) flags.push({ code: 'nearLimit', text: 'Year ' + year + ' of a ' + C_().GS_LIMIT_YEARS[program] + '-year Graduate School limit. Policy 1.1: students nearing or past the limit "should be placed on Academic Alert". Record a decision.', needsDecision: true });
   if (!student.Chair_Email && program === 'PHD' && year >= 2) flags.push({ code: 'noChair', text: 'No committee Chair on record (Policy 4.2.4).' });
-  if (student.GPA !== '' && student.GPA !== undefined && Number(student.GPA) > 0 && Number(student.GPA) < 3.0) flags.push({ code: 'lowGpa', text: 'Cumulative GPA below 3.0 (MyGrad uses the Graduate School definition; checked 18 Nov 2026).' });
+  if (student.GPA !== '' && student.GPA !== undefined && Number(student.GPA) > 0 && Number(student.GPA) < 3.0) flags.push({ code: 'lowGpa', text: 'UW grade average below 3.0 (MyGrad uses the Graduate School definition; checked 18 Nov 2026).' });
   const sp = parseJson_(review.Student_Payload);
   if (sp.actualMeetings !== undefined && sp.actualMeetings !== '' && Number(sp.actualMeetings) === 0) flags.push({ code: 'noMeeting', text: 'No meeting with the advisor this year.' });
   const prior = readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
@@ -410,17 +611,30 @@ function programViewData(subfield) {
     return s && canReviewStudent_(email, s, r) && (!subfield || s.Subfield === subfield) &&
       ((r.Type === 'ANNUAL' && Number(r.Cycle) === year) || (r.Type === 'INTERIM' && ['PROGRAM_PENDING', 'ESCALATED', 'ADVISOR_PENDING', 'STUDENT_PENDING'].indexOf(r.Status) !== -1));
   });
-  if (!rows.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the GPC.');
+  if (!rows.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the Graduate Program Coordinator or alternate reviewer.');
+  const today = todayIso_();
+  let cycleDates = null;
+  try { cycleDates = annualCycleDates_(year); } catch (e) { cycleDates = null; }
   return {
     year: year,
+    todayIso: today,
+    dates: cycleDates,
     subfields: Object.keys(C_().SUBFIELD_COORDINATORS || {}),
     reviews: rows.map(function(r) {
       const s = students[normEmail_(r.Student_Email)];
-      const ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload);
+      const ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), rp = parseJson_(r.Response_Payload);
+      const pdfId = String(r.Final_PDF_ID || '').trim();
       return {
         reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
-        year: yearInProgram_(s.Entry_Quarter, quarterForDate_(todayIso_())), status: r.Status, escalatedFrom: r.Escalated_From || '',
-        due: r.Due_Date || '', recommendedRating: ap.recommendedRating || '', accomplishments: ap.accomplishments || '',
+        year: yearInProgram_(s.Entry_Quarter, quarterForDate_(today)), status: r.Status, escalatedFrom: r.Escalated_From || '',
+        due: r.Due_Date || '', stageStarted: r.Stage_Started || '', reminderCount: Number(r.Reminder_Count || 0),
+        lastReminder: r.Last_Reminder || '', skippedStage: r.Skipped_Stage || '',
+        alertSentDate: r.Alert_Sent_Date || '', updatedAt: r.Updated_At || '',
+        pdfFileId: pdfId, pdfUrl: pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : '',
+        pdfError: String(r.PDF_Error || '').trim(),
+        acknowledged: Boolean(rp.acknowledged), studentResponse: rp.responseText || '',
+        meetGpc: Boolean(rp.meetGpc), studentAckSignature: rp.signatureName || '',
+        recommendedRating: ap.recommendedRating || '', accomplishments: ap.accomplishments || '',
         milestoneDeterminations: ap.milestoneDeterminations || [], actionItems: ap.actionItems || [],
         benchmarkProgress: ap.benchmarkProgress || '', verdict: ap.verdict || '',
         developmentAreas: ap.developmentAreas || [], concerns: ap.concerns || {}, letterParagraph: ap.letterParagraph || '',
@@ -451,7 +665,7 @@ function defaultLetter_(s, ap) {
     lines.push('Benchmark: ' + (ap.concerns.benchmark || '') + '. Deadline: ' + (ap.concerns.deadline || '') + '. Support: ' + (ap.concerns.support || '') +
       '. Consequence if not met: ' + (ap.concerns.consequence || '') + '.');
   }
-  lines.push('Rights and resources: you may respond in writing; informal resolution with the GPC or the Office of the Ombud, then the College of Arts & Sciences grievance procedure (Policy 3.8). Graduate Student Affairs, the Counseling Center, Disability Resources for Students and the Husky HelpLine are available to you.');
+  lines.push('Rights and resources: you may respond in writing; informal resolution with the Graduate Program Coordinator (GPC) or the Office of the Ombud, then the College of Arts & Sciences grievance procedure (Policy 3.8). Graduate Student Affairs, the Counseling Center, Disability Resources for Students and the Husky HelpLine are available to you.');
   return lines.join('\n\n');
 }
 
@@ -471,7 +685,7 @@ function saveProgramStage(reviewId, payload) {
   const action = f.statusAction !== undefined ? f.statusAction : pp.statusAction;
   const alertQuarter = f.alertQuarter !== undefined ? f.alertQuarter : pp.alertQuarter;
   if ((action === 'Alert' || action === 'Final Alert') && alertQuarter && !isKnownQuarter_(alertQuarter)) {
-    throw new Error('The Alert quarter "' + alertQuarter + '" is not a quarter with dates in CoreDates.gs. Use a code like AUT2027 or SUM2027 (later years need adding to the calendar).');
+    throw new Error('The Alert quarter "' + alertQuarter + '" is not in the app\'s UW calendar yet. Use a code like AUT2027 or SUM2027.');
   }
   let hasCalibNotes = false;
   let calibNotesVal = '';
@@ -643,6 +857,8 @@ function gpcOnlyNotes(reviewId) {
 /* The Alert tracker: recommendations and their deadlines (Policy 3.7.3). */
 function alertTracker() {
   const email = activeEmail_();
+  // Wave AQ4: the same people who can open the Annual Review page.
+  if (!canOpenProgramPage_(email)) throw new Error('This page is for the GPC.');
   return readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
     const s = studentByEmail_(r.Student_Email) || {};
     return r.Alert_Quarter && canReviewStudent_(email, s, r);
@@ -665,4 +881,75 @@ function recordAlertSent(reviewId, dateIso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso))) throw new Error('Enter the date sent.');
   updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Alert_Sent_Date: dateIso });
   return true;
+}
+
+/* Wave AS Part 4: manually retries PDF generation for a review stuck in PDF_GENERATING. */
+function retryReviewPdf(reviewId) {
+  const x0 = reviewForReviewer_(reviewId);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const r = reviewById_(reviewId);
+    if (!r) throw new Error('Review not found.');
+    const existingId = String(r.Final_PDF_ID || '').trim();
+    if (r.Status === 'COMPLETED' && existingId) {
+      return { ok: true, alreadyCompleted: true, pdfFileId: existingId, pdfUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(existingId) + '/view' };
+    }
+    if (r.Status !== 'PDF_GENERATING') {
+      throw new Error('This review is not waiting for PDF generation.');
+    }
+    finishReview_(reviewId, { fromRetry: true });
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const updated = reviewById_(reviewId);
+    const newId = String((updated && updated.Final_PDF_ID) || '').trim();
+    if (!newId) {
+      const reason = String((updated && updated.PDF_Error) || 'PDF could not be generated.').trim();
+      throw new Error('Could not generate the PDF for ' + (x0.s.Name || r.Student_Email) + ': ' + reason);
+    }
+    return { ok: true, pdfFileId: newId, pdfUrl: 'https://drive.google.com/file/d/' + encodeURIComponent(newId) + '/view' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* Wave AT Part 3 (Advanced): Reopens an EXEMPT or STUDENT_ACK_PENDING review.
+   COMPLETED reviews with archived PDFs remain strictly immutable. */
+function reopenAnnualReview(reviewId, reason) {
+  const x0 = reviewForReviewer_(reviewId);
+  const cleanReason = sanitizeText_(reason || '', 1000);
+  if (cleanReason.length < 5) throw new Error('Please provide a reason (at least 5 characters).');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    invalidateTable_(C_().SHEETS.REVIEWS);
+    const r = reviewById_(reviewId);
+    if (!r) throw new Error('Review not found.');
+    const target = reopenReviewTargetStatus_({ status: r.Status, type: r.Type, program: r.Program });
+    const upd = {
+      Status: target.status,
+      Stage_Started: todayIso_(),
+      Reminder_Count: 0,
+      Escalated_From: '',
+      Updated_At: nowIso_()
+    };
+    if (target.status === 'STUDENT_PENDING' || target.status === 'ADVISOR_PENDING') {
+      const tok = newToken_();
+      upd.Secure_Token = tok.token;
+      upd.Token_Expiry = tok.expiry;
+    }
+    updateRow_(C_().SHEETS.REVIEWS, r._row, upd);
+    if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: r.Review_ID,
+      oldStatus: r.Status,
+      newStatus: target.status,
+      details: { action: 'reopenAnnualReview', student: x0.s.Email || r.Student_Email, reason: cleanReason },
+      actorEmail: x0.email
+    });
+    return { ok: true, reviewId: r.Review_ID, previousStatus: r.Status, status: target.status };
+  } finally {
+    lock.releaseLock();
+  }
 }

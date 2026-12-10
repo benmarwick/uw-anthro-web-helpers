@@ -1,5 +1,5 @@
 /**
- * Wave AE Comprehensive Verification Suite (AE1–AE5, AE7–AE9, AE10b + V8 Global Scope + 13-HTML Guards).
+ * Wave AE Comprehensive Verification Suite (AE1–AE5, AE7–AE9, AE10b + V8 Global Scope + 12-HTML Guards).
  *
  * Covers:
  *   - AE1 (Backend + OfferConfirmPage): 28th tab Annual_Offers, buildAnnualOfferCandidates_,
@@ -16,7 +16,7 @@
  *   - AE5: ensurePolicy37AdvisorCc_ always CCs agp-advisor@uw.edu across all 5 stages, preview/record/resolve, & Profile UI
  *   - AE7, AE8, AE9: StudentProfilePage GPA Meeting Log inline #gpaAttachBox beside Meeting Date, inline
  *     #gpaAutoSaveStatus beside Meeting Note, hidden-by-default #gpaTodoEditorWrap toggled by openGpaTodoEditor()
- *   - Guard 1 & Guard 2: Combined 23-file V8 global scope + all 13 HTML visual/a11y/security guards
+ *   - Guard 1 & Guard 2: Combined 23-file V8 global scope + all 12 HTML visual/a11y/security guards
  */
 
 const assert = require('assert');
@@ -295,12 +295,13 @@ test('AE1 (Launch & Workbench): 12 tasks A1..A7 + Q1..Q5, A6 annual offers, Q1 q
   assert(q1.byQuarter.AUT26.bulletSvg.startsWith('<svg '));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  ['id="subAnnualOffers"', 'id="subQuarterlyNotices"', 'sendAnnualOffersBatch', 'repeat(5, minmax(0, 1fr))', 'Master Spreadsheet (28 tabs)', 'Edit in Q5 →'].forEach(tok => {
+  ['id="subAnnualOffers"', 'id="subQuarterlyNotices"', 'sendAnnualOffersBatch', 'repeat(5, minmax(0, 1fr))', "label: 'TA Allocation spreadsheet'", 'Edit in Q5 →'].forEach(tok => {
     assert(launchHtml.includes(tok), 'AE1 LaunchPage missing token: ' + tok);
   });
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  ['id="annualOffersBtn"', 'id="annualOffersModal"', 'Send Annual Offers (TA-0)', 'Send Q1 Course Notices (TA-1/TA-2)', 'sendAnnualOffersBatch'].forEach(tok => {
+  // Wave AS Part 2: "(TA-0)" left the button label; the button tooltip names it as "email TA-0".
+  ['id="annualOffersBtn"', 'id="annualOffersModal"', '>Send Annual Offers</button>', 'send the Annual TA Appointment Offer emails (email TA-0)."', '>Send Course Notices (0 selected)</button>', 'sendAnnualOffersBatch'].forEach(tok => {
     assert(wbHtml.includes(tok), 'AE1 WorkbenchPage missing token: ' + tok);
   });
 });
@@ -495,16 +496,16 @@ test('AE7, AE8, AE9: StudentProfilePage places #gpaAttachBox inline with Meeting
 });
 
 // ---------------------------------------------------------------------------
-// 8. Guard 1 & Guard 2: Combined 23-File V8 Global Scope + All 13 HTML Strict Guards
+// 8. Guard 1 & Guard 2: Combined 23-File V8 Global Scope + All 12 HTML Strict Guards
 // ---------------------------------------------------------------------------
-test('Guards 1 & 2: Combined 23-file V8 global scope (0 collisions) + all 13 HTML visual/a11y/security/SPIN_HTML/Wave-D/zero-Confidential guards', () => {
+test('Guards 1 & 2: Combined 23-file V8 global scope (0 collisions) + all 12 HTML visual/a11y/security/SPIN_HTML/Wave-D/zero-Confidential guards', () => {
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
   assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
   const combined = gsFiles.map(f => '// === ' + f + ' ===\n' + fs.readFileSync(path.join(appDir, f), 'utf8')).join('\n\n');
   new vm.Script(combined, { filename: 'combined_ta_allocation_23_wave_ae.gs' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/\btufte\b/i.test(text), f + ' must not contain Tufte');

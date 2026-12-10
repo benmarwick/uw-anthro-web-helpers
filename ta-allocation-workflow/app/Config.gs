@@ -379,6 +379,8 @@ function getMasterSpreadsheet_() {
 }
 
 function getTab_(tabName) {
+  // Wave AQ9: whoever asks for a tab's sheet may write to it, so a copy kept for a page load is dropped.
+  if (UW_LOAD_READS_) delete UW_LOAD_READS_.kept[tabName];
   const ss = getMasterSpreadsheet_();
   let sh = ss.getSheetByName(tabName);
   const headers = SHEET_SCHEMAS_[tabName];
@@ -515,6 +517,43 @@ function isGpaOrGpcEmail_(email, settingsOverride) {
 }
 
 /**
+ * Pure helper (Wave AP7): returns true ONLY when email is a Graduate Program
+ * Coordinator (any email in GPC_EMAIL). The Graduate Program Advisor and
+ * general ADMIN_EMAILS are excluded.
+ */
+function isGpcEmail_(email, settingsOverride) {
+  const settings = settingsOverride || (typeof getSettings_ === 'function' ? getSettings_() : CONFIG);
+  const em = String(email || '').trim().toLowerCase();
+  if (!em) return false;
+  const gpcList = parseUwEmailList_((settings && settings.GPC_EMAIL) || CONFIG.GPC_EMAIL);
+  return gpcList.indexOf(em) !== -1;
+}
+
+/**
+ * Pure helper (Wave AP8): who may read what a TA wrote in a Mid-Quarter Check-In.
+ * TAs are told: "Only the Graduate Program Coordinator and the Graduate Program
+ * Advisor see your responses." General ADMIN_EMAILS are therefore excluded.
+ */
+function canReadMidQuarterResponses_(email, settingsOverride) {
+  return Boolean(isGpaOrGpcEmail_(email, settingsOverride));
+}
+
+/**
+ * Pure helper (Wave AP8): copies of Mid_Quarter_CheckIns rows with the TA's answers,
+ * and the reviewer's notes about them, blanked out. Status, dates and timesheet
+ * links are kept so other administrators can still track completion.
+ */
+function withholdMidQuarterResponseText_(checkInRows) {
+  return (checkInRows || []).map(function (row) {
+    return Object.assign({}, row, {
+      Going_Well: '',
+      Could_Be_Improved: '',
+      GPC_Notes: ''
+    });
+  });
+}
+
+/**
  * Pure helper (Wave AA4): evaluate append-only Academic_Progress_Actions rows
  * per student in chronological order. ALERT, FINAL_ALERT, and DROP block TA
  * eligibility (`blocksTaEligibility: true`); NOTIFICATION and RESOLVED leave
@@ -580,12 +619,138 @@ function assertUwUser_() {
   return email;
 }
 
+/* ---- Load timing (Wave AQ9) ----
+   A data function that wants to know where its time goes calls uwTimingStart_() first. From then on
+   every tab read in the same request is timed, and uwTimingMark_(label) records the time since the
+   previous mark. uwTimingReport_() returns the numbers, which the page shows to staff on request. */
+var UW_TIMING_ = null;
+
+function uwTimingStart_() {
+  const now = Date.now();
+  UW_TIMING_ = { startedAt: now, lastMarkAt: now, marks: [], reads: [], opens: [] };
+}
+
+function uwTimingMark_(label) {
+  if (!UW_TIMING_) return;
+  const now = Date.now();
+  UW_TIMING_.marks.push({ label: label, ms: now - UW_TIMING_.lastMarkAt });
+  UW_TIMING_.lastMarkAt = now;
+}
+
+function uwTimingReport_() {
+  if (!UW_TIMING_) return null;
+  return {
+    totalMs: Date.now() - UW_TIMING_.startedAt,
+    marks: UW_TIMING_.marks,
+    reads: UW_TIMING_.reads,
+    opens: UW_TIMING_.opens
+  };
+}
+
+/* ---- Reads while a page loads (Wave AQ9) ----
+   Launch and Workbench each read about twenty tabs to draw themselves, and the live timings showed
+   that the cost is the number of calls to the spreadsheet, not the size of the tabs. While one of
+   those two data functions is running (between uwLoadReadsStart_ and uwLoadReadsStop_):
+     - a tab is read with one call for its whole data range, and its headers are checked from the
+       first row of that read, instead of separate calls for the header row, the size and the data;
+     - Settings and Cycles, which a load asks for several times, are read once and then handed out
+       as copies. A copy is dropped as soon as anything asks for that tab's sheet (see getTab_), so
+       a write is always followed by a fresh read;
+     - another spreadsheet that is opened twice is opened once.
+   Outside a page load nothing changes: every other caller of readTabObjects_ reads as before. */
+var UW_LOAD_READS_ = null;
+
+function uwLoadReadsStart_() {
+  UW_LOAD_READS_ = { kept: {}, spreadsheets: {} };
+}
+
+function uwLoadReadsStop_() {
+  UW_LOAD_READS_ = null;
+}
+
+/** The tabs a page load may read once and reuse: the two small configuration tabs. */
+function uwLoadKeptTabs_() {
+  return [CONFIG.TABS.SETTINGS, CONFIG.TABS.CYCLES];
+}
+
+/** A separate copy of each row, so one reader cannot change what the next reader gets. */
+function copyTabRows_(rows) {
+  return rows.map(function (row) {
+    return Object.assign({}, row);
+  });
+}
+
 function readTabObjects_(tabName) {
+  const startedAt = Date.now();
+  const keptRows = UW_LOAD_READS_ ? UW_LOAD_READS_.kept[tabName] : null;
+  const rows = keptRows ? copyTabRows_(keptRows) : (UW_LOAD_READS_ ? readTabObjectsForLoad_(tabName) : readTabObjectsUntimed_(tabName));
+  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length, reused: !!keptRows });
+  return rows;
+}
+
+/** One tab for a page load: the quick read when it is possible, the ordinary read when it is not. */
+function readTabObjectsForLoad_(tabName) {
+  let rows = null;
+  try {
+    rows = readTabObjectsQuick_(tabName);
+  } catch (err) {
+    rows = null;
+  }
+  if (rows === null) rows = readTabObjectsUntimed_(tabName);
+  if (UW_LOAD_READS_ && uwLoadKeptTabs_().indexOf(tabName) !== -1) {
+    UW_LOAD_READS_.kept[tabName] = rows;
+    return copyTabRows_(rows);
+  }
+  return rows;
+}
+
+/**
+ * Reads a tab with one call for its whole data range. Returns null when the ordinary reader has to
+ * do the work instead: the tab does not exist yet, a column the schema expects is missing (the
+ * ordinary reader adds it), or the sheet cannot give its data range.
+ */
+function readTabObjectsQuick_(tabName) {
+  const sheet = getMasterSpreadsheet_().getSheetByName(tabName);
+  if (!sheet || typeof sheet.getDataRange !== 'function') return null;
+  const data = sheet.getDataRange().getValues();
+  if (!data || !data.length) return null;
+  const headers = data[0].map(function (h) { return String(h || '').trim(); });
+  const expectedHeaders = SHEET_SCHEMAS_[tabName] || [];
+  const hasEveryColumn = expectedHeaders.every(function (h) { return headers.indexOf(h) !== -1; });
+  if (!hasEveryColumn) return null;
+  HEADERS_SYNCED_[tabName] = true;
+  if (data.length < 2) return [];
+  return tabDataToObjects_(data);
+}
+
+/**
+ * Opens another spreadsheet (Graduate Review, TA Evaluations, the course forecast). During a page
+ * load the same spreadsheet is opened once and reused, and each opening is timed for the readout.
+ */
+function uwOpenSpreadsheet_(spreadsheetId, label) {
+  const id = String(spreadsheetId || '');
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.spreadsheets[id]) {
+    if (UW_TIMING_) UW_TIMING_.opens.push({ label: label || 'Spreadsheet', ms: 0, reused: true });
+    return UW_LOAD_READS_.spreadsheets[id];
+  }
+  const startedAt = Date.now();
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  if (UW_TIMING_) UW_TIMING_.opens.push({ label: label || 'Spreadsheet', ms: Date.now() - startedAt, reused: false });
+  if (UW_LOAD_READS_ && spreadsheet) UW_LOAD_READS_.spreadsheets[id] = spreadsheet;
+  return spreadsheet;
+}
+
+function readTabObjectsUntimed_(tabName) {
   const sh = getTab_(tabName);
   const lastRow = sh.getLastRow();
   const lastCol = sh.getLastColumn();
   if (lastRow < 2 || lastCol < 1) return [];
   const data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  return tabDataToObjects_(data);
+}
+
+/** Turns a tab's cells (header row first) into one object per row that has a value. */
+function tabDataToObjects_(data) {
   const headers = data[0].map(function (h) { return String(h || '').trim(); });
   const rows = [];
   for (let i = 1; i < data.length; i++) {
@@ -804,6 +969,151 @@ const BOOKMARKLET_README_URLS_ = {
   timeScheduleSections: 'https://github.com/benmarwick/uw-anthro-web-helpers#time-schedule-sections-bookmarklet'
 };
 
+/**
+ * Wave AU Part 1: Pure date, Seattle-timezone late check, calendar deadline, and email masking helpers.
+ * Zero spreadsheet reads.
+ */
+function formatIsoDateInSeattle_(val) {
+  if (!val) return '';
+  if (typeof val === 'string') {
+    const raw = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  }
+  const d = val instanceof Date ? val : new Date(val);
+  if (isNaN(d.getTime())) {
+    const m = String(val || '').trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+  }
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+      return Utilities.formatDate(d, 'America/Los_Angeles', 'yyyy-MM-dd');
+    }
+  } catch (e) {}
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(d);
+    const y = (parts.find(function (p) { return p.type === 'year'; }) || {}).value;
+    const m = (parts.find(function (p) { return p.type === 'month'; }) || {}).value;
+    const day = (parts.find(function (p) { return p.type === 'day'; }) || {}).value;
+    if (y && m && day) return y + '-' + m + '-' + day;
+  } catch (e) {}
+  return d.toISOString().slice(0, 10);
+}
+
+function isSubmittedLateInSeattle_(submittedAtIso, dueDateIso) {
+  const due = formatIsoDateInSeattle_(dueDateIso);
+  const sub = formatIsoDateInSeattle_(submittedAtIso);
+  if (!due || !sub) return false;
+  return sub > due;
+}
+
+function formatShortDateLabel_(isoDate) {
+  const iso = formatIsoDateInSeattle_(isoDate);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const parts = iso.split('-');
+  const mi = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  return (months[mi] || parts[1]) + ' ' + day + ', ' + parts[0];
+}
+
+function addDaysToIsoDate_(isoDate, days) {
+  const iso = formatIsoDateInSeattle_(isoDate);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const parts = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + Number(days || 0)));
+  if (isNaN(dt.getTime())) return '';
+  return dt.toISOString().slice(0, 10);
+}
+
+function normalizeCalendarQuarterKey_(quarterCode) {
+  const raw = String(quarterCode || '').trim().toUpperCase();
+  if (!raw) return '';
+  const m4 = raw.match(/^(AUT|WIN|SPR|SUM)(\d{4})$/);
+  if (m4) return m4[1] + m4[2];
+  const m2 = raw.match(/^(AUT|WIN|SPR|SUM|AU|WI|SP|SU)\s*'?(\d{2,4})$/);
+  if (m2) {
+    const p = m2[1].slice(0, 2);
+    const pref = p === 'AU' ? 'AUT' : (p === 'WI' ? 'WIN' : (p === 'SP' ? 'SPR' : 'SUM'));
+    const yr = m2[2].length === 2 ? ('20' + m2[2]) : m2[2];
+    return pref + yr;
+  }
+  const mWord = raw.match(/^(AUTUMN|FALL|WINTER|SPRING|SUMMER)\s+(\d{4})$/);
+  if (mWord) {
+    const pref = (mWord[1] === 'AUTUMN' || mWord[1] === 'FALL') ? 'AUT' : mWord[1].slice(0, 3);
+    return pref + mWord[2];
+  }
+  return '';
+}
+
+function computeOfferDeadlineIso_(sentAtIso, isAnnual, contractStartIso) {
+  const baseIso = formatIsoDateInSeattle_(sentAtIso);
+  const startIso = formatIsoDateInSeattle_(contractStartIso);
+  let targetIso = '';
+  if (baseIso) {
+    targetIso = addDaysToIsoDate_(baseIso, isAnnual ? 14 : 7);
+    if (!isAnnual && startIso && startIso < targetIso) {
+      targetIso = startIso;
+    }
+  } else if (startIso) {
+    targetIso = startIso;
+  }
+  return {
+    iso: targetIso,
+    label: targetIso ? formatShortDateLabel_(targetIso) : ''
+  };
+}
+
+function computeJdDeadlineInfo_(quarterCode, contractStartIso) {
+  const calKey = normalizeCalendarQuarterKey_(quarterCode);
+  const calRow = (calKey && UW_QUARTER_CALENDAR_[calKey]) || null;
+  const firstDay = calRow ? String(calRow[0] || '') : '';
+  const startIso = formatIsoDateInSeattle_(contractStartIso);
+  const effectiveIso = firstDay || startIso;
+  let label = 'Before first day of class';
+  if (firstDay) {
+    label = 'Before first day of class (' + formatShortDateLabel_(firstDay) + ')';
+  } else if (startIso) {
+    label = 'Before first day of class (contract starts ' + formatShortDateLabel_(startIso) + ')';
+  }
+  return {
+    iso: effectiveIso,
+    firstDayOfClass: firstDay,
+    contractStartDate: startIso,
+    label: label
+  };
+}
+
+function computeMidQuarterDeadlineIso_(quarterCode) {
+  const calKey = normalizeCalendarQuarterKey_(quarterCode);
+  const calRow = (calKey && UW_QUARTER_CALENDAR_[calKey]) || null;
+  const firstDay = calRow ? String(calRow[0] || '') : '';
+  // Week 1 starts on Monday (firstDay); Friday of Week 6 is firstDay + 39 days.
+  const iso = firstDay ? addDaysToIsoDate_(firstDay, 39) : '';
+  return {
+    iso: iso,
+    label: iso ? ('End of Week 6 (' + formatShortDateLabel_(iso) + ')') : 'Mid-quarter (Weeks 5–6)'
+  };
+}
+
+function maskUwEmail_(rawEmail) {
+  const str = String(rawEmail || '').trim();
+  if (!str) return '';
+  return str.split(/[,;\r\n]+/).map(function (part) {
+    const clean = String(part || '').trim().toLowerCase();
+    if (!clean) return '';
+    const at = clean.indexOf('@');
+    if (at === -1) return clean.slice(0, 1) + '***';
+    const local = clean.slice(0, at);
+    const domain = clean.slice(at);
+    return local.slice(0, 1) + '***' + domain;
+  }).filter(Boolean).join(', ');
+}
+
 // Export hooks for Node.js unit testing (ignored in Apps Script V8 runtime)
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -818,13 +1128,34 @@ if (typeof module !== 'undefined' && module.exports) {
     quarterEndDate_,
     SHEET_SCHEMAS_,
     isAdminEmail_,
+    parseUwEmailList_,
+    uwTimingStart_,
+    uwTimingMark_,
+    uwTimingReport_,
+    uwLoadReadsStart_,
+    uwLoadReadsStop_,
+    uwOpenSpreadsheet_,
+    readTabObjects_,
+    getTab_,
     isGpaOrGpcEmail_,
+    isGpcEmail_,
+    canReadMidQuarterResponses_,
+    withholdMidQuarterResponseText_,
     getActivePolicy37BlockingAlerts_,
     isSafeModeActive_,
     writeCellByHeader_,
     resolveExistingOrPromotedCycleId_,
     courseFillExclusionKey_,
     readExcludedCourseFillMap_,
-    filterExcludedCourseFill_
+    filterExcludedCourseFill_,
+    formatIsoDateInSeattle_,
+    isSubmittedLateInSeattle_,
+    formatShortDateLabel_,
+    addDaysToIsoDate_,
+    normalizeCalendarQuarterKey_,
+    computeOfferDeadlineIso_,
+    computeJdDeadlineInfo_,
+    computeMidQuarterDeadlineIso_,
+    maskUwEmail_
   };
 }

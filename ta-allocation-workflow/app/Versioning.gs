@@ -81,6 +81,59 @@ function getAseVersionHistory(limit) {
 }
 
 /**
+ * Wave AP16: What is still open before an ASE Document is published.
+ * Pure helper: faculty requests still waiting for review in this academic year,
+ * and forecast courses that are missing from Part II or have no "satisfies" criterion.
+ */
+function buildAsePublishReadiness_(cycleId, facultyRequests, forecastCoverage) {
+  const targetCycle = String(cycleId || '').trim();
+  const pendingRequests = (facultyRequests || []).filter(function (request) {
+    const requestCycle = String((request && request.Cycle_ID) || '').trim();
+    const isThisCycle = !requestCycle || requestCycle === targetCycle;
+    const isPending = String((request && request.Review_Status) || '').trim().toUpperCase() === 'PENDING';
+    return isThisCycle && isPending;
+  }).map(function (request) {
+    return {
+      courseCode: String(request.Course_Code || '').trim(),
+      requestedBy: String(request.Instructor_Name || request.Instructor_Email || '').trim(),
+      submittedAt: String(request.Submitted_At || '').trim()
+    };
+  });
+  const coverage = forecastCoverage || {};
+  const missingCourses = (coverage.missingCourses || []).map(function (gap) { return String(gap.course || '').trim(); });
+  const missingCriteria = (coverage.missingCriteria || []).map(function (gap) { return String(gap.course || '').trim(); });
+  return {
+    cycleId: targetCycle,
+    pendingRequests: pendingRequests,
+    missingCourses: missingCourses,
+    missingCriteria: missingCriteria,
+    ready: pendingRequests.length === 0 && missingCourses.length === 0 && missingCriteria.length === 0
+  };
+}
+
+/**
+ * Wave AP16: Called by every "Publish" button (Launch, ASE Document Editor, ASE Document page)
+ * before it publishes, so all three show the same open items.
+ */
+function getAsePublishReadiness(cycleId) {
+  assertAdmin_();
+  const settings = getSettings_();
+  const targetCycle = String(cycleId || settings.ACTIVE_CYCLE_ID || '').trim();
+  const facultyRequests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS);
+  const courses = readTabObjects_(CONFIG.TABS.COURSES);
+  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+  const cycleRow = readTabObjects_(CONFIG.TABS.CYCLES).find(function (cycle) {
+    return String(cycle.Cycle_ID || '').trim() === targetCycle;
+  }) || { Cycle_ID: targetCycle };
+  const allForecastRows = readLiveForecastRows_();
+  const forecastRows = typeof filterForecastRowsForCycle_ === 'function'
+    ? filterForecastRowsForCycle_(allForecastRows, cycleRow)
+    : allForecastRows;
+  const forecastCoverage = checkForecastCoverage_(courses, mapRows, forecastRows);
+  return buildAsePublishReadiness_(targetCycle, facultyRequests, forecastCoverage);
+}
+
+/**
  * Publish a frozen official ASE Document snapshot for the given cycle:
  *   1. Copies the linked Part I Google Doc (if configured) or creates a fresh Google Doc.
  *   2. Appends formatted Part II (all active courses grouped by subfield) + Appendix III (Revision Log).
@@ -215,5 +268,5 @@ function publishAseDocumentSnapshot(cycleId, summaryNote) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { computeFieldDiff_, formatDiffSummary_ };
+  module.exports = { computeFieldDiff_, formatDiffSummary_, buildAsePublishReadiness_ };
 }

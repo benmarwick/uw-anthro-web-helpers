@@ -152,8 +152,8 @@ test('N1 Freshness & UI: buildLaunchFreshness_ computes taEvalsSynced* labels an
       { Action: 'PUSH_TO_TA_EVALUATIONS', Timestamp: '2026-12-01T12:00:00Z' }
     ]
   }, nowMs);
-  assert.strictEqual(threeDays.taEvalsSyncedAge, '3 days ago');
-  assert.strictEqual(threeDays.taEvalsSyncedLabel, 'last synced 3 days ago');
+  assert.strictEqual(threeDays.taEvalsSyncedAge, '3 days ago (1 December 2026)');
+  assert.strictEqual(threeDays.taEvalsSyncedLabel, 'last synced 3 days ago (1 December 2026)');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(
@@ -170,7 +170,7 @@ test('N2: LaunchPage Graduate Program Coordinator Identity card includes concise
   const start = html.indexOf('Graduate Program Coordinator Identity');
   assert(start !== -1);
   const card = html.slice(start, start + 3000);
-  assert(card.includes('full web-app admin access') && card.includes('Google Drive and Sheet editing permissions'));
+  assert(card.includes('gives those people full staff access') && card.includes('Google Drive and spreadsheet editing rights'));
   assert(card.includes('TA Evaluation and Graduate Review') && card.includes('Config.gs'));
 });
 
@@ -345,7 +345,7 @@ test('N-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Scri
 // ---------------------------------------------------------------------------
 test('N-GUARD-2: All 11 HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

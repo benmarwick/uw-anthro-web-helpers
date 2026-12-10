@@ -227,7 +227,8 @@ test('R6: computeWorkbenchAnalytics_ deduplicates split BIO A 206 forecast & exc
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(wbHtml.includes('const hasTa = Boolean(String(a.TA_Email || \'\').trim() || String(a.TA_Name || \'\').trim());'));
   assert(wbHtml.includes('const slotNeedsTa = isDeclined || !hasTa;'));
-  assert(wbHtml.includes('additional open slot(s) in Course Fill'));
+  // Wave AS Part 2: "additional open slot(s) in Course Fill" is worded through plural() and names the tab in full.
+  assert(wbHtml.includes("('Slot staffed (the course has ' + plural(courseGap, 'more open slot', 'more open slots') + ' in Course Fill & Ranked Pool)')"));
 });
 
 // ---------------------------------------------------------------------------
@@ -311,7 +312,7 @@ test('R7: isAdminEmail_ authorizes GPC, Advisor, and additional admins; parseAdd
   }
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  ['Graduate Program Coordinator Identity &amp; Portal Access', 'id="advisorEmail"', 'id="additionalAdminEmails"', 'id="authorizedAccessSummary"', 'Save Identity &amp; Access'].forEach(tok => {
+  ['Graduate Program Coordinator Identity &amp; Staff Access', 'id="advisorEmail"', 'id="additionalAdminEmails"', 'id="authorizedAccessSummary"', 'Save Identity &amp; Access'].forEach(tok => {
     assert(launchHtml.includes(tok), 'LaunchPage.html missing R7 token: ' + tok);
   });
 });
@@ -336,7 +337,7 @@ test('R-GUARD-1: Both ta-allocation-workflow (21 .gs) and grad-progress-review-w
 // ---------------------------------------------------------------------------
 test('R-GUARD-2: All 11 TA HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

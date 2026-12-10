@@ -120,7 +120,7 @@ function getTimesheetForSignoff(token) {
       if (file.isTrashed()) throw new Error('trashed');
       blob = file.getBlob();
     } catch (e) {
-      return { success: false, error: 'The time sheet file could not be found. Contact the coordinator.' };
+      return { success: false, error: 'The time sheet file could not be found. Contact the Graduate Program Coordinator.' };
     }
     return {
       success: true,

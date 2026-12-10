@@ -260,8 +260,11 @@ test('item 8: reissueRequest fills Instructor_Names from the Instructors sheet',
   addPage(app, { status: 'NOT_MY_COURSE' });
   app.db.Instructors.push({ TS_Name: 'Prob,Ben', Email: PROF_B, Appointment: 'Faculty' });
   app.state.user = ADMIN;
+  app.ctx.ensureSheetColumns_ = function() {};
   app.ctx.reissueRequest('CF-1', PROF_B + ', newperson@uw.edu');
   const added = app.db.Feedback_Requests[1];
+  // Wave AS Part 4: a re-sent page records the day it was sent.
+  assert.equal(String(added.Sent_At).slice(0, 10), app.state.today);
   assert.equal(added.Instructor_Names, 'Prob,Ben / newperson@uw.edu');
 });
 
@@ -397,13 +400,30 @@ test('item 15: a page sent after a reminder date does not get that reminder at o
   addPage(app, { status: 'NOT_STARTED' });
   app.state.user = ADMIN;
   app.state.today = '2026-12-24';
+  app.ctx.ensureSheetColumns_ = function() {};
   app.ctx.launchCourseFeedback_('AUT2026', ADMIN);
   assert.equal(app.db.Feedback_Requests[0].Reminder_Count, 1);
+  // Wave AS Part 4: launch records the day each page was sent.
+  assert.equal(String(app.db.Feedback_Requests[0].Sent_At).slice(0, 10), '2026-12-24');
   app.state.sent = [];
   app.ctx.runCourseFeedbackSchedule_('2026-12-24');
   assert.equal(app.state.sent.length, 0);
   app.ctx.runCourseFeedbackSchedule_('2027-01-05');
   assert.deepEqual(app.state.sent.map(function(s) { return s.id; }), ['CF-3']);
+});
+
+test('Wave AS Part 4: launch still sends when the Sent_At column cannot be added, without the date', () => {
+  const app = makeApp();
+  addPage(app, { status: 'NOT_STARTED' });
+  app.state.user = ADMIN;
+  app.state.today = '2026-12-24';
+  app.ctx.ensureSheetColumns_ = function() { throw new Error('protected range'); };
+  app.ctx.logWarn_ = function() {};
+  const sent = app.ctx.launchCourseFeedback_('AUT2026', ADMIN);
+  assert.equal(sent, 1);
+  assert.equal(app.db.Feedback_Requests[0].Status, 'SENT');
+  assert.ok(!app.db.Feedback_Requests[0].Sent_At, 'no date is written when the column is missing');
+  assert.equal(app.state.sent.filter(function(s) { return s.id === 'CF-1'; }).length, 1);
 });
 
 test('item 15: MA check-ins launch on a later day if the opening day was missed, and only once', () => {

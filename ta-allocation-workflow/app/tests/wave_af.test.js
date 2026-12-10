@@ -13,7 +13,7 @@
  *   - AF7: Grad Review RosterImport.gs course title resolution & profile/email metadata + RosterPage.html
  *     Husky Launch header, single #rosterTooltip (zero native title=), unifiedStudentLink, .uw-spin & confirmations
  *   - Guard 1: Combined V8 global scope compile across all 23 TA .gs files AND all 24 Grad Review .gs files
- *   - Guard 2: Visual, a11y, security & vm.Script guards across all 13 TA HTML pages + Grad Review RosterPage.html
+ *   - Guard 2: Visual, a11y, security & vm.Script guards across all 12 TA HTML pages + Grad Review RosterPage.html
  */
 
 const assert = require('assert');
@@ -388,7 +388,7 @@ test('AF3 (Frontend): StudentProfilePage Manage menu, Edited (vN), #gpaHiddenNot
   assert.strictEqual(getEl('btnGpaDeleteSubmit').disabled, false, 'Delete button must enable when reason>=8, checked, and DELETE typed');
 
   // GpaTodosPage.html renders Edited (v2) badge in #recentNotesAcc
-  const gpHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const gpHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   const gpEls = {};
   const gpGet = (id) => (gpEls[id] || (gpEls[id] = makeMockElement(id)));
   const gpVm = {
@@ -420,9 +420,9 @@ test('AF4 & AF5: LaunchPage Q4 puts Roster & Course Feedback Setup first on one 
   const q4Match = launchHtml.match(/else if \(t\.key === 'courseFeedback'\) \{([\s\S]*?)\} else if \(t\.key === 'evaluationsAndTimesheets'\)/);
   assert(q4Match, 'Could not locate courseFeedback block in LaunchPage.html');
   const q4Block = q4Match[1];
-  const idxRoster = q4Block.indexOf('Open Roster &amp; Course Feedback Setup');
-  const idxRelease = q4Block.indexOf('Open Review &amp; Release Queue');
-  const idxPortal = q4Block.indexOf('Open Read-Only Portal');
+  const idxRoster = q4Block.indexOf('>Open Roster ↗</a>');
+  const idxRelease = q4Block.indexOf('>Open Release ↗</a>');
+  const idxPortal = q4Block.indexOf('>Open Read-Only Course Feedback ↗</a>');
   assert(idxRoster !== -1 && idxRelease !== -1 && idxPortal !== -1, 'AF4: Q4 must include all 3 action buttons');
   assert(idxRoster < idxRelease && idxRelease < idxPortal, 'AF4: Q4 order must be Roster Setup -> Review & Release Queue -> Read-Only Portal');
   assert(q4Block.includes('white-space:nowrap'), 'AF4: Q4 buttons must use white-space:nowrap');
@@ -461,8 +461,10 @@ test('AF7: RosterImport course title resolution & profile/email fields; RosterPa
 
   const rpHtml = fs.readFileSync(path.join(gprAppDir, 'RosterPage.html'), 'utf8');
   [
-    '#4B2E83', '#85754D', 'accounts.google.com/Logout', 'target="_top"',
-    'Launch Hub', 'id="refreshRosterBtn"', 'id="rosterTooltip"',
+    // Wave AQ3: sign-out now lives in the shared top banner, not in the page header.
+    '#4B2E83', '#85754D', "renderGprAdminNav_('roster', viewerEmail)", 'target="_top"',
+    // Wave AS Part 4: the header link reads "Launch" (the page's agreed name), so the link's id is checked.
+    'id="taLaunchLink"', 'id="refreshRosterBtn"', 'id="rosterTooltip"',
     'formatCourseWithTitleTip', 'unifiedStudentLink', 'setBtnBusy', 'uw-spin',
     'prefers-reduced-motion', 'guide-acc', 'id="datesMsg"', 'id="launchStatusMsg"'
   ].forEach(tok => {
@@ -485,11 +487,11 @@ test('Guard 1: Combined V8 global scope compiles cleanly across all 23 TA Alloca
 });
 
 // ---------------------------------------------------------------------------
-// 8. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 13 TA HTML Pages + RosterPage.html
+// 8. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 12 TA HTML Pages + RosterPage.html
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 TA HTML pages + Grad Review RosterPage.html pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 TA HTML pages + Grad Review RosterPage.html pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
   const taHtml = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort().map(f => ({ name: f, full: path.join(appDir, f) }));
-  assert.strictEqual(taHtml.length, 13, 'Expected 13 TA Allocation HTML pages');
+  assert.strictEqual(taHtml.length, 12, 'Expected 12 TA Allocation HTML pages');
   const allPages = taHtml.concat([{ name: 'grad-progress-review-workflow/app/RosterPage.html', full: path.join(gprAppDir, 'RosterPage.html') }]);
 
   for (const p of allPages) {

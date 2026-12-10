@@ -64,7 +64,9 @@ test('AN1: WebApp.gs, LaunchPage.html, and WorkbenchPage.html wire server-side d
   const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   assert(wb.includes('<body data-tab="<?= typeof initialTab !== \'undefined\' ? initialTab : \'\' ?>">'), 'WorkbenchPage must set data-tab on body');
   assert(wb.includes("const INIT_TAB_ATTR = String((document.body && document.body.getAttribute && document.body.getAttribute('data-tab')) || '')"));
-  assert(wb.includes("if (INIT_TAB_TARGET === 'applications')"));
+  // Wave AS item 3: every tab can be named in the address, the Applications tab among them.
+  assert(wb.includes("const WB_TAB_IDS = ['applications', 'fill', 'assignments', 'summary', 'jds', 'checkins', 'evals'];"));
+  assert(wb.includes("if (WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1) {"));
 });
 
 test('AN3: StudentProfilePage.html omits ACTIVE from #hdrStatusBox while retaining leave/non-active badges', () => {
@@ -135,7 +137,7 @@ test('AN5: Completed To-Dos never count as activeTodoCount in AdvisingService, S
   assert.strictEqual(spN2.completedTodoCount, 1);
 
   // 3. Both GpaTodosPage.html files update note counts live and render 'All completed'
-  [path.join(gprAppDir, 'GpaTodosPage.html'), path.join(appDir, 'GpaTodosPage.html')].forEach(fp => {
+  [path.join(gprAppDir, 'GpaTodosPage.html'), path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html')].forEach(fp => {
     const html = fs.readFileSync(fp, 'utf8');
     assert(html.includes('n.activeTodoCount = openCnt;') && html.includes('n.completedTodoCount = compCnt;'), fp + ' must recompute note counts live in recomputeCounts');
     assert(html.includes('All completed ('), fp + ' must display All completed badge when open=0 and completed>0');

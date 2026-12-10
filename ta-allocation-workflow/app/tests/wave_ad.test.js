@@ -1,5 +1,5 @@
 /**
- * Wave AD Comprehensive Verification Suite (AD1, AD2, AD3, AD5 + V8 Global Scope + Bookmarklet + 13-HTML Guards).
+ * Wave AD Comprehensive Verification Suite (AD1, AD2, AD3, AD5 + V8 Global Scope + Bookmarklet + 12-HTML Guards).
  *
  * Covers:
  *   - AD1: LaunchPage heading renamed from "End-to-End Workflow Status" to "GPC Task Table"
@@ -16,7 +16,7 @@
  *     EvaluationBridge evaluateStudentMilestoneFlags_ & getUnifiedStudentProfile, WebApp.gs initialSection,
  *     StudentProfilePage.html #p37AuditNoticeBox (3 states) + data-section="policy37-audit" auto-prefill (no auto-send)
  *   - Guard 1: Combined Apps Script V8 global scope compile across all 23 .gs files + bookmarklet compile
- *   - Guard 2: Strict visual/a11y/security guards across all 13 HTML pages + zero Confidential reads
+ *   - Guard 2: Strict visual/a11y/security guards across all 12 HTML pages + zero Confidential reads
  */
 
 const assert = require('assert');
@@ -97,7 +97,7 @@ test('AD1: LaunchPage heading is GPC Task Table with zero user-facing End-to-End
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const launchGs = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
 
-  assert(launchHtml.includes('GPC Task Table (<span id="workflowYearLabel">'),
+  assert(launchHtml.includes('<span>Task Table (<span id="workflowYearLabel">'),
     'AD1: LaunchPage.html heading must read GPC Task Table (<span id="workflowYearLabel">...)');
   assert(!launchHtml.includes('End-to-End Workflow Status'),
     'AD1: LaunchPage.html must contain zero occurrences of End-to-End Workflow Status');
@@ -124,7 +124,7 @@ test('AD2: explainTaskCheckmark_ explains earned/unearned/override for all 11 ta
   // Check manual override explanation
   const manualExp = ls.explainTaskCheckmark_(metrics.tasks[0], false, { activityState: 'completed', manualOverride: true }, { pubVer: 'v1.0', isPublished: true });
   assert.strictEqual(manualExp.earned, true);
-  assert(/manual/i.test(manualExp.reason), 'Manual override reason must note manual override');
+  assert(/by hand/i.test(manualExp.reason), 'Manual override reason must say the task was marked by hand');
   assert(manualExp.tooltip.includes('✓') && manualExp.action.length > 10);
 
   // Check lifecycle propagation across all 12 tasks
@@ -173,7 +173,7 @@ test('AD3: LaunchPage removes #quickPortalNav and lists all 8 portal links + Mas
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(!launchHtml.includes('id="quickPortalNav"') && !launchHtml.includes('quickPortalNav'),
     'AD3: LaunchPage.html must remove #quickPortalNav and its JS population code');
-  assert(launchHtml.includes('Master Spreadsheet (28 tabs)'),
+  assert(launchHtml.includes("{ label: 'TA Allocation spreadsheet', url: res.masterSpreadsheetUrl, tag: 'Google Sheets' }"),
     'AD3: LaunchPage.html must update Master Spreadsheet label to (28 tabs)');
 
   // Verify all 8 portal links exist in the Pinned Master Resources rendering block
@@ -181,13 +181,13 @@ test('AD3: LaunchPage removes #quickPortalNav and lists all 8 portal links + Mas
   assert(resIdx !== -1, 'Could not locate #resourceList rendering block in LaunchPage.html');
   const resBlock = launchHtml.slice(Math.max(0, resIdx - 3200), resIdx + 400);
   [
-    'Allocation Workbench',
+    "label: 'Workbench'",
     'ASE Document &amp; History',
-    'Faculty Update Portal',
-    'GPC Curation Console',
+    "label: 'Faculty Course Update'",
+    "label: 'ASE Document Editor'",
     'Student TA Application',
     'Mid-Quarter TA Check-In Form',
-    'GPA Meeting To-Do List',
+    "label: 'Advising To-Dos'",
     'Live Self-Test Runner'
   ].forEach(lbl => {
     assert(resBlock.includes(lbl) || resBlock.includes(lbl.replace(/&amp;/g, '&')),
@@ -468,11 +468,11 @@ test('Guard 1: Combined Apps Script V8 global scope compiles cleanly across all 
 });
 
 // ---------------------------------------------------------------------------
-// 8. Guard 2: Strict Visual, A11y, Security & Privacy Guards Across All 13 HTML Pages + LaunchService
+// 8. Guard 2: Strict Visual, A11y, Security & Privacy Guards Across All 12 HTML Pages + LaunchService
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, SPIN_HTML, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, sans-serif, SPIN_HTML, zero-Confidential & vm.Script guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
 
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -503,7 +503,7 @@ test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, sing
   assert(!/getSheetByName\(\s*['"]Confidential['"]\s*\)|readExternalSheetTabObjectsSafe_\([^)]*['"]Confidential['"]/.test(launchGs),
     'LaunchService.gs must NEVER read Confidential tab from Grad Review spreadsheet');
 
-  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'GpaTodosPage.html', 'JobDescriptionPage.html'].forEach(f => {
+  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'JobDescriptionPage.html'].forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/Georgia|Times New Roman/i.test(html), f + ' must stay 100% sans-serif');
   });

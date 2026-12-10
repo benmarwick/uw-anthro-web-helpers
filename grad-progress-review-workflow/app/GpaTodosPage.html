@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GPA Meeting To-Do List — UW Anthropology</title>
+  <title>Advising To-Dos — UW Anthropology</title>
+  <?!= include_('Styles') ?>
   <style>
     :root {
       --primary: #4B2E83;
@@ -61,7 +62,10 @@
     header h1 { margin: 0; font-size: 21px; font-weight: 700; }
     .hdr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .hdr-btn {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin: 0;
       padding: 5px 11px;
       background: rgba(255,255,255,.14);
       border: 1px solid rgba(255,255,255,.35);
@@ -70,8 +74,9 @@
       border-radius: 3px;
       font-size: 12.5px;
       font-weight: 600;
+      cursor: pointer;
     }
-    .hdr-btn:hover { background: rgba(255,255,255,.24); }
+    .hdr-btn:hover:not(:disabled) { background: rgba(255,255,255,.24); color: #fff; }
     main { max-width: 1140px; margin: 20px auto 72px; padding: 0 18px; }
     .card {
       background: #fff;
@@ -104,6 +109,13 @@
     .quick-add-body { padding: 12px 14px 14px; border-top: 1px solid var(--rule); }
     .qa-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
     .qa-grid > .pf-field { margin-bottom: 0; }
+    .student-filter-bar {
+      align-items: center; gap: 10px; flex-wrap: wrap;
+      margin: 14px 0 0; padding: 10px 14px;
+      background: #F3EFF9; border: 1px solid #C9BCE3; border-left: 4px solid #4B2E83; border-radius: 6px;
+      font-size: 13.5px; color: #2E1A57;
+    }
+    .student-filter-bar a { color: #4B2E83; font-weight: 700; }
     .toolbar {
       display: flex;
       justify-content: space-between;
@@ -114,6 +126,7 @@
     }
     .filter-group { display: flex; flex-wrap: wrap; gap: 8px; }
     .filter-btn {
+      margin: 0;
       padding: 8px 14px;
       font-size: 13.5px;
       font-weight: 700;
@@ -124,8 +137,24 @@
       border-radius: 4px;
       cursor: pointer;
     }
-    .filter-btn:hover { background: var(--tint); border-color: var(--primary); }
+    .filter-btn:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); color: var(--dark); }
     .filter-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .filter-btn.active:hover:not(:disabled) { background: var(--dark); color: #fff; }
+    .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .col-filter-toggle {
+      margin: 0;
+      padding: 7px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dark);
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .col-filter-toggle:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); }
+    .col-filter-toggle[aria-pressed="true"] { background: var(--tint); border-color: var(--primary); color: var(--primary); }
+    table:not(.show-col-filters) tr.col-filter-row { display: none; }
     .search-input {
       min-width: 260px;
       flex: 0 1 320px;
@@ -230,6 +259,17 @@
       border: 1px solid var(--border);
       font-variant-numeric: tabular-nums;
     }
+    .due-tag.overdue {
+      background: var(--alert-bg);
+      color: var(--alert-fg);
+      border-color: #F5C2C2;
+      font-weight: 700;
+    }
+    /* Wave AP7: carried over from the retired TA Allocation copy. An overdue row is marked along its left edge. */
+    tr.todo-overdue td:first-child {
+      box-shadow: inset 3px 0 0 #991B1B;
+    }
+    tr.todo-overdue { background: #FFFBFB; }
     .meeting-date-stamp {
       display: inline-block;
       padding: 2px 7px;
@@ -395,6 +435,7 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      margin: 0;
       padding: 6px 12px;
       font-size: 12.5px;
       font-weight: 700;
@@ -405,13 +446,17 @@
       border-radius: 3px;
       cursor: pointer;
     }
-    .pf-btn:hover:not(:disabled) { background: var(--dark); }
+    .pf-btn:hover:not(:disabled) { background: var(--dark); color: #fff; }
     .pf-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .pf-btn.secondary { color: var(--dark); background: #fff; border-color: var(--border); }
-    .pf-btn.secondary:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); }
+    .pf-btn.secondary:hover:not(:disabled) { background: var(--tint); border-color: var(--primary); color: var(--dark); }
     .pf-btn.danger { background: #991B1B; border-color: #991B1B; color: #fff; }
-    .pf-btn.danger:hover:not(:disabled) { background: #7F1D1D; }
+    .pf-btn.danger:hover:not(:disabled) { background: #7F1D1D; color: #fff; }
     .pf-btn.sm { padding: 4px 9px; font-size: 12px; }
+    .gpa-manage-item { margin: 0; }
+    .note-edited-badge { margin: 0 0 0 6px; }
+    .qa-stu-search { margin-bottom: 5px; }
+    .note-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
     .pf-field { margin-bottom: 10px; }
     .pf-field label { display: block; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
     .pf-field input[type="text"], .pf-field input[type="date"], .pf-field textarea, .pf-field select {
@@ -501,25 +546,33 @@
     @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; } }
   </style>
 </head>
-<body>
+<body class="theme-admin wide-admin">
+  <?!= renderGprAdminNav_('gpa-todos', viewerEmail) ?>
   <header>
     <div class="hdr-wrap">
       <div class="hdr-eyebrow-row">
-        <div class="hdr-kicker">UW Anthropology · Graduate Advising &amp; Progress Review</div>
-        <div>Signed in as <strong id="hdrViewerEmail"></strong> · <a id="signOutLink" href="https://accounts.google.com/Logout" target="_top" rel="noopener" style="color:#fff;text-decoration:underline" data-tip="Sign out of Google to switch UW NetID or Google accounts." aria-label="Sign out of Google account">Sign out</a></div>
+        <div class="hdr-kicker" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span>UW Anthropology · Graduate Advising &amp; Progress Review</span>
+          <span class="uw-wf-pill advising">Advising</span>
+        </div>
+        <span id="hdrViewerEmail" class="sr-only"></span>
       </div>
       <div class="hdr-title-row">
-        <h1>GPA Meeting To-Do List</h1>
+        <h1>Advising To-Dos</h1>
         <div class="hdr-actions" id="hdrActions">
-          <a id="lnkStudentDir" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Open the searchable Graduate Student Directory to jump to any student's Unified Profile." aria-label="Open Graduate Student Directory">Student Directory ↗</a>
-          <a id="lnkLaunch" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Open the GPC Launch Control Center in a new tab." aria-label="Open Launch Control Center">Launch Control Center ↗</a>
-          <a id="lnkSheet" class="hdr-btn" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
+          <button type="button" id="btnRefreshTodos" class="hdr-btn" onclick="loadTodos(true, this)" data-tip="Read the meeting notes and to-dos again." data-tip-adv="They are kept in the GPA_Meeting_Notes and GPA_Todo_Items tabs of the Graduate Review spreadsheet." aria-label="Refresh Advising To-Dos">Refresh</button>
+          <a id="lnkStudentDir" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Find a graduate student and open their profile." aria-label="Open the Students list">Students ↗</a>
+          <a id="lnkLaunch" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>
+          <a id="lnkSheet" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
         </div>
       </div>
     </div>
   </header>
 
   <main>
+    <!-- Wave AS Part 3: the bar shown while the page is limited to one student, and the next step for this page. -->
+    <div id="studentFilterBar" class="student-filter-bar" role="status" style="display:none"></div>
+    <div id="todosNextStepCard" class="uw-next-card" role="status" aria-live="polite" style="display:none"></div>
     <div class="card">
       <details id="quickAddNoteDrawer" class="quick-add-acc">
         <summary data-tip="Jot down a student advising meeting note directly from this page without opening the full student profile." aria-label="Toggle Quick Add Meeting Note">+ Quick Add Meeting Note</summary>
@@ -527,6 +580,7 @@
           <div class="qa-grid">
             <div class="pf-field" style="flex:1 1 280px">
               <label for="qaStudentSelect">Student</label>
+              <input type="search" id="qaStudentSearch" class="qa-stu-search" placeholder="Type to filter students by name or NetID…" oninput="filterQuickAddStudents(this.value)" aria-label="Filter student list">
               <select id="qaStudentSelect"><option value="">Loading students...</option></select>
             </div>
             <div class="pf-field" style="flex:0 0 180px">
@@ -562,17 +616,22 @@
           <button type="button" class="filter-btn" data-status="Completed" onclick="setStatusFilter('Completed')">Completed (<span id="cntCompleted">0</span>)</button>
           <button type="button" class="filter-btn active" data-status="ALL" onclick="setStatusFilter('ALL')">All (<span id="cntAll">0</span>)</button>
         </div>
-        <input type="search" id="todoSearch" class="search-input" placeholder="Filter student, task, or meeting note..." oninput="renderTodosTable()" aria-label="Filter student, task, or meeting note">
+        <div class="toolbar-right">
+          <input type="search" id="todoSearch" class="search-input" placeholder="Filter student, task, or meeting note..." oninput="renderTodosTable()" aria-label="Filter student, task, or meeting note">
+          <button type="button" id="btnToggleColFilters" class="col-filter-toggle" aria-pressed="false" onclick="toggleColFilters()" data-tip="Show or hide per-column search inputs inside the tables.">Column Filters</button>
+        </div>
       </div>
       <div id="naSummaryNotice" style="display:none"></div>
       <div id="todoTableContainer">
-        <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading GPA Meeting To-Do List...</p>
+        <p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading Advising To-Dos...</p>
       </div>
       <div id="recentNotesContainer"></div>
+      <!-- Wave AP8: always shown. Hiding a note promises it can be restored here, so this cannot be Advanced-only. -->
       <div id="gpaHiddenNotesBox"></div>
+      <!-- Wave AT Part 3: Soft-deleted notes recovery stays in Advanced view. -->
+      <div id="gpaDeletedNotesBox"></div>
     </div>
   </main>
-  <div id="todoTooltip" role="tooltip"></div>
 
   <!-- WAVE AH2: GPA MEETING NOTE PROTECTED EDIT MODAL -->
   <div id="gpaEditModal" class="pf-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gpaEditModalTitle">
@@ -637,7 +696,7 @@
         <h3 id="gpaDeleteModalTitle" style="margin:0;color:#991B1B">Delete GPA Meeting Note (Soft Delete)</h3>
         <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaDeleteModal')" data-tip="Cancel deletion and return" aria-label="Close delete dialog">Close</button>
       </div>
-      <div class="pf-warn-box">This removes the note from active advising timelines. Prior text stays archived in the Graduate Advising Spreadsheet and Drive attachments stay intact. Only the GPC or original note author may perform this action.</div>
+      <div class="pf-warn-box">This removes the note from the student's profile and from this page. The earlier text is kept on file and attached documents stay in Google Drive. Only the Graduate Program Coordinator or the person who wrote the note can delete it.<span class="uw-adv-only"> The earlier text stays in the GPA_Meeting_Notes tab of the Graduate Review spreadsheet.</span></div>
       <div id="gpaDeleteSummary" style="font-size:12.5px;margin-bottom:10px"></div>
       <div class="pf-field">
         <label for="gpaDeleteReason">Reason for deleting (required, at least 8 characters)</label>
@@ -645,7 +704,7 @@
       </div>
       <label class="pf-check-row">
         <input type="checkbox" id="gpaDeleteConfirmCheck" onchange="validateGpaDeleteModalInputs()">
-        <span>I confirm this note should be removed from the student profile timeline; prior text remains archived in the Advising Spreadsheet</span>
+        <span>I confirm this note should be removed from the student's profile. The earlier text is kept on file.</span>
       </label>
       <div class="pf-field">
         <label for="gpaDeleteConfirmInput">Type DELETE to confirm:</label>
@@ -663,13 +722,43 @@
     </div>
   </div>
 
+  <!-- Wave AS Part 3: add one to-do to a meeting note that already exists -->
+  <div id="gpaAddTodoModal" class="pf-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gpaAddTodoModalTitle">
+    <div class="pf-modal-box husky">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <h3 id="gpaAddTodoModalTitle" style="margin:0;color:#4B2E83">Add a To-Do to This Meeting Note</h3>
+        <button type="button" class="pf-btn secondary sm" onclick="closeGpaMutationModal('gpaAddTodoModal')" aria-label="Close the add to-do dialog">Close</button>
+      </div>
+      <div id="gpaAddTodoSummary" class="pf-guidance-box"></div>
+      <div class="pf-field">
+        <label for="gpaAddTodoTask">To-do item</label>
+        <input type="text" id="gpaAddTodoTask" placeholder="What needs to be done" oninput="validateGpaAddTodoModalInputs()">
+      </div>
+      <div class="pf-field">
+        <label for="gpaAddTodoDue">Complete before (optional)</label>
+        <input type="date" id="gpaAddTodoDue">
+      </div>
+      <div id="gpaAddTodoError" class="muted" style="color:#991B1B;margin-bottom:8px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="pf-btn secondary" onclick="closeGpaMutationModal('gpaAddTodoModal')">Cancel</button>
+        <button type="button" class="pf-btn" id="btnGpaAddTodoSubmit" disabled onclick="submitGpaAddTodoModal(this)">Add To-Do</button>
+      </div>
+    </div>
+  </div>
+
+  <?!= include_('Common') ?>
   <script>
     const INITIAL_DATA = <?!= dataJson ?> || {};
     const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
     let PAGE_DATA = { todos: [], counts: { notStarted: 0, inProgress: 0, completed: 0, total: 0 }, naIgnoredCount: 0, totalNotesCount: 0, recentNotes: [], hiddenNotes: [], studentsList: [], appUrl: '', taLaunchUrl: '', sheetUrl: '', mygradListUrl: '' };
     let ACTIVE_STATUS_FILTER = 'ALL';
+    let SHOW_COL_FILTERS = false;
     let ACTIVE_GPA_MUTATION_NOTE_ID = '';
     let ACTIVE_GPA_MUTATION_EMAIL = '';
+    // Wave AS Part 3: the page can be limited to one student (the "student" part of the address),
+    // and the next-step card can limit the list to overdue to-dos.
+    let STUDENT_FILTER = String(INITIAL_DATA.studentFilter || '').trim().toLowerCase();
+    let OVERDUE_ONLY = false;
 
     function esc(s) {
       return String(s == null ? '' : s)
@@ -698,32 +787,10 @@
       }
     }
 
-    (function initTodoTooltips() {
+    (function initManageMenuListeners() {
       if (typeof document === 'undefined' || !document.addEventListener) return;
-      const tipEl = document.getElementById('todoTooltip');
-      if (!tipEl) return;
-      document.addEventListener('mouseover', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        const txt = target.getAttribute('data-tip');
-        if (!txt) return;
-        tipEl.textContent = txt;
-        tipEl.style.display = 'block';
-      });
-      document.addEventListener('mousemove', e => {
-        if (tipEl.style.display !== 'block') return;
-        const x = Math.min(window.innerWidth - tipEl.offsetWidth - 14, e.clientX + 14);
-        const y = Math.min(window.innerHeight - tipEl.offsetHeight - 14, e.clientY + 14);
-        tipEl.style.left = Math.max(8, x) + 'px';
-        tipEl.style.top = Math.max(8, y) + 'px';
-      });
-      document.addEventListener('mouseout', e => {
-        const target = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
-        if (!target) return;
-        tipEl.style.display = 'none';
-      });
       if (typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('scroll', () => { tipEl.style.display = 'none'; closeOpenManageMenus(); }, true);
+        window.addEventListener('scroll', () => { closeOpenManageMenus(); }, true);
         window.addEventListener('resize', () => { closeOpenManageMenus(); });
       }
       document.addEventListener('click', e => {
@@ -734,6 +801,15 @@
         if (e && e.key === 'Escape') closeOpenManageMenus();
       });
     })();
+
+    function toggleColFilters() {
+      SHOW_COL_FILTERS = !SHOW_COL_FILTERS;
+      const btn = document.getElementById('btnToggleColFilters');
+      if (btn) btn.setAttribute('aria-pressed', SHOW_COL_FILTERS ? 'true' : 'false');
+      document.querySelectorAll('#todoTableContainer table, #recentNotesContainer table').forEach(tbl => {
+        tbl.classList.toggle('show-col-filters', SHOW_COL_FILTERS);
+      });
+    }
 
     const TODO_SORT = { col: 'status', dir: 1 };
     const TODO_COL_FILTERS = { status: 'ALL', student: '', task: '', due: '', meetingDate: '', note: '' };
@@ -780,6 +856,198 @@
       pop.style.top = Math.round(top) + 'px';
     }
 
+    // ---- Wave AS Part 3: one student at a time, the next step, and adding a to-do to a note ----
+
+    // True when a to-do or a note belongs to the student the page is limited to (or no limit is on).
+    function inStudentScope(item) {
+      if (!STUDENT_FILTER) return true;
+      return String((item && item.studentEmail) || '').trim().toLowerCase() === STUDENT_FILTER;
+    }
+
+    function scopedTodos() {
+      return (PAGE_DATA.todos || []).filter(inStudentScope);
+    }
+
+    function scopedNotes() {
+      const notes = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
+      return notes.filter(inStudentScope);
+    }
+
+    function scopedHiddenNotes() {
+      const notes = Array.isArray(PAGE_DATA.hiddenNotes) ? PAGE_DATA.hiddenNotes : [];
+      return notes.filter(inStudentScope);
+    }
+
+    function scopedDeletedNotes() {
+      const notes = Array.isArray(PAGE_DATA.deletedNotes) ? PAGE_DATA.deletedNotes : [];
+      return notes.filter(inStudentScope);
+    }
+
+    function countWords(count, one, many) {
+      return count + ' ' + (count === 1 ? one : many);
+    }
+
+    // A to-do that still needs doing. Archived and "NA" rows never reach this page.
+    function todoIsOpen(t) {
+      const status = String((t && t.status) || 'Not started');
+      return status !== 'Completed' && status !== 'Archived';
+    }
+
+    // The same rule the student profile uses: an open to-do whose due day is before today.
+    function todoIsOverdue(t, todayIso) {
+      const due = String((t && t.dueDate) || '').slice(0, 10);
+      return Boolean(due && todoIsOpen(t) && due < String(todayIso || '').slice(0, 10));
+    }
+
+    // The student the page is limited to: their name, and whether anything is known about them.
+    function studentFilterInfo() {
+      const listed = (PAGE_DATA.studentsList || []).find(s => String(s.email || '').toLowerCase() === STUDENT_FILTER);
+      const rows = scopedTodos().concat(scopedNotes()).concat(scopedHiddenNotes());
+      const fromRow = rows.length ? rows[0].studentName : '';
+      return {
+        name: (listed && listed.name) || fromRow || STUDENT_FILTER,
+        known: Boolean(listed) || rows.length > 0
+      };
+    }
+
+    function buildStudentFilterBarHtml(info, openCount, noteCount, profileUrl) {
+      const showAllHtml = '<button type="button" class="pf-btn secondary sm" onclick="clearStudentFilter()">Show all students</button>';
+      if (!info.known) {
+        return '<span><strong>No meeting notes or to-dos are recorded for ' + esc(info.name) + '.</strong></span>' + showAllHtml;
+      }
+      const what = countWords(openCount, 'open to-do', 'open to-dos') + ' and ' + countWords(noteCount, 'meeting note', 'meeting notes');
+      const profileHtml = profileUrl
+        ? '<a target="_blank" rel="noopener" href="' + esc(profileUrl) + '" aria-label="Open the profile of ' + esc(info.name) + '">Back to the profile ↗</a>'
+        : '';
+      return '<span><strong>Showing only ' + esc(info.name) + ':</strong> ' + esc(what) + '.</span>' + profileHtml + showAllHtml;
+    }
+
+    function renderStudentFilterBar() {
+      const bar = document.getElementById('studentFilterBar');
+      if (!bar) return;
+      if (!STUDENT_FILTER) {
+        bar.style.display = 'none';
+        bar.innerHTML = '';
+        return;
+      }
+      const openCount = scopedTodos().filter(todoIsOpen).length;
+      const profileUrl = PAGE_DATA.taProfileBaseUrl ? (PAGE_DATA.taProfileBaseUrl + encodeURIComponent(STUDENT_FILTER)) : '';
+      bar.innerHTML = buildStudentFilterBarHtml(studentFilterInfo(), openCount, scopedNotes().length, profileUrl);
+      bar.style.display = 'flex';
+    }
+
+    function clearStudentFilter() {
+      STUDENT_FILTER = '';
+      // Keeps the address in step, so reloading the page does not bring the limit back.
+      try { google.script.history.replace(null, { view: 'gpa-todos' }, ''); } catch (e) {}
+      applyPageData(PAGE_DATA);
+    }
+
+    // The next step for this page, worked out from the to-dos in view (one student, or everyone).
+    function todosNextStep(todos, todayIso) {
+      const list = todos || [];
+      const overdue = list.filter(t => todoIsOverdue(t, todayIso)).length;
+      const notStarted = list.filter(t => t.status === 'Not started').length;
+      const inProgress = list.filter(t => t.status === 'In progress').length;
+      if (overdue) {
+        return { kind: 'overdue', count: overdue, text: countWords(overdue, 'to-do is', 'to-dos are') + ' overdue.' };
+      }
+      if (notStarted) {
+        return { kind: 'not_started', count: notStarted, text: countWords(notStarted, 'to-do has', 'to-dos have') + ' not been started.' };
+      }
+      if (inProgress) {
+        return { kind: 'in_progress', count: inProgress, text: 'nothing is overdue or waiting to start. ' + countWords(inProgress, 'to-do is', 'to-dos are') + ' in progress.' };
+      }
+      return { kind: 'none', count: 0, text: 'nothing is waiting. There are no open to-dos.' };
+    }
+
+    function buildTodosNextStepHtml(step, overdueOnly) {
+      if (overdueOnly) {
+        return '<strong>Showing only overdue to-dos.</strong> ' +
+          '<button type="button" class="pf-btn secondary sm" onclick="setOverdueOnly(false)">Show all to-dos</button>';
+      }
+      let buttonHtml = '';
+      if (step.kind === 'overdue') {
+        buttonHtml = ' <button type="button" class="pf-btn secondary sm" onclick="setOverdueOnly(true)">Show overdue to-dos</button>';
+      }
+      if (step.kind === 'not_started') {
+        buttonHtml = ' <button type="button" class="pf-btn secondary sm" onclick="setStatusFilter(\'Not started\')">Show these to-dos</button>';
+      }
+      return '<strong>Next step:</strong> ' + esc(step.text) + buttonHtml;
+    }
+
+    function renderTodosNextStep() {
+      const card = document.getElementById('todosNextStepCard');
+      if (!card) return;
+      const step = todosNextStep(scopedTodos(), todayIsoDate());
+      card.innerHTML = buildTodosNextStepHtml(step, OVERDUE_ONLY);
+      card.style.display = 'block';
+    }
+
+    function setOverdueOnly(on) {
+      OVERDUE_ONLY = Boolean(on);
+      renderTodosNextStep();
+      setStatusFilter('ALL');
+    }
+
+    // "+ Add To-Do" on a meeting note row: the to-do joins that note, and no new note is made.
+    function openGpaAddTodoModal(noteId) {
+      closeOpenManageMenus();
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      ACTIVE_GPA_MUTATION_NOTE_ID = String(note.noteId || note.Note_ID || '').trim();
+      ACTIVE_GPA_MUTATION_EMAIL = String(note.studentEmail || '').trim();
+      const sumEl = document.getElementById('gpaAddTodoSummary');
+      if (sumEl) {
+        sumEl.textContent = 'The to-do is added to the ' + String(note.meetingDate || 'undated') + ' meeting note of ' +
+          String(note.studentName || note.studentEmail || 'this student') + '. No new note is created.';
+      }
+      const taskEl = document.getElementById('gpaAddTodoTask');
+      if (taskEl) taskEl.value = '';
+      const dueEl = document.getElementById('gpaAddTodoDue');
+      if (dueEl) dueEl.value = '';
+      const errEl = document.getElementById('gpaAddTodoError');
+      if (errEl) errEl.textContent = '';
+      validateGpaAddTodoModalInputs();
+      const modal = document.getElementById('gpaAddTodoModal');
+      if (modal && modal.classList) modal.classList.add('open');
+      if (taskEl && taskEl.focus) taskEl.focus();
+    }
+
+    function validateGpaAddTodoModalInputs() {
+      const taskEl = document.getElementById('gpaAddTodoTask');
+      const btn = document.getElementById('btnGpaAddTodoSubmit');
+      const ok = Boolean(taskEl && String(taskEl.value || '').trim().length > 0);
+      if (btn) btn.disabled = !ok;
+      return ok;
+    }
+
+    function submitGpaAddTodoModal(btn) {
+      if (!ACTIVE_GPA_MUTATION_NOTE_ID || !validateGpaAddTodoModalInputs()) return;
+      const taskEl = document.getElementById('gpaAddTodoTask');
+      const dueEl = document.getElementById('gpaAddTodoDue');
+      const errEl = document.getElementById('gpaAddTodoError');
+      if (errEl) errEl.textContent = '';
+      setBtnBusy(btn, true, 'Adding...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          closeGpaMutationModal('gpaAddTodoModal');
+          uwToast('To-do added to the meeting note.', { type: 'ok' });
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          if (errEl) errEl.textContent = (e && e.message) ? e.message : String(e);
+        })
+        .addGpaTodoForNote({
+          noteId: ACTIVE_GPA_MUTATION_NOTE_ID,
+          studentEmail: ACTIVE_GPA_MUTATION_EMAIL,
+          taskText: taskEl ? String(taskEl.value || '').trim() : '',
+          dueDate: dueEl ? String(dueEl.value || '').trim() : ''
+        });
+    }
+
     function statusSelectClass(status) {
       if (status === 'Completed') return 'st-completed';
       if (status === 'In progress') return 'st-in-progress';
@@ -793,12 +1061,13 @@
       const compByNote = {};
       todos.forEach(t => {
         const nid = String(t.noteId || '').trim();
+        const counted = inStudentScope(t);
         if (t.status === 'Completed') {
-          cp++;
+          if (counted) cp++;
           if (nid) compByNote[nid] = (compByNote[nid] || 0) + 1;
         } else {
-          if (t.status === 'In progress') ip++;
-          else ns++;
+          if (counted && t.status === 'In progress') ip++;
+          else if (counted) ns++;
           if (nid) openByNote[nid] = (openByNote[nid] || 0) + 1;
         }
       });
@@ -812,11 +1081,14 @@
           n.completedTodoCount = compCnt;
         }
       });
-      PAGE_DATA.counts = { notStarted: ns, inProgress: ip, completed: cp, total: todos.length };
+      const shownTotal = ns + ip + cp;
+      PAGE_DATA.counts = { notStarted: ns, inProgress: ip, completed: cp, total: shownTotal };
       document.getElementById('cntNotStarted').textContent = String(ns);
       document.getElementById('cntInProgress').textContent = String(ip);
       document.getElementById('cntCompleted').textContent = String(cp);
-      document.getElementById('cntAll').textContent = String(todos.length);
+      document.getElementById('cntAll').textContent = String(shownTotal);
+      renderStudentFilterBar();
+      renderTodosNextStep();
     }
 
     function setStatusFilter(statusVal) {
@@ -830,20 +1102,43 @@
       renderTodosTable();
     }
 
-    function populateQuickAddStudents() {
+    function populateQuickAddStudents(filterText) {
       const sel = document.getElementById('qaStudentSelect');
       if (!sel) return;
-      const list = Array.isArray(PAGE_DATA.studentsList) ? PAGE_DATA.studentsList : [];
+      const all = Array.isArray(PAGE_DATA.studentsList) ? PAGE_DATA.studentsList : [];
+      const q = String(filterText || '').trim().toLowerCase();
+      const list = q ? all.filter(s => [s.name, s.email, s.program, s.status].join(' ').toLowerCase().indexOf(q) !== -1) : all;
       const curVal = sel.value || '';
-      sel.innerHTML = '<option value="">Choose a graduate student...</option>' +
+      sel.innerHTML = '<option value="">' + (list.length ? ('Choose a graduate student (' + list.length + ')...') : 'No matching students') + '</option>' +
         list.map(s => {
           const stLbl = formatStudentStatusLabel(s.status);
           const meta = [s.program, stLbl].filter(Boolean).join(' · ');
           return '<option value="' + esc(s.email) + '">' + esc(s.name + ' (' + s.email + ')' + (meta ? (' · ' + meta) : '')) + '</option>';
         }).join('');
-      if (curVal) sel.value = curVal;
+      if (curVal && list.some(s => s.email === curVal)) sel.value = curVal;
+      else if (q && list.length === 1) sel.value = list[0].email;
+      else if (STUDENT_FILTER && list.some(s => s.email === STUDENT_FILTER)) sel.value = STUDENT_FILTER;
       const dEl = document.getElementById('qaMeetingDate');
       if (dEl && !dEl.value) dEl.value = todayIsoDate();
+    }
+
+    function filterQuickAddStudents(val) {
+      populateQuickAddStudents(val);
+    }
+
+    function openQuickAddForStudent(studentEmail, meetingDate) {
+      const drawer = document.getElementById('quickAddNoteDrawer');
+      if (drawer) drawer.open = true;
+      const searchEl = document.getElementById('qaStudentSearch');
+      if (searchEl) searchEl.value = '';
+      populateQuickAddStudents('');
+      const sel = document.getElementById('qaStudentSelect');
+      if (sel && studentEmail) sel.value = studentEmail;
+      const dateEl = document.getElementById('qaMeetingDate');
+      if (dateEl && meetingDate) dateEl.value = String(meetingDate).slice(0, 10);
+      if (drawer && drawer.scrollIntoView) drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const taskEl = document.getElementById('qaTodoTask');
+      if (taskEl) taskEl.focus();
     }
 
     function submitQuickAddNote(btn) {
@@ -909,7 +1204,7 @@
           if (item) item.status = nextStatus;
           recomputeCounts();
           renderRecentNotesRowsOnly();
-          if (ACTIVE_STATUS_FILTER !== 'ALL' && ACTIVE_STATUS_FILTER !== nextStatus) {
+          if (OVERDUE_ONLY || (ACTIVE_STATUS_FILTER !== 'ALL' && ACTIVE_STATUS_FILTER !== nextStatus)) {
             renderTodosTable();
             return;
           }
@@ -942,11 +1237,14 @@
       TODO_COL_FILTERS.note = '';
       const qEl = document.getElementById('todoSearch');
       if (qEl) qEl.value = '';
+      OVERDUE_ONLY = false;
+      renderTodosNextStep();
       setStatusFilter('ALL');
     }
 
     function getFilteredSortedTodos() {
-      const all = PAGE_DATA.todos || [];
+      const all = scopedTodos();
+      const todayStr = todayIsoDate();
       const qEl = document.getElementById('todoSearch');
       const q = (qEl && qEl.value ? qEl.value : '').trim().toLowerCase();
       const f = TODO_COL_FILTERS;
@@ -957,6 +1255,7 @@
       const fNote = f.note.trim().toLowerCase();
 
       const filtered = all.filter(t => {
+        if (OVERDUE_ONLY && !todoIsOverdue(t, todayStr)) return false;
         if (ACTIVE_STATUS_FILTER !== 'ALL' && t.status !== ACTIVE_STATUS_FILTER) return false;
         if (f.status && f.status !== 'ALL' && t.status !== f.status) return false;
         if (fStu && [t.studentName, t.studentEmail, t.studentStatus || 'ACTIVE'].join(' ').toLowerCase().indexOf(fStu) === -1) return false;
@@ -1003,16 +1302,21 @@
     function buildTodoRowsHtml() {
       const filtered = getFilteredSortedTodos();
       if (!filtered.length) {
-        return '<tr><td colspan="6" class="muted" style="text-align:center;padding:14px">No To-Do items match the current column filters. <button type="button" class="pf-btn secondary sm" style="margin-left:8px" onclick="clearTodoColFilters()">Clear filters</button></td></tr>';
+        return '<tr><td colspan="6" class="muted" style="text-align:center;padding:14px">No to-dos match the current filters. <button type="button" class="pf-btn secondary sm" style="margin-left:8px" onclick="clearTodoColFilters()">Clear filters</button></td></tr>';
       }
       const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
+      const todayStr = todayIsoDate();
       return filtered.map(t => {
         const mgHref = t.mygradStudentUrl || fallbackMgUrl;
         const mgTip = t.mygradStudentUrl
           ? ('Open ' + (t.studentName || t.studentEmail) + '\'s MyGrad Student Page in a new tab.')
           : 'MyGrad ID not synced yet; opens the UW Anthropology MyGrad Student List.';
-        const profTip = 'Open ' + (t.studentName || t.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
-        return '<tr>' +
+        const profTip = 'Open the profile of ' + (t.studentName || t.studentEmail) + '.';
+        const isOverdue = todoIsOverdue(t, todayStr);
+        const dueCell = t.dueDate
+          ? ('<span class="due-tag' + (isOverdue ? ' overdue' : '') + '"' + (isOverdue ? ' data-tip="Overdue action item (due before today)"' : '') + '>' + (isOverdue ? '⚠ ' : '') + esc(t.dueDate) + '</span>')
+          : '<span class="muted">—</span>';
+        return '<tr' + (isOverdue ? ' class="todo-overdue"' : '') + '>' +
           '<td style="width:145px">' +
             '<select class="status-select ' + statusSelectClass(t.status) + '" aria-label="Status for ' + esc(t.taskText) + '" onchange="onTodoStatusChange(this, \'' + esc(t.todoId) + '\')">' +
               '<option value="Not started"' + (t.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +
@@ -1028,7 +1332,7 @@
             '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(t.studentEmail) + '</div>' +
           '</td>' +
           '<td><div style="font-weight:600">' + esc(t.taskText) + '</div></td>' +
-          '<td style="width:110px">' + (t.dueDate ? ('<span class="due-tag">' + esc(t.dueDate) + '</span>') : '<span class="muted">—</span>') + '</td>' +
+          '<td style="width:120px">' + dueCell + '</td>' +
           '<td style="width:110px">' + (t.meetingDate ? ('<span class="meeting-date-stamp">' + esc(t.meetingDate) + '</span>') : '<span class="muted">—</span>') + '</td>' +
           '<td style="width:280px"><div class="note-preview">' + esc(t.notePreview || '—') + '</div></td>' +
         '</tr>';
@@ -1043,14 +1347,16 @@
 
     function renderTodosTable() {
       const container = document.getElementById('todoTableContainer');
-      const all = PAGE_DATA.todos || [];
+      const all = scopedTodos();
       if (!all.length) {
-        container.innerHTML = '<p class="muted" style="margin:6px 0">No action items recorded yet. Add a meeting note above or on any student profile to populate this list.</p>';
+        container.innerHTML = STUDENT_FILTER
+          ? '<p class="muted" style="margin:6px 0">No to-dos are recorded for this student. Add a meeting note above to record one.</p>'
+          : '<p class="muted" style="margin:6px 0">No to-dos are recorded yet. Add a meeting note above, or on any student profile, to record one.</p>';
         return;
       }
       const f = TODO_COL_FILTERS;
       container.innerHTML =
-        '<div class="table-wrap"><table>' +
+        '<div class="table-wrap"><table class="' + (SHOW_COL_FILTERS ? 'show-col-filters' : '') + '">' +
           '<thead>' +
             '<tr>' +
               todoSortTh('status', 'Status') +
@@ -1061,12 +1367,7 @@
               todoSortTh('note', 'Meeting Note Preview') +
             '</tr>' +
             '<tr class="col-filter-row">' +
-              '<th><select class="col-filter-select" aria-label="Filter by status" onchange="onTodoColFilter(\'status\', this.value)">' +
-                '<option value="ALL"' + (f.status === 'ALL' ? ' selected' : '') + '>All</option>' +
-                '<option value="Not started"' + (f.status === 'Not started' ? ' selected' : '') + '>Not started</option>' +
-                '<option value="In progress"' + (f.status === 'In progress' ? ' selected' : '') + '>In progress</option>' +
-                '<option value="Completed"' + (f.status === 'Completed' ? ' selected' : '') + '>Completed</option>' +
-              '</select></th>' +
+              '<th class="muted" style="font-size:11px;text-align:center">Use status tabs above</th>' +
               '<th><input type="search" class="col-filter-input" aria-label="Filter student or status" placeholder="Name, NetID, inactive..." value="' + esc(f.student) + '" oninput="onTodoColFilter(\'student\', this.value)"></th>' +
               '<th><input type="search" class="col-filter-input" aria-label="Filter To-Do item" placeholder="Filter task..." value="' + esc(f.task) + '" oninput="onTodoColFilter(\'task\', this.value)"></th>' +
               '<th><input type="search" class="col-filter-input" aria-label="Filter due date" placeholder="YYYY-MM..." value="' + esc(f.due) + '" oninput="onTodoColFilter(\'due\', this.value)"></th>' +
@@ -1084,16 +1385,29 @@
       el.style.display = el.style.display === 'none' ? 'block' : 'none';
     }
 
+    // What was done to a note, in words, for its revision history.
+    const NOTE_ACTION_WORDS = { EDIT: 'Edited', HIDE: 'Hidden', UNHIDE: 'Restored', DELETE: 'Deleted', RESTORE_DELETED: 'Restored from deleted' };
+
+    function noteActionWords(action) {
+      const key = String(action || 'EDIT').trim().toUpperCase();
+      return NOTE_ACTION_WORDS[key] || String(action || '');
+    }
+
     function buildNoteRevHistoryHtml(n, safeNid) {
       const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
       if (!revs.length) return '';
+      const nid = String(n.noteId || n.Note_ID || '').trim();
       const revBoxId = 'revHist_' + safeNid;
-      const entriesHtml = revs.map(r => {
+      const entriesHtml = revs.map((r, idx) => {
         const ts = String(r.timestamp || '').replace('T', ' ').slice(0, 16);
+        const canRestore = Boolean(nid && r.previousText);
         return '<div class="gpa-rev-entry">' +
-          '<div><strong>v' + esc(r.version || 1) + ' (' + esc(r.action || 'EDIT') + ')</strong>' +
-            (r.actor ? (' · ' + esc(r.actor)) : '') +
-            (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div><strong>v' + esc(r.version || 1) + ' (' + esc(noteActionWords(r.action)) + ')</strong>' +
+              (r.actor ? (' · ' + esc(r.actor)) : '') +
+              (ts ? (' · ' + esc(ts)) : '') + '</div>' +
+            (canRestore ? ('<button type="button" class="pf-btn secondary sm" onclick="restoreGpaTodoNoteVersion(\'' + esc(nid) + '\', ' + idx + ', this)" data-tip="Save this earlier wording as a new version (the current text stays in revision history).">Restore this version</button>') : '') +
+          '</div>' +
           (r.reason ? ('<div class="muted">Reason: ' + esc(r.reason) + '</div>') : '') +
           (r.previousText ? ('<div style="white-space:pre-line;margin-top:3px;color:#374151">Previous text: ' + esc(r.previousText) + '</div>') : '') +
         '</div>';
@@ -1101,6 +1415,41 @@
       return '<div id="' + esc(revBoxId) + '" class="gpa-rev-history" style="display:none">' +
         '<div style="font-weight:700;margin-bottom:4px;color:var(--dark)">Revision History (' + revs.length + ' prior version' + (revs.length === 1 ? '' : 's') + ')</div>' +
         entriesHtml + '</div>';
+    }
+
+    function restoreGpaTodoNoteVersion(noteId, revIndex, btn) {
+      const note = findTodoPageNoteById(noteId);
+      if (!note) return;
+      const revs = Array.isArray(note.revisionHistory) ? note.revisionHistory : [];
+      const rev = revs[Number(revIndex)];
+      if (!rev || !rev.previousText) return;
+      const targetVer = rev.version || 1;
+      const studentLabel = String(note.studentName || note.studentEmail || 'this student');
+      uwConfirm({
+        title: 'Restore earlier version (v' + targetVer + ')?',
+        message: 'Restore the v' + targetVer + ' text for ' + studentLabel + ' as a new version? The current note text will remain preserved in revision history.',
+        okText: 'Restore v' + targetVer
+      }).then(ok => {
+        if (!ok) return;
+        setBtnBusy(btn, true, 'Restoring...');
+        google.script.run
+          .withSuccessHandler(() => {
+            setBtnBusy(btn, false);
+            uwToast('Restored v' + targetVer + ' as a new version.', { type: 'ok' });
+            loadTodos();
+          })
+          .withFailureHandler(e => {
+            setBtnBusy(btn, false);
+            uwToast('Could not restore version: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+          })
+          .editGpaMeetingNote({
+            noteId: String(note.noteId || note.Note_ID || '').trim(),
+            studentEmail: String(note.studentEmail || '').trim(),
+            meetingDate: String(rev.previousDate || note.meetingDate || '').slice(0, 10),
+            noteText: String(rev.previousText),
+            reason: 'Restored version v' + targetVer + ' from revision history'
+          });
+      });
     }
 
     function findTodoPageNoteById(noteId) {
@@ -1230,13 +1579,21 @@
       const rsnEl = box ? box.querySelector('.unhide-reason-inp') : null;
       const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
       if (reason.length < 5) {
-        alert('Please enter a brief reason for restoring this note (at least 5 characters).');
+        uwToast('Please enter a brief reason for restoring this note (at least 5 characters).', { type: 'warn' });
+        if (rsnEl) rsnEl.focus();
         return;
       }
       setBtnBusy(btn, true, 'Restoring...');
       google.script.run
-        .withSuccessHandler(() => { setBtnBusy(btn, false); loadTodos(); })
-        .withFailureHandler(e => { setBtnBusy(btn, false); alert('Could not restore note: ' + (e && e.message ? e.message : String(e))); })
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          uwToast('Meeting note restored to active timeline.', { type: 'ok' });
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          uwToast('Could not restore note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
         .unhideGpaMeetingNote({ noteId: noteId, studentEmail: studentEmail, reason: reason });
     }
 
@@ -1298,10 +1655,69 @@
         });
     }
 
+    function submitRestoreDeletedGpaNote(noteId, studentEmail, boxId, btn) {
+      const box = document.getElementById(boxId);
+      const rsnEl = box ? box.querySelector('.restore-del-reason-inp') : null;
+      const reason = rsnEl ? String(rsnEl.value || '').trim() : '';
+      if (reason.length < 5) {
+        uwToast('Please enter a brief reason for restoring this deleted note (at least 5 characters).', { type: 'warn' });
+        if (rsnEl) rsnEl.focus();
+        return;
+      }
+      setBtnBusy(btn, true, 'Restoring...');
+      google.script.run
+        .withSuccessHandler(() => {
+          setBtnBusy(btn, false);
+          uwToast('Deleted meeting note restored to active timeline.', { type: 'ok' });
+          loadTodos();
+        })
+        .withFailureHandler(e => {
+          setBtnBusy(btn, false);
+          uwToast('Could not restore deleted note: ' + (e && e.message ? e.message : String(e)), { type: 'bad' });
+        })
+        .restoreDeletedGpaMeetingNote({ noteId: noteId, studentEmail: studentEmail, reason: reason });
+    }
+
+    function renderDeletedNotesSection() {
+      const box = document.getElementById('gpaDeletedNotesBox');
+      if (!box) return;
+      const deletedNotes = scopedDeletedNotes();
+      if (!deletedNotes.length) { box.innerHTML = ''; return; }
+      const rowsHtml = deletedNotes.map(n => {
+        const nid = String(n.noteId || n.Note_ID || '').trim();
+        const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
+        const restoreBoxId = 'restoreDelTodoBox_' + safeNid;
+        const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
+        const lastDel = revs.slice().reverse().find(r => r && r.action === 'DELETE');
+        return '<tr>' +
+          '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
+          '<td class="student-cell" style="width:230px">' +
+            '<a class="stu-link" target="_blank" rel="noopener" href="' + esc(n.profileUrl) + '">' + esc(n.studentName || n.studentEmail) + '</a>' +
+            '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
+          '</td>' +
+          '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') +
+            (lastDel && lastDel.reason ? ('<div class="muted" style="font-size:11.5px;margin-top:4px">Deleted reason: ' + esc(lastDel.reason) + '</div>') : '') +
+            '<div id="' + esc(restoreBoxId) + '" style="display:none;margin-top:6px;padding:6px 8px;background:#FAF9FC;border:1px solid var(--border);border-radius:6px">' +
+              '<input type="text" class="restore-del-reason-inp" placeholder="Reason for restoring (min 5 chars)..." style="width:100%;font-size:12px;margin-bottom:6px">' +
+              '<div style="display:flex;gap:6px">' +
+                '<button type="button" class="pf-btn sm" onclick="submitRestoreDeletedGpaNote(\'' + esc(nid) + '\', \'' + esc(n.studentEmail || '') + '\', \'' + esc(restoreBoxId) + '\', this)">Confirm Restore</button>' +
+                '<button type="button" class="pf-btn secondary sm" onclick="document.getElementById(\'' + esc(restoreBoxId) + '\').style.display=\'none\'">Cancel</button>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td style="width:150px"><button type="button" class="pf-btn secondary sm" onclick="var b=document.getElementById(\'' + esc(restoreBoxId) + '\');if(b){b.style.display=b.style.display===\'none\'?\'block\':\'none\';}" data-tip="Graduate Program Coordinator or original author only: restore this deleted note to active status.">Restore Note</button></td>' +
+        '</tr>';
+      }).join('');
+      box.innerHTML = '<details id="gpaDeletedNotesAcc" class="gpa-hidden-acc uw-adv-only" style="margin-top:12px">' +
+        '<summary data-tip="Soft-deleted advising meeting notes can be restored here by the Graduate Program Coordinator or original author.">Show deleted notes (' + deletedNotes.length + ') — Advanced</summary>' +
+        '<div class="notes-acc-body"><div class="table-wrap"><table><thead><tr><th>Meeting Date</th><th>Student</th><th>Deleted Note</th><th>Recover</th></tr></thead><tbody>' +
+        rowsHtml + '</tbody></table></div></div></details>';
+    }
+
     function renderHiddenNotesSection() {
       const box = document.getElementById('gpaHiddenNotesBox');
       if (!box) return;
-      const hiddenNotes = Array.isArray(PAGE_DATA.hiddenNotes) ? PAGE_DATA.hiddenNotes : [];
+      const hiddenNotes = scopedHiddenNotes();
       if (!hiddenNotes.length) { box.innerHTML = ''; return; }
       const fallbackMgUrl = PAGE_DATA.mygradListUrl || 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14';
       const rowsHtml = hiddenNotes.map(n => {
@@ -1309,7 +1725,7 @@
         const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
         const unhideBoxId = 'unhideTodoBox_' + safeNid;
         const mgHref = n.mygradStudentUrl || fallbackMgUrl;
-        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const profTip = 'Open the profile of ' + (n.studentName || n.studentEmail) + '.';
         const revs = Array.isArray(n.revisionHistory) ? n.revisionHistory : [];
         const lastHide = revs.slice().reverse().find(r => r && r.action === 'HIDE');
         return '<tr>' +
@@ -1361,7 +1777,7 @@
     }
 
     function buildRecentNotesRowsHtml() {
-      const recentNotes = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
+      const recentNotes = scopedNotes();
       const f = NOTES_COL_FILTERS;
       const fDate = f.meetingDate.trim().toLowerCase();
       const fStu = f.student.trim().toLowerCase();
@@ -1396,7 +1812,7 @@
         const safeNid = nid.replace(/[^A-Za-z0-9_]/g, '');
         const revBoxId = 'revHist_' + safeNid;
         const mgHref = n.mygradStudentUrl || fallbackMgUrl;
-        const profTip = 'Open ' + (n.studentName || n.studentEmail) + '\'s Unified Per-Student TA & Graduate Record.';
+        const profTip = 'Open the profile of ' + (n.studentName || n.studentEmail) + '.';
         const activeCnt = Number(n.activeTodoCount || 0);
         const compCnt = Number(n.completedTodoCount || 0);
         let statusTag = '<span class="note-status-tag na-tag">No action items</span>';
@@ -1417,15 +1833,20 @@
         const editedBadgeHtml = verNum > 1
           ? '<button type="button" class="note-edited-badge" onclick="toggleBoxDisplay(\'' + esc(revBoxId) + '\')" data-tip="Click to view chronological revision history (' + verNum + ' versions)." aria-label="Edited version ' + verNum + '">Edited (v' + verNum + ')</button>'
           : '';
+        const addTodoLabel = 'Add a to-do to the ' + (n.meetingDate || 'undated') + ' meeting note of ' + (n.studentName || n.studentEmail);
+        const addTodoBtnHtml = nid
+          ? '<button type="button" class="pf-btn secondary sm" onclick="openGpaAddTodoModal(\'' + esc(nid) + '\')" data-tip="Add a to-do to this meeting note. No new note is created." aria-label="' + esc(addTodoLabel) + '">+ Add To-Do</button>'
+          // An old note with no id cannot take a to-do, so the button says what it does: a new note.
+          : '<button type="button" class="pf-btn secondary sm" onclick="openQuickAddForStudent(\'' + esc(n.studentEmail || '') + '\', \'' + esc(n.meetingDate || '') + '\')" data-tip="This older note cannot take a to-do. Opens Quick Add for this student, which saves a new note with the to-do." aria-label="New note with a to-do for ' + esc(n.studentName || n.studentEmail) + '">+ New Note with To-Do</button>';
         const manageMenuHtml = nid
-          ? '<div><details class="gpa-manage-menu" ontoggle="onManageMenuToggle(this)">' +
+          ? '<details class="gpa-manage-menu" style="margin-top:0" ontoggle="onManageMenuToggle(this)">' +
               '<summary data-tip="Edit, hide, or soft-delete this meeting note" aria-label="Manage meeting note">Manage ▾</summary>' +
               '<div class="gpa-manage-popover">' +
                 '<button type="button" class="gpa-manage-item" onclick="openGpaEditModal(\'' + esc(nid) + '\')">Edit Note</button>' +
                 '<button type="button" class="gpa-manage-item" onclick="openGpaHideModal(\'' + esc(nid) + '\')">Hide Note</button>' +
                 '<button type="button" class="gpa-manage-item danger-item" onclick="openGpaDeleteModal(\'' + esc(nid) + '\')">Delete Note</button>' +
               '</div>' +
-            '</details></div>'
+            '</details>'
           : '';
         return '<tr>' +
           '<td style="width:120px"><span class="meeting-date-stamp">' + esc(n.meetingDate || '—') + '</span></td>' +
@@ -1436,7 +1857,7 @@
             '<div class="muted" style="font-size:11.5px;margin-top:2px">' + esc(n.studentEmail) + '</div>' +
           '</td>' +
           '<td style="white-space:pre-line">' + esc(n.noteText || n.notePreview || '—') + editedBadgeHtml + attHtml + buildNoteRevHistoryHtml(n, safeNid) + '</td>' +
-          '<td style="width:165px">' + statusTag + manageMenuHtml + '</td>' +
+          '<td style="width:185px">' + statusTag + '<div class="note-row-actions">' + addTodoBtnHtml + manageMenuHtml + '</div></td>' +
         '</tr>';
       }).join('');
     }
@@ -1450,10 +1871,11 @@
     function renderNaSummaryAndNotes(forceOpen) {
       const noticeEl = document.getElementById('naSummaryNotice');
       const notesBox = document.getElementById('recentNotesContainer');
-      const all = PAGE_DATA.todos || [];
-      const naIgnoredCount = Number(PAGE_DATA.naIgnoredCount || 0);
-      const recentNotes = Array.isArray(PAGE_DATA.recentNotes) ? PAGE_DATA.recentNotes : [];
-      const totalNotesCount = PAGE_DATA.totalNotesCount !== undefined ? Number(PAGE_DATA.totalNotesCount) : recentNotes.length;
+      const all = scopedTodos();
+      const recentNotes = scopedNotes();
+      const totalNotesCount = recentNotes.length;
+      // Notes in view that have no to-do, open or completed.
+      const naIgnoredCount = recentNotes.filter(n => Number(n.activeTodoCount || 0) === 0 && Number(n.completedTodoCount || 0) === 0).length;
 
       if (noticeEl) {
         if (all.length === 0 && totalNotesCount > 0) {
@@ -1480,7 +1902,7 @@
           notesBox.innerHTML =
             '<details id="recentNotesAcc" class="notes-acc" style="margin-top:16px"' + (keepOpen ? ' open' : '') + '>' +
               '<summary data-tip="Click to unfold or collapse saved GPA meeting notes." aria-label="Toggle Recent Meeting Notes">Recent Meeting Notes (' + recentNotes.length + ')</summary>' +
-              '<div class="notes-acc-body"><div class="table-wrap"><table>' +
+              '<div class="notes-acc-body"><div class="table-wrap"><table class="' + (SHOW_COL_FILTERS ? 'show-col-filters' : '') + '">' +
                 '<thead>' +
                   '<tr>' +
                     notesSortTh('meetingDate', 'Meeting Date') +
@@ -1506,6 +1928,7 @@
         }
       }
       renderHiddenNotesSection();
+      renderDeletedNotesSection();
     }
 
     function applyPageData(data) {
@@ -1530,12 +1953,21 @@
       renderNaSummaryAndNotes();
     }
 
-    function loadTodos() {
+    function loadTodos(manualRefresh, btn) {
+      const refBtn = btn || document.getElementById('btnRefreshTodos');
+      if (manualRefresh && refBtn) setBtnBusy(refBtn, true, 'Refreshing...');
       google.script.run
-        .withSuccessHandler(applyPageData)
+        .withSuccessHandler(data => {
+          if (manualRefresh && refBtn) setBtnBusy(refBtn, false);
+          applyPageData(data);
+          if (manualRefresh) uwToast('Advising To-Dos refreshed.', { type: 'ok', duration: 3000 });
+        })
         .withFailureHandler(err => {
+          if (manualRefresh && refBtn) setBtnBusy(refBtn, false);
+          const msg = err && err.message ? err.message : String(err);
           document.getElementById('todoTableContainer').innerHTML =
-            '<p style="color:#991B1B;font-weight:700">' + esc(err && err.message ? err.message : String(err)) + '</p>';
+            '<p style="color:#991B1B;font-weight:700">' + esc(msg) + '</p>';
+          if (manualRefresh) uwToast('Refresh failed: ' + msg, { type: 'bad' });
         })
         .getGpaTodosPageData();
     }

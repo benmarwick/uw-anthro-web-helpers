@@ -66,7 +66,7 @@ function defaultCf1EmailTemplate_() {
     subjectTemplate: '[Grad Student Course Feedback] Action needed by {{DUE_SHORT}}: enrolled grad students in {{COURSE}} ({{QUARTER}})',
     bodyTemplate: [
       'Thank you for teaching {{COURSE}} this quarter. {{STUDENT_COUNT_TEXT}} took it for academic credit, and we would be grateful for a short coursework note on each.',
-      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in {{COURSE}}. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
+      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in {{COURSE}}. It is separate from TA/ASE (Academic Student Employee) employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
       'For each student, please first say whether you saw enough of their work to comment. "Not enough contact" is a perfectly good answer for someone you barely got to know, for example in a large class. If you did see their work, please give three quick ratings, one thing they did well, and the one thing that would most strengthen their work next. It takes about 3 to 4 minutes for each student you comment on.',
       'Students read these notes with your name on them and use them to plan their next steps. They become part of the student\'s FERPA education record, so please describe the coursework rather than the person, and do not include grades or TA/RA duties.',
       'This form is due {{DUE_LONG}}. If you did not teach {{COURSE}}, {{NOT_MINE_LINK}} and we will send the page to the right instructor.'
@@ -96,7 +96,7 @@ var EMAIL_TEMPLATES_ = {
     var defaultSubject = '[Grad Student Course Feedback] Action needed' + dueTag + ': enrolled grad students in ' + p.course + ' (' + p.quarter + ')';
     var defaultBody = [
       'Thank you for teaching ' + p.course + ' this quarter. ' + sentenceNumber_(p.n) + ' Anthropology graduate ' + plural_(p.n, 'student', 'students') + ' took it for academic credit, and we would be grateful for a short coursework note on each.',
-      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in ' + p.course + '. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
+      'What this request is: Graduate Student Course Feedback on enrolled students\' coursework in ' + p.course + '. It is separate from TA/ASE (Academic Student Employee) employment evaluations (which use the separate purple TA Evaluation System) and separate from faculty advisor annual reviews.',
       'For each student, please first say whether you saw enough of their work to comment. "Not enough contact" is a perfectly good answer for someone you barely got to know, for example in a large class. If you did see their work, please give three quick ratings, one thing they did well, and the one thing that would most strengthen their work next. It takes about 3 to 4 minutes for each student you comment on.',
       'Students read these notes with your name on them and use them to plan their next steps. They become part of the student\'s FERPA education record, so please describe the coursework rather than the person, and do not include grades or TA/RA duties.',
       'This form is due ' + p.dueLong + '. If you did not teach ' + p.course + ', [let us know](' + p.notMineUrl + ') and we will send the page to the right instructor.'
@@ -133,7 +133,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.course + qSuffix + ' · Academic coursework feedback (not a TA evaluation)',
       body: [
         grades + 'Thank you for all the work the end of the quarter takes. When you have a few minutes, your Graduate Student Course Feedback page for ' + p.course + qSuffix + ' is still open and due ' + p.dueLong + '.',
-        'This request covers graduate students enrolled in ' + p.course + ' for academic credit. It is separate from TA/ASE employment evaluations and separate from faculty advisor annual reviews.',
+        'This request covers graduate students enrolled in ' + p.course + ' for academic credit. It is separate from TA/ASE (Academic Student Employee) employment evaluations and separate from faculty advisor annual reviews.',
         'Even a quick "Not enough contact" helps; it tells us the page has been seen.'
       ],
       cta: { label: 'Open Course Feedback for ' + p.course, url: p.url },
@@ -148,7 +148,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.course + qSuffix + ' · Academic coursework feedback (not a TA evaluation)',
       body: [
         'Final reminder: your Graduate Student Course Feedback page for enrolled graduate students in ' + p.course + qSuffix + ' closes on ' + p.dueLong + '.',
-        'This is coursework feedback for students taking ' + p.course + ' for credit, separate from TA/ASE evaluations and annual reviews. If you cannot get to it this time, that is all right. The student\'s record will simply show that no course feedback was received.'
+        'This is coursework feedback for students taking ' + p.course + ' for credit, separate from TA/ASE (Academic Student Employee) evaluations and annual reviews. If you cannot get to it this time, that is all right. The student\'s record will simply show that no course feedback was received.'
       ],
       cta: { label: 'Open Course Feedback for ' + p.course, url: p.url },
       signoff: ['With thanks,', p.gpcName]
@@ -167,15 +167,15 @@ var EMAIL_TEMPLATES_ = {
   'CF-5': function(p) {
     var offering = [p.course, p.section].filter(Boolean).join(' ');
     return {
-      subject: '[Grad Student Course Feedback] Admin action: instructor change for ' + offering + ' (' + p.quarter + ')',
-      role: 'Graduate Student Administrator',
+      subject: '[Grad Student Course Feedback] Action needed: instructor change for ' + offering + ' (' + p.quarter + ')',
+      role: 'Graduate Program Advisor',
       scope: offering + ' (' + p.quarter + ') · Roster correction needed',
       greet: false,
       body: [
         p.instructorName + ' reported that they did not teach ' + offering + ' for Graduate Student Course Feedback. They suggested: ' + (p.suggested || 'no one') + '.',
-        'Use the Roster page to correct the section or the Instructors sheet and send a new course feedback page. The due date stays ' + p.dueLong + '.'
+        'Use the Roster page to update the instructor and send a new course feedback page. The due date stays ' + p.dueLong + '.'
       ],
-      cta: { label: 'Open Course Feedback Roster', url: p.rosterUrl },
+      cta: { label: 'Open Roster', url: p.rosterUrl },
       signoff: []
     };
   },
@@ -187,7 +187,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.course + qSuffix + ' · Coursework comment revision (not a TA evaluation)',
       body: [
         'Thank you for submitting your Graduate Student Course Feedback for ' + p.course + qSuffix + '. Before it goes to the student, I would like to ask you to look again at one coursework comment. I have left a short note beside it explaining why.',
-        'This revision is for Graduate Student Course Feedback on an enrolled student in ' + p.course + ' (separate from TA/ASE employment evaluations and separate from annual reviews).',
+        'This revision is for Graduate Student Course Feedback on an enrolled student in ' + p.course + ' (separate from TA/ASE (Academic Student Employee) employment evaluations and separate from annual reviews).',
         'It would help to have your revision by ' + p.reviseByLong + '. If it is easier to talk it through, just reply to this email.'
       ],
       cta: { label: 'Revise Course Feedback for ' + p.course, url: p.url },
@@ -204,7 +204,7 @@ var EMAIL_TEMPLATES_ = {
         p.isAdvisor
           ? 'In Graduate Student Course Feedback for ' + p.quarter + ', a course instructor flagged a follow-up conversation with one of your advisees.'
           : 'In Graduate Student Course Feedback for ' + p.quarter + ', a course instructor flagged a follow-up conversation with one of our students. Their note is in the Course Feedback app.',
-        'This is a coursework follow-up flag from a class instructor, separate from TA/ASE evaluations and annual reviews. The aim is to talk with the student by ' + p.deadlineLong + ', so they hear about it while there is still time to act on it.' + (p.isAdvisor ? ' I will be in touch to share the note and agree which of us has that conversation.' : '')
+        'This is a coursework follow-up flag from a class instructor, separate from TA/ASE (Academic Student Employee) evaluations and annual reviews. The aim is to talk with the student by ' + p.deadlineLong + ', so they hear about it while there is still time to act on it.' + (p.isAdvisor ? ' I will be in touch to share the note and agree which of us has that conversation.' : '')
       ],
       cta: p.isAdvisor ? null : { label: 'Open the note (Course Feedback Follow-Up)', url: p.url },
       signoff: ['Thank you,', p.gpcName]
@@ -231,7 +231,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.quarter + ' · Released coursework notes',
       body: [
         'Your course instructors from ' + p.quarter + ' have shared Graduate Student Course Feedback notes on your coursework, and you can read them now.',
-        'Each note names one thing you did well and one suggestion for what to work on next. These coursework notes are separate from your grades and separate from TA/ASE evaluations, and are meant to help you plan.',
+        'Each note names one thing you did well and one suggestion for what to work on next. These coursework notes are separate from your grades and separate from TA/ASE (Academic Student Employee) evaluations, and are meant to help you plan.',
         'If anything is unclear, or you would like to talk it over, your advisor and I are always glad to.'
       ],
       cta: { label: 'Read Your Course Feedback', url: p.url },
@@ -245,7 +245,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.quarter + ' · Read-only advisee coursework notes (no form to fill out)',
       body: [
         'Graduate Student Course Feedback notes from ' + p.quarter + ' instructors are now available to read for ' + p.n + ' of your ' + plural_(p.n, 'advisee', 'advisees') + '.',
-        'This is a read-only view of coursework feedback submitted by class instructors (separate from TA/ASE evaluations and separate from your spring annual review evaluation). No action is required; these notes can be a good starting point for your next advising conversation.'
+        'This is a read-only view of coursework feedback submitted by class instructors (separate from TA/ASE (Academic Student Employee) evaluations and separate from your spring annual review evaluation). No action is required; these notes can be a good starting point for your next advising conversation.'
       ],
       cta: { label: 'View Advisees\' Course Feedback', url: p.url },
       signoff: ['With thanks,', p.gpcName]
@@ -274,7 +274,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.year + ' PhD Annual Progress Review (Policy 3.7)',
       body: [
         'It is time for your ' + p.year + ' PhD Annual Progress Review (UW Graduate School Policy 3.7): a chance to look back on what you have done this year, take stock, and plan the year ahead with your advisor. It starts with your self-report, due ' + p.dueLong + '.',
-        'This annual academic progress review is separate from TA/ASE employment evaluations. Your form is already filled in with what we have from MyGrad and last year\'s goals, so most of the work is checking and adding to it. Your drafts save as you go.',
+        'This annual academic progress review is separate from TA/ASE (Academic Student Employee) employment evaluations. Your form is already filled in with what we have from MyGrad and last year\'s goals, so most of the work is checking and adding to it. Your drafts save as you go.',
         'Your advisor reads your report before you meet. The form tells you who reads each section, and one section goes only to me, if there is anything you would rather raise privately. If this year has been hard, you are welcome to say so there, or to talk with me or the Office of the Ombud.'
       ],
       cta: { label: 'Open Your ' + p.year + ' Annual Review Report', url: p.url },
@@ -304,7 +304,7 @@ var EMAIL_TEMPLATES_ = {
       scope: (p.year ? p.year + ' ' : '') + 'PhD Annual Progress Review (Policy 3.7 · not a TA evaluation)',
       body: [
         'You are receiving this as ' + p.studentName + '\'s faculty advisor for their ' + yr + 'PhD Annual Progress Review (UW Graduate School Policy 3.7). ' + p.studentName + ' has finished their annual review report, and it is ready for you to read.',
-        'What this request is: Your faculty advisor evaluation of ' + p.studentName + '\'s overall degree progress for the year. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from quarterly instructor course feedback for a single class.',
+        'What this request is: Your faculty advisor evaluation of ' + p.studentName + '\'s overall degree progress for the year. It is separate from TA/ASE (Academic Student Employee) employment evaluations (which use the separate purple TA Evaluation System) and separate from quarterly instructor course feedback for a single class.',
         'Next, please meet with ' + p.studentFirstName + ', then complete your advisor evaluation by ' + p.dueLong + '. The form asks for specifics: what went well, with an example; clear next steps; and, if something is off track, the benchmark, the support you will offer and a date.' + (p.coAdvised ? ' Your co-advisors can add to the same draft, and one of you signs.' : ''),
         'Thank you for the time and care this takes.'
       ],
@@ -320,7 +320,7 @@ var EMAIL_TEMPLATES_ = {
       scope: (p.year ? p.year + ' ' : '') + 'PhD Annual Progress Review (Policy 3.7 · not a TA evaluation)',
       body: [
         'Reminder: your faculty advisor evaluation for ' + p.studentName + '\'s ' + yr + 'PhD Annual Progress Review is due ' + p.dueLong + '. Your draft is saved.',
-        'This is the annual academic progress review for your advisee (Policy 3.7), separate from TA/ASE employment evaluations and separate from single-course instructor feedback.',
+        'This is the annual academic progress review for your advisee (Policy 3.7), separate from TA/ASE (Academic Student Employee) employment evaluations and separate from single-course instructor feedback.',
         'If the meeting has not happened yet or you need more time, just reply and let me know.'
       ],
       cta: { label: 'Open Annual Review Evaluation', url: p.url },
@@ -346,7 +346,7 @@ var EMAIL_TEMPLATES_ = {
       scope: (p.year ? p.year + ' ' : '') + 'PhD Annual Progress Review · Revision requested (not a TA evaluation)',
       body: [
         'Thank you for your faculty advisor evaluation of ' + p.studentName + ' in the ' + yr + 'Graduate Student Annual Review (Policy 3.7). Before the annual review letter goes out, I would like to ask you to look again at one passage; I have left a note beside it explaining why.',
-        'This revision is for your Annual Review advisor evaluation of ' + p.studentName + ', separate from TA/ASE employment evaluations and separate from course feedback.',
+        'This revision is for your Annual Review advisor evaluation of ' + p.studentName + ', separate from TA/ASE (Academic Student Employee) employment evaluations and separate from course feedback.',
         'Your annual review fields are open until ' + p.returnUntilLong + '. If it is easier to talk it through, just reply to this email.'
       ],
       cta: { label: 'Revise Annual Review Evaluation', url: p.url },
@@ -384,12 +384,12 @@ var EMAIL_TEMPLATES_ = {
   },
   'AR-9': function(p) {
     return {
-      subject: '[Grad Student Annual Review] Overdue review needs GPC action',
+      subject: '[Grad Student Annual Review] Overdue review needs coordinator action',
       role: 'Graduate Program Coordinator',
       scope: 'Escalated review · ' + p.stage + ' stage',
       greet: false,
-      body: ['A Graduate Student Annual Review or Check-In is overdue at the ' + p.stage + ' stage (' + p.daysOverdue + ' days past due, 2 reminders sent). Open the Program stage to extend, skip the stage or mark it exempt.'],
-      cta: { label: 'Open Program Stage', url: p.url },
+      body: ['A Graduate Student Annual Review or Check-In is overdue at the ' + p.stage + ' stage (' + p.daysOverdue + ' days past due, 2 reminders sent). Open Annual Review to extend, skip the stage or mark it exempt.'],
+      cta: { label: 'Open Annual Review', url: p.url },
       signoff: []
     };
   },
@@ -408,7 +408,7 @@ var EMAIL_TEMPLATES_ = {
         p.isInterim
           ? 'Your ' + p.quarter + ' PhD interim progress check-in with your advisor is open and due ' + p.dueLong + '. It follows up on the plan you and your advisor agreed in your last annual review.'
           : 'It is time for your ' + p.quarter + ' MA quarterly progress check-in with your advisor: a quick look at how this quarter went and what comes next. It is due ' + p.dueLong + '.',
-        'This academic progress check-in is separate from TA/ASE employment evaluations and separate from course feedback.'
+        'This academic progress check-in is separate from TA/ASE (Academic Student Employee) employment evaluations and separate from course feedback.'
       ],
       cta: { label: p.isInterim ? 'Open Your Interim Check-In' : 'Open Your ' + p.quarter + ' MA Check-In', url: p.url },
       signoff: ['Warmly,', p.gpcName]
@@ -439,7 +439,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.quarter + ' · ' + kindLabel + ' (not a TA evaluation)',
       body: [
         'You are receiving this as ' + p.studentName + '\'s faculty advisor for their ' + p.quarter + ' ' + kindLabel + ' (UW Graduate School Policy 3.7). It is ready for you and due ' + p.dueLong + '.',
-        'What this request is: A brief faculty advisor progress check-in with your advisee. It is separate from TA/ASE employment evaluations (which use the separate purple TA Evaluation System) and separate from single-course instructor feedback.',
+        'What this request is: A brief faculty advisor progress check-in with your advisee. It is separate from TA/ASE (Academic Student Employee) employment evaluations (which use the separate purple TA Evaluation System) and separate from single-course instructor feedback.',
         p.isInterim
           ? 'It follows up on the plan you agreed at their last review, and asks for progress on each benchmark and your verdict: resolved, continuing, or escalate to me.'
           : 'It asks for your milestone determinations, any action items, and your verdict on how the quarter went.',
@@ -461,17 +461,35 @@ var EMAIL_TEMPLATES_ = {
       scope: (p.quarter ? p.quarter + ' · ' : '') + kindLabel + ' summary',
       body: [
         'Your advisor has completed your ' + qPrefix + kindLabel + ' (UW Graduate School Policy 3.7). You can read the summary, including any milestone determinations and action items, in the app.',
-        'This academic progress check-in is separate from TA/ASE employment evaluations and separate from single-course instructor feedback. If you have questions or would like to talk anything over, reply to this email or contact your advisor.'
+        'This academic progress check-in is separate from TA/ASE (Academic Student Employee) employment evaluations and separate from single-course instructor feedback. If you have questions or would like to talk anything over, reply to this email or contact your advisor.'
       ],
       cta: { label: p.isInterim ? 'Read Your Interim Check-In Summary' : 'Read Your MA Check-In Summary', url: p.url },
       signoff: ['Warmly,', p.gpcName]
+    };
+  },
+  'AR-15': function(p) {
+    var isAnnual = p.isAnnual !== false;
+    var prefix = isAnnual ? '[Grad Student Annual Review]' : (p.isMa ? '[Grad Student MA Check-In]' : '[Grad Student Interim Check-In]');
+    var kindLabel = isAnnual
+      ? (p.year ? p.year + ' PhD Annual Progress Review' : 'PhD Annual Progress Review')
+      : ((p.quarter ? p.quarter + ' ' : '') + (p.isMa ? 'MA quarterly check-in' : 'PhD interim check-in'));
+    return {
+      subject: prefix + ' Your co-advisor submitted the evaluation for ' + p.studentName,
+      role: 'Faculty Co-Advisor',
+      scope: kindLabel + ' · Co-advisor confirmation (read-only receipt)',
+      body: [
+        'Your co-advisor ' + (p.submittedByName || 'a co-advisor') + ' submitted the faculty advisor evaluation for ' + p.studentName + '\'s ' + kindLabel + (p.submittedDate ? (' on ' + p.submittedDate) : '') + '. No further advisor action is needed.',
+        'You can open your original link anytime to view a read-only copy of the submitted advisor evaluation.'
+      ],
+      cta: p.url ? { label: 'View Read-Only Receipt', url: p.url } : null,
+      signoff: ['With thanks,', p.gpcName]
     };
   },
   'AR-12': function(p) {
     return {
       subject: '[Grad Student Annual Review] Anonymous feedback survey on this year\'s review',
       role: 'Annual Review Participant',
-      scope: (p.year ? p.year + ' ' : '') + 'Post-cycle anonymous survey',
+      scope: (p.year ? p.year + ' ' : '') + 'End-of-year anonymous survey',
       body: [
         'Thank you for taking part in this year\'s Graduate Student Annual Review. Would you tell us how it went? This short survey is anonymous and is not linked to your review.',
         'Every answer helps us make next year\'s annual review clearer and more useful.'

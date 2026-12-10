@@ -1,11 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><base target="_top"><meta charset="utf-8"><?!= include_('Styles') ?></head>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include_('Styles') ?>
+  <style>
+    .cf-scope-compact { background: var(--theme-bg); border: 1px solid var(--line); border-left: 5px solid var(--theme); border-radius: 6px; padding: 11px 14px; margin: 0 0 14px; font-size: 13.5px; }
+    .cf-scope-compact p { margin: 3px 0; }
+    .cf-scope-details { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+    .cf-scope-details > summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--warn); }
+    .cf-scope-details ul { margin: 6px 0 2px; padding-left: 18px; font-size: 13px; }
+    .cf-scope-details li { margin: 3px 0; }
+    .cf-stage-note { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); margin: 10px 0 4px; padding: 5px 9px; background: var(--theme-bg); border-radius: 4px; border: 1px solid var(--line); }
+    .cf-levels-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+    .cf-levels-grid label { margin-top: 8px; }
+    @media (max-width: 680px) { .cf-levels-grid { grid-template-columns: 1fr; } }
+    .cf-prog-pill { margin-left: auto; }
+  </style>
+</head>
 <body class="theme-cf">
+<?!= renderGprStaffBack_(viewerEmail) ?>
 <header class="top">
-  <div class="eyebrow">UW Anthropology · Graduate Student Course Feedback</div>
-  <h1 id="title">Graduate Student Course Feedback</h1>
-  <p id="sub"></p>
+  <div class="top-inner">
+    <div>
+      <div class="eyebrow">UW Anthropology · Graduate Review · Course Feedback</div>
+      <h1 id="title">Graduate Student Course Feedback</h1>
+      <p id="sub"></p>
+      <div class="uw-part-chips" id="hdrChips" style="display:none"></div>
+    </div>
+    <div class="top-meta" id="hdrAccount"></div>
+  </div>
 </header>
 <main id="main"><p>Loading…</p></main>
 <?!= include_('Common') ?>
@@ -14,6 +38,48 @@
   var page = null;
   var dirty = false;
   var draftSaveTimer = null;
+  var serverDraftTimer = null;
+  var serverDraftInFlight = false;
+  var serverDraftQueued = false;
+
+  (function renderHeaderAccount() {
+    if (typeof uwRenderHeaderAccount === 'function') {
+      uwRenderHeaderAccount('hdrAccount', DATA && DATA.viewerEmail, DATA && DATA.pageUrl);
+    }
+  })();
+
+  function setAutosaveStamp(text) {
+    var el = document.getElementById('cfAutosaveStamp');
+    if (el) el.textContent = text || '';
+  }
+
+  function flushServerDraftSave() {
+    if (!page || page.viewOnly || page.readOnlyLock || page.closed || page.status === 'SUBMITTED' || page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED') return;
+    if (serverDraftInFlight) { serverDraftQueued = true; return; }
+    serverDraftInFlight = true;
+    serverDraftQueued = false;
+    setAutosaveStamp('Saving draft on server…');
+    call('saveFeedbackPage', DATA.token, gather(), false).then(function () {
+      serverDraftInFlight = false;
+      if (!serverDraftQueued) dirty = false;
+      clearLocalDraft();
+      var clock = typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(new Date()) : '';
+      setAutosaveStamp('Draft saved on server' + (clock ? (' at ' + clock) : ''));
+      if (serverDraftQueued) {
+        serverDraftQueued = false;
+        scheduleServerDraftSave();
+      }
+    }).catch(function () {
+      serverDraftInFlight = false;
+      setAutosaveStamp('Saved in browser (click Save draft to retry server)');
+    });
+  }
+
+  function scheduleServerDraftSave() {
+    if (!page || page.viewOnly || page.readOnlyLock || page.closed || page.status === 'SUBMITTED' || page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED') return;
+    if (serverDraftTimer) clearTimeout(serverDraftTimer);
+    serverDraftTimer = setTimeout(flushServerDraftSave, 2000);
+  }
 
   function draftStorageKey() {
     return 'uw_anthro_cf_draft_' + String((DATA && DATA.token) || 'unknown');
@@ -34,9 +100,35 @@
 
   function clearLocalDraft() {
     if (draftSaveTimer) { clearTimeout(draftSaveTimer); draftSaveTimer = null; }
+    if (serverDraftTimer) { clearTimeout(serverDraftTimer); serverDraftTimer = null; }
+    serverDraftQueued = false;
     try { if (typeof localStorage !== 'undefined') localStorage.removeItem(draftStorageKey()); } catch (e) {}
     var b = document.getElementById('draftRestoredBanner');
     if (b) b.style.display = 'none';
+  }
+
+  function updateCompletionPill() {
+    var pill = document.getElementById('cfCompletionPill');
+    if (!pill) return;
+    var cards = document.querySelectorAll('[data-student]');
+    var total = cards.length;
+    var done = 0;
+    cards.forEach(function (card) {
+      var contactEl = card.querySelector('input[data-f="contact"]:checked');
+      var contact = contactEl ? contactEl.value : '';
+      if (contact === 'not_enough' || contact === 'covered') {
+        done++;
+      } else if (contact === 'enough') {
+        var w = (card.querySelector('[data-f="written"]') || {}).value || '';
+        var d = (card.querySelector('[data-f="discussion"]') || {}).value || '';
+        var l = (card.querySelector('[data-f="literature"]') || {}).value || '';
+        var st = ((card.querySelector('[data-f="strength"]') || {}).value || '').trim();
+        var ns = ((card.querySelector('[data-f="nextStep"]') || {}).value || '').trim();
+        if (w && d && l && st && ns) done++;
+      }
+    });
+    pill.textContent = done + ' of ' + total + ' student' + (total === 1 ? '' : 's') + ' completed';
+    pill.className = 'pill cf-prog-pill' + (total > 0 && done === total ? ' ok' : '');
   }
 
   function restoreLocalDraftIfPresent(isLocked) {
@@ -90,6 +182,7 @@
           var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
           if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength');
         });
+        updateCompletionPill();
       }
     } catch (e) {}
   }
@@ -101,19 +194,16 @@
   });
 
   function scopeBox(hideNotMine) {
-    return '<div class="scope-box" role="region" aria-label="Form purpose and scope">' +
+    return '<div class="cf-scope-compact" role="region" aria-label="Form purpose and scope">' +
       '<div class="scope-box-title">Graduate Student Course Feedback · Course Instructor Form</div>' +
-      '<div class="scope-grid">' +
-      '<div class="scope-col"><h3>What you are doing here</h3><ul>' +
-      '<li>Writing brief academic coursework notes on Anthropology graduate students <strong>enrolled in ' + esc(page.offering) + ' (' + esc(page.quarter) + ') for credit</strong>.</li>' +
-      '<li>Describe the coursework, rather than the person: what they did well and what to work on next.</li>' +
-      '<li>Each student reads these notes with your name on them. They become part of the student\'s FERPA education record.</li>' +
-      '</ul></div>' +
-      '<div class="scope-col not-this"><h3>Separate systems (not this form)</h3><ul>' +
-      '<li><strong>Not a TA / ASE Employment Evaluation:</strong> Do not evaluate paid TA or RA teaching duties here. TA evaluations arrive in a separate purple email and form.</li>' +
+      '<p>Write brief academic coursework notes on Anthropology graduate students enrolled in <strong>' + esc(page.offering) + ' (' + esc(page.quarter) + ')</strong> for credit: one thing they did well and one concrete next step.</p>' +
+      '<p class="muted" style="font-size:13px">Each student reads these notes with your name on them after Graduate Program Coordinator (GPC) review (part of their FERPA education record). Focus on coursework — no course grades, health, or personal details.</p>' +
+      '<details class="cf-scope-details"><summary>Separate systems (TA Evals &amp; Annual Reviews)</summary>' +
+      '<ul>' +
+      '<li><strong>Not a TA / Academic Student Employee (ASE) Employment Evaluation:</strong> Do not evaluate paid TA or RA teaching duties here. TA evaluations arrive in a separate purple email and form.</li>' +
       '<li><strong>Not a Graduate Student Annual Review:</strong> Faculty advisors evaluate overall degree progress separately (deep navy form).</li>' +
-      '<li><strong>No grades or personal details:</strong> Do not include course grades, health, or personal circumstances. If those matter, tick "follow up" and talk to the GPC.</li>' +
-      '</ul></div></div>' +
+      '<li><strong>No grades or personal details:</strong> If non-coursework concerns matter, tick the follow-up box below to speak with the GPC.</li>' +
+      '</ul></details>' +
       (hideNotMine ? '' : '<p class="scope-foot">Did not teach ' + esc(page.offering) + ', or listed only as a TA supervisor? <a href="#" id="notMineLink">Report wrong course</a>.</p>') +
       '</div>';
   }
@@ -122,7 +212,7 @@
     var dis = s.editable && !page.readOnlyLock && !page.viewOnly && !isReplaced ? '' : ' disabled';
     var id = 's' + i;
     var levels = function (key, label) {
-      return '<label for="' + id + key + '">' + esc(label) + ' <span class="help">Relative to the student\'s stage in their graduate program</span></label><select id="' + id + key + '" data-f="' + key + '"' + dis + '><option value="">Choose…</option>' +
+      return '<label for="' + id + key + '">' + esc(label) + '</label><select id="' + id + key + '" data-f="' + key + '"' + dis + '><option value="">Choose…</option>' +
         page.levels.map(function (l) { return '<option' + (l === s[key] ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') + '</select>';
     };
     var radio = function (val, label) {
@@ -136,13 +226,15 @@
       '<fieldset><legend>Did you have enough contact with their coursework to comment?</legend>' + radio('enough', 'Enough contact to comment') +
       radio('not_enough', 'Not enough contact (e.g. in a big class)') + (s.isAdvisee ? radio('covered', 'Covered in my annual review (you are this student\'s advisor)') : '') + '</fieldset>' +
       '<div data-details style="' + (s.contact === 'enough' ? '' : 'display:none') + '">' +
-      '<div class="grid2"><div>' + levels('written', 'Written work submitted by the student') + '</div><div>' + levels('discussion', 'Student\'s contribution to class discussion and quality of their presentations, if any') + '</div></div>' +
-      levels('literature', 'Command of literature, theory or methods relevant to the course') +
-      '<label for="' + id + 'st">One thing this student did well in this course, with an example</label><textarea id="' + id + 'st" maxlength="500" data-f="strength"' + dis + '>' + esc(s.strength) + '</textarea><div class="counter"></div>' +
-      '<label for="' + id + 'ns">The one thing that would most strengthen their work next, and how they could do it</label><textarea id="' + id + 'ns" maxlength="500" data-f="nextStep"' + dis + '>' + esc(s.nextStep) + '</textarea><div class="counter"></div>' +
-      '<label class="radio"><input type="checkbox" data-f="followup"' + (s.followup ? ' checked' : '') + dis + '> I\'d like the GPC to follow up with this student this quarter</label>' +
+      '<div class="cf-stage-note"><span>Coursework levels: <strong>Relative to the student\'s stage in their graduate program</strong></span>' +
+      '<button type="button" class="uw-help-dot" aria-label="About stage-relative levels" data-tip="Rate each area relative to what is expected at this student\'s current stage (first-year MA/PhD vs. advanced PhD candidate). Levels are never averaged or compared across students or instructors.">?</button></div>' +
+      '<div class="cf-levels-grid"><div>' + levels('written', 'Written work submitted by the student') + '</div><div>' + levels('discussion', 'Class discussion and presentations, if any') + '</div></div>' +
+      levels('literature', 'Command of literature, theory, or methods relevant to the course') +
+      '<label for="' + id + 'st">One thing this student did well in this course, with an example <span class="uw-aud shared" data-tip="Shared with the student and their advisor after the GPC checks it">Student &amp; advisor</span></label><textarea id="' + id + 'st" maxlength="500" data-f="strength"' + dis + '>' + esc(s.strength) + '</textarea><div class="counter"></div>' +
+      '<label for="' + id + 'ns">The one thing that would most strengthen their work next, and how they could do it <span class="uw-aud shared" data-tip="Shared with the student and their advisor after the GPC checks it">Student &amp; advisor</span></label><textarea id="' + id + 'ns" maxlength="500" data-f="nextStep"' + dis + '>' + esc(s.nextStep) + '</textarea><div class="counter"></div>' +
+      '<label class="radio" style="margin-top:10px"><input type="checkbox" data-f="followup"' + (s.followup ? ' checked' : '') + dis + '> I\'d like the GPC to follow up with this student this quarter <span class="uw-aud gpc" data-tip="Your follow-up note goes to the GPC and advisor; the outcome summary of the follow-up conversation is shared with the student on their record.">🔒 Shared with GPC &amp; advisor — outcome shared with student</span></label>' +
       '<div data-fu style="' + (s.followup ? '' : 'display:none') + '"><label for="' + id + 'fu">What did you observe, and when? <span class="help">For example, missed submissions, or a pattern across the written work.</span></label>' +
-      '<textarea id="' + id + 'fu" maxlength="1000" data-f="followupNote"' + dis + '>' + esc(s.followupNote) + '</textarea></div>' +
+      '<textarea id="' + id + 'fu" maxlength="1000" data-f="followupNote"' + dis + '>' + esc(s.followupNote) + '</textarea><div class="counter"></div></div>' +
       '</div></section>';
   }
 
@@ -156,22 +248,36 @@
     document.title = 'Grad Student Course Feedback: ' + page.offering + ' · UW Anthropology';
     document.getElementById('title').textContent = 'Graduate Student Course Feedback: ' + page.offering;
     document.getElementById('sub').textContent = page.quarter + ' · Your role: Course Instructor' + (page.due ? ' · Due ' + page.due : '');
+    if (typeof uwSetHeaderChips === 'function') {
+      uwSetHeaderChips('hdrChips', { period: page.quarter || '', deadline: page.due ? ('Due ' + page.due) : '' });
+    }
     var isReplaced = page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED';
     var hasEditable = (page.students || []).some(function (s) { return s.editable; });
     var isFullyLocked = page.viewOnly || page.readOnlyLock || isReplaced || (page.closed && !hasEditable);
     var hideNotMine = page.viewOnly || page.readOnlyLock || isReplaced || page.closed;
-    var h = '';
-    if (page.viewOnly) h += '<div class="warnbox">You are viewing this page as the administrator. Only the instructors can change or submit it.</div>';
+    var stepIdx = page.status === 'SUBMITTED' ? 2 : (page.closed ? 3 : 1);
+    var cfSteps = [
+      { n: 1, label: 'Write Feedback' },
+      { n: 2, label: 'GPC Check' },
+      { n: 3, label: 'Released to Student & Advisor' }
+    ];
+    var h = '<ol class="uw-stepper" aria-label="Course Feedback progress">' + cfSteps.map(function (st) {
+      var cls = st.n < stepIdx ? ' class="is-done"' : '';
+      var cur = st.n === stepIdx ? ' aria-current="step"' : '';
+      return '<li' + cls + cur + '><span class="st-num">' + (st.n < stepIdx ? '✓' : st.n) + '</span><span>' + esc(st.label) + '</span></li>';
+    }).join('') + '</ol>';
+    if (page.viewOnly) h += '<div class="warnbox">You are viewing this page as department staff. Only the instructors can change or submit it.</div>';
     if (page.readOnlyLock) h += '<div class="warnbox">' + esc(page.lockOwner) + ' is editing this shared page. It will open for you when they finish (within 30 minutes).</div>';
     if (isReplaced) {
       h += '<div class="warnbox">This page was marked \'Not my course\' and closed.</div>';
     } else if (page.closed) {
-      h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the GPC returned to you.' : 'This page has closed.') + '</div>';
+      h += '<div class="warnbox">' + (hasEditable ? 'This page has closed. You can still revise any comment the Graduate Program Coordinator (GPC) returned to you.' : 'This page has closed.') + '</div>';
     } else if (page.status === 'SUBMITTED') {
       h += '<div class="note" id="submittedBanner">Your feedback for ' + esc(page.offering) + ' is submitted. You can edit and press Update Previous Submission until ' + esc(page.due || 'the page closes') + '.</div>';
     } else {
       h += '<div class="note" id="submittedBanner" style="display:none"></div>';
     }
+    h += '<div id="cfNextStepsBox"></div>';
     h += '<div id="draftRestoredBanner" class="note" style="display:none"></div>';
     h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
     h += page.students.map(function (s, i) { return studentBlock(s, i, isReplaced); }).join('');
@@ -181,17 +287,18 @@
       { value: 'over 15', label: 'over 15 minutes' }
     ];
     h += '<section class="card"><label for="sig">Type your name to sign this Graduate Student Course Feedback for ' + esc(page.offering) + '</label><input type="text" id="sig" value="' + esc(page.signature) + '">' +
-      '<label for="mins">How long did this take? <span class="help">Optional</span></label><select id="mins"><option value="">Choose…</option>' +
+      '<label for="mins">How long did this take? <span class="uw-aud opt">Optional</span></label><select id="mins"><option value="">Choose…</option>' +
       minOpts.map(function (m) { return '<option value="' + esc(m.value) + '"' + (m.value === page.minutes ? ' selected' : '') + '>' + esc(m.label) + '</option>'; }).join('') + '</select></section>';
-    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(submitBtnLabel()) + '</button><div id="msg" role="status" aria-live="polite"></div></div>' +
+    h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(submitBtnLabel()) + '</button><div id="msg" role="status" aria-live="polite"></div><span id="cfAutosaveStamp" class="muted" style="font-size:12px" aria-live="polite"></span><span id="cfCompletionPill" class="pill cf-prog-pill" aria-live="polite"></span></div>' +
       '<p class="muted">Save draft keeps comments you have not submitted yet. To change a comment you have already submitted, edit it and press Update Previous Submission.</p>';
     document.getElementById('main').innerHTML = h;
     var main = document.getElementById('main');
     var nmLink = document.getElementById('notMineLink');
     if (nmLink) nmLink.onclick = function (e) { e.preventDefault(); notMine(); };
-    main.oninput = function () { dirty = true; if (!isFullyLocked) saveLocalDraftDebounced(); };
+    main.oninput = function () { dirty = true; if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main); updateCompletionPill(); if (!isFullyLocked) { saveLocalDraftDebounced(); scheduleServerDraftSave(); } };
     main.onchange = function (e) {
       dirty = true;
+      if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main);
       var card = e.target.closest('[data-student]');
       if (card) {
         if (e.target.getAttribute('data-f') === 'contact') {
@@ -206,7 +313,8 @@
         }
         if (e.target.getAttribute('data-f') === 'followup') card.querySelector('[data-fu]').style.display = e.target.checked ? '' : 'none';
       }
-      if (!isFullyLocked) saveLocalDraftDebounced();
+      updateCompletionPill();
+      if (!isFullyLocked) { saveLocalDraftDebounced(); scheduleServerDraftSave(); }
     };
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
       var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
@@ -223,6 +331,7 @@
     } else if (page.closed && hasEditable) {
       document.getElementById('save').disabled = true;
     }
+    updateCompletionPill();
     restoreLocalDraftIfPresent(isFullyLocked);
   }
 
@@ -258,7 +367,67 @@
     }
   }
 
+  function validateBeforeSubmit() {
+    var main = document.getElementById('main');
+    if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(main);
+    var firstBad = null;
+    var problems = [];
+    document.querySelectorAll('[data-student]').forEach(function (card) {
+      var anyEnabled = card.querySelector('input[data-f="contact"]:not(:disabled)');
+      if (!anyEnabled) return;
+      var contactEl = card.querySelector('input[data-f="contact"]:checked');
+      var contact = contactEl ? contactEl.value : '';
+      if (!contact) {
+        problems.push('Choose contact level for every student');
+        var fs = card.querySelector('fieldset');
+        if (fs && typeof uwShowFieldError === 'function') uwShowFieldError(fs, 'Choose one option above');
+        if (!firstBad) firstBad = fs || anyEnabled;
+        return;
+      }
+      if (contact === 'enough') {
+        ['written', 'discussion', 'literature'].forEach(function (k) {
+          var el = card.querySelector('[data-f="' + k + '"]');
+          if (el && !el.value) {
+            problems.push('Select all three coursework levels');
+            if (typeof uwShowFieldError === 'function') uwShowFieldError(el, 'Choose a level');
+            if (!firstBad) firstBad = el;
+          }
+        });
+        ['strength', 'nextStep'].forEach(function (k) {
+          var el = card.querySelector('[data-f="' + k + '"]');
+          if (el && !String(el.value || '').trim()) {
+            problems.push('Complete both coursework comments');
+            if (typeof uwShowFieldError === 'function') uwShowFieldError(el, 'Required');
+            if (!firstBad) firstBad = el;
+          }
+        });
+        var fuChk = card.querySelector('[data-f="followup"]');
+        var fuNote = card.querySelector('[data-f="followupNote"]');
+        if (fuChk && fuChk.checked && fuNote && !String(fuNote.value || '').trim()) {
+          problems.push('Describe what you observed for follow-up');
+          if (typeof uwShowFieldError === 'function') uwShowFieldError(fuNote, 'Required when requesting follow-up');
+          if (!firstBad) firstBad = fuNote;
+        }
+      }
+    });
+    var sig = document.getElementById('sig');
+    if (sig && !sig.disabled && !String(sig.value || '').trim()) {
+      problems.push('Type your name to sign');
+      if (typeof uwShowFieldError === 'function') uwShowFieldError(sig, 'Type your name to sign');
+      if (!firstBad) firstBad = sig;
+    }
+    if (problems.length) {
+      if (firstBad && firstBad.scrollIntoView) firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (firstBad && firstBad.focus) firstBad.focus();
+      say('Please fix the highlighted fields before submitting.', 'bad');
+      uwToast('Please fix the highlighted fields before submitting.', { type: 'bad' });
+      return false;
+    }
+    return true;
+  }
+
   function send(final) {
+    if (final && !validateBeforeSubmit()) return;
     var saveBtn = document.getElementById('save');
     var submitBtn = document.getElementById('submit');
     var saveWasDisabled = saveBtn.disabled;
@@ -285,10 +454,27 @@
           say('Thank you. Your Graduate Student Course Feedback for ' + page.offering + ' (' + page.quarter + ') is ' + (isUpdate ? 'updated' : 'submitted') + '. You can edit it until ' + (page.due || 'the page closes') + '.', 'ok');
         }
         submitBtn.setAttribute('data-orig-label', submitBtnLabel());
+        var nxt = document.getElementById('cfNextStepsBox');
+        if (nxt) {
+          nxt.innerHTML = '<div class="uw-next-card"><strong>Feedback ' + (isUpdate ? 'updated' : 'submitted') + ' — what happens next:</strong>' +
+            '<ol style="margin:6px 0 0;padding-left:20px">' +
+            '<li>The Graduate Program Coordinator (GPC) completes a brief 4-point check on each comment (and only contacts you if a wording clarification is needed).</li>' +
+            '<li>On the quarter\'s release date, comments are released to each student and their faculty advisor.</li>' +
+            (page.closed ? '' : '<li>You can still edit and press <strong>Update Previous Submission</strong> on this page until <strong>' + esc(page.due || 'the page closes') + '</strong>.</li>') +
+            '</ol></div>';
+          if (nxt.scrollIntoView) nxt.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        uwToast('Course feedback ' + (isUpdate ? 'updated' : 'submitted') + ' for ' + page.offering + '.', { type: 'ok' });
       } else {
+        var clock = typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(new Date()) : '';
+        setAutosaveStamp('Draft saved on server' + (clock ? (' at ' + clock) : ''));
         say('Draft saved.' + skippedNote, 'ok');
+        uwToast('Draft saved.', { type: 'ok', duration: 3500 });
       }
-    }).catch(function (e) { say(e.message, 'bad'); })
+    }).catch(function (e) {
+      say(e.message, 'bad');
+      uwToast(e.message, { type: 'bad' });
+    })
       .then(function () {
         setBtnBusy(submitBtn, false);
         setBtnBusy(saveBtn, false);
@@ -303,7 +489,7 @@
     document.getElementById('title').textContent = 'Graduate Student Course Feedback: Not Your Course?';
     document.getElementById('sub').textContent = page && page.quarter ? page.offering + ' · ' + page.quarter : 'Report an incorrect instructor assignment';
     document.getElementById('main').innerHTML = '<div class="card"><p>Thank you for telling us that you did not teach ' + esc(courseLabel) + (page && page.quarter ? ' (' + esc(page.quarter) + ')' : '') + ' for Graduate Student Course Feedback. If you know who taught it, add their name and we will send the course feedback page to them.</p>' +
-      '<label for="who">Who taught it? <span class="help">Optional</span></label><input type="text" id="who">' +
+      '<label for="who">Who taught it? <span class="uw-aud opt">Optional</span></label><input type="text" id="who">' +
       '<button class="primary" id="send">Report Wrong Course</button>' +
       (page ? '<button type="button" id="back">Back to course feedback form</button>' : '') +
       '<div id="msg" role="status" aria-live="polite"></div></div>';
@@ -317,7 +503,7 @@
       say('Reporting…');
       call('notMyCourse', DATA.token, document.getElementById('who').value).then(function () {
         dirty = false;
-        document.getElementById('main').innerHTML = '<div class="card"><p>Thank you. We have closed this Graduate Student Course Feedback page and will send it to the right instructor. There is nothing more you need to do.</p></div>';
+        document.getElementById('main').innerHTML = '<div class="uw-next-card"><strong>Reported — thank you.</strong> We have closed this Graduate Student Course Feedback page and will send it to the right instructor. There is nothing more you need to do.</div>';
       }).catch(function (e) {
         setBtnBusy(btn, false);
         btn.disabled = false;
@@ -328,12 +514,29 @@
   }
 
   call('loadFeedbackPage', DATA.token).then(function (p) {
-    if (p.error) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(p.error) + '</div>'; return; }
+    if (p.error) {
+      if (typeof uwRenderParticipantError === 'function') {
+        uwRenderParticipantError('main', p.errorContext || { title: 'Cannot open course feedback link', message: p.error });
+      } else {
+        document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(p.error) + '</div>';
+      }
+      return;
+    }
     page = p;
     var isReplaced = page.status === 'NOT_MY_COURSE' || page.status === 'REISSUED';
     if (DATA.notMine && !isReplaced && !page.closed && !page.viewOnly && !page.readOnlyLock) notMine();
     else render();
-  }).catch(function (e) { document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>'; });
+  }).catch(function (e) {
+    if (typeof uwRenderParticipantError === 'function') {
+      call('getGprAccessErrorContext', 'feedback', DATA.token).then(function (ctx) {
+        uwRenderParticipantError('main', Object.assign({ message: e.message }, ctx || {}));
+      }).catch(function () {
+        uwRenderParticipantError('main', { title: 'Cannot open course feedback link', message: e.message });
+      });
+    } else {
+      document.getElementById('main').innerHTML = '<div class="warnbox">' + esc(e.message) + '</div>';
+    }
+  });
 </script>
 </body>
 </html>

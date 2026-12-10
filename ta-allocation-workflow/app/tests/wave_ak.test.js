@@ -171,11 +171,11 @@ test('AK3: buildUnifiedStudentDirectory_ & StudentProfilePage directory + quick-
   assert(profHtml.includes('.getUnifiedStudentDirectory()'));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes("Graduate Student Directory (Unified Profiles)") && launchHtml.includes("?view=student-profile"));
+  assert(launchHtml.includes("{ label: 'Students', url: appUrl + '?view=student-profile'"));
 
   const gprAdv = fs.readFileSync(path.join(gprAppDir, 'AdvisingService.gs'), 'utf8');
   const gprTodos = fs.readFileSync(path.join(gprAppDir, 'GpaTodosPage.html'), 'utf8');
-  const taTodos = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const taTodos = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   assert(gprAdv.includes('taStudentDirectoryUrl:'));
   assert(gprTodos.includes('id="lnkStudentDir"') && taTodos.includes('id="lnkStudentDir"'));
 });

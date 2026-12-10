@@ -341,9 +341,9 @@ test('Q3: applySafeModeEmailGuard_ redirects To to GPC_EMAIL, strips CC, and tag
   assert.strictEqual(guarded.redirected, true);
   assert.strictEqual(guarded.to, 'bmarwick@uw.edu');
   assert.strictEqual(guarded.cc, '');
-  assert(guarded.subject.startsWith('[DRY-RUN: would send to student@uw.edu cc:prof@uw.edu] '));
-  assert(guarded.body.includes('[DRY-RUN: would send to student@uw.edu cc:prof@uw.edu]'));
-  assert(guarded.htmlBody.includes('Safe-mode email lock redirected'));
+  assert(guarded.subject.startsWith('[SAFE MODE: would send to student@uw.edu cc:prof@uw.edu] '));
+  assert(guarded.body.includes('[SAFE MODE: would send to student@uw.edu cc:prof@uw.edu]'));
+  assert(guarded.htmlBody.includes('Safe Mode redirected'));
 
   // Pass-through when live
   const liveSettings = { GPC_EMAIL: 'bmarwick@uw.edu', SAFE_MODE_EMAIL_ONLY: 'FALSE', ACTIVE_CYCLE_ID: '2027-28' };
@@ -392,7 +392,8 @@ test('Q6 & Q1/Q2 UI: WorkbenchPage.html wires 3 tabs, Tufte SVGs, expandable poo
   assert(wbHtml.includes('aria-expanded='), 'Course Fill rows must be click-to-expand with aria-expanded');
   assert(wbHtml.includes('assignCandidateToCourseSlot'), 'Expanded pool must call assignCandidateToCourseSlot');
   assert(wbHtml.includes('svgPriorTaHistogram') && wbHtml.includes('svgSeniorityAppointedChart'), 'Allocation Summary must render minimalist Tufte inline SVGs');
-  assert(wbHtml.includes('safeModeBanner') && wbHtml.includes('DRY-RUN SAFE MODE ACTIVE'), 'Workbench must display sticky safe-mode banner');
+  // Wave AS Part 2: the banner reads "Safe Mode is on: ..." instead of "DRY-RUN SAFE MODE ACTIVE".
+  assert(wbHtml.includes('safeModeBanner') && wbHtml.includes('<span id="safeModeBannerText">Safe Mode is on: emails go to the Graduate Program Coordinator only, with nobody copied.'),'Workbench must display sticky safe-mode banner');
   assert(wbHtml.includes('Decline_Reason'), 'Workbench must display structured Decline_Reason on declined rows');
 });
 
@@ -417,7 +418,7 @@ test('Q7: validateDeclinePayload_ & composeDeclineAlertEmail_ enforce structured
   );
   assert(alert.body.includes('Decline reason: ' + extReason));
   assert(alert.body.includes('NSF GRFP AUT27-SPR28'));
-  assert(alert.body.includes('Funding_Exception_Note'), 'External funding decline alert must remind GPC to update Funding_Exception_Note');
+  assert(alert.body.includes('funding exception note'), 'External funding decline alert must remind GPC to update the funding exception note');
 });
 
 test('Q7 UI: OfferConfirmPage.html & StudentProfilePage.html wire inline 5-reason decline panel and Decline_Reason column', () => {
@@ -426,10 +427,10 @@ test('Q7 UI: OfferConfirmPage.html & StudentProfilePage.html wire inline 5-reaso
   const launchHtml = fs.readFileSync(path.resolve(__dirname, '../LaunchPage.html'), 'utf8');
 
   assert(offerHtml.includes('Obtained funding from elsewhere (fellowship, RA, grant, external TA)'));
-  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'ACCEPTED', note, '')"));
-  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'DECLINED', details, reason)"));
+  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'ACCEPTED', note, '', actingAsStaff)"));
+  assert(offerHtml.includes("respondToTaOffer(TOKEN, 'DECLINED', details, reason, actingAsStaff)"));
   assert(profHtml.includes('Decline Reason') && profHtml.includes('o.Decline_Reason'));
-  assert(launchHtml.includes('safeModeBanner') && launchHtml.includes('DRY-RUN SAFE MODE ACTIVE'));
+  assert(launchHtml.includes('safeModeBanner') && launchHtml.includes("'SAFE MODE IS ON for academic year '"));
 });
 
 // ---------------------------------------------------------------------------

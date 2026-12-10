@@ -119,6 +119,8 @@ test('E-ASE-2: WebApp passes initialSection and all 4 caller pages link only to 
       let code = m[1];
       if (f === 'StudentProfilePage.html' && m[2]) code = m[2];
       if (code === 'encodeURIComponent' || code.includes('+')) return;
+      // Launch has its own ?section= deep links (not ASE Document sections); skip those.
+      if (['mygrad-sync', 'submygrad', 'fundingledger', 'eval-deadlines'].includes(code)) return;
       const aid = ase.aseSectionAnchorId_(decodeURIComponent(code));
       const ok = anchorSet.has(aid) || (aid === 'ase-sec-ib' && anchorSet.has('ase-sec-c2'));
       assert(ok, f + ' links to unresolvable ASE section "' + code + '" -> ' + aid);
@@ -294,8 +296,10 @@ test('E-BATCH-2: planBatchEmailSend_ deduplicates IDs, infers TA-1 vs TA-2, and 
 // ---------------------------------------------------------------------------
 test('E-WB-1: WorkbenchPage removes underscore GPC_Notes label, moves metadata to Assigned TA, wires batch controls & MyGrad Transcript links', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('Editable Assignments (with Persistent GPC Notes)'));
-  assert(wbHtml.includes('<th>GPC Notes</th>'));
+  // Wave AS Part 2: the card heading matches its tab label ("Assignments").
+  assert(wbHtml.includes('<h2 style="margin:0;font-size:17px">Assignments</h2>'));
+  // Wave AS Part 2: the "GPC Notes" column is headed "Coordinator notes".
+  assert(wbHtml.includes('<th>Coordinator notes</th>'));
   assert(!wbHtml.includes('<th>GPC_Notes</th>'), 'UI column header must say GPC Notes without underscore');
   assert(wbHtml.includes('Prior TA: '), 'Assigned TA cell must show prior TA count');
   assert(wbHtml.includes('MyGrad Transcript →'), 'Workbench must show direct MyGrad Transcript links');
@@ -553,7 +557,7 @@ test('E-DOC-1: ta-allocation-workflow/README.md preserves #privacy-policy and fo
 // ---------------------------------------------------------------------------
 test('E-GUARD-1: All 10 web HTML pages keep UW Husky palette with zero 999px pills; outgoing emails stay warm ochre #8A5A00', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML files');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML files');
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -587,7 +591,7 @@ test('E-GUARD-2: All .gs files, bookmarklet-mygrad-table-audit.js, and all 10 HT
   new vm.Script(bkSrc, { filename: 'bookmarklet-mygrad-table-audit.js' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];

@@ -56,9 +56,11 @@ test('Y1: LaunchPage.html .hdr-eyebrow-row and WebApp.gs Restricted View render 
   const titleStart = launchHtml.indexOf('class="hdr-title-row"');
   assert(eyebrowStart !== -1 && titleStart > eyebrowStart);
   const eyebrowChunk = launchHtml.slice(eyebrowStart, titleStart);
-  assert(eyebrowChunk.includes('id="signOutLink"'), 'LaunchPage .hdr-eyebrow-row must contain #signOutLink');
-  assert(eyebrowChunk.includes('href="https://accounts.google.com/Logout"') && eyebrowChunk.includes('target="_top"'));
-  assert(eyebrowChunk.includes('>Sign out</a>') && eyebrowChunk.includes('data-tip=') && eyebrowChunk.includes('aria-label='));
+  // Wave AQ3: the Sign out link moved from the Launch header into the shared top banner.
+  assert(!eyebrowChunk.includes('id="signOutLink"') && !eyebrowChunk.includes('Signed in as'), 'LaunchPage header must leave the account to the top banner');
+  assert(launchHtml.includes("<?!= renderTaAdminNav_('launch', viewerEmail, cycleId, activeCycleId) ?>"), 'LaunchPage draws the top banner');
+  const bannerSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert(bannerSrc.includes('<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google in this browser">Sign out</a>'), 'The top banner carries the Sign out link with a tooltip');
 
   // Execute WebApp.gs doGet for non-admin accessing restricted admin view
   const webAppSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
@@ -77,13 +79,20 @@ test('Y1: LaunchPage.html .hdr-eyebrow-row and WebApp.gs Restricted View render 
         return { setTitle: () => ({}) };
       },
       createTemplateFromFile: () => { throw new Error('Should not load admin template for non-admin'); }
+    },
+    parseUwEmailList_: cfg.parseUwEmailList_,
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} })
     }
   };
   vm.runInNewContext(webAppSrc, waCtx, { filename: 'WebApp.gs' });
   waCtx.doGet({ parameter: { view: 'launch' } });
-  assert(restrictedHtml.includes('Signed in as <strong>student@uw.edu</strong>'), 'Restricted View must display Signed in as');
+  // Wave AQ4: the restricted view is now the shared "not available to your role" page.
+  assert(restrictedHtml.includes('This page is not available to your role'), 'Restricted View must say the page is not available to this role');
+  assert(restrictedHtml.includes('You are signed in as <strong>student@uw.edu</strong>'), 'Restricted View must name the signed-in account');
   assert(restrictedHtml.includes('https://accounts.google.com/Logout') && restrictedHtml.includes('target="_top"') && restrictedHtml.includes('>Sign out</a>'),
-    'Restricted View must include Sign out link right beside Signed in as');
+    'Restricted View must include a Sign out link');
+  assert(restrictedHtml.includes('>Switch account</a>') && restrictedHtml.includes('mailto:gpc@uw.edu'), 'Restricted View must offer Switch account and name who to contact');
 });
 
 // ---------------------------------------------------------------------------
@@ -222,7 +231,9 @@ test('Y2b: getWorkbenchData and getLaunchDashboardData redirect promoted -DRYRUN
 
   // HTML banner checks on WorkbenchPage & LaunchPage
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  assert(wbHtml.includes('id="safeModeBannerText"') && wbHtml.includes('d.promotedFromCycleId') && wbHtml.includes('automatically switched to live'));
+  // Wave AS Part 2: "Workbench has automatically switched to live <id>" reads "was promoted to the live academic year <year>. The Workbench now shows <year>."
+  assert(wbHtml.includes('id="safeModeBannerText"') && wbHtml.includes('d.promotedFromCycleId') &&
+    wbHtml.includes("setActionBanner('ok', yearName(d.promotedFromCycleId) + ' was promoted to the live academic year ' + yearName(ACTIVE_CYCLE_ID) + '. The Workbench now shows ' + yearName(ACTIVE_CYCLE_ID) + '.');"));
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('d.promotedFromCycleId') && launchHtml.includes('was promoted to live'));
@@ -233,7 +244,7 @@ test('Y2b: getWorkbenchData and getLaunchDashboardData redirect promoted -DRYRUN
 // ---------------------------------------------------------------------------
 test('Y3: LaunchPage renders read-only #cycleEvalDatesReadOnly mini-table (zero <input>) with 3 quarters and Edit in Step 8 jump link', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  const datesCardIdx = launchHtml.indexOf('Cycle Dates &amp; Contract Starts');
+  const datesCardIdx = launchHtml.indexOf('Academic Year Dates &amp; Contract Starts');
   assert(datesCardIdx !== -1);
   const datesCardChunk = launchHtml.slice(datesCardIdx, datesCardIdx + 4200);
   assert(datesCardChunk.includes('id="cycleEvalDatesReadOnly"'), '#cycleEvalDatesReadOnly must sit inside Cycle Dates & Contract Starts');
@@ -391,6 +402,8 @@ test('Y4b: LaunchPage renderWorkflowStageTable & setWorkflowQuarterFilter group 
     document: { getElementById: (id) => id === 'workflowStageBody' ? tbody : null },
     workbenchUrl: (u, c) => u + '?view=workbench&cycle=' + c,
     buildTaskExpandedHtml: () => '',
+    restoreKeptPanelFieldEdits: () => {},
+    keepOnePrimaryButtonPerTask: () => {},
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     tipAttrs: t => ' data-tip="' + String(t).replace(/"/g, '&quot;') + '" aria-label="' + String(t).replace(/"/g, '&quot;') + '"'
   };
@@ -398,8 +411,8 @@ test('Y4b: LaunchPage renderWorkflowStageTable & setWorkflowQuarterFilter group 
 
   // Initial ALL view
   ctx.renderWorkflowStageTable(dashObj);
-  assert(tbody.innerHTML.includes('wf-group-annual') && tbody.innerHTML.includes('Annual Cycle'));
-  assert(tbody.innerHTML.includes('wf-group-quarterly') && tbody.innerHTML.includes('Quarterly Operations'));
+  assert(tbody.innerHTML.includes('wf-group-annual') && tbody.innerHTML.includes('Annual Tasks'));
+  assert(tbody.innerHTML.includes('wf-group-quarterly') && tbody.innerHTML.includes('Quarterly Tasks'));
   assert(tbody.innerHTML.includes('id="wfQuarterlyFilterBar"') && tbody.innerHTML.includes('AUT26') && tbody.innerHTML.includes('WIN27') && tbody.innerHTML.includes('SPR27'));
   assert(tbody.innerHTML.includes('A1:') && tbody.innerHTML.includes('A5:') && tbody.innerHTML.includes('Q1:') && tbody.innerHTML.includes('Q3:'));
   assert(tbody.innerHTML.includes('All-quarter JD summary'));
@@ -440,7 +453,7 @@ test('Y-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across al
 // ---------------------------------------------------------------------------
 test('Y-GUARD-2: All 12 TA HTML pages pass zero Tufte, Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/tufte/i.test(html), f + ' contains banned "tufte" text');

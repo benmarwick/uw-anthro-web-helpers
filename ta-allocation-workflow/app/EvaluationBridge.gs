@@ -28,7 +28,7 @@ function assertCanPushToTaEvaluations_(settings, cycleOrId) {
        (cycleOrId && typeof cycleOrId === 'object' && String(cycleOrId.Status || '').toUpperCase().trim() === 'DRY_RUN') ||
        /-DRYRUN$/i.test(String(typeof cycleOrId === 'string' ? cycleOrId : ((cycleOrId && cycleOrId.Cycle_ID) || (settings && settings.ACTIVE_CYCLE_ID) || ''))));
   if (safeActive) {
-    throw new Error('Blocked by Safe Mode / Dry-Run Lock: cannot push dry-run or safe-mode assignments to the live TA Evaluation System.');
+    throw new Error('Not available in Safe Mode or a test academic year: assignments cannot be pushed to the live TA Evaluation spreadsheet.');
   }
 }
 
@@ -50,7 +50,7 @@ function pushQuarterToTaEvaluations(quarterInput) {
 
   const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
   const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
-  if (!evalSh) throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
+  if (!evalSh) throw new Error('Could not open the evaluations sheet in the TA Evaluation spreadsheet.');
 
   const evalData = evalSh.getDataRange().getValues();
   const evalHeaders = evalData[0].map(function (h) { return String(h || '').trim(); });
@@ -215,31 +215,31 @@ function checkTaEvaluationGoLiveReadiness_(cycle, settings, assignments, externa
     blockers.push('No target quarter specified for TA Evaluation push.');
   }
   if (safeModeActive) {
-    blockers.push('Safe Mode is active (SAFE_MODE_EMAIL_ONLY=TRUE or dry-run cycle); live TA Evaluation pushes are blocked.');
+    blockers.push('Safe Mode is on, or this is a test academic year, so nothing can be pushed to the live TA Evaluation spreadsheet.');
   }
   if (isDryRunCycle) {
-    blockers.push('Active cycle (' + cycleId + ') is a DRY_RUN cycle; switch to a live production cycle before pushing.');
+    blockers.push('Academic year ' + cycleId + ' is a test academic year. Switch to a live academic year before pushing.');
   }
   if (!String(s.TA_EVAL_SPREADSHEET_ID || '').trim()) {
-    blockers.push('TA_EVAL_SPREADSHEET_ID is not configured in Settings.');
+    blockers.push('The TA Evaluation spreadsheet is not set up yet (setting TA_EVAL_SPREADSHEET_ID).');
   }
   if (targetTerm && quarterRows.length === 0 && alreadyInLiveEval === 0) {
-    blockers.push('No active-cycle assignments found for ' + targetTerm + (cycleId ? (' in cycle ' + cycleId) : '') + '.');
+    blockers.push('No assignments found for ' + targetTerm + (cycleId ? (' in academic year ' + cycleId) : '') + '.');
   } else if (targetTerm && readyToPush === 0 && alreadyInLiveEval === 0 && quarterRows.length > 0) {
-    blockers.push('Zero assignments for ' + targetTerm + ' are eligible to push (rows must be OFFER_SENT, CHANGE_SENT, ACCEPTED, or ACTIVE with both TA_Email and Instructor_Email).');
+    blockers.push('No assignments for ' + targetTerm + ' can be pushed yet. An assignment must be offered, accepted or active, and must have both the TA and the instructor email address.');
   }
 
   if (proposedCount > 0) {
-    warnings.push(proposedCount + ' assignment(s) in ' + (targetTerm || 'this quarter') + ' are still PROPOSED, READY_TO_NOTIFY, or CHANGE_PENDING and will not be pushed.');
+    warnings.push(proposedCount + ' assignment(s) in ' + (targetTerm || 'this quarter') + ' are still proposed, ready to send or waiting on a change, and will not be pushed.');
   }
   if (missingEmailCount > 0) {
-    warnings.push(missingEmailCount + ' active assignment(s) in ' + (targetTerm || 'this quarter') + ' are missing TA_Email or Instructor_Email and will be skipped.');
+    warnings.push(missingEmailCount + ' active assignment(s) in ' + (targetTerm || 'this quarter') + ' are missing the TA or instructor email address and will be skipped.');
   }
   if (!weeklyRemindersEnabled) {
-    warnings.push('Weekly TA timesheet reminders are disabled (TIMESHEET_REMINDER_ENABLED=FALSE).');
+    warnings.push('Weekly TA timesheet reminders are turned off.');
   }
   if (alreadyInLiveEval > 0 && readyToPush === 0) {
-    warnings.push('All ' + alreadyInLiveEval + ' live evaluation row(s) for ' + (targetTerm || 'this quarter') + ' are already pushed to TA_Evaluations.');
+    warnings.push('All ' + alreadyInLiveEval + ' live evaluation(s) for ' + (targetTerm || 'this quarter') + ' have already been pushed to the TA Evaluation spreadsheet.');
   }
 
   return {
@@ -1681,18 +1681,87 @@ function readGradReviewPublicTables_() {
   return out;
 }
 
+/**
+ * Pure helper (Wave AP7): who may see Graduate Review content (annual reviews and
+ * instructor course feedback) inside a student profile.
+ *
+ * Only a Graduate Program Coordinator, and never for a student they advise or chair.
+ * This is the same recusal rule as gpcRecusedFor_ in the Graduate Review app, which
+ * is a separate Apps Script project, so the rule is repeated here with the same
+ * email parsing (split on commas, semicolons and spaces; trimmed; lower case).
+ *
+ * Fails closed: if the student's Graduate Review roster row, or its advisor and
+ * chair columns, cannot be read, recusal cannot be checked and nothing is shown.
+ *
+ * Returns { allowed: boolean, reason: '' | 'NOT_COORDINATOR' | 'RECUSED' | 'RECUSAL_UNKNOWN' }.
+ */
+function resolveGradReviewProfileAccess_(viewerEmail, settings, studentEmail, gradTables) {
+  const viewer = String(viewerEmail || '').trim().toLowerCase();
+  const target = String(studentEmail || '').trim().toLowerCase();
+  const viewerIsCoordinator = typeof isGpcEmail_ === 'function' ? Boolean(isGpcEmail_(viewer, settings)) : false;
+  if (!viewer || !viewerIsCoordinator) {
+    return { allowed: false, reason: 'NOT_COORDINATOR' };
+  }
+
+  const tables = gradTables || {};
+  const splitEmailList = function (value) {
+    return String(value || '').split(/[,;\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+  };
+  const hasRecusalColumns = function (row) {
+    return Boolean(row) &&
+      Object.prototype.hasOwnProperty.call(row, 'Advisor_Emails') &&
+      Object.prototype.hasOwnProperty.call(row, 'Chair_Email');
+  };
+  const rowNamesViewer = function (row) {
+    if (splitEmailList(row.Advisor_Emails).indexOf(viewer) !== -1) return true;
+    return String(row.Chair_Email || '').trim().toLowerCase() === viewer;
+  };
+
+  const studentRow = (tables.gradStudents || []).find(function (s) {
+    return String(s.Email || '').trim().toLowerCase() === target;
+  }) || null;
+  if (!hasRecusalColumns(studentRow)) {
+    return { allowed: false, reason: 'RECUSAL_UNKNOWN' };
+  }
+  if (rowNamesViewer(studentRow)) {
+    return { allowed: false, reason: 'RECUSED' };
+  }
+
+  const reviewRows = (tables.gradReviews || []).filter(function (r) {
+    return String(r.Student_Email || '').trim().toLowerCase() === target;
+  });
+  const recusedByReview = reviewRows.some(rowNamesViewer);
+  if (recusedByReview) {
+    return { allowed: false, reason: 'RECUSED' };
+  }
+  return { allowed: true, reason: '' };
+}
+
 function getUnifiedStudentProfile(studentEmail) {
   const actor = assertAdmin_();
   const emailLower = String(studentEmail || '').trim().toLowerCase();
   const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const appUrl = typeof getAppUrl_ === 'function' ? getAppUrl_() : '';
   const gradTables = readGradReviewPublicTables_();
+  // Wave AP7: review content is withheld on the server, before the profile is built,
+  // so it never reaches the browser of anyone who may not see it.
+  const gradReviewAccess = resolveGradReviewProfileAccess_(actor, settings, emailLower, gradTables);
   let midQuarterCheckIns = [];
   try {
     const checkInTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) || '';
     if (checkInTab) midQuarterCheckIns = readTabObjects_(checkInTab);
   } catch (e) {
     midQuarterCheckIns = [];
+  }
+  // Wave AP8: only the Graduate Program Coordinator and Graduate Program Advisor read what
+  // a TA wrote. For any other administrator the text is removed here, on the server.
+  const midQuarterResponsesVisible = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(actor, settings)
+    : false;
+  if (!midQuarterResponsesVisible) {
+    midQuarterCheckIns = typeof withholdMidQuarterResponseText_ === 'function'
+      ? withholdMidQuarterResponseText_(midQuarterCheckIns)
+      : [];
   }
 
   const applications = readTabObjects_(CONFIG.TABS.APPLICATIONS);
@@ -1731,10 +1800,12 @@ function getUnifiedStudentProfile(studentEmail) {
     taEvaluations: readExternalTaEvaluations_(),
     gradStudents: gradTables.gradStudents,
     gradInstructors: gradTables.gradInstructors,
-    gradReviews: gradTables.gradReviews,
-    gradCourseFeedback: gradTables.gradCourseFeedback,
-    gradFeedbackRecords: gradTables.gradFeedbackRecords
+    gradReviews: gradReviewAccess.allowed ? gradTables.gradReviews : [],
+    gradCourseFeedback: gradReviewAccess.allowed ? gradTables.gradCourseFeedback : [],
+    gradFeedbackRecords: gradReviewAccess.allowed ? gradTables.gradFeedbackRecords : []
   });
+  profile.gradReviewAccess = gradReviewAccess;
+  profile.midQuarterResponsesVisible = midQuarterResponsesVisible;
 
   // Wave AA4 + AA9 + AH2: Policy 3.7 Academic Performance and Progress documentation (stored in Grad Review advising spreadsheet)
   const readAdvRows = function (tabName) {
@@ -1787,7 +1858,8 @@ function getUnifiedStudentProfile(studentEmail) {
         notes: (canAccessGpaLog && typeof buildStudentGpaMeetingLog_ === 'function')
           ? buildStudentGpaMeetingLog_(noteRows, todoRows, emailLower)
           : [],
-        hiddenNotes: []
+        hiddenNotes: [],
+        deletedNotes: []
       };
 
   let masterSheetUrl = '';
@@ -1913,11 +1985,13 @@ function getUnifiedStudentProfile(studentEmail) {
   profile.policy37 = policy37;
   profile.advisorCommitteeAudit = advisorCommitteeAudit;
   profile.masterSheetLinks = masterSheetLinks;
-  const gradWebAppBase = String((settings && settings.GRAD_REVIEW_WEBAPP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEBAPP_URL) || '').trim().replace(/\/+$/, '');
+  // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
+  const gradWebAppBase = String((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL) || '').trim().replace(/\/+$/, '');
   profile.gpaMeetingLog = {
     canAccess: canAccessGpaLog,
     notes: gpaLogBundle.notes,
     hiddenNotes: gpaLogBundle.hiddenNotes,
+    deletedNotes: gpaLogBundle.deletedNotes || [],
     gpaTodosUrl: gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl ? (appUrl + '?view=gpa-todos') : '?view=gpa-todos'),
     sheetUrl: advisingSheetUrl
   };
@@ -2073,7 +2147,7 @@ function assertSafeModeSandboxAllowed_(settings, cycle) {
        String(c.Status || '').trim().toUpperCase() === 'DRY_RUN' ||
        /-DRYRUN$/i.test(String(c.Cycle_ID || s.ACTIVE_CYCLE_ID || '').trim()));
   if (!safeActive) {
-    throw new Error('Safe-Mode TA Evaluations Sandbox can only run when Safe Mode or a -DRYRUN cycle is active.');
+    throw new Error('The Safe Mode sandbox can only be used when Safe Mode is on or a test academic year is selected.');
   }
 }
 
@@ -3266,7 +3340,7 @@ function readExternalTaEvalSettings_(settingsOverride, evalSsOverride) {
   };
   if (!ssId && !evalSsOverride) return fallback;
   try {
-    const evalSs = evalSsOverride || SpreadsheetApp.openById(ssId);
+    const evalSs = evalSsOverride || (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'TA Evaluations') : SpreadsheetApp.openById(ssId));
     if (!evalSs) return fallback;
     const sh = evalSs.getSheetByName(TA_EVAL_SETTINGS_TAB_NAME_);
     if (!sh) return fallback;
@@ -3600,7 +3674,7 @@ function launchLiveTaEvaluationsFromApp(opts) {
 
   const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
   const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
-  if (!evalSh) throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
+  if (!evalSh) throw new Error('Could not open the evaluations sheet in the TA Evaluation spreadsheet.');
   if (evalSh.getLastRow() < 2) {
     return { ok: true, term: targetTerm, launched: 0, skippedCount: 0, skipped: [], items: [] };
   }
@@ -3778,7 +3852,7 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
   const evalSs = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
   const evalSh = evalSs.getSheetByName(settings.TA_EVAL_SHEET_NAME);
   if (!evalSh || evalSh.getLastRow() < 2) {
-    throw new Error('Could not open TA_Evaluations tab in TA Evaluation spreadsheet.');
+    throw new Error('Could not open the evaluations sheet in the TA Evaluation spreadsheet.');
   }
 
   const data = evalSh.getDataRange().getValues();
@@ -3989,7 +4063,7 @@ function saveLiveTaEvalDeadlineSettings(payload) {
 
   const clean = validateTaEvalDeadlineUpdate_(payload);
   const ssId = String(settings.TA_EVAL_SPREADSHEET_ID || CONFIG.TA_EVAL_SPREADSHEET_ID || '').trim();
-  if (!ssId) throw new Error('TA_EVAL_SPREADSHEET_ID is not configured.');
+  if (!ssId) throw new Error('The TA Evaluation spreadsheet is not set up yet (setting TA_EVAL_SPREADSHEET_ID).');
 
   const evalSs = SpreadsheetApp.openById(ssId);
   const beforeExt = readExternalTaEvalSettings_(settings, evalSs);
@@ -4646,6 +4720,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeYearsInProgram_,
     resolveQualifiedCoursesForStudent_,
     summarizeAnnualReviews_,
+    resolveGradReviewProfileAccess_,
     buildFundingTeachingTimeline_,
     validateSafeModeProfEval_,
     composeSafeModeEvalEmail_,

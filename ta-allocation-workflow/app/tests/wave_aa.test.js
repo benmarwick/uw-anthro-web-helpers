@@ -1,5 +1,5 @@
 /**
- * Wave AA Comprehensive Verification Suite (AA1 through AA9 + V8 Global Scope + 13-HTML Guards).
+ * Wave AA Comprehensive Verification Suite (AA1 through AA9 + V8 Global Scope + 12-HTML Guards).
  *
  * Covers:
  *   - AA1 + AA2 + AA3: LaunchPage A6 cleanup, Q3 secondary buttons, ?view=advisor link, GPA To-Do link
@@ -8,7 +8,7 @@
  *   - AA8: Per-quarter/per-course OEA ACM bar chart extraction, auto-parse, and on-demand OCR re-parse
  *   - AA9 (Z1): Policy 3.7 Academic Performance & Progress documentation, countdowns, emails, and high-consequence confirmation
  *   - Guard 1: Combined Apps Script V8 global scope compile across all 23 .gs files
- *   - Guard 2: Visual, a11y, zero-Tufte, single-tooltip, Wave-D, and inline-JS compile guards across all 13 HTML pages
+ *   - Guard 2: Visual, a11y, zero-Tufte, single-tooltip, Wave-D, and inline-JS compile guards across all 12 HTML pages
  */
 
 const assert = require('assert');
@@ -59,7 +59,7 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
   const a6Match = launchHtml.match(/else if \(t\.key === 'annualGradReview'\) \{([\s\S]*?)\} else if \(t\.key === 'jobDescriptions'\)/);
   assert(a6Match, 'Could not locate annualGradReview block in LaunchPage.html');
   const a6Block = a6Match[1];
-  assert(a6Block.includes('Open Program Stage (GPC Review)'), 'A6 must keep Open Program Stage (GPC Review)');
+  assert(a6Block.includes('>Open Annual Review ↗</a>'), 'A6 must keep the Open Annual Review button (Wave AR renamed Open Program Stage (GPC Review))');
   assert(a6Block.includes('Open Subfield Summary'), 'A6 must keep Open Subfield Summary');
   assert(!a6Block.includes('Open Student Roster'), 'AA1: A6 must omit Open Student Roster & Launch');
   assert(!a6Block.includes('grLinks.rosterUrl'), 'AA1: A6 must not link to grLinks.rosterUrl');
@@ -73,12 +73,12 @@ test('AA1 + AA2 + AA3: buildGradReviewLinks_ uses ?view=advisor; LaunchPage A6 o
   q3BtnClasses.forEach(cls => {
     assert.strictEqual(cls, 'class="btn secondary"', 'AA2: every Q3 button must use class="btn secondary"');
   });
-  assert(q3Block.includes('Open Review &amp; Release Queue'), 'Q3 must include Review & Release Queue');
-  assert(q3Block.includes('Open Roster &amp; Course Feedback Setup'), 'Q3 must include Roster & Course Feedback Setup');
-  assert(q3Block.includes('Open Read-Only Portal'), 'Q3 must include Read-Only Portal');
+  assert(q3Block.includes('>Open Release ↗</a>'), 'Q3 must include the Open Release button');
+  assert(q3Block.includes('>Open Roster ↗</a>'), 'Q3 must include the Open Roster button');
+  assert(q3Block.includes('>Open Read-Only Course Feedback ↗</a>'), 'Q3 must include the Open Read-Only Course Feedback button');
 
   // GPA Meeting To-Do List link on Launch
-  assert(launchHtml.includes('GPA Meeting To-Do List'), 'LaunchPage must link GPA Meeting To-Do List');
+  assert(launchHtml.includes("{ label: 'Advising To-Dos', url: res.gpaTodosUrl"), 'LaunchPage must link Advising To-Dos');
   assert(launchHtml.includes('?view=gpa-todos'), 'LaunchPage must reference ?view=gpa-todos');
   assert(launchGs.includes('gpaTodosUrl'), 'LaunchService must expose gpaTodosUrl');
 });
@@ -188,8 +188,14 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
 
   // WebApp.gs route gate
   const webAppJs = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
-  assert(webAppJs.includes("view === 'gpa-todos' && !isGpaOrGpcEmail_(email)"), 'WebApp.gs must strictly gate ?view=gpa-todos');
-  assert(webAppJs.includes("'gpa-todos'") && webAppJs.includes("'GpaTodosPage'"), 'WebApp.gs must map gpa-todos to GpaTodosPage');
+  // Wave AP7: the page now lives only in the Graduate Review app. TA Allocation forwards the old link,
+  // and the strict gate is the one in the Graduate Review router.
+  assert(webAppJs.includes("if (view === 'gpa-todos') {") && webAppJs.includes('renderAdvisingTodosMovedHtml_('), 'WebApp.gs must forward ?view=gpa-todos to the Graduate Review app');
+  assert(!webAppJs.includes("'GpaTodosPage'"), 'WebApp.gs must no longer map gpa-todos to a TA Allocation page');
+  const gradReviewWebAppJs = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'WebApp.gs'), 'utf8');
+  const gateStart = gradReviewWebAppJs.indexOf("if (view === 'gpa-todos') {");
+  const gateBlock = gradReviewWebAppJs.slice(gateStart, gateStart + 400);
+  assert(gateStart !== -1 && gateBlock.includes("if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);"), 'Graduate Review WebApp.gs must strictly gate ?view=gpa-todos');
 
   // NA placeholder helper
   ['', '   ', 'NA', 'na', 'N/A', 'n/a', 'n.a.', 'N.A', 'none', 'None'].forEach(v => {
@@ -306,10 +312,11 @@ test('AA5 + AA6 + AA7: isGpaOrGpcEmail_ strict gate, NA filtering, newest-first 
   assert(updatedCells.some(u => u.tabName === 'GPA_Todo_Items' && u.col === 'Status' && u.v === 'Completed'));
 
   // UI hooks in GpaTodosPage.html and StudentProfilePage.html
-  const todosHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const todosHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   assert(todosHtml.includes('Not started') && todosHtml.includes('In progress') && todosHtml.includes('Completed') && todosHtml.includes('All ('));
   assert(todosHtml.includes('onTodoStatusChange') && todosHtml.includes('updateGpaTodoStatus'));
-  assert(todosHtml.includes('MyGrad ↗') && todosHtml.includes('accounts.google.com/Logout'));
+  // Wave AP7: the Graduate Review copy has no sign-out link of its own (the shared top bar carries it).
+  assert(todosHtml.includes('MyGrad ↗'));
 
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
   assert(profHtml.includes('id="secGpaMeetingLog"') && profHtml.includes('id="btnSaveGpaNote"'), 'StudentProfilePage must render GPA Meeting Log section');
@@ -544,7 +551,8 @@ test('AA9: POLICY_37_STAGES_, summarizeStudentPolicy37_ countdown/overdue, compo
 
   // StudentProfilePage.html AA9 UI hooks
   const profHtml = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
-  assert(profHtml.includes('id="policy37TopBanner"'), 'StudentProfilePage must include #policy37TopBanner');
+  // Wave AS Part 3: the "needs attention" strip took the place of the Policy 3.7 banner and carries the same facts.
+  assert(profHtml.includes('id="attentionStrip"') && profHtml.includes("kind: 'policy37'"), 'StudentProfilePage must show an active Policy 3.7 action in the attention strip');
   assert(profHtml.includes('id="secPolicy37"'), 'StudentProfilePage must include #secPolicy37');
   assert(profHtml.includes('id="policy37ConfirmModal"'), 'StudentProfilePage must include #policy37ConfirmModal');
   assert(profHtml.includes('This is a potentially high-consequence action, please confirm you want to proceed.'),
@@ -566,12 +574,12 @@ test('Guard 1: Combined Apps Script V8 global scope compiles cleanly across all 
 });
 
 // ---------------------------------------------------------------------------
-// 7. Guard 2: Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & Script Guards Across All 13 HTML Pages
+// 7. Guard 2: Visual, A11y, Zero-Tufte, Single-Tooltip, Wave-D & Script Guards Across All 12 HTML Pages
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, and vm.Script compile guards', () => {
+test('Guard 2: All 12 HTML pages pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, zero-scriptlet-JSON, and vm.Script compile guards', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
-  assert(htmlFiles.includes('GpaTodosPage.html'), 'GpaTodosPage.html must be present');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
+  assert(!htmlFiles.includes('GpaTodosPage.html'), 'Wave AP7: the TA Allocation copy of GpaTodosPage.html is retired');
 
   for (const f of htmlFiles) {
     const text = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -597,9 +605,9 @@ test('Guard 2: All 13 HTML pages pass visual, a11y, zero-Tufte, zero-999px, sing
   const sumIdx = wbHtml.indexOf('function renderAllocationSummary()');
   assert(sumIdx !== -1 && !wbHtml.slice(sumIdx).includes('🟢') && !wbHtml.slice(sumIdx).includes('🔴'),
     'Wave D guard: zero green/red dots after renderAllocationSummary()');
-  const todosHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const todosHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   assert(!todosHtml.includes('🟢') && !todosHtml.includes('🔴'), 'GpaTodosPage.html must not use green/red circle emojis');
-  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html', 'GpaTodosPage.html'].forEach(f => {
+  ['LaunchPage.html', 'StudentProfilePage.html', 'TaEvalSandboxPage.html', 'FacultyUpdatePage.html', 'WorkbenchPage.html', 'StudentApplyPage.html', 'MidQuarterCheckInPage.html'].forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/Georgia|Times New Roman/i.test(html), f + ' must stay 100% sans-serif');
   });

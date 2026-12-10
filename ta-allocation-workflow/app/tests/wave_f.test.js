@@ -387,7 +387,7 @@ test('F14: LaunchPage header keeps only Refresh Status and moves Auto-Fill Instr
   assert(hdrMatch, 'Must find <header> in LaunchPage.html');
   assert(!hdrMatch[1].includes('Auto-Fill Instructors'), 'Header must NOT contain Auto-Fill Instructors button');
   assert(!hdrMatch[1].includes('autoFillInstrBtn'), 'Header must NOT contain #autoFillInstrBtn');
-  assert(hdrMatch[1].includes('Refresh Status'), 'Header must keep Refresh Status button');
+  assert(hdrMatch[1].includes('id="refreshStatusBtn"') && hdrMatch[1].includes('>Refresh <span id="refreshStatusAge"'), 'Header must keep the Refresh button');
 
   // Wave H5: Auto-Fill Instructors lives inside expandable Step 4 task row (no standalone Step 0 section)
   assert(html.includes('buildStep4ToolsHtml') && html.includes('subAutoFill'));
@@ -409,7 +409,7 @@ test('F-WIRE-1: WorkbenchPage JD Invite button matches JobDescriptionService.sen
 // ---------------------------------------------------------------------------
 test('F-GUARD-1: All 10 web HTML pages keep Husky #4B2E83/#85754D, zero 999px pills, and zero <?= JSON.stringify ?>', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(/#4B2E83/i.test(src), f + ' missing Husky purple #4B2E83');
@@ -435,7 +435,7 @@ test('F-GUARD-2: All .gs files, bookmarklet-mygrad-table-audit.js, and all 10 HT
   new vm.Script(bkSrc, { filename: 'bookmarklet-mygrad-table-audit.js' });
 
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13);
+  assert.strictEqual(htmlFiles.length, 12);
   htmlFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     const scripts = [...src.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)];

@@ -17,14 +17,14 @@ The app digitizes the department's paper [Academic Student Employee (ASE) Evalua
 - **Master spreadsheet:** <https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit>
 - **Web app (deployment):** <https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec>
 - **Apps Script project:** <https://script.google.com/home/projects/1_PrgQr69MHSwukvT4HNUIdcA03iaYlBtogtrDWvjA8F2lojDMZHX2NTu>
-- **Companion TA Allocation Launch Control Center (Q5):** [TA Allocation Q5 (Weekly Timesheets and TA Evaluations)](../ta-allocation-workflow/README.md) (pushes assignments, launches/reminds rows, edits `Settings` deadlines, and syncs signed PDFs)
+- **Companion TA Allocation Launch page (task Q5):** [TA Allocation Q5 (Weekly Timesheets and TA Evaluations)](../ta-allocation-workflow/README.md) (pushes assignments, launches/reminds rows, edits `Settings` deadlines, and syncs signed PDFs)
 - **Privacy policy:** [Privacy Policy](#privacy-policy)
 
 ------------------------------------------------------------------------
 
 ## Quick Start: Send Evaluations for a Quarter
 
-> **Using the TA Allocation system?** Most quarters you do not need to type rows manually here. In **Q5 (Weekly Timesheets and TA Evaluations)** of the [TA Allocation Launch Control Center](../ta-allocation-workflow/README.md), you can push confirmed assignments straight into `TA_Evaluations`, adjust the quarter's deadlines, launch pending invites, send reminders, and sync signed PDFs back. Use the spreadsheet steps below whenever you want to launch or troubleshoot directly in the master sheet.
+> **Using the TA Allocation system?** Most quarters you do not need to type rows manually here. In **Q5 (Weekly Timesheets and TA Evaluations)** on the [TA Allocation Launch page](../ta-allocation-workflow/README.md), you can push confirmed assignments straight into `TA_Evaluations`, adjust the quarter's deadlines, launch pending invites, send reminders, and sync signed PDFs back. Use the spreadsheet steps below whenever you want to launch or troubleshoot directly in the master sheet.
 
 ### Step 0. Confirm the Script Is Attached
 
@@ -57,9 +57,9 @@ Leave columns I to R empty. For a first-time trial run, add one row with `ADMIN_
 1. Choose **TA Evaluation System > Launch Selected Evaluation(s)**.
 2. **Launching sends every row marked `NOT_STARTED`, not only highlighted cells.** Rows with other statuses are skipped.
 3. The confirmation box reports how many rows launched, lists any skipped rows (non-`@uw.edu` address or identical instructor/TA address except for an `ADMIN_EMAIL` self-test), and flags any `Term` missing from the `Settings` quarter-end table.
-4. Each launched row moves to `PROF_EVAL_PENDING` and sends the instructor a minimalist plain-prose email (`[TA Evaluation]` subject, warm-ochre `#8A5A00` top rule, inline tokenized link, due date, time estimate `EVAL_MINUTES`, and policy links to UW EO 28, Graduate School Policy 5.1, and UAW ASE Contract Article 22). The web forms open with a UW purple (`#4B2E83`) banner and scope box.
+4. Each launched row moves to `PROF_EVAL_PENDING` and sends the instructor a minimalist plain-prose email (`[TA Evaluation]` subject, warm-ochre `#8A5A00` top rule, inline personal link, due date, time estimate `EVAL_MINUTES`, and policy links to UW EO 28, Graduate School Policy 5.1, and UAW ASE Contract Article 22). The web forms open with a UW purple (`#4B2E83`) banner and scope box.
 
-Due dates default to **14 / 7 / 0 days** before the quarter's last day of finals (`MIN_STEP_DAYS = 3` for late starts; `DUE_DAYS = 14` fallback for unknown or ended terms). Edit or extend dates anytime in the **`Settings`** tab or Q5 (Weekly Timesheets and TA Evaluations) of Launch Control Center; see [§9](#9-configuration-settings-sheet-and-configgs) for full rules and mid-quarter caveats.
+Due dates default to **14 / 7 / 0 days** before the quarter's last day of finals (`MIN_STEP_DAYS = 3` for late starts; `DUE_DAYS = 14` fallback for unknown or ended terms). Edit or extend dates anytime in the **`Settings`** tab or task Q5 (Weekly Timesheets and TA Evaluations) on Launch; see [§9](#9-configuration-settings-sheet-and-configgs) for full rules and mid-quarter caveats.
 
 ### Step 4. Follow Progress and Handle Problems
 
@@ -68,7 +68,7 @@ Automatic reminders go out every `REMINDER_INTERVAL_DAYS` (default `5`) up to `M
 - **Missing email:** Check spam, verify the address in the row, and inspect **View Error Logs (Last 50)** and **View Dead Letter Queue**.
 - **"This evaluation link is for the instructor / TA" or sign-in prompt:** The person is signed in with a different Google account. Have them open the link in a private window with the listed `@uw.edu` account, or fix the address in the sheet and regenerate the token.
 - **Wrong address at launch or regenerated link:** Correct the address if needed, choose **Regenerate Token for Evaluation**, enter `Evaluation_ID`, and click **Yes** when prompted to email the new link (or copy the full URL displayed). To keep existing emailed links valid while extending expiry or unlocking legacy rows, run **Unlock & Extend Open Evaluations**.
-- **Overdue / escalated rows:** Escalation notifies `ADMIN_EMAIL` and records `escalatedAt` in `Data_Payload` **without closing the form**, so overdue instructors and TAs can still submit immediately using their existing link. Any legacy row previously marked `Status = ESCALATED` automatically reopens when the verified instructor/TA opens their link, when you send a reminder, when you save updated deadlines in Launch Control Center Q5, or when you run **Unlock & Extend Open Evaluations**.
+- **Overdue / escalated rows:** Escalation notifies `ADMIN_EMAIL` and records `escalatedAt` in `Data_Payload` **without closing the form**, so overdue instructors and TAs can still submit immediately using their existing link. Any legacy row previously marked `Status = ESCALATED` automatically reopens when the verified instructor/TA opens their link, when you send a reminder, when you save updated deadlines in Launch task Q5, or when you run **Unlock & Extend Open Evaluations**.
 
 ------------------------------------------------------------------------
 
@@ -132,8 +132,8 @@ All five tabs are created and updated by **Initialize Sheets** and protected by 
 
 ### Entry Points
 
-- **`doGet`:** `ping` (`pong`, any UW user); `health`, `regen?evalId=...`, and `regen_pdf?evalId=...` (`ADMIN_EMAIL` only); tokenized requests (`?action=...&token=...`, stage decided from row `Status`, not URL `action`).
-- **Public `google.script.run` functions:** `submitForm`, `saveDraftData`, `loadDraftData`, `getTimesheetForSignoff`, plus `onOpen` and 14 admin menu items (`assertOwner_`) and 4 trigger handlers (`assertTriggerOrOwner_`, which accepts either the script owner or `ADMIN_EMAIL` in addition to verified project trigger events, supporting GPC handoff). All other functions end in `_`.
+- **`doGet`:** `ping` (`pong`, any UW user); `health`, `regen?evalId=...`, and `regen_pdf?evalId=...` (`ADMIN_EMAIL` only); personal form links (`?action=...&token=...`, stage decided from row `Status`, not URL `action`).
+- **Public `google.script.run` functions:** `submitForm`, `saveDraftData`, `loadDraftData`, `getTimesheetForSignoff`, plus `onOpen` and 14 admin menu items (`assertOwner_`) and 4 trigger handlers (`assertTriggerOrOwner_`, which accepts either the script owner or `ADMIN_EMAIL` in addition to verified project trigger events, supporting Graduate Program Coordinator (GPC) handoff). All other functions end in `_`.
 
 ### Server-Side Access and Integrity Checks
 
@@ -240,9 +240,9 @@ You can edit dates and schedule rules directly in the `Settings` tab without tou
 
 - **Shift or extend a quarter's deadlines:** Edit the `YYYY-MM-DD` date next to a quarter under `Quarter End Dates` (for example, changing `Autumn 2026` from `2026-12-18` to `2026-12-23`), or add new rows at the bottom for future quarters (such as `Autumn 2034`).
 - **Move an individual stage deadline:** Edit `STEP_DAYS_BEFORE_END.prof_eval` (`14`), `STEP_DAYS_BEFORE_END.ta_respond` (`7`), or `STEP_DAYS_BEFORE_END.prof_sign` (`0`). Negative numbers set the due date after the quarter's end (for example, `-3` puts sign-off 3 days after the last day of finals).
-- **Adjust late starts, unknown terms, and reminders:** Edit `MIN_STEP_DAYS` (`3`), `DUE_DAYS` (`14`), `REMINDER_INTERVAL_DAYS` (`5`), `MAX_REMINDERS` (`2`), `TOKEN_TTL_DAYS` (`30`), or `EVAL_MINUTES` (`10`).
+- **Adjust late starts, unknown terms, and reminders:** Edit `MIN_STEP_DAYS` (`3`), `DUE_DAYS` (`14`), `REMINDER_INTERVAL_DAYS` (`5`), `MAX_REMINDERS` (`2`), `TOKEN_TTL_DAYS` (`90`), or `EVAL_MINUTES` (`10`).
 
-Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Q5 (Weekly Timesheets and TA Evaluations)** of the companion TA Allocation [Launch Control Center](../ta-allocation-workflow/README.md), which reads and writes this same `Settings` tab.
+Every **new invitation**, **upcoming reminder**, and **daily escalation check** immediately picks up changes saved in `Settings`. You can also edit the selected quarter's end date and the three `STEP_DAYS_BEFORE_END.*` offsets directly from **Q5 (Weekly Timesheets and TA Evaluations)** on the companion TA Allocation [Launch page](../ta-allocation-workflow/README.md), which reads and writes this same `Settings` tab.
 
 **Notes when extending deadlines mid-quarter:**
 
@@ -316,7 +316,7 @@ This policy explains how the University of Washington (UW) Department of Anthrop
 
 The Department of Anthropology's **Graduate Program Coordinator** is responsible for this system and is the custodian of ASE personnel files under [Article 22 of the UAW ASE contract](https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract):
 
-> Graduate Program Office, Department of Anthropology, University of Washington: [agp-advisor@uw.edu](mailto:agp-advisor@uw.edu)
+> Graduate Program Advisor, Department of Anthropology, University of Washington: [agp-advisor@uw.edu](mailto:agp-advisor@uw.edu)
 
 The system runs under one UW Google account (the *system account*, set as `ADMIN_EMAIL`), which owns the master spreadsheet and archive folder and sends automated emails.
 
@@ -332,7 +332,7 @@ The system runs under one UW Google account (the *system account*, set as `ADMIN
 | Typed signature and acknowledgment at each step | Participant | Yes |
 | Signer UW account, timestamps, status history (`Audit_Log`), tokens, logs (`Logs`) | Automatic | Automatic |
 
-The system does not collect IP addresses (`Client_IP` is left blank), student numbers, birth dates, or SSNs. It uses no analytics, tracking cookies, browser storage, or AI. Rate-limit counters store a 1-hour one-way hash of the UW account. Form pages load the Inter typeface from Google Fonts.
+The system does not collect IP addresses (`Client_IP` is left blank), student numbers, birth dates, or SSNs. It uses no analytics, tracking cookies, browser storage, or AI. Rate-limit counters store a 1-hour one-way hash of the UW account. Form pages use the device's system sans-serif typeface (`system-ui`) with zero external font requests.
 
 ### Why the Department Collects It and Legal Protections
 
@@ -346,7 +346,7 @@ The system does not collect IP addresses (`Client_IP` is left blank), student nu
 |---|---|
 | Instructor | Their own evaluation; the TA's response and time sheet at sign-off; the signed PDF |
 | TA | The instructor's evaluation (read-only); their own response; the signed PDF naming their uploaded time sheet |
-| Graduate Program Coordinator, Graduate Program Advisor (`agp-advisor@uw.edu`), and system account | Master spreadsheet, `Settings` tab, archive folder, alerts/escalations, copies of each signed PDF email, and synced read/launch views inside the companion GPC/Advisor-only [TA Allocation System](../ta-allocation-workflow/README.md) (Q5, Allocation Workbench **TA Evaluations** tab, and Unified Student TA Profile) |
+| Graduate Program Coordinator, Graduate Program Advisor (`agp-advisor@uw.edu`), and system account | Master spreadsheet, `Settings` tab, archive folder, alerts/escalations, copies of each signed PDF email, and synced read/launch views inside the companion staff-only [TA Allocation System](../ta-allocation-workflow/README.md) (Launch task Q5, Workbench **TA Evaluations** tab, and Students) |
 | Other UW faculty and staff | Only with a legitimate UW-related business need (such as reappointment review) |
 | Union (UAW 4121) | Only with the ASE's written consent (Article 22, Section 6) |
 | Google | Processes data as UW's service provider under [UW Google core services](https://uwconnect.uw.edu/it?id=kb_article_view&sysparm_article=KB0034358) |
@@ -354,7 +354,7 @@ The system does not collect IP addresses (`Client_IP` is left blank), student nu
 
 ### Storage, Security, and Retention
 
-All records live in UW Google Workspace (the master spreadsheet and archive folder), protected by UW sign-in checks, rotating 30-day tokenized links, per-stage field isolation, server-side drafts, and audit logs (§4 and §7).
+All records live in UW Google Workspace (the master spreadsheet and archive folder), protected by UW sign-in checks, rotating 90-day personal links, per-stage field isolation, server-side drafts, and audit logs (§4 and §7).
 
 | Information | Retention |
 |---|---|

@@ -261,8 +261,8 @@ test('saveCourseFeedbackWindow validates auth, quarter, ISO dates, and chronolog
   const h = makeHarness({ user: 'nobody@uw.edu' });
   assert.throws(() => h.ctx.saveCourseFeedbackWindow('AUT2026', {
     opens: '2026-12-07', reminder1: '2026-12-14', reminder2: '2026-12-16', due: '2026-12-18', release: '2027-01-08'
-  }), /administrator|GPC/i);
-  assert.throws(() => h.ctx.resetCourseFeedbackWindow('AUT2026'), /administrator|GPC/i);
+  }), /Graduate Program Advisor|Graduate Program Coordinator/i);
+  assert.throws(() => h.ctx.resetCourseFeedbackWindow('AUT2026'), /Graduate Program Advisor|Graduate Program Coordinator/i);
 
   h.env.user = ADMIN;
   assert.throws(() => h.ctx.saveCourseFeedbackWindow('BAD', {
@@ -424,8 +424,11 @@ test('Bug 4: activeCourseFeedbackQuarter_, WebApp.gs routing, rosterPageData def
   const rpd = plain(h.ctx.rosterPageData(''));
   assert.equal(rpd.quarter, 'AUT2026');
 
+  // Wave AQ4: Release is gated in doGet with the rule its data already used, so the coordinator opens it.
+  h.env.user = GPC;
   const relPage = h.ctx.doGet({ parameter: { view: 'release' } });
   assert.equal(relPage.data.quarter, 'AUT2026');
+  h.env.user = ADMIN;
 
   const rosterWithQ = h.ctx.doGet({ parameter: { view: 'roster', q: 'WIN2027' } });
   assert.equal(rosterWithQ.data.quarter, 'WIN2027');

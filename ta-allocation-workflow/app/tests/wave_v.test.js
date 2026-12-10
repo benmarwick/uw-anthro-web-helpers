@@ -355,7 +355,7 @@ test('V4: EvaluationBridge normalizes Live & Safe-Mode evaluations and handles c
     'id="evalStatusFilter"',
     'id="evalsBody"',
     'class="eval-detail-row"',
-    "=== '#evals'",
+    "WB_TAB_IDS.indexOf(INIT_TAB_TARGET) !== -1",
     "switchTab('evals')",
     'function buildEvalDetailHtml(ev)',
     'UW Policy 5.1'
@@ -404,7 +404,8 @@ test('V5: buildCourseFillBulletSvg scales independently per course (1/1 purple f
   assert(extra.includes('x="25" y="2" width="2" height="18" fill="#1F2933"'), '3/2 target tick must sit at x=25');
   assert(extra.includes('+1 extra') && !/\stitle="/i.test(extra) && !/<title[\s>]/i.test(extra));
 
-  assert(wbHtml.includes('Equal-unit scale (1 block = 1 TA): Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible bench'), 'Updated X7 inline legend must appear in WorkbenchPage.html');
+  // Wave AS Part 2: the legend drops "Equal-unit scale" and says "Eligible pool" instead of "Eligible bench".
+  assert(wbHtml.includes('1 block = 1 TA: Purple = Filled · Hollow gold = Open · Solid gold = Extra · Black tick = Needed · Lavender = Eligible pool.'),'Updated X7 inline legend must appear in WorkbenchPage.html');
 });
 
 // ---------------------------------------------------------------------------
@@ -414,7 +415,7 @@ test('V-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
   const gsFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.gs')).sort();
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
   assert.strictEqual(gsFiles.length, 23, 'Expected 23 .gs files');
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 .html files');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 .html files');
 
   gsFiles.concat(htmlFiles).forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
@@ -430,7 +431,7 @@ test('V-GUARD-1: Zero "tufte" across all 22 .gs + 12 .html files and combined Ap
 // ---------------------------------------------------------------------------
 test('V-GUARD-2: All 12 TA HTML pages pass Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

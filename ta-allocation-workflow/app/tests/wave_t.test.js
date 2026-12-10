@@ -122,7 +122,7 @@ test('T1 & T4: LaunchPage removes Legacy Google Form from Step 7 & Pinned Master
     'Pinned Master Resources must include native Mid-Quarter TA Check-In Form'
   );
   assert(
-    html.includes("{ label: 'Graduate Review Roster (Web App)', url: res.gradReviewRosterUrl, tag: 'Roster App' }"),
+    html.includes("{ label: 'Roster (Graduate Review)', url: res.gradReviewRosterUrl, tag: 'Staff page' }"),
     'T4: Pinned Master Resources must include Graduate Review Roster (Web App) linking to res.gradReviewRosterUrl'
   );
   // Step 7 Resources links native form (not legacy form)
@@ -334,8 +334,10 @@ test('T3 (Workbench): WorkbenchPage removes #checkInInviteQuarter, updates filte
     'CURRENT_FILTERED_CHECKINS',
     'id="btnSendCheckInInvites"',
     'id="btnSelectReadyChange"',
-    "Select Ready / Change Pending (' + visibleReadyOrChangeCount + ' visible)'",
-    "Send Q1 Course Notices (TA-1/TA-2) (' + SELECTED_ASG_IDS.size + ' selected)'",
+    // Wave AS Part 2: the button reads "Select Ready to Send"; it still counts both statuses.
+    "Select Ready to Send (' + visibleReadyOrChangeCount + ' visible)'",
+    "return s === 'READY_TO_NOTIFY' || s === 'CHANGE_PENDING';",
+    "Send Course Notices (' + SELECTED_ASG_IDS.size + ' selected)'",
     'Filtered view (',
     'sendMidQuarterCheckInInvites(ACTIVE_CYCLE_ID, null, { assignmentIds: assignmentIds })'
   ].forEach(tok => {
@@ -366,7 +368,7 @@ test('T-GUARD-1: All 22 .gs files in ta-allocation-workflow/app/ compile cleanly
 // ---------------------------------------------------------------------------
 test('T-GUARD-2: All 12 TA HTML pages pass Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero Tufte, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages in ta-allocation-workflow/app/');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages in ta-allocation-workflow/app/');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

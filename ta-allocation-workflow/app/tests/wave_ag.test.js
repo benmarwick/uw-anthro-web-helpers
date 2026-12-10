@@ -278,7 +278,7 @@ test('AG6: buildGpaTodosList_ returns revisionHistory, recordStatus & hiddenNote
   assert(list.hiddenNotes[0].profileUrl.includes('?view=student-profile&email=bob%40uw.edu'));
 
   // Run GpaTodosPage.html in VM
-  const gpHtml = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  const gpHtml = fs.readFileSync(path.join(appDir, '..', '..', 'grad-progress-review-workflow', 'app', 'GpaTodosPage.html'), 'utf8');
   assert(gpHtml.includes('id="gpaEditModal"') && gpHtml.includes('id="gpaHideModal"') && gpHtml.includes('id="gpaDeleteModal"'),
     'AG6: GpaTodosPage must include edit/hide/delete modals');
 
@@ -439,11 +439,11 @@ test('Guard 1: Combined V8 global scope compiles cleanly across all 23 TA Alloca
 });
 
 // ---------------------------------------------------------------------------
-// 9. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 13 TA HTML Pages + RosterPage.html
+// 9. Guard 2: Strict Visual, A11y, Security & vm.Script Guards Across All 12 TA HTML Pages + RosterPage.html
 // ---------------------------------------------------------------------------
-test('Guard 2: All 13 TA HTML pages + Grad Review RosterPage.html pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
+test('Guard 2: All 12 TA HTML pages + Grad Review RosterPage.html pass visual, a11y, zero-Tufte, zero-999px, single-tooltip, SPIN_HTML, Wave-D, zero-Confidential & vm.Script guards', () => {
   const taHtml = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort().map(f => ({ name: f, full: path.join(appDir, f) }));
-  assert.strictEqual(taHtml.length, 13, 'Expected 13 TA Allocation HTML pages');
+  assert.strictEqual(taHtml.length, 12, 'Expected 12 TA Allocation HTML pages');
   const allPages = taHtml.concat([{ name: 'grad-progress-review-workflow/app/RosterPage.html', full: path.join(gprAppDir, 'RosterPage.html') }]);
 
   for (const p of allPages) {

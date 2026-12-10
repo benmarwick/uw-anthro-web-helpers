@@ -57,8 +57,8 @@ test('X1 + X2 + X12: LaunchPage places eyebrow + #cycleSwitcherBar + Signed-in o
   const lAcadIdx = lh.indexOf('id="hdrAcademicStatus"');
   assert(lEyebrowIdx !== -1 && lTitleIdx > lEyebrowIdx && lAcadIdx > lTitleIdx, 'LaunchPage header must stack .hdr-eyebrow-row -> .hdr-title-row -> #hdrAcademicStatus');
   const lEyebrowChunk = lh.slice(lEyebrowIdx, lTitleIdx);
-  assert(lEyebrowChunk.includes('UW ANTHROPOLOGY') && lEyebrowChunk.includes('id="cycleSwitcherBar"') && lEyebrowChunk.includes('Signed in as'),
-    'LaunchPage .hdr-eyebrow-row must contain eyebrow, #cycleSwitcherBar, and Signed in as');
+  assert(lEyebrowChunk.includes('UW ANTHROPOLOGY') && lEyebrowChunk.includes('id="cycleSwitcherBar"') && !lEyebrowChunk.includes('Signed in as'),
+    'LaunchPage .hdr-eyebrow-row must contain eyebrow and #cycleSwitcherBar; the account is shown once, in the top banner (Wave AQ3)');
   const lTitleChunk = lh.slice(lTitleIdx, lAcadIdx);
   assert(lTitleChunk.includes('<h1') && lTitleChunk.includes('id="refreshStatusBtn"'),
     'LaunchPage .hdr-title-row must contain <h1> and #refreshStatusBtn inline');
@@ -314,11 +314,23 @@ test('X13 + X16: Both LaunchPage & WorkbenchPage show dry-run disable instructio
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
 
+  // Wave AR Part 1 reworded the Launch banner; Wave AS Part 2 reworded the Workbench banner (below).
+  assert(launchHtml.includes("'SAFE MODE IS ON for academic year '"), 'LaunchPage.html must keep the Safe Mode banner');
+  assert(launchHtml.includes("'To go live: choose a live academic year in the year switcher above, or open '"), 'LaunchPage.html must say how to go live');
+  // Wave AS Part 2: the Workbench banner reads "Safe Mode is on ..." instead of "DRY-RUN SAFE MODE ACTIVE".
+  assert(wbHtml.includes("d.isDryRunCycle ? ('Safe Mode is on for this test academic year' + cycTag) : ('Safe Mode is on' + cycTag)"), 'WorkbenchPage.html must keep the Safe Mode banner');
+  // Wave AS Part 2: "To disable dry-run mode:" is "To turn Safe Mode off, ...".
+  assert(wbHtml.includes("' To turn Safe Mode off, choose a live academic year in the switcher above, or use Promote to Live on Launch.'"), 'WorkbenchPage.html must include dry-run disable instructions');
   [launchHtml, wbHtml].forEach((html, i) => {
     const nm = i === 0 ? 'LaunchPage.html' : 'WorkbenchPage.html';
-    assert(html.includes('DRY-RUN SAFE MODE ACTIVE'), nm + ' must preserve DRY-RUN SAFE MODE ACTIVE');
-    assert(html.includes('To disable dry-run mode:'), nm + ' must include dry-run disable instructions');
-    assert(html.includes('SAFE_MODE_EMAIL_ONLY = FALSE'), nm + ' must reference SAFE_MODE_EMAIL_ONLY = FALSE');
+    if (i === 0) {
+      assert(html.includes('SAFE_MODE_EMAIL_ONLY = FALSE'), nm + ' must reference SAFE_MODE_EMAIL_ONLY = FALSE');
+    } else {
+      // Wave AS Part 2: on the Workbench the plain banner says the setting must be turned off,
+      // and the setting's name is shown only with Advanced on (uwAdvNote).
+      assert(html.includes("' It stays on until the Safe Mode setting is turned off.'"), nm + ' must say in plain words that the Safe Mode setting must be turned off');
+      assert(html.includes("uwAdvNote('The setting is SAFE_MODE_EMAIL_ONLY on the Settings tab of the Master Spreadsheet.')"), nm + ' must name SAFE_MODE_EMAIL_ONLY in the Advanced-only note');
+    }
     assert(html.includes('Promote to Live'), nm + ' must reference Step 8 Promote to Live');
   });
 
@@ -351,7 +363,7 @@ test('X-GUARD-1: Combined Apps Script V8 global scope compiles cleanly across al
 // ---------------------------------------------------------------------------
 test('X-GUARD-2: All 12 TA HTML pages pass zero Tufte, Husky, sans-serif, zero 999px pills, zero title=, zero SVG <title>, zero <?= JSON.stringify, and vm.Script', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(!/tufte/i.test(html), f + ' contains banned "tufte" text');

@@ -4,294 +4,451 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TA Evaluation System</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>TA Evaluation System · UW Anthropology</title>
   <style>
     :root {
-      --uw-purple: #4B2E83;
-      --uw-gold: #B7A57A;
-      --uw-gold-light: #C8B273;
-      --uw-dark: #1A1A2E;
-      --uw-light: #F5F0E8;
-      --uw-white: #FFFFFF;
-      --uw-gray-100: #F8F9FA;
-      --uw-gray-200: #E9ECEF;
-      --uw-gray-300: #DEE2E6;
-      --uw-gray-500: #6C757D;
-      --uw-gray-700: #343A40;
-      --uw-success: #28A745;
-      --uw-danger: #DC3545;
-      --focus-ring: 0 0 0 3px rgba(75,46,131,0.4);
+      --uw-purple: #4B2E83; --uw-purple-dark: #331F5C; --uw-gold: #85754D; --uw-gold-soft: #B7A57A;
+      --uw-bg: #F8F8FA; --uw-surface: #FFFFFF; --uw-tint: #F5F2F9; --uw-gold-tint: #F8F6F0;
+      --uw-ink: #1F2933; --uw-muted: #5F6368; --uw-border: #DCD8E6;
+      --uw-ok: #1B5E38; --uw-ok-bg: #EDF6F0; --uw-ok-border: #C2DFCE;
+      --uw-warn: #7C5200; --uw-warn-bg: #FFF8EB; --uw-warn-border: #E6D3A3;
+      --uw-bad: #991B1B; --uw-bad-bg: #FDF0F0; --uw-bad-border: #F5C2C2;
     }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
-    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--uw-light); color: var(--uw-dark); line-height: 1.6; min-height: 100vh; }
-    .container { max-width: 800px; margin: 0 auto; padding: 24px 16px; }
-
-    /* Skip link for keyboard users */
-    .skip-link { position: absolute; top: -40px; left: 0; background: var(--uw-purple); color: var(--uw-white); padding: 8px 16px; z-index: 100; text-decoration: none; border-radius: 0 0 4px 0; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--uw-bg); color: var(--uw-ink); line-height: 1.55; font-size: 14.5px; min-height: 100vh; }
+    .skip-link { position: absolute; top: -48px; left: 0; background: var(--uw-purple); color: #fff; padding: 8px 16px; z-index: 100; text-decoration: none; border-radius: 0 0 4px 0; }
     .skip-link:focus { top: 0; }
-
-    .header { background: var(--uw-purple); color: var(--uw-white); padding: 24px; border-radius: 8px 8px 0 0; border-bottom: 4px solid var(--uw-gold); }
-    .header .eyebrow { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #e8e3d3; margin-bottom: 6px; }
-    .header h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 4px; }
-    .header p { opacity: 0.95; font-size: 0.95rem; }
-
-    .scope-box { background: #f3eefc; border: 1px solid var(--uw-gray-300); border-left: 6px solid var(--uw-purple); border-radius: 6px; padding: 14px 16px; margin-bottom: 24px; }
-    .scope-box-title { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--uw-purple); margin-bottom: 10px; }
-    .scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .scope-col { background: var(--uw-white); border: 1px solid var(--uw-gray-200); border-radius: 4px; padding: 10px 12px; font-size: 0.88rem; color: var(--uw-gray-700); }
-    .scope-col.not-this { border-left: 4px solid #8a5300; background: #fffbf2; }
-    .scope-col h3 { font-size: 0.9rem; font-weight: 600; color: var(--uw-purple); margin-bottom: 6px; }
-    .scope-col.not-this h3 { color: #8a5300; }
-    .scope-col ul { margin: 4px 0 0; padding-left: 18px; }
-    .scope-col li { margin: 3px 0; }
-    @media (max-width: 640px) { .scope-grid { grid-template-columns: 1fr; } }
-
-    /* Progress bar with proper ARIA */
-    .progress-bar { display: flex; margin-top: 16px; }
-    .progress-step { flex: 1; text-align: center; padding: 8px 0; position: relative; color: rgba(255,255,255,0.6); font-size: 0.8rem; font-weight: 500; }
-    .progress-step.active { color: var(--uw-white); font-weight: 600; }
-    .progress-step.completed { color: var(--uw-gold-light); }
-    .progress-step::after { content: ''; position: absolute; bottom: 0; left: 50%; width: 0; height: 3px; background: var(--uw-gold); transition: width 0.3s; }
-    .progress-step.active::after { width: 100%; left: 0; }
-    .progress-step.completed::after { width: 100%; left: 0; background: var(--uw-gold); }
-
-    .card { background: var(--uw-white); border-radius: 0 0 8px 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); overflow: hidden; }
-    .card-body { padding: 32px; }
-    .section { margin-bottom: 32px; }
-    .section:last-child { margin-bottom: 0; }
-    .section-title { font-size: 1.1rem; font-weight: 600; color: var(--uw-purple); margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid var(--uw-gold); display: inline-block; }
-    .readonly-notice { background: var(--uw-gray-100); border-left: 4px solid var(--uw-gold); padding: 12px 16px; margin-bottom: 20px; font-size: 0.9rem; color: var(--uw-gray-700); }
-
-    .form-group { margin-bottom: 20px; }
-    .char-counter { font-size: 0.8rem; color: var(--uw-gray-500); margin-top: 4px; text-align: right; }
-    label { display: block; font-weight: 500; margin-bottom: 6px; color: var(--uw-gray-700); }
-    .required::after { content: ' *'; color: var(--uw-danger); }
-    fieldset { border: 0; margin: 0; padding: 0; }
-    legend { padding: 0; margin-bottom: 6px; font-weight: 500; color: var(--uw-gray-700); }
-    input[type="text"], input[type="email"], input[type="number"], textarea, select {
-      width: 100%; padding: 12px 16px; border: 1px solid var(--uw-gray-200); border-radius: 6px; font-family: inherit; font-size: 1rem; transition: border-color 0.2s, box-shadow 0.2s;
-    }
-    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--uw-purple); box-shadow: var(--focus-ring); }
-    textarea { min-height: 120px; resize: vertical; }
-    input[type="file"] { width: 100%; padding: 12px 16px; border: 1px dashed var(--uw-gray-500); border-radius: 6px; font-family: inherit; font-size: 1rem; background: var(--uw-gray-100); min-height: 44px; }
-    .field-hint { font-size: 0.9rem; color: var(--uw-gray-700); margin-bottom: 8px; }
-    .field-hint p { margin-bottom: 6px; }
-
-    /* Custom radio buttons - accessible */
-    .rating-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
-    .rating-item { background: var(--uw-gray-100); padding: 16px; border-radius: 6px; }
-
-    .duty-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    .duty-table th, .duty-table td { padding: 10px 12px; border: 1px solid var(--uw-gray-200); text-align: left; }
-    .duty-table th { background: var(--uw-purple); color: #fff; font-weight: 600; white-space: nowrap; }
-    .duty-table tbody tr:nth-child(even) { background: var(--uw-gray-100); }
-    .duty-table tbody tr:hover { background: #e8dff0; }
-    .duty-table td { text-align: center; }
-    .duty-radio { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px; cursor: pointer; }
-    .duty-table input[type="radio"] { width: 20px; height: 20px; cursor: pointer; margin: 0; }
-    .duty-table input[type="radio"]:focus-visible { outline: 3px solid var(--uw-purple); outline-offset: 2px; box-shadow: none; }
-    .rating-label { font-weight: 500; margin-bottom: 8px; }
-    .radio-group { display: flex; gap: 12px; flex-wrap: wrap; }
-    .radio-option { flex: 1; min-width: 40px; }
-    .radio-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .radio-option label {
-      display: flex; align-items: center; justify-content: center; padding: 10px; background: var(--uw-white); border: 2px solid var(--uw-gray-200); border-radius: 6px; cursor: pointer; transition: all 0.2s; font-weight: 500;
-    }
-    .radio-option input:checked + label { background: var(--uw-purple); color: var(--uw-white); border-color: var(--uw-purple); }
-    .radio-option input:focus + label { box-shadow: var(--focus-ring); }
-    .radio-option input:disabled + label { opacity: 0.5; cursor: not-allowed; }
-
-    .signature-block { background: var(--uw-gray-100); padding: 20px; border-radius: 6px; margin-top: 16px; }
-    .signature-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 600px) { .signature-fields { grid-template-columns: 1fr; } }
-    .checkbox-group { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; }
-    .checkbox-group input { margin-top: 4px; width: 20px; height: 20px; accent-color: var(--uw-purple); }
-    .checkbox-group label { margin: 0; font-size: 0.95rem; }
-    .checkbox-group a { color: var(--uw-purple); text-decoration: underline; }
-
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 28px; font-size: 1rem; font-weight: 600; border-radius: 6px; border: none; cursor: pointer; transition: all 0.2s; text-decoration: none; }
-    .btn-primary { background: var(--uw-purple); color: var(--uw-white); }
-    .btn-primary:hover { background: #3d266b; }
-    .btn-primary:focus { box-shadow: var(--focus-ring); }
-    .btn-primary:disabled { background: var(--uw-gray-500); cursor: not-allowed; }
-    .btn-secondary { background: var(--uw-gray-200); color: var(--uw-gray-700); }
-    .btn-secondary:hover { background: var(--uw-gray-300); }
-    .actions { display: flex; gap: 12px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--uw-gray-200); }
-    @media (max-width: 600px) { .actions { flex-direction: column; } .actions .btn { width: 100%; } }
-
-    .eval-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--uw-gray-200); flex-wrap: wrap; gap: 12px; }
-    .eval-meta { display: flex; flex-direction: column; gap: 4px; }
-    .eval-meta span { font-size: 0.9rem; color: var(--uw-gray-500); }
-    .eval-meta strong { color: var(--uw-dark); }
-    .status-badge { padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; }
-    .status-pending { background: #FFF3CD; color: #856404; }
-    .status-generating { background: #D1ECF1; color: #0C5460; }
-    .status-completed { background: #D4EDDA; color: #155724; }
-
-    .feedback-display { background: var(--uw-gray-100); padding: 20px; border-radius: 6px; white-space: pre-wrap; font-family: inherit; line-height: 1.7; }
-    .readonly-text { color: var(--uw-gray-700); }
-
-    .alert { padding: 16px; border-radius: 6px; margin-bottom: 20px; }
-    .alert-error { background: #F8D7DA; color: #721C24; border: 1px solid #F5C6CB; }
-    .alert-success { background: #D4EDDA; color: #155724; border: 1px solid #C3E6CB; }
-
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+    :focus-visible { outline: 3px solid var(--uw-gold); outline-offset: 2px; }
 
-    /* Draft saved indicator */
-    .draft-indicator { font-size: 0.8rem; color: var(--uw-gray-500); margin-top: 8px; display: none; }
-    .draft-indicator.visible { display: block; }
-    .draft-indicator.saved { color: var(--uw-success); }
+    /* Full-bleed UW Header */
+    .header { background: var(--uw-purple); color: #fff; padding: 16px 24px 14px; border-bottom: 4px solid var(--uw-gold); }
+    .header-inner { max-width: 920px; margin: 0 auto; }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+    .header .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #E8E3D3; margin-bottom: 4px; }
+    .header h1 { font-size: 20px; font-weight: 700; line-height: 1.25; margin-bottom: 4px; }
+    .header .sub { font-size: 13.5px; color: #E8E3D3; }
+    .header-meta { text-align: right; font-size: 12px; color: #E8E3D3; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+    .header-meta a { color: #fff; text-decoration: underline; margin-left: 5px; }
+    .header-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .hdr-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 3px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.28); }
+    .hdr-chip.due-warn { background: #FFF8EB; color: #7C5200; border-color: #E6D3A3; }
+    .hdr-chip.draft-ok { background: #EDF6F0; color: #1B5E38; border-color: #C2DFCE; }
+    .hdr-chip.draft-err { background: #FDF0F0; color: #991B1B; border-color: #F5C2C2; }
 
-    /* Print styles */
+    /* Semantic 3-Step Progress Nav */
+    .stepper-nav { margin-top: 14px; }
+    .stepper { list-style: none; display: flex; gap: 8px; flex-wrap: wrap; }
+    .stepper li { flex: 1; min-width: 170px; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: rgba(255,255,255,0.72); font-size: 12.5px; font-weight: 500; }
+    .stepper li .st-num { width: 20px; height: 20px; border-radius: 3px; background: rgba(255,255,255,0.18); color: #fff; font-weight: 700; font-size: 11.5px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .stepper li[aria-current="step"] { background: #fff; color: var(--uw-purple-dark); border-color: var(--uw-gold-soft); font-weight: 700; }
+    .stepper li[aria-current="step"] .st-num { background: var(--uw-purple); color: #fff; }
+    .stepper li.is-done { background: rgba(237,246,240,0.16); color: #E8E3D3; border-color: rgba(183,165,122,0.55); }
+    .stepper li.is-done .st-num { background: var(--uw-gold); color: #fff; }
+
+    /* Main Container & Cards */
+    .container { max-width: 920px; margin: 0 auto; padding: 20px 16px 48px; }
+    .card { background: var(--uw-surface); border: 1px solid var(--uw-border); border-radius: 6px; box-shadow: 0 1px 4px rgba(31,41,51,0.05); margin-bottom: 16px; }
+    .card-body { padding: 24px 28px; }
+    .section { margin-bottom: 26px; }
+    .section:last-child { margin-bottom: 0; }
+    .section-title { font-size: 16.5px; font-weight: 700; color: var(--uw-purple); margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid var(--uw-gold-soft); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+    /* Context & Compact Scope Strip */
+    .eval-strip { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--uw-border); font-size: 13.5px; }
+    .eval-people { display: flex; gap: 16px; flex-wrap: wrap; }
+    .eval-people span { color: var(--uw-muted); }
+    .eval-people strong { color: var(--uw-ink); }
+    .status-badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 3px; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
+    .status-pending { background: var(--uw-warn-bg); color: var(--uw-warn); border-color: var(--uw-warn-border); }
+    .status-ok { background: var(--uw-ok-bg); color: var(--uw-ok); border-color: var(--uw-ok-border); }
+
+    .scope-strip { background: var(--uw-tint); border: 1px solid var(--uw-border); border-left: 4px solid var(--uw-purple); border-radius: 4px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; }
+    .scope-strip details { margin-top: 6px; }
+    .scope-strip summary { cursor: pointer; font-weight: 600; color: var(--uw-purple); font-size: 12.5px; }
+    .scope-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+    .scope-col { background: #fff; border: 1px solid var(--uw-border); border-radius: 4px; padding: 10px 12px; font-size: 13px; }
+    .scope-col.not-this { border-left: 3px solid var(--uw-warn); background: #FFFBF2; }
+    .scope-col h3 { font-size: 13px; font-weight: 700; color: var(--uw-purple); margin-bottom: 4px; }
+    .scope-col.not-this h3 { color: var(--uw-warn); }
+    .scope-col ul { padding-left: 18px; }
+    .scope-col li { margin: 2px 0; }
+
+    .policy-details { border: 1px solid var(--uw-border); border-radius: 4px; background: var(--uw-bg); padding: 9px 13px; margin-bottom: 16px; font-size: 13px; }
+    .policy-details summary { cursor: pointer; font-weight: 600; color: var(--uw-purple); }
+    .policy-details .policy-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--uw-border); line-height: 1.6; color: var(--uw-ink); }
+    .policy-details .policy-body p { margin-bottom: 8px; }
+    .policy-details .policy-body a { color: var(--uw-purple); font-weight: 600; }
+
+    /* Form Controls */
+    .form-group { margin-bottom: 18px; }
+    label { display: block; font-weight: 600; margin-bottom: 5px; color: var(--uw-ink); font-size: 14px; }
+    .required::after { content: ' *'; color: var(--uw-bad); }
+    .opt-tag { font-weight: 500; font-size: 12px; color: var(--uw-muted); margin-left: 4px; }
+    fieldset { border: 0; margin: 0; padding: 0; }
+    legend { padding: 0; margin-bottom: 6px; font-weight: 600; color: var(--uw-ink); font-size: 14px; }
+    input[type="text"], input[type="email"], input[type="number"], input[type="date"], textarea, select {
+      width: 100%; padding: 9px 12px; border: 1px solid #B8B2C8; border-radius: 4px; font-family: inherit; font-size: 14px; color: var(--uw-ink); background: #fff; transition: border-color 0.15s;
+    }
+    input[type="date"] { max-width: 240px; }
+    input:focus, textarea:focus, select:focus { border-color: var(--uw-purple); }
+    textarea { min-height: 104px; resize: vertical; }
+    .is-invalid { border-color: var(--uw-bad) !important; background: var(--uw-bad-bg) !important; }
+    .inline-err { color: var(--uw-bad); font-size: 12.5px; font-weight: 600; margin-top: 4px; }
+    .field-hint { font-size: 13px; color: var(--uw-muted); margin-bottom: 6px; line-height: 1.45; }
+    .char-counter { font-size: 12px; color: var(--uw-muted); margin-top: 3px; text-align: right; }
+    .char-counter.warn { color: var(--uw-warn); font-weight: 600; }
+    .char-counter.ok { color: var(--uw-ok); font-weight: 600; }
+    .softened { opacity: 0.72; }
+
+    /* Husky Upload Card */
+    .upload-card { border: 1px dashed var(--uw-gold); background: var(--uw-gold-tint); border-radius: 6px; padding: 14px 16px; }
+    .upload-card input[type="file"] { width: 100%; font-family: inherit; font-size: 13.5px; margin-top: 6px; }
+    .upload-card input[type="file"]::file-selector-button { padding: 6px 12px; border-radius: 4px; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; font-weight: 600; cursor: pointer; margin-right: 10px; }
+    .file-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 10px; border-radius: 3px; font-size: 12.5px; font-weight: 600; }
+    .file-chip.ok { background: var(--uw-ok-bg); color: var(--uw-ok); border: 1px solid var(--uw-ok-border); }
+    .file-chip.bad { background: var(--uw-bad-bg); color: var(--uw-bad); border: 1px solid var(--uw-bad-border); }
+
+    /* 30-Duty Matrix Toolbar, Legend & Grouped Table */
+    .jd-ref-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--uw-gold-tint); border: 1px solid var(--uw-warn-border); border-left: 4px solid var(--uw-gold); border-radius: 4px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+    .scale-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; font-size: 12.5px; }
+    .scale-item { background: var(--uw-bg); border: 1px solid var(--uw-border); border-radius: 4px; padding: 8px 10px; }
+    .scale-item strong { display: block; margin-bottom: 2px; font-size: 12.5px; }
+    .scale-item.s-ok strong { color: var(--uw-ok); }
+    .scale-item.s-bad strong { color: var(--uw-bad); }
+    .scale-item.s-na strong { color: var(--uw-muted); }
+    .duty-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--uw-tint); border: 1px solid var(--uw-border); border-radius: 4px; padding: 9px 12px; margin-bottom: 10px; }
+    .duty-progress { font-size: 13px; font-weight: 700; color: var(--uw-purple-dark); display: flex; align-items: center; gap: 8px; }
+    .duty-bulk-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .btn-mini { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 3px; border: 1px solid var(--uw-purple); background: #fff; color: var(--uw-purple); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .btn-mini:hover { background: var(--uw-tint); }
+    .btn-mini.accent { background: var(--uw-purple); color: #fff; }
+    .btn-mini.accent:hover { background: var(--uw-purple-dark); }
+
+    .duty-wrap { border: 1px solid var(--uw-border); border-radius: 4px; }
+    .duty-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .duty-table thead th { position: sticky; top: 0; z-index: 5; background: var(--uw-purple); color: #fff; font-weight: 700; padding: 10px 12px; border-bottom: 2px solid var(--uw-gold); text-align: center; }
+    .duty-table thead th:first-child { text-align: left; }
+    .duty-table td { padding: 7px 10px; border-top: 1px solid var(--uw-border); text-align: center; vertical-align: middle; }
+    .duty-table td:first-child { text-align: left; font-weight: 500; color: var(--uw-ink); }
+    .duty-table tbody tr.duty-row:nth-child(even) { background: #FAFAFC; }
+    .duty-table tbody tr.duty-row:hover { background: var(--uw-tint); }
+    .duty-table tbody tr.duty-row.row-missing { background: var(--uw-bad-bg) !important; box-shadow: inset 4px 0 0 var(--uw-bad); }
+    .duty-table tbody tr.cat-row td { background: var(--uw-gold-tint); color: var(--uw-purple-dark); font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 7px 12px; border-top: 2px solid var(--uw-border); }
+    .cat-flex { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .duty-radio { display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 4px; cursor: pointer; margin: 0; }
+    .duty-radio input[type="radio"] { width: 18px; height: 18px; cursor: pointer; accent-color: var(--uw-purple); margin: 0; }
+    .duty-radio .mob-lbl { display: none; margin-left: 6px; font-size: 12.5px; font-weight: 600; }
+    .ro-mob-lbl { display: none; margin-right: 4px; font-weight: 600; color: var(--uw-muted); }
+    button.uw-help-dot { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; min-width: 18px; padding: 0; margin: 0 0 0 5px; border-radius: 3px; background: var(--uw-tint); color: var(--uw-purple); border: 1px solid var(--uw-border); font-size: 11px; font-weight: 700; cursor: pointer; vertical-align: middle; font-family: inherit; }
+    button.uw-help-dot:hover { background: var(--uw-purple); color: #fff; }
+    #uwGlobalTooltip { position: fixed; z-index: 99999; max-width: 340px; background: #1F2933; color: #fff; padding: 8px 11px; border-radius: 4px; font-size: 12px; line-height: 1.45; box-shadow: 0 6px 20px rgba(15,23,42,0.28); pointer-events: none; opacity: 0; transition: opacity 0.12s; border-left: 3px solid var(--uw-gold-soft); }
+    #uwGlobalTooltip.visible { opacity: 1; }
+
+    /* Read-only displays & collapsible summaries */
+    .summary-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--uw-bg); border: 1px solid var(--uw-border); border-radius: 4px; padding: 9px 12px; margin-bottom: 10px; font-size: 13px; }
+    .summary-counts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .cnt-pill { display: inline-flex; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 700; }
+    .cnt-pill.ok { background: var(--uw-ok-bg); color: var(--uw-ok); border: 1px solid var(--uw-ok-border); }
+    .cnt-pill.bad { background: var(--uw-bad-bg); color: var(--uw-bad); border: 1px solid var(--uw-bad-border); }
+    .cnt-pill.na { background: #F1F1F4; color: var(--uw-muted); border: 1px solid var(--uw-border); }
+    .duty-table.only-rated tr.is-na-row { display: none; }
+    .feedback-display { background: var(--uw-bg); border: 1px solid var(--uw-border); padding: 13px 15px; border-radius: 4px; white-space: pre-wrap; line-height: 1.6; font-size: 14px; color: var(--uw-ink); }
+    .ro-heading { margin: 16px 0 6px; font-size: 13.5px; font-weight: 700; color: var(--uw-purple); }
+    .ref-accordion { border: 1px solid var(--uw-border); border-radius: 6px; background: #fff; margin-bottom: 16px; }
+    .ref-accordion summary { cursor: pointer; padding: 13px 16px; font-weight: 700; color: var(--uw-purple); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--uw-tint); border-radius: 5px; }
+    .ref-accordion[open] summary { border-bottom: 1px solid var(--uw-border); border-radius: 5px 5px 0 0; }
+    .ref-accordion-body { padding: 16px 18px; }
+
+    /* Alerts, Next-Step Box & Signature */
+    .alert { padding: 12px 15px; border-radius: 4px; margin-bottom: 16px; font-size: 13.5px; }
+    .alert-error { background: var(--uw-bad-bg); color: var(--uw-bad); border: 1px solid var(--uw-bad-border); border-left: 4px solid var(--uw-bad); }
+    .alert-warn { background: var(--uw-warn-bg); color: var(--uw-warn); border: 1px solid var(--uw-warn-border); border-left: 4px solid var(--uw-warn); }
+    .alert-success { background: var(--uw-ok-bg); color: var(--uw-ok); border: 1px solid var(--uw-ok-border); border-left: 4px solid var(--uw-ok); }
+    .next-callout { background: var(--uw-tint); border: 1px solid #C9BBE0; border-left: 4px solid var(--uw-purple); border-radius: 4px; padding: 12px 14px; margin: 18px 0 14px; font-size: 13.5px; }
+    .next-callout strong { color: var(--uw-purple-dark); }
+    .signature-block { background: var(--uw-bg); border: 1px solid var(--uw-border); padding: 18px 20px; border-radius: 6px; margin-top: 16px; }
+    .signature-fields { display: grid; grid-template-columns: 1fr 220px; gap: 14px; }
+    .checkbox-group { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; }
+    .checkbox-group input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--uw-purple); flex-shrink: 0; }
+    .checkbox-group label { margin: 0; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+
+    /* Buttons & Spinner */
+    .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; border-radius: 4px; border: 1px solid var(--uw-purple); cursor: pointer; font-family: inherit; text-decoration: none; transition: background 0.15s; overflow-wrap: anywhere; max-width: 100%; }
+    .btn-primary { background: var(--uw-purple); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--uw-purple-dark); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--uw-purple); }
+    .btn-secondary:hover:not(:disabled) { background: var(--uw-tint); }
+    .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--uw-border); }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    .uw-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: uwSpin 0.7s linear infinite; }
+    .btn-secondary .uw-spin { border-color: rgba(75,46,131,0.25); border-top-color: var(--uw-purple); }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation-duration: 2.5s; } }
+
+    footer { text-align: center; padding: 18px; color: var(--uw-muted); font-size: 12.5px; }
+    footer a { color: var(--uw-purple); }
+
+    /* Mobile Duty Cards & Responsive Rules */
+    @media (max-width: 680px) {
+      html, body { max-width: 100%; overflow-x: clip; }
+      .header { padding: 12px 14px; }
+      .header h1 { font-size: 18px; }
+      .container { padding: 14px 12px 40px; }
+      .card-body { padding: 16px; }
+      .scope-grid, .scale-legend, .signature-fields { grid-template-columns: 1fr; }
+      .header-meta { text-align: left; align-items: flex-start; width: 100%; }
+      .header-chips { justify-content: flex-start; }
+      .stepper li { min-width: 100%; }
+      .duty-table thead { display: none; }
+      .duty-table, .duty-table tbody, .duty-table tr, .duty-table td { display: block; width: 100%; }
+      .duty-table tbody tr.duty-row { border-bottom: 2px solid var(--uw-border); padding: 8px 10px; }
+      .duty-table tbody tr.duty-row td { border: 0; padding: 3px 0; text-align: left; }
+      .duty-table tbody tr.duty-row td:first-child { font-weight: 700; margin-bottom: 4px; }
+      .duty-table.ro-duty-table tbody tr.duty-row td.ro-empty-cell { display: none; }
+      .duty-table.ro-duty-table tbody tr.duty-row td .ro-mob-lbl { display: inline; }
+      .duty-radio { justify-content: flex-start; border: 1px solid var(--uw-border); border-radius: 4px; padding: 7px 10px; background: #fff; margin-bottom: 4px; }
+      .duty-radio .mob-lbl { display: inline; }
+      button.uw-help-dot { width: 28px; height: 28px; min-width: 28px; font-size: 12px; }
+      .actions { flex-direction: column; align-items: stretch; }
+      .actions .btn { width: 100%; }
+    }
+
     @media print {
-      .skip-link, .progress-bar, .actions, .btn, .checkbox-group, .readonly-notice, .eval-header .status-badge, footer { display: none !important; }
-      .header { background: none !important; color: var(--uw-dark) !important; padding: 0; border-bottom: 2px solid var(--uw-purple); margin-bottom: 24px; }
-      .header h1 { color: var(--uw-purple); }
-      .card { box-shadow: none; border: 1px solid var(--uw-gray-300); }
-      .card-body { padding: 0; }
-      .section { page-break-inside: avoid; }
-      .rating-item { background: none; border: 1px solid var(--uw-gray-200); }
-      .radio-group { display: none; }
-      .rating-value { font-weight: 600; color: var(--uw-purple); font-size: 1.2rem; margin-top: 8px; }
-      .signature-block { background: none; border: 1px solid var(--uw-gray-200); }
-      .feedback-display { background: none; border: 1px solid var(--uw-gray-200); }
-      body { background: white; }
+      .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, footer, .header-meta { display: none !important; }
+      .header { background: none !important; color: #000 !important; border-bottom: 2px solid var(--uw-purple); padding: 0 0 10px; }
+      .header .eyebrow, .header .sub { color: #333 !important; }
+      body { background: #fff; }
       .container { max-width: 100%; padding: 0; }
-      .char-counter { display: none; }
+      .card { box-shadow: none; border: 0; }
+      .card-body { padding: 10px 0; }
+      .duty-table.only-rated tr.is-na-row { display: table-row !important; }
     }
   </style>
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
-  <div class="container">
-    <header class="header" role="banner">
-      <div class="eyebrow">UW Anthropology · TA / ASE Employment Evaluation (Personnel File)</div>
-      <h1>TA Evaluation System: <?= action === 'prof_eval' ? 'Instructor Evaluation' : (action === 'ta_respond' ? 'TA Self-Evaluation' : 'Instructor Sign-Off') ?></h1>
-      <p><?= row.courseCode ?> (<?= row.term ?>) · TA: <?= row.taName ?> · Your role: <?= action === 'ta_respond' ? 'Teaching Assistant (ASE)' : 'Course Instructor / TA Supervisor' ?></p>
-      <nav class="progress-bar" aria-label="Evaluation progress" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="<?= action === 'prof_eval' ? 1 : (action === 'ta_respond' ? 2 : 3) ?>" aria-valuetext="Step <?= action === 'prof_eval' ? '1 of 3: Professor Evaluation' : (action === 'ta_respond' ? '2 of 3: TA Response' : '3 of 3: Professor Sign-off') ?>">
-        <div class="progress-step <?= action === 'prof_eval' ? 'active' : (['ta_respond', 'prof_sign'].includes(action) ? 'completed' : '') ?>" data-step="1" aria-label="Step 1: Professor Evaluation <?= action === 'prof_eval' ? '(current)' : 'completed' ?>">
-          Professor Evaluation
-        </div>
-        <div class="progress-step <?= action === 'ta_respond' ? 'active' : (action === 'prof_sign' ? 'completed' : '') ?>" data-step="2" aria-label="Step 2: TA Response <?= action === 'ta_respond' ? '(current)' : (action === 'prof_sign' ? 'completed' : 'pending') ?>">
-          TA Response
-        </div>
-        <div class="progress-step <?= action === 'prof_sign' ? 'active' : '' ?>" data-step="3" aria-label="Step 3: Professor Sign-off <?= action === 'prof_sign' ? '(current)' : 'pending' ?>">
-          Professor Sign-off
-        </div>
-      </nav>
-    </header>
 
-    <? function decodeEntities(s) { return s.replace(/&apos;/g,"'").replace(/&#x2F;/g,'/').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"'); } ?>
-    <? function dutyKey(d) { return d.replace(/ /g,'_').toLowerCase(); } ?>
-    <? /* Read-only duty table: the job-description duties in their own order and wording,
-          the same rows as the instructor's form and the PDF. Saved keys may hold HTML entities. */ ?>
-    <? function renderDutyTable(taskStatus, label) { ?>
-      <? var ratings = {}; Object.keys(taskStatus).forEach(function(k) { ratings[decodeEntities(k)] = taskStatus[k]; }); ?>
-      <div style="overflow-x:auto;">
-        <table class="duty-table" aria-label="<?= label ?>">
-          <thead>
-            <tr><th scope="col" style="min-width:200px;">Duty</th><th scope="col" style="width:100px;text-align:center;">Satisfactory</th><th scope="col" style="width:110px;text-align:center;">Unsatisfactory</th><th scope="col" style="width:110px;text-align:center;">Not Applicable</th></tr>
-          </thead>
-          <tbody>
-            <? duties.forEach(function(d) { ?>
-            <? var val = ratings['task_' + dutyKey(d)] || ''; ?>
-            <tr>
-              <td><?= d ?></td>
-              <td style="text-align:center;color:#2E7D32;font-weight:bold;"><?= val === 'satisfactory' ? '\u2713' : '' ?></td>
-              <td style="text-align:center;color:#C62828;font-weight:bold;"><?= val === 'unsatisfactory' ? '\u2717' : '' ?></td>
-              <td style="text-align:center;color:#757575;font-weight:bold;"><?= val === 'na' ? '\u2014' : '' ?></td>
-            </tr>
-            <? }); ?>
-          </tbody>
-        </table>
+  <?
+    var stageTitle = action === 'prof_eval' ? 'Instructor Evaluation' : (action === 'ta_respond' ? 'TA Self-Evaluation & Time Sheet' : 'Instructor Final Sign-Off');
+    var roleText = action === 'ta_respond' ? 'Teaching Assistant (ASE)' : 'Course Instructor / TA Supervisor';
+    var humanStatus = action === 'prof_eval' ? 'Step 1 of 3 · Instructor Evaluation'
+      : (action === 'ta_respond' ? 'Step 2 of 3 · TA Response' : 'Step 3 of 3 · Instructor Sign-Off');
+    var stepNum = action === 'prof_eval' ? 1 : (action === 'ta_respond' ? 2 : 3);
+    var jdUrl = (row && row.dataPayload && row.dataPayload.jobDescPdfUrl) ? String(row.dataPayload.jobDescPdfUrl).trim() : '';
+
+    function decodeEntities(s) {
+      return String(s || '').replace(/&apos;/g, "'").replace(/&#x2F;/g, '/').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+    }
+    function dutyKey(d) { return String(d || '').replace(/ /g, '_').toLowerCase(); }
+
+    /* Curated 5-category grouping over the canonical 30-item DUTY_LIST_ (exact keys preserved). */
+    function dutyCategory(d) {
+      var s = String(d || '').toLowerCase();
+      if (/attend lectures|conduct quiz|facilitate discussions|prepare lectures|prepare review materials|hold extra review|obtain room|present lectures|prepare lecture materials|prepare overheads|prepare handout/.test(s)) return 'Teaching & Quiz Sections';
+      if (/test questions|proctor exams|score exams|grading records|assignment completion|quarter grades/.test(s)) return 'Grading & Exams';
+      if (/webpage|bulletin boards|review literature|library reserve|student assessments|oea/.test(s)) return 'Course Support, Canvas & Materials';
+      if (/equipment/.test(s)) return 'Labs & Equipment';
+      return 'Office Hours, Meetings & Communication';
+    }
+    var CAT_ORDER = [
+      'Teaching & Quiz Sections',
+      'Grading & Exams',
+      'Course Support, Canvas & Materials',
+      'Labs & Equipment',
+      'Office Hours, Meetings & Communication'
+    ];
+    function groupDuties(list) {
+      var buckets = {};
+      CAT_ORDER.forEach(function(c) { buckets[c] = []; });
+      (list || []).forEach(function(d) {
+        var c = dutyCategory(d);
+        if (!buckets[c]) buckets[c] = [];
+        buckets[c].push(d);
+      });
+      return CAT_ORDER.filter(function(c) { return buckets[c].length > 0; }).map(function(c) {
+        return { name: c, items: buckets[c] };
+      });
+    }
+    var groupedDuties = groupDuties(duties);
+
+    function summarizeRatings(taskStatus) {
+      var ratings = {};
+      Object.keys(taskStatus || {}).forEach(function(k) { ratings[decodeEntities(k)] = taskStatus[k]; });
+      var sat = 0, unsat = 0, na = 0;
+      (duties || []).forEach(function(d) {
+        var v = ratings['task_' + dutyKey(d)] || '';
+        if (v === 'satisfactory') sat++;
+        else if (v === 'unsatisfactory') unsat++;
+        else if (v === 'na') na++;
+      });
+      return { ratings: ratings, sat: sat, unsat: unsat, na: na, rated: sat + unsat };
+    }
+  ?>
+
+  <header class="header" role="banner">
+    <div class="header-inner">
+      <div class="header-top">
+        <div>
+          <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation (Personnel File)</div>
+          <h1><?= stageTitle ?></h1>
+          <p class="sub"><?= row.courseCode ?> (<?= row.term ?>) &middot; TA: <?= row.taName ?> &middot; Role: <?= roleText ?></p>
+        </div>
+        <div class="header-meta">
+          <? var switchAccountUrl = 'https://accounts.google.com/AccountChooser' + ((typeof pageUrl !== 'undefined' && pageUrl) ? ('?continue=' + encodeURIComponent(pageUrl)) : ''); ?>
+          <div>
+            <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
+              Signed in as <strong><?= signedInEmail ?></strong> &middot;
+            <? } ?>
+            <a href="<?= switchAccountUrl ?>" target="_top" rel="noopener">Switch account</a> &middot;
+            <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>
+          </div>
+          <div class="header-chips">
+            <? if (typeof dueDateFormatted !== 'undefined' && dueDateFormatted) { ?>
+            <span class="hdr-chip <?= isPastDue ? 'due-warn' : '' ?>"><?= isPastDue ? 'Past due: ' : 'Due: ' ?><?= dueDateFormatted ?></span>
+            <? } ?>
+            <span class="hdr-chip">~<?= typeof evalMinutes !== 'undefined' ? evalMinutes : 10 ?> min</span>
+            <? if (action === 'prof_eval' || action === 'ta_respond') { ?>
+            <span id="draftChip" class="hdr-chip" aria-live="polite" style="display:none;"></span>
+            <? } ?>
+          </div>
+        </div>
       </div>
+
+      <nav class="stepper-nav" aria-label="Evaluation steps">
+        <ol class="stepper">
+          <li class="<?= stepNum > 1 ? 'is-done' : '' ?>" <?= stepNum === 1 ? 'aria-current="step"' : '' ?>>
+            <span class="st-num"><?= stepNum > 1 ? '&#10003;' : '1' ?></span>
+            <span>Instructor Evaluation</span>
+          </li>
+          <li class="<?= stepNum > 2 ? 'is-done' : '' ?>" <?= stepNum === 2 ? 'aria-current="step"' : '' ?>>
+            <span class="st-num"><?= stepNum > 2 ? '&#10003;' : '2' ?></span>
+            <span>TA Response &amp; Time Sheet</span>
+          </li>
+          <li <?= stepNum === 3 ? 'aria-current="step"' : '' ?>>
+            <span class="st-num">3</span>
+            <span>Instructor Sign-Off</span>
+          </li>
+        </ol>
+      </nav>
+    </div>
+  </header>
+
+  <? function renderDutyTableReadOnly(taskStatus, label, tableId) { ?>
+    <? var sum = summarizeRatings(taskStatus); ?>
+    <div class="summary-bar">
+      <div class="summary-counts">
+        <span class="cnt-pill ok"><?= sum.sat ?> Satisfactory</span>
+        <? if (sum.unsat > 0) { ?><span class="cnt-pill bad"><?= sum.unsat ?> Unsatisfactory</span><? } ?>
+        <span class="cnt-pill na"><?= sum.na ?> Not Applicable</span>
+      </div>
+      <? if (sum.na > 0 && sum.rated > 0) { ?>
+      <button type="button" class="btn-mini" data-toggle-duties="<?= tableId ?>" data-showing="rated">Show all <?= duties.length ?> duties</button>
+      <? } ?>
+    </div>
+    <div class="duty-wrap">
+      <table id="<?= tableId ?>" class="duty-table ro-duty-table <?= (sum.na > 0 && sum.rated > 0) ? 'only-rated' : '' ?>" aria-label="<?= label ?>">
+        <thead>
+          <tr>
+            <th scope="col">Duty</th>
+            <th scope="col" style="width:110px;">Satisfactory</th>
+            <th scope="col" style="width:115px;">Unsatisfactory</th>
+            <th scope="col" style="width:115px;">Not Applicable</th>
+          </tr>
+        </thead>
+        <tbody>
+          <? duties.forEach(function(d) { ?>
+          <? var val = sum.ratings['task_' + dutyKey(d)] || ''; ?>
+          <tr class="duty-row <?= val === 'na' ? 'is-na-row' : '' ?>">
+            <td><?= d ?></td>
+            <td class="<?= val === 'satisfactory' ? '' : 'ro-empty-cell' ?>" style="color:var(--uw-ok);font-weight:700;"><? if (val === 'satisfactory') { ?><span class="ro-mob-lbl">Rating: Satisfactory</span> &#10003;<? } ?></td>
+            <td class="<?= val === 'unsatisfactory' ? '' : 'ro-empty-cell' ?>" style="color:var(--uw-bad);font-weight:700;"><? if (val === 'unsatisfactory') { ?><span class="ro-mob-lbl">Rating: Unsatisfactory</span> &#10007;<? } ?></td>
+            <td class="<?= val === 'na' ? '' : 'ro-empty-cell' ?>" style="color:var(--uw-muted);font-weight:700;"><? if (val === 'na') { ?><span class="ro-mob-lbl">Rating: Not Applicable</span> &mdash;<? } ?></td>
+          </tr>
+          <? }); ?>
+        </tbody>
+      </table>
+    </div>
+  <? } ?>
+
+  <? function renderProfEvalReadOnly(row, tableId) { ?>
+    <? var ev = row.dataPayload || {}; ?>
+    <? if (ev.evalBasis || ev.visitationDate || ev.visitationDescription) { ?>
+      <h3 class="ro-heading" style="margin-top:0;">Basis of Evaluation</h3>
+      <? if (ev.evalBasis) { ?><p style="margin-bottom:6px;"><strong>Based on:</strong> <?= ev.evalBasis === 'class_visitation' ? 'Class visitation' : 'Other' ?><? if (ev.visitationDate) { ?> &middot; <strong>Date:</strong> <?= ev.visitationDate ?><? } ?></p><? } ?>
+      <? if (ev.visitationDescription) { ?><div class="feedback-display" tabindex="0"><?= ev.visitationDescription ?></div><? } ?>
     <? } ?>
-
-    <? /* The instructor's evaluation, read-only, for the TA's response and the final sign-off.
-          Same sections and order as the PDF. */ ?>
-    <? function renderProfEvalReadOnly(row) { ?>
-      <? var ev = row.dataPayload; ?>
-      <? if (ev.evalBasis || ev.visitationDate || ev.visitationDescription) { ?>
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Basis of Evaluation</h3>
-      <? if (ev.evalBasis) { ?>
-      <p style="margin-bottom:8px;"><strong>Based on:</strong> <?= ev.evalBasis === 'class_visitation' ? 'Class visitation' : 'Other' ?></p>
-      <? } ?>
-      <? if (ev.visitationDate) { ?>
-      <p style="margin-bottom:8px;"><strong>Date of class visitation:</strong> <?= ev.visitationDate ?></p>
-      <? } ?>
-      <? if (ev.visitationDescription) { ?>
-      <p style="margin-bottom:8px;"><strong>How the ASE was observed:</strong></p>
-      <div class="feedback-display readonly-text" tabindex="0"><?= ev.visitationDescription ?></div>
-      <? } ?>
-      <? } ?>
-
-      <? if (ev.taskStatus) { ?>
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Job Description Duties</h3>
-      <?= renderDutyTable(ev.taskStatus, "Professor's job duties evaluation") ?>
-      <? } ?>
-
-      <? if (ev.otherDuties) { ?>
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Other Specific Duties</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= ev.otherDuties ?></div>
-      <? } ?>
-
-      <? if (ev.strengths) { ?>
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Strengths</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= ev.strengths ?></div>
-      <? } ?>
-
-      <? if (ev.concerns) { ?>
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Concerns/Challenges</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= ev.concerns ?></div>
-      <? } ?>
-
-      <h3 style="margin:24px 0 8px;color:var(--uw-purple);">Additional Feedback</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= ev.feedback || '(No feedback provided)' ?></div>
+    <? if (ev.taskStatus) { ?>
+      <h3 class="ro-heading">Job Description Duties</h3>
+      <?= renderDutyTableReadOnly(ev.taskStatus, "Instructor's job duties evaluation", tableId) ?>
     <? } ?>
+    <? if (ev.otherDuties) { ?>
+      <h3 class="ro-heading">Other Specific Duties</h3>
+      <div class="feedback-display" tabindex="0"><?= ev.otherDuties ?></div>
+    <? } ?>
+    <? if (ev.strengths) { ?>
+      <h3 class="ro-heading">Strengths</h3>
+      <div class="feedback-display" tabindex="0"><?= ev.strengths ?></div>
+    <? } ?>
+    <? if (ev.concerns) { ?>
+      <h3 class="ro-heading">Concerns / Challenges</h3>
+      <div class="feedback-display" tabindex="0"><?= ev.concerns ?></div>
+    <? } ?>
+    <h3 class="ro-heading">Additional Feedback</h3>
+    <div class="feedback-display" tabindex="0"><?= ev.feedback || '(No feedback provided)' ?></div>
+  <? } ?>
 
-    <main class="card" role="main" id="main-content">
-      <div class="card-body">
-        <div class="eval-header">
-          <div class="eval-meta">
-            <span><strong>Evaluation ID:</strong> <?= row.evaluationId ?></span>
-            <span><strong>Professor:</strong> <?= row.profName ?> (<?= row.profEmail ?>)</span>
-            <span><strong>TA:</strong> <?= row.taName ?> (<?= row.taEmail ?>)</span>
+  <main class="container" role="main" id="main-content">
+    <div class="card">
+      <div class="card-body" id="cardBody">
+        <div class="eval-strip">
+          <div class="eval-people">
+            <span><strong>Instructor:</strong> <?= row.profName ?></span>
+            <span><strong>TA:</strong> <?= row.taName ?></span>
+            <span><strong>Course:</strong> <?= row.courseCode ?> (<?= row.term ?>)</span>
           </div>
-          <span class="status-badge status-<?= row.status.toLowerCase().includes('pending') ? 'pending' : (row.status === 'PDF_GENERATING' ? 'generating' : 'completed') ?>" aria-live="polite">
-            <?= row.status.replace(/_/g, ' ') ?>
-          </span>
+          <span class="status-badge status-pending"><?= humanStatus ?></span>
         </div>
 
-        <div class="scope-box" role="region" aria-label="Form purpose and scope">
-          <div class="scope-box-title">TA / ASE Employment Evaluation · <?= row.courseCode ?> (<?= row.term ?>) · Step <?= action === 'prof_eval' ? '1 of 3 (Instructor Evaluation)' : (action === 'ta_respond' ? '2 of 3 (TA Response)' : '3 of 3 (Instructor Sign-Off)') ?></div>
-          <div class="scope-grid">
-            <div class="scope-col">
-              <h3>What you are doing here</h3>
-              <ul>
-                <? if (action === 'prof_eval') { ?>
-                <li>Evaluating <strong><?= row.taName ?></strong>'s paid <strong>Teaching Assistant (ASE) job duties</strong> in <strong><?= row.courseCode ?> (<?= row.term ?>)</strong>.</li>
-                <li>This evaluation becomes part of the TA's official <strong>UAW ASE personnel file</strong> (EO 28, Policy 5.1, Contract Article 22).</li>
-                <? } else if (action === 'ta_respond') { ?>
-                <li>Reviewing your professor's evaluation of your paid <strong>Teaching Assistant (ASE)</strong> work in <strong><?= row.courseCode ?> (<?= row.term ?>)</strong>, adding your self-evaluation, and uploading your time sheet.</li>
-                <li>Filed in your official <strong>UAW ASE personnel file</strong> (EO 28, Contract Article 22).</li>
-                <? } else { ?>
-                <li>Reviewing <strong><?= row.taName ?></strong>'s TA self-evaluation and time sheet for <strong><?= row.courseCode ?> (<?= row.term ?>)</strong> and adding your final sign-off.</li>
-                <li>Once signed, the finalized PDF goes into the TA's <strong>UAW ASE personnel file</strong>.</li>
-                <? } ?>
-              </ul>
+        <div class="scope-strip" role="region" aria-label="Form purpose">
+          <? if (action === 'prof_eval') { ?>
+            <strong>Paid TA / ASE job evaluation</strong> for <strong><?= row.taName ?></strong> in <?= row.courseCode ?> (filed in the UAW ASE personnel file under EO 28 &amp; Contract Art. 22).
+          <? } else if (action === 'ta_respond') { ?>
+            <strong>Review your instructor's TA evaluation</strong>, add your self-evaluation, and upload your time sheet (filed in your UAW ASE personnel file).
+          <? } else { ?>
+            <strong>Review <?= row.taName ?>'s self-evaluation &amp; time sheet</strong> below, then add your final sign-off to generate the archived PDF.
+          <? } ?>
+          <details>
+            <summary>How this differs from Graduate Course Feedback &amp; Annual Reviews</summary>
+            <div class="scope-grid">
+              <div class="scope-col">
+                <h3>This Purple Form (ASE Employment)</h3>
+                <ul>
+                  <li>Covers paid TA / ASE teaching job duties only.</li>
+                  <li>Governed by UW EO 28, Policy 5.1, and UAW Contract Article 22.</li>
+                  <li>Archived in the TA's official ASE personnel file.</li>
+                </ul>
+              </div>
+              <div class="scope-col not-this">
+                <h3>Separate Academic Systems (Not Here)</h3>
+                <ul>
+                  <li><strong>Course Feedback (Forest Green):</strong> Academic coursework of graduate students enrolled for credit.</li>
+                  <li><strong>Annual Review / Check-In (Navy / Teal):</strong> Faculty advisor degree-progress reviews (Policy 3.7).</li>
+                </ul>
+              </div>
             </div>
-            <div class="scope-col not-this">
-              <h3>Separate systems (not this form)</h3>
-              <ul>
-                <li><strong>Not Graduate Student Course Feedback:</strong> Feedback on graduate students enrolled in your class for academic credit uses the separate forest-green Course Feedback form.</li>
-                <li><strong>Not a Graduate Student Annual Review or Check-In:</strong> Faculty advisor degree-progress reviews (Policy 3.7) use the separate deep-navy or teal forms.</li>
-              </ul>
-            </div>
-          </div>
+          </details>
         </div>
+
+        <details class="policy-details">
+          <summary>Policy guidelines &amp; expectations (EO 28, Policy 5.1, UAW Contract Art. 22)</summary>
+          <div class="policy-body">
+            <p>The UW Graduate School requires ASEs to be evaluated during their first two assignments, and Anthropology expects an evaluation every quarter. <strong>Per Executive Order 28, instructors must discuss and review their evaluation with the TA.</strong></p>
+            <p>Criteria follow <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1</a>, <a href="https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/" target="_blank" rel="noopener">Executive Order 28</a>, and the department's <a href="https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?usp=sharing" target="_blank" rel="noopener">Working Together Guide</a>.</p>
+            <p>Completed evaluations are placed in the ASE personnel file under <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">UAW Contract Article 22</a>, which gives ASEs the right to inspect, respond, and request corrections. Questions: Graduate Program Advisor (<a href="mailto:agp-advisor@uw.edu">agp-advisor@uw.edu</a>).</p>
+          </div>
+        </details>
 
         <? if (action === 'prof_eval') { ?>
           <?= renderProfEvalForm(row) ?>
@@ -301,13 +458,319 @@
           <?= renderProfSignForm(row) ?>
         <? } ?>
       </div>
-    </main>
+    </div>
 
-    <footer style="text-align:center;padding:24px;color:var(--uw-gray-500);font-size:0.85rem;">
-      University of Washington Department of Anthropology · TA Evaluation System ·
-      <a href="<?= privacyUrl ?>" target="_blank" rel="noopener" style="color:var(--uw-purple);">Privacy Policy</a>
+    <footer>
+      UW Department of Anthropology &middot; TA Evaluation System &middot; Ref: <?= row.evaluationId ?> &middot;
+      <a href="<?= privacyUrl ?>" target="_blank" rel="noopener">Privacy Policy</a>
     </footer>
-  </div>
+  </main>
+
+  <? function renderProfEvalForm(row) { ?>
+  <form id="evalForm" data-action="prof_eval" data-token="<?= token ?>" novalidate>
+    <div id="formAlertSlot"></div>
+
+    <div class="section">
+      <h2 class="section-title">1. Basis of Evaluation</h2>
+      <div class="form-group">
+        <fieldset id="evalBasisGroup">
+          <legend class="required">This ASE evaluation is based on</legend>
+          <div style="display:flex;gap:20px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;min-height:38px;">
+              <input type="radio" name="evalBasis" value="class_visitation" required> Class visitation
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-weight:500;cursor:pointer;min-height:38px;">
+              <input type="radio" name="evalBasis" value="other"> Other observation / review
+            </label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="form-group" id="visitationDateWrap">
+        <label for="visitationDate">Date of class visitation <span class="opt-tag">(Optional)</span></label>
+        <input type="date" id="visitationDate" name="visitationDate">
+      </div>
+      <div class="form-group">
+        <label for="visitationDescription">How you observed the ASE <span class="opt-tag">(Optional)</span></label>
+        <textarea id="visitationDescription" name="visitationDescription" rows="3" maxlength="5000" placeholder="e.g., Observed quiz section AA on May 8 and reviewed graded midterm papers and Canvas discussions."></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title"><span>2. Job Description Duties <button type="button" class="uw-help-dot" aria-label="About Job Description Duties rating" data-tip="Rate only duties assigned on this TA's Job Description as Satisfactory or Unsatisfactory; use Mark remaining Not Applicable for unassigned duties.">?</button></span></h2>
+      <? if (jdUrl) { ?>
+      <div class="jd-ref-bar">
+        <span><strong>Start-of-Quarter Reference:</strong> Rate duties assigned on this TA's signed Job Description.</span>
+        <a href="<?= jdUrl ?>" target="_blank" rel="noopener" class="btn-mini accent">Open Signed Job Description PDF &#8599;</a>
+      </div>
+      <? } ?>
+      <div class="scale-legend" aria-label="Duty rating definitions">
+        <div class="scale-item s-ok"><strong>Satisfactory</strong>Met or exceeded expectations for this assigned duty.</div>
+        <div class="scale-item s-bad"><strong>Unsatisfactory</strong>Did not meet expectations — please explain in Concerns below.</div>
+        <div class="scale-item s-na"><strong>Not Applicable</strong>Duty was not assigned on this TA's Job Description.</div>
+      </div>
+
+      <div class="duty-toolbar">
+        <div class="duty-progress">
+          <span id="dutyProgressText">0 of <?= duties.length ?> duties rated</span>
+          <button type="button" id="btnJumpUnmarked" class="btn-mini" style="display:none;">Jump to next unmarked &darr;</button>
+        </div>
+        <div class="duty-bulk-btns">
+          <button type="button" id="btnMarkRemainingNa" class="btn-mini accent">Mark remaining Not Applicable</button>
+          <button type="button" id="btnMarkAllSat" class="btn-mini">Mark all Satisfactory</button>
+          <button type="button" id="btnClearDuties" class="btn-mini">Clear all</button>
+        </div>
+      </div>
+
+      <div class="duty-wrap">
+        <table class="duty-table" id="dutyMatrixTable" aria-label="Job duties evaluation">
+          <thead>
+            <tr>
+              <th scope="col">Duty</th>
+              <th scope="col" style="width:110px;">Satisfactory</th>
+              <th scope="col" style="width:115px;">Unsatisfactory</th>
+              <th scope="col" style="width:115px;">Not Applicable</th>
+            </tr>
+          </thead>
+          <tbody>
+            <? groupedDuties.forEach(function(grp, gi) { ?>
+            <tr class="cat-row">
+              <td colspan="4">
+                <div class="cat-flex">
+                  <span><?= grp.name ?> (<?= grp.items.length ?>)</span>
+                  <button type="button" class="btn-mini" data-group-na="<?= gi ?>">Mark group N/A</button>
+                </div>
+              </td>
+            </tr>
+            <? grp.items.forEach(function(d) { ?>
+            <? var dk = 'task_' + dutyKey(d); ?>
+            <tr class="duty-row" data-duty-name="<?= dk ?>" data-group-idx="<?= gi ?>">
+              <td><?= d ?></td>
+              <td><label class="duty-radio"><input type="radio" name="<?= dk ?>" value="satisfactory" required aria-label="<?= d ?> - Satisfactory"><span class="mob-lbl">Satisfactory</span></label></td>
+              <td><label class="duty-radio"><input type="radio" name="<?= dk ?>" value="unsatisfactory" aria-label="<?= d ?> - Unsatisfactory"><span class="mob-lbl">Unsatisfactory</span></label></td>
+              <td><label class="duty-radio"><input type="radio" name="<?= dk ?>" value="na" aria-label="<?= d ?> - Not Applicable"><span class="mob-lbl">Not Applicable</span></label></td>
+            </tr>
+            <? }); ?>
+            <? }); ?>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="form-group" style="margin-top:16px;">
+        <label for="otherDuties">Other specific duties <span class="opt-tag">(Optional)</span></label>
+        <textarea id="otherDuties" name="otherDuties" rows="2" maxlength="5000" placeholder="List any additional assigned duties not covered above..."></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title">3. Written Comments</h2>
+      <div class="form-group">
+        <label for="strengths" class="required">Strengths demonstrated by the ASE</label>
+        <textarea id="strengths" name="strengths" rows="3" maxlength="5000" required placeholder="Specific strengths observed in teaching, grading, or student support..."></textarea>
+      </div>
+      <div id="unsatPrompt" class="alert alert-warn" style="display:none;">
+        <strong>Note:</strong> You marked one or more duties <em>Unsatisfactory</em>. Please explain specific expectations and concrete support below and discuss them with the TA (EO 28).
+      </div>
+      <div class="form-group">
+        <label for="concerns" class="required">Concerns or challenges</label>
+        <div class="field-hint">If there are no concerns, you may write "No concerns at this time."</div>
+        <textarea id="concerns" name="concerns" rows="3" maxlength="5000" required placeholder="Specific challenges or areas needing improvement (or 'No concerns at this time')..."></textarea>
+      </div>
+      <div class="form-group">
+        <label for="feedback" class="required">Additional feedback for the TA</label>
+        <div id="feedback-hint" class="field-hint">Minimum 10 characters. Share constructive, forward-looking guidance for future teaching.</div>
+        <textarea id="feedback" name="feedback" rows="3" maxlength="10000" required aria-describedby="feedback-hint" placeholder="Overall summary and constructive advice for next quarter..."></textarea>
+      </div>
+    </div>
+
+    <div class="section signature-block">
+      <h2 class="section-title" style="margin-top:0;"><span>4. Digital Signature &amp; Acknowledgment <button type="button" class="uw-help-dot" aria-label="About electronic signature and personnel file" data-tip="Your typed name and checkbox serve as your official electronic signature for the ASE personnel file under UW Executive Order 28 and UAW Contract Article 22.">?</button></span></h2>
+      <div class="signature-fields">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureName" class="required">Your Full Name (as signature)</label>
+          <input type="text" id="signatureName" name="signatureName" maxlength="200" data-no-counter="1" placeholder="<?= row.profName ?>" required autocomplete="name" aria-describedby="sig-name-hint">
+          <div id="sig-name-hint" class="field-hint" style="margin-top:4px;margin-bottom:0;">Type your UW directory name (e.g., <?= row.profName ?>)</div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureDate">Date</label>
+          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
+        </div>
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="signatureAck" name="signatureAck" required>
+        <label for="signatureAck">I confirm this evaluation is complete and accurate, and acknowledge that this electronic signature has the same legal effect as a handwritten signature.</label>
+      </div>
+    </div>
+
+    <div class="next-callout">
+      <strong>What happens next:</strong> Submitting locks Step 1 and automatically emails <strong><?= row.taName ?></strong> to review your evaluation, add their self-evaluation, and upload their time sheet. Please also discuss this evaluation directly with your TA (EO 28). You will receive one final sign-off email after the TA submits.
+    </div>
+
+    <div class="actions">
+      <button type="submit" id="submitBtn" class="btn btn-primary">Submit TA Evaluation</button>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save Copy</button>
+    </div>
+  </form>
+  <? } ?>
+
+  <? function renderTARespondForm(row) { ?>
+  <form id="evalForm" data-action="ta_respond" data-token="<?= token ?>" novalidate>
+    <div id="formAlertSlot"></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      <span class="field-hint" style="margin:0;">Read your instructor's evaluation below, then complete your self-evaluation and time sheet upload.</span>
+      <a href="#taResponseSection" class="btn-mini accent">Jump to Your Self-Evaluation &darr;</a>
+    </div>
+
+    <details class="ref-accordion" open>
+      <summary>
+        <span>Instructor's Evaluation (Read-Only)</span>
+        <span style="font-size:12px;font-weight:500;color:var(--uw-muted);">Provided by <?= row.profName ?></span>
+      </summary>
+      <div class="ref-accordion-body">
+        <?= renderProfEvalReadOnly(row, 'roDutiesTa') ?>
+      </div>
+    </details>
+
+    <div class="section" id="taResponseSection">
+      <h2 class="section-title">1. Your Self-Evaluation</h2>
+      <div class="field-hint">Your draft saves automatically to the server as you type. Responses become part of your official ASE personnel file.</div>
+
+      <div class="form-group">
+        <label for="response_context" class="required">Context</label>
+        <div class="field-hint">What class and sections did you lead? What were your roles and any key context for understanding your work?</div>
+        <textarea id="response_context" name="response_context" rows="4" maxlength="5000" required data-label="Context" placeholder="Describe your sections, role, and teaching context..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="response_self_eval" class="required">Self-evaluation</label>
+        <div class="field-hint">Looking at your contributions this quarter, what went well, what could have gone better, and what supports helped?</div>
+        <textarea id="response_self_eval" name="response_self_eval" rows="4" maxlength="5000" required data-label="Self-evaluation" placeholder="Reflect on your contributions, successes, and challenges..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="response_looking_ahead" class="required">Looking ahead</label>
+        <div class="field-hint">What would you do differently next time, and what support or training would help you grow?</div>
+        <textarea id="response_looking_ahead" name="response_looking_ahead" rows="4" maxlength="5000" required data-label="Looking ahead" placeholder="Describe goals or support that would help in future TAships..."></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title"><span>2. Weekly Time Sheet Upload <button type="button" class="uw-help-dot" aria-label="About time sheet upload" data-tip="Export your UW Anthropology weekly time sheet Google Sheet as PDF or Excel (.xlsx) showing hours worked through today. Accepted up to 5 MB.">?</button></span></h2>
+      <div class="upload-card">
+        <label for="timesheet" class="required" style="margin-bottom:4px;">Upload your time sheet (hours worked up to today)</label>
+        <div id="timesheet-hint" class="field-hint">
+          Using your UW Anthropology Google Sheet time sheet? Choose <strong>File &rarr; Download &rarr; PDF</strong> (or Excel <code>.xlsx</code>). Only hours worked through today are needed. If you do not have a time sheet, upload a brief document explaining why.<br>
+          Accepted formats: PDF, PNG, JPG, Word (.docx), or Excel (.xlsx), up to 5 MB.
+        </div>
+        <input type="file" id="timesheet" name="timesheet" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx" required aria-describedby="timesheet-hint">
+        <div id="timesheetChipSlot" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="section signature-block">
+      <h2 class="section-title" style="margin-top:0;">3. Digital Signature &amp; Acknowledgment</h2>
+      <div class="signature-fields">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureName" class="required">Your Full Name (as signature)</label>
+          <input type="text" id="signatureName" name="signatureName" maxlength="200" data-no-counter="1" placeholder="<?= row.taName ?>" required autocomplete="name">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureDate">Date</label>
+          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
+        </div>
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="signatureAck" name="signatureAck" required>
+        <label for="signatureAck">I acknowledge that I have reviewed my instructor's evaluation and that this electronic signature has the same legal effect as a handwritten signature.</label>
+      </div>
+    </div>
+
+    <div class="next-callout">
+      <strong>What happens next:</strong> Submitting sends your self-evaluation and time sheet to <strong><?= row.profName ?></strong> for Step 3 final sign-off. Once they sign, the finalized PDF will be emailed to you, your instructor, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>).
+    </div>
+
+    <div class="actions">
+      <button type="submit" id="submitBtn" class="btn btn-primary">Submit TA Self-Evaluation</button>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save Copy</button>
+    </div>
+  </form>
+  <? } ?>
+
+  <? function renderProfSignForm(row) { ?>
+  <? var resp = (row.dataPayload && row.dataPayload.responses) || {}; ?>
+  <? var ts = row.dataPayload || {}; ?>
+  <? var origSum = summarizeRatings(ts.taskStatus); ?>
+  <form id="evalForm" data-action="prof_sign" data-token="<?= token ?>" novalidate>
+    <div id="formAlertSlot"></div>
+
+    <div class="section">
+      <h2 class="section-title">1. TA's Self-Evaluation (New)</h2>
+      <h3 class="ro-heading" style="margin-top:0;">Context</h3>
+      <div class="feedback-display" tabindex="0"><?= resp.context || '(Not provided)' ?></div>
+      <h3 class="ro-heading">Self-evaluation</h3>
+      <div class="feedback-display" tabindex="0"><?= resp.self_eval || '(Not provided)' ?></div>
+      <h3 class="ro-heading">Looking ahead</h3>
+      <div class="feedback-display" tabindex="0"><?= resp.looking_ahead || '(Not provided)' ?></div>
+    </div>
+
+    <div class="section">
+      <h2 class="section-title">2. TA's Time Sheet</h2>
+      <? if (ts.timesheetFileId) { ?>
+      <div class="jd-ref-bar" style="background:var(--uw-tint);border-color:var(--uw-border);border-left-color:var(--uw-purple);">
+        <div>
+          <strong><?= ts.timesheetOriginalName || ts.timesheetFileName ?></strong>
+          <? if (ts.timesheetUploadedAt) { ?><div class="field-hint" style="margin:2px 0 0;">Uploaded <?= Utilities.formatDate(new Date(ts.timesheetUploadedAt), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?> &middot; Hours worked up to submission date.</div><? } ?>
+        </div>
+        <button type="button" id="timesheetDownload" class="btn btn-secondary" style="padding:7px 14px;font-size:13px;">&#8595; Download Time Sheet</button>
+      </div>
+      <div id="timesheetStatus" class="field-hint" aria-live="polite"></div>
+      <? } else { ?>
+      <p class="field-hint">No time sheet file was attached to this response.</p>
+      <? } ?>
+    </div>
+
+    <details class="ref-accordion">
+      <summary>
+        <span>Your Original Evaluation (Reference)</span>
+        <span class="summary-counts">
+          <span class="cnt-pill ok"><?= origSum.sat ?> Satisfactory</span>
+          <? if (origSum.unsat > 0) { ?><span class="cnt-pill bad"><?= origSum.unsat ?> Unsatisfactory</span><? } ?>
+          <span class="cnt-pill na"><?= origSum.na ?> N/A</span>
+        </span>
+      </summary>
+      <div class="ref-accordion-body">
+        <?= renderProfEvalReadOnly(row, 'roDutiesSign') ?>
+      </div>
+    </details>
+
+    <div class="section signature-block">
+      <h2 class="section-title" style="margin-top:0;">3. Final Instructor Sign-Off</h2>
+      <div class="signature-fields">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureName" class="required">Your Full Name (as signature)</label>
+          <input type="text" id="signatureName" name="signatureName" maxlength="200" data-no-counter="1" placeholder="<?= row.profName ?>" required autocomplete="name">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="signatureDate">Date</label>
+          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
+        </div>
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="signatureAck" name="signatureAck" required>
+        <label for="signatureAck">I confirm that I have reviewed the TA's responses and time sheet, and acknowledge that this electronic signature finalizes the evaluation.</label>
+      </div>
+    </div>
+
+    <div class="next-callout">
+      <strong>What happens next:</strong> Submitting finalizes this evaluation. Within 1&ndash;5 minutes, a signed UW PDF will be archived by the department and emailed to <strong><?= row.profEmail ?></strong>, <strong><?= row.taEmail ?></strong>, and the Graduate Program Advisor (<strong><?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?></strong>).
+    </div>
+
+    <div class="actions">
+      <button type="submit" id="submitBtn" class="btn btn-primary">Sign &amp; Finalize TA Evaluation</button>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save Copy</button>
+    </div>
+  </form>
+  <? } ?>
 
   <script nonce="<?= nonce || '' ?>">
     (function() {
@@ -317,112 +780,337 @@
       var submitBtn = document.getElementById('submitBtn');
       var action = form.dataset.action;
       var token = form.dataset.token;
-      var draftIndicator = document.getElementById('draftIndicator');
+      var draftChip = document.getElementById('draftChip');
+      var alertSlot = document.getElementById('formAlertSlot');
+      var EVAL_META = {
+        id: '<?= row.evaluationId ?>',
+        course: '<?= row.courseCode ?> (<?= row.term ?>)',
+        profEmail: '<?= row.profEmail ?>',
+        taName: '<?= row.taName ?>',
+        taEmail: '<?= row.taEmail ?>',
+        ccEmail: '<?= typeof completionCcEmail !== "undefined" ? completionCcEmail : "agp-advisor@uw.edu" ?>',
+        coordEmail: '<?= typeof coordinatorEmail !== "undefined" ? coordinatorEmail : "bmarwick@uw.edu" ?>'
+      };
 
-      function validateRequiredFields(form) {
-        var missing = [];
-        var seen = {};
-        form.querySelectorAll('[required]').forEach(function(el) {
-          var name = el.name || el.id || '';
-          if (el.type === 'radio') {
-            if (seen[name]) return;
-            seen[name] = true;
-            if (!form.querySelector('input[name="' + name + '"]:checked')) {
-              missing.push(prettyFieldName(name));
-            }
-          } else if (el.type === 'checkbox') {
-            if (!el.checked) missing.push(name === 'signatureAck' ? 'Signature acknowledgment' : prettyFieldName(name));
-          } else if (!el.value.trim()) {
-            missing.push(fieldLabel(el));
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      /* Accessible tooltips (preserving existing aria-describedby tokens + mobile click toggle) */
+      (function initTooltips() {
+        var tip = document.getElementById('uwGlobalTooltip');
+        if (!tip) {
+          tip = document.createElement('div');
+          tip.id = 'uwGlobalTooltip';
+          tip.setAttribute('role', 'tooltip');
+          document.body.appendChild(tip);
+        }
+        var activeEl = null;
+        function pos(rect, cx, cy) {
+          var tw = tip.offsetWidth || 240, th = tip.offsetHeight || 48, vw = window.innerWidth, vh = window.innerHeight;
+          var x = (cx != null ? cx + 14 : (rect.left + rect.width / 2 - tw / 2));
+          var y = (cy != null ? cy + 16 : (rect.bottom + 8));
+          if (x + tw > vw - 10) x = vw - tw - 10; if (x < 10) x = 10;
+          if (y + th > vh - 10) y = (cy != null ? cy - th - 14 : rect.top - th - 8); if (y < 10) y = 10;
+          tip.style.left = x + 'px'; tip.style.top = y + 'px';
+        }
+        function addToken(el) {
+          var cur = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+          if (cur.indexOf('uwGlobalTooltip') === -1) { cur.push('uwGlobalTooltip'); el.setAttribute('aria-describedby', cur.join(' ')); }
+        }
+        function remToken(el) {
+          var cur = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(function(id) { return id && id !== 'uwGlobalTooltip'; });
+          if (cur.length) el.setAttribute('aria-describedby', cur.join(' '));
+          else if (el.removeAttribute) el.removeAttribute('aria-describedby');
+        }
+        function show(el, ev) {
+          var txt = el.getAttribute('data-tip'); if (!txt) return;
+          if (activeEl && activeEl !== el) remToken(activeEl);
+          activeEl = el; tip.textContent = txt; tip.classList.add('visible');
+          addToken(el);
+          pos(el.getBoundingClientRect(), ev && ev.clientX, ev && ev.clientY);
+        }
+        function hide() { if (activeEl) { remToken(activeEl); activeEl = null; } tip.classList.remove('visible'); }
+        document.addEventListener('mouseover', function(ev) { var el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null; if (el) show(el, ev); });
+        document.addEventListener('mousemove', function(ev) { if (activeEl && tip.classList.contains('visible')) pos(activeEl.getBoundingClientRect(), ev.clientX, ev.clientY); });
+        document.addEventListener('mouseout', function(ev) { if (activeEl && (!ev.relatedTarget || !activeEl.contains(ev.relatedTarget))) hide(); });
+        document.addEventListener('focusin', function(ev) { var el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null; if (el) show(el, null); });
+        document.addEventListener('focusout', function() { hide(); });
+        document.addEventListener('click', function(ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('button.uw-help-dot[data-tip]') : null;
+          if (btn) { ev.preventDefault(); if (activeEl === btn && tip.classList.contains('visible')) hide(); else show(btn, null); }
+          else if (activeEl && activeEl.matches && activeEl.matches('button.uw-help-dot') && !activeEl.contains(ev.target)) hide();
+        });
+        document.addEventListener('keydown', function(ev) { if (ev.key === 'Escape') hide(); });
+      })();
+
+      /* Toggle read-only duty table between Rated Only vs All 30 */
+      document.querySelectorAll('[data-toggle-duties]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var tbl = document.getElementById(btn.getAttribute('data-toggle-duties'));
+          if (!tbl) return;
+          var showingAll = btn.getAttribute('data-showing') === 'all';
+          tbl.classList.toggle('only-rated', showingAll);
+          btn.setAttribute('data-showing', showingAll ? 'rated' : 'all');
+          btn.textContent = showingAll ? 'Show all <?= duties.length ?> duties' : 'Show rated duties only';
+        });
+      });
+
+      /* Stage 1: Duty matrix progress, bulk actions, Unsatisfactory prompt, and Basis softening */
+      function updateDutyProgress() {
+        if (action !== 'prof_eval') return;
+        var rows = form.querySelectorAll('tr.duty-row');
+        var total = rows.length, rated = 0, unsat = 0, firstUnmarked = null;
+        rows.forEach(function(tr) {
+          var name = tr.getAttribute('data-duty-name');
+          var checked = form.querySelector('input[name="' + name + '"]:checked');
+          if (checked) {
+            rated++;
+            tr.classList.remove('row-missing');
+            if (checked.value === 'unsatisfactory') unsat++;
+          } else if (!firstUnmarked) {
+            firstUnmarked = tr;
           }
         });
-        return missing;
+        var txt = document.getElementById('dutyProgressText');
+        if (txt) txt.textContent = rated + ' of ' + total + ' duties rated' + (rated === total ? ' ✓' : '');
+        var jump = document.getElementById('btnJumpUnmarked');
+        if (jump) {
+          jump.style.display = (rated > 0 && rated < total) ? 'inline-flex' : 'none';
+          jump.onclick = function() { if (firstUnmarked) firstUnmarked.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+        }
+        var up = document.getElementById('unsatPrompt');
+        if (up) up.style.display = unsat > 0 ? 'block' : 'none';
       }
 
+      function updateBasisVisual() {
+        if (action !== 'prof_eval') return;
+        var basis = form.querySelector('input[name="evalBasis"]:checked');
+        var wrap = document.getElementById('visitationDateWrap');
+        if (wrap) wrap.classList.toggle('softened', !!(basis && basis.value === 'other'));
+      }
+
+      if (action === 'prof_eval') {
+        var btnRem = document.getElementById('btnMarkRemainingNa');
+        if (btnRem) btnRem.addEventListener('click', function() {
+          form.querySelectorAll('tr.duty-row').forEach(function(tr) {
+            var name = tr.getAttribute('data-duty-name');
+            if (!form.querySelector('input[name="' + name + '"]:checked')) {
+              var na = form.querySelector('input[name="' + name + '"][value="na"]');
+              if (na) na.checked = true;
+            }
+          });
+          updateDutyProgress();
+          scheduleDraftSave();
+        });
+        var btnSat = document.getElementById('btnMarkAllSat');
+        if (btnSat) btnSat.addEventListener('click', function() {
+          form.querySelectorAll('tr.duty-row').forEach(function(tr) {
+            var name = tr.getAttribute('data-duty-name');
+            var sat = form.querySelector('input[name="' + name + '"][value="satisfactory"]');
+            if (sat) sat.checked = true;
+          });
+          updateDutyProgress();
+          scheduleDraftSave();
+        });
+        var btnClr = document.getElementById('btnClearDuties');
+        if (btnClr) btnClr.addEventListener('click', function() {
+          form.querySelectorAll('input[name^="task_"]:checked').forEach(function(el) { el.checked = false; });
+          updateDutyProgress();
+          scheduleDraftSave();
+        });
+        form.querySelectorAll('[data-group-na]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            var gi = btn.getAttribute('data-group-na');
+            form.querySelectorAll('tr.duty-row[data-group-idx="' + gi + '"]').forEach(function(tr) {
+              var na = tr.querySelector('input[value="na"]');
+              if (na) na.checked = true;
+            });
+            updateDutyProgress();
+            scheduleDraftSave();
+          });
+        });
+        form.addEventListener('change', function(ev) {
+          if (ev.target && ev.target.name && ev.target.name.indexOf('task_') === 0) updateDutyProgress();
+          if (ev.target && ev.target.name === 'evalBasis') updateBasisVisual();
+        });
+        updateDutyProgress();
+      }
+
+      /* Timesheet immediate validation on change */
+      var TIMESHEET_MAX_BYTES = 5 * 1024 * 1024;
+      var TIMESHEET_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx'];
+      function checkTimesheet(file) {
+        if (!file) return 'Please upload your time sheet (or a short document explaining why you do not have one).';
+        var ext = (file.name.split('.').pop() || '').toLowerCase();
+        if (TIMESHEET_EXTENSIONS.indexOf(ext) === -1) return 'Unsupported file type. Use PDF, PNG, JPG, Word (.docx), or Excel (.xlsx).';
+        if (file.size > TIMESHEET_MAX_BYTES) return 'File is larger than 5 MB. Please upload a smaller file.';
+        if (file.size === 0) return 'Selected file is empty. Please choose another file.';
+        return '';
+      }
+      var tsInput = document.getElementById('timesheet');
+      var tsSlot = document.getElementById('timesheetChipSlot');
+      if (tsInput && tsSlot) {
+        tsInput.addEventListener('change', function() {
+          var f = tsInput.files && tsInput.files[0];
+          if (!f) { tsSlot.innerHTML = ''; return; }
+          var err = checkTimesheet(f);
+          if (err) {
+            tsSlot.innerHTML = '<div class="file-chip bad">&#9888; ' + escHtml(err) + '</div>';
+          } else {
+            var kb = Math.max(1, Math.round(f.size / 1024));
+            var sz = kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
+            tsSlot.innerHTML = '<div class="file-chip ok">&#10003; ' + escHtml(f.name) + ' (' + sz + ') &middot; Ready to upload</div>';
+          }
+        });
+      }
+
+      /* Inline validation helpers */
+      function clearValidation() {
+        form.querySelectorAll('.is-invalid').forEach(function(el) {
+          el.classList.remove('is-invalid');
+          el.removeAttribute('aria-invalid');
+        });
+        form.querySelectorAll('.inline-err').forEach(function(el) { el.remove(); });
+        form.querySelectorAll('.row-missing').forEach(function(el) { el.classList.remove('row-missing'); });
+        if (alertSlot) alertSlot.innerHTML = '';
+      }
+      function markFieldError(el, msg) {
+        if (!el) return;
+        el.classList.add('is-invalid');
+        el.setAttribute('aria-invalid', 'true');
+        var errId = (el.id || el.name || 'fld') + '_err';
+        var d = document.createElement('div');
+        d.id = errId;
+        d.className = 'inline-err';
+        d.setAttribute('role', 'alert');
+        d.textContent = msg;
+        el.insertAdjacentElement('afterend', d);
+        var prev = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+        if (prev.indexOf(errId) === -1) { prev.push(errId); el.setAttribute('aria-describedby', prev.join(' ')); }
+      }
+      function showAlert(message, type) {
+        if (!alertSlot) return;
+        alertSlot.innerHTML = '<div class="alert alert-' + type + '" role="alert" tabindex="-1">' + escHtml(message) + '</div>';
+        var box = alertSlot.firstElementChild;
+        if (box) { box.focus(); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+      }
       function fieldLabel(el) {
+        if (el.getAttribute('data-label')) return el.getAttribute('data-label');
+        if (el.name === 'evalBasis') return 'Basis of evaluation';
         if (el.name === 'signatureAck') return 'Signature acknowledgment';
         var lbl = el.id ? form.querySelector('label[for="' + el.id + '"]') : null;
-        var name = lbl ? lbl.textContent.trim() : (el.name || '').replace(/[_-]/g, ' ');
-        name = name.replace(/\s+/g, ' ');
-        return name.length > 60 ? name.slice(0, 57) + '...' : name;
+        return lbl ? lbl.textContent.replace(/\*|\(Optional\)/g, '').trim() : (el.name || 'Required field');
       }
 
-      function prettyFieldName(name) {
-        return name.charAt(0).toUpperCase() + name.slice(1).replace(/[_-]/g, ' ');
+      form.addEventListener('input', function(ev) {
+        if (ev.target && ev.target.classList && ev.target.classList.contains('is-invalid')) {
+          ev.target.classList.remove('is-invalid');
+          var nxt = ev.target.nextElementSibling;
+          if (nxt && nxt.classList && nxt.classList.contains('inline-err')) nxt.remove();
+        }
+      });
+
+      function setSubmitBusy(busy) {
+        submitBtn.disabled = busy;
+        if (busy) {
+          submitBtn.innerHTML = '<span class="uw-spin" aria-hidden="true"></span><span>Submitting...</span>';
+        } else {
+          submitBtn.textContent = getButtonText(action);
+        }
+      }
+      function getButtonText(a) {
+        return { prof_eval: 'Submit TA Evaluation', ta_respond: 'Submit TA Self-Evaluation', prof_sign: 'Sign & Finalize TA Evaluation' }[a] || 'Submit';
       }
 
       form.addEventListener('submit', function(e) {
         e.preventDefault();
         if (submitBtn.disabled) return;
+        clearValidation();
+
+        var firstProblemEl = null;
+        var errors = [];
 
         if (action === 'prof_eval') {
-          var allTasks = form.querySelectorAll('[name^="task_"]');
-          var taskNames = {};
-          allTasks.forEach(function(el) { taskNames[el.name] = true; });
-          var missing = [];
-          Object.keys(taskNames).forEach(function(name) {
-            if (!form.querySelector('[name="' + name + '"]:checked')) {
-              var label = name.replace('task_', '').replace(/_/g, ' ');
-              missing.push(label.charAt(0).toUpperCase() + label.slice(1));
+          var unmarkedRows = [];
+          form.querySelectorAll('tr.duty-row').forEach(function(tr) {
+            var name = tr.getAttribute('data-duty-name');
+            if (!form.querySelector('input[name="' + name + '"]:checked')) {
+              tr.classList.add('row-missing');
+              unmarkedRows.push(tr);
             }
           });
-          if (missing.length > 0) {
-            showAlert('Please provide a rating for all ' + missing.length + ' unmarked duties: ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? '...' : ''), 'error');
-            return;
+          if (unmarkedRows.length > 0) {
+            errors.push(unmarkedRows.length + ' unmarked job ' + (unmarkedRows.length === 1 ? 'duty' : 'duties') + ' (highlighted in red — or click "Mark remaining Not Applicable")');
+            if (!firstProblemEl) firstProblemEl = unmarkedRows[0];
           }
         }
 
-        var missingRequired = validateRequiredFields(form);
-        if (missingRequired.length > 0) {
-          showAlert('Please complete the required fields: ' + missingRequired.join('; '), 'error');
+        var seenRadio = {};
+        form.querySelectorAll('[required]').forEach(function(el) {
+          var name = el.name || el.id || '';
+          if (name.indexOf('task_') === 0) return;
+          if (el.type === 'radio') {
+            if (seenRadio[name]) return;
+            seenRadio[name] = true;
+            if (!form.querySelector('input[name="' + name + '"]:checked')) {
+              errors.push(fieldLabel(el));
+              if (!firstProblemEl) firstProblemEl = el.closest('fieldset') || el;
+            }
+          } else if (el.type === 'checkbox') {
+            if (!el.checked) {
+              errors.push(fieldLabel(el));
+              if (!firstProblemEl) firstProblemEl = el;
+            }
+          } else if (el.type === 'file') {
+            var f = el.files && el.files[0];
+            var prob = checkTimesheet(f);
+            if (prob) {
+              errors.push(prob);
+              if (!firstProblemEl) firstProblemEl = el;
+            }
+          } else if (!el.value.trim()) {
+            var lbl = fieldLabel(el);
+            errors.push(lbl);
+            markFieldError(el, lbl + ' is required.');
+            if (!firstProblemEl) firstProblemEl = el;
+          }
+        });
+
+        if (action === 'prof_eval') {
+          var fb = form.querySelector('[name="feedback"]');
+          if (fb && fb.value.trim().length > 0 && fb.value.trim().length < 10) {
+            errors.push('Additional feedback must be at least 10 characters');
+            markFieldError(fb, 'Please enter at least 10 characters (' + fb.value.trim().length + '/10).');
+            if (!firstProblemEl) firstProblemEl = fb;
+          }
+        }
+
+        if (errors.length > 0) {
+          showAlert('Please complete before submitting: ' + errors.join(' · '), 'error');
+          if (firstProblemEl && firstProblemEl.scrollIntoView) {
+            setTimeout(function() { firstProblemEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80);
+          }
           return;
         }
 
-        var timesheetInput = form.querySelector('[name="timesheet"]');
-        var timesheetFile = timesheetInput && timesheetInput.files ? timesheetInput.files[0] : null;
-        if (action === 'ta_respond') {
-          var timesheetProblem = checkTimesheet(timesheetFile);
-          if (timesheetProblem) {
-            showAlert(timesheetProblem, 'error');
-            return;
-          }
-        }
-
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Submitting...';
-        showAlert('Submitting...', 'success');
-
+        setSubmitBusy(true);
         var payload = collectFormData(form);
-
         if (action === 'ta_respond') {
-          readFileAsBase64(timesheetFile, function(timesheet) {
+          var tsFile = tsInput && tsInput.files ? tsInput.files[0] : null;
+          readFileAsBase64(tsFile, function(timesheet) {
             if (!timesheet) {
-              showAlert('Your time sheet file could not be read. Please choose it again.', 'error');
-              submitBtn.disabled = false;
-              submitBtn.textContent = getButtonText(action);
+              showAlert('Your time sheet file could not be read. Please select it again.', 'error');
+              setSubmitBusy(false);
               return;
             }
-            sendSubmission(payload, timesheet);
+            sendSubmission(payload, timesheet, tsFile.name);
           });
         } else {
-          sendSubmission(payload, null);
+          sendSubmission(payload, null, '');
         }
       });
 
-      var TIMESHEET_MAX_BYTES = 5 * 1024 * 1024;
-      var TIMESHEET_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx'];
-
-      /* Returns an error message for the chosen time sheet, or '' when it can be sent. The server checks again. */
-      function checkTimesheet(file) {
-        if (!file) return 'Upload your time sheet, or a short document explaining why you do not have one.';
-        var ext = (file.name.split('.').pop() || '').toLowerCase();
-        if (TIMESHEET_EXTENSIONS.indexOf(ext) === -1) return 'The time sheet must be a PDF, PNG, JPG, Word (.docx) or Excel (.xlsx) file.';
-        if (file.size > TIMESHEET_MAX_BYTES) return 'The time sheet file is larger than 5 MB. Please upload a smaller file.';
-        if (file.size === 0) return 'The time sheet file is empty. Please choose another file.';
-        return '';
-      }
-
-      /* Reads a file and calls done({ name, data }) with the contents as base64, or done(null). */
       function readFileAsBase64(file, done) {
         var reader = new FileReader();
         reader.onload = function() {
@@ -434,66 +1122,74 @@
         reader.readAsDataURL(file);
       }
 
-      function sendSubmission(payload, timesheet) {
+      function sendSubmission(payload, timesheet, tsName) {
         google.script.run
           .withSuccessHandler(function(result) {
-            if (result.success) {
-              var nextAction = getNextAction(action, result);
-              var messages = {
-                prof_eval: 'Your evaluation has been submitted. The TA will receive an email with instructions to respond.',
-                ta_respond: 'Your response has been submitted. The professor will receive an email to review and sign off.',
-                prof_sign: 'The evaluation is signed. The signed PDF will be emailed to you, the TA, and the Graduate Program Coordinator within a few minutes.'
-              };
-              var headerText = 'Evaluation complete';
-              if (nextAction === 'completed') {
-                headerText = 'Evaluation complete';
+            if (result && result.success) {
+              isDirty = false;
+              var body = document.getElementById('cardBody');
+              var heading = action === 'prof_sign' ? 'Evaluation Finalized' : 'Step Submitted';
+              var detail = '';
+              if (action === 'prof_eval') {
+                detail = '<p style="margin-bottom:10px;">Your evaluation for <strong>' + escHtml(EVAL_META.taName) + '</strong> (' + escHtml(EVAL_META.course) + ') has been recorded.</p>' +
+                  '<div class="next-callout" style="text-align:left;"><strong>Next steps:</strong><br>' +
+                  '1. <strong>' + escHtml(EVAL_META.taName) + '</strong> has been emailed a secure link to complete Step 2 (Self-Evaluation &amp; Time Sheet).<br>' +
+                  '2. Remember to meet and discuss this evaluation together per UW Executive Order 28.<br>' +
+                  '3. Once the TA responds, you will receive one final email for Step 3 sign-off.</div>';
+              } else if (action === 'ta_respond') {
+                detail = '<p style="margin-bottom:10px;">Your self-evaluation and time sheet (<strong>' + escHtml(tsName) + '</strong>) have been recorded for ' + escHtml(EVAL_META.course) + '.</p>' +
+                  '<div class="next-callout" style="text-align:left;"><strong>Next steps:</strong><br>' +
+                  '1. Your instructor has been emailed to review your response and complete Step 3 final sign-off.<br>' +
+                  '2. Once finalized, the signed PDF will be emailed to you, your instructor, and ' + escHtml(EVAL_META.ccEmail) + '.</div>';
               } else {
-                headerText = 'Step submitted';
+                detail = '<p style="margin-bottom:10px;">All three steps are complete for <strong>' + escHtml(EVAL_META.course) + '</strong> (Ref: ' + escHtml(EVAL_META.id) + ').</p>' +
+                  '<div class="next-callout" style="text-align:left;"><strong>PDF Delivery:</strong> Within 1&ndash;5 minutes, the signed PDF will be archived by the department and emailed to:<br>' +
+                  '&bull; ' + escHtml(EVAL_META.profEmail) + '<br>&bull; ' + escHtml(EVAL_META.taEmail) + '<br>&bull; ' + escHtml(EVAL_META.ccEmail) + ' (Graduate Program Advisor, ASE Personnel File)<br>' +
+                  '<span style="color:var(--uw-muted);font-size:12.5px;">If the email does not arrive after 10 minutes, contact the Graduate Program Coordinator (' + escHtml(EVAL_META.coordEmail) + ').</span></div>';
               }
-              document.querySelector('.card-body').innerHTML =
-                '<div style="text-align:center;padding:48px 24px;">' +
-                '<div style="font-size:3rem;margin-bottom:16px;">&#10003;</div>' +
-                '<h2 style="color:var(--uw-purple);margin-bottom:12px;">Thank You</h2>' +
-                '<p style="font-size:1.1rem;color:var(--uw-gray-700);margin-bottom:8px;">' + (messages[action] || 'Your submission has been received successfully.') + '</p>' +
-                '<p style="color:var(--uw-gray-500);">You can close this window.</p>' +
+              body.innerHTML =
+                '<div style="text-align:center;padding:24px 12px;">' +
+                '<div style="width:48px;height:48px;margin:0 auto 14px;border-radius:4px;background:var(--uw-ok-bg);color:var(--uw-ok);border:1px solid var(--uw-ok-border);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;">&#10003;</div>' +
+                '<h2 style="color:var(--uw-purple);margin-bottom:10px;">' + heading + '</h2>' +
+                detail +
+                '<p class="field-hint" style="margin-top:14px;">You may safely close this browser tab.</p>' +
                 '</div>';
-              document.querySelector('.progress-bar').style.display = 'none';
-              document.querySelector('.header p').textContent = headerText;
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             } else {
-              showAlert(result.error || 'Submission failed. Please try again.', 'error');
-              submitBtn.disabled = false;
-              submitBtn.textContent = getButtonText(action);
+              showAlert((result && result.error) || 'Submission failed. Please try again.', 'error');
+              setSubmitBusy(false);
             }
           })
-          .withFailureHandler(function(err) {
+          .withFailureHandler(function() {
             showAlert('Could not reach the server. Check your connection and try again.', 'error');
-            submitBtn.disabled = false;
-            submitBtn.textContent = getButtonText(action);
+            setSubmitBusy(false);
           })
           .submitForm(token, action, payload, timesheet);
       }
 
-      /* The instructor's "Download time sheet" button at sign-off. The file comes through the web app,
-         which checks the link and the signed-in account, so it is never shared in Drive. */
+      /* Stage 3: Download Time Sheet with spinner */
       var downloadBtn = document.getElementById('timesheetDownload');
       var downloadStatus = document.getElementById('timesheetStatus');
       if (downloadBtn) {
         downloadBtn.addEventListener('click', function() {
           downloadBtn.disabled = true;
-          downloadStatus.textContent = 'Preparing the download...';
+          downloadBtn.innerHTML = '<span class="uw-spin" aria-hidden="true"></span><span>Preparing download...</span>';
+          if (downloadStatus) downloadStatus.textContent = '';
           google.script.run
             .withSuccessHandler(function(result) {
               downloadBtn.disabled = false;
+              downloadBtn.innerHTML = '&#8595; Download Time Sheet';
               if (!result || !result.success) {
-                downloadStatus.textContent = (result && result.error) || 'The time sheet could not be downloaded.';
+                if (downloadStatus) downloadStatus.textContent = (result && result.error) || 'The time sheet could not be downloaded.';
                 return;
               }
               saveBase64File(result.name, result.mimeType, result.data);
-              downloadStatus.textContent = 'Downloaded ' + result.name + '.';
+              if (downloadStatus) downloadStatus.textContent = 'Downloaded ' + result.name + '.';
             })
             .withFailureHandler(function() {
               downloadBtn.disabled = false;
-              downloadStatus.textContent = 'Could not reach the server. Check your connection and try again.';
+              downloadBtn.innerHTML = '&#8595; Download Time Sheet';
+              if (downloadStatus) downloadStatus.textContent = 'Could not reach the server. Check your connection and try again.';
             })
             .getTimesheetForSignoff(token);
         });
@@ -506,510 +1202,173 @@
         var blob = new Blob([bytes], { type: mimeType });
         var url = URL.createObjectURL(blob);
         var link = document.createElement('a');
-        link.href = url;
-        link.download = name;
-        link.target = '_self';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+        link.href = url; link.download = name; link.target = '_self';
+        document.body.appendChild(link); link.click(); link.remove();
         setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
       }
 
       function collectFormData(form) {
         var data = {};
-        var ratings = {};
         var responses = {};
         var taskStatus = {};
-
-        form.querySelectorAll('[name^="rating_"]').forEach(function(el) {
-          if (el.checked) ratings[el.name.replace('rating_', '')] = el.value;
-        });
-        if (Object.keys(ratings).length) data.ratings = ratings;
-
-        form.querySelectorAll('[name^="task_"]').forEach(function(el) {
-          if (el.checked) taskStatus[el.name] = el.value;
-        });
+        form.querySelectorAll('[name^="task_"]').forEach(function(el) { if (el.checked) taskStatus[el.name] = el.value; });
         if (Object.keys(taskStatus).length) data.taskStatus = taskStatus;
-
         var evalBasis = form.querySelector('[name="evalBasis"]:checked');
         if (evalBasis) data.evalBasis = evalBasis.value;
-
-        var visitationDate = form.querySelector('[name="visitationDate"]');
-        if (visitationDate) data.visitationDate = visitationDate.value.trim();
-
-        var visitationDesc = form.querySelector('[name="visitationDescription"]');
-        if (visitationDesc) data.visitationDescription = visitationDesc.value.trim();
-
-        var strengths = form.querySelector('[name="strengths"]');
-        if (strengths) data.strengths = strengths.value.trim();
-
-        var concerns = form.querySelector('[name="concerns"]');
-        if (concerns) data.concerns = concerns.value.trim();
-
-        var otherDuties = form.querySelector('[name="otherDuties"]');
-        if (otherDuties) data.otherDuties = otherDuties.value.trim();
-
-        var feedback = form.querySelector('[name="feedback"]');
-        if (feedback) data.feedback = feedback.value.trim();
-
+        ['visitationDate', 'visitationDescription', 'strengths', 'concerns', 'otherDuties', 'feedback'].forEach(function(k) {
+          var el = form.querySelector('[name="' + k + '"]');
+          if (el) data[k] = el.value.trim();
+        });
         var responseEls = form.querySelectorAll('[name^="response_"]');
         if (responseEls.length) {
-          responseEls.forEach(function(el) {
-            responses[el.name.replace('response_', '')] = el.value.trim();
-          });
+          responseEls.forEach(function(el) { responses[el.name.replace('response_', '')] = el.value.trim(); });
           data.responses = responses;
         }
-
         var sigName = form.querySelector('[name="signatureName"]');
         var sigCheck = form.querySelector('[name="signatureAck"]');
-        if (sigName) data.signatureName = sigName.value.trim();
+        var trimmedSig = sigName ? sigName.value.trim() : '';
+        if (sigName) {
+          data.signatureName = trimmedSig;
+          if (action === 'ta_respond') data.taSignatureName = trimmedSig;
+          if (action === 'prof_sign') data.profSignatureName = trimmedSig;
+        }
         if (sigCheck && sigCheck.checked) {
           data.signatureTimestamp = new Date().toISOString();
-          if (action === 'ta_respond') { data.taSignatureName = data.signatureName || ''; data.taSignatureTimestamp = data.signatureTimestamp; }
-          if (action === 'prof_sign') { data.profSignatureName = data.signatureName || ''; data.profSignatureTimestamp = data.signatureTimestamp; }
+          if (action === 'ta_respond') { data.taSignatureName = trimmedSig; data.taSignatureTimestamp = data.signatureTimestamp; }
+          if (action === 'prof_sign') { data.profSignatureName = trimmedSig; data.profSignatureTimestamp = data.signatureTimestamp; }
         }
-
         return data;
       }
 
-      function getNextAction(current, result) {
-        if (current === 'prof_sign' && result && result.newStatus === 'PROF_SIGN_PENDING') return 'prof_sign';
-        var map = { prof_eval: 'ta_respond', ta_respond: 'prof_sign', prof_sign: 'completed' };
-        return map[current] || 'completed';
+      /* Server-side draft autosave on BOTH Stage 1 (prof_eval) and Stage 2 (ta_respond) */
+      var saveTimer;
+      var isDirty = false;
+      window.addEventListener('beforeunload', function(e) {
+        if (!isDirty) return;
+        e.preventDefault();
+        e.returnValue = '';
+      });
+      function setDraftChip(state, text) {
+        if (!draftChip) return;
+        draftChip.style.display = 'inline-flex';
+        draftChip.className = 'hdr-chip' + (state === 'ok' ? ' draft-ok' : (state === 'err' ? ' draft-err' : ''));
+        draftChip.textContent = text;
+      }
+      function fmtTime() {
+        try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (e) { return 'just now'; }
+      }
+      function scheduleDraftSave() {
+        if (action !== 'prof_eval' && action !== 'ta_respond') return;
+        isDirty = true;
+        clearTimeout(saveTimer);
+        setDraftChip('busy', 'Saving draft...');
+        saveTimer = setTimeout(function() {
+          try {
+            google.script.run
+              .withSuccessHandler(function(result) {
+                if (result && result.success) {
+                  isDirty = false;
+                  setDraftChip('ok', 'Draft saved on server at ' + fmtTime());
+                } else {
+                  setDraftChip('err', 'Draft not saved — keep tab open');
+                }
+              })
+              .withFailureHandler(function() { setDraftChip('err', 'Autosave offline — keep tab open'); })
+              .saveDraftData(token, collectFormData(form));
+          } catch (e) {}
+        }, 1200);
       }
 
-      function getButtonText(action) {
-        var map = { prof_eval: 'Submit TA Evaluation', ta_respond: 'Submit TA Self-Evaluation', prof_sign: 'Sign & Finalize TA Evaluation' };
-        return map[action] || 'Submit';
-      }
-
-        function showAlert(message, type) {
-          var existing = document.querySelectorAll('.alert');
-          existing.forEach(function(el) { el.remove(); });
-          var div = document.createElement('div');
-          div.className = 'alert alert-' + type;
-          div.textContent = message;
-          div.setAttribute('role', 'alert');
-          div.setAttribute('aria-live', 'assertive');
-          div.tabIndex = -1;
-          form.prepend(div);
-
-          var actionsDiv = form.querySelector('.actions');
-          if (actionsDiv) {
-            var bottomDiv = document.createElement('div');
-            bottomDiv.className = 'alert alert-' + type;
-            bottomDiv.textContent = message;
-            bottomDiv.setAttribute('role', 'alert');
-            bottomDiv.setAttribute('aria-live', 'assertive');
-            bottomDiv.tabIndex = -1;
-            actionsDiv.parentNode.insertBefore(bottomDiv, actionsDiv);
-          }
-          div.focus();
-        }
-
-      if (action === 'prof_eval') {
-        // Drafts are kept on the server only. Remove any copy an older version left in this browser.
+      if (action === 'prof_eval' || action === 'ta_respond') {
         try { localStorage.removeItem('eval_draft_' + token); } catch (e) {}
-        loadDraftFromServer();
-
-        var saveTimer;
-        function scheduleDraftSave() {
-          clearTimeout(saveTimer);
-          saveTimer = setTimeout(function() {
-            saveDraftToServer(collectFormData(form));
-          }, 1000);
-        }
-        form.addEventListener('input', scheduleDraftSave);
-        form.addEventListener('change', scheduleDraftSave);
-      }
-
-      function loadDraftFromServer() {
         try {
           google.script.run
             .withSuccessHandler(function(result) {
-              if (result.success && result.payload && Object.keys(result.payload).length > 0) {
+              if (result && result.success && result.payload && Object.keys(result.payload).length > 0) {
                 populateForm(result.payload);
-                updateDraftIndicator('synced');
+                setDraftChip('ok', 'Draft restored');
               }
             })
             .withFailureHandler(function() {})
             .loadDraftData(token);
         } catch (e) {}
-      }
-
-      function updateDraftIndicator(status) {
-        if (!draftIndicator) return;
-        draftIndicator.className = 'draft-indicator visible ' + (status === 'saved' || status === 'synced' ? 'saved' : '');
-        if (status === 'saved') draftIndicator.textContent = 'Draft saved';
-        else if (status === 'synced') draftIndicator.textContent = 'Draft synced from server';
-        else draftIndicator.textContent = 'Draft restored';
-      }
-
-      function saveDraftToServer(data) {
-        try {
-          google.script.run
-            .withSuccessHandler(function(result) { if (result && result.success) updateDraftIndicator('saved'); })
-            .withFailureHandler(function() {})
-            .saveDraftData(token, data);
-        } catch (e) {}
+        form.addEventListener('input', function(ev) { if (ev.target && ev.target.type !== 'file') scheduleDraftSave(); });
+        form.addEventListener('change', function(ev) { if (ev.target && ev.target.type !== 'file') scheduleDraftSave(); });
       }
 
       function decodeKeyEntities(s) {
-        return String(s)
-          .replace(/&apos;|&#39;/g, "'")
-          .replace(/&#x2F;/g, '/')
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"');
+        return String(s).replace(/&apos;|&#39;/g, "'").replace(/&#x2F;/g, '/').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
       }
 
       function populateForm(data) {
         if (!data || typeof data !== 'object') return;
-
         if (data.evalBasis) {
-          form.querySelectorAll('input[name="evalBasis"]').forEach(function(el) {
-            if (el.value === String(data.evalBasis)) el.checked = true;
-          });
+          form.querySelectorAll('input[name="evalBasis"]').forEach(function(el) { if (el.value === String(data.evalBasis)) el.checked = true; });
+          updateBasisVisual();
         }
-
         if (data.taskStatus && typeof data.taskStatus === 'object') {
-          var normalizedTasks = {};
-          Object.keys(data.taskStatus).forEach(function(key) {
-            normalizedTasks[decodeKeyEntities(key)] = String(data.taskStatus[key]);
-          });
+          var norm = {};
+          Object.keys(data.taskStatus).forEach(function(k) { norm[decodeKeyEntities(k)] = String(data.taskStatus[k]); });
           form.querySelectorAll('[name^="task_"]').forEach(function(el) {
-            if (!Object.prototype.hasOwnProperty.call(normalizedTasks, el.name)) return;
-            var val = normalizedTasks[el.name];
-            if (el.type === 'radio' || el.type === 'checkbox') {
-              if (el.value === val) el.checked = true;
-            } else {
-              el.value = val;
-            }
+            if (Object.prototype.hasOwnProperty.call(norm, el.name) && el.value === norm[el.name]) el.checked = true;
           });
+          updateDutyProgress();
         }
-
-        if (data.ratings && typeof data.ratings === 'object') {
-          form.querySelectorAll('[name^="rating_"]').forEach(function(el) {
-            var key = el.name.replace('rating_', '');
-            if (Object.prototype.hasOwnProperty.call(data.ratings, key) && el.value === String(data.ratings[key])) {
-              el.checked = true;
-            }
-          });
-        }
-
-        ['visitationDate', 'visitationDescription', 'otherDuties', 'strengths', 'concerns', 'feedback', 'taResponse', 'taComments', 'signatureName'].forEach(function(field) {
+        ['visitationDate', 'visitationDescription', 'otherDuties', 'strengths', 'concerns', 'feedback', 'signatureName'].forEach(function(field) {
           if (data[field] !== undefined && data[field] !== null) {
             var el = form.querySelector('[name="' + field + '"]');
             if (el) el.value = data[field];
           }
         });
-
+        if (!data.signatureName && (data.taSignatureName || data.profSignatureName)) {
+          var sigEl = form.querySelector('[name="signatureName"]');
+          if (sigEl) sigEl.value = data.taSignatureName || data.profSignatureName;
+        }
         if (data.responses && typeof data.responses === 'object') {
-          Object.keys(data.responses).forEach(function(key) {
-            var val = data.responses[key];
-            if (val === undefined || val === null) return;
-            var el = form.querySelector('[name="response_' + key + '"]');
-            if (el) el.value = val;
+          Object.keys(data.responses).forEach(function(k) {
+            var el = form.querySelector('[name="response_' + k + '"]');
+            if (el && data.responses[k] != null) el.value = data.responses[k];
           });
         }
-
         updateCharCounters();
       }
 
+      /* Clean character counters (textareas only; live min-10 progress on #feedback) */
       function setupCharCounters() {
-        form.querySelectorAll('textarea, input[type="text"]').forEach(function(el) {
-          var max = el.getAttribute('maxlength');
-          if (!max) return;
+        form.querySelectorAll('textarea[maxlength]').forEach(function(el) {
           if (el._counterEl) return;
           var counter = document.createElement('div');
           counter.className = 'char-counter';
-          counter.setAttribute('aria-live', 'polite');
           el.insertAdjacentElement('afterend', counter);
           el._counterEl = counter;
-          el.addEventListener('input', function() { updateCharCounters(); });
+          el.addEventListener('input', function() { updateOneCounter(el); });
         });
         updateCharCounters();
       }
-
-      function updateCharCounters() {
-        form.querySelectorAll('textarea, input[type="text"]').forEach(function(el) {
-          var max = el.getAttribute('maxlength');
-          if (!max) return;
-          var counter = el._counterEl;
-          if (counter) {
-            var len = el.value.length;
-            counter.textContent = len + '/' + max + ' characters (' + (max - len) + ' remaining)';
+      function updateOneCounter(el) {
+        var counter = el._counterEl;
+        if (!counter) return;
+        var max = parseInt(el.getAttribute('maxlength'), 10) || 5000;
+        var len = el.value.length;
+        if (el.id === 'feedback') {
+          var trimmed = el.value.trim().length;
+          if (trimmed < 10) {
+            counter.className = 'char-counter' + (trimmed > 0 ? ' warn' : '');
+            counter.textContent = trimmed + ' / 10 min characters (' + len + ' / ' + max + ' max)';
+            return;
           }
-        });
+          counter.className = 'char-counter ' + (len > max * 0.85 ? 'warn' : 'ok');
+          counter.textContent = '✓ Minimum met · ' + len + ' / ' + max + ' characters';
+          return;
+        }
+        counter.className = 'char-counter' + (len > max * 0.85 ? ' warn' : '');
+        counter.textContent = len + ' / ' + max + ' characters';
       }
-
+      function updateCharCounters() {
+        form.querySelectorAll('textarea[maxlength]').forEach(updateOneCounter);
+      }
       setupCharCounters();
     })();
   </script>
-
-  <? function renderProfEvalForm(row) { ?>
-  <form id="evalForm" data-action="prof_eval" data-token="<?= token ?>" novalidate>
-    <div class="section">
-      <details open>
-        <summary style="cursor:pointer;font-weight:600;color:var(--uw-purple);margin-bottom:12px;">Instructions</summary>
-        <div style="background:var(--uw-gray-100);padding:16px;border-radius:6px;font-size:0.9rem;line-height:1.7;color:var(--uw-gray-700);margin-bottom:20px;">
-          <p style="margin-bottom:10px;">The Graduate School requires that new Academic Student Employees (ASEs, including TAs, RAs and predoctoral instructors) be evaluated during their first two ASE assignments. Anthropology has generally gone further, expecting an evaluation every quarter for every ASE position. This form is to be completed by the instructor. <strong>The instructor must discuss and review their responses to this form together with the ASE who is the subject of the evaluation.</strong></p>
-          <p style="margin-bottom:10px;">Per <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1: Departmental Responsibilities Regarding Instruction by TAs</a>, criteria for teaching competence and procedures for observations are to be determined by each department and are to be communicated to the ASE prior to the observation, at the beginning of the quarter.</p>
-          <p style="margin-bottom:10px;">In the Anthropology Department, we have documented some expectations in <a href="https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?usp=sharing" target="_blank" rel="noopener">'Working Together for Student Success: A Guide for Faculty and TAs in the UW Anthropology Department'</a>. Departmental evaluations are generally distributed during the 7th week of each quarter. Contact <a href="mailto:agp-advisor@uw.edu">agp-advisor@uw.edu</a> if you wish to evaluate your appointee prior to that time.</p>
-          <p style="margin-bottom:10px;">Guidelines for these evaluations are governed by <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1</a> and <a href="https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/" target="_blank" rel="noopener">Executive Order 28: Graduate Student Service Appointments</a>. Please review these before completing your review.</p>
-          <p>Responses to this form will be included in the official personnel file of the academic student employee (cf. <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">article 22 of the contract</a>) which ASEs have the right to examine and request corrections or respond.</p>
-        </div>
-      </details>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Basis of Evaluation</h2>
-      <div class="form-group">
-        <fieldset>
-        <legend class="required">This ASE evaluation is based on</legend>
-        <div style="display:flex;gap:20px;flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer;min-height:44px;padding:4px;">
-            <input type="radio" name="evalBasis" value="class_visitation" required> Class visitation
-          </label>
-          <label style="display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer;min-height:44px;padding:4px;">
-            <input type="radio" name="evalBasis" value="other"> Other
-          </label>
-        </div>
-      </fieldset>
-      </div>
-      <div class="form-group">
-        <label for="visitationDate">Date of class visitation</label>
-        <input type="date" id="visitationDate" name="visitationDate">
-      </div>
-      <div class="form-group">
-        <label for="visitationDescription">Please describe how you observed the ASE for evaluation</label>
-        <textarea id="visitationDescription" name="visitationDescription" rows="3" maxlength="5000" placeholder="Describe your observation method..."></textarea>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Job Description Duties</h2>
-      <p style="margin-bottom:16px;color:var(--uw-gray-500);font-size:0.9rem;">Please evaluate the ASE's teaching duties with reference to the fields of the Job Description that you provided them before the quarter started. These evaluations will be sent to the student for review and response. A selection is required for every row.</p>
-      <div style="overflow-x:auto;">
-        <? var allDuties = duties; ?>
-        <table class="duty-table" aria-label="Job duties evaluation">
-          <thead>
-            <tr><th scope="col" style="min-width:200px;">Duty</th><th scope="col" style="width:100px;text-align:center;">Satisfactory</th><th scope="col" style="width:110px;text-align:center;">Unsatisfactory</th><th scope="col" style="width:110px;text-align:center;">Not Applicable</th></tr>
-          </thead>
-          <tbody>
-            <? allDuties.forEach(function(d) { ?>
-            <tr>
-              <td><?= d ?></td>
-              <td style="text-align:center;"><label class="duty-radio"><input type="radio" name="task_<?= dutyKey(d) ?>" value="satisfactory" required aria-label="<?= d ?> - Satisfactory"></label></td>
-              <td style="text-align:center;"><label class="duty-radio"><input type="radio" name="task_<?= dutyKey(d) ?>" value="unsatisfactory" aria-label="<?= d ?> - Unsatisfactory"></label></td>
-              <td style="text-align:center;"><label class="duty-radio"><input type="radio" name="task_<?= dutyKey(d) ?>" value="na" aria-label="<?= d ?> - Not Applicable"></label></td>
-            </tr>
-            <? }); ?>
-          </tbody>
-        </table>
-      </div>
-      <div class="form-group" style="margin-top:16px;">
-        <label for="otherDuties">Other specific duties</label>
-        <textarea id="otherDuties" name="otherDuties" rows="3" maxlength="5000" placeholder="Describe any other specific duties not listed above..."></textarea>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Comments</h2>
-      <div class="form-group">
-        <label for="strengths" class="required">Please comment on strengths demonstrated by the ASE</label>
-        <textarea id="strengths" name="strengths" rows="4" maxlength="5000" required placeholder="Describe the ASE's strengths..."></textarea>
-      </div>
-      <div class="form-group">
-        <label for="concerns" class="required">Please comment on any concerns/challenges about the ASE's performance</label>
-        <textarea id="concerns" name="concerns" rows="4" maxlength="5000" required placeholder="Describe any concerns or challenges..."></textarea>
-      </div>
-      <div class="form-group">
-        <label for="feedback" class="required">Additional feedback for the TA</label>
-        <textarea id="feedback" name="feedback" maxlength="10000" placeholder="Provide specific, constructive feedback on strengths and areas for improvement..." required aria-describedby="feedback-hint"></textarea>
-        <div id="feedback-hint" style="font-size:0.85rem;color:var(--uw-gray-500);margin-top:4px;">Minimum 10 characters. Be specific and constructive.</div>
-      </div>
-    </div>
-
-    <div class="section signature-block">
-      <h2 class="section-title">Digital Signature & Acknowledgment</h2>
-      <p style="margin-bottom:16px;">By signing below, you confirm that this evaluation is complete and accurate.</p>
-      <div class="signature-fields">
-        <div class="form-group">
-          <label for="signatureName" class="required">Your Full Name (as signature)</label>
-          <input type="text" id="signatureName" name="signatureName" maxlength="200" placeholder="Enter your full name" required autocomplete="name" aria-describedby="sig-name-hint">
-          <div id="sig-name-hint" style="font-size:0.85rem;color:var(--uw-gray-500);margin-top:4px;">Must match your UW directory name</div>
-        </div>
-        <div class="form-group">
-          <label for="signatureDate">Date</label>
-          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
-        </div>
-      </div>
-      <div class="checkbox-group">
-        <input type="checkbox" id="signatureAck" name="signatureAck" required>
-        <label for="signatureAck">I acknowledge that this electronic signature has the same legal effect as a handwritten signature.</label>
-      </div>
-    </div>
-
-    <div id="draftIndicator" class="draft-indicator" aria-live="polite" aria-atomic="true"></div>
-
-    <div class="actions">
-      <button type="submit" id="submitBtn" class="btn btn-primary">Submit TA Evaluation</button>
-    </div>
-  </form>
-  <? } ?>
-
-  <? function renderTARespondForm(row) { ?>
-  <form id="evalForm" data-action="ta_respond" data-token="<?= token ?>" novalidate>
-    <div class="section">
-      <details open>
-        <summary style="cursor:pointer;font-weight:600;color:var(--uw-purple);margin-bottom:12px;">Instructions</summary>
-        <div style="background:var(--uw-gray-100);padding:16px;border-radius:6px;font-size:0.9rem;line-height:1.7;color:var(--uw-gray-700);margin-bottom:20px;">
-          <p style="margin-bottom:10px;">The Graduate School requires that new Academic Student Employees (ASEs, including TAs, RAs and predoctoral instructors) be evaluated during their first two ASE assignments. Anthropology has generally gone further, expecting an evaluation every quarter for every ASE position. This evaluation is based on the Teaching Assistant Job Description distributed to ASEs and their supervisors before the start of each quarter.</p>
-          <p style="margin-bottom:10px;">Per <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1: Departmental Responsibilities Regarding Instruction by TAs</a>, criteria for teaching competence and procedures for observations are to be determined by each department and are to be communicated to the ASE prior to the observation, at the beginning of the quarter.</p>
-          <p style="margin-bottom:10px;">In the Anthropology Department, we have documented some expectations in <a href="https://docs.google.com/document/d/125QsnrvzL8rYAgptmEsJAETYDHPsbe9zmoZEFIfo7dw/edit?usp=sharing" target="_blank" rel="noopener">'Working Together for Student Success: A Guide for Faculty and TAs in the UW Anthropology Department'</a>.</p>
-          <p style="margin-bottom:10px;">Please review your professor's evaluation carefully and provide thoughtful responses below. Your responses will be included in the official personnel file of the academic student employee (cf. <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">article 22 of the contract</a>) which you have the right to examine and request corrections or respond.</p>
-          <p>Guidelines for these evaluations are governed by <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1</a> and <a href="https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/" target="_blank" rel="noopener">Executive Order 28: Graduate Student Service Appointments</a>.</p>
-        </div>
-      </details>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Professor's Evaluation (Read-Only)</h2>
-      <div class="readonly-notice" role="status">The following evaluation was provided by the Professor. You cannot edit this section.</div>
-
-      <?= renderProfEvalReadOnly(row) ?>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">TA Self-Evaluation</h2>
-      <p style="margin-bottom:16px;color:var(--uw-gray-500);">Your responses will be included in the official personnel file.</p>
-
-      <div class="form-group">
-        <label for="response_context" class="required">Context: What class? Your roles? Additional features of your context that are important for understanding your self-evaluation?</label>
-        <textarea id="response_context" name="response_context" rows="4" maxlength="5000" required placeholder="Describe your class, your role, and relevant context..."></textarea>
-      </div>
-
-      <div class="form-group">
-        <label for="response_self_eval" class="required">Self-evaluation: Looking at your contributions to your assigned class, what went well? What could have gone better? What supports were helpful in what went well?</label>
-        <textarea id="response_self_eval" name="response_self_eval" rows="4" maxlength="5000" required placeholder="Reflect on your contributions, successes, and challenges..."></textarea>
-      </div>
-
-      <div class="form-group">
-        <label for="response_looking_ahead" class="required">Looking ahead: What would you do differently? What kinds of support would have helped you?</label>
-        <textarea id="response_looking_ahead" name="response_looking_ahead" rows="4" maxlength="5000" required placeholder="Describe what you would change and what support would help..."></textarea>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Time Sheet</h2>
-      <div class="form-group">
-        <label for="timesheet" class="required">Upload your time sheet</label>
-        <div id="timesheet-hint" class="field-hint">
-          <p>Your time sheet only needs to show the hours you have worked <strong>up to today</strong>. It does not need to show the total hours for the whole quarter.</p>
-          <p>If you don't have a time sheet, upload a short document explaining why instead.</p>
-          <p>Accepted files: PDF, PNG, JPG, Word (.docx) or Excel (.xlsx), up to 5 MB. Your instructor can download this file when they sign off.</p>
-        </div>
-        <input type="file" id="timesheet" name="timesheet" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx" required aria-describedby="timesheet-hint">
-      </div>
-    </div>
-
-    <div class="section signature-block">
-      <h2 class="section-title">Digital Signature & Acknowledgment</h2>
-      <p style="margin-bottom:16px;">By signing below, you acknowledge that you have reviewed the Professor's evaluation and provided your responses above.</p>
-      <div class="signature-fields">
-        <div class="form-group">
-          <label for="signatureName" class="required">Your Full Name (as signature)</label>
-          <input type="text" id="signatureName" name="signatureName" maxlength="200" placeholder="Enter your full name" required autocomplete="name">
-        </div>
-        <div class="form-group">
-          <label for="signatureDate">Date</label>
-          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
-        </div>
-      </div>
-      <div class="checkbox-group">
-        <input type="checkbox" id="signatureAck" name="signatureAck" required>
-        <label for="signatureAck">I acknowledge that this electronic signature has the same legal effect as a handwritten signature.</label>
-      </div>
-    </div>
-
-    <div class="actions">
-      <button type="submit" id="submitBtn" class="btn btn-primary">Submit TA Self-Evaluation</button>
-    </div>
-  </form>
-  <? } ?>
-
-  <? function renderProfSignForm(row) { ?>
-  <form id="evalForm" data-action="prof_sign" data-token="<?= token ?>" novalidate>
-    <div class="section">
-      <details open>
-        <summary style="cursor:pointer;font-weight:600;color:var(--uw-purple);margin-bottom:12px;">Instructions</summary>
-        <div style="background:var(--uw-gray-100);padding:16px;border-radius:6px;font-size:0.9rem;line-height:1.7;color:var(--uw-gray-700);margin-bottom:20px;">
-          <p style="margin-bottom:10px;">Please review your original evaluation and the TA's response below. By signing, you confirm that you have reviewed the TA's responses and the evaluation is finalized.</p>
-          <p style="margin-bottom:10px;">Responses to this form will be included in the official personnel file of the academic student employee (cf. <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener">article 22 of the contract</a>) which ASEs have the right to examine and request corrections or respond.</p>
-          <p>Guidelines for these evaluations are governed by <a href="https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/" target="_blank" rel="noopener">Graduate School Policy 5.1</a> and <a href="https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/" target="_blank" rel="noopener">Executive Order 28: Graduate Student Service Appointments</a>.</p>
-        </div>
-      </details>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">Professor's Original Evaluation (Read-Only)</h2>
-      <div class="readonly-notice" role="status">Your original evaluation is shown below for reference.</div>
-
-      <?= renderProfEvalReadOnly(row) ?>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">TA's Self-Evaluation (Read-Only)</h2>
-      <div class="readonly-notice" role="status">The TA's self-evaluation responses are shown below.</div>
-
-      <? var resp = row.dataPayload.responses || {}; ?>
-      <h3 style="margin:20px 0 8px;color:var(--uw-purple);">Context</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= resp.context || '(Not provided)' ?></div>
-
-      <h3 style="margin:20px 0 8px;color:var(--uw-purple);">Self-evaluation</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= resp.self_eval || '(Not provided)' ?></div>
-
-      <h3 style="margin:20px 0 8px;color:var(--uw-purple);">Looking ahead</h3>
-      <div class="feedback-display readonly-text" tabindex="0"><?= resp.looking_ahead || '(Not provided)' ?></div>
-    </div>
-
-    <div class="section">
-      <h2 class="section-title">TA's Time Sheet</h2>
-      <? var ts = row.dataPayload; ?>
-      <? if (ts.timesheetFileId) { ?>
-      <p style="margin-bottom:12px;">The TA uploaded <strong><?= ts.timesheetOriginalName || ts.timesheetFileName ?></strong><? if (ts.timesheetUploadedAt) { ?> on <?= Utilities.formatDate(new Date(ts.timesheetUploadedAt), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?><? } ?>. It shows the hours worked up to that day, or explains why the TA has no time sheet.</p>
-      <button type="button" id="timesheetDownload" class="btn btn-secondary">Download time sheet</button>
-      <div id="timesheetStatus" style="font-size:0.9rem;color:var(--uw-gray-700);margin-top:8px;" aria-live="polite"></div>
-      <? } else { ?>
-      <p class="readonly-text">No time sheet was uploaded with this response.</p>
-      <? } ?>
-    </div>
-
-    <div class="section signature-block">
-      <h2 class="section-title">Final Professor Sign-off</h2>
-      <p style="margin-bottom:16px;">By signing below, you confirm that you have reviewed the TA's responses and the evaluation is finalized.</p>
-      <div class="signature-fields">
-        <div class="form-group">
-          <label for="signatureName" class="required">Your Full Name (as signature)</label>
-          <input type="text" id="signatureName" name="signatureName" maxlength="200" placeholder="Enter your full name" required autocomplete="name">
-        </div>
-        <div class="form-group">
-          <label for="signatureDate">Date</label>
-          <input type="text" id="signatureDate" name="signatureDate" value="<?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMMM d, yyyy') ?>" readonly aria-readonly="true">
-        </div>
-      </div>
-      <div class="checkbox-group">
-        <input type="checkbox" id="signatureAck" name="signatureAck" required>
-        <label for="signatureAck">I acknowledge that this electronic signature has the same legal effect as a handwritten signature.</label>
-      </div>
-    </div>
-
-    <div class="actions">
-      <button type="submit" id="submitBtn" class="btn btn-primary">Sign & Finalize TA Evaluation</button>
-    </div>
-  </form>
-  <? } ?>
 </body>
 </html>

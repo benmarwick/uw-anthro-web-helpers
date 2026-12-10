@@ -31,6 +31,7 @@
  *           Husky / sans-serif / zero 999px / zero <?= JSON.stringify( across all 11 HTML pages.
  */
 
+require('./_normalize-eol');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -122,8 +123,10 @@ test('P2: LaunchService workflow status overrides read Settings-tab fallback, ov
     prepareCycle: 'idle',
     facultyReview: 'in_progress'
   });
-  assert.strictEqual(lc.tasks[0].activityState, 'idle');
-  assert.strictEqual(lc.tasks[0].manualOverride, true);
+  // Wave AS catch-up: a saved "idle" (what turning the toggle off used to save) reads as automatic,
+  // so the task follows its counts (4 of 4) and is not shown as set by hand.
+  assert.notStrictEqual(lc.tasks[0].activityState, 'idle');
+  assert.strictEqual(lc.tasks[0].manualOverride, false);
   assert.strictEqual(lc.tasks[1].activityState, 'in_progress');
   assert.strictEqual(lc.tasks[1].manualOverride, true);
 
@@ -268,12 +271,12 @@ test('P10 & P11: LaunchService accepts YYYY-YY and YYYY-YY-DRYRUN for cycle date
   const fr = ls.buildLaunchFreshness_({
     auditLog: [{ Action: 'SAVE_CYCLE_SCHEDULE', Timestamp: '2026-12-02T12:00:00Z' }]
   }, nowMs);
-  assert.strictEqual(fr.cycleDatesSavedAge, '2 days ago');
-  assert.strictEqual(fr.cycleDatesSavedLabel, 'last saved 2 days ago');
+  assert.strictEqual(fr.cycleDatesSavedAge, '2 days ago (2 December 2026)');
+  assert.strictEqual(fr.cycleDatesSavedLabel, 'last saved 2 days ago (2 December 2026)');
 
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(html.includes('GPC Task Table (<span id="workflowYearLabel">'));
-  assert(html.includes('Cycle Dates (<span id="datesYearLabel">'));
+  assert(html.includes('<span>Task Table (<span id="workflowYearLabel">'));
+  assert(html.includes('Academic Year Dates (<span id="datesYearLabel">'));
   assert(html.includes('id="saveDatesFreshMeta"') && html.includes('fr.cycleDatesSavedLabel'));
   assert(html.includes('ACTIVE_CYCLE_ID'));
 });
@@ -496,7 +499,7 @@ test('P-GUARD-1: All 21 .gs files compile cleanly in a single combined Apps Scri
 // ---------------------------------------------------------------------------
 test('P-GUARD-2: All 11 HTML pages pass single-tooltip, Husky palette, zero 999px pills, zero <?= JSON.stringify ?>, and vm.Script compile', () => {
   const htmlFiles = fs.readdirSync(appDir).filter(f => f.endsWith('.html')).sort();
-  assert.strictEqual(htmlFiles.length, 13, 'Expected 13 HTML pages');
+  assert.strictEqual(htmlFiles.length, 12, 'Expected 12 HTML pages');
   htmlFiles.forEach(f => {
     const html = fs.readFileSync(path.join(appDir, f), 'utf8');
     assert(html.includes('#4B2E83'), f + ' missing Husky purple #4B2E83');

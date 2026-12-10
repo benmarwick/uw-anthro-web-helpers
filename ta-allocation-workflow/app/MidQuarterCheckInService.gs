@@ -4,7 +4,7 @@
  * Replaces the external Google Form ("Anthropology Department Mid-Quarter TA Check-In")
  * with a native UW-authenticated check-in page (?view=mid-quarter-checkin), automated
  * tokenized invites, private weekly Google Sheet timesheet confirmation or file upload,
- * and GPC review notes synced directly to the Launch Control Center, Allocation Workbench,
+ * and GPC review notes synced directly to the Launch, Allocation Workbench,
  * and Unified Student TA Profile.
  */
 
@@ -246,7 +246,7 @@ function buildDefaultMidQuarterInviteTemplate_(settings) {
       '',
       'If your hours are up to date in your linked Google Sheet weekly TA timesheet ({{TIMESHEET_URL}}), you can check the confirmation box on the form instead of uploading a separate file.',
       '',
-      'Your responses are confidential and shared only with me (' + gpcContact + ') as Graduate Program Coordinator so I can support you during the quarter.'
+      'Your responses are confidential. Only I (' + gpcContact + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them, so we can support you during the quarter.'
     ].join('\n')
   };
 }
@@ -386,7 +386,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
 
       afterParas = [
         epara_(
-          et_('Your responses are confidential and shared only with me (' + gpcName + ', ' + gpcEmail + ') as Graduate Program Coordinator so I can support you during the quarter.')
+          et_('Your responses are confidential. Only I (' + gpcName + ', ' + gpcEmail + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them, so we can support you during the quarter.')
         )
       ];
     }
@@ -426,7 +426,7 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
       '',
       'Please complete your Mid-Quarter TA Check-In for ' + courseCode + (qFull ? (' (' + qFull + ')') : '') + ': ' + checkInUrl,
       '',
-      'Your responses are confidential and shared only with ' + gpcName + ' (' + gpcEmail + ').',
+      'Your responses are confidential. Only the Graduate Program Coordinator (' + gpcName + ', ' + gpcEmail + ') and the Graduate Program Advisor see them.',
       '',
       'Warmly,',
       gpcName,
@@ -547,10 +547,27 @@ function getMidQuarterCheckInPageData(token) {
   const allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS);
   const allCheckIns = mq_readTabSafe_(CONFIG.TABS.MID_QUARTER_CHECKINS);
 
+  // Wave AP8: a TA's answers go to the TA, the Graduate Program Coordinator and the
+  // Graduate Program Advisor. Any other administrator sees that a check-in exists, not its text.
+  const canReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(viewerEmail, settings)
+    : false;
+  const serializeForViewer = function (ci) {
+    const serialized = mq_serializeCheckIn_(ci, isAdmin);
+    if (!serialized) return serialized;
+    const isOwnCheckIn = mq_normEmail_(ci.TA_Email) === viewerEmail;
+    if (isOwnCheckIn || canReadResponses) return serialized;
+    serialized.Going_Well = '';
+    serialized.Could_Be_Improved = '';
+    if (Object.prototype.hasOwnProperty.call(serialized, 'GPC_Notes')) serialized.GPC_Notes = '';
+    serialized.Responses_Withheld = true;
+    return serialized;
+  };
+
   const checkInByAid = {};
   allCheckIns.forEach(function (ci) {
     const aid = String(ci.Assignment_ID || '').trim();
-    if (aid) checkInByAid[aid] = mq_serializeCheckIn_(ci, isAdmin);
+    if (aid) checkInByAid[aid] = serializeForViewer(ci);
   });
 
   // (a) Tokenized mode
@@ -611,6 +628,9 @@ function getMidQuarterCheckInPageData(token) {
       scopedCheckInsMap[aid] = checkInByAid[aid];
     }
 
+    const mqDueTok = typeof computeMidQuarterDeadlineIso_ === 'function'
+      ? computeMidQuarterDeadlineIso_(matchedAsg.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: isAdmin,
@@ -619,11 +639,17 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: String(matchedAsg.Cycle_ID || cycleId).trim(),
+      deadline: mqDueTok,
       activeAssignment: mq_serializeAssignment_(matchedAsg),
       availableAssignments: serializedAvail,
-      existingCheckIn: mq_serializeCheckIn_(matchedCi, isAdmin),
+      existingCheckIn: serializeForViewer(matchedCi),
       existingCheckInsByAssignment: scopedCheckInsMap,
-      legacyFormUrl: legacyFormUrl
+      legacyFormUrl: legacyFormUrl,
+      // Wave AP9: a staff member has opened a TA's personal link.
+      viewingAsStaff: isAdmin && viewerEmail !== namedTa,
+      canReadResponses: canReadResponses || viewerEmail === namedTa,
+      participantName: String(matchedAsg.TA_Name || matchedCi.TA_Name || namedTa).trim(),
+      launchUrl: isAdmin ? (appUrl + '?view=launch') : ''
     };
   }
 
@@ -653,6 +679,9 @@ function getMidQuarterCheckInPageData(token) {
       if (checkInByAid[a.Assignment_ID]) ownCheckInsMap[a.Assignment_ID] = checkInByAid[a.Assignment_ID];
     });
 
+    const mqDueDirect = typeof computeMidQuarterDeadlineIso_ === 'function'
+      ? computeMidQuarterDeadlineIso_(chosen.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: isAdmin,
@@ -661,6 +690,7 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: String(chosen.Cycle_ID || cycleId).trim(),
+      deadline: mqDueDirect,
       activeAssignment: chosen,
       availableAssignments: serializedOwn,
       existingCheckIn: existingCi,
@@ -682,6 +712,9 @@ function getMidQuarterCheckInPageData(token) {
     const serializedPreview = cycleAsgs.map(mq_serializeAssignment_);
     const firstAsg = serializedPreview.length ? serializedPreview[0] : null;
     const firstCi = firstAsg ? (checkInByAid[firstAsg.Assignment_ID] || null) : null;
+    const mqDuePrev = typeof computeMidQuarterDeadlineIso_ === 'function' && firstAsg
+      ? computeMidQuarterDeadlineIso_(firstAsg.Quarter)
+      : { iso: '', label: 'Mid-quarter (Weeks 5–6)' };
     return {
       viewerEmail: viewerEmail,
       isAdmin: true,
@@ -690,11 +723,17 @@ function getMidQuarterCheckInPageData(token) {
       gpcEmail: gpcEmail,
       appUrl: appUrl,
       cycleId: cycleId,
+      deadline: mqDuePrev,
       activeAssignment: firstAsg,
       availableAssignments: serializedPreview,
       existingCheckIn: firstCi,
       existingCheckInsByAssignment: checkInByAid,
-      legacyFormUrl: legacyFormUrl
+      legacyFormUrl: legacyFormUrl,
+      // Wave AP9: preview mode is always a staff member looking at TAs' forms.
+      viewingAsStaff: true,
+      canReadResponses: canReadResponses,
+      participantName: firstAsg ? String(firstAsg.TA_Name || firstAsg.TA_Email || '').trim() : '',
+      launchUrl: appUrl + '?view=launch'
     };
   }
 
@@ -713,6 +752,86 @@ function getMidQuarterCheckInPageData(token) {
     existingCheckInsByAssignment: {},
     legacyFormUrl: legacyFormUrl
   };
+}
+
+/**
+ * Wave AU Part 1: Server-side draft autosave for Mid-Quarter TA Check-In.
+ * Saves DRAFT text without requiring goingWell or marking the check-in SUBMITTED.
+ * Never demotes an already SUBMITTED/REVIEWED check-in.
+ */
+function saveMidQuarterCheckInDraft(payload) {
+  const viewerEmail = assertUwUser_();
+  const settings = getSettings_();
+  const isAdmin = isAdminEmail_(viewerEmail, settings);
+  const p = payload || {};
+  const tok = String(p.token || '').trim();
+  const reqAid = String(p.assignmentId || '').trim();
+  const goingWell = String(p.goingWell || '').trim();
+  const couldBeImproved = String(p.couldBeImproved || '').trim();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = getTab_(CONFIG.TABS.MID_QUARTER_CHECKINS);
+    const headerMap = mq_getHeaderMap_(sh);
+    const allCheckIns = readTabObjects_(CONFIG.TABS.MID_QUARTER_CHECKINS);
+    const allAssignments = mq_readTabSafe_(CONFIG.TABS.ASSIGNMENTS);
+
+    let existingRow = tok
+      ? (allCheckIns.find(function (ci) { return String(ci.Token || '').trim() === tok; }) || null)
+      : null;
+    if (!existingRow && reqAid) {
+      existingRow = allCheckIns.find(function (ci) { return String(ci.Assignment_ID || '').trim() === reqAid; }) || null;
+    }
+    const lookupAid = reqAid || (existingRow ? String(existingRow.Assignment_ID || '').trim() : '');
+    const asg = lookupAid
+      ? (allAssignments.find(function (a) { return String(a.Assignment_ID || '').trim() === lookupAid; }) || null)
+      : null;
+    if (!asg && !existingRow) return { ok: false, skipped: true, reason: 'No active TA assignment.' };
+
+    const ownerEmail = mq_normEmail_((asg && asg.TA_Email) || (existingRow && existingRow.TA_Email));
+    if (!isAdmin && (!ownerEmail || viewerEmail !== ownerEmail)) {
+      throw new Error('Access denied: you may only save a draft for your own TA assignment.');
+    }
+    if (isAdmin && ownerEmail && viewerEmail !== ownerEmail) {
+      return { ok: false, skipped: true, reason: 'Staff preview does not autosave over TA responses.' };
+    }
+    const curSt = mq_normalizeStatus_(existingRow);
+    if (curSt === 'SUBMITTED' || curSt === 'REVIEWED') {
+      return { ok: false, skipped: true, reason: 'Already submitted; click Update Check-In to save edits.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const checkInId = (existingRow && existingRow.CheckIn_ID) || ('MQCI-' + lookupAid + '-' + Date.now());
+    const cycleId = String((asg && asg.Cycle_ID) || (existingRow && existingRow.Cycle_ID) || settings.ACTIVE_CYCLE_ID || '').trim();
+    const rec = {
+      CheckIn_ID: checkInId,
+      Assignment_ID: lookupAid,
+      Cycle_ID: cycleId,
+      Quarter: String((asg && asg.Quarter) || (existingRow && existingRow.Quarter) || '').trim(),
+      Course_Code: String((asg && asg.Course_Code) || (existingRow && existingRow.Course_Code) || '').trim(),
+      Instructor_Name: String((asg && asg.Instructor_Name) || (existingRow && existingRow.Instructor_Name) || '').trim(),
+      TA_Name: String((asg && asg.TA_Name) || (existingRow && existingRow.TA_Name) || ownerEmail).trim(),
+      TA_Email: ownerEmail,
+      Token: (existingRow && existingRow.Token) || tok || Utilities.getUuid(),
+      Status: 'DRAFT',
+      Going_Well: goingWell,
+      Could_Be_Improved: couldBeImproved,
+      Updated_At: nowIso
+    };
+    if (existingRow) {
+      Object.keys(rec).forEach(function (k) {
+        const colIdx = headerMap[k];
+        if (colIdx) sh.getRange(existingRow._rowNumber, colIdx).setValue(rec[k]);
+      });
+    } else {
+      appendTabObject_(CONFIG.TABS.MID_QUARTER_CHECKINS, rec);
+    }
+    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();
+    return { ok: true, checkInId: checkInId, status: 'DRAFT', savedAt: nowIso };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -779,6 +898,22 @@ function submitMidQuarterCheckIn(payload) {
     const ownerEmail = mq_normEmail_((asg && asg.TA_Email) || (existingRow && existingRow.TA_Email));
     if (!isAdmin && (!ownerEmail || viewerEmail !== ownerEmail)) {
       throw new Error('Access denied: you may only submit a Mid-Quarter TA Check-In for your own TA assignment.');
+    }
+
+    // Wave AP8 + AP9: a staff member saving a check-in for a TA. The actor always comes
+    // from the signed-in account, never from the browser. Only someone who may read the
+    // answers may replace them, and only after confirming they are acting for the TA.
+    const actingAsStaff = Boolean(isAdmin && ownerEmail && viewerEmail !== ownerEmail);
+    if (actingAsStaff) {
+      const staffCanReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+        ? canReadMidQuarterResponses_(viewerEmail, settings)
+        : false;
+      if (!staffCanReadResponses) {
+        throw new Error('Only the Graduate Program Coordinator or the Graduate Program Advisor can save a Mid-Quarter Check-In on a TA\'s behalf.');
+      }
+      if (p.confirmedActingAsStaff !== true) {
+        throw new Error('Please confirm that you are saving this check-in as staff on the TA\'s behalf.');
+      }
     }
 
     const cycleId = String((asg && asg.Cycle_ID) || (existingRow && existingRow.Cycle_ID) || settings.ACTIVE_CYCLE_ID || CONFIG.ACTIVE_CYCLE_ID || '').trim();
@@ -852,6 +987,8 @@ function submitMidQuarterCheckIn(payload) {
       'SUBMITTED',
       {
         actor: viewerEmail,
+        actedAsStaff: actingAsStaff,
+        onBehalfOf: actingAsStaff ? ownerEmail : '',
         assignmentId: assignmentId,
         cycleId: cycleId,
         quarter: quarter,
@@ -1055,8 +1192,15 @@ function sendMidQuarterCheckInInvites(cycleId, quarterFilter, options) {
  */
 function saveMidQuarterGpcNote(checkInId, gpcNotes, markReviewed) {
   const actor = assertAdmin_();
+  // Wave AP8: reviewing means reading the answers, so it is limited to the same two roles.
+  const actorCanReadResponses = typeof canReadMidQuarterResponses_ === 'function'
+    ? canReadMidQuarterResponses_(actor, getSettings_())
+    : false;
+  if (!actorCanReadResponses) {
+    throw new Error('Only the Graduate Program Coordinator or the Graduate Program Advisor can review Mid-Quarter Check-In responses.');
+  }
   const targetId = String(checkInId || '').trim();
-  if (!targetId) throw new Error('CheckIn_ID is required.');
+  if (!targetId) throw new Error('A check-in ID is required.');
   const notesClean = String(gpcNotes !== undefined && gpcNotes !== null ? gpcNotes : '').trim();
   const shouldMarkReviewed = Boolean(markReviewed);
 
@@ -1120,6 +1264,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildMidQuarterSummaryRows_,
     composeMidQuarterCheckInInviteEmail_,
     getMidQuarterCheckInPageData,
+    saveMidQuarterCheckInDraft,
     submitMidQuarterCheckIn,
     sendMidQuarterCheckInInvites,
     saveMidQuarterGpcNote

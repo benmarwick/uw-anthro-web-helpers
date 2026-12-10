@@ -9,7 +9,7 @@
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('TA Allocation & ASE')
-    .addItem('Open GPC Launch Control Center (?view=launch)', 'showLaunchDashboardDialog')
+    .addItem('Open Launch (?view=launch)', 'showLaunchDashboardDialog')
     .addItem('Initialize All Tabs & Settings', 'initializeAllSheets')
     .addItem('Bootstrap Workspace & Seed 2027-28 ASE Data', 'runBootstrapFromMenu')
     .addItem('Run Live Round-Trip Tests (Keep Rows so Email Links Work)', 'runRoundTripKeepFromMenu')
@@ -41,12 +41,12 @@ function showLaunchDashboardDialog() {
   const url = getAppUrl_() + '?view=launch';
   const html = HtmlService.createHtmlOutput(
     '<div style="font-family:system-ui,sans-serif;padding:14px;line-height:1.55">' +
-    '<h3 style="margin-top:0;color:#4B2E83">GPC Launch Control Center</h3>' +
+    '<h3 style="margin-top:0;color:#4B2E83">Launch</h3>' +
     '<p>Update GPC name/email, cycle dates, incoming cohort roster, weekly timesheet reminders, and review live workflow progress.</p>' +
     '<p><a target="_blank" href="' + url + '" style="display:inline-block;padding:9px 16px;background:#4B2E83;color:#fff;text-decoration:none;border-radius:6px;font-weight:600">Open GPC Launch Dashboard</a></p>' +
     '</div>'
   ).setWidth(420).setHeight(190);
-  SpreadsheetApp.getUi().showModalDialog(html, 'GPC Launch Control Center');
+  SpreadsheetApp.getUi().showModalDialog(html, 'Launch');
 }
 
 function runAutoFillInstructorsFromMenu() {
@@ -417,7 +417,7 @@ function runRankingForCycle_(requestedCycleId, options) {
       cycle = allCycles.find(function (c) {
         return String(c.Cycle_ID || '').trim().toLowerCase() === reqCid.toLowerCase();
       }) || null;
-      if (!cycle) throw new Error('Cycle not found in Cycles tab: ' + reqCid);
+      if (!cycle) throw new Error('Academic year not found: ' + reqCid);
     } else {
       cycle = getActiveCycleRow_();
     }

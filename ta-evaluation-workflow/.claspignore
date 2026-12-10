@@ -1,0 +1,6 @@
+tests/**
+README.md
+screenshots/**
+examples/**
+*.Rproj
+.clasp.json
