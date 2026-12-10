@@ -230,17 +230,142 @@ function readManualStatusOverridesForLifecycle_() {
   return {};
 }
 
+const LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ = 'UW_LIFECYCLE_SYNC_DAY_V1_';
+const LIFECYCLE_SYNC_GATE_PROP_KEY_ = 'UW_LIFECYCLE_SYNC_DAYS_JSON';
+const LIFECYCLE_SYNC_GATE_TTL_SEC_ = 21600;
+
+function clearAssignmentLifecycleSyncGate_(cycleId) {
+  const scope = cycleId ? String(cycleId).trim() : '';
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+    }
+  } catch (_) { cache = null; }
+  let props = null;
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      props = PropertiesService.getScriptProperties();
+    }
+  } catch (_) { props = null; }
+
+  let map = {};
+  if (props) {
+    try {
+      const raw = props.getProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+      }
+    } catch (_) { map = {}; }
+  }
+
+  const keysToClear = scope ? [scope, 'ALL'] : Object.keys(map).concat(['ALL']);
+  if (cache) {
+    keysToClear.forEach(function (k) {
+      const ck = LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ + k;
+      try {
+        if (typeof cache.remove === 'function') cache.remove(ck);
+        else if (typeof cache.put === 'function') cache.put(ck, '', 1);
+      } catch (_) {}
+    });
+  }
+  if (props) {
+    try {
+      if (!scope) {
+        if (typeof props.deleteProperty === 'function') props.deleteProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_);
+        else props.setProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_, '{}');
+      } else {
+        delete map[scope];
+        delete map.ALL;
+        props.setProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_, JSON.stringify(map));
+      }
+    } catch (_) {}
+  }
+}
+
+function hasLifecycleSyncedToday_(scopeKey, todayIso) {
+  if (!todayIso) return false;
+  const scope = String(scopeKey || 'ALL');
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+    }
+  } catch (_) { cache = null; }
+  if (cache) {
+    try {
+      if (cache.get(LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ + scope) === todayIso) return true;
+      if (scope !== 'ALL' && cache.get(LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ + 'ALL') === todayIso) return true;
+    } catch (_) {}
+  }
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      const props = PropertiesService.getScriptProperties();
+      const raw = props.getProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_);
+      if (raw) {
+        const map = JSON.parse(raw);
+        if (map && (map[scope] === todayIso || (scope !== 'ALL' && map.ALL === todayIso))) {
+          if (cache) {
+            try { cache.put(LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ + scope, todayIso, LIFECYCLE_SYNC_GATE_TTL_SEC_); } catch (_) {}
+          }
+          return true;
+        }
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+function markLifecycleSyncedToday_(scopeKey, todayIso) {
+  if (!todayIso) return;
+  const scope = String(scopeKey || 'ALL');
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      if (cache && typeof cache.put === 'function') {
+        cache.put(LIFECYCLE_SYNC_GATE_CACHE_PREFIX_ + scope, todayIso, LIFECYCLE_SYNC_GATE_TTL_SEC_);
+      }
+    }
+  } catch (_) {}
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      const props = PropertiesService.getScriptProperties();
+      let map = {};
+      try {
+        const raw = props.getProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) map = parsed;
+        }
+      } catch (_) { map = {}; }
+      // Prune stale days to keep the property tiny
+      Object.keys(map).forEach(function (k) {
+        if (map[k] !== todayIso) delete map[k];
+      });
+      map[scope] = todayIso;
+      props.setProperty(LIFECYCLE_SYNC_GATE_PROP_KEY_, JSON.stringify(map));
+    }
+  } catch (_) {}
+}
+
 /**
- * Wave G6 + P14: Applies automatic lifecycle status transitions (ACCEPTED -> ACTIVE,
+ * Wave G6 + P14 + AX1: Applies automatic lifecycle status transitions (ACCEPTED -> ACTIVE,
  * ACTIVE -> COMPLETED) to persisted Assignments rows for a cycle (or all cycles
  * when cycleId is omitted), while respecting explicit GPC manual status overrides
- * recorded in Settings.MANUAL_STATUS_OVERRIDES_JSON. Safe for unattended triggers
- * and dashboard loads.
+ * recorded in Settings.MANUAL_STATUS_OVERRIDES_JSON. Gated to at most once per Pacific
+ * calendar day per cycle (bypassed automatically whenever a write path calls
+ * clearAssignmentLifecycleSyncGate_). Safe for unattended triggers and dashboard loads.
  */
 function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
   const todayIso = normalizeLifecycleDayIso_(todayDate || new Date());
   const nowIso = new Date().toISOString();
   const filterCycle = cycleId ? String(cycleId).trim() : '';
+  const scopeKey = filterCycle || 'ALL';
+
+  if (hasLifecycleSyncedToday_(scopeKey, todayIso)) {
+    return { checked: 0, updated: 0, activated: 0, completed: 0, todayIso: todayIso, transitions: [], skippedByDailyGate: true };
+  }
 
   let cyclesById = {};
   let activeCycle = null;
@@ -248,7 +373,6 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
   try { activeCycle = getActiveCycleRow_(); } catch (e) {}
   const overrides = readManualStatusOverridesForLifecycle_();
 
-  const asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
   const headers = (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_.Assignments)
     ? SHEET_SCHEMAS_.Assignments
     : [];
@@ -264,6 +388,7 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
     ? allAssignments.filter(function (a) { return String(a.Cycle_ID || '').trim() === filterCycle; })
     : allAssignments;
 
+  let asgTab = null;
   const transitions = [];
   let activated = 0;
   let completed = 0;
@@ -279,6 +404,7 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
     const tr = evaluateAssignmentLifecycleTransition_(asg, cycleRow, todayIso);
     if (!tr.changed) return;
 
+    if (!asgTab) asgTab = getTab_(CONFIG.TABS.ASSIGNMENTS);
     asgTab.getRange(asg._rowNumber, statusCol).setValue(tr.toStatus);
     if (updatedAtCol > 0) asgTab.getRange(asg._rowNumber, updatedAtCol).setValue(nowIso);
     if (updatedByCol > 0) asgTab.getRange(asg._rowNumber, updatedByCol).setValue('system:lifecycle');
@@ -308,6 +434,8 @@ function syncAssignmentLifecycleStatuses_(cycleId, todayDate) {
       }
     } catch (e) {}
   }
+
+  markLifecycleSyncedToday_(scopeKey, todayIso);
 
   return {
     checked: targetRows.length,
@@ -703,8 +831,9 @@ function sendWeeklyTimesheetReminders(e) {
       }
     } catch (syncErr) {}
 
-    // Wave G6: Automatically promote ACCEPTED -> ACTIVE and ACTIVE -> COMPLETED
+    // Wave G6 + AX1: Automatically promote ACCEPTED -> ACTIVE and ACTIVE -> COMPLETED (trigger always bypasses daily gate)
     try {
+      clearAssignmentLifecycleSyncGate_();
       syncAssignmentLifecycleStatuses_(null, now);
     } catch (lifeErr) {}
 
@@ -895,6 +1024,7 @@ if (typeof module !== 'undefined' && module.exports) {
     composeTimesheetReminderEmail_,
     parseManualStatusOverrides_,
     evaluateAssignmentLifecycleTransition_,
+    clearAssignmentLifecycleSyncGate_,
     syncAssignmentLifecycleStatuses_,
     isVerifiedTimesheetTriggerCall_,
     sendWeeklyTimesheetReminders

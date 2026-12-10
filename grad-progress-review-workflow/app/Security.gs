@@ -58,37 +58,16 @@ function parseAdminEmailList_(raw) {
   return arr.map(function(s) { return normEmail_(s); }).filter(Boolean);
 }
 
-/* Wave AM5: Safely mirror TA Allocation Settings.ADVISOR_EMAIL (cached 5 min) so adding the
-   GPA's personal UW NetID alongside agp-advisor@uw.edu in Launch Hub grants read/write access
-   to Graduate Review's GPA Meeting To-Do List automatically. */
+/* Wave AM5 / AX Part 1: Delegates to unified cached TA settings reader in WebApp.gs
+   (retained for legacy compatibility; global isAdmin_() never calls this per SEC-03). */
 function syncedAdvisorEmailsSafe_() {
   try {
-    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
-      const cached = CacheService.getScriptCache().get('ta_advisor_emails_v1');
-      if (cached) return JSON.parse(cached);
+    if (typeof syncedTaSettingsEmailsSafe_ === 'function') {
+      const res = syncedTaSettingsEmailsSafe_();
+      return (res && Array.isArray(res.advisorEmails)) ? res.advisorEmails : [];
     }
   } catch (e) {}
-  let list = [];
-  try {
-    if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.openById) {
-      const taSsId = (typeof ROSTER_TA_ALLOC_SPREADSHEET_ID_ !== 'undefined' && ROSTER_TA_ALLOC_SPREADSHEET_ID_) || '1oc2V4RaFXLW3nQeVHmoWV15XpdQgKd147yG9DqCB2Vw';
-      const ss = SpreadsheetApp.openById(taSsId);
-      const sh = ss && ss.getSheetByName ? ss.getSheetByName('Settings') : null;
-      if (sh && sh.getLastRow() >= 2) {
-        const vals = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
-        for (let i = 1; i < vals.length; i++) {
-          if (String(vals[i][0] || '').trim() === 'ADVISOR_EMAIL') {
-            list = parseAdminEmailList_(vals[i][1]);
-            break;
-          }
-        }
-      }
-    }
-    if (typeof CacheService !== 'undefined' && CacheService.getScriptCache) {
-      CacheService.getScriptCache().put('ta_advisor_emails_v1', JSON.stringify(list), 300);
-    }
-  } catch (e) { list = []; }
-  return list;
+  return [];
 }
 
 /* Wave AW Part 1 (SEC-03): Global isAdmin_() is strictly local to Graduate Review
@@ -122,6 +101,56 @@ function coordinatorSubfields_(email) {
   return Object.keys(map).filter(function(k) { return normEmail_(map[k]) === email; });
 }
 
+/* Wave AX Part 1: Cache the set of student emails where the GPC is listed as advisor/chair on
+   any Reviews row so gpcRecusedFor_() does O(1) lookups without scanning Reviews repeatedly. */
+function gpcRecusedCacheKey_(gpc) {
+  return 'gpr_gpc_recused_reviews_v1_' + normEmail_(gpc);
+}
+
+function clearGpcRecusedCache_() {
+  try {
+    const gpc = normEmail_(C_().GPC_EMAIL);
+    if (!gpc) return;
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      const key = gpcRecusedCacheKey_(gpc);
+      if (cache && typeof cache.remove === 'function') cache.remove(key);
+      else if (cache && typeof cache.put === 'function') cache.put(key, '', 1);
+    }
+  } catch (e) {}
+}
+
+function gpcRecusedReviewStudentsMap_(gpc) {
+  const key = gpcRecusedCacheKey_(gpc);
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+      const cached = cache && typeof cache.get === 'function' ? cache.get(key) : null;
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    }
+  } catch (e) {}
+  const map = {};
+  if (typeof readTable_ === 'function') {
+    try {
+      const revRows = readTable_(C_().SHEETS.REVIEWS) || [];
+      for (let i = 0; i < revRows.length; i++) {
+        const r = revRows[i];
+        if (!r) continue;
+        if (splitList_(r.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(r.Chair_Email) === gpc) {
+          const se = normEmail_(r.Student_Email);
+          if (se) map[se] = 1;
+        }
+      }
+      try { if (cache && typeof cache.put === 'function') cache.put(key, JSON.stringify(map), 300); } catch (ce) {}
+    } catch (e) {}
+  }
+  return map;
+}
+
 /* The GPC is recused from a student they advise, co-advise or chair (principle 5).
    Checks BOTH live Students fields AND snapshotted Reviews Advisor_Emails/Chair_Email so
    mid-cycle roster edits cannot bypass recusal. */
@@ -134,15 +163,9 @@ function gpcRecusedFor_(student, review) {
     if (splitList_(review.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(review.Chair_Email) === gpc) return true;
   }
   const stuEmail = normEmail_(s.Email || (review && review.Student_Email));
-  if (stuEmail && typeof readTable_ === 'function') {
-    try {
-      const revRows = readTable_(C_().SHEETS.REVIEWS) || [];
-      for (let i = 0; i < revRows.length; i++) {
-        const r = revRows[i];
-        if (!r || normEmail_(r.Student_Email) !== stuEmail) continue;
-        if (splitList_(r.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(r.Chair_Email) === gpc) return true;
-      }
-    } catch (e) {}
+  if (stuEmail) {
+    const recusedMap = gpcRecusedReviewStudentsMap_(gpc);
+    if (recusedMap[stuEmail]) return true;
   }
   return false;
 }

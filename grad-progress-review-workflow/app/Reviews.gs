@@ -10,7 +10,8 @@ function reviewById_(id) { return findOne_(C_().SHEETS.REVIEWS, 'Review_ID', id)
 function createReviewRow_(f) {
   const now = nowIso_();
   const row = Object.assign({ Review_ID: newId_(f.Type === 'ANNUAL' ? 'AR' : 'IN'), Reminder_Count: 0, Created_At: now, Updated_At: now,
-                              Stage_Started: todayIso_(), Payload_Version: C_().PAYLOAD_VERSION }, f);
+                              Stage_Started: todayIso_(), Payload_Version: C_().PAYLOAD_VERSION,
+                              Has_GPC_Note: 'FALSE', Has_Calibration_Notes: 'FALSE' }, f);
   appendObjects_(C_().SHEETS.REVIEWS, [row]);
   return row;
 }
@@ -370,15 +371,11 @@ function stageDraft_(review, stage, mainPayload, developmentPayload) {
   return draft;
 }
 
-/* A link to the student's uploaded CV, shared with the advisors at upload (WebApp.gs). */
+/* A link to the student's uploaded CV, shared with the advisors at upload (WebApp.gs).
+   Wave AX Part 1: Deterministic Drive URL avoids N+1 DriveApp.getFileById RPCs. */
 function cvUrlFor_(review) {
-  if (!review.CV_File_ID) return '';
-  try {
-    return DriveApp.getFileById(review.CV_File_ID).getUrl();
-  } catch (err) {
-    logWarn_('Reviews.cvUrlFor', 'CV file not found', { reviewId: review.Review_ID });
-    return '';
-  }
+  const id = String((review && review.CV_File_ID) || '').trim();
+  return id ? ('https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view') : '';
 }
 
 /* The released Course Feedback Record for this cycle, if any. */
@@ -462,6 +459,13 @@ function saveReviewStage(token, payload, final) {
       if (msg) throw new Error(msg);
     }
     pendingConf.forEach(function(item) { writeConfidential_(r.Review_ID, stage, item.key, item.val); });
+    if (pendingConf.some(function(item) { return item.key === 'gpcOnly' || item.key === 'gpcOnlyAdvising'; })) {
+      if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(S.REVIEWS, ['Has_GPC_Note']);
+      const anyConf = typeof hasConfidential_ === 'function'
+        ? hasConfidential_(r.Review_ID)
+        : pendingConf.some(function(item) { return Boolean(String(item.val || '').trim()); });
+      updates.Has_GPC_Note = anyConf ? 'TRUE' : 'FALSE';
+    }
     if (!final) { updateRow_(S.REVIEWS, r._row, updates); return { ok: true, final: false }; }
 
     const student = studentByEmail_(r.Student_Email) || {};
@@ -601,13 +605,33 @@ function computeFlags_(student, review) {
 
 /* ---------- Program stage (GPC or alternate) ---------- */
 
+function buildAlertTrackerRows_(email, allReviews, studentsMap) {
+  return (allReviews || []).filter(function(r) {
+    const s = (studentsMap && studentsMap[normEmail_(r.Student_Email)]) || studentByEmail_(r.Student_Email) || {};
+    return r.Alert_Quarter && canReviewStudent_(email, s, r);
+  }).map(function(r) {
+    const s = (studentsMap && studentsMap[normEmail_(r.Student_Email)]) || studentByEmail_(r.Student_Email) || {};
+    const out = { reviewId: r.Review_ID, student: s.Name, quarter: quarterLabel_(r.Alert_Quarter),
+                  due: '', petitionUntil: '', sent: r.Alert_Sent_Date || '' };
+    try {
+      const d = alertDeadline_(r.Alert_Quarter);
+      out.due = dateLong_(d.due);
+      out.petitionUntil = dateLong_(d.petitionUntil);
+    } catch (err) {
+      out.due = 'Not a known quarter: check the Alert quarter';
+    }
+    return out;
+  });
+}
+
 function programViewData(subfield) {
   const email = activeEmail_();
   const year = C_().CYCLE_YEAR;
   const S = C_().SHEETS;
   const students = {};
   readTable_(S.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
-  const rows = readTable_(S.REVIEWS).filter(function(r) {
+  const allReviews = readTable_(S.REVIEWS);
+  const rows = allReviews.filter(function(r) {
     const s = students[normEmail_(r.Student_Email)];
     return s && canReviewStudent_(email, s, r) && (!subfield || s.Subfield === subfield) &&
       ((r.Type === 'ANNUAL' && Number(r.Cycle) === year) || (r.Type === 'INTERIM' && ['PROGRAM_PENDING', 'ESCALATED', 'ADVISOR_PENDING', 'STUDENT_PENDING'].indexOf(r.Status) !== -1));
@@ -621,10 +645,21 @@ function programViewData(subfield) {
     todayIso: today,
     dates: cycleDates,
     subfields: Object.keys(C_().SUBFIELD_COORDINATORS || {}),
+    // Wave AX Part 1: Merge alertTracker() into programViewData() to eliminate the 2nd concurrent RPC.
+    alerts: buildAlertTrackerRows_(email, allReviews, students),
     reviews: rows.map(function(r) {
       const s = students[normEmail_(r.Student_Email)];
       const ap = parseJson_(r.Advisor_Payload), pp = parseJson_(r.Program_Payload), rp = parseJson_(r.Response_Payload);
       const pdfId = String(r.Final_PDF_ID || '').trim();
+      // Wave AX Part 1: Skip opening the Confidential spreadsheet when Reviews boolean flags indicate no note exists.
+      const gpcFlagRaw = r.Has_GPC_Note;
+      const hasGpcFlag = gpcFlagRaw === true || gpcFlagRaw === false || gpcFlagRaw === 'TRUE' || gpcFlagRaw === 'FALSE';
+      const gpcOnlyPresent = hasGpcFlag ? (gpcFlagRaw === true || gpcFlagRaw === 'TRUE') : hasConfidential_(r.Review_ID);
+      const calFlagRaw = r.Has_Calibration_Notes;
+      const hasCalFlag = calFlagRaw === true || calFlagRaw === false || calFlagRaw === 'TRUE' || calFlagRaw === 'FALSE';
+      const calibrationNotes = (hasCalFlag && (calFlagRaw === false || calFlagRaw === 'FALSE'))
+        ? ''
+        : (confidentialFieldsFor_(r.Review_ID, ['calibrationNotes']).calibrationNotes || '');
       return {
         reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
         year: yearInProgram_(s.Entry_Quarter, quarterForDate_(today)), status: r.Status, escalatedFrom: r.Escalated_From || '',
@@ -642,8 +677,8 @@ function programViewData(subfield) {
         finalRating: pp.finalRating || '', overrideReason: pp.overrideReason || '', letterText: pp.letterText || defaultLetter_(s, ap), statusAction: pp.statusAction || 'none',
         alertQuarter: pp.alertQuarter || defaultAlertQuarter_(year, C_().SUMMER_REGISTRATION_REQUIRED),
         flags: computeFlags_(s, r), timeLimitDecision: pp.timeLimitDecision || '', returnUntil: r.Advisor_Return_Until || '',
-        calibrationNotes: confidentialFieldsFor_(r.Review_ID, ['calibrationNotes']).calibrationNotes || '',
-        gpcOnlyPresent: hasConfidential_(r.Review_ID),
+        calibrationNotes: calibrationNotes,
+        gpcOnlyPresent: gpcOnlyPresent,
         courseFeedback: r.Type === 'ANNUAL' ? recordFor_(normEmail_(r.Student_Email), recordWindow_(year).quarters, 'calibration').built : null
       };
     })
@@ -696,8 +731,13 @@ function saveProgramStage(reviewId, payload) {
   });
   /* Validate cell-size limit BEFORE writing anything to Confidential. */
   const ppCell = jsonCell_(pp);
-  if (hasCalibNotes) writeConfidential_(reviewId, 'program', 'calibrationNotes', calibNotesVal);
-  updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Program_Payload: ppCell, Updated_At: nowIso_() });
+  const revUpdates = { Program_Payload: ppCell, Updated_At: nowIso_() };
+  if (hasCalibNotes) {
+    writeConfidential_(reviewId, 'program', 'calibrationNotes', calibNotesVal);
+    if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['Has_Calibration_Notes']);
+    revUpdates.Has_Calibration_Notes = String(calibNotesVal || '').trim() ? 'TRUE' : 'FALSE';
+  }
+  updateRow_(C_().SHEETS.REVIEWS, x.r._row, revUpdates);
   return true;
 }
 
@@ -860,21 +900,9 @@ function alertTracker() {
   const email = activeEmail_();
   // Wave AQ4: the same people who can open the Annual Review page.
   if (!canOpenProgramPage_(email)) throw new Error('This page is for the GPC.');
-  return readTable_(C_().SHEETS.REVIEWS).filter(function(r) {
-    const s = studentByEmail_(r.Student_Email) || {};
-    return r.Alert_Quarter && canReviewStudent_(email, s, r);
-  }).map(function(r) {
-    const out = { reviewId: r.Review_ID, student: (studentByEmail_(r.Student_Email) || {}).Name, quarter: quarterLabel_(r.Alert_Quarter),
-                  due: '', petitionUntil: '', sent: r.Alert_Sent_Date || '' };
-    try {
-      const d = alertDeadline_(r.Alert_Quarter);
-      out.due = dateLong_(d.due);
-      out.petitionUntil = dateLong_(d.petitionUntil);
-    } catch (err) {
-      out.due = 'Not a known quarter: check the Alert quarter';
-    }
-    return out;
-  });
+  const students = {};
+  readTable_(C_().SHEETS.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
+  return buildAlertTrackerRows_(email, readTable_(C_().SHEETS.REVIEWS), students);
 }
 
 function recordAlertSent(reviewId, dateIso) {

@@ -4525,50 +4525,69 @@ function parseIncomingStudentsCsv_(rawText) {
  * Reads Graduate Review Students tab freshness and cross-checks Incoming_Students
  * and active-cycle Applications to flag newly admitted or missing applicants.
  */
-function getRosterFreshnessSummary(cycleId) {
+function getRosterFreshnessSummary(cycleId, preloaded) {
   assertAdmin_();
-  const settings = getSettings_();
-  const cycle = getActiveCycleRow_();
+  const pre = (preloaded && typeof preloaded === 'object') ? preloaded : null;
+  const settings = (pre && pre.settings) || getSettings_();
+  const cycle = (pre && pre.cycle) || getActiveCycleRow_();
   const targetCycle = String(cycleId || cycle.Cycle_ID || settings.ACTIVE_CYCLE_ID);
 
   let gradActiveCount = 0;
   let gradTotalCount = 0;
   let lastUpdatedAt = '';
-  let gradError = '';
+  let gradError = (pre && pre.gradError) ? String(pre.gradError) : '';
   const gradEmailSet = new Set();
 
-  try {
-    const gss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
-    const gsh = gss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
-    if (gsh && gsh.getLastRow() > 1) {
-      const data = gsh.getDataRange().getValues();
-      const hdr = data[0].map(function (h) { return String(h || '').trim(); });
-      const emailIdx = hdr.indexOf('Email');
-      const statusIdx = hdr.indexOf('Status');
-      const updIdx = hdr.indexOf('Updated_At');
-      for (let i = 1; i < data.length; i++) {
-        const em = emailIdx !== -1 ? String(data[i][emailIdx] || '').trim().toLowerCase() : '';
-        if (!em) continue;
-        gradTotalCount++;
-        const st = statusIdx !== -1 ? String(data[i][statusIdx] || '').trim().toUpperCase() : 'ACTIVE';
-        if (!st || st === 'ACTIVE') {
-          gradActiveCount++;
-          gradEmailSet.add(em);
-        }
-        if (updIdx !== -1 && data[i][updIdx]) {
-          const val = data[i][updIdx] instanceof Date ? data[i][updIdx].toISOString() : String(data[i][updIdx]).trim();
-          if (val > lastUpdatedAt) lastUpdatedAt = val;
+  if (pre && Array.isArray(pre.gradStudents)) {
+    pre.gradStudents.forEach(function (row) {
+      const em = String((row && row.Email) || '').trim().toLowerCase();
+      if (!em) return;
+      gradTotalCount++;
+      const st = String((row && row.Status) || '').trim().toUpperCase();
+      if (!st || st === 'ACTIVE') {
+        gradActiveCount++;
+        gradEmailSet.add(em);
+      }
+      if (row && row.Updated_At) {
+        const val = row.Updated_At instanceof Date ? row.Updated_At.toISOString() : String(row.Updated_At).trim();
+        if (val > lastUpdatedAt) lastUpdatedAt = val;
+      }
+    });
+  } else {
+    try {
+      const gss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
+      const gsh = gss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
+      if (gsh && gsh.getLastRow() > 1) {
+        const data = gsh.getDataRange().getValues();
+        const hdr = data[0].map(function (h) { return String(h || '').trim(); });
+        const emailIdx = hdr.indexOf('Email');
+        const statusIdx = hdr.indexOf('Status');
+        const updIdx = hdr.indexOf('Updated_At');
+        for (let i = 1; i < data.length; i++) {
+          const em = emailIdx !== -1 ? String(data[i][emailIdx] || '').trim().toLowerCase() : '';
+          if (!em) continue;
+          gradTotalCount++;
+          const st = statusIdx !== -1 ? String(data[i][statusIdx] || '').trim().toUpperCase() : 'ACTIVE';
+          if (!st || st === 'ACTIVE') {
+            gradActiveCount++;
+            gradEmailSet.add(em);
+          }
+          if (updIdx !== -1 && data[i][updIdx]) {
+            const val = data[i][updIdx] instanceof Date ? data[i][updIdx].toISOString() : String(data[i][updIdx]).trim();
+            if (val > lastUpdatedAt) lastUpdatedAt = val;
+          }
         }
       }
+    } catch (e) {
+      gradError = e.message;
     }
-  } catch (e) {
-    gradError = e.message;
   }
 
   // Auto-mark Incoming_Students rows whose UW email now appears in Graduate Review Students
-  const incTab = getTab_(CONFIG.TABS.INCOMING_STUDENTS);
+  let incTab = null;
   const incHeaders = SHEET_SCHEMAS_.Incoming_Students;
-  const incomingAll = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS).filter(function (r) {
+  const rawIncoming = (pre && Array.isArray(pre.incomingAll)) ? pre.incomingAll : readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS);
+  const incomingAll = rawIncoming.filter(function (r) {
     return String(r.Cycle_ID || '') === targetCycle;
   });
   const now = new Date().toISOString();
@@ -4576,14 +4595,16 @@ function getRosterFreshnessSummary(cycleId) {
   incomingAll.forEach(function (r) {
     const em = String(r.Email_Or_Pending_ID || '').trim().toLowerCase();
     if (em && gradEmailSet.has(em) && !String(r.Merged_To_GradReview_At || '').trim()) {
+      if (!incTab) incTab = getTab_(CONFIG.TABS.INCOMING_STUDENTS);
       incTab.getRange(r._rowNumber, incHeaders.indexOf('Merged_To_GradReview_At') + 1).setValue(now);
       r.Merged_To_GradReview_At = now;
       newlyMerged++;
     }
   });
 
+  const rawApplications = (pre && Array.isArray(pre.applications)) ? pre.applications : readTabObjects_(CONFIG.TABS.APPLICATIONS);
   const submittedEmails = new Set(
-    readTabObjects_(CONFIG.TABS.APPLICATIONS)
+    rawApplications
       .filter(function (a) { return String(a.Cycle_ID || '') === targetCycle && String(a.Status || '').toUpperCase() === 'SUBMITTED'; })
       .map(function (a) { return String(a.Student_Email || '').trim().toLowerCase(); })
   );
@@ -4595,7 +4616,8 @@ function getRosterFreshnessSummary(cycleId) {
     return funded && !submittedEmails.has(em);
   });
 
-  const ledgerFundedMissingApp = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER).filter(function (l) {
+  const rawLedger = (pre && Array.isArray(pre.fundingLedger)) ? pre.fundingLedger : readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER);
+  const ledgerFundedMissingApp = rawLedger.filter(function (l) {
     const st = String(l.Verification_Status || '').toUpperCase();
     const funded = ['Funded_AU', 'Funded_WI', 'Funded_SP'].some(function (k) { return String(l[k] || '').toUpperCase() === 'YES'; });
     const em = String(l.Student_Email || '').trim().toLowerCase();
@@ -4830,11 +4852,19 @@ function buildLaunchDashboardData_(cycleId) {
   }
 
   markStep('Applications, assignments, ledgers and logs');
-  const roster = getRosterFreshnessSummary(targetCycleId);
-  markStep('Roster freshness');
   const appUrl = getAppUrl_();
   const gradReviewData = readGradReviewDataForLaunch_(settings);
   markStep('Graduate Review data');
+  const roster = getRosterFreshnessSummary(targetCycleId, {
+    settings: settings,
+    cycle: normalizedCycle,
+    gradStudents: gradReviewData.students,
+    gradError: gradReviewData.error,
+    incomingAll: incomingStudents,
+    applications: applications,
+    fundingLedger: fundingLedger
+  });
+  markStep('Roster freshness');
   const gradReviewSummary = buildGradReviewLaunchMetrics_(gradReviewData, normalizedCycle);
   const gradReviewLinks = buildGradReviewLinks_(settings);
 
@@ -5588,6 +5618,7 @@ function saveCycleSchedule(cycleId, dates) {
     });
 
     SpreadsheetApp.flush();
+    if (typeof invalidateCyclesCache_ === 'function') invalidateCyclesCache_();
 
     // Post-write verification readback on Cycles (Wave Q6)
     const verifiedRows = readTabObjects_(CONFIG.TABS.CYCLES).filter(function (r) {
@@ -5690,6 +5721,7 @@ function setActiveCycleId(targetCycleId) {
 
     SpreadsheetApp.flush();
     if (typeof invalidateSettingsCache_ === 'function') invalidateSettingsCache_();
+    if (typeof invalidateCyclesCache_ === 'function') invalidateCyclesCache_();
     const verifiedSettings = getSettings_();
     const safeModeEmailOnly = String((verifiedSettings && verifiedSettings.SAFE_MODE_EMAIL_ONLY) || '').toUpperCase().trim() === 'TRUE';
 

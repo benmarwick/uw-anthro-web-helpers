@@ -273,13 +273,22 @@ function checkTaEvaluationGoLiveReadiness(quarterInput) {
 
 function readExternalTaEvaluations_() {
   const settings = getSettings_();
+  const ssId = settings.TA_EVAL_SPREADSHEET_ID;
+  const tabName = settings.TA_EVAL_SHEET_NAME;
+  if (typeof uwGetExternalTabCache_ === 'function') {
+    const cached = uwGetExternalTabCache_(ssId, tabName);
+    if (cached) return cached;
+  }
   try {
-    const ss = SpreadsheetApp.openById(settings.TA_EVAL_SPREADSHEET_ID);
-    const sh = ss.getSheetByName(settings.TA_EVAL_SHEET_NAME);
-    if (!sh || sh.getLastRow() < 2) return [];
+    const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'TA Evaluations') : SpreadsheetApp.openById(ssId));
+    const sh = ss.getSheetByName(tabName);
+    if (!sh || sh.getLastRow() < 2) {
+      if (typeof uwSetExternalTabCache_ === 'function') uwSetExternalTabCache_(ssId, tabName, []);
+      return [];
+    }
     const data = sh.getDataRange().getValues();
     const headers = data.shift().map(function (h) { return String(h || '').trim(); });
-    return data.map(function (r) {
+    const rows = data.map(function (r) {
       const obj = {};
       headers.forEach(function (h, i) { obj[h] = r[i]; });
       let payload = {};
@@ -288,6 +297,8 @@ function readExternalTaEvaluations_() {
       obj._timesheetFileName = payload.timesheetFileName || '';
       return obj;
     });
+    if (typeof uwSetExternalTabCache_ === 'function') uwSetExternalTabCache_(ssId, tabName, rows);
+    return rows;
   } catch (e) {
     return [];
   }
@@ -331,6 +342,10 @@ function syncTaEvaluationsBack_(preloadedEvalRows, options) {
     asgTab.getRange(a._rowNumber, asgHeaders.indexOf('Eval_PDF_URL') + 1).setValue(ev.Final_PDF_Link || '');
     synced++;
   });
+
+  if (synced > 0 && typeof clearAssignmentLifecycleSyncGate_ === 'function') {
+    try { clearAssignmentLifecycleSyncGate_(); } catch (_) {}
+  }
 
   const shouldAudit = opts.recordAudit === true ||
     (opts.recordAudit !== false && Array.isArray(preloadedEvalRows) && synced > 0);
@@ -1646,7 +1661,7 @@ function aggregateStudentProfile_(studentEmail, datasets) {
  * `Students`, `Instructors`, `Reviews`, `Course_Feedback`, `Feedback_Records`.
  * Never opens `Confidential` or the separate confidential spreadsheet.
  */
-function readGradReviewPublicTables_() {
+function readGradReviewPublicTables_(opts) {
   const out = {
     gradStudents: [],
     gradInstructors: [],
@@ -1654,22 +1669,40 @@ function readGradReviewPublicTables_() {
     gradCourseFeedback: [],
     gradFeedbackRecords: []
   };
+  const wantedTabs = (opts && Array.isArray(opts.tabs) && opts.tabs.length) ? opts.tabs : null;
   try {
     const settings = getSettings_();
-    const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
+    const ssId = settings.GRAD_REVIEW_SPREADSHEET_ID;
     const tabMap = [
       { key: 'gradStudents', name: settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students' },
       { key: 'gradInstructors', name: 'Instructors' },
       { key: 'gradReviews', name: 'Reviews' },
       { key: 'gradCourseFeedback', name: 'Course_Feedback' },
       { key: 'gradFeedbackRecords', name: 'Feedback_Records' }
-    ];
+    ].filter(function (entry) {
+      return !wantedTabs || wantedTabs.indexOf(entry.key) !== -1;
+    });
+    if (!tabMap.length) return out;
+    let ss = null;
     tabMap.forEach(function (entry) {
+      if (typeof uwGetExternalTabCache_ === 'function') {
+        const cached = uwGetExternalTabCache_(ssId, entry.name);
+        if (cached) {
+          out[entry.key] = cached;
+          return;
+        }
+      }
+      if (!ss) {
+        ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'Graduate Review') : SpreadsheetApp.openById(ssId));
+      }
       const sh = ss.getSheetByName(entry.name);
-      if (!sh || sh.getLastRow() < 2) return;
+      if (!sh || sh.getLastRow() < 2) {
+        if (typeof uwSetExternalTabCache_ === 'function') uwSetExternalTabCache_(ssId, entry.name, []);
+        return;
+      }
       const data = sh.getDataRange().getValues();
       const headers = data.shift().map(function (h) { return String(h || '').trim(); });
-      out[entry.key] = data.map(function (r) {
+      const rows = data.map(function (r) {
         const obj = {};
         headers.forEach(function (h, i) {
           if (!h) return;
@@ -1677,6 +1710,8 @@ function readGradReviewPublicTables_() {
         });
         return obj;
       });
+      out[entry.key] = rows;
+      if (typeof uwSetExternalTabCache_ === 'function') uwSetExternalTabCache_(ssId, entry.name, rows);
     });
   } catch (e) {}
   return out;
@@ -1739,14 +1774,40 @@ function resolveGradReviewProfileAccess_(viewerEmail, settings, studentEmail, gr
 }
 
 function getUnifiedStudentProfile(studentEmail) {
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    return buildUnifiedStudentProfile_(studentEmail);
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
+}
+
+function buildUnifiedStudentProfile_(studentEmail) {
   const actor = assertAdmin_();
   const emailLower = String(studentEmail || '').trim().toLowerCase();
   const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const appUrl = typeof getAppUrl_ === 'function' ? getAppUrl_() : '';
-  const gradTables = readGradReviewPublicTables_();
-  // Wave AP7: review content is withheld on the server, before the profile is built,
-  // so it never reaches the browser of anyone who may not see it.
-  const gradReviewAccess = resolveGradReviewProfileAccess_(actor, settings, emailLower, gradTables);
+  // Wave AP7 + AX1: Two-stage recusal check — only read Reviews/Course_Feedback/Feedback_Records
+  // when the viewer is a non-recused coordinator. Avoids 3 unnecessary external sheet reads for
+  // non-GPC admins and recused GPCs, while preserving review-row recusal checks.
+  const gradTables = readGradReviewPublicTables_({ tabs: ['gradStudents', 'gradInstructors'] });
+  const preAccess = resolveGradReviewProfileAccess_(actor, settings, emailLower, gradTables);
+  let gradReviewAccess = preAccess;
+  if (preAccess.allowed) {
+    if (!gradTables.gradReviews || !gradTables.gradReviews.length) {
+      const revTables = readGradReviewPublicTables_({ tabs: ['gradReviews'] });
+      gradTables.gradReviews = revTables.gradReviews || [];
+    }
+    gradReviewAccess = resolveGradReviewProfileAccess_(actor, settings, emailLower, gradTables);
+    if (gradReviewAccess.allowed) {
+      if ((!gradTables.gradCourseFeedback || !gradTables.gradCourseFeedback.length) &&
+          (!gradTables.gradFeedbackRecords || !gradTables.gradFeedbackRecords.length)) {
+        const fbTables = readGradReviewPublicTables_({ tabs: ['gradCourseFeedback', 'gradFeedbackRecords'] });
+        gradTables.gradCourseFeedback = fbTables.gradCourseFeedback || [];
+        gradTables.gradFeedbackRecords = fbTables.gradFeedbackRecords || [];
+      }
+    }
+  }
   let midQuarterCheckIns = [];
   try {
     const checkInTab = (typeof CONFIG !== 'undefined' && CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) || '';
@@ -2998,6 +3059,9 @@ function submitSafeModeProfFinalSign(token, payload) {
   });
 
   try {
+    if (typeof clearAssignmentLifecycleSyncGate_ === 'function') {
+      clearAssignmentLifecycleSyncGate_(updated.Cycle_ID || cycle.Cycle_ID);
+    }
     if (typeof syncAssignmentLifecycleStatuses_ === 'function') {
       syncAssignmentLifecycleStatuses_(updated.Cycle_ID || cycle.Cycle_ID);
     }
@@ -4556,13 +4620,14 @@ function normalizeTaEvaluationForWorkbench_(rawRow, opts) {
  * `TA_Evaluations_SafeMode` are also merged in, and live rows from other cycles
  * are summarized via `otherCyclesTotal` and `otherCyclesTerms`.
  */
-function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) {
+function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings, preloaded) {
   const isSafe = Boolean(safeModeActive);
   const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : {});
   const baseUrl = String(appUrl || (typeof getAppUrl_ === 'function' ? getAppUrl_() : '') || '').trim();
   const cid = String(
     (cycleObj && typeof cycleObj === 'object' ? cycleObj.Cycle_ID : cycleObj) || ''
   ).trim();
+  const pre = (preloaded && typeof preloaded === 'object') ? preloaded : null;
 
   function termMatchesCycle(termStr, cyc) {
     const cycObj = (cyc && typeof cyc === 'object')
@@ -4592,7 +4657,7 @@ function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) 
   let allLiveRows = [];
   let liveError = '';
   try {
-    const loadedLive = readExternalTaEvaluations_();
+    const loadedLive = (pre && Array.isArray(pre.liveEvalRows)) ? pre.liveEvalRows : readExternalTaEvaluations_();
     if (Array.isArray(loadedLive)) allLiveRows = loadedLive;
   } catch (e) {
     allLiveRows = [];
@@ -4625,7 +4690,8 @@ function getWorkbenchTaEvaluations_(cycleObj, safeModeActive, appUrl, settings) 
   let sandboxError = '';
   if (isSafe) {
     try {
-      const safeRaw = readSafeModeEvalRows_().filter(function (r) {
+      const safeSource = (pre && Array.isArray(pre.safeEvalRows)) ? pre.safeEvalRows : readSafeModeEvalRows_();
+      const safeRaw = safeSource.filter(function (r) {
         return !cid || String(r.Cycle_ID || '').trim() === cid;
       });
       sandboxNormalized = safeRaw.map(function (r) {

@@ -81,7 +81,7 @@ const SCHEMA_ = {
             'Skipped_Stage', 'Due_Date', 'Stage_Started', 'Reminder_Count', 'Last_Reminder', 'Secure_Token', 'Token_Expiry',
             'Student_Payload', 'Advisor_Payload', 'Program_Payload', 'Response_Payload', 'Development_Payload', 'CV_File_ID',
             'Final_PDF_ID', 'PDF_Error', 'Parent_Review_ID', 'Advisor_Return_Until', 'Interim_Due', 'Alert_Quarter', 'Alert_Sent_Date',
-            'Created_At', 'Updated_At', 'Payload_Version', 'Prior_Tokens_JSON'],
+            'Created_At', 'Updated_At', 'Payload_Version', 'Prior_Tokens_JSON', 'Has_GPC_Note', 'Has_Calibration_Notes'],
   Instructors: ['TS_Name', 'Email', 'Appointment', 'Appointment_Source', 'Checked_By', 'Checked_At'],
   Enrollments: ['Quarter', 'Student_Email', 'Curric', 'Course_Number', 'Section', 'SLN', 'Section_Type', 'Joint_Group',
                 'Instructor_Names', 'Instructor_Emails', 'Exclusion_Reason', 'Source', 'Request_Key', 'Advisee_Of', 'Imported_At'],

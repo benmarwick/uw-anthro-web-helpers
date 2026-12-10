@@ -383,6 +383,8 @@ function getMasterSpreadsheet_() {
 function getTab_(tabName) {
   // Wave AQ9: whoever asks for a tab's sheet may write to it, so a copy kept for a page load is dropped.
   if (UW_LOAD_READS_) delete UW_LOAD_READS_.kept[tabName];
+  if (tabName === CONFIG.TABS.SETTINGS) invalidateSettingsCache_();
+  else if (tabName === CONFIG.TABS.CYCLES) invalidateCyclesCache_();
   const ss = getMasterSpreadsheet_();
   let sh = ss.getSheetByName(tabName);
   const headers = SHEET_SCHEMAS_[tabName];
@@ -410,8 +412,37 @@ function getTab_(tabName) {
   return sh;
 }
 
+const UW_TA_SETTINGS_CACHE_KEY_ = 'UW_TA_SETTINGS_V1';
+const UW_TA_CYCLES_CACHE_KEY_ = 'UW_TA_CYCLES_V1';
+const UW_TA_SMALL_TAB_TTL_SEC_ = 1800;
+
+function uwScriptCacheSafe_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      return CacheService.getScriptCache();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function uwCacheRemoveSafe_(key) {
+  const cache = uwScriptCacheSafe_();
+  if (!cache || !key) return;
+  try {
+    if (typeof cache.remove === 'function') cache.remove(key);
+    else if (typeof cache.put === 'function') cache.put(key, '', 1);
+  } catch (_) {}
+}
+
 function invalidateSettingsCache_() {
   SETTINGS_CACHE_ = null;
+  if (UW_LOAD_READS_) delete UW_LOAD_READS_.kept[CONFIG.TABS.SETTINGS];
+  uwCacheRemoveSafe_(UW_TA_SETTINGS_CACHE_KEY_);
+}
+
+function invalidateCyclesCache_() {
+  if (UW_LOAD_READS_) delete UW_LOAD_READS_.kept[CONFIG.TABS.CYCLES];
+  uwCacheRemoveSafe_(UW_TA_CYCLES_CACHE_KEY_);
 }
 
 function upsertSetting_(key, value, description) {
@@ -436,12 +467,30 @@ function upsertSetting_(key, value, description) {
   if (!matched) {
     sh.appendRow([k, v, description !== undefined ? String(description) : '']);
   }
-  SETTINGS_CACHE_ = null;
+  invalidateSettingsCache_();
 }
 
 function getSettings_() {
   if (SETTINGS_CACHE_) return SETTINGS_CACHE_;
   const out = Object.assign({}, CONFIG);
+  const cache = uwScriptCacheSafe_();
+  if (cache) {
+    try {
+      const rawCached = cache.get(UW_TA_SETTINGS_CACHE_KEY_);
+      if (rawCached) {
+        const parsed = JSON.parse(rawCached);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          Object.keys(parsed).forEach(function (k) {
+            if (out[k] !== undefined) out[k] = parsed[k];
+          });
+          SETTINGS_CACHE_ = out;
+          return out;
+        }
+      }
+    } catch (_) {}
+  }
+  const overrides = {};
+  let readOk = false;
   try {
     const sh = getMasterSpreadsheet_().getSheetByName(CONFIG.TABS.SETTINGS);
     if (sh && sh.getLastRow() > 1) {
@@ -450,12 +499,21 @@ function getSettings_() {
         const k = String(r[0] || '').trim();
         const v = String(r[1] || '').trim();
         if (k && v !== '' && out[k] !== undefined) {
-          out[k] = k === 'ADMIN_EMAILS' ? v.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(Boolean) : v;
+          const val = k === 'ADMIN_EMAILS' ? v.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(Boolean) : v;
+          out[k] = val;
+          overrides[k] = val;
         }
       });
     }
+    readOk = true;
   } catch (e) {
     // Fall back to CONFIG defaults
+  }
+  if (readOk && cache) {
+    try {
+      const serialized = JSON.stringify(overrides);
+      if (serialized.length < 95000) cache.put(UW_TA_SETTINGS_CACHE_KEY_, serialized, UW_TA_SMALL_TAB_TTL_SEC_);
+    } catch (_) {}
   }
   SETTINGS_CACHE_ = out;
   return out;
@@ -695,13 +753,51 @@ function uwTimingReport_() {
      - another spreadsheet that is opened twice is opened once.
    Outside a page load nothing changes: every other caller of readTabObjects_ reads as before. */
 var UW_LOAD_READS_ = null;
+var UW_LOAD_READS_DEPTH_ = 0;
 
 function uwLoadReadsStart_() {
-  UW_LOAD_READS_ = { kept: {}, spreadsheets: {} };
+  if (UW_LOAD_READS_DEPTH_ <= 0 || !UW_LOAD_READS_) {
+    UW_LOAD_READS_ = { kept: {}, spreadsheets: {}, externalTabs: {} };
+    UW_LOAD_READS_DEPTH_ = 0;
+  }
+  UW_LOAD_READS_DEPTH_++;
 }
 
 function uwLoadReadsStop_() {
-  UW_LOAD_READS_ = null;
+  if (UW_LOAD_READS_DEPTH_ > 0) UW_LOAD_READS_DEPTH_--;
+  if (UW_LOAD_READS_DEPTH_ <= 0) {
+    UW_LOAD_READS_DEPTH_ = 0;
+    UW_LOAD_READS_ = null;
+  }
+}
+
+function uwExternalTabCacheKey_(spreadsheetId, tabName) {
+  return String(spreadsheetId || '').trim() + '::' + String(tabName || '').trim();
+}
+
+function uwGetExternalTabCache_(spreadsheetId, tabName) {
+  if (!UW_LOAD_READS_ || !UW_LOAD_READS_.externalTabs) return null;
+  const key = uwExternalTabCacheKey_(spreadsheetId, tabName);
+  const hit = UW_LOAD_READS_.externalTabs[key];
+  return Array.isArray(hit) ? copyTabRows_(hit) : null;
+}
+
+function uwSetExternalTabCache_(spreadsheetId, tabName, rows) {
+  if (!UW_LOAD_READS_ || !UW_LOAD_READS_.externalTabs || !Array.isArray(rows)) return;
+  const key = uwExternalTabCacheKey_(spreadsheetId, tabName);
+  UW_LOAD_READS_.externalTabs[key] = copyTabRows_(rows);
+}
+
+function uwClearExternalTabCache_(spreadsheetId, tabName) {
+  if (!UW_LOAD_READS_ || !UW_LOAD_READS_.externalTabs) return;
+  if (tabName !== undefined && tabName !== null) {
+    delete UW_LOAD_READS_.externalTabs[uwExternalTabCacheKey_(spreadsheetId, tabName)];
+    return;
+  }
+  const prefix = String(spreadsheetId || '').trim() + '::';
+  Object.keys(UW_LOAD_READS_.externalTabs).forEach(function (k) {
+    if (k.indexOf(prefix) === 0) delete UW_LOAD_READS_.externalTabs[k];
+  });
 }
 
 /** The tabs a page load may read once and reuse: the two small configuration tabs. */
@@ -719,8 +815,35 @@ function copyTabRows_(rows) {
 function readTabObjects_(tabName) {
   const startedAt = Date.now();
   const keptRows = UW_LOAD_READS_ ? UW_LOAD_READS_.kept[tabName] : null;
-  const rows = keptRows ? copyTabRows_(keptRows) : (UW_LOAD_READS_ ? readTabObjectsForLoad_(tabName) : readTabObjectsUntimed_(tabName));
-  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length, reused: !!keptRows });
+  if (keptRows) {
+    const copied = copyTabRows_(keptRows);
+    if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: copied.length, reused: true });
+    return copied;
+  }
+  const cyclesTabName = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.TABS && CONFIG.TABS.CYCLES) || 'Cycles';
+  const cache = (tabName === cyclesTabName && typeof uwScriptCacheSafe_ === 'function') ? uwScriptCacheSafe_() : null;
+  if (cache) {
+    try {
+      const rawCycles = cache.get(UW_TA_CYCLES_CACHE_KEY_);
+      if (rawCycles) {
+        const parsedCycles = JSON.parse(rawCycles);
+        if (Array.isArray(parsedCycles)) {
+          if (UW_LOAD_READS_) UW_LOAD_READS_.kept[tabName] = parsedCycles;
+          const out = copyTabRows_(parsedCycles);
+          if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: out.length, reused: true });
+          return out;
+        }
+      }
+    } catch (_) {}
+  }
+  const rows = UW_LOAD_READS_ ? readTabObjectsForLoad_(tabName) : readTabObjectsUntimed_(tabName);
+  if (cache) {
+    try {
+      const serialized = JSON.stringify(rows);
+      if (serialized.length < 95000) cache.put(UW_TA_CYCLES_CACHE_KEY_, serialized, UW_TA_SMALL_TAB_TTL_SEC_);
+    } catch (_) {}
+  }
+  if (UW_TIMING_) UW_TIMING_.reads.push({ tab: tabName, ms: Date.now() - startedAt, rows: rows.length, reused: false });
   return rows;
 }
 
@@ -823,6 +946,8 @@ function appendTabObject_(tabName, obj) {
     return (h && obj[h] !== undefined && obj[h] !== null) ? obj[h] : '';
   });
   sh.appendRow(row);
+  if (tabName === CONFIG.TABS.SETTINGS) invalidateSettingsCache_();
+  else if (tabName === CONFIG.TABS.CYCLES) invalidateCyclesCache_();
   return sh.getLastRow();
 }
 

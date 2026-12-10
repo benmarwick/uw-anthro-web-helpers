@@ -176,10 +176,32 @@ function annotatePart1Paragraphs_(paragraphs) {
   });
 }
 
+const ASE_PART1_CACHE_PREFIX_ = 'UW_ASE_PART1_V1_';
+const ASE_PART1_CACHE_TTL_SEC_ = 900;
+
 function readPart1DocText_(docId) {
   if (!docId) return { linked: false, url: '', paragraphs: [] };
+  const cleanId = String(docId).trim();
+  let cache = null;
   try {
-    const doc = DocumentApp.openById(docId);
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+    }
+  } catch (_) { cache = null; }
+  const cacheKey = ASE_PART1_CACHE_PREFIX_ + cleanId;
+  if (cache) {
+    try {
+      const raw = cache.get(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.linked === true && Array.isArray(parsed.paragraphs)) {
+          return parsed;
+        }
+      }
+    } catch (_) {}
+  }
+  try {
+    const doc = DocumentApp.openById(cleanId);
     const body = doc.getBody();
     const rawParagraphs = [];
     for (let i = 0; i < body.getNumChildren(); i++) {
@@ -205,15 +227,26 @@ function readPart1DocText_(docId) {
         }
       }
     }
-    return { linked: true, url: doc.getUrl(), paragraphs: annotatePart1Paragraphs_(rawParagraphs) };
+    const result = { linked: true, url: doc.getUrl(), paragraphs: annotatePart1Paragraphs_(rawParagraphs) };
+    if (cache) {
+      try {
+        const serialized = JSON.stringify(result);
+        if (serialized.length < 95000) cache.put(cacheKey, serialized, ASE_PART1_CACHE_TTL_SEC_);
+      } catch (_) {}
+    }
+    return result;
   } catch (e) {
     return { linked: false, url: '', error: e.message, paragraphs: [] };
   }
 }
 
-function buildAseDocumentPayload_(cycleId) {
-  const settings = getSettings_();
-  const activeCycle = cycleId || settings.ACTIVE_CYCLE_ID;
+/**
+ * Wave AX Part 1: Lightweight ASE Part II data builder for callers that only need
+ * courses, criteriaBySubfield, catalogRows, and links (StudentApp & FacultyUpdate)
+ * without opening the Part I Google Doc via DocumentApp.openById or reading Cycle_Snapshots.
+ */
+function buildAsePart2Data_(settingsOpt) {
+  const settings = settingsOpt || getSettings_();
   const courseRows = readTabObjects_(CONFIG.TABS.COURSES).filter(function (c) {
     return String(c.Active).toUpperCase() !== 'FALSE';
   });
@@ -257,6 +290,23 @@ function buildAseDocumentPayload_(cycleId) {
     return lowestCourseNumber_([a.courseCode]) - lowestCourseNumber_([b.courseCode]);
   });
 
+  return {
+    courses: courses,
+    criteriaBySubfield: criteriaBySubfield,
+    catalogRows: catalogRows,
+    links: {
+      masterTimesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
+      guideUrl: settings.WORKING_TOGETHER_GUIDE_URL,
+      uawContractUrl: settings.UAW_CONTRACT_URL
+    }
+  };
+}
+
+function buildAseDocumentPayload_(cycleId) {
+  const settings = getSettings_();
+  const activeCycle = cycleId || settings.ACTIVE_CYCLE_ID;
+  const part2 = buildAsePart2Data_(settings);
+
   const snapshots = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS).filter(function (s) {
     return String(s.Cycle_ID) === String(activeCycle);
   });
@@ -265,19 +315,15 @@ function buildAseDocumentPayload_(cycleId) {
   return {
     cycleId: activeCycle,
     part1: readPart1DocText_(settings.PART1_DOC_ID),
-    courses: courses,
-    criteriaBySubfield: criteriaBySubfield,
+    courses: part2.courses,
+    criteriaBySubfield: part2.criteriaBySubfield,
     latestSnapshot: latestSnap ? {
       versionLabel: latestSnap.Version_Label,
       publishedAt: latestSnap.Published_At,
       docUrl: latestSnap.Export_Doc_ID ? 'https://docs.google.com/document/d/' + latestSnap.Export_Doc_ID + '/edit' : '',
       pdfUrl: latestSnap.Export_PDF_ID ? 'https://drive.google.com/file/d/' + latestSnap.Export_PDF_ID + '/view' : ''
     } : null,
-    links: {
-      masterTimesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
-      guideUrl: settings.WORKING_TOGETHER_GUIDE_URL,
-      uawContractUrl: settings.UAW_CONTRACT_URL
-    }
+    links: part2.links
   };
 }
 
@@ -296,6 +342,8 @@ if (typeof module !== 'undefined' && module.exports) {
     buildCriteriaBySubfield_,
     aseSectionAnchorId_,
     detectPart1SectionKey_,
-    annotatePart1Paragraphs_
+    annotatePart1Paragraphs_,
+    readPart1DocText_,
+    buildAsePart2Data_
   };
 }

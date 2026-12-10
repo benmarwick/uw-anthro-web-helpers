@@ -6054,8 +6054,14 @@
       const gProgs = Array.from(new Set(((an.guaranteedPlacementGrid) || []).map(g => g.program))).filter(Boolean).sort();
       document.getElementById('gridProgFilter').innerHTML = '<option value="ALL">All Programs</option>' + gProgs.map(p => '<option' + (p === prevGridProg ? ' selected' : '') + '>' + esc(p) + '</option>').join('');
 
-      // Wave AS item 3: annual offers read earlier for this year are kept while the fresh ones are fetched.
-      WB.annualOffers = ANNUAL_OFFERS_BY_YEAR[ACTIVE_CYCLE_ID] || null;
+      // Wave AX Part 1: annual offers arrive with getWorkbenchData() (zero extra RPC);
+      // fall back to loadAnnualOffers() only if an older payload omits d.annualOffers.
+      if (Array.isArray(d.annualOffers)) {
+        ANNUAL_OFFERS_BY_YEAR[ACTIVE_CYCLE_ID] = d.annualOffers;
+        WB.annualOffers = d.annualOffers;
+      } else {
+        WB.annualOffers = ANNUAL_OFFERS_BY_YEAR[ACTIVE_CYCLE_ID] || null;
+      }
 
       renderApplicationsTable();
       renderTable();
@@ -6068,7 +6074,7 @@
       // Wave AS items 1 and 3: the "next step" card, and (first load only) the tab with work waiting.
       const nextStep = renderWorkbenchNextStep(d);
       openTabWithWorkWaiting(nextStep);
-      loadAnnualOffers();
+      if (!Array.isArray(d.annualOffers)) loadAnnualOffers();
 
       const evalModal = document.getElementById('taEvalModal');
       if (evalModal && evalModal.classList.contains('open')) {

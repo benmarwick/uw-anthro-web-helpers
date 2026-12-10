@@ -367,9 +367,9 @@ function effectiveStatusForAccess_(row) {
    1) Reopens legacy ESCALATED rows back to their active pending stage while preserving escalatedAt.
    2) Auto-extends expired Token_Expiry in-place (preserving Secure_Token) so verified users are
       never locked out after deadline extensions or long quarters. */
-function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail) {
+function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail, opts) {
   if (!row) return false;
-  const wasEscalated = row.status === C_().STATUSES.ESCALATED && effectiveStatus && effectiveStatus !== row.status;
+  const wasEscalated = row.status === CONFIG.STATUSES.ESCALATED && effectiveStatus && effectiveStatus !== row.status;
   const wasExpired = isTokenExpired_(row.tokenExpiry);
   if (!wasEscalated && !wasExpired) return false;
 
@@ -399,9 +399,9 @@ function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail) {
   }
 
   try {
-    updateRow_(row.rowNum, updates);
+    updateRow_(row.rowNum, updates, { flush: !(opts && opts.skipFlush) });
     logEvent_({
-      action: C_().ACTIONS.TOKEN_REGENERATED,
+      action: CONFIG.ACTIONS.TOKEN_REGENERATED,
       evaluationId: row.evaluationId,
       oldStatus: oldStatus,
       newStatus: row.status,
@@ -454,24 +454,27 @@ function checkStageAccess_(row, action) {
 
 /* Loads the row for a token and checks stage, identity, and auto-recovers expired/escalated access
    for verified UW participants.
-   requiredAction: the stage the caller wants to act on.
-   Returns { row, email } or { error }. */
+   requiredAction: stage string (e.g. 'prof_eval') OR array of allowed stages (e.g. ['prof_eval', 'ta_respond']).
+   Returns { row, email, stage } or { error }. */
 function loadAuthorizedRow_(token, requiredAction) {
   const row = findRowByToken_(token);
   if (!row) return { error: 'Invalid or expired evaluation link.' };
-  if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) {
+  if (row.status === CONFIG.STATUSES.COMPLETED || row.status === CONFIG.STATUSES.PDF_GENERATING) {
     return { error: 'This evaluation has already been signed and is closed for input.' };
   }
   const effectiveStatus = effectiveStatusForAccess_(row);
   const stage = stageActionForStatus_(effectiveStatus);
-  if (!stage || stage !== requiredAction) return { error: 'This step is not open for input.' };
+  const stageAllowed = Array.isArray(requiredAction)
+    ? (stage && requiredAction.indexOf(stage) !== -1)
+    : (stage && stage === requiredAction);
+  if (!stageAllowed) return { error: 'This step is not open for input.' };
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
-    logWarn_('Security.loadAuthorizedRow', 'Access refused', { evaluationId: row.evaluationId, action: requiredAction, user: activeEmail_() || 'ANONYMOUS' });
+    logWarn_('Security.loadAuthorizedRow', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
     return { error: access.error };
   }
   ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
-  return { row: row, email: access.email };
+  return { row: row, email: access.email, stage: stage };
 }
 
 /* What each stage must contain. Returns an error message, or '' when the submission is complete. */

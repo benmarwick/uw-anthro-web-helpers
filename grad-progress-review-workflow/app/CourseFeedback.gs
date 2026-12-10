@@ -19,12 +19,14 @@ function ensureScheduleSheet_() {
   if (!have.length) {
     sheet.getRange(1, 1, 1, want.length).setValues([want]);
     if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+    if (typeof HEADERS_CACHE_ !== 'undefined' && HEADERS_CACHE_) delete HEADERS_CACHE_[name];
     if (typeof invalidateTable_ === 'function') invalidateTable_(name);
   } else {
     const missing = want.filter(function(h) { return have.indexOf(h) === -1; });
     if (missing.length) {
       sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
       if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+      if (typeof HEADERS_CACHE_ !== 'undefined' && HEADERS_CACHE_) delete HEADERS_CACHE_[name];
       if (typeof invalidateTable_ === 'function') invalidateTable_(name);
     }
   }
@@ -33,6 +35,18 @@ function ensureScheduleSheet_() {
 
 /* Merges saved per-quarter rows from CF_Schedule over Config.gs CF_WINDOW_OVERRIDES.
    Returns {} cleanly if CF_Schedule has not been created or has no rows yet. */
+const CF_SCHEDULE_CACHE_KEY_ = 'cf_schedule_overrides_v1';
+
+function clearCfScheduleOverridesCache_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      if (cache && typeof cache.remove === 'function') cache.remove(CF_SCHEDULE_CACHE_KEY_);
+      else if (cache && typeof cache.put === 'function') cache.put(CF_SCHEDULE_CACHE_KEY_, '', 1);
+    }
+  } catch (e) {}
+}
+
 function cfScheduleOverrides_() {
   const base = C_().CF_WINDOW_OVERRIDES || {};
   const out = {};
@@ -42,9 +56,29 @@ function cfScheduleOverrides_() {
   });
   const sheetName = C_().SHEETS && C_().SHEETS.SCHEDULE;
   if (!sheetName) return out;
+  // Wave AX Part 1: Cache sheet overrides in ScriptCache so doGet(?view=release) avoids blocking Main SS reads.
+  let sheetEntries = null;
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+      const cached = cache && typeof cache.get === 'function' ? cache.get(CF_SCHEDULE_CACHE_KEY_) : null;
+      if (cached) sheetEntries = JSON.parse(cached);
+    }
+  } catch (e) { sheetEntries = null; }
+  if (sheetEntries && typeof sheetEntries === 'object') {
+    Object.keys(sheetEntries).forEach(function(q) {
+      const o = sheetEntries[q];
+      if (o) out[q] = Object.assign({}, out[q] || {}, o, o.reminders ? { reminders: o.reminders.slice() } : {});
+    });
+    return out;
+  }
   if (typeof getSpreadsheet_ === 'function' && typeof SHEET_CACHE_ !== 'undefined') {
     try {
-      if (!SHEET_CACHE_[sheetName] && !getSpreadsheet_().getSheetByName(sheetName)) return out;
+      if (!SHEET_CACHE_[sheetName] && !getSpreadsheet_().getSheetByName(sheetName)) {
+        try { if (cache && typeof cache.put === 'function') cache.put(CF_SCHEDULE_CACHE_KEY_, '{}', 1800); } catch (ce) {}
+        return out;
+      }
     } catch (err) {
       return out;
     }
@@ -55,6 +89,7 @@ function cfScheduleOverrides_() {
   } catch (err) {
     return out;
   }
+  const fromSheet = {};
   rows.forEach(function(r) {
     const q = String(r.Quarter || '').trim();
     if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q)) return;
@@ -68,8 +103,12 @@ function cfScheduleOverrides_() {
     if (isValidIsoDate_(r1) && isValidIsoDate_(r2)) entry.reminders = [r1, r2];
     if (isValidIsoDate_(due)) entry.due = due;
     if (isValidIsoDate_(release)) entry.release = release;
-    if (Object.keys(entry).length) out[q] = Object.assign({}, out[q] || {}, entry);
+    if (Object.keys(entry).length) {
+      fromSheet[q] = entry;
+      out[q] = Object.assign({}, out[q] || {}, entry);
+    }
   });
+  try { if (cache && typeof cache.put === 'function') cache.put(CF_SCHEDULE_CACHE_KEY_, JSON.stringify(fromSheet), 1800); } catch (ce) {}
   return out;
 }
 
@@ -142,6 +181,7 @@ function saveCourseFeedbackWindow(quarter, dates) {
     };
     if (existing) updateRow_(S.SCHEDULE, existing._row, fields);
     else appendObjects_(S.SCHEDULE, [fields]);
+    clearCfScheduleOverridesCache_();
     const w = cfWindowFor_(q);
     syncOpenRequestsWindow_(q, w);
     if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
@@ -178,6 +218,7 @@ function resetCourseFeedbackWindow(quarter) {
       rowsToDelete.forEach(function(rowNum) { sheet.deleteRow(rowNum); });
       if (typeof invalidateTable_ === 'function') invalidateTable_(S.SCHEDULE);
     }
+    clearCfScheduleOverridesCache_();
     const w = cfWindowFor_(q);
     syncOpenRequestsWindow_(q, w);
     if (typeof SpreadsheetApp !== 'undefined' && typeof SpreadsheetApp.flush === 'function') SpreadsheetApp.flush();
@@ -1242,10 +1283,9 @@ function myCourseFeedback() {
     const yr = Number(String(r.Feedback_Year).slice(-4));
     const rec = recordFor_(email, recordWindow_(yr).quarters, 'student').built;
     rec.synthesis = r.GPC_Synthesis || '';
-    let pdfUrl = '';
-    if (r.PDF_File_ID && typeof DriveApp !== 'undefined') {
-      try { pdfUrl = DriveApp.getFileById(r.PDF_File_ID).getUrl(); } catch (err) { pdfUrl = ''; }
-    }
+    // Wave AX Part 1: Deterministic Drive URL avoids N+1 DriveApp.getFileById RPCs.
+    const pdfId = String(r.PDF_File_ID || '').trim();
+    const pdfUrl = pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : '';
     return { year: r.Feedback_Year, record: rec, pdfUrl: pdfUrl };
   });
   return { email: email, quarters: byQuarter, records: records };

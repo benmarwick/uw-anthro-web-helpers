@@ -53,6 +53,94 @@ function logEvent_(params) {
   ];
 
   sheet.appendRow(row);
+  try { recordRosterFreshnessEvent_(action, evaluationId, details, timestamp); } catch (e) {}
+}
+
+/* Wave AX Part 1: Lightweight latest-action timestamp map in ScriptProperties + CacheService so
+   Roster never has to scan the entire growing Audit_Log sheet just to label button freshness. */
+const ROSTER_FRESHNESS_PROP_KEY_ = 'ROSTER_FRESHNESS_MAP_V1';
+const ROSTER_FRESHNESS_CACHE_KEY_ = 'roster_freshness_map_v1';
+
+function readRosterFreshnessMap_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      const cached = cache && typeof cache.get === 'function' ? cache.get(ROSTER_FRESHNESS_CACHE_KEY_) : null;
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    }
+  } catch (e) {}
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      const props = PropertiesService.getScriptProperties();
+      const raw = props && typeof props.getProperty === 'function' ? props.getProperty(ROSTER_FRESHNESS_PROP_KEY_) : '';
+      const map = raw ? JSON.parse(raw) : {};
+      if (map && typeof map === 'object') {
+        try {
+          if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+            CacheService.getScriptCache().put(ROSTER_FRESHNESS_CACHE_KEY_, JSON.stringify(map), 21600);
+          }
+        } catch (ce) {}
+        return map;
+      }
+    }
+  } catch (e) {}
+  return {};
+}
+
+function rosterFreshnessKeysForEvent_(action, evaluationId, details) {
+  const act = String(action || '').trim().toUpperCase();
+  const recId = String(evaluationId || '').trim().toUpperCase();
+  const det = typeof details === 'string' ? details : JSON.stringify(details || {});
+  const keys = [];
+  if (act === 'CF_SCHEDULE_SAVED' || (act === 'MANUAL_OVERRIDE' && /"schedule"\s*:\s*"saved"/i.test(det))) {
+    if (recId) keys.push('saveDates:' + recId);
+  }
+  if (act === 'CF_SCHEDULE_RESET' || (act === 'MANUAL_OVERRIDE' && /"schedule"\s*:\s*"reset"/i.test(det))) {
+    if (recId) keys.push('resetDates:' + recId);
+  }
+  if (act === 'CF_LAUNCHED' || act === 'LAUNCH') {
+    if (recId) keys.push('launch:' + recId);
+  }
+  if (act === 'ROSTER_IMPORTED') {
+    if (recId === 'STUDENTS') keys.push('students:STUDENTS');
+    else if (recId) keys.push('importQuarter:' + recId);
+  }
+  if (act === 'TOKEN_REGENERATED' || act === 'CF_NOT_MY_COURSE' || act === 'MANUAL_OVERRIDE') {
+    if (recId) keys.push('reissue:' + recId);
+  }
+  return keys;
+}
+
+function recordRosterFreshnessEvent_(action, evaluationId, details, timestamp) {
+  const keys = rosterFreshnessKeysForEvent_(action, evaluationId, details);
+  if (!keys.length) return;
+  const ts = String(timestamp || new Date().toISOString());
+  const map = readRosterFreshnessMap_();
+  keys.forEach(function (k) {
+    if (!map[k] || ts > map[k]) map[k] = ts;
+  });
+  // Bound size well below the 9 KB ScriptProperties single-value limit.
+  const allKeys = Object.keys(map);
+  if (allKeys.length > 60) {
+    allKeys.sort(function (a, b) { return String(map[b] || '').localeCompare(String(map[a] || '')); });
+    allKeys.slice(60).forEach(function (oldK) { delete map[oldK]; });
+  }
+  const encoded = JSON.stringify(map);
+  try {
+    if (typeof PropertiesService !== 'undefined' && PropertiesService && typeof PropertiesService.getScriptProperties === 'function') {
+      const props = PropertiesService.getScriptProperties();
+      if (props && typeof props.setProperty === 'function') props.setProperty(ROSTER_FRESHNESS_PROP_KEY_, encoded);
+    }
+  } catch (e) {}
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      if (cache && typeof cache.put === 'function') cache.put(ROSTER_FRESHNESS_CACHE_KEY_, encoded, 21600);
+    }
+  } catch (e) {}
 }
 
 function getCurrentUserEmail_() {

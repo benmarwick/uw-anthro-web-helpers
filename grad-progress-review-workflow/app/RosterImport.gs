@@ -87,8 +87,27 @@ function resolveOfferingTitle_(offering, titleMap) {
   return titles.join(' / ');
 }
 
-/* Safe read-only lookup of TA Allocation Master Sheet Courses tab (never throws). */
+var TA_COURSES_TITLES_MEM_ = null;
+const TA_COURSES_TITLES_CACHE_KEY_ = 'ta_alloc_courses_titles_v1';
+
+/* Safe read-only lookup of TA Allocation Master Sheet Courses tab (never throws).
+   Wave AX Part 1: Cached 6 hours in ScriptCache + in-request memo so Roster never re-opens TA SS. */
 function readTaAllocCoursesForTitlesSafe_() {
+  if (TA_COURSES_TITLES_MEM_) return TA_COURSES_TITLES_MEM_;
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+      const cached = cache && typeof cache.get === 'function' ? cache.get(TA_COURSES_TITLES_CACHE_KEY_) : null;
+      if (cached) {
+        const pairs = JSON.parse(cached);
+        if (Array.isArray(pairs)) {
+          TA_COURSES_TITLES_MEM_ = pairs.map(function (p) { return { Course_Code: p[0], Title: p[1] }; });
+          return TA_COURSES_TITLES_MEM_;
+        }
+      }
+    }
+  } catch (e) {}
   try {
     if (typeof SpreadsheetApp === 'undefined' || !SpreadsheetApp.openById) return [];
     const ss = SpreadsheetApp.openById(ROSTER_TA_ALLOC_SPREADSHEET_ID_);
@@ -102,15 +121,35 @@ function readTaAllocCoursesForTitlesSafe_() {
     const titleIdx = hdr.indexOf('Title') !== -1 ? hdr.indexOf('Title') : hdr.indexOf('Course_Title');
     if (codeIdx === -1 || titleIdx === -1) return [];
     const out = [];
+    const pairs = [];
     for (let i = 1; i < vals.length; i++) {
       const code = String(vals[i][codeIdx] || '').trim();
       const title = String(vals[i][titleIdx] || '').trim();
-      if (code && title) out.push({ Course_Code: code, Title: title });
+      if (code && title) {
+        out.push({ Course_Code: code, Title: title });
+        pairs.push([code, title]);
+      }
     }
+    TA_COURSES_TITLES_MEM_ = out;
+    try { if (cache && typeof cache.put === 'function') cache.put(TA_COURSES_TITLES_CACHE_KEY_, JSON.stringify(pairs), 21600); } catch (ce) {}
     return out;
   } catch (e) {
     return [];
   }
+}
+
+function scopeCourseTitlesToOfferings_(titleMap, offerings) {
+  const full = titleMap || {};
+  const list = Array.isArray(offerings) ? offerings : [];
+  if (!list.length) return {};
+  const scoped = {};
+  list.forEach(function (off) {
+    String(off || '').split(/\s*\/\s*/).forEach(function (part) {
+      const key = normalizeRosterCourseKey_(part);
+      if (key && full[key]) scoped[key] = full[key];
+    });
+  });
+  return scoped;
 }
 
 function rosterCourseTitlesFor_(students) {
@@ -183,7 +222,10 @@ function computeRosterButtonFreshness_(quarter, opts) {
   const reqRows = Array.isArray(o.requestRows) ? o.requestRows : readOptionalTableSafe_(S.REQUESTS);
   const studentRows = Array.isArray(o.studentRows) ? o.studentRows : readOptionalTableSafe_(S.STUDENTS);
   const instRows = Array.isArray(o.instructorRows) ? o.instructorRows : readOptionalTableSafe_(S.INSTRUCTORS);
-  const auditRows = Array.isArray(o.auditRows) ? o.auditRows : readOptionalTableSafe_(auditSheetName);
+  // Wave AX Part 1: Avoid scanning the entire Audit_Log sheet on every Roster load; read latest-action timestamps
+  // maintained in ScriptProperties/CacheService by logEvent_() (unless explicit auditRows are passed in tests).
+  const hasExplicitAudit = Array.isArray(o.auditRows);
+  const auditRows = hasExplicitAudit ? o.auditRows : [];
 
   const schedRowDates = scheduleRows
     .filter(function(r) { return !q || String(r.Quarter || '').trim() === q; })
@@ -199,6 +241,19 @@ function computeRosterButtonFreshness_(quarter, opts) {
   const auditStudentsDates = [];
   const auditImportQuarterDates = [];
   const auditReissueDates = [];
+
+  if (!hasExplicitAudit && typeof readRosterFreshnessMap_ === 'function') {
+    const fMap = readRosterFreshnessMap_() || {};
+    const qUp = q.toUpperCase();
+    if (fMap['students:STUDENTS']) auditStudentsDates.push(fMap['students:STUDENTS']);
+    if (qUp) {
+      if (fMap['saveDates:' + qUp]) auditSaveDates.push(fMap['saveDates:' + qUp]);
+      if (fMap['resetDates:' + qUp]) auditResetDates.push(fMap['resetDates:' + qUp]);
+      if (fMap['launch:' + qUp]) auditLaunchDates.push(fMap['launch:' + qUp]);
+      if (fMap['importQuarter:' + qUp]) auditImportQuarterDates.push(fMap['importQuarter:' + qUp]);
+      if (fMap['reissue:' + qUp]) auditReissueDates.push(fMap['reissue:' + qUp]);
+    }
+  }
 
   auditRows.forEach(function(a) {
     const act = auditAction(a);
@@ -304,14 +359,33 @@ function rosterPageData(quarter) {
     };
   });
   const students = readTable_(C_().SHEETS.STUDENTS);
+  const instRows = readTable_(C_().SHEETS.INSTRUCTORS);
+  const enrollRows = readTable_(C_().SHEETS.ENROLLMENTS);
   const blankAdvisorCount = students.filter(function(s) {
     return !String(s.Advisor_Emails || '').trim();
   }).length;
-  const courseTitles = rosterCourseTitlesFor_(students);
+  const fullCourseTitles = rosterCourseTitlesFor_(students);
+  const quarterOfferings = requests.map(function(r) { return r.offering; });
+  const courseTitles = quarterOfferings.length ? scopeCourseTitlesToOfferings_(fullCourseTitles, quarterOfferings) : fullCourseTitles;
   const buttonFreshness = computeRosterButtonFreshness_(q, {
     requestRows: allRequests,
-    studentRows: students
+    studentRows: students,
+    instructorRows: instRows,
+    enrollmentRows: enrollRows
   });
+  // Wave AX Part 1: Fold launchReviewData into rosterPageData (1 RPC instead of 2; omit duplicate pages array).
+  const launchReview = q
+    ? buildLaunchReviewData_(q, {
+        w: w,
+        studentRows: students,
+        instRows: instRows,
+        instMap: inst,
+        enrollRows: enrollRows,
+        allRequests: allRequests,
+        courseTitles: courseTitles,
+        includePages: false
+      })
+    : null;
   return {
     viewerEmail: viewerEmail,
     todayIso: today,
@@ -327,6 +401,7 @@ function rosterPageData(quarter) {
     missingEmails: missingEmails,
     requests: requests,
     courseTitles: courseTitles,
+    launchReview: launchReview,
     taProfileBaseUrl: ROSTER_TA_ALLOC_WEB_APP_URL_ + '?view=student-profile&email=',
     taLaunchUrl: ROSTER_TA_ALLOC_WEB_APP_URL_ + '?view=launch',
     buttonFreshness: buttonFreshness,
@@ -350,16 +425,15 @@ function rosterSheetLinks_() {
    addresses that get CF-1 with the greeting each one would see, and the students on the page. Pages
    with no students left are listed as closing (Launch closes them and sends nothing). The email text
    is rendered from the first page, with a placeholder for the link that Launch creates. */
-function launchReviewData(quarter) {
-  assertAdminOrGpc_();
-  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter))) throw new Error('Choose a quarter.');
+function buildLaunchReviewData_(quarter, preloaded) {
+  const pre = preloaded || {};
   const S = C_().SHEETS;
-  const w = cfWindowFor_(quarter);
+  const w = pre.w || cfWindowFor_(quarter);
   const students = {}, instByEmail = {};
-  const studentRows = readTable_(S.STUDENTS);
+  const studentRows = Array.isArray(pre.studentRows) ? pre.studentRows : readTable_(S.STUDENTS);
   studentRows.forEach(function(r) { students[normEmail_(r.Email)] = r; });
-  const courseTitles = rosterCourseTitlesFor_(studentRows);
-  readTable_(S.INSTRUCTORS).forEach(function(r) { if (r.Email) instByEmail[normEmail_(r.Email)] = r; });
+  const instRows = Array.isArray(pre.instRows) ? pre.instRows : readTable_(S.INSTRUCTORS);
+  instRows.forEach(function(r) { if (r.Email) instByEmail[normEmail_(r.Email)] = r; });
   /* The greeting firstNameFor_ would use, from tables read once. */
   const greet = function(em) {
     const s = students[em];
@@ -375,12 +449,13 @@ function launchReviewData(quarter) {
     return '';
   };
   const byKey = {}, excluded = {};
-  readTable_(S.ENROLLMENTS).forEach(function(e) {
+  const enrollRows = Array.isArray(pre.enrollRows) ? pre.enrollRows : readTable_(S.ENROLLMENTS);
+  enrollRows.forEach(function(e) {
     if (e.Quarter !== quarter) return;
     if (e.Exclusion_Reason) { excluded[e.Exclusion_Reason] = (excluded[e.Exclusion_Reason] || 0) + 1; return; }
     (byKey[e.Request_Key] = byKey[e.Request_Key] || []).push(e);
   });
-  const inst = instructorsMap_();
+  const inst = pre.instMap || instructorsMap_();
   const formatReviewPage = function(r) {
     const rows = byKey[r.Request_Key] || [];
     const instEmails = splitList_(r.Instructor_Emails);
@@ -405,11 +480,16 @@ function launchReviewData(quarter) {
       }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })
     };
   };
-  const allPages = readTable_(S.REQUESTS)
+  const reqRows = Array.isArray(pre.allRequests) ? pre.allRequests : readTable_(S.REQUESTS);
+  const allPages = reqRows
     .filter(function(r) { return r.Quarter === quarter; })
     .map(formatReviewPage)
     .sort(function(a, b) { return String(a.offering).localeCompare(String(b.offering)); });
   const pages = allPages.filter(function(p) { return p.status === 'NOT_STARTED'; });
+  const courseTitles = pre.courseTitles || scopeCourseTitlesToOfferings_(
+    rosterCourseTitlesFor_(studentRows),
+    allPages.map(function(p) { return p.offering; })
+  );
   const realFirst = pages.filter(function(p) { return p.students.length && p.recipients.length; })[0]
     || allPages.filter(function(p) { return p.students.length && p.recipients.length; })[0]
     || null;
@@ -425,9 +505,8 @@ function launchReviewData(quarter) {
   }, { firstName: sampleSource.recipients[0].greeting, gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator', privacyUrl: C_().PRIVACY_URL, reference: sampleSource.requestId });
   const cf1DefaultTemplate = typeof defaultCf1EmailTemplate_ === 'function' ? defaultCf1EmailTemplate_() : null;
   const cf1SavedWording = typeof readCf1CustomWording_ === 'function' ? readCf1CustomWording_(quarter) : null;
-  return {
+  const out = {
     quarterLabel: quarterLabel_(quarter), opensLong: dateLong_(w.opens), dueLong: dateLong_(w.due), dueShort: dateShort_(w.due), launchOpen: todayIso_() >= w.opens,
-    pages: pages,
     allPages: allPages,
     excluded: Object.keys(excluded).map(function(k) { return { reason: k, n: excluded[k] }; }),
     courseTitles: courseTitles,
@@ -447,6 +526,14 @@ function launchReviewData(quarter) {
     },
     sample: sample ? { offering: sampleSource.offering, to: sampleSource.recipients[0].email, senderName: sample.senderName, subject: sample.subject, text: sample.text } : null
   };
+  if (pre.includePages !== false) out.pages = pages;
+  return out;
+}
+
+function launchReviewData(quarter) {
+  assertAdminOrGpc_();
+  if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter))) throw new Error('Choose a quarter.');
+  return buildLaunchReviewData_(quarter, { includePages: true });
 }
 
 /* ---------- MyGrad prefill ---------- */

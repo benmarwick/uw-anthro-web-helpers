@@ -44,7 +44,7 @@ function getAdvisingSpreadsheet_(settings) {
     return null;
   }
   try {
-    const ss = SpreadsheetApp.openById(gradId);
+    const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(gradId, 'Graduate Review') : SpreadsheetApp.openById(gradId));
     if (ss && typeof ss.getSheetByName === 'function') {
       ADVISING_SS_CACHE_ = ss;
       return ss;
@@ -54,6 +54,11 @@ function getAdvisingSpreadsheet_(settings) {
 }
 
 function getAdvisingTab_(tabName, settings) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {}));
+  const gradId = String((s && s.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
+  if (typeof uwClearExternalTabCache_ === 'function' && gradId) {
+    uwClearExternalTabCache_(gradId, tabName);
+  }
   const ss = getAdvisingSpreadsheet_(settings);
   if (!ss) return getTab_(tabName);
   const wantHeaders = (typeof SHEET_SCHEMAS_ !== 'undefined' && SHEET_SCHEMAS_[tabName])
@@ -76,14 +81,27 @@ function getAdvisingTab_(tabName, settings) {
 }
 
 function readAdvisingTabObjects_(tabName, settings) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {}));
+  const gradId = String((s && s.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
+  if (typeof uwGetExternalTabCache_ === 'function' && gradId) {
+    const cached = uwGetExternalTabCache_(gradId, tabName);
+    if (cached) return cached;
+  }
   const ss = getAdvisingSpreadsheet_(settings);
   if (!ss) return readTabObjects_(tabName);
-  const sh = getAdvisingTab_(tabName, settings);
-  if (!sh || typeof sh.getLastRow !== 'function' || sh.getLastRow() < 2) return [];
+  // Wave AX Part 1: Read-only lookup — never call getAdvisingTab_/ensureSheetHeaderColumns_ on reads.
+  const sh = typeof ss.getSheetByName === 'function' ? ss.getSheetByName(tabName) : null;
+  if (!sh || typeof sh.getLastRow !== 'function' || sh.getLastRow() < 2) {
+    if (typeof uwSetExternalTabCache_ === 'function' && gradId) uwSetExternalTabCache_(gradId, tabName, []);
+    return [];
+  }
   const data = sh.getDataRange().getValues();
-  if (!data || data.length < 2) return [];
+  if (!data || data.length < 2) {
+    if (typeof uwSetExternalTabCache_ === 'function' && gradId) uwSetExternalTabCache_(gradId, tabName, []);
+    return [];
+  }
   const headers = data.shift().map(function (h) { return String(h || '').trim(); });
-  return data.map(function (r, idx) {
+  const rows = data.map(function (r, idx) {
     const obj = { _rowNumber: idx + 2 };
     headers.forEach(function (h, i) {
       if (!h) return;
@@ -91,6 +109,8 @@ function readAdvisingTabObjects_(tabName, settings) {
     });
     return obj;
   });
+  if (typeof uwSetExternalTabCache_ === 'function' && gradId) uwSetExternalTabCache_(gradId, tabName, rows);
+  return rows;
 }
 
 function appendAdvisingTabObject_(tabName, rowObj, settings) {
@@ -2106,28 +2126,29 @@ function addTodoToExistingGpaNote(payload) {
   return addGpaTodoForNote(payload);
 }
 
-function loadMyGradLinksForProgress_() {
-  let prefillRows = [];
-  let incomingRows = [];
-  let gradStudentsRows = [];
-  try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
-  try { incomingRows = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS); } catch (e) {}
-  try {
-    const settings = getSettings_();
-    if (settings.GRAD_REVIEW_SPREADSHEET_ID) {
-      const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
-      const sh = ss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students');
-      if (sh && sh.getLastRow() >= 2) {
-        const data = sh.getDataRange().getValues();
-        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
-        gradStudentsRows = data.map(function (r) {
-          const obj = {};
-          hdrs.forEach(function (h, i) { if (h) obj[h] = r[i]; });
-          return obj;
-        });
+function loadMyGradLinksForProgress_(preloaded) {
+  const pre = (preloaded && typeof preloaded === 'object') ? preloaded : null;
+  let prefillRows = (pre && Array.isArray(pre.prefillRows)) ? pre.prefillRows : null;
+  let incomingRows = (pre && Array.isArray(pre.incomingRows)) ? pre.incomingRows : null;
+  let gradStudentsRows = (pre && Array.isArray(pre.gradStudents)) ? pre.gradStudents : null;
+  if (!prefillRows) {
+    prefillRows = [];
+    try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
+  }
+  if (!incomingRows) {
+    incomingRows = [];
+    try { incomingRows = readTabObjects_(CONFIG.TABS.INCOMING_STUDENTS); } catch (e) {}
+  }
+  if (!gradStudentsRows) {
+    gradStudentsRows = [];
+    try {
+      const settings = (pre && pre.settings) || getSettings_();
+      if (settings.GRAD_REVIEW_SPREADSHEET_ID) {
+        const stuTab = settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students';
+        gradStudentsRows = readAdvisingTabObjects_(stuTab, settings);
       }
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
 
   if (typeof buildMyGradLinksMap_ === 'function') {
     return buildMyGradLinksMap_(prefillRows, incomingRows, gradStudentsRows);
@@ -2146,7 +2167,8 @@ function loadMyGradLinksForProgress_() {
   return map;
 }
 
-function loadActiveStudentsForQuickAdd_(settings) {
+function loadActiveStudentsForQuickAdd_(settings, preloaded) {
+  const pre = (preloaded && typeof preloaded === 'object') ? preloaded : null;
   const seen = {};
   const list = [];
   function addStu(emailRaw, nameRaw, programRaw, statusRaw) {
@@ -2157,24 +2179,18 @@ function loadActiveStudentsForQuickAdd_(settings) {
     list.push({ email: em, name: progressStr_(nameRaw) || em, program: progressStr_(programRaw), status: st });
   }
   try {
-    const ss = getAdvisingSpreadsheet_(settings);
-    if (ss) {
-      const sh = ss.getSheetByName((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students');
-      if (sh && sh.getLastRow() >= 2) {
-        const data = sh.getDataRange().getValues();
-        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
-        const emI = hdrs.indexOf('Email');
-        const nmI = hdrs.indexOf('Name');
-        const prI = hdrs.indexOf('Program');
-        const stI = hdrs.indexOf('Status');
-        data.forEach(function (r) {
-          addStu(emI !== -1 ? r[emI] : '', nmI !== -1 ? r[nmI] : '', prI !== -1 ? r[prI] : '', stI !== -1 ? r[stI] : '');
-        });
-      }
+    let gradRows = (pre && Array.isArray(pre.gradStudents)) ? pre.gradStudents : null;
+    if (!gradRows) {
+      const stuTab = (settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students';
+      gradRows = readAdvisingTabObjects_(stuTab, settings);
     }
+    gradRows.forEach(function (r) {
+      if (r) addStu(r.Email, r.Name, r.Program, r.Status);
+    });
   } catch (e) {}
   try {
-    readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL).forEach(function (r) {
+    const prefillRows = (pre && Array.isArray(pre.prefillRows)) ? pre.prefillRows : readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL);
+    prefillRows.forEach(function (r) {
       if (r) addStu(r.Student_Email, r.Student_Name, r.Program, r.Status);
     });
   } catch (e) {}
@@ -2183,36 +2199,46 @@ function loadActiveStudentsForQuickAdd_(settings) {
 }
 
 function getGpaTodosPageData() {
-  const actor = assertGpaOrGpc_();
-  const settings = getSettings_();
-  const appUrl = getAppUrl_();
-  let todoRows = [];
-  let noteRows = [];
-  try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
-  try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
-  const mygradLinks = loadMyGradLinksForProgress_();
-  const studentsList = loadActiveStudentsForQuickAdd_(settings);
-  const studentStatusByEmail = {};
-  studentsList.forEach(function (s) {
-    if (s && s.email) studentStatusByEmail[s.email] = s.status || '';
-  });
-  const list = buildGpaTodosList_(todoRows, noteRows, mygradLinks, appUrl, studentStatusByEmail);
-  const advisingId = String(settings.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
-  const sheetUrl = advisingId ? ('https://docs.google.com/spreadsheets/d/' + advisingId + '/edit') : '';
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    const actor = assertGpaOrGpc_();
+    const settings = getSettings_();
+    const appUrl = getAppUrl_();
+    let todoRows = [];
+    let noteRows = [];
+    let gradStudents = [];
+    let prefillRows = [];
+    try { todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings); } catch (e) {}
+    try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
+    try { gradStudents = readAdvisingTabObjects_((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students', settings); } catch (e) {}
+    try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
+    const preloaded = { settings: settings, gradStudents: gradStudents, prefillRows: prefillRows };
+    const mygradLinks = loadMyGradLinksForProgress_(preloaded);
+    const studentsList = loadActiveStudentsForQuickAdd_(settings, preloaded);
+    const studentStatusByEmail = {};
+    studentsList.forEach(function (s) {
+      if (s && s.email) studentStatusByEmail[s.email] = s.status || '';
+    });
+    const list = buildGpaTodosList_(todoRows, noteRows, mygradLinks, appUrl, studentStatusByEmail);
+    const advisingId = String(settings.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
+    const sheetUrl = advisingId ? ('https://docs.google.com/spreadsheets/d/' + advisingId + '/edit') : '';
 
-  return {
-    viewerEmail: actor,
-    appUrl: appUrl,
-    todos: list.todos,
-    counts: list.counts,
-    naIgnoredCount: list.naIgnoredCount,
-    totalNotesCount: list.totalNotesCount,
-    recentNotes: list.recentNotes,
-    hiddenNotes: list.hiddenNotes || [],
-    studentsList: studentsList,
-    sheetUrl: sheetUrl,
-    mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
-  };
+    return {
+      viewerEmail: actor,
+      appUrl: appUrl,
+      todos: list.todos,
+      counts: list.counts,
+      naIgnoredCount: list.naIgnoredCount,
+      totalNotesCount: list.totalNotesCount,
+      recentNotes: list.recentNotes,
+      hiddenNotes: list.hiddenNotes || [],
+      studentsList: studentsList,
+      sheetUrl: sheetUrl,
+      mygradListUrl: String(settings.MYGRAD_STUDENT_LIST_URL || CONFIG.MYGRAD_STUDENT_LIST_URL || '')
+    };
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
 }
 
 function updateGpaTodoStatus(todoId, newStatus) {
@@ -2717,55 +2743,46 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
 }
 
 function getUnifiedStudentDirectory() {
-  const actor = assertAdmin_();
-  const settings = getSettings_();
-  const appUrl = getAppUrl_();
-  let gradStudents = [];
-  let instructors = [];
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
-    const ss = getAdvisingSpreadsheet_(settings);
-    if (ss) {
-      const readTab = function (tabName) {
-        const sh = ss.getSheetByName(tabName);
-        if (!sh || sh.getLastRow() < 2) return [];
-        const data = sh.getDataRange().getValues();
-        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
-        return data.map(function (r) {
-          const obj = {};
-          hdrs.forEach(function (h, i) {
-            if (!h) return;
-            obj[h] = r[i] instanceof Date ? r[i].toISOString() : r[i];
-          });
-          return obj;
-        });
-      };
-      gradStudents = readTab((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students');
-      instructors = readTab('Instructors');
-    }
-  } catch (e) {}
+    const actor = assertAdmin_();
+    const settings = getSettings_();
+    const appUrl = getAppUrl_();
+    let gradStudents = [];
+    let instructors = [];
+    try {
+      const ss = getAdvisingSpreadsheet_(settings);
+      if (ss) {
+        gradStudents = readAdvisingTabObjects_((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students', settings);
+        instructors = readAdvisingTabObjects_('Instructors', settings);
+      }
+    } catch (e) {}
 
-  let todoRows = [];
-  let noteRows = [];
-  let prefillRows = [];
-  // Wave AS: the to-dos are kept in the Graduate Review spreadsheet. When it cannot be opened or
-  // read, the list says so, and never shows "0 open" from a read that did not happen.
-  let todosReadFailed = false;
-  try {
-    todosReadFailed = !getAdvisingSpreadsheet_(settings);
-    if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
-  } catch (e) {
-    todosReadFailed = true;
+    let todoRows = [];
+    let noteRows = [];
+    let prefillRows = [];
+    // Wave AS: the to-dos are kept in the Graduate Review spreadsheet. When it cannot be opened or
+    // read, the list says so, and never shows "0 open" from a read that did not happen.
+    let todosReadFailed = false;
+    try {
+      todosReadFailed = !getAdvisingSpreadsheet_(settings);
+      if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
+    } catch (e) {
+      todosReadFailed = true;
+    }
+    try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
+    try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
+    const mygradLinks = loadMyGradLinksForProgress_({ settings: settings, prefillRows: prefillRows, gradStudents: gradStudents });
+    // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
+    const gradWebAppBase = progressStr_((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL)).replace(/\/+$/, '');
+    const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
+    const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
+    dir.viewerEmail = actor;
+    dir.todosReadFailed = todosReadFailed;
+    return dir;
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
   }
-  try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
-  try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
-  const mygradLinks = loadMyGradLinksForProgress_();
-  // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
-  const gradWebAppBase = progressStr_((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL)).replace(/\/+$/, '');
-  const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
-  const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
-  dir.viewerEmail = actor;
-  dir.todosReadFailed = todosReadFailed;
-  return dir;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

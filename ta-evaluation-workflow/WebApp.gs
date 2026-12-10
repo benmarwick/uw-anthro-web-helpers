@@ -32,12 +32,23 @@ function appendPriorToken_(existingArr, entry) {
   return list.slice(-12);
 }
 
-function findRowByPriorToken_(token) {
+function safeJsonForHtmlScript_(obj) {
+  return JSON.stringify(obj == null ? {} : obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function findRowByPriorToken_(token, masterRows) {
   if (!isTokenShape_(token)) return null;
   const h = hashToken_(token);
   if (!h) return null;
-  const m = readMasterRows_();
+  const m = masterRows || readMasterRows_();
   for (let r = 1; r < m.data.length; r++) {
+    const rawPayload = String(m.data[r][m.col.Data_Payload] || '');
+    if (rawPayload.indexOf(h) === -1) continue;
     const row = rowObject_(m.data, m.col, r);
     const list = row.dataPayload && Array.isArray(row.dataPayload._priorTokens) ? row.dataPayload._priorTokens : [];
     for (let j = list.length - 1; j >= 0; j--) {
@@ -51,11 +62,11 @@ function findRowByPriorToken_(token) {
 
 function describeNextEvalHolder_(row) {
   const st = String((row && row.status) || '').trim().toUpperCase();
-  if (st === C_().STATUSES.PROF_EVAL_PENDING) return 'the course instructor (Step 1)';
-  if (st === C_().STATUSES.TA_RESPONSE_PENDING) return (row && row.taName ? row.taName : 'the Teaching Assistant') + ' for Step 2 (TA Self-Evaluation & Time Sheet)';
-  if (st === C_().STATUSES.PROF_SIGN_PENDING) return (row && row.profName ? row.profName : 'the course instructor') + ' for Step 3 (Final Sign-Off)';
-  if (st === C_().STATUSES.PDF_GENERATING) return 'generating the signed PDF (emailed within 1–5 minutes)';
-  if (st === C_().STATUSES.COMPLETED) return 'finalized and archived';
+  if (st === CONFIG.STATUSES.PROF_EVAL_PENDING) return 'the course instructor (Step 1)';
+  if (st === CONFIG.STATUSES.TA_RESPONSE_PENDING) return (row && row.taName ? row.taName : 'the Teaching Assistant') + ' for Step 2 (TA Self-Evaluation & Time Sheet)';
+  if (st === CONFIG.STATUSES.PROF_SIGN_PENDING) return (row && row.profName ? row.profName : 'the course instructor') + ' for Step 3 (Final Sign-Off)';
+  if (st === CONFIG.STATUSES.PDF_GENERATING) return 'generating the signed PDF (emailed within 1–5 minutes)';
+  if (st === CONFIG.STATUSES.COMPLETED) return 'finalized and archived';
   return 'the Graduate Program Office';
 }
 
@@ -150,14 +161,15 @@ function handleRequest_(e) {
     );
   }
 
-  const row = findRowByToken_(token);
+  const masterRows = readMasterRows_();
+  const row = findRowByToken_(token, masterRows);
   if (!row) {
-    const prior = findRowByPriorToken_(token);
+    const prior = findRowByPriorToken_(token, masterRows);
     if (prior) {
       const rAcc = checkReceiptAccess_(prior.row, prior.entry.stage);
       if (!rAcc.ok) {
         const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
-        return renderError_(rAcc.error, findOpenRowsForActiveUser_(), {
+        return renderError_(rAcc.error, findOpenRowsForActiveUser_(masterRows), {
           errorKind: kind,
           evalId: prior.row.evaluationId,
           expectedRole: rAcc.expectedRole,
@@ -174,28 +186,29 @@ function handleRequest_(e) {
       return renderCompleted_(
         'You submitted Step ' + summary.stageNum + ' (' + summary.stageTitle + ')' + (subFormatted ? (' on ' + subFormatted) : '') + '.',
         prior.row,
-        prior.row.status === C_().STATUSES.PDF_GENERATING,
+        prior.row.status === CONFIG.STATUSES.PDF_GENERATING,
         {
           isReceipt: true,
           receiptStage: prior.entry.stage,
           submittedDate: subFormatted,
           nextHolder: describeNextEvalHolder_(prior.row),
           ownSummary: summary,
-          pageUrl: pageUrl
+          pageUrl: pageUrl,
+          masterRows: masterRows
         }
       );
     }
     return renderError_(
       'This evaluation link is outdated or has been replaced by a newer step link. If you already submitted an earlier step, check your inbox for a newer [TA Evaluation] email, or open an active evaluation below.',
-      findOpenRowsForActiveUser_(),
+      findOpenRowsForActiveUser_(masterRows),
       { errorKind: 'invalid_or_rotated', pageUrl: pageUrl }
     );
   }
-  if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) {
+  if (row.status === CONFIG.STATUSES.COMPLETED || row.status === CONFIG.STATUSES.PDF_GENERATING) {
     const cAcc = checkCompletedViewAccess_(row);
     if (!cAcc.ok) {
       const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
-      return renderError_(cAcc.error, findOpenRowsForActiveUser_(), {
+      return renderError_(cAcc.error, findOpenRowsForActiveUser_(masterRows), {
         errorKind: kind,
         evalId: row.evaluationId,
         expectedRole: cAcc.expectedRole,
@@ -203,14 +216,14 @@ function handleRequest_(e) {
         pageUrl: pageUrl
       });
     }
-    const isGen = row.status === C_().STATUSES.PDF_GENERATING;
+    const isGen = row.status === CONFIG.STATUSES.PDF_GENERATING;
     return renderCompleted_(
       isGen
         ? 'This evaluation is signed and locked. The signed PDF is being generated now and will be emailed within 1 to 5 minutes.'
         : 'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Advisor.',
       row,
       isGen,
-      { pageUrl: pageUrl }
+      { pageUrl: pageUrl, masterRows: masterRows }
     );
   }
 
@@ -221,7 +234,7 @@ function handleRequest_(e) {
   if (!stage) {
     return renderError_(
       'This evaluation is not open for input right now. Contact the Graduate Program Coordinator if you believe this is an error.',
-      findOpenRowsForActiveUser_(),
+      findOpenRowsForActiveUser_(masterRows),
       { errorKind: 'closed', evalId: row.evaluationId, pageUrl: pageUrl }
     );
   }
@@ -230,7 +243,7 @@ function handleRequest_(e) {
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
     const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
     const isTaStage = stage === 'ta_respond';
-    return renderError_(access.error, findOpenRowsForActiveUser_(), {
+    return renderError_(access.error, findOpenRowsForActiveUser_(masterRows), {
       errorKind: kind,
       evalId: row.evaluationId,
       expectedRole: isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor',
@@ -239,8 +252,8 @@ function handleRequest_(e) {
     });
   }
 
-  // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens.
-  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
+  // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens (no blocking flush in doGet).
+  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email, { skipFlush: true });
 
   const cfg = C_();
   let dueDateFormatted = '';
@@ -272,6 +285,11 @@ function handleRequest_(e) {
   html.signedInEmail = access.email || activeEmail_() || '';
   html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
   html.completionCcEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
+  // Wave AX Part 1: Embed sanitized stage draft directly in HTML so Index.html needs zero post-load loadDraftData RPC.
+  const initialDraft = (stage === 'prof_eval' || stage === 'ta_respond')
+    ? pickStageFields_(stage, row.dataPayload)
+    : {};
+  html.initialDraftJson = safeJsonForHtmlScript_(initialDraft);
   const stageLabels = { prof_eval: 'Instructor Evaluation', ta_respond: 'TA Response', prof_sign: 'Instructor Sign-Off' };
   return html.evaluate()
     .setTitle('TA Evaluation (' + (stageLabels[stage] || stage) + '): ' + row.courseCode + ' · UW Anthropology')
@@ -459,10 +477,10 @@ function saveDraftData(token, payload) {
   const pre = precheckCaller_(token, 'draft', DRAFT_RATE_LIMIT_);
   if (pre.error) return { success: false, error: pre.error };
   try {
-    const stage = detectDraftStage_(token);
-    if (!stage) return { success: false, error: 'This evaluation stage does not accept draft saves.' };
-    const first = loadAuthorizedRow_(token, stage);
+    // Wave AX Part 1: Single pre-lock lookup derives stage and verifies access in one sheet read.
+    const first = loadAuthorizedRow_(token, ['prof_eval', 'ta_respond']);
     if (first.error) return { success: false, error: first.error };
+    const stage = first.stage;
     const fields = pickStageFields_(stage, sanitizePayload_(payload || {}));
     const lock = acquireLock_(10000);
     if (!lock) return { success: false, error: 'busy' };
@@ -489,11 +507,9 @@ function loadDraftData(token) {
   const pre = precheckCaller_(token, 'draft', DRAFT_RATE_LIMIT_);
   if (pre.error) return { success: false, payload: {} };
   try {
-    const stage = detectDraftStage_(token);
-    if (!stage) return { success: false, payload: {} };
-    const ctx = loadAuthorizedRow_(token, stage);
+    const ctx = loadAuthorizedRow_(token, ['prof_eval', 'ta_respond']);
     if (ctx.error) return { success: false, payload: {} };
-    return { success: true, payload: pickStageFields_(stage, ctx.row.dataPayload) };
+    return { success: true, payload: pickStageFields_(ctx.stage, ctx.row.dataPayload) };
   } catch (err) {
     logError_('WebApp.loadDraftData', err.message, { stack: err.stack });
     return { success: false, payload: {} };
@@ -534,10 +550,10 @@ function rowObject_(data, col, r) {
   };
 }
 
-function findRowByToken_(token) {
+function findRowByToken_(token, masterRows) {
   // Only a full UUID can match, so a blank or cleared token matches nothing.
   if (!isTokenShape_(token)) return null;
-  const m = readMasterRows_();
+  const m = masterRows || readMasterRows_();
   for (let r = 1; r < m.data.length; r++) {
     if (m.data[r][m.col.Secure_Token] === token) return rowObject_(m.data, m.col, r);
   }
@@ -596,7 +612,7 @@ const UPDATE_HEADERS_ = {
 
 /* Writes the given fields of one row. Only those cells are written (adjacent ones together),
    and nothing is read first, so an update can never write back a value it read earlier. */
-function updateRow_(rowNum, updates) {
+function updateRow_(rowNum, updates, opts) {
   const sheet = getMasterSheet_();
   const col = masterColumns_();
   const cells = [];
@@ -616,7 +632,7 @@ function updateRow_(rowNum, updates) {
       start = i;
     }
   }
-  SpreadsheetApp.flush();
+  if (!opts || opts.flush !== false) SpreadsheetApp.flush();
 }
 
 function normEmail_(x) {
@@ -630,9 +646,9 @@ function isAdminUser_() {
 
 function getAuditAction_(action) {
   const map = {
-    'prof_eval': C_().ACTIONS.PROF_EVAL_SUBMIT,
-    'ta_respond': C_().ACTIONS.TA_RESPONSE_SUBMIT,
-    'prof_sign': C_().ACTIONS.PROF_SIGN_SUBMIT
+    'prof_eval': CONFIG.ACTIONS.PROF_EVAL_SUBMIT,
+    'ta_respond': CONFIG.ACTIONS.TA_RESPONSE_SUBMIT,
+    'prof_sign': CONFIG.ACTIONS.PROF_SIGN_SUBMIT
   };
   return map[action] || action.toUpperCase();
 }
@@ -646,11 +662,11 @@ function jsonResponse_(obj, statusCode = 200) {
 
 /* Finds open evaluations waiting on the currently signed-in UW user so stale/rotated links
    can self-recover without exposing any other participant's rows or tokens. */
-function findOpenRowsForActiveUser_() {
+function findOpenRowsForActiveUser_(masterRows) {
   const email = activeEmail_();
   if (!email) return [];
   try {
-    const m = readMasterRows_();
+    const m = masterRows || readMasterRows_();
     const out = [];
     const stageLabels = {
       prof_eval: 'Step 1: Instructor Evaluation',
@@ -658,23 +674,34 @@ function findOpenRowsForActiveUser_() {
       prof_sign: 'Step 3: Instructor Sign-Off'
     };
     const appUrl = C_().APP_URL;
+    const col = m.col;
     for (let r = 1; r < m.data.length; r++) {
-      const row = rowObject_(m.data, m.col, r);
-      if (!row.evaluationId || !isTokenShape_(row.secureToken)) continue;
-      if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING || row.status === C_().STATUSES.NOT_STARTED) continue;
-      const effectiveStatus = effectiveStatusForAccess_(row);
-      const stage = stageActionForStatus_(effectiveStatus);
+      const raw = m.data[r];
+      const evalId = raw[col.Evaluation_ID];
+      const secureToken = raw[col.Secure_Token];
+      const status = raw[col.Status];
+      if (!evalId || !isTokenShape_(secureToken)) continue;
+      if (!status || status === CONFIG.STATUSES.COMPLETED || status === CONFIG.STATUSES.PDF_GENERATING || status === CONFIG.STATUSES.NOT_STARTED) continue;
+      const profEmail = raw[col.Prof_Email];
+      const taEmail = raw[col.TA_Email];
+      if (normEmail_(profEmail) !== email && normEmail_(taEmail) !== email) continue;
+      if (addressProblem_(profEmail, taEmail)) continue;
+      // Only parse Data_Payload if row is legacy ESCALATED (normal pending stages need zero JSON.parse).
+      let stage = stageActionForStatus_(status);
+      if (!stage && status === CONFIG.STATUSES.ESCALATED) {
+        const rowObj = rowObject_(m.data, col, r);
+        stage = stageActionForStatus_(effectiveStatusForAccess_(rowObj));
+      }
       if (!stage) continue;
-      if (addressProblem_(row.profEmail, row.taEmail)) continue;
-      const expected = normEmail_(stage === 'ta_respond' ? row.taEmail : row.profEmail);
+      const expected = normEmail_(stage === 'ta_respond' ? taEmail : profEmail);
       if (!expected || expected !== email) continue;
       out.push({
-        evaluationId: row.evaluationId,
-        courseCode: row.courseCode,
-        term: row.term,
-        taName: row.taName,
+        evaluationId: evalId,
+        courseCode: raw[col.Course_Code],
+        term: raw[col.Term],
+        taName: raw[col.TA_Name],
         stageLabel: stageLabels[stage] || stage,
-        url: appUrl + '?action=' + stage + '&token=' + row.secureToken
+        url: appUrl + '?action=' + stage + '&token=' + secureToken
       });
     }
     return out;
@@ -709,7 +736,7 @@ function renderCompleted_(message, row, isGenerating, meta) {
     try {
       const curId = row && row.evaluationId ? String(row.evaluationId) : '';
       openLinks = typeof findOpenRowsForActiveUser_ === 'function'
-        ? findOpenRowsForActiveUser_().filter(function (item) {
+        ? findOpenRowsForActiveUser_(m.masterRows).filter(function (item) {
             return item && (!curId || String(item.evaluationId || '') !== curId);
           })
         : [];

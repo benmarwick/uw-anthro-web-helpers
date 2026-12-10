@@ -971,7 +971,7 @@ test('AQ9: another spreadsheet is opened once per page load and each opening is 
   api.uwOpenSpreadsheet_('gr-id', 'Graduate Review');
   assert.strictEqual(opened, 3, 'Nothing is kept after the page load');
 
-  [['LaunchService.gs', 2], ['StudentAppService.gs', 1], ['FacultyUpdateService.gs', 1], ['EvaluationBridge.gs', 1]].forEach(([fileName, expected]) => {
+  [['LaunchService.gs', 2], ['StudentAppService.gs', 1], ['FacultyUpdateService.gs', 1], ['EvaluationBridge.gs', 3]].forEach(([fileName, expected]) => {
     const count = readApp(fileName).split("(typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(").length - 1;
     assert.strictEqual(count, expected, fileName + ' opens other spreadsheets through the shared opener on the load path');
   });

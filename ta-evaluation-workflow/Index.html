@@ -790,6 +790,7 @@
   </form>
   <? } ?>
 
+  <script id="initial-draft" type="application/json"><?!= typeof initialDraftJson !== 'undefined' ? initialDraftJson : '{}' ?></script>
   <script nonce="<?= nonce || '' ?>">
     (function() {
       var form = document.getElementById('evalForm');
@@ -1398,16 +1399,14 @@
 
       if (action === 'prof_eval' || action === 'ta_respond') {
         try { localStorage.removeItem('eval_draft_' + token); } catch (e) {}
+        // Wave AX Part 1: Hydrate initial draft synchronously from embedded JSON (0 post-load RPCs).
         try {
-          google.script.run
-            .withSuccessHandler(function(result) {
-              if (result && result.success && result.payload && Object.keys(result.payload).length > 0) {
-                populateForm(result.payload);
-                setDraftChip('ok', 'Draft restored');
-              }
-            })
-            .withFailureHandler(function() {})
-            .loadDraftData(token);
+          var draftEl = document.getElementById('initial-draft');
+          var initialDraft = draftEl && draftEl.textContent ? JSON.parse(draftEl.textContent) : null;
+          if (initialDraft && typeof initialDraft === 'object' && Object.keys(initialDraft).length > 0) {
+            populateForm(initialDraft);
+            setDraftChip('ok', 'Draft restored');
+          }
         } catch (e) {}
         form.addEventListener('input', function(ev) { if (ev.target && ev.target.type !== 'file') scheduleDraftSave(); });
         form.addEventListener('change', function(ev) { if (ev.target && ev.target.type !== 'file') scheduleDraftSave(); });
@@ -1446,6 +1445,11 @@
             var el = form.querySelector('[name="response_' + k + '"]');
             if (el && data.responses[k] != null) el.value = data.responses[k];
           });
+        }
+        var noConcernsBtn = document.getElementById('btnInsertNoConcerns');
+        var concernsEl = form.querySelector('[name="concerns"]');
+        if (noConcernsBtn && concernsEl && String(concernsEl.value || '').trim()) {
+          noConcernsBtn.style.display = 'none';
         }
         updateCharCounters();
       }

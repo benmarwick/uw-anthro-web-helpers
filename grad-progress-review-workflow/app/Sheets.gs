@@ -6,6 +6,7 @@ var SS_CACHE_ = null;
 var CONF_SS_CACHE_ = null;
 var SHEET_CACHE_ = {};
 var TABLE_CACHE_ = {};
+var HEADERS_CACHE_ = {};
 var HEADERS_CHECKED_ = {};   // used by AuditLog.gs, Logs.gs and DeadLetterQueue.gs
 
 const CELL_LIMIT_ = 45000; // Google Sheets cells hold at most 50,000 characters
@@ -48,6 +49,7 @@ function ensureSchema_() {
     if (missing.length) {
       sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
       sheet.setFrozenRows(1);
+      delete HEADERS_CACHE_[name];
     }
   });
 }
@@ -64,14 +66,18 @@ function ensureSheetColumns_(name, cols) {
   if (missing.length) {
     sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
     sheet.setFrozenRows(1);
+    delete HEADERS_CACHE_[name];
   }
 }
 
 function headersOf_(name) {
+  if (SHEET_CACHE_[name] && HEADERS_CACHE_[name]) return HEADERS_CACHE_[name];
   const sheet = getSheetCached_(name);
   const lastCol = sheet.getLastColumn();
   if (!lastCol) throw new Error('The ' + name + ' sheet has no header row yet. In the spreadsheet, run Graduate review → Initialize, then try again.');
-  return sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(String);
+  HEADERS_CACHE_[name] = headers;
+  return headers;
 }
 
 /* All rows as objects keyed by header, each with _row (1-based sheet row). */
@@ -79,8 +85,12 @@ function readTable_(name) {
   if (TABLE_CACHE_[name]) return TABLE_CACHE_[name];
   const sheet = getSheetCached_(name);
   const values = sheet.getDataRange().getValues();
-  if (values.length < 2) return (TABLE_CACHE_[name] = []);
+  if (values.length < 2) {
+    if (values.length === 1 && values[0].length) HEADERS_CACHE_[name] = values[0].map(String);
+    return (TABLE_CACHE_[name] = []);
+  }
   const headers = values[0].map(String);
+  HEADERS_CACHE_[name] = headers;
   const rows = [];
   for (let r = 1; r < values.length; r++) {
     const o = { _row: r + 1 };
@@ -93,7 +103,14 @@ function readTable_(name) {
   return (TABLE_CACHE_[name] = rows);
 }
 
-function invalidateTable_(name) { delete TABLE_CACHE_[name]; }
+function invalidateTable_(name) {
+  delete TABLE_CACHE_[name];
+  try {
+    if (typeof clearGpcRecusedCache_ === 'function' && typeof C_ === 'function' && C_().SHEETS && name === C_().SHEETS.REVIEWS) {
+      clearGpcRecusedCache_();
+    }
+  } catch (e) {}
+}
 
 /* Sheets turns a written 'YYYY-MM-DD' string into a date cell at midnight in the spreadsheet's time zone.
    Read it back the same way: a midnight value becomes 'YYYY-MM-DD', anything else a local date-time. */

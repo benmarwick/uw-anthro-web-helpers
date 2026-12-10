@@ -1655,7 +1655,12 @@
       renderRosterStepper(c);
       renderRosterNextStep(c);
       renderRosterHandoff(c.quarter || q(), c);
-      loadReview(false);
+      // Wave AX Part 1: Render merged launchReview directly from rosterPageData (0 extra RPCs).
+      if (c.launchReview) {
+        renderReviewData(c.launchReview, false);
+      } else {
+        loadReview(false);
+      }
       applyAllButtonFreshness();
       updateNextStepHighlight();
       if (manualRefresh === true) {
@@ -1674,15 +1679,9 @@
     });
   }
 
-  function loadReview(manualClick) {
+  function renderReviewData(d, manualClick) {
     var out = document.getElementById('reviewOut');
-    if (!q()) { out.innerHTML = ''; return; }
-    if (manualClick === true) {
-      setBtnBusy('review', true);
-      setInlineMsg('reviewMsg', 'Refreshing pre-launch list…', 'busy');
-    }
-    out.innerHTML = '<p class="muted">Loading the list…</p>';
-    call('launchReviewData', q()).then(function (d) {
+    if (!out) return;
       if (d && d.courseTitles) mergeCourseTitles(d.courseTitles);
       var allRows = (Array.isArray(d.allPages) && d.allPages.length) ? d.allPages : (Array.isArray(d.pages) ? d.pages : []);
       PAGE_ROWS = allRows;
@@ -1864,6 +1863,18 @@
         });
       }
       if (cf1Sub && cf1Body) updateCf1LivePreview();
+  }
+
+  function loadReview(manualClick) {
+    var out = document.getElementById('reviewOut');
+    if (!q()) { out.innerHTML = ''; return; }
+    if (manualClick === true) {
+      setBtnBusy('review', true);
+      setInlineMsg('reviewMsg', 'Refreshing pre-launch list…', 'busy');
+    }
+    out.innerHTML = '<p class="muted">Loading the list…</p>';
+    call('launchReviewData', q()).then(function (d) {
+      renderReviewData(d, manualClick);
     }).catch(function (e) {
       if (manualClick === true) {
         setBtnBusy('review', false);

@@ -710,38 +710,10 @@
       renderMissingList(d);
       renderCommentsList(d.comments || []);
 
-      var unreleased = (d.comments || []).filter(function (c) { return !c.released; });
-      var unchecked = unreleased.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED'; });
-      var ready = unreleased.filter(function (c) { return c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'; });
-      var relBtn = document.getElementById('release');
-      var relNote = document.getElementById('releaseNote');
-      var relBar = document.getElementById('releaseBar');
-      var canRelease = unchecked.length === 0 && ready.length > 0;
-      relBtn.disabled = !canRelease;
-      relBtn.className = canRelease ? 'btn-ok' : 'primary';
-      if (relBar) relBar.classList.toggle('is-ready', canRelease);
-      relNote.textContent = unchecked.length > 0
-        ? 'Release is disabled: ' + unchecked.length + ' comment(s) still need your check before release.'
-        : ready.length === 0
-          ? 'All checked comments for ' + (d.quarterLabel || code) + ' have already been released.'
-          : '✓ All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || code) + '. ' +
-            releaseSplitLines(d.releaseSplit).join(' ');
-      /* Wave AV Part 2 Item 6: coordinate with #releaseBar.is-ready so two green boxes never stack. */
-      var relMilSlot = document.getElementById('releaseMilestoneSlot');
-      if (!relMilSlot && relBar && relBar.parentNode) {
-        relMilSlot = document.createElement('div');
-        relMilSlot.id = 'releaseMilestoneSlot';
-        relBar.parentNode.insertBefore(relMilSlot, relBar.nextSibling);
-      }
-      if (relMilSlot) {
-        var allCheckedAndReleased = (d.comments || []).length > 0 && unchecked.length === 0 && !canRelease;
-        relMilSlot.innerHTML = (allCheckedAndReleased && typeof uwMilestoneCardHtml === 'function')
-          ? uwMilestoneCardHtml('release_all_checked_' + (d.quarter || code), {
-              title: 'All course feedback comments for ' + (d.quarterLabel || code) + ' are checked and released',
-              detail: 'Students and advisors have been notified.'
-            })
-          : '';
-      }
+      var barState = renderReleaseBar(d, code);
+      var canRelease = barState.canRelease;
+      var relBar = barState.relBar;
+      var relBtn = barState.relBtn;
 
       document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
         return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
@@ -854,6 +826,91 @@
       .then(function () { uwSetBtnBusy(loadBtn, false); });
   }
 
+  function computeReleaseSplit(comments) {
+    var split = { studentAndAdvisor: 0, studentOnly: 0, notSent: 0 };
+    (comments || []).forEach(function (c) {
+      if (!c || c.released) return;
+      if (c.status === 'CHECKED') split.studentAndAdvisor++;
+      else if (c.status === 'RETURNED') split.studentOnly++;
+      else if (c.status === 'NO_CONTACT') split.notSent++;
+    });
+    return split;
+  }
+
+  function renderReleaseBar(d, code) {
+    var qCode = code || (d && d.quarter) || q();
+    var unreleased = (d.comments || []).filter(function (c) { return !c.released; });
+    var unchecked = unreleased.filter(function (c) { return c.status === 'SUBMITTED' || c.status === 'REVISED'; });
+    var ready = unreleased.filter(function (c) { return c.status === 'CHECKED' || c.status === 'RETURNED' || c.status === 'NO_CONTACT'; });
+    var relBtn = document.getElementById('release');
+    var relNote = document.getElementById('releaseNote');
+    var relBar = document.getElementById('releaseBar');
+    var canRelease = unchecked.length === 0 && ready.length > 0;
+    relBtn.disabled = !canRelease;
+    relBtn.className = canRelease ? 'btn-ok' : 'primary';
+    if (relBar) relBar.classList.toggle('is-ready', canRelease);
+    relNote.textContent = unchecked.length > 0
+      ? 'Release is disabled: ' + unchecked.length + ' comment(s) still need your check before release.'
+      : ready.length === 0
+        ? 'All checked comments for ' + (d.quarterLabel || qCode) + ' have already been released.'
+        : '✓ All checks complete — ' + ready.length + ' comment(s) ready to release for ' + (d.quarterLabel || qCode) + '. ' +
+          releaseSplitLines(d.releaseSplit).join(' ');
+    /* Wave AV Part 2 Item 6: coordinate with #releaseBar.is-ready so two green boxes never stack. */
+    var relMilSlot = document.getElementById('releaseMilestoneSlot');
+    if (!relMilSlot && relBar && relBar.parentNode) {
+      relMilSlot = document.createElement('div');
+      relMilSlot.id = 'releaseMilestoneSlot';
+      relBar.parentNode.insertBefore(relMilSlot, relBar.nextSibling);
+    }
+    if (relMilSlot) {
+      var allCheckedAndReleased = (d.comments || []).length > 0 && unchecked.length === 0 && !canRelease;
+      relMilSlot.innerHTML = (allCheckedAndReleased && typeof uwMilestoneCardHtml === 'function')
+        ? uwMilestoneCardHtml('release_all_checked_' + (d.quarter || qCode), {
+            title: 'All course feedback comments for ' + (d.quarterLabel || qCode) + ' are checked and released',
+            detail: 'Students and advisors have been notified.'
+          })
+        : '';
+    }
+    return { canRelease: canRelease, relBar: relBar, relBtn: relBtn };
+  }
+
+  /* Wave AX Part 1: Update checked/returned/resolved comments in place without reloading all 6 tabs. */
+  function applyCommentUpdateInPlace(id, patch, afterCheckFocus) {
+    if (!LAST_DATA || !Array.isArray(LAST_DATA.comments)) {
+      load(true, id, afterCheckFocus);
+      return;
+    }
+    var target = null;
+    for (var i = 0; i < LAST_DATA.comments.length; i++) {
+      if (LAST_DATA.comments[i] && LAST_DATA.comments[i].id === id) { target = LAST_DATA.comments[i]; break; }
+    }
+    if (!target) {
+      load(true, id, afterCheckFocus);
+      return;
+    }
+    var savedDrafts = captureUnsavedReleaseDrafts(id);
+    clearDirtyForCard(id);
+    Object.assign(target, patch || {});
+    LAST_DATA.releaseSplit = computeReleaseSplit(LAST_DATA.comments);
+    renderReleaseStepper(LAST_DATA);
+    renderReleaseNextStep(LAST_DATA);
+    renderReleaseHandoff(LAST_DATA.quarter || q(), LAST_DATA);
+    renderCommentsList(LAST_DATA.comments);
+    var barState = renderReleaseBar(LAST_DATA, LAST_DATA.quarter || q());
+    restoreUnsavedReleaseDrafts(savedDrafts);
+    if (afterCheckFocus) {
+      var nextBtn = document.querySelector('#comments [data-check]');
+      if (nextBtn) {
+        nextBtn.focus();
+        uwScrollIntoView(nextBtn, { block: 'center' });
+      } else if (barState.canRelease && barState.relBar) {
+        uwScrollIntoView(barState.relBar, { block: 'center' });
+        barState.relBtn.focus();
+        uwToast('All comments checked! You can now release this quarter\'s comments.', { type: 'ok' });
+      }
+    }
+  }
+
   document.getElementById('mainSectionTabs').addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-sec]') : null;
     if (b) switchSection(b.getAttribute('data-sec'));
@@ -891,10 +948,12 @@
     var id;
     if ((id = t.getAttribute('data-check'))) {
       uwSetBtnBusy(t, true, 'Checking…');
+      var curCheck = findComment(id);
+      var nextCheckStatus = (curCheck && curCheck.status === 'REVISED_AFTER_RELEASE') ? 'RELEASED' : 'CHECKED';
       call('checkComment', id).then(function () {
         say('Marked as passing the check.', 'ok');
         uwToast('Marked as passing the check.', { type: 'ok', duration: 3000 });
-        load(true, id, true);
+        applyCommentUpdateInPlace(id, { status: nextCheckStatus }, true);
       }).catch(function (er) { uwSetBtnBusy(t, false); var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'mark that comment checked') : er.message; say(p, 'bad'); uwToast(p, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-resolve'))) {
@@ -902,7 +961,7 @@
       call('resolveComment', id).then(function () {
         say('Resolved.', 'ok');
         uwToast('Comment marked resolved.', { type: 'ok' });
-        load(true, id);
+        applyCommentUpdateInPlace(id, { status: 'RESOLVED' }, false);
       }).catch(function (er) { uwSetBtnBusy(t, false); var p = typeof uwPlainError === 'function' ? uwPlainError(er, 'resolve that comment') : er.message; say(p, 'bad'); uwToast(p, { type: 'bad' }); });
     }
     if ((id = t.getAttribute('data-return'))) returnCommentAfterConfirm(id, t);
@@ -1059,7 +1118,13 @@
       return call('returnComment', id, reason, document.getElementById('n_' + id).value).then(function (until) {
         say('Returned; the instructor can revise until ' + until + '.', 'ok');
         uwToast('Comment returned to instructor (revise by ' + until + ').', { type: 'ok' });
-        load(true, id);
+        if (typeof applyCommentUpdateInPlace === 'function') {
+          var curRet = findComment(id);
+          var nextRetStatus = (curRet && curRet.status === 'REVISED_AFTER_RELEASE') ? 'STUDENT_ONLY' : 'RETURNED';
+          applyCommentUpdateInPlace(id, { status: nextRetStatus, returnedReason: reason, returnUntil: until }, false);
+        } else {
+          load(true, id);
+        }
         return true;
       }).catch(function (er) {
         uwSetBtnBusy(btn, false);

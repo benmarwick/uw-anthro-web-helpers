@@ -1162,7 +1162,7 @@ Agreed decisions recorded above (2026-12-09).
 
 ------------------------------------------------------------------------
 
-## Page-Load Performance Speedup (Wave AX, proposed 2026-12-09, not yet agreed)
+## Page-Load Performance Speedup (Wave AX, started 2026-12-10 — Part 1 DEPLOYED LIVE; Part 2 in progress)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast). Full bottleneck profiling, latency tables, and architecture notes live in [performance-speedup-report.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md`). Resolves the open latency problem measured in Wave AQ item 9 (`Launch` 15–19 s, `Workbench` 12–16 s, `Roster` 8–14 s, `Curriculum Forecast` 5–10 s, `TA Evaluation` 3–5 s) with a target of **<0.5–1.5 s warm/pre-warmed** and **~1.5–3 s cold**, while storing **zero student data in browser `localStorage`** and keeping **zero staleness after local edits**.
 
@@ -1170,7 +1170,7 @@ Delivered in four parts, each measured before and after with `?timing=1` (3 cons
 
 Wave AX tasks
 
-Part 1: Quick wins & zero-read `doGet()` (eliminates wasted RPCs, duplicates & blocking opens — 40–60% faster immediately)
+Part 1: Quick wins & zero-read `doGet()` (eliminates wasted RPCs, duplicates & blocking opens — 40–60% faster immediately) — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @78`, `Graduate Review @61`, `TA Evaluation @27`; 80/80 suites + 31/31 core acceptance tests passing; 9/9 Chrome `@HEAD` views PASS with 0 app JS errors; `?timing=1` 3×: Launch `doGet` 3,358→207–456 ms, server 17.2/13.4/10.3 s [6.5–8.0 s in 15 serial Master reads]; Workbench `doGet` 126–435 ms, server 11.9/10.8/13.4 s [7.4–9.4 s in 16 serial Master reads]; Roster ~5–8 s, Release/Annual Review ~3–5 s, TA Eval ~1–2 s)**
 
 1. **TA Allocation — kill duplicate opens, silent read-time writes & wasted Google Doc reads:**
    - Route `readExternalTaEvaluations_()` (`EvaluationBridge.gs:277`), `readGradReviewPublicTables_()` (`EvaluationBridge.gs:1658`), and `loadMyGradLinksForProgress_()` (`StudentProgressService.gs:2015`) through `uwOpenSpreadsheet_()` and in-request tab caches (fixes TA Eval opened 3× on Workbench / 2× on Launch, and Grad Review opened 2× on Student Profile & Directory).
@@ -1219,11 +1219,12 @@ Part 4 (Optional): Deploy-time HTML/JS minification
 
 8. Add a lightweight pre-`clasp push` Node build step that strips comments and excess whitespace from the 212–363 KB TA Allocation HTML templates (`WorkbenchPage.html`, `LaunchPage.html`, `StudentProfilePage.html`) in a staging directory (keeping repo source files untouched and readable), cutting HTML transfer and JS parse time by ~30–45%.
 
-To decide before this wave starts:
+Agreed decisions (2026-12-10):
 
-- **Business-hours pre-warmer trigger (Item 5):** Confirm you want a lightweight M–F 7 AM–7 PM 5-minute trigger to keep Launch, Workbench, Roster, and Curriculum Forecast warm for instant first-click loads (uses negligible quota; external sheets stay within 5 min of live and Refresh always bypasses cache).
-- **Schedule Dashboard chart renderer (Item 7):** Replace Plotly + jQuery + Select2 with a zero-dependency pure CSS Grid/SVG weekly schedule renderer (~98% less JS, recommended), or keep `plotly-basic` with `defer` (~75% less JS)?
-- **Deploy-time minification (Part 4):** Include the optional pre-`clasp push` minifier, or evaluate after Parts 1–3 measurements first?
+- **Business-hours pre-warmer trigger (Item 5):** Yes — add a lightweight M–F 7 AM–7 PM Pacific 5-minute trigger with install/remove helpers to keep Launch, Workbench, Roster, and Curriculum Forecast warm for instant first-click loads.
+- **Schedule Dashboard chart renderer (Item 7):** Replace Plotly + jQuery + Select2 with a zero-dependency pure CSS Grid/SVG weekly schedule renderer + native multi-select (~98% less JS, zero external CDNs).
+- **Deploy-time minification (Part 4):** Yes — build the staging-folder pre-`clasp push` minifier for the large TA Allocation HTML templates (keeping repo source files clean and readable).
+- **Deployment cadence:** Push and verify each part on `@HEAD`, then pause for explicit user go-ahead before each live deploy (Curriculum Forecast updated in git for manual Apps Script editor sync).
 
 Wave AY tasks
 

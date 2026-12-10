@@ -65,9 +65,24 @@ const CONFIG = {
 
 var CONFIG_CACHE_ = null;
 var LOADING_CONFIG_ = false;
+const CONFIG_SCRIPT_CACHE_KEY_ = 'ta_eval_config_v1';
+const CONFIG_SCRIPT_CACHE_TTL_SEC_ = 300;
 
 function invalidateConfigCache_() {
   CONFIG_CACHE_ = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      const cache = CacheService.getScriptCache();
+      if (cache && typeof cache.remove === 'function') cache.remove(CONFIG_SCRIPT_CACHE_KEY_);
+    }
+  } catch (e) {}
+}
+
+function onEdit(e) {
+  try {
+    const sh = e && e.range && typeof e.range.getSheet === 'function' ? e.range.getSheet() : null;
+    if (!sh || sh.getName() === CONFIG.SETTINGS_SHEET_NAME) invalidateConfigCache_();
+  } catch (err) {}
 }
 
 function cloneDefaultConfig_() {
@@ -134,12 +149,45 @@ function applyPinnedScriptProperties_(cfg) {
   return cfg;
 }
 
+function mergeCachedConfig_(parsed) {
+  const base = cloneDefaultConfig_();
+  if (!parsed || typeof parsed !== 'object') return applyPinnedScriptProperties_(base);
+  const out = Object.assign({}, base, parsed);
+  out.STATUSES = Object.assign({}, CONFIG.STATUSES);
+  out.ACTIONS = Object.assign({}, CONFIG.ACTIONS);
+  out.ALERT_THRESHOLDS = Object.assign({}, base.ALERT_THRESHOLDS, parsed.ALERT_THRESHOLDS || {});
+  out.SECURITY = Object.assign({}, base.SECURITY, parsed.SECURITY || {});
+  out.PDF = Object.assign({}, base.PDF, parsed.PDF || {});
+  out.QUARTER_END_DATES = Object.assign({}, base.QUARTER_END_DATES, parsed.QUARTER_END_DATES || {});
+  out.STEP_DAYS_BEFORE_END = Object.assign({}, base.STEP_DAYS_BEFORE_END, parsed.STEP_DAYS_BEFORE_END || {});
+  // SEC-02: Reset all 5 pinned security-critical keys before applying ScriptProperties so a cached blob can never override them.
+  out.ADMIN_EMAIL = CONFIG.ADMIN_EMAIL;
+  out.APP_URL = CONFIG.APP_URL;
+  out.ARCHIVE_FOLDER_ID = CONFIG.ARCHIVE_FOLDER_ID;
+  out.TEMPLATE_DOC_ID = CONFIG.TEMPLATE_DOC_ID;
+  out.SECURITY.SHEET_PROTECTION_ENABLED = CONFIG.SECURITY.SHEET_PROTECTION_ENABLED;
+  return applyPinnedScriptProperties_(out);
+}
+
 function getConfig_() {
   if (CONFIG_CACHE_) return CONFIG_CACHE_;
   const base = applyPinnedScriptProperties_(cloneDefaultConfig_());
   if (LOADING_CONFIG_) return base;
   LOADING_CONFIG_ = true;
   try {
+    // Wave AX Part 1: Check ScriptCache before opening Settings sheet.
+    let cache = null;
+    try {
+      if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+        cache = CacheService.getScriptCache();
+        const cachedRaw = cache && typeof cache.get === 'function' ? cache.get(CONFIG_SCRIPT_CACHE_KEY_) : null;
+        if (cachedRaw) {
+          CONFIG_CACHE_ = mergeCachedConfig_(JSON.parse(cachedRaw));
+          return CONFIG_CACHE_;
+        }
+      }
+    } catch (cacheErr) {}
+
     const ss = getSpreadsheet_();
     const sh = ss.getSheetByName(CONFIG.SETTINGS_SHEET_NAME);
     if (sh && sh.getLastRow() > 1) {
@@ -149,6 +197,11 @@ function getConfig_() {
     } else {
       CONFIG_CACHE_ = base;
     }
+    try {
+      if (cache && typeof cache.put === 'function') {
+        cache.put(CONFIG_SCRIPT_CACHE_KEY_, JSON.stringify(CONFIG_CACHE_), CONFIG_SCRIPT_CACHE_TTL_SEC_);
+      }
+    } catch (putErr) {}
   } catch (e) {
     CONFIG_CACHE_ = base;
   } finally {

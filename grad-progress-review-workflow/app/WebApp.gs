@@ -89,7 +89,9 @@ function page_(file, title, data) {
   enriched.taAppUrl = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
     ? ADV_TA_APP_BASE_URL_
     : (typeof ROSTER_TA_ALLOC_WEB_APP_URL_ !== 'undefined' ? ROSTER_TA_ALLOC_WEB_APP_URL_ : '');
-  if (viewer && typeof gprIsStaff_ === 'function' && gprIsStaff_(viewer)) {
+  // Wave AX Part 1: Only compute staff nav hidden links/milestones on staff pages (skips TA SS opens on participant views).
+  var isStaffTemplate = ['RosterPage', 'ReviewRelease', 'Program', 'GpaTodosPage'].indexOf(file) !== -1;
+  if (isStaffTemplate && viewer && typeof gprIsStaff_ === 'function' && gprIsStaff_(viewer)) {
     try { enriched.hiddenLinkIds = gprHiddenLinkIds_(viewer); } catch (e) { enriched.hiddenLinkIds = []; }
     try { enriched.dismissedMilestones = gprReadDismissedMilestones_(viewer); } catch (e) { enriched.dismissedMilestones = []; }
     try {
@@ -235,13 +237,15 @@ function renderGprStaffBack_(viewerEmail) {
   return uwShellStaffBackHtml_((C_().APP_URL || '') + '?view=' + hubView, GPR_STAFF_PAGES_[hubView].name);
 }
 
-/* The addresses TA Allocation treats as staff (its GPC_EMAIL, ADVISOR_EMAIL and ADMIN_EMAILS settings),
-   read from its Settings sheet and kept for five minutes. Returns null when they cannot be read. */
-function syncedTaStaffEmailsSafe_() {
-  var cacheKey = 'ta_staff_emails_v1';
+/* Wave AX Part 1: Unified cached reader for TA Allocation Settings (GPC_EMAIL, ADVISOR_EMAIL,
+   ADMIN_EMAILS) so advisor and staff lookups share a single 30-min ScriptCache entry. */
+function syncedTaSettingsEmailsSafe_() {
+  var cacheKey = 'ta_staff_emails_v2';
   try {
-    var cached = CacheService.getScriptCache().get(cacheKey);
-    if (cached) return JSON.parse(cached);
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      var cached = CacheService.getScriptCache().get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    }
   } catch (e) {}
   try {
     var taSsId = (typeof ROSTER_TA_ALLOC_SPREADSHEET_ID_ !== 'undefined' && ROSTER_TA_ALLOC_SPREADSHEET_ID_) || '';
@@ -250,16 +254,30 @@ function syncedTaStaffEmailsSafe_() {
     if (!sh || sh.getLastRow() < 2) return null;
     var vals = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
     var wanted = ['GPC_EMAIL', 'ADVISOR_EMAIL', 'ADMIN_EMAILS'];
-    var list = [];
+    var staffList = [];
+    var advisorList = [];
     for (var i = 1; i < vals.length; i++) {
-      if (wanted.indexOf(String(vals[i][0] || '').trim()) !== -1) list = list.concat(parseAdminEmailList_(vals[i][1]));
+      var k = String(vals[i][0] || '').trim();
+      if (wanted.indexOf(k) !== -1) {
+        var parsed = parseAdminEmailList_(vals[i][1]);
+        staffList = staffList.concat(parsed);
+        if (k === 'ADVISOR_EMAIL') advisorList = advisorList.concat(parsed);
+      }
     }
-    if (!list.length) return null;
-    try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(list), 300); } catch (e) {}
-    return list;
+    if (!staffList.length) return null;
+    var result = { staffEmails: staffList, advisorEmails: advisorList };
+    try { CacheService.getScriptCache().put(cacheKey, JSON.stringify(result), 1800); } catch (e) {}
+    return result;
   } catch (e) {
     return null;
   }
+}
+
+/* The addresses TA Allocation treats as staff (its GPC_EMAIL, ADVISOR_EMAIL and ADMIN_EMAILS settings),
+   read from its Settings sheet and kept in ScriptCache. Returns null when they cannot be read. */
+function syncedTaStaffEmailsSafe_() {
+  var res = syncedTaSettingsEmailsSafe_();
+  return (res && Array.isArray(res.staffEmails) && res.staffEmails.length) ? res.staffEmails : null;
 }
 
 /* Wave AQ4: the banner links this person cannot use. The answer is kept for five minutes, because
@@ -292,7 +310,15 @@ function gprStatusDatesCacheKey_(todayIso) {
 
 /* Called when the coordinator saves or resets course feedback dates, so the strip shows the new date at once. */
 function gprClearStatusDatesCache_() {
-  try { CacheService.getScriptCache().remove(gprStatusDatesCacheKey_(uwShellTodayIso_())); } catch (e) {}
+  try {
+    if (typeof clearCfScheduleOverridesCache_ === 'function') clearCfScheduleOverridesCache_();
+  } catch (e) {}
+  try {
+    var cache = CacheService.getScriptCache();
+    var k = gprStatusDatesCacheKey_(uwShellTodayIso_());
+    if (cache && typeof cache.remove === 'function') cache.remove(k);
+    else if (cache && typeof cache.put === 'function') cache.put(k, '', 1);
+  } catch (e) {}
 }
 
 /* Wave AQ2: the dates behind the status strip: when course feedback opens and is due, and the dates

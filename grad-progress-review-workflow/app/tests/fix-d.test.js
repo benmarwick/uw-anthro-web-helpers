@@ -442,7 +442,8 @@ test('24. the uploaded CV is shared with the advisors and linked at the advisor 
   t.setCell('Reviews', 2, 'Status', 'ADVISOR_PENDING');
   t.newRequest(ADV1);
   const out = t.plain(t.ctx.loadReview(token));
-  assert.equal(out.cvUrl, 'https://drive.example/cvfile1');
+  // Wave AX Part 1: cvUrlFor_ uses deterministic Drive URL (no N+1 DriveApp.getFileById RPC).
+  assert.equal(out.cvUrl, 'https://drive.google.com/file/d/cvfile1/view');
   assert.ok(read('Index.html').indexOf('R.cvUrl') !== -1);
 });
 

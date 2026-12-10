@@ -209,13 +209,17 @@ function advEnsureSheetHeaders_(sheetName) {
   if (missing.length) {
     sheet.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
     if (typeof sheet.setFrozenRows === 'function') sheet.setFrozenRows(1);
+    if (typeof HEADERS_CACHE_ !== 'undefined' && HEADERS_CACHE_) delete HEADERS_CACHE_[sheetName];
   }
   return sheet;
 }
 
 function advReadTableSafe_(sheetName) {
   try {
-    advEnsureSheetHeaders_(sheetName);
+    // Wave AX Part 1: Read-only path must never run advEnsureSheetHeaders_ or auto-create missing tabs.
+    if (typeof getSpreadsheet_ === 'function' && typeof SHEET_CACHE_ !== 'undefined') {
+      if (!SHEET_CACHE_[sheetName] && !getSpreadsheet_().getSheetByName(sheetName)) return [];
+    }
     return readTable_(sheetName) || [];
   } catch (e) {
     return [];

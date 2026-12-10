@@ -91,9 +91,14 @@ function getActiveCycleRow_() {
 }
 
 function getFacultyUpdateData() {
-  const email = assertUwUser_();
-  const cycle = getActiveCycleRow_();
-  const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    const email = assertUwUser_();
+    const cycle = getActiveCycleRow_();
+    // Wave AX Part 1: Faculty Update only needs Part II courses/criteria/links (no DocumentApp.openById or Cycle_Snapshots).
+    const ase = typeof buildAsePart2Data_ === 'function'
+      ? buildAsePart2Data_()
+      : buildAseDocumentPayload_(cycle.Cycle_ID);
   const facultyReviewDue = String((cycle && cycle.Faculty_Review_Due) || '').trim();
   const facultyReviewDueLabel = typeof formatShortDateLabel_ === 'function'
     ? formatShortDateLabel_(facultyReviewDue)
@@ -141,18 +146,21 @@ function getFacultyUpdateData() {
     }
   });
 
-  return {
-    viewerEmail: email,
-    isAdmin: isAdminEmail_(email),
-    cycle: cycle,
-    facultyReviewDue: facultyReviewDue,
-    facultyReviewDueLabel: facultyReviewDueLabel,
-    courses: ase.courses,
-    matchedCourseCodes: matchedCodes,
-    myCoursesCount: matchedCodes.length,
-    myCoursesReviewedCount: myCoursesReviewedCount,
-    myRequests: myRequests
-  };
+    return {
+      viewerEmail: email,
+      isAdmin: isAdminEmail_(email),
+      cycle: cycle,
+      facultyReviewDue: facultyReviewDue,
+      facultyReviewDueLabel: facultyReviewDueLabel,
+      courses: ase.courses,
+      matchedCourseCodes: matchedCodes,
+      myCoursesCount: matchedCodes.length,
+      myCoursesReviewedCount: myCoursesReviewedCount,
+      myRequests: myRequests
+    };
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
 }
 
 function validateFacultyRequestPayload_(payload) {

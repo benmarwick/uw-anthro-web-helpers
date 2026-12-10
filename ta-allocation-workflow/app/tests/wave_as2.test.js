@@ -637,7 +637,7 @@ test('AS3: annual offers for the Workbench are one per student, for the year ask
   const endpoint = service.slice(service.indexOf('function getWorkbenchAnnualOffers(cycleId) {'), service.indexOf('function summarizeAnnualOffersForWorkbench_('));
   assert(endpoint.includes('assertAdmin_();'), 'Only staff can ask for the annual offers');
   const loader = service.slice(service.indexOf('function buildWorkbenchData_(cycleId) {'), service.indexOf('function buildWorkbenchEvalTermDueDates_('));
-  assert(!loader.includes('ANNUAL_OFFERS'), 'The page load itself does not read the annual offers tab (it is asked for after the page has drawn)');
+  assert(loader.includes('ANNUAL_OFFERS') && loader.includes('annualOffers: annualOffers,'), 'Wave AX Part 1: annual offers summary is folded into getWorkbenchData (0 extra RPC)');
   assert(loader.includes('const assignments = attachNoticeSentToAssignments_(assignmentsWithDeclines, offersHistory);'), 'The sent date uses the history rows the load already reads');
   assert(loader.includes('academicCalendar: typeof computeAcademicQuarterStatus_ === \'function\' ? computeAcademicQuarterStatus_(null, targetCycleObj) : null,'), 'The calendar comes with the data, with no spreadsheet read');
 });
@@ -1049,7 +1049,7 @@ test('AS3: assignment rows carry tags for the sent date, annual offer, job descr
   const fill = pageFunction('WorkbenchPage.html', 'fillAnnualOfferChips');
   assert(!fill.includes('renderTable'), 'Annual offers that arrive later are written into the rows in place, so typing in a row is not interrupted');
   const apply = pageFunction('WorkbenchPage.html', 'applyWorkbenchData');
-  assert(apply.includes('loadAnnualOffers();'), 'Annual offers are asked for after the page has its data');
+  assert(apply.includes('Array.isArray(d.annualOffers)') && apply.includes('loadAnnualOffers()'), 'Wave AX Part 1: annual offers hydrate directly from getWorkbenchData with fallback to loadAnnualOffers');
 });
 
 test('AS3: status menus and tags show words while the saved code stays the same', () => {

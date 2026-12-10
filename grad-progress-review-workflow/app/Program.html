@@ -712,11 +712,22 @@
       }).join('') + '</tbody></table></div>';
   }
 
+  function renderAlerts(a, savedDrafts) {
+    LAST_ALERTS = Array.isArray(a) ? a : [];
+    if (D) renderProgramNextStep(D, LAST_ALERTS);
+    document.getElementById('alerts').innerHTML = LAST_ALERTS.length ? '<table class="rows"><thead><tr><th>Student</th><th>Alert quarter</th><th>Due (10th business day)</th><th>Petition until</th><th>Sent</th></tr></thead><tbody>' +
+      LAST_ALERTS.map(function (x) { return '<tr><td>' + esc(x.student) + '</td><td>' + esc(x.quarter) + '</td><td>' + esc(x.due) + '</td><td>' + esc(x.petitionUntil) + '</td><td>' +
+        (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button type="button" class="sm" data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<p class="muted">No Alert recommendations.</p>';
+    if (savedDrafts) restoreUnsavedProgramDrafts(savedDrafts);
+  }
+
   function load(excludeId) {
     var savedDrafts = captureUnsavedProgramDrafts(excludeId || '');
     if (excludeId) delete DIRTY_CARDS[excludeId];
     call('programViewData', document.getElementById('sf').value).then(function (d) {
       D = d;
+      if (Array.isArray(d.alerts)) LAST_ALERTS = d.alerts;
       var sel = document.getElementById('sf');
       if (sel.options.length === 1) d.subfields.forEach(function (s) { sel.insertAdjacentHTML('beforeend', '<option>' + esc(s) + '</option>'); });
       d.subfieldFilter = sel.value;
@@ -741,22 +752,21 @@
       var bldYrInp = document.getElementById('advProgBuildRecYear');
       if (bldYrInp && !bldYrInp.value && d.year) bldYrInp.value = String(d.year);
       renderReviewsList();
+      // Wave AX Part 1: Render merged d.alerts without firing a second RPC (fallback kept if older payload omits alerts).
+      if (Array.isArray(d.alerts)) {
+        renderAlerts(d.alerts, savedDrafts);
+      } else {
+        call('alertTracker').then(function (a) {
+          renderAlerts(a, savedDrafts);
+        }).catch(function (e) {
+          var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the Alert tracker') : e.message;
+          document.getElementById('alerts').innerHTML = '<div class="warnbox">' + esc(p) + '</div>';
+        });
+      }
       restoreUnsavedProgramDrafts(savedDrafts);
     }).catch(function (e) {
       var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load annual reviews') : e.message;
       say(p, 'bad'); uwToast(p, { type: 'bad' });
-    });
-    call('alertTracker').then(function (a) {
-      LAST_ALERTS = Array.isArray(a) ? a : [];
-      if (D) renderProgramNextStep(D, LAST_ALERTS);
-      document.getElementById('alerts').innerHTML = a.length ? '<table class="rows"><thead><tr><th>Student</th><th>Alert quarter</th><th>Due (10th business day)</th><th>Petition until</th><th>Sent</th></tr></thead><tbody>' +
-        a.map(function (x) { return '<tr><td>' + esc(x.student) + '</td><td>' + esc(x.quarter) + '</td><td>' + esc(x.due) + '</td><td>' + esc(x.petitionUntil) + '</td><td>' +
-          (x.sent ? esc(x.sent) : '<label class="sr-only" for="as_' + esc(x.reviewId) + '">Date sent</label><input type="date" id="as_' + esc(x.reviewId) + '"><button type="button" class="sm" data-asent="' + esc(x.reviewId) + '">Record</button>') + '</td></tr>'; }).join('') + '</tbody></table>'
-        : '<p class="muted">No Alert recommendations.</p>';
-      restoreUnsavedProgramDrafts(savedDrafts);
-    }).catch(function (e) {
-      var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the Alert tracker') : e.message;
-      document.getElementById('alerts').innerHTML = '<div class="warnbox">' + esc(p) + '</div>';
     });
   }
 

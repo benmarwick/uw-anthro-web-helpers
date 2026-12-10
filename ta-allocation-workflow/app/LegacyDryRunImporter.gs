@@ -810,6 +810,7 @@ function importLegacyManualEditAssignments(legacySheetId, options) {
       }
     });
   }
+  if (typeof invalidateCyclesCache_ === 'function') invalidateCyclesCache_();
 
   const sheetId = String(legacySheetId || settings.LEGACY_RESPONSES_SPREADSHEET_ID || CONFIG.LEGACY_RESPONSES_SPREADSHEET_ID).trim();
   const legacySs = opts.legacySpreadsheet || SpreadsheetApp.openById(sheetId);
@@ -968,6 +969,7 @@ function importLegacyDryRunCycle(legacySheetId, options) {
   } else {
     appendTabObject_(CONFIG.TABS.CYCLES, dryCycleObj);
   }
+  if (typeof invalidateCyclesCache_ === 'function') invalidateCyclesCache_();
   upsertSetting_('ACTIVE_CYCLE_ID', dryRunCycleId, 'Current academic year cycle');
 
   // 3. Read legacy Form Responses 1 and deduplicate by normalized email (latest submission wins)
@@ -1390,6 +1392,9 @@ function promoteDryRunCycleToLive(dryRunCycleId, liveCycleId, options) {
   upsertSetting_('SAFE_MODE_EMAIL_ONLY', 'FALSE', 'Global dry-run email & Drive-share safety lock');
   if (typeof invalidateSettingsCache_ === 'function') {
     invalidateSettingsCache_();
+  }
+  if (typeof invalidateCyclesCache_ === 'function') {
+    invalidateCyclesCache_();
   }
   try { SpreadsheetApp.flush(); } catch (e) {}
 

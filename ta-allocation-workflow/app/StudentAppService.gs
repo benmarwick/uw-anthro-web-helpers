@@ -1453,94 +1453,104 @@ function computeSubmissionLateInfo_(submittedAt, dueDate) {
 }
 
 function getStudentApplicationData(requestedCycleId) {
-  const email = assertUwUser_();
-  const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
-  const settings = getSettings_();
-  let allCycles = [];
-  try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
-  const targetInfo = resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, allCycles);
-  const cycle = targetInfo.cycle || getActiveCycleRow_();
-  const ase = buildAseDocumentPayload_(cycle.Cycle_ID);
-
-  // Exclude Summer-only courses from academic-year eligibility display
-  const nonSummerCourses = {};
-  ase.courses.forEach(function (c) {
-    if (!c.summerOnly) nonSummerCourses[c.courseCode] = c;
-  });
-
-  // Pre-filled prior TA history from Student_TA_History
-  const priorHistory = readTabObjects_(CONFIG.TABS.STUDENT_TA_HISTORY).filter(function (h) {
-    return String(h.Student_Email || '').trim().toLowerCase() === email;
-  }).map(function (h) {
-    return { quarter: h.Quarter, courseCode: h.Course_Code, source: h.Source || 'Department Record' };
-  });
-
-  const allApps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
-  const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
-  const catalogRows = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
-
-  let transcriptPrefillRows = [];
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
-    const prefillTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
-    transcriptPrefillRows = readTabObjects_(prefillTab).filter(function (r) {
-      return String(r.Student_Email || '').trim().toLowerCase() === email;
+    const email = assertUwUser_();
+    const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
+    const settings = getSettings_();
+    let allCycles = [];
+    try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
+    const targetInfo = resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, allCycles);
+    const cycle = targetInfo.cycle || getActiveCycleRow_();
+    // Wave AX Part 1: Student application form only needs Part II courses/criteria/links (no DocumentApp.openById or Cycle_Snapshots).
+    const ase = typeof buildAsePart2Data_ === 'function'
+      ? buildAsePart2Data_(settings)
+      : buildAseDocumentPayload_(cycle.Cycle_ID);
+
+    // Exclude Summer-only courses from academic-year eligibility display
+    const nonSummerCourses = {};
+    ase.courses.forEach(function (c) {
+      if (!c.summerOnly) nonSummerCourses[c.courseCode] = c;
     });
-  } catch (e) {}
 
-  const resolved = resolveApplicationCriteriaPrefill_({
-    email: email,
-    activeCycleId: cycle.Cycle_ID,
-    applications: allApps,
-    applicationEligibility: allElig,
-    catalogRows: catalogRows,
-    criteriaBySubfield: ase.criteriaBySubfield,
-    transcriptPrefillRows: transcriptPrefillRows,
-    priorHistory: priorHistory
-  });
+    // Pre-filled prior TA history from Student_TA_History
+    const priorHistory = readTabObjects_(CONFIG.TABS.STUDENT_TA_HISTORY).filter(function (h) {
+      return String(h.Student_Email || '').trim().toLowerCase() === email;
+    }).map(function (h) {
+      return { quarter: h.Quarter, courseCode: h.Course_Code, source: h.Source || 'Department Record' };
+    });
 
-  const rosterProfile = lookupStudentFromGradReview_(email, cycle.Cycle_ID);
+    const allApps = readTabObjects_(CONFIG.TABS.APPLICATIONS);
+    const allElig = readTabObjects_(CONFIG.TABS.APPLICATION_ELIGIBILITY);
+    const catalogRows = Array.isArray(ase.catalogRows)
+      ? ase.catalogRows
+      : readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
 
-  let ledgerRows = [];
-  try {
-    const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
-    ledgerRows = readTabObjects_(ledgerTab);
-  } catch (e) {}
-  const incomingHintRow = rosterProfile && rosterProfile._source === 'INCOMING_STUDENTS' ? rosterProfile : null;
-  const verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, ledgerRows, incomingHintRow);
+    let transcriptPrefillRows = [];
+    try {
+      const prefillTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL) || 'Student_Transcript_Prefill';
+      transcriptPrefillRows = readTabObjects_(prefillTab).filter(function (r) {
+        return String(r.Student_Email || '').trim().toLowerCase() === email;
+      });
+    } catch (e) {}
 
-  const appDueDate = String((cycle && cycle.App_Due_Date) || '').trim();
-  const appDueDateLabel = typeof formatShortDateLabel_ === 'function'
-    ? formatShortDateLabel_(appDueDate)
-    : appDueDate;
-  const existingIsSubmitted = Boolean(resolved.existingApp && String(resolved.existingApp.Status || '').trim().toUpperCase() === 'SUBMITTED');
-  const lateInfo = existingIsSubmitted
-    ? computeSubmissionLateInfo_(resolved.existingApp.Submitted_At, appDueDate)
-    : { isLate: false, submittedLateLabel: '' };
+    const resolved = resolveApplicationCriteriaPrefill_({
+      email: email,
+      activeCycleId: cycle.Cycle_ID,
+      applications: allApps,
+      applicationEligibility: allElig,
+      catalogRows: catalogRows,
+      criteriaBySubfield: ase.criteriaBySubfield,
+      transcriptPrefillRows: transcriptPrefillRows,
+      priorHistory: priorHistory
+    });
 
-  return {
-    viewerEmail: email,
-    isAdmin: isAdmin,
-    appUrl: getAppUrl_(),
-    cycle: cycle,
-    activePortalCycleId: targetInfo.activePortalCycleId,
-    isCyclePreview: targetInfo.isCyclePreview,
-    rosterProfile: rosterProfile,
-    priorHistory: priorHistory,
-    criteriaBySubfield: ase.criteriaBySubfield,
-    coursesIndex: nonSummerCourses,
-    existingApp: resolved.existingApp,
-    isLate: lateInfo.isLate,
-    submittedLateLabel: lateInfo.submittedLateLabel,
-    appDueDate: appDueDate,
-    appDueDateLabel: appDueDateLabel,
-    selectedCriteriaIds: resolved.selectedCriteriaIds,
-    hasPrefilledCriteria: resolved.hasPrefilledCriteria,
-    priorPrefill: resolved.priorPrefill,
-    provenanceById: resolved.provenanceById,
-    transcriptConfirmItems: resolved.transcriptConfirmItems,
-    verifiedFunding: verifiedFunding,
-    links: ase.links
-  };
+    const rosterProfile = lookupStudentFromGradReview_(email, cycle.Cycle_ID);
+
+    let ledgerRows = [];
+    try {
+      const ledgerTab = (CONFIG.TABS && CONFIG.TABS.STUDENT_FUNDING_LEDGER) || 'Student_Funding_Ledger';
+      ledgerRows = readTabObjects_(ledgerTab);
+    } catch (e) {}
+    const incomingHintRow = rosterProfile && rosterProfile._source === 'INCOMING_STUDENTS' ? rosterProfile : null;
+    const verifiedFunding = resolveVerifiedFundingForStudent_(email, cycle.Cycle_ID, ledgerRows, incomingHintRow);
+
+    const appDueDate = String((cycle && cycle.App_Due_Date) || '').trim();
+    const appDueDateLabel = typeof formatShortDateLabel_ === 'function'
+      ? formatShortDateLabel_(appDueDate)
+      : appDueDate;
+    const existingIsSubmitted = Boolean(resolved.existingApp && String(resolved.existingApp.Status || '').trim().toUpperCase() === 'SUBMITTED');
+    const lateInfo = existingIsSubmitted
+      ? computeSubmissionLateInfo_(resolved.existingApp.Submitted_At, appDueDate)
+      : { isLate: false, submittedLateLabel: '' };
+
+    return {
+      viewerEmail: email,
+      isAdmin: isAdmin,
+      appUrl: getAppUrl_(),
+      cycle: cycle,
+      activePortalCycleId: targetInfo.activePortalCycleId,
+      isCyclePreview: targetInfo.isCyclePreview,
+      rosterProfile: rosterProfile,
+      priorHistory: priorHistory,
+      criteriaBySubfield: ase.criteriaBySubfield,
+      coursesIndex: nonSummerCourses,
+      existingApp: resolved.existingApp,
+      isLate: lateInfo.isLate,
+      submittedLateLabel: lateInfo.submittedLateLabel,
+      appDueDate: appDueDate,
+      appDueDateLabel: appDueDateLabel,
+      selectedCriteriaIds: resolved.selectedCriteriaIds,
+      hasPrefilledCriteria: resolved.hasPrefilledCriteria,
+      priorPrefill: resolved.priorPrefill,
+      provenanceById: resolved.provenanceById,
+      transcriptConfirmItems: resolved.transcriptConfirmItems,
+      verifiedFunding: verifiedFunding,
+      links: ase.links
+    };
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
 }
 
 const ALLOWED_UPLOAD_DOCS_ = {
@@ -3562,6 +3572,16 @@ function buildWorkbenchData_(cycleId) {
     assignmentDecisions = buildAssignmentDecisionsIndex_(decisionRows, targetCycle);
   } catch (e) {}
 
+  // Wave AX Part 1: Fold Annual_Offers summary into getWorkbenchData so the page avoids a 2nd post-load RPC.
+  let annualOffers = [];
+  try {
+    const aoTab = (CONFIG.TABS && CONFIG.TABS.ANNUAL_OFFERS) || 'Annual_Offers';
+    const aoRows = readTabObjects_(aoTab);
+    annualOffers = typeof summarizeAnnualOffersForWorkbench_ === 'function'
+      ? summarizeAnnualOffersForWorkbench_(aoRows, targetCycle)
+      : [];
+  } catch (e) {}
+
   return {
     viewerEmail: email,
     appUrl: appUrl,
@@ -3572,6 +3592,7 @@ function buildWorkbenchData_(cycleId) {
     cycle: targetCycleObj,
     // Wave AS item 3: where the calendar stands, so the page can open on the tab with work waiting. No spreadsheet read.
     academicCalendar: typeof computeAcademicQuarterStatus_ === 'function' ? computeAcademicQuarterStatus_(null, targetCycleObj) : null,
+    annualOffers: annualOffers,
     promotedFromCycleId: promotedFromCycleId || '',
     cycleSwitcher: cycleSwitcher,
     safeModeActive: safeModeActive,
