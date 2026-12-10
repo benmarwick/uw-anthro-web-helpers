@@ -142,6 +142,11 @@ function getAsePublishReadiness(cycleId) {
  */
 function publishAseDocumentSnapshot(cycleId, summaryNote) {
   const actor = assertAdmin_();
+  const lock = typeof LockService !== 'undefined' && LockService.getScriptLock ? LockService.getScriptLock() : null;
+  if (lock && !lock.tryLock(25000)) {
+    throw new Error('Another ASE Document publication is already in progress. Please retry in a few seconds.');
+  }
+  try {
   const settings = getSettings_();
   const targetCycle = cycleId || settings.ACTIVE_CYCLE_ID;
   const aseData = buildAseDocumentPayload_(targetCycle);
@@ -265,6 +270,9 @@ function publishAseDocumentSnapshot(cycleId, summaryNote) {
     docUrl: docFile.getUrl(),
     pdfUrl: pdfFile.getUrl()
   };
+  } finally {
+    if (lock) lock.releaseLock();
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

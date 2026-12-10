@@ -627,40 +627,44 @@ function generateJobDescriptionPdf_(asg, jdRec) {
   const title = 'TA_Job_Description_' + String(asg.Quarter || '').replace(/\s+/g, '') + '_' + safeCourse + '_' + safeTa;
 
   const doc = DocumentApp.create(title);
-  const body = doc.getBody();
-  body.appendParagraph('UW Department of Anthropology — Teaching Assistant Job Description').setHeading(DocumentApp.ParagraphHeading.HEADING1);
-  body.appendParagraph('Quarter: ' + asg.Quarter + '  |  Course: ' + asg.Course_Code + '  |  Schedule: ' + (asg.Meeting_Schedule || 'TBD'));
-  body.appendParagraph('Instructor: ' + asg.Instructor_Name + ' (' + asg.Instructor_Email + ')');
-  body.appendParagraph('Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ')');
-  body.appendParagraph('Estimated Weekly Hours: ' + jdRec.Weekly_Hours + ' hrs/week  |  Weekly Meetings: ' + (jdRec.Meeting_Cadence || 'As scheduled'));
+  try {
+    const body = doc.getBody();
+    body.appendParagraph('UW Department of Anthropology — Teaching Assistant Job Description').setHeading(DocumentApp.ParagraphHeading.HEADING1);
+    body.appendParagraph('Quarter: ' + asg.Quarter + '  |  Course: ' + asg.Course_Code + '  |  Schedule: ' + (asg.Meeting_Schedule || 'TBD'));
+    body.appendParagraph('Instructor: ' + asg.Instructor_Name + ' (' + asg.Instructor_Email + ')');
+    body.appendParagraph('Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ')');
+    body.appendParagraph('Estimated Weekly Hours: ' + jdRec.Weekly_Hours + ' hrs/week  |  Weekly Meetings: ' + (jdRec.Meeting_Cadence || 'As scheduled'));
 
-  body.appendParagraph('Assigned Duties (from 30-item UW Anthropology TA Duty Checklist)').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-  let duties = [];
-  try { duties = JSON.parse(jdRec.Duties_JSON || '[]'); } catch (e) {}
-  duties.forEach(function (d) { body.appendListItem(d); });
+    body.appendParagraph('Assigned Duties (from 30-item UW Anthropology TA Duty Checklist)').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    let duties = [];
+    try { duties = JSON.parse(jdRec.Duties_JSON || '[]'); } catch (e) {}
+    duties.forEach(function (d) { body.appendListItem(d); });
 
-  body.appendParagraph('Expectations for Satisfactory Performance').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-  body.appendParagraph(jdRec.Expectations_Text || '');
+    body.appendParagraph('Expectations for Satisfactory Performance').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendParagraph(jdRec.Expectations_Text || '');
 
-  body.appendParagraph('Written Feedback Plan').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-  body.appendParagraph(jdRec.Feedback_Plan_Text || '');
+    body.appendParagraph('Written Feedback Plan').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendParagraph(jdRec.Feedback_Plan_Text || '');
 
-  if (jdRec.TA_Notes) {
-    body.appendParagraph('TA Review Notes').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-    body.appendParagraph(jdRec.TA_Notes);
+    if (jdRec.TA_Notes) {
+      body.appendParagraph('TA Review Notes').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+      body.appendParagraph(jdRec.TA_Notes);
+    }
+
+    body.appendParagraph('Signatures').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    body.appendParagraph('Instructor signed (' + jdRec.Instructor_Email + '): ' + jdRec.Instructor_Signed_At);
+    body.appendParagraph('TA countersigned (' + jdRec.TA_Email + '): ' + jdRec.TA_Signed_At);
+    doc.saveAndClose();
+
+    const tempFile = DriveApp.getFileById(doc.getId());
+    const pdfBlob = tempFile.getAs('application/pdf').setName(title + '.pdf');
+    const pdfFile = folder.createFile(pdfBlob);
+    if (typeof uwSetDriveFilePrivate_ === 'function') uwSetDriveFilePrivate_(pdfFile);
+    return { fileId: pdfFile.getId(), url: pdfFile.getUrl(), blob: pdfBlob };
+  } finally {
+    if (typeof uwScrubAndTrashTempDoc_ === 'function') uwScrubAndTrashTempDoc_(doc.getId());
+    else { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (_) {} }
   }
-
-  body.appendParagraph('Signatures').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-  body.appendParagraph('Instructor signed (' + jdRec.Instructor_Email + '): ' + jdRec.Instructor_Signed_At);
-  body.appendParagraph('TA countersigned (' + jdRec.TA_Email + '): ' + jdRec.TA_Signed_At);
-  doc.saveAndClose();
-
-  const tempFile = DriveApp.getFileById(doc.getId());
-  const pdfBlob = tempFile.getAs('application/pdf').setName(title + '.pdf');
-  const pdfFile = folder.createFile(pdfBlob);
-  tempFile.setTrashed(true);
-
-  return { fileId: pdfFile.getId(), url: pdfFile.getUrl(), blob: pdfBlob };
 }
 
 function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {

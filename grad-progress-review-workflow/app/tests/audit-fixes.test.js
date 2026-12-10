@@ -266,7 +266,7 @@ test('MUSTFIX #1: Index.html puts hidden token in #cvform and calls uploadCv(for
   h.addRow('Students', { Email: STUDENT, Name: 'Sam Student', Preferred_First: 'Sam', Program: 'PHD', Advisor_Emails: ADV, Status: 'ACTIVE' });
   h.addRow('Reviews', { Review_ID: 'AR-1', Cycle: 2027, Type: 'ANNUAL', Program: 'PHD', Student_Email: STUDENT, Advisor_Emails: ADV, Status: 'STUDENT_PENDING', Secure_Token: token, Token_Expiry: FUTURE });
   h.newRequest(STUDENT);
-  const blob = { getBytes: () => [1, 2, 3], getContentType: () => 'application/pdf', setName() { return this; } };
+  const blob = { getBytes: () => [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34], getContentType: () => 'application/pdf', setName() { return this; } };
   assert.equal(h.ctx.uploadCv({ token: token, cv: blob }), true);
   assert.equal(h.rows('Reviews')[0].CV_File_ID, 'file-1');
   assert.deepEqual(h.env.createdFiles[0].viewers, [ADV]);

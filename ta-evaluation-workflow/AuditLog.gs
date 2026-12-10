@@ -53,7 +53,8 @@ function logEvent_(params) {
     ip
   ];
 
-  sheet.appendRow(row);
+  const cleanRow = typeof sanitizeSheetRow_ === 'function' ? sanitizeSheetRow_(row) : row;
+  sheet.appendRow(cleanRow);
 }
 
 function getCurrentUserEmail_() {

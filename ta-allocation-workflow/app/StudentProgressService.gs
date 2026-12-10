@@ -124,7 +124,8 @@ function appendAdvisingTabObject_(tabName, rowObj, settings) {
     ? ensureSheetHeaderColumns_(sh, wantHeaders)
     : wantHeaders;
   const rowArr = liveHeaders.map(function (h) {
-    return (rowObj && rowObj[h] !== undefined && rowObj[h] !== null) ? rowObj[h] : '';
+    const raw = (rowObj && rowObj[h] !== undefined && rowObj[h] !== null) ? rowObj[h] : '';
+    return typeof sanitizeSheetCell_ === 'function' ? sanitizeSheetCell_(raw) : raw;
   });
   const nextRow = (typeof sh.getLastRow === 'function' ? sh.getLastRow() : 1) + 1;
   sh.getRange(nextRow, 1, 1, liveHeaders.length).setValues([rowArr]);

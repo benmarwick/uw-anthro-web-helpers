@@ -2934,7 +2934,24 @@ function getSafeModeEvaluationFormData(token) {
   };
 }
 
+function withEvalBridgeScriptLock_(fn) {
+  const lock = (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function')
+    ? LockService.getScriptLock()
+    : null;
+  if (lock && !lock.tryLock(25000)) {
+    throw new Error('Another evaluation action is currently in progress. Please retry in a few seconds.');
+  }
+  try {
+    return fn();
+  } finally {
+    if (lock) {
+      try { lock.releaseLock(); } catch (_) {}
+    }
+  }
+}
+
 function submitSafeModeProfEval(token, payload) {
+  return withEvalBridgeScriptLock_(function () {
   const viewer = assertUwUser_();
   const settings = getSettings_();
   const cycle = getActiveCycleRow_();
@@ -3004,9 +3021,11 @@ function submitSafeModeProfEval(token, payload) {
     nextFormUrl: nextFormUrl,
     deliveredTo: deliveredTo
   };
+  });
 }
 
 function submitSafeModeTaResponse(token, payload) {
+  return withEvalBridgeScriptLock_(function () {
   const viewer = assertUwUser_();
   const settings = getSettings_();
   const cycle = getActiveCycleRow_();
@@ -3088,9 +3107,11 @@ function submitSafeModeTaResponse(token, payload) {
     nextFormUrl: nextFormUrl,
     deliveredTo: deliveredTo
   };
+  });
 }
 
 function submitSafeModeProfFinalSign(token, payload) {
+  return withEvalBridgeScriptLock_(function () {
   const viewer = assertUwUser_();
   const settings = getSettings_();
   const cycle = getActiveCycleRow_();
@@ -3127,6 +3148,7 @@ function submitSafeModeProfFinalSign(token, payload) {
       const pdfBlob = Utilities.newBlob(pdfHtml, 'text/html', safeFileName.replace(/\.pdf$/, '.html')).getAs('application/pdf').setName(safeFileName);
       const folder = settings.ARCHIVE_FOLDER_ID ? DriveApp.getFolderById(settings.ARCHIVE_FOLDER_ID) : DriveApp.getRootFolder();
       const created = folder.createFile(pdfBlob);
+      if (typeof uwSetDriveFilePrivate_ === 'function') uwSetDriveFilePrivate_(created);
       pdfFileId = created.getId();
       pdfUrl = created.getUrl ? created.getUrl() : ('https://drive.google.com/file/d/' + pdfFileId + '/view');
     } else {
@@ -3182,6 +3204,7 @@ function submitSafeModeProfFinalSign(token, payload) {
     pdfUrl: pdfUrl,
     deliveredTo: deliveredTo
   };
+  });
 }
 
 function sendSafeModeEvalReminder(evalId) {
@@ -3863,6 +3886,7 @@ function getLiveTaEvaluationsSummary(quarterInput) {
  * Launch or Workbench. Strictly blocked in Safe Mode / -DRYRUN cycles.
  */
 function launchLiveTaEvaluationsFromApp(opts) {
+  return withEvalBridgeScriptLock_(function () {
   const actor = assertAdmin_();
   const o = (typeof opts === 'string') ? { quarter: opts } : (opts || {});
   const settings = getSettings_();
@@ -4002,11 +4026,23 @@ function launchLiveTaEvaluationsFromApp(opts) {
       now: now
     });
 
-    GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
-      name: mail.senderName,
-      replyTo: mail.replyTo,
-      htmlBody: mail.htmlBody
-    });
+    if (typeof sendFormattedTaEmail_ === 'function') {
+      sendFormattedTaEmail_({
+        to: mail.to,
+        subject: mail.subject,
+        body: mail.body,
+        htmlBody: mail.htmlBody,
+        senderName: mail.senderName,
+        replyTo: mail.replyTo,
+        cycleId: activeCycle ? activeCycle.Cycle_ID : settings.ACTIVE_CYCLE_ID
+      });
+    } else {
+      GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
+        name: mail.senderName,
+        replyTo: mail.replyTo,
+        htmlBody: mail.htmlBody
+      });
+    }
 
     items.push({
       evaluationId: evaluationId,
@@ -4041,6 +4077,7 @@ function launchLiveTaEvaluationsFromApp(opts) {
     skipped: skipped,
     items: items
   };
+  });
 }
 
 /**
@@ -4049,6 +4086,7 @@ function launchLiveTaEvaluationsFromApp(opts) {
  * Strictly blocked in Safe Mode / -DRYRUN cycles.
  */
 function sendLiveTaEvaluationReminderFromApp(evalId) {
+  return withEvalBridgeScriptLock_(function () {
   const actor = assertAdmin_();
   const settings = getSettings_();
   let activeCycle = null;
@@ -4155,11 +4193,23 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     throw new Error('Cannot send reminder for ' + targetId + ': responsible party email is invalid or missing.');
   }
 
-  GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
-    name: mail.senderName,
-    replyTo: mail.replyTo,
-    htmlBody: mail.htmlBody
-  });
+  if (typeof sendFormattedTaEmail_ === 'function') {
+    sendFormattedTaEmail_({
+      to: mail.to,
+      subject: mail.subject,
+      body: mail.body,
+      htmlBody: mail.htmlBody,
+      senderName: mail.senderName,
+      replyTo: mail.replyTo,
+      cycleId: activeCycle ? activeCycle.Cycle_ID : settings.ACTIVE_CYCLE_ID
+    });
+  } else {
+    GmailApp.sendEmail(mail.to, mail.subject, mail.body, {
+      name: mail.senderName,
+      replyTo: mail.replyTo,
+      htmlBody: mail.htmlBody
+    });
+  }
 
   const prevCount = Number(col.Reminder_Count !== undefined ? row[col.Reminder_Count] : 0) || 0;
   const nextCount = prevCount + 1;
@@ -4200,6 +4250,7 @@ function sendLiveTaEvaluationReminderFromApp(evalId) {
     tokenExtended: tokenExtended,
     reopenedFromEscalated: reopenedFromEscalated
   };
+  });
 }
 
 /**

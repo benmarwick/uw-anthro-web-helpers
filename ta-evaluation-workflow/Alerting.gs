@@ -249,23 +249,26 @@ function sendAlertSummary_(alerts) {
   plainLines.push('Check the Logs sheet for detailed error context.');
   const plainTextBody = plainLines.join('\n');
 
+  const escAlert = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const htmlBody = `
     <h2>TA Evaluation System - Alert Summary</h2>
-    <p><strong>Timestamp:</strong> ${timestamp}</p>
+    <p><strong>Timestamp:</strong> ${escAlert(timestamp)}</p>
 
     ${critical.length > 0 ? `
     <h3 style="color:#DC3545;">🔴 Critical (${critical.length})</h3>
-    <ul>${critical.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${critical.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     ${high.length > 0 ? `
     <h3 style="color:#FD7E14;">🟠 High (${high.length})</h3>
-    <ul>${high.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${high.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     ${warning.length > 0 ? `
     <h3 style="color:#FFC107;">🟡 Warning (${warning.length})</h3>
-    <ul>${warning.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${warning.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     <hr>

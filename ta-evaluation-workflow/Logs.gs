@@ -52,7 +52,8 @@ function log_(level, functionName, message, context = {}, extras = {}) {
     evaluationId,
     durationMs
   ];
-  sheet.appendRow(row);
+  const cleanRow = typeof sanitizeSheetRow_ === 'function' ? sanitizeSheetRow_(row) : row;
+  sheet.appendRow(cleanRow);
   if (level === 'ERROR' || level === 'FATAL') {
     SpreadsheetApp.flush();
   }
@@ -157,7 +158,8 @@ function pruneOldLogs_(daysToKeep = 90) {
   if (deleted > 0) {
     sheet.getRange(2, 1, rows.length, headers.length).clearContent();
     if (keepRows.length > 0) {
-      sheet.getRange(2, 1, keepRows.length, headers.length).setValues(keepRows);
+      const safeKeep = typeof sanitizeSheetRow_ === 'function' ? keepRows.map(sanitizeSheetRow_) : keepRows;
+      sheet.getRange(2, 1, safeKeep.length, headers.length).setValues(safeKeep);
     }
     SpreadsheetApp.flush();
   }

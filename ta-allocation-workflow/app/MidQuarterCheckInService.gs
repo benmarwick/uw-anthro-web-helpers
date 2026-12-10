@@ -440,12 +440,15 @@ function composeMidQuarterCheckInInviteEmail_(asg, opts) {
   }
   const plain = bodyLines.join('\n');
 
+  const escHtml = function (s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  };
   return {
     templateCode: 'MQ-CHECKIN-INVITE',
     to: taEmail,
     subject: resolvedSubject,
     body: plain,
-    htmlBody: '<p>' + plain.replace(/\n/g, '<br>') + '</p>',
+    htmlBody: '<p>' + escHtml(plain).replace(/\n/g, '<br>') + '</p>',
     senderName: gpcName + ', Graduate Program Coordinator (UW Anthropology)',
     replyTo: gpcEmail
   };
@@ -467,7 +470,8 @@ function mq_writeFieldsByHeader_(sh, rowNumber, headerMap, fields) {
     const colIdx = headerMap[colName];
     if (!colIdx) return;
     const val = fields[colName];
-    sh.getRange(rowNumber, colIdx).setValue(val !== undefined && val !== null ? val : '');
+    const clean = val !== undefined && val !== null ? (typeof sanitizeSheetCell_ === 'function' ? sanitizeSheetCell_(val) : val) : '';
+    sh.getRange(rowNumber, colIdx).setValue(clean);
   });
 }
 

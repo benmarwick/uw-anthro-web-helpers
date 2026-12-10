@@ -172,7 +172,8 @@ var EMAIL_TEMPLATES_ = {
       scope: offering + ' (' + p.quarter + ') · Roster correction needed',
       greet: false,
       body: [
-        p.instructorName + ' reported that they did not teach ' + offering + ' for Graduate Student Course Feedback. They suggested: ' + (p.suggested || 'no one') + '.',
+        // Wave AW Part 3: Do not pass untrusted instructor-supplied `suggested` text through markdown renderInline_.
+        { rawText: p.instructorName + ' reported that they did not teach ' + offering + ' for Graduate Student Course Feedback. They suggested: ' + (p.suggested || 'no one') + '.' },
         'Use the Roster page to update the instructor and send a new course feedback page. The due date stays ' + p.dueLong + '.'
       ],
       cta: { label: 'Open Roster', url: p.rosterUrl },
@@ -566,6 +567,12 @@ function renderEmailTemplate_(id, params, common) {
     html.push('<p>' + escapeHtmlCore_(greetLine) + '</p>');
   }
   t.body.forEach(function(para) {
+    if (para && typeof para === 'object' && para.rawText !== undefined) {
+      var plainTxt = String(para.rawText || '');
+      text.push(plainTxt, '');
+      html.push('<p>' + escapeHtmlCore_(plainTxt) + '</p>');
+      return;
+    }
     text.push(renderInline_(para, false, sys.color), '');
     html.push('<p>' + renderInline_(para, true, sys.color) + '</p>');
   });

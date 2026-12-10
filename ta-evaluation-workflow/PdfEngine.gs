@@ -211,7 +211,18 @@ function attemptPdfGeneration_(row, attemptNumber) {
   try {
     return finishPdf_(row, attemptNumber, archiveFolder, tempDoc, tempFile);
   } finally {
-    try { tempFile.setTrashed(true); } catch (trashErr) {
+    try {
+      var wipeDoc = DocumentApp.openById(tempDoc.getId());
+      wipeDoc.getBody().clear();
+      wipeDoc.saveAndClose();
+    } catch (_) {}
+    try {
+      if (typeof Drive !== 'undefined' && Drive.Files && typeof Drive.Files.remove === 'function') {
+        Drive.Files.remove(tempDoc.getId());
+      } else {
+        tempFile.setTrashed(true);
+      }
+    } catch (trashErr) {
       logWarn_('PdfEngine.attemptPdfGeneration', 'Could not delete the temporary Doc', { evaluationId: evaluationId, error: trashErr.message });
     }
   }
@@ -241,6 +252,11 @@ function finishPdf_(row, attemptNumber, archiveFolder, tempDoc, tempFile) {
   }
 
   var pdfFile = archiveFolder.createFile(pdfBlob);
+  try {
+    if (pdfFile && typeof pdfFile.setSharing === 'function' && typeof DriveApp !== 'undefined' && DriveApp.Access && DriveApp.Permission) {
+      pdfFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    }
+  } catch (_) {}
   var fileId = pdfFile.getId();
   var fileUrl = pdfFile.getUrl();
   row.finalPdfFileId = fileId;

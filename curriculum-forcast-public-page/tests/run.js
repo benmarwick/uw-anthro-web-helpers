@@ -602,9 +602,9 @@ console.log('Schedule dashboard: 8 checks pass');
     department: 'Anthropology',
     prefixes: [{ prefix: 'ANTH', mode: 'make' }],
     options: [
-      { code: 'BAD', url: 'https://example.edu/missing' },
-      { code: 'MENU', url: 'https://example.edu/menu-only' },
-      { code: 'GOOD', url: 'https://example.edu/good' }
+      { code: 'BAD', url: 'https://anthro.washington.edu/missing' },
+      { code: 'MENU', url: 'https://anthro.washington.edu/menu-only' },
+      { code: 'GOOD', url: 'https://anthro.washington.edu/good' }
     ]
   }));
   assert(checkRes.items.some(i => i.level === 'error' && /Option BAD.*HTTP 404/.test(i.text)), '404 option page is reported as error');
@@ -707,3 +707,23 @@ console.log('Wave AW Part 1 (SEC-06): all checks pass');
   assert(menuSrc.includes('installForecastPrewarmTrigger') && menuSrc.includes('clearForecastCache'), 'Menu exposes cache clear and pre-warmer controls');
 }
 console.log('Wave AX Part 3: all checks pass');
+
+// ---------- Wave AW Part 3: SSRF allowlist (*.washington.edu) & formula-injection neutralization ----------
+{
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://www.washington.edu/students/crscat/anthro.html'), true);
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://anthro.washington.edu/magh'), true);
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://evil.example/washington.edu'), false, 'Non-UW host rejected');
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('http://www.washington.edu/insecure'), false, 'HTTP rejected');
+
+  assert.strictEqual(S('cfSanitizeCell_')('=IMPORTDATA("http://evil")'), "'=IMPORTDATA(\"http://evil\")");
+  assert.strictEqual(S('cfSanitizeCell_')('+123'), "'+123");
+  assert.strictEqual(S('cfSanitizeCell_')('ANTH 201'), 'ANTH 201');
+
+  const ssrfCheck = plain(S('checkSetup')({
+    department: 'Anth',
+    prefixes: [{ prefix: 'ANTH', mode: 'make' }],
+    options: [{ code: 'SSRF', url: 'https://evil.example/internal' }]
+  }));
+  assert(ssrfCheck.items.some(i => i.level === 'error' && /washington\.edu/i.test(i.text)), 'checkSetup blocks non-washington.edu option URLs');
+}
+console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');

@@ -308,6 +308,7 @@ function resetCf1CustomWording(quarter) {
 
 /* Sends every NOT_STARTED page for the quarter. Refuses before the window opens and while any instructor has no email. */
 function launchCourseFeedback_(quarter, actor, customEmail) {
+  const runLaunch = function() {
   const S = C_().SHEETS;
   if (C_().CF_QUARTERS_ON[quarter] === false) throw new Error(quarterLabel_(quarter) + ' is switched off for course feedback in the app settings.');
   const w = cfWindowFor_(quarter);
@@ -353,6 +354,8 @@ function launchCourseFeedback_(quarter, actor, customEmail) {
     actorEmail: actor || 'SYSTEM'
   });
   return sent;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runLaunch, [C_().SHEETS.REQUESTS]) : runLaunch();
 }
 
 /* The Roster page's Launch button. */
@@ -496,9 +499,17 @@ function loadFeedbackPage(token) {
   if (a.error) return { error: a.error, errorContext: a.errorContext || null };
   const r = a.request, S = C_().SHEETS;
   const closed = pageClosed_(r);
-  const lock = lockDecision_(r.Lock_Owner, r.Lock_Until ? new Date(r.Lock_Until).getTime() : 0, a.email, Date.now(), C_().CF_LOCK_MINUTES);
   const shared = splitList_(r.Instructor_Emails).length > 1;
-  if (shared && lock.allowed && !closed && !a.viewOnly) updateRow_(S.REQUESTS, r._row, { Lock_Owner: a.email, Lock_Until: new Date(lock.until).toISOString() });
+  let lock = lockDecision_(r.Lock_Owner, r.Lock_Until ? new Date(r.Lock_Until).getTime() : 0, a.email, Date.now(), C_().CF_LOCK_MINUTES);
+  if (shared && lock.allowed && !closed && !a.viewOnly) {
+    const acquireCoLock = function() {
+      const freshReq = findOne_(S.REQUESTS, 'Request_ID', r.Request_ID) || r;
+      lock = lockDecision_(freshReq.Lock_Owner, freshReq.Lock_Until ? new Date(freshReq.Lock_Until).getTime() : 0, a.email, Date.now(), C_().CF_LOCK_MINUTES);
+      if (lock.allowed) updateRow_(S.REQUESTS, freshReq._row, { Lock_Owner: a.email, Lock_Until: new Date(lock.until).toISOString() });
+    };
+    if (typeof withGprScriptLock_ === 'function') withGprScriptLock_(acquireCoLock, [S.REQUESTS]);
+    else acquireCoLock();
+  }
   const comments = {};
   commentsForRequest_(r.Request_ID).forEach(function(c) { comments[normEmail_(c.Student_Email)] = c; });
   const students = activeStudentsForRequest_(r).map(function(e) {
@@ -862,45 +873,54 @@ function loadCommentForReviewer_(feedbackId) {
 
 /* The GPC's four-item check passed. */
 function checkComment(feedbackId) {
-  const x = loadCommentForReviewer_(feedbackId);
-  updateRow_(C_().SHEETS.COMMENTS, x.c._row, { Status: nextCommentStatus_(x.c.Status === 'REVISED_AFTER_RELEASE' ? 'REVISED_AFTER_RELEASE' : x.c.Status, 'check') });
-  logEvent_({ action: C_().ACTIONS.CF_CHECKED, evaluationId: feedbackId, actorEmail: x.email });
-  return true;
+  const runCheck = function() {
+    const x = loadCommentForReviewer_(feedbackId);
+    updateRow_(C_().SHEETS.COMMENTS, x.c._row, { Status: nextCommentStatus_(x.c.Status === 'REVISED_AFTER_RELEASE' ? 'REVISED_AFTER_RELEASE' : x.c.Status, 'check') });
+    logEvent_({ action: C_().ACTIONS.CF_CHECKED, evaluationId: feedbackId, actorEmail: x.email });
+    return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runCheck, [C_().SHEETS.COMMENTS]) : runCheck();
 }
 
 /* Returns a comment to the instructor with a logged reason; the GPC never edits the words. */
 function returnComment(feedbackId, reason, gpcNote) {
-  const x = loadCommentForReviewer_(feedbackId);
   if (!String(reason || '').trim()) throw new Error('Give the reason the instructor will see.');
-  const S = C_().SHEETS;
-  const next = x.c.Status === 'REVISED_AFTER_RELEASE' ? nextCommentStatus_('REVISED_AFTER_RELEASE', 'return') : nextCommentStatus_(x.c.Status, 'return');
-  const until = addDays_(todayIso_(), C_().CF_RETURN_DAYS);
-  updateRow_(S.COMMENTS, x.c._row, { Status: next, Returned_Reason: sanitizeText_(reason, 1000), Return_Until: until, GPC_Note: sanitizeText_(gpcNote || '', 1000) });
-  const r = findOne_(S.REQUESTS, 'Request_ID', x.c.Request_ID);
-  if (r) {
-    const minExpiryMs = isoToUtc_(until) + 7 * 86400000;
-    const curExpiryMs = r.Token_Expiry ? new Date(r.Token_Expiry).getTime() : 0;
-    if (!curExpiryMs || isNaN(curExpiryMs) || curExpiryMs < minExpiryMs) {
-      updateRow_(S.REQUESTS, r._row, { Token_Expiry: new Date(minExpiryMs).toISOString() });
+  const runReturn = function() {
+    const x = loadCommentForReviewer_(feedbackId);
+    const S = C_().SHEETS;
+    const next = x.c.Status === 'REVISED_AFTER_RELEASE' ? nextCommentStatus_('REVISED_AFTER_RELEASE', 'return') : nextCommentStatus_(x.c.Status, 'return');
+    const until = addDays_(todayIso_(), C_().CF_RETURN_DAYS);
+    updateRow_(S.COMMENTS, x.c._row, { Status: next, Returned_Reason: sanitizeText_(reason, 1000), Return_Until: until, GPC_Note: sanitizeText_(gpcNote || '', 1000) });
+    const r = findOne_(S.REQUESTS, 'Request_ID', x.c.Request_ID);
+    if (r) {
+      const minExpiryMs = isoToUtc_(until) + 7 * 86400000;
+      const curExpiryMs = r.Token_Expiry ? new Date(r.Token_Expiry).getTime() : 0;
+      if (!curExpiryMs || isNaN(curExpiryMs) || curExpiryMs < minExpiryMs) {
+        updateRow_(S.REQUESTS, r._row, { Token_Expiry: new Date(minExpiryMs).toISOString() });
+      }
+      splitList_(r.Instructor_Emails).forEach(function(em) {
+        sendTemplate_('CF-6', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), url: appUrl_({ f: r.Secure_Token }), reviseByLong: dateLong_(until) }, x.c.Feedback_ID);
+      });
     }
-    splitList_(r.Instructor_Emails).forEach(function(em) {
-      sendTemplate_('CF-6', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), url: appUrl_({ f: r.Secure_Token }), reviseByLong: dateLong_(until) }, x.c.Feedback_ID);
-    });
-  }
-  logEvent_({ action: C_().ACTIONS.CF_RETURNED, evaluationId: feedbackId, details: { reason: reason }, actorEmail: x.email });
-  return until;
+    logEvent_({ action: C_().ACTIONS.CF_RETURNED, evaluationId: feedbackId, details: { reason: reason }, actorEmail: x.email });
+    return until;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runReturn, [C_().SHEETS.COMMENTS, C_().SHEETS.REQUESTS]) : runReturn();
 }
 
 /* Resolves a comment that went to the student only (STUDENT_ONLY → RESOLVED). */
 function resolveComment(feedbackId) {
-  const x = loadCommentForReviewer_(feedbackId);
-  if (x.c.Status !== 'STUDENT_ONLY') {
-    const statusLabel = typeof uwHumanStatus_ === 'function' ? uwHumanStatus_(x.c.Status) : String(x.c.Status || '').toLowerCase().replace(/_/g, ' ');
-    throw new Error('Only a comment released to the student only can be resolved; this one is ' + statusLabel + ' and cannot be.');
-  }
-  updateRow_(C_().SHEETS.COMMENTS, x.c._row, { Status: nextCommentStatus_('STUDENT_ONLY', 'resolve') });
-  logEvent_({ action: C_().ACTIONS.CF_CHECKED, evaluationId: feedbackId, oldStatus: 'STUDENT_ONLY', newStatus: 'RESOLVED', actorEmail: x.email });
-  return true;
+  const runResolve = function() {
+    const x = loadCommentForReviewer_(feedbackId);
+    if (x.c.Status !== 'STUDENT_ONLY') {
+      const statusLabel = typeof uwHumanStatus_ === 'function' ? uwHumanStatus_(x.c.Status) : String(x.c.Status || '').toLowerCase().replace(/_/g, ' ');
+      throw new Error('Only a comment released to the student only can be resolved; this one is ' + statusLabel + ' and cannot be.');
+    }
+    updateRow_(C_().SHEETS.COMMENTS, x.c._row, { Status: nextCommentStatus_('STUDENT_ONLY', 'resolve') });
+    logEvent_({ action: C_().ACTIONS.CF_CHECKED, evaluationId: feedbackId, oldStatus: 'STUDENT_ONLY', newStatus: 'RESOLVED', actorEmail: x.email });
+    return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runResolve, [C_().SHEETS.COMMENTS]) : runResolve();
 }
 
 /* Releases the quarter's comments for the students the caller reviews.
@@ -1090,19 +1110,22 @@ function recordsForReviewer_(email) {
 
 /* The GPC's optional 2–4 sentence synthesis, written without AI drafting. */
 function saveSynthesis(recordId, text) {
-  const email = activeEmail_();
-  const r = findOne_(C_().SHEETS.RECORDS, 'Record_ID', recordId);
-  if (!r) throw new Error('Record not found.');
-  const stuEmail = normEmail_(r.Student_Email);
-  const s = findOne_(C_().SHEETS.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
-  if (!canReviewStudent_(email, s)) throw new Error('You cannot edit this record (recusal).');
-  // Wave AW Part 2: Protect already-released yearly records from silent post-release synthesis tampering.
-  if (r.Released_At) throw new Error('This yearly record has already been released and cannot be edited.');
-  updateRow_(C_().SHEETS.RECORDS, r._row, { GPC_Synthesis: sanitizeText_(text, 1500) });
-  if (typeof logEvent_ === 'function') {
-    logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: recordId, details: { action: 'saveSynthesis' }, actorEmail: email });
-  }
-  return true;
+  const runSave = function() {
+    const email = activeEmail_();
+    const r = findOne_(C_().SHEETS.RECORDS, 'Record_ID', recordId);
+    if (!r) throw new Error('Record not found.');
+    const stuEmail = normEmail_(r.Student_Email);
+    const s = findOne_(C_().SHEETS.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
+    if (!canReviewStudent_(email, s)) throw new Error('You cannot edit this record (recusal).');
+    // Wave AW Part 2: Protect already-released yearly records from silent post-release synthesis tampering.
+    if (r.Released_At) throw new Error('This yearly record has already been released and cannot be edited.');
+    updateRow_(C_().SHEETS.RECORDS, r._row, { GPC_Synthesis: sanitizeText_(text, 1500) });
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: recordId, details: { action: 'saveSynthesis' }, actorEmail: email });
+    }
+    return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runSave, [C_().SHEETS.RECORDS]) : runSave();
 }
 
 function normFeedbackYear_(s) {

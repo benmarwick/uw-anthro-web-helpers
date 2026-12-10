@@ -1189,6 +1189,55 @@ function tabDataToObjects_(data) {
   return rows;
 }
 
+/**
+ * Wave AW Part 3 (SEC-18): Neutralizes spreadsheet formula injection by prefixing a single quote
+ * to any string starting with optional whitespace/tab/CR followed by =, +, -, or @.
+ * Numbers, booleans, Dates, and plain strings are returned unchanged.
+ */
+function sanitizeSheetCell_(v) {
+  if (typeof v !== 'string') return v;
+  if (/^[\s\t\r]*[=+\-@]/.test(v)) return "'" + v;
+  return v;
+}
+
+/**
+ * Wave AW Part 3: Explicitly locks a newly created Drive file to PRIVATE/NONE
+ * instead of relying solely on parent folder ACL inheritance.
+ */
+function uwSetDriveFilePrivate_(file) {
+  try {
+    if (file && typeof file.setSharing === 'function' && typeof DriveApp !== 'undefined' && DriveApp.Access && DriveApp.Permission) {
+      file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    }
+  } catch (_) {}
+}
+
+/**
+ * Wave AW Part 3: Clears a temporary FERPA Google Doc's text before trashing/removing it
+ * so sensitive text does not linger in deployer Drive Trash for 30 days.
+ */
+function uwScrubAndTrashTempDoc_(docId) {
+  if (!docId) return;
+  try {
+    if (typeof DocumentApp !== 'undefined' && typeof DocumentApp.openById === 'function') {
+      const d = DocumentApp.openById(docId);
+      d.getBody().clear();
+      d.saveAndClose();
+    }
+  } catch (_) {}
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Files && typeof Drive.Files.remove === 'function') {
+      Drive.Files.remove(docId);
+      return;
+    }
+  } catch (_) {}
+  try {
+    if (typeof DriveApp !== 'undefined' && typeof DriveApp.getFileById === 'function') {
+      DriveApp.getFileById(docId).setTrashed(true);
+    }
+  } catch (_) {}
+}
+
 function appendTabObject_(tabName, obj) {
   const sh = getTab_(tabName);
   let headers = SHEET_SCHEMAS_[tabName] || [];
@@ -1206,7 +1255,8 @@ function appendTabObject_(tabName, obj) {
     headers = SHEET_SCHEMAS_[tabName] || [];
   }
   const row = headers.map(function (h) {
-    return (h && obj[h] !== undefined && obj[h] !== null) ? obj[h] : '';
+    const raw = (h && obj[h] !== undefined && obj[h] !== null) ? obj[h] : '';
+    return sanitizeSheetCell_(raw);
   });
   sh.appendRow(row);
   if (tabName === CONFIG.TABS.SETTINGS) invalidateSettingsCache_();
@@ -1239,7 +1289,7 @@ function writeCellByHeader_(sheet, rowNum, colName, value) {
   });
   const colIdx = headers.indexOf(target);
   if (colIdx === -1) return false;
-  sheet.getRange(rowNum, colIdx + 1).setValue(value);
+  sheet.getRange(rowNum, colIdx + 1).setValue(sanitizeSheetCell_(value));
   if (typeof uwBumpDataVersion_ === 'function') uwBumpDataVersion_();
   return true;
 }
@@ -1790,6 +1840,9 @@ if (typeof module !== 'undefined' && module.exports) {
     getActivePolicy37BlockingAlerts_,
     isSafeModeActive_,
     writeCellByHeader_,
+    sanitizeSheetCell_,
+    uwSetDriveFilePrivate_,
+    uwScrubAndTrashTempDoc_,
     resolveExistingOrPromotedCycleId_,
     courseFillExclusionKey_,
     readExcludedCourseFillMap_,

@@ -164,7 +164,10 @@ function runScheduleChecks() {
   reportSheet.clear(); // Clear old data
   
   if (report.length > 1) {
-    reportSheet.getRange(1, 1, report.length, report[0].length).setValues(report);
+    const safeReport = typeof cfSanitizeCell_ === 'function'
+      ? report.map(function(r) { return r.map(cfSanitizeCell_); })
+      : report;
+    reportSheet.getRange(1, 1, safeReport.length, safeReport[0].length).setValues(safeReport);
     
     // Formatting to make it pretty
     reportSheet.getRange("A1:D1").setFontWeight("bold").setBackground("#d9d9d9");

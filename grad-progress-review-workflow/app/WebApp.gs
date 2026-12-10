@@ -962,20 +962,49 @@ function uploadCv(formOrToken, legacyForm) {
   const isFormOnly = formOrToken && typeof formOrToken === 'object';
   const form = isFormOnly ? formOrToken : legacyForm;
   const token = isFormOnly ? formOrToken.token : formOrToken;
-  const x = reviewByToken_(token);
-  if (x.error) throw new Error(x.error);
-  if (x.access.receipt || x.access.stage !== 'student') throw new Error('Only the student can upload a CV.');
+  const x0 = reviewByToken_(token);
+  if (x0.error) throw new Error(x0.error);
+  if (x0.access.receipt || x0.access.stage !== 'student') throw new Error('Only the student can upload a CV.');
+  // Wave AW Part 3: Rate limit CV uploads per user.
+  if (typeof checkRateLimit_ === 'function') {
+    const rl = checkRateLimit_(x0.access.email, 'upload_cv', 20);
+    if (!rl.allowed) throw new Error('Too many CV uploads in the past hour. Please wait a few minutes.');
+  }
   const blob = form && form.cv;
   if (!blob || typeof blob.getBytes !== 'function') throw new Error('Choose a PDF file.');
   if (blob.getContentType() !== 'application/pdf') throw new Error('The CV must be a PDF.');
-  if (blob.getBytes().length > C_().PDF.MAX_FILE_SIZE_MB * 1024 * 1024) throw new Error('The CV must be 10 MB or smaller.');
-  const file = DriveApp.getFolderById(C_().ARCHIVE_FOLDER_ID).createFile(blob.setName('CV_' + x.review.Review_ID + '.pdf'));
-  /* The folder is restricted, so share the CV with the advisors, who see a link to it (as PdfEngine.gs shares the PDF). */
-  splitList_(x.review.Advisor_Emails).forEach(function(a) {
-    try { file.addViewer(a); } catch (err) { logWarn_('WebApp.uploadCv', 'Could not share the CV with an advisor', { reviewId: x.review.Review_ID, error: err.message }); }
-  });
-  updateRow_(C_().SHEETS.REVIEWS, x.review._row, { CV_File_ID: file.getId(), Updated_At: nowIso_() });
-  return true;
+  const bytes = blob.getBytes();
+  if (bytes.length > C_().PDF.MAX_FILE_SIZE_MB * 1024 * 1024) throw new Error('The CV must be 10 MB or smaller.');
+  // Wave AW Part 3: Verify %PDF- magic bytes (0x25 0x50 0x44 0x46 0x2D).
+  if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2D) {
+    throw new Error('The uploaded file is not a valid PDF document.');
+  }
+  const runUpload = function() {
+    const x = reviewByToken_(token);
+    if (x.error) throw new Error(x.error);
+    if (x.access.receipt || x.access.stage !== 'student') throw new Error('Only the student can upload a CV.');
+    const prevCvId = String((x.review && x.review.CV_File_ID) || '').trim();
+    const file = DriveApp.getFolderById(C_().ARCHIVE_FOLDER_ID).createFile(blob.setName('CV_' + x.review.Review_ID + '.pdf'));
+    if (typeof gprSetDriveFilePrivate_ === 'function') gprSetDriveFilePrivate_(file);
+    /* The folder is restricted, so share the CV with the advisors, who see a link to it (as PdfEngine.gs shares the PDF). */
+    splitList_(x.review.Advisor_Emails).forEach(function(a) {
+      try { file.addViewer(a); } catch (err) { logWarn_('WebApp.uploadCv', 'Could not share the CV with an advisor', { reviewId: x.review.Review_ID, error: err.message }); }
+    });
+    updateRow_(C_().SHEETS.REVIEWS, x.review._row, { CV_File_ID: file.getId(), Updated_At: nowIso_() });
+    // Wave AW Part 3: Unshare & trash superseded CV so stale CVs are not left accessible.
+    if (prevCvId && prevCvId !== file.getId()) {
+      try {
+        const oldFile = DriveApp.getFileById(prevCvId);
+        if (typeof gprSetDriveFilePrivate_ === 'function') gprSetDriveFilePrivate_(oldFile);
+        oldFile.setTrashed(true);
+      } catch (_) {}
+    }
+    if (typeof logEvent_ === 'function') {
+      logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: x.review.Review_ID, details: { action: 'uploadCv', replacedPrevious: Boolean(prevCvId) }, actorEmail: x.access.email });
+    }
+    return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runUpload, [C_().SHEETS.REVIEWS]) : runUpload();
 }
 
 /* Wave AU Part 2: Participant open items & unified wrong-account / invalid-link error builder.

@@ -109,6 +109,10 @@ function scrapeMasterGenEd_() {
 
   catalogs.forEach(cat => {
     try {
+      if (typeof cfIsAllowedFetchUrl_ === 'function' && !cfIsAllowedFetchUrl_(cat.url)) {
+        failures.push(cat.prefix + ' catalog URL is not on washington.edu (' + cat.url + ')');
+        return;
+      }
       const html = UrlFetchApp.fetch(cat.url).getContentText();
       const rows = parseCatalogPage_(html, prefixes, genEdList);
       if (!rows.length) { failures.push(cat.prefix + ' catalog page has no courses (' + cat.url + ')'); return; }
@@ -134,6 +138,10 @@ function scrapeMasterOptions_() {
 
   optionsMap.forEach(opt => {
     if (!opt.url) { console.warn('Option ' + opt.name + ' has no page address on the Settings tab; skipped.'); return; }
+    if (typeof cfIsAllowedFetchUrl_ === 'function' && !cfIsAllowedFetchUrl_(opt.url)) {
+      failures.push('Option ' + opt.name + ' URL is not on washington.edu (' + opt.url + ')');
+      return;
+    }
     try {
       // Only visible text in the page body counts: menus, footers, and HTML attributes must not decide the tags.
       const text = stripHtmlToText_(mainContent_(UrlFetchApp.fetch(opt.url).getContentText()));
@@ -199,7 +207,10 @@ function updateReferenceTab_(sheet, headers, data, failures, allowShrink, allowE
   sheet.clear();
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
   data.sort((a, b) => a[0].localeCompare(b[0]));
-  sheet.getRange(2, 1, data.length, data[0].length).setValues(data);
+  const safeData = typeof cfSanitizeCell_ === 'function'
+    ? data.map(row => row.map(cfSanitizeCell_))
+    : data;
+  sheet.getRange(2, 1, safeData.length, safeData[0].length).setValues(safeData);
   SpreadsheetApp.flush();
   return '';
 }

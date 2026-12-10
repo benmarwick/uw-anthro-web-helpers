@@ -205,10 +205,10 @@ function writeDataCheck_(ss, problems, notes) {
   const start = top.length + 1;
   const textVal = function(v) {
     const s = String(v == null ? '' : v);
-    return /^[=+\-@]/.test(s) ? "'" + s : s;
+    return typeof cfSanitizeCell_ === 'function' ? cfSanitizeCell_(s) : (/^[\s\t\r]*[=+\-@]/.test(s) ? "'" + s : s);
   };
   const body = problems.map(function(p) {
-    return [p.level, p.type, p.sheet, p.tab, p.rowNum, p.course, textVal(p.value), p.url ? '=HYPERLINK("' + p.url + '","Open")' : ''];
+    return [textVal(p.level), textVal(p.type), textVal(p.sheet), textVal(p.tab), p.rowNum, textVal(p.course), textVal(p.value), p.url ? '=HYPERLINK("' + p.url + '","Open")' : ''];
   });
   sh.getRange(start, 1, 1, head.length).setValues([head]).setFontWeight('bold');
   if (body.length) {

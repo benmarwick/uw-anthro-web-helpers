@@ -917,19 +917,29 @@
     return CFG.curriculaFilter ? list.filter(function (c) { return CFG.curriculaFilter.indexOf(c) !== -1; }) : list;
   }
 
+  // Wave AW Part 3: Bind postMessage bridge strictly to the opened window, active pending state, and nonce.
+  var BRIDGE_WINDOWS = { mygrad: null, ts: null };
+  function newBridgeNonce() {
+    return Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+  }
+
   window.addEventListener('message', function (e) {
     var d = e.data || {};
     if (e.origin === MYGRAD) {
+      if (!pending.mygrad) return;
+      if (BRIDGE_WINDOWS.mygrad && e.source !== BRIDGE_WINDOWS.mygrad) return;
+      if (d.nonce && pending.mygrad.nonce && d.nonce !== pending.mygrad.nonce) return;
       if (d.type === 'mygrad-ready' && pending.mygrad) e.source.postMessage(pending.mygrad, e.origin);
       if (d.type === 'mygrad-error') {
         var wasPrefill = Boolean(pending.mygrad && pending.mygrad.mode === 'prefill');
+        pending.mygrad = null; BRIDGE_WINDOWS.mygrad = null;
         clearBridgeSpinner(wasPrefill ? 'getPre' : 'getReg');
         say(d.error, 'bad');
         setInlineMsg(wasPrefill ? 'preStatusMsg' : 'rosterActionsMsg', d.error, 'bad');
         tip(wasPrefill ? 'preTip' : 'bridgeTip', d.error);
       }
-      if (d.type === 'mygrad-data' && d.mode === 'registrations') {
-        REG = d; pending.mygrad = null;
+      if (d.type === 'mygrad-data' && d.mode === 'registrations' && pending.mygrad.mode === 'registrations') {
+        REG = d; pending.mygrad = null; BRIDGE_WINDOWS.mygrad = null;
         PREVIEW_DONE = false; IMPORT_DONE = false;
         clearBridgeSpinner('getReg');
         markClientFresh('getReg');
@@ -941,30 +951,54 @@
         tip('bridgeTip', 'MyGrad data received. You can close the MyGrad tab. Next: click Get Time Schedule sections.');
         updateNextStepHighlight();
       }
-      if (d.type === 'mygrad-data' && d.mode === 'prefill') {
-        pending.mygrad = null;
-        tip('preTip', 'MyGrad data received. You can close the MyGrad tab. Saving to the student roster…');
-        setInlineMsg('preStatusMsg', 'Saving MyGrad data to the student roster…', 'busy');
-        call('importMyGradPrefill', d).then(function (res) {
-          clearBridgeSpinner('getPre');
-          showPrefill(res);
-        }).catch(function (er) {
-          clearBridgeSpinner('getPre');
-          say(er.message, 'bad');
-          setInlineMsg('preStatusMsg', er.message, 'bad');
-        });
+      if (d.type === 'mygrad-data' && d.mode === 'prefill' && pending.mygrad.mode === 'prefill') {
+        pending.mygrad = null; BRIDGE_WINDOWS.mygrad = null;
+        var nStu = Array.isArray(d.students) ? d.students.length : 0;
+        var doImport = function () {
+          tip('preTip', 'MyGrad data received. You can close the MyGrad tab. Saving to the student roster…');
+          setInlineMsg('preStatusMsg', 'Saving MyGrad data to the student roster…', 'busy');
+          call('importMyGradPrefill', d).then(function (res) {
+            clearBridgeSpinner('getPre');
+            showPrefill(res);
+          }).catch(function (er) {
+            clearBridgeSpinner('getPre');
+            say(er.message, 'bad');
+            setInlineMsg('preStatusMsg', er.message, 'bad');
+          });
+        };
+        if (typeof uwConfirm === 'function') {
+          uwConfirm({
+            title: 'Import MyGrad Student Roster?',
+            message: 'Received ' + nStu + ' student record(s) from MyGrad. Save these updates to the Students roster now?',
+            okText: 'Import ' + nStu + ' Student(s)'
+          }).then(function (ok) {
+            if (!ok) {
+              clearBridgeSpinner('getPre');
+              say('MyGrad roster import cancelled.', 'warn');
+              setInlineMsg('preStatusMsg', 'Import cancelled.', 'warn');
+              return;
+            }
+            doImport();
+          });
+        } else {
+          doImport();
+        }
       }
     }
     if (e.origin === TS) {
+      if (!pending.ts) return;
+      if (BRIDGE_WINDOWS.ts && e.source !== BRIDGE_WINDOWS.ts) return;
+      if (d.nonce && pending.ts.nonce && d.nonce !== pending.ts.nonce) return;
       if (d.type === 'ts-ready' && pending.ts) e.source.postMessage(pending.ts, e.origin);
       if (d.type === 'ts-error') {
+        pending.ts = null; BRIDGE_WINDOWS.ts = null;
         clearBridgeSpinner('getTs');
         say(d.error, 'bad');
         setInlineMsg('rosterActionsMsg', d.error, 'bad');
         tip('bridgeTip', d.error);
       }
       if (d.type === 'ts-sections') {
-        TSD = d; pending.ts = null;
+        TSD = d; pending.ts = null; BRIDGE_WINDOWS.ts = null;
         PREVIEW_DONE = false; IMPORT_DONE = false;
         clearBridgeSpinner('getTs');
         markClientFresh('getTs');
@@ -1119,9 +1153,9 @@
 
   document.getElementById('getReg').onclick = function () {
     if (!/^(AUT|WIN|SPR|SUM)\d{4}$/.test(q())) { say('Choose the quarter and year first.', 'bad'); setInlineMsg('rosterActionsMsg', 'Choose the quarter and year first.', 'bad'); return; }
-    pending.mygrad = { type: 'mygrad-config', mode: 'registrations', quarter: q() };
+    pending.mygrad = { type: 'mygrad-config', mode: 'registrations', quarter: q(), nonce: newBridgeNonce() };
     armBridgeSpinner('getReg');
-    window.open(CFG.myGradUrl, '_blank');
+    BRIDGE_WINDOWS.mygrad = window.open(CFG.myGradUrl, '_blank');
     say('MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab.');
     setInlineMsg('rosterActionsMsg', 'Waiting for MyGrad Table Audit bookmarklet…', 'busy');
     tip('bridgeTip', 'Now go to the MyGrad tab. When the student list appears, click the MyGrad Table Audit bookmarklet and wait for "Sent to the app". The MyGrad line below then shows the counts.');
@@ -1130,18 +1164,18 @@
     if (!REG) { say('Get the MyGrad registrations first; they decide which departments to read.', 'bad'); setInlineMsg('rosterActionsMsg', 'Get MyGrad registrations first.', 'bad'); return; }
     var cs = curriculaFromReg();
     if (!cs.length) { say('No registrations in the departments for this phase.', 'bad'); setInlineMsg('rosterActionsMsg', 'No registrations in phase departments.', 'bad'); return; }
-    pending.ts = { type: 'ts-config', quarter: q(), curricula: cs };
+    pending.ts = { type: 'ts-config', quarter: q(), curricula: cs, nonce: newBridgeNonce() };
     armBridgeSpinner('getTs');
-    window.open('https://www.washington.edu/students/timeschd/' + q() + '/', '_blank');
+    BRIDGE_WINDOWS.ts = window.open('https://www.washington.edu/students/timeschd/' + q() + '/', '_blank');
     say('Time Schedule opened for ' + cs.join(', ') + '. Click the Time Schedule Sections bookmarklet in that tab.');
     setInlineMsg('rosterActionsMsg', 'Waiting for Time Schedule Sections bookmarklet…', 'busy');
     tip('bridgeTip', 'Now go to the Time Schedule tab and click the Time Schedule Sections bookmarklet. You type nothing: this page sends it ' + q() + ' and ' + cs.join(', ') + '. Wait for "Sent to the app"; the Time Schedule line below then shows the count.');
   };
   document.getElementById('getPre').onclick = function () {
     var code = q() || CFG.quarter;
-    pending.mygrad = { type: 'mygrad-config', mode: 'prefill', quarters: yearQuarters(code) };
+    pending.mygrad = { type: 'mygrad-config', mode: 'prefill', quarters: yearQuarters(code), nonce: newBridgeNonce() };
     armBridgeSpinner('getPre');
-    window.open(CFG.myGradUrl, '_blank');
+    BRIDGE_WINDOWS.mygrad = window.open(CFG.myGradUrl, '_blank');
     say('MyGrad opened. Click the MyGrad Table Audit bookmarklet in that tab.');
     setInlineMsg('preStatusMsg', 'Waiting for MyGrad Table Audit bookmarklet…', 'busy');
     tip('preTip', 'Now go to the MyGrad tab. When the student list appears, click the MyGrad Table Audit bookmarklet and wait for "Sent to the app". The results then appear below.');

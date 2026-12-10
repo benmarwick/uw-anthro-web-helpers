@@ -4,6 +4,19 @@ const CF_FORECAST_CACHE_KEY_ = 'CF_PUB_FORECAST_V1';
 const CF_SCHEDULE_CACHE_KEY_ = 'CF_PUB_SCHEDULE_V1';
 const CF_DEBUG_LOG_ = false;
 
+const CF_UW_FETCH_RE_ = /^https:\/\/([a-z0-9-]+\.)?washington\.edu(\/|$)/i;
+
+function cfIsAllowedFetchUrl_(url) {
+  const s = String(url == null ? '' : url).trim();
+  return Boolean(s && !/[\u0000-\u001f\u007f\s"'<>]/.test(s) && CF_UW_FETCH_RE_.test(s));
+}
+
+function cfSanitizeCell_(v) {
+  if (typeof v !== 'string') return v;
+  if (/^[\s\t\r]*[=+\-@]/.test(v)) return "'" + v;
+  return v;
+}
+
 function cfScriptCacheSafe_() {
   try {
     if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {

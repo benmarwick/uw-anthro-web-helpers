@@ -102,7 +102,8 @@ function ocrDriveFileText_(fileId) {
     return doc.getBody().getText();
   } finally {
     if (tempDoc && tempDoc.id) {
-      try { DriveApp.getFileById(tempDoc.id).setTrashed(true); } catch (e) {}
+      if (typeof uwScrubAndTrashTempDoc_ === 'function') uwScrubAndTrashTempDoc_(tempDoc.id);
+      else { try { DriveApp.getFileById(tempDoc.id).setTrashed(true); } catch (e) {} }
     }
   }
 }

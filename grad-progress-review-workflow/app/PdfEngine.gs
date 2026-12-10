@@ -126,7 +126,10 @@ function generateFeedbackRecordPdf_(recordRow) {
     const blob = DriveApp.getFileById(doc.getId()).getAs('application/pdf').setName('CourseFeedbackRecord_' + safeYear + '_' + recordRow.Record_ID + '.pdf');
     const folder = DriveApp.getFolderById(C_().ARCHIVE_FOLDER_ID);
     const file = folder.createFile(blob);
-    DriveApp.getFileById(doc.getId()).setTrashed(true);
+    if (typeof gprSetDriveFilePrivate_ === 'function') gprSetDriveFilePrivate_(file);
+    if (typeof gprScrubAndTrashTempDoc_ === 'function') gprScrubAndTrashTempDoc_(doc.getId());
+    else DriveApp.getFileById(doc.getId()).setTrashed(true);
+    doc = null;
     const readers = [studentEmail].concat(splitList_(s.Advisor_Emails));
     if (typeof reviewerFor_ === 'function') readers.push(reviewerFor_(s));
     readers.filter(function(e, i, a) { return e && a.indexOf(e) === i; }).forEach(function(e) {
@@ -135,7 +138,10 @@ function generateFeedbackRecordPdf_(recordRow) {
     logEvent_({ action: C_().ACTIONS.PDF_GENERATED, evaluationId: recordRow.Record_ID, actorEmail: 'SYSTEM' });
     return { id: file.getId(), url: file.getUrl() };
   } catch (err) {
-    if (doc) { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (e) {} }
+    if (doc) {
+      if (typeof gprScrubAndTrashTempDoc_ === 'function') gprScrubAndTrashTempDoc_(doc.getId());
+      else { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (e) {} }
+    }
     logError_('PdfEngine.generateFeedbackRecordPdf', 'Course Feedback Record PDF generation failed', { recordId: recordRow.Record_ID, error: err.message }, { evaluationId: recordRow.Record_ID });
     throw err;
   }
@@ -173,7 +179,10 @@ function generateReviewPdf_(reviewId, opts) {
     const blob = DriveApp.getFileById(doc.getId()).getAs('application/pdf').setName('AnnualReview_' + r.Cycle + '_' + r.Review_ID + '.pdf');
     const folder = DriveApp.getFolderById(C_().ARCHIVE_FOLDER_ID);
     const file = folder.createFile(blob);
-    DriveApp.getFileById(doc.getId()).setTrashed(true);
+    if (typeof gprSetDriveFilePrivate_ === 'function') gprSetDriveFilePrivate_(file);
+    if (typeof gprScrubAndTrashTempDoc_ === 'function') gprScrubAndTrashTempDoc_(doc.getId());
+    else DriveApp.getFileById(doc.getId()).setTrashed(true);
+    doc = null;
     const readers = [normEmail_(r.Student_Email)].concat(splitList_(r.Advisor_Emails));
     if (r.Chair_Email) readers.push(normEmail_(r.Chair_Email));
     readers.push(reviewerFor_(s, r));
@@ -183,7 +192,10 @@ function generateReviewPdf_(reviewId, opts) {
     logEvent_({ action: C_().ACTIONS.PDF_GENERATED, evaluationId: reviewId, actorEmail: 'SYSTEM' });
     return { id: file.getId(), url: file.getUrl() };
   } catch (err) {
-    if (doc) { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (e) {} }
+    if (doc) {
+      if (typeof gprScrubAndTrashTempDoc_ === 'function') gprScrubAndTrashTempDoc_(doc.getId());
+      else { try { DriveApp.getFileById(doc.getId()).setTrashed(true); } catch (e) {} }
+    }
     try {
       if (typeof ensureSheetColumns_ === 'function') ensureSheetColumns_(C_().SHEETS.REVIEWS, ['PDF_Error']);
       const msg = typeof sanitizeText_ === 'function' ? sanitizeText_(err.message || 'Could not generate PDF.', 500) : String(err.message || 'Could not generate PDF.').slice(0, 500);

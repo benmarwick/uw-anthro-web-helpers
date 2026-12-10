@@ -364,5 +364,58 @@ test('SEC-17: Safe-Mode TA Eval, TA Offer, and Job Description enforce strict to
   assert(jdSrc.includes("if (jdStatusNow !== 'TA_REVIEW_PENDING')"), 'submitTaJobDescriptionSignoff requires TA_REVIEW_PENDING');
 });
 
-console.log('\nWave AW Parts 1-2 (TA Allocation): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 3 (P2 — Medium): Formula injection, Drive/upload/email hardening, LockService
+// ===========================================================================
+
+test('SEC-18 & AW3-TA1: sanitizeSheetCell_ neutralizes formulas; writers, SheetAdmin menu guards, LockService & Safe Mode wired', () => {
+  const ctx = loadVm(['Config.gs'], {});
+  assert.strictEqual(ctx.sanitizeSheetCell_('=IMPORTDATA("http://evil")'), "'=IMPORTDATA(\"http://evil\")");
+  assert.strictEqual(ctx.sanitizeSheetCell_('  +1+1'), "'  +1+1");
+  assert.strictEqual(ctx.sanitizeSheetCell_('-cmd|x'), "'-cmd|x");
+  assert.strictEqual(ctx.sanitizeSheetCell_('@SUM(A1:A2)'), "'@SUM(A1:A2)");
+  assert.strictEqual(ctx.sanitizeSheetCell_('Plain text'), 'Plain text');
+  assert.strictEqual(ctx.sanitizeSheetCell_(42), 42);
+
+  // StudentAppService: OEA cap (<=10), rate limit, non-atomic clearContent fixed (write before trim)
+  const appSrc = readApp('StudentAppService.gs');
+  assert(appSrc.includes('uploads.oeaFiles.length > 10'), 'saveStudentApplication caps OEA uploads at 10');
+  assert(appSrc.includes('function checkStudentAppRateLimit_('), 'saveStudentApplication enforces per-user rate limit');
+  assert(appSrc.includes('if (oldLastRow > newLastRow)'), 'Application_Eligibility writes rows before trimming trailing rows');
+
+  // JobDescriptionService & FundingParser scrub temp Docs in try/finally
+  const jdSrc = readApp('JobDescriptionService.gs');
+  assert(jdSrc.includes('uwScrubAndTrashTempDoc_(doc.getId())') && jdSrc.includes('uwSetDriveFilePrivate_(pdfFile)'), 'generateJobDescriptionPdf_ scrubs temp Doc in try/finally and locks PDF private');
+  assert(readApp('FundingParser.gs').includes('uwScrubAndTrashTempDoc_(tempDoc.id)'), 'ocrDriveFileText_ scrubs temp OCR Doc');
+
+  // EvaluationBridge: LockService + sendFormattedTaEmail_ routing
+  const ebSrc = readApp('EvaluationBridge.gs');
+  assert(ebSrc.includes('function withEvalBridgeScriptLock_('), 'EvaluationBridge defines withEvalBridgeScriptLock_');
+  assert(ebSrc.includes("if (typeof sendFormattedTaEmail_ === 'function')"), 'EvaluationBridge routes live eval/reminder emails through sendFormattedTaEmail_');
+
+  // MidQuarterCheckInService: HTML-escaped fallback email
+  assert(readApp('MidQuarterCheckInService.gs').includes('escHtml(plain).replace'), 'MidQuarterCheckInService HTML-escapes fallback email body');
+
+  // Versioning: LockService on publishAseDocumentSnapshot
+  assert(readApp('Versioning.gs').includes('LockService.getScriptLock'), 'publishAseDocumentSnapshot acquires ScriptLock');
+
+  // SheetAdmin: assertAdmin_() at line 1 of all menu wrappers
+  const saSrc = readApp('SheetAdmin.gs');
+  [
+    'showLaunchDashboardDialog', 'runAutoFillInstructorsFromMenu', 'promptSyncTimeScheduleFromMenu',
+    'runLegacyDryRunImportFromMenu', 'menuImportLegacyManualEdit_', 'cleanupLegacyDryRunFromMenu',
+    'runLegacyFundingImportFromMenu', 'installTimesheetRemindersFromMenu', 'previewTimesheetRemindersFromMenu',
+    'promptMatchTimeScheduleFromMenu', 'runBootstrapFromMenu', 'runRoundTripKeepFromMenu',
+    'cleanupAllRoundTripTestsFromMenu', 'runRoundTripFromMenu', 'runFundingOcrFromMenu',
+    'runOeaOcrFromMenu', 'syncEvalsFromMenu', 'runRankingAndPopulateAssignments',
+    'publishCurrentCycleFromMenu', 'showMasterLinksDialog'
+  ].forEach(fn => {
+    const idx = saSrc.indexOf('function ' + fn + '(');
+    assert(idx !== -1, 'SheetAdmin defines ' + fn);
+    const bodyHead = saSrc.slice(idx, idx + 120);
+    assert(bodyHead.includes('assertAdmin_();'), 'SheetAdmin ' + fn + ' enforces assertAdmin_() at entry');
+  });
+});
+
+console.log('\nWave AW Parts 1-3 (TA Allocation): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

@@ -1088,7 +1088,7 @@ Part 5: craft, accessibility & everyday polish
 
 ------------------------------------------------------------------------
 
-## Security Hardening (Wave AW, agreed 2026-12-09 — Parts 1–2 DEPLOYED LIVE; Parts 3–4 pending)
+## Security Hardening (Wave AW, agreed 2026-12-09 — Parts 1–3 DEPLOYED LIVE; Part 4 pending)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast) plus repo-wide hygiene. Full findings table (1 Critical, 18 High, 21 Medium, 9 Low) and exact severity breakdown live in [security-audit-plan.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md`). Verified safe in the audit: zero real student PII/FERPA rosters or API keys/credentials in tracked files or git history.
 
@@ -1136,7 +1136,7 @@ Part 2 (P1 — High): FERPA boundaries, recusal integrity & token state machines
    - **Graduate Review:** Enforce `x.r.Status === 'PROGRAM_PENDING'` in `saveProgramStage` (`Reviews.gs:467`), `!r.Released_At` in `saveSynthesis` (`CourseFeedback.gs:771`), and protect already-released comments in `saveFeedbackPage` (`CourseFeedback.gs:401-435`), adding `Audit_Log` entries.
    - **TA Evaluation:** Track `Last_Draft_Date` separately from `Last_Action_Date` in `saveDraftData` (`WebApp.gs:301`) so draft saves cannot suppress reminders/escalations, cap token auto-extension (`Security.gs:370-421`), and omit `evalId` and stage/role hints from unauthorized `ErrorView.html` (`WebApp.gs:85-90`).
 
-Part 3 (P2 — Medium): Formula injection, file/input hardening & concurrency locks
+Part 3 (P2 — Medium): Formula injection, file/input hardening & concurrency locks — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @83` [minified], `Graduate Review @65`, `TA Evaluation @30`; Curriculum Forecast + legacy script committed in git; 57/57 TA Allocation + 20/20 Graduate Review + 4/4 TA Evaluation + 100% Curriculum Forecast tests passing; 7/7 Chrome `@HEAD` views PASS with 0 app JS errors)**
 
 7. Universal spreadsheet formula-injection neutralization (`SEC-18`):
    - Add a centralized `sanitizeSheetCell_(v)` helper in each app (prefixing `'` to strings matching `/^[\s\t\r]*[=+\-@]/`) and wire it into every generic writer (`TA Allocation Config.gs:770-819`), all log/DLQ/audit appenders (`Logs.gs`, `DeadLetterQueue.gs`, `AuditLog.gs`), batch `getValues()` → `setValues()` rewrites (`RosterImport.gs:721`, `pruneOldLogs_`, `pruneDeadLetters_`), `curriculum-forcast-public-page` (`Scraper.gs:201`, `DataCheck.gs:211`, `Conflict Report Script.gs`), and `google-apps-ta-allocation-workflow.gs:1256`.
@@ -1234,5 +1234,5 @@ Wave AY tasks
 4. Fully remove the six infoboxes near the top of the workbench: 'funded covered' etc.
 5. The logic of button styles on the task table is inscrutable. Devise a simple logic (e.g. button takes you to another page - style A; button copies text - style B; button unfolds a table of data on the same page - style C), write it in our readme, and apply it exactly. 
 6. A7 annual review, unfold should show detailed table of reviews, one row per student
-7. Title banner (with the words "Launch", "workbench" etc) on all pages has too much empty space, misaligned top borders of buttons, Too many different sizes of text. Propose a simpler, more elegant and informative design and apply to all pages.
+7. Title banner (with the words "Launch", "workbench" etc) on all pages has too much empty space, misaligned top and bottom borders of buttons, Too many different sizes of text. Propose a simpler, more elegant and informative design and apply to all pages.
 8. Remove "TA evaluations" button and "Data Tools" menu from title banner. 

@@ -660,6 +660,7 @@ function resolveMyGradImportStatus_(studentRec, currentQ, existingStatus) {
 function importMyGradPrefill(data) {
   const actor = assertAdminOrGpc_();
   if (!data || data.type !== 'mygrad-data' || data.mode !== 'prefill' || !Array.isArray(data.students)) throw new Error('Not MyGrad prefill data.');
+  const runImport = function() {
   const sheetName = C_().SHEETS.STUDENTS;
   const existing = {};
   readTable_(sheetName).forEach(function(r) { existing[normEmail_(r.Email)] = r; });
@@ -705,6 +706,8 @@ function importMyGradPrefill(data) {
   const notInMyGrad = Object.keys(existing).filter(function(e) { return !inMyGrad[e] && existing[e].Status === 'ACTIVE'; });
   logEvent_({ action: C_().ACTIONS.ROSTER_IMPORTED, evaluationId: 'Students', details: { added: added.length, updated: updated.length, inactiveCount: inactiveCount }, actorEmail: actor });
   return { added: added.length, updated: updated.length, inactiveCount: inactiveCount, failures: (data.failures || []).length, notInMyGrad: notInMyGrad };
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runImport, [C_().SHEETS.STUDENTS]) : runImport();
 }
 
 /* quarterOrder_ is in CoreDates.gs. */
@@ -908,7 +911,8 @@ function importCourseFeedback(quarter, mygrad, tsData) {
         if (kept.length !== allVals.length - 1) {
           sheet.getRange(2, 1, lastRow - 1, Math.max(1, hdr.length)).clearContent();
           if (kept.length) {
-            sheet.getRange(2, 1, kept.length, hdr.length).setValues(kept);
+            const safeKept = typeof sanitizeSheetRow_ === 'function' ? kept.map(sanitizeSheetRow_) : kept;
+            sheet.getRange(2, 1, safeKept.length, hdr.length).setValues(safeKept);
           }
         }
       }

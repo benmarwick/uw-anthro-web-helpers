@@ -202,6 +202,9 @@ function sendAlertSummary_(alerts) {
   const high = alerts.filter(a => a.severity === 'HIGH');
   const warning = alerts.filter(a => a.severity === 'WARNING');
 
+  const escAlert = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const subject = `[ALERT] Graduate Review System: ${critical.length} Critical, ${high.length} High, ${warning.length} Warning`;
   const htmlBody = `
     <h2>Graduate Review System - Alert Summary</h2>
@@ -209,17 +212,17 @@ function sendAlertSummary_(alerts) {
 
     ${critical.length > 0 ? `
     <h3 style="color:#DC3545;">🔴 Critical (${critical.length})</h3>
-    <ul>${critical.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${critical.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     ${high.length > 0 ? `
     <h3 style="color:#FD7E14;">🟠 High (${high.length})</h3>
-    <ul>${high.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${high.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     ${warning.length > 0 ? `
     <h3 style="color:#FFC107;">🟡 Warning (${warning.length})</h3>
-    <ul>${warning.map(a => `<li><strong>${a.type}:</strong> ${a.message}</li>`).join('')}</ul>
+    <ul>${warning.map(a => `<li><strong>${escAlert(a.type)}:</strong> ${escAlert(a.message)}</li>`).join('')}</ul>
     ` : ''}
 
     <hr>

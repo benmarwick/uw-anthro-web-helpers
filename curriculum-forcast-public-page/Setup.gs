@@ -260,6 +260,10 @@ function checkSetup(form) {
       add('error', 'Option ' + o.code + ': page address must start with https:// (' + o.url + ').');
       return;
     }
+    if (typeof cfIsAllowedFetchUrl_ === 'function' && !cfIsAllowedFetchUrl_(o.url)) {
+      add('error', 'Option ' + o.code + ': page address must be a https://*.washington.edu/ page (' + o.url + ').');
+      return;
+    }
     try {
       const resp = UrlFetchApp.fetch(o.url, { muteHttpExceptions: true });
       const code = typeof resp.getResponseCode === 'function' ? resp.getResponseCode() : 200;

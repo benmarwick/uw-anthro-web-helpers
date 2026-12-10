@@ -61,6 +61,23 @@ function checkTimesheetFile_(file) {
   if (bytes.length > TIMESHEET_MAX_BYTES_) return { error: TIMESHEET_TOO_BIG_ };
   if (!startsWithBytes_(bytes, type.magic)) return { error: TIMESHEET_BAD_TYPE_ };
 
+  // Wave AW Part 3: For OOXML (.docx / .xlsx), validate ZIP entries contain [Content_Types].xml
+  // and reject macro-enabled payloads (vbaProject.bin or .bin macro streams).
+  if ((ext === 'docx' || ext === 'xlsx') && typeof Utilities !== 'undefined' && typeof Utilities.unzip === 'function' && typeof Utilities.newBlob === 'function') {
+    let entries;
+    try {
+      entries = Utilities.unzip(Utilities.newBlob(bytes, 'application/zip', 'timesheet.zip'));
+    } catch (zipErr) {
+      return { error: TIMESHEET_BAD_TYPE_ };
+    }
+    const names = (entries || []).map(function(b) { return String(b && typeof b.getName === 'function' ? b.getName() : '').toLowerCase(); });
+    const hasContentTypes = names.indexOf('[content_types].xml') !== -1;
+    const hasMacros = names.some(function(nm) { return nm.indexOf('vbaproject') !== -1 || /\.bin$/i.test(nm); });
+    if (!hasContentTypes || hasMacros) {
+      return { error: 'Macro-enabled or malformed Office documents are not allowed. Please upload a clean .docx, .xlsx, or PDF.' };
+    }
+  }
+
   const originalName = sanitizeInput_(file.name, { maxLength: 200, allowNewlines: false });
   return { bytes: bytes, ext: ext, mimeType: type.mimeType, originalName: originalName };
 }
@@ -86,6 +103,11 @@ function saveTimesheet_(row, checked) {
   const fileName = timesheetFileName_(row, checked.ext);
   const blob = Utilities.newBlob(checked.bytes, checked.mimeType, fileName);
   const file = timesheetFolder_().createFile(blob);
+  try {
+    if (file && typeof file.setSharing === 'function' && typeof DriveApp !== 'undefined' && DriveApp.Access && DriveApp.Permission) {
+      file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    }
+  } catch (_) {}
   return {
     timesheetFileId: file.getId(),
     timesheetFileName: fileName,
@@ -118,6 +140,14 @@ function getTimesheetForSignoff(token) {
     try {
       const file = DriveApp.getFileById(fileId);
       if (file.isTrashed()) throw new Error('trashed');
+      // Wave AW Part 3: Verify fileId resides inside the dedicated Time sheets folder.
+      const expectedFolderId = timesheetFolder_().getId();
+      let inTimesheetFolder = false;
+      const parents = typeof file.getParents === 'function' ? file.getParents() : null;
+      while (parents && parents.hasNext()) {
+        if (parents.next().getId() === expectedFolderId) { inTimesheetFolder = true; break; }
+      }
+      if (!inTimesheetFolder) throw new Error('outside_folder');
       blob = file.getBlob();
     } catch (e) {
       return { success: false, error: 'The time sheet file could not be found. Contact the Graduate Program Coordinator.' };

@@ -264,5 +264,43 @@ test('AW2-TE2: WebApp omits evalId and stranger stage/role hints from unauthoriz
   assert(!webSrc.includes('evalId: row.evaluationId'), 'Unauthorized ErrorView never leaks row.evaluationId');
 });
 
-console.log('\nWave AW Parts 1-2 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 3 (P2 — Medium): Formula injection, OOXML macro rejection, folder check, Alerting escape
+// ===========================================================================
+
+test('SEC-18 & AW3-TE1: sanitizeSheetCell_, OOXML macro validation, Time sheets folder check, PDF scrub/private & Alerting escape', () => {
+  const webCtx = loadVm(['WebApp.gs'], {});
+  assert.strictEqual(webCtx.sanitizeSheetCell_('=CMD()'), "'=CMD()");
+  assert.strictEqual(webCtx.sanitizeSheetCell_('@foo'), "'@foo");
+  assert.strictEqual(webCtx.sanitizeSheetCell_('Normal'), 'Normal');
+
+  assert(readGs('Logs.gs').includes('sanitizeSheetRow_'), 'Logs.gs sanitizes rows');
+  assert(readGs('DeadLetterQueue.gs').includes('sanitizeSheetRow_'), 'DeadLetterQueue.gs sanitizes rows');
+  assert(readGs('AuditLog.gs').includes('sanitizeSheetRow_'), 'AuditLog.gs sanitizes rows');
+
+  // Timesheet OOXML check rejects macro-enabled vbaProject.bin and accepts clean [Content_Types].xml
+  let fakeZipNames = ['[Content_Types].xml', 'word/vbaProject.bin'];
+  const tsCtx = loadVm(['Timesheet.gs'], {
+    sanitizeInput_: (s) => String(s || ''),
+    Utilities: {
+      base64Decode: () => [0x50, 0x4B, 0x03, 0x04, 0x14, 0x00],
+      newBlob: (b, m, n) => ({ bytes: b, mime: m, name: n }),
+      unzip: () => fakeZipNames.map(n => ({ getName: () => n }))
+    }
+  });
+  const badDocx = tsCtx.checkTimesheetFile_({ name: 'macro.docx', data: 'UEsDBBQ=' });
+  assert(badDocx.error && /Macro-enabled/i.test(badDocx.error), 'checkTimesheetFile_ must reject OOXML containing vbaProject.bin');
+
+  fakeZipNames = ['[Content_Types].xml', 'word/document.xml'];
+  const goodDocx = tsCtx.checkTimesheetFile_({ name: 'clean.docx', data: 'UEsDBBQ=' });
+  assert(!goodDocx.error && goodDocx.ext === 'docx', 'checkTimesheetFile_ accepts clean OOXML');
+
+  const tsSrc = readGs('Timesheet.gs');
+  assert(tsSrc.includes('inTimesheetFolder') && tsSrc.includes('DriveApp.Access.PRIVATE'), 'Timesheet.gs checks Time sheets parent folder and sets PRIVATE sharing');
+  const pdfSrc = readGs('PdfEngine.gs');
+  assert(pdfSrc.includes('wipeDoc.getBody().clear()') && pdfSrc.includes('DriveApp.Access.PRIVATE'), 'PdfEngine scrubs temp Doc before trashing and locks PDF private');
+  assert(readGs('Alerting.gs').includes('escAlert(a.message)'), 'Alerting.gs HTML-escapes alert fields');
+});
+
+console.log('\nWave AW Parts 1-3 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

@@ -237,5 +237,48 @@ test('SEC-11, SEC-13, SEC-15 & post-release guards wired across RosterImport, Co
   assert(readApp('GpaTodosPage.html').includes('id="gpaVisibilityDisclosure"'), 'GpaTodosPage renders explicit advising visibility disclosure');
 });
 
-console.log('\nWave AW Parts 1-2 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 3 (P2 — Medium): Formula injection, CV/PDF/postMessage/email hardening, LockService
+// ===========================================================================
+
+test('SEC-18 & AW3-GR1: sanitizeSheetCell_, Drive scrub/private, uploadCv hardening, postMessage nonce, CoreEmail/Alerting & LockService', () => {
+  const sheetsCtx = loadVm(['Sheets.gs'], {});
+  assert.strictEqual(sheetsCtx.sanitizeSheetCell_('=HYPERLINK("http://evil")'), "'=HYPERLINK(\"http://evil\")");
+  assert.strictEqual(sheetsCtx.sanitizeSheetCell_('\t+1'), "'\t+1");
+  assert.strictEqual(sheetsCtx.sanitizeSheetCell_('Safe text'), 'Safe text');
+  assert.strictEqual(sheetsCtx.sanitizeSheetCell_(123), 123);
+
+  assert(readApp('Logs.gs').includes('sanitizeSheetRow_'), 'Logs.gs sanitizes rows on append & prune');
+  assert(readApp('AuditLog.gs').includes('sanitizeSheetRow_'), 'AuditLog.gs sanitizes rows on append');
+  assert(readApp('DeadLetterQueue.gs').includes('sanitizeSheetRow_'), 'DeadLetterQueue.gs sanitizes rows on append & prune');
+  assert(readApp('RosterImport.gs').includes('sanitizeSheetRow_') && readApp('RosterImport.gs').includes('withGprScriptLock_'), 'RosterImport sanitizes kept rows and locks importMyGradPrefill');
+
+  const pdfSrc = readApp('PdfEngine.gs');
+  assert(pdfSrc.includes('gprSetDriveFilePrivate_(file)') && pdfSrc.includes('gprScrubAndTrashTempDoc_(doc.getId())'), 'PdfEngine locks PDFs private and scrubs temp Docs');
+
+  const webSrc = readApp('WebApp.gs');
+  const cvSlice = webSrc.slice(webSrc.indexOf('function uploadCv('), webSrc.indexOf('function getGprParticipantOpenItems_('));
+  assert(cvSlice.includes('checkRateLimit_') && cvSlice.includes('0x25') && cvSlice.includes('gprSetDriveFilePrivate_') && cvSlice.includes('prevCvId') && cvSlice.includes('withGprScriptLock_'),
+    'uploadCv enforces rate limit, %PDF- magic bytes, PRIVATE sharing, superseded CV cleanup, and LockService');
+
+  const rosterHtml = readApp('RosterPage.html');
+  assert(rosterHtml.includes('BRIDGE_WINDOWS') && rosterHtml.includes('e.source !== BRIDGE_WINDOWS.mygrad') && rosterHtml.includes('Import MyGrad Student Roster?'),
+    'RosterPage binds postMessage to opened window, nonce, pending flag, and explicit confirmation');
+
+  // CoreEmail CF-5 does not render untrusted suggested text through renderInline_
+  const emailCtx = loadVm(['CoreEmail.gs'], {});
+  const cf5 = emailCtx.renderEmailTemplate_('CF-5', {
+    course: 'ANTH 201', quarter: 'Autumn 2026', instructorName: 'Prof A',
+    suggested: '[Click here](https://evil.example) <script>alert(1)</script>',
+    rosterUrl: 'https://script.google.com/a/macros/uw.edu/s/x/exec', dueLong: 'Dec 18'
+  }, { firstName: 'GPC', gpcName: 'GPC', privacyUrl: 'https://www.washington.edu/online/privacy/', reference: 'REF' });
+  assert(!cf5.html.includes('href="https://evil.example"') && !cf5.html.includes('<script>'), 'CF-5 must not render markdown links or HTML from untrusted suggested text');
+
+  assert(readApp('Alerting.gs').includes('escAlert(a.message)'), 'Alerting.gs HTML-escapes alert fields');
+  assert(readApp('Automation.gs').includes('withGprScriptLock_'), 'dailyRun acquires ScriptLock');
+  assert(readApp('CourseFeedback.gs').includes('withGprScriptLock_'), 'CourseFeedback mutators acquire ScriptLock');
+  assert(readApp('Reviews.gs').includes('withGprScriptLock_'), 'Reviews mutators acquire ScriptLock');
+});
+
+console.log('\nWave AW Parts 1-3 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

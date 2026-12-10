@@ -1252,7 +1252,8 @@ function writeResultsToSheet(db, results) {
   const headers = Object.keys(results[0]);
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
 
-  const data = results.map(row => headers.map(h => row[h]));
+  const sanitizeCell_ = v => (typeof v === 'string' && /^[\s\t\r]*[=+\-@]/.test(v)) ? "'" + v : v;
+  const data = results.map(row => headers.map(h => sanitizeCell_(row[h])));
   sheet.getRange(2, 1, data.length, headers.length).setValues(data);
 
   // Apply bolding to appointed applicants (matches Appointment_Status === "Appoint")

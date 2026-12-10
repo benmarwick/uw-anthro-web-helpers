@@ -40,6 +40,7 @@ function onOpen() {
 }
 
 function showLaunchDashboardDialog() {
+  assertAdmin_();
   const url = getAppUrl_() + '?view=launch';
   const html = HtmlService.createHtmlOutput(
     '<div style="font-family:system-ui,sans-serif;padding:14px;line-height:1.55">' +
@@ -52,6 +53,7 @@ function showLaunchDashboardDialog() {
 }
 
 function runAutoFillInstructorsFromMenu() {
+  assertAdmin_();
   const res = autoFillInstructorsAndSchedules(null, {});
   const sc = res.sourceCounts || {};
   const srcLine = 'Directory sources: Grad Review Instructors (' + (sc.gradReviewInstructors || 0) +
@@ -72,6 +74,7 @@ function runAutoFillInstructorsFromMenu() {
 }
 
 function promptSyncTimeScheduleFromMenu() {
+  assertAdmin_();
   const ui = SpreadsheetApp.getUi();
   const resp = ui.prompt(
     'Sync UW Time Schedule JSON to Assignments',
@@ -92,6 +95,7 @@ function promptSyncTimeScheduleFromMenu() {
 }
 
 function runLegacyDryRunImportFromMenu() {
+  assertAdmin_();
   const ui = SpreadsheetApp.getUi();
   const confirmResp = ui.alert(
     'Start Safe-Mode Dry Run (2026-27-DRYRUN)',
@@ -113,6 +117,7 @@ function runLegacyDryRunImportFromMenu() {
 }
 
 function menuImportLegacyManualEdit_() {
+  assertAdmin_();
   const ui = SpreadsheetApp.getUi();
   const confirmResp = ui.alert(
     'Import Legacy Manual Edit (AU26-SP27)',
@@ -135,6 +140,7 @@ function menuImportLegacyManualEdit_() {
 }
 
 function cleanupLegacyDryRunFromMenu() {
+  assertAdmin_();
   const ui = SpreadsheetApp.getUi();
   const confirmResp = ui.alert(
     'Clean Up 2026-27-DRYRUN Cycle',
@@ -152,6 +158,7 @@ function cleanupLegacyDryRunFromMenu() {
 }
 
 function runLegacyFundingImportFromMenu() {
+  assertAdmin_();
   if (typeof importLegacyFundingLettersBatch !== 'function') {
     SpreadsheetApp.getUi().alert('importLegacyFundingLettersBatch is not loaded in this project.');
     return;
@@ -169,6 +176,7 @@ function runLegacyFundingImportFromMenu() {
 }
 
 function installTimesheetRemindersFromMenu() {
+  assertAdmin_();
   if (typeof installWeeklyTimesheetReminderTrigger !== 'function') {
     SpreadsheetApp.getUi().alert('installWeeklyTimesheetReminderTrigger is not loaded in this project.');
     return;
@@ -179,6 +187,7 @@ function installTimesheetRemindersFromMenu() {
 }
 
 function previewTimesheetRemindersFromMenu() {
+  assertAdmin_();
   if (typeof previewWeeklyTimesheetReminders !== 'function') {
     SpreadsheetApp.getUi().alert('previewWeeklyTimesheetReminders is not loaded in this project.');
     return;
@@ -200,6 +209,7 @@ function previewTimesheetRemindersFromMenu() {
 }
 
 function promptMatchTimeScheduleFromMenu() {
+  assertAdmin_();
   const ui = SpreadsheetApp.getUi();
   const resp = ui.prompt(
     'Match Prior TA History Inside UW Google Workspace',
@@ -214,6 +224,7 @@ function promptMatchTimeScheduleFromMenu() {
 }
 
 function runBootstrapFromMenu() {
+  assertAdmin_();
   const res = bootstrapWorkspaceAndSeed2027_28();
   SpreadsheetApp.getUi().alert(
     'Bootstrap complete!\n\n' +
@@ -224,6 +235,7 @@ function runBootstrapFromMenu() {
 }
 
 function runRoundTripKeepFromMenu() {
+  assertAdmin_();
   const rep = runLiveRoundTripTests({ keepTestData: true });
   const lines = rep.steps.map(function (s) {
     return (s.ok ? 'PASS' : 'FAIL') + ' — ' + s.name + ': ' + (s.ok ? s.details : s.error);
@@ -236,11 +248,13 @@ function runRoundTripKeepFromMenu() {
 }
 
 function cleanupAllRoundTripTestsFromMenu() {
+  assertAdmin_();
   const res = cleanupAllSyntheticTestRows_();
   SpreadsheetApp.getUi().alert('Removed ' + res.removedRows + ' synthetic test row(s) across tabs.');
 }
 
 function runRoundTripFromMenu() {
+  assertAdmin_();
   const rep = runLiveRoundTripTests({ keepTestData: false });
   const lines = rep.steps.map(function (s) {
     return (s.ok ? 'PASS' : 'FAIL') + ' — ' + s.name + ': ' + (s.ok ? s.details : s.error);
@@ -252,16 +266,19 @@ function runRoundTripFromMenu() {
 }
 
 function runFundingOcrFromMenu() {
+  assertAdmin_();
   const res = parseFundingLettersBatch(null);
   SpreadsheetApp.getUi().alert('Funding letter OCR complete: ' + res.processed + ' parsed (' + res.matched + ' auto-matched, ' + res.flagged + ' flagged for GPC review).');
 }
 
 function runOeaOcrFromMenu() {
+  assertAdmin_();
   const res = parseOeaEvaluationsBatch(null);
   SpreadsheetApp.getUi().alert('OEA evaluation OCR complete: ' + res.updated + ' applications processed.');
 }
 
 function syncEvalsFromMenu() {
+  assertAdmin_();
   const res = syncTaEvaluationsBack();
   SpreadsheetApp.getUi().alert('Synced ' + res.synced + ' assignment rows from TA_Evaluations.');
 }
@@ -730,6 +747,7 @@ function runRankingForCycleFromLaunch(cycleId, options) {
 }
 
 function runRankingAndPopulateAssignments() {
+  assertAdmin_();
   return runRankingForCycle_(null, { dryRun: false, replaceUnsentProposed: false, showUiAlert: true });
 }
 
@@ -747,6 +765,7 @@ function initializeAllSheets() {
     ['APP_URL', CONFIG.APP_URL, 'Canonical deployed UW Web App URL used in emails and cross-view links'],
     ['PART1_DOC_ID', '', 'Google Doc ID for ASE Document Part I (merged on export)'],
     ['ARCHIVE_FOLDER_ID', '', 'Google Drive Folder ID for exported ASE Docs, PDFs, uploads, and TA timesheets'],
+    ['ADVISING_ARCHIVE_FOLDER_ID', '', 'Dedicated restricted Drive Folder ID for confidential GPA advising note attachments (required for uploads)'],
     ['MASTER_TIMESHEET_ID', CONFIG.MASTER_TIMESHEET_ID, 'Master TA Timesheet Google Sheet template (edit directly to update future copies)'],
     ['FORECAST_SPREADSHEET_ID', CONFIG.FORECAST_SPREADSHEET_ID, 'Anthropology Curriculum Forecast spreadsheet ID'],
     ['FORECAST_SHEET_NAME', CONFIG.FORECAST_SHEET_NAME, 'Tab name in Forecast spreadsheet (default: TA needs)'],
@@ -803,6 +822,7 @@ function initializeAllSheets() {
 }
 
 function publishCurrentCycleFromMenu() {
+  assertAdmin_();
   const res = publishAseDocumentSnapshot(getSettings_().ACTIVE_CYCLE_ID, 'Published from spreadsheet menu');
   try {
     SpreadsheetApp.getUi().alert(
@@ -812,6 +832,7 @@ function publishCurrentCycleFromMenu() {
 }
 
 function showMasterLinksDialog() {
+  assertAdmin_();
   const s = getSettings_();
   const html = HtmlService.createHtmlOutput(
     '<div style="font-family:system-ui,sans-serif;padding:12px;line-height:1.6">' +

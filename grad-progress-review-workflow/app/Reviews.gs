@@ -52,6 +52,7 @@ function prefillStudent_(student) {
 
 /* One ANNUAL row per active PhD student for the cycle; students on leave get an ON_LEAVE row. */
 function launchAnnualCycle_(year, actor) {
+  const runLaunch = function() {
   const S = C_().SHEETS, dates = annualCycleDates_(year);
   const have = {};
   readTable_(S.REVIEWS).forEach(function(r) { if (r.Type === 'ANNUAL' && Number(r.Cycle) === year) have[normEmail_(r.Student_Email)] = true; });
@@ -74,11 +75,14 @@ function launchAnnualCycle_(year, actor) {
   });
   logEvent_({ action: C_().ACTIONS.LAUNCH, evaluationId: 'ANNUAL ' + year, details: { launched: launched }, actorEmail: actor || 'SYSTEM' });
   return launched;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runLaunch, [C_().SHEETS.REVIEWS]) : runLaunch();
 }
 
 /* MA students: a short check-in at the end of every enrolled quarter, including spring.
    It opens on the Monday of finals week and is due with that quarter's course feedback. */
 function launchMaCheckins_(quarter, actor) {
+  const runMa = function() {
   const S = C_().SHEETS, w = cfWindowFor_(quarter);
   const have = {};
   readTable_(S.REVIEWS).forEach(function(r) { if (r.Type === 'INTERIM' && r.Program === 'MA' && r.Cycle === quarter) have[normEmail_(r.Student_Email)] = true; });
@@ -99,6 +103,8 @@ function launchMaCheckins_(quarter, actor) {
   });
   logEvent_({ action: C_().ACTIONS.LAUNCH, evaluationId: 'MA ' + quarter, details: { launched: n }, actorEmail: actor || 'SYSTEM' });
   return n;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runMa, [C_().SHEETS.REVIEWS]) : runMa();
 }
 
 /* An interim check-in . A PhD interim has an advisor stage only, unless the
@@ -737,6 +743,7 @@ function reviewForReviewer_(reviewId) {
 }
 
 function saveProgramStage(reviewId, payload) {
+  const runSave = function() {
   const x = reviewForReviewer_(reviewId);
   // Wave AW Part 2: Reject post-release/off-stage mutations to Program_Payload.
   if (x.r.Status !== 'PROGRAM_PENDING') {
@@ -773,6 +780,8 @@ function saveProgramStage(reviewId, payload) {
     });
   }
   return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runSave, [C_().SHEETS.REVIEWS, C_().SHEETS.CONFIDENTIAL]) : runSave();
 }
 
 /* True for a quarter code with dates in CoreDates.gs, such as AUT2027. */
@@ -787,19 +796,22 @@ function isKnownQuarter_(code) {
 
 /* Sends an advisor passage back for revision; the advisor's fields reopen for 5 days. */
 function returnToAdvisor(reviewId, reason) {
-  const x = reviewForReviewer_(reviewId);
-  if (x.r.Status !== 'PROGRAM_PENDING') throw new Error('Only a review at the program stage can be returned.');
   if (!String(reason || '').trim()) throw new Error('Give the reason the advisor will see.');
-  const until = addDays_(todayIso_(), C_().ADVISOR_RETURN_DAYS);
-  const t = newToken_();
-  const pp = parseJson_(x.r.Program_Payload);
-  pp.returnReason = sanitizeText_(reason, 1000);
-  updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Advisor_Return_Until: until, Secure_Token: t.token, Token_Expiry: t.expiry, Program_Payload: jsonCell_(pp), Updated_At: nowIso_() });
-  splitList_(x.r.Advisor_Emails).forEach(function(a) {
-    sendTemplate_('AR-6', a, firstNameFor_(a), { year: x.r.Cycle, studentName: x.s.Name, url: appUrl_({ t: t.token }), returnUntilLong: dateLong_(until) }, reviewId);
-  });
-  logEvent_({ action: C_().ACTIONS.ADVISOR_RETURNED, evaluationId: reviewId, details: { reason: reason, until: until }, actorEmail: x.email });
-  return until;
+  const runRet = function() {
+    const x = reviewForReviewer_(reviewId);
+    if (x.r.Status !== 'PROGRAM_PENDING') throw new Error('Only a review at the program stage can be returned.');
+    const until = addDays_(todayIso_(), C_().ADVISOR_RETURN_DAYS);
+    const t = newToken_();
+    const pp = parseJson_(x.r.Program_Payload);
+    pp.returnReason = sanitizeText_(reason, 1000);
+    updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Advisor_Return_Until: until, Secure_Token: t.token, Token_Expiry: t.expiry, Program_Payload: jsonCell_(pp), Updated_At: nowIso_() });
+    splitList_(x.r.Advisor_Emails).forEach(function(a) {
+      sendTemplate_('AR-6', a, firstNameFor_(a), { year: x.r.Cycle, studentName: x.s.Name, url: appUrl_({ t: t.token }), returnUntilLong: dateLong_(until) }, reviewId);
+    });
+    logEvent_({ action: C_().ACTIONS.ADVISOR_RETURNED, evaluationId: reviewId, details: { reason: reason, until: until }, actorEmail: x.email });
+    return until;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runRet, [C_().SHEETS.REVIEWS]) : runRet();
 }
 
 /* Releases the letter: the GPC confirms the narrative check, the rating and the letter text;
@@ -940,10 +952,13 @@ function alertTracker() {
 }
 
 function recordAlertSent(reviewId, dateIso) {
-  const x = reviewForReviewer_(reviewId);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso))) throw new Error('Enter the date sent.');
-  updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Alert_Sent_Date: dateIso });
-  return true;
+  const runRec = function() {
+    const x = reviewForReviewer_(reviewId);
+    updateRow_(C_().SHEETS.REVIEWS, x.r._row, { Alert_Sent_Date: dateIso });
+    return true;
+  };
+  return typeof withGprScriptLock_ === 'function' ? withGprScriptLock_(runRec, [C_().SHEETS.REVIEWS]) : runRec();
 }
 
 /* Wave AS Part 4: manually retries PDF generation for a review stuck in PDF_GENERATING. */

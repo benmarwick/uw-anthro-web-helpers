@@ -1691,6 +1691,7 @@ function saveUploadedBlob_(folderName, filePrefix, fileObj) {
   const safeName = filePrefix + '_' + String(fileObj.name).replace(/[^a-zA-Z0-9._-]/g, '_');
   const blob = Utilities.newBlob(bytes, check.mimeType || 'application/pdf', safeName);
   const created = folder.createFile(blob);
+  if (typeof uwSetDriveFilePrivate_ === 'function') uwSetDriveFilePrivate_(created);
   const createdId = created.getId();
   try {
     const activeEm = typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '';
@@ -1880,9 +1881,25 @@ function buildStudentApplicationConfirmationEmail_(opts) {
   };
 }
 
+function checkStudentAppRateLimit_(email) {
+  if (!email || typeof CacheService === 'undefined' || !CacheService || typeof CacheService.getScriptCache !== 'function') return;
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'uw_app_rl_' + String(email).toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const count = Number(cache.get(key) || '0') || 0;
+    if (count >= 30) {
+      throw new Error('Too many application saves in the past hour. Please wait a few minutes before saving again.');
+    }
+    cache.put(key, String(count + 1), 3600);
+  } catch (err) {
+    if (err && /Too many application saves/i.test(err.message)) throw err;
+  }
+}
+
 function saveStudentApplication(rawPayload) {
   const email = assertUwUser_();
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
+  if (!isAdmin) checkStudentAppRateLimit_(email);
   const settings = getSettings_();
   let allCycles = [];
   try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
@@ -1979,6 +1996,10 @@ function saveStudentApplication(rawPayload) {
 
     let oeaIds = existing ? String(existing.OEA_File_IDs || '') : '';
     if (uploads.oeaFiles && uploads.oeaFiles.length) {
+      // Wave AW Part 3: Cap OEA file uploads per submission to prevent Drive/quota abuse.
+      if (uploads.oeaFiles.length > 10) {
+        throw new Error('You may upload at most 10 OEA evaluation files per submission.');
+      }
       const saved = uploads.oeaFiles.map(function (f, i) {
         return saveUploadedBlob_('OEA_Evaluations', filePrefix + '_OEA_' + (i + 1), f);
       }).filter(Boolean);
@@ -2055,11 +2076,12 @@ function saveStudentApplication(rawPayload) {
       Transcript_File_ID: transcriptFileId
     };
 
+    const cleanCell = typeof sanitizeSheetCell_ === 'function' ? sanitizeSheetCell_ : function (v) { return v; };
     if (existing) {
       appTab.getRange(existing._rowNumber, 1, 1, headers.length)
         .setValues([headers.map(function (h) {
-          if (record[h] !== undefined) return record[h];
-          return existing[h] !== undefined ? existing[h] : '';
+          const val = record[h] !== undefined ? record[h] : (existing[h] !== undefined ? existing[h] : '');
+          return cleanCell(val);
         })]);
     } else {
       appendTabObject_(CONFIG.TABS.APPLICATIONS, record);
@@ -2087,13 +2109,21 @@ function saveStudentApplication(rawPayload) {
       };
     });
     const combined = kept.concat(newRows);
-    if (eligTab.getLastRow() > 1) eligTab.getRange(2, 1, eligTab.getLastRow() - 1, 6).clearContent();
+    // Wave AW Part 3: Write updated rows first, then trim ONLY trailing surplus rows (no full-tab wipe window).
+    const oldLastRow = eligTab.getLastRow();
     if (combined.length) {
       eligTab.getRange(2, 1, combined.length, 6).setValues(
         combined.map(function (r) {
-          return [r.Application_ID, r.Cycle_ID, r.Student_Email, r.Criterion_ID, r.Subfield, r.Rendered_Label];
+          return [
+            cleanCell(r.Application_ID), cleanCell(r.Cycle_ID), cleanCell(r.Student_Email),
+            cleanCell(r.Criterion_ID), cleanCell(r.Subfield), cleanCell(r.Rendered_Label)
+          ];
         })
       );
+    }
+    const newLastRow = 1 + combined.length;
+    if (oldLastRow > newLastRow) {
+      eligTab.getRange(newLastRow + 1, 1, oldLastRow - newLastRow, 6).clearContent();
     }
 
     if (typeof SpreadsheetApp !== 'undefined' && SpreadsheetApp.flush) SpreadsheetApp.flush();

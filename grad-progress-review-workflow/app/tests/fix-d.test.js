@@ -436,7 +436,7 @@ test('24. the uploaded CV is shared with the advisors and linked at the advisor 
   const t = setup();
   const token = seed(t, {});
   t.newRequest(STUDENT);
-  const blob = { getBytes: () => [1, 2, 3], getContentType: () => 'application/pdf', setName() { return this; } };
+  const blob = { getBytes: () => [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34], getContentType: () => 'application/pdf', setName() { return this; } };
   t.ctx.uploadCv(token, { cv: blob });
   assert.deepEqual(t.env.viewers.sort(), [ADV1, ADV2]);
   t.setCell('Reviews', 2, 'Status', 'ADVISOR_PENDING');

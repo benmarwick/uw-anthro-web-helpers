@@ -552,6 +552,72 @@ function columnLetters_(n) {
   return letters;
 }
 
+/* Wave AW Part 3 (SEC-18): Neutralizes spreadsheet formula injection on raw cell writes. */
+function sanitizeSheetCell_(v) {
+  if (typeof v !== 'string') return v;
+  if (/^[\s\t\r]*[=+\-@]/.test(v)) return "'" + v;
+  return v;
+}
+
+function sanitizeSheetRow_(row) {
+  return Array.isArray(row) ? row.map(sanitizeSheetCell_) : row;
+}
+
+/* Wave AW Part 3: Explicitly lock Drive files to PRIVATE/NONE before sharing with specific viewers. */
+function gprSetDriveFilePrivate_(file) {
+  try {
+    if (file && typeof file.setSharing === 'function' && typeof DriveApp !== 'undefined' && DriveApp.Access && DriveApp.Permission) {
+      file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    }
+  } catch (_) {}
+}
+
+/* Wave AW Part 3: Clear temporary FERPA Google Doc body before trashing/removing it. */
+function gprScrubAndTrashTempDoc_(docId) {
+  if (!docId) return;
+  try {
+    if (typeof DocumentApp !== 'undefined' && typeof DocumentApp.openById === 'function') {
+      const d = DocumentApp.openById(docId);
+      d.getBody().clear();
+      d.saveAndClose();
+    }
+  } catch (_) {}
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Files && typeof Drive.Files.remove === 'function') {
+      Drive.Files.remove(docId);
+      return;
+    }
+  } catch (_) {}
+  try {
+    if (typeof DriveApp !== 'undefined' && typeof DriveApp.getFileById === 'function') {
+      DriveApp.getFileById(docId).setTrashed(true);
+    }
+  } catch (_) {}
+}
+
+/* Wave AW Part 3: Shared ScriptLock helper that invalidates in-memory table caches inside the lock. */
+function withGprScriptLock_(fn, tablesToInvalidate) {
+  const lock = (typeof LockService !== 'undefined' && LockService && typeof LockService.getScriptLock === 'function')
+    ? LockService.getScriptLock()
+    : null;
+  if (lock) {
+    if (typeof lock.waitLock === 'function') lock.waitLock(25000);
+    else if (typeof lock.tryLock === 'function' && !lock.tryLock(25000)) {
+      throw new Error('Another update is currently in progress. Please retry in a few seconds.');
+    }
+  }
+  try {
+    if (Array.isArray(tablesToInvalidate) && typeof invalidateTable_ === 'function') {
+      tablesToInvalidate.forEach(function(t) { if (t) invalidateTable_(t); });
+    }
+    return fn();
+  } finally {
+    if (lock) {
+      try { lock.releaseLock(); } catch (_) {}
+    }
+  }
+}
+
 /* Appends objects as rows in header order. Returns the first new row number. */
 function appendObjects_(name, objs) {
   if (!objs.length) return 0;

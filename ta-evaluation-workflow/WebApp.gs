@@ -737,6 +737,17 @@ const UPDATE_HEADERS_ = {
   payloadVersion: 'Payload_Version'
 };
 
+/* Wave AW Part 3 (SEC-18): Neutralize spreadsheet formula injection on raw cell writes. */
+function sanitizeSheetCell_(v) {
+  if (typeof v !== 'string') return v;
+  if (/^[\s\t\r]*[=+\-@]/.test(v)) return "'" + v;
+  return v;
+}
+
+function sanitizeSheetRow_(row) {
+  return Array.isArray(row) ? row.map(sanitizeSheetCell_) : row;
+}
+
 /* Writes the given fields of one row. Only those cells are written (adjacent ones together),
    and nothing is read first, so an update can never write back a value it read earlier. */
 function updateRow_(rowNum, updates, opts) {
@@ -747,7 +758,8 @@ function updateRow_(rowNum, updates, opts) {
     const header = UPDATE_HEADERS_[key] || key;
     if (col[header] === undefined) return;
     const v = updates[key];
-    cells.push([col[header], (typeof v === 'object' && v !== null) ? JSON.stringify(v) : v]);
+    const raw = (typeof v === 'object' && v !== null) ? JSON.stringify(v) : v;
+    cells.push([col[header], sanitizeSheetCell_(raw)]);
   });
   if (!cells.length) return;
   cells.sort(function(a, b) { return a[0] - b[0]; });

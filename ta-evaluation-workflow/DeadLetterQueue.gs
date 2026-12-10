@@ -57,7 +57,8 @@ function enqueueDeadLetter_(action, payload, error, maxRetries = C_().DEAD_LETTE
     ''
   ];
 
-  sheet.appendRow(row);
+  const cleanRow = typeof sanitizeSheetRow_ === 'function' ? sanitizeSheetRow_(row) : row;
+  sheet.appendRow(cleanRow);
   SpreadsheetApp.flush();
 
   logWarn_('DeadLetterQueue.enqueueDeadLetter', `Enqueued failed ${action}`, { id, action, error: error.message, maxRetries }, { evaluationId: payload.evaluationId });
@@ -310,7 +311,10 @@ function pruneDeadLetters_(daysToKeep) {
   const deleted = data.length - 1 - keep.length;
   if (deleted > 0) {
     sheet.getRange(2, 1, data.length - 1, data[0].length).clearContent();
-    if (keep.length) sheet.getRange(2, 1, keep.length, data[0].length).setValues(keep);
+    if (keep.length) {
+      const safeKeep = typeof sanitizeSheetRow_ === 'function' ? keep.map(sanitizeSheetRow_) : keep;
+      sheet.getRange(2, 1, safeKeep.length, data[0].length).setValues(safeKeep);
+    }
     SpreadsheetApp.flush();
   }
   return deleted;
