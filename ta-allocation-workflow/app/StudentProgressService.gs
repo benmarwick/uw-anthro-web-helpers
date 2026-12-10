@@ -2745,15 +2745,32 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
 function getUnifiedStudentDirectory() {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
+    if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+    const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
     const actor = assertAdmin_();
     const settings = getSettings_();
     const appUrl = getAppUrl_();
+    const gradId = String((settings && settings.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
+    const studentsTabName = (settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students';
+    let gradPreloadOk = false;
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(null, [CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL, CONFIG.TABS.INCOMING_STUDENTS], { label: 'Master batchGet (Directory)' });
+      if (gradId) {
+        const preRes = uwLoadReadsPreload_(gradId, [
+          { tab: studentsTabName, range: 'A:T' },
+          'Instructors',
+          CONFIG.TABS.GPA_TODO_ITEMS,
+          CONFIG.TABS.GPA_MEETING_NOTES
+        ], { label: 'Graduate Review (Directory)' });
+        gradPreloadOk = Boolean(preRes && preRes.ok);
+      }
+    }
+    markStep('Batch preload');
     let gradStudents = [];
     let instructors = [];
     try {
-      const ss = getAdvisingSpreadsheet_(settings);
-      if (ss) {
-        gradStudents = readAdvisingTabObjects_((settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students', settings);
+      if (gradPreloadOk || getAdvisingSpreadsheet_(settings)) {
+        gradStudents = readAdvisingTabObjects_(studentsTabName, settings);
         instructors = readAdvisingTabObjects_('Instructors', settings);
       }
     } catch (e) {}
@@ -2765,7 +2782,7 @@ function getUnifiedStudentDirectory() {
     // read, the list says so, and never shows "0 open" from a read that did not happen.
     let todosReadFailed = false;
     try {
-      todosReadFailed = !getAdvisingSpreadsheet_(settings);
+      if (!gradPreloadOk) todosReadFailed = !getAdvisingSpreadsheet_(settings);
       if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
     } catch (e) {
       todosReadFailed = true;
@@ -2779,6 +2796,8 @@ function getUnifiedStudentDirectory() {
     const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
     dir.viewerEmail = actor;
     dir.todosReadFailed = todosReadFailed;
+    markStep('Build directory');
+    dir.timing = typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null;
     return dir;
   } finally {
     if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();

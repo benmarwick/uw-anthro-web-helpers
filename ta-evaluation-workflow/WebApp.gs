@@ -161,9 +161,16 @@ function handleRequest_(e) {
     );
   }
 
-  const masterRows = readMasterRows_();
-  const row = findRowByToken_(token, masterRows);
+  // Wave AX Part 2: O(1) single-row lookup via cached row index + TextFinder on Secure_Token only.
+  // Only scan the full sheet (readMasterRows_) lazily if token is rotated/missing or an error/completed view needs open rows.
+  let cachedMasterRows = null;
+  const getMasterRowsLazy = function() {
+    if (!cachedMasterRows) cachedMasterRows = readMasterRows_();
+    return cachedMasterRows;
+  };
+  const row = findRowByToken_(token);
   if (!row) {
+    const masterRows = getMasterRowsLazy();
     const prior = findRowByPriorToken_(token, masterRows);
     if (prior) {
       const rAcc = checkReceiptAccess_(prior.row, prior.entry.stage);
@@ -208,7 +215,7 @@ function handleRequest_(e) {
     const cAcc = checkCompletedViewAccess_(row);
     if (!cAcc.ok) {
       const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
-      return renderError_(cAcc.error, findOpenRowsForActiveUser_(masterRows), {
+      return renderError_(cAcc.error, findOpenRowsForActiveUser_(getMasterRowsLazy()), {
         errorKind: kind,
         evalId: row.evaluationId,
         expectedRole: cAcc.expectedRole,
@@ -223,7 +230,7 @@ function handleRequest_(e) {
         : 'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Advisor.',
       row,
       isGen,
-      { pageUrl: pageUrl, masterRows: masterRows }
+      { pageUrl: pageUrl, masterRows: getMasterRowsLazy() }
     );
   }
 
@@ -234,7 +241,7 @@ function handleRequest_(e) {
   if (!stage) {
     return renderError_(
       'This evaluation is not open for input right now. Contact the Graduate Program Coordinator if you believe this is an error.',
-      findOpenRowsForActiveUser_(masterRows),
+      findOpenRowsForActiveUser_(getMasterRowsLazy()),
       { errorKind: 'closed', evalId: row.evaluationId, pageUrl: pageUrl }
     );
   }
@@ -243,7 +250,7 @@ function handleRequest_(e) {
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
     const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
     const isTaStage = stage === 'ta_respond';
-    return renderError_(access.error, findOpenRowsForActiveUser_(masterRows), {
+    return renderError_(access.error, findOpenRowsForActiveUser_(getMasterRowsLazy()), {
       errorKind: kind,
       evalId: row.evaluationId,
       expectedRole: isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor',
@@ -396,6 +403,7 @@ function submitForm(token, action, payload, timesheet) {
       // A new token is generated on every stage transition (including final sign-off) so no emailed link
       // remains a live token; prior stage links open authenticated receipts via _priorTokens.
       if (shouldRotateToken) {
+        evictCachedTokenRow_(token);
         row.secureToken = Utilities.getUuid();
         row.tokenExpiry = computeTokenExpiryIso_(row.term, new Date(now));
       }
@@ -525,10 +533,52 @@ function readMasterRows_() {
   return { data: data, col: col };
 }
 
-function rowObject_(data, col, r) {
-  const row = data[r];
+const TOKEN_ROW_CACHE_PREFIX_ = 'tok_';
+const TOKEN_ROW_CACHE_TTL_SEC_ = 21600; // 6 hours
+
+function tokenRowCacheSafe_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      return CacheService.getScriptCache();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function getCachedTokenRow_(token) {
+  const cache = tokenRowCacheSafe_();
+  if (!cache || !token) return null;
+  try {
+    const raw = cache.get(TOKEN_ROW_CACHE_PREFIX_ + token);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.rowNum === 'number' && parsed.rowNum >= 2 && parsed.col && parsed.col.Secure_Token !== undefined) {
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function putCachedTokenRow_(token, rowNum, col) {
+  const cache = tokenRowCacheSafe_();
+  if (!cache || !token || !rowNum || rowNum < 2 || !col || col.Secure_Token === undefined) return;
+  try {
+    cache.put(TOKEN_ROW_CACHE_PREFIX_ + token, JSON.stringify({ rowNum: rowNum, col: col }), TOKEN_ROW_CACHE_TTL_SEC_);
+  } catch (_) {}
+}
+
+function evictCachedTokenRow_(token) {
+  const cache = tokenRowCacheSafe_();
+  if (!cache || !token) return;
+  try {
+    if (typeof cache.remove === 'function') cache.remove(TOKEN_ROW_CACHE_PREFIX_ + token);
+    else if (typeof cache.put === 'function') cache.put(TOKEN_ROW_CACHE_PREFIX_ + token, '', 1);
+  } catch (_) {}
+}
+
+function rowObjectFromValues_(row, col, rowNum) {
   return {
-    rowNum: r + 1,
+    rowNum: rowNum,
     evaluationId: row[col.Evaluation_ID],
     courseCode: row[col.Course_Code],
     term: row[col.Term],
@@ -550,12 +600,75 @@ function rowObject_(data, col, r) {
   };
 }
 
+function rowObject_(data, col, r) {
+  return rowObjectFromValues_(data[r], col, r + 1);
+}
+
+/* Wave AX Part 2: O(1) token lookup via ScriptCache row index + single-row read,
+   falling back to TextFinder on ONLY the Secure_Token column (skipping 45 KB Data_Payload blobs),
+   with safe full-scan fallback when masterRows is supplied or createTextFinder is unavailable. */
 function findRowByToken_(token, masterRows) {
   // Only a full UUID can match, so a blank or cleared token matches nothing.
   if (!isTokenShape_(token)) return null;
-  const m = masterRows || readMasterRows_();
+  if (masterRows) {
+    for (let r = 1; r < masterRows.data.length; r++) {
+      if (masterRows.data[r][masterRows.col.Secure_Token] === token) return rowObject_(masterRows.data, masterRows.col, r);
+    }
+    return null;
+  }
+
+  const sheet = getMasterSheet_();
+  const lastRow = typeof sheet.getLastRow === 'function' ? sheet.getLastRow() : 0;
+  const lastCol = typeof sheet.getLastColumn === 'function' ? sheet.getLastColumn() : 0;
+
+  // 1. O(1) Cache HIT: verify single row in place.
+  const cached = getCachedTokenRow_(token);
+  if (cached && lastRow >= cached.rowNum && lastCol >= 1 && typeof sheet.getRange === 'function') {
+    try {
+      const col = cached.col;
+      const width = Math.max(lastCol, Object.keys(col).length);
+      const vals = sheet.getRange(cached.rowNum, 1, 1, Math.min(width, lastCol)).getValues()[0];
+      if (vals && vals[col.Secure_Token] === token) {
+        MASTER_COLS_ = col;
+        return rowObjectFromValues_(vals, col, cached.rowNum);
+      }
+      // Sheet was sorted or token rotated — evict stale pointer and fall through.
+      evictCachedTokenRow_(token);
+    } catch (_) {
+      evictCachedTokenRow_(token);
+    }
+  }
+
+  // 2. Cache MISS: search ONLY the Secure_Token column via createTextFinder (never reads Data_Payload blobs).
+  if (lastRow >= 2 && lastCol >= 1 && typeof sheet.getRange === 'function') {
+    try {
+      const col = masterColumns_();
+      if (col && col.Secure_Token !== undefined) {
+        const tokenColRange = sheet.getRange(2, col.Secure_Token + 1, lastRow - 1, 1);
+        if (tokenColRange && typeof tokenColRange.createTextFinder === 'function') {
+          const matchCell = tokenColRange.createTextFinder(token).matchEntireCell(true).matchCase(true).findNext();
+          if (!matchCell) return null;
+          const foundRow = matchCell.getRow();
+          const vals = sheet.getRange(foundRow, 1, 1, lastCol).getValues()[0];
+          if (vals && vals[col.Secure_Token] === token) {
+            putCachedTokenRow_(token, foundRow, col);
+            return rowObjectFromValues_(vals, col, foundRow);
+          }
+          return null;
+        }
+      }
+    } catch (_) {
+      // Fall through to full scan below on unexpected error
+    }
+  }
+
+  // 3. Fallback full scan (for unit-test mocks without createTextFinder).
+  const m = readMasterRows_();
   for (let r = 1; r < m.data.length; r++) {
-    if (m.data[r][m.col.Secure_Token] === token) return rowObject_(m.data, m.col, r);
+    if (m.data[r][m.col.Secure_Token] === token) {
+      putCachedTokenRow_(token, r + 1, m.col);
+      return rowObject_(m.data, m.col, r);
+    }
   }
   return null;
 }
@@ -631,6 +744,9 @@ function updateRow_(rowNum, updates, opts) {
       sheet.getRange(rowNum, run[0][0] + 1, 1, run.length).setValues([run.map(function(c) { return c[1]; })]);
       start = i;
     }
+  }
+  if (updates && updates.secureToken && isTokenShape_(updates.secureToken)) {
+    putCachedTokenRow_(updates.secureToken, rowNum, col);
   }
   if (!opts || opts.flush !== false) SpreadsheetApp.flush();
 }

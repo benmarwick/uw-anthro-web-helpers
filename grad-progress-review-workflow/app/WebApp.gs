@@ -9,13 +9,18 @@
      ?view=student | advisor | coordinator   course feedback for the signed-in reader (Home.html)
    ============================================================ */
 
+var GPR_REQUEST_TIMING_ = null;
+
 function doGet(e) {
+  const requestStartedAt = Date.now();
+  GPR_REQUEST_TIMING_ = { showTiming: false, requestStartedAt: requestStartedAt };
   const p = (e && e.parameter) || {};
   try {
     var baseUrl = (C_() && C_().APP_URL) || '';
     if (p.f) return page_('FeedbackForm', 'Grad Student Course Feedback', { token: String(p.f), notMine: p.nmc === '1', pageUrl: baseUrl ? baseUrl + '?f=' + encodeURIComponent(String(p.f)) : '' });
     if (p.t) return page_('Index', 'Grad Student Annual Review / Check-In', { token: String(p.t), pageUrl: baseUrl ? baseUrl + '?t=' + encodeURIComponent(String(p.t)) : '' });
     const eUser = activeEmail_();
+    GPR_REQUEST_TIMING_ = { showTiming: String(p.timing || '') === '1' && gprIsStaff_(eUser), requestStartedAt: requestStartedAt };
     // Wave AQ7: the bare app address sends staff to their own hub. Everyone else gets the student page.
     const view = String(p.view || '') || gprStaffHubView_(eUser) || 'student';
     // Wave AQ6: a link from TA Allocation carries the person's Advanced choice (adv=1 or adv=0).
@@ -105,8 +110,58 @@ function page_(file, title, data) {
   t.appUrl = enriched.appUrl;
   t.pageUrl = enriched.pageUrl || enriched.appUrl || '';
   t.taAppUrl = enriched.taAppUrl;
+  t.showTiming = Boolean(enriched.showTiming || (isStaffTemplate && GPR_REQUEST_TIMING_ && GPR_REQUEST_TIMING_.showTiming));
+  t.requestStartedAt = Number(enriched.requestStartedAt || (GPR_REQUEST_TIMING_ && GPR_REQUEST_TIMING_.requestStartedAt) || Date.now());
   return t.evaluate().setTitle(title + ' · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+/* Wave AX Part 2: staff-only load-timing readout for Graduate Review admin pages (?timing=1). */
+function getGprLoadTimingScript_(showTiming, pageBuildMs) {
+  if (!showTiming) return '';
+  return '<script id="uwLoadTimingScript">' +
+    'window.UW_PAGE_BUILD_MS=' + Number(pageBuildMs || 0) + ';' +
+    'window.uwShowLoadTiming=' + gprLoadTimingPanel_.toString() + ';' +
+  '</script>';
+}
+
+function gprLoadTimingPanel_(report, askedAt, arrivedAt, drawnAt) {
+  var timing = report || { totalMs: 0, marks: [], reads: [] };
+  var lines = [];
+  var ms = function (value) { return String(Math.round(Number(value) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' ms'; };
+  var row = function (label, value, extra) {
+    var padded = (label + '                                                              ').slice(0, 62);
+    return '  ' + padded + ('          ' + ms(value)).slice(-10) + (extra ? '   ' + extra : '');
+  };
+  lines.push('LOAD TIMING (staff readout, shown because the address has timing=1)');
+  lines.push(row('Server builds the page', window.UW_PAGE_BUILD_MS));
+  var pageStartedAt = (window.performance && window.performance.timeOrigin) || askedAt;
+  lines.push(row('Browser loads the page, up to asking for data', askedAt - pageStartedAt));
+  lines.push(row('Waiting for data (round trip)', arrivedAt - askedAt));
+  lines.push(row('  of which server work', timing.totalMs));
+  lines.push(row('Browser draws the page', drawnAt - arrivedAt));
+  lines.push('SERVER STEPS, IN ORDER');
+  (timing.marks || []).forEach(function (mark) { lines.push(row(mark.label, mark.ms)); });
+  var markedMs = (timing.marks || []).reduce(function (sum, mark) { return sum + mark.ms; }, 0);
+  lines.push(row('Everything after the last step', timing.totalMs - markedMs));
+  lines.push('TAB READS, SLOWEST FIRST (already counted in the steps above)');
+  var reads = (timing.reads || []).slice().sort(function (a, b) { return b.ms - a.ms; });
+  reads.forEach(function (read) { lines.push(row(read.tab, read.ms, read.rows + ' rows' + (read.reused ? '   (reused, not read again)' : ''))); });
+  var readMs = reads.reduce(function (sum, read) { return sum + read.ms; }, 0);
+  lines.push(row('All ' + reads.length + ' tab reads together', readMs));
+  var sentKb = 0;
+  try { sentKb = Math.round(JSON.stringify(window.UW_LAST_LOAD_DATA || {}).length / 1024); } catch (e) {}
+  lines.push('DATA SENT TO THE BROWSER: about ' + sentKb + ' KB');
+  var panel = document.getElementById('uwLoadTimingPanel');
+  if (!panel) {
+    panel = document.createElement('pre');
+    panel.id = 'uwLoadTimingPanel';
+    panel.style.cssText = 'margin:0;padding:10px 20px;background:#FFFBEA;color:#1F1F1F;border-bottom:2px solid #85754D;font:12px/1.35 Consolas,Menlo,monospace;white-space:pre;overflow:auto';
+    var bar = document.querySelector('.uw-status-strip') || document.querySelector('.uw-suite-bar');
+    if (bar && bar.parentNode) bar.parentNode.insertBefore(panel, bar.nextSibling);
+    else document.body.insertBefore(panel, document.body.firstChild);
+  }
+  panel.textContent = lines.join('\n');
 }
 
 function message_(text) {

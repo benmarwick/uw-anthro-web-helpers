@@ -625,9 +625,20 @@ function buildAlertTrackerRows_(email, allReviews, studentsMap) {
 }
 
 function programViewData(subfield) {
+  if (typeof gprTimingStart_ === 'function') gprTimingStart_();
+  const markStep = typeof gprTimingMark_ === 'function' ? gprTimingMark_ : function() {};
   const email = activeEmail_();
   const year = C_().CYCLE_YEAR;
   const S = C_().SHEETS;
+  if (typeof batchReadTables_ === 'function') {
+    const batchSpec = {};
+    batchSpec[S.STUDENTS] = 'A:T';
+    batchSpec[S.REVIEWS] = '';
+    batchSpec[S.COMMENTS] = '';
+    batchSpec[S.RECORDS] = '';
+    batchReadTables_(batchSpec);
+  }
+  markStep('Batch preload');
   const students = {};
   readTable_(S.STUDENTS).forEach(function(s) { students[normEmail_(s.Email)] = s; });
   const allReviews = readTable_(S.REVIEWS);
@@ -681,7 +692,8 @@ function programViewData(subfield) {
         gpcOnlyPresent: gpcOnlyPresent,
         courseFeedback: r.Type === 'ANNUAL' ? recordFor_(normEmail_(r.Student_Email), recordWindow_(year).quarters, 'calibration').built : null
       };
-    })
+    }),
+    timing: typeof gprTimingReport_ === 'function' ? gprTimingReport_() : null
   };
 }
 

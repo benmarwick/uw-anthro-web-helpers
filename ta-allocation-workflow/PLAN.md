@@ -1162,7 +1162,7 @@ Agreed decisions recorded above (2026-12-09).
 
 ------------------------------------------------------------------------
 
-## Page-Load Performance Speedup (Wave AX, started 2026-12-10 — Part 1 DEPLOYED LIVE; Part 2 in progress)
+## Page-Load Performance Speedup (Wave AX, started 2026-12-10 — Parts 1–2 DEPLOYED LIVE; Part 3 in progress)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast). Full bottleneck profiling, latency tables, and architecture notes live in [performance-speedup-report.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md`). Resolves the open latency problem measured in Wave AQ item 9 (`Launch` 15–19 s, `Workbench` 12–16 s, `Roster` 8–14 s, `Curriculum Forecast` 5–10 s, `TA Evaluation` 3–5 s) with a target of **<0.5–1.5 s warm/pre-warmed** and **~1.5–3 s cold**, while storing **zero student data in browser `localStorage`** and keeping **zero staleness after local edits**.
 
@@ -1190,7 +1190,7 @@ Part 1: Quick wins & zero-read `doGet()` (eliminates wasted RPCs, duplicates & b
    - Back `getConfig_()` (`Config.gs:108-129`) with `CacheService` (invalidated in `invalidateConfigCache_()` and `onEdit`), and use static `CONFIG.STATUSES`/`CONFIG.ACTIONS` directly.
    - Remove the duplicate `detectDraftStage_()` lookup in `saveDraftData` (`WebApp.gs:289-297`), reuse already-read rows in `findOpenRowsForActiveUser_()` (`:473-508`, checking `row.status` before `JSON.parse`), and avoid `SpreadsheetApp.flush()` inside `doGet()` (`Security.gs:370-421`).
 
-Part 2: Sheets API v4 `batchGet`, column pruning & O(1) lookups (cold loads drop from 12–19 s → 1.5–3 s)
+Part 2: Sheets API v4 `batchGet`, column pruning & O(1) lookups (cold loads drop from 12–19 s → 1.5–3 s) — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @79`, `Graduate Review @62`, `TA Evaluation @28`; 80/80 suites + 31/31 core acceptance tests passing; 100% Chrome `@HEAD` PASS with 0 app JS errors; `?timing=1` warm server work: Launch `2.19 s` [down from 10.3–17.2 s, 0 external opens], Workbench `1.35–1.57 s` [8×–10× faster, 0 external opens], Student Directory `0.87 s`, Curation `1.49 s`, Apply `1.29 s`, Roster `0.70–0.92 s`, Release `0.38–0.68 s` [~18× faster after `gpcRecusedReviewStudentsMap_` memo], Annual Review `0.27 s`, Advising To-Dos `0.55 s`)**
 
 4. **Enable Sheets API v4 (`Sheets.Spreadsheets.Values.batchGet`) with zero new OAuth scopes:**
    - Add `{ "userSymbol": "Sheets", "version": "v4", "serviceId": "sheets" }` to `appsscript.json` across TA Allocation, Graduate Review, TA Evaluation, and Curriculum Forecast (`spreadsheets` scope is already authorized).

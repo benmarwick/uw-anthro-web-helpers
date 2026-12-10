@@ -725,7 +725,9 @@
   function load(excludeId) {
     var savedDrafts = captureUnsavedProgramDrafts(excludeId || '');
     if (excludeId) delete DIRTY_CARDS[excludeId];
+    var askedAt = Date.now();
     call('programViewData', document.getElementById('sf').value).then(function (d) {
+      var arrivedAt = Date.now();
       D = d;
       if (Array.isArray(d.alerts)) LAST_ALERTS = d.alerts;
       var sel = document.getElementById('sf');
@@ -764,6 +766,10 @@
         });
       }
       restoreUnsavedProgramDrafts(savedDrafts);
+      if (window.uwShowLoadTiming && d && d.timing) {
+        window.UW_LAST_LOAD_DATA = d;
+        window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
+      }
     }).catch(function (e) {
       var p = typeof uwPlainError === 'function' ? uwPlainError(e, 'load annual reviews') : e.message;
       say(p, 'bad'); uwToast(p, { type: 'bad' });
@@ -1105,5 +1111,6 @@
   renderProgramHandoff();
   load();
 </script>
+<?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

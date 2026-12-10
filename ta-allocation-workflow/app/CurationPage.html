@@ -569,7 +569,9 @@
     });
 
     function load() {
+      const askedAt = Date.now();
       google.script.run.withSuccessHandler(d => {
+        const arrivedAt = Date.now();
         if (d.masterLinks && d.masterLinks.part1DocUrl) {
           const safeP1 = safeHref(d.masterLinks.part1DocUrl);
           const lp = document.getElementById('lnkPart1');
@@ -617,6 +619,10 @@
         renderNextStep();
         populateCriteriaPicker();
         loadProposerChecks();
+        if (window.uwShowLoadTiming && d && d.timing) {
+          window.UW_LAST_LOAD_DATA = d;
+          window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
+        }
       }).withFailureHandler(err => {
         document.getElementById('reqList').textContent = typeof uwPlainError === 'function' ? uwPlainError(err, 'load the faculty request queue') : ('Error: ' + err.message);
       }).getCurationQueueData(VIEWED_CYCLE_ID);
@@ -636,5 +642,6 @@
     load();
   </script>
   <?!= getTaUiCommonScript_() ?>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

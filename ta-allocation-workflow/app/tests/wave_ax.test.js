@@ -525,5 +525,142 @@ test('AX1-TA8: Workbench folds Annual_Offers into getWorkbenchData and avoids ex
   assert(wbHtml.includes('if (!Array.isArray(d.annualOffers)) loadAnnualOffers();'), 'applyWorkbenchData only calls loadAnnualOffers when omitted');
 });
 
+// ===========================================================================
+// Wave AX Part 2: Sheets API v4 batchGet, short-row normalization, extended ?timing=1
+// ===========================================================================
+test('AX2-TA1: appsscript.json enables Sheets v4 advanced service with zero new OAuth scopes', () => {
+  const manifest = JSON.parse(readApp('appsscript.json'));
+  const svcs = (manifest.dependencies && manifest.dependencies.enabledAdvancedServices) || [];
+  const sheetsSvc = svcs.find(s => s.userSymbol === 'Sheets' && s.serviceId === 'sheets' && s.version === 'v4');
+  assert(sheetsSvc, 'Sheets v4 advanced service declared in appsscript.json');
+  assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'spreadsheets scope already present');
+});
+
+test('AX2-TA2: uwLoadReadsPreload_ batches Master tabs, normalizes short rows, skips missing/incomplete tabs, and handles fallback', () => {
+  const cache = makeFakeCache();
+  let batchGetCalls = 0;
+  let lastBatchArgs = null;
+  let getMetaCalls = 0;
+  let ssOpenCalls = 0;
+  const ctx = {
+    console, Date, JSON, Object, Array, String, Number, Boolean, Math, RegExp, Error,
+    CacheService: { getScriptCache: () => cache },
+    SpreadsheetApp: {
+      openById: () => { ssOpenCalls++; return makeSpreadsheet('MASTER_ID', {}); },
+      getActiveSpreadsheet: () => makeSpreadsheet('MASTER_ID', {})
+    },
+    Sheets: {
+      Spreadsheets: {
+        get: (id, opts) => {
+          getMetaCalls++;
+          assert.strictEqual(opts.fields, 'sheets.properties(sheetId,title)');
+          return {
+            sheets: [
+              { properties: { title: 'Courses' } },
+              { properties: { title: 'Assignments' } },
+              { properties: { title: 'Incomplete_Tab' } }
+            ]
+          };
+        },
+        Values: {
+          batchGet: (id, params) => {
+            batchGetCalls++;
+            lastBatchArgs = { id, params };
+            return {
+              valueRanges: [
+                {
+                  // Short trailing row (missing trailing columns)
+                  values: [
+                    ['Course_Code', 'Subfield', 'Title', 'Quarters_Offered', 'Summer_Only', 'Job_Description', 'Raw_Course_Eligibility', 'Other_Criteria', 'Lead_Instructors', 'Active', 'Cycle_ID', 'Updated_At', 'Updated_By'],
+                    ['ANTH 101', 'ANTH', 'Intro'] // intentionally short!
+                  ]
+                },
+                {
+                  values: [
+                    ['Assignment_ID', 'Cycle_ID', 'Quarter', 'Course_Code', 'Slot_Index', 'TA_Email', 'TA_Name', 'Instructor_Email', 'Instructor_Name', 'Schedule_Sections', 'Assignment_Status', 'GPC_Notes', 'Timesheet_File_ID', 'Timesheet_URL', 'Job_Desc_Status', 'Job_Desc_File_ID', 'Job_Desc_URL', 'Eval_ID', 'Eval_Status', 'Eval_PDF_URL', 'Offer_Token', 'Offer_Sent_At', 'Offer_Response_At', 'Offer_Decline_Reason', 'Last_Updated_At'],
+                    ['A1', '2027-28', 'AUT27', 'ANTH 101']
+                  ]
+                },
+                {
+                  // Missing expected schema columns -> must NOT be cached into kept
+                  values: [['Only_One_Col'], ['x']]
+                }
+              ]
+            };
+          }
+        }
+      }
+    },
+    Session: { getActiveUser: () => ({ getEmail: () => 'gpc@uw.edu' }) }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readApp('Config.gs'), ctx);
+  vm.runInContext("CONFIG.MASTER_SPREADSHEET_ID = 'MASTER_ID'; SHEET_SCHEMAS_.Incomplete_Tab = ['Only_One_Col', 'Missing_Required_Col'];", ctx);
+
+  ctx.uwTimingStart_();
+  ctx.uwLoadReadsStart_();
+  const res = ctx.uwLoadReadsPreload_(null, ['Courses', 'Assignments', 'Optional_Missing_Tab', 'Incomplete_Tab'], { label: 'Master batchGet' });
+
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(batchGetCalls, 1, 'Single batchGet HTTP call for all existing tabs');
+  assert.strictEqual(getMetaCalls, 1, 'Sheet titles fetched once and cached');
+  assert.strictEqual(ssOpenCalls, 0, 'Zero SpreadsheetApp.openById calls during batchGet preload');
+  assert.deepStrictEqual(Array.from(lastBatchArgs.params.ranges), ["'Courses'", "'Assignments'", "'Incomplete_Tab'"], 'Missing optional tab omitted from batchGet ranges');
+  assert.strictEqual(lastBatchArgs.params.valueRenderOption, 'UNFORMATTED_VALUE');
+  assert.strictEqual(lastBatchArgs.params.dateTimeRenderOption, 'FORMATTED_STRING');
+  assert(res.missing.includes('Optional_Missing_Tab'), 'Reports missing optional tab');
+  assert(!res.loaded.includes('Incomplete_Tab'), 'Tab missing schema columns is skipped so getTab_ can repair it');
+
+  // Verify short trailing rows normalize to '' (never undefined)
+  const courses = ctx.readTabObjects_('Courses');
+  assert.strictEqual(courses.length, 1);
+  assert.strictEqual(courses[0].Course_Code, 'ANTH 101');
+  assert.strictEqual(courses[0].Lead_Instructors, '', 'Short trailing cell normalized to empty string');
+  assert.strictEqual(courses[0].Active, '', 'Short trailing cell normalized to empty string');
+  assert.strictEqual(ssOpenCalls, 0, 'Reading preloaded Courses never opens SpreadsheetApp');
+
+  // External preload with A1 column range pruning
+  ctx.Sheets.Spreadsheets.get = () => ({ sheets: [{ properties: { title: 'Students' } }, { properties: { title: 'Reviews' } }] });
+  ctx.Sheets.Spreadsheets.Values.batchGet = (id, params) => {
+    batchGetCalls++;
+    lastBatchArgs = { id, params };
+    return {
+      valueRanges: [
+        { values: [['Email', 'Name'], ['stu@uw.edu', 'Maya']] },
+        { values: [['Review_ID', 'Status'], ['AR-1', 'PROGRAM_PENDING']] }
+      ]
+    };
+  };
+  const extRes = ctx.uwLoadReadsPreload_('GRAD_ID', [{ tab: 'Students', range: 'A:T' }, { tab: 'Reviews', range: 'A:N' }], { label: 'Graduate Review' });
+  assert.strictEqual(extRes.ok, true);
+  assert.deepStrictEqual(Array.from(lastBatchArgs.params.ranges), ["'Students'!A:T", "'Reviews'!A:N"], 'Pruned A1 ranges passed verbatim');
+  const cachedStu = ctx.uwGetExternalTabCache_('GRAD_ID', 'Students');
+  assert.strictEqual(cachedStu.length, 1);
+  assert.strictEqual(cachedStu[0].Email, 'stu@uw.edu');
+
+  const timing = ctx.uwTimingReport_();
+  assert(timing.reads.some(r => r.batched === true && r.tab.includes('Master batchGet')), 'Timing records batched Master read');
+  ctx.uwLoadReadsStop_();
+
+  // Error fallback invalidates title cache and returns ok: false
+  ctx.uwLoadReadsStart_();
+  ctx.Sheets.Spreadsheets.Values.batchGet = () => { throw new Error('Simulated 400'); };
+  const errRes = ctx.uwLoadReadsPreload_('GRAD_ID', ['Students']);
+  assert.strictEqual(errRes.ok, false);
+  ctx.uwLoadReadsStop_();
+});
+
+test('AX2-TA3: Extended ?timing=1 wired into StudentProfilePage, CurationPage, StudentApplyPage and their services', () => {
+  ['StudentProfilePage.html', 'CurationPage.html', 'StudentApplyPage.html'].forEach(file => {
+    const html = readApp(file);
+    assert(html.includes('getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt)'), file + ' embeds timing script');
+    assert(html.includes('window.uwShowLoadTiming'), file + ' invokes uwShowLoadTiming');
+  });
+  assert(readApp('EvaluationBridge.gs').includes('profile.timing = typeof uwTimingReport_'), 'getUnifiedStudentProfile returns timing');
+  assert(readApp('StudentProgressService.gs').includes('dir.timing = typeof uwTimingReport_'), 'getUnifiedStudentDirectory returns timing');
+  assert(readApp('FacultyUpdateService.gs').includes('timing: typeof uwTimingReport_'), 'getCurationQueueData returns timing');
+  assert(readApp('StudentAppService.gs').includes('timing: isAdmin && typeof uwTimingReport_'), 'getStudentApplicationData returns timing for admins');
+});
+
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' TA ALLOCATION WAVE AX TESTS PASSED.')));
 process.exit(failed ? 1 : 0);

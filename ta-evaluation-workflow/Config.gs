@@ -68,12 +68,19 @@ var LOADING_CONFIG_ = false;
 const CONFIG_SCRIPT_CACHE_KEY_ = 'ta_eval_config_v1';
 const CONFIG_SCRIPT_CACHE_TTL_SEC_ = 300;
 
+const MASTER_COLS_CACHE_KEY_ = 'TA_EVAL_MASTER_COLS_V1';
+const MASTER_COLS_CACHE_TTL_SEC_ = 3600;
+
 function invalidateConfigCache_() {
   CONFIG_CACHE_ = null;
+  MASTER_COLS_ = null;
   try {
     if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
       const cache = CacheService.getScriptCache();
-      if (cache && typeof cache.remove === 'function') cache.remove(CONFIG_SCRIPT_CACHE_KEY_);
+      if (cache && typeof cache.remove === 'function') {
+        cache.remove(CONFIG_SCRIPT_CACHE_KEY_);
+        cache.remove(MASTER_COLS_CACHE_KEY_);
+      }
     }
   } catch (e) {}
 }
@@ -242,13 +249,32 @@ function getLogsSheet_() { return getSheetCached_(CONFIG.LOGS_SHEET_NAME); }
 function getDeadLetterSheet_() { return getSheetCached_(CONFIG.DEAD_LETTER_SHEET_NAME); }
 function getSettingsSheet_() { return getSheetCached_(CONFIG.SETTINGS_SHEET_NAME); }
 
-/* Header name -> 0-based column index for TA_Evaluations, read once per request. */
+/* Header name -> 0-based column index for TA_Evaluations, cached in memory & ScriptCache (Wave AX Part 2). */
 function masterColumns_() {
   if (MASTER_COLS_) return MASTER_COLS_;
+  let cache = null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      cache = CacheService.getScriptCache();
+      const raw = cache && typeof cache.get === 'function' ? cache.get(MASTER_COLS_CACHE_KEY_) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.Secure_Token !== undefined) {
+          MASTER_COLS_ = parsed;
+          return MASTER_COLS_;
+        }
+      }
+    }
+  } catch (_) {}
   const sheet = getMasterSheet_();
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   MASTER_COLS_ = {};
   headers.forEach(function(h, i) { MASTER_COLS_[h] = i; });
+  try {
+    if (cache && typeof cache.put === 'function') {
+      cache.put(MASTER_COLS_CACHE_KEY_, JSON.stringify(MASTER_COLS_), MASTER_COLS_CACHE_TTL_SEC_);
+    }
+  } catch (_) {}
   return MASTER_COLS_;
 }
 

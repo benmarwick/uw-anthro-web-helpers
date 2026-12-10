@@ -694,7 +694,9 @@
     var loadBtn = document.getElementById('load');
     uwSetBtnBusy(loadBtn, true, 'Loading…');
     if (!keepMsg) say('Loading…');
+    var askedAt = Date.now();
     return call('releasePageData', code).then(function (d) {
+      var arrivedAt = Date.now();
       LAST_DATA = d;
       if (!keepMsg) say('');
       document.getElementById('releaseInfo').textContent = d.releaseDate ? 'Planned release date: ' + d.releaseDate : '';
@@ -760,6 +762,10 @@
       if (advYrInp && !advYrInp.value) {
         var mYr = String(q() || '').match(/(\d{4})$/);
         advYrInp.value = mYr ? mYr[1] : String(new Date().getFullYear());
+      }
+      if (window.uwShowLoadTiming && d && d.timing) {
+        window.UW_LAST_LOAD_DATA = d;
+        window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
       }
       if (rr) rr.onclick = function () {
         var btn = this;
@@ -1166,5 +1172,6 @@
   renderReleaseHandoff(q());
   if (q()) load(false);
 </script>
+<?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

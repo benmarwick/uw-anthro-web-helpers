@@ -392,8 +392,18 @@ function advBuildTodosAndNotes_(todoRows, noteRows, studentsRows, taAppBaseUrl) 
 }
 
 function getGpaTodosPageData() {
+  if (typeof gprTimingStart_ === 'function') gprTimingStart_();
+  const markStep = typeof gprTimingMark_ === 'function' ? gprTimingMark_ : function() {};
   const actor = assertAdminOrGpc_();
   const S = C_().SHEETS;
+  if (typeof batchReadTables_ === 'function') {
+    const batchSpec = {};
+    batchSpec[S.STUDENTS] = 'A:T';
+    batchSpec[S.GPA_MEETING_NOTES] = '';
+    batchSpec[S.GPA_TODO_ITEMS] = '';
+    batchReadTables_(batchSpec);
+  }
+  markStep('Batch preload');
   const todoRows = advReadTableSafe_(S.GPA_TODO_ITEMS);
   const noteRows = advReadTableSafe_(S.GPA_MEETING_NOTES);
   let stuRows = [];
@@ -417,7 +427,8 @@ function getGpaTodosPageData() {
     deletedNotes: list.deletedNotes,
     studentsList: list.studentsList,
     sheetUrl: sheetUrl,
-    mygradListUrl: ADV_MYGRAD_LIST_URL_
+    mygradListUrl: ADV_MYGRAD_LIST_URL_,
+    timing: typeof gprTimingReport_ === 'function' ? gprTimingReport_() : null
   };
 }
 

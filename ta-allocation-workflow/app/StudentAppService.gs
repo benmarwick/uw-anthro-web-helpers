@@ -691,18 +691,34 @@ function lookupStudentFromGradReview_(email, activeCycleId) {
 
   // 1. Primary source: Graduate Review `Students` tab (read-only)
   try {
-    const ss = SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID);
-    const sh = ss.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
-    if (sh && sh.getLastRow() >= 2) {
-      const data = sh.getDataRange().getValues();
-      const headers = data[0].map(function (h) { return String(h || '').trim(); });
-      const emIdx = headers.indexOf('Email');
-      if (emIdx !== -1) {
-        for (let i = 1; i < data.length; i++) {
-          if (String(data[i][emIdx] || '').trim().toLowerCase() === target) {
-            const obj = {};
-            headers.forEach(function (h, c) { obj[h] = data[i][c]; });
-            return enrichRosterProfile_(obj, 'GRAD_REVIEW');
+    const grId = settings.GRAD_REVIEW_SPREADSHEET_ID;
+    const grStudentsTab = settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students';
+    let cachedGr = (typeof uwGetExternalTabCache_ === 'function' && grId)
+      ? uwGetExternalTabCache_(grId, grStudentsTab)
+      : null;
+    if (!cachedGr && grId && typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(grId, [{ tab: grStudentsTab, range: 'A:T' }], { label: 'Graduate Review' });
+      cachedGr = typeof uwGetExternalTabCache_ === 'function' ? uwGetExternalTabCache_(grId, grStudentsTab) : null;
+    }
+    if (Array.isArray(cachedGr)) {
+      const hit = cachedGr.find(function (row) {
+        return String((row && row.Email) || '').trim().toLowerCase() === target;
+      });
+      if (hit) return enrichRosterProfile_(hit, 'GRAD_REVIEW');
+    } else {
+      const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(grId, 'Graduate Review') : SpreadsheetApp.openById(grId));
+      const sh = ss.getSheetByName(grStudentsTab);
+      if (sh && sh.getLastRow() >= 2) {
+        const data = sh.getDataRange().getValues();
+        const headers = data[0].map(function (h) { return String(h || '').trim(); });
+        const emIdx = headers.indexOf('Email');
+        if (emIdx !== -1) {
+          for (let i = 1; i < data.length; i++) {
+            if (String(data[i][emIdx] || '').trim().toLowerCase() === target) {
+              const obj = {};
+              headers.forEach(function (h, c) { obj[h] = data[i][c]; });
+              return enrichRosterProfile_(obj, 'GRAD_REVIEW');
+            }
           }
         }
       }
@@ -1455,9 +1471,26 @@ function computeSubmissionLateInfo_(submittedAt, dueDate) {
 function getStudentApplicationData(requestedCycleId) {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
+    if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+    const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
     const email = assertUwUser_();
     const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
     const settings = getSettings_();
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(null, [
+        CONFIG.TABS.CYCLES,
+        CONFIG.TABS.COURSES,
+        CONFIG.TABS.CRITERIA_CATALOG,
+        CONFIG.TABS.COURSE_CRITERIA_MAP,
+        CONFIG.TABS.STUDENT_TA_HISTORY,
+        CONFIG.TABS.APPLICATIONS,
+        CONFIG.TABS.APPLICATION_ELIGIBILITY,
+        CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL,
+        CONFIG.TABS.STUDENT_FUNDING_LEDGER,
+        CONFIG.TABS.INCOMING_STUDENTS
+      ], { label: 'Master batchGet (Apply)' });
+    }
+    markStep('Master preload');
     let allCycles = [];
     try { allCycles = readTabObjects_(CONFIG.TABS.CYCLES); } catch (e) {}
     const targetInfo = resolveApplicationTargetCycle_(requestedCycleId, isAdmin, settings, allCycles);
@@ -1546,7 +1579,8 @@ function getStudentApplicationData(requestedCycleId) {
       provenanceById: resolved.provenanceById,
       transcriptConfirmItems: resolved.transcriptConfirmItems,
       verifiedFunding: verifiedFunding,
-      links: ase.links
+      links: ase.links,
+      timing: isAdmin && typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null
     };
   } finally {
     if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
@@ -3184,6 +3218,29 @@ function buildWorkbenchData_(cycleId) {
   } catch (e) {}
 
   markStep('Start-up and assignment status sync');
+  // Wave AX Part 2: Batch-preload all Master tabs needed by Workbench in ONE Sheets v4 batchGet call.
+  if (typeof uwLoadReadsPreload_ === 'function') {
+    uwLoadReadsPreload_(null, [
+      CONFIG.TABS.CYCLES,
+      CONFIG.TABS.SETTINGS,
+      CONFIG.TABS.APPLICATIONS,
+      CONFIG.TABS.APPLICATION_ELIGIBILITY,
+      CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS,
+      CONFIG.TABS.ASSIGNMENTS,
+      CONFIG.TABS.RANKED_APPLICANTS,
+      CONFIG.TABS.OFFERS_HISTORY,
+      CONFIG.TABS.ANNUAL_OFFERS,
+      CONFIG.TABS.STUDENT_FUNDING_LEDGER,
+      CONFIG.TABS.COURSES,
+      CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL,
+      CONFIG.TABS.INCOMING_STUDENTS,
+      CONFIG.TABS.STUDENT_TA_HISTORY,
+      CONFIG.TABS.AUDIT_LOG,
+      CONFIG.TABS.JOB_DESCRIPTIONS,
+      CONFIG.TABS.MID_QUARTER_CHECKINS,
+      CONFIG.TABS.ASSIGNMENT_DECISION_LOG
+    ], { label: 'Master batchGet (Workbench)' });
+  }
   const allCycleApplications = readTabObjects_(CONFIG.TABS.APPLICATIONS).filter(function (a) {
     return String(a.Cycle_ID) === String(targetCycle);
   });
@@ -3366,16 +3423,30 @@ function buildWorkbenchData_(cycleId) {
   } catch (e) {}
   let gradStudentsRows = [];
   try {
-    const grSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.GRAD_REVIEW_SPREADSHEET_ID, 'Graduate Review') : SpreadsheetApp.openById(settings.GRAD_REVIEW_SPREADSHEET_ID));
-    const grSh = grSs.getSheetByName(settings.GRAD_REVIEW_STUDENTS_SHEET);
-    if (grSh && grSh.getLastRow() >= 2) {
-      const data = grSh.getDataRange().getValues();
-      const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
-      gradStudentsRows = data.map(function (r) {
-        const obj = {};
-        hdrs.forEach(function (h, i) { obj[h] = r[i]; });
-        return obj;
-      });
+    const grId = settings.GRAD_REVIEW_SPREADSHEET_ID;
+    const grStudentsTab = settings.GRAD_REVIEW_STUDENTS_SHEET || 'Students';
+    let cachedGr = (typeof uwGetExternalTabCache_ === 'function' && grId)
+      ? uwGetExternalTabCache_(grId, grStudentsTab)
+      : null;
+    if (!cachedGr && grId && typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(grId, [{ tab: grStudentsTab, range: 'A:T' }], { label: 'Graduate Review' });
+      cachedGr = typeof uwGetExternalTabCache_ === 'function' ? uwGetExternalTabCache_(grId, grStudentsTab) : null;
+    }
+    if (Array.isArray(cachedGr)) {
+      gradStudentsRows = cachedGr;
+    } else {
+      const grSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(grId, 'Graduate Review') : SpreadsheetApp.openById(grId));
+      const grSh = grSs.getSheetByName(grStudentsTab);
+      if (grSh && grSh.getLastRow() >= 2) {
+        const data = grSh.getDataRange().getValues();
+        const hdrs = data.shift().map(function (h) { return String(h || '').trim(); });
+        gradStudentsRows = data.map(function (r) {
+          const obj = {};
+          hdrs.forEach(function (h, i) { obj[h] = r[i]; });
+          return obj;
+        });
+        if (typeof uwSetExternalTabCache_ === 'function' && grId) uwSetExternalTabCache_(grId, grStudentsTab, gradStudentsRows);
+      }
     }
   } catch (e) {}
   markStep('Fill counts, courses, transcripts and Graduate Review roster');

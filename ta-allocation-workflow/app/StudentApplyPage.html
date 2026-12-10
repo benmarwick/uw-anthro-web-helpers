@@ -1504,7 +1504,9 @@
       });
     }
 
+    const applyAskedAt = Date.now();
     google.script.run.withSuccessHandler(d => {
+      const applyArrivedAt = Date.now();
       APP = d;
       const loadedCid = (d && d.cycle && d.cycle.Cycle_ID) || REQUESTED_CYCLE_ID;
       const loadedYearName = typeof uwYearName === 'function' ? uwYearName(loadedCid) : loadedCid;
@@ -1619,6 +1621,10 @@
         mainEl.addEventListener('input', () => { clearStepValidationErrors(); scheduleLocalDraftSave(); });
         mainEl.addEventListener('change', () => { clearStepValidationErrors(); scheduleLocalDraftSave(); });
       }
+      if (window.uwShowLoadTiming && d && d.timing) {
+        window.UW_LAST_LOAD_DATA = d;
+        window.uwShowLoadTiming(d.timing, applyAskedAt, applyArrivedAt, Date.now());
+      }
     }).withFailureHandler(err => {
       document.getElementById('saveIndicator').textContent = 'Load failed';
       document.getElementById('criteriaList').innerHTML = '<p class="muted">Could not load eligibility criteria.</p>';
@@ -1633,5 +1639,6 @@
       notifyToast('Error loading application: ' + errMsg, { type: 'bad' });
     }).getStudentApplicationData(REQUESTED_CYCLE_ID || null);
   </script>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

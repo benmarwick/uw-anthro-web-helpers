@@ -114,15 +114,15 @@ test('AX1-TE1: getConfig_ caches Settings in CacheService, preserves SEC-02 pinn
   assert.strictEqual(c3.ADMIN_EMAIL, 'pinned-gpc@uw.edu', 'Tampered cache cannot override SEC-02 pinned keys');
   assert.strictEqual(c3.REMINDER_INTERVAL_DAYS, 9);
 
-  // invalidateConfigCache_ clears CacheService too
+  // invalidateConfigCache_ clears CacheService too (config + master columns cache)
   ctx.invalidateConfigCache_();
-  assert.strictEqual(cache.removes, 1);
+  assert.strictEqual(cache.removes, 2);
   ctx.getConfig_();
   assert.strictEqual(settingsSheetReads, 2, 'Re-reads Settings after invalidateConfigCache_');
 
   // onEdit on Settings tab clears cache
   ctx.onEdit({ range: { getSheet: () => ({ getName: () => 'Settings' }) } });
-  assert.strictEqual(cache.removes, 2);
+  assert.strictEqual(cache.removes, 4);
 });
 
 // ---------------------------------------------------------------------------
@@ -158,7 +158,7 @@ test('AX1-TE3: WebApp & Security avoid redundant master sheet reads and flush in
   const webSrc = readFile('WebApp.gs');
   const secSrc = readFile('Security.gs');
 
-  assert(webSrc.includes('const masterRows = readMasterRows_();'), 'handleRequest_ reads master rows once');
+  assert(webSrc.includes('const getMasterRowsLazy = function()'), 'handleRequest_ reads master rows lazily only when needed');
   assert(webSrc.includes('{ skipFlush: true }'), 'doGet passes { skipFlush: true } to avoid flush during page render');
   assert(webSrc.includes('if (!opts || opts.flush !== false)'), 'updateRow_ respects opts.flush === false');
   const saveDraftBody = webSrc.slice(webSrc.indexOf('function saveDraftData('), webSrc.indexOf('function loadDraftData('));
@@ -168,6 +168,113 @@ test('AX1-TE3: WebApp & Security avoid redundant master sheet reads and flush in
   assert(secSrc.includes('Array.isArray(requiredAction)'), 'loadAuthorizedRow_ accepts array of allowed stages in one call');
   assert(webSrc.includes('function findRowByPriorToken_(token, masterRows)'), 'findRowByPriorToken_ reuses masterRows');
   assert(webSrc.includes('if (normEmail_(profEmail) !== email && normEmail_(taEmail) !== email) continue;'), 'findOpenRowsForActiveUser_ filters by status and email before JSON.parse');
+});
+
+// ===========================================================================
+// Wave AX Part 2: Sheets v4 manifest + O(1) CacheService / TextFinder token lookup
+// ===========================================================================
+test('AX2-TE1: appsscript.json enables Sheets v4 advanced service with zero new OAuth scopes', () => {
+  const manifest = JSON.parse(readFile('appsscript.json'));
+  const svcs = (manifest.dependencies && manifest.dependencies.enabledAdvancedServices) || [];
+  const sheetsSvc = svcs.find(s => s.userSymbol === 'Sheets' && s.serviceId === 'sheets' && s.version === 'v4');
+  assert(sheetsSvc, 'Sheets v4 advanced service declared in TA Evaluation appsscript.json');
+  assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'spreadsheets scope already present');
+});
+
+test('AX2-TE2: findRowByToken_ uses O(1) ScriptCache row index and TextFinder on Secure_Token column without full getDataRange scans', () => {
+  const cache = makeFakeCache();
+  const tokA = '11111111-1111-4111-8111-111111111111';
+  const tokB = '22222222-2222-4222-8222-222222222222';
+  const headers = ['Evaluation_ID', 'Course_Code', 'Term', 'Prof_Name', 'Prof_Email', 'TA_Name', 'TA_Email', 'Status', 'Created_Date', 'Completed_Date', 'Last_Action_Date', 'Reminder_Count', 'Secure_Token', 'Token_Expiry', 'Data_Payload', 'Final_PDF_Link', 'Final_PDF_File_ID', 'Payload_Version'];
+  const rows = [
+    headers,
+    ['EV-1', 'ANTH 101', 'Autumn 2026', 'Prof A', 'profa@uw.edu', 'TA A', 'taa@uw.edu', 'PROF_EVAL_PENDING', '', '', '', 0, tokA, '2027-01-01', '{"k":"v"}', '', '', 1],
+    ['EV-2', 'ANTH 202', 'Autumn 2026', 'Prof B', 'profb@uw.edu', 'TA B', 'tab@uw.edu', 'TA_RESPONSE_PENDING', '', '', '', 0, tokB, '2027-01-01', '{"k2":"v2"}', '', '', 1]
+  ];
+
+  let fullScanCalls = 0;
+  let textFinderCalls = 0;
+  let singleRowReads = 0;
+
+  const mockSheet = {
+    getLastRow: () => rows.length,
+    getLastColumn: () => headers.length,
+    getDataRange: () => ({
+      getValues: () => { fullScanCalls++; return rows.map(r => r.slice()); }
+    }),
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => {
+        if (nr === 1 && r > 1) singleRowReads++;
+        const out = [];
+        for (let i = 0; i < (nr || 1); i++) {
+          out.push(rows[r - 1 + i].slice(c - 1, c - 1 + (nc || 1)));
+        }
+        return out;
+      },
+      createTextFinder: (needle) => {
+        textFinderCalls++;
+        assert.strictEqual(c, headers.indexOf('Secure_Token') + 1, 'TextFinder runs strictly on Secure_Token column');
+        return {
+          matchEntireCell: () => ({
+            matchCase: () => ({
+              findNext: () => {
+                for (let idx = r - 1; idx < r - 1 + nr; idx++) {
+                  if (rows[idx][c - 1] === needle) return { getRow: () => idx + 1 };
+                }
+                return null;
+              }
+            })
+          })
+        };
+      }
+    })
+  };
+
+  const ctx = {
+    console, Date, JSON, Object, Array, String, Number, Boolean, Math, RegExp, Error,
+    CacheService: { getScriptCache: () => cache },
+    SpreadsheetApp: { flush: () => {} },
+    MASTER_COLS_: null,
+    getMasterSheet_: () => mockSheet,
+    masterColumns_: () => {
+      const m = {};
+      headers.forEach((h, i) => { m[h] = i; });
+      return m;
+    },
+    isTokenShape_: (t) => /^[0-9a-f-]{36}$/i.test(String(t || ''))
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readFile('WebApp.gs'), ctx);
+
+  // 1. Cache miss -> TextFinder on Secure_Token + 1 single-row read (0 full scans!)
+  const hit1 = ctx.findRowByToken_(tokB);
+  assert(hit1 && hit1.evaluationId === 'EV-2' && hit1.rowNum === 3, 'Found EV-2 at row 3');
+  assert.strictEqual(fullScanCalls, 0, 'Zero full-sheet scans on cache miss');
+  assert.strictEqual(textFinderCalls, 1, 'TextFinder called once on cache miss');
+  assert.strictEqual(singleRowReads, 1, 'Single-row read called once');
+  assert(cache.store['tok_' + tokB], 'Row index cached under tok_<token>');
+
+  // 2. Cache hit -> 1 single-row read, 0 TextFinder, 0 full scans!
+  const hit2 = ctx.findRowByToken_(tokB);
+  assert(hit2 && hit2.evaluationId === 'EV-2' && hit2.rowNum === 3);
+  assert.strictEqual(fullScanCalls, 0, 'Zero full-sheet scans on cache hit');
+  assert.strictEqual(textFinderCalls, 1, 'Zero additional TextFinder calls on cache hit');
+  assert.strictEqual(singleRowReads, 2, 'Only 1 single-row read on cache hit');
+
+  // 3. Stale cached row (sheet sorted: swap row 2 and row 3) -> evicts & re-finds via TextFinder!
+  const tmp = rows[1];
+  rows[1] = rows[2];
+  rows[2] = tmp;
+  const hit3 = ctx.findRowByToken_(tokB);
+  assert(hit3 && hit3.evaluationId === 'EV-2' && hit3.rowNum === 2, 'Self-healed after sheet sort to row 2');
+  assert.strictEqual(fullScanCalls, 0, 'Still zero full-sheet scans even after sort');
+  assert.strictEqual(textFinderCalls, 2, 'TextFinder re-located moved row');
+  assert.strictEqual(JSON.parse(cache.store['tok_' + tokB]).rowNum, 2, 'Cache updated to new rowNum');
+
+  // 4. Unknown token -> TextFinder returns null immediately with 0 full scans
+  const miss = ctx.findRowByToken_('99999999-9999-4999-8999-999999999999');
+  assert.strictEqual(miss, null);
+  assert.strictEqual(fullScanCalls, 0, 'Unknown token requires 0 full-sheet scans');
 });
 
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' TA EVALUATION WAVE AX TESTS PASSED.')));

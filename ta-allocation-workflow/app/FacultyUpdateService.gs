@@ -94,6 +94,15 @@ function getFacultyUpdateData() {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
     const email = assertUwUser_();
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(null, [
+        CONFIG.TABS.CYCLES,
+        CONFIG.TABS.COURSES,
+        CONFIG.TABS.CRITERIA_CATALOG,
+        CONFIG.TABS.COURSE_CRITERIA_MAP,
+        CONFIG.TABS.FACULTY_REQUESTS
+      ], { label: 'Master batchGet (Faculty Update)' });
+    }
     const cycle = getActiveCycleRow_();
     // Wave AX Part 1: Faculty Update only needs Part II courses/criteria/links (no DocumentApp.openById or Cycle_Snapshots).
     const ase = typeof buildAsePart2Data_ === 'function'
@@ -512,17 +521,35 @@ function checkForecastCoverage_(courses, mapRows, forecastRows) {
 
 function readLiveForecastRows_() {
   const settings = getSettings_();
+  const ssId = settings.FORECAST_SPREADSHEET_ID;
+  const tabName = settings.FORECAST_SHEET_NAME;
+  if (typeof uwGetExternalTabCache_ === 'function' && ssId && tabName) {
+    const cached = uwGetExternalTabCache_(ssId, tabName);
+    if (cached) return cached;
+  }
+  if (ssId && tabName && typeof uwLoadReadsPreload_ === 'function') {
+    uwLoadReadsPreload_(ssId, [tabName], { label: 'Course forecast' });
+    if (typeof uwGetExternalTabCache_ === 'function') {
+      const preloaded = uwGetExternalTabCache_(ssId, tabName);
+      if (preloaded) return preloaded;
+    }
+  }
   try {
-    const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(settings.FORECAST_SPREADSHEET_ID, 'Course forecast') : SpreadsheetApp.openById(settings.FORECAST_SPREADSHEET_ID));
-    const sh = ss.getSheetByName(settings.FORECAST_SHEET_NAME);
-    if (!sh || sh.getLastRow() < 2) return [];
+    const ss = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'Course forecast') : SpreadsheetApp.openById(ssId));
+    const sh = ss.getSheetByName(tabName);
+    if (!sh || sh.getLastRow() < 2) {
+      if (typeof uwSetExternalTabCache_ === 'function' && ssId && tabName) uwSetExternalTabCache_(ssId, tabName, []);
+      return [];
+    }
     const data = sh.getDataRange().getValues();
     const headers = data.shift().map(function (h) { return String(h || '').trim(); });
-    return data.map(function (r) {
+    const rows = data.map(function (r) {
       const obj = {};
       headers.forEach(function (h, i) { obj[h] = r[i]; });
       return obj;
     });
+    if (typeof uwSetExternalTabCache_ === 'function' && ssId && tabName) uwSetExternalTabCache_(ssId, tabName, rows);
+    return rows;
   } catch (e) {
     return [];
   }
@@ -555,53 +582,73 @@ function latestAseSnapshotForYear_(snapshotRows, cycleId) {
  * (the year it publishes), not always the live year.
  */
 function getCurationQueueData(cycleId) {
-  const email = assertAdmin_();
-  const cycle = getCycleRowOrActive_(cycleId);
-  const settings = getSettings_();
-  const courses = readTabObjects_(CONFIG.TABS.COURSES);
-  const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
-  const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
-  const requests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
-    return String(r.Cycle_ID || '') === String(cycle.Cycle_ID);
-  });
-
-  const courseByCode = {};
-  courses.forEach(function (c) { courseByCode[normalizeCourseCodeSimple_(c.Course_Code)] = c; });
-
-  const facultyReviewDue = String((cycle && cycle.Faculty_Review_Due) || '').trim();
-  const enrichedRequests = requests.map(function (req) {
-    const current = courseByCode[normalizeCourseCodeSimple_(req.Course_Code)] || null;
-    const submittedAt = normalizeIsoTimestamp_(req.Submitted_At);
-    const reviewedAt = normalizeIsoTimestamp_(req.Reviewed_At);
-    const lateInfo = computeFacultyRequestLateInfo_(submittedAt, facultyReviewDue);
-    return Object.assign({}, req, {
-      Submitted_At: submittedAt,
-      Reviewed_At: reviewedAt,
-      isLate: lateInfo.isLate,
-      submittedLateLabel: lateInfo.submittedLateLabel,
-      currentCourse: current
-    });
-  });
-
-  const coverage = checkForecastCoverage_(courses, mapRows, readLiveForecastRows_());
-  const criteriaBySubfield = buildCriteriaBySubfield_(catalog, mapRows);
-  const snapshotRows = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS);
-  const latestSnapshot = latestAseSnapshotForYear_(snapshotRows, cycle.Cycle_ID);
-
-  return {
-    viewerEmail: email,
-    cycle: cycle,
-    latestSnapshot: latestSnapshot,
-    requests: enrichedRequests,
-    courses: courses,
-    criteriaBySubfield: criteriaBySubfield,
-    forecastCoverage: coverage,
-    masterLinks: {
-      timesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
-      part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : '',
-      forecastUrl: 'https://docs.google.com/spreadsheets/d/' + settings.FORECAST_SPREADSHEET_ID + '/edit'
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    if (typeof uwTimingStart_ === 'function') uwTimingStart_();
+    const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
+    const email = assertAdmin_();
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(null, [
+        CONFIG.TABS.CYCLES,
+        CONFIG.TABS.COURSES,
+        CONFIG.TABS.CRITERIA_CATALOG,
+        CONFIG.TABS.COURSE_CRITERIA_MAP,
+        CONFIG.TABS.FACULTY_REQUESTS,
+        CONFIG.TABS.CYCLE_SNAPSHOTS
+      ], { label: 'Master batchGet (Curation)' });
     }
-  };
+    markStep('Master preload');
+    const cycle = getCycleRowOrActive_(cycleId);
+    const settings = getSettings_();
+    const courses = readTabObjects_(CONFIG.TABS.COURSES);
+    const catalog = readTabObjects_(CONFIG.TABS.CRITERIA_CATALOG);
+    const mapRows = readTabObjects_(CONFIG.TABS.COURSE_CRITERIA_MAP);
+    const requests = readTabObjects_(CONFIG.TABS.FACULTY_REQUESTS).filter(function (r) {
+      return String(r.Cycle_ID || '') === String(cycle.Cycle_ID);
+    });
+
+    const courseByCode = {};
+    courses.forEach(function (c) { courseByCode[normalizeCourseCodeSimple_(c.Course_Code)] = c; });
+
+    const facultyReviewDue = String((cycle && cycle.Faculty_Review_Due) || '').trim();
+    const enrichedRequests = requests.map(function (req) {
+      const current = courseByCode[normalizeCourseCodeSimple_(req.Course_Code)] || null;
+      const submittedAt = normalizeIsoTimestamp_(req.Submitted_At);
+      const reviewedAt = normalizeIsoTimestamp_(req.Reviewed_At);
+      const lateInfo = computeFacultyRequestLateInfo_(submittedAt, facultyReviewDue);
+      return Object.assign({}, req, {
+        Submitted_At: submittedAt,
+        Reviewed_At: reviewedAt,
+        isLate: lateInfo.isLate,
+        submittedLateLabel: lateInfo.submittedLateLabel,
+        currentCourse: current
+      });
+    });
+
+    const coverage = checkForecastCoverage_(courses, mapRows, readLiveForecastRows_());
+    markStep('Course forecast coverage');
+    const criteriaBySubfield = buildCriteriaBySubfield_(catalog, mapRows);
+    const snapshotRows = readTabObjects_(CONFIG.TABS.CYCLE_SNAPSHOTS);
+    const latestSnapshot = latestAseSnapshotForYear_(snapshotRows, cycle.Cycle_ID);
+
+    return {
+      viewerEmail: email,
+      cycle: cycle,
+      latestSnapshot: latestSnapshot,
+      requests: enrichedRequests,
+      courses: courses,
+      criteriaBySubfield: criteriaBySubfield,
+      forecastCoverage: coverage,
+      masterLinks: {
+        timesheetUrl: 'https://docs.google.com/spreadsheets/d/' + settings.MASTER_TIMESHEET_ID + '/edit',
+        part1DocUrl: settings.PART1_DOC_ID ? 'https://docs.google.com/document/d/' + settings.PART1_DOC_ID + '/edit' : '',
+        forecastUrl: 'https://docs.google.com/spreadsheets/d/' + settings.FORECAST_SPREADSHEET_ID + '/edit'
+      },
+      timing: typeof uwTimingReport_ === 'function' ? uwTimingReport_() : null
+    };
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
 }
 
 /** The five things an instructor can propose for a course: the request column, the course column and the words shown. */

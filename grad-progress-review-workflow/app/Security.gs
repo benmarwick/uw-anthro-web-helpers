@@ -107,7 +107,10 @@ function gpcRecusedCacheKey_(gpc) {
   return 'gpr_gpc_recused_reviews_v1_' + normEmail_(gpc);
 }
 
+var GPC_RECUSED_MEM_ = {};
+
 function clearGpcRecusedCache_() {
+  GPC_RECUSED_MEM_ = {};
   try {
     const gpc = normEmail_(C_().GPC_EMAIL);
     if (!gpc) return;
@@ -122,6 +125,7 @@ function clearGpcRecusedCache_() {
 
 function gpcRecusedReviewStudentsMap_(gpc) {
   const key = gpcRecusedCacheKey_(gpc);
+  if (GPC_RECUSED_MEM_[key]) return GPC_RECUSED_MEM_[key];
   let cache = null;
   try {
     if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
@@ -129,7 +133,10 @@ function gpcRecusedReviewStudentsMap_(gpc) {
       const cached = cache && typeof cache.get === 'function' ? cache.get(key) : null;
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          GPC_RECUSED_MEM_[key] = parsed;
+          return parsed;
+        }
       }
     }
   } catch (e) {}
@@ -145,6 +152,7 @@ function gpcRecusedReviewStudentsMap_(gpc) {
           if (se) map[se] = 1;
         }
       }
+      GPC_RECUSED_MEM_[key] = map;
       try { if (cache && typeof cache.put === 'function') cache.put(key, JSON.stringify(map), 300); } catch (ce) {}
     } catch (e) {}
   }

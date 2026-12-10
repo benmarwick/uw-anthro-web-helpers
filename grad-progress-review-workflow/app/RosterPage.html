@@ -1592,7 +1592,9 @@
       setBtnBusy('refreshRosterBtn', true);
       setInlineMsg('refreshMsg', 'Refreshing…', 'busy');
     }
+    var askedAt = Date.now();
     return call('rosterPageData', q()).then(function (c) {
+      var arrivedAt = Date.now();
       if (LAST_QUARTER_FOR_FRESH && c.quarter && LAST_QUARTER_FOR_FRESH !== c.quarter) {
         ['saveDates', 'resetDates', 'getReg', 'getTs', 'preview', 'import', 'review', 'launch', 'reissue', 'addCoInstructor'].forEach(function (k) {
           delete CLIENT_FRESH[k];
@@ -1663,6 +1665,10 @@
       }
       applyAllButtonFreshness();
       updateNextStepHighlight();
+      if (window.uwShowLoadTiming && c && c.timing) {
+        window.UW_LAST_LOAD_DATA = c;
+        window.uwShowLoadTiming(c.timing, askedAt, arrivedAt, Date.now());
+      }
       if (manualRefresh === true) {
         setBtnBusy('refreshRosterBtn', false);
         var refMsg = 'Refreshed ' + (c.quarterLabel || c.quarter || '') + ' (' + rows.length + ' page(s)).';
@@ -2123,5 +2129,6 @@
   loadPages();
 </script>
   <div id="rosterTooltip" style="display:none" aria-hidden="true"></div>
+  <?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

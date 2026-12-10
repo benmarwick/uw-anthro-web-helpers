@@ -784,10 +784,25 @@ function notSubmittedForReviewer_(quarter, mine, students, w) {
 }
 
 function releasePageData(quarter) {
+  if (typeof gprTimingStart_ === 'function') gprTimingStart_();
+  const markStep = typeof gprTimingMark_ === 'function' ? gprTimingMark_ : function() {};
   const email = activeEmail_();
+  const S = C_().SHEETS;
+  if (typeof batchReadTables_ === 'function') {
+    const batchSpec = {};
+    batchSpec[S.STUDENTS] = 'A:T';
+    batchSpec[S.REVIEWS] = 'A:N';
+    batchSpec[S.ENROLLMENTS] = '';
+    batchSpec[S.REQUESTS] = '';
+    batchSpec[S.COMMENTS] = '';
+    batchSpec[S.FOLLOWUPS] = '';
+    batchSpec[S.RECORDS] = '';
+    batchSpec[S.SCHEDULE] = '';
+    batchReadTables_(batchSpec);
+  }
+  markStep('Batch preload');
   const mine = reviewableStudents_(email);
   if (!mine.length && !isGpc_(email) && !isAlternate_(email)) throw new Error('This page is for the Graduate Program Coordinator or alternate reviewer.');
-  const S = C_().SHEETS;
   const w = quarter ? cfWindowFor_(quarter) : null;
   const comments = readTable_(S.COMMENTS).filter(function(c) { return c.Quarter === quarter && mine.indexOf(normEmail_(c.Student_Email)) !== -1 && c.Status !== 'DRAFT'; });
   const students = {};
@@ -816,7 +831,8 @@ function releasePageData(quarter) {
       return { id: f.Followup_ID, student: (students[normEmail_(f.Student_Email)] || {}).Name || f.Student_Email, course: c.Course || '',
         note: c.Followup_Note || '', day: t.day, deadline: dateLong_(t.deadline), overdue: t.overdue };
     }),
-    records: recordsForReviewer_(email)
+    records: recordsForReviewer_(email),
+    timing: typeof gprTimingReport_ === 'function' ? gprTimingReport_() : null
   };
 }
 

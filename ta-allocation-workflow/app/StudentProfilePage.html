@@ -4544,13 +4544,21 @@
     }
 
     function loadProfile() {
+      const askedAt = Date.now();
       if (!TARGET_EMAIL) {
         const hdrName = document.getElementById('hdrName');
         if (hdrName) hdrName.textContent = 'Students';
         const mainEl = document.getElementById('main');
         if (mainEl) mainEl.innerHTML = '<div class="card"><span class="uw-spin" aria-hidden="true"></span>Loading the Students list...</div>';
         const runner = google.script.run
-          .withSuccessHandler(renderDirectoryPage)
+          .withSuccessHandler(function(d) {
+            const arrivedAt = Date.now();
+            renderDirectoryPage(d);
+            if (window.uwShowLoadTiming && d && d.timing) {
+              window.UW_LAST_LOAD_DATA = d;
+              window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
+            }
+          })
           .withFailureHandler(e => {
             const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load the student directory') : (e && e.message ? e.message : String(e));
             document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(plain) + '</div>';
@@ -4561,7 +4569,14 @@
         return;
       }
       google.script.run
-        .withSuccessHandler(renderProfile)
+        .withSuccessHandler(function(d) {
+          const arrivedAt = Date.now();
+          renderProfile(d);
+          if (window.uwShowLoadTiming && d && d.timing) {
+            window.UW_LAST_LOAD_DATA = d;
+            window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
+          }
+        })
         .withFailureHandler(e => {
           const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load this student profile') : (e && e.message ? e.message : String(e));
           document.getElementById('main').innerHTML = '<div class="card cf-alert">' + esc(plain) + '</div>';
@@ -4602,5 +4617,6 @@
     loadProfile();
   </script>
   <?!= getTaUiCommonScript_() ?>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

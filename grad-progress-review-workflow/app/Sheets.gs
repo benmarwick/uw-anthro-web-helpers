@@ -6,10 +6,114 @@ var SS_CACHE_ = null;
 var CONF_SS_CACHE_ = null;
 var SHEET_CACHE_ = {};
 var TABLE_CACHE_ = {};
+var TABLE_PRUNED_ = {};
 var HEADERS_CACHE_ = {};
 var HEADERS_CHECKED_ = {};   // used by AuditLog.gs, Logs.gs and DeadLetterQueue.gs
+var GPR_SHEET_META_MEM_ = null;
+var GPR_TIMING_ = null;
 
 const CELL_LIMIT_ = 45000; // Google Sheets cells hold at most 50,000 characters
+const GPR_SHEET_META_CACHE_KEY_ = 'GPR_SHEET_META_V1';
+const GPR_SHEET_META_TTL_SEC_ = 3600;
+
+/* ---- Load timing (Wave AX Part 2) ---- */
+function gprTimingStart_() {
+  const now = Date.now();
+  GPR_TIMING_ = { startedAt: now, lastMarkAt: now, marks: [], reads: [], opens: [] };
+}
+
+function gprTimingMark_(label) {
+  if (!GPR_TIMING_) return;
+  const now = Date.now();
+  GPR_TIMING_.marks.push({ label: label, ms: now - GPR_TIMING_.lastMarkAt });
+  GPR_TIMING_.lastMarkAt = now;
+}
+
+function gprTimingReport_() {
+  if (!GPR_TIMING_) return null;
+  return {
+    totalMs: Date.now() - GPR_TIMING_.startedAt,
+    marks: GPR_TIMING_.marks,
+    reads: GPR_TIMING_.reads,
+    opens: GPR_TIMING_.opens
+  };
+}
+
+function gprScriptCacheSafe_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      return CacheService.getScriptCache();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function gprInvalidateSheetMetaCache_() {
+  GPR_SHEET_META_MEM_ = null;
+  const cache = gprScriptCacheSafe_();
+  if (cache) {
+    try {
+      if (typeof cache.remove === 'function') cache.remove(GPR_SHEET_META_CACHE_KEY_);
+      else if (typeof cache.put === 'function') cache.put(GPR_SHEET_META_CACHE_KEY_, '', 1);
+    } catch (_) {}
+  }
+}
+
+function gprQuoteA1Tab_(tabName) {
+  return "'" + String(tabName || '').replace(/'/g, "''") + "'";
+}
+
+function gprGetSheetMetaForBatch_() {
+  if (GPR_SHEET_META_MEM_) return GPR_SHEET_META_MEM_;
+  const cache = gprScriptCacheSafe_();
+  if (cache) {
+    try {
+      const raw = cache.get(GPR_SHEET_META_CACHE_KEY_);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.byTitle) {
+          GPR_SHEET_META_MEM_ = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {}
+  }
+  if (typeof Sheets === 'undefined' || !Sheets || !Sheets.Spreadsheets || typeof Sheets.Spreadsheets.get !== 'function') {
+    return null;
+  }
+  const ssId = C_().SPREADSHEET_ID;
+  if (!ssId) return null;
+  try {
+    const meta = Sheets.Spreadsheets.get(ssId, { fields: 'sheets.properties(sheetId,title)' });
+    const byTitle = {};
+    const titles = [];
+    (meta && Array.isArray(meta.sheets) ? meta.sheets : []).forEach(function(s) {
+      const props = s && s.properties;
+      if (props && props.title) {
+        const t = String(props.title);
+        titles.push(t);
+        byTitle[t] = props.sheetId;
+      }
+    });
+    if (titles.length) {
+      const out = { titles: titles, byTitle: byTitle };
+      GPR_SHEET_META_MEM_ = out;
+      if (cache) {
+        try { cache.put(GPR_SHEET_META_CACHE_KEY_, JSON.stringify(out), GPR_SHEET_META_TTL_SEC_); } catch (_) {}
+      }
+      return out;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function getSheetIdFast_(name) {
+  const meta = gprGetSheetMetaForBatch_();
+  if (meta && meta.byTitle && Object.prototype.hasOwnProperty.call(meta.byTitle, name)) {
+    return meta.byTitle[name];
+  }
+  return getSheetCached_(name).getSheetId();
+}
 
 function getSpreadsheet_() {
   if (SS_CACHE_) return SS_CACHE_;
@@ -28,7 +132,11 @@ function getConfidentialSpreadsheet_() {
 function getSheetCached_(name) {
   if (SHEET_CACHE_[name]) return SHEET_CACHE_[name];
   const ss = name === C_().SHEETS.CONFIDENTIAL ? getConfidentialSpreadsheet_() : getSpreadsheet_();
-  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    if (name !== C_().SHEETS.CONFIDENTIAL) gprInvalidateSheetMetaCache_();
+  }
   SHEET_CACHE_[name] = sheet;
   return sheet;
 }
@@ -80,31 +188,149 @@ function headersOf_(name) {
   return headers;
 }
 
-/* All rows as objects keyed by header, each with _row (1-based sheet row). */
-function readTable_(name) {
-  if (TABLE_CACHE_[name]) return TABLE_CACHE_[name];
-  const sheet = getSheetCached_(name);
-  const values = sheet.getDataRange().getValues();
-  if (values.length < 2) {
-    if (values.length === 1 && values[0].length) HEADERS_CACHE_[name] = values[0].map(String);
-    return (TABLE_CACHE_[name] = []);
-  }
+function sheetValuesToObjects_(values) {
+  if (!values || values.length < 2) return [];
   const headers = values[0].map(String);
-  HEADERS_CACHE_[name] = headers;
   const rows = [];
   for (let r = 1; r < values.length; r++) {
+    const line = Array.isArray(values[r]) ? values[r] : [];
     const o = { _row: r + 1 };
     headers.forEach(function(h, i) {
-      const v = values[r][i];
+      const raw = i < line.length ? line[i] : '';
+      const v = (raw === undefined || raw === null) ? '' : raw;
       o[h] = v instanceof Date ? formatDateCell_(v) : v;
     });
     rows.push(o);
   }
+  return rows;
+}
+
+/**
+ * Wave AX Part 2: Batch-read multiple Main Spreadsheet tabs in ONE Sheets API v4 `batchGet` call,
+ * with optional column pruning (e.g. `{ Students: 'A:T', Reviews: 'A:N', Feedback_Requests: '' }`).
+ * Guards with `typeof Sheets !== 'undefined'` and falls back transparently to `readTable_()`.
+ */
+function batchReadTables_(rangesMap) {
+  if (!rangesMap || typeof Sheets === 'undefined' || !Sheets || !Sheets.Spreadsheets ||
+      !Sheets.Spreadsheets.Values || typeof Sheets.Spreadsheets.Values.batchGet !== 'function') {
+    return { ok: false, loaded: [] };
+  }
+  const ssId = C_().SPREADSHEET_ID;
+  if (!ssId) return { ok: false, loaded: [] };
+
+  const specs = [];
+  if (Array.isArray(rangesMap)) {
+    rangesMap.forEach(function(name) {
+      const n = String(name || '').trim();
+      if (n) specs.push({ name: n, range: '' });
+    });
+  } else {
+    Object.keys(rangesMap).forEach(function(name) {
+      const n = String(name || '').trim();
+      if (!n) return;
+      const val = rangesMap[name];
+      const range = (typeof val === 'string') ? val.trim() : '';
+      specs.push({ name: n, range: range });
+    });
+  }
+
+  const needed = specs.filter(function(sp) {
+    if (!TABLE_CACHE_[sp.name]) return true;
+    // If cached copy was column-pruned and caller now asks for full range, re-read full.
+    if (!sp.range && TABLE_PRUNED_[sp.name]) return true;
+    return false;
+  });
+  if (!needed.length) return { ok: true, loaded: [], skippedAll: true };
+
+  const meta = gprGetSheetMetaForBatch_();
+  let present = needed;
+  if (meta && meta.byTitle) {
+    present = needed.filter(function(sp) {
+      return Object.prototype.hasOwnProperty.call(meta.byTitle, sp.name);
+    });
+  }
+  if (!present.length) return { ok: true, loaded: [] };
+
+  const a1Ranges = present.map(function(sp) {
+    return sp.range ? (gprQuoteA1Tab_(sp.name) + '!' + sp.range) : gprQuoteA1Tab_(sp.name);
+  });
+
+  const startedAt = Date.now();
+  let resp;
+  try {
+    resp = Sheets.Spreadsheets.Values.batchGet(ssId, {
+      ranges: a1Ranges,
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'FORMATTED_STRING'
+    });
+  } catch (err) {
+    gprInvalidateSheetMetaCache_();
+    return { ok: false, loaded: [], error: err && err.message ? err.message : String(err) };
+  }
+
+  const valueRanges = (resp && Array.isArray(resp.valueRanges)) ? resp.valueRanges : [];
+  const loaded = [];
+  let totalRows = 0;
+
+  for (let i = 0; i < present.length; i++) {
+    const sp = present[i];
+    const vr = valueRanges[i] || {};
+    const values = Array.isArray(vr.values) ? vr.values : [];
+    if (!values.length) {
+      TABLE_CACHE_[sp.name] = [];
+      TABLE_PRUNED_[sp.name] = Boolean(sp.range);
+      loaded.push(sp.name);
+      continue;
+    }
+    if (!sp.range) {
+      HEADERS_CACHE_[sp.name] = values[0].map(String);
+    }
+    const rows = sheetValuesToObjects_(values);
+    TABLE_CACHE_[sp.name] = rows;
+    TABLE_PRUNED_[sp.name] = Boolean(sp.range);
+    totalRows += rows.length;
+    loaded.push(sp.name);
+  }
+
+  if (GPR_TIMING_) {
+    GPR_TIMING_.reads.push({
+      tab: 'Main batchGet (' + present.length + ' tabs)',
+      ms: Date.now() - startedAt,
+      rows: totalRows,
+      reused: false,
+      batched: true
+    });
+  }
+
+  return { ok: true, loaded: loaded, ms: Date.now() - startedAt };
+}
+
+/* All rows as objects keyed by header, each with _row (1-based sheet row). */
+function readTable_(name) {
+  const startedAt = Date.now();
+  if (TABLE_CACHE_[name]) {
+    if (GPR_TIMING_) GPR_TIMING_.reads.push({ tab: name, ms: Date.now() - startedAt, rows: TABLE_CACHE_[name].length, reused: true });
+    return TABLE_CACHE_[name];
+  }
+  const sheet = getSheetCached_(name);
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) {
+    if (values.length === 1 && values[0].length) HEADERS_CACHE_[name] = values[0].map(String);
+    TABLE_PRUNED_[name] = false;
+    if (GPR_TIMING_) GPR_TIMING_.reads.push({ tab: name, ms: Date.now() - startedAt, rows: 0, reused: false });
+    return (TABLE_CACHE_[name] = []);
+  }
+  const headers = values[0].map(String);
+  HEADERS_CACHE_[name] = headers;
+  TABLE_PRUNED_[name] = false;
+  const rows = sheetValuesToObjects_(values);
+  if (GPR_TIMING_) GPR_TIMING_.reads.push({ tab: name, ms: Date.now() - startedAt, rows: rows.length, reused: false });
   return (TABLE_CACHE_[name] = rows);
 }
 
 function invalidateTable_(name) {
   delete TABLE_CACHE_[name];
+  delete TABLE_PRUNED_[name];
   try {
     if (typeof clearGpcRecusedCache_ === 'function' && typeof C_ === 'function' && C_().SHEETS && name === C_().SHEETS.REVIEWS) {
       clearGpcRecusedCache_();
@@ -113,13 +339,13 @@ function invalidateTable_(name) {
 }
 
 /* Sheets turns a written 'YYYY-MM-DD' string into a date cell at midnight in the spreadsheet's time zone.
-   Read it back the same way: a midnight value becomes 'YYYY-MM-DD', anything else a local date-time. */
+   Read it back the same way: a midnight value becomes 'YYYY-MM-DD', anything else a local date-time.
+   Wave AX Part 2: Single Utilities.formatDate call instead of two per Date cell. */
 var SS_TZ_ = null;
 function formatDateCell_(d) {
-  if (!SS_TZ_) SS_TZ_ = getSpreadsheet_().getSpreadsheetTimeZone() || 'America/Los_Angeles';
-  return Utilities.formatDate(d, SS_TZ_, 'HH:mm:ss') === '00:00:00'
-    ? Utilities.formatDate(d, SS_TZ_, 'yyyy-MM-dd')
-    : Utilities.formatDate(d, SS_TZ_, "yyyy-MM-dd'T'HH:mm:ss");
+  if (!SS_TZ_) SS_TZ_ = 'America/Los_Angeles';
+  const formatted = Utilities.formatDate(d, SS_TZ_, "yyyy-MM-dd'T'HH:mm:ss");
+  return formatted.slice(-9) === 'T00:00:00' ? formatted.slice(0, 10) : formatted;
 }
 
 function findRows_(name, field, value) {

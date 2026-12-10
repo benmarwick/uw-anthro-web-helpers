@@ -210,5 +210,116 @@ test('AX1-GR6: AdvisingService read-only path, Sheets HEADERS_CACHE_, WebApp sta
   assert(relHtml.includes('function renderReleaseBar('), 'ReviewRelease extracts renderReleaseBar for in-place updates');
 });
 
+// ===========================================================================
+// Wave AX Part 2: Sheets API v4 batchReadTables_, column pruning, single-call dates, ?timing=1
+// ===========================================================================
+test('AX2-GR1: appsscript.json enables Sheets v4 advanced service with zero new OAuth scopes', () => {
+  const manifest = JSON.parse(readApp('appsscript.json'));
+  const svcs = (manifest.dependencies && manifest.dependencies.enabledAdvancedServices) || [];
+  const sheetsSvc = svcs.find(s => s.userSymbol === 'Sheets' && s.serviceId === 'sheets' && s.version === 'v4');
+  assert(sheetsSvc, 'Sheets v4 advanced service declared in Graduate Review appsscript.json');
+  assert(manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'spreadsheets scope already present');
+});
+
+test('AX2-GR2: batchReadTables_ prunes columns, normalizes short rows, re-reads full when needed, and formats dates in 1 call', () => {
+  const cache = makeFakeCache();
+  let batchCalls = 0;
+  let lastRanges = null;
+  let ssOpenCalls = 0;
+  let formatDateCalls = 0;
+  const ctx = {
+    console, Date, JSON, Object, Array, String, Number, Boolean, Math, RegExp, Error,
+    C_: () => ({
+      SPREADSHEET_ID: 'GPR_SS_ID',
+      SHEETS: { STUDENTS: 'Students', REVIEWS: 'Reviews', CONFIDENTIAL: 'Confidential' }
+    }),
+    CacheService: { getScriptCache: () => cache },
+    SpreadsheetApp: { openById: () => { ssOpenCalls++; return {}; } },
+    Utilities: {
+      formatDate: (d, tz, fmt) => {
+        formatDateCalls++;
+        if (fmt === "yyyy-MM-dd'T'HH:mm:ss") {
+          return d.getUTCHours() === 0 && d.getUTCMinutes() === 0 ? '2026-12-09T00:00:00' : '2026-12-09T14:30:00';
+        }
+        return '2026-12-09';
+      }
+    },
+    Sheets: {
+      Spreadsheets: {
+        get: () => ({
+          sheets: [
+            { properties: { sheetId: 101, title: 'Students' } },
+            { properties: { sheetId: 202, title: 'Reviews' } }
+          ]
+        }),
+        Values: {
+          batchGet: (id, params) => {
+            batchCalls++;
+            lastRanges = params.ranges;
+            if (params.ranges.length === 2) {
+              return {
+                valueRanges: [
+                  { values: [['Email', 'Name', 'Subfield'], ['stu@uw.edu', 'Maya']] }, // short row
+                  { values: [['Review_ID', 'Status'], ['AR-1', 'PROGRAM_PENDING']] }
+                ]
+              };
+            }
+            return {
+              valueRanges: [
+                { values: [['Review_ID', 'Status', 'Advisor_Payload'], ['AR-1', 'PROGRAM_PENDING', '{"x":1}']] }
+              ]
+            };
+          }
+        }
+      }
+    }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readApp('Sheets.gs'), ctx);
+
+  ctx.gprTimingStart_();
+  const res = ctx.batchReadTables_({ Students: 'A:T', Reviews: 'A:N', Missing_Optional: '' });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(batchCalls, 1);
+  assert.deepStrictEqual(Array.from(lastRanges), ["'Students'!A:T", "'Reviews'!A:N"]);
+  assert.strictEqual(ssOpenCalls, 0, 'Zero SpreadsheetApp.openById calls during batchReadTables_');
+
+  const students = ctx.readTable_('Students');
+  assert.strictEqual(students.length, 1);
+  assert.strictEqual(students[0].Subfield, '', 'Short trailing cell normalized to empty string');
+  assert.strictEqual(students[0]._row, 2, '_row matches 1-based sheet row');
+
+  // Cached sheetId lookup avoids SpreadsheetApp.openById
+  assert.strictEqual(ctx.getSheetIdFast_('Students'), 101);
+  assert.strictEqual(ssOpenCalls, 0, 'getSheetIdFast_ reads cached metadata with 0 SpreadsheetApp opens');
+
+  // Asking for full Reviews after pruned Reviews triggers a full batchGet
+  const fullRes = ctx.batchReadTables_({ Reviews: '' });
+  assert.strictEqual(fullRes.ok, true);
+  assert.strictEqual(batchCalls, 2);
+  assert.deepStrictEqual(Array.from(lastRanges), ["'Reviews'"]);
+  assert.strictEqual(ctx.readTable_('Reviews')[0].Advisor_Payload, '{"x":1}');
+
+  // Single-call formatDateCell_
+  formatDateCalls = 0;
+  assert.strictEqual(ctx.formatDateCell_(new Date('2026-12-09T00:00:00Z')), '2026-12-09');
+  assert.strictEqual(formatDateCalls, 1, 'Midnight date formatted in exactly 1 Utilities.formatDate call');
+  assert.strictEqual(ctx.formatDateCell_(new Date('2026-12-09T14:30:00Z')), '2026-12-09T14:30:00');
+  assert.strictEqual(formatDateCalls, 2, 'Non-midnight date formatted in exactly 1 Utilities.formatDate call');
+});
+
+test('AX2-GR3: Graduate Review admin pages wire batchReadTables_ and ?timing=1 readout', () => {
+  assert(readApp('RosterImport.gs').includes('batchReadTables_(') && readApp('RosterImport.gs').includes('getSheetIdFast_('), 'RosterImport uses batchReadTables_ and getSheetIdFast_');
+  assert(readApp('CourseFeedback.gs').includes("batchSpec[S.STUDENTS] = 'A:T'") && readApp('CourseFeedback.gs').includes("batchSpec[S.REVIEWS] = 'A:N'"), 'releasePageData prunes Students!A:T and Reviews!A:N');
+  assert(readApp('Reviews.gs').includes("batchSpec[S.STUDENTS] = 'A:T'"), 'programViewData prunes Students!A:T');
+  assert(readApp('AdvisingService.gs').includes("batchSpec[S.STUDENTS] = 'A:T'"), 'getGpaTodosPageData prunes Students!A:T');
+  assert(readApp('WebApp.gs').includes('function getGprLoadTimingScript_('), 'WebApp.gs provides getGprLoadTimingScript_');
+  ['RosterPage.html', 'ReviewRelease.html', 'Program.html', 'GpaTodosPage.html'].forEach(file => {
+    const html = readApp(file);
+    assert(html.includes('getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt)'), file + ' embeds timing script');
+    assert(html.includes('window.uwShowLoadTiming'), file + ' invokes uwShowLoadTiming');
+  });
+});
+
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' GRADUATE REVIEW WAVE AX TESTS PASSED.')));
 process.exit(failed ? 1 : 0);

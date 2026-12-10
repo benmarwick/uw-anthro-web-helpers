@@ -2118,12 +2118,18 @@
     }
 
     function loadTodos(manualRefresh, btn) {
+      const askedAt = Date.now();
       const refBtn = btn || document.getElementById('btnRefreshTodos');
       if (manualRefresh && refBtn) setBtnBusy(refBtn, true, 'Refreshing...');
       google.script.run
         .withSuccessHandler(data => {
+          const arrivedAt = Date.now();
           if (manualRefresh && refBtn) setBtnBusy(refBtn, false);
           applyPageData(data);
+          if (window.uwShowLoadTiming && data && data.timing) {
+            window.UW_LAST_LOAD_DATA = data;
+            window.uwShowLoadTiming(data.timing, askedAt, arrivedAt, Date.now());
+          }
           if (manualRefresh) uwToast('Advising To-Dos refreshed.', { type: 'ok', duration: 3000 });
         })
         .withFailureHandler(err => {
@@ -2177,5 +2183,6 @@
     restoreTodosLayoutState();
     loadTodos();
   </script>
+  <?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>
 </html>

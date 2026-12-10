@@ -328,11 +328,26 @@ function buildAseDocumentPayload_(cycleId) {
 }
 
 function getAseDocumentData() {
-  const email = assertUwUser_();
-  const payload = buildAseDocumentPayload_();
-  payload.viewerEmail = email;
-  payload.isAdmin = isAdminEmail_(email);
-  return payload;
+  if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
+  try {
+    const email = assertUwUser_();
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(null, [
+        CONFIG.TABS.CYCLES,
+        CONFIG.TABS.COURSES,
+        CONFIG.TABS.CRITERIA_CATALOG,
+        CONFIG.TABS.COURSE_CRITERIA_MAP,
+        CONFIG.TABS.CYCLE_SNAPSHOTS,
+        CONFIG.TABS.ASE_VERSIONS
+      ], { label: 'Master batchGet (ASE Doc)' });
+    }
+    const payload = buildAseDocumentPayload_();
+    payload.viewerEmail = email;
+    payload.isAdmin = isAdminEmail_(email);
+    return payload;
+  } finally {
+    if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {

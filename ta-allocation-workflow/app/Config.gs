@@ -395,6 +395,9 @@ function getTab_(tabName) {
       sh.setFrozenRows(1);
     }
     HEADERS_SYNCED_[tabName] = true;
+    if (typeof uwInvalidateSheetTitlesCache_ === 'function') {
+      try { uwInvalidateSheetTitlesCache_(ss.getId()); } catch (_) {}
+    }
   } else if (headers && !HEADERS_SYNCED_[tabName]) {
     const lastCol = sh.getLastColumn();
     if (lastCol < 1) {
@@ -492,20 +495,34 @@ function getSettings_() {
   const overrides = {};
   let readOk = false;
   try {
-    const sh = getMasterSpreadsheet_().getSheetByName(CONFIG.TABS.SETTINGS);
-    if (sh && sh.getLastRow() > 1) {
-      const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
-      rows.forEach(function (r) {
-        const k = String(r[0] || '').trim();
-        const v = String(r[1] || '').trim();
+    const preloadedSettings = UW_LOAD_READS_ && UW_LOAD_READS_.kept ? UW_LOAD_READS_.kept[CONFIG.TABS.SETTINGS] : null;
+    if (Array.isArray(preloadedSettings)) {
+      preloadedSettings.forEach(function (row) {
+        const k = String((row && (row.Setting_Key || row.Key)) || '').trim();
+        const v = String((row && row.Value) !== undefined && (row && row.Value) !== null ? row.Value : '').trim();
         if (k && v !== '' && out[k] !== undefined) {
           const val = k === 'ADMIN_EMAILS' ? v.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(Boolean) : v;
           out[k] = val;
           overrides[k] = val;
         }
       });
+      readOk = true;
+    } else {
+      const sh = getMasterSpreadsheet_().getSheetByName(CONFIG.TABS.SETTINGS);
+      if (sh && sh.getLastRow() > 1) {
+        const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
+        rows.forEach(function (r) {
+          const k = String(r[0] || '').trim();
+          const v = String(r[1] || '').trim();
+          if (k && v !== '' && out[k] !== undefined) {
+            const val = k === 'ADMIN_EMAILS' ? v.split(',').map(function (e) { return e.trim().toLowerCase(); }).filter(Boolean) : v;
+            out[k] = val;
+            overrides[k] = val;
+          }
+        });
+      }
+      readOk = true;
     }
-    readOk = true;
   } catch (e) {
     // Fall back to CONFIG defaults
   }
@@ -757,10 +774,252 @@ var UW_LOAD_READS_DEPTH_ = 0;
 
 function uwLoadReadsStart_() {
   if (UW_LOAD_READS_DEPTH_ <= 0 || !UW_LOAD_READS_) {
-    UW_LOAD_READS_ = { kept: {}, spreadsheets: {}, externalTabs: {} };
+    UW_LOAD_READS_ = { kept: {}, spreadsheets: {}, externalTabs: {}, externalRaw: {}, sheetTitles: {}, sheetIds: {} };
     UW_LOAD_READS_DEPTH_ = 0;
   }
   UW_LOAD_READS_DEPTH_++;
+}
+
+function uwGetExternalRawTabCache_(spreadsheetId, tabName) {
+  if (!UW_LOAD_READS_ || !UW_LOAD_READS_.externalRaw) return null;
+  const key = uwExternalTabCacheKey_(spreadsheetId, tabName);
+  const hit = UW_LOAD_READS_.externalRaw[key];
+  return Array.isArray(hit) ? hit : null;
+}
+
+function uwGetExternalSheetId_(spreadsheetId, tabName) {
+  const id = String(spreadsheetId || '').trim();
+  const tab = String(tabName || '').trim();
+  if (!id || !tab) return null;
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.sheetIds && UW_LOAD_READS_.sheetIds[id] &&
+      Object.prototype.hasOwnProperty.call(UW_LOAD_READS_.sheetIds[id], tab)) {
+    return UW_LOAD_READS_.sheetIds[id][tab];
+  }
+  uwGetSheetTitlesForBatch_(id);
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.sheetIds && UW_LOAD_READS_.sheetIds[id] &&
+      Object.prototype.hasOwnProperty.call(UW_LOAD_READS_.sheetIds[id], tab)) {
+    return UW_LOAD_READS_.sheetIds[id][tab];
+  }
+  return null;
+}
+
+const UW_TA_SHEET_TITLES_PREFIX_ = 'UW_TA_SHEET_TITLES_V2_';
+const UW_TA_SHEET_TITLES_TTL_SEC_ = 3600;
+
+function uwQuoteA1Tab_(tabName) {
+  return "'" + String(tabName || '').replace(/'/g, "''") + "'";
+}
+
+function uwFormatA1Range_(tabName, colRange) {
+  const base = uwQuoteA1Tab_(tabName);
+  const col = String(colRange || '').trim();
+  return col ? (base + '!' + col) : base;
+}
+
+function uwInvalidateSheetTitlesCache_(ssId) {
+  const id = String(ssId || '').trim();
+  if (!id) return;
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.sheetTitles) delete UW_LOAD_READS_.sheetTitles[id];
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.sheetIds) delete UW_LOAD_READS_.sheetIds[id];
+  uwCacheRemoveSafe_(UW_TA_SHEET_TITLES_PREFIX_ + id);
+}
+
+function uwGetSheetTitlesForBatch_(ssId) {
+  const id = String(ssId || '').trim();
+  if (!id) return null;
+  if (UW_LOAD_READS_ && UW_LOAD_READS_.sheetTitles && Array.isArray(UW_LOAD_READS_.sheetTitles[id])) {
+    return UW_LOAD_READS_.sheetTitles[id];
+  }
+  const cacheKey = UW_TA_SHEET_TITLES_PREFIX_ + id;
+  const cache = uwScriptCacheSafe_();
+  if (cache) {
+    try {
+      const raw = cache.get(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.titles) && parsed.titles.length) {
+          if (UW_LOAD_READS_) {
+            if (UW_LOAD_READS_.sheetTitles) UW_LOAD_READS_.sheetTitles[id] = parsed.titles;
+            if (UW_LOAD_READS_.sheetIds && parsed.byTitle) UW_LOAD_READS_.sheetIds[id] = parsed.byTitle;
+          }
+          return parsed.titles;
+        }
+      }
+    } catch (_) {}
+  }
+  if (typeof Sheets === 'undefined' || !Sheets || !Sheets.Spreadsheets || typeof Sheets.Spreadsheets.get !== 'function') {
+    return null;
+  }
+  try {
+    const meta = Sheets.Spreadsheets.get(id, { fields: 'sheets.properties(sheetId,title)' });
+    const titles = [];
+    const byTitle = {};
+    (meta && Array.isArray(meta.sheets) ? meta.sheets : []).forEach(function (s) {
+      if (s && s.properties && s.properties.title) {
+        const t = String(s.properties.title);
+        titles.push(t);
+        if (s.properties.sheetId !== undefined) byTitle[t] = s.properties.sheetId;
+      }
+    });
+    if (titles.length) {
+      if (UW_LOAD_READS_) {
+        if (UW_LOAD_READS_.sheetTitles) UW_LOAD_READS_.sheetTitles[id] = titles;
+        if (UW_LOAD_READS_.sheetIds) UW_LOAD_READS_.sheetIds[id] = byTitle;
+      }
+      if (cache) {
+        try {
+          const ser = JSON.stringify({ titles: titles, byTitle: byTitle });
+          if (ser.length < 95000) cache.put(cacheKey, ser, UW_TA_SHEET_TITLES_TTL_SEC_);
+        } catch (_) {}
+      }
+    }
+    return titles;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Wave AX Part 2: Batch-preload multiple tabs from Master (ssId omitted) or an external
+ * spreadsheet using Sheets API v4 `batchGet` in ONE HTTP call.
+ *
+ * - Intersects against cached sheet titles so optional/uncreated tabs never trigger HTTP 400.
+ * - Uses UNFORMATTED_VALUE + FORMATTED_STRING and normalizes short trailing rows to '' via tabDataToObjects_.
+ * - Validates Master tabs against SHEET_SCHEMAS_ so any tab missing a schema column transparently
+ *   falls back to getTab_() to append the new header.
+ * - Guards with `typeof Sheets !== 'undefined'` so Node.js tests and fallback paths stay green.
+ */
+function uwLoadReadsPreload_(ssId, tabSpecs, opts) {
+  if (!UW_LOAD_READS_ || !Array.isArray(tabSpecs) || !tabSpecs.length) {
+    return { ok: false, loaded: [], reason: 'not_active_or_empty' };
+  }
+  if (typeof Sheets === 'undefined' || !Sheets || !Sheets.Spreadsheets || !Sheets.Spreadsheets.Values ||
+      typeof Sheets.Spreadsheets.Values.batchGet !== 'function') {
+    return { ok: false, loaded: [], reason: 'no_sheets_api' };
+  }
+  const o = opts || {};
+  const masterId = String(CONFIG.MASTER_SPREADSHEET_ID || (SS_CACHE_ && typeof SS_CACHE_.getId === 'function' ? SS_CACHE_.getId() : '') || '').trim();
+  const targetSsId = String(ssId || masterId || '').trim();
+  if (!targetSsId) return { ok: false, loaded: [], reason: 'no_spreadsheet_id' };
+  const isMaster = !ssId || (masterId && targetSsId === masterId);
+
+  const cyclesTabName = (CONFIG && CONFIG.TABS && CONFIG.TABS.CYCLES) || 'Cycles';
+  const cache = uwScriptCacheSafe_();
+
+  const seenTabs = {};
+  const specs = [];
+  tabSpecs.forEach(function (item) {
+    const tab = (item && typeof item === 'object') ? String(item.tab || '').trim() : String(item || '').trim();
+    const colRange = (item && typeof item === 'object' && item.range) ? String(item.range).trim() : '';
+    if (!tab || seenTabs[tab]) return;
+    seenTabs[tab] = true;
+    if (isMaster) {
+      if (UW_LOAD_READS_.kept[tab]) return;
+      if (tab === cyclesTabName && cache) {
+        try {
+          const rawCyc = cache.get(UW_TA_CYCLES_CACHE_KEY_);
+          if (rawCyc) {
+            const parsedCyc = JSON.parse(rawCyc);
+            if (Array.isArray(parsedCyc)) {
+              UW_LOAD_READS_.kept[tab] = parsedCyc;
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+    } else {
+      if (UW_LOAD_READS_.externalTabs && UW_LOAD_READS_.externalTabs[uwExternalTabCacheKey_(targetSsId, tab)]) return;
+    }
+    specs.push({ tab: tab, range: colRange });
+  });
+  if (!specs.length) return { ok: true, loaded: [], skippedAll: true };
+
+  const existingTitles = uwGetSheetTitlesForBatch_(targetSsId);
+  let presentSpecs = specs;
+  const missingTabs = [];
+  if (Array.isArray(existingTitles)) {
+    const titleSet = {};
+    existingTitles.forEach(function (t) { titleSet[t] = true; });
+    presentSpecs = [];
+    specs.forEach(function (sp) {
+      if (titleSet[sp.tab]) presentSpecs.push(sp);
+      else missingTabs.push(sp.tab);
+    });
+    if (!isMaster) {
+      missingTabs.forEach(function (mt) {
+        uwSetExternalTabCache_(targetSsId, mt, []);
+      });
+    }
+  }
+  if (!presentSpecs.length) return { ok: true, loaded: [], missing: missingTabs };
+
+  const a1Ranges = presentSpecs.map(function (sp) { return uwFormatA1Range_(sp.tab, sp.range); });
+  const startedAt = Date.now();
+  let resp;
+  try {
+    resp = Sheets.Spreadsheets.Values.batchGet(targetSsId, {
+      ranges: a1Ranges,
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'FORMATTED_STRING'
+    });
+  } catch (err) {
+    uwInvalidateSheetTitlesCache_(targetSsId);
+    return { ok: false, loaded: [], error: err && err.message ? err.message : String(err) };
+  }
+
+  const valueRanges = (resp && Array.isArray(resp.valueRanges)) ? resp.valueRanges : [];
+  const loaded = [];
+  let totalRows = 0;
+
+  for (let i = 0; i < presentSpecs.length; i++) {
+    const sp = presentSpecs[i];
+    const vr = valueRanges[i] || {};
+    const values = Array.isArray(vr.values) ? vr.values : [];
+    if (!values.length) {
+      if (!isMaster) {
+        uwSetExternalTabCache_(targetSsId, sp.tab, []);
+        if (UW_LOAD_READS_.externalRaw) UW_LOAD_READS_.externalRaw[uwExternalTabCacheKey_(targetSsId, sp.tab)] = [];
+        loaded.push(sp.tab);
+      }
+      continue;
+    }
+    const headers = values[0].map(function (h) { return String(h || '').trim(); });
+    if (isMaster) {
+      const expectedHeaders = SHEET_SCHEMAS_[sp.tab] || [];
+      const hasEveryColumn = expectedHeaders.every(function (h) { return headers.indexOf(h) !== -1; });
+      if (!hasEveryColumn) continue;
+      HEADERS_SYNCED_[sp.tab] = true;
+      const rows = values.length < 2 ? [] : tabDataToObjects_(values);
+      UW_LOAD_READS_.kept[sp.tab] = rows;
+      totalRows += rows.length;
+      loaded.push(sp.tab);
+      if (sp.tab === cyclesTabName && cache) {
+        try {
+          const ser = JSON.stringify(rows);
+          if (ser.length < 95000) cache.put(UW_TA_CYCLES_CACHE_KEY_, ser, UW_TA_SMALL_TAB_TTL_SEC_);
+        } catch (_) {}
+      }
+    } else {
+      const rows = values.length < 2 ? [] : tabDataToObjects_(values);
+      uwSetExternalTabCache_(targetSsId, sp.tab, rows);
+      if (UW_LOAD_READS_.externalRaw) UW_LOAD_READS_.externalRaw[uwExternalTabCacheKey_(targetSsId, sp.tab)] = values;
+      totalRows += rows.length;
+      loaded.push(sp.tab);
+    }
+  }
+
+  if (UW_TIMING_) {
+    const label = String(o.label || (isMaster ? 'Master batchGet' : 'External batchGet'));
+    UW_TIMING_.reads.push({
+      tab: label + ' (' + presentSpecs.length + ' tabs)',
+      ms: Date.now() - startedAt,
+      rows: totalRows,
+      reused: false,
+      batched: true
+    });
+  }
+
+  return { ok: true, loaded: loaded, missing: missingTabs, ms: Date.now() - startedAt };
 }
 
 function uwLoadReadsStop_() {
@@ -913,13 +1172,15 @@ function tabDataToObjects_(data) {
   const headers = data[0].map(function (h) { return String(h || '').trim(); });
   const rows = [];
   for (let i = 1; i < data.length; i++) {
+    const line = Array.isArray(data[i]) ? data[i] : [];
     const obj = { _rowNumber: i + 1 };
     let hasValue = false;
     headers.forEach(function (h, c) {
       if (!h) return;
-      const cell = data[i][c];
+      const rawCell = c < line.length ? line[c] : '';
+      const cell = (rawCell === undefined || rawCell === null) ? '' : rawCell;
       obj[h] = cell instanceof Date ? cell.toISOString() : cell;
-      if (cell !== '' && cell !== null && cell !== undefined) hasValue = true;
+      if (cell !== '') hasValue = true;
     });
     if (hasValue) rows.push(obj);
   }
@@ -1295,6 +1556,12 @@ if (typeof module !== 'undefined' && module.exports) {
     uwTimingReport_,
     uwLoadReadsStart_,
     uwLoadReadsStop_,
+    uwLoadReadsPreload_,
+    uwQuoteA1Tab_,
+    uwFormatA1Range_,
+    uwGetSheetTitlesForBatch_,
+    uwInvalidateSheetTitlesCache_,
+    tabDataToObjects_,
     uwOpenSpreadsheet_,
     readTabObjects_,
     getTab_,

@@ -329,7 +329,22 @@ function computeRosterButtonFreshness_(quarter, opts) {
 /* What the Roster page needs to start. */
 /* quarter: the quarter chosen on the Roster page; without one, the active course feedback quarter. */
 function rosterPageData(quarter) {
+  if (typeof gprTimingStart_ === 'function') gprTimingStart_();
+  const markStep = typeof gprTimingMark_ === 'function' ? gprTimingMark_ : function() {};
   const viewerEmail = assertAdminOrGpc_() || '';
+  const S = C_().SHEETS;
+  if (typeof batchReadTables_ === 'function') {
+    const batchSpec = {};
+    batchSpec[S.STUDENTS] = '';
+    batchSpec[S.INSTRUCTORS] = '';
+    batchSpec[S.ENROLLMENTS] = '';
+    batchSpec[S.REQUESTS] = '';
+    batchSpec[S.COMMENTS] = '';
+    batchSpec[S.RECORDS] = '';
+    batchSpec[S.SCHEDULE] = '';
+    batchReadTables_(batchSpec);
+  }
+  markStep('Batch preload');
   const today = todayIso_();
   const q = /^(AUT|WIN|SPR|SUM)\d{4}$/.test(String(quarter || '')) ? String(quarter) : activeCourseFeedbackQuarter_();
   const w = q ? cfWindowFor_(q) : null;
@@ -408,14 +423,18 @@ function rosterPageData(quarter) {
     opensLong: w ? dateLong_(w.opens) : '',
     launchOpen: w ? today >= w.opens : false,
     myGradUrl: 'https://webappssecure.grad.uw.edu/mgp-dept.stu.detail/home/studentlist?orgid=14',
-    timeScheduleUrl: q ? 'https://www.washington.edu/students/timeschd/' + q + '/' : ''
+    timeScheduleUrl: q ? 'https://www.washington.edu/students/timeschd/' + q + '/' : '',
+    timing: typeof gprTimingReport_ === 'function' ? gprTimingReport_() : null
   };
 }
 
 /* Links to the app's spreadsheet and to the tabs the Roster page fills (Students, Instructors). */
 function rosterSheetLinks_() {
   const base = 'https://docs.google.com/spreadsheets/d/' + C_().SPREADSHEET_ID + '/edit';
-  const tab = function(name) { return base + '#gid=' + getSheetCached_(name).getSheetId(); };
+  const tab = function(name) {
+    const gid = typeof getSheetIdFast_ === 'function' ? getSheetIdFast_(name) : getSheetCached_(name).getSheetId();
+    return base + '#gid=' + gid;
+  };
   return { spreadsheet: base, students: tab(C_().SHEETS.STUDENTS), instructors: tab(C_().SHEETS.INSTRUCTORS) };
 }
 

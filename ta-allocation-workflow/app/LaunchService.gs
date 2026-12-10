@@ -787,19 +787,42 @@ function readGradReviewDataForLaunch_(settings) {
   const s = settings || (typeof CONFIG !== 'undefined' ? CONFIG : {});
   const ssId = String(s.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_SPREADSHEET_ID : '') || '').trim();
   const studentsTabName = String(s.GRAD_REVIEW_STUDENTS_SHEET || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_STUDENTS_SHEET : '') || 'Students').trim();
-  if (!ssId || typeof SpreadsheetApp === 'undefined') {
+  if (!ssId || (typeof SpreadsheetApp === 'undefined' && typeof Sheets === 'undefined')) {
     return { students: [], reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
   }
   try {
-    const extSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'Graduate Review') : SpreadsheetApp.openById(ssId));
-    // Explicitly read ONLY non-confidential tabs (NEVER read Confidential!)
+    // Wave AX Part 2: Batch-preload all 6 non-confidential tabs in ONE Sheets v4 batchGet call
+    // (pruning Reviews to A:N to skip giant JSON payloads; NEVER reads Confidential!).
+    if (typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(ssId, [
+        studentsTabName,
+        { tab: 'Reviews', range: 'A:N' },
+        'Feedback_Records',
+        'Feedback_Requests',
+        'Course_Feedback',
+        'CF_Schedule'
+      ], { label: 'Graduate Review' });
+    }
+    let extSs = null;
+    const readOne = function (tabName) {
+      if (typeof uwGetExternalTabCache_ === 'function') {
+        const hit = uwGetExternalTabCache_(ssId, tabName);
+        if (hit) return hit;
+      }
+      if (!extSs) {
+        extSs = (typeof uwOpenSpreadsheet_ === 'function' ? uwOpenSpreadsheet_(ssId, 'Graduate Review') : SpreadsheetApp.openById(ssId));
+      }
+      const rows = readExternalSheetTabObjectsSafe_(extSs, tabName);
+      if (typeof uwSetExternalTabCache_ === 'function') uwSetExternalTabCache_(ssId, tabName, rows);
+      return rows;
+    };
     return {
-      students: readExternalSheetTabObjectsSafe_(extSs, studentsTabName),
-      reviews: readExternalSheetTabObjectsSafe_(extSs, 'Reviews'),
-      feedbackRecords: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Records'),
-      feedbackRequests: readExternalSheetTabObjectsSafe_(extSs, 'Feedback_Requests'),
-      courseFeedback: readExternalSheetTabObjectsSafe_(extSs, 'Course_Feedback'),
-      cfSchedule: readExternalSheetTabObjectsSafe_(extSs, 'CF_Schedule'),
+      students: readOne(studentsTabName),
+      reviews: readOne('Reviews'),
+      feedbackRecords: readOne('Feedback_Records'),
+      feedbackRequests: readOne('Feedback_Requests'),
+      courseFeedback: readOne('Course_Feedback'),
+      cfSchedule: readOne('CF_Schedule'),
       error: ''
     };
   } catch (err) {
@@ -4707,6 +4730,27 @@ function buildLaunchDashboardData_(cycleId) {
   }
 
   markStep('Start-up and assignment status sync');
+  // Wave AX Part 2: Batch-preload all Master tabs needed by Launch in ONE Sheets v4 batchGet call.
+  if (typeof uwLoadReadsPreload_ === 'function') {
+    uwLoadReadsPreload_(null, [
+      CONFIG.TABS.CYCLES,
+      CONFIG.TABS.SETTINGS,
+      CONFIG.TABS.CYCLE_SNAPSHOTS,
+      CONFIG.TABS.COURSES,
+      CONFIG.TABS.CRITERIA_CATALOG,
+      CONFIG.TABS.COURSE_CRITERIA_MAP,
+      CONFIG.TABS.FACULTY_REQUESTS,
+      CONFIG.TABS.APPLICATIONS,
+      CONFIG.TABS.ASSIGNMENTS,
+      CONFIG.TABS.STUDENT_FUNDING_LEDGER,
+      CONFIG.TABS.ANNUAL_OFFERS,
+      CONFIG.TABS.MID_QUARTER_CHECKINS,
+      CONFIG.TABS.INCOMING_STUDENTS,
+      CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL,
+      CONFIG.TABS.AUDIT_LOG,
+      CONFIG.TABS.EMAIL_LOG
+    ], { label: 'Master batchGet (Launch)' });
+  }
   const targetCycleLower = targetCycleId.toLowerCase();
   const matchingCycleRows = allCycles.filter(function (c) {
     return String(c.Cycle_ID || '').trim().toLowerCase() === targetCycleLower;
