@@ -3268,17 +3268,28 @@ function buildWorkbenchData_(cycleId) {
     return String(a.Status) === 'SUBMITTED';
   });
 
-  // Wave AA4: Overlay active UW Policy 3.7 TA-blocking alerts (ALERT, FINAL_ALERT, DROP; NOT NOTIFICATION)
+  // Wave AA4 + Wave AW Part 2 (SEC-09): Overlay active UW Policy 3.7 TA-blocking alerts
+  // from the Graduate Review advising spreadsheet (where recordPolicy37Action writes them).
   let policy37BlockingByEmail = {};
   try {
     const pTab = (CONFIG.TABS && CONFIG.TABS.ACADEMIC_PROGRESS_ACTIONS) || 'Academic_Progress_Actions';
-    const progressRows = readTabObjects_(pTab);
+    const gradIdForP37 = String((settings && settings.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || '').trim();
+    if (gradIdForP37 && typeof uwLoadReadsPreload_ === 'function') {
+      uwLoadReadsPreload_(gradIdForP37, [pTab], { label: 'Graduate Review (Policy 3.7)' });
+    }
+    const progressRows = typeof readAdvisingTabObjects_ === 'function'
+      ? readAdvisingTabObjects_(pTab, settings)
+      : readTabObjects_(pTab);
     const p37Alerts = typeof getActivePolicy37BlockingAlerts_ === 'function'
       ? getActivePolicy37BlockingAlerts_(progressRows)
       : {};
     Object.keys(p37Alerts || {}).forEach(function (em) {
       if (p37Alerts[em] && p37Alerts[em].blocksTaEligibility) {
-        policy37BlockingByEmail[em] = p37Alerts[em];
+        policy37BlockingByEmail[em] = {
+          blocksTaEligibility: true,
+          stage: p37Alerts[em].stage || '',
+          stageLabel: p37Alerts[em].stageLabel || ''
+        };
       }
     });
     if (typeof applyPolicy37EligibilityToApplications_ === 'function') {

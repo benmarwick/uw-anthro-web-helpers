@@ -1088,7 +1088,7 @@ Part 5: craft, accessibility & everyday polish
 
 ------------------------------------------------------------------------
 
-## Security Hardening (Wave AW, agreed 2026-12-09 — Part 1 DEPLOYED LIVE; Parts 2–4 pending)
+## Security Hardening (Wave AW, agreed 2026-12-09 — Parts 1–2 DEPLOYED LIVE; Parts 3–4 pending)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast) plus repo-wide hygiene. Full findings table (1 Critical, 18 High, 21 Medium, 9 Low) and exact severity breakdown live in [security-audit-plan.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/security-audit-plan.md`). Verified safe in the audit: zero real student PII/FERPA rosters or API keys/credentials in tracked files or git history.
 
@@ -1117,7 +1117,7 @@ Part 1 (P0 — Immediate): Privilege escalation, XSS, CSRF & broken access contr
    - **TA Evaluation:** Remove `?action=regen` and `?action=regen_pdf` from `doGet` (`WebApp.gs:26-34, 539-635`); keep regeneration strictly in `SheetAdmin.gs` menu dialogs (or an authenticated `google.script.run` admin dialog). Require participant (`profEmail`/`taEmail`) or `ADMIN_EMAIL` check before rendering `row` metadata in `CompletedView.html` (`WebApp.gs:59-72`).
    - **TA Allocation:** Gate `submitFacultyCourseAction()` (`FacultyUpdateService.gs:90-125`) against an authoritative instructor allowlist (`Instructors` tab + exact `Lead_Instructors` email match + `isAdminEmail_`), derive `Instructor_Name` server-side from the directory/session (never client payload), replace substring NetID matching (`indexOf`, `:54`) with exact email match, and restrict `CONFIRM_NO_CHANGE` auto-confirmation to matched instructors or admins.
 
-Part 2 (P1 — High): FERPA boundaries, recusal integrity & token state machines
+Part 2 (P1 — High): FERPA boundaries, recusal integrity & token state machines — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @82` [minified], `Graduate Review @64`, `TA Evaluation @29`; 57/57 TA Allocation + 20/20 Graduate Review + 4/4 TA Evaluation + 100% Curriculum Forecast tests passing; 6/6 Chrome `@HEAD` views PASS with 0 app JS errors)**
 
 4. Enforce Policy 3.7 & Advising confidentiality (`SEC-09`, `SEC-10`, directory leak):
    - Restrict `composePolicy37EmailPreview`, `recordPolicy37Action`, `resolvePolicy37Action` (`StudentProgressService.gs:563-776`), and full `policy37` detail in `getUnifiedStudentProfile` (`EvaluationBridge.gs:1810-1837`) to `isGpaOrGpcEmail_()` with advisor/chair recusal checks (exposing only the boolean `blocksTaEligibility` flag to general admins in Workbench).
@@ -1162,7 +1162,7 @@ Agreed decisions recorded above (2026-12-09).
 
 ------------------------------------------------------------------------
 
-## Page-Load Performance Speedup (Wave AX, started 2026-12-10 — Parts 1–2 DEPLOYED LIVE; Part 3 in progress)
+## Page-Load Performance Speedup (Wave AX, started 2026-12-10 — Parts 1–4 DEPLOYED LIVE)
 
 Covers all four apps (TA Allocation, Graduate Review, TA Evaluation, Curriculum Forecast). Full bottleneck profiling, latency tables, and architecture notes live in [performance-speedup-report.md](file:///C:/Users/bmarwick/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md) (`~/.gemini/antigravity-cli/brain/88c98a18-1d08-47c5-bf6f-44f11f6899ad/performance-speedup-report.md`). Resolves the open latency problem measured in Wave AQ item 9 (`Launch` 15–19 s, `Workbench` 12–16 s, `Roster` 8–14 s, `Curriculum Forecast` 5–10 s, `TA Evaluation` 3–5 s) with a target of **<0.5–1.5 s warm/pre-warmed** and **~1.5–3 s cold**, while storing **zero student data in browser `localStorage`** and keeping **zero staleness after local edits**.
 
@@ -1228,7 +1228,7 @@ Agreed decisions (2026-12-10):
 
 Wave AY tasks
 
-1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. When I swithc the header button to 2026-27, I see in the  TA evaluations table:  "No TA evaluations yet for 2027-28. There are 14 live evaluations for Autumn 2026. To see them, choose that academic year in the switcher at the top of the page." I also see in the "all terms" filter: Autumn 2026 (shows a table I expect to see) and 'AUT26' (shows nothing, unexpectedly). Diagnose, explain, and fix. 
+1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. When I switch the header button to 2026-27, I see in the  TA evaluations table:  "No TA evaluations yet for 2027-28. There are 14 live evaluations for Autumn 2026. To see them, choose that academic year in the switcher at the top of the page." I also see in the "all terms" filter: Autumn 2026 (shows a table I expect to see) and 'AUT26' (shows nothing, unexpectedly). You check this in the browser, has it been fixed by an earlier wave? Diagnose, explain, and, if necessary,  fix. 
 2. 'Instructor Feedback on Graduate Students in Courses' in Q4 should show the full details for the table under 'Check before launch' on the roster. This table should show when we unfold Q4, not the current annual summary. 
 3. Fully remove the three boxes at the top of the launch page:  Guaranteed-Funding Coverage, TA Offer Acceptance Yield, Quarterly TA Slot Fill
 4. Fully remove the six infoboxes near the top of the workbench: 'funded covered' etc.

@@ -30,11 +30,12 @@ function runReviewReminders_(today) {
     if (['STUDENT_PENDING', 'ADVISOR_PENDING', 'STUDENT_ACK_PENDING'].indexOf(r.Status) === -1 || !r.Due_Date) return;
     if (quiet && r.Type === 'ANNUAL') return;
     const count = Number(r.Reminder_Count) || 0;
-    const student = studentByEmail_(r.Student_Email) || {};
+    const stuEmail = normEmail_(r.Student_Email);
+    const student = studentByEmail_(stuEmail) || { Email: stuEmail };
     /* Every pending stage escalates, including the acknowledgement. */
     if (shouldEscalate_(r.Status, count, max, String(r.Due_Date).slice(0, 10), today)) {
       updateRow_(S.REVIEWS, r._row, { Status: 'ESCALATED', Escalated_From: r.Status, Updated_At: nowIso_() });
-      const reviewer = reviewerFor_(student);
+      const reviewer = reviewerFor_(student, r);
       const stage = r.Status === 'STUDENT_PENDING' ? 'student' : r.Status === 'ADVISOR_PENDING' ? 'advisor' : 'acknowledgement';
       if (reviewer) sendTemplate_('AR-9', reviewer, '', { stage: stage,
         daysOverdue: daysBetween_(String(r.Due_Date).slice(0, 10), today), url: appUrl_({ view: 'program' }) }, r.Review_ID);
@@ -101,7 +102,8 @@ function runFollowups_(today) {
     if (f.Status !== 'OPEN') return;
     const opened = String(f.Opened_At).slice(0, 10);
     const t = followupTiming_(opened, today, f.Status, f.Reminder_Sent_At);
-    const s = studentByEmail_(f.Student_Email) || {};
+    const fuStuEmail = normEmail_(f.Student_Email);
+    const s = studentByEmail_(fuStuEmail) || { Email: fuStuEmail };
     const url = appUrl_({ view: 'release', q: f.Quarter });
     if (!f.Alert_Sent_At && t.day >= 1) {
       const reviewer = normEmail_(f.Handled_By) || reviewerFor_(s);
@@ -145,7 +147,8 @@ function runAlertReminders_(today) {
     let d;
     try { d = alertDeadline_(r.Alert_Quarter); } catch (err) { return; }
     if (today < d.remindOn || today > d.due) return;
-    const reviewer = reviewerFor_(studentByEmail_(r.Student_Email) || {});
+    const arStuEmail = normEmail_(r.Student_Email);
+    const reviewer = reviewerFor_(studentByEmail_(arStuEmail) || { Email: arStuEmail }, r);
     const k = reviewer + '|' + r.Alert_Quarter;
     (groups[k] = groups[k] || { reviewer: reviewer, d: d, n: 0 }).n++;
   });
@@ -168,9 +171,11 @@ function runCalibrationNotice_(today) {
   const groups = {};
   readTable_(C_().SHEETS.REVIEWS).forEach(function(r) {
     if (r.Type !== 'ANNUAL' || Number(r.Cycle) !== year || ['ON_LEAVE', 'EXEMPT'].indexOf(r.Status) !== -1) return;
-    const s = studentByEmail_(r.Student_Email) || {};
-    const k = reviewerFor_(s) + '|' + (s.Subfield || 'Unassigned');
-    const g = groups[k] = groups[k] || { reviewer: reviewerFor_(s), subfield: s.Subfield || 'Unassigned', ready: 0, total: 0 };
+    const calStuEmail = normEmail_(r.Student_Email);
+    const s = studentByEmail_(calStuEmail) || { Email: calStuEmail };
+    const revEmail = reviewerFor_(s, r);
+    const k = revEmail + '|' + (s.Subfield || 'Unassigned');
+    const g = groups[k] = groups[k] || { reviewer: revEmail, subfield: s.Subfield || 'Unassigned', ready: 0, total: 0 };
     g.total++;
     if (r.Status === 'PROGRAM_PENDING') g.ready++;
   });

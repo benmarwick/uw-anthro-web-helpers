@@ -215,9 +215,10 @@ function handleRequest_(e) {
     const cAcc = checkCompletedViewAccess_(row);
     if (!cAcc.ok) {
       const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
+      // Wave AW Part 2: Omit evalId from unauthorized ErrorView metadata.
       return renderError_(cAcc.error, findOpenRowsForActiveUser_(getMasterRowsLazy()), {
         errorKind: kind,
-        evalId: row.evaluationId,
+        evalId: '',
         expectedRole: cAcc.expectedRole,
         expectedMasked: maskUwEmail_(cAcc.expectedEmail),
         pageUrl: pageUrl
@@ -242,25 +243,36 @@ function handleRequest_(e) {
     return renderError_(
       'This evaluation is not open for input right now. Contact the Graduate Program Coordinator if you believe this is an error.',
       findOpenRowsForActiveUser_(getMasterRowsLazy()),
-      { errorKind: 'closed', evalId: row.evaluationId, pageUrl: pageUrl }
+      { errorKind: 'closed', evalId: '', pageUrl: pageUrl }
     );
   }
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
-    logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
-    const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
+    const viewerNow = activeEmail_();
+    logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: viewerNow || 'ANONYMOUS' });
+    const kind = !viewerNow ? 'not_signed_in' : 'wrong_account';
     const isTaStage = stage === 'ta_respond';
+    // Wave AW Part 2: Omit evalId from unauthorized ErrorView, and only show stage/role hints
+    // if the caller is the OTHER participant on this evaluation (not an unrelated stranger).
+    const isRowParticipant = Boolean(viewerNow && (viewerNow === normEmail_(row.profEmail) || viewerNow === normEmail_(row.taEmail)));
     return renderError_(access.error, findOpenRowsForActiveUser_(getMasterRowsLazy()), {
       errorKind: kind,
-      evalId: row.evaluationId,
-      expectedRole: isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor',
-      expectedMasked: maskUwEmail_(isTaStage ? row.taEmail : row.profEmail),
+      evalId: '',
+      expectedRole: isRowParticipant ? (isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor') : '',
+      expectedMasked: isRowParticipant ? maskUwEmail_(isTaStage ? row.taEmail : row.profEmail) : '',
       pageUrl: pageUrl
     });
   }
 
-  // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens (no blocking flush in doGet).
-  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email, { skipFlush: true });
+  // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens (capped; no blocking flush in doGet).
+  const rec = ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email, { skipFlush: true });
+  if (rec && rec.expiredCapped) {
+    return renderError_(
+      'This evaluation link has expired and reached the automatic renewal limit. Contact the Graduate Program Coordinator for a fresh link.',
+      findOpenRowsForActiveUser_(getMasterRowsLazy()),
+      { errorKind: 'expired', evalId: '', pageUrl: pageUrl }
+    );
+  }
 
   const cfg = C_();
   let dueDateFormatted = '';
@@ -499,8 +511,9 @@ function saveDraftData(token, payload) {
       const savedIso = new Date().toISOString();
       merged.draftSavedAt = savedIso;
       if (JSON.stringify(merged).length > MAX_PAYLOAD_CHARS_) return { success: false, error: 'too long' };
-      /* Do NOT overwrite Last_Action_Date on draft saves so reminder/escalation cadence stays accurate. */
-      updateRow_(ctx.row.rowNum, { dataPayload: merged });
+      /* Do NOT overwrite Last_Action_Date on draft saves so reminder/escalation cadence stays accurate;
+         write Last_Draft_Date separately when that column is present. */
+      updateRow_(ctx.row.rowNum, { dataPayload: merged, lastDraftDate: savedIso });
     } finally {
       lock.releaseLock();
     }
@@ -707,6 +720,7 @@ const UPDATE_HEADERS_ = {
   status: 'Status',
   dataPayload: 'Data_Payload',
   lastActionDate: 'Last_Action_Date',
+  lastDraftDate: 'Last_Draft_Date',
   completedDate: 'Completed_Date',
   finalPdfLink: 'Final_PDF_Link',
   finalPdfFileId: 'Final_PDF_File_ID',

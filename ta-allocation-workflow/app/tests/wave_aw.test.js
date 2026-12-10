@@ -276,5 +276,93 @@ test('FacultyUpdatePage: snapshotOpenEditDrafts never clobbers OPEN_EDIT_COURSES
   assert(!body.includes('OPEN_EDIT_COURSES.delete'), 'snapshotOpenEditDrafts must not delete newly toggled courses before render');
 });
 
-console.log('\nWave AW Part 1 (TA Allocation): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 2 (P1 — High): FERPA boundaries, Policy 3.7, Advising Drive, State Machines
+// ===========================================================================
+
+test('SEC-09: Policy 3.7 RPCs restrict general admins and recused GPCs; Workbench reads Academic_Progress_Actions via readAdvisingTabObjects_', () => {
+  let actor = 'chair@uw.edu'; // general ADMIN_EMAILS (not GPA/GPC)
+  const settings = { GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu', ADMIN_EMAILS: 'chair@uw.edu' };
+  const ctx = loadVm(['Config.gs', 'EmailRenderer.gs', 'StudentProgressService.gs'], {
+    Session: { getActiveUser: () => ({ getEmail: () => actor }) }
+  });
+  ctx.getSettings_ = () => settings;
+  ctx.assertAdmin_ = () => actor;
+  ctx.readAdvisingTabObjects_ = (tab) => {
+    if (tab === 'Students') return [{ Email: 'advisee@uw.edu', Advisor_Emails: 'gpc@uw.edu', Chair_Email: '' }, { Email: 'other@uw.edu', Advisor_Emails: 'prof@uw.edu', Chair_Email: '' }];
+    return [];
+  };
+  ctx.readTabObjects_ = () => [];
+
+  // General admin blocked from Policy 3.7 preview/record/resolve
+  assert.throws(() => ctx.composePolicy37EmailPreview({ studentEmail: 'other@uw.edu', stage: 'ALERT' }), /restricted to the Graduate Program Advisor/i);
+  assert.throws(() => ctx.recordPolicy37Action({ studentEmail: 'other@uw.edu', stage: 'ALERT', sendEmail: false }), /restricted to the Graduate Program Advisor/i);
+  assert.throws(() => ctx.resolvePolicy37Action({ studentEmail: 'other@uw.edu', resolutionNote: 'Resolved', sendEmail: false }), /restricted to the Graduate Program Advisor/i);
+
+  // Recused GPC blocked for own advisee, allowed for non-advisee
+  actor = 'gpc@uw.edu';
+  assert.throws(() => ctx.composePolicy37EmailPreview({ studentEmail: 'advisee@uw.edu', stage: 'ALERT' }), /recused/i);
+  const okDraft = ctx.composePolicy37EmailPreview({ studentEmail: 'other@uw.edu', stage: 'ALERT' });
+  assert(okDraft && okDraft.subject.includes('Academic Alert'), 'Unrecused GPC may preview Policy 3.7 email');
+
+  // Workbench reads Academic_Progress_Actions via readAdvisingTabObjects_
+  const appSrc = readApp('StudentAppService.gs');
+  assert(appSrc.includes('readAdvisingTabObjects_(pTab, settings)'), 'buildWorkbenchData_ reads Academic_Progress_Actions from Grad Review advising spreadsheet');
+
+  // Directory reads GPA_Todo_Items & GPA_Meeting_Notes only when isGpaOrGpcEmail_
+  const progSrc = readApp('StudentProgressService.gs');
+  const dirSlice = progSrc.slice(progSrc.indexOf('function getUnifiedStudentDirectory('));
+  assert(dirSlice.includes('if (canSeeGpaAdvising)'), 'getUnifiedStudentDirectory gates GPA todo/note reads behind isGpaOrGpcEmail_');
+});
+
+test('SEC-10: GPA advising note attachments require ADVISING_ARCHIVE_FOLDER_ID (fail closed) and enforce extension/MIME allowlist', () => {
+  const ctx = loadVm(['Config.gs', 'StudentProgressService.gs'], {
+    Session: { getActiveUser: () => ({ getEmail: () => 'gpa@uw.edu' }) },
+    Utilities: {
+      base64Decode: (s) => Buffer.from(s, 'base64'),
+      newBlob: (b, m, n) => ({ bytes: b, mime: m, name: n })
+    },
+    DriveApp: {
+      getFolderById: () => { throw new Error('Should not open shared ARCHIVE_FOLDER_ID'); },
+      createFile: () => { throw new Error('Must NEVER fall back to deployer root Drive'); }
+    }
+  });
+  ctx.getSettings_ = () => ({ GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu', ARCHIVE_FOLDER_ID: 'SHARED_ARCHIVE_ONLY' });
+  ctx.readAdvisingTabObjects_ = () => [];
+  ctx.upsertGpaMeetingNoteDraft_ = () => ({ noteId: 'N1', rowNumber: 2, existingRow: {} });
+
+  // Disallowed HTML/SVG/JS attachments rejected
+  assert.throws(() => ctx.validateGpaNoteAttachment_('Met today', 'evil.html', Buffer.from('<script>').toString('base64'), 'text/html'), /Unsupported or disallowed/i);
+  assert.throws(() => ctx.validateGpaNoteAttachment_('Met today', 'icon.svg', Buffer.from('<svg>').toString('base64'), 'image/svg+xml'), /Unsupported or disallowed/i);
+
+  // Missing ADVISING_ARCHIVE_FOLDER_ID fails closed instead of using shared ARCHIVE_FOLDER_ID or root Drive
+  assert.throws(() => ctx.uploadGpaNoteAttachment({
+    studentEmail: 'stu@uw.edu',
+    noteText: 'Confidential note',
+    fileName: 'form.pdf',
+    mimeType: 'application/pdf',
+    base64Data: Buffer.from('%PDF-1.4').toString('base64')
+  }), /ADVISING_ARCHIVE_FOLDER_ID/i);
+
+  // Explicit advising visibility disclosure present in StudentProfilePage.html
+  assert(readApp('StudentProfilePage.html').includes('id="gpaVisibilityDisclosure"'), 'StudentProfilePage renders advising visibility disclosure');
+});
+
+test('SEC-17: Safe-Mode TA Eval, TA Offer, and Job Description enforce strict token expiry & state transitions', () => {
+  const bridgeSrc = readApp('EvaluationBridge.gs');
+  assert(bridgeSrc.includes("if (st1 !== 'PROF_EVAL_PENDING')"), 'submitSafeModeProfEval enforces PROF_EVAL_PENDING');
+  assert(bridgeSrc.includes("if (st2 !== 'TA_RESPONSE_PENDING')"), 'submitSafeModeTaResponse enforces TA_RESPONSE_PENDING');
+  assert(bridgeSrc.includes("if (st3 !== 'PROF_SIGN_PENDING')"), 'submitSafeModeProfFinalSign enforces PROF_SIGN_PENDING');
+  assert(bridgeSrc.includes("Status: 'COMPLETED',\n    Secure_Token: '',\n    Token_Expiry: ''"), 'submitSafeModeProfFinalSign clears Secure_Token on COMPLETED');
+  assert(bridgeSrc.includes('This Safe-Mode evaluation link has expired'), 'findSafeModeEvalRowByToken_ enforces Token_Expiry');
+
+  const mailerSrc = readApp('AssignmentMailer.gs');
+  assert(mailerSrc.includes("['OFFER_SENT', 'CHANGE_SENT'].indexOf(asgStatusNow) === -1"), 'respondToTaOffer restricts non-staff responses to OFFER_SENT/CHANGE_SENT');
+
+  const jdSrc = readApp('JobDescriptionService.gs');
+  assert(jdSrc.includes("if (existingJdStatus === 'COMPLETED')"), 'submitInstructorJobDescription rejects edits to COMPLETED JDs');
+  assert(jdSrc.includes("if (jdStatusNow !== 'TA_REVIEW_PENDING')"), 'submitTaJobDescriptionSignoff requires TA_REVIEW_PENDING');
+});
+
+console.log('\nWave AW Parts 1-2 (TA Allocation): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

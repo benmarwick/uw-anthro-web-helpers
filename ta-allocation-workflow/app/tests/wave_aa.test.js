@@ -462,6 +462,8 @@ test('AA9: POLICY_37_STAGES_, summarizeStudentPolicy37_ countdown/overdue, compo
     getSettings_: () => Object.assign({}, cfg.CONFIG, { SAFE_MODE: true, SAFE_MODE_EMAIL: 'safe@uw.edu', GPC_NAME: 'Ben Marwick', GPC_EMAIL: 'bmarwick@uw.edu' }),
     isSafeModeActive_: (s) => Boolean((s && s.SAFE_MODE !== undefined) ? s.SAFE_MODE : true),
     assertAdmin_: () => 'bmarwick@uw.edu',
+    getActiveUserEmail_: () => 'bmarwick@uw.edu',
+    isGpaOrGpcEmail_: () => true,
     getTab_: (name) => ({
       getRange: () => ({ setNumberFormat: () => {} })
     }),

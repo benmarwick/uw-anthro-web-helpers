@@ -597,16 +597,85 @@ function composePolicy37Email_(payload, settings) {
   };
 }
 
+/**
+ * Wave AW Part 2 (SEC-09): Checks whether viewerEmail is recused from Policy 3.7 records/actions
+ * for studentEmail (listed as Advisor or Committee Chair on Grad Review Students/Reviews).
+ */
+function isPolicy37Recused_(viewerEmail, studentEmail, settings, preloadedTables) {
+  const viewer = progressStr_(viewerEmail).toLowerCase();
+  const target = progressStr_(studentEmail).toLowerCase();
+  if (!viewer || !target) return false;
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : {});
+  const isGpc = typeof isGpcEmail_ === 'function'
+    ? Boolean(isGpcEmail_(viewer, s))
+    : (progressStr_(s.GPC_EMAIL).toLowerCase() === viewer);
+  if (!isGpc) return false; // Recusal applies when the GPC is the student's advisor or committee chair
+
+  const splitEmails = function (val) {
+    return String(val || '').split(/[,;\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean);
+  };
+  const rowNamesViewer = function (row) {
+    if (!row || typeof row !== 'object') return false;
+    if (splitEmails(row.Advisor_Emails).indexOf(viewer) !== -1) return true;
+    return progressStr_(row.Chair_Email).toLowerCase() === viewer;
+  };
+
+  let students = (preloadedTables && Array.isArray(preloadedTables.gradStudents)) ? preloadedTables.gradStudents : null;
+  let reviews = (preloadedTables && Array.isArray(preloadedTables.gradReviews)) ? preloadedTables.gradReviews : null;
+  if (students === null) {
+    try {
+      const studentsTab = (s && s.GRAD_REVIEW_STUDENTS_SHEET) || 'Students';
+      students = readAdvisingTabObjects_(studentsTab, s);
+    } catch (e) {
+      students = [];
+    }
+  }
+  const stuRow = students.find(function (r) {
+    return progressStr_(r.Email || r.Student_Email).toLowerCase() === target;
+  });
+  if (stuRow && rowNamesViewer(stuRow)) return true;
+
+  if (reviews === null) {
+    try {
+      reviews = readAdvisingTabObjects_('Reviews', s);
+    } catch (e) {
+      reviews = [];
+    }
+  }
+  if (reviews.some(function (r) {
+    return progressStr_(r.Student_Email).toLowerCase() === target && rowNamesViewer(r);
+  })) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Wave AW Part 2 (SEC-09): Restricts Policy 3.7 preview/record/resolve RPCs to the
+ * Graduate Program Advisor (GPA) and non-recused Graduate Program Coordinator (GPC).
+ */
+function assertPolicy37Authorized_(studentEmail, settings) {
+  const s = settings || (typeof getSettings_ === 'function' ? getSettings_() : {});
+  const actor = assertGpaOrGpc_();
+  if (studentEmail && isPolicy37Recused_(actor, studentEmail, s)) {
+    throw new Error('Access denied: you are recused from UW Policy 3.7 actions for your own advisee or committee student.');
+  }
+  return actor;
+}
+
 function composePolicy37EmailPreview(payload) {
-  assertAdmin_();
-  return composePolicy37Email_(payload, getSettings_());
+  const settings = getSettings_();
+  const p = payload || {};
+  assertPolicy37Authorized_(progressStr_(p.studentEmail).toLowerCase(), settings);
+  return composePolicy37Email_(payload, settings);
 }
 
 function recordPolicy37Action(payload) {
-  const actor = assertAdmin_();
   const p = payload || {};
   const studentEmail = progressStr_(p.studentEmail).toLowerCase();
   if (!studentEmail) throw new Error('studentEmail is required.');
+  const settings = getSettings_();
+  const actor = assertPolicy37Authorized_(studentEmail, settings);
   const stage = progressStr_(p.stage).toUpperCase();
   if (['NOTIFICATION', 'ALERT', 'FINAL_ALERT', 'DROP'].indexOf(stage) === -1) {
     throw new Error('Invalid Policy 3.7 stage: ' + stage + '. Use NOTIFICATION, ALERT, FINAL_ALERT, or DROP.');
@@ -616,7 +685,6 @@ function recordPolicy37Action(payload) {
     throw new Error('High-consequence confirmation is required before sending a Policy 3.7 email.');
   }
 
-  const settings = getSettings_();
   return withProgressScriptLock_(function () {
   const nowIso = new Date().toISOString();
   const activeCycleId = String(settings.ACTIVE_CYCLE_ID || (typeof CONFIG !== 'undefined' && CONFIG.ACTIVE_CYCLE_ID) || '').trim();
@@ -715,10 +783,11 @@ function recordPolicy37Action(payload) {
 }
 
 function resolvePolicy37Action(payload) {
-  const actor = assertAdmin_();
   const p = payload || {};
   const studentEmail = progressStr_(p.studentEmail).toLowerCase();
   if (!studentEmail) throw new Error('studentEmail is required.');
+  const settings = getSettings_();
+  const actor = assertPolicy37Authorized_(studentEmail, settings);
   const sendEmail = Boolean(p.sendEmail);
   if (sendEmail && p.confirmedHighConsequence !== true) {
     throw new Error('High-consequence confirmation is required before sending a Policy 3.7 resolution email.');
@@ -729,7 +798,6 @@ function resolvePolicy37Action(payload) {
     throw new Error('A resolution note is required to record Return to Satisfactory Progress.');
   }
 
-  const settings = getSettings_();
   return withProgressScriptLock_(function () {
   const nowIso = new Date().toISOString();
   const activeCycleId = String(settings.ACTIVE_CYCLE_ID || (typeof CONFIG !== 'undefined' && CONFIG.ACTIVE_CYCLE_ID) || '').trim();
@@ -1014,17 +1082,32 @@ function assertGpaOrGpc_() {
 }
 
 /**
- * Pure helper (Wave AC5): validate GPA meeting note document upload.
+ * Pure helper (Wave AC5 + Wave AW Part 2 SEC-10): validate GPA meeting note document upload.
  * Strictly requires non-empty meeting note content, fileName, base64Data,
- * and decoded size <= 10 MB.
+ * allowed document extension/MIME (rejecting HTML/SVG/JS/executables), and decoded size <= 10 MB.
  */
-function validateGpaNoteAttachment_(noteText, fileName, base64Data) {
+function validateGpaNoteAttachment_(noteText, fileName, base64Data, mimeType) {
   if (!progressStr_(noteText)) {
     throw new Error('Please enter a meeting note first. Every uploaded document must be associated with a note with content.');
   }
   const fname = progressStr_(fileName);
   if (!fname) {
     throw new Error('Please choose a document file to upload.');
+  }
+  if (typeof validateUploadedFile_ === 'function') {
+    const chk = validateUploadedFile_({ name: fname, mimeType: mimeType || '' }, 'GPA_Note_Attachments');
+    if (!chk.ok) throw new Error(chk.error || 'Unsupported attachment file type.');
+  } else {
+    const dotIdx = fname.lastIndexOf('.');
+    const ext = dotIdx !== -1 ? fname.slice(dotIdx + 1).toLowerCase().trim() : '';
+    const allowedExts = { pdf: true, doc: true, docx: true };
+    if (!ext || !allowedExts[ext]) {
+      throw new Error('Unsupported or disallowed file type (.' + (ext || 'unknown') + '). Only PDF or Word (.pdf, .docx, .doc) files are allowed.');
+    }
+    const mime = String(mimeType || '').split(';')[0].trim().toLowerCase();
+    if (mime && /^(text\/html|application\/javascript|text\/javascript|image\/svg\+xml|application\/x-msdownload|application\/x-sh)/i.test(mime)) {
+      throw new Error('Disallowed MIME type (' + mime + '). Only PDF or Word (.pdf, .docx, .doc) files are allowed.');
+    }
   }
   const b64 = String(base64Data || '').replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '').trim();
   if (!b64) {
@@ -1985,7 +2068,7 @@ function uploadGpaNoteAttachment(payload) {
         })
       : null;
     const effectiveNoteText = progressStr_(p.noteText) || (existingNote ? progressStr_(existingNote.Note_Text) : '');
-    const valid = validateGpaNoteAttachment_(effectiveNoteText, p.fileName, p.base64Data);
+    const valid = validateGpaNoteAttachment_(effectiveNoteText, p.fileName, p.base64Data, p.mimeType);
 
     const up = upsertGpaMeetingNoteDraft_({
       noteId: existingNote ? existingNote.Note_ID : '',
@@ -2004,21 +2087,27 @@ function uploadGpaNoteAttachment(payload) {
     const safeFileName = valid.fileName.replace(/[\\/:*?"<>|]+/g, '_');
     const blob = Utilities.newBlob(bytes, safeMime, safeFileName);
 
+    // Wave AW Part 2 (SEC-10): Confidential GPA advising attachments must be stored ONLY in a
+    // dedicated ADVISING_ARCHIVE_FOLDER_ID (fail closed; never fall back to shared ARCHIVE_FOLDER_ID or root Drive).
     const settings = getSettings_();
-    let createdFile = null;
-    const folderId = progressStr_(settings.ARCHIVE_FOLDER_ID || settings.UPLOAD_FOLDER_ID);
-    if (folderId && typeof DriveApp !== 'undefined' && typeof DriveApp.getFolderById === 'function') {
-      try {
-        const rootFolder = DriveApp.getFolderById(folderId);
-        const subIter = rootFolder.getFoldersByName('GPA_Note_Attachments');
-        const targetFolder = subIter.hasNext() ? subIter.next() : rootFolder.createFolder('GPA_Note_Attachments');
-        createdFile = targetFolder.createFile(blob);
-      } catch (folderErr) {
-        createdFile = null;
-      }
+    const folderId = progressStr_(settings.ADVISING_ARCHIVE_FOLDER_ID || (typeof CONFIG !== 'undefined' && CONFIG.ADVISING_ARCHIVE_FOLDER_ID));
+    if (!folderId) {
+      throw new Error('Confidential advising attachments require Settings.ADVISING_ARCHIVE_FOLDER_ID to be configured to a dedicated, restricted Drive folder.');
     }
-    if (!createdFile) {
-      createdFile = DriveApp.createFile(blob);
+    if (typeof DriveApp === 'undefined' || typeof DriveApp.getFolderById !== 'function') {
+      throw new Error('Google Drive service is unavailable; attachment could not be stored securely.');
+    }
+    let createdFile = null;
+    try {
+      const rootFolder = DriveApp.getFolderById(folderId);
+      const subIter = rootFolder.getFoldersByName('GPA_Note_Attachments');
+      const targetFolder = subIter.hasNext() ? subIter.next() : rootFolder.createFolder('GPA_Note_Attachments');
+      createdFile = targetFolder.createFile(blob);
+      if (createdFile && typeof createdFile.setSharing === 'function' && DriveApp.Access && DriveApp.Permission) {
+        try { createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (_) {}
+      }
+    } catch (folderErr) {
+      throw new Error('Could not store confidential advising attachment in ADVISING_ARCHIVE_FOLDER_ID: ' + (folderErr && folderErr.message ? folderErr.message : String(folderErr)));
     }
 
     const fileId = String(createdFile.getId());
@@ -2750,18 +2839,21 @@ function getUnifiedStudentDirectory() {
     const actor = assertAdmin_();
     const settings = getSettings_();
     const appUrl = getAppUrl_();
+    const canSeeGpaAdvising = typeof isGpaOrGpcEmail_ === 'function' ? Boolean(isGpaOrGpcEmail_(actor, settings)) : false;
     const gradId = String((settings && settings.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
     const studentsTabName = (settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students';
     let gradPreloadOk = false;
     if (typeof uwLoadReadsPreload_ === 'function') {
       uwLoadReadsPreload_(null, [CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL, CONFIG.TABS.INCOMING_STUDENTS], { label: 'Master batchGet (Directory)' });
       if (gradId) {
-        const preRes = uwLoadReadsPreload_(gradId, [
+        const dirGradTabs = [
           { tab: studentsTabName, range: 'A:T' },
-          'Instructors',
-          CONFIG.TABS.GPA_TODO_ITEMS,
-          CONFIG.TABS.GPA_MEETING_NOTES
-        ], { label: 'Graduate Review (Directory)' });
+          'Instructors'
+        ];
+        if (canSeeGpaAdvising) {
+          dirGradTabs.push(CONFIG.TABS.GPA_TODO_ITEMS, CONFIG.TABS.GPA_MEETING_NOTES);
+        }
+        const preRes = uwLoadReadsPreload_(gradId, dirGradTabs, { label: 'Graduate Review (Directory)' });
         gradPreloadOk = Boolean(preRes && preRes.ok);
       }
     }
@@ -2778,16 +2870,18 @@ function getUnifiedStudentDirectory() {
     let todoRows = [];
     let noteRows = [];
     let prefillRows = [];
-    // Wave AS: the to-dos are kept in the Graduate Review spreadsheet. When it cannot be opened or
-    // read, the list says so, and never shows "0 open" from a read that did not happen.
+    // Wave AS + Wave AW Part 2: the to-dos and meeting notes are kept in the Graduate Review
+    // spreadsheet and restricted to GPA + GPC only (general ADMIN_EMAILS do not read them).
     let todosReadFailed = false;
-    try {
-      if (!gradPreloadOk) todosReadFailed = !getAdvisingSpreadsheet_(settings);
-      if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
-    } catch (e) {
-      todosReadFailed = true;
+    if (canSeeGpaAdvising) {
+      try {
+        if (!gradPreloadOk) todosReadFailed = !getAdvisingSpreadsheet_(settings);
+        if (!todosReadFailed) todoRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_TODO_ITEMS, settings);
+      } catch (e) {
+        todosReadFailed = true;
+      }
+      try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
     }
-    try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
     try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
     const mygradLinks = loadMyGradLinksForProgress_({ settings: settings, prefillRows: prefillRows, gradStudents: gradStudents });
     // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
@@ -2813,6 +2907,8 @@ if (typeof module !== 'undefined' && module.exports) {
     summarizeStudentPolicy37_,
     composePolicy37Email_,
     composePolicy37EmailPreview,
+    isPolicy37Recused_,
+    assertPolicy37Authorized_,
     recordPolicy37Action,
     resolvePolicy37Action,
     parseAdvisorAuditLogEntries_,

@@ -455,6 +455,11 @@ function submitInstructorJobDescription(token, payload) {
     const jdTab = getTab_(CONFIG.TABS.JOB_DESCRIPTIONS);
     const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
     const existing = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
+    // Wave AW Part 2 (SEC-17): Reject edits to already-COMPLETED signed Job Descriptions.
+    const existingJdStatus = String((existing && existing.Status) || asg.Job_Desc_Status || '').trim().toUpperCase();
+    if (existingJdStatus === 'COMPLETED') {
+      throw new Error('This Job Description has already been completed and signed by both parties. Contact the Graduate Program Coordinator if an amendment is needed.');
+    }
 
     const jdId = existing ? existing.Job_Desc_ID : ('JD-' + asg.Assignment_ID);
     const rec = {
@@ -691,6 +696,11 @@ function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
     const jdHeaders = SHEET_SCHEMAS_.Job_Descriptions;
     const jd = findActiveJobDescriptionRow_(readTabObjects_(CONFIG.TABS.JOB_DESCRIPTIONS), asg);
     if (!jd) throw new Error('Instructor has not submitted the Job Description draft yet.');
+    // Wave AW Part 2 (SEC-17): Require TA_REVIEW_PENDING for TA countersignature (blocks COMPLETED replays).
+    const jdStatusNow = String(jd.Status || '').trim().toUpperCase();
+    if (jdStatusNow !== 'TA_REVIEW_PENDING') {
+      throw new Error('This Job Description cannot be countersigned in its current state (' + (jdStatusNow || 'UNKNOWN') + ').');
+    }
 
     const now = new Date().toISOString();
     jd.TA_Signed_At = now;

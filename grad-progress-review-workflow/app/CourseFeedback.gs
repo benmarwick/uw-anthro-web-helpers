@@ -427,6 +427,16 @@ function loadRequestForInstructor_(token) {
         : null
     };
   }
+  // Wave AW Part 2 (SEC-15): Short-circuit reassigned / NOT_MY_COURSE pages with zero student rows.
+  if (r.Status === 'NOT_MY_COURSE' || r.Status === 'REISSUED') {
+    const staleMsg = 'This page was marked "Not my course" or reassigned and can no longer be opened.';
+    return {
+      error: staleMsg,
+      errorContext: typeof buildGprAccessError_ === 'function'
+        ? buildGprAccessError_({ code: 'invalid_link', kind: 'feedback', token: token, message: staleMsg })
+        : null
+    };
+  }
   if (isExpired_(r.Token_Expiry)) {
     return {
       error: 'This link has expired. Reply to the invitation email and we will send a new one.',
@@ -568,6 +578,8 @@ function saveFeedbackPage(token, data, final) {
       const f = sanitizeDeep_(entries[em]);
       const c = existing[email];
       const returnedOpen = c && (c.Status === 'RETURNED' || c.Status === 'STUDENT_ONLY') && c.Return_Until && daysBetween_(todayIso_(), c.Return_Until) >= 0;
+      // Wave AW Part 2: Already-released comments (except STUDENT_ONLY within its revision window) cannot be overwritten.
+      if (c && c.Released_At && !returnedOpen) { skipped++; return; }
       if (closed && !returnedOpen) return;
       const alreadySubmitted = c && c.Status && c.Status !== 'DRAFT';
       if (!final && alreadySubmitted) { skipped++; return; }
@@ -635,7 +647,8 @@ function notMyCourse(token, suggested) {
       throw new Error('This page can no longer be marked "Not my course". If it is not your course, reply to the invitation email and we will sort it out.');
     }
     const cleanSuggested = sanitizeText_(suggested, 200, false);
-    updateRow_(S.REQUESTS, r._row, { Status: 'NOT_MY_COURSE', Not_Mine_By: a.email, Not_Mine_Suggested: cleanSuggested });
+    // Wave AW Part 2 (SEC-15): Immediately clear Secure_Token & Token_Expiry so stale links lose roster access.
+    updateRow_(S.REQUESTS, r._row, { Status: 'NOT_MY_COURSE', Not_Mine_By: a.email, Not_Mine_Suggested: cleanSuggested, Secure_Token: '', Token_Expiry: '' });
     sendTemplate_('CF-4', a.email, firstNameFor_(a.email), { course: r.Offering, quarter: quarterLabel_(r.Quarter) }, r.Request_ID);
     if (C_().ADMIN_EMAIL) {
       sendTemplate_('CF-5', C_().ADMIN_EMAIL, '', { course: r.Offering, section: '', quarter: quarterLabel_(r.Quarter), instructorName: a.email,
@@ -660,6 +673,7 @@ function reissueRequest(requestId, instructorEmails) {
     if (typeof invalidateTable_ === 'function') invalidateTable_(S.REQUESTS);
     const r = findOne_(S.REQUESTS, 'Request_ID', requestId);
     if (!r || r.Status !== 'NOT_MY_COURSE') throw new Error('Only a page marked "Not my course" can be re-sent.');
+    if (typeof assertCoInstructorNotRecusedGpc_ === 'function') assertCoInstructorNotRecusedGpc_(r, emails);
     const t = newToken_();
     const id = newId_('CF');
     const names = emails.map(instructorNameForEmail_);
@@ -671,7 +685,7 @@ function reissueRequest(requestId, instructorEmails) {
     appendObjects_(S.REQUESTS, [{ Request_ID: id, Request_Key: r.Request_Key, Quarter: r.Quarter, Offering: r.Offering, Instructor_Names: names.join(' / '),
       Instructor_Emails: emails.join(', '), Status: 'SENT', Secure_Token: t.token, Token_Expiry: r.Token_Expiry || t.expiry, Due_Date: r.Due_Date,
       Reminder_Count: reminderCount, Sent_At: nowIso_(), Created_At: nowIso_() }]);
-    updateRow_(S.REQUESTS, r._row, { Status: 'REISSUED' });   // the new row carries the same Request_Key
+    updateRow_(S.REQUESTS, r._row, { Status: 'REISSUED', Secure_Token: '', Token_Expiry: '' });   // the new row carries the same Request_Key
     const n = activeStudentsForRequest_(r).length;
     emails.forEach(function(em) {
       sendTemplate_('CF-1', em, firstNameFor_(em), { course: r.Offering, quarter: quarterLabel_(r.Quarter), n: n, url: appUrl_({ f: t.token }),
@@ -697,7 +711,7 @@ function openFollowup_(req, studentEmail) {
   const c = readTable_(S.COMMENTS).filter(function(x) { return x.Request_ID === req.Request_ID && normEmail_(x.Student_Email) === studentEmail; })[0];
   if (!c) return;
   if (findOne_(S.FOLLOWUPS, 'Feedback_ID', c.Feedback_ID)) return;
-  const student = findOne_(S.STUDENTS, 'Email', studentEmail) || { Advisor_Emails: '' };
+  const student = findOne_(S.STUDENTS, 'Email', studentEmail) || { Email: studentEmail };
   appendObjects_(S.FOLLOWUPS, [{ Followup_ID: newId_('FU'), Feedback_ID: c.Feedback_ID, Student_Email: studentEmail, Quarter: req.Quarter,
     Opened_At: todayIso_(), Handled_By: reviewerFor_(student), Status: 'OPEN' }]);
   logEvent_({ action: C_().ACTIONS.FOLLOWUP_OPENED, evaluationId: c.Feedback_ID, actorEmail: 'SYSTEM' });
@@ -840,7 +854,8 @@ function loadCommentForReviewer_(feedbackId) {
   const email = activeEmail_();
   const c = findOne_(C_().SHEETS.COMMENTS, 'Feedback_ID', feedbackId);
   if (!c) throw new Error('Comment not found.');
-  const s = findOne_(C_().SHEETS.STUDENTS, 'Email', normEmail_(c.Student_Email)) || {};
+  const stuEmail = normEmail_(c.Student_Email);
+  const s = findOne_(C_().SHEETS.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
   if (!canReviewStudent_(email, s)) throw new Error('You cannot review this comment (recusal).');
   return { c: c, email: email };
 }
@@ -949,8 +964,10 @@ function closeFollowup(followupId, outcome, contactDate, createInterim) {
     if (typeof invalidateTable_ === 'function') invalidateTable_(S.FOLLOWUPS);
     const f = findOne_(S.FOLLOWUPS, 'Followup_ID', followupId);
     if (!f) throw new Error('Follow-up not found.');
-    const s = findOne_(S.STUDENTS, 'Email', normEmail_(f.Student_Email)) || {};
-    if (!canReviewStudent_(email, s) && splitList_(s.Advisor_Emails).indexOf(email) === -1) throw new Error('You cannot close this follow-up.');
+    const stuEmail = normEmail_(f.Student_Email);
+    const s = findOne_(S.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
+    // Wave AW Part 2 (SEC-13): Only the authorized reviewer (canReviewStudent_) may close follow-ups (no Advisor_Emails bypass).
+    if (!canReviewStudent_(email, s)) throw new Error('You cannot close this follow-up.');
     if (f.Status === 'CLOSED') throw new Error('This follow-up has already been recorded.');
     let interimId = '';
     if (outcome === 'Raised as an interim check-in' && createInterim && canReviewStudent_(email, s)) interimId = createInterimReview_(s, '', 3, false, email);
@@ -1076,9 +1093,15 @@ function saveSynthesis(recordId, text) {
   const email = activeEmail_();
   const r = findOne_(C_().SHEETS.RECORDS, 'Record_ID', recordId);
   if (!r) throw new Error('Record not found.');
-  const s = findOne_(C_().SHEETS.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
+  const stuEmail = normEmail_(r.Student_Email);
+  const s = findOne_(C_().SHEETS.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
   if (!canReviewStudent_(email, s)) throw new Error('You cannot edit this record (recusal).');
+  // Wave AW Part 2: Protect already-released yearly records from silent post-release synthesis tampering.
+  if (r.Released_At) throw new Error('This yearly record has already been released and cannot be edited.');
   updateRow_(C_().SHEETS.RECORDS, r._row, { GPC_Synthesis: sanitizeText_(text, 1500) });
+  if (typeof logEvent_ === 'function') {
+    logEvent_({ action: C_().ACTIONS.MANUAL_OVERRIDE, evaluationId: recordId, details: { action: 'saveSynthesis' }, actorEmail: email });
+  }
   return true;
 }
 
@@ -1180,7 +1203,8 @@ function unreleaseFeedbackComment(commentId, reason) {
   const S = C_().SHEETS;
   const c0 = findOne_(S.COMMENTS, 'Comment_ID', commentId);
   if (!c0) throw new Error('Comment not found.');
-  const stu = findOne_(S.STUDENTS, 'Email', normEmail_(c0.Student_Email)) || {};
+  const stuEmail0 = normEmail_(c0.Student_Email);
+  const stu = findOne_(S.STUDENTS, 'Email', stuEmail0) || { Email: stuEmail0 };
   if (!canReviewStudent_(email, stu)) throw new Error('You cannot update this comment (recusal).');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);
@@ -1215,7 +1239,8 @@ function unreleaseFeedbackRecord(recordId, reason) {
   const S = C_().SHEETS;
   const r0 = findOne_(S.RECORDS, 'Record_ID', recordId);
   if (!r0) throw new Error('Record not found.');
-  const stu = findOne_(S.STUDENTS, 'Email', normEmail_(r0.Student_Email)) || {};
+  const stuEmailRec = normEmail_(r0.Student_Email);
+  const stu = findOne_(S.STUDENTS, 'Email', stuEmailRec) || { Email: stuEmailRec };
   if (!canReviewStudent_(email, stu)) throw new Error('You cannot update this record (recusal).');
   const lockSvc = LockService.getScriptLock();
   lockSvc.waitLock(20000);
@@ -1248,7 +1273,8 @@ function retryFeedbackRecordPdf(recordId) {
   const S = C_().SHEETS;
   const r0 = findOne_(S.RECORDS, 'Record_ID', recordId);
   if (!r0) throw new Error('Record not found.');
-  const s = findOne_(S.STUDENTS, 'Email', normEmail_(r0.Student_Email)) || {};
+  const stuEmailRetry = normEmail_(r0.Student_Email);
+  const s = findOne_(S.STUDENTS, 'Email', stuEmailRetry) || { Email: stuEmailRetry };
   if (!canReviewStudent_(email, s)) throw new Error('You cannot update this record (recusal).');
   if (!r0.Released_At) throw new Error('Release this record before generating its PDF.');
   const lockSvc = LockService.getScriptLock();
@@ -1334,9 +1360,18 @@ function coordinatorSummary() {
   const subfields = coordinatorSubfields_(email);
   if (!subfields.length) throw new Error('This page is for subfield coordinators.');
   const year = C_().CYCLE_YEAR, w = recordWindow_(year);
-  return readTable_(C_().SHEETS.STUDENTS).filter(function(s) { return subfields.indexOf(s.Subfield) !== -1 && s.Status === 'ACTIVE'; }).map(function(s) {
-    const review = readTable_(C_().SHEETS.REVIEWS).filter(function(r) { return normEmail_(r.Student_Email) === normEmail_(s.Email) && Number(r.Cycle) === year && r.Type === 'ANNUAL'; })[0];
-    const adv = review ? parseJson_(review.Advisor_Payload) : {};
+  const postAdvisorStages = ['PROGRAM_PENDING', 'STUDENT_ACK_PENDING', 'PDF_GENERATING', 'COMPLETED'];
+  const allReviews = readTable_(C_().SHEETS.REVIEWS);
+  const callerIsGpc = isGpc_(email);
+  return readTable_(C_().SHEETS.STUDENTS).filter(function(s) {
+    if (subfields.indexOf(s.Subfield) === -1 || s.Status !== 'ACTIVE') return false;
+    // Wave AW Part 2: Honor GPC recusal if a subfield coordinator is also the GPC.
+    if (callerIsGpc && gpcRecusedFor_(s)) return false;
+    return true;
+  }).map(function(s) {
+    const review = allReviews.filter(function(r) { return normEmail_(r.Student_Email) === normEmail_(s.Email) && Number(r.Cycle) === year && r.Type === 'ANNUAL'; })[0];
+    // Wave AW Part 2: Only expose recommendedRating after the advisor has submitted (PROGRAM_PENDING+).
+    const adv = (review && postAdvisorStages.indexOf(review.Status) !== -1) ? parseJson_(review.Advisor_Payload) : {};
     return { name: s.Name, subfield: s.Subfield, year: yearInProgram_(s.Entry_Quarter, quarterForDate_(todayIso_())),
              recommendedRating: adv.recommendedRating || '', record: recordFor_(normEmail_(s.Email), w.quarters, 'calibration').built };
   });

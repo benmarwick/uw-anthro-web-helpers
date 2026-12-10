@@ -1949,7 +1949,9 @@ function buildUnifiedStudentProfile_(studentEmail) {
   } catch (e) {
     progressRows = [];
   }
-  const policy37 = typeof summarizeStudentPolicy37_ === 'function'
+  const canAccessPolicy37 = (typeof isGpaOrGpcEmail_ === 'function' ? Boolean(isGpaOrGpcEmail_(actor, settings)) : false) &&
+    !(typeof isPolicy37Recused_ === 'function' && isPolicy37Recused_(actor, emailLower, settings, gradTables));
+  const rawPolicy37 = typeof summarizeStudentPolicy37_ === 'function'
     ? summarizeStudentPolicy37_(progressRows, emailLower)
     : {
         latestActive: null,
@@ -1960,10 +1962,25 @@ function buildUnifiedStudentProfile_(studentEmail) {
         stageGuidance: {},
         policyUrl: 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/'
       };
-  if (policy37 && policy37.blocksTaEligibility && policy37.latestActive && profile && profile.eligibility) {
-    profile.eligibility.academicAlert = 'YES (Policy 3.7 ' + (policy37.latestActive.stageLabel || policy37.latestActive.stage) + ')';
+  if (rawPolicy37 && rawPolicy37.blocksTaEligibility && profile && profile.eligibility) {
+    profile.eligibility.academicAlert = canAccessPolicy37 && rawPolicy37.latestActive
+      ? ('YES (Policy 3.7 ' + (rawPolicy37.latestActive.stageLabel || rawPolicy37.latestActive.stage) + ')')
+      : 'YES (Policy 3.7 hold)';
     profile.eligibility.policy37BlocksTa = true;
   }
+  const policy37 = canAccessPolicy37
+    ? rawPolicy37
+    : {
+        restricted: true,
+        restrictedReason: (typeof isGpaOrGpcEmail_ === 'function' && isGpaOrGpcEmail_(actor, settings)) ? 'RECUSED' : 'NOT_GPA_OR_GPC',
+        blocksTaEligibility: Boolean(rawPolicy37 && rawPolicy37.blocksTaEligibility),
+        latestActive: null,
+        daysRemaining: null,
+        isOverdue: false,
+        history: [],
+        stageGuidance: {},
+        policyUrl: (rawPolicy37 && rawPolicy37.policyUrl) || 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/'
+      };
 
   // Wave AA5 + AH2: GPA Meeting Log & TODO items (strictly restricted to GPA + GPC; stored in Grad Review advising spreadsheet)
   let noteRows = [];
@@ -2859,6 +2876,14 @@ function findSafeModeEvalRowByToken_(token, isAdmin) {
   if (!match) {
     throw new Error('This Safe-Mode evaluation link has already advanced to the next stage or expired. Use the newest link or open it from Launch Step 6.');
   }
+  // Wave AW Part 2 (SEC-17): Enforce Token_Expiry on active Safe-Mode evaluation links.
+  const statusNow = String(match.Status || '').trim().toUpperCase();
+  if (statusNow !== 'COMPLETED' && match.Token_Expiry) {
+    const expMs = Date.parse(String(match.Token_Expiry));
+    if (!isNaN(expMs) && expMs < Date.now()) {
+      throw new Error('This Safe-Mode evaluation link has expired. Ask the Graduate Program Coordinator to re-issue the link.');
+    }
+  }
   return match;
 }
 
@@ -2917,6 +2942,10 @@ function submitSafeModeProfEval(token, payload) {
 
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
   const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const st1 = String(row.Status || '').trim().toUpperCase();
+  if (st1 !== 'PROF_EVAL_PENDING') {
+    throw new Error('Stage 1 cannot be submitted because this evaluation is currently in status: ' + (st1 || 'UNKNOWN') + '.');
+  }
   const profEmail = String(row.Prof_Email || '').trim().toLowerCase();
   if (!isAdmin && viewer !== profEmail) {
     throw new Error('Only the course instructor or GPC admin may submit Stage 1.');
@@ -2985,6 +3014,10 @@ function submitSafeModeTaResponse(token, payload) {
 
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
   const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const st2 = String(row.Status || '').trim().toUpperCase();
+  if (st2 !== 'TA_RESPONSE_PENDING') {
+    throw new Error('Stage 2 cannot be submitted because this evaluation is currently in status: ' + (st2 || 'UNKNOWN') + '.');
+  }
   const taEmail = String(row.TA_Email || '').trim().toLowerCase();
   if (!isAdmin && viewer !== taEmail) {
     throw new Error('Only the assigned TA or GPC admin may submit Stage 2.');
@@ -3065,6 +3098,10 @@ function submitSafeModeProfFinalSign(token, payload) {
 
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(viewer) : false;
   const row = findSafeModeEvalRowByToken_(token, isAdmin);
+  const st3 = String(row.Status || '').trim().toUpperCase();
+  if (st3 !== 'PROF_SIGN_PENDING') {
+    throw new Error('Stage 3 cannot be submitted because this evaluation is currently in status: ' + (st3 || 'UNKNOWN') + '.');
+  }
   const profEmail = String(row.Prof_Email || '').trim().toLowerCase();
   if (!isAdmin && viewer !== profEmail) {
     throw new Error('Only the course instructor or GPC admin may countersign Stage 3.');
@@ -3103,6 +3140,8 @@ function submitSafeModeProfFinalSign(token, payload) {
 
   const updated = Object.assign({}, row, {
     Status: 'COMPLETED',
+    Secure_Token: '',
+    Token_Expiry: '',
     Completed_Date: nowIso,
     Last_Action_Date: nowIso,
     Final_PDF_Link: pdfUrl,

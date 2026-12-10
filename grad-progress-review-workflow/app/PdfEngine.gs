@@ -109,7 +109,7 @@ function appendFeedbackRecordPdfSection_(body, rec, headingTitle) {
 function generateFeedbackRecordPdf_(recordRow) {
   if (!recordRow) throw new Error('Feedback record row is required.');
   const studentEmail = normEmail_(recordRow.Student_Email);
-  const s = studentByEmail_(studentEmail) || {};
+  const s = studentByEmail_(studentEmail) || { Email: studentEmail };
   const yr = Number(String(recordRow.Feedback_Year || '').slice(-4));
   const w = recordWindow_(yr);
   const rec = recordFor_(studentEmail, w.quarters, 'pdf').built;
@@ -146,7 +146,8 @@ function generateReviewPdf_(reviewId, opts) {
   opts = opts || {};
   const r = reviewById_(reviewId);
   if (!r) throw new Error('Review not found: ' + reviewId);
-  const s = studentByEmail_(r.Student_Email) || {};
+  const stuEmailRev = normEmail_(r.Student_Email);
+  const s = studentByEmail_(stuEmailRev) || { Email: stuEmailRev };
   const model = buildReviewPdfModel_({
     reviewId: r.Review_ID, cycle: r.Cycle, studentName: s.Name || r.Student_Email,
     studentPayload: parseJson_(r.Student_Payload), advisorPayload: parseJson_(r.Advisor_Payload),
@@ -175,7 +176,7 @@ function generateReviewPdf_(reviewId, opts) {
     DriveApp.getFileById(doc.getId()).setTrashed(true);
     const readers = [normEmail_(r.Student_Email)].concat(splitList_(r.Advisor_Emails));
     if (r.Chair_Email) readers.push(normEmail_(r.Chair_Email));
-    readers.push(reviewerFor_(s));
+    readers.push(reviewerFor_(s, r));
     readers.filter(function(e, i, a) { return e && a.indexOf(e) === i; }).forEach(function(e) {
       try { file.addViewer(e); } catch (err) { logWarn_('PdfEngine.share', 'Could not share with a reader', { reviewId: reviewId, error: err.message }); }
     });

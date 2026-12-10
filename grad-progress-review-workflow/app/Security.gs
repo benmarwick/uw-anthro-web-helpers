@@ -161,20 +161,27 @@ function gpcRecusedReviewStudentsMap_(gpc) {
 
 /* The GPC is recused from a student they advise, co-advise or chair (principle 5).
    Checks BOTH live Students fields AND snapshotted Reviews Advisor_Emails/Chair_Email so
-   mid-cycle roster edits cannot bypass recusal. */
+   mid-cycle roster edits cannot bypass recusal.
+   Wave AW Part 2 (SEC-14): Fails closed (returns true) when neither student nor review
+   supplies recusal metadata (Advisor_Emails / Chair_Email) so a missing Students row can
+   never grant a recused GPC access. */
 function gpcRecusedFor_(student, review) {
   const gpc = normEmail_(C_().GPC_EMAIL);
   if (!gpc) return false;
-  const s = student || {};
-  if (splitList_(s.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(s.Chair_Email) === gpc) return true;
-  if (review && typeof review === 'object') {
-    if (splitList_(review.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(review.Chair_Email) === gpc) return true;
-  }
-  const stuEmail = normEmail_(s.Email || (review && review.Student_Email));
+  const s = (student && typeof student === 'object') ? student : null;
+  const rev = (review && typeof review === 'object') ? review : null;
+  if (s && (splitList_(s.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(s.Chair_Email) === gpc)) return true;
+  if (rev && (splitList_(rev.Advisor_Emails).indexOf(gpc) !== -1 || normEmail_(rev.Chair_Email) === gpc)) return true;
+  const stuEmail = normEmail_((s && (s.Email || s.Student_Email)) || (rev && rev.Student_Email));
   if (stuEmail) {
     const recusedMap = gpcRecusedReviewStudentsMap_(gpc);
     if (recusedMap[stuEmail]) return true;
   }
+  const hasRecusalFields = Boolean(
+    (s && (Object.prototype.hasOwnProperty.call(s, 'Advisor_Emails') || Object.prototype.hasOwnProperty.call(s, 'Chair_Email'))) ||
+    (rev && (Object.prototype.hasOwnProperty.call(rev, 'Advisor_Emails') || Object.prototype.hasOwnProperty.call(rev, 'Chair_Email')))
+  );
+  if (!hasRecusalFields) return true;
   return false;
 }
 

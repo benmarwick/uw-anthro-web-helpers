@@ -212,7 +212,8 @@ test('AE1 (Backend & Offer Portal): 28th tab Annual_Offers, buildAnnualOfferCand
   assert.strictEqual(jdInvitesSent, 0, 'Accepting annual TA-0 offer must NOT trigger instructor JD invite');
   assert.strictEqual(tables.Annual_Offers[0].Offer_Status, 'ACCEPTED');
 
-  // Student declines annual offer -> requires valid reason & alerts GPC
+  // Student declines annual offer -> requires valid reason & alerts GPC (reset to SENT since AW Part 2 locks accepted offers)
+  tables.Annual_Offers[0].Offer_Status = 'SENT';
   const decRes = amVm.respondToTaOffer(annTok, 'DECLINED', 'NSF GRFP', 'Obtained funding from elsewhere (fellowship, RA, grant, external TA)');
   assert.strictEqual(decRes.status, 'DECLINED');
   assert.strictEqual(tables.Annual_Offers[0].Offer_Status, 'DECLINED');

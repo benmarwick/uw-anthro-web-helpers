@@ -415,7 +415,7 @@ test('AC5 + AC6 (Backend + GpaTodosPage): 12-col GPA_Meeting_Notes, validateGpaN
   const sb = {
     CONFIG: cfg.CONFIG,
     SHEET_SCHEMAS_: cfg.SHEET_SCHEMAS_,
-    getSettings_: () => ({ GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu', ARCHIVE_FOLDER_ID: 'ARCH-1' }),
+    getSettings_: () => ({ GPC_EMAIL: 'gpc@uw.edu', ADVISOR_EMAIL: 'gpa@uw.edu', ARCHIVE_FOLDER_ID: 'ARCH-1', ADVISING_ARCHIVE_FOLDER_ID: 'ADV-ARCH-1' }),
     getActiveUserEmail_: () => 'gpa@uw.edu',
     isGpaOrGpcEmail_: () => true,
     getTab_: (name) => makeTab(name),

@@ -3679,6 +3679,7 @@
             (sheetUrl ? ('<a class="pf-btn secondary sm uw-adv-only" target="_blank" rel="noopener" href="' + esc(sheetUrl) + '" data-tip="Opens the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items" aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>') : '') +
           '</span>' +
         '</h2>' +
+        '<div class="muted" id="gpaVisibilityDisclosure" style="font-size:12px;margin:-4px 0 10px;padding:6px 10px;background:#F7F5FB;border-left:3px solid var(--accent);border-radius:3px">Visibility note: Advising meeting notes and to-dos are visible to both the Graduate Program Advisor and the Graduate Program Coordinator (including for advisees of the GPC).</div>' +
         '<div id="gpaDraftRestoredBanner" class="gpa-draft-restored" style="display:none"></div>' +
         '<div style="background:#FAF9FC;border:1px solid var(--border);border-radius:4px;padding:12px 14px;margin-bottom:14px">' +
           '<div class="gpa-top-row" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">' +
@@ -3954,6 +3955,15 @@
 
     function buildPolicy37SectionHtml(p) {
       const p37 = p.policy37 || { latestActive: null, blocksTaEligibility: false, history: [], policyUrl: 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/' };
+      if (p37.restricted) {
+        const msg = p37.restrictedReason === 'RECUSED'
+          ? 'UW Policy 3.7 academic progress records for your own advisees or committee students are restricted by recusal rules. Only the TA eligibility flag is shown in the header.'
+          : 'UW Policy 3.7 academic progress records are restricted to the Graduate Program Advisor and non-recused Graduate Program Coordinator.';
+        return '<div class="card" id="secPolicy37" data-sp-tab="reviews">' +
+          '<h2><span>Unsatisfactory Performance and Progress Documentation (UW Policy 3.7)</span>' +
+          '<span class="tag">' + (p37.blocksTaEligibility ? 'TA eligibility hold active' : 'Restricted') + '</span></h2>' +
+          '<p class="muted" style="margin:6px 0 0">' + esc(msg) + '</p></div>';
+      }
       const policyUrl = p37.policyUrl || 'https://grad.uw.edu/policies/3-7-academic-performance-and-progress/';
       const hist = Array.isArray(p37.history) ? p37.history : [];
       const audit = p37.advisorCommitteeAudit || p.advisorCommitteeAudit || null;

@@ -183,5 +183,59 @@ test('SEC-05: quickAddGpaMeetingNote rejects invalid studentEmail, meetingDate, 
   }), /YYYY-MM-DD/i);
 });
 
-console.log('\nWave AW Part 1 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 2 (P1 — High): Recusal fail-closed, SEC-11..15, post-release guards
+// ===========================================================================
+
+test('SEC-12: commentVisibility_(REVISED_AFTER_RELEASE).student is false until re-checked', () => {
+  const ctx = loadVm(['CoreStates.gs'], {});
+  assert.strictEqual(ctx.commentVisibility_('REVISED_AFTER_RELEASE').student, false, 'Unmoderated post-release revision must not be visible to student');
+  assert.strictEqual(ctx.commentVisibility_('RELEASED').student, true);
+  assert.strictEqual(ctx.commentVisibility_('STUDENT_ONLY').student, true);
+});
+
+test('SEC-14: gpcRecusedFor_ fails closed when Students row is missing and honors recusal when present', () => {
+  const ctx = loadVm(['Security.gs'], {
+    PDF_FIELDS_: { student: ['a'], advisor: ['b'], gpc: ['c'] },
+    C_: () => ({ GPC_EMAIL: 'gpc@uw.edu', ALTERNATE_EMAIL: 'alt@uw.edu', SHEETS: { REVIEWS: 'Reviews' } }),
+    normEmail_: (e) => String(e || '').trim().toLowerCase(),
+    splitList_: (v) => String(v || '').split(/[,;\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean),
+    readTable_: () => [],
+    CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) }
+  });
+  // Missing student / empty object -> FAILS CLOSED (returns true -> routes to alternate reviewer, NOT GPC)
+  assert.strictEqual(ctx.gpcRecusedFor_({}), true, 'Empty student object must fail closed');
+  assert.strictEqual(ctx.gpcRecusedFor_({ Email: 'missing@uw.edu' }), true, 'Student missing Advisor_Emails/Chair_Email must fail closed');
+  assert.strictEqual(ctx.reviewerFor_({}), 'alt@uw.edu', 'Missing student routes to alternate reviewer');
+  // Explicit non-recused student -> returns false
+  assert.strictEqual(ctx.gpcRecusedFor_({ Email: 'ok@uw.edu', Advisor_Emails: 'other@uw.edu', Chair_Email: '' }), false);
+  // Explicit recused student -> returns true
+  assert.strictEqual(ctx.gpcRecusedFor_({ Email: 'adv@uw.edu', Advisor_Emails: 'gpc@uw.edu', Chair_Email: '' }), true);
+});
+
+test('SEC-11, SEC-13, SEC-15 & post-release guards wired across RosterImport, CourseFeedback, Reviews & GpaTodosPage', () => {
+  const rosterSrc = readApp('RosterImport.gs');
+  assert(rosterSrc.includes('function assertCoInstructorNotRecusedGpc_('), 'RosterImport defines assertCoInstructorNotRecusedGpc_');
+  assert(rosterSrc.includes('assertCoInstructorNotRecusedGpc_(r, [email])'), 'addCoInstructor enforces GPC recusal check');
+  assert(rosterSrc.includes("action: 'addCoInstructor'") && rosterSrc.includes("action: 'saveInstructor'") && rosterSrc.includes("action: 'saveInstructorsBatch'"), 'RosterImport emits Audit_Log events');
+
+  const cfSrc = readApp('CourseFeedback.gs');
+  assert(cfSrc.includes("if (r.Status === 'NOT_MY_COURSE' || r.Status === 'REISSUED')"), 'loadRequestForInstructor_ short-circuits NOT_MY_COURSE/REISSUED');
+  assert(cfSrc.includes("Status: 'NOT_MY_COURSE', Not_Mine_By: a.email, Not_Mine_Suggested: cleanSuggested, Secure_Token: '', Token_Expiry: ''"), 'notMyCourse clears Secure_Token & Token_Expiry');
+  assert(cfSrc.includes("Status: 'REISSUED', Secure_Token: '', Token_Expiry: ''"), 'reissueRequest clears Secure_Token & Token_Expiry');
+  const closeFn = cfSrc.slice(cfSrc.indexOf('function closeFollowup('), cfSrc.indexOf('function recordWindow_('));
+  assert(!closeFn.includes('splitList_(s.Advisor_Emails)'), 'closeFollowup removes Advisor_Emails bypass');
+  const synthFn = cfSrc.slice(cfSrc.indexOf('function saveSynthesis('), cfSrc.indexOf('function normFeedbackYear_('));
+  assert(synthFn.includes('if (r.Released_At) throw new Error'), 'saveSynthesis blocks editing already-released records');
+  const coordFn = cfSrc.slice(cfSrc.indexOf('function coordinatorSummary('));
+  assert(coordFn.includes('postAdvisorStages') && coordFn.includes('gpcRecusedFor_(s)'), 'coordinatorSummary gates recommendedRating to PROGRAM_PENDING+ with recusal filter');
+
+  const revSrc = readApp('Reviews.gs');
+  assert(revSrc.includes("field: 'calibrationNotes', source: 'programViewData'"), 'programViewData logs CONFIDENTIAL_READ on non-empty calibrationNotes');
+  assert(revSrc.includes("if (x.r.Status !== 'PROGRAM_PENDING')"), 'saveProgramStage enforces PROGRAM_PENDING');
+
+  assert(readApp('GpaTodosPage.html').includes('id="gpaVisibilityDisclosure"'), 'GpaTodosPage renders explicit advising visibility disclosure');
+});
+
+console.log('\nWave AW Parts 1-2 (Graduate Review): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

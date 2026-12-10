@@ -16,6 +16,7 @@ const CONFIG = {
   APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec',
   PART1_DOC_ID: '',          // Linked Google Doc containing ASE Document Part I
   ARCHIVE_FOLDER_ID: '',     // Drive folder for exported ASE Docs, PDFs, uploads, timesheets
+  ADVISING_ARCHIVE_FOLDER_ID: '', // Dedicated restricted Drive folder for confidential GPA advising note attachments (Wave AW Part 2)
 
   // External Connected Resources (live UW Anthropology IDs)
   FORECAST_SPREADSHEET_ID: '1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0',

@@ -363,39 +363,58 @@ function effectiveStatusForAccess_(row) {
   return row.status;
 }
 
+const MAX_TOKEN_AUTO_EXTENSIONS_ = 3;
+
 /* Self-heals an open row for a verified UW participant (checkStageAccess_ MUST already have passed):
    1) Reopens legacy ESCALATED rows back to their active pending stage while preserving escalatedAt.
-   2) Auto-extends expired Token_Expiry in-place (preserving Secure_Token) so verified users are
-      never locked out after deadline extensions or long quarters. */
+   2) Auto-extends expired Token_Expiry in-place (preserving Secure_Token) up to MAX_TOKEN_AUTO_EXTENSIONS_
+      times (Wave AW Part 2 cap so links cannot be refreshed indefinitely). */
 function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail, opts) {
-  if (!row) return false;
+  if (!row) return { ok: false, expiredCapped: false };
   const wasEscalated = row.status === CONFIG.STATUSES.ESCALATED && effectiveStatus && effectiveStatus !== row.status;
   const wasExpired = isTokenExpired_(row.tokenExpiry);
-  if (!wasEscalated && !wasExpired) return false;
+  if (!wasEscalated && !wasExpired) return { ok: true, extended: false, expiredCapped: false };
+
+  const curPayload = (row.dataPayload && typeof row.dataPayload === 'object') ? row.dataPayload : {};
+  const extCount = Number(curPayload.tokenAutoExtendCount || 0);
+  if (wasExpired && extCount >= MAX_TOKEN_AUTO_EXTENSIONS_) {
+    logWarn_('Security.ensureRowAccessibleForVerifiedUser', 'Token auto-extension cap reached', {
+      evaluationId: row.evaluationId, extCount: extCount
+    });
+    return { ok: false, extended: false, expiredCapped: true };
+  }
 
   const now = new Date();
   const nowIso = now.toISOString();
   const oldStatus = row.status;
   const updates = {};
+  const updatedPayload = Object.assign({}, curPayload);
+  let payloadChanged = false;
 
   if (wasEscalated) {
-    const updatedPayload = Object.assign({}, row.dataPayload || {});
     if (!updatedPayload.escalatedAt) updatedPayload.escalatedAt = nowIso;
     if (!updatedPayload.escalatedStage) updatedPayload.escalatedStage = effectiveStatus;
     updates.status = effectiveStatus;
     updates.reminderCount = 0;
     updates.lastActionDate = nowIso;
-    updates.dataPayload = updatedPayload;
     row.status = effectiveStatus;
     row.reminderCount = 0;
     row.lastActionDate = nowIso;
-    row.dataPayload = updatedPayload;
+    payloadChanged = true;
   }
 
   if (wasExpired) {
     const newExpiryIso = computeTokenExpiryIso_(row.term, now);
     updates.tokenExpiry = newExpiryIso;
     row.tokenExpiry = newExpiryIso;
+    updatedPayload.tokenAutoExtendCount = extCount + 1;
+    updatedPayload.lastTokenAutoExtendAt = nowIso;
+    payloadChanged = true;
+  }
+
+  if (payloadChanged) {
+    updates.dataPayload = updatedPayload;
+    row.dataPayload = updatedPayload;
   }
 
   try {
@@ -408,7 +427,8 @@ function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail, o
       details: {
         reason: 'auto_recovered_for_verified_user',
         reopenedFromEscalated: wasEscalated,
-        autoExtendedExpiry: wasExpired
+        autoExtendedExpiry: wasExpired,
+        autoExtendCount: wasExpired ? (extCount + 1) : extCount
       },
       actorEmail: actorEmail || activeEmail_() || 'SYSTEM'
     });
@@ -417,7 +437,7 @@ function ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, actorEmail, o
       evaluationId: row.evaluationId, error: err.message
     });
   }
-  return true;
+  return { ok: true, extended: true, expiredCapped: false };
 }
 
 function pickStageFields_(action, payload) {
@@ -473,7 +493,10 @@ function loadAuthorizedRow_(token, requiredAction) {
     logWarn_('Security.loadAuthorizedRow', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
     return { error: access.error };
   }
-  ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
+  const rec = ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email);
+  if (rec && rec.expiredCapped) {
+    return { error: 'This evaluation link has expired and reached the automatic renewal limit. Contact the Graduate Program Coordinator for a fresh link.' };
+  }
   return { row: row, email: access.email, stage: stage };
 }
 

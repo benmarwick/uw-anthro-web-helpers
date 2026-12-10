@@ -290,6 +290,8 @@ test('AP4: resolvePolicy37Action refuses to record a resolution without a note',
     getSettings_: () => Object.assign({}, cfg.CONFIG, { GPC_NAME: 'Coordinator Person', GPC_EMAIL: 'coordinator@uw.edu' }),
     isSafeModeActive_: () => true,
     assertAdmin_: () => 'coordinator@uw.edu',
+    getActiveUserEmail_: () => 'coordinator@uw.edu',
+    isGpaOrGpcEmail_: () => true,
     getTab_: () => ({ getRange: () => ({ setNumberFormat: () => {} }) }),
     appendTabObject_: (name, obj) => { (tables[name] = tables[name] || []).push(obj); return tables[name].length + 1; },
     readTabObjects_: (name) => tables[name] || [],
@@ -511,6 +513,8 @@ function makeAssignmentSaveContext() {
     CONFIG: cfg.CONFIG,
     SHEET_SCHEMAS_: cfg.SHEET_SCHEMAS_,
     assertAdmin_: () => 'coordinator@uw.edu',
+    getActiveUserEmail_: () => 'coordinator@uw.edu',
+    isGpaOrGpcEmail_: () => true,
     getSettings_: () => Object.assign({}, ROLE_SETTINGS),
     readTabObjects_: (tab) => {
       if (tab === cfg.CONFIG.TABS.ASSIGNMENTS) return [Object.assign({}, sheetRow)];

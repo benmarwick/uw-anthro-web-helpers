@@ -220,5 +220,49 @@ test('SEC-16: submitForm rotates Secure_Token on Stage 3 prof_sign too', () => {
   assert(slice.includes('const shouldRotateToken = !!C_().SECURITY.TOKEN_ROTATION_ON_STAGE_CHANGE;'));
 });
 
-console.log('\nWave AW Part 1 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
+// ===========================================================================
+// Wave AW Part 2 (P1 — High): Capped token auto-extension, Last_Draft_Date, ErrorView leak
+// ===========================================================================
+
+test('AW2-TE1: ensureRowAccessibleForVerifiedUser_ caps token auto-extensions at MAX_TOKEN_AUTO_EXTENSIONS_', () => {
+  let updates = [];
+  const ctx = loadVm(['Config.gs', 'Security.gs'], {
+    getConfig_: () => ({ ADMIN_EMAIL: 'gpc@uw.edu', TOKEN_TTL_DAYS: 14 }),
+    computeTokenExpiryIso_: () => '2099-01-01T00:00:00.000Z',
+    updateRow_: (r, u) => updates.push(u),
+    logEvent_: () => {},
+    logWarn_: () => {},
+    activeEmail_: () => 'prof@uw.edu'
+  });
+
+  const row = {
+    rowNum: 2,
+    evaluationId: 'EVAL-1',
+    term: 'AUT26',
+    status: 'PROF_EVAL_PENDING',
+    tokenExpiry: '2020-01-01T00:00:00.000Z',
+    dataPayload: { tokenAutoExtendCount: 2 }
+  };
+  // 3rd extension succeeds and increments tokenAutoExtendCount -> 3
+  const r3 = ctx.ensureRowAccessibleForVerifiedUser_(row, 'PROF_EVAL_PENDING', 'prof@uw.edu');
+  assert.strictEqual(r3.ok, true);
+  assert.strictEqual(r3.expiredCapped, false);
+  assert.strictEqual(row.dataPayload.tokenAutoExtendCount, 3);
+
+  // 4th expired attempt is capped and refused
+  row.tokenExpiry = '2020-01-01T00:00:00.000Z';
+  const r4 = ctx.ensureRowAccessibleForVerifiedUser_(row, 'PROF_EVAL_PENDING', 'prof@uw.edu');
+  assert.strictEqual(r4.ok, false);
+  assert.strictEqual(r4.expiredCapped, true);
+});
+
+test('AW2-TE2: WebApp omits evalId and stranger stage/role hints from unauthorized ErrorView and tracks Last_Draft_Date separately', () => {
+  const webSrc = readGs('WebApp.gs');
+  assert(webSrc.includes("lastDraftDate: 'Last_Draft_Date'"), 'COL_MAP_ maps Last_Draft_Date separately from Last_Action_Date');
+  assert(webSrc.includes('lastDraftDate: savedIso'), 'saveDraftData writes Last_Draft_Date without touching Last_Action_Date');
+  assert(webSrc.includes('const isRowParticipant = Boolean('), 'Active-stage unauthorized ErrorView hides role/email hints from non-participants');
+  assert(!webSrc.includes('evalId: row.evaluationId'), 'Unauthorized ErrorView never leaks row.evaluationId');
+});
+
+console.log('\nWave AW Parts 1-2 (TA Evaluation): ' + passed + ' passed, ' + failed + ' failed.');
 if (failed > 0) process.exit(1);

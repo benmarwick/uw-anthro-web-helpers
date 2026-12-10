@@ -671,6 +671,15 @@ function programViewData(subfield) {
       const calibrationNotes = (hasCalFlag && (calFlagRaw === false || calFlagRaw === 'FALSE'))
         ? ''
         : (confidentialFieldsFor_(r.Review_ID, ['calibrationNotes']).calibrationNotes || '');
+      // Wave AW Part 2: Log CONFIDENTIAL_READ whenever non-empty calibrationNotes are returned.
+      if (String(calibrationNotes || '').trim() && typeof logEvent_ === 'function') {
+        logEvent_({
+          action: C_().ACTIONS.CONFIDENTIAL_READ,
+          evaluationId: r.Review_ID,
+          details: { field: 'calibrationNotes', source: 'programViewData' },
+          actorEmail: email
+        });
+      }
       return {
         reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
         year: yearInProgram_(s.Entry_Quarter, quarterForDate_(today)), status: r.Status, escalatedFrom: r.Escalated_From || '',
@@ -721,13 +730,18 @@ function reviewForReviewer_(reviewId) {
   const email = activeEmail_();
   const r = reviewById_(reviewId);
   if (!r) throw new Error('Review not found.');
-  const s = studentByEmail_(r.Student_Email) || {};
+  const stuEmail = normEmail_(r.Student_Email);
+  const s = studentByEmail_(stuEmail) || { Email: stuEmail };
   if (!canReviewStudent_(email, s, r)) throw new Error('You cannot open this review (recusal).');
   return { r: r, s: s, email: email };
 }
 
 function saveProgramStage(reviewId, payload) {
   const x = reviewForReviewer_(reviewId);
+  // Wave AW Part 2: Reject post-release/off-stage mutations to Program_Payload.
+  if (x.r.Status !== 'PROGRAM_PENDING') {
+    throw new Error('Program stage fields can only be edited while the review is at the program stage (current status: ' + x.r.Status + ').');
+  }
   const f = pickStageFields_('program', payload);
   const pp = parseJson_(x.r.Program_Payload);
   const action = f.statusAction !== undefined ? f.statusAction : pp.statusAction;
@@ -750,6 +764,14 @@ function saveProgramStage(reviewId, payload) {
     revUpdates.Has_Calibration_Notes = String(calibNotesVal || '').trim() ? 'TRUE' : 'FALSE';
   }
   updateRow_(C_().SHEETS.REVIEWS, x.r._row, revUpdates);
+  if (typeof logEvent_ === 'function') {
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: reviewId,
+      details: { action: 'saveProgramStage', statusAction: action || '' },
+      actorEmail: x.email
+    });
+  }
   return true;
 }
 

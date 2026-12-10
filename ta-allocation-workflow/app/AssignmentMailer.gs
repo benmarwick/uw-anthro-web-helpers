@@ -1015,6 +1015,11 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
       if (annActingAsStaff && confirmedActingAsStaff !== true) {
         throw new Error('Please confirm that you are acting as staff on behalf of ' + String(ann.Student_Name || stuEmail).trim() + '.');
       }
+      // Wave AW Part 2 (SEC-17): Enforce strict offer state machine for non-staff responses.
+      const annStatusNow = String(ann.Offer_Status || '').trim().toUpperCase();
+      if (!annActingAsStaff && ['SENT', 'OFFER_SENT', 'CHANGE_SENT'].indexOf(annStatusNow) === -1) {
+        throw new Error('This annual TA offer is no longer open for response (current status: ' + (annStatusNow || 'NOT_SENT') + '). Please contact the Graduate Program Coordinator.');
+      }
       const nowAnn = new Date().toISOString();
       const annTab = getTab_(CONFIG.TABS.ANNUAL_OFFERS);
       const lastCol = typeof annTab.getLastColumn === 'function' ? annTab.getLastColumn() : 0;
@@ -1106,6 +1111,11 @@ function respondToTaOffer(token, decision, studentNote, declineReason, confirmed
     const actingAsStaff = Boolean(email !== taEmail && isAdminEmail_(email));
     if (actingAsStaff && confirmedActingAsStaff !== true) {
       throw new Error('Please confirm that you are acting as staff on behalf of ' + String(asg.TA_Name || taEmail).trim() + '.');
+    }
+    // Wave AW Part 2 (SEC-17): Restrict non-staff offer responses strictly to OFFER_SENT / CHANGE_SENT.
+    const asgStatusNow = String(asg.Assignment_Status || '').trim().toUpperCase();
+    if (!actingAsStaff && ['OFFER_SENT', 'CHANGE_SENT'].indexOf(asgStatusNow) === -1) {
+      throw new Error('This TA assignment offer is no longer open for response (current status: ' + (asgStatusNow || 'UNKNOWN') + '). Please contact the Graduate Program Coordinator.');
     }
 
     const now = new Date().toISOString();

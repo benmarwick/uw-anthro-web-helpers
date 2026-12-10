@@ -111,7 +111,8 @@ function nextCommentStatus_(status, event) {
 function commentVisibility_(status) {
   var shared = status === 'RELEASED' || status === 'NO_CONTACT';
   return {
-    student: shared || ['STUDENT_ONLY', 'RESOLVED', 'REVISED_AFTER_RELEASE'].indexOf(status) !== -1,
+    // Wave AW Part 2 (SEC-12): REVISED_AFTER_RELEASE stays hidden from students until re-checked -> RELEASED.
+    student: shared || ['STUDENT_ONLY', 'RESOLVED'].indexOf(status) !== -1,
     advisor: shared,
     calibration: shared,
     pdf: shared

@@ -31,7 +31,10 @@ function confidentialFieldsFor_(reviewId, fieldNames) {
 
 /* { field: text } for one review. Only the reviewer for that student may call this. */
 function readConfidentialForReviewer_(review, student, email) {
-  if (!canReviewStudent_(email, student)) throw new Error('Not authorized (recusal).');
+  const stuObj = (student && typeof student === 'object' && Object.keys(student).length)
+    ? student
+    : { Email: normEmail_(review && review.Student_Email) };
+  if (!canReviewStudent_(email, stuObj, review)) throw new Error('Not authorized (recusal).');
   const out = {};
   readTable_(C_().SHEETS.CONFIDENTIAL).forEach(function(r) { if (r.Review_ID === review.Review_ID && String(r.Text || '').trim()) out[r.Field] = r.Text; });
   logEvent_({ action: C_().ACTIONS.CONFIDENTIAL_READ, evaluationId: review.Review_ID, actorEmail: email });

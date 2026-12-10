@@ -1074,16 +1074,52 @@ function saveInstructor(tsName, email, appointment) {
       });
     }
     SpreadsheetApp.flush();
+    if (typeof logEvent_ === 'function') {
+      logEvent_({
+        action: C_().ACTIONS.MANUAL_OVERRIDE,
+        evaluationId: String(tsName || ''),
+        details: { action: 'saveInstructor', tsName: tsName, email: email, appointment: effectiveAppointment, pagesUpdated: pages },
+        actorEmail: actor
+      });
+    }
     return { pages: pages, gradStudent: gradStudent };
   } finally {
     lock.releaseLock();
   }
 }
 
+/* Wave AW Part 2 (SEC-11): Blocks adding GPC_EMAIL as a co-instructor or reissued instructor
+   on a course containing any recused advisee unless GPC is already listed in official Time Schedule Instructor_Names. */
+function assertCoInstructorNotRecusedGpc_(req, emailsToAdd) {
+  const gpc = normEmail_(C_().GPC_EMAIL);
+  if (!gpc || !req) return;
+  const list = (Array.isArray(emailsToAdd) ? emailsToAdd : [emailsToAdd]).map(normEmail_);
+  if (list.indexOf(gpc) === -1) return;
+  const tsNames = String(req.Instructor_Names || '').split(/\s*\/\s*/).map(normalizeInstructorName_).filter(Boolean);
+  let gpcNamedOnSchedule = false;
+  if (tsNames.length) {
+    try {
+      const gpcInstRows = readTable_(C_().SHEETS.INSTRUCTORS).filter(function(ir) { return normEmail_(ir.Email) === gpc; });
+      gpcNamedOnSchedule = gpcInstRows.some(function(ir) { return tsNames.indexOf(normalizeInstructorName_(ir.TS_Name)) !== -1; });
+    } catch (e) { gpcNamedOnSchedule = false; }
+  }
+  if (gpcNamedOnSchedule) return;
+  const S = C_().SHEETS;
+  const enrolled = typeof activeStudentsForRequest_ === 'function' ? activeStudentsForRequest_(req) : [];
+  const hasRecusedAdvisee = enrolled.some(function(enr) {
+    const stuEmail = normEmail_(enr.Student_Email);
+    const stu = findOne_(S.STUDENTS, 'Email', stuEmail) || { Email: stuEmail };
+    return gpcRecusedFor_(stu);
+  });
+  if (hasRecusedAdvisee) {
+    throw new Error('Cannot add the Graduate Program Coordinator (' + gpc + ') to this course page because an enrolled student triggers recusal and the coordinator is not listed on the official Time Schedule.');
+  }
+}
+
 /* Adds a co-instructor the Time Schedule does not show. On a page already sent,
    the new address gets CF-1 at once (sendLateInvitations_); a page not yet sent waits for Launch. */
 function addCoInstructor(requestId, email) {
-  assertAdminOrGpc_();
+  const actor = assertAdminOrGpc_();
   email = normEmail_(email);
   if (!/^[^@\s]+@uw\.edu$/.test(email)) throw new Error('Enter a @uw.edu address.');
   if (gradStudentEmails_()[email]) throw new Error('That address belongs to an instructor marked as a graduate student, who is never asked.');
@@ -1094,12 +1130,21 @@ function addCoInstructor(requestId, email) {
     if (!r) throw new Error('Page not found.');
     const open = r.Status === 'NOT_STARTED' || (LATE_INVITE_STATUSES_.indexOf(r.Status) !== -1 && !pageClosed_(r));
     if (!open) throw new Error('This page is closed, so a co-instructor cannot be added.');
+    assertCoInstructorNotRecusedGpc_(r, [email]);
     const emails = splitList_(r.Instructor_Emails);
     if (emails.indexOf(email) !== -1) return { emails: emails, invited: false };
     emails.push(email);
     updateRow_(C_().SHEETS.REQUESTS, r._row, { Instructor_Emails: emails.join(', ') });
     SpreadsheetApp.flush();
     const invited = sendLateInvitations_(Object.assign({}, r, { Instructor_Emails: emails.join(', ') }), [email]) > 0;
+    if (typeof logEvent_ === 'function') {
+      logEvent_({
+        action: C_().ACTIONS.MANUAL_OVERRIDE,
+        evaluationId: requestId,
+        details: { action: 'addCoInstructor', addedEmail: email, invited: invited },
+        actorEmail: actor
+      });
+    }
     return { emails: emails, invited: invited };
   } finally {
     lock.releaseLock();
@@ -1108,7 +1153,7 @@ function addCoInstructor(requestId, email) {
 
 /* Batch-saves multiple missing instructors in one round-trip (Wave AH Quick Win). */
 function saveInstructorsBatch(items) {
-  assertAdminOrGpc_();
+  const actor = assertAdminOrGpc_();
   const list = Array.isArray(items) ? items : [];
   let saved = 0;
   let failed = 0;
@@ -1130,6 +1175,14 @@ function saveInstructorsBatch(items) {
       results.push({ tsName: tsName, ok: false, error: err && err.message ? err.message : String(err) });
     }
   });
+  if (typeof logEvent_ === 'function') {
+    logEvent_({
+      action: C_().ACTIONS.MANUAL_OVERRIDE,
+      evaluationId: 'INSTRUCTORS_BATCH',
+      details: { action: 'saveInstructorsBatch', saved: saved, failed: failed, pagesUpdated: totalPages },
+      actorEmail: actor
+    });
+  }
   return { saved: saved, failed: failed, pages: totalPages, results: results };
 }
 
