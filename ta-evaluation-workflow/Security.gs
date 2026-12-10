@@ -504,6 +504,84 @@ function isTokenShape_(token) {
   return typeof token === 'string' && TOKEN_RE_.test(token);
 }
 
+/* SHA-256 hash of a token so used stage links can open read-only receipts without storing raw old tokens. */
+function hashToken_(token) {
+  const s = String(token || '').trim();
+  if (!s) return '';
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.computeDigest === 'function' && Utilities.DigestAlgorithm && Utilities.DigestAlgorithm.SHA_256) {
+    const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s);
+    return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+  }
+  let h1 = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h1 ^= s.charCodeAt(i);
+    h1 = (h1 + ((h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24))) >>> 0;
+  }
+  return 'fnv_' + h1.toString(16) + '_' + s.length;
+}
+
+/* Masks UW email local part(s) for wrong-account screens (e.g., jdoe@uw.edu -> j***@uw.edu). */
+function maskUwEmail_(rawEmail) {
+  const str = String(rawEmail || '').trim();
+  if (!str) return '';
+  return str.split(/[,;\r\n]+/).map(function(part) {
+    const clean = String(part || '').trim().toLowerCase();
+    if (!clean) return '';
+    const at = clean.indexOf('@');
+    if (at === -1) return clean.slice(0, 1) + '***';
+    return clean.slice(0, 1) + '***' + clean.slice(at);
+  }).filter(Boolean).join(', ');
+}
+
+/* Verifies that a viewer of a COMPLETED / PDF_GENERATING evaluation is the instructor, the TA, or the GPC. */
+function checkCompletedViewAccess_(row) {
+  const email = activeEmail_();
+  if (!email) {
+    return {
+      ok: false,
+      error: 'Sign in with your UW Google account to view this completed evaluation.',
+      expectedRole: 'The course instructor or assigned TA',
+      expectedEmail: [row && row.profEmail, row && row.taEmail].filter(Boolean).join(', ')
+    };
+  }
+  const prof = normEmail_(row && row.profEmail);
+  const ta = normEmail_(row && row.taEmail);
+  if (email === prof || email === ta || isAdminUser_()) {
+    return { ok: true, email: email };
+  }
+  return {
+    ok: false,
+    error: 'This completed evaluation is only visible to the course instructor, the assigned TA, and the Graduate Program Coordinator. You are signed in as ' + email + '.',
+    expectedRole: 'The course instructor or assigned TA',
+    expectedEmail: [row && row.profEmail, row && row.taEmail].filter(Boolean).join(', ')
+  };
+}
+
+/* Verifies that a viewer reopening a used stage link matches that stage's participant role (or GPC). */
+function checkReceiptAccess_(row, stage) {
+  const email = activeEmail_();
+  const isTaStage = stage === 'ta_respond';
+  const expectedEmail = isTaStage ? (row && row.taEmail) : (row && row.profEmail);
+  const expectedRole = isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor';
+  if (!email) {
+    return {
+      ok: false,
+      error: 'Sign in with your UW Google account to view your submitted receipt.',
+      expectedRole: expectedRole,
+      expectedEmail: expectedEmail || ''
+    };
+  }
+  if (email === normEmail_(expectedEmail) || isAdminUser_()) {
+    return { ok: true, email: email };
+  }
+  return {
+    ok: false,
+    error: 'This evaluation link belongs to ' + (isTaStage ? 'the assigned TA' : 'the course instructor') + '. You are signed in as ' + email + '.',
+    expectedRole: expectedRole,
+    expectedEmail: expectedEmail || ''
+  };
+}
+
 /* A row's addresses are usable when both are UW addresses and they belong to different people.
    The one exception is a test row where ADMIN_EMAIL is both the instructor and the TA.
    Returns an error message, or ''. */

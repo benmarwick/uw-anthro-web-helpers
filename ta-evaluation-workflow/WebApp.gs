@@ -15,10 +15,108 @@ function adminJson_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function buildEvalPageUrl_(action, token) {
+  const base = String((C_() && C_().APP_URL) || '').trim();
+  if (!base) return '';
+  const parts = [];
+  if (action) parts.push('action=' + encodeURIComponent(action));
+  if (token) parts.push('token=' + encodeURIComponent(token));
+  return parts.length ? (base + '?' + parts.join('&')) : base;
+}
+
+function appendPriorToken_(existingArr, entry) {
+  const list = Array.isArray(existingArr) ? existingArr.filter(function(item) {
+    return item && item.hash && item.hash !== entry.hash;
+  }) : [];
+  list.push(entry);
+  return list.slice(-12);
+}
+
+function findRowByPriorToken_(token) {
+  if (!isTokenShape_(token)) return null;
+  const h = hashToken_(token);
+  if (!h) return null;
+  const m = readMasterRows_();
+  for (let r = 1; r < m.data.length; r++) {
+    const row = rowObject_(m.data, m.col, r);
+    const list = row.dataPayload && Array.isArray(row.dataPayload._priorTokens) ? row.dataPayload._priorTokens : [];
+    for (let j = list.length - 1; j >= 0; j--) {
+      if (list[j] && list[j].hash === h) {
+        return { row: row, entry: list[j] };
+      }
+    }
+  }
+  return null;
+}
+
+function describeNextEvalHolder_(row) {
+  const st = String((row && row.status) || '').trim().toUpperCase();
+  if (st === C_().STATUSES.PROF_EVAL_PENDING) return 'the course instructor (Step 1)';
+  if (st === C_().STATUSES.TA_RESPONSE_PENDING) return (row && row.taName ? row.taName : 'the Teaching Assistant') + ' for Step 2 (TA Self-Evaluation & Time Sheet)';
+  if (st === C_().STATUSES.PROF_SIGN_PENDING) return (row && row.profName ? row.profName : 'the course instructor') + ' for Step 3 (Final Sign-Off)';
+  if (st === C_().STATUSES.PDF_GENERATING) return 'generating the signed PDF (emailed within 1–5 minutes)';
+  if (st === C_().STATUSES.COMPLETED) return 'finalized and archived';
+  return 'the Graduate Program Office';
+}
+
+function buildReceiptSummary_(row, stage) {
+  const p = (row && row.dataPayload) || {};
+  if (stage === 'prof_eval') {
+    const ts = p.taskStatus || {};
+    const sat = [], unsat = [];
+    let naCount = 0;
+    (DUTY_LIST_ || []).forEach(function(d) {
+      const k = 'task_' + String(d).replace(/ /g, '_').toLowerCase();
+      const v = ts[k] || '';
+      if (v === 'satisfactory') sat.push(d);
+      else if (v === 'unsatisfactory') unsat.push(d);
+      else if (v === 'na') naCount++;
+    });
+    return {
+      stage: 'prof_eval',
+      stageNum: 1,
+      stageTitle: 'Instructor Evaluation',
+      evalBasis: p.evalBasis === 'class_visitation' ? 'Class visitation' : (p.evalBasis ? 'Other observation / review' : ''),
+      visitationDate: p.visitationDate || '',
+      visitationDescription: p.visitationDescription || '',
+      satCount: sat.length,
+      unsatCount: unsat.length,
+      naCount: naCount,
+      satDuties: sat,
+      unsatDuties: unsat,
+      otherDuties: p.otherDuties || '',
+      strengths: p.strengths || '',
+      concerns: p.concerns || '',
+      feedback: p.feedback || '',
+      signatureName: p.signatureName || ''
+    };
+  }
+  if (stage === 'ta_respond') {
+    const resp = p.responses || {};
+    return {
+      stage: 'ta_respond',
+      stageNum: 2,
+      stageTitle: 'TA Self-Evaluation & Time Sheet',
+      context: resp.context || '',
+      selfEval: resp.self_eval || '',
+      lookingAhead: resp.looking_ahead || '',
+      timesheetName: p.timesheetOriginalName || p.timesheetFileName || '',
+      signatureName: p.taSignatureName || ''
+    };
+  }
+  return {
+    stage: 'prof_sign',
+    stageNum: 3,
+    stageTitle: 'Instructor Final Sign-Off',
+    signatureName: p.profSignatureName || ''
+  };
+}
+
 function handleRequest_(e) {
   const params = (e && e.parameter) || {};
   const action = params.action;
   const token = params.token;
+  const pageUrl = buildEvalPageUrl_(action, token);
 
   if (action === 'ping') {
     return ContentService.createTextOutput('pong').setMimeType(ContentService.MimeType.TEXT);
@@ -37,37 +135,78 @@ function handleRequest_(e) {
     return renderError_(
       'This link is incomplete. Open the link from your [TA Evaluation] email again, or choose one of your open evaluations below.',
       findOpenRowsForActiveUser_(),
-      { errorKind: 'incomplete' }
+      { errorKind: 'incomplete', pageUrl: pageUrl }
     );
   }
   if (!isTokenShape_(token)) {
     return renderError_(
       'This evaluation link is invalid or outdated. Links rotate automatically between steps — check your inbox for a newer [TA Evaluation] email, or open an active evaluation below.',
       findOpenRowsForActiveUser_(),
-      { errorKind: 'invalid_or_rotated' }
+      { errorKind: 'invalid_or_rotated', pageUrl: pageUrl }
     );
   }
 
   const row = findRowByToken_(token);
   if (!row) {
+    const prior = findRowByPriorToken_(token);
+    if (prior) {
+      const rAcc = checkReceiptAccess_(prior.row, prior.entry.stage);
+      if (!rAcc.ok) {
+        const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
+        return renderError_(rAcc.error, findOpenRowsForActiveUser_(), {
+          errorKind: kind,
+          evalId: prior.row.evaluationId,
+          expectedRole: rAcc.expectedRole,
+          expectedMasked: maskUwEmail_(rAcc.expectedEmail),
+          pageUrl: pageUrl
+        });
+      }
+      const subIso = prior.entry.submittedAt || '';
+      let subFormatted = '';
+      if (subIso) {
+        try { subFormatted = Utilities.formatDate(new Date(subIso), Session.getScriptTimeZone(), 'MMMM d, yyyy'); } catch (err) { subFormatted = String(subIso).slice(0, 10); }
+      }
+      const summary = buildReceiptSummary_(prior.row, prior.entry.stage);
+      return renderCompleted_(
+        'You submitted Step ' + summary.stageNum + ' (' + summary.stageTitle + ')' + (subFormatted ? (' on ' + subFormatted) : '') + '.',
+        prior.row,
+        prior.row.status === C_().STATUSES.PDF_GENERATING,
+        {
+          isReceipt: true,
+          receiptStage: prior.entry.stage,
+          submittedDate: subFormatted,
+          nextHolder: describeNextEvalHolder_(prior.row),
+          ownSummary: summary,
+          pageUrl: pageUrl
+        }
+      );
+    }
     return renderError_(
       'This evaluation link is outdated or has been replaced by a newer step link. If you already submitted an earlier step, check your inbox for a newer [TA Evaluation] email, or open an active evaluation below.',
       findOpenRowsForActiveUser_(),
-      { errorKind: 'invalid_or_rotated' }
+      { errorKind: 'invalid_or_rotated', pageUrl: pageUrl }
     );
   }
-  if (row.status === C_().STATUSES.COMPLETED) {
+  if (row.status === C_().STATUSES.COMPLETED || row.status === C_().STATUSES.PDF_GENERATING) {
+    const cAcc = checkCompletedViewAccess_(row);
+    if (!cAcc.ok) {
+      const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
+      return renderError_(cAcc.error, findOpenRowsForActiveUser_(), {
+        errorKind: kind,
+        evalId: row.evaluationId,
+        expectedRole: cAcc.expectedRole,
+        expectedMasked: maskUwEmail_(cAcc.expectedEmail),
+        pageUrl: pageUrl
+      });
+    }
+    const isGen = row.status === C_().STATUSES.PDF_GENERATING;
     return renderCompleted_(
-      'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Office.',
+      isGen
+        ? 'This evaluation is signed and locked. The signed PDF is being generated now and will be emailed within 1 to 5 minutes.'
+        : 'This evaluation is finalized. The signed PDF copy has been emailed to the instructor, the TA, and the Graduate Program Office.',
       row,
-      false
-    );
-  }
-  if (row.status === C_().STATUSES.PDF_GENERATING) {
-    return renderCompleted_(
-      'This evaluation is signed and locked. The signed PDF is being generated now and will be emailed within 1 to 5 minutes.',
-      row,
-      true
+      isGen,
+      { pageUrl: pageUrl }
     );
   }
 
@@ -79,14 +218,21 @@ function handleRequest_(e) {
     return renderError_(
       'This evaluation is not open for input right now. Contact the Graduate Program Coordinator if you believe this is an error.',
       findOpenRowsForActiveUser_(),
-      { errorKind: 'closed', evalId: row.evaluationId }
+      { errorKind: 'closed', evalId: row.evaluationId, pageUrl: pageUrl }
     );
   }
   const access = checkStageAccess_(row, stage);
   if (!access.ok) {
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: activeEmail_() || 'ANONYMOUS' });
     const kind = !activeEmail_() ? 'not_signed_in' : 'wrong_account';
-    return renderError_(access.error, findOpenRowsForActiveUser_(), { errorKind: kind, evalId: row.evaluationId });
+    const isTaStage = stage === 'ta_respond';
+    return renderError_(access.error, findOpenRowsForActiveUser_(), {
+      errorKind: kind,
+      evalId: row.evaluationId,
+      expectedRole: isTaStage ? 'The assigned Teaching Assistant' : 'The course instructor',
+      expectedMasked: maskUwEmail_(isTaStage ? row.taEmail : row.profEmail),
+      pageUrl: pageUrl
+    });
   }
 
   // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens.
@@ -96,7 +242,7 @@ function handleRequest_(e) {
   let dueDateFormatted = '';
   let isPastDue = false;
   try {
-    const start = stepStartFromExpiry_(row.tokenExpiry);
+    const start = typeof stepStartForRow_ === 'function' ? stepStartForRow_(row) : stepStartFromExpiry_(row.tokenExpiry);
     const due = dueDateForStep_(row.term, stage, start);
     if (due && !isNaN(due.getTime())) {
       dueDateFormatted = Utilities.formatDate(due, Session.getScriptTimeZone(), 'EEEE, MMMM d, yyyy');
@@ -111,6 +257,7 @@ function handleRequest_(e) {
   const html = HtmlService.createTemplateFromFile('Index');
   html.action = stage;
   html.token = token;
+  html.pageUrl = pageUrl;
   html.row = row;
   html.nonce = nonce;
   html.duties = DUTY_LIST_;
@@ -213,6 +360,12 @@ function submitForm(token, action, payload, timesheet) {
       updatedPayload.stepStartedAt = now;
       updatedPayload.escalatedAt = '';
       updatedPayload.escalatedStage = '';
+      updatedPayload._priorTokens = appendPriorToken_(updatedPayload._priorTokens, {
+        hash: hashToken_(token),
+        stage: action,
+        submittedAt: now,
+        submittedBy: email
+      });
       if (JSON.stringify(updatedPayload).length > MAX_PAYLOAD_CHARS_) {
         return { success: false, error: 'Your text is too long to save. Please shorten your answers and try again.' };
       }
@@ -297,8 +450,11 @@ function saveDraftData(token, payload) {
       const ctx = loadAuthorizedRow_(token, stage);
       if (ctx.error) return { success: false, error: ctx.error };
       const merged = mergePayload_(ctx.row.dataPayload, fields);
+      const savedIso = new Date().toISOString();
+      merged.draftSavedAt = savedIso;
       if (JSON.stringify(merged).length > MAX_PAYLOAD_CHARS_) return { success: false, error: 'too long' };
-      updateRow_(ctx.row.rowNum, { dataPayload: merged, lastActionDate: new Date().toISOString() });
+      /* Do NOT overwrite Last_Action_Date on draft saves so reminder/escalation cadence stays accurate. */
+      updateRow_(ctx.row.rowNum, { dataPayload: merged });
     } finally {
       lock.releaseLock();
     }
@@ -515,6 +671,9 @@ function renderError_(message, openLinks, meta) {
   html.openLinks = Array.isArray(openLinks) ? openLinks : [];
   html.errorKind = m.errorKind || 'general';
   html.evalId = m.evalId || '';
+  html.expectedRole = m.expectedRole || '';
+  html.expectedMasked = m.expectedMasked || '';
+  html.pageUrl = m.pageUrl || cfg.APP_URL || '';
   html.signedInEmail = activeEmail_() || '';
   html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
   html.officeEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
@@ -522,17 +681,26 @@ function renderError_(message, openLinks, meta) {
   return html.evaluate().setTitle('Unable to Access TA Evaluation · UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-function renderCompleted_(message, row, isGenerating) {
+function renderCompleted_(message, row, isGenerating, meta) {
   const cfg = C_();
+  const m = meta || {};
   const html = HtmlService.createTemplateFromFile('CompletedView');
   html.message = message;
   html.row = row || null;
   html.isGenerating = !!isGenerating;
+  html.isReceipt = !!m.isReceipt;
+  html.receiptStage = m.receiptStage || '';
+  html.submittedDate = m.submittedDate || '';
+  html.nextHolder = m.nextHolder || '';
+  html.ownSummary = m.ownSummary || null;
+  html.pageUrl = m.pageUrl || cfg.APP_URL || '';
   html.signedInEmail = activeEmail_() || '';
   html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
   html.completionCcEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
   html.privacyUrl = POLICY_LINKS_.privacy;
-  const ttl = isGenerating ? 'TA Evaluation Signed (Building PDF) · UW Anthropology' : 'TA Evaluation Complete · UW Anthropology';
+  const ttl = m.isReceipt
+    ? 'TA Evaluation Submitted Receipt · UW Anthropology'
+    : (isGenerating ? 'TA Evaluation Signed (Building PDF) · UW Anthropology' : 'TA Evaluation Complete · UW Anthropology');
   return html.evaluate().setTitle(ttl).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 

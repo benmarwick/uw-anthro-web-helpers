@@ -29,13 +29,14 @@
     .help-box strong { color: var(--uw-warn); }
     .help-box ol { margin: 8px 0 0 20px; }
     .help-box li { margin: 4px 0; }
+    .expected-box { background: #F8F6F0; border: 1px solid #DDD2B8; border-left: 4px solid var(--uw-gold); border-radius: 4px; padding: 10px 14px; margin-bottom: 16px; font-size: 13.5px; }
     .open-list { background: var(--uw-tint); border: 1px solid #C9BBE0; border-radius: 6px; padding: 14px 16px; margin-bottom: 18px; }
     .open-list h3 { font-size: 14px; color: var(--uw-purple); margin-bottom: 10px; }
-    .open-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--uw-border); }
+    .open-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--uw-border); }
     .open-item:first-of-type { border-top: none; padding-top: 0; }
     .open-meta { font-size: 13.5px; color: var(--uw-ink); }
     .open-meta small { display: block; color: var(--uw-muted); font-size: 12.5px; }
-    .btn { display: inline-flex; align-items: center; padding: 8px 15px; border-radius: 4px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; white-space: nowrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 8px 15px; border-radius: 4px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
     .btn:hover { background: var(--uw-purple-dark); }
     .btn-sec { background: #fff; color: var(--uw-purple); }
     .btn-sec:hover { background: var(--uw-tint); }
@@ -43,24 +44,46 @@
     .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
     footer { text-align: center; padding: 18px; font-size: 12.5px; color: var(--uw-muted); }
     footer a { color: var(--uw-purple); }
+    @media (max-width: 680px) {
+      html, body { max-width: 100%; overflow-x: clip; }
+      header { padding: 12px 14px; }
+      header h1 { font-size: 17px; }
+      main { margin: 16px auto; padding: 0 12px 32px; }
+      .card { padding: 18px 16px; }
+      .actions .btn, .open-item .btn { width: 100%; }
+    }
   </style>
 </head>
 <body>
+  <? var switchAccountUrl = 'https://accounts.google.com/AccountChooser' + ((typeof pageUrl !== 'undefined' && pageUrl) ? ('?continue=' + encodeURIComponent(pageUrl)) : ''); ?>
   <header role="banner">
     <div class="hdr-inner">
       <div>
         <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation</div>
         <h1>Unable to Access Evaluation</h1>
       </div>
-      <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
-      <div class="acct">Signed in as <strong><?= signedInEmail ?></strong> &middot; <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></div>
-      <? } ?>
+      <div class="acct">
+        <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
+          Signed in as <strong><?= signedInEmail ?></strong> &middot;
+        <? } ?>
+        <a href="<?= switchAccountUrl ?>" target="_top" rel="noopener">Switch account</a> &middot;
+        <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>
+      </div>
     </div>
   </header>
   <main role="main">
-    <div class="card">
+    <div class="card" role="alert">
       <h2>We couldn't open this link</h2>
       <p class="lead"><?= message ?></p>
+
+      <? if ((typeof expectedRole !== 'undefined' && expectedRole) || (typeof expectedMasked !== 'undefined' && expectedMasked)) { ?>
+      <div class="expected-box">
+        <strong>Expected account:</strong> <?= expectedRole || 'Assigned UW account' ?><? if (typeof expectedMasked !== 'undefined' && expectedMasked) { ?> (<?= expectedMasked ?>)<? } ?>
+        <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
+        <div style="color:var(--uw-muted);margin-top:3px;">Currently signed in as: <strong><?= signedInEmail ?></strong></div>
+        <? } ?>
+      </div>
+      <? } ?>
 
       <? if (typeof openLinks !== 'undefined' && openLinks && openLinks.length) { ?>
       <div class="open-list" role="region" aria-label="Your open TA evaluations">
@@ -95,12 +118,14 @@
       </div>
 
       <? var suppEmail = (typeof coordinatorEmail !== 'undefined' && coordinatorEmail) ? coordinatorEmail : 'bmarwick@uw.edu'; ?>
+      <? var advOffice = (typeof officeEmail !== 'undefined' && officeEmail) ? officeEmail : 'agp-advisor@uw.edu'; ?>
       <? var subj = 'TA Evaluation Link Help' + ((typeof evalId !== 'undefined' && evalId) ? ' (' + evalId + ')' : ''); ?>
       <div class="actions">
-        <a href="https://accounts.google.com/AccountChooser" target="_top" rel="noopener" class="btn">Switch Google Account</a>
+        <a href="<?= switchAccountUrl ?>" target="_top" rel="noopener" class="btn">Switch Google Account</a>
+        <a href="https://accounts.google.com/Logout" target="_top" rel="noopener" class="btn btn-sec">Sign Out</a>
         <a href="mailto:<?= suppEmail ?>?subject=<?= subj ?>" class="btn btn-sec">Email Graduate Program Coordinator (<?= suppEmail ?>)</a>
-        <a href="https://anthropology.washington.edu" class="btn btn-sec">UW Anthropology Homepage</a>
       </div>
+      <p style="margin-top:12px;font-size:13px;color:var(--uw-muted);">Need help? Contact the Graduate Program Coordinator (<a href="mailto:<?= suppEmail ?>" style="color:var(--uw-purple);font-weight:600;"><?= suppEmail ?></a>) or Graduate Program Advisor (<a href="mailto:<?= advOffice ?>" style="color:var(--uw-purple);font-weight:600;"><?= advOffice ?></a>).</p>
     </div>
   </main>
   <footer>

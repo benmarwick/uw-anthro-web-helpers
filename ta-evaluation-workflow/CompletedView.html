@@ -33,34 +33,67 @@
     .muted { font-size: 13px; color: var(--uw-muted); }
     .muted a { color: var(--uw-purple); font-weight: 600; }
     .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
-    .btn { display: inline-flex; align-items: center; padding: 9px 16px; border-radius: 4px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; }
+    .receipt-box { border: 1px solid var(--uw-border); border-radius: 6px; padding: 16px 18px; margin: 16px 0; background: #fff; }
+    .receipt-box h3 { font-size: 15px; color: var(--uw-purple); margin-bottom: 10px; padding-bottom: 5px; border-bottom: 2px solid var(--uw-gold-soft); }
+    .receipt-field { margin-bottom: 12px; }
+    .receipt-field:last-child { margin-bottom: 0; }
+    .receipt-lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--uw-muted); margin-bottom: 3px; }
+    .receipt-val { background: var(--uw-bg); border: 1px solid var(--uw-border); border-radius: 4px; padding: 9px 11px; font-size: 13.5px; white-space: pre-wrap; }
+    .receipt-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .r-pill { display: inline-flex; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: 700; }
+    .r-pill.ok { background: var(--uw-ok-bg); color: var(--uw-ok); border: 1px solid var(--uw-ok-border); }
+    .r-pill.bad { background: #FDF0F0; color: #991B1B; border: 1px solid #F5C2C2; }
+    .r-pill.na { background: #F1F1F4; color: var(--uw-muted); border: 1px solid var(--uw-border); }
+    .hdr-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .hdr-chip { display: inline-flex; padding: 2px 8px; border-radius: 3px; font-size: 11.5px; font-weight: 600; background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.28); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; padding: 9px 16px; border-radius: 4px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid var(--uw-purple); background: var(--uw-purple); color: #fff; overflow-wrap: anywhere; max-width: 100%; }
     .btn:hover { background: var(--uw-purple-dark); }
     .btn-sec { background: #fff; color: var(--uw-purple); }
     .btn-sec:hover { background: var(--uw-info-bg); }
     .btn:focus-visible, a:focus-visible { outline: 3px solid var(--uw-gold); outline-offset: 2px; }
     footer { text-align: center; padding: 18px; font-size: 12.5px; color: var(--uw-muted); }
     footer a { color: var(--uw-purple); }
+    @media (max-width: 680px) {
+      html, body { max-width: 100%; overflow-x: clip; }
+      header { padding: 12px 14px; }
+      header h1 { font-size: 17px; }
+      main { margin: 16px auto; padding: 0 12px 32px; }
+      .card { padding: 18px 16px; }
+      .actions .btn { width: 100%; }
+    }
   </style>
 </head>
 <body>
+  <? var switchAccountUrl = 'https://accounts.google.com/AccountChooser' + ((typeof pageUrl !== 'undefined' && pageUrl) ? ('?continue=' + encodeURIComponent(pageUrl)) : ''); ?>
+  <? var receiptMode = typeof isReceipt !== 'undefined' && isReceipt; ?>
   <header role="banner">
     <div class="hdr-inner">
       <div>
         <div class="eyebrow">UW Anthropology &middot; TA / Academic Student Employee (ASE) Employment Evaluation</div>
-        <h1><?= isGenerating ? 'Evaluation Signed — Generating PDF' : 'Evaluation Complete' ?></h1>
+        <h1><?= receiptMode ? 'Submitted Step — Read-Only Receipt' : (isGenerating ? 'Evaluation Signed — Generating PDF' : 'Evaluation Complete') ?></h1>
+        <? if (typeof row !== 'undefined' && row && row.term) { ?>
+        <div class="hdr-chips">
+          <span class="hdr-chip"><?= row.courseCode ?> (<?= row.term ?>)</span>
+          <? if (receiptMode && typeof submittedDate !== 'undefined' && submittedDate) { ?><span class="hdr-chip">Submitted <?= submittedDate ?></span><? } ?>
+        </div>
+        <? } ?>
       </div>
-      <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
-      <div class="acct">Signed in as <strong><?= signedInEmail ?></strong> &middot; <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></div>
-      <? } ?>
+      <div class="acct">
+        <? if (typeof signedInEmail !== 'undefined' && signedInEmail) { ?>
+          Signed in as <strong><?= signedInEmail ?></strong> &middot;
+        <? } ?>
+        <a href="<?= switchAccountUrl ?>" target="_top" rel="noopener">Switch account</a> &middot;
+        <a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a>
+      </div>
     </div>
   </header>
   <main role="main">
     <div class="card">
       <div class="status-row">
-        <div class="status-icon" aria-hidden="true"><?= isGenerating ? '&#9203;' : '&#10003;' ?></div>
-        <h2><?= isGenerating ? 'All Signatures Recorded — Building PDF' : 'Finalized &amp; Archived' ?></h2>
+        <div class="status-icon" aria-hidden="true"><?= (!receiptMode && isGenerating) ? '&#9203;' : '&#10003;' ?></div>
+        <h2><?= receiptMode ? 'Submitted — Read-Only Receipt' : (isGenerating ? 'All Signatures Recorded — Building PDF' : 'Finalized &amp; Archived') ?></h2>
       </div>
-      <p class="lead"><?= message ?></p>
+      <p class="lead"><?= message ?><? if (receiptMode && typeof nextHolder !== 'undefined' && nextHolder) { ?> It is now with <strong><?= nextHolder ?></strong>.<? } ?></p>
 
       <? if (typeof row !== 'undefined' && row) { ?>
       <div class="meta-grid">
@@ -71,9 +104,46 @@
       </div>
       <? } ?>
 
+      <? if (receiptMode && typeof ownSummary !== 'undefined' && ownSummary) { ?>
+      <div class="receipt-box" role="region" aria-label="Your submitted answers">
+        <h3>Your Submitted <?= ownSummary.stageTitle ?></h3>
+        <? if (ownSummary.stage === 'prof_eval') { ?>
+          <? if (ownSummary.evalBasis) { ?>
+          <div class="receipt-field"><div class="receipt-lbl">Basis of Evaluation</div><div class="receipt-val"><?= ownSummary.evalBasis ?><? if (ownSummary.visitationDate) { ?> · Date: <?= ownSummary.visitationDate ?><? } ?><? if (ownSummary.visitationDescription) { ?>&#10;<?= ownSummary.visitationDescription ?><? } ?></div></div>
+          <? } ?>
+          <div class="receipt-field">
+            <div class="receipt-lbl">Job Description Duties Rated</div>
+            <div class="receipt-pills">
+              <span class="r-pill ok"><?= ownSummary.satCount ?> Satisfactory</span>
+              <? if (ownSummary.unsatCount > 0) { ?><span class="r-pill bad"><?= ownSummary.unsatCount ?> Unsatisfactory</span><? } ?>
+              <span class="r-pill na"><?= ownSummary.naCount ?> Not Applicable</span>
+            </div>
+            <? if (ownSummary.unsatDuties && ownSummary.unsatDuties.length) { ?>
+            <div class="receipt-val"><strong>Unsatisfactory:</strong> <?= ownSummary.unsatDuties.join('; ') ?></div>
+            <? } ?>
+          </div>
+          <? if (ownSummary.otherDuties) { ?><div class="receipt-field"><div class="receipt-lbl">Other Specific Duties</div><div class="receipt-val"><?= ownSummary.otherDuties ?></div></div><? } ?>
+          <div class="receipt-field"><div class="receipt-lbl">Strengths</div><div class="receipt-val"><?= ownSummary.strengths || '(Not provided)' ?></div></div>
+          <div class="receipt-field"><div class="receipt-lbl">Concerns / Challenges</div><div class="receipt-val"><?= ownSummary.concerns || '(Not provided)' ?></div></div>
+          <div class="receipt-field"><div class="receipt-lbl">Additional Feedback</div><div class="receipt-val"><?= ownSummary.feedback || '(Not provided)' ?></div></div>
+          <? if (ownSummary.signatureName) { ?><div class="receipt-field"><div class="receipt-lbl">Signed By</div><div class="receipt-val"><?= ownSummary.signatureName ?></div></div><? } ?>
+        <? } else if (ownSummary.stage === 'ta_respond') { ?>
+          <div class="receipt-field"><div class="receipt-lbl">Context</div><div class="receipt-val"><?= ownSummary.context || '(Not provided)' ?></div></div>
+          <div class="receipt-field"><div class="receipt-lbl">Self-Evaluation</div><div class="receipt-val"><?= ownSummary.selfEval || '(Not provided)' ?></div></div>
+          <div class="receipt-field"><div class="receipt-lbl">Looking Ahead</div><div class="receipt-val"><?= ownSummary.lookingAhead || '(Not provided)' ?></div></div>
+          <? if (ownSummary.timesheetName) { ?><div class="receipt-field"><div class="receipt-lbl">Time Sheet Uploaded</div><div class="receipt-val"><?= ownSummary.timesheetName ?></div></div><? } ?>
+          <? if (ownSummary.signatureName) { ?><div class="receipt-field"><div class="receipt-lbl">Signed By</div><div class="receipt-val"><?= ownSummary.signatureName ?></div></div><? } ?>
+        <? } else { ?>
+          <? if (ownSummary.signatureName) { ?><div class="receipt-field"><div class="receipt-lbl">Final Sign-Off By</div><div class="receipt-val"><?= ownSummary.signatureName ?></div></div><? } ?>
+        <? } ?>
+      </div>
+      <? } ?>
+
       <div class="next-box">
         <strong>What happens next:</strong>
-        <? if (isGenerating) { ?>
+        <? if (receiptMode) { ?>
+          No further action is needed on this link. When the next step is ready or the final signed PDF is archived, you will receive a new <code>[TA Evaluation]</code> email.
+        <? } else if (isGenerating) { ?>
           The signed PDF is generated automatically in the background and emailed within 1&ndash;5 minutes to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>). You may safely close this tab.
         <? } else { ?>
           No further action is needed. Copies of the signed PDF were sent to the instructor, the TA, and the Graduate Program Advisor (<?= typeof completionCcEmail !== 'undefined' ? completionCcEmail : 'agp-advisor@uw.edu' ?>) for the ASE personnel file. You may safely close this tab.
