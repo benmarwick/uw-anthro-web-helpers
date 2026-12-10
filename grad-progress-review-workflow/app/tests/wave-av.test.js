@@ -311,3 +311,39 @@ test('AV4-2: CoreEmail.gs AR-8 subject/signoffs, consistent closings (CF-7/CF-8/
   const ar7b = ctx.renderEmailTemplate_('AR-7', { ackDueLong: 'June 1, 2027', url: 'https://example.edu', gpcName: 'Ben Marwick', finalRating: 'Unsatisfactory' }, meta);
   assert.deepEqual(ar7a, ar7b);
 });
+
+// ============================================================================
+// Wave AV Part 5 Tests — Craft, Accessibility & Everyday Polish (29–32)
+// ============================================================================
+
+test('AV5-1: Page-first titles, in-page overdue badge, shared @media print + Print buttons, 3px gold :focus-visible, and / + Escape ergonomics', () => {
+  const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(webApp.includes(".setTitle('Message — UW Anthropology')"));
+  assert.ok(webApp.includes(".setTitle(title + ' · UW Anthropology')"));
+
+  const styles = fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8');
+  assert.ok(styles.includes(':focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }'));
+  assert.ok(styles.includes('@media print') && styles.includes('.uw-print-footer'));
+
+  const common = fs.readFileSync(path.join(appDir, 'Common.html'), 'utf8');
+  assert.ok(common.includes('function uwPrintPage(titleText, confLabel)'));
+
+  const rel = fs.readFileSync(path.join(appDir, 'ReviewRelease.html'), 'utf8');
+  assert.ok(rel.includes('id="btnPrintRelease"') && rel.includes('uwPrintPage('));
+
+  const idx = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.ok(idx.includes('uwPrintPage(') && idx.includes('Print / Save PDF'));
+
+  const todos = fs.readFileSync(path.join(appDir, 'GpaTodosPage.html'), 'utf8');
+  assert.ok(todos.includes('id="hdrOverdueBadge"') && todos.includes("overdueCount + ' overdue'"));
+  assert.ok(todos.includes('id="btnPrintTodos"') && todos.includes('uwPrintPage('));
+  assert.ok(todos.includes('.search-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }'));
+  assert.ok(todos.includes("e.key === '/'") && todos.includes("getElementById('todoSearch')"));
+  assert.ok(todos.includes("querySelector('.pf-modal-backdrop.open')") && todos.includes('closeGpaMutationModal(openModal.id)'));
+
+  // Zero outline:none across all Graduate Review HTML pages
+  fs.readdirSync(appDir).filter(f => f.endsWith('.html')).forEach(f => {
+    const src = fs.readFileSync(path.join(appDir, f), 'utf8');
+    assert.ok(!/outline\s*:\s*(none|0)\b/i.test(src), f + ' must not suppress keyboard focus outline');
+  });
+});

@@ -386,6 +386,33 @@
     var saved = '0'; try { saved = sessionStorage.getItem(UW_ADV_KEY_) || '0'; } catch (e) {}
     uwSetAdvancedMode(saved === '1');
   }
+  function uwPrintPage(titleText, confLabel) {
+    var mainEl = document.querySelector('main') || document.body;
+    var nowStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    var hdr = document.getElementById('uwPrintHeader');
+    if (!hdr) {
+      hdr = document.createElement('div');
+      hdr.id = 'uwPrintHeader';
+      hdr.className = 'uw-print-meta';
+      mainEl.insertBefore(hdr, mainEl.firstChild);
+    }
+    hdr.textContent = '';
+    var s1 = document.createElement('strong');
+    s1.textContent = String(titleText || document.title || 'UW Anthropology');
+    var s2 = document.createElement('span');
+    s2.textContent = 'Printed ' + nowStr;
+    hdr.appendChild(s1);
+    hdr.appendChild(s2);
+    var ftr = document.getElementById('uwPrintFooter');
+    if (!ftr) {
+      ftr = document.createElement('div');
+      ftr.id = 'uwPrintFooter';
+      ftr.className = 'uw-print-footer';
+      mainEl.appendChild(ftr);
+    }
+    ftr.textContent = String(confLabel || 'Confidential: FERPA') + ' · UW Department of Anthropology · Printed ' + nowStr;
+    window.print();
+  }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', uwInitUi_);
     else uwInitUi_();

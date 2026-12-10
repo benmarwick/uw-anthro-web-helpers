@@ -508,3 +508,43 @@ test('AV4-4: Consistent audience-appropriate sign-offs (Policy 3.7 Sincerely vs 
   assert.ok(launchHtml.includes("launchSignatureLines(d, 'Warmly,')"), 'Launch student call-for-apps draft uses Warmly,');
   assert.ok(!launchHtml.includes("'Best regards,'"), 'Launch removes stiff Best regards, from announcement drafts');
 });
+
+// ============================================================================
+// Wave AV Part 5 Tests — Craft, Accessibility & Everyday Polish (29–32)
+// ============================================================================
+
+test('AV5-1: Page-first server tab titles, shared @media print + in-page Print buttons, and unified 3px gold :focus-visible with zero outline:none', () => {
+  const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(!webApp.includes("title: 'UW Anthropology —"), 'All TA Allocation routeMap titles put the page name first');
+  assert.ok(webApp.includes("title: 'Workbench (' + yearTitle + ') — TA Allocation'"));
+  assert.ok(webApp.includes("title: 'Launch (' + yearTitle + ') — TA Allocation'"));
+  assert.ok(webApp.includes(':focus-visible{outline:3px solid #B7A57A !important;outline-offset:2px !important}'));
+  assert.ok(webApp.includes('@media print{') && webApp.includes('window.uwPrintPage=function'));
+
+  // Zero outline:none across all TA Allocation HTML pages
+  fs.readdirSync(appDir).filter(f => f.endsWith('.html')).forEach(f => {
+    const src = fs.readFileSync(path.join(appDir, f), 'utf8');
+    assert.ok(!/outline\s*:\s*(none|0)\b/i.test(src), f + ' must not suppress keyboard focus outline with outline:none');
+  });
+
+  const sp = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
+  assert.ok(sp.includes('id="btnPrintProfile"') && sp.includes('uwPrintPage('));
+  const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  assert.ok(wb.includes('id="btnPrintWbSummary"') && wb.includes('uwPrintPage('));
+});
+
+test('AV5-2: Keyboard ergonomics — / search focus, Escape closes every custom modal, and Copy buttons flash "✓ Copied"', () => {
+  const sp = fs.readFileSync(path.join(appDir, 'StudentProfilePage.html'), 'utf8');
+  assert.ok(sp.includes("e.key === '/'") && sp.includes("getElementById('dirSearchInput')") && sp.includes("getElementById('hdrQuickSwitchInput')"));
+  assert.ok(sp.includes('closePolicy37ConfirmModal()') && sp.includes('closeGpaMutationModal(openGpa.id)'));
+
+  const wb = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
+  ['addAsgModal', 'tsSyncModal', 'batchEmailModal', 'annualOffersModal', 'taEvalModal', 'poolDecisionModal', 'decisionHistoryModal'].forEach(id => {
+    assert.ok(wb.includes("'" + id + "'"), 'Workbench Escape handler covers #' + id);
+  });
+  assert.ok(wb.includes("targetBtn.textContent = '✓ Copied'") && wb.includes('copyTsSnippet(this)'));
+
+  const launch = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
+  assert.ok(launch.includes('function flashCopiedButton(btn)') && launch.includes("btn.textContent = '✓ Copied'"));
+  assert.ok(launch.includes("document.getElementById('copyApplyLinkBtn')") && launch.includes("document.getElementById('copyApplyEmailBtn')") && launch.includes('copyAdvisorAuditEmail(this)'));
+});

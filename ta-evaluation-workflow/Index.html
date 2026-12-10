@@ -219,6 +219,7 @@
       .actions .btn { width: 100%; }
     }
 
+    .print-footer { display: none; }
     @media print {
       .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, footer, .header-meta { display: none !important; }
       .header { background: none !important; color: #000 !important; border-bottom: 2px solid var(--uw-purple); padding: 0 0 10px; }
@@ -228,6 +229,7 @@
       .card { box-shadow: none; border: 0; }
       .card-body { padding: 10px 0; }
       .duty-table.only-rated tr.is-na-row { display: table-row !important; }
+      .print-footer { display: block !important; margin-top: 18px; padding-top: 8px; border-top: 1px solid #9CA3AF; font-size: 10.5px; color: #4B5563; text-align: center; }
     }
   </style>
 </head>
@@ -464,6 +466,7 @@
       </div>
     </div>
 
+    <div class="print-footer">Confidential: ASE Personnel Record &middot; UW Department of Anthropology &middot; Printed <?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMM d, yyyy') ?></div>
     <footer>
       UW Department of Anthropology &middot; TA Evaluation System &middot; Ref: <?= row.evaluationId ?> &middot;
       <a href="<?= privacyUrl ?>" target="_blank" rel="noopener">Privacy Policy</a>

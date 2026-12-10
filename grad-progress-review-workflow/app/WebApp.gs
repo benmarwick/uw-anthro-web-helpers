@@ -118,7 +118,7 @@ function message_(text) {
   t.adminEmail = cfg.ADMIN_EMAIL || 'agp-advisor@uw.edu';
   t.gpcEmail = cfg.GPC_EMAIL || 'bmarwick@uw.edu';
   t.openItems = viewer ? getGprParticipantOpenItems_(viewer) : [];
-  return t.evaluate().setTitle('UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return t.evaluate().setTitle('Message — UW Anthropology').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 /* Wave AQ4: who each staff page is for, in words. */
@@ -424,7 +424,8 @@ function uwShellBarCss_() {
     '.uw-status-inner{box-sizing:border-box;width:100%;margin:0;padding:4px 20px 4px 29px;display:flex;align-items:center;gap:4px 24px;flex-wrap:wrap}' +
     '.uw-status-item strong{font-weight:600}' +
     '.uw-status-flag{display:inline-block;background:#FFF8EB;border:1px solid #E6D3A3;color:#7C5200;border-radius:3px;padding:0 6px;font-weight:600;margin-left:6px}' +
-    '@media(max-width:720px){.uw-suite-inner{padding:6px 12px}.uw-status-inner{padding:4px 12px}}';
+    '@media(max-width:720px){.uw-suite-inner{padding:6px 12px}.uw-status-inner{padding:4px 12px}}' +
+    '@media print{.uw-suite-bar,.uw-status-strip,#uwStaffBack{display:none !important}}';
 }
 
 /**

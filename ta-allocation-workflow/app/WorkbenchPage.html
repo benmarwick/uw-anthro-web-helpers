@@ -175,7 +175,6 @@
     #assignBody textarea.f-notes:focus {
       border-color:var(--primary);
       background:#fff;
-      outline:none;
       box-shadow:0 0 0 2px rgba(75,46,131,0.14);
     }
     /* Wave P16: Uniform styling across all Actions column buttons */
@@ -725,6 +724,9 @@
 
     <!-- TAB 3: ALLOCATION SUMMARY (INLINE VISUALIZATIONS — NO TRAFFIC-LIGHT EMOJIS) -->
     <section id="tab-summary" class="tab-panel">
+      <div class="row uw-no-print" style="margin-bottom:10px;justify-content:flex-end">
+        <button type="button" id="btnPrintWbSummary" class="btn secondary sm" onclick="if(typeof uwPrintPage==='function')uwPrintPage('TA Allocation Summary (' + yearName(ACTIVE_CYCLE_ID) + ')','Confidential: ASE Personnel Record');else window.print()" data-tip="Print or save a PDF of the Allocation Summary tab." aria-label="Print or save PDF of Allocation Summary">Print / Save PDF</button>
+      </div>
       <div class="summary-grid">
         <div class="card">
           <h3 style="font-size:16px">1. Applicant Pool Statistics</h3>
@@ -1085,7 +1087,7 @@
         </p>
         <div class="row" style="margin-bottom:4px">
           <strong style="font-size:12px">Optional UW Time Schedule Console Extractor Snippet:</strong>
-          <button type="button" class="btn secondary sm" onclick="copyTsSnippet()" data-tip="Copies the browser console extractor snippet to your clipboard" aria-label="Copy console extractor snippet">Copy Snippet</button>
+          <button type="button" id="btnCopyTsSnippet" class="btn secondary sm" onclick="copyTsSnippet(this)" data-tip="Copies the browser console extractor snippet to your clipboard" aria-label="Copy console extractor snippet">Copy Snippet</button>
         </div>
         <div id="tsConsoleSnippet" class="code-snip">(() =&gt; { const q = (document.title.match(/(AUT|WIN|SPR|SUM)\s*\d{4}/i)||[''])[0]; const rows = []; let cur = ''; document.querySelectorAll('table').forEach(t =&gt; { const txt = t.innerText || ''; const cm = txt.match(/\b(ANTH|ARCHY|BIO A)\s+(\d{3}[A-Z]?)\b/); if (cm) { cur = cm[1]+' '+cm[2]; return; } if (!cur) return; const m = txt.match(/\b\d{5}\s+([A-Z]{1,2})\s+\S+\s+([MTWThF]+)\s+([0-9:APMapm\-]+).*?([A-Za-z\-]+,[A-Za-z\s\.]+)/); if (m) rows.push({ quarter: q, courseCode: cur, sections: m[1], schedule: m[2]+' '+m[3], instructorName: m[4].trim() }); }); copy(JSON.stringify(rows, null, 2)); console.log('Copied ' + rows.length + ' Time Schedule rows'); })()</div>
         <label style="display:block;font-size:12px;font-weight:600;margin:10px 0 4px">Paste Time Schedule JSON Array</label>
@@ -2064,13 +2066,60 @@
     function closeTsSyncModal() {
       document.getElementById('tsSyncModal').classList.remove('open');
     }
-    function copyTsSnippet() {
+    function copyTsSnippet(btn) {
       const txt = document.getElementById('tsConsoleSnippet').textContent;
+      const targetBtn = btn || document.getElementById('btnCopyTsSnippet');
+      const done = () => {
+        setTsJsonSyncStatus('Console snippet copied.', 'ok');
+        if (targetBtn) {
+          if (!targetBtn.dataset.origCopyLabel) targetBtn.dataset.origCopyLabel = targetBtn.textContent;
+          if (targetBtn._copyResetTimer) clearTimeout(targetBtn._copyResetTimer);
+          targetBtn.textContent = '✓ Copied';
+          targetBtn._copyResetTimer = setTimeout(() => {
+            if (targetBtn.dataset.origCopyLabel) targetBtn.textContent = targetBtn.dataset.origCopyLabel;
+            targetBtn._copyResetTimer = null;
+          }, 2000);
+        }
+      };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(() => {
-          setTsJsonSyncStatus('Console snippet copied.', 'ok');
+        navigator.clipboard.writeText(txt).then(done).catch(() => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+            done();
+          } catch (_) {}
         });
+      } else {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          done();
+        } catch (_) {}
       }
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('keydown', function (ev) {
+        if (!ev || ev.key !== 'Escape') return;
+        const modalClosers = [
+          ['addAsgModal', closeAddAsgModal],
+          ['tsSyncModal', closeTsSyncModal],
+          ['batchEmailModal', closeBatchEmailModal],
+          ['annualOffersModal', closeAnnualOffersModal],
+          ['taEvalModal', closeTaEvalModal],
+          ['poolDecisionModal', closePoolDecisionModal],
+          ['decisionHistoryModal', closeDecisionHistoryModal]
+        ];
+        for (let i = 0; i < modalClosers.length; i++) {
+          const el = document.getElementById(modalClosers[i][0]);
+          if (el && el.classList.contains('open')) {
+            ev.preventDefault();
+            modalClosers[i][1]();
+            return;
+          }
+        }
+      });
     }
     function runTsSync() {
       const raw = document.getElementById('tsJsonInput').value.trim();

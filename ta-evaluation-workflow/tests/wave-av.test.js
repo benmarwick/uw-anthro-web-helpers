@@ -167,3 +167,25 @@ test('AV4-2: TA Evaluation EmailEngine personal completion thanks, audience-appr
     assert.ok(!m.subject.includes('\u2014') && !m.body.includes('\u2014') && !html.includes('\u2014'), 'TA Eval emails keep zero em-dashes');
   });
 });
+
+// ============================================================================
+// Wave AV Part 5 Tests — Craft, Accessibility & Everyday Polish (29–32)
+// ============================================================================
+
+test('AV5-1: TA Evaluation page-first server titles, print styles + Print / Save PDF on CompletedView, and unified 3px gold :focus-visible', () => {
+  const webApp = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
+  assert.ok(!webApp.includes(".setTitle('UW Anthropology"));
+  assert.ok(webApp.includes("setTitle('TA Evaluation ("));
+
+  ['Index.html', 'CompletedView.html', 'ErrorView.html'].forEach(f => {
+    const src = fs.readFileSync(path.join(appDir, f), 'utf8');
+    assert.ok(src.includes(':focus-visible { outline: 3px solid var(--uw-gold); outline-offset: 2px; }'), f + ' has unified 3px gold :focus-visible');
+    assert.ok(!/outline\s*:\s*(none|0)\b/i.test(src), f + ' has zero outline:none');
+  });
+
+  const comp = fs.readFileSync(path.join(appDir, 'CompletedView.html'), 'utf8');
+  assert.ok(comp.includes('@media print') && comp.includes('Print / Save PDF') && comp.includes('Confidential: ASE Personnel Record'));
+
+  const idx = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.ok(idx.includes('Confidential: ASE Personnel Record'));
+});

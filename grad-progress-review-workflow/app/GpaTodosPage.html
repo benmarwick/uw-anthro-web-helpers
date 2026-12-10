@@ -166,7 +166,8 @@
       color: var(--text);
       background: #fff;
     }
-    .search-input:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .search-input:focus { border-color: var(--primary); }
+    .search-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     th, td { border: 1px solid var(--rule); padding: 9px 10px; text-align: left; vertical-align: top; }
@@ -199,7 +200,8 @@
       background: #fff;
       color: var(--text);
     }
-    .col-filter-input:focus, .col-filter-select:focus { outline: 2px solid var(--primary); border-color: var(--primary); }
+    .col-filter-input:focus, .col-filter-select:focus { border-color: var(--primary); }
+    .col-filter-input:focus-visible, .col-filter-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
     .stu-status-pill {
       display: inline-block;
       margin-left: 5px;
@@ -545,9 +547,13 @@
         <span id="hdrViewerEmail" class="sr-only"></span>
       </div>
       <div class="hdr-title-row">
-        <h1>Advising To-Dos</h1>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1>Advising To-Dos</h1>
+          <button type="button" id="hdrOverdueBadge" class="hdr-btn" style="display:none;background:#FFF8EB;color:#7C5200;border-color:#E6D3A3;font-weight:700" onclick="setOverdueOnly(true)" data-tip="Click to filter to overdue advising to-dos."></button>
+        </div>
         <div class="hdr-actions" id="hdrActions">
           <button type="button" id="btnRefreshTodos" class="hdr-btn" onclick="loadTodos(true, this)" data-tip="Read the meeting notes and to-dos again." data-tip-adv="They are kept in the GPA_Meeting_Notes and GPA_Todo_Items tabs of the Graduate Review spreadsheet." aria-label="Refresh Advising To-Dos">Refresh</button>
+          <button type="button" id="btnPrintTodos" class="hdr-btn" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Advising To-Dos','Confidential: FERPA');else window.print()" data-tip="Print or save a PDF of the visible advising to-dos." aria-label="Print or save PDF">Print / Save PDF</button>
           <a id="lnkStudentDir" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Find a graduate student and open their profile." aria-label="Open the Students list">Students ↗</a>
           <a id="lnkLaunch" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>
           <a id="lnkSheet" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
@@ -785,7 +791,28 @@
         closeOpenManageMenus();
       });
       document.addEventListener('keydown', e => {
-        if (e && e.key === 'Escape') closeOpenManageMenus();
+        if (!e) return;
+        if (e.key === 'Escape') {
+          closeOpenManageMenus();
+          const openModal = document.querySelector('.pf-modal-backdrop.open');
+          if (openModal && openModal.id && typeof closeGpaMutationModal === 'function') {
+            e.preventDefault();
+            closeGpaMutationModal(openModal.id);
+          }
+          return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const tgt = e.target;
+          const tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
+          if (document.querySelector('.pf-modal-backdrop.open, #uwDialogBackdrop.open')) return;
+          const searchEl = document.getElementById('todoSearch');
+          if (searchEl) {
+            e.preventDefault();
+            searchEl.focus();
+            if (typeof searchEl.select === 'function') searchEl.select();
+          }
+        }
       });
     })();
 
@@ -1010,8 +1037,20 @@
 
     function renderTodosNextStep() {
       const card = document.getElementById('todosNextStepCard');
+      const scoped = scopedTodos();
+      const today = todayIsoDate();
+      const step = todosNextStep(scoped, today);
+      const badge = document.getElementById('hdrOverdueBadge');
+      if (badge) {
+        const overdueCount = scoped.filter(t => t && todoIsOverdue(t, today)).length;
+        if (overdueCount > 0) {
+          badge.textContent = overdueCount + ' overdue';
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
       if (!card) return;
-      const step = todosNextStep(scopedTodos(), todayIsoDate());
       card.innerHTML = buildTodosNextStepHtml(step, OVERDUE_ONLY);
       card.style.display = 'block';
     }

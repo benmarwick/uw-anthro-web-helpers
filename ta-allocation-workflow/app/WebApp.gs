@@ -152,18 +152,18 @@ function doGet(e) {
   }
   const yearTitle = uwShellYearName_(cycleId);
   const routeMap = {
-    'launch':          { file: 'LaunchPage',         title: 'UW Anthropology — Launch (' + yearTitle + ')' },
-    'ase-doc':         { file: 'AseDocPage',         title: 'UW Anthropology — Academic Student Employee (ASE) Document (' + yearTitle + ')' },
-    'faculty-update':  { file: 'FacultyUpdatePage',  title: 'UW Anthropology — Annual Faculty Course Update (' + yearTitle + ')' },
-    'curation':        { file: 'CurationPage',       title: 'UW Anthropology — ASE Document Editor (' + yearTitle + ')' },
-    'apply':           { file: 'StudentApplyPage',   title: 'UW Anthropology — Graduate TA Application (' + yearTitle + ')' },
-    'workbench':       { file: 'WorkbenchPage',      title: 'UW Anthropology — Workbench (' + yearTitle + ')' },
-    'student-profile': { file: 'StudentProfilePage', title: 'UW Anthropology — Students' },
-    'offer':           { file: 'OfferConfirmPage',   title: 'UW Anthropology — Confirm TA Assignment' },
-    'job-description':      { file: 'JobDescriptionPage',    title: 'UW Anthropology — TA Job Description Form' },
-    'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'UW Anthropology — Mid-Quarter TA Check-In (' + yearTitle + ')' },
+    'launch':          { file: 'LaunchPage',         title: 'Launch (' + yearTitle + ') — TA Allocation' },
+    'ase-doc':         { file: 'AseDocPage',         title: 'ASE Document (' + yearTitle + ') — UW Anthropology' },
+    'faculty-update':  { file: 'FacultyUpdatePage',  title: 'Faculty Course Update (' + yearTitle + ') — UW Anthropology' },
+    'curation':        { file: 'CurationPage',       title: 'ASE Document Editor (' + yearTitle + ') — TA Allocation' },
+    'apply':           { file: 'StudentApplyPage',   title: 'TA Application (' + yearTitle + ') — UW Anthropology' },
+    'workbench':       { file: 'WorkbenchPage',      title: 'Workbench (' + yearTitle + ') — TA Allocation' },
+    'student-profile': { file: 'StudentProfilePage', title: 'Students — UW Anthropology' },
+    'offer':           { file: 'OfferConfirmPage',   title: 'Confirm TA Assignment — UW Anthropology' },
+    'job-description':      { file: 'JobDescriptionPage',    title: 'TA Job Description — UW Anthropology' },
+    'mid-quarter-checkin':  { file: 'MidQuarterCheckInPage', title: 'Mid-Quarter TA Check-In (' + yearTitle + ') — UW Anthropology' },
     'ta-eval-sandbox':      { file: 'TaEvalSandboxPage',     title: 'TA Evaluation (Safe Mode Test) — UW Anthropology' },
-    'selftest':        { file: 'SelfTestPage',       title: 'UW Anthropology — Live Round-Trip Test Runner' }
+    'selftest':        { file: 'SelfTestPage',       title: 'Live Round-Trip Tests — TA Allocation' }
   };
 
   const target = routeMap[view] || routeMap['ase-doc'];
@@ -593,8 +593,19 @@ function getTaUiStyles_() {
     '.uw-skel-bar{height:12px;border-radius:4px;background:#E8E5F0;margin:8px 0}' +
     '.uw-skel-bar.w40{width:40%}.uw-skel-bar.w60{width:60%}.uw-skel-bar.w85{width:85%}.uw-skel-bar.h18{height:18px}' +
     '.uw-skel-row{display:grid;grid-template-columns:2fr 1.2fr 0.7fr 1.5fr;gap:12px;padding:10px 0;border-top:1px solid #F0EDF5}' +
+    ':focus-visible{outline:3px solid #B7A57A !important;outline-offset:2px !important}' +
+    '.uw-print-meta,.uw-print-footer{display:none}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}.uw-skel-row{grid-template-columns:1fr 1fr}}' +
     '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto !important}.uw-spin{animation:none !important;border-style:dotted !important}.live-dot-pulse{animation:none !important}*,*::before,*::after{transition-duration:0.01ms !important}}' +
+    '@media print{' +
+      'body{background:#fff !important;color:#000 !important}' +
+      '.uw-cycle-warn-bar,#uwStaffBack,#uwToastStack,#uwGlobalTooltip,#uwDialogBackdrop,.no-print,.uw-no-print,.hdr-actions,.hdr-links,#hdrSwitcherBox,#profileJumpBar,#profileTabBar,#cycleSwitcherBar,.tab-strip,#uwDirtyBar,#wbNextStepCard,#wbMilestonesSlot,#safeModeBanner,.filter-bar,.pf-modal-backdrop,.modal-backdrop,button{display:none !important}' +
+      '.uw-print-meta{display:flex !important;justify-content:space-between;align-items:baseline;font-size:11px;color:#374151;border-bottom:1px solid #9CA3AF;padding:0 0 6px;margin:0 0 12px}' +
+      '.uw-print-footer{display:block !important;font-size:10.5px;color:#4B5563;border-top:1px solid #9CA3AF;padding:8px 0 0;margin:18px 0 0;text-align:center}' +
+      'main{max-width:100% !important;margin:0 !important;padding:0 !important}' +
+      '.card,.panel,.summary-card{box-shadow:none !important;break-inside:avoid}' +
+      'body:not(.uw-advanced-on) main.sp-tabbed .card[data-sp-tab]:not(.sp-tab-visible){display:block !important}' +
+    '}' +
   '</style>';
 }
 
@@ -832,6 +843,17 @@ function getTaUiCommonScript_() {
         'document.addEventListener("click",function(ev){var btn=ev.target&&ev.target.closest?ev.target.closest("button.uw-help-dot[data-tip]"):null;if(btn){ev.preventDefault();if(activeEl===btn&&tip.classList.contains("visible"))hide();else show(btn,null);}else if(activeEl&&activeEl.matches&&activeEl.matches("button.uw-help-dot")&&!activeEl.contains(ev.target)){hide();}});' +
         'document.addEventListener("keydown",function(ev){if(ev.key==="Escape")hide();});' +
       '}' +
+      'window.uwPrintPage=function(titleText,confLabel){' +
+        'var mainEl=document.querySelector("main")||document.body;' +
+        'var nowStr=new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});' +
+        'var hdr=document.getElementById("uwPrintHeader");' +
+        'if(!hdr){hdr=document.createElement("div");hdr.id="uwPrintHeader";hdr.className="uw-print-meta";mainEl.insertBefore(hdr,mainEl.firstChild);}' +
+        'hdr.textContent="";var s1=document.createElement("strong");s1.textContent=String(titleText||document.title||"UW Anthropology");var s2=document.createElement("span");s2.textContent="Printed "+nowStr;hdr.appendChild(s1);hdr.appendChild(s2);' +
+        'var ftr=document.getElementById("uwPrintFooter");' +
+        'if(!ftr){ftr=document.createElement("div");ftr.id="uwPrintFooter";ftr.className="uw-print-footer";mainEl.appendChild(ftr);}' +
+        'ftr.textContent=String(confLabel||"Confidential: FERPA")+" · UW Department of Anthropology · Printed "+nowStr;' +
+        'window.print();' +
+      '};' +
       'function boot(){' +
         'initTooltips();' +
         'var saved="0";try{saved=sessionStorage.getItem(ADV_KEY)||"0";}catch(e){}' +
@@ -913,7 +935,8 @@ function uwShellBarCss_() {
     '.uw-status-inner{box-sizing:border-box;width:100%;margin:0;padding:4px 20px 4px 29px;display:flex;align-items:center;gap:4px 24px;flex-wrap:wrap}' +
     '.uw-status-item strong{font-weight:600}' +
     '.uw-status-flag{display:inline-block;background:#FFF8EB;border:1px solid #E6D3A3;color:#7C5200;border-radius:3px;padding:0 6px;font-weight:600;margin-left:6px}' +
-    '@media(max-width:720px){.uw-suite-inner{padding:6px 12px}.uw-status-inner{padding:4px 12px}}';
+    '@media(max-width:720px){.uw-suite-inner{padding:6px 12px}.uw-status-inner{padding:4px 12px}}' +
+    '@media print{.uw-suite-bar,.uw-status-strip,#uwStaffBack{display:none !important}}';
 }
 
 /**

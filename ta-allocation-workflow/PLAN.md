@@ -973,7 +973,7 @@ Decisions agreed 2026-12-09:
 
 Still to verify in the live apps: whether a `GRAD_REVIEW_WEBAPP_URL` row exists in the Settings sheet; whether co-advisor and hash-anchor behaviour match the code reading; rendered layout, contrast, mobile and touch behaviour.
 
-## Small Touches of Delight (Wave AV, agreed 2026-12-09)
+## Small Touches of Delight (Wave AV, agreed 2026-12-09) — **ALL 5 PARTS COMPLETE & DEPLOYED LIVE** (`TA Allocation @76`, `Graduate Review @59`, `TA Evaluation @25`)
 
 Covers all three apps (TA Allocation, Graduate Review, TA Evaluation). Based on a full code audit of every page, service and email across all three apps on 2026-12-08 and 2026-12-09. Today the apps work reliably, yet every finished milestone reads like a routine log line, busy faculty hit repetitive chores, anxious students get administrative jargon or generic fallbacks ("Dear there,"), and the Graduate Program Advisor still faces jarring popups and disappearing rows. This wave brings genuine delight and joy to everyone who interacts with the apps by removing small anxieties, saving time on tedious steps, honouring real milestones, and speaking to students, TAs, faculty and staff with warmth and care. Run it after Wave AU. Where an item overlaps Waves AS to AU, it is done there and only verified here.
 
@@ -1077,7 +1077,7 @@ Part 4: students, TAs and faculty feel seen, supported and respected (after Wave
     - Formal UW Policy 3.7 notices (`ALERT`, `FINAL_ALERT`, `DROP` in `StudentProgressService.gs:520-538`, which currently inherit `"Warmly,"`!): `"Sincerely,"` (`RESOLVED` stays `"Warmly,"`)
     - Fix all remaining outliers and missing closings: `LaunchPage.html:1973, 2104`, `LaunchService.gs:811-833` (Advisor/Committee Audit), `CoreEmail.gs:210, 224, 312` (AR-3), `:382` (AR-8 student branch), `:480` (AR-12), and `ta-evaluation-workflow/EmailEngine.gs:213-217`.
 
-Part 5: craft, accessibility & everyday polish
+Part 5: craft, accessibility & everyday polish — **DONE & DEPLOYED LIVE** (`TA Allocation @76`, `Graduate Review @59`, `TA Evaluation @25`; 75/75 test suites pass; 5/5 read-only Chrome checks pass on `@HEAD` with 0 app JS errors)
 
 29. Page-first browser tab titles across all three apps (skipping favicons so there is no external asset dependency): because GAS cross-origin iframes ignore client-side `document.title`, front-load every server-side `.setTitle()` across all `HtmlOutput` returns (`ta-allocation-workflow/app/WebApp.gs:43, 71, 132-143, 165, 377`; `grad-progress-review-workflow/app/WebApp.gs:65-66, 78, 142`; `ta-evaluation-workflow/WebApp.gs:125-127, 522, 536`) with the page name first (e.g., `"Workbench (2027-28) — TA Allocation"`, `"Advising To-Dos — UW Anthropology"`, `"TA Evaluation — UW Anthropology"`) instead of `"UW Anthropology — ..."`, so open browser tabs are recognizable at a glance. Show live waiting counts (such as overdue to-dos) as a calm in-page badge rather than a dynamic tab title.
 30. Print styles that actually paginate in Google Apps Script: add shared `@media print` rules (hiding `.uw-suite-bar`, `.uw-status-strip`, `#uwStaffBack` and action buttons, adding page title, printed date and `"Confidential: FERPA"` / `"Confidential: ASE Personnel Record"` footer) AND a small in-page **"Print / Save PDF"** button (`window.print()`) on Student Profile, Workbench Summary, Release, Advising To-Dos, and Annual Review / TA Evaluation receipts (since browser `Ctrl+P` on the outer `script.google.com` frame truncates multi-page iframes).

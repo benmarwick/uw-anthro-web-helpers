@@ -238,7 +238,8 @@
       '<div class="uw-next-card" role="status">' +
         '<h2 style="margin-top:0;border:0">Submitted — Read-Only Receipt</h2>' +
         '<p style="margin:0 0 6px">' + whoLine + (nextLine ? (' ' + nextLine) : '') + '</p>' +
-        '<p class="muted" style="margin:0">Below is a read-only copy of the answers submitted for this stage. No further action is needed on this link.</p>' +
+        '<p class="muted" style="margin:0 0 10px">Below is a read-only copy of the answers submitted for this stage. No further action is needed on this link.</p>' +
+        '<div class="no-print"><button type="button" class="sm" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Annual Progress Review Receipt\',\'Confidential: FERPA\');else window.print()">Print / Save PDF</button></div>' +
       '</div>' +
       '<div class="card">' +
         '<h2 style="margin-top:0">Your Submitted ' + esc(m.stageLabel) + '</h2>' +
@@ -492,7 +493,8 @@
     }
     return '<div class="uw-next-card"><h2 style="margin-top:0;border:0">' + heading + '</h2>' +
       '<p>Your <strong>' + esc(m.processName + ' (' + m.stageLabel + ')') + '</strong>' + forClause + ' has been saved.</p>' +
-      '<p style="margin-bottom:0">' + body + '</p></div>';
+      '<p style="margin-bottom:10px">' + body + '</p>' +
+      '<div class="no-print"><button type="button" class="sm" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Annual Progress Review\',\'Confidential: FERPA\');else window.print()">Print / Save PDF</button></div></div>';
   }
 
   function render() {
@@ -555,7 +557,7 @@
       h += section("Your advisor's evaluation", renderReadOnlyFields(R.advisor || {}, advisorFields, ['signatureName'], EXTRA_LABELS));
       if (R.advisingChallenges) h += section("Your advisor's note on advising", nl2br(R.advisingChallenges));
       h += '<div class="note" role="note"><strong>Take your time with your letter.</strong> Acknowledging below simply confirms that you have read your annual review — it does not mean you agree with everything in it. You are welcome to add a written response (which stays with your review) or request a meeting with your advisor or the Graduate Program Coordinator.</div>';
-      h += section('Final rating', esc(R.finalRating)) + section('Your letter', '<div class="card">' + nl2br(R.letterText) + '</div>');
+      h += section('Final rating', esc(R.finalRating)) + section('Your letter', '<div class="card">' + nl2br(R.letterText) + '<div class="no-print" style="margin-top:12px"><button type="button" class="sm" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Annual Progress Review Letter\',\'Confidential: FERPA\');else window.print()">Print / Save PDF</button></div></div>');
       h += '<div class="note">You can respond in writing, ask to meet the GPC, use informal resolution with the GPC or the Office of the Ombud, and then the College of Arts &amp; Sciences grievance procedure (Policy 3.8).</div>';
     }
     if (R.stage === 'summary') {

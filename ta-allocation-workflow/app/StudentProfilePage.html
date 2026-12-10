@@ -63,6 +63,8 @@
       border-radius: 3px;
       font-size: 12.5px;
       font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
     }
     .hdr-btn:hover { background: rgba(255,255,255,.24); }
     .hdr-btn.gold { background: var(--accent); border-color: var(--gold-soft); color: #fff; }
@@ -1825,6 +1827,7 @@
       if (el.transcriptUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.transcriptUrl) + '">Uploaded Transcript PDF ↗</a>');
       if (f && f.fileUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(f.fileUrl) + '">Funding Letter PDF ↗</a>');
       if (el.oeaPdfUrl) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener" href="' + esc(el.oeaPdfUrl) + '">OEA Eval PDF ↗</a>');
+      quickLinks.push('<button type="button" id="btnPrintProfile" class="hdr-btn" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Student Profile\',\'Confidential: FERPA\');else window.print()" data-tip="Print or save a PDF of this student profile." aria-label="Print or save PDF">Print / Save PDF</button>');
       document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
       renderHeaderQuickSwitcher(p);
 
@@ -4326,6 +4329,38 @@
         const dd = document.getElementById('hdrQuickSwitchList');
         if (wrap && dd && e && e.target && !wrap.contains(e.target)) {
           dd.classList.remove('open');
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if (!e) return;
+        if (e.key === 'Escape') {
+          const p37 = document.getElementById('policy37ConfirmModal');
+          if (p37 && p37.classList.contains('open') && typeof closePolicy37ConfirmModal === 'function') {
+            e.preventDefault();
+            closePolicy37ConfirmModal();
+            return;
+          }
+          const openGpa = document.querySelector('#gpaEditModal.open, #gpaHideModal.open, #gpaDeleteModal.open');
+          if (openGpa && openGpa.id && typeof closeGpaMutationModal === 'function') {
+            e.preventDefault();
+            closeGpaMutationModal(openGpa.id);
+            return;
+          }
+          return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const tgt = e.target;
+          const tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tgt && tgt.isContentEditable)) return;
+          if (document.querySelector('.pf-modal-backdrop.open, #uwDialogBackdrop.open')) return;
+          const dirSearch = document.getElementById('dirSearchInput');
+          const quickSwitch = document.getElementById('hdrQuickSwitchInput');
+          const targetInput = (dirSearch && dirSearch.offsetParent !== null) ? dirSearch : (quickSwitch || dirSearch);
+          if (targetInput && typeof targetInput.focus === 'function') {
+            e.preventDefault();
+            targetInput.focus();
+            if (typeof targetInput.select === 'function') targetInput.select();
+          }
         }
       });
     }

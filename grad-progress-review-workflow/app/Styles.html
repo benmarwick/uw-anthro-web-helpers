@@ -203,5 +203,16 @@
     a.uw-err-btn { width: 100%; }
     button.uw-help-dot { width: 28px; height: 28px; min-width: 28px; font-size: 12px; }
   }
+  .uw-print-meta, .uw-print-footer { display: none; }
+  @media print {
+    body { background: #fff !important; color: #000 !important; }
+    #uwStaffBack, #uwToastStack, #uwGlobalTooltip, #uwDialogBackdrop,
+    .no-print, .uw-no-print, .status, .sec-jump-bar, .uw-tabs, .hdr-actions, .pf-modal-backdrop,
+    .filter-bar, .home-toolbar, .jump-chips, .print-btn, button { display: none !important; }
+    .uw-print-meta { display: flex !important; justify-content: space-between; align-items: baseline; font-size: 11px; color: #374151; border-bottom: 1px solid #9ca3af; padding: 0 0 6px; margin: 0 0 12px; }
+    .uw-print-footer { display: block !important; font-size: 10.5px; color: #4b5563; border-top: 1px solid #9ca3af; padding: 8px 0 0; margin: 18px 0 0; text-align: center; }
+    main { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    .card, .uw-next-card { box-shadow: none !important; break-inside: avoid; }
+  }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
