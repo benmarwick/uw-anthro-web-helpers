@@ -976,19 +976,18 @@
 </head>
 <body>
   <?!= renderTaAdminNav_('student-profile', viewerEmail, '', '', { hideAdvancedToggle: !String(targetEmail || '').trim() }) ?>
-  <header>
-    <div class="hdr-wrap">
-      <div style="flex:1 1 auto;min-width:280px">
-        <div class="hdr-kicker">UW Anthropology · Student Profile (staff only)</div>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:1120px">
+      <div class="uw-page-hdr-left" style="flex:1 1 auto">
         <div class="hdr-name-row">
           <h1 id="hdrName">Loading Student Profile...</h1>
           <div id="hdrSwitcherBox"></div>
         </div>
-        <div class="hdr-meta" id="hdrMeta"></div>
-        <div class="hdr-links" id="hdrLinks"></div>
+        <div class="hdr-meta" id="hdrMeta" style="margin:0;font-size:12px;color:#E8E3D3"></div>
+        <div class="hdr-links" id="hdrLinks" style="margin:0"></div>
       </div>
-      <div class="hdr-right-col">
-        <div id="hdrStatusBox" style="text-align:right;font-size:12.5px"></div>
+      <div class="uw-page-hdr-actions">
+        <div id="hdrStatusBox" style="text-align:right;font-size:12px"></div>
       </div>
     </div>
   </header>

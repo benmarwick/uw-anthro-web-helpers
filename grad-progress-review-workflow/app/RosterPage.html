@@ -317,27 +317,18 @@
   }
 </style>
 
-<header class="top">
-  <div class="hdr-inner">
-    <div class="hdr-eyebrow-row">
-      <div class="eyebrow" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <span>UW Anthropology · Graduate Student Review Administration</span>
-        <span class="uw-wf-pill cf">Course Feedback</span>
-      </div>
-      <div class="hdr-meta-links" style="display:none">
+<header class="uw-page-hdr">
+  <div class="uw-page-hdr-inner" style="max-width:1120px">
+    <div class="uw-page-hdr-left">
+      <h1>Roster <span id="hdrQuarterBadge" class="uw-page-hdr-pill">Loading…</span></h1>
+      <p id="sheetLinks" class="uw-page-hdr-sub uw-adv-only"></p>
+      <span class="hdr-meta-links" style="display:none">
         <a id="taLaunchLink" href="https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch" target="_top">Launch</a>
-      </div>
+      </span>
     </div>
-    <div class="hdr-title-row">
-      <h1>Roster <span id="hdrQuarterBadge" class="hdr-q-badge">Loading…</span></h1>
-      <div class="hdr-right-actions">
-        <span id="refreshMsg" class="hdr-status" role="status" aria-live="polite"></span>
-        <button type="button" id="refreshRosterBtn" class="hdr-btn" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data." aria-label="Refresh roster and course feedback data">Refresh</button>
-      </div>
-    </div>
-    <div class="hdr-sub-row">
-      <p>For the Graduate Program Advisor and Graduate Program Coordinator (GPC): import MyGrad registrations and Time Schedule sections for Course Feedback, and update student records for Annual Review.</p>
-      <p id="sheetLinks" class="muted uw-adv-only"></p>
+    <div class="uw-page-hdr-actions">
+      <span id="refreshMsg" class="uw-page-hdr-status" role="status" aria-live="polite"></span>
+      <button type="button" id="refreshRosterBtn" class="uw-page-hdr-btn is-primary" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data." aria-label="Refresh roster and course feedback data">Refresh</button>
     </div>
   </div>
 </header>

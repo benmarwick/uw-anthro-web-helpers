@@ -107,9 +107,9 @@ test('AJ1: resolveApplicationTargetCycle_ honors requested cycle for admins only
 test('AJ2: All buttons in A5 share uniform btn secondary styling and consistent inline-flex .btn CSS', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(launchHtml.includes('display: inline-flex;') && launchHtml.includes('line-height: 1.35;'), '.btn CSS must unify <a> and <button> sizing');
-  assert(launchHtml.includes('class="btn secondary" id="copyApplyLinkBtn"'), 'Copy Form Link uses btn secondary');
-  assert(launchHtml.includes('class="btn secondary" id="copyApplyEmailBtn"'), 'Copy Announcement uses btn secondary');
-  assert(launchHtml.includes('class="btn secondary" href="\' + esc(applyPreviewUrl) + \'"'), 'Open Student Application Form uses btn secondary');
+  assert(launchHtml.includes('class="btn btn-copy" id="copyApplyLinkBtn"'), 'Copy Form Link uses btn-copy');
+  assert(launchHtml.includes('class="btn btn-copy" id="copyApplyEmailBtn"'), 'Copy Announcement uses btn-copy');
+  assert(launchHtml.includes('class="btn btn-nav" href="\' + esc(applyPreviewUrl) + \'"'), 'Open Student Application Form uses btn-nav');
   assert(!launchHtml.includes('class="btn" href="\' + esc(applyPreviewUrl)'), 'Open Student Application Form must not use mismatched solid .btn');
 });
 

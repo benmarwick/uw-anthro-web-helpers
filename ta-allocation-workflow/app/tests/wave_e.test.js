@@ -445,7 +445,6 @@ test('E-LAUNCH-2: LaunchPage has top Current Stage hero, 7-stage lifecycle state
   assert(html.includes('id="cycleSwitcherBar"'), 'Wave O3 adds two-year #cycleSwitcherBar');
   assert(html.includes('class="tag in-progress"'), 'Wave O5 renders uniform dark rows with subtle In progress badge');
   assert(html.includes('id="lnkUwCalendar"') && html.includes('https://www.washington.edu/students/reg/calendar.html'));
-  assert(html.includes('class="qfill-compact"'), 'Wave O8 renders compact quarterly TA fill strip (.qfill-compact)');
   assert(!html.includes('facultySparkSvg') && !html.includes('applicationsSparkSvg'), '14-day sparklines must be removed');
   // Wave H5: Step 0 utility panels are integrated inside expandable End-to-End Workflow Status rows
   assert(html.includes('buildStep0ToolsHtml') && html.includes('subRoster') && html.includes('subMyGrad') && html.includes('subLegacy'));

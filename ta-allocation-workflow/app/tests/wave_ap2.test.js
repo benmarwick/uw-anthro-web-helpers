@@ -314,9 +314,9 @@ test('AP16: the editor\'s "Open Launch (A5)" link opens the applications task th
 // ---------------------------------------------------------------------------
 test('AP1: links from the ASE editor and Self-Test to Launch, and links in toasts, open in the top window', () => {
   const editor = readApp('CurationPage.html');
-  assert(editor.includes('<a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>"'));
+  assert(editor.includes('<header class="uw-page-hdr">'));
   assert(editor.includes('\'<a class="btn" target="_top" href="\' + esc(launchA5Url) + \'"'));
-  assert(readApp('SelfTestPage.html').includes('<a class="back-lnk" target="_top" href='));
+  assert(readApp('SelfTestPage.html').includes('target="_top" href='));
 
   const sharedScript = loadWebApp().getTaUiCommonScript_();
   assert(sharedScript.includes('if(a.newTab){node.target="_blank";node.rel="noopener";}else{node.target="_top";}'),
@@ -334,8 +334,8 @@ test('AP9: the funding verification queue shows in Routine; only the legacy impo
   const html = readApp('LaunchPage.html');
   assert(html.includes('\'<div class="task-tool-card" id="subLegacy">\''), 'The card itself is no longer Advanced-only');
   assert(!html.includes('task-tool-card uw-adv-only" id="subLegacy"'));
-  assert(html.includes('class="btn secondary uw-adv-only" id="runLegacyImportBtn"'), 'The OCR import stays an Advanced tool');
-  assert(html.includes('class="btn secondary" id="loadLedgerQueueBtn"'), 'The queue button shows in Routine');
+  assert(html.includes('class="btn btn-action uw-adv-only" id="runLegacyImportBtn"'), 'The OCR import stays an Advanced tool');
+  assert(html.includes('class="btn btn-preview" id="loadLedgerQueueBtn"'), 'The queue button shows in Routine');
   assert(html.includes('\'<div id="ledgerQueueBox">\''));
   // The deep link and the A5 button still open this card.
   assert(html.includes("openTaskPanel('prepareCycle', 'subLegacy');"));

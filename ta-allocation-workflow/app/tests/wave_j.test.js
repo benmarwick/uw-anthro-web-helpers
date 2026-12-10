@@ -446,7 +446,7 @@ test('J3: computeTaskLifecycleState_ and computeLifecycleStageState_ spotlight S
 
   // LaunchPage UI elements for J3 & J4 (Wave O4 removed #heroPushEvalBtn; #subEvalPush auto-expands and holds eval push controls)
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  ['id="hdrAcademicStatus"', 'id="subEvalPush"', 'id="subDryRunImport"', 'pushQuarterFromLaunch('].forEach(tok => {
+  ['id="subEvalPush"', 'id="subDryRunImport"', 'pushQuarterFromLaunch('].forEach(tok => {
     assert(launchHtml.includes(tok), 'LaunchPage.html missing J3/J4 token: ' + tok);
   });
 });

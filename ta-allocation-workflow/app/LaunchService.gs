@@ -642,6 +642,25 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
     return false;
   }
 
+  // Build non-confidential student metadata map for A7 & Q4 detailed tables (Wave AY Items 2 & 6)
+  const studentByEmail = {};
+  const activeStudentsList = [];
+  (Array.isArray(gd.students) ? gd.students : []).forEach(function (s) {
+    if (!s) return;
+    const em = String(s.Email || '').trim().toLowerCase();
+    if (!em) return;
+    const rec = {
+      email: em,
+      name: String(s.Name || '').trim() || em,
+      program: String(s.Program || '').trim(),
+      subfield: String(s.Subfield || '').trim(),
+      advisorEmails: String(s.Advisor_Emails || '').trim(),
+      status: String(s.Status || 'ACTIVE').trim().toUpperCase() || 'ACTIVE'
+    };
+    studentByEmail[em] = rec;
+    if (rec.status === 'ACTIVE') activeStudentsList.push(rec);
+  });
+
   // 1. Annual Review (Reviews + Feedback_Records)
   const reviews = (Array.isArray(gd.reviews) ? gd.reviews : []).filter(function (r) {
     return r && matchesAnnualCycle(r.Cycle);
@@ -658,21 +677,68 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
     else if (st === 'PROGRAM_PENDING') programPending++;
     else if (st === 'ADVISOR_PENDING') advisorPending++;
     else if (st === 'STUDENT_PENDING') studentPending++;
-    else if (st === 'RESPONSE_PENDING') responsePending++;
+    else if (st === 'RESPONSE_PENDING' || st === 'STUDENT_ACK_PENDING') responsePending++;
     else if (st === 'ESCALATED') escalated++;
   });
 
   const feedbackRecords = (Array.isArray(gd.feedbackRecords) ? gd.feedbackRecords : []).filter(function (r) {
     return r && matchesAnnualCycle(r.Feedback_Year || r.Cycle);
   });
+  const releasedRecordByEmail = {};
   const recordsReleased = feedbackRecords.filter(function (r) {
-    return Boolean(String(r.Released_At || '').trim());
+    const rel = toIsoDateOrEmpty_(r.Released_At) || String(r.Released_At || '').trim();
+    if (rel) {
+      const em = String(r.Student_Email || '').trim().toLowerCase();
+      if (em) releasedRecordByEmail[em] = rel;
+      return true;
+    }
+    return false;
   }).length;
 
-  // 2. Quarterly Course Feedback (Feedback_Requests + Course_Feedback + CF_Schedule)
+  const reviewedEmails = {};
+  const annualReviewRows = reviews.map(function (r) {
+    const em = String(r.Student_Email || '').trim().toLowerCase();
+    if (em) reviewedEmails[em] = true;
+    const stu = studentByEmail[em] || null;
+    return {
+      reviewId: String(r.Review_ID || '').trim(),
+      studentEmail: em,
+      studentName: (stu && stu.name) || em || '—',
+      program: String(r.Program || (stu && stu.program) || '').trim(),
+      subfield: (stu && stu.subfield) || '',
+      type: String(r.Type || 'ANNUAL').trim().toUpperCase(),
+      advisors: String(r.Advisor_Emails || (stu && stu.advisorEmails) || '').trim(),
+      status: String(r.Status || '').trim().toUpperCase() || 'NOT_STARTED',
+      dueDate: toIsoDateOrEmpty_(r.Due_Date) || String(r.Due_Date || '').trim(),
+      recordReleasedAt: releasedRecordByEmail[em] || ''
+    };
+  });
+  // When no annual reviews have started yet for the cycle, include active graduate students as NOT_STARTED.
+  const annualStudentPreviewRows = annualReviewRows.length
+    ? annualReviewRows
+    : activeStudentsList.map(function (stu) {
+        return {
+          reviewId: '',
+          studentEmail: stu.email,
+          studentName: stu.name,
+          program: stu.program,
+          subfield: stu.subfield,
+          type: 'ANNUAL',
+          advisors: stu.advisorEmails,
+          status: 'NOT_STARTED',
+          dueDate: '',
+          recordReleasedAt: releasedRecordByEmail[stu.email] || ''
+        };
+      });
+  annualStudentPreviewRows.sort(function (a, b) {
+    return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+  });
+
+  // 2. Quarterly Course Feedback (Feedback_Requests + Enrollments + Course_Feedback + CF_Schedule)
   const allReqs = Array.isArray(gd.feedbackRequests) ? gd.feedbackRequests : [];
   const allComments = Array.isArray(gd.courseFeedback) ? gd.courseFeedback : [];
   const allSched = Array.isArray(gd.cfSchedule) ? gd.cfSchedule : [];
+  const allEnrollments = Array.isArray(gd.enrollments) ? gd.enrollments : [];
 
   const byQuarter = {};
   let requestsTotal = 0;
@@ -693,6 +759,62 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
     const qSchedRow = allSched.find(function (s) {
       return s && launchQuarterSeasonYearKey_(s.Quarter) === qNorm;
     }) || null;
+    const qEnr = allEnrollments.filter(function (e) {
+      return e && launchQuarterSeasonYearKey_(e.Quarter) === qNorm;
+    });
+
+    const studentsByReqKey = {};
+    const seenByReqKey = {};
+    const exclCounts = {};
+    qEnr.forEach(function (e) {
+      const excl = String(e.Exclusion_Reason || '').trim();
+      if (excl) {
+        exclCounts[excl] = (exclCounts[excl] || 0) + 1;
+        return;
+      }
+      const rk = String(e.Request_Key || '').trim();
+      const em = String(e.Student_Email || '').trim().toLowerCase();
+      if (!rk || !em) return;
+      if (!studentsByReqKey[rk]) {
+        studentsByReqKey[rk] = [];
+        seenByReqKey[rk] = {};
+      }
+      if (seenByReqKey[rk][em]) return;
+      seenByReqKey[rk][em] = true;
+      const stu = studentByEmail[em] || null;
+      studentsByReqKey[rk].push({
+        email: em,
+        name: (stu && stu.name) || em,
+        program: (stu && stu.program) || '',
+        section: String(e.Section || '').trim(),
+        advisee: Boolean(String(e.Advisee_Of || '').trim())
+      });
+    });
+
+    const pages = qReqs.map(function (req) {
+      const rk = String(req.Request_Key || '').trim();
+      const stList = (studentsByReqKey[rk] || []).slice().sort(function (a, b) {
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+      return {
+        requestId: String(req.Request_ID || '').trim(),
+        requestKey: rk,
+        quarter: qCode,
+        offering: String(req.Offering || '').trim(),
+        instructors: String(req.Instructor_Names || '').trim(),
+        emails: String(req.Instructor_Emails || '').trim(),
+        status: String(req.Status || 'NOT_STARTED').trim().toUpperCase() || 'NOT_STARTED',
+        dueDate: toIsoDateOrEmpty_(req.Due_Date) || String(req.Due_Date || '').trim(),
+        submittedAt: toIsoDateOrEmpty_(req.Submitted_At) || String(req.Submitted_At || '').trim(),
+        students: stList
+      };
+    }).sort(function (a, b) {
+      return String(a.offering || '').localeCompare(String(b.offering || ''));
+    });
+
+    const excluded = Object.keys(exclCounts).sort().map(function (reason) {
+      return { reason: reason, n: exclCounts[reason] };
+    });
 
     const reqTot = qReqs.length;
     const reqSub = qReqs.filter(function (r) {
@@ -726,7 +848,9 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
       commentsReleased: cRel,
       followupFlags: fFlags,
       due: qSchedRow ? (toIsoDateOrEmpty_(qSchedRow.Due) || String(qSchedRow.Due || '').trim()) : '',
-      release: qSchedRow ? (toIsoDateOrEmpty_(qSchedRow.Release) || String(qSchedRow.Release || '').trim()) : ''
+      release: qSchedRow ? (toIsoDateOrEmpty_(qSchedRow.Release) || String(qSchedRow.Release || '').trim()) : '',
+      pages: pages,
+      excluded: excluded
     };
   });
 
@@ -741,7 +865,9 @@ function buildGradReviewLaunchMetrics_(gradData, cycle) {
       studentPending: studentPending,
       responsePending: responsePending,
       escalated: escalated,
-      recordsReleased: recordsReleased
+      recordsReleased: recordsReleased,
+      hasLaunchedReviews: reviews.length > 0,
+      rows: annualStudentPreviewRows
     },
     courseFeedback: {
       requestsTotal: requestsTotal,
@@ -788,10 +914,10 @@ function readGradReviewDataForLaunch_(settings) {
   const ssId = String(s.GRAD_REVIEW_SPREADSHEET_ID || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_SPREADSHEET_ID : '') || '').trim();
   const studentsTabName = String(s.GRAD_REVIEW_STUDENTS_SHEET || (typeof CONFIG !== 'undefined' ? CONFIG.GRAD_REVIEW_STUDENTS_SHEET : '') || 'Students').trim();
   if (!ssId || (typeof SpreadsheetApp === 'undefined' && typeof Sheets === 'undefined')) {
-    return { students: [], reviews: [], feedbackRecords: [], feedbackRequests: [], courseFeedback: [], cfSchedule: [], error: '' };
+    return { students: [], reviews: [], feedbackRecords: [], feedbackRequests: [], enrollments: [], courseFeedback: [], cfSchedule: [], error: '' };
   }
   try {
-    // Wave AX Part 2: Batch-preload all 6 non-confidential tabs in ONE Sheets v4 batchGet call
+    // Wave AX Part 2 + AY Items 2 & 6: Batch-preload all 7 non-confidential tabs in ONE Sheets v4 batchGet call
     // (pruning Reviews to A:N to skip giant JSON payloads; NEVER reads Confidential!).
     if (typeof uwLoadReadsPreload_ === 'function') {
       uwLoadReadsPreload_(ssId, [
@@ -799,6 +925,7 @@ function readGradReviewDataForLaunch_(settings) {
         { tab: 'Reviews', range: 'A:N' },
         'Feedback_Records',
         'Feedback_Requests',
+        'Enrollments',
         'Course_Feedback',
         'CF_Schedule'
       ], { label: 'Graduate Review' });
@@ -821,6 +948,7 @@ function readGradReviewDataForLaunch_(settings) {
       reviews: readOne('Reviews'),
       feedbackRecords: readOne('Feedback_Records'),
       feedbackRequests: readOne('Feedback_Requests'),
+      enrollments: readOne('Enrollments'),
       courseFeedback: readOne('Course_Feedback'),
       cfSchedule: readOne('CF_Schedule'),
       error: ''
@@ -831,6 +959,7 @@ function readGradReviewDataForLaunch_(settings) {
       reviews: [],
       feedbackRecords: [],
       feedbackRequests: [],
+      enrollments: [],
       courseFeedback: [],
       cfSchedule: [],
       error: err && err.message ? err.message : String(err)

@@ -35,19 +35,15 @@
 </head>
 <body class="theme-admin wide-admin">
 <?!= renderGprAdminNav_('release', viewerEmail) ?>
-<header class="top">
-  <div class="top-inner">
-    <div>
-      <div class="eyebrow">
-        <span>UW Anthropology · Graduate Student Review Administration</span>
-        <span class="uw-wf-pill cf">Course Feedback</span>
-      </div>
+<header class="uw-page-hdr">
+  <div class="uw-page-hdr-inner" style="max-width:1120px">
+    <div class="uw-page-hdr-left">
       <h1>Release</h1>
-      <p>For the Graduate Program Coordinator (GPC) or alternate reviewer: check quarterly coursework comments before release, track follow-up conversations, and publish yearly Course Feedback Records.</p>
+      <span class="uw-page-hdr-pill">Course Feedback</span>
+      <span id="releaseInfo" class="uw-page-hdr-sub"></span>
     </div>
-    <div class="top-meta no-print">
-      <span id="releaseInfo"></span>
-      <button type="button" id="btnPrintRelease" class="sm" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.4)" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Course Feedback Release','Confidential: FERPA');else window.print()">Print / Save PDF</button>
+    <div class="uw-page-hdr-actions no-print">
+      <button type="button" id="btnPrintRelease" class="uw-page-hdr-btn" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Course Feedback Release','Confidential: FERPA');else window.print()">Print / Save PDF</button>
     </div>
   </div>
 </header>

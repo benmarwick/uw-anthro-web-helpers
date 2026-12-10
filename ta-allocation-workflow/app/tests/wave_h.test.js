@@ -198,7 +198,7 @@ test('H6: LaunchService and LaunchPage rename Live Health Monitors to Live Statu
   const launchGs = fs.readFileSync(path.join(appDir, 'LaunchService.gs'), 'utf8');
   assert(!/Live Health Monitors/i.test(launchHtml), 'LaunchPage must not say Live Health Monitors');
   assert(!/Live Health Monitors/i.test(launchGs), 'LaunchService must not say Live Health Monitors');
-  assert(launchHtml.includes('Live Status Monitors'), 'LaunchPage must display Live Status Monitors');
+  assert(launchHtml.includes('id="workflowProgressInline"'), 'LaunchPage keeps Annual/Quarterly timeline strips (Wave AY Item 3 removed Live Status Monitors boxes)');
 });
 
 // ---------------------------------------------------------------------------
@@ -256,17 +256,15 @@ test('H8 & H9: buildWorkbenchActionTimestamps_ computes latest ISO timestamps, r
 // ---------------------------------------------------------------------------
 // 9. H16 & H17: Workbench uniform header buttons + target="_blank" on Launch Control Center
 // ---------------------------------------------------------------------------
-test('H16 & H17: WorkbenchPage fixes Launch Control Center target="_blank" and styles all 6 header buttons identically', () => {
+test('H16 & H17 / Wave AY Item 8: WorkbenchPage moves Data Tools out of header into tab toolbars and keeps freshness timestamps', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  const hdrMatch = wbHtml.match(/<header>([\s\S]*?)<\/header>/i);
+  const hdrMatch = wbHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
   assert(hdrMatch, 'Must find <header> in WorkbenchPage.html');
   const hdr = hdrMatch[1];
 
-  assert(/<a[^>]+id="lnkLaunch"[^>]+target="_blank"/i.test(hdr), 'lnkLaunch must open with target="_blank"');
-  const hdrBtns = hdr.match(/class="btn hdr-btn"/g) || [];
-  assert.strictEqual(hdrBtns.length, 6, 'All 6 Workbench header buttons must share identical class="btn hdr-btn"');
-  ['#ageAutoFill', '#ageSyncTs', '#ageParseFunding', '#agePushEvals'].forEach(id => {
-    assert(wbHtml.includes('id="' + id.slice(1) + '"'), 'Workbench header must display timestamp span ' + id);
+  assert(!hdr.includes('wbDataSyncMenu') && !hdr.includes('btnPushEvals'), 'Wave AY Item 8 removes Data Tools and TA Evaluations from Workbench header');
+  ['#ageAutoFill', '#ageSyncTs', '#ageParseFunding'].forEach(id => {
+    assert(wbHtml.includes('id="' + id.slice(1) + '"'), 'Workbench tab toolbars must display timestamp span ' + id);
   });
 });
 
@@ -276,7 +274,7 @@ test('H16 & H17: WorkbenchPage fixes Launch Control Center target="_blank" and s
 test('H8, H10, H11: Detailed single-popover data-tip tooltips explain Push to TA Evaluations, multi-step flows, and row actions', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   // Wave AS Part 2: "TA Evaluation System spreadsheet" is "the TA Evaluation app" in the tooltip.
-  assert(wbHtml.includes("push a quarter's confirmed assignments to the TA Evaluation app"), 'Push Quarter to TA Evaluations tooltip must explain what it copies');
+  assert(wbHtml.includes('TA Evaluations Manager, where you push a quarter'), 'Manage Evaluations tooltip must explain what it copies');
   // Wave AS Part 2: the row action tooltips were reworded (no sheet names, "email TA-1" / "email TA-2").
   assert(wbHtml.includes("const saveTip = 'Saves the edits on this row (instructor, assigned TA, status and coordinator notes). No email is sent.';"), 'Row Save button must have action tooltip');
   assert(wbHtml.includes('sends the initial assignment offer email (email TA-1) to the TA'), 'Row Email button must have action tooltip');

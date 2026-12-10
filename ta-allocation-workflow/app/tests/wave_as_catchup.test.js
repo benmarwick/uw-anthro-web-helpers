@@ -217,8 +217,8 @@ test('Numbering: tool titles carry no letters and buttons carry no step numbers'
   assert(!/textContent = '[0-9]\. Push/.test(launch), 'A label set after a quarter is chosen has no step number');
   assert(!/in Step [0-9]/.test(launch), 'No message sends the person to a numbered step');
   assert(launch.includes("btn.textContent = 'Push ' + sel.value + ' to TA Evaluation';"));
-  assert(launch.includes("'>Launch Pending Evaluations</button>'"));
-  assert(launch.includes("'>Sync Statuses &amp; PDFs Back</button>'"));
+  assert(launch.includes("'>▶ Launch Pending Evaluations</button>'"));
+  assert(launch.includes("'>▶ Sync Statuses &amp; PDFs Back</button>'"));
 
   const workbench = readApp('WorkbenchPage.html');
   assert(workbench.includes('>Push Quarter</button>') && !workbench.includes('1. Push Quarter'));
@@ -233,12 +233,11 @@ test('Numbering: the task codes stay, and the MyGrad instructions keep their num
 
 test('One label per action: every button that reads the data again is "Refresh"', () => {
   const launch = readApp('LaunchPage.html');
-  assert(!launch.includes('Refresh Audit'));
   assert(!launch.includes('Re-check Freshness'));
   assert(!launch.includes('Freshness check'));
-  assert(launch.includes('id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"\' + tipAttrs(recheckRosterTip) + \'>Refresh <span class="fresh-meta">'));
+  assert(launch.includes('id="recheckRosterBtn" onclick="recheckRosterFreshnessFromLaunch()"\' + tipAttrs(recheckRosterTip) + \'>▸ Preview Latest Roster Status <span class="fresh-meta">'));
   assert(launch.includes("const recheckRosterTip = 'Reads the Graduate Review roster again,"), 'The tooltip says what is refreshed');
-  assert(launch.includes("tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>Refresh</button>'"));
+  assert(launch.includes("tipAttrs('Refreshes live advisor and committee counts from the latest MyGrad snapshot and Graduate Review roster.') + '>▸ Preview Refresh Audit</button>'"));
   assert(launch.includes('click Refresh in this section to update the counts.'));
   assert(launch.includes("setMsg('rosterSyncMsg', 'Refreshed: ' +"));
 });

@@ -1226,7 +1226,7 @@ Agreed decisions (2026-12-10):
 - **Deploy-time minification (Part 4):** Yes — build the staging-folder pre-`clasp push` minifier for the large TA Allocation HTML templates (keeping repo source files clean and readable).
 - **Deployment cadence:** Push and verify each part on `@HEAD`, then pause for explicit user go-ahead before each live deploy (Curriculum Forecast updated in git for manual Apps Script editor sync).
 
-Wave AY tasks
+Wave AY tasks — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @84` [minified], `Graduate Review @67`; 58/58 TA Allocation + 20/20 Graduate Review tests passing; all 8 items verified read-only on `@HEAD` with 0 app JS errors)**
 
 1. Seems to be a mismatch between active year in the top banner, and active year in the tabbed tables on the workbench page. e.g. TA evaluations says 'there are 14 live evals for Autumn 2026"  but I can't see any in the table, and the toggle at the header banner says wer are active on 2027-2028. When I switch the header button to 2026-27, I see in the  TA evaluations table:  "No TA evaluations yet for 2027-28. There are 14 live evaluations for Autumn 2026. To see them, choose that academic year in the switcher at the top of the page." I also see in the "all terms" filter: Autumn 2026 (shows a table I expect to see) and 'AUT26' (shows nothing, unexpectedly). You check this in the browser, has it been fixed by an earlier wave? Diagnose, explain, and, if necessary,  fix. 
 2. 'Instructor Feedback on Graduate Students in Courses' in Q4 should show the full details for the table under 'Check before launch' on the roster. This table should show when we unfold Q4, not the current annual summary. 
@@ -1236,3 +1236,12 @@ Wave AY tasks
 6. A7 annual review, unfold should show detailed table of reviews, one row per student
 7. Title banner (with the words "Launch", "workbench" etc) on all pages has too much empty space, misaligned top and bottom borders of buttons, Too many different sizes of text. Propose a simpler, more elegant and informative design and apply to all pages.
 8. Remove "TA evaluations" button and "Data Tools" menu from title banner. 
+
+Wave AZ tasks
+
+1. A5 unfold we want to see a table similar to workbench -> applications, simpler version of that, keep the table of funded students, that's useful. Follow example of Q5 table of TA evals
+2. A7 unfold we want to see a table of submitted reviews, one row per student, click to view page with full review. Follow example of Q5 table of TA evals
+3. Q1 we only want to see the table of the current quarter, one row per course, simple version  not the full year view here. Follow example of Q5 table of TA evals
+3. Q4 we only want to see the table of the current quarter, one row per course, simple version  not the full year view here. Follow example of Q5 table of TA evals
+
+

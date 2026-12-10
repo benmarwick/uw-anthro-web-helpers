@@ -537,27 +537,19 @@
 </head>
 <body class="theme-admin wide-admin">
   <?!= renderGprAdminNav_('gpa-todos', viewerEmail) ?>
-  <header>
-    <div class="hdr-wrap">
-      <div class="hdr-eyebrow-row">
-        <div class="hdr-kicker" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <span>UW Anthropology · Graduate Advising &amp; Progress Review</span>
-          <span class="uw-wf-pill advising">Advising</span>
-        </div>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:1140px">
+      <div class="uw-page-hdr-left">
+        <h1>Advising To-Dos</h1>
+        <button type="button" id="hdrOverdueBadge" class="uw-page-hdr-btn is-warn" style="display:none" onclick="setOverdueOnly(true)" data-tip="Click to filter to overdue advising to-dos."></button>
         <span id="hdrViewerEmail" class="sr-only"></span>
       </div>
-      <div class="hdr-title-row">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h1>Advising To-Dos</h1>
-          <button type="button" id="hdrOverdueBadge" class="hdr-btn" style="display:none;background:#FFF8EB;color:#7C5200;border-color:#E6D3A3;font-weight:700" onclick="setOverdueOnly(true)" data-tip="Click to filter to overdue advising to-dos."></button>
-        </div>
-        <div class="hdr-actions" id="hdrActions">
-          <button type="button" id="btnRefreshTodos" class="hdr-btn" onclick="loadTodos(true, this)" data-tip="Read the meeting notes and to-dos again." data-tip-adv="They are kept in the GPA_Meeting_Notes and GPA_Todo_Items tabs of the Graduate Review spreadsheet." aria-label="Refresh Advising To-Dos">Refresh</button>
-          <button type="button" id="btnPrintTodos" class="hdr-btn" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Advising To-Dos','Confidential: FERPA');else window.print()" data-tip="Print or save a PDF of the visible advising to-dos." aria-label="Print or save PDF">Print / Save PDF</button>
-          <a id="lnkStudentDir" class="hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Find a graduate student and open their profile." aria-label="Open the Students list">Students ↗</a>
-          <a id="lnkLaunch" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>
-          <a id="lnkSheet" class="hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Open Advising Sheet ↗</a>
-        </div>
+      <div class="uw-page-hdr-actions" id="hdrActions">
+        <button type="button" id="btnRefreshTodos" class="uw-page-hdr-btn is-primary" onclick="loadTodos(true, this)" data-tip="Read the meeting notes and to-dos again." data-tip-adv="They are kept in the GPA_Meeting_Notes and GPA_Todo_Items tabs of the Graduate Review spreadsheet." aria-label="Refresh Advising To-Dos">Refresh</button>
+        <button type="button" id="btnPrintTodos" class="uw-page-hdr-btn" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Advising To-Dos','Confidential: FERPA');else window.print()" data-tip="Print or save a PDF of the visible advising to-dos." aria-label="Print or save PDF">Print / Save PDF</button>
+        <a id="lnkStudentDir" class="uw-page-hdr-btn" href="#" target="_blank" rel="noopener" data-tip="Find a graduate student and open their profile." aria-label="Open the Students list">Students ↗</a>
+        <a id="lnkLaunch" class="uw-page-hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" data-tip="Open Launch in a new tab." aria-label="Open Launch">Launch ↗</a>
+        <a id="lnkSheet" class="uw-page-hdr-btn uw-adv-only" href="#" target="_blank" rel="noopener" style="display:none" data-tip="Open the Graduate Advising Spreadsheet containing GPA_Meeting_Notes and GPA_Todo_Items." aria-label="Open Advising Sheet">Advising Sheet ↗</a>
       </div>
     </div>
   </header>

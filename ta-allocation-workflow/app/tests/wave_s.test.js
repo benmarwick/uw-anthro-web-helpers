@@ -553,7 +553,7 @@ test('S7: LaunchService numbers 8 steps (1..8) with Step 7 midQuarterCheckIn bet
     'sendMidQuarterCheckInInvites',
     '#checkins',
     'Open Check-In Form',
-    'View Check-In Responses on Workbench',
+    'Open Check-In Responses on Workbench',
     "label: 'TA Allocation spreadsheet'"
   ].forEach(tok => {
     assert(launchHtml.includes(tok), 'LaunchPage.html missing Wave S token: ' + tok);

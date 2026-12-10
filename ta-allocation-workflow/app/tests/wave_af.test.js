@@ -432,8 +432,8 @@ test('AF4 & AF5: LaunchPage Q4 puts Roster & Course Feedback Setup first on one 
   // AF5: #launchLiveEvalsBtn uses class="btn" (not class="btn ok")
   const evalBtnMatch = launchHtml.match(/<button[^>]*id="launchLiveEvalsBtn"[^>]*>/);
   assert(evalBtnMatch, 'AF5: #launchLiveEvalsBtn not found');
-  assert(evalBtnMatch[0].includes('class="btn"') && !evalBtnMatch[0].includes('btn ok'),
-    'AF5: #launchLiveEvalsBtn must use class="btn", not class="btn ok"');
+  assert(evalBtnMatch[0].includes('class="btn btn-action"') && !evalBtnMatch[0].includes('btn ok'),
+    'AF5 / AY5: #launchLiveEvalsBtn must use class="btn btn-action", not class="btn ok"');
 });
 
 // ---------------------------------------------------------------------------

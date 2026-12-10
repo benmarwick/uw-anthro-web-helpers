@@ -52,12 +52,11 @@ console.log('Running Wave Y (Y1-Y4: Sign Out, Promoted -DRYRUN Redirect, Read-On
 // ---------------------------------------------------------------------------
 test('Y1: LaunchPage.html .hdr-eyebrow-row and WebApp.gs Restricted View render Sign out link beside Signed in as', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  const eyebrowStart = launchHtml.indexOf('class="hdr-eyebrow-row"');
-  const titleStart = launchHtml.indexOf('class="hdr-title-row"');
-  assert(eyebrowStart !== -1 && titleStart > eyebrowStart);
-  const eyebrowChunk = launchHtml.slice(eyebrowStart, titleStart);
-  // Wave AQ3: the Sign out link moved from the Launch header into the shared top banner.
-  assert(!eyebrowChunk.includes('id="signOutLink"') && !eyebrowChunk.includes('Signed in as'), 'LaunchPage header must leave the account to the top banner');
+  const hdrMatch = launchHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
+  assert(hdrMatch);
+  const hdrChunk = hdrMatch[1];
+  // Wave AQ3 + AY7: the Sign out link lives once in the shared top banner.
+  assert(!hdrChunk.includes('id="signOutLink"') && !hdrChunk.includes('Signed in as'), 'LaunchPage header must leave the account to the top banner');
   assert(launchHtml.includes("<?!= renderTaAdminNav_('launch', viewerEmail, cycleId, activeCycleId) ?>"), 'LaunchPage draws the top banner');
   const bannerSrc = fs.readFileSync(path.join(appDir, 'WebApp.gs'), 'utf8');
   assert(bannerSrc.includes('<a href="https://accounts.google.com/Logout" target="_top" rel="noopener" data-tip="Sign out of Google in this browser">Sign out</a>'), 'The top banner carries the Sign out link with a tooltip');

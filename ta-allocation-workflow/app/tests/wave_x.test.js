@@ -52,27 +52,14 @@ test('X1 + X2 + X12: LaunchPage places eyebrow + #cycleSwitcherBar + Signed-in o
   const lHdr = launchHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
   assert(lHdr, 'LaunchPage must have <header>');
   const lh = lHdr[1];
-  const lEyebrowIdx = lh.indexOf('class="hdr-eyebrow-row"');
-  const lTitleIdx = lh.indexOf('class="hdr-title-row"');
-  const lAcadIdx = lh.indexOf('id="hdrAcademicStatus"');
-  assert(lEyebrowIdx !== -1 && lTitleIdx > lEyebrowIdx && lAcadIdx > lTitleIdx, 'LaunchPage header must stack .hdr-eyebrow-row -> .hdr-title-row -> #hdrAcademicStatus');
-  const lEyebrowChunk = lh.slice(lEyebrowIdx, lTitleIdx);
-  assert(lEyebrowChunk.includes('UW ANTHROPOLOGY') && lEyebrowChunk.includes('id="cycleSwitcherBar"') && !lEyebrowChunk.includes('Signed in as'),
-    'LaunchPage .hdr-eyebrow-row must contain eyebrow and #cycleSwitcherBar; the account is shown once, in the top banner (Wave AQ3)');
-  const lTitleChunk = lh.slice(lTitleIdx, lAcadIdx);
-  assert(lTitleChunk.includes('<h1') && lTitleChunk.includes('id="refreshStatusBtn"'),
-    'LaunchPage .hdr-title-row must contain <h1> and #refreshStatusBtn inline');
+  assert(lh.includes('<h1') && lh.includes('id="cycleSwitcherBar"') && lh.includes('id="refreshStatusBtn"') && !lh.includes('Signed in as'),
+    'LaunchPage unified .uw-page-hdr keeps <h1>, #cycleSwitcherBar, and #refreshStatusBtn on one compact row without Signed in as');
 
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
   const wHdr = wbHtml.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
   assert(wHdr, 'WorkbenchPage must have <header>');
   const wh = wHdr[1];
-  const wEyebrowIdx = wh.indexOf('class="hdr-eyebrow-row"');
-  const wH1Idx = wh.indexOf('<h1');
-  assert(wEyebrowIdx !== -1 && wH1Idx > wEyebrowIdx, 'WorkbenchPage must place .hdr-eyebrow-row above <h1>');
-  const wEyebrowChunk = wh.slice(wEyebrowIdx, wH1Idx);
-  assert(wEyebrowChunk.includes('UW ANTHROPOLOGY') && wEyebrowChunk.includes('id="cycleSwitcherBar"'),
-    'WorkbenchPage .hdr-eyebrow-row must contain eyebrow and #cycleSwitcherBar');
+  assert(wh.includes('<h1') && wh.includes('id="cycleSwitcherBar"'), 'WorkbenchPage unified .uw-page-hdr keeps <h1> and #cycleSwitcherBar inline');
 });
 
 // ---------------------------------------------------------------------------
@@ -222,15 +209,10 @@ test('X9: buildWorkbenchEvalTermDueDates_ computes short due dates; Workbench di
 // ---------------------------------------------------------------------------
 // 7. X10: Workbench KPI strip replaces Offers Sent & Double-Booked with Mid-Quarter Check-Ins & TA Evaluations
 // ---------------------------------------------------------------------------
-test('X10: WorkbenchPage #kpiGrid removes Offers Sent & Double-Booked and adds Mid-Quarter Check-Ins & TA Evaluations', () => {
+test('X10 / Wave AY Item 4: WorkbenchPage removes top #kpiGrid infobox strip', () => {
   const wbHtml = fs.readFileSync(path.join(appDir, 'WorkbenchPage.html'), 'utf8');
-  const kpiStart = wbHtml.indexOf("document.getElementById('kpiGrid').innerHTML");
-  assert(kpiStart !== -1);
-  const kpiBlock = wbHtml.slice(kpiStart, kpiStart + 700);
-  assert(!kpiBlock.includes("'Offers Sent'") && !kpiBlock.includes("'Double-Booked'"), '#kpiGrid must remove Offers Sent and Double-Booked');
-  ['Funded Covered ⭐', 'Accepted', 'Declined', 'First-Time TAs', 'Mid-Quarter Check-Ins', 'TA Evaluations'].forEach(lbl => {
-    assert(kpiBlock.includes(lbl), '#kpiGrid missing required KPI card: ' + lbl);
-  });
+  assert(!wbHtml.includes('id="kpiGrid"'), 'Wave AY Item 4 removes #kpiGrid from WorkbenchPage');
+  assert(!wbHtml.includes("document.getElementById('kpiGrid').innerHTML"), 'Wave AY Item 4 removes #kpiGrid rendering');
 });
 
 // ---------------------------------------------------------------------------

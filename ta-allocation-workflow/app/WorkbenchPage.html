@@ -467,73 +467,11 @@
   </div>
   <div id="svgTooltip" role="tooltip"></div>
 
-  <header>
-    <div style="max-width:1380px;margin:0 auto">
-      <div class="row">
-        <div>
-          <div class="hdr-eyebrow-row">
-            <div style="font-size:12px;font-weight:600;opacity:.9;letter-spacing:.03em">UW ANTHROPOLOGY · TA ALLOCATION</div>
-            <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
-          </div>
-          <h1 style="margin:4px 0 0;font-size:20px">Workbench<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator" style="margin-left:6px"></span></h1>
-        </div>
-        <div class="hdr-actions" style="align-items:center">
-          <button type="button" id="btnPushEvals" class="btn hdr-btn" onclick="openTaEvalModal()"
-                  data-tip="Opens the TA Evaluations Manager, where you push a quarter's confirmed assignments to the TA Evaluation app, send the evaluation invites and reminders, and fetch statuses and signed PDFs. When Safe Mode is on, or a test academic year is being viewed, it uses the test copy and nothing reaches the live TA Evaluation app."
-                  aria-label="Open TA Evaluations Manager">
-            <span class="btn-title">TA Evaluations</span>
-            <span class="btn-age" id="agePushEvals">last pushed ...</span>
-          </button>
-          <details class="wb-sync-menu" id="wbDataSyncMenu">
-            <summary data-tip="Tools to read the funding letters, update assignments from the UW Time Schedule, and fill in instructors." aria-label="Data tools">Data Tools ▾</summary>
-            <div class="wb-sync-popover">
-              <button type="button" id="btnParseFunding" class="btn hdr-btn" onclick="runFundingOcr()"
-                      data-tip="Reads the funding offer letters that applicants uploaded for this academic year and that have not yet been read. The quarters in each letter are compared with what the student reported, and any difference is marked for the Graduate Program Coordinator to check. This takes 10 to 30 seconds."
-                      aria-label="Read the uploaded funding offer letters">
-                <span class="btn-title">Read Funding Letters</span>
-                <span class="btn-age" id="ageParseFunding">last read ...</span>
-              </button>
-              <button type="button" id="btnSyncTs" class="btn hdr-btn" onclick="openTsSyncModal()"
-                      data-tip="Opens the dialog that updates assignments from the UW Time Schedule.&#10;Steps:&#10;1. Pick the quarter and click 'Open UW Time Schedule' (sign in with UW NetID if prompted).&#10;2. Click your Time Schedule Sections bookmarklet in that UW tab.&#10;Schedules and instructor names for ANTH, ARCHY, and BIO A are fetched and saved automatically in about a second."
-                      data-tip-adv="The dialog also has a way to paste the data in by hand as JSON."
-                      aria-label="Update assignments from the UW Time Schedule">
-                <span class="btn-title">Update from Time Schedule</span>
-                <span class="btn-age" id="ageSyncTs">last updated ...</span>
-              </button>
-              <button type="button" id="btnAutoFill" class="btn hdr-btn" onclick="runAutoFillInstructors()"
-                      data-tip="Fills in missing instructor names, instructor emails and meeting schedules on this academic year's assignments, using the Curriculum Forecast, each course's lead instructors and 5 UW email directories. Anything already filled in is kept."
-                      data-tip-adv="Lead instructors come from the Lead_Instructors column of the Courses tab."
-                      aria-label="Auto-fill instructor names, emails, and schedules">
-                <span class="btn-title">Auto-Fill Instructors &amp; Emails</span>
-                <span class="btn-age" id="ageAutoFill">last updated ...</span>
-              </button>
-              <div class="uw-adv-only" style="width:100%">
-                <button type="button" id="btnJumpHistory" class="btn hdr-btn-adv" onclick="jumpToAdvancedHistory()"
-                        data-tip="Opens the full-year Assignment Decision Log and Offers History tables on the Allocation Summary tab."
-                        aria-label="Open full-year Decision Log and Offers History">
-                  <span class="btn-title">Decision Log &amp; Offers History</span>
-                  <span class="btn-age" id="ageHistoryCounts">audit views ↓</span>
-                </button>
-              </div>
-              <div class="uw-adv-only" style="width:100%">
-                <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn hdr-btn"
-                   data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab. A private copy of this sheet is created automatically for each TA when their assignment offer email is sent."
-                   aria-label="Open Master TA Timesheet template in a new tab">
-                  <span class="btn-title">Edit Master Timesheet</span>
-                  <span class="btn-age" id="ageTimesheet">master sheet ↗</span>
-                </a>
-              </div>
-              <div class="uw-adv-only" style="width:100%">
-                <a id="lnkLaunch" target="_blank" rel="noopener" class="btn hdr-btn"
-                   data-tip="Opens Launch in a new tab, where you follow the tasks for the year and each quarter, set the academic year's dates, refresh student rosters, update MyGrad IDs, and review incoming or earlier funding."
-                   aria-label="Open Launch in a new tab">
-                  <span class="btn-title">Launch</span>
-                  <span class="btn-age" id="ageLaunch">open hub ↗</span>
-                </a>
-              </div>
-            </div>
-          </details>
-        </div>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:1380px">
+      <div class="uw-page-hdr-left">
+        <h1>Workbench<span id="hdrCycle" hidden><?= cycleId ?></span><span id="hdrLiveIndicator"></span></h1>
+        <div id="cycleSwitcherBar" class="cycle-switcher" role="region" aria-label="Academic Year Switcher"></div>
       </div>
     </div>
   </header>
@@ -542,12 +480,6 @@
     <div id="guardrailBar" class="guardrail ok">Loading guaranteed funding coverage…</div>
     <div id="wbSkeleton" class="uw-skel-wrap" role="status" aria-live="polite">
       <div id="wbSkelStatus" class="uw-skel-status"><span class="uw-spin" aria-hidden="true"></span><span>Gathering from four spreadsheets; this usually takes 10 to 20 seconds.</span></div>
-      <div class="uw-skel-grid">
-        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
-        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
-        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
-        <div class="uw-skel-card"><div class="uw-skel-bar w40"></div><div class="uw-skel-bar h18 w60"></div></div>
-      </div>
       <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
       <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
       <div class="uw-skel-row"><div class="uw-skel-bar w85"></div><div class="uw-skel-bar w60"></div><div class="uw-skel-bar w40"></div><div class="uw-skel-bar w85"></div></div>
@@ -560,7 +492,7 @@
     <!-- Wave AS item 1: what to do next on this page, worked out from the loaded data and the calendar. -->
     <div id="wbNextStepCard" class="uw-next-card" style="display:none" role="status" aria-live="polite"></div>
 
-    <div class="kpi-grid" id="kpiGrid"></div>
+    <!-- Wave AY item 4: Top KPI infobox grid removed for cleaner tab-first layout. -->
 
     <!-- Wave AS item 3: tabs in the order the work is done. -->
     <div class="tab-strip" role="tablist">
@@ -579,6 +511,9 @@
         <div class="asg-header-row" style="margin-bottom:8px">
           <h2 style="margin:0;font-size:17px">Applications</h2>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" id="btnParseFunding" class="btn secondary sm" onclick="runFundingOcr()"
+                    data-tip="Reads the funding offer letters that applicants uploaded for this academic year and that have not yet been read. The quarters in each letter are compared with what the student reported, and any difference is marked for the Graduate Program Coordinator to check. This takes 10 to 30 seconds."
+                    aria-label="Read the uploaded funding offer letters">Read Funding Letters <span class="muted" id="ageParseFunding" style="font-weight:400"></span></button>
             <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(true)" data-tip="Unfold full application details for every visible student row." aria-label="Expand all application details">Expand All</button>
             <button type="button" class="btn secondary sm" onclick="expandAllAppDetails(false)" data-tip="Collapse all unfolded application detail panels." aria-label="Collapse all application details">Collapse All</button>
           </div>
@@ -683,6 +618,14 @@
             <button type="button" class="btn secondary sm" id="batchEmailBtn" onclick="openBatchEmailModal()"
                     data-tip="Opens a list of the checked rows so you can choose the initial notice (email TA-1) or the change notice (email TA-2) for each, then send them all. A private timesheet copy is made for each TA who does not have one."
                     aria-label="Check and send the course notices for the selected rows">Send Course Notices (0 selected)</button>
+            <button type="button" id="btnSyncTs" class="btn secondary sm" onclick="openTsSyncModal()"
+                    data-tip="Opens the dialog that updates assignments from the UW Time Schedule using your Time Schedule Sections bookmarklet."
+                    data-tip-adv="The dialog also has a way to paste the data in by hand as JSON."
+                    aria-label="Update assignments from the UW Time Schedule">Update from Time Schedule <span class="muted" id="ageSyncTs" style="font-weight:400"></span></button>
+            <button type="button" id="btnAutoFill" class="btn secondary sm" onclick="runAutoFillInstructors()"
+                    data-tip="Fills in missing instructor names, instructor emails and meeting schedules on this academic year's assignments, using the Curriculum Forecast, each course's lead instructors and 5 UW email directories. Anything already filled in is kept."
+                    data-tip-adv="Lead instructors come from the Lead_Instructors column of the Courses tab."
+                    aria-label="Auto-fill instructor names, emails, and schedules">Auto-Fill Instructors &amp; Emails <span class="muted" id="ageAutoFill" style="font-weight:400"></span></button>
           </div>
           <span id="batchStatusNote" class="muted">Edit a row where it is, or check rows to send their course notices together.</span>
         </div>
@@ -724,7 +667,13 @@
 
     <!-- TAB 3: ALLOCATION SUMMARY (INLINE VISUALIZATIONS — NO TRAFFIC-LIGHT EMOJIS) -->
     <section id="tab-summary" class="tab-panel">
-      <div class="row uw-no-print" style="margin-bottom:10px;justify-content:flex-end">
+      <div class="row uw-no-print" style="margin-bottom:10px;justify-content:flex-end;gap:8px">
+        <button type="button" id="btnJumpHistory" class="btn secondary sm uw-adv-only" onclick="jumpToAdvancedHistory()"
+                data-tip="Opens the full-year Assignment Decision Log and Offers History tables on this tab."
+                aria-label="Open full-year Decision Log and Offers History">Decision Log &amp; Offers History ↓</button>
+        <a id="lnkTimesheet" target="_blank" rel="noopener" class="btn secondary sm uw-adv-only"
+           data-tip="Opens the master TA weekly timesheet Google Sheet template in a new tab."
+           aria-label="Open Master TA Timesheet template in a new tab">Edit Master Timesheet ↗</a>
         <button type="button" id="btnPrintWbSummary" class="btn secondary sm" onclick="if(typeof uwPrintPage==='function')uwPrintPage('TA Allocation Summary (' + yearName(ACTIVE_CYCLE_ID) + ')','Confidential: ASE Personnel Record');else window.print()" data-tip="Print or save a PDF of the Allocation Summary tab." aria-label="Print or save PDF of Allocation Summary">Print / Save PDF</button>
       </div>
       <div class="summary-grid">
@@ -1733,7 +1682,7 @@
       if (lettersToRead > 0) {
         return {
           tab: 'applications',
-          text: plural(lettersToRead, 'application reports', 'applications report') + ' guaranteed funding that has not been compared with the offer letter yet. Use Read Funding Letters, under Data Tools at the top of the page.',
+          text: plural(lettersToRead, 'application reports', 'applications report') + ' guaranteed funding that has not been compared with the offer letter yet. Use Read Funding Letters on the Applications tab.',
           launchSection: '',
           launchLabel: ''
         };
@@ -5690,16 +5639,48 @@
       '</div>';
     }
 
+    // Wave AY Item 1: Canonicalize TA evaluation term / quarter strings so "Autumn 2026" and "AUT26" map to one option and match cleanly.
+    function canonicalEvalTermKey(raw) {
+      const s = String(raw || '').trim().toUpperCase();
+      if (!s) return '';
+      const m = s.match(/^(AUTUMN|AUT|AU|FALL|FA|WINTER|WTR|WIN|WI|SPRING|SPR|SP|SUMMER|SUM|SU)\.?\s*'?\s*(20\d{2}|\d{2})$/);
+      if (!m) return s;
+      const p = m[1];
+      const season = (p.indexOf('AU') === 0 || p.indexOf('FA') === 0) ? 'AU'
+        : (p.indexOf('WI') === 0 || p.indexOf('WT') === 0 ? 'WI'
+          : (p.indexOf('SP') === 0 ? 'SP' : 'SU'));
+      const yr2 = m[2].slice(-2);
+      return season + yr2;
+    }
+
+    function prettyEvalTermLabel(raw) {
+      const key = canonicalEvalTermKey(raw);
+      const m = key.match(/^(AU|WI|SP|SU)(\d{2})$/);
+      if (!m) return String(raw || '').trim();
+      const names = { AU: 'Autumn', WI: 'Winter', SP: 'Spring', SU: 'Summer' };
+      return names[m[1]] + ' 20' + m[2];
+    }
+
+    function cycleIdFromEvalTerm(raw) {
+      const key = canonicalEvalTermKey(raw);
+      const m = key.match(/^(AU|WI|SP|SU)(\d{2})$/);
+      if (!m) return '';
+      const yr = parseInt('20' + m[2], 10);
+      if (m[1] === 'AU') return yr + '-' + String(yr + 1).slice(-2);
+      return (yr - 1) + '-' + String(yr).slice(-2);
+    }
+
     function renderEvalsTable() {
       if (!WB) return;
       const allRows = Array.isArray(WB.taEvaluations) ? WB.taEvaluations : [];
       const qf = (document.getElementById('evalQuarterFilter') && document.getElementById('evalQuarterFilter').value) || 'ALL';
+      const qfCanon = qf === 'ALL' ? 'ALL' : canonicalEvalTermKey(qf);
       const sf = (document.getElementById('evalStatusFilter') && document.getElementById('evalStatusFilter').value) || 'ALL';
       const qSearch = ((document.getElementById('evalSearch') && document.getElementById('evalSearch').value) || '').trim().toLowerCase();
 
       const rows = allRows.filter(ev => {
         const bucket = classifyEvalBucket(ev.status);
-        if (qf !== 'ALL' && String(ev.term || '') !== qf) return false;
+        if (qfCanon !== 'ALL' && canonicalEvalTermKey(ev.term) !== qfCanon) return false;
         if (sf !== 'ALL' && bucket !== sf) return false;
         if (!qSearch) return true;
         const ratingsTxt = Array.isArray(ev.ratingsList) ? ev.ratingsList.map(r => (r.criterion || '') + ' ' + (r.rating || '')).join(' ') : '';
@@ -5838,12 +5819,15 @@
       let emptyMsg = 'No TA evaluations match this filter for the academic year being viewed.';
       if (allRows.length === 0) {
         if (Number(sum.otherCyclesTotal || 0) > 0) {
-          const otherTerms = Array.isArray(sum.otherCyclesTerms) && sum.otherCyclesTerms.length
-            ? sum.otherCyclesTerms.join(', ')
-            : 'other terms';
+          const otherTermsList = Array.isArray(sum.otherCyclesTerms) && sum.otherCyclesTerms.length ? sum.otherCyclesTerms : [];
+          const otherTerms = otherTermsList.length ? otherTermsList.join(', ') : 'other terms';
+          const suggestedCycle = otherTermsList.length ? cycleIdFromEvalTerm(otherTermsList[0]) : '';
+          const switchBtnHtml = (suggestedCycle && suggestedCycle !== ACTIVE_CYCLE_ID)
+            ? (' <button type="button" class="btn secondary sm" style="margin-left:8px" data-wb-action="switch-cycle" data-cycle-id="' + esc(suggestedCycle) + '">Switch to ' + esc(yearName(suggestedCycle)) + ' →</button>')
+            : '';
           emptyMsg = 'No TA evaluations yet for ' + esc(yearName(ACTIVE_CYCLE_ID)) + '. There ' +
             (Number(sum.otherCyclesTotal) === 1 ? 'is 1 live evaluation' : ('are ' + Number(sum.otherCyclesTotal) + ' live evaluations')) +
-            ' for ' + esc(otherTerms) + '. To see them, choose that academic year in the switcher at the top of the page.';
+            ' for ' + esc(otherTerms) + '.' + (switchBtnHtml || ' To see them, choose that academic year in the switcher at the top of the page.');
         } else {
           emptyMsg = 'No TA evaluations yet for ' + esc(yearName(ACTIVE_CYCLE_ID)) + '.';
         }
@@ -5929,6 +5913,13 @@
       EXPANDED_KEYS.clear();
       EXPANDED_EVAL_IDS.clear();
       ACTIVE_CYCLE_ID = target;
+      const nextWbTitle = 'Workbench (' + yearName(target) + ') — TA Allocation';
+      document.title = nextWbTitle;
+      if (typeof uwShellSyncCycleLinks === 'function') uwShellSyncCycleLinks(target);
+      const evalBodyLoading = document.getElementById('evalsBody');
+      if (evalBodyLoading) evalBodyLoading.innerHTML = '<tr><td colspan="6" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading ' + esc(yearName(target)) + ' TA evaluations…</td></tr>';
+      const asgBodyLoading = document.getElementById('assignBody');
+      if (asgBodyLoading) asgBodyLoading.innerHTML = '<tr><td colspan="8" class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading ' + esc(yearName(target)) + ' assignments…</td></tr>';
       if (btn) setBtnBusy(btn, true);
       loadWorkbench(target, btn);
     }
@@ -5939,24 +5930,29 @@
       if (d.cycle && d.cycle.Cycle_ID) {
         ACTIVE_CYCLE_ID = String(d.cycle.Cycle_ID).trim();
         document.getElementById('hdrCycle').textContent = ACTIVE_CYCLE_ID;
+        const appliedWbTitle = 'Workbench (' + yearName(ACTIVE_CYCLE_ID) + ') — TA Allocation';
+        document.title = appliedWbTitle;
+        if (typeof uwShellSyncCycleLinks === 'function') uwShellSyncCycleLinks(ACTIVE_CYCLE_ID);
       }
       // Wave AQ2: the banner's status strip names the academic year and Live or Safe Mode, so it follows the data.
       if (typeof uwShellReplaceStatusStrip === 'function') uwShellReplaceStatusStrip(d.statusStripHtml);
       const safeMasterTs = safeHref(d.masterLinks && d.masterLinks.timesheetUrl);
-      if (safeMasterTs) document.getElementById('lnkTimesheet').href = safeMasterTs;
-      document.getElementById('lnkLaunch').href = (d.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
+      const lnkTsEl = document.getElementById('lnkTimesheet');
+      if (safeMasterTs && lnkTsEl) lnkTsEl.href = safeMasterTs;
+      const lnkLaunchEl = document.getElementById('lnkLaunch');
+      if (lnkLaunchEl) lnkLaunchEl.href = (d.appUrl || '') + '?view=launch' + (ACTIVE_CYCLE_ID ? ('&cycle=' + encodeURIComponent(ACTIVE_CYCLE_ID)) : '');
       renderCycleSwitcher(d);
 
-      // Wave H8/H9/H16: Populate action freshness subtitles on uniform header buttons
+      // Wave H8/H9/H16 + AY8: Populate action freshness subtitles on tab toolbar buttons
       const ts = d.actionTimestamps || {};
       const ageAF = document.getElementById('ageAutoFill');
       const ageTS = document.getElementById('ageSyncTs');
       const agePF = document.getElementById('ageParseFunding');
       const agePE = document.getElementById('agePushEvals');
       // The server's labels still say "synced" and "parsed"; the words people read are swapped here.
-      if (ageAF) ageAF.textContent = String(ts.autoFillInstructorsLabel || 'never updated').replace('synced', 'updated');
-      if (ageTS) ageTS.textContent = String(ts.timeScheduleSyncLabel || 'never updated').replace('synced', 'updated');
-      if (agePF) agePF.textContent = String(ts.fundingOcrLabel || 'never read').replace('parsed', 'read');
+      if (ageAF) ageAF.textContent = ts.autoFillInstructorsLabel ? ('· ' + String(ts.autoFillInstructorsLabel).replace('synced', 'updated')) : '';
+      if (ageTS) ageTS.textContent = ts.timeScheduleSyncLabel ? ('· ' + String(ts.timeScheduleSyncLabel).replace('synced', 'updated')) : '';
+      if (agePF) agePF.textContent = ts.fundingOcrLabel ? ('· ' + String(ts.fundingOcrLabel).replace('parsed', 'read')) : '';
       if (agePE) agePE.textContent = ts.pushToEvalsLabel || 'never pushed';
       populateTsQuarterOptions(d.cycle);
 
@@ -6026,23 +6022,7 @@
       }
 
       const ciRows = Array.isArray(d.midQuarterCheckIns) ? d.midQuarterCheckIns : [];
-      const ciSum = d.midQuarterSummary || {};
-      const ciDone = Number(ciSum.submitted || 0) + Number(ciSum.reviewed || 0);
-      const ciTotal = Number(ciSum.total !== undefined ? ciSum.total : ciRows.length);
       const evalRows = Array.isArray(d.taEvaluations) ? d.taEvaluations : [];
-      const evSum = d.taEvaluationsSummary || {};
-      const evDone = Number(evSum.completed || 0);
-      const evTotal = Number(evSum.total !== undefined ? evSum.total : evalRows.length);
-
-      document.getElementById('kpiGrid').innerHTML = [
-        ['Funded Covered ⭐', cov.coveredCount + '/' + cov.totalObligations],
-        ['Accepted', an.funnel.ACCEPTED || 0],
-        ['Declined', an.funnel.DECLINED || 0],
-        ['First-Time TAs', (an.firstTimeTAs || []).length],
-        ['Mid-Quarter Check-Ins', ciDone + '/' + ciTotal],
-        ['TA Evaluations', evDone + '/' + evTotal]
-      // String() keeps a count of 0 on the tile (esc() alone turns 0 into an empty tile).
-      ].map(k => '<div class="kpi"><div class="num">' + esc(String(k[1])) + '</div><div class="lbl">' + esc(k[0]) + '</div></div>').join('');
 
       const wbAppsAll = Array.isArray(d.workbenchApplications) ? d.workbenchApplications : (d.applications || []);
       const tabCntApps = document.getElementById('tabCntApps');
@@ -6102,9 +6082,18 @@
 
       const evalFilterSel = document.getElementById('evalQuarterFilter');
       if (evalFilterSel) {
-        const prevEvQ = evalFilterSel.value;
-        const evQs = Array.from(new Set(evalRows.map(r => r.term).concat(qs))).filter(Boolean);
-        evalFilterSel.innerHTML = '<option value="ALL">All Terms</option>' + evQs.map(q => '<option' + (q === prevEvQ ? ' selected' : '') + '>' + esc(q) + '</option>').join('');
+        const prevEvQ = canonicalEvalTermKey(evalFilterSel.value);
+        const seenEvQ = {};
+        const evOpts = [];
+        evalRows.map(r => r.term).concat(qs).forEach(raw => {
+          const canon = canonicalEvalTermKey(raw);
+          if (!canon || seenEvQ[canon]) return;
+          seenEvQ[canon] = true;
+          evOpts.push({ key: canon, label: prettyEvalTermLabel(raw) });
+        });
+        evalFilterSel.innerHTML = '<option value="ALL">All Terms</option>' + evOpts.map(o =>
+          '<option value="' + esc(o.key) + '"' + (o.key === prevEvQ ? ' selected' : '') + '>' + esc(o.label) + '</option>'
+        ).join('');
       }
 
       const prevGridProg = document.getElementById('gridProgFilter').value;

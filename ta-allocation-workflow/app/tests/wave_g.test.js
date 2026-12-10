@@ -341,9 +341,11 @@ test('G7: buildLaunchStageMetrics_ returns 3 Live Health Monitors and 7 Core Wor
 // ---------------------------------------------------------------------------
 // 10. G7 & G8: LaunchPage renders Health Monitors strip & click-to-expand Steps 0-6 with Tufte panels
 // ---------------------------------------------------------------------------
-test('G7 & G8: LaunchPage renders #healthMonitorsStrip outside tasks and click-to-expand Steps 0-6 Tufte detail panels', () => {
+test('G7 & G8: LaunchPage renders workflow timelines outside tasks and click-to-expand Steps 0-6 Tufte detail panels', () => {
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(html.includes('id="healthMonitorsStrip"'), 'LaunchPage must render #healthMonitorsStrip');
+  // Wave AY Item 3 removed the 3 top monitor cards (#healthMonitorsStrip) while keeping the Annual/Quarterly timeline strips.
+  assert(html.includes('id="workflowProgressInline"'), 'LaunchPage must keep #workflowProgressInline');
+  assert(!html.includes('id="healthMonitorsStrip"'), 'Wave AY Item 3 removes #healthMonitorsStrip');
   assert(html.includes('toggleTaskExpand('), 'LaunchPage must wire toggleTaskExpand()');
   assert(html.includes('buildTaskExpandedHtml('), 'LaunchPage must wire buildTaskExpandedHtml()');
   assert(html.includes('class="task-expand-panel"'), 'Expanded row must render .task-expand-panel');

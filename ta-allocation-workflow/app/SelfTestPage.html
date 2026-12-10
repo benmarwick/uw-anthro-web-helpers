@@ -30,14 +30,14 @@
 </head>
 <body>
   <?!= renderTaAdminNav_('selftest', viewerEmail, '', '') ?>
-  <header>
-    <div class="hdr-inner">
-      <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">ADMIN DIAGNOSTICS · LIVE ROUND-TRIP TESTS</div>
-        <h1 style="margin:4px 0 0;font-size:21px">Bootstrap 2027-28 Seed &amp; Run End-to-End Workspace Tests</h1>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:960px">
+      <div class="uw-page-hdr-left">
+        <h1>Live Round-Trip Tests</h1>
+        <span class="uw-page-hdr-pill">Admin Diagnostics</span>
       </div>
-      <div class="hdr-right">
-        <a class="back-lnk" target="_top" href="<?= appBaseUrl ? appBaseUrl + '?view=launch' : '?view=launch' ?>" data-tip="Return to Launch">← Back to Launch</a>
+      <div class="uw-page-hdr-actions">
+        <a class="uw-page-hdr-btn" target="_top" href="<?= appBaseUrl ? appBaseUrl + '?view=launch' : '?view=launch' ?>" data-tip="Return to Launch">← Back to Launch</a>
       </div>
     </div>
   </header>

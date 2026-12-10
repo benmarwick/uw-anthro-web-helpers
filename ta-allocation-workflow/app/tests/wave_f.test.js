@@ -383,7 +383,7 @@ test('F13: Publishing ASE Doc (via Published_Version or Cycle_Snapshots) marks S
 // ---------------------------------------------------------------------------
 test('F14: LaunchPage header keeps only Refresh Status and moves Auto-Fill Instructors into 5th Step 0 accordion', () => {
   const html = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  const hdrMatch = html.match(/<header>([\s\S]*?)<\/header>/i);
+  const hdrMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
   assert(hdrMatch, 'Must find <header> in LaunchPage.html');
   assert(!hdrMatch[1].includes('Auto-Fill Instructors'), 'Header must NOT contain Auto-Fill Instructors button');
   assert(!hdrMatch[1].includes('autoFillInstrBtn'), 'Header must NOT contain #autoFillInstrBtn');

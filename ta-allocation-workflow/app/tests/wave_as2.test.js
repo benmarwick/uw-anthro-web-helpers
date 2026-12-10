@@ -945,9 +945,8 @@ test('AS3: funding letters not yet read come before the checks, and the filter, 
     assignments: []
   });
   assert.strictEqual(toRead.tab, 'applications');
-  assert.strictEqual(toRead.text, '2 applications report guaranteed funding that has not been compared with the offer letter yet. Use Read Funding Letters, under Data Tools at the top of the page.');
+  assert.strictEqual(toRead.text, '2 applications report guaranteed funding that has not been compared with the offer letter yet. Use Read Funding Letters on the Applications tab.');
   assert.strictEqual(workbench.statusWords('PENDING_OCR'), 'Not compared with the letter yet');
-  assert(readApp('WorkbenchPage.html').includes("esc(String(k[1]))"), 'A count of 0 stays on its summary tile');
 
   ['NEEDS_REVIEW', 'AUTO_PARSED', 'MISMATCH', 'MISSING_LETTER'].forEach((status) => {
     assert.strictEqual(workbench.applicationFundingNeedsCheck({ fundingStatus: status }), true, status + ' needs a person to look');
@@ -962,7 +961,7 @@ test('AS3: funding letters not yet read come before the checks, and the filter, 
   assert(page.includes('const reviewCnt = all.filter(r => r && applicationFundingNeedsCheck(r)).length;'), 'The count above the table uses the same rule');
   const confirmed = pageFunction('WorkbenchPage.html', 'applicationFundingIsConfirmed');
   assert(confirmed.includes("status === 'VERIFIED' || status === 'GPC_VERIFIED' || status === 'AUTO_MATCHED'"));
-  assert(page.includes('<span class="btn-title">Read Funding Letters</span>'), 'The button the card names is on the page under that name');
+  assert(page.includes('id="btnParseFunding"') && page.includes('>Read Funding Letters '), 'The button the card names is on the page under that name');
 });
 
 test('AS1: the next-step card names the step, offers its tab only from another tab, and links to the Launch task', () => {

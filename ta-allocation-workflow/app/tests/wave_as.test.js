@@ -432,90 +432,12 @@ function runPrimaryRule(task, buttons, options) {
   context.keepOnePrimaryButtonPerTask([task], Boolean(view.isTestMode));
 }
 
-test('AS1: a button a person cannot see is never the one primary button', () => {
-  const ADVANCED_ONLY = '.uw-adv-only';
-  const CLOSED_SECTION = 'details:not([open])';
-  const routineButton = fakeButton('routineBtn', ['btn']);
-  const advancedButton = fakeButton('btnPreviewRanking', ['btn'], false, [ADVANCED_ONLY]);
-  const offersTask = { key: 'rankAndSendOffers', total: 0 };
-
-  runPrimaryRule(offersTask, [advancedButton, routineButton], { advancedIsOn: false });
-  assert(routineButton.isPrimary() && !advancedButton.isPrimary(), 'In the Routine view an Advanced-only button is passed over');
-  runPrimaryRule(offersTask, [advancedButton, routineButton], { advancedIsOn: true });
-  assert(advancedButton.isPrimary() && !routineButton.isPrimary(), 'With Advanced on it can be chosen again');
-
-  const tuckedAway = fakeButton('firstBtn', ['btn'], false, [CLOSED_SECTION]);
-  const inPlainSight = fakeButton('secondBtn', ['btn']);
-  runPrimaryRule({ key: 'jobDescriptions', total: 3 }, [tuckedAway, inPlainSight]);
-  assert(inPlainSight.isPrimary() && !tuckedAway.isPrimary(), 'A button inside a closed section is passed over');
-  tuckedAway.inside.length = 0;
-  runPrimaryRule({ key: 'jobDescriptions', total: 3 }, [tuckedAway, inPlainSight]);
-  assert(tuckedAway.isPrimary() && !inPlainSight.isPrimary(), 'Once its section is open, the first button is the primary one again');
-
-  const onlyHidden = fakeButton('hiddenBtn', ['btn'], false, [ADVANCED_ONLY]);
-  runPrimaryRule({ key: 'jobDescriptions', total: 3 }, [onlyHidden]);
-  assert(onlyHidden.isPrimary(), 'With nothing visible to choose, the buttons are left as they were');
-
+test('AS1 / Wave AY Item 5: Task Table buttons use explicit 4-category semantic styles instead of primary overrides', () => {
   const page = readApp('LaunchPage.html');
-  assert(page.includes("new MutationObserver(refreshPrimaryButtons).observe(document.body, { attributes: true, attributeFilter: ['class'] });"), 'The rule runs again when Advanced is switched');
-  assert(page.includes("document.addEventListener('toggle', refreshPrimaryButtons, true);"), 'The rule runs again when a section is opened or closed');
-});
-
-test('AS1: in Safe Mode or a test academic year the safe evaluation push is primary, never the live one', () => {
-  const evaluationTask = { key: 'evaluationsAndTimesheets', total: 4 };
-  const safePush = fakeButton('safePushEvalBtn', ['btn', 'secondary']);
-  const livePush = fakeButton('launchPushEvalBtn', ['btn']);
-  const goLive = fakeButton('launchLiveEvalsBtn', ['btn']);
-
-  runPrimaryRule(evaluationTask, [safePush, livePush, goLive], { isTestMode: true });
-  assert(safePush.isPrimary() && !livePush.isPrimary() && !goLive.isPrimary());
-
-  runPrimaryRule(evaluationTask, [safePush, livePush, goLive], { isTestMode: false });
-  assert(livePush.isPrimary() && !safePush.isPrimary() && !goLive.isPrimary());
-
-  const page = readApp('LaunchPage.html');
-  assert(page.includes('keepOnePrimaryButtonPerTask(taskList, Boolean(d.safeModeActive || d.isDryRunCycle));\n    }') ||
-    page.includes('keepOnePrimaryButtonPerTask(taskList, Boolean(d.safeModeActive || d.isDryRunCycle));\r\n    }'), 'The table tells the rule whether this is a test');
-});
-
-test('AS1: each opened task keeps one primary button, chosen by where the task stands', () => {
-  const openWorkbench = fakeButton('', ['btn']);
-  const previewRanking = fakeButton('btnPreviewRanking', ['btn']);
-  const sendOffers = fakeButton('sendAnnualOffersBtn', ['btn']);
-  const deleteRow = fakeButton('dangerBtn', ['btn', 'danger']);
-  const offersTask = { key: 'rankAndSendOffers', total: 5 };
-  const offerButtons = [openWorkbench, previewRanking, sendOffers, deleteRow];
-  runPrimaryRule(offersTask, offerButtons);
-  assert.strictEqual(offerButtons.filter((button) => button.isPrimary() && button !== deleteRow).length, 1);
-  assert(sendOffers.isPrimary(), 'Unsent offers make "send" the primary button');
-  assert(deleteRow.isPrimary(), 'A danger button is left alone');
-
-  sendOffers.disabled = true;
-  runPrimaryRule(offersTask, offerButtons);
-  assert(openWorkbench.isPrimary() && !sendOffers.isPrimary() && !previewRanking.isPrimary(), 'With nothing to send, the first primary button is used again');
-
-  const outlineAtFirst = fakeButton('btnConfirmRunRanking', ['btn', 'secondary']);
-  const filledAtFirst = fakeButton('', ['btn']);
-  const rankingButtons = [outlineAtFirst, filledAtFirst];
-  runPrimaryRule(offersTask, rankingButtons);
-  assert(outlineAtFirst.isPrimary(), 'A preferred button is filled while it can be clicked');
-  outlineAtFirst.disabled = true;
-  runPrimaryRule(offersTask, rankingButtons);
-  outlineAtFirst.disabled = false;
-  outlineAtFirst.id = '';
-  runPrimaryRule(offersTask, rankingButtons);
-  assert(filledAtFirst.isPrimary() && !outlineAtFirst.isPrimary(), 'A button drawn as an outline is not treated later as one that was filled');
-
-  const copyAnnouncement = fakeButton('copyApplyEmailBtn', ['btn', 'secondary']);
-  const viewApplications = fakeButton('viewIncomingAppsBtn', ['btn', 'secondary']);
-  runPrimaryRule({ key: 'applicationsAndFunding', submittedCount: 0, draftCount: 0 }, [viewApplications, copyAnnouncement]);
-  assert(copyAnnouncement.isPrimary() && !viewApplications.isPrimary(), 'Before any application, the announcement is the next step');
-  runPrimaryRule({ key: 'applicationsAndFunding', submittedCount: 2, draftCount: 1 }, [viewApplications, copyAnnouncement]);
-  assert(viewApplications.isPrimary() && !copyAnnouncement.isPrimary(), 'Once applications arrive, reviewing them is the next step');
-
-  const page = readApp('LaunchPage.html');
-  assert(page.includes('      keepOnePrimaryButtonPerTask(taskList, Boolean(d.safeModeActive || d.isDryRunCycle));'), 'The rule runs after the task table is drawn');
-  assert((page.match(/refreshPrimaryButtons\(\);/g) || []).length >= 2, 'The rule runs again when the ranking preview opens or closes');
+  assert(page.includes('.btn.btn-nav') && page.includes('.btn.btn-copy') && page.includes('.btn.btn-preview') && page.includes('.btn.btn-action'),
+    'LaunchPage defines all 4 semantic button categories');
+  assert(page.includes('function keepOnePrimaryButtonPerTask() {}'),
+    'keepOnePrimaryButtonPerTask no longer overrides explicit semantic button styles');
 });
 
 // ---------------------------------------------------------------------------------------------

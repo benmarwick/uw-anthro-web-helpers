@@ -66,13 +66,8 @@ test('W1: LaunchPage.html and WorkbenchPage.html place <h1> and #cycleSwitcherBa
     const hdrMatch = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/i);
     assert(hdrMatch, file + ' must have <header>');
     const hdr = hdrMatch[1];
-    const rowStart = hdr.indexOf('class="hdr-eyebrow-row"');
-    assert(rowStart !== -1, file + ' must define .hdr-eyebrow-row inside <header>');
-    const rowChunk = hdr.slice(rowStart, rowStart + 900);
-    assert(rowChunk.includes('id="cycleSwitcherBar"'),
-      file + ' must place #cycleSwitcherBar inside .hdr-eyebrow-row (Wave X12)');
-    assert(/\.hdr-eyebrow-row\s*\{[^}]*display:\s*flex/i.test(html), file + ' must style .hdr-eyebrow-row with display:flex');
-    assert(/font-size:\s*11px/i.test(html), file + ' must keep compact 11px header switcher buttons');
+    assert(hdr.includes('class="uw-page-hdr-left"') && hdr.includes('id="cycleSwitcherBar"'),
+      file + ' must place #cycleSwitcherBar inline inside .uw-page-hdr-left (Wave AY Item 7)');
     assert(html.includes('cycle-btn') && html.includes('data-cycle-id') && html.includes(switchFn) && html.includes('id="cycleExtraSelect"'),
       file + ' must preserve all cycle switcher hooks');
   });
@@ -218,7 +213,7 @@ test('W3: getWorkbenchTaEvaluations_ always reads live TA_Evaluations in Safe Mo
   // Wave AS Part 2: the "Sandbox" tag on mixed rows reads "Test copy".
   assert(wbHtml.includes('<span class="tag warn" style="margin-left:4px">Test copy</span>'), 'WorkbenchPage.html must render compact Sandbox tag when mixed live + sandbox rows exist');
   // Wave AS Part 2: the cross-year guidance is its own sentence and names the switcher.
-  assert(wbHtml.includes('otherCyclesTotal') && wbHtml.includes("'. To see them, choose that academic year in the switcher at the top of the page.'"),
+  assert(wbHtml.includes('otherCyclesTotal') && wbHtml.includes('To see them, choose that academic year in the switcher at the top of the page.'),
     'WorkbenchPage.html must render cross-cycle empty-state guidance when otherCyclesTotal > 0');
 });
 

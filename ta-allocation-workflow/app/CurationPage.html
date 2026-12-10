@@ -58,16 +58,15 @@
 </head>
 <body>
   <?!= renderTaAdminNav_('curation', viewerEmail, cycleId, activeCycleId) ?>
-  <header>
-    <div style="max-width:1100px;margin:0 auto" class="row">
-      <div>
-        <div style="font-size:12px;font-weight:600;opacity:.9">TA ALLOCATION &amp; ASE POLICY · <a target="_top" href="<?= appBaseUrl ?>?view=launch&cycle=<?= encodeURIComponent(cycleId) ?>" style="color:#E8E3D3;text-decoration:underline;font-weight:600" data-tip="Change the academic year or manage the annual tasks on Launch.">Change academic year on Launch →</a></div>
-        <h1 style="margin:4px 0 2px;font-size:22px">ASE Document Editor<span id="hdrCycle" hidden><?= cycleId ?></span></h1>
-        <div style="font-size:12px;opacity:.9">Review faculty course updates and publish the Academic Student Employee (ASE) Document.</div>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:1100px">
+      <div class="uw-page-hdr-left">
+        <h1>ASE Document Editor<span id="hdrCycle" hidden><?= cycleId ?></span></h1>
+        <span class="uw-page-hdr-pill"><?= uwShellYearName_(cycleId) ?></span>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <a id="lnkPart1" target="_blank" rel="noopener" class="btn secondary" style="text-decoration:none;display:none" data-tip="Open the Part I ASE policy Google Doc to edit general appointment terms and ranking rules before publishing." aria-label="Open the Part I ASE policy Google Doc">Edit Part I Doc</a>
-        <button class="btn ok" id="pubBtn" data-tip="Joins the Part I policy with the reviewed Part II courses and the standard eligibility criteria, creates a versioned Google Doc and PDF in Google Drive, and records the new version." data-tip-adv="The new version is recorded on the Cycle_Snapshots tab." aria-label="Publish Official ASE Document">Publish Official ASE Document<span id="pubBtnMeta" class="btn-meta">checking last published...</span></button>
+      <div class="uw-page-hdr-actions">
+        <a id="lnkPart1" target="_blank" rel="noopener" class="uw-page-hdr-btn" style="display:none" data-tip="Open the Part I ASE policy Google Doc to edit general appointment terms and ranking rules before publishing." aria-label="Open the Part I ASE policy Google Doc">Edit Part I Doc ↗</a>
+        <button class="uw-page-hdr-btn is-primary" id="pubBtn" data-tip="Joins the Part I policy with the reviewed Part II courses and the standard eligibility criteria, creates a versioned Google Doc and PDF in Google Drive, and records the new version." data-tip-adv="The new version is recorded on the Cycle_Snapshots tab." aria-label="Publish Official ASE Document">Publish ASE Document <span id="pubBtnMeta" style="opacity:.75;font-weight:500"></span></button>
       </div>
     </div>
   </header>

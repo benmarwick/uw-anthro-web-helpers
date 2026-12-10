@@ -157,7 +157,7 @@ test('N1 Freshness & UI: buildLaunchFreshness_ computes taEvalsSynced* labels an
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   assert(
-    launchHtml.includes('Sync TA Evaluations on Workbench → <span class="fresh-meta">· \' + esc(fr.taEvalsSyncedLabel || \'never synced\') + \'</span>'),
+    launchHtml.includes('Open TA Evaluations on Workbench → <span class="fresh-meta">· \' + esc(fr.taEvalsSyncedLabel || \'never synced\') + \'</span>'),
     'Step 6 Workbench button must display fr.taEvalsSyncedLabel'
   );
 });

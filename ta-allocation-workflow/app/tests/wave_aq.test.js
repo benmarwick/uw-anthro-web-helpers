@@ -284,10 +284,10 @@ test('AQ3: admin pages no longer repeat "Signed in as" or carry their own sign-o
 
 test('AQ3: the Workbench and the ASE Document Editor are headed by their page names', () => {
   const workbench = readApp('WorkbenchPage.html');
-  assert(workbench.includes('font-size:20px">Workbench<span id="hdrCycle" hidden>'), 'Workbench heading');
+  assert(workbench.includes('<h1>Workbench<span id="hdrCycle" hidden>'), 'Workbench heading');
   assert(!workbench.includes('Manual Edits, Funding Guardrails'), 'Old Workbench heading is gone');
   const editor = readApp('CurationPage.html');
-  assert(editor.includes('font-size:22px">ASE Document Editor<span id="hdrCycle" hidden>'), 'ASE Document Editor heading');
+  assert(editor.includes('<h1>ASE Document Editor<span id="hdrCycle" hidden>'), 'ASE Document Editor heading');
   assert(!editor.includes('Curate Faculty Updates') && !editor.includes('GPC CURATION CONSOLE'), 'Old editor heading is gone');
   assert(readApp('WebApp.gs').includes("title: 'ASE Document Editor (' + yearTitle + ') — TA Allocation'"), 'The browser tab puts the page name first');
 });
@@ -603,7 +603,7 @@ test('AQ2: Launch and Workbench data carry the strip for the year they describe,
   assert(renderDashboard.slice(0, 1500).includes('uwShellReplaceStatusStrip(d.statusStripHtml);'), 'Launch swaps the strip in when its data arrives');
   const workbenchPage = readApp('WorkbenchPage.html');
   const applyData = workbenchPage.slice(workbenchPage.indexOf('function applyWorkbenchData(d) {'));
-  assert(applyData.slice(0, 700).includes('uwShellReplaceStatusStrip(d.statusStripHtml);'), 'Workbench swaps the strip in when its data arrives');
+  assert(applyData.slice(0, 1000).includes('uwShellReplaceStatusStrip(d.statusStripHtml);'), 'Workbench swaps the strip in when its data arrives');
 });
 
 test('AQ2: the browser swaps, adds or removes the strip, and ignores anything that is not text', () => {

@@ -497,9 +497,9 @@ test('AS4: Roster, Release and Annual Review use agreed page names, plain wordin
   assert.ok(releaseHtml.includes('<h1>Release</h1>'));
   assert.ok(programHtml.includes('<h1>Annual Review</h1>'));
 
-  assert.ok(rosterHtml.includes('Graduate Program Coordinator (GPC)'));
-  assert.ok(releaseHtml.includes('Graduate Program Coordinator (GPC)'));
-  assert.ok(programHtml.includes('Graduate Program Coordinator (GPC)'));
+  assert.ok(rosterHtml.includes('<header class="uw-page-hdr">'));
+  assert.ok(releaseHtml.includes('<header class="uw-page-hdr">'));
+  assert.ok(programHtml.includes('<header class="uw-page-hdr">'));
 
   ['Students sheet', 'Instructors sheet', 'Launch Hub', 'Unified Student Profile', 'Refresh the list'].forEach(bad => {
     assert.ok(!rosterHtml.includes(bad), 'Roster should not contain: ' + bad);

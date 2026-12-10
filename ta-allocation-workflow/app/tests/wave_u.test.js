@@ -262,7 +262,6 @@ test('U3a: computeWorkflowTimelineSummary_ returns 8 steps with shortLabels and 
 test('U3b: LaunchPage renders #workflowProgressInline inside .monitors-hdr-row with 8 clickable nodes, rich tooltips & side-by-side dual AY markers', () => {
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
   [
-    'class="monitors-hdr-row"',
     'id="workflowProgressInline"',
     'function buildWorkflowProgressInlineHtml(tl, appUrl)',
     'function jumpToWorkflowStep(taskKey)',

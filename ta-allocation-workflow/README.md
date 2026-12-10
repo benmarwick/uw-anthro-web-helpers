@@ -41,6 +41,17 @@ Shared UW links and companion system URLs live in [Master Quick Links](../grad-s
 
 [Launch](https://script.google.com/a/macros/uw.edu/s/AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp/exec?view=launch) organizes the academic year into seven annual tasks (`A1` to `A7`) and five repeating quarterly tasks (`Q1` to `Q5`). Switching academic years in the Launch header updates the viewed academic year without altering live student portals; to switch live student and faculty portals (`?view=apply`, `?view=faculty-update`, `?view=ase-doc`) to a planning academic year, promote it in the header and confirm the transition modal (blocked for test academic years and warns if the ASE Document has not been published yet).
 
+### Task Table Button Conventions
+
+Every button in the Launch Task Table follows one of four consistent visual styles and text prefixes so staff can tell at a glance what clicking a button will do before clicking it:
+
+| Category | CSS Class | Visual Style | Label Prefix | Behavior |
+|---|---|---|---|---|
+| **A. Navigate** | `.btn-nav` | Outlined Husky purple (`#4B2E83`), trailing arrow (`→` same suite, `↗` external) | `Open …` | Opens another page or browser tab without modifying data (e.g., `Open Workbench →`, `Open Roster ↗`, `Open Student Application Form →`). |
+| **B. Copy** | `.btn-copy` | Outlined warm gold (`#85754D`) with clipboard icon | `📋 Copy …` | Copies text, an email draft, or a URL to the clipboard without sending or saving (e.g., `📋 Copy Form Link`, `📋 Copy Announcement`, `📋 Copy Email Text`). |
+| **C. Preview / Unfold** | `.btn-preview` | Soft lavender tint (`#F5F2F9`) with chevron (`▸`) | `▸ Preview …` | Unfolds or loads a read-only preview, table, or queue on the same page without modifying data (e.g., `▸ Preview ASE Ranking`, `▸ Preview Verification Queue`, `▸ Preview Recipients`). |
+| **D. Run / Save / Send** | `.btn-action` *(or `.btn-action.danger`)* | Solid filled Husky purple (or solid red for destructive resets/clears) | `▶ <Imperative verb> …` | Writes to a sheet, syncs data, publishes a document, or sends email (e.g., `▶ Publish Official ASE Document`, `▶ Send Mid-Quarter Check-In Invites`, `▶ Sync MyGrad IDs`). |
+
 ### Annual Tasks (`A1` to `A7`)
 
 1.  **A1: Advisor & Committee Audit:** Reviews active students for missing advisors or missing supervisory committees (using MyGrad advisor/chair data while excluding disbanded committees and graduated students). Each flagged row links directly to the student's MyGrad Advisor and Committee pages and pre-fills a UW Policy 3.7 audit notice on their Students record.

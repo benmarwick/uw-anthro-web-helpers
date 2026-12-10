@@ -255,7 +255,6 @@ test('AV2-3: LaunchPage, CurationPage, and AseDocPage Part 2 features (caught-up
   assert.ok(launch.includes('id="launchReflectionSlot"'), 'LaunchPage has end-of-year reflection slot');
   assert.ok(launch.includes('uwPacificGreeting(viewerGreetingName)'), 'LaunchPage renders Pacific greeting');
   assert.ok(launch.includes('movedOnCount') && launch.includes('Everything for '), 'LaunchPage preserves movedOnCount guard on all-done message');
-  assert.ok(launch.includes('qfill-done-badge') && launch.includes('Staffed'), 'LaunchPage surfaces fully-staffed quarter badge');
   assert.ok(launch.includes('uw-check-pop') && launch.includes('NEWLY_COMPLETED_TASK_KEYS'), 'LaunchPage highlights newly earned checkmark');
   assert.ok(launch.includes('launch_first_app_') && launch.includes('launch_q_staffed_') && launch.includes('launch_offers_done_') && launch.includes('launch_jds_done_'));
   assert.ok(launch.includes('Copy-ready thank-you note to instructors') && launch.includes('copyLaunchReflectionNote'));

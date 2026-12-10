@@ -126,8 +126,8 @@ test('K2 & K3: LaunchPage removes (Fast · 2 sec) and (1-Click), opens MyGrad sy
   assert(!/\(Fast\s*·\s*2\s*sec\)/i.test(html), 'Must remove (Fast · 2 sec)');
   assert(!/\(~?2\s*sec\)/i.test(html), 'Must remove (2 sec) / (~2 sec)');
   assert(!/1-Click/i.test(html), 'Must remove (1-Click) / 1-Click');
-  assert(html.includes('>Sync MyGrad IDs <span'));
-  assert(html.includes('>Sync Continuing Roster from MyGrad <span'));
+  assert(html.includes('Sync MyGrad IDs <span'));
+  assert(html.includes('Sync Continuing Roster from MyGrad <span'));
   assert(html.includes("d.type === 'mygrad-ack'"));
   assert(html.includes('mygradWatchdogTimer') && html.includes('clearMyGradWatchdog('));
   assert(html.includes('DASH && (DASH.myGradUrl || (DASH.prefillBridge && DASH.prefillBridge.myGradUrl))'), 'Must support synchronous window.open when DASH.myGradUrl is already loaded');

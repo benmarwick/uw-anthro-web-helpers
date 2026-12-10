@@ -346,8 +346,7 @@ test('O8: LaunchService renders compact 58x9 quarterFill bullet bars and LaunchP
   assert(/width:\s*58,\s*height:\s*9/.test(lsSrc), 'LaunchService quarterFill bullet bars must be 58x9');
 
   const launchHtml = fs.readFileSync(path.join(appDir, 'LaunchPage.html'), 'utf8');
-  assert(launchHtml.includes('.qfill-compact') && launchHtml.includes('class="qfill-compact"'));
-  assert(launchHtml.includes("m.key === 'quarterFill'"), 'LaunchPage must omit repeated m.detail on quarterFill monitor card');
+  assert(launchHtml.includes('id="workflowProgressInline"'), 'Wave AY Item 3 keeps timeline strips after removing top monitor cards');
 });
 
 // ---------------------------------------------------------------------------
