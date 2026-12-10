@@ -11,3 +11,7 @@ ta-allocation-workflow/data/timeschd_*.json
 ta-allocation-workflow/timeschd_*.csv
 ta-allocation-workflow/timeschd_*.json
 
+# Staging directory for Wave AX Part 4 minified Apps Script builds
+**/.clasp-build/
+.clasp-build/
+

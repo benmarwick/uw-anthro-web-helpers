@@ -761,5 +761,66 @@ test('AX3-TA2: Inline bootstrap ordering, tooltip caching, slimmed payloads, laz
   assert(wbHtml.includes('WB_TAB_RENDERED') && wbHtml.includes('function ensureWorkbenchTabRendered('), 'Workbench lazy-renders secondary tabs');
 });
 
+// ===========================================================================
+// Wave AX Part 4: Staging-folder deploy-time HTML/CSS/JS minification
+// ===========================================================================
+test('AX4-TA1: Staging minifier preserves scriptlets, URLs, regexes, template literals, calc(), and <pre>', () => {
+  const minifier = require(path.join(APP_DIR, '..', 'scripts', 'clasp-push-minified.js'));
+  const sample = [
+    '<!DOCTYPE html><html><head><style>',
+    '  /* comment to strip */',
+    '  .box { width: calc(100% - 24px); content: "/* keep */"; }',
+    '  @media (max-width: 600px) and (min-width: 300px) { .box { margin: 0; } }',
+    '</style></head><body>',
+    '  <!-- HTML comment to strip -->',
+    '  <?!= renderTaAdminNav_("launch", viewerEmail) ?>',
+    '  <pre>  keep   spaces\n    and lines  </pre>',
+    '  <script id="uw-bootstrap" type="application/json"><?!= bootstrapJson ?></script>',
+    '  <script>',
+    '    // line comment to strip',
+    '    const url = "https://script.google.com/a/macros/uw.edu/s/abc/exec?a=1&b=2";',
+    '    const re = /^https?:\\/\\/[^\\s"\'<>]+$/i;',
+    '    const tpl = `line1\n      indented ${1 + 2} /* keep in tpl */`;',
+    '    const sum = a + ++b;',
+    '    const str = 123 .toString();',
+    '    /* block comment',
+    '       spanning lines */',
+    '    function greet(x) { return x / 2; }',
+    '  </script>',
+    '</body></html>'
+  ].join('\n');
+
+  const out = minifier.minifyHtmlTemplate(sample);
+  const check = minifier.verifyMinifiedHtml('sample.html', sample, out);
+  assert.strictEqual(check.scriptlets, 2, 'All Apps Script scriptlets preserved');
+  assert.strictEqual(check.scriptsVerified, 1, 'Executable script verified with vm.Script');
+  assert(out.includes('calc(100% - 24px)'), 'CSS calc() subtraction spacing preserved');
+  assert(out.includes('content:"/* keep */"'), 'CSS quoted comment-like string preserved');
+  assert(out.includes('and (min-width:300px)'), 'CSS media query `and (` space preserved');
+  assert(!out.includes('HTML comment to strip'), 'HTML comments stripped');
+  assert(!out.includes('line comment to strip'), 'JS line comments stripped');
+  assert(out.includes('<pre>  keep   spaces\n    and lines  </pre>'), '<pre> whitespace preserved verbatim');
+  assert(out.includes('https://script.google.com/a/macros/uw.edu/s/abc/exec?a=1&b=2'), 'URLs inside JS strings preserved');
+  assert(out.includes('/^https?:\\/\\/[^\\s"\'<>]+$/i'), 'Regex literals preserved');
+  assert(out.includes('`line1\n      indented ${1 + 2} /* keep in tpl */`'), 'Template literals preserved verbatim');
+  assert(out.includes('a+ ++b'), 'Adjacent plus operator spacing preserved');
+  assert(out.includes('123 .toString()'), 'Numeric literal member access space preserved');
+});
+
+test('AX4-TA2: buildStagingDir minifies all 12 real TA Allocation HTML templates cleanly (>200 KB saved, zero source edits)', () => {
+  const os = require('os');
+  const minifier = require(path.join(APP_DIR, '..', 'scripts', 'clasp-push-minified.js'));
+  const tmpBuild = path.join(os.tmpdir(), 'uw-ta-ax4-test-' + Date.now());
+  try {
+    const report = minifier.buildStagingDir({ appDir: APP_DIR, buildDir: tmpBuild });
+    assert.strictEqual(report.htmlFiles.length, 12, 'All 12 TA Allocation HTML templates minified & verified');
+    assert(report.totalSavedHtml > 200 * 1024, 'Saves >200 KB across TA Allocation HTML templates (saved ' + report.totalSavedHtml + ' bytes)');
+    assert(!fs.existsSync(path.join(tmpBuild, 'tests')), 'Staging directory excludes tests/');
+    assert(fs.existsSync(path.join(tmpBuild, 'appsscript.json')) && fs.existsSync(path.join(tmpBuild, '.clasp.json')), 'Staging directory includes appsscript.json and .clasp.json');
+  } finally {
+    fs.rmSync(tmpBuild, { recursive: true, force: true });
+  }
+});
+
 console.log('\n' + (failed ? (failed + ' WAVE AX TEST(S) FAILED, ' + passed + ' passed.') : ('ALL ' + passed + ' TA ALLOCATION WAVE AX TESTS PASSED.')));
 process.exit(failed ? 1 : 0);

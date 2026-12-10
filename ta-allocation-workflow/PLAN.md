@@ -1215,7 +1215,7 @@ Part 3: Write-through `CacheService`, inline `doGet()` bootstrap, progressive hy
    - In `ScheduleDashboard.html:5-11, 64-84, 261`, replace the render-blocking 3.5 MB Plotly + jQuery + Select2 `<head>` stack with a ~120-line pure CSS Grid/SVG horizontal bar renderer + native multi-select (or `plotly-basic` with `defer` + `Plotly.react()`).
    - In `Index.html:6, 93-98, 112-116`, remove `window.onload` wait on Google Fonts (add `rel="preconnect"`), decode HTML entities on `bodyText` during scrape (`Scraper.gs:81-85`), remove per-row `<textarea>` allocations in `decodeThenEsc()`, and lazy-populate `.course-desc` on click. Hoist `prefixMap_(prefixes)` outside the row loop (`Code.gs:195`) and gate debug `console.log()` calls.
 
-Part 4 (Optional): Deploy-time HTML/JS minification
+Part 4 (Optional): Deploy-time HTML/JS minification — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @81`; staging minifier `ta-allocation-workflow/scripts/clasp-push-minified.js` saves `281.8 KB / -21.3%` across all 12 TA Allocation HTML templates [`1,324.6 KB -> 1,042.8 KB`] while keeping repo source files untouched; 15/15 `wave_ax.test.js` passing; 5/5 Chrome `@HEAD` views PASS with 0 app JS errors)**
 
 8. Add a lightweight pre-`clasp push` Node build step that strips comments and excess whitespace from the 212–363 KB TA Allocation HTML templates (`WorkbenchPage.html`, `LaunchPage.html`, `StudentProfilePage.html`) in a staging directory (keeping repo source files untouched and readable), cutting HTML transfer and JS parse time by ~30–45%.
 
