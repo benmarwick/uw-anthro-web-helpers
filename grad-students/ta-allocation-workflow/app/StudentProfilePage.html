@@ -4716,6 +4716,30 @@
       }
       html += '</section>';
 
+      // 4b. Signed TA Evaluations (Wave BB Part 2)
+      const taEvals = Array.isArray(p.taEvaluations) ? p.taEvaluations : [];
+      html += '<section class="card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">' +
+          '<h3 style="margin:0;font-size:16px;color:#331F5C">Signed TA Evaluations</h3>' +
+          '<span class="sp-self-visibility">Completed end-of-quarter TA evaluation PDFs</span>' +
+        '</div>';
+      if (!taEvals.length) {
+        html += '<p class="muted" style="margin:8px 0 0">Completed TA evaluation PDFs will appear here after both you and your instructor have signed.</p>';
+      } else {
+        html += '<table class="sp-self-table"><thead><tr><th>Quarter</th><th>Course</th><th>Instructor</th><th>Document</th></tr></thead><tbody>' +
+          taEvals.map(ev => {
+            const pdf = safeHref(ev.pdfUrl);
+            return '<tr>' +
+              '<td><strong>' + esc(ev.quarter || '—') + '</strong></td>' +
+              '<td><strong>' + esc(ev.courseCode || '—') + '</strong>' + (ev.courseTitle ? ('<br><span class="muted">' + esc(ev.courseTitle) + '</span>') : '') + '</td>' +
+              '<td>' + esc(ev.instructorName || '—') + '</td>' +
+              '<td>' + (pdf ? '<a href="' + esc(pdf) + '" target="_blank" rel="noopener noreferrer">Signed TA Evaluation PDF &#8599;</a>' : '<span class="muted">Completed</span>') + '</td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody></table>';
+      }
+      html += '</section>';
+
       // 5. Guaranteed Funding Summary
       const ledger = Array.isArray(p.fundingLedger) ? p.fundingLedger : [];
       html += '<section class="card">' +

@@ -42,10 +42,12 @@ function doGet(e) {
       if (!isAdmin_(eUser) && !isGpc_(eUser)) return roleGate_('gpa-todos', eUser);
       return page_('GpaTodosPage', 'Advising To-Dos', { viewerEmail: eUser, studentFilter: gprStudentFilterParam_(p) });
     }
-    if (['student', 'advisor', 'coordinator'].indexOf(view) !== -1) {
-      const homeTitle = view === 'coordinator' ? 'Grad Student Annual Review: Subfield Summary' : 'Grad Student Course Feedback (Read-Only)';
+    if (['student', 'advisor', 'faculty', 'instructor', 'coordinator'].indexOf(view) !== -1) {
+      const homeTitle = view === 'coordinator'
+        ? 'Grad Student Annual Review: Subfield Summary'
+        : ((view === 'faculty' || view === 'instructor') ? 'Faculty Hub · Open Items & Advisees' : 'Grad Student Course Feedback (Read-Only)');
       let nextFeedbackExpectation = '';
-      if (view === 'student' || view === 'advisor') {
+      if (view === 'student' || view === 'advisor' || view === 'faculty' || view === 'instructor') {
         try {
           const sd = gprStatusDates_(todayIso_());
           if (sd && sd.activeQuarterLabel && sd.feedbackRelease) {
@@ -1073,6 +1075,104 @@ function uwShellFooterHtml_(model) {
     '})();</script>';
 }
 
+/**
+ * Wave BB Part 2: Lightweight, zero-extra-read in-app "How to do this ?" plain-English help drawer
+ * for MyAnthGrad, Roster, and Release. Byte-identical across TA Allocation and Graduate Review.
+ */
+function uwShellHelpDrawerHtml_(focusPage) {
+  var pageKey = String(focusPage || 'launch').trim().toLowerCase();
+  var guides = [
+    { id: 'A1', kind: 'Annual', title: 'A1 · Check advisors and committees', when: 'Once each year in early winter.', steps: ['Open MyAnthGrad and click row A1.', 'Review students marked as missing an advisor or supervisory committee.', 'Click a student name to open their record on Students.', 'Use the MyGrad links on that record to check or update official listings, or send a Policy 3.7 notice.'], done: 'Zero active students appear with an unexpected missing advisor or committee.' },
+    { id: 'A2', kind: 'Annual', title: 'A2 · Set up a new academic year and update the student list', when: 'Once each year in winter before inviting faculty updates, and whenever refreshing continuing students.', steps: ['Open MyAnthGrad and pick the academic year at the top of the page.', 'Click row A2 to check key dates (faculty review, student apps, contract starts).', 'Click Update Students (MyGrad) — or open Roster and click Update Students (MyGrad) — then click the MyGrad Table Audit bookmarklet when MyGrad finishes loading.', 'Click Sync MyGrad IDs to connect direct student and transcript links.', 'Open the Funding Ledger Queue if any funding letters wait for verification.'], done: 'The student list freshness date says today and zero funding letters wait for review.' },
+    { id: 'A3', kind: 'Annual', title: 'A3 · Ask faculty for course updates', when: 'Late winter before publishing the yearly ASE Document.', steps: ['Open MyAnthGrad and click row A3.', 'Click Copy Announcement to copy the ready-to-send email for faculty.', 'Paste the email into your email program and send it to department faculty.', 'After the deadline, check the response count on row A3.'], done: 'Every planned TA course has a faculty response or confirmation.' },
+    { id: 'A4', kind: 'Annual', title: 'A4 · Edit and publish the ASE Document', when: 'Right after faculty finish task A3.', steps: ['Open MyAnthGrad, click row A4, and click Open ASE Document Editor.', 'Review each proposed faculty change and click Approve, Modify, or Reject.', 'Check the Curriculum Forecast panel at the top to make sure every planned TA course is listed.', 'Click Publish Official ASE Document to save the final copy and PDF.'], done: 'A green confirmation card shows the new published version number.' },
+    { id: 'A5', kind: 'Annual', title: 'A5 · Collect TA applications and verify funding letters', when: 'Early spring after publishing the ASE Document.', steps: ['Make sure the new academic year is set as the live year at the top of MyAnthGrad.', 'Click row A5 and click Copy Announcement, then send it to graduate students.', 'After the deadline, unfold row A5 to review submitted applications and funding letters.', 'Run the funding letter reader and verify any flagged letters in the verification queue.'], done: 'Every submitted guaranteed funding letter is marked verified.' },
+    { id: 'A6', kind: 'Annual', title: 'A6 · Rank applicants, assign TAs, and send annual offers', when: 'Spring after task A5 finishes.', steps: ['Open MyAnthGrad, click row A6, and click Preview ASE Ranking to inspect proposed assignments.', 'Open Workbench and review Course Fill & Ranked Pool and Assignments.', 'Edit any course or TA row as needed and click Save (look for the green confirmation toast).', 'Click Send Annual Offers on Workbench, review each student row, and send.'], done: 'Every guaranteed-funding student has an accepted or resolved offer and all needed slots are assigned.' },
+    { id: 'A7', kind: 'Annual', title: 'A7 · Run the Annual Review of graduate students', when: 'Spring quarter each year.', steps: ['Open MyAnthGrad and unfold row A7 to see every student\'s review status.', 'Click any student row (or open Annual Review in the top bar) to read advisor drafts and feedback.', 'Complete the five pre-release checks on each review card and click Save.', 'Click Release the letter to email the finalized review letter to the student and advisor.'], done: 'Every active student\'s annual review is marked Completed.' },
+    { id: 'Q1', kind: 'Quarterly', title: 'Q1 · Send quarterly course notices and timesheets', when: '2 to 4 weeks before each quarter begins.', steps: ['Open MyAnthGrad and unfold row Q1 to check this quarter\'s TA assignments.', 'Open Workbench, filter to the quarter, and click Update from Time Schedule if meeting times or instructors are blank.', 'Check the ready rows and click Send Course Notices (each TA automatically receives a private weekly timesheet copy).'], done: 'Every TA for the quarter shows Accepted (or Offer Sent waiting on reply).' },
+    { id: 'Q2', kind: 'Quarterly', title: 'Q2 · Complete start-of-quarter TA Job Descriptions', when: 'Right after TAs accept their quarterly course assignment, before classes start.', steps: ['Once a TA accepts in Q1, the instructor automatically receives a personal link to the 30-item Job Description form.', 'Open Workbench → Job Descriptions to see which forms are still waiting on the instructor or TA.', 'Click JD Invite on any row if an instructor or TA needs a fresh link.'], done: 'Every TA for the quarter shows Completed with a signed PDF archived.' },
+    { id: 'Q3', kind: 'Quarterly', title: 'Q3 · Run the Mid-Quarter TA Check-In', when: 'Around Week 5 of Autumn, Winter, and Spring.', steps: ['Open MyAnthGrad and click row Q3.', 'Review or edit the invite wording, then click Send Mid-Quarter Check-In Invites.', 'Open Workbench → Mid-Quarter Check-Ins to read responses and follow up with any TA who requested a check-in.'], done: 'Responses are reviewed and any requested follow-ups are noted.' },
+    { id: 'Q4', kind: 'Quarterly', title: 'Q4 · Collect and release instructor course feedback', when: 'Roster setup in Week 1–2; feedback collection late quarter; release after grades.', steps: ['Open Roster in the top bar and select the current quarter.', 'Click Update Students (MyGrad) once per quarter, then Get MyGrad Registrations and Get Time Schedule Sections (clicking the matching bookmarklet in each tab).', 'Click Preview (read-only check), then Import to save the course pages (nothing is emailed yet).', 'Fill any missing instructor emails, check the table under Check before launch, and click Launch course feedback.', 'After instructors submit, open Release in the top bar, check each comment (✓ Passes the check or Return to the instructor), and click Release this quarter\'s comments.'], done: 'All submitted course feedback comments for the quarter are checked and marked Released.' },
+    { id: 'Q5', kind: 'Quarterly', title: 'Q5 · Run end-of-quarter TA Evaluations', when: 'Final weeks of Autumn, Winter, and Spring.', steps: ['Open MyAnthGrad and unfold row Q5 to see this quarter\'s TA evaluations.', 'Click Push Confirmed Assignments to send this quarter\'s TAs into the TA Evaluation system.', 'Check the quarter end date and stage deadlines if needed, then click Launch Pending Evaluations.', 'After instructors and TAs sign, click Sync Signed PDFs Back to attach PDFs to student records.'], done: 'All TA evaluations for the quarter show Completed with signed PDFs synced.' }
+  ];
+  var focusIds = pageKey === 'roster' ? ['Q4', 'A2'] : (pageKey === 'release' ? ['Q4', 'A7'] : []);
+  var sorted = guides.slice().sort(function (a, b) {
+    var af = focusIds.indexOf(a.id) !== -1 ? 0 : 1;
+    var bf = focusIds.indexOf(b.id) !== -1 ? 0 : 1;
+    if (af !== bf) return af - bf;
+    return 0;
+  });
+  var cardsHtml = sorted.map(function (g) {
+    var isFocus = focusIds.indexOf(g.id) !== -1;
+    var hay = (g.id + ' ' + g.kind + ' ' + g.title + ' ' + g.when + ' ' + g.steps.join(' ') + ' ' + g.done).toLowerCase();
+    return '<details class="uw-help-item' + (isFocus ? ' is-focus' : '') + '" data-uw-help-hay="' + uwShellEsc_(hay) + '"' + (isFocus ? ' open' : '') + '>' +
+      '<summary>' +
+        '<span class="uw-help-badge ' + (g.kind === 'Quarterly' ? 'qtr' : 'ann') + '">' + uwShellEsc_(g.kind) + '</span>' +
+        '<span class="uw-help-title">' + uwShellEsc_(g.title) + '</span>' +
+        (isFocus ? '<span class="uw-help-here">For this page</span>' : '') +
+      '</summary>' +
+      '<div class="uw-help-body">' +
+        '<p class="uw-help-when"><strong>When:</strong> ' + uwShellEsc_(g.when) + '</p>' +
+        '<ol class="uw-help-steps">' + g.steps.map(function (s) { return '<li>' + uwShellEsc_(s) + '</li>'; }).join('') + '</ol>' +
+        '<p class="uw-help-done"><strong>You are done when:</strong> ' + uwShellEsc_(g.done) + '</p>' +
+      '</div>' +
+    '</details>';
+  }).join('');
+
+  return '<style id="uwHelpDrawerCss">' +
+    '.uw-help-backdrop{position:fixed;inset:0;z-index:99992;background:rgba(17,24,39,.42);display:flex;justify-content:flex-end}' +
+    '.uw-help-backdrop[hidden]{display:none}' +
+    '.uw-help-panel{width:100%;max-width:520px;height:100%;background:#fff;box-shadow:-12px 0 32px rgba(15,23,42,.22);display:flex;flex-direction:column;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1F2933}' +
+    '.uw-help-hdr{background:#4B2E83;color:#fff;padding:14px 18px;border-bottom:3px solid #85754D;display:flex;align-items:center;justify-content:space-between;gap:10px}' +
+    '.uw-help-hdr h2{margin:0;font-size:17px;font-weight:700;color:#fff}' +
+    '.uw-help-hdr p{margin:2px 0 0;font-size:12px;color:rgba(255,255,255,.86)}' +
+    '.uw-help-close{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:5px 11px;font-size:12.5px;font-weight:600;cursor:pointer;margin:0}' +
+    '.uw-help-close:hover{background:rgba(255,255,255,.28)}' +
+    '.uw-help-tools{padding:12px 18px 10px;border-bottom:1px solid #E5E7EB;background:#F8F8FA}' +
+    '.uw-help-search{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #C9C3D8;border-radius:4px;font:inherit;font-size:13.5px;background:#fff;color:#1F2933}' +
+    '.uw-help-list{flex:1;overflow-y:auto;padding:12px 18px 24px}' +
+    '.uw-help-item{border:1px solid #DCD8E6;border-radius:6px;background:#fff;margin-bottom:9px}' +
+    '.uw-help-item.is-focus{border-left:4px solid #4B2E83;background:#FCFBFD}' +
+    '.uw-help-item summary{cursor:pointer;padding:10px 12px;font-size:13.5px;font-weight:600;color:#1F2933;display:flex;align-items:center;gap:7px;flex-wrap:wrap;list-style:none}' +
+    '.uw-help-item summary::-webkit-details-marker{display:none}' +
+    '.uw-help-item summary::before{content:"▸";color:#4B2E83;font-size:12px;margin-right:2px}' +
+    '.uw-help-item[open] summary::before{content:"▾"}' +
+    '.uw-help-badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}' +
+    '.uw-help-badge.ann{background:#F5F2F9;color:#4B2E83;border:1px solid #D4CBE4}' +
+    '.uw-help-badge.qtr{background:#EDF6F0;color:#1B5E38;border:1px solid #C2DFCE}' +
+    '.uw-help-here{margin-left:auto;font-size:11px;font-weight:600;color:#4B2E83;background:#F5F2F9;padding:1px 6px;border-radius:3px}' +
+    '.uw-help-body{padding:2px 14px 12px 26px;font-size:13px;line-height:1.5;border-top:1px solid #F0EDF6}' +
+    '.uw-help-when{margin:8px 0 6px;color:#374151}' +
+    '.uw-help-steps{margin:6px 0 8px;padding-left:18px}' +
+    '.uw-help-steps li{margin:4px 0}' +
+    '.uw-help-done{margin:6px 0 0;color:#1B5E38;background:#F3FAF5;border-left:3px solid #1B5E38;padding:6px 9px;border-radius:3px;font-size:12.5px}' +
+    '@media print{.uw-help-backdrop{display:none !important}}' +
+  '</style>' +
+  '<div id="uwHelpBackdrop" class="uw-help-backdrop uw-no-print" role="dialog" aria-modal="true" aria-labelledby="uwHelpTitle" hidden>' +
+    '<div class="uw-help-panel">' +
+      '<div class="uw-help-hdr">' +
+        '<div><h2 id="uwHelpTitle">How to do this (Plain-English Guide)</h2><p>Step-by-step instructions for every annual and quarterly task.</p></div>' +
+        '<button type="button" class="uw-help-close" id="uwHelpCloseBtn" aria-label="Close help guide">Close</button>' +
+      '</div>' +
+      '<div class="uw-help-tools">' +
+        '<input type="search" id="uwHelpSearch" class="uw-help-search" placeholder="Search tasks (e.g., MyGrad, feedback, timesheet, offer, annual)..." aria-label="Search how-to guides">' +
+      '</div>' +
+      '<div class="uw-help-list" id="uwHelpList">' + cardsHtml + '</div>' +
+    '</div>' +
+  '</div>' +
+  '<script id="uwHelpDrawerScript">(function(){' +
+    'var prevEl=null;' +
+    'function el(id){return document.getElementById(id);}' +
+    'function openHelp(){var bd=el("uwHelpBackdrop");if(!bd)return;prevEl=document.activeElement;bd.hidden=false;var s=el("uwHelpSearch");if(s){s.value="";filterHelp("");try{s.focus();}catch(e){}}}' +
+    'function closeHelp(){var bd=el("uwHelpBackdrop");if(!bd||bd.hidden)return;bd.hidden=true;if(prevEl&&typeof prevEl.focus==="function"){try{prevEl.focus();}catch(e){}}}' +
+    'function filterHelp(q){var term=String(q||"").trim().toLowerCase();var list=el("uwHelpList");if(!list)return;Array.prototype.forEach.call(list.querySelectorAll(".uw-help-item"),function(d){var hay=d.getAttribute("data-uw-help-hay")||"";var ok=!term||hay.indexOf(term)!==-1;d.style.display=ok?"":"none";if(term&&ok)d.open=true;});}' +
+    'window.uwOpenHowToDrawer=openHelp;' +
+    'document.addEventListener("click",function(ev){var t=ev.target;if(!t)return;if(t.id==="uwHelpCloseBtn"||t.id==="uwHelpBackdrop"){closeHelp();}});' +
+    'document.addEventListener("input",function(ev){if(ev.target&&ev.target.id==="uwHelpSearch")filterHelp(ev.target.value);});' +
+    'document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){var bd=el("uwHelpBackdrop");if(bd&&!bd.hidden){ev.preventDefault();closeHelp();}}});' +
+  '})();</script>';
+}
+
 /* === UW SHARED SHELL: END === */
 
 /* The top banner for a Graduate Review admin page.
@@ -1397,4 +1497,250 @@ function submitIssueReport(payload) {
   }
 
   return { ok: true, sentTo: gpcName, sentToEmail: gpcEmail };
+}
+
+/* ============================================================
+   Wave BB Part 2: Unified Faculty "My Open Items" Hub
+   Aggregates only the signed-in faculty member's own pending items across:
+   Course Feedback, Annual Reviews / MA Check-Ins, TA Job Descriptions,
+   TA Evaluations, and Annual Faculty Course Updates.
+   ============================================================ */
+function gprFmtHumanDate_(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (!m) return s;
+  var mo = parseInt(m[2], 10), dy = parseInt(m[3], 10);
+  var abbr = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) ? (abbr[mo - 1] + ' ' + dy + ', ' + m[1]) : s;
+}
+
+function gprEmailListHas_(raw, targetLower) {
+  if (!raw || !targetLower) return false;
+  var parts = String(raw).toLowerCase().split(/[,;\s]+/).filter(Boolean);
+  return parts.indexOf(targetLower) !== -1;
+}
+
+function buildFacultyOpenItemsPayload_(viewerEmail, src) {
+  var email = String(viewerEmail || '').trim().toLowerCase();
+  var s = src || {};
+  var items = [];
+  var appBase = String(s.appUrl || '').trim().replace(/\/+$/, '');
+  var taBase = String(s.taAppUrl || '').trim().replace(/\/+$/, '');
+  var taEvalBase = String(s.taEvalWebAppUrl || '').trim().replace(/\/+$/, '');
+  var todayIso = String(s.todayIso || '').trim();
+
+  var studentNames = {};
+  (s.students || []).forEach(function (st) {
+    var em = String((st && (st.Email || st.Student_Email)) || '').trim().toLowerCase();
+    if (em) studentNames[em] = String(st.Name || st.Student_Name || em).trim();
+  });
+
+  // 1. Open Course Feedback pages
+  (s.feedbackRequests || []).forEach(function (r) {
+    if (!gprEmailListHas_(r && r.Instructor_Emails, email)) return;
+    var st = String(r.Status || '').trim().toUpperCase();
+    if (['SUBMITTED', 'CLOSED', 'CANCELLED', 'NOT_STARTED'].indexOf(st) !== -1) return;
+    var tok = String(r.Secure_Token || '').trim();
+    if (!tok || !appBase) return;
+    var due = gprFmtHumanDate_(r.Due_Date);
+    items.push({
+      system: 'Course Feedback',
+      badge: 'cf',
+      label: 'Submit Course Feedback for ' + String(r.Offering || r.Request_Key || 'your course').trim(),
+      detail: [String(r.Quarter || '').trim(), due ? ('Due ' + due) : ''].filter(Boolean).join(' · '),
+      href: appBase + '?f=' + encodeURIComponent(tok)
+    });
+  });
+
+  // 2. Open Annual Reviews & MA Check-Ins (advisor stage)
+  (s.reviews || []).forEach(function (r) {
+    if (!gprEmailListHas_(r && r.Advisor_Emails, email) && !gprEmailListHas_(r && r.Chair_Email, email)) return;
+    var st = String(r.Status || '').trim().toUpperCase();
+    if (st !== 'ADVISOR_PENDING') return;
+    var tok = String(r.Secure_Token || '').trim();
+    if (!tok || !appBase) return;
+    var stuEm = String(r.Student_Email || '').trim().toLowerCase();
+    var stuName = studentNames[stuEm] || stuEm || 'advisee';
+    var rtype = String(r.Type || 'ANNUAL').trim().toUpperCase();
+    var prog = String(r.Program || '').trim().toUpperCase();
+    var isMa = rtype === 'INTERIM' && prog === 'MA';
+    var due = gprFmtHumanDate_(r.Due_Date);
+    items.push({
+      system: 'Annual Review',
+      badge: 'annual',
+      label: (isMa ? 'Complete MA Check-In' : (rtype === 'INTERIM' ? 'Complete Interim Check-In' : 'Complete Annual Review')) + ' for ' + stuName,
+      detail: [r.Cycle ? ('Cycle ' + String(r.Cycle).trim()) : '', due ? ('Due ' + due) : ''].filter(Boolean).join(' · '),
+      href: appBase + '?t=' + encodeURIComponent(tok)
+    });
+  });
+
+  // 3. Unsigned TA Job Descriptions (instructor stage)
+  var asgById = {};
+  (s.taAssignments || []).forEach(function (a) {
+    var aid = String((a && a.Assignment_ID) || '').trim();
+    if (aid) asgById[aid] = a;
+  });
+  (s.taJobDescriptions || []).forEach(function (jd) {
+    var aid = String((jd && jd.Assignment_ID) || '').trim();
+    var asg = asgById[aid] || {};
+    var instrEm = String(jd.Instructor_Email || asg.Instructor_Email || '').trim().toLowerCase();
+    if (!gprEmailListHas_(instrEm, email)) return;
+    var st = String(jd.Status || '').trim().toUpperCase();
+    if (st !== 'INSTRUCTOR_PENDING' && st !== 'DRAFT' && st !== 'SENT') return;
+    var tok = String(jd.Instructor_Token || jd.Token || jd.Secure_Token || '').trim();
+    if (!tok || !taBase) return;
+    var code = String(jd.Course_Code || asg.Course_Code || 'TA course').trim();
+    var taName = String(jd.TA_Name || asg.TA_Name || '').trim();
+    var qtr = String(jd.Quarter || asg.Quarter || '').trim();
+    items.push({
+      system: 'TA Job Description',
+      badge: 'ta',
+      label: 'Complete TA Job Description for ' + code + (taName ? (' (' + taName + ')') : ''),
+      detail: qtr || 'Action needed',
+      href: taBase + '?view=job-description&token=' + encodeURIComponent(tok)
+    });
+  });
+
+  // 4. Open TA Evaluations (prof eval or final sign-off)
+  (s.taEvaluations || []).forEach(function (ev) {
+    var instrEm = String((ev && (ev.Instructor_Email || ev.Prof_Email)) || '').trim().toLowerCase();
+    if (!gprEmailListHas_(instrEm, email)) return;
+    var st = String(ev.Status || '').trim().toUpperCase();
+    if (st !== 'PROF_EVAL_PENDING' && st !== 'PROF_SIGN_PENDING') return;
+    var tok = String(ev.Secure_Token || '').trim();
+    if (!tok || !taEvalBase) return;
+    var code = String(ev.Course_Code || 'TA course').trim();
+    var taName = String(ev.TA_Name || '').trim();
+    var term = String(ev.Term || '').trim();
+    items.push({
+      system: 'TA Evaluation',
+      badge: 'ta',
+      label: (st === 'PROF_SIGN_PENDING' ? 'Final sign-off on TA Evaluation for ' : 'Complete TA Evaluation for ') + code + (taName ? (' (' + taName + ')') : ''),
+      detail: term || 'Action needed',
+      href: taEvalBase + '?token=' + encodeURIComponent(tok)
+    });
+  });
+
+  // 5. Annual Faculty Course Updates (when faculty review window is open)
+  if (taBase && s.activeTaCycle) {
+    var cyc = s.activeTaCycle;
+    var openIso = String(cyc.Faculty_Review_Open || '').trim().slice(0, 10);
+    var dueIso = String(cyc.Faculty_Review_Due || '').trim().slice(0, 10);
+    var inWindow = openIso && dueIso && todayIso && todayIso >= openIso && todayIso <= dueIso;
+    if (inWindow) {
+      var matchesCourse = (s.taCourses || []).some(function (c) {
+        return gprEmailListHas_(c && (c.Lead_Instructors || c.Instructor_Email || c.Faculty_Emails), email);
+      });
+      if (matchesCourse) {
+        items.push({
+          system: 'Course Update',
+          badge: 'ta',
+          label: 'Review your TA courses for ' + String(cyc.Cycle_ID || 'the upcoming academic year').trim(),
+          detail: 'Due ' + gprFmtHumanDate_(dueIso),
+          href: taBase + '?view=faculty-update'
+        });
+      }
+    }
+  }
+
+  return {
+    viewerEmail: email,
+    openItems: items,
+    taAppUrl: taBase
+  };
+}
+
+function gprReadExternalRowsSafe_(ssId, tabName) {
+  if (!ssId || !tabName) return [];
+  try {
+    if (typeof Sheets !== 'undefined' && Sheets.Spreadsheets && Sheets.Spreadsheets.Values) {
+      var resp = Sheets.Spreadsheets.Values.get(ssId, "'" + tabName.replace(/'/g, "''") + "'!A1:ZZ");
+      var vals = (resp && resp.values) || [];
+      if (vals.length < 2) return [];
+      var hdr = vals[0].map(function (h) { return String(h || '').trim(); });
+      return vals.slice(1).map(function (r) {
+        var obj = {};
+        hdr.forEach(function (h, i) { if (h) obj[h] = r[i] == null ? '' : r[i]; });
+        return obj;
+      });
+    }
+    var ss = SpreadsheetApp.openById(ssId);
+    var sh = ss.getSheetByName(tabName);
+    if (!sh || sh.getLastRow() < 2) return [];
+    var data = sh.getDataRange().getValues();
+    var hRow = data.shift().map(function (h) { return String(h || '').trim(); });
+    return data.map(function (r) {
+      var obj = {};
+      hRow.forEach(function (h, i) { if (h) obj[h] = r[i] == null ? '' : r[i]; });
+      return obj;
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function myFacultyOpenItems() {
+  var email = activeEmail_();
+  if (!email || !/@uw\.edu$/i.test(email)) throw new Error('Sign in with your @uw.edu account.');
+  var cfg = C_();
+  var S = cfg.SHEETS;
+  var taBase = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
+    ? ADV_TA_APP_BASE_URL_
+    : (typeof ROSTER_TA_ALLOC_WEB_APP_URL_ !== 'undefined' ? ROSTER_TA_ALLOC_WEB_APP_URL_ : '');
+  var taSsId = (typeof ROSTER_TA_ALLOC_SPREADSHEET_ID_ !== 'undefined' && ROSTER_TA_ALLOC_SPREADSHEET_ID_) || '';
+
+  var students = [];
+  var feedbackRequests = [];
+  var reviews = [];
+  try { students = readTable_(S.STUDENTS) || []; } catch (_) {}
+  try { feedbackRequests = readTable_(S.REQUESTS) || []; } catch (_) {}
+  try { reviews = readTable_(S.REVIEWS) || []; } catch (_) {}
+
+  var taAssignments = [];
+  var taJobDescriptions = [];
+  var taCourses = [];
+  var activeTaCycle = null;
+  var taEvaluations = [];
+  var taEvalWebAppUrl = '';
+
+  if (taSsId) {
+    try {
+      var taSettingsRows = gprReadExternalRowsSafe_(taSsId, 'Settings');
+      var taSettings = {};
+      taSettingsRows.forEach(function (r) {
+        var k = String(r.Key || r.Setting || '').trim();
+        if (k) taSettings[k] = String(r.Value || '').trim();
+      });
+      var activeCid = taSettings.ACTIVE_CYCLE_ID || '';
+      taJobDescriptions = gprReadExternalRowsSafe_(taSsId, 'Job_Descriptions');
+      taAssignments = gprReadExternalRowsSafe_(taSsId, 'Assignments');
+      var cycles = gprReadExternalRowsSafe_(taSsId, 'Cycles');
+      activeTaCycle = cycles.find(function (c) { return activeCid && String(c.Cycle_ID || '').trim() === activeCid; }) ||
+        cycles.find(function (c) { return String(c.Status || '').trim().toUpperCase() === 'ACTIVE'; }) || null;
+      if (activeTaCycle) {
+        taCourses = gprReadExternalRowsSafe_(taSsId, 'Courses');
+      }
+      var taEvalSsId = taSettings.TA_EVAL_SPREADSHEET_ID || '';
+      var taEvalTab = taSettings.TA_EVAL_SHEET_NAME || 'TA_Evaluations';
+      taEvalWebAppUrl = taSettings.TA_EVAL_WEB_APP_URL || '';
+      if (taEvalSsId && taEvalWebAppUrl) {
+        taEvaluations = gprReadExternalRowsSafe_(taEvalSsId, taEvalTab);
+      }
+    } catch (_) {}
+  }
+
+  return buildFacultyOpenItemsPayload_(email, {
+    appUrl: cfg.APP_URL || '',
+    taAppUrl: taBase,
+    taEvalWebAppUrl: taEvalWebAppUrl,
+    todayIso: typeof todayIso_ === 'function' ? todayIso_() : new Date().toISOString().slice(0, 10),
+    students: students,
+    feedbackRequests: feedbackRequests,
+    reviews: reviews,
+    taAssignments: taAssignments,
+    taJobDescriptions: taJobDescriptions,
+    taEvaluations: taEvaluations,
+    activeTaCycle: activeTaCycle,
+    taCourses: taCourses
+  });
 }

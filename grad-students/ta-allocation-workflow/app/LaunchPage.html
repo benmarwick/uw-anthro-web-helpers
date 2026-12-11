@@ -1226,6 +1226,7 @@
         </div>
       </div>
       <div class="uw-page-hdr-actions">
+        <button id="btnHowToHelp" type="button" class="uw-page-hdr-btn" onclick="if(window.uwOpenHowToDrawer)window.uwOpenHowToDrawer('launch')" data-tip="Open plain-English step-by-step instructions for every annual and quarterly task." aria-label="Open plain-English how-to guide">How to do this ?</button>
         <button id="refreshStatusBtn" type="button" class="uw-page-hdr-btn is-primary" onclick="loadDashboard()" data-tip="Reloads the counts, roster dates and sync times on this page. Assignments also move on from accepted to active to completed when their dates pass." aria-label="Reload the counts and sync times on this page">Refresh <span id="refreshStatusAge" style="opacity:.75;font-weight:500"></span></button>
       </div>
     </div>
@@ -6327,6 +6328,7 @@
     updateRefreshButtonFreshness('');
     loadDashboard();
   </script>
+  <?!= typeof uwShellHelpDrawerHtml_ === 'function' ? uwShellHelpDrawerHtml_('launch') : '' ?>
   <?!= renderTaFooter_(typeof viewName !== 'undefined' ? viewName : 'launch', typeof cycleId !== 'undefined' ? cycleId : '', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
   <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
 </body>

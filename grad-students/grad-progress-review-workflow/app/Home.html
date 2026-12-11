@@ -23,6 +23,15 @@
     .print-btn:hover:not(:disabled) { background: rgba(255,255,255,0.24); color: #fff; }
     .top-link-btn { display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 4px; background: var(--theme); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
     .top-link-btn:hover { filter: brightness(0.92); }
+    .fac-hub-card { border: 1px solid #d4cbe4; border-left: 4px solid #4B2E83; border-radius: 6px; background: #fff; padding: 14px 16px; margin: 12px 0 16px; }
+    .fac-hub-list { list-style: none; margin: 10px 0 0; padding: 0; }
+    .fac-hub-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #ece8f3; }
+    .fac-hub-list li:first-child { border-top: 0; padding-top: 2px; }
+    .fac-sys-tag { display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; margin-right: 6px; vertical-align: middle; }
+    .fac-sys-tag.cf { background: #edf6f0; color: #1e5631; border: 1px solid #c2dfce; }
+    .fac-sys-tag.annual { background: #eef3f9; color: #1b365d; border: 1px solid #c2d4ea; }
+    .fac-sys-tag.ta { background: #f5f2f9; color: #4B2E83; border: 1px solid #d4cbe4; }
+    .fac-caught-up { background: #edf6f0; border: 1px solid #c2dfce; border-left: 4px solid #1b5e38; border-radius: 6px; padding: 11px 14px; margin: 12px 0 16px; font-size: 13.5px; color: #1b5e38; }
     @media print { .no-print, .home-toolbar, .jump-chips { display: none !important; } header.top { border-bottom: 2px solid #000; } }
   </style>
 </head>
@@ -138,19 +147,53 @@
       }
       main.innerHTML = h;
     }).catch(fail);
-  } else if (DATA.view === 'advisor') {
+  } else if (DATA.view === 'advisor' || DATA.view === 'faculty' || DATA.view === 'instructor') {
+    var isFacultyHub = DATA.view === 'faculty' || DATA.view === 'instructor';
     document.body.className = 'theme-cf';
-    document.title = "Grad Student Course Feedback (Advisees' View) · UW Anthropology";
-    document.getElementById('eyebrow').textContent = 'UW Anthropology · Graduate Student Course Feedback';
-    document.getElementById('title').textContent = "Your Advisees' Graduate Student Course Feedback";
-    document.getElementById('sub').textContent = 'Read-only coursework notes from class instructors · Your role: Faculty Advisor';
-    call('adviseesCourseFeedback').then(function (list) {
+    document.title = isFacultyHub ? 'Faculty Open Items & Advisees · UW Anthropology' : "Grad Student Course Feedback (Advisees' View) · UW Anthropology";
+    document.getElementById('eyebrow').textContent = isFacultyHub ? 'UW Anthropology · Faculty Hub' : 'UW Anthropology · Graduate Student Course Feedback';
+    document.getElementById('title').textContent = isFacultyHub ? 'Your Open Items & Advisees' : "Your Advisees' Graduate Student Course Feedback";
+    document.getElementById('sub').textContent = isFacultyHub
+      ? 'Open forms across TA Allocation, TA Evaluations, Course Feedback, and Annual Reviews · Your role: Faculty'
+      : 'Read-only coursework notes from class instructors · Your role: Faculty Advisor';
+
+    function renderFacultyOpenItemsHtml(hub) {
+      var items = (hub && Array.isArray(hub.openItems)) ? hub.openItems : [];
+      if (!items.length) {
+        return '<div class="fac-caught-up no-print" role="status"><strong>&#10003; You\'re all caught up</strong> — no open faculty items across Course Feedback, TA Job Descriptions, TA Evaluations, or Annual Reviews need your action right now.</div>';
+      }
+      return '<section class="fac-hub-card no-print" aria-label="Your open items across UW Anthropology">' +
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">' +
+          '<h2 style="margin:0;font-size:16px;color:#331F5C">Your open items across UW Anthropology</h2>' +
+          '<span class="muted" style="font-size:12px">' + items.length + ' ' + (items.length === 1 ? 'item needs' : 'items need') + ' your attention</span>' +
+        '</div>' +
+        '<ul class="fac-hub-list">' +
+          items.map(function (it) {
+            var badgeCls = it.badge === 'annual' ? 'annual' : (it.badge === 'cf' ? 'cf' : 'ta');
+            var href = /^https:\/\//i.test(String(it.href || '')) ? String(it.href) : '';
+            return '<li>' +
+              '<div><span class="fac-sys-tag ' + badgeCls + '">' + esc(it.system || 'Action') + '</span><strong>' + esc(it.label) + '</strong>' +
+              (it.detail ? (' <span class="muted">&middot; ' + esc(it.detail) + '</span>') : '') + '</div>' +
+              (href ? '<a class="top-link-btn" style="background:#4B2E83" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">Open &rarr;</a>' : '') +
+            '</li>';
+          }).join('') +
+        '</ul>' +
+      '</section>';
+    }
+
+    Promise.all([
+      call('adviseesCourseFeedback').catch(function () { return []; }),
+      call('myFacultyOpenItems').catch(function () { return { openItems: [] }; })
+    ]).then(function (res) {
+      var list = Array.isArray(res[0]) ? res[0] : [];
+      var hub = res[1] || { openItems: [] };
+      var hubHtml = renderFacultyOpenItemsHtml(hub);
       var intro = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Advisor View (Read-Only)</div>' +
-        '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes written by your advisees\' class instructors. No form needs to be filled out on this page.</p></div>' +
-        '<div class="scope-col not-this"><h3>Separate systems (not an action form)</h3><p>This is separate from TA / Academic Student Employee (ASE) employment evaluations (purple system) and separate from your spring Graduate Student Annual Review advisor evaluation (deep navy system).</p></div></div></div>';
+        '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes written by your advisees\' class instructors. No form needs to be filled out in this section.</p></div>' +
+        '<div class="scope-col not-this"><h3>Open action links above</h3><p>Any open TA Job Descriptions, Course Feedback pages, TA Evaluations, or Spring Annual Reviews assigned to you appear in the card above.</p></div></div></div>';
       if (!list.length) {
         var advNextNote = DATA.nextFeedbackExpectation ? (' ' + esc(DATA.nextFeedbackExpectation)) : '';
-        main.innerHTML = intro + '<p class="muted">No course feedback has been released for your advisees yet.' + advNextNote + '</p>';
+        main.innerHTML = hubHtml + intro + '<p class="muted">No course feedback has been released for your advisees yet.' + advNextNote + '</p>';
         return;
       }
       var toolbar = '<div class="home-toolbar no-print">' +
@@ -164,7 +207,7 @@
         return '<section class="card" id="adv_' + i + '" data-adv-card="' + i + '" data-hay="' + esc(hay) + '"><h2 style="margin-top:0">' + esc(a.name) + '</h2>' +
           (a.quarters || []).map(function (q) { return '<h3>' + esc(q.quarter) + '</h3>' + recordHtml(q.record); }).join('') + '</section>';
       }).join('');
-      main.innerHTML = intro + toolbar + '<div id="advList">' + blocks + '</div>';
+      main.innerHTML = hubHtml + intro + toolbar + '<div id="advList">' + blocks + '</div>';
       var inp = document.getElementById('advSearch');
       inp.addEventListener('input', function () {
         var term = inp.value.trim().toLowerCase();

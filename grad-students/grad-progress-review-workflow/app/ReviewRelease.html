@@ -43,6 +43,7 @@
       <span id="releaseInfo" class="uw-page-hdr-sub"></span>
     </div>
     <div class="uw-page-hdr-actions no-print">
+      <button type="button" id="btnHowToHelp" class="uw-page-hdr-btn" onclick="if(window.uwOpenHowToDrawer)window.uwOpenHowToDrawer('release')" data-tip="Open plain-English step-by-step instructions for checking and releasing course feedback." aria-label="Open plain-English how-to guide">How to do this ?</button>
       <button type="button" id="btnPrintRelease" class="uw-page-hdr-btn" onclick="if(typeof uwPrintPage==='function')uwPrintPage('Course Feedback Release','Confidential: FERPA');else window.print()">Print / Save PDF</button>
     </div>
   </div>
@@ -1191,6 +1192,7 @@
   if (q()) load(false);
 </script>
 <?!= getGprLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
+  <?!= typeof uwShellHelpDrawerHtml_ === 'function' ? uwShellHelpDrawerHtml_('release') : '' ?>
   <?!= renderGprFooter_('release', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
 </body>
 </html>

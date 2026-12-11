@@ -5046,6 +5046,7 @@ function buildMyStudentProfile_() {
       CONFIG.TABS.STUDENT_TA_HISTORY,
       CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL,
       CONFIG.TABS.JOB_DESCRIPTIONS,
+      CONFIG.TABS.MID_QUARTER_CHECKINS,
       CONFIG.TABS.COURSES,
       CONFIG.TABS.CYCLES
     ].filter(Boolean);
@@ -5087,6 +5088,7 @@ function buildMyStudentProfile_() {
   let grStudent = null;
   let grFeedback = [];
   let grReviews = [];
+  const grOpenReviews = [];
   try {
     const grData = typeof readGradReviewPublicTables_ === 'function'
       ? readGradReviewPublicTables_(settings, { includeReviews: true, includeFeedback: true, includeRecords: false })
@@ -5109,20 +5111,34 @@ function buildMyStudentProfile_() {
           releasedAt: String(f.Released_At || '').trim().slice(0, 10)
         };
       });
-      // Only COMPLETED or STUDENT_ACK_PENDING reviews (never pre-release ratings or calibration/Confidential notes).
-      grReviews = (grData.reviews || []).filter(function (r) {
-        if (String(r.Student_Email || '').trim().toLowerCase() !== emailLower) return false;
+      // Only COMPLETED or STUDENT_ACK_PENDING reviews in history (never pre-release ratings or calibration/Confidential notes).
+      (grData.reviews || []).forEach(function (r) {
+        if (String(r.Student_Email || '').trim().toLowerCase() !== emailLower) return;
         const st = String(r.Status || '').trim().toUpperCase();
-        return st === 'COMPLETED' || st === 'STUDENT_ACK_PENDING';
-      }).map(function (r) {
-        const pdfId = String(r.PDF_File_ID || '').trim();
-        return {
-          cycleYear: String(r.Cycle_Year || '').trim(),
-          reviewType: String(r.Review_Type || 'ANNUAL').trim(),
-          status: String(r.Status || '').trim(),
-          completedAt: String(r.Completed_At || r.Letter_Released_At || '').trim().slice(0, 10),
-          pdfUrl: pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : ''
-        };
+        const cy = String(r.Cycle || r.Cycle_Year || '').trim();
+        const rtype = String(r.Type || r.Review_Type || 'ANNUAL').trim();
+        const prog = String(r.Program || '').trim().toUpperCase();
+        const stuTok = String(r.Secure_Token || r.Student_Token || '').trim();
+        if (st === 'COMPLETED' || st === 'STUDENT_ACK_PENDING') {
+          const pdfId = String(r.Final_PDF_ID || r.PDF_File_ID || '').trim();
+          grReviews.push({
+            cycleYear: cy,
+            reviewType: rtype,
+            status: String(r.Status || '').trim(),
+            completedAt: String(r.Updated_At || r.Completed_At || r.Letter_Released_At || '').trim().slice(0, 10),
+            pdfUrl: pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : ''
+          });
+        }
+        if (gradWebAppBase && stuTok && ['STUDENT_PENDING', 'STUDENT_REVISION_PENDING', 'STUDENT_ACK_PENDING'].indexOf(st) !== -1) {
+          const isMa = /MA/i.test(rtype) || (rtype === 'INTERIM' && prog === 'MA');
+          grOpenReviews.push({
+            label: st === 'STUDENT_ACK_PENDING'
+              ? ('Acknowledge your ' + (cy ? (cy + ' ') : '') + (isMa ? 'MA Check-In' : 'Annual Review') + ' letter')
+              : ('Complete your ' + (isMa ? 'MA Check-In' : 'Annual Progress Review')),
+            detail: cy ? ('Academic year ' + cy) : 'Action needed',
+            href: gradWebAppBase + '?t=' + encodeURIComponent(stuTok)
+          });
+        }
       });
     }
   } catch (_) {}
@@ -5216,16 +5232,88 @@ function buildMyStudentProfile_() {
     };
   });
 
+  // 7b. Own TA Evaluations (completed signed PDFs + open TA response links; strictly own rows)
+  const taEvaluations = [];
+  const openTaEvalActions = [];
+  const taEvalWebAppUrl = String((settings && settings.TA_EVAL_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.TA_EVAL_WEB_APP_URL) || '').trim().replace(/\/+$/, '');
+  try {
+    if (typeof readExternalTaEvaluations_ === 'function') {
+      const extEvals = readExternalTaEvaluations_() || [];
+      extEvals.forEach(function (ev) {
+        const evTa = String((ev && (ev.TA_Email || ev.taEmail)) || '').trim().toLowerCase();
+        if (evTa !== emailLower) return;
+        const st = String((ev && (ev.Status || ev.status)) || '').trim().toUpperCase();
+        const code = String((ev && (ev.Course_Code || ev.courseCode)) || '').trim().toUpperCase();
+        const qtr = humanQuarter((ev && (ev.Term || ev.Quarter || ev.term)) || '');
+        const prof = String((ev && (ev.Prof_Name || ev.Instructor_Name || ev.profName)) || '').trim();
+        if (st === 'COMPLETED') {
+          const pdfFileId = String((ev && (ev.PDF_File_ID || ev.pdfFileId)) || '').trim();
+          const pdfUrl = String((ev && (ev.PDF_URL || ev.pdfUrl)) || '').trim() ||
+            (pdfFileId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfFileId) + '/view') : '');
+          taEvaluations.push({
+            evaluationId: String((ev && (ev.Evaluation_ID || ev.evaluationId)) || '').trim(),
+            quarter: qtr,
+            courseCode: code,
+            courseTitle: String(courseTitles[code] || '').trim(),
+            instructorName: prof,
+            status: 'COMPLETED',
+            pdfUrl: pdfUrl
+          });
+        } else if (st === 'TA_RESPONSE_PENDING' && taEvalWebAppUrl) {
+          const tok = String((ev && (ev.Secure_Token || ev.token)) || '').trim();
+          if (tok) {
+            openTaEvalActions.push({
+              label: 'Respond to your TA Evaluation' + (code ? (' (' + code + ')') : ''),
+              detail: qtr || 'Action needed',
+              href: taEvalWebAppUrl + '?token=' + encodeURIComponent(tok)
+            });
+          }
+        }
+      });
+    }
+  } catch (_) {}
+
+  // 7c. Open Mid-Quarter TA Check-Ins (strictly own INVITED rows not yet submitted)
+  const openCheckInActions = [];
+  if (CONFIG.TABS && CONFIG.TABS.MID_QUARTER_CHECKINS) {
+    readSafe(CONFIG.TABS.MID_QUARTER_CHECKINS).forEach(function (ci) {
+      if (!sameStudent(ci, ['TA_Email', 'Student_Email'])) return;
+      const st = String(ci.Status || '').trim().toUpperCase();
+      if (st === 'SUBMITTED' || st === 'REVIEWED' || String(ci.Submitted_At || '').trim()) return;
+      if (st === 'INVITED' || String(ci.Invited_At || '').trim() || String(ci.Token || '').trim()) {
+        const tok = String(ci.Token || '').trim();
+        const qtr = humanQuarter(ci.Quarter || '');
+        const code = String(ci.Course_Code || '').trim().toUpperCase();
+        openCheckInActions.push({
+          label: 'Submit Mid-Quarter TA Check-In' + (code ? (' (' + code + ')') : ''),
+          detail: qtr || 'Invited',
+          href: appUrl + '?view=mid-quarter-checkin' + (tok ? ('&token=' + encodeURIComponent(tok)) : '')
+        });
+      }
+    });
+  }
+
   // 8. Open Actions ("What's open for you right now")
   const openActions = [];
+  const seenActionHrefs = {};
+  const pushOpenAction = function (it) {
+    if (!it || !it.label) return;
+    const key = String(it.href || it.label).trim();
+    if (seenActionHrefs[key]) return;
+    seenActionHrefs[key] = true;
+    openActions.push(it);
+  };
   try {
     if (typeof getParticipantOpenItems_ === 'function') {
       const taItems = getParticipantOpenItems_(emailLower, settings) || [];
-      taItems.forEach(function (it) { openActions.push(it); });
+      taItems.forEach(pushOpenAction);
     }
   } catch (_) {}
+  openCheckInActions.forEach(pushOpenAction);
+  openTaEvalActions.forEach(pushOpenAction);
+  grOpenReviews.forEach(pushOpenAction);
   if (gradWebAppBase && grFeedback.length > 0) {
-    openActions.push({
+    pushOpenAction({
       label: 'Read your released Course Feedback',
       detail: grFeedback.length + ' released ' + (grFeedback.length === 1 ? 'entry' : 'entries'),
       href: gradWebAppBase + '?view=student'
@@ -5292,6 +5380,7 @@ function buildMyStudentProfile_() {
     applications: appsSanitized,
     assignments: assignmentsSanitized,
     priorHistory: priorHistory,
+    taEvaluations: taEvaluations,
     courseFeedback: grFeedback,
     annualReviews: grReviews,
     activeCycleId: activeCycleId,

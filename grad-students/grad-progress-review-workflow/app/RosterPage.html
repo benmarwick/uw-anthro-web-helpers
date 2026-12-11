@@ -328,6 +328,7 @@
     </div>
     <div class="uw-page-hdr-actions">
       <span id="refreshMsg" class="uw-page-hdr-status" role="status" aria-live="polite"></span>
+      <button type="button" id="btnHowToHelp" class="uw-page-hdr-btn" onclick="if(window.uwOpenHowToDrawer)window.uwOpenHowToDrawer('roster')" data-tip="Open plain-English step-by-step instructions for Roster and every department task." aria-label="Open plain-English how-to guide">How to do this ?</button>
       <button type="button" id="refreshRosterBtn" class="uw-page-hdr-btn is-primary" data-tip="Reloads quarter schedule dates, instructor pages, missing emails, course titles, and pre-launch review data." aria-label="Refresh roster and course feedback data">Refresh</button>
     </div>
   </div>
@@ -2179,6 +2180,7 @@
   loadPages();
 </script>
   <div id="rosterTooltip" style="display:none" aria-hidden="true"></div>
+  <?!= typeof uwShellHelpDrawerHtml_ === 'function' ? uwShellHelpDrawerHtml_('roster') : '' ?>
   <?!= renderGprFooter_('roster', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
 </body>
 </html>

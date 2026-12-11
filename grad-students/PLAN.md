@@ -1288,7 +1288,7 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
 5.  **Human-readable dates everywhere:**
     - Format remaining visible raw ISO dates (`YYYY-MM-DD`, e.g., candidacy date, MyGrad sync date, feedback/review dates) on `StudentProfilePage.html` (both staff and `?view=my-profile`) and visible staff tables into plain English (e.g., `June 5, 2026`, `Dec 9, 2026`), keeping raw ISO strings in tooltips/Advanced only.
 
-### Part 2 — Unified Student & Faculty Self-Service + In-App Help Drawer (Items 2-all + 3-in-app-help)
+### Part 2 — Unified Student & Faculty Self-Service + In-App Help Drawer (Items 2-all + 3-in-app-help) — **DEPLOYED LIVE 2026-12-10 (`TA Allocation @90` minified, `Graduate Review @72`; 85/85 test suites passing; verified in Chrome)**
 
 6.  **Richer Student Self-Service Profile (`?view=my-profile`):**
     - Extend `getMyStudentProfile()` in `EvaluationBridge.gs` to include the signed-in student's own completed signed **TA Evaluation PDFs** (reading strictly the student's own rows from TA Evaluation, never any other student's data).
