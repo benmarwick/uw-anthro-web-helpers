@@ -9,6 +9,7 @@ function onOpen() {
       .createMenu('Anthro Curriculum')
       .addItem('Initialize / Repair Tabs', 'cpInitializeSpreadsheet')
       .addItem('Set / Update Gemini API Key (Private)', 'cpPromptSetGeminiApiKey')
+      .addItem('Test Gemini Connection (Authorize)', 'cpTestGeminiConnection')
       .addSeparator()
       .addItem('Run Reminder Check Now', 'runCourseProposalReminders')
       .addItem('Create Daily Reminder Trigger (9 AM)', 'cpCreateDailyReminderTrigger')

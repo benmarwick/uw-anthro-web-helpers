@@ -393,7 +393,27 @@ function cpPromptSetGeminiApiKey() {
     return;
   }
   props.setProperty('GEMINI_API_KEY', key);
-  ui.alert('Saved! The Gemini 2.5 Flash-Lite drafting helper is now enabled on the Course Proposal form (key ending in ...' + key.slice(-4) + ').');
+  // Immediately probe external request permission & API key connectivity
+  try {
+    cpCallGeminiJson_('Return JSON: {"ok": true}');
+    ui.alert('Saved & verified! Gemini 2.5 Flash-Lite responded cleanly and is now live on the Course Proposal form (key ending in ...' + key.slice(-4) + ').');
+  } catch (err) {
+    ui.alert('Key saved (ending in ...' + key.slice(-4) + '), but the live connection check returned: ' + err.message + '\n\nIf it mentions external_request permission, click Anthro Curriculum -> Test Gemini Connection (Authorize) once to approve.');
+  }
+}
+
+function cpTestGeminiConnection() {
+  var ui = SpreadsheetApp.getUi();
+  if (!cpGetGeminiApiKey_()) {
+    ui.alert('No Gemini API key is saved yet. Run "Set / Update Gemini API Key (Private)" first.');
+    return;
+  }
+  try {
+    var out = cpCallGeminiJson_('Return strict JSON only: {"status": "connected"}');
+    ui.alert('Success! External request permission is authorized and Gemini 2.5 Flash-Lite replied: ' + JSON.stringify(out));
+  } catch (err) {
+    ui.alert('Connection check failed: ' + err.message);
+  }
 }
 
 function cpCallGeminiJson_(promptText) {
