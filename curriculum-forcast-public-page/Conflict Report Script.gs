@@ -61,8 +61,8 @@ function runScheduleChecks() {
         level: Math.floor(courseNum / 100) * 100, // e.g., 203 becomes 200
         quarterYear: quarter + " " + year,
         days: [row[colIdx.mon], row[colIdx.tue], row[colIdx.wed], row[colIdx.thu], row[colIdx.fri]],
-        startTime: getMinutesFromMidnight(row[colIdx.start]),
-        endTime: getMinutesFromMidnight(row[colIdx.end]),
+        startTime: getMinutesFromMidnight_(row[colIdx.start]),
+        endTime: getMinutesFromMidnight_(row[colIdx.end]),
         fullName: `${prefix} ${courseNum}`,
         joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : ""
       });
@@ -135,7 +135,7 @@ function runScheduleChecks() {
         if (meetTogether_(c1, c2)) continue;
 
         // Check if they overlap in days AND times
-        if (daysOverlap(c1.days, c2.days) && timesOverlap(c1.startTime, c1.endTime, c2.startTime, c2.endTime)) {
+        if (daysOverlap_(c1.days, c2.days) && timesOverlap_(c1.startTime, c1.endTime, c2.startTime, c2.endTime)) {
           
           // Overlap Rule 1: 200-level across ANY department
           if (c1.level === 200 && c2.level === 200 && c1.department !== c2.department) {
@@ -164,7 +164,10 @@ function runScheduleChecks() {
   reportSheet.clear(); // Clear old data
   
   if (report.length > 1) {
-    reportSheet.getRange(1, 1, report.length, report[0].length).setValues(report);
+    const safeReport = typeof cfSanitizeCell_ === 'function'
+      ? report.map(function(r) { return r.map(cfSanitizeCell_); })
+      : report;
+    reportSheet.getRange(1, 1, safeReport.length, safeReport[0].length).setValues(safeReport);
     
     // Formatting to make it pretty
     reportSheet.getRange("A1:D1").setFontWeight("bold").setBackground("#d9d9d9");
@@ -182,7 +185,7 @@ function runScheduleChecks() {
  * Converts a Google Sheets time (Date object) into total minutes from midnight.
  * Makes it much easier to do greater-than/less-than math on times.
  */
-function getMinutesFromMidnight(dateObj) {
+function getMinutesFromMidnight_(dateObj) {
   if (!dateObj) return null;
   // If it's a string, attempt basic parsing (fallback)
   if (typeof dateObj === 'string') return null; 
@@ -200,7 +203,7 @@ function formatMinutes_(mins) {
 /**
  * Checks if two courses share at least one day (looks for "X" or "x").
  */
-function daysOverlap(days1, days2) {
+function daysOverlap_(days1, days2) {
   for (let i = 0; i < 5; i++) {
     let d1 = String(days1[i] == null ? "" : days1[i]).trim().toUpperCase();
     let d2 = String(days2[i] == null ? "" : days2[i]).trim().toUpperCase();
@@ -212,7 +215,7 @@ function daysOverlap(days1, days2) {
 /**
  * Checks if two time windows overlap.
  */
-function timesOverlap(start1, end1, start2, end2) {
+function timesOverlap_(start1, end1, start2, end2) {
   if (start1 === null || end1 === null || start2 === null || end2 === null) return false;
   return (start1 < end2) && (end1 > start2);
 }
@@ -230,6 +233,10 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Forecast setup')
     .addItem('Set up or change settings', 'openSetupForm')
+    .addSeparator()
+    .addItem('Clear public page cache', 'clearForecastCache')
+    .addItem('Install Business-Hours Cache Pre-Warmer (5 min)', 'installForecastPrewarmTrigger')
+    .addItem('Remove Business-Hours Cache Pre-Warmer', 'removeForecastPrewarmTrigger')
     .addToUi();
 }
 

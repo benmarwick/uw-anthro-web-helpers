@@ -114,6 +114,7 @@ function writeSettingsTab_(ss, s) {
   sh.setColumnWidth(1, 170); sh.setColumnWidth(2, 420); sh.setColumnWidth(3, 380);
   sh.getRange(1, 1, rows.length, 3).setVerticalAlignment('top').setWrap(true);
   settingsCache_ = null;
+  if (typeof clearForecastCache_ === 'function') clearForecastCache_();
   return sh;
 }
 
@@ -150,22 +151,39 @@ function phrasePattern_(list) {
    The web pages run as the owner, and a visitor can call any function whose name does not end in _ from the
    browser console. Allowed: a person running it directly (a menu, the setup form, the script editor), where the
    active user and the user the script runs as are the same person; and the monthly trigger, recognised by its ID. */
-function requireDirectRun_(e) {
+function requireDirectRun_(e, handlerName) {
   const active = String(Session.getActiveUser().getEmail() || '').toLowerCase();
   const runsAs = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
   if (active && active === runsAs) return;
   const triggerId = e && e.triggerUid ? String(e.triggerUid) : '';
-  const isOurTrigger = triggerId && ScriptApp.getProjectTriggers().some(function(t) { return t.getUniqueId() === triggerId; });
+  const isOurTrigger = triggerId && ScriptApp.getProjectTriggers().some(function(t) {
+    if (t.getUniqueId() !== triggerId) return false;
+    if (handlerName && typeof t.getHandlerFunction === 'function' && t.getHandlerFunction() !== handlerName) return false;
+    return true;
+  });
   if (isOurTrigger) return;
   throw new Error('This can only be run from the forecast spreadsheet (its menus or the script editor).');
+}
+
+/* Wave AW Part 1 (SEC-06): Allow only https:// URLs without control chars or quotes. */
+function safeForecastUrl_(url) {
+  const s = String(url == null ? '' : url).trim();
+  if (!s || /[\u0000-\u001f\u007f\s"'<>]/.test(s)) return '';
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
 }
 
 /* For the web pages: the values they show. No sheet IDs. */
 function getPageSettings() {
   const s = settings_();
   const catalogLinks = {}, optionLinks = {};
-  s.prefixes.forEach(function(p) { if (p.catalogUrl) catalogLinks[p.prefix] = p.catalogUrl; });
-  s.options.forEach(function(o) { optionLinks[o.code] = o.url; });
+  s.prefixes.forEach(function(p) {
+    const safeCat = safeForecastUrl_(p.catalogUrl);
+    if (safeCat) catalogLinks[p.prefix] = safeCat;
+  });
+  s.options.forEach(function(o) {
+    const safeOpt = safeForecastUrl_(o.url);
+    if (safeOpt) optionLinks[o.code] = safeOpt;
+  });
   return { department: s.department, subtitle: s.subtitle, prefixes: s.prefixes.map(function(p) { return p.prefix; }),
            catalogLinks: catalogLinks, optionLinks: optionLinks, genEd: s.genEd };
 }

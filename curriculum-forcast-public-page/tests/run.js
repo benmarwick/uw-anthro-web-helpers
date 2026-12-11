@@ -226,11 +226,11 @@ asUser('', 'owner@uw.edu'); assert(!allowed(), 'a visitor whose address is hidde
 asUser('', 'owner@uw.edu', ['123']); assert(allowed({ triggerUid: '123' }), 'the monthly trigger');
 asUser('student@uw.edu', 'owner@uw.edu', ['123']); assert(!allowed({ triggerUid: '999' }), 'a made-up trigger ID');
 asUser('student@uw.edu', 'owner@uw.edu');
-for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu']) {
+for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger']) {
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
-const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getPageSettings', 'getGenEdMap', 'getOptionsMap', 'getMinutesFromMidnight', 'daysOverlap', 'timesOverlap', 'onOpen', 'openSetupForm'];
+const pageSafe = ['doGet', 'getCourseData', 'getScheduleData', 'getForecastBundle', 'getScheduleBundle', 'getPageSettings', 'onOpen', 'openSetupForm'];
 for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]*[A-Za-z0-9$])\s*\(([^)]*)\)\s*\{\s*\n\s*(.*)/gm)) {
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
@@ -296,50 +296,71 @@ console.log('Option tagging: 4 checks pass');
 // Pages: run the page scripts in a small fake browser.
 const pageScript = file => [...fs.readFileSync(path.join(DIR, file), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
 
-// 6, 7, 8. Student page: a failed request shows a retry; sheet text is escaped; no link to "undefined".
+// 6, 7, 8. Student page: a failed request shows a retry; sheet text is escaped; no link to "undefined"; lazy descriptions & inline bootstrap.
 const els = {};
-const el = id => els[id] || (els[id] = { id, innerHTML: '', style: {}, textContent: '' });
+const el = id => els[id] || (els[id] = {
+  id, innerHTML: '', style: {}, textContent: '', _attrs: {},
+  getAttribute(k) { return this._attrs[k] || null; },
+  setAttribute(k, v) { this._attrs[k] = String(v); }
+});
 let failWith = null;
+let rpcCalls = 0;
+const sampleSettings = { catalogLinks: { ANTH: 'https://cat/anth' }, optionLinks: {}, genEd: ['A&H'], department: 'Anth', subtitle: 'Sub' };
+const sampleCourses = [
+  { quarter: 'AU', year: '2026', prefix: 'ANTH', courseNum: '101', title: 'Sex & <b>Gender</b>', instructor: 'O\'Neil', genEd: 'A&H', description: 'Kinship &amp; family', options: [] },
+  { quarter: 'AU', year: '2026', prefix: 'BIO A', courseNum: '201', title: 'Bones', instructor: 'Lee', genEd: '', description: '', options: [] }
+];
 const runner = () => {
   const r = { ok: null, fail: null };
   const chain = new Proxy({}, { get: (t, k) => {
     if (k === 'withSuccessHandler') return f => { r.ok = f; return chain; };
     if (k === 'withFailureHandler') return f => { r.fail = f; return chain; };
     return () => {
+      rpcCalls++;
       if (failWith && r.fail) return r.fail(new Error(failWith));
-      if (k === 'getPageSettings') r.ok({ catalogLinks: { ANTH: 'https://cat/anth' }, optionLinks: {}, genEd: ['A&H'], department: 'Anth' });
-      if (k === 'getCourseData') r.ok([
-        { quarter: 'AU', year: '2026', prefix: 'ANTH', courseNum: '101', title: 'Sex & <b>Gender</b>', instructor: 'O\'Neil', genEd: 'A&H', description: 'Kinship &amp; family', options: [] },
-        { quarter: 'AU', year: '2026', prefix: 'BIO A', courseNum: '201', title: 'Bones', instructor: 'Lee', genEd: '', description: '', options: [] }
-      ]);
+      if (k === 'getForecastBundle') r.ok({ settings: sampleSettings, courses: sampleCourses });
+      if (k === 'getPageSettings') r.ok(sampleSettings);
+      if (k === 'getCourseData') r.ok(sampleCourses);
     };
   } });
   return chain;
 };
-const textarea = () => { const o = { _v: '' }; Object.defineProperty(o, 'innerHTML', { set(v) { o._v = v.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'); } }); Object.defineProperty(o, 'value', { get() { return o._v; } }); return o; };
-const pageCtx = { console, location: { reload() {} }, document: { getElementById: el, querySelectorAll: () => [], createElement: textarea } };
+const pageCtx = { console, location: { reload() {} }, document: { readyState: 'loading', addEventListener() {}, getElementById: el, querySelectorAll: () => [] } };
 pageCtx.window = pageCtx;
 pageCtx.google = { script: { get run() { return runner(); } } };
 vm.createContext(pageCtx);
 vm.runInContext(pageScript('Index.html'), pageCtx);
+// Boot via RPC fallback (empty #cf-bootstrap)
+el('cf-bootstrap').textContent = '';
 pageCtx.window.onload();
+assert.strictEqual(rpcCalls, 1, 'cold boot fetches single getForecastBundle RPC');
 const rowsHtml = els['course-body'].innerHTML;
 assert(rowsHtml.includes('Sex &amp; &lt;b&gt;Gender&lt;/b&gt;') && !rowsHtml.includes('<b>Gender'), 'a title is shown as text');
 assert(rowsHtml.includes('O&#39;Neil'), 'an instructor is escaped');
-assert(rowsHtml.includes('Kinship &amp; family') && !rowsHtml.includes('&amp;amp;'), 'a catalog description is decoded once and escaped once');
+assert(!rowsHtml.includes('Kinship &amp; family'), 'description is lazy-loaded only on click');
+pageCtx.toggleDescription(0);
+assert(els['desc-0'].innerHTML.includes('Kinship &amp; family') && !els['desc-0'].innerHTML.includes('&amp;amp;'), 'a catalog description is decoded once and escaped once on toggle');
 const sidebar = els['sidebar-filters'].innerHTML;
 assert(sidebar.includes('href="https://cat/anth"') && !sidebar.includes('undefined'), 'a prefix with no catalog page has no link');
+// Boot via inline #cf-bootstrap (0 RPCs)
+el('cf-bootstrap').textContent = JSON.stringify({ settings: sampleSettings, courses: sampleCourses });
+const callsBeforeInline = rpcCalls;
+pageCtx.bootForecast();
+assert.strictEqual(rpcCalls, callsBeforeInline, 'inline #cf-bootstrap hydrates with 0 RPCs');
+// Failure shows retry
+el('cf-bootstrap').textContent = '';
 failWith = 'boom';
 els.loading.innerHTML = '';
 pageCtx.window.onload();
 assert(/could not be loaded/.test(els.loading.innerHTML) && /Try again/.test(els.loading.innerHTML), 'a failed request offers a retry');
-console.log('Student page: 5 checks pass');
+console.log('Student page: 7 checks pass');
 
-// 11. Schedule dashboard: time axis fits evening classes, pathway stays in the quarter, unreadable times are named.
-let plotted = null;
-const vals = { '#quarterFilter': 'AU', '#prefixFilter': 'ALL', '#courseSelect': [] };
-const $ = sel => typeof sel === 'function' ? null : ({ ready() {}, val: () => vals[sel], text() {}, hide() {}, show() {}, append() {}, select2() {}, on() {} });
-const dashCtx = { console, document: {}, $, Plotly: { newPlot: (id, data, layout) => { plotted = { data, layout }; } }, google: { script: { run: {} } } };
+// 11. Schedule dashboard: zero external CDNs, pure CSS Grid/SVG, time axis fits evening classes, pathway stays in the quarter, unreadable times are named.
+const dashHtml = fs.readFileSync(path.join(DIR, 'ScheduleDashboard.html'), 'utf8');
+assert(!/<script\b[^>]*\bsrc=|cdn\.plot\.ly|cdnjs\.cloudflare|code\.jquery\.com/i.test(dashHtml), 'ScheduleDashboard has zero Plotly/jQuery/Select2 external CDN dependencies');
+const dashEls = {};
+const dashEl = id => dashEls[id] || (dashEls[id] = { id, value: id === 'quarterFilter' ? 'AU' : 'ALL', innerHTML: '', textContent: '', style: {}, dataset: {}, classList: { add() {}, remove() {} }, addEventListener() {}, appendChild() {} });
+const dashCtx = { console, document: { readyState: 'loading', addEventListener() {}, getElementById: dashEl, createElement: () => ({ value: '', textContent: '' }) }, google: { script: { run: {} } } };
 vm.createContext(dashCtx);
 vm.runInContext(pageScript('ScheduleDashboard.html'), dashCtx);
 const parse = s => { const r = dashCtx.parseTimeData(s); return r && r.plotStr; };
@@ -349,14 +370,16 @@ assert.strictEqual(parse('18:30:00'), '1970-01-01 18:30:00', 'a 24-hour clock ti
 assert.strictEqual(parse('TBA'), null, 'text that is not a time');
 const course = (code, q, start, end) => ({ fullCode: code, quarter: q, prefix: code.split(' ')[0], level: '300', title: 'T', instructor: 'I', days: ['Mon'], start, end });
 dashCtx.rawData = [course('ANTH 301', 'AU', '6:30 PM', '9:20 PM'), course('ANTH 301', 'WI', '10:30 AM', '11:20 AM'), course('ANTH 302', 'AU', 'TBA', 'TBA')];
-vm.runInContext('rawData = this.rawData', dashCtx);
+vm.runInContext('rawData = this.rawData; selectedPathway = [];', dashCtx);
 dashCtx.drawChart();
-assert.deepStrictEqual(plain(plotted.layout.xaxis.range), ['1970-01-01 08:00:00', '1970-01-01 22:00:00'], 'the axis stretches to a 9:20 PM end');
-assert(/ANTH 302/.test(plotted.layout.title), 'a course with an unreadable time is named');
-vals['#courseSelect'] = ['ANTH 301'];
+let layout = plain(vm.runInContext('lastLayout', dashCtx));
+assert.deepStrictEqual(layout.axisRange, ['1970-01-01 08:00:00', '1970-01-01 22:00:00'], 'the axis stretches to a 9:20 PM end');
+assert(layout.unreadable.includes('ANTH 302') && dashEls.chartDiv.innerHTML.includes('ANTH 302'), 'a course with an unreadable time is named');
+vm.runInContext("selectedPathway = ['ANTH 301'];", dashCtx);
 dashCtx.drawChart();
-assert.strictEqual(plotted.data[0].base.length, 1, 'the pathway check shows only the chosen quarter');
-console.log('Schedule dashboard: 7 checks pass');
+layout = plain(vm.runInContext('lastLayout', dashCtx));
+assert.strictEqual(layout.totalBars, 1, 'the pathway check shows only the chosen quarter');
+console.log('Schedule dashboard: 8 checks pass');
 
 // ---------- Audit MUSTFIX regression checks (Nov 2026) ----------
 // MUSTFIX #1: Empty options (or options without URLs) clears Ref_Options to headers only and succeeds.
@@ -447,7 +470,7 @@ console.log('Schedule dashboard: 7 checks pass');
   const spaceDayProbs = run([row(2, Object.assign({}, ok, { M: 'X ' }))]);
   assert(spaceDayProbs.some(p => p.level === 'Fix' && p.type === 'Day cell has extra spaces'), 'trailing space on day cell is Fix');
 
-  assert(S('daysOverlap')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap trims whitespace');
+  assert(S('daysOverlap_')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap_ trims whitespace');
   assert.strictEqual(S('formatMinutes_')(8 * 60 + 5), '8:05', 'single-digit minutes are zero-padded');
   assert.strictEqual(S('formatMinutes_')(10 * 60), '10:00', 'zero minutes are zero-padded');
 
@@ -579,9 +602,9 @@ console.log('Schedule dashboard: 7 checks pass');
     department: 'Anthropology',
     prefixes: [{ prefix: 'ANTH', mode: 'make' }],
     options: [
-      { code: 'BAD', url: 'https://example.edu/missing' },
-      { code: 'MENU', url: 'https://example.edu/menu-only' },
-      { code: 'GOOD', url: 'https://example.edu/good' }
+      { code: 'BAD', url: 'https://anthro.washington.edu/missing' },
+      { code: 'MENU', url: 'https://anthro.washington.edu/menu-only' },
+      { code: 'GOOD', url: 'https://anthro.washington.edu/good' }
     ]
   }));
   assert(checkRes.items.some(i => i.level === 'error' && /Option BAD.*HTTP 404/.test(i.text)), '404 option page is reported as error');
@@ -591,9 +614,8 @@ console.log('Schedule dashboard: 7 checks pass');
 
 // MUSTFIX #8: ScheduleDashboard overlapping same-level lanes, swapped AM/PM rejection, post-11 PM axis cap.
 {
-  vals['#quarterFilter'] = 'AU';
-  vals['#prefixFilter'] = 'ALL';
-  vals['#courseSelect'] = [];
+  dashEl('quarterFilter').value = 'AU';
+  dashEl('prefixFilter').value = 'ALL';
   dashCtx.rawData = [
     course('ANTH 301', 'AU', '10:30 AM', '12:20 PM'),
     course('ANTH 302', 'AU', '10:30 AM', '11:20 AM'),
@@ -601,16 +623,13 @@ console.log('Schedule dashboard: 7 checks pass');
     course('ANTH 304', 'AU', '1:30 PM', '10:20 AM'), // swapped AM/PM -> negative duration
     course('ANTH 305', 'AU', '10:30 PM', '11:30 PM')  // post-11 PM
   ];
-  vm.runInContext('rawData = this.rawData', dashCtx);
+  vm.runInContext('rawData = this.rawData; selectedPathway = [];', dashCtx);
   dashCtx.drawChart();
-  const level300 = plain(plotted.data).filter(tr => tr.name === '300-level');
-  assert.strictEqual(level300.length, 2, 'overlapping 300-level courses split into 2 lanes and pack non-overlapping course into lane 1');
-  assert.strictEqual(level300[0].showlegend, true, 'first lane shows in legend');
-  assert.strictEqual(level300[1].showlegend, false, 'overflow lane hides duplicate legend entry');
-  assert.strictEqual(level300[0].legendgroup, level300[1].legendgroup, 'lanes share legendgroup');
-  assert(/ANTH 304/.test(plotted.layout.title), 'swapped AM/PM course is reported as unreadable');
-  assert(!JSON.stringify(plotted.data).includes('ANTH 304'), 'swapped AM/PM course is not drawn as a backwards bar');
-  assert.deepStrictEqual(plain(plotted.layout.xaxis.range), ['1970-01-01 08:00:00', '1970-01-02 00:00:00'], 'axis extends to 24:00 so post-11 PM classes are not clipped');
+  const layout2 = plain(vm.runInContext('lastLayout', dashCtx));
+  assert.strictEqual(layout2.lanesByDay.Mon.length, 2, 'overlapping courses split into 2 lanes and pack non-overlapping course into lane 1');
+  assert(layout2.unreadable.includes('ANTH 304') && dashEls.chartDiv.innerHTML.includes('ANTH 304'), 'swapped AM/PM course is reported as unreadable');
+  assert(!dashEls.chartDiv.innerHTML.includes('data-code="ANTH 304"'), 'swapped AM/PM course is not drawn as a backwards bar');
+  assert.deepStrictEqual(layout2.axisRange, ['1970-01-01 08:00:00', '1970-01-02 00:00:00'], 'axis extends to 24:00 so post-11 PM classes are not clipped');
 }
 
 // MUSTFIX #9: SetupForm references README Part 4, not nonexistent Part 5.
@@ -619,3 +638,123 @@ console.log('Schedule dashboard: 7 checks pass');
   assert(setupHtml.includes('(README, Part 4)') && !setupHtml.includes('Part 5'), 'SetupForm cites README Part 4');
 }
 console.log('Audit MUSTFIX regressions: all checks pass');
+
+// ---------- Wave AW Part 1 (SEC-06): XFrameOptionsMode.DEFAULT & HTTPS URL allowlists ----------
+{
+  const codeGs = fs.readFileSync(path.join(DIR, 'Code.gs'), 'utf8');
+  assert(!codeGs.includes('XFrameOptionsMode.ALLOWALL'), 'Code.gs must not use XFrameOptionsMode.ALLOWALL');
+  assert((codeGs.match(/XFrameOptionsMode\.DEFAULT/g) || []).length >= 2, 'Code.gs must set XFrameOptionsMode.DEFAULT on both HTML views');
+
+  // safeForecastUrl_ allows https:// only
+  assert.strictEqual(S('safeForecastUrl_')('https://washington.edu/catalog'), 'https://washington.edu/catalog');
+  assert.strictEqual(S('safeForecastUrl_')('javascript:alert(1)'), '');
+  assert.strictEqual(S('safeForecastUrl_')('http://insecure.example/'), '');
+  assert.strictEqual(S('safeForecastUrl_')('data:text/html,evil'), '');
+
+  // checkSetup rejects javascript: or non-https webAppUrl / catalogUrl / option url with error level
+  const badCheck = plain(S('checkSetup')({
+    department: 'Anth',
+    webAppUrl: 'javascript:alert(1)',
+    prefixes: [{ prefix: 'ANTH', mode: 'make', catalogUrl: 'javascript:alert(2)' }],
+    options: [{ code: 'BAD', url: 'http://evil.example/opt' }]
+  }));
+  assert(badCheck.items.some(i => i.level === 'error' && /web page address must start with https:\/\/script\.google\.com/i.test(i.text)), 'Invalid webAppUrl must fail checkSetup with error');
+  assert(badCheck.items.some(i => i.level === 'error' && /catalog page address must start with https:\/\//i.test(i.text)), 'Non-HTTPS catalogUrl must fail checkSetup with error');
+  assert(badCheck.items.some(i => i.level === 'error' && /Option BAD.*https:\/\//i.test(i.text)), 'Non-HTTPS option URL must fail checkSetup with error');
+
+  const indexHtml = fs.readFileSync(path.join(DIR, 'Index.html'), 'utf8');
+  assert(indexHtml.includes('function safeHref('), 'Index.html must define safeHref guard');
+  const setupHtml = fs.readFileSync(path.join(DIR, 'SetupForm.html'), 'utf8');
+  assert(setupHtml.includes('function safeHttpsUrl('), 'SetupForm.html must define safeHttpsUrl guard');
+}
+console.log('Wave AW Part 1 (SEC-06): all checks pass');
+
+// ---------- Wave AX Part 3: CacheService snapshot, invalidation, pre-warmer, batchGet ----------
+{
+  const cacheStore = {};
+  ctx.CacheService = {
+    getScriptCache: () => ({
+      get: k => Object.prototype.hasOwnProperty.call(cacheStore, k) ? cacheStore[k] : null,
+      getAll: keys => { const o = {}; keys.forEach(k => { if (Object.prototype.hasOwnProperty.call(cacheStore, k)) o[k] = cacheStore[k]; }); return o; },
+      put: (k, v) => { cacheStore[k] = String(v); },
+      putAll: obj => { Object.keys(obj).forEach(k => { cacheStore[k] = String(obj[k]); }); },
+      remove: k => { delete cacheStore[k]; },
+      removeAll: keys => { keys.forEach(k => delete cacheStore[k]); }
+    })
+  };
+  ctx.Utilities = undefined; // Test plain chunked fallback
+  const bigObj = { settings: { department: 'Anth' }, courses: [{ title: 'A'.repeat(95000) }] };
+  assert.strictEqual(S('cfPutCache_')('CF_PUB_FORECAST_V1', bigObj, 1200), true, 'multi-chunk cfPutCache_ succeeds');
+  assert(cacheStore['CF_PUB_FORECAST_V1_0'] && cacheStore['CF_PUB_FORECAST_V1_1'], 'payload over 88KB splits across chunks');
+  const got = plain(S('cfGetCache_')('CF_PUB_FORECAST_V1'));
+  assert.strictEqual(got.courses[0].title.length, 95000, 'cfGetCache_ reassembles multi-chunk payload');
+  S('clearForecastCache_')();
+  assert.strictEqual(S('cfGetCache_')('CF_PUB_FORECAST_V1'), null, 'clearForecastCache_ evicts cached snapshot');
+
+  // Business-hours window check (America/Los_Angeles M-F 07:00-18:59)
+  // Wed 2026-12-09 18:00 UTC = 10:00 AM PST (inside)
+  assert.strictEqual(S('cfIsBusinessHours_')(new Date('2026-12-09T18:00:00Z')), true, 'Weekday 10 AM Pacific is business hours');
+  // Wed 2026-12-09 06:00 UTC = Tue 10:00 PM PST (outside)
+  assert.strictEqual(S('cfIsBusinessHours_')(new Date('2026-12-09T06:00:00Z')), false, 'Weekday 10 PM Pacific is outside business hours');
+  // Sun 2026-12-13 18:00 UTC = Sun 10:00 AM PST (outside)
+  assert.strictEqual(S('cfIsBusinessHours_')(new Date('2026-12-13T18:00:00Z')), false, 'Sunday 10 AM Pacific is outside business hours');
+
+  // Verify invalidation hooks wired into Settings.gs, Setup.gs, Scraper.gs and prewarm menu in Conflict Report Script.gs
+  assert(fs.readFileSync(path.join(DIR, 'Settings.gs'), 'utf8').includes('clearForecastCache_()'), 'Settings.gs invalidates public cache');
+  assert(fs.readFileSync(path.join(DIR, 'Setup.gs'), 'utf8').includes('clearForecastCache_()'), 'Setup.gs invalidates public cache');
+  assert(fs.readFileSync(path.join(DIR, 'Scraper.gs'), 'utf8').includes('clearForecastCache_()'), 'Scraper.gs invalidates public cache');
+  const menuSrc = fs.readFileSync(path.join(DIR, 'Conflict Report Script.gs'), 'utf8');
+  assert(menuSrc.includes('installForecastPrewarmTrigger') && menuSrc.includes('clearForecastCache'), 'Menu exposes cache clear and pre-warmer controls');
+}
+console.log('Wave AX Part 3: all checks pass');
+
+// ---------- Wave AW Part 3: SSRF allowlist (*.washington.edu) & formula-injection neutralization ----------
+{
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://www.washington.edu/students/crscat/anthro.html'), true);
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://anthro.washington.edu/magh'), true);
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('https://evil.example/washington.edu'), false, 'Non-UW host rejected');
+  assert.strictEqual(S('cfIsAllowedFetchUrl_')('http://www.washington.edu/insecure'), false, 'HTTP rejected');
+
+  assert.strictEqual(S('cfSanitizeCell_')('=IMPORTDATA("http://evil")'), "'=IMPORTDATA(\"http://evil\")");
+  assert.strictEqual(S('cfSanitizeCell_')('+123'), "'+123");
+  assert.strictEqual(S('cfSanitizeCell_')('ANTH 201'), 'ANTH 201');
+
+  const ssrfCheck = plain(S('checkSetup')({
+    department: 'Anth',
+    prefixes: [{ prefix: 'ANTH', mode: 'make' }],
+    options: [{ code: 'SSRF', url: 'https://evil.example/internal' }]
+  }));
+  assert(ssrfCheck.items.some(i => i.level === 'error' && /washington\.edu/i.test(i.text)), 'checkSetup blocks non-washington.edu option URLs');
+}
+console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');
+
+// ---------- Wave AW Part 4: Pinned appsscript.json, requireDirectRun_ handler check, internal _ helpers, rel=noopener noreferrer ----------
+{
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIR, 'appsscript.json'), 'utf8'));
+  assert(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'appsscript.json pins least-privilege scopes');
+  assert(!manifest.oauthScopes.some(s => /drive|gmail|documents/i.test(s)), 'appsscript.json excludes unused Drive/Gmail/Docs scopes');
+  assert.strictEqual(manifest.webapp && manifest.webapp.access, 'ANYONE_ANONYMOUS');
+
+  // Internal helpers renamed with trailing _
+  ['getGenEdMap_', 'getOptionsMap_', 'getMinutesFromMidnight_', 'daysOverlap_', 'timesOverlap_'].forEach(fn => {
+    assert(fnNames[fn], fn + ' must be defined with trailing underscore');
+    assert(!fnNames[fn.slice(0, -1)], fn.slice(0, -1) + ' must not be exposed without trailing underscore');
+  });
+
+  // requireDirectRun_(e, handlerName) rejects trigger ID belonging to a different handler
+  ctx.Session = { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => 'owner@uw.edu' }) };
+  ctx.ScriptApp = { getProjectTriggers: () => [{ getUniqueId: () => 'T-1', getHandlerFunction: () => 'otherHandler' }] };
+  assert.throws(() => S('requireDirectRun_')({ triggerUid: 'T-1' }, 'runFullUpdate'), /only be run from the forecast spreadsheet/, 'Mismatched trigger handler must be rejected');
+  ctx.ScriptApp = { getProjectTriggers: () => [{ getUniqueId: () => 'T-1', getHandlerFunction: () => 'runFullUpdate' }] };
+  assert.doesNotThrow(() => S('requireDirectRun_')({ triggerUid: 'T-1' }, 'runFullUpdate'), 'Matching trigger handler is allowed');
+
+  // All target="_blank" links across HTML templates carry rel="noopener noreferrer"
+  ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html'].forEach(f => {
+    const html = fs.readFileSync(path.join(DIR, f), 'utf8');
+    const blankTags = html.match(/<a\b[^>]*target="_blank"[^>]*>/gi) || [];
+    blankTags.forEach(tag => {
+      assert(/rel="noopener noreferrer"/i.test(tag), f + ' target="_blank" link missing rel="noopener noreferrer": ' + tag);
+    });
+  });
+}
+console.log('Wave AW Part 4 (Manifest, Trigger Handler & Links): all checks pass');

@@ -1,31 +1,297 @@
-function doGet(e) {
-  const dept = settings_().department;
-  const title = function(what) { return (dept ? dept + ' ' : '') + 'Curriculum ' + what; };
-  // 1. Check if the URL has "?page=schedule" at the end
-  if (e.parameter.page === 'schedule') {
-    return HtmlService.createHtmlOutputFromFile('ScheduleDashboard')
-      .setTitle(title('Schedule'))
-      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
-  }
+const CF_CACHE_TTL_SEC_ = 1200; // 20 minutes
+const CF_CACHE_CHUNK_CHARS_ = 88000;
+const CF_FORECAST_CACHE_KEY_ = 'CF_PUB_FORECAST_V1';
+const CF_SCHEDULE_CACHE_KEY_ = 'CF_PUB_SCHEDULE_V1';
+const CF_DEBUG_LOG_ = false;
 
-  // 2. Otherwise, load our ORIGINAL dashboard named 'Index')
-  return HtmlService.createHtmlOutputFromFile('Index')
+const CF_UW_FETCH_RE_ = /^https:\/\/([a-z0-9-]+\.)?washington\.edu(\/|$)/i;
+
+function cfIsAllowedFetchUrl_(url) {
+  const s = String(url == null ? '' : url).trim();
+  return Boolean(s && !/[\u0000-\u001f\u007f\s"'<>]/.test(s) && CF_UW_FETCH_RE_.test(s));
+}
+
+function cfSanitizeCell_(v) {
+  if (typeof v !== 'string') return v;
+  if (/^[\s\t\r]*[=+\-@]/.test(v)) return "'" + v;
+  return v;
+}
+
+function cfScriptCacheSafe_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      return CacheService.getScriptCache();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function cfSafeJsonForScript_(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function cfPutCache_(cacheKey, obj, ttlSec) {
+  const cache = cfScriptCacheSafe_();
+  if (!cache || !cacheKey || obj === undefined) return false;
+  const ttl = Number(ttlSec) > 0 ? Number(ttlSec) : CF_CACHE_TTL_SEC_;
+  try {
+    const json = JSON.stringify(obj);
+    let payload = json;
+    let gzipped = false;
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.gzip === 'function' &&
+        typeof Utilities.newBlob === 'function' && typeof Utilities.base64Encode === 'function') {
+      const gzBytes = Utilities.gzip(Utilities.newBlob(json, 'application/json')).getBytes();
+      payload = Utilities.base64Encode(gzBytes);
+      gzipped = true;
+    }
+    const chunks = [];
+    for (let i = 0; i < payload.length; i += CF_CACHE_CHUNK_CHARS_) {
+      chunks.push(payload.slice(i, i + CF_CACHE_CHUNK_CHARS_));
+    }
+    if (!chunks.length || chunks.length > 15) return false;
+    const entries = {};
+    entries[cacheKey] = JSON.stringify({ c: chunks.length, g: gzipped ? 1 : 0, ts: Date.now() });
+    for (let i = 0; i < chunks.length; i++) entries[cacheKey + '_' + i] = chunks[i];
+    if (typeof cache.putAll === 'function') cache.putAll(entries, ttl);
+    else Object.keys(entries).forEach(function(k) { cache.put(k, entries[k], ttl); });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function cfGetCache_(cacheKey) {
+  const cache = cfScriptCacheSafe_();
+  if (!cache || !cacheKey) return null;
+  try {
+    const rawMeta = cache.get(cacheKey);
+    if (!rawMeta) return null;
+    const meta = JSON.parse(rawMeta);
+    const count = Number(meta && meta.c);
+    if (!count || count < 1 || count > 15) return null;
+    const keys = [];
+    for (let i = 0; i < count; i++) keys.push(cacheKey + '_' + i);
+    const parts = [];
+    if (count === 1) {
+      const single = cache.get(keys[0]);
+      if (single === null || single === undefined) return null;
+      parts.push(single);
+    } else if (typeof cache.getAll === 'function') {
+      const all = cache.getAll(keys) || {};
+      for (let i = 0; i < count; i++) {
+        if (all[keys[i]] === undefined || all[keys[i]] === null) return null;
+        parts.push(all[keys[i]]);
+      }
+    } else {
+      for (let i = 0; i < count; i++) {
+        const chunk = cache.get(keys[i]);
+        if (chunk === null || chunk === undefined) return null;
+        parts.push(chunk);
+      }
+    }
+    const joined = parts.join('');
+    let jsonStr = joined;
+    if (meta.g) {
+      if (typeof Utilities === 'undefined' || !Utilities || typeof Utilities.ungzip !== 'function' ||
+          typeof Utilities.base64Decode !== 'function' || typeof Utilities.newBlob !== 'function') {
+        return null;
+      }
+      const bytes = Utilities.base64Decode(joined);
+      jsonStr = Utilities.ungzip(Utilities.newBlob(bytes, 'application/x-gzip')).getDataAsString('UTF-8');
+    }
+    return JSON.parse(jsonStr);
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearForecastCache_() {
+  const cache = cfScriptCacheSafe_();
+  if (!cache) return;
+  const keys = [CF_FORECAST_CACHE_KEY_, CF_SCHEDULE_CACHE_KEY_];
+  for (let i = 0; i < 6; i++) {
+    keys.push(CF_FORECAST_CACHE_KEY_ + '_' + i, CF_SCHEDULE_CACHE_KEY_ + '_' + i);
+  }
+  try {
+    if (typeof cache.removeAll === 'function') cache.removeAll(keys);
+    else if (typeof cache.remove === 'function') keys.forEach(function(k) { cache.remove(k); });
+  } catch (_) {}
+}
+
+function clearForecastCache() {
+  requireDirectRun_();
+  clearForecastCache_();
+  try {
+    SpreadsheetApp.getUi().alert('Public Curriculum Forecast & Schedule page cache cleared.');
+  } catch (_) {}
+  return { ok: true };
+}
+
+function cfIsBusinessHours_(nowDate) {
+  const d = (nowDate && typeof nowDate.getTime === 'function' && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+  if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+    const dow = Utilities.formatDate(d, 'America/Los_Angeles', 'u');
+    const hr = parseInt(Utilities.formatDate(d, 'America/Los_Angeles', 'H'), 10);
+    return Number(dow) >= 1 && Number(dow) <= 5 && hr >= 7 && hr < 19;
+  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false
+  }).formatToParts(d);
+  let wd = '', hr = -1;
+  parts.forEach(function(p) {
+    if (p.type === 'weekday') wd = p.value;
+    if (p.type === 'hour') hr = parseInt(p.value, 10);
+  });
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd) !== -1 && hr >= 7 && hr < 19;
+}
+
+function runForecastPrewarm_(e) {
+  if (!cfIsBusinessHours_(new Date())) return { skipped: true, reason: 'outside_business_hours' };
+  const warmed = [];
+  if (!cfGetCache_(CF_FORECAST_CACHE_KEY_)) {
+    getForecastBundle();
+    warmed.push('forecast');
+  }
+  if (!cfGetCache_(CF_SCHEDULE_CACHE_KEY_)) {
+    getScheduleBundle();
+    warmed.push('schedule');
+  }
+  return { skipped: false, warmed: warmed };
+}
+
+function installForecastPrewarmTrigger() {
+  requireDirectRun_();
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'runForecastPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  ScriptApp.newTrigger('runForecastPrewarm_').timeBased().everyMinutes(5).create();
+  try {
+    SpreadsheetApp.getUi().alert('Business-hours cache pre-warmer installed (every 5 minutes, active M–F 7 AM–7 PM Pacific).');
+  } catch (_) {}
+  return { ok: true, removedExisting: removed };
+}
+
+function removeForecastPrewarmTrigger() {
+  requireDirectRun_();
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'runForecastPrewarm_') {
+      ScriptApp.deleteTrigger(t);
+      removed++;
+    }
+  });
+  try {
+    SpreadsheetApp.getUi().alert('Removed ' + removed + ' cache pre-warmer trigger(s).');
+  } catch (_) {}
+  return { ok: true, removed: removed };
+}
+
+function cfBatchReadTabs_(ss, tabNames) {
+  const out = {};
+  if (!ss || !Array.isArray(tabNames) || !tabNames.length) return out;
+  if (typeof Sheets !== 'undefined' && Sheets && Sheets.Spreadsheets && Sheets.Spreadsheets.Values &&
+      typeof Sheets.Spreadsheets.Values.batchGet === 'function' && typeof ss.getId === 'function') {
+    try {
+      const ssId = ss.getId();
+      const existing = ss.getSheets().map(function(sh) { return sh.getName(); });
+      const present = tabNames.filter(function(n) { return existing.indexOf(n) !== -1; });
+      if (present.length) {
+        const ranges = present.map(function(n) { return "'" + String(n).replace(/'/g, "''") + "'"; });
+        const resp = Sheets.Spreadsheets.Values.batchGet(ssId, { ranges: ranges, valueRenderOption: 'FORMATTED_VALUE' });
+        const vrs = (resp && Array.isArray(resp.valueRanges)) ? resp.valueRanges : [];
+        present.forEach(function(name, i) {
+          out[name] = (vrs[i] && Array.isArray(vrs[i].values)) ? vrs[i].values : [];
+        });
+        return out;
+      }
+    } catch (_) {}
+  }
+  tabNames.forEach(function(name) {
+    const sh = ss.getSheetByName(name);
+    if (sh) out[name] = sh.getDataRange().getDisplayValues();
+  });
+  return out;
+}
+
+function doGet(e) {
+  const isSchedule = Boolean(e && e.parameter && e.parameter.page === 'schedule');
+  const cached = cfGetCache_(isSchedule ? CF_SCHEDULE_CACHE_KEY_ : CF_FORECAST_CACHE_KEY_);
+  const dept = (cached && cached.settings && cached.settings.department) ? cached.settings.department : settings_().department;
+  const title = function(what) { return (dept ? dept + ' ' : '') + 'Curriculum ' + what; };
+  if (isSchedule) {
+    const schedTpl = HtmlService.createTemplateFromFile('ScheduleDashboard');
+    schedTpl.bootstrapJson = cached ? cfSafeJsonForScript_(cached) : '';
+    return schedTpl.evaluate()
+      .setTitle(title('Schedule'))
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  }
+  const indexTpl = HtmlService.createTemplateFromFile('Index');
+  indexTpl.bootstrapJson = cached ? cfSafeJsonForScript_(cached) : '';
+  return indexTpl.evaluate()
     .setTitle(title('Forecast'))
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+}
+
+function getForecastBundle() {
+  const cached = cfGetCache_(CF_FORECAST_CACHE_KEY_);
+  if (cached) return cached;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const batch = cfBatchReadTabs_(ss, ['Settings', 'Current and Next Academic Year', 'Ref_GenEd', 'Ref_Options']);
+  if (batch['Settings']) settingsCache_ = parseSettingsRows_(batch['Settings']);
+  const bundle = {
+    settings: getPageSettings(),
+    courses: getCourseData_(ss, batch)
+  };
+  cfPutCache_(CF_FORECAST_CACHE_KEY_, bundle);
+  return bundle;
+}
+
+function getScheduleBundle() {
+  const cached = cfGetCache_(CF_SCHEDULE_CACHE_KEY_);
+  if (cached) return cached;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const pageSettings = getPageSettings();
+  const prefixes = settings_().prefixes;
+  const sheetNames = prefixes.map(function(p) { return adminTabName_(p.prefix); });
+  const batch = cfBatchReadTabs_(ss, sheetNames);
+  const bundle = {
+    settings: pageSettings,
+    schedule: getScheduleData_(ss, batch)
+  };
+  cfPutCache_(CF_SCHEDULE_CACHE_KEY_, bundle);
+  return bundle;
 }
 
 // ==========================================
 // ORIGINAL DASHBOARD DATA FUNCTION
 // ==========================================
 function getCourseData() {
+  const cached = cfGetCache_(CF_FORECAST_CACHE_KEY_);
+  if (cached && Array.isArray(cached.courses)) return cached.courses;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName("Current and Next Academic Year");
-  if (!sheet) return[];
-  
-  const genEdMap = getGenEdMap(ss);
-  const optionsMap = getOptionsMap(ss);
-  
-  const data = sheet.getDataRange().getDisplayValues(); 
+  return getCourseData_(ss, null);
+}
+
+function getCourseData_(ss, batch) {
+  const data = (batch && batch['Current and Next Academic Year'])
+    ? batch['Current and Next Academic Year']
+    : (function() {
+        const sheet = ss.getSheetByName("Current and Next Academic Year");
+        return sheet ? sheet.getDataRange().getDisplayValues() : null;
+      })();
+  if (!data || !data.length) return [];
+
+  const genEdMap = getGenEdMap_(ss, batch);
+  const optionsMap = getOptionsMap_(ss, batch);
   let headerRowIdx = -1;
   for (let i = 0; i < Math.min(20, data.length); i++) {
     // Look for Quarter and Course (or Course #) to find the header row
@@ -90,27 +356,33 @@ function getCourseData() {
   return courses;
 }
 
-function getGenEdMap(ss) {
-  const sheet = ss.getSheetByName("Ref_GenEd");
-  if (!sheet) return {};
-  const data = sheet.getDataRange().getValues();
+function getGenEdMap_(ss, batch) {
+  let data = batch && batch['Ref_GenEd'];
+  if (!data) {
+    const sheet = ss.getSheetByName("Ref_GenEd");
+    if (!sheet) return {};
+    data = sheet.getDataRange().getValues();
+  }
   let map = {};
   for (let i = 1; i < data.length; i++) {
-    map[data[i][0]] = { codes: data[i][1], w: data[i][2], desc: data[i][3] };
+    map[data[i][0]] = { codes: data[i][1] || "", w: data[i][2] || "FALSE", desc: data[i][3] || "" };
   }
   return map;
 }
 
-function getOptionsMap(ss) {
-  const sheet = ss.getSheetByName("Ref_Options");
-  if (!sheet) return {};
-  const data = sheet.getDataRange().getValues();
+function getOptionsMap_(ss, batch) {
+  let data = batch && batch['Ref_Options'];
+  if (!data) {
+    const sheet = ss.getSheetByName("Ref_Options");
+    if (!sheet) return {};
+    data = sheet.getDataRange().getValues();
+  }
   let map = {};
   for (let i = 1; i < data.length; i++) {
     let id = data[i][0];
     let optName = data[i][1];
-    let isCore = data[i][2];
-    let isReqd = data[i][3];
+    let isCore = data[i][2] === true || String(data[i][2] || '').toUpperCase() === 'TRUE';
+    let isReqd = data[i][3] === true || String(data[i][3] || '').toUpperCase() === 'TRUE';
     let status = isCore ? "Core" : (isReqd ? "Reqd" : "Aprvd");
     if (!map[id]) map[id] = [];
     map[id].push({ name: optName, label: `${optName}-${status}`, isBold: (isCore || isReqd) });
@@ -124,26 +396,34 @@ function getOptionsMap(ss) {
 // ==========================================
 
 function getScheduleData() {
-  console.log("--- Starting getScheduleData() ---");
+  const cached = cfGetCache_(CF_SCHEDULE_CACHE_KEY_);
+  if (cached && Array.isArray(cached.schedule)) return cached.schedule;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  
+  return getScheduleData_(ss, null);
+}
+
+function getScheduleData_(ss, batch) {
+  if (CF_DEBUG_LOG_) console.log("--- Starting getScheduleData() ---");
+
   // The forAdmin tabs to pull schedule data from: one per prefix on the Settings tab
   const prefixes = settings_().prefixes;
+  const pMap = prefixMap_(prefixes);
   const sheetNames = prefixes.map(function(p) { return adminTabName_(p.prefix); });
-  let cleanData =[];
+  let cleanData = [];
 
   sheetNames.forEach(sheetName => {
-    console.log(`Processing sheet: ${sheetName}`);
-    const sheet = ss.getSheetByName(sheetName);
-    
-    if (!sheet) {
-      console.error(`WARNING: Sheet '${sheetName}' not found. Check spelling.`);
-      return; // Skip to the next sheet
+    if (CF_DEBUG_LOG_) console.log(`Processing sheet: ${sheetName}`);
+    let data = batch && batch[sheetName];
+    if (!data) {
+      const sheet = ss.getSheetByName(sheetName);
+      if (!sheet) {
+        if (CF_DEBUG_LOG_) console.error(`WARNING: Sheet '${sheetName}' not found. Check spelling.`);
+        return; // Skip to the next sheet
+      }
+      data = sheet.getDataRange().getDisplayValues();
     }
-    
-    const data = sheet.getDataRange().getDisplayValues(); 
-    console.log(`Read ${data.length} rows from ${sheetName}`);
-    
+    if (CF_DEBUG_LOG_) console.log(`Read ${data.length} rows from ${sheetName}`);
+
     // Find the header row
     let headerRowIdx = -1;
     for (let i = 0; i < Math.min(20, data.length); i++) {
@@ -153,16 +433,16 @@ function getScheduleData() {
         break;
       }
     }
-    
+
     if (headerRowIdx === -1) {
-      console.error(`WARNING: Could not find header row (missing 'Quarter' or 'Course') in ${sheetName}.`);
+      if (CF_DEBUG_LOG_) console.error(`WARNING: Could not find header row (missing 'Quarter' or 'Course') in ${sheetName}.`);
       return;
     }
 
-    console.log(`Found headers at row ${headerRowIdx + 1} in ${sheetName}`);
+    if (CF_DEBUG_LOG_) console.log(`Found headers at row ${headerRowIdx + 1} in ${sheetName}`);
     const headers = data[headerRowIdx].map(h => String(h).trim().toLowerCase());
     const rows = data.slice(headerRowIdx + 1);
-    
+
     const col = {
       quarter: headers.indexOf('quarter'),
       year: headers.indexOf('year'),
@@ -179,48 +459,48 @@ function getScheduleData() {
       end: headers.indexOf('time end')
     };
 
-    console.log(`Column mappings for ${sheetName}:`, col);
+    if (CF_DEBUG_LOG_) console.log(`Column mappings for ${sheetName}:`, col);
 
     let addedCount = 0;
-    rows.forEach((row, rowIndex) => {
+    rows.forEach((row) => {
       // Skip if essential timing columns are totally missing
-      if (col.start === -1 || col.end === -1) return; 
+      if (col.start === -1 || col.end === -1) return;
 
-      let startVal = row[col.start] ? row[col.start].trim() : '';
-      let endVal = row[col.end] ? row[col.end].trim() : '';
-      let courseVal = col.course > -1 && row[col.course] ? row[col.course].trim() : '';
-      
+      let startVal = row[col.start] ? String(row[col.start]).trim() : '';
+      let endVal = row[col.end] ? String(row[col.end]).trim() : '';
+      let courseVal = col.course > -1 && row[col.course] ? String(row[col.course]).trim() : '';
+
       // Fallback: If 'Prefix' column is missing/blank, guess it from the sheet name!
-      let prefixVal = col.prefix > -1 && row[col.prefix] ? row[col.prefix].trim() : sheetName.replace('forAdmin', '');
-      prefixVal = canonicalPrefix_(prefixVal, prefixes); // puts the space back, e.g. BIOA -> BIO A
+      let rawPrefix = col.prefix > -1 && row[col.prefix] ? String(row[col.prefix]).trim() : sheetName.replace('forAdmin', '');
+      let prefixVal = pMap[rawPrefix.replace(/\s+/g, '').toUpperCase()] || rawPrefix;
 
       // Skip empty rows or classes without times
-      if (!startVal || !endVal || !courseVal) return; 
+      if (!startVal || !endVal || !courseVal) return;
 
       // Extract course level safely (e.g. "208A" -> 200)
       let courseNum = parseInt(courseVal.replace(/\D/g, ''), 10) || 0;
       let level = Math.floor(courseNum / 100) * 100;
 
       let courseObj = {
-        quarter: col.quarter > -1 ? row[col.quarter].trim() : '',
-        year: col.year > -1 ? row[col.year].trim() : '',
+        quarter: col.quarter > -1 && row[col.quarter] ? String(row[col.quarter]).trim() : '',
+        year: col.year > -1 && row[col.year] ? String(row[col.year]).trim() : '',
         prefix: prefixVal,
         course: courseVal,
         fullCode: `${prefixVal} ${courseVal}`,
-        title: col.title > -1 ? row[col.title].trim() : '',
-        instructor: col.instructor > -1 ? row[col.instructor].trim() : '',
+        title: col.title > -1 && row[col.title] ? String(row[col.title]).trim() : '',
+        instructor: col.instructor > -1 && row[col.instructor] ? String(row[col.instructor]).trim() : '',
         level: level.toString(),
-        days:[],
+        days: [],
         start: startVal,
         end: endVal
       };
 
       // Safely check days
-      if (col.mon > -1 && row[col.mon].trim() !== '') courseObj.days.push('Mon');
-      if (col.tue > -1 && row[col.tue].trim() !== '') courseObj.days.push('Tue');
-      if (col.wed > -1 && row[col.wed].trim() !== '') courseObj.days.push('Wed');
-      if (col.thu > -1 && row[col.thu].trim() !== '') courseObj.days.push('Thu');
-      if (col.fri > -1 && row[col.fri].trim() !== '') courseObj.days.push('Fri');
+      if (col.mon > -1 && row[col.mon] && String(row[col.mon]).trim() !== '') courseObj.days.push('Mon');
+      if (col.tue > -1 && row[col.tue] && String(row[col.tue]).trim() !== '') courseObj.days.push('Tue');
+      if (col.wed > -1 && row[col.wed] && String(row[col.wed]).trim() !== '') courseObj.days.push('Wed');
+      if (col.thu > -1 && row[col.thu] && String(row[col.thu]).trim() !== '') courseObj.days.push('Thu');
+      if (col.fri > -1 && row[col.fri] && String(row[col.fri]).trim() !== '') courseObj.days.push('Fri');
 
       // Only add to dataset if it meets on at least one day
       if (courseObj.days.length > 0) {
@@ -228,9 +508,9 @@ function getScheduleData() {
         addedCount++;
       }
     });
-    console.log(`Successfully extracted ${addedCount} courses from ${sheetName}`);
+    if (CF_DEBUG_LOG_) console.log(`Successfully extracted ${addedCount} courses from ${sheetName}`);
   });
 
-  console.log(`--- Finished! Total courses sent to dashboard: ${cleanData.length} ---`);
+  if (CF_DEBUG_LOG_) console.log(`--- Finished! Total courses sent to dashboard: ${cleanData.length} ---`);
   return cleanData;
 }

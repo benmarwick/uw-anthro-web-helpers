@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Annual Faculty Course Update — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    .wrap { max-width:980px; margin:0 auto; }
+    main { max-width:980px; margin:20px auto 64px; padding:0 20px; }
+    .window-bar { background:#fff; border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:6px; padding:10px 14px; margin-bottom:14px; font-size:13px; display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .window-bar.show { display:flex; }
+    .card.is-confirmed { border-left:4px solid #2F6F4E; }
+    .confirmed-badge { display:inline-flex; align-items:center; gap:5px; padding:6px 11px; border-radius:5px; font-size:13px; font-weight:700; background:#EDF6F0; color:#1B5E38; border:1px solid #C2DFCE; }
+    .tip { background:var(--tint); border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:12px 16px; margin-bottom:18px; font-size:14px; }
+    .card { background:#fff; border:1px solid #E5E7EB; border-radius:8px; padding:16px 18px; margin-bottom:14px; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    input, select, textarea { width:100%; padding:8px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:600; margin:10px 0 4px; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .btn.ok { background:#2F6F4E; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
+    .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:12px; font-weight:600; background:var(--gold-tint); color:var(--dark); border:1px solid var(--border); }
+    .pill.done { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .pill.pend { background:#FBF6EC; color:#7A5412; border-color:#E5D4B3; }
+    .pill.rej { background:#FDF0F0; color:#991B1B; border-color:#F5C2C2; }
+    .card.is-rejected { border-left:4px solid #991B1B; }
+    .progress-banner { background:#fff; border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:6px; padding:10px 14px; margin-bottom:14px; display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:13.5px; }
+    .progress-banner.show { display:flex; }
+    .progress-banner.all-done { background:#EDF6F0; border-color:#C2DFCE; border-left-color:#2F6F4E; color:#1B5E38; }
+    .muted { color:var(--muted); font-size:13px; }
+    .course-meta-line { display:flex; flex-wrap:wrap; gap:6px 16px; margin:8px 0 6px; font-size:13px; color:var(--muted); }
+    .course-meta-line strong { color:var(--text); }
+    .course-block { margin:8px 0; font-size:14px; line-height:1.52; }
+    .course-block-text { white-space:pre-line; }
+    .crit-list { margin:6px 0 0; padding-left:18px; font-size:13.5px; }
+    .crit-list li { margin-bottom:4px; }
+    .crit-tag { display:inline-block; padding:1px 6px; border-radius:2px; font-size:11px; font-weight:700; margin-right:6px; border:1px solid var(--border); }
+    .crit-tag.sat { background:#EDF6F0; color:#21543A; border-color:#C2DFCE; }
+    .crit-tag.rel { background:var(--gold-tint); color:#5B4E2D; border-color:#D8CCA8; }
+    .edit-box { display:none; margin-top:12px; padding-top:12px; border-top:1px dashed #D1D5DB; }
+    .edit-box.open { display:block; }
+    .gpc-bulk-bar {
+      background:var(--gold-tint);
+      border:1px solid var(--border);
+      border-left:4px solid var(--accent);
+      border-radius:6px;
+      padding:12px 16px;
+      margin-bottom:14px;
+    }
+    .gpc-bulk-msg {
+      margin-top:8px;
+      font-size:13px;
+      font-weight:600;
+      color:#21543A;
+    }
+    .gpc-bulk-msg.err { color:#991B1B; }
+    .uw-spin {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border:2px solid rgba(75,46,131,.22);
+      border-top-color:var(--primary);
+      border-radius:50%;
+      animation:uwSpin .7s linear infinite;
+      vertical-align:-2px;
+      margin-right:6px;
+      flex-shrink:0;
+    }
+    .btn .uw-spin {
+      margin-right:0;
+      vertical-align:0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color:rgba(255,255,255,.35);
+      border-top-color:#fff;
+    }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
+    @media (max-width: 680px) {
+      main { margin:14px auto 48px; padding:0 12px; }
+      .card { padding:14px; }
+      #searchBox, #subFilter { max-width:100% !important; width:100%; }
+    }
+  </style>
+</head>
+<body>
+  <?!= renderTaStaffBack_(isAdmin) ?>
+  <?!= renderTaParticipantHeader_({
+    isAdmin: isAdmin,
+    skipStaffBack: true,
+    viewerEmail: viewerEmail,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : '',
+    title: 'Review & Update Course TA Eligibility',
+    subtitle: 'TA ALLOCATION · ANNUAL FACULTY COURSE UPDATE',
+    period: uwShellYearName_(cycleId),
+    deadline: ''
+  }) ?>
+
+  <main>
+    <span id="hdrCycle" style="display:none"><?= uwShellYearName_(cycleId) ?></span>
+    <div id="accessErrorRoot"></div>
+    <div id="facultyWindowBar" class="window-bar" role="status">
+      <div id="facultyWindowText"></div>
+      <div id="facultyWindowBadge" class="pill"></div>
+    </div>
+    <div id="myProgressBanner" class="progress-banner" role="status" aria-live="polite"></div>
+    <div id="facultyNextCard" class="uw-next-card" style="display:none;margin-bottom:14px"></div>
+
+    <ol class="uw-stepper" id="facStepper" aria-label="Faculty review progress">
+      <li class="step active" id="st1" aria-current="step"><span class="st-num">1</span><span>Find Your Courses</span></li>
+      <li class="step" id="st2"><span class="st-num">2</span><span>Confirm No Changes or Propose Edits</span></li>
+      <li class="step" id="st3"><span class="st-num">3</span><span>Graduate Program Coordinator (GPC) Reviews &amp; Publishes</span></li>
+    </ol>
+
+    <div class="tip">
+      <strong>How to complete this task (takes 2–5 minutes):</strong>
+      Find each course you teach below and read its current Academic Student Employee (ASE) Document Part II description and eligibility criteria.
+      If everything is still accurate, click <strong>No Changes Needed</strong>. To change prerequisites, software, or duties, click <strong>Propose Edits</strong>.
+      Teaching a brand-new course that needs a TA? Click <strong>+ Propose a New Course</strong>. All edits go to the Graduate Program Coordinator (GPC) for review before publishing.
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px" id="courseScopeBar">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn secondary" id="btnScopeMine" aria-pressed="false" onclick="setCourseScope('MINE')">My Courses (<span id="cntMine">0</span>)</button>
+          <button type="button" class="btn" id="btnScopeAll" aria-pressed="true" onclick="setCourseScope('ALL')">All Department Courses (<span id="cntAll">0</span>)</button>
+        </div>
+        <span class="muted" id="scopeHint"></span>
+      </div>
+      <div class="row">
+        <input type="search" id="searchBox" aria-label="Search courses by code, title, or topic" style="max-width:460px" placeholder="Search courses (e.g., ANTH 213, ARCHY 484, Osteology)...">
+        <select id="subFilter" aria-label="Filter courses by subfield" style="max-width:200px">
+          <option value="ALL">All Subfields</option>
+          <option value="ANTH">ANTH</option>
+          <option value="ARCHY">ARCHY</option>
+          <option value="BIO A">BIO A</option>
+        </select>
+        <button type="button" class="btn" id="toggleNewBtn" aria-expanded="false" aria-controls="newCourseForm">+ Propose a New Course</button>
+      </div>
+
+      <div id="newCourseForm" class="edit-box">
+        <h3 style="margin-top:0;color:var(--primary)">Propose a New Course for Part II</h3>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+          <div><label for="ncCode">Course Code (e.g. ANTH 399)</label><input id="ncCode" placeholder="ANTH 399"></div>
+          <div><label for="ncTitle">Course Title</label><input id="ncTitle" placeholder="Course title"></div>
+          <div><label for="ncQuarters">Quarters Usually Offered</label><input id="ncQuarters" placeholder="e.g. AU, WI"></div>
+        </div>
+        <label for="ncDesc">Description of Job Responsibilities</label>
+        <textarea id="ncDesc" rows="3" placeholder="Briefly describe TA duties (lectures, quiz sections, grading, lab prep, office hours)..."></textarea>
+        <label for="ncElig">Course Eligibility Criterion (required)</label>
+        <textarea id="ncElig" rows="2" placeholder="What prior coursework, skills, grades, or TA experience makes a student eligible to TA this course?"></textarea>
+        <label for="ncOther">Additional Selection Criteria / Notes (optional)</label>
+        <input id="ncOther" placeholder="Optional preferred skills or notes">
+        <div id="newCourseValErr" class="uw-val-err" role="alert"></div>
+        <div style="margin-top:12px"><button type="button" class="btn" id="submitNewBtn">Submit New Course Proposal</button></div>
+      </div>
+    </div>
+
+    <div id="mySubmissions" class="card" style="display:none">
+      <h3 style="margin-top:0;color:var(--primary)">Your Submitted Responses This Academic Year</h3>
+      <div id="mySubmissionsList"></div>
+    </div>
+
+    <div id="gpcBulkBar" class="gpc-bulk-bar" style="display:none"></div>
+
+    <div id="courseList"><span class="uw-spin" aria-hidden="true"></span>Loading Part II courses...</div>
+  </main>
+
+  <?!= getTaUiCommonScript_() ?>
+  <script>
+    let DATA = null;
+    let LAST_BULK_MSG = '';
+    let LAST_BULK_ERR = false;
+    let COURSE_SCOPE = null;
+    const OPEN_EDIT_COURSES = new Set();
+    const DRAFT_EDITS_BY_COURSE = {};
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function confirmDialog(opts) {
+      if (typeof uwConfirm === 'function') return uwConfirm(opts);
+      return Promise.resolve(true);
+    }
+
+    function setFacultyStep(stepNum) {
+      const n = Math.max(1, Math.min(3, Number(stepNum) || 1));
+      [1, 2, 3].forEach(i => {
+        const el = document.getElementById('st' + i);
+        if (!el) return;
+        if (el.classList) el.classList.remove('active', 'is-done');
+        if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-current');
+        if (i < n) {
+          if (el.classList) el.classList.add('is-done');
+        } else if (i === n) {
+          if (el.classList) el.classList.add('active');
+          if (typeof el.setAttribute === 'function') el.setAttribute('aria-current', 'step');
+        }
+      });
+    }
+
+    function formatIsoDateLabel(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return s;
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20, 0, 0));
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' });
+    }
+
+    function renderFacultyWindow(d) {
+      const bar = document.getElementById('facultyWindowBar');
+      const txt = document.getElementById('facultyWindowText');
+      const badge = document.getElementById('facultyWindowBadge');
+      if (!bar || !txt || !badge || !d) return;
+      const cyc = d.cycle || {};
+      const openRaw = String(cyc.Faculty_Review_Open || '').trim();
+      const dueRaw = String(cyc.Faculty_Review_Due || d.dueDate || '').trim();
+      if (!openRaw && !dueRaw) {
+        bar.classList.remove('show');
+        return;
+      }
+      const parts = [];
+      if (openRaw) parts.push('Opens: ' + formatIsoDateLabel(openRaw));
+      if (dueRaw) parts.push('Faculty Review Deadline: ' + formatIsoDateLabel(dueRaw));
+      const yearLbl = typeof uwYearName === 'function' ? uwYearName(cyc.Cycle_ID || '') : (cyc.Cycle_ID || '');
+      if (typeof uwSetParticipantHeader === 'function') {
+        uwSetParticipantHeader({
+          period: yearLbl,
+          deadline: dueRaw ? ('Due ' + formatIsoDateLabel(dueRaw)) : ''
+        });
+      }
+      txt.innerHTML = '<strong>Faculty Course Update Window (' + esc(yearLbl) + '):</strong> ' + esc(parts.join(' · '));
+      const todayIso = new Date().toLocaleDateString('en-CA');
+      const dueIso = dueRaw.slice(0, 10);
+      if (dueIso && /^\d{4}-\d{2}-\d{2}$/.test(dueIso) && todayIso > dueIso) {
+        badge.textContent = 'Past review deadline';
+        badge.className = 'pill pend';
+      } else {
+        badge.textContent = dueRaw ? ('Due ' + formatIsoDateLabel(dueRaw)) : 'Open for faculty review';
+        badge.className = 'pill done';
+      }
+      bar.classList.add('show');
+    }
+
+    function formatRequestLabel(r) {
+      if (!r) return '';
+      const st = String(r.Review_Status || '').trim().toUpperCase();
+      const rt = String(r.Request_Type || '').trim().toUpperCase();
+      const statusText = typeof uwHumanStatus === 'function' ? uwHumanStatus(st) : st;
+      if (st === 'REJECTED') {
+        if (rt === 'NEW_COURSE') return 'New Course Proposed (Not approved)';
+        if (rt === 'EDIT_COURSE') return 'Edits Proposed (Not approved)';
+        if (rt === 'RETIRE_COURSE') return 'Retire Course Proposed (Not approved)';
+        return 'Not approved — needs revision';
+      }
+      if (rt === 'CONFIRM_NO_CHANGE' || st === 'CONFIRMED') return 'Confirmed — No Changes Needed';
+      if (rt === 'NEW_COURSE') return 'New Course Proposed (' + (st === 'APPROVED' ? 'Approved' : 'Pending coordinator review') + ')';
+      if (rt === 'EDIT_COURSE') return 'Edits Proposed (' + (st === 'APPROVED' ? 'Approved' : 'Pending coordinator review') + ')';
+      if (rt === 'RETIRE_COURSE') return 'Retire Course Proposed (' + (statusText || 'Pending coordinator review') + ')';
+      return statusText || rt;
+    }
+
+    function requestPillClass(r) {
+      const st = String((r && r.Review_Status) || '').trim().toUpperCase();
+      if (st === 'REJECTED') return 'rej';
+      if (st === 'CONFIRMED' || st === 'APPROVED') return 'done';
+      return 'pend';
+    }
+
+    function formatRequestDatesHtml(r) {
+      if (!r) return '';
+      const bits = [];
+      if (r.isLate) {
+        bits.push('<span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span>');
+      } else if (r.Submitted_At) {
+        bits.push('Submitted ' + esc(formatIsoDateLabel(r.Submitted_At)));
+      }
+      if (r.Reviewed_At) {
+        bits.push('Reviewed ' + esc(formatIsoDateLabel(r.Reviewed_At)));
+      }
+      return bits.length ? (' <span class="muted" style="font-size:12px">(' + bits.join(' · ') + ')</span>') : '';
+    }
+
+    function courseMatchesFaculty(c, viewerEmail) {
+      const lead = String((c && c.leadInstructors) || '').trim().toLowerCase();
+      const em = String(viewerEmail || '').trim().toLowerCase();
+      if (!lead || !em) return false;
+      if (lead.indexOf(em) !== -1) return true;
+      const local = em.split('@')[0].replace(/[^a-z0-9._-]/g, '');
+      if (local.length >= 3 && lead.indexOf(local) !== -1) return true;
+      // Match UW NetID suffix/surname (e.g., bmarwick -> marwick, or j.smith -> smith)
+      const tokens = local.split(/[._-]+/).filter(t => t.length >= 4);
+      if (local.length >= 5 && /^[a-z]+$/.test(local)) {
+        tokens.push(local.slice(1));
+      }
+      const leadWords = lead.split(/[^a-z0-9]+/).filter(Boolean);
+      return tokens.some(tok => leadWords.some(w => w === tok || (tok.length >= 5 && w.indexOf(tok) === 0)));
+    }
+
+    function setCourseScope(scope) {
+      COURSE_SCOPE = scope === 'MINE' ? 'MINE' : 'ALL';
+      render();
+    }
+
+    function snapshotOpenEditDrafts() {
+      document.querySelectorAll('.edit-box[data-course]').forEach(box => {
+        const code = box.dataset.course;
+        if (!code || !box.classList.contains('open')) return;
+        const t = box.querySelector('.f-title');
+        const q = box.querySelector('.f-q');
+        const el = box.querySelector('.f-elig');
+        const d = box.querySelector('.f-desc');
+        const n = box.querySelector('.f-note');
+        if (t) {
+          DRAFT_EDITS_BY_COURSE[code] = {
+            title: t.value,
+            quarters: q ? q.value : '',
+            elig: el ? el.value : '',
+            desc: d ? d.value : '',
+            note: n ? n.value : ''
+          };
+        }
+      });
+    }
+
+    function toggleCourseEdit(courseCode) {
+      snapshotOpenEditDrafts();
+      if (OPEN_EDIT_COURSES.has(courseCode)) OPEN_EDIT_COURSES.delete(courseCode);
+      else OPEN_EDIT_COURSES.add(courseCode);
+      setFacultyStep(OPEN_EDIT_COURSES.size > 0 ? 2 : 1);
+      render();
+    }
+    function setBtnBusy(btnOrId, busy, busyLabel) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      if (busy) {
+        if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || btn.textContent.trim());
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml !== undefined) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        } else {
+          const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+          if (existing && existing.remove) existing.remove();
+        }
+      }
+    }
+
+    document.getElementById('toggleNewBtn').addEventListener('click', () => {
+      const form = document.getElementById('newCourseForm');
+      const btn = document.getElementById('toggleNewBtn');
+      const isNowOpen = form.classList.toggle('open');
+      if (btn) btn.setAttribute('aria-expanded', isNowOpen ? 'true' : 'false');
+      setFacultyStep(isNowOpen ? 2 : 1);
+    });
+
+    document.getElementById('submitNewBtn').addEventListener('click', () => {
+      const form = document.getElementById('newCourseForm');
+      const errBox = document.getElementById('newCourseValErr');
+      if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(form);
+      if (errBox) { errBox.classList.remove('show'); errBox.textContent = ''; }
+
+      const codeEl = document.getElementById('ncCode');
+      const titleEl = document.getElementById('ncTitle');
+      const eligEl = document.getElementById('ncElig');
+      const code = String(codeEl.value || '').trim();
+      const title = String(titleEl.value || '').trim();
+      const elig = String(eligEl.value || '').trim();
+      if (!code || !title || !elig) {
+        const missing = [];
+        if (!code) missing.push('Course Code');
+        if (!title) missing.push('Course Title');
+        if (!elig) missing.push('Course Eligibility Criterion');
+        const firstEl = !code ? codeEl : (!title ? titleEl : eligEl);
+        if (typeof uwShowFieldError === 'function') {
+          uwShowFieldError(firstEl, errBox, 'Please complete required fields: ' + missing.join(', ') + '.');
+        }
+        return;
+      }
+
+      const btn = document.getElementById('submitNewBtn');
+      setBtnBusy(btn, true);
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        notifyToast('New course proposal submitted for coordinator review (' + res.requestId + ').', { type: 'ok' });
+        form.classList.remove('open');
+        const toggleBtn = document.getElementById('toggleNewBtn');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+        setFacultyStep(3);
+        loadData();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        const msg = err && err.message ? err.message : String(err);
+        if (typeof uwShowFieldError === 'function') uwShowFieldError(codeEl, errBox, msg);
+        notifyToast('Could not submit: ' + msg, { type: 'bad' });
+      }).submitFacultyCourseAction({
+        requestType: 'NEW_COURSE',
+        courseCode: code,
+        proposedTitle: title,
+        proposedQuarters: document.getElementById('ncQuarters').value,
+        proposedJobDescription: document.getElementById('ncDesc').value,
+        proposedEligibility: elig,
+        proposedOtherCriteria: document.getElementById('ncOther').value,
+        changeRationale: 'New course proposal'
+      });
+    });
+
+    function confirmNoChange(courseCode, btn) {
+      setBtnBusy(btn, true, 'Confirming...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        notifyToast('Confirmed ' + courseCode + ' — no changes needed.', { type: 'ok' });
+        if (DATA) {
+          if (!Array.isArray(DATA.myRequests)) DATA.myRequests = [];
+          DATA.myRequests.unshift({
+            Request_ID: (res && res.requestId) || '',
+            Cycle_ID: (DATA.cycle && DATA.cycle.Cycle_ID) || '',
+            Submitted_At: (res && res.submittedAt) || new Date().toISOString(),
+            Instructor_Email: DATA.viewerEmail || '',
+            Request_Type: 'CONFIRM_NO_CHANGE',
+            Course_Code: courseCode,
+            Review_Status: (res && res.status) || 'CONFIRMED',
+            Change_Rationale: 'Confirmed no changes needed.'
+          });
+          render();
+        } else {
+          loadData();
+        }
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        notifyToast('Could not confirm ' + courseCode + ': ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+      }).submitFacultyCourseAction({
+        requestType: 'CONFIRM_NO_CHANGE',
+        courseCode: courseCode
+      });
+    }
+
+    function confirmMyRemainingNoChange(codesJson, btn) {
+      let codes = [];
+      try { codes = JSON.parse(codesJson || '[]'); } catch (_) { codes = []; }
+      if (!codes.length) return;
+      setBtnBusy(btn, true, 'Confirming ' + codes.length + ' courses...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        const recs = (res && Array.isArray(res.records)) ? res.records : [];
+        if (DATA) {
+          if (!Array.isArray(DATA.myRequests)) DATA.myRequests = [];
+          recs.forEach(r => DATA.myRequests.unshift(r));
+          render();
+        } else {
+          loadData();
+        }
+        const n = (res && res.confirmedCount) || recs.length || codes.length;
+        notifyToast('Confirmed ' + n + ' remaining course' + (n === 1 ? '' : 's') + ' — no changes needed.', { type: 'ok' });
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        notifyToast('Could not confirm remaining courses: ' + (err && err.message ? err.message : String(err)), { type: 'bad' });
+      }).confirmCoursesNoChangeBatch(codes);
+    }
+
+    function confirmAllCoursesNoChangeFromPage(btn) {
+      if (!DATA || !DATA.isAdmin) return;
+      const cycleId = (DATA.cycle && DATA.cycle.Cycle_ID) || (document.getElementById('hdrCycle') ? document.getElementById('hdrCycle').textContent.trim() : '');
+      const yearLabel = typeof uwYearName === 'function' ? uwYearName(cycleId) : cycleId;
+      confirmDialog({
+        title: 'Coordinator Bulk Action — Confirm All Unreviewed Courses',
+        message: 'Confirm "No Changes Needed" for all active Part II courses not yet reviewed for ' + yearLabel + '? Courses that already have a confirmed or pending faculty response this academic year will be skipped.',
+        okText: 'Confirm All Unreviewed Courses',
+        cancelText: 'Cancel'
+      }).then(ok => {
+        if (!ok) return;
+        const targetBtn = btn || document.getElementById('btnConfirmAllNoChange');
+        const msgEl = document.getElementById('gpcBulkMsg');
+        LAST_BULK_MSG = '';
+        LAST_BULK_ERR = false;
+        if (msgEl) {
+          msgEl.textContent = 'Confirming all active courses...';
+          msgEl.classList.remove('err');
+        }
+        setBtnBusy(targetBtn, true, 'Confirming all courses...');
+        google.script.run
+          .withSuccessHandler(res => {
+            LAST_BULK_ERR = false;
+            const doneYear = typeof uwYearName === 'function' ? uwYearName(res.cycleId || cycleId) : (res.cycleId || cycleId);
+            LAST_BULK_MSG = 'Confirmed ' + (res.confirmedCount || 0) + ' active course(s) as No Changes Needed for ' +
+              doneYear + ' (' + (res.skippedAlreadyReviewed || 0) + ' already reviewed skipped; ' +
+              (res.totalActive || 0) + ' active total).';
+            notifyToast(LAST_BULK_MSG, { type: 'ok' });
+            setFacultyStep(3);
+            loadData(() => {
+              setBtnBusy('btnConfirmAllNoChange', false);
+            });
+          })
+          .withFailureHandler(err => {
+            setBtnBusy(targetBtn, false);
+            LAST_BULK_ERR = true;
+            LAST_BULK_MSG = 'Bulk confirmation failed: ' + (err && err.message ? err.message : String(err));
+            notifyToast(LAST_BULK_MSG, { type: 'bad' });
+            if (msgEl) {
+              msgEl.textContent = LAST_BULK_MSG;
+              msgEl.classList.add('err');
+            }
+          })
+          .confirmAllCoursesNoChange(cycleId);
+      });
+    }
+
+    function submitEdit(idx, courseCode, btn) {
+      const box = document.getElementById('edit-' + idx);
+      const errBox = box ? box.querySelector('.edit-val-err') : null;
+      const noteEl = box ? box.querySelector('.f-note') : null;
+      if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(box);
+      if (errBox) { errBox.classList.remove('show'); errBox.textContent = ''; }
+      if (!noteEl || !String(noteEl.value || '').trim()) {
+        if (typeof uwShowFieldError === 'function') {
+          uwShowFieldError(noteEl, errBox, 'Please include a brief reason explaining what changed and why.');
+        }
+        return;
+      }
+      setBtnBusy(btn, true, 'Submitting edits...');
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        OPEN_EDIT_COURSES.delete(courseCode);
+        delete DRAFT_EDITS_BY_COURSE[courseCode];
+        notifyToast('Edit proposal for ' + courseCode + ' submitted for coordinator review (' + res.requestId + ').', { type: 'ok' });
+        setFacultyStep(3);
+        loadData();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        const msg = err && err.message ? err.message : String(err);
+        if (typeof uwShowFieldError === 'function') uwShowFieldError(noteEl, errBox, msg);
+        notifyToast('Could not submit edit: ' + msg, { type: 'bad' });
+      }).submitFacultyCourseAction({
+        requestType: 'EDIT_COURSE',
+        courseCode: courseCode,
+        proposedTitle: box.querySelector('.f-title').value,
+        proposedQuarters: box.querySelector('.f-q').value,
+        proposedJobDescription: box.querySelector('.f-desc').value,
+        proposedEligibility: box.querySelector('.f-elig').value,
+        changeRationale: noteEl.value
+      });
+    }
+
+    function render() {
+      if (!DATA) return;
+      snapshotOpenEditDrafts();
+      const viewerEmail = String(DATA.viewerEmail || '').trim().toLowerCase();
+      const allCourses = Array.isArray(DATA.courses) ? DATA.courses : [];
+      const matchedSet = Array.isArray(DATA.matchedCourseCodes) && DATA.matchedCourseCodes.length
+        ? new Set(DATA.matchedCourseCodes)
+        : null;
+      const myCourses = matchedSet
+        ? allCourses.filter(c => matchedSet.has(c.courseCode))
+        : allCourses.filter(c => courseMatchesFaculty(c, viewerEmail));
+      if (COURSE_SCOPE === null) {
+        COURSE_SCOPE = myCourses.length > 0 ? 'MINE' : 'ALL';
+      }
+      const cntMineEl = document.getElementById('cntMine');
+      const cntAllEl = document.getElementById('cntAll');
+      const btnMine = document.getElementById('btnScopeMine');
+      const btnAll = document.getElementById('btnScopeAll');
+      const scopeHint = document.getElementById('scopeHint');
+      if (cntMineEl) cntMineEl.textContent = String(myCourses.length);
+      if (cntAllEl) cntAllEl.textContent = String(allCourses.length);
+      if (btnMine) {
+        btnMine.className = COURSE_SCOPE === 'MINE' ? 'btn' : 'btn secondary';
+        btnMine.setAttribute('aria-pressed', COURSE_SCOPE === 'MINE' ? 'true' : 'false');
+      }
+      if (btnAll) {
+        btnAll.className = COURSE_SCOPE === 'ALL' ? 'btn' : 'btn secondary';
+        btnAll.setAttribute('aria-pressed', COURSE_SCOPE === 'ALL' ? 'true' : 'false');
+      }
+      if (scopeHint) {
+        scopeHint.textContent = COURSE_SCOPE === 'MINE'
+          ? ('Showing courses matching ' + (viewerEmail || 'your account') + '.')
+          : 'Showing all department Part II courses.';
+      }
+
+      const sortedRequests = (DATA.myRequests || []).slice().sort((a, b) =>
+        String(b.Submitted_At || '').localeCompare(String(a.Submitted_At || ''))
+      );
+      const reqByCourse = {};
+      sortedRequests.forEach(r => {
+        if (r && r.Course_Code && !reqByCourse[r.Course_Code]) {
+          reqByCourse[r.Course_Code] = r;
+        }
+      });
+
+      const myUnreviewedCourses = myCourses.filter(c => {
+        const latest = reqByCourse[c.courseCode];
+        if (!latest) return true;
+        const st = String(latest.Review_Status || '').trim().toUpperCase();
+        return !(st === 'CONFIRMED' || st === 'PENDING' || st === 'APPROVED');
+      });
+      const myTotal = myCourses.length;
+      const myReviewed = myTotal - myUnreviewedCourses.length;
+      const myRejectedCount = myCourses.filter(c => {
+        const latest = reqByCourse[c.courseCode];
+        return Boolean(latest && String(latest.Review_Status || '').trim().toUpperCase() === 'REJECTED');
+      }).length;
+
+      const progBanner = document.getElementById('myProgressBanner');
+      if (progBanner) {
+        if (myTotal > 0) {
+          const allReviewed = myReviewed >= myTotal;
+          const batchRemBtn = myUnreviewedCourses.length >= 2
+            ? (' <button type="button" id="btnConfirmMyRemaining" class="btn secondary" style="padding:5px 11px;font-size:12.5px" onclick="confirmMyRemainingNoChange(this.dataset.codes, this)" data-codes="' + esc(JSON.stringify(myUnreviewedCourses.map(c => c.courseCode))) + '">Confirm all ' + myUnreviewedCourses.length + ' remaining — no changes needed</button>')
+            : '';
+          progBanner.className = 'progress-banner show' + (allReviewed ? ' all-done' : '');
+          progBanner.innerHTML =
+            '<div><strong>Your review progress: ' + myReviewed + ' of ' + myTotal + ' of your courses reviewed</strong>' +
+            (myRejectedCount ? (' · <span style="color:#991B1B">' + myRejectedCount + ' need revision</span>') : '') + '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              batchRemBtn +
+              '<span class="pill ' + (allReviewed ? 'done' : 'pend') + '">' + (allReviewed ? 'All your courses reviewed' : (myTotal - myReviewed) + ' remaining') + '</span>' +
+            '</div>';
+        } else {
+          progBanner.className = 'progress-banner';
+          progBanner.innerHTML = '';
+        }
+      }
+
+      const nextCard = document.getElementById('facultyNextCard');
+      if (nextCard) {
+        const hasAnyActiveSubmission = sortedRequests.some(r => String(r.Review_Status || '').trim().toUpperCase() !== 'REJECTED');
+        const allMineDone = myTotal > 0 ? myReviewed >= myTotal : hasAnyActiveSubmission;
+        if (allMineDone && sortedRequests.length > 0) {
+          const cyc = DATA.cycle || {};
+          const yearLbl = typeof uwYearName === 'function' ? uwYearName(cyc.Cycle_ID || '') : (cyc.Cycle_ID || 'this academic year');
+          const dueLbl = DATA.facultyReviewDueLabel || formatIsoDateLabel(cyc.Faculty_Review_Due || '');
+          const appOpenLbl = formatIsoDateLabel(cyc.App_Open_Date || '');
+          const doneHeading = myTotal > 0
+            ? ('✓ All ' + myTotal + ' of your ' + (myTotal === 1 ? 'course' : 'courses') + ' for ' + esc(yearLbl) + ' ' + (myTotal === 1 ? 'is' : 'are') + ' reviewed. Thank you — you\'re all set.')
+            : '✓ Thank you — your course responses are recorded';
+          nextCard.style.display = 'block';
+          nextCard.innerHTML =
+            '<div style="font-size:14.5px;font-weight:700;color:#1B5E38;margin-bottom:4px">' + doneHeading + '</div>' +
+            '<div style="font-size:13.5px"><strong>What happens next and when:</strong> ' +
+            'The Graduate Program Coordinator reviews all proposed edits' + (dueLbl ? (' after the ' + esc(dueLbl) + ' faculty review deadline') : '') +
+            ' and publishes the updated Academic Student Employee (ASE) Document' +
+            (appOpenLbl ? (' before graduate student TA applications open on ' + esc(appOpenLbl) + '.') : ' before graduate student TA applications open.') +
+            ' You can return to this page anytime if another change is needed.</div>';
+        } else {
+          nextCard.style.display = 'none';
+          nextCard.innerHTML = '';
+        }
+      }
+
+      const newOpen = Boolean(document.getElementById('newCourseForm') && document.getElementById('newCourseForm').classList.contains('open'));
+      if (OPEN_EDIT_COURSES.size > 0 || newOpen) {
+        setFacultyStep(2);
+      } else if ((myTotal > 0 && myReviewed >= myTotal) || (myTotal === 0 && sortedRequests.length > 0)) {
+        setFacultyStep(3);
+      } else if (sortedRequests.length > 0) {
+        setFacultyStep(2);
+      } else {
+        setFacultyStep(1);
+      }
+
+      const bulkBar = document.getElementById('gpcBulkBar');
+      if (bulkBar) {
+        if (DATA.isAdmin) {
+          const cid = (DATA.cycle && DATA.cycle.Cycle_ID) || '';
+          const cidLabel = typeof uwYearName === 'function' ? uwYearName(cid) : cid;
+          bulkBar.style.display = 'block';
+          bulkBar.innerHTML =
+            '<div class="row">' +
+              '<div><span class="uw-wf-pill advising" style="margin-right:6px" data-tip="Visible only to Graduate Program Coordinator and staff accounts.">Staff</span>' +
+              '<strong style="color:var(--dark)">Coordinator Bulk Action (' + esc(cidLabel) + '):</strong> ' +
+              '<span class="muted">Confirm every active course not yet reviewed this academic year as unchanged.</span></div>' +
+              '<button type="button" class="btn ok" id="btnConfirmAllNoChange" onclick="confirmAllCoursesNoChangeFromPage(this)">Confirm No Changes Needed for All Courses</button>' +
+            '</div>' +
+            '<div id="gpcBulkMsg" class="gpc-bulk-msg' + (LAST_BULK_ERR ? ' err' : '') + '">' + esc(LAST_BULK_MSG) + '</div>';
+        } else {
+          bulkBar.style.display = 'none';
+          bulkBar.innerHTML = '';
+        }
+      }
+
+      if (sortedRequests.length) {
+        document.getElementById('mySubmissions').style.display = 'block';
+        document.getElementById('mySubmissionsList').innerHTML = sortedRequests.map(r => {
+          const isRej = String(r.Review_Status || '').trim().toUpperCase() === 'REJECTED';
+          return '<div style="margin-bottom:8px"><strong>' + esc(r.Course_Code) + '</strong> <span class="pill ' +
+            requestPillClass(r) + '">' + esc(formatRequestLabel(r)) + '</span>' +
+            formatRequestDatesHtml(r) +
+            (r.Change_Rationale ? (' <span class="muted">— ' + esc(r.Change_Rationale) + '</span>') : '') +
+            (isRej ? '<div style="font-size:12.5px;color:#991B1B;margin-top:2px">Not approved — please submit an updated edit or contact the Graduate Program Coordinator if you have questions.</div>' : '') +
+          '</div>';
+        }).join('');
+      } else {
+        document.getElementById('mySubmissions').style.display = 'none';
+      }
+
+      const q = (document.getElementById('searchBox').value || '').toLowerCase().trim();
+      const sub = document.getElementById('subFilter').value;
+      const baseList = COURSE_SCOPE === 'MINE' ? myCourses : allCourses;
+      const list = baseList.filter(c => {
+        if (sub !== 'ALL' && c.subfield !== sub) return false;
+        if (!q) return true;
+        return (
+          c.courseCode + ' ' + c.title + ' ' + c.rawCourseEligibility + ' ' +
+          (c.jobDescription || '') + ' ' + (c.quartersOffered || '') + ' ' +
+          (c.leadInstructors || '') + ' ' + (c.otherCriteria || '')
+        ).toLowerCase().indexOf(q) !== -1;
+      });
+
+      if (!list.length) {
+        document.getElementById('courseList').innerHTML = '<div class="card muted">No courses match your current filter.' +
+          (COURSE_SCOPE === 'MINE' ? ' Click <strong>All Department Courses</strong> above to browse all ' + allCourses.length + ' courses.' : '') +
+          '</div>';
+        return;
+      }
+
+      document.getElementById('courseList').innerHTML = list.map((c, idx) => {
+        const doneReq = reqByCourse[c.courseCode];
+        const doneStatus = String((doneReq && doneReq.Review_Status) || '').trim().toUpperCase();
+        const isRejected = doneStatus === 'REJECTED';
+        const isConfirmedNoChange = Boolean(doneReq && !isRejected && (doneReq.Request_Type === 'CONFIRM_NO_CHANGE' || doneStatus === 'CONFIRMED'));
+        const statusPill = doneReq && !isConfirmedNoChange
+          ? '<span class="pill ' + requestPillClass(doneReq) + '">' + esc(formatRequestLabel(doneReq)) + '</span>' + formatRequestDatesHtml(doneReq)
+          : (doneReq && doneReq.isLate ? (' <span class="uw-late-badge">' + esc(doneReq.submittedLateLabel || 'Submitted late') + '</span>') : '');
+        const rejectedBannerHtml = isRejected
+          ? '<div class="uw-val-err show" style="margin:8px 0">Your previous request was not approved. Please submit an updated edit below or contact the Graduate Program Coordinator.</div>'
+          : '';
+        const criteriaArr = Array.isArray(c.renderedCriteria) ? c.renderedCriteria : [];
+        const criteriaHtml = criteriaArr.length
+          ? '<div class="course-block"><strong>Standardized Criteria:</strong><ul class="crit-list">' +
+              criteriaArr.map(cr => {
+                const isSat = String(cr.strength || '').toLowerCase().indexOf('satisfies') !== -1;
+                return '<li><span class="crit-tag ' + (isSat ? 'sat' : 'rel') + '">' + esc(cr.strength || 'Criteria') + '</span>' + esc(cr.label || cr.criterionId || '') + '</li>';
+              }).join('') +
+            '</ul></div>'
+          : '';
+        const otherHtml = c.otherCriteria
+          ? '<div class="course-block"><strong>Other Criteria:</strong> <span class="course-block-text">' + esc(c.otherCriteria) + '</span></div>'
+          : '';
+        const metaParts = [
+          '<span><strong>Quarters Usually Offered:</strong> ' + esc(c.quartersOffered || 'Unspecified') + '</span>'
+        ];
+        if (c.leadInstructors) {
+          metaParts.push('<span><strong>Lead Instructors:</strong> ' + esc(c.leadInstructors) + '</span>');
+        }
+        const isOpen = OPEN_EDIT_COURSES.has(c.courseCode);
+        const draft = DRAFT_EDITS_BY_COURSE[c.courseCode] || {};
+        const confirmActionHtml = isConfirmedNoChange
+          ? '<span class="confirmed-badge" role="status">✓ Confirmed — No Changes Needed</span>'
+          : '<button type="button" class="btn ok" data-fac-action="confirm-no-change" data-course="' + esc(c.courseCode) + '">No Changes Needed</button>';
+        return '<div class="card' + (isConfirmedNoChange ? ' is-confirmed' : (isRejected ? ' is-rejected' : '')) + '">' +
+          '<div class="row"><div><strong style="color:var(--dark);font-size:16px">' + esc(c.courseCode) + ' — ' + esc(c.title) + '</strong> ' +
+          '<span class="pill">' + esc(c.subfield) + '</span> ' + statusPill + '</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+            confirmActionHtml +
+            '<button type="button" class="btn secondary" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-controls="edit-' + idx + '" data-fac-action="toggle-edit" data-course="' + esc(c.courseCode) + '">' + (isOpen ? 'Close Editor' : 'Propose Edits') + '</button>' +
+          '</div></div>' +
+          rejectedBannerHtml +
+          '<div class="course-meta-line">' + metaParts.join('') + '</div>' +
+          '<div class="course-block"><strong>Current Job Description:</strong> <span class="course-block-text">' + esc(c.jobDescription || 'Not specified.') + '</span></div>' +
+          '<div class="course-block"><strong>Current Course Eligibility:</strong> <span class="course-block-text">' + esc(c.rawCourseEligibility || 'Not specified.') + '</span></div>' +
+          criteriaHtml +
+          otherHtml +
+          '<div id="edit-' + idx + '" data-course="' + esc(c.courseCode) + '" class="edit-box' + (isOpen ? ' open' : '') + '">' +
+            '<label for="editTitle_' + idx + '">Updated Title</label><input id="editTitle_' + idx + '" class="f-title" value="' + esc(draft.title !== undefined ? draft.title : c.title) + '">' +
+            '<label for="editQ_' + idx + '">Quarters Usually Offered</label><input id="editQ_' + idx + '" class="f-q" value="' + esc(draft.quarters !== undefined ? draft.quarters : c.quartersOffered) + '">' +
+            '<label for="editElig_' + idx + '">Updated Course Eligibility</label><textarea id="editElig_' + idx + '" class="f-elig" rows="2">' + esc(draft.elig !== undefined ? draft.elig : c.rawCourseEligibility) + '</textarea>' +
+            '<label for="editDesc_' + idx + '">Updated Job Description</label><textarea id="editDesc_' + idx + '" class="f-desc" rows="4">' + esc(draft.desc !== undefined ? draft.desc : c.jobDescription) + '</textarea>' +
+            '<label for="editNote_' + idx + '">Brief Reason for Change (required)</label><input id="editNote_' + idx + '" class="f-note" value="' + esc(draft.note || '') + '" placeholder="e.g., Added prerequisite software or updated lab duties">' +
+            '<div class="uw-val-err edit-val-err" role="alert"></div>' +
+            '<div style="margin-top:10px"><button type="button" class="btn" data-fac-action="submit-edit" data-idx="' + idx + '" data-course="' + esc(c.courseCode) + '">Submit Proposed Edits</button></div>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    document.getElementById('searchBox').addEventListener('input', render);
+    document.getElementById('subFilter').addEventListener('change', render);
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__facUpdateDelegated) {
+      window.__facUpdateDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-fac-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-fac-action');
+        const code = btn.getAttribute('data-course') || '';
+        if (action === 'confirm-no-change') confirmNoChange(code, btn);
+        else if (action === 'toggle-edit') toggleCourseEdit(code);
+        else if (action === 'submit-edit') submitEdit(Number(btn.getAttribute('data-idx') || 0), code, btn);
+      });
+    }
+
+    function loadData(onDone) {
+      google.script.run.withSuccessHandler(d => {
+        DATA = d;
+        renderFacultyWindow(d);
+        render();
+        if (typeof onDone === 'function') onDone();
+      }).withFailureHandler(err => {
+        const msg = err && err.message ? err.message : String(err);
+        document.getElementById('courseList').textContent = '';
+        if (typeof uwRenderParticipantError === 'function') {
+          google.script.run.withSuccessHandler(ctx => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), Object.assign({ message: msg }, ctx || {}));
+          }).withFailureHandler(() => {
+            uwRenderParticipantError(document.getElementById('accessErrorRoot'), { title: 'Could not load course update page', message: msg });
+          }).getParticipantAccessErrorContext('faculty-update', '');
+        } else {
+          document.getElementById('courseList').textContent = 'Error: ' + msg;
+        }
+        notifyToast('Error loading courses: ' + msg, { type: 'bad' });
+        if (typeof onDone === 'function') onDone();
+      }).getFacultyUpdateData();
+    }
+    loadData();
+  </script>
+  <?!= renderTaFooter_(typeof viewName !== 'undefined' ? viewName : 'faculty-update', typeof cycleId !== 'undefined' ? cycleId : '', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
+</body>
+</html>

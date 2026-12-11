@@ -114,6 +114,7 @@ function applySettings(removeOld) {
     });
   });
   SpreadsheetApp.flush();
+  if (typeof clearForecastCache_ === 'function') clearForecastCache_();
   log.push('Rebuilt the student tab (A6, K6), TA needs (A2) and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
   Logger.log(log.join('\n'));
   return log;
@@ -223,7 +224,7 @@ function checkSetup(form) {
   if (!s.prefixes.length) add('error', 'Add at least one prefix.');
   if (!years.length) add('error', 'No academic years on the Dashboard (B4, B5, B8).');
   if (s.contactEmail && !/^[^@\s]+@[^@\s]+$/.test(s.contactEmail)) add('warn', 'The contact email does not look like an address: ' + s.contactEmail);
-  if (s.webAppUrl && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(s.webAppUrl)) add('warn', 'The web page address should start with https://script.google.com/ and end in /exec: ' + s.webAppUrl);
+  if (s.webAppUrl && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(s.webAppUrl)) add('error', 'The web page address must start with https://script.google.com/ and end in /exec: ' + s.webAppUrl);
   let index = {};
   try { index = catalogIndex_(UrlFetchApp.fetch('https://www.washington.edu/students/crscat/').getContentText()); }
   catch (e) { add('warn', 'Could not read the UW catalog index (' + e.message + '); type each catalog page by hand.'); }
@@ -231,7 +232,10 @@ function checkSetup(form) {
   const seen = {};
   s.prefixes.forEach(function(p) {
     if (seen[p.prefix]) add('error', p.prefix + ' is listed twice.'); seen[p.prefix] = true;
-    const found = p.catalogUrl || index[p.prefix] || '';
+    if (p.catalogUrl && !/^https:\/\/[^\s"'<>]+$/i.test(p.catalogUrl)) {
+      add('error', p.prefix + ': catalog page address must start with https:// (' + p.catalogUrl + ').');
+    }
+    const found = (p.catalogUrl && /^https:\/\/[^\s"'<>]+$/i.test(p.catalogUrl) ? p.catalogUrl : '') || index[p.prefix] || '';
     catalog[p.prefix] = found;
     add(found ? 'ok' : 'warn', p.prefix + ': ' + (found ? 'catalog page ' + found : 'not in the Seattle catalog index; type its catalog page, or Gen Ed codes will be missing.'));
     if (p.mode === 'make') {
@@ -252,6 +256,14 @@ function checkSetup(form) {
   const pat = prefixCoursePattern_(s.prefixes);
   s.options.forEach(function(o) {
     if (!o.url) { add('warn', 'Option ' + o.code + ': no page address entered.'); return; }
+    if (!/^https:\/\/[^\s"'<>]+$/i.test(o.url)) {
+      add('error', 'Option ' + o.code + ': page address must start with https:// (' + o.url + ').');
+      return;
+    }
+    if (typeof cfIsAllowedFetchUrl_ === 'function' && !cfIsAllowedFetchUrl_(o.url)) {
+      add('error', 'Option ' + o.code + ': page address must be a https://*.washington.edu/ page (' + o.url + ').');
+      return;
+    }
     try {
       const resp = UrlFetchApp.fetch(o.url, { muteHttpExceptions: true });
       const code = typeof resp.getResponseCode === 'function' ? resp.getResponseCode() : 200;

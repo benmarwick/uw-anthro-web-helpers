@@ -57,7 +57,7 @@
   <p class="hint">The address of your published forecast page, ending in /exec. Leave it blank until you publish the page (the steps appear after Set up); then come back here, paste it and click Save address.</p>
   <label for="webAppUrl">Web page address</label>
   <input type="text" id="webAppUrl" placeholder="https://script.google.com/a/macros/uw.edu/s/.../exec">
-  <button type="button" class="small" id="saveUrl">Save address</button> <a id="openUrl" href="#" target="_blank" rel="noopener" style="display:none">Open the page</a> <span id="urlStatus" role="status" aria-live="polite"></span>
+  <button type="button" class="small" id="saveUrl">Save address</button> <a id="openUrl" href="#" target="_blank" rel="noopener noreferrer" style="display:none">Open the page</a> <span id="urlStatus" role="status" aria-live="polite"></span>
 
   <details>
     <summary>Advanced</summary>
@@ -168,15 +168,20 @@
     var h = '<h2>Set up finished</h2><div class="box"><strong>What changed</strong><ul class="results">' +
       r.log.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
     if (r.created.length) h += '<div class="box"><strong>New planning sheets</strong><ul class="results">' + r.created.map(function (c) {
-      return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.prefix) + ' course planning</a></li>'; }).join('') + '</ul></div>';
+      return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.prefix) + ' course planning</a></li>'; }).join('') + '</ul></div>';
     if (r.refTabs.length) h += '<div class="banner"><strong>Allow access needed.</strong> Open each of these tabs, click cell B2 and choose <strong>Allow access</strong>: ' +
       esc(r.refTabs.join(', ')) + '. Then check that the student tab and TA needs fill in.</div>';
     if (r.options.length) h += '<div class="box"><strong>Major options found on their pages</strong><ul class="results">' + r.options.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
       '</ul>If an option shows 0 Core, open Advanced and add the heading its page uses for its core list, then run Set up again.</div>';
     h += '<div class="box"><strong>Data Check:</strong> ' + esc(r.dataCheck) + ' See the Data Check tab.</div>';
-    if (r.webAppUrl) {
+    function safeHttpsUrl(u) {
+      var s = String(u == null ? '' : u).trim();
+      return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+    }
+    var safeWebApp = safeHttpsUrl(r.webAppUrl);
+    if (safeWebApp) {
       // Already published: the page picks up spreadsheet changes by itself; only script changes need a new version.
-      h += '<h2>Your web page</h2><div class="box">Published at <a href="' + esc(r.webAppUrl) + '" target="_blank" rel="noopener">' + esc(r.webAppUrl) + '</a>. ' +
+      h += '<h2>Your web page</h2><div class="box">Published at <a href="' + esc(safeWebApp) + '" target="_blank" rel="noopener noreferrer">' + esc(safeWebApp) + '</a>. ' +
         'It shows the new settings straight away. After changing the scripts, update it with <strong>Deploy &gt; Manage deployments</strong>, the pencil icon, <strong>New version</strong> (README, Part 4). ' +
         'Do not use <strong>New deployment</strong>: it makes a different address.</div>';
     } else {
@@ -209,7 +214,10 @@
     $('core').value = s.phrases.core.join('\n'); $('reqd').value = s.phrases.reqd.join('\n'); $('aprvd').value = s.phrases.aprvd.join('\n');
     $('planningTemplateId').value = s.planningTemplateId || '';
     $('webAppUrl').value = s.webAppUrl || '';
-    if (s.webAppUrl) { $('openUrl').href = s.webAppUrl; $('openUrl').style.display = ''; }
+    if (s.webAppUrl && /^https:\/\/[^\s"'<>]+$/i.test(String(s.webAppUrl).trim())) {
+      $('openUrl').href = String(s.webAppUrl).trim();
+      $('openUrl').style.display = '';
+    }
     var b = '';
     if (st.owner.sharedDrive && st.owner.isOwner) b += '<div class="banner">This spreadsheet is on a Shared Drive, so it has no owner. If you run Set up, the monthly update will run as you (' + esc(st.owner.me) + ').</div>';
     if (!st.owner.isOwner) b += '<div class="banner">Only the spreadsheet\'s owner (' + esc(st.owner.owner || 'unknown') + ') can run Set up, because the monthly update belongs to whoever runs it. You are signed in as ' + esc(st.owner.me || 'unknown') + '.</div>';

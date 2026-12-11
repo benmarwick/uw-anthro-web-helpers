@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASE Document Editor — TA Allocation — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
+  <style>
+    :root { --primary:#4B2E83; --dark:#331F5C; --accent:#85754D; --gold-soft:#B7A57A; --tint:#F5F2F9; --gold-tint:#F8F6F0; --border:#DCD8E6; --text:#1F2933; --muted:#5F6368; --bg:#F8F8FA; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; color:var(--text); background:var(--bg); line-height:1.5; }
+    header { background:var(--primary); color:#fff; padding:18px 24px; border-bottom:4px solid var(--accent); }
+    main { max-width:1100px; margin:20px auto 64px; padding:0 20px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px 18px; margin-bottom:16px; }
+    .banner { padding:12px 16px; border-radius:6px; margin-bottom:16px; font-size:14px; }
+    .banner.ok { background:#EDF6F0; border:1px solid #C2DFCE; color:#21543A; }
+    .banner.warn { background:#F8F6F0; border:1px solid #D4C7A3; color:#5C4A22; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .btn { background:var(--primary); color:#fff; border:none; padding:8px 14px; border-radius:6px; font-weight:600; cursor:pointer; font-size:14px; }
+    .btn:disabled { opacity:0.6; cursor:not-allowed; }
+    .btn.ok { background:#2F6F4E; }
+    .btn.danger { background:#992B2B; }
+    .btn.secondary { background:#fff; color:var(--dark); border:1px solid var(--primary); }
+    .uw-spin {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border:2px solid rgba(75,46,131,.22);
+      border-top-color:var(--primary);
+      border-radius:50%;
+      animation:uwSpin .7s linear infinite;
+      vertical-align:-2px;
+      margin-right:6px;
+      flex-shrink:0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color:rgba(255,255,255,.35);
+      border-top-color:#fff;
+    }
+    @keyframes uwSpin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation:none; border-style:dotted; } }
+    table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+    th, td { border:1px solid var(--border); padding:8px; text-align:left; vertical-align:top; }
+    th { background:var(--tint); color:var(--dark); }
+    input, select, textarea { width:100%; padding:7px 10px; border:1px solid #D1D5DB; border-radius:6px; font:inherit; font-size:14px; }
+    label { display:block; font-size:13px; font-weight:600; margin:8px 0 4px; }
+    .pill { display:inline-block; padding:2px 7px; border-radius:2px; font-size:12px; font-weight:600; background:var(--gold-tint); color:var(--dark); border:1px solid var(--border); }
+    .pill.ok { background:#EDF6F0; border-color:#C2DFCE; color:#21543A; }
+    .pill.warn { background:#FBF1E0; border-color:#D9B36C; color:#6B4A0F; }
+    td.changed { background:#FBF6E6; }
+    .change-form { border-top:1px solid var(--border); margin-top:12px; padding-top:10px; }
+    .req-section { margin-top:14px; }
+    .req-section summary { cursor:pointer; font-weight:600; color:var(--dark); }
+    .proposer-check { margin:4px 0; font-size:13px; }
+    .muted { color:var(--muted); font-size:13px; }
+    .btn-meta { display:block; font-size:11px; font-weight:400; opacity:0.9; margin-top:2px; }
+  </style>
+</head>
+<body>
+  <?!= renderTaAdminNav_('curation', viewerEmail, cycleId, activeCycleId) ?>
+  <header class="uw-page-hdr">
+    <div class="uw-page-hdr-inner" style="max-width:1100px">
+      <div class="uw-page-hdr-left">
+        <h1>ASE Document Editor<span id="hdrCycle" hidden><?= cycleId ?></span></h1>
+        <span class="uw-page-hdr-pill"><?= uwShellYearName_(cycleId) ?></span>
+      </div>
+      <div class="uw-page-hdr-actions">
+        <a id="lnkPart1" target="_blank" rel="noopener" class="uw-page-hdr-btn" style="display:none" data-tip="Open the Part I ASE policy Google Doc to edit general appointment terms and ranking rules before publishing." aria-label="Open the Part I ASE policy Google Doc">Edit Part I Doc ↗</a>
+        <button class="uw-page-hdr-btn is-primary" id="pubBtn" data-tip="Joins the Part I policy with the reviewed Part II courses and the standard eligibility criteria, creates a versioned Google Doc and PDF in Google Drive, and records the new version." data-tip-adv="The new version is recorded on the Cycle_Snapshots tab." aria-label="Publish Official ASE Document">Publish ASE Document <span id="pubBtnMeta" style="opacity:.75;font-weight:500"></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="coverageBanner" class="banner ok"><span class="uw-spin" aria-hidden="true"></span>Checking Curriculum Forecast coverage...</div>
+    <div id="pubSuccessCard" class="uw-next-card" style="display:none"></div>
+    <div id="nextStepCard" class="uw-next-card" style="display:none"></div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <h2 style="margin:0;color:var(--primary)">1. Faculty requests waiting for review <span id="reqYearLabel" class="muted" style="font-weight:400"></span></h2>
+        <button type="button" class="btn secondary" style="font-size:12.5px;padding:6px 11px" onclick="var el=document.getElementById('criteriaCatalogCard');if(el)uwScrollIntoView(el,{block:'start'});" data-tip="Jump to the standard eligibility criteria picker and editor below.">Jump to Criteria Editor ↓</button>
+      </div>
+      <div id="reqList"><span class="uw-spin" aria-hidden="true"></span>Loading requests...</div>
+    </div>
+
+    <div class="card" id="criteriaCatalogCard">
+      <h2 style="margin-top:0;color:var(--primary)">2. Standardized Eligibility Criteria <button type="button" class="uw-help-dot" data-tip="SATISFIES vs RELEVANT: Courses listed under SATISFIES require this criterion as a formal minimum qualification (used to check TA eligibility). Courses listed under RELEVANT treat it as helpful background only. Alt Group ID links 'either/or' pairs (e.g., ALT-ANTH-203 links two alternative qualifications joined by ', or')." aria-label="Explain SATISFIES, RELEVANT, and Alt Group ID">?</button></h2>
+      <p class="muted">Pick an existing criterion below to edit it, or choose <strong>+ Create a new criterion</strong>. Saving updates the course labels in brackets and records the change in the version history.</p>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:8px;align-items:end">
+        <div>
+          <label for="critPicker">Choose an existing criterion to edit (or create new)</label>
+          <select id="critPicker" onchange="onCriterionPick(this.value)">
+            <option value="">+ Create a new criterion</option>
+          </select>
+        </div>
+        <div>
+          <label for="critPickerFilter">Filter criteria list</label>
+          <input type="search" id="critPickerFilter" placeholder="Filter by course or keyword..." oninput="populateCriteriaPicker()">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+        <div><label for="cId">Criterion ID (blank = create new)</label><input id="cId" placeholder="e.g. CRIT-ANTH-03A"></div>
+        <div><label for="cSub">Subfield</label><select id="cSub"><option>ANTH</option><option>ARCHY</option><option>BIO A</option></select></div>
+        <div><label for="cAlt">Alt Group ID (optional for ", or" pairs) <span class="uw-help-dot" tabindex="0" data-tip="Optional shared ID (e.g. ALT-ANTH-203) to pair two alternative criteria so either one satisfies the requirement. End the first prompt text with ', or'." aria-label="Alt Group ID help">?</span></label><input id="cAlt" placeholder="e.g. ALT-ANTH-203"></div>
+      </div>
+      <label>Standardized Prompt Text (without parenthetical; end with ", or" if first of an alternative pair)</label>
+      <textarea id="cPrompt" rows="2"></textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>SATISFIES Courses (comma-separated) <span class="uw-help-dot" tabindex="0" data-tip="Courses where meeting this criterion fulfills the official minimum ASE eligibility requirement (e.g. ANTH 211, ANTH 213, ANTH 305)." aria-label="SATISFIES courses help">?</span></label><input id="cSat" placeholder="ANTH 211, ANTH 213, ANTH 305"></div>
+        <div><label>RELEVANT Courses (comma-separated, optional) <span class="uw-help-dot" tabindex="0" data-tip="Courses where this criterion is useful related preparation but not a mandatory minimum (e.g. ANTH 311)." aria-label="RELEVANT courses help">?</span></label><input id="cRel" placeholder="ANTH 311"></div>
+      </div>
+      <label>Revision Note (kept in the version history)</label>
+      <input id="cNote" placeholder="Brief note for Appendix III revision log">
+      <div style="margin-top:12px"><button class="btn" id="saveCritBtn" data-tip="Saves this criterion, updates the courses that use it, rewrites the standard label in brackets, and adds an entry to the version history." data-tip-adv="Tabs: Criteria_Catalog, Course_Criteria_Map and ASE_Versions." aria-label="Save Criterion and Log Version">Save Criterion &amp; Log Version</button></div>
+    </div>
+  </main>
+
+  <script>
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function safeHref(u) {
+      if (typeof uwSafeHref === 'function') return uwSafeHref(u);
+      const s = String(u || '').trim();
+      return /^https:\/\//i.test(s) ? s : '';
+    }
+    function setBtnBusy(btnOrId, busy) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      btn.disabled = Boolean(busy);
+      const existing = btn.querySelector ? btn.querySelector('.uw-spin') : null;
+      if (busy) {
+        if (!existing) btn.insertAdjacentHTML('afterbegin', SPIN_HTML);
+      } else if (existing && existing.remove) {
+        existing.remove();
+      }
+    }
+
+    function formatRelativeAge(isoStr) {
+      if (!isoStr) return 'never';
+      const ts = Date.parse(String(isoStr).trim());
+      if (isNaN(ts)) return 'never';
+      const diffMs = Math.max(0, Date.now() - ts);
+      const diffMin = Math.floor(diffMs / 60000);
+      // Count calendar days, so the age always agrees with the date shown beside it.
+      const startOfDay = when => new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime();
+      const diffDays = Math.max(0, Math.round((startOfDay(new Date()) - startOfDay(new Date(ts))) / 86400000));
+      if (diffMin < 5) return 'just now';
+      if (diffDays < 1) return 'today';
+      if (diffDays === 1) return '1 day ago (' + dateWords(isoStr) + ')';
+      return diffDays + ' days ago (' + dateWords(isoStr) + ')';
+    }
+
+    /** A date in words, for example "5 December 2026"; empty when there is no date. */
+    function dateWords(isoStr) {
+      const ts = Date.parse(String(isoStr || '').trim());
+      if (isNaN(ts)) return '';
+      return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function updatePublishButtonDate(snapshotOrIso, versionLabel) {
+      const metaEl = document.getElementById('pubBtnMeta');
+      if (!metaEl) return;
+      const pubIso = (snapshotOrIso && typeof snapshotOrIso === 'object')
+        ? (snapshotOrIso.publishedAt || snapshotOrIso.Published_At || '')
+        : String(snapshotOrIso || '').trim();
+      const ver = (snapshotOrIso && typeof snapshotOrIso === 'object')
+        ? (snapshotOrIso.versionLabel || snapshotOrIso.Version_Label || versionLabel || '')
+        : String(versionLabel || '').trim();
+      // The published time is known from here on, so the next-step card can be worked out.
+      PUBLISHED_AT = pubIso || '';
+      PUBLISH_TIME_KNOWN = true;
+      renderNextStep();
+      if (!pubIso) {
+        metaEl.textContent = 'not published yet for ' + yearWords();
+        return;
+      }
+      const age = formatRelativeAge(pubIso);
+      const verPart = (ver && ver !== 'v0.0') ? (ver + ' · ') : '';
+      const agePart = (age === 'today' || age === 'just now') ? (age + ' (' + dateWords(pubIso) + ')') : age;
+      metaEl.textContent = 'last published ' + verPart + agePart;
+    }
+
+    const APP_BASE_URL = '<?= appBaseUrl ?>';
+    const VIEWED_CYCLE_ID = '<?= cycleId ?>';
+
+    // Wave AS item 6: what the review step keeps between a load and a click.
+    let QUEUE_DATA = null;
+    let REQUESTS_BY_ID = {};
+    let CRITERIA_BY_ID = {};
+    let PUBLISHED_AT = '';
+    let PUBLISH_TIME_KNOWN = false;
+
+    function populateCriteriaPicker() {
+      const sel = document.getElementById('critPicker');
+      if (!sel) return;
+      const filterEl = document.getElementById('critPickerFilter');
+      const q = String((filterEl && filterEl.value) || '').trim().toLowerCase();
+      const prev = sel.value || (document.getElementById('cId') ? document.getElementById('cId').value.trim() : '');
+      const grouped = (QUEUE_DATA && QUEUE_DATA.criteriaBySubfield) || {};
+      CRITERIA_BY_ID = {};
+      let html = '<option value="">+ Create a new criterion</option>';
+      ['ANTH', 'ARCHY', 'BIO A'].concat(Object.keys(grouped).filter(k => ['ANTH', 'ARCHY', 'BIO A'].indexOf(k) === -1)).forEach(sub => {
+        const list = Array.isArray(grouped[sub]) ? grouped[sub] : [];
+        const matched = [];
+        list.forEach(item => {
+          if (!item || !item.criterionId) return;
+          CRITERIA_BY_ID[item.criterionId] = item;
+          const hay = [item.criterionId, item.subfield, item.promptText, (item.satisfies || []).join(' '), (item.relevant || []).join(' ')].join(' ').toLowerCase();
+          if (!q || hay.indexOf(q) !== -1) matched.push(item);
+        });
+        if (!matched.length) return;
+        html += '<optgroup label="' + esc(sub) + ' (' + matched.length + ')">' +
+          matched.map(item => {
+            const satTxt = (item.satisfies || []).slice(0, 3).join(', ') + ((item.satisfies || []).length > 3 ? '…' : '');
+            const snippet = String(item.promptText || '').slice(0, 72) + (String(item.promptText || '').length > 72 ? '…' : '');
+            const lbl = (satTxt ? '[' + satTxt + '] ' : '') + snippet;
+            return '<option value="' + esc(item.criterionId) + '"' + (item.criterionId === prev ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+          }).join('') +
+          '</optgroup>';
+      });
+      sel.innerHTML = html;
+    }
+
+    function onCriterionPick(criterionId) {
+      const id = String(criterionId || '').trim();
+      const item = id ? CRITERIA_BY_ID[id] : null;
+      const setVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val; };
+      if (!item) {
+        setVal('cId', '');
+        setVal('cAlt', '');
+        setVal('cPrompt', '');
+        setVal('cSat', '');
+        setVal('cRel', '');
+        setVal('cNote', '');
+        return;
+      }
+      setVal('cId', item.criterionId || '');
+      if (item.subfield) setVal('cSub', item.subfield);
+      setVal('cAlt', item.altGroupId || '');
+      setVal('cPrompt', item.promptText || '');
+      setVal('cSat', (item.satisfies || []).join(', '));
+      setVal('cRel', (item.relevant || []).join(', '));
+      setVal('cNote', '');
+    }
+
+    const REQUEST_TYPE_WORDS = {
+      EDIT_COURSE: 'Change to a course',
+      NEW_COURSE: 'New course',
+      RETIRE_COURSE: 'Retire a course',
+      CONFIRM_NO_CHANGE: 'No changes needed'
+    };
+    // The five things an instructor can propose, in the order they are shown.
+    const REQUEST_FIELDS = [
+      { key: 'title', label: 'Title', proposed: 'Proposed_Title', current: 'Title', rows: 2 },
+      { key: 'quarters', label: 'Quarters offered', proposed: 'Proposed_Quarters', current: 'Quarters_Offered', rows: 2 },
+      { key: 'jobDescription', label: 'Job description', proposed: 'Proposed_Job_Description', current: 'Job_Description', rows: 5 },
+      { key: 'eligibility', label: 'Eligibility', proposed: 'Proposed_Eligibility', current: 'Raw_Course_Eligibility', rows: 4 },
+      { key: 'otherCriteria', label: 'Other criteria', proposed: 'Proposed_Other_Criteria', current: 'Other_Criteria', rows: 3 }
+    ];
+
+    function yearWords() {
+      return window.uwYearName ? window.uwYearName(VIEWED_CYCLE_ID) : VIEWED_CYCLE_ID;
+    }
+
+    /** True for a row the coordinator made with "confirm all remaining courses", not one an instructor sent. */
+    function isCoordinatorBulkConfirmation(r) {
+      return String(r.GPC_Notes || '').trim() === 'GPC bulk confirmation';
+    }
+
+    /** The UW account a request came from, the name they gave, the date, and a place for the who-sent-this check. */
+    function requestSenderHtml(r) {
+      const account = String(r.Instructor_Email || '').trim();
+      const nameGiven = String(r.Instructor_Name || '').trim();
+      const sentOn = dateWords(r.Submitted_At);
+      const lateBadge = r.isLate ? (' <span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span>') : '';
+      return '<div class="muted" style="margin:4px 0">Sent from UW account <strong>' + esc(account || 'unknown') + '</strong>' +
+        (nameGiven ? ' · name given: ' + esc(nameGiven) : '') +
+        (sentOn ? ' · sent ' + esc(sentOn) : '') + lateBadge + '</div>' +
+        '<div class="proposer-check" data-request-id="' + esc(r.Request_ID) + '"><span class="muted">Checking who sent this…</span></div>';
+    }
+
+    /** The tags for one who-sent-this check. Both tags can show: a graduate student can be the listed instructor. */
+    function proposerCheckHtml(check) {
+      if (!check) return '';
+      const tags = [];
+      if (check.listedInstructor === 'yes') tags.push('<span class="pill ok">Listed instructor for this course</span>');
+      if (check.listedInstructor === 'no') tags.push('<span class="pill warn">Not the listed instructor</span>');
+      if (check.listedInstructor === 'unknown') tags.push('<span class="pill">Instructor could not be checked</span>');
+      if (check.graduateStudent === 'yes') tags.push('<span class="pill warn">Graduate student account</span>');
+      const noteHtml = check.listedInstructor === 'yes' ? '' : ' <span class="muted">' + esc(check.listedNote || '') + '</span>';
+      return tags.join(' ') + noteHtml;
+    }
+
+    function renderProposerChecks(result) {
+      const checkById = {};
+      ((result && result.checks) || []).forEach(check => { checkById[check.requestId] = check; });
+      document.querySelectorAll('.proposer-check').forEach(el => {
+        el.innerHTML = proposerCheckHtml(checkById[el.getAttribute('data-request-id')]);
+      });
+      const noteEl = document.getElementById('proposerDirectoryNote');
+      if (noteEl) noteEl.textContent = (result && result.directoryNote) || '';
+    }
+
+    /** Asks the server who sent each request. It runs after the requests are on screen because it is slow. */
+    function loadProposerChecks() {
+      if (!document.querySelector('.proposer-check')) return;
+      google.script.run.withSuccessHandler(renderProposerChecks).withFailureHandler(err => {
+        const reason = err && err.message ? err.message : String(err);
+        document.querySelectorAll('.proposer-check').forEach(el => {
+          el.innerHTML = '<span class="muted">Could not check who sent this: ' + esc(reason) + '</span>';
+        });
+      }).getFacultyRequestProposerChecks(VIEWED_CYCLE_ID);
+    }
+
+    /** One table row for each of the five fields: what the course says now and what is proposed. */
+    function requestFieldRowsHtml(r) {
+      const cur = r.currentCourse || {};
+      const isNewCourse = !r.currentCourse;
+      return REQUEST_FIELDS.map(f => {
+        const currentText = String(cur[f.current] || '').trim();
+        const proposedText = String(r[f.proposed] || '').trim();
+        const isChange = Boolean(proposedText) && proposedText !== currentText;
+        const currentHtml = currentText ? esc(currentText) : '<span class="muted">' + (isNewCourse ? 'New course' : 'Empty') + '</span>';
+        // An empty proposal keeps the current text when the request is applied.
+        const proposedHtml = proposedText ? esc(proposedText) : '<span class="muted">' + (isNewCourse ? 'Not given' : 'No change') + '</span>';
+        return '<tr><td>' + f.label + '</td><td>' + currentHtml + '</td><td' + (isChange ? ' class="changed"' : '') + '>' + proposedHtml + '</td></tr>';
+      }).join('');
+    }
+
+    /** The boxes for "Change, then apply", filled with the text that would be applied without a change. */
+    function buildChangeFormHtml(r) {
+      const cur = r.currentCourse || {};
+      const id = esc(r.Request_ID);
+      const boxesHtml = REQUEST_FIELDS.map(f => {
+        const startText = String(r[f.proposed] || '').trim() || String(cur[f.current] || '').trim();
+        const boxId = 'chg_' + id + '_' + f.key;
+        return '<label for="' + boxId + '">' + f.label + '</label>' +
+          '<textarea id="' + boxId + '" rows="' + f.rows + '">' + esc(startText) + '</textarea>';
+      }).join('');
+      return '<div class="change-form" id="chgForm_' + id + '" hidden>' +
+        '<p class="muted" style="margin:0 0 4px">Edit the text to apply to the course. An empty box keeps the current text; a box cannot be used to delete text. The instructor\'s request is kept as it was sent, and a note records which parts you changed.</p>' +
+        boxesHtml +
+        '<label for="chgNote_' + id + '">Note (optional), saved with the request</label>' +
+        '<input id="chgNote_' + id + '">' +
+        '<div style="display:flex;gap:8px;margin-top:10px">' +
+          '<button class="btn ok" data-cur-action="apply-changes" data-req-id="' + id + '">Apply with these changes</button>' +
+          '<button class="btn secondary" data-cur-action="toggle-change" data-req-id="' + id + '">Cancel</button>' +
+        '</div>' +
+      '</div>';
+    }
+
+    /** One request waiting for a decision: who sent it, when, every proposed field, and the three decisions. */
+    function buildPendingCardHtml(r) {
+      const id = esc(r.Request_ID);
+      const isRetire = r.Request_Type === 'RETIRE_COURSE';
+      const bodyHtml = isRetire
+        ? '<p style="margin:6px 0">Asks to retire this course. Approving marks the course inactive, so it leaves the ASE Document and the application form. Its history is kept.</p>'
+        : '<table><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead><tbody>' + requestFieldRowsHtml(r) + '</tbody></table>';
+      const changeBtnHtml = isRetire
+        ? ''
+        : '<button class="btn secondary" data-cur-action="toggle-change" data-req-id="' + id + '" data-tip="Edit the proposed text yourself, then apply it. The instructor\'s request is kept as it was sent.">Change, then apply</button>';
+      return '<div class="card" style="background:var(--bg)" id="req_' + id + '">' +
+        '<div class="row"><div><strong>' + esc(r.Course_Code) + '</strong> <span class="pill">' + esc(REQUEST_TYPE_WORDS[r.Request_Type] || r.Request_Type) + '</span></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn ok" data-cur-action="decide" data-req-id="' + id + '" data-decision="APPROVED">Approve and apply</button>' +
+          changeBtnHtml +
+          '<button class="btn danger" data-cur-action="decide" data-req-id="' + id + '" data-decision="REJECTED">Reject</button>' +
+        '</div></div>' +
+        requestSenderHtml(r) +
+        '<div class="muted" style="margin:6px 0"><strong>Reason given:</strong> ' + esc(r.Change_Rationale || 'None given') + '</div>' +
+        bodyHtml +
+        (isRetire ? '' : buildChangeFormHtml(r)) +
+      '</div>';
+    }
+
+    /** The courses confirmed with no changes, and who confirmed each. */
+    function buildConfirmationsHtml(list) {
+      if (!list.length) return '';
+      const rowsHtml = list.map(r => {
+        const whoHtml = isCoordinatorBulkConfirmation(r)
+          ? 'The coordinator (' + esc(r.Reviewed_By || r.Instructor_Email) + '), for all remaining courses at once'
+          : esc(r.Instructor_Email) + (r.Instructor_Name ? ' · name given: ' + esc(r.Instructor_Name) : '') +
+            '<div class="proposer-check" data-request-id="' + esc(r.Request_ID) + '"><span class="muted">Checking who sent this…</span></div>';
+        const lateCell = r.isLate ? ('<div style="margin-top:3px"><span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span></div>') : '';
+        return '<tr><td>' + esc(r.Course_Code) + '</td><td>' + whoHtml + '</td><td>' + esc(dateWords(r.Submitted_At)) + lateCell + '</td></tr>';
+      }).join('');
+      return '<details class="req-section" id="confirmedSection"><summary>Courses confirmed with no changes (' + list.length + ')</summary>' +
+        '<table><thead><tr><th>Course</th><th>Confirmed by</th><th>Date</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></details>';
+    }
+
+    /** The requests already approved or rejected, newest decision first. */
+    function buildDecidedHtml(list) {
+      if (!list.length) return '';
+      const newestFirst = list.slice().sort((a, b) => String(b.Reviewed_At || '').localeCompare(String(a.Reviewed_At || '')));
+      const rowsHtml = newestFirst.map(r => {
+        const approved = r.Review_Status === 'APPROVED';
+        const lateDecided = r.isLate ? ('<div style="margin-top:3px"><span class="uw-late-badge">' + esc(r.submittedLateLabel || 'Submitted late') + '</span></div>') : '';
+        return '<tr><td>' + esc(r.Course_Code) + '</td>' +
+          '<td>' + esc(REQUEST_TYPE_WORDS[r.Request_Type] || r.Request_Type) + '</td>' +
+          '<td>' + esc(r.Instructor_Email) + '<br><span class="muted">sent ' + esc(dateWords(r.Submitted_At)) + '</span>' + lateDecided + '</td>' +
+          '<td><span class="pill ' + (approved ? 'ok' : 'warn') + '">' + (approved ? 'Approved' : 'Rejected') + '</span><br><span class="muted">' + esc(r.Reviewed_By || '') + ', ' + esc(dateWords(r.Reviewed_At)) + '</span></td>' +
+          '<td>' + esc(r.GPC_Notes || '') + '</td></tr>';
+      }).join('');
+      return '<details class="req-section" id="decidedSection"><summary>Requests already decided (' + list.length + ')</summary>' +
+        '<table><thead><tr><th>Course</th><th>Request</th><th>Sent by</th><th>Decision</th><th>Note</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></details>';
+    }
+
+    /** Wave AS item 1: the one next step on this page, worked out from the requests, the coverage check and the last publication. */
+    function buildEditorNextStepHtml(d, publishedAt) {
+      const requests = (d && d.requests) || [];
+      const coverage = (d && d.forecastCoverage) || {};
+      const pendingCount = requests.filter(r => r.Review_Status === 'PENDING').length;
+      const publishedMs = Date.parse(String(publishedAt || ''));
+      const neverPublished = isNaN(publishedMs);
+      const approvedSince = neverPublished ? 0 : requests.filter(r => r.Review_Status === 'APPROVED' && Date.parse(String(r.Reviewed_At || '')) > publishedMs).length;
+      // Launch works out the next task for the year itself, so the link names no task.
+      const launchUrl = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID);
+      let text = '';
+      let linkHtml = '';
+      if (pendingCount) {
+        text = 'review the ' + pendingCount + ' faculty request' + (pendingCount === 1 ? '' : 's') + ' waiting below.';
+      } else if (neverPublished && coverage.allCovered === false) {
+        // A gap is the next step only before the year's document is published; after that the banner above is the reminder.
+        text = 'fix the coverage gap shown above, then publish the ASE Document.';
+      } else if (neverPublished) {
+        text = 'publish the ASE Document for ' + yearWords() + ' with the button at the top of this page.';
+      } else if (approvedSince) {
+        text = 'publish the ASE Document again. ' + approvedSince + ' approved change' + (approvedSince === 1 ? ' was' : 's were') + ' applied after it was last published (' + dateWords(publishedAt) + ').';
+      } else {
+        text = 'continue on MyAnthGrad. The ASE Document for ' + yearWords() + ' is published and no request is waiting.';
+        linkHtml = ' <a target="_top" href="' + esc(launchUrl) + '" style="color:#1B5E38;font-weight:700">Open MyAnthGrad →</a>';
+      }
+      return '<strong>Next step:</strong> ' + esc(text) + linkHtml;
+    }
+
+    function renderNextStep() {
+      const card = document.getElementById('nextStepCard');
+      if (!card || !QUEUE_DATA || !PUBLISH_TIME_KNOWN) return;
+      card.innerHTML = buildEditorNextStepHtml(QUEUE_DATA, PUBLISHED_AT);
+      card.style.display = 'block';
+    }
+
+    // Tooltip engine provided globally by getTaUiCommonScript_() (#uwGlobalTooltip)
+    async function decide(reqId, decision, btn) {
+      const r = REQUESTS_BY_ID[reqId] || {};
+      const isReject = decision === 'REJECTED';
+      const note = await uwPrompt({
+        title: (isReject ? 'Reject' : 'Approve') + ' the request for ' + (r.Course_Code || reqId),
+        message: isReject
+          ? 'Reason for rejecting (required). It is saved with the request. The instructor is not told automatically.'
+          : 'Note (optional), saved with the request:',
+        defaultValue: '',
+        placeholder: isReject ? 'Why this request is rejected...' : 'Optional note...',
+        okText: isReject ? 'Reject request' : 'Approve and apply',
+        danger: isReject
+      });
+      if (note === null) return;
+      if (isReject && !String(note).trim()) {
+        uwToast('Give a reason for rejecting this request. Nothing was changed.', { type: 'bad' });
+        return;
+      }
+      sendDecision({ requestId: reqId, decision: decision, gpcNotes: note }, btn);
+    }
+
+    function toggleChangeForm(reqId) {
+      const form = document.getElementById('chgForm_' + reqId);
+      if (form) form.hidden = !form.hidden;
+    }
+
+    /** Approves a request with the coordinator's own text from the "Change, then apply" boxes. */
+    function applyWithChanges(reqId, btn) {
+      const modified = {};
+      REQUEST_FIELDS.forEach(f => {
+        const box = document.getElementById('chg_' + reqId + '_' + f.key);
+        if (box) modified[f.key] = box.value;
+      });
+      const noteBox = document.getElementById('chgNote_' + reqId);
+      sendDecision({ requestId: reqId, decision: 'APPROVED', gpcNotes: noteBox ? noteBox.value : '', modified: modified }, btn);
+    }
+
+    function sendDecision(payload, btn) {
+      const r = REQUESTS_BY_ID[payload.requestId] || {};
+      const course = r.Course_Code || payload.requestId;
+      setBtnBusy(btn, true);
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        const changed = (res && res.modifiedFields) || [];
+        let doneText = course + ': request rejected.';
+        if (payload.decision === 'APPROVED') {
+          doneText = course + ': request approved and the course ' + (r.Request_Type === 'RETIRE_COURSE' ? 'retired' : 'updated') +
+            (changed.length ? ', with your changes to ' + changed.join(', ') : '') + '.';
+        }
+        uwToast(doneText, { type: 'ok' });
+        load();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'save your review decision') : (err && err.message ? err.message : String(err)), { type: 'bad' });
+      }).reviewFacultyRequest(payload);
+    }
+
+    document.getElementById('saveCritBtn').addEventListener('click', () => {
+      const btn = document.getElementById('saveCritBtn');
+      const sat = document.getElementById('cSat').value.split(',').map(s => s.trim()).filter(Boolean);
+      const rel = document.getElementById('cRel').value.split(',').map(s => s.trim()).filter(Boolean);
+      setBtnBusy(btn, true);
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        uwToast('Saved ' + res.criterionId + ': ' + res.renderedLabel, { type: 'ok' });
+        load();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'save that eligibility criterion') : (err && err.message ? err.message : String(err)), { type: 'bad' });
+      }).saveCriterionMapping({
+        criterionId: document.getElementById('cId').value,
+        subfield: document.getElementById('cSub').value,
+        altGroupId: document.getElementById('cAlt').value,
+        promptText: document.getElementById('cPrompt').value,
+        satisfies: sat,
+        relevant: rel,
+        changeNote: document.getElementById('cNote').value
+      });
+    });
+
+    document.getElementById('pubBtn').addEventListener('click', async () => {
+      const note = await uwPrompt({
+        title: 'Publish Official ASE Document',
+        message: 'Summary note for this published ASE Document version (' + VIEWED_CYCLE_ID + '):',
+        defaultValue: 'Annual curated update',
+        placeholder: 'Brief summary for version history...',
+        okText: 'Publish Version'
+      });
+      if (note === null) return;
+      // Wave AP16: pending faculty updates or forecast gaps are listed and need "Publish anyway".
+      const mayPublish = await uwConfirmAsePublish(VIEWED_CYCLE_ID);
+      if (!mayPublish) return;
+      const btn = document.getElementById('pubBtn');
+      const metaEl = document.getElementById('pubBtnMeta');
+      setBtnBusy(btn, true);
+      if (metaEl) metaEl.textContent = 'publishing...';
+      google.script.run.withSuccessHandler(res => {
+        setBtnBusy(btn, false);
+        updatePublishButtonDate(new Date().toISOString(), res && res.versionLabel);
+        // Launch opens a task from "section=<task key>"; a "#..." anchor never reaches the page inside its frame.
+        const launchA5Url = (APP_BASE_URL || '') + '?view=launch&cycle=' + encodeURIComponent(VIEWED_CYCLE_ID) + '&section=applicationsAndFunding';
+        const card = document.getElementById('pubSuccessCard');
+        if (card) {
+          card.style.display = 'block';
+          card.innerHTML =
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+              '<div><strong>Published ' + esc((res && res.versionLabel) || 'ASE Document') + '</strong> for academic year ' + esc(window.uwYearName ? window.uwYearName(VIEWED_CYCLE_ID) : VIEWED_CYCLE_ID) + '. ' +
+                (res && res.docUrl ? '<a href="' + esc(res.docUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:8px">Open Google Doc ↗</a>' : '') +
+                (res && res.pdfUrl ? '<a href="' + esc(res.pdfUrl) + '" target="_blank" rel="noopener" style="color:#1B5E38;font-weight:700;margin-left:10px">Open PDF Snapshot ↗</a>' : '') +
+              '</div>' +
+              '<a class="btn" target="_top" href="' + esc(launchA5Url) + '" style="text-decoration:none;font-size:13px;padding:7px 13px">Next: on MyAnthGrad, make this the live academic year and invite applicants →</a>' +
+            '</div>';
+        }
+        const actions = [{ label: 'Open MyAnthGrad →', href: launchA5Url }];
+        if (res && res.pdfUrl) actions.unshift({ label: 'Open PDF ↗', href: res.pdfUrl, newTab: true });
+        if (res && res.docUrl) actions.unshift({ label: 'Open Doc ↗', href: res.docUrl, newTab: true });
+        uwToast('Published ' + ((res && res.versionLabel) || 'ASE Document') + ' successfully.', { type: 'ok', actions: actions });
+        load();
+      }).withFailureHandler(err => {
+        setBtnBusy(btn, false);
+        uwToast(typeof uwPlainError === 'function' ? uwPlainError(err, 'publish the ASE Document') : (err && err.message ? err.message : String(err)), { type: 'bad' });
+        load();
+      }).publishAseDocumentSnapshot(VIEWED_CYCLE_ID || null, note);
+    });
+
+    function load() {
+      const askedAt = Date.now();
+      google.script.run.withSuccessHandler(d => {
+        const arrivedAt = Date.now();
+        if (d.masterLinks && d.masterLinks.part1DocUrl) {
+          const safeP1 = safeHref(d.masterLinks.part1DocUrl);
+          const lp = document.getElementById('lnkPart1');
+          if (lp && safeP1) {
+            lp.href = safeP1;
+            lp.style.display = 'inline-block';
+          }
+        }
+        if (d.latestSnapshot && d.latestSnapshot.publishedAt) {
+          updatePublishButtonDate(d.latestSnapshot);
+        } else if (d.cycle && d.cycle.Published_At) {
+          updatePublishButtonDate(d.cycle.Published_At, d.cycle.Published_Version);
+        } else {
+          // Nothing is published for the academic year being viewed. Another year's document does not count.
+          updatePublishButtonDate('');
+        }
+        const cov = d.forecastCoverage;
+        const b = document.getElementById('coverageBanner');
+        if (cov.allCovered) {
+          b.className = 'banner ok';
+          b.innerHTML = '<strong>&#10003; Full Curriculum Forecast coverage:</strong> All ' + cov.checkedForecastCourses + ' forecasted Aut/Win/Spr TA courses have active Part II entries and required eligibility criteria.';
+        } else {
+          b.className = 'banner warn';
+          b.innerHTML = '<strong>Coverage gap detected:</strong> ' +
+            (cov.missingCourses.length ? 'Missing from Part II: ' + cov.missingCourses.map(x => esc(x.course)).join(', ') + '. ' : '') +
+            (cov.missingCriteria.length ? 'Missing required eligibility criterion: ' + cov.missingCriteria.map(x => esc(x.course)).join(', ') + '.' : '');
+        }
+        // Wave AS item 6: requests waiting, courses confirmed with no changes, and requests already decided.
+        const requests = d.requests || [];
+        QUEUE_DATA = d;
+        REQUESTS_BY_ID = {};
+        requests.forEach(r => { REQUESTS_BY_ID[r.Request_ID] = r; });
+        const pending = requests.filter(r => r.Review_Status === 'PENDING');
+        const confirmed = requests.filter(r => r.Review_Status === 'CONFIRMED');
+        const decided = requests.filter(r => r.Review_Status === 'APPROVED' || r.Review_Status === 'REJECTED');
+        const yearLabel = document.getElementById('reqYearLabel');
+        if (yearLabel) yearLabel.textContent = '(academic year ' + yearWords() + ')';
+        const waitingHtml = pending.length
+          ? pending.map(buildPendingCardHtml).join('')
+          : '<div class="uw-caught-up"><strong>&#10003; All caught up</strong> — no faculty course requests are waiting for review for ' + esc(yearWords()) + '.</div>';
+        document.getElementById('reqList').innerHTML = waitingHtml +
+          buildConfirmationsHtml(confirmed) +
+          buildDecidedHtml(decided) +
+          '<p class="muted" id="proposerDirectoryNote" style="margin:8px 0 0"></p>';
+        renderNextStep();
+        populateCriteriaPicker();
+        loadProposerChecks();
+        if (window.uwShowLoadTiming && d && d.timing) {
+          window.UW_LAST_LOAD_DATA = d;
+          window.uwShowLoadTiming(d.timing, askedAt, arrivedAt, Date.now());
+        }
+      }).withFailureHandler(err => {
+        document.getElementById('reqList').textContent = typeof uwPlainError === 'function' ? uwPlainError(err, 'load the faculty request queue') : ('Error: ' + err.message);
+      }).getCurationQueueData(VIEWED_CYCLE_ID);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__curationDelegated) {
+      window.__curationDelegated = true;
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-cur-action]') : null;
+        if (!btn) return;
+        const action = btn.getAttribute('data-cur-action');
+        const reqId = btn.getAttribute('data-req-id') || '';
+        if (action === 'apply-changes') applyWithChanges(reqId, btn);
+        else if (action === 'toggle-change') toggleChangeForm(reqId);
+        else if (action === 'decide') decide(reqId, btn.getAttribute('data-decision') || '', btn);
+      });
+    }
+    load();
+  </script>
+  <?!= renderTaFooter_(typeof viewName !== 'undefined' ? viewName : 'curation', typeof cycleId !== 'undefined' ? cycleId : '', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
+  <?!= getTaUiCommonScript_() ?>
+  <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>
+</body>
+</html>
