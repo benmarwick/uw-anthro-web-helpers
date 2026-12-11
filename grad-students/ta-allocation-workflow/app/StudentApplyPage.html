@@ -553,14 +553,17 @@
       }).saveStudentApplication(buildApplicationPayload(false, {}));
     }
 
+    const PREVIEW_AS_EMAIL = '<?= typeof previewAsEmail !== "undefined" ? previewAsEmail : "" ?>'.trim();
+    function isReadOnlyStaffPreview() { return Boolean((APP && APP.isStaffPreview) || PREVIEW_AS_EMAIL); }
+
     function scheduleServerDraftSave() {
-      if (!APP || isSubmittedApplication()) return;
+      if (!APP || isSubmittedApplication() || isReadOnlyStaffPreview()) return;
       if (SERVER_DRAFT_TIMER) clearTimeout(SERVER_DRAFT_TIMER);
       SERVER_DRAFT_TIMER = setTimeout(flushServerDraftSave, 2000);
     }
 
     function scheduleLocalDraftSave() {
-      if (!APP) return;
+      if (!APP || isReadOnlyStaffPreview()) return;
       IS_DIRTY = true;
       if (DRAFT_TIMER) clearTimeout(DRAFT_TIMER);
       DRAFT_TIMER = setTimeout(() => {
@@ -1334,6 +1337,10 @@
     }
 
     async function saveForm(submitFinal, btn) {
+      if (typeof isReadOnlyStaffPreview === 'function' && isReadOnlyStaffPreview()) {
+        notifyToast('Read-only preview mode — no changes can be saved or submitted while previewing another student.', { type: 'info' });
+        return;
+      }
       clearStepValidationErrors();
       const step4Err = document.getElementById('step4ValErr');
       function showStep4Err(htmlMsg) {
@@ -1509,7 +1516,7 @@
     }
 
     const applyAskedAt = Date.now();
-    google.script.run.withSuccessHandler(d => {
+    const applyLoadRunner = google.script.run.withSuccessHandler(d => {
       const applyArrivedAt = Date.now();
       APP = d;
       const loadedCid = (d && d.cycle && d.cycle.Cycle_ID) || REQUESTED_CYCLE_ID;
@@ -1614,11 +1621,22 @@
         renderSubmittedReceiptCard({ scroll: false });
       }
       let loadedText = 'Draft autosave ready';
-      if (isSubmittedApplication()) loadedText = submittedOnLabel();
+      if (d && d.isStaffPreview) {
+        loadedText = 'Read-only preview';
+        if (typeof uwRenderPreviewBanner === 'function') {
+          const stuNm = d.rosterProfile && d.rosterProfile.Name ? d.rosterProfile.Name : ((d.existingApp && ((d.existingApp.First_Name || '') + ' ' + (d.existingApp.Last_Name || '')).trim()) || '');
+          const exitUrl = (d.appUrl ? d.appUrl : '') + '?view=student-profile&email=' + encodeURIComponent(d.viewerEmail || PREVIEW_AS_EMAIL);
+          uwRenderPreviewBanner({ name: stuNm, email: d.viewerEmail || PREVIEW_AS_EMAIL, roleLabel: 'Student TA Application', exitUrl: exitUrl });
+        }
+        document.querySelectorAll('#submitBtn, .save-draft-btn, [onclick*="saveForm("]').forEach(b => {
+          b.disabled = true;
+          b.setAttribute('data-tip', 'Disabled in read-only staff preview');
+        });
+      } else if (isSubmittedApplication()) loadedText = submittedOnLabel();
       else if (d.existingApp) loadedText = 'Draft loaded, not submitted yet';
       document.getElementById('saveIndicator').textContent = loadedText;
       refreshSaveLabels();
-      checkAndOfferLocalDraft();
+      if (!isReadOnlyStaffPreview()) checkAndOfferLocalDraft();
       const mainEl = document.querySelector('main');
       if (mainEl && !mainEl.dataset.draftBound) {
         mainEl.dataset.draftBound = '1';
@@ -1641,7 +1659,9 @@
         }).getParticipantAccessErrorContext('apply', '');
       }
       notifyToast('Error loading application: ' + errMsg, { type: 'bad' });
-    }).getStudentApplicationData(REQUESTED_CYCLE_ID || null);
+    });
+    if (PREVIEW_AS_EMAIL) applyLoadRunner.getStudentApplicationData(REQUESTED_CYCLE_ID || null, PREVIEW_AS_EMAIL);
+    else applyLoadRunner.getStudentApplicationData(REQUESTED_CYCLE_ID || null);
   </script>
   <?!= renderTaFooter_(typeof viewName !== 'undefined' ? viewName : 'apply', typeof cycleId !== 'undefined' ? cycleId : '', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
   <?!= getTaLoadTimingScript_(showTiming, Date.now() - requestStartedAt) ?>

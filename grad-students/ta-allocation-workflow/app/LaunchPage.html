@@ -1410,6 +1410,7 @@
         </div>
       </div>
       <div class="uw-page-hdr-actions">
+        <button id="btnStaffPreviewAs" type="button" class="uw-page-hdr-btn" onclick="openStaffPreviewModal()" data-tip="Open a read-only view of what any student or faculty member sees (no edits or emails possible)." aria-label="Preview as a student or faculty member">Preview As</button>
         <button id="btnDeptSummary" type="button" class="uw-page-hdr-btn" onclick="openDeptSummaryModal()" data-tip="Open a clean 1-page print/PDF summary of aggregate graduate program metrics for Department Chair or faculty meetings." aria-label="Open Department Graduate Program Summary">Summary Report</button>
         <button id="btnHowToHelp" type="button" class="uw-page-hdr-btn" onclick="if(window.uwOpenHowToDrawer)window.uwOpenHowToDrawer('launch')" data-tip="Open plain-English step-by-step instructions for every annual and quarterly task." aria-label="Open plain-English how-to guide">How to do this ?</button>
         <button id="refreshStatusBtn" type="button" class="uw-page-hdr-btn is-primary" onclick="loadDashboard()" data-tip="Reloads the counts, roster dates and sync times on this page. Assignments also move on from accepted to active to completed when their dates pass." aria-label="Reload the counts and sync times on this page">Refresh <span id="refreshStatusAge" style="opacity:.75;font-weight:500"></span></button>
@@ -1599,6 +1600,25 @@
   <div id="deptSummaryModal" role="dialog" aria-modal="true" aria-labelledby="deptSummaryModalTitle" onclick="if(event.target===this) closeDeptSummaryModal();">
     <div class="dept-summary-dialog">
       <div id="deptSummaryBody"></div>
+    </div>
+  </div>
+  <div id="staffPreviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="staffPreviewModalTitle" onclick="if(event.target===this) closeStaffPreviewModal();" style="display:none;position:fixed;inset:0;z-index:9950;background:rgba(20,14,34,0.52);align-items:center;justify-content:center;padding:16px">
+    <div style="background:#fff;border-radius:8px;border:1px solid #D5D0C3;max-width:600px;width:100%;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 18px 42px rgba(20,14,34,0.32);overflow:hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;background:#2C223D;color:#fff;border-bottom:2px solid #B7A57A">
+        <div>
+          <h3 id="staffPreviewModalTitle" style="margin:0;font-size:15.5px;color:#fff">Preview as Student or Faculty (Read-Only)</h3>
+          <div style="font-size:12px;color:#E8E3D3;margin-top:2px">See exactly what someone else sees to troubleshoot questions — nothing can be saved or emailed.</div>
+        </div>
+        <button type="button" class="btn secondary" onclick="closeStaffPreviewModal()" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.35);padding:5px 10px;font-size:12px">Close</button>
+      </div>
+      <div style="padding:14px 18px;overflow-y:auto;flex:1 1 auto">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" id="pvTabStudent" class="btn" onclick="setStaffPreviewRole('student')" style="padding:6px 12px;font-size:12.5px">Students</button>
+          <button type="button" id="pvTabFaculty" class="btn secondary" onclick="setStaffPreviewRole('faculty')" style="padding:6px 12px;font-size:12.5px">Faculty</button>
+          <input type="search" id="pvSearchInput" placeholder="Search name or type any @uw.edu email..." oninput="renderStaffPreviewList()" style="flex:1 1 200px;padding:6px 10px;border:1px solid #CBD5E1;border-radius:4px;font-size:13px" aria-label="Search student or faculty name or email">
+        </div>
+        <div id="pvListRoot" style="font-size:13px"><p class="muted">Loading roster...</p></div>
+      </div>
     </div>
   </div>
   <div id="launchTooltip" role="tooltip"></div>
@@ -6164,10 +6184,85 @@
       setTimeout(cleanup, 1500);
     }
 
+    let STAFF_PREVIEW_DIR = null;
+    let STAFF_PREVIEW_ROLE = 'student';
+
+    function openStaffPreviewModal() {
+      const modal = document.getElementById('staffPreviewModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      const inp = document.getElementById('pvSearchInput');
+      if (inp) { inp.value = ''; setTimeout(() => inp.focus(), 30); }
+      if (STAFF_PREVIEW_DIR) { renderStaffPreviewList(); return; }
+      const root = document.getElementById('pvListRoot');
+      if (root) root.innerHTML = '<p class="muted"><span class="uw-spin" aria-hidden="true"></span>Loading student and faculty directory...</p>';
+      google.script.run
+        .withSuccessHandler(dir => {
+          STAFF_PREVIEW_DIR = dir || { students: [], faculty: [] };
+          renderStaffPreviewList();
+        })
+        .withFailureHandler(err => {
+          if (root) root.innerHTML = '<p class="muted" style="color:#991B1B">Could not load directory: ' + esc(err && err.message ? err.message : String(err)) + '</p>';
+        })
+        .getStaffPreviewDirectory();
+    }
+
+    function closeStaffPreviewModal() {
+      const modal = document.getElementById('staffPreviewModal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    function setStaffPreviewRole(role) {
+      STAFF_PREVIEW_ROLE = role === 'faculty' ? 'faculty' : 'student';
+      const bs = document.getElementById('pvTabStudent');
+      const bf = document.getElementById('pvTabFaculty');
+      if (bs) bs.className = STAFF_PREVIEW_ROLE === 'student' ? 'btn' : 'btn secondary';
+      if (bf) bf.className = STAFF_PREVIEW_ROLE === 'faculty' ? 'btn' : 'btn secondary';
+      renderStaffPreviewList();
+    }
+
+    function renderStaffPreviewList() {
+      const root = document.getElementById('pvListRoot');
+      if (!root) return;
+      const dir = STAFF_PREVIEW_DIR || { students: [], faculty: [] };
+      const taBase = String(dir.taAppUrl || (DASH && DASH.appUrl) || '').trim();
+      const grBase = String(dir.gradReviewUrl || (DASH && DASH.gradReviewBaseUrl) || '').trim();
+      const rawQ = String((document.getElementById('pvSearchInput') || {}).value || '').trim();
+      const q = rawQ.toLowerCase();
+      const source = STAFF_PREVIEW_ROLE === 'faculty' ? (dir.faculty || []) : (dir.students || []);
+      let rows = source.filter(p => !q || String(p.name + ' ' + p.email + ' ' + (p.meta || '')).toLowerCase().indexOf(q) !== -1);
+      if (/^[a-z0-9._%+-]+@uw\.edu$/i.test(rawQ) && !rows.some(r => r.email === q)) {
+        rows = [{ name: rawQ.split('@')[0], email: q, meta: 'Custom @uw.edu address' }].concat(rows);
+      }
+      if (!rows.length) {
+        root.innerHTML = '<p class="muted">No matches. Type any full <code>netid@uw.edu</code> address above to preview directly.</p>';
+        return;
+      }
+      root.innerHTML = rows.slice(0, 40).map(p => {
+        const emEnc = encodeURIComponent(p.email);
+        const links = STAFF_PREVIEW_ROLE === 'faculty'
+          ? [
+              grBase ? ('<a class="btn sm secondary" target="_blank" rel="noopener noreferrer" href="' + esc(grBase + '?view=faculty&as=' + emEnc) + '">Faculty Hub &#8599;</a>') : '',
+              '<a class="btn sm secondary" target="_blank" rel="noopener noreferrer" href="' + esc((taBase || '') + '?view=faculty-update&as=' + emEnc) + '">Course Update &#8599;</a>'
+            ].filter(Boolean).join(' ')
+          : [
+              '<a class="btn sm secondary" target="_blank" rel="noopener noreferrer" href="' + esc((taBase || '') + '?view=my-profile&as=' + emEnc) + '">My Profile &#8599;</a>',
+              '<a class="btn sm secondary" target="_blank" rel="noopener noreferrer" href="' + esc((taBase || '') + '?view=apply&as=' + emEnc) + '">TA Apply &#8599;</a>',
+              grBase ? ('<a class="btn sm secondary" target="_blank" rel="noopener noreferrer" href="' + esc(grBase + '?view=student&as=' + emEnc) + '">Course Feedback &#8599;</a>') : ''
+            ].filter(Boolean).join(' ');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #ECE8F3">' +
+          '<div style="min-width:170px"><strong>' + esc(p.name) + '</strong> <span class="muted" style="font-size:12px">' + esc(p.email) + '</span>' +
+          (p.meta ? ('<div class="muted" style="font-size:11.5px">' + esc(p.meta) + '</div>') : '') + '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">' + links + '</div>' +
+        '</div>';
+      }).join('') + (rows.length > 40 ? ('<p class="muted" style="margin:8px 0 0;font-size:11.5px">Showing first 40 of ' + rows.length + ' matches — refine your search to narrow down.</p>') : '');
+    }
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         closeSetActiveCycleModal();
         closeDeptSummaryModal();
+        closeStaffPreviewModal();
       }
     });
 

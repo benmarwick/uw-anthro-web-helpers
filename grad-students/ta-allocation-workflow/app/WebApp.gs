@@ -170,12 +170,16 @@ function doGet(e) {
   const target = routeMap[view] || routeMap['ase-doc'];
   const tpl = HtmlService.createTemplateFromFile(target.file);
   const isStudentSelfView = view === 'my-profile';
+  const previewEligible = view === 'my-profile' || view === 'apply' || view === 'faculty-update';
+  const previewInfo = previewEligible ? resolveStaffPreviewAs_(params.as, email, view) : { active: false, effectiveEmail: email, previewBy: '' };
   TA_CURRENT_STUDENT_SELF_MODE_ = isStudentSelfView;
   TA_CURRENT_PAGE_URL_ = pageUrl;
   tpl.viewName = view;
   tpl.studentSelfMode = isStudentSelfView;
-  tpl.viewerEmail = email;
-  tpl.isAdmin = isStudentSelfView ? false : isAdminEmail_(email);
+  tpl.previewAsEmail = previewInfo.active ? previewInfo.effectiveEmail : '';
+  tpl.isStaffPreview = previewInfo.active;
+  tpl.viewerEmail = previewInfo.active ? previewInfo.effectiveEmail : email;
+  tpl.isAdmin = (isStudentSelfView || previewInfo.active) ? false : isAdminEmail_(email);
   tpl.cycleId = cycleId;
   tpl.activeCycleId = activeCycle;
   tpl.appBaseUrl = appBase;
@@ -186,6 +190,7 @@ function doGet(e) {
   tpl.advisorEmail = advEmail;
   tpl.token = String((e && e.parameter && e.parameter.token) || '').trim();
   tpl.targetEmail = isStudentSelfView ? email : String(params.email || '');
+  if (isStudentSelfView && previewInfo.active) tpl.targetEmail = previewInfo.effectiveEmail;
   tpl.initialSection = String(params.section || '').trim();
   tpl.initialTab = String(params.tab || '').trim();
   // Wave AQ9: staff can add &timing=1 to the address of Launch or Workbench to see where load time goes.
@@ -215,6 +220,94 @@ function uwSafeJsonForScript_(obj) {
     .replace(/&/g, '\\u0026')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
+}
+
+/**
+ * Wave BI Part 1: Staff-only read-only "Preview As" resolver (?as=<email>).
+ * Only authorized GPC/Advisor staff (isAdminEmail_) can preview another @uw.edu user.
+ * Non-staff callers always receive active: false and their own email.
+ */
+function resolveStaffPreviewAs_(rawAs, callerEmail, viewName) {
+  const caller = String(callerEmail || '').trim().toLowerCase();
+  const target = String(rawAs || '').trim().toLowerCase();
+  if (!caller || !target || target === caller) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  if (!/^[a-z0-9._%+-]+@uw\.edu$/i.test(target)) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  const staffOk = typeof isAdminEmail_ === 'function' ? isAdminEmail_(caller) : false;
+  if (!staffOk) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  if (viewName && typeof logAudit_ === 'function') {
+    try {
+      logAudit_('STAFF_PREVIEW_AS', 'UserView', target, '', String(viewName), { previewedBy: caller, targetEmail: target, view: String(viewName) });
+    } catch (_) {}
+  }
+  return { active: true, effectiveEmail: target, previewBy: caller };
+}
+
+/**
+ * Wave BI Part 1: Staff-only picker directory (students + faculty) for the "Preview as Student or Faculty" modal.
+ */
+function getStaffPreviewDirectory() {
+  const caller = assertUwUser_();
+  if (!isAdminEmail_(caller)) {
+    throw new Error('Only authorized Graduate Program staff can open Preview As.');
+  }
+  const settings = getSettings_();
+  const studentsMap = {};
+  const facultyMap = {};
+  const addPerson = function (map, emailRaw, nameRaw, meta) {
+    const em = String(emailRaw || '').trim().toLowerCase();
+    if (!em || !/@uw\.edu$/i.test(em)) return;
+    const nm = String(nameRaw || '').trim();
+    if (!map[em]) {
+      map[em] = { email: em, name: nm || em.split('@')[0], meta: String(meta || '').trim() };
+    } else {
+      if (nm && (!map[em].name || map[em].name === em.split('@')[0])) map[em].name = nm;
+      if (meta && !map[em].meta) map[em].meta = String(meta).trim();
+    }
+  };
+  try {
+    const grData = typeof readGradReviewPublicTables_ === 'function'
+      ? readGradReviewPublicTables_(settings, { includeReviews: false, includeFeedback: false, includeRecords: false })
+      : null;
+    const grStudents = (grData && Array.isArray(grData.students)) ? grData.students : [];
+    grStudents.forEach(function (s) {
+      const prog = [String(s.Program || '').trim(), String(s.Subfield || '').trim()].filter(Boolean).join(' · ');
+      addPerson(studentsMap, s.Email || s.Student_Email, s.Name || s.Student_Name, prog);
+      const advEmails = String(s.Advisor_Emails || '').split(/[;,]+/);
+      const advNames = String(s.Advisor_Names || s.Advisor || '').split(/[;,]+/);
+      advEmails.forEach(function (ae, idx) {
+        addPerson(facultyMap, ae, advNames[idx] || '', 'Advisor');
+      });
+    });
+    const grInstructors = (grData && Array.isArray(grData.instructors)) ? grData.instructors : [];
+    grInstructors.forEach(function (ins) {
+      addPerson(facultyMap, ins.Email || ins.Instructor_Email, ins.Name || ins.Instructor_Name, ins.Role || 'Faculty');
+    });
+  } catch (_) {}
+  try {
+    const courses = readTabObjects_(CONFIG.TABS.COURSES) || [];
+    courses.forEach(function (c) {
+      const raw = String(c.Lead_Instructors || c.Instructor_Email || '').trim();
+      const matches = raw.match(/[A-Za-z0-9._%+-]+@uw\.edu/gi) || [];
+      matches.forEach(function (m) {
+        addPerson(facultyMap, m, '', String(c.Course_Code || 'Course Instructor'));
+      });
+    });
+  } catch (_) {}
+  const byName = function (a, b) {
+    return String(a.name || a.email).localeCompare(String(b.name || b.email));
+  };
+  return {
+    taAppUrl: String(settings.APP_URL || CONFIG.APP_URL || ''),
+    gradReviewUrl: String(settings.GRAD_REVIEW_WEB_APP_URL || CONFIG.GRAD_REVIEW_WEB_APP_URL || ''),
+    students: Object.keys(studentsMap).map(function (k) { return studentsMap[k]; }).sort(byName),
+    faculty: Object.keys(facultyMap).map(function (k) { return facultyMap[k]; }).sort(byName)
+  };
 }
 
 /** The academic years doGet read for this request, if it read them. The banner reuses them. */
@@ -632,6 +725,11 @@ function getTaUiStyles_() {
     '.uw-cal-chip:hover{background:rgba(255,255,255,0.22);color:#fff;text-decoration:none}' +
     '#uwOfflineNotice{display:none;position:sticky;top:0;z-index:9990;padding:7px 14px;font-size:12.5px;font-weight:600;text-align:center;background:#FAF6EB;color:#6E4B0A;border-bottom:1px solid #E5D1A0}' +
     '#uwOfflineNotice.is-online{background:#EDF6F0;color:#1B5E38;border-bottom-color:#C2DFCE}' +
+    '.uw-preview-banner{position:sticky;top:0;z-index:9985;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 16px;background:#2C223D;color:#F8F4EC;border-bottom:2px solid #B7A57A;font-size:12.5px;line-height:1.4}' +
+    '.uw-preview-banner strong{color:#F5E6C4}' +
+    '.uw-preview-banner .uw-pv-tag{display:inline-block;padding:1px 7px;border-radius:3px;background:#B7A57A;color:#1F1630;font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-right:6px}' +
+    '.uw-preview-banner a.uw-pv-exit{display:inline-flex;align-items:center;padding:4px 10px;border-radius:4px;background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.35);color:#fff;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}' +
+    '.uw-preview-banner a.uw-pv-exit:hover{background:rgba(255,255,255,0.24);text-decoration:none}' +
     '.uw-missing-pulse{box-shadow:0 0 0 3px rgba(183,165,122,0.75) !important;transition:box-shadow .3s ease}' +
     'fieldset{min-width:0;max-width:100%}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}.uw-skel-row{grid-template-columns:1fr 1fr}}' +
@@ -969,6 +1067,17 @@ function getTaUiCommonScript_() {
         'var maxH=420;el.style.height="auto";' +
         'var sh=el.scrollHeight||0;if(sh<=0)return;' +
         'if(sh>maxH){el.style.height=maxH+"px";el.style.overflowY="auto";}else{el.style.height=sh+"px";el.style.overflowY="hidden";}' +
+      '};' +
+      'window.uwRenderPreviewBanner=function(opts){' +
+        'var o=opts||{};if(!o.email||!document.body)return;' +
+        'var old=document.getElementById("uwStaffPreviewBanner");if(old)old.remove();' +
+        'var bar=document.createElement("div");bar.id="uwStaffPreviewBanner";bar.className="uw-preview-banner";bar.setAttribute("role","status");' +
+        'var esc=function(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#39;");};' +
+        'var who=o.name?(esc(o.name)+" ("+esc(o.email)+")"):esc(o.email);' +
+        'var exitHref=String(o.exitUrl||"").trim();' +
+        'var exitHtml=(/^https?:\\/\\//i.test(exitHref)||exitHref.charAt(0)==="?")?("<a class=\\"uw-pv-exit\\" target=\\"_top\\" href=\\""+esc(exitHref)+"\\">Exit preview</a>"):"";' +
+        'bar.innerHTML="<div><span class=\\"uw-pv-tag\\">Read-Only Preview</span>Viewing as <strong>"+who+"</strong>"+(o.roleLabel?(" &middot; "+esc(o.roleLabel)):"")+" &mdash; No changes can be saved or emailed.</div>"+exitHtml;' +
+        'document.body.insertBefore(bar,document.body.firstChild);' +
       '};' +
       'window.uwInitOfflineBanner=function(){' +
         'if(typeof window==="undefined"||window.__uwOfflineBound)return;' +

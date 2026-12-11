@@ -43,6 +43,8 @@ function doGet(e) {
       return page_('GpaTodosPage', 'Advising To-Dos', { viewerEmail: eUser, studentFilter: gprStudentFilterParam_(p) });
     }
     if (['student', 'advisor', 'faculty', 'instructor', 'coordinator'].indexOf(view) !== -1) {
+      const previewAllowed = view !== 'coordinator';
+      const previewInfo = previewAllowed ? gprResolveStaffPreviewAs_(p.as, eUser, view) : { active: false, effectiveEmail: eUser, previewBy: '' };
       const homeTitle = view === 'coordinator'
         ? 'Grad Student Annual Review: Subfield Summary'
         : ((view === 'faculty' || view === 'instructor') ? 'Faculty Hub · Open Items & Advisees' : 'Grad Student Course Feedback (Read-Only)');
@@ -60,7 +62,11 @@ function doGet(e) {
       }
       return page_('Home', homeTitle, {
         view: view,
-        pageUrl: baseUrl ? baseUrl + '?view=' + encodeURIComponent(view) : '',
+        viewerEmail: previewInfo.active ? previewInfo.effectiveEmail : eUser,
+        previewAsEmail: previewInfo.active ? previewInfo.effectiveEmail : '',
+        isStaffPreview: previewInfo.active,
+        previewedBy: previewInfo.active ? previewInfo.previewBy : '',
+        pageUrl: baseUrl ? baseUrl + '?view=' + encodeURIComponent(view) + (previewInfo.active ? ('&as=' + encodeURIComponent(previewInfo.effectiveEmail)) : '') : '',
         nextFeedbackExpectation: nextFeedbackExpectation
       });
     }
@@ -69,6 +75,29 @@ function doGet(e) {
     logError_('WebApp.doGet', err.message, {});
     return message_('Something went wrong opening this page. Please try again, or reply to the email you received.');
   }
+}
+
+/* Wave BI Part 1: Staff-only read-only "Preview As" resolver (?as=<email>) for GPC & GPA. */
+function gprResolveStaffPreviewAs_(rawAs, callerEmail, viewName) {
+  const caller = String(callerEmail || '').trim().toLowerCase();
+  const target = String(rawAs || '').trim().toLowerCase();
+  if (!caller || !target || target === caller) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  if (!/^[a-z0-9._%+-]+@uw\.edu$/i.test(target)) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  const staffOk = typeof gprIsStaff_ === 'function' ? gprIsStaff_(caller) : (isGpc_(caller) || isAdmin_(caller));
+  if (!staffOk) {
+    return { active: false, effectiveEmail: caller, previewBy: '' };
+  }
+  if (viewName) {
+    try {
+      if (typeof auditLog_ === 'function') auditLog_('STAFF_PREVIEW_AS', 'UserView', target, { previewedBy: caller, view: String(viewName) });
+      else if (typeof logInfo_ === 'function') logInfo_('STAFF_PREVIEW_AS', 'Staff read-only preview', { previewedBy: caller, target: target, view: String(viewName) });
+    } catch (_) {}
+  }
+  return { active: true, effectiveEmail: target, previewBy: caller };
 }
 
 /* Wave AS Part 3: the "student" part of an Advising To-Dos address, which limits the page to one
@@ -1769,9 +1798,11 @@ function gprReadExternalRowsSafe_(ssId, tabName) {
   }
 }
 
-function myFacultyOpenItems() {
-  var email = activeEmail_();
-  if (!email || !/@uw\.edu$/i.test(email)) throw new Error('Sign in with your @uw.edu account.');
+function myFacultyOpenItems(previewAsEmail) {
+  var callerEmail = activeEmail_();
+  if (!callerEmail || !/@uw\.edu$/i.test(callerEmail)) throw new Error('Sign in with your @uw.edu account.');
+  var preview = previewAsEmail ? gprResolveStaffPreviewAs_(previewAsEmail, callerEmail, 'faculty') : { active: false, effectiveEmail: callerEmail, previewBy: '' };
+  var email = preview.active ? preview.effectiveEmail : callerEmail;
   var cfg = C_();
   var S = cfg.SHEETS;
   var taBase = (typeof ADV_TA_APP_BASE_URL_ !== 'undefined' && ADV_TA_APP_BASE_URL_)
@@ -1819,7 +1850,7 @@ function myFacultyOpenItems() {
     } catch (_) {}
   }
 
-  return buildFacultyOpenItemsPayload_(email, {
+  var out = buildFacultyOpenItemsPayload_(email, {
     appUrl: cfg.APP_URL || '',
     taAppUrl: taBase,
     taEvalWebAppUrl: taEvalWebAppUrl,
@@ -1833,4 +1864,17 @@ function myFacultyOpenItems() {
     activeTaCycle: activeTaCycle,
     taCourses: taCourses
   });
+  if (preview.active && out && Array.isArray(out.openItems)) {
+    out.isStaffPreview = true;
+    out.previewedBy = callerEmail;
+    out.openItems = out.openItems.map(function (it) {
+      var href = String((it && it.href) || '');
+      if (href && /^https:\/\//i.test(href)) {
+        if (href.indexOf('view=faculty-update') !== -1) href += '&as=' + encodeURIComponent(email);
+        else if (href.indexOf('preview=1') === -1) href += (href.indexOf('?') === -1 ? '?' : '&') + 'preview=1';
+      }
+      return Object.assign({}, it, { href: href });
+    });
+  }
+  return out;
 }

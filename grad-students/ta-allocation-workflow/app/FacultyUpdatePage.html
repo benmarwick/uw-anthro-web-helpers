@@ -367,7 +367,11 @@
       setFacultyStep(isNowOpen ? 2 : 1);
     });
 
+    const PREVIEW_AS_EMAIL = '<?= typeof previewAsEmail !== "undefined" ? previewAsEmail : "" ?>'.trim();
+    function isReadOnlyStaffPreview() { return Boolean((DATA && DATA.isStaffPreview) || PREVIEW_AS_EMAIL); }
+
     document.getElementById('submitNewBtn').addEventListener('click', () => {
+      if (isReadOnlyStaffPreview()) { notifyToast('Read-only preview mode — changes cannot be submitted.', { type: 'info' }); return; }
       const form = document.getElementById('newCourseForm');
       const errBox = document.getElementById('newCourseValErr');
       if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(form);
@@ -419,6 +423,7 @@
     });
 
     function confirmNoChange(courseCode, btn) {
+      if (isReadOnlyStaffPreview()) { notifyToast('Read-only preview mode — changes cannot be submitted.', { type: 'info' }); return; }
       setBtnBusy(btn, true, 'Confirming...');
       google.script.run.withSuccessHandler(res => {
         setBtnBusy(btn, false);
@@ -449,6 +454,7 @@
     }
 
     function confirmMyRemainingNoChange(codesJson, btn) {
+      if (isReadOnlyStaffPreview()) { notifyToast('Read-only preview mode — changes cannot be submitted.', { type: 'info' }); return; }
       let codes = [];
       try { codes = JSON.parse(codesJson || '[]'); } catch (_) { codes = []; }
       if (!codes.length) return;
@@ -519,6 +525,7 @@
     }
 
     function submitEdit(idx, courseCode, btn) {
+      if (isReadOnlyStaffPreview()) { notifyToast('Read-only preview mode — changes cannot be submitted.', { type: 'info' }); return; }
       const box = document.getElementById('edit-' + idx);
       const errBox = box ? box.querySelector('.edit-val-err') : null;
       const noteEl = box ? box.querySelector('.f-note') : null;
@@ -809,6 +816,19 @@
         DATA = d;
         renderFacultyWindow(d);
         render();
+        if (d && d.isStaffPreview) {
+          if (typeof uwRenderPreviewBanner === 'function') {
+            uwRenderPreviewBanner({
+              email: d.viewerEmail || PREVIEW_AS_EMAIL,
+              roleLabel: 'Faculty Course Update',
+              exitUrl: '?view=launch'
+            });
+          }
+          document.querySelectorAll('#submitNewBtn, [onclick*="confirmNoChange("], [onclick*="confirmMyRemainingNoChange("], [onclick*="submitEdit("]').forEach(b => {
+            b.disabled = true;
+            b.setAttribute('data-tip', 'Disabled in read-only staff preview');
+          });
+        }
         if (typeof onDone === 'function') onDone();
       }).withFailureHandler(err => {
         const msg = err && err.message ? err.message : String(err);
@@ -824,7 +844,7 @@
         }
         notifyToast('Error loading courses: ' + msg, { type: 'bad' });
         if (typeof onDone === 'function') onDone();
-      }).getFacultyUpdateData();
+      }).getFacultyUpdateData(PREVIEW_AS_EMAIL || null);
     }
     loadData();
   </script>

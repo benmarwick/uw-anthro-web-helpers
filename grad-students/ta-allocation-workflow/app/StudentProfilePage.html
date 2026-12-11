@@ -998,6 +998,14 @@
       .sp-self-toolbar .pf-btn { width: 100%; justify-content: center; }
       .sp-self-action-list li .pf-btn { width: 100%; text-align: center; }
     }
+    .hdr-pv-menu { position: relative; display: inline-block; }
+    .hdr-pv-menu > summary { list-style: none; }
+    .hdr-pv-menu > summary::-webkit-details-marker { display: none; }
+    .hdr-pv-drop { position: absolute; right: 0; top: calc(100% + 4px); min-width: 240px; background: #fff; color: #1F2933; border: 1px solid #D5D0C3; border-radius: 6px; box-shadow: 0 10px 24px rgba(31,22,48,0.22); padding: 6px; z-index: 950; display: flex; flex-direction: column; gap: 3px; }
+    .hdr-pv-drop a { display: block; padding: 7px 10px; border-radius: 4px; color: #331F5C; font-size: 12.5px; font-weight: 600; text-decoration: none; }
+    .hdr-pv-drop a:hover { background: #F5F2F9; text-decoration: none; }
+    .hdr-pv-drop .hdr-pv-note { font-size: 11px; color: #5C6672; padding: 4px 10px 2px; border-top: 1px solid #ECE8F3; margin-top: 3px; }
+    @media print { .hdr-pv-menu { display: none !important; } }
   </style>
 </head>
 <body>
@@ -1021,7 +1029,7 @@
     </header>
   <? } ?>
 
-  <main id="main" data-email="<?= targetEmail ?>" data-student-self="<?= isSelfView ? '1' : '0' ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>" data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
+  <main id="main" data-email="<?= targetEmail ?>" data-student-self="<?= isSelfView ? '1' : '0' ?>" data-preview-as="<?= typeof previewAsEmail !== 'undefined' ? previewAsEmail : '' ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>" data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
     <div class="card"><span class="uw-spin" aria-hidden="true"></span><?= isSelfView ? 'Loading your graduate profile...' : 'Loading the student profile...' ?></div>
   </main>
   <? if (isSelfView) { ?>
@@ -1886,6 +1894,24 @@
       if (f && safeHref(f.fileUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(f.fileUrl)) + '">Funding Letter PDF ↗</a>');
       if (safeHref(el.oeaPdfUrl)) quickLinks.push('<a class="hdr-btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeHref(el.oeaPdfUrl)) + '">OEA Eval PDF ↗</a>');
       quickLinks.push('<button type="button" id="btnPrintProfile" class="hdr-btn" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Student Profile\',\'Confidential: FERPA\');else window.print()" data-tip="Print or save a PDF of this student profile." aria-label="Print or save PDF">Print / Save PDF</button>');
+      if (p.studentEmail) {
+        const stuEmEnc = encodeURIComponent(p.studentEmail);
+        const pvMyProf = (appUrl ? appUrl : '') + '?view=my-profile&as=' + stuEmEnc;
+        const pvApply = (appUrl ? appUrl : '') + '?view=apply&as=' + stuEmEnc;
+        const grBase = safeHref(p.gradReviewBaseUrl || '<?= typeof gradReviewBaseUrl !== "undefined" ? gradReviewBaseUrl : "" ?>');
+        const pvCf = grBase ? (grBase + '?view=student&as=' + stuEmEnc) : '';
+        quickLinks.push(
+          '<details class="hdr-pv-menu">' +
+            '<summary class="hdr-btn" data-tip="Open read-only views of what this student sees — no changes can be saved or emailed.">Preview as student &#9662;</summary>' +
+            '<div class="hdr-pv-drop">' +
+              '<a target="_blank" rel="noopener noreferrer" href="' + esc(pvMyProf) + '">My Graduate Profile (Read-Only) &#8599;</a>' +
+              '<a target="_blank" rel="noopener noreferrer" href="' + esc(pvApply) + '">TA Application (Read-Only) &#8599;</a>' +
+              (pvCf ? ('<a target="_blank" rel="noopener noreferrer" href="' + esc(pvCf) + '">Course Feedback Home (Read-Only) &#8599;</a>') : '') +
+              '<div class="hdr-pv-note">Read-only staff view &middot; logged in Audit Log</div>' +
+            '</div>' +
+          '</details>'
+        );
+      }
       document.getElementById('hdrLinks').innerHTML = quickLinks.join('');
       renderHeaderQuickSwitcher(p);
 
@@ -4838,7 +4864,7 @@
         '</div>' +
         '<p class="muted" style="margin:8px 0">' +
           'Released course feedback entries on file: <strong>' + fb.length + '</strong>. ' +
-          (safeHref(p.gradReviewBaseUrl) ? '<a href="' + esc(safeHref(p.gradReviewBaseUrl) + '?view=student') + '" target="_top" style="color:#4B2E83;font-weight:600">Open Your Course Feedback page &rarr;</a>' : '') +
+          (safeHref(p.gradReviewBaseUrl) ? '<a href="' + esc(safeHref(p.gradReviewBaseUrl) + '?view=student' + (p.isStaffPreview && p.studentEmail ? ('&as=' + encodeURIComponent(p.studentEmail)) : '')) + '" target="_top" style="color:#4B2E83;font-weight:600">Open Your Course Feedback page &rarr;</a>' : '') +
         '</p>';
       if (reviews.length > 0) {
         html += '<table class="sp-self-table"><thead><tr><th>Year</th><th>Review</th><th>Status</th><th>Document</th></tr></thead><tbody>' +
@@ -4853,20 +4879,31 @@
       html += '</section>';
 
       mainEl.innerHTML = html;
+      if (p.isStaffPreview && typeof uwRenderPreviewBanner === 'function') {
+        const exitHref = (safeHref(p.appUrl) ? safeHref(p.appUrl) : '') + '?view=student-profile&email=' + encodeURIComponent(p.studentEmail || '');
+        uwRenderPreviewBanner({
+          name: p.studentName || '',
+          email: p.studentEmail || '',
+          roleLabel: 'Student View (My Graduate Profile)',
+          exitUrl: exitHref
+        });
+      }
     }
 
     function loadProfile() {
       const askedAt = Date.now();
       const mainEl = document.getElementById('main');
       const isSelfMode = Boolean(mainEl && ((typeof mainEl.getAttribute === 'function' && mainEl.getAttribute('data-student-self') === '1') || (mainEl.dataset && mainEl.dataset.studentSelf === '1')));
+      const previewAs = String((mainEl && ((typeof mainEl.getAttribute === 'function' && mainEl.getAttribute('data-preview-as')) || (mainEl.dataset && mainEl.dataset.previewAs))) || '').trim();
       if (isSelfMode) {
-        google.script.run
+        const selfRunner = google.script.run
           .withSuccessHandler(function(d) { renderStudentSelfProfile(d); })
           .withFailureHandler(e => {
             const plain = typeof uwPlainError === 'function' ? uwPlainError(e, 'load your graduate profile') : (e && e.message ? e.message : String(e));
             mainEl.innerHTML = '<div class="card cf-alert">' + esc(plain) + ' <button type="button" class="pf-btn sm secondary" style="margin-left:8px" onclick="loadProfile()">Try again</button> <button type="button" class="uw-issue-link" style="margin-left:8px" onclick="if(window.uwOpenIssueReport)window.uwOpenIssueReport({category:\'Page didn\\\'t load\'})">Report this problem</button></div>';
-          })
-          .getMyStudentProfile();
+          });
+        if (previewAs) selfRunner.getMyStudentProfile(previewAs);
+        else selfRunner.getMyStudentProfile();
         return;
       }
       if (!TARGET_EMAIL) {

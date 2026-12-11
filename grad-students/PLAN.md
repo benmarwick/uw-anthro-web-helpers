@@ -1488,4 +1488,46 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 
    - Added `wave_bh_micro_ux.test.js` (4/4) and `char_counters.test.js` (3/3); all **94** local test suites pass (`70` TA Allocation, `20` Graduate Review, `4` TA Evaluation); rebuilt 19-page public demo; visually verified rendered pages in headless Chrome.
    - Deployed all 3 apps live in-place: **TA Allocation `@95`** (minified), **Graduate Review `@77`**, and **TA Evaluation `@37`**, and synced to `ux-improvements` & `main`.
    
-Wave Bi tasks
+------------------------------------------------------------------------
+
+## Wave BI tasks (DONE & DEPLOYED — Read-Only "Preview As" Troubleshooting, Live Demo Links & Screenshot Cleanup, 2026-12-11)
+
+**Goal:** Let both the Graduate Program Coordinator (GPC) and Graduate Program Advisor (GPA) safely view any student's or faculty member's live portal in read-only mode to resolve questions or complaints quickly, make the live GitHub Pages demo (`https://benmarwick.github.io/uw-anthro-web-helpers/`) easy to find everywhere, abundantly link the Master Guide to live app pages and task deep-links, and remove all 13 stale README screenshots in favor of interactive demo links.
+
+### Part 1 — Safe Staff-Only Read-Only "Preview As" (`?as=<email>`) Across All 3 Apps
+1. **Hard security, privacy & read-only guarantees:**
+   - **Staff-only authorization (GPC + GPA):** Only authorized staff (`isAdminEmail_()` in TA Allocation; `isGpc_() || isAdmin_()` in Graduate Review; admin check in TA Evaluation) can activate `?as=<email>` (or `&preview=1` on tokenized views). Any non-staff caller passing `?as=` has it silently ignored.
+   - **Strict read-only lock:** Every write/save/autosave/submit/delete handler rejects mutations while previewing another user (never accepts an `asEmail` write target), and client UI disables submit/save controls under a clear sticky banner: **`👁 Read-Only Preview as <Name> (<email>) — No changes can be saved or emailed. [Exit preview]`**.
+   - **Privacy & recusal preserved:** Graduate Review recusal checks remain enforced; `My Graduate Profile` (`?view=my-profile&as=<student@uw.edu>`) runs through the exact same student-redaction pipeline so staff verify zero GPA advising logs or confidential fields appear.
+   - **Audit trail:** Opening a `?as=<email>` preview appends a lightweight `STAFF_PREVIEW_AS` row to `Audit_Log` (actor = staff email, target = previewed email, view).
+2. **Covered views:**
+   - **TA Allocation (`WebApp.gs`, `StudentProgressService.gs`, `StudentAppService.gs`, `FacultyUpdateService.gs`):**
+     - `My Graduate Profile` (`?view=my-profile&as=<student@uw.edu>`)
+     - `TA Application` (`?view=apply&as=<student@uw.edu>`)
+     - `Faculty Course Update` (`?view=faculty-update&as=<faculty@uw.edu>`)
+   - **Graduate Review (`WebApp.gs`, `Home.html`):**
+     - `Student Course Feedback & Reviews Home` (`?view=student&as=<student@uw.edu>`)
+     - `Faculty Hub` (`?view=faculty&as=<faculty@uw.edu>`)
+   - **Tokenized forms (`&preview=1`):** Read-only preview support on tokenized TA Evaluation / Graduate Review / TA Allocation links so staff can inspect without submitting or locking.
+3. **Zero-clutter entry points:**
+   - **Student Profile header (`?view=student-profile&email=...`):** Discreet **"👁 Preview as student ▾"** dropdown opening that student's *My Graduate Profile*, *TA Application*, or *Course Feedback Home* in a new tab.
+   - **MyAnthGrad (`LaunchPage.html`):** Compact **"👁 Preview as Student or Faculty…"** modal (accessible from Pinned Links / Advanced) letting GPC/GPA pick any student or faculty email and jump straight to their read-only view.
+
+### Part 2 — Live Demo Site (`https://benmarwick.github.io/uw-anthro-web-helpers/`)
+4. **Already live & auto-synced:** Confirmed `https://benmarwick.github.io/uw-anthro-web-helpers/` is live via `.github/workflows/deploy-demo.yml` (rebuilds all 19 zero-leak pages and runs `wave_bf.test.js` on every push to `main`). Surface the URL prominently across all READMEs.
+
+### Part 3 — Abundantly Link Master Guide ([grad-students/README.md](README.md))
+5. **Direct clickable links throughout the Master Guide:**
+   - Link every mentioned app view (MyAnthGrad, Workbench, Students, ASE Document, Roster, Release, Annual Review, Advising To-Dos, Faculty Hub, TA Application, My Graduate Profile) directly to its live `/exec?view=...` URL across the System Map, Cadence table, Roles table, and all 12 **"How to Do…"** annual/quarterly walkthroughs.
+   - Link each of the 12 `A1`–`A7` and `Q1`–`Q5` walkthroughs directly to its deep-link unfold (`?view=launch&section=...`).
+   - Add an **Interactive Demo** column in the Quick Links table pointing to the matching page on `https://benmarwick.github.io/uw-anthro-web-helpers/`.
+
+### Part 4 — Delete All 13 Stale Screenshots & Link to Interactive Demo in All App READMEs
+6. **Remove screenshots and replace with live demo links:**
+   - Delete all 8 PNGs in `grad-students/grad-progress-review-workflow/screenshots/` and all 5 PNGs in `grad-students/ta-evaluation-workflow/screenshots/` (and remove both empty folders).
+   - Replace screenshot sections in `grad-progress-review-workflow/README.md`, `ta-evaluation-workflow/README.md`, and `ta-allocation-workflow/README.md` (plus add a link in root `readme.md`) with **"Explore the Interactive Demo (No Login Required)"** tables linking directly to the exact matching pages on `https://benmarwick.github.io/uw-anthro-web-helpers/`.
+
+### Part 5 — Verification & Deployment
+7. **Tests, Chrome visual check, live deploy & push:**
+   - Added `wave_bi_preview_as.test.js` (5/5 passing); all **95** local test suites pass (`71` TA Allocation, `20` Graduate Review, `4` TA Evaluation); rebuilt 19-page public demo; visually verified `launch.html` & `student-profile.html` in headless Chrome.
+   - Deployed all 3 apps live in-place: **TA Allocation `@96`** (minified), **Graduate Review `@78`**, and **TA Evaluation `@38`**, and synced to `ux-improvements` & `main` (triggering GitHub Pages auto-rebuild).

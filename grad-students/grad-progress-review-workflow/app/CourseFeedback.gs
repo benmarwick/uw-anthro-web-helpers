@@ -1335,9 +1335,13 @@ function retryFeedbackRecordPdf(recordId) {
 
 /* ---------- Student and advisor views ---------- */
 
-function myCourseFeedback() {
-  const email = activeEmail_();
-  if (!email) throw new Error('Sign in with your UW Google account.');
+function myCourseFeedback(previewAsEmail) {
+  const caller = activeEmail_();
+  if (!caller) throw new Error('Sign in with your UW Google account.');
+  const preview = (previewAsEmail && typeof gprResolveStaffPreviewAs_ === 'function')
+    ? gprResolveStaffPreviewAs_(previewAsEmail, caller, 'student')
+    : { active: false, effectiveEmail: caller, previewBy: '' };
+  const email = preview.active ? preview.effectiveEmail : caller;
   const S = C_().SHEETS;
   const quarters = {};
   readTable_(S.COMMENTS).forEach(function(c) { if (normEmail_(c.Student_Email) === email && c.Released_At) quarters[c.Quarter] = true; });
@@ -1356,9 +1360,13 @@ function myCourseFeedback() {
   return { email: email, quarters: byQuarter, records: records };
 }
 
-function adviseesCourseFeedback() {
-  const email = activeEmail_();
-  if (!email) throw new Error('Sign in with your UW Google account.');
+function adviseesCourseFeedback(previewAsEmail) {
+  const caller = activeEmail_();
+  if (!caller) throw new Error('Sign in with your UW Google account.');
+  const preview = (previewAsEmail && typeof gprResolveStaffPreviewAs_ === 'function')
+    ? gprResolveStaffPreviewAs_(previewAsEmail, caller, 'advisor')
+    : { active: false, effectiveEmail: caller, previewBy: '' };
+  const email = preview.active ? preview.effectiveEmail : caller;
   const S = C_().SHEETS;
   const advisees = readTable_(S.STUDENTS).filter(function(s) { return splitList_(s.Advisor_Emails).indexOf(email) !== -1; });
   const allComments = readTable_(S.COMMENTS);

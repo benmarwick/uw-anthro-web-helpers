@@ -439,6 +439,24 @@
     if (opts && opts.allowMailto && /^mailto:/i.test(s)) return s;
     return '';
   }
+  function uwRenderPreviewBanner(opts) {
+    var o = opts || {};
+    if (!o.email || !document.body) return;
+    var old = document.getElementById('uwStaffPreviewBanner');
+    if (old) old.remove();
+    var bar = document.createElement('div');
+    bar.id = 'uwStaffPreviewBanner';
+    bar.className = 'uw-preview-banner';
+    bar.setAttribute('role', 'status');
+    var who = o.name ? (esc(o.name) + ' (' + esc(o.email) + ')') : esc(o.email);
+    var exitHref = String(o.exitUrl || '').trim();
+    var exitHtml = (/^https?:\/\//i.test(exitHref) || exitHref.charAt(0) === '?')
+      ? ('<a class="uw-pv-exit" target="_top" href="' + esc(exitHref) + '">Exit preview</a>')
+      : '';
+    bar.innerHTML = '<div><span class="uw-pv-tag">Read-Only Preview</span>Viewing as <strong>' + who + '</strong>' +
+      (o.roleLabel ? (' &middot; ' + esc(o.roleLabel)) : '') + ' &mdash; No changes can be saved or emailed.</div>' + exitHtml;
+    document.body.insertBefore(bar, document.body.firstChild);
+  }
   function uwPacificPrintStamp() {
     try { return new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Los_Angeles' }) + ' PT'; }
     catch (e) { return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }

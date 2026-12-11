@@ -123,6 +123,13 @@ function buildReceiptSummary_(row, stage) {
   };
 }
 
+function isTaEvalStaffViewer_() {
+  if (typeof isAdminUser_ === 'function' && isAdminUser_()) return true;
+  const em = typeof activeEmail_ === 'function' ? activeEmail_() : '';
+  const cc = (C_() && C_().COMPLETION_CC_EMAIL) ? normEmail_(C_().COMPLETION_CC_EMAIL) : '';
+  return Boolean(em && cc && normEmail_(em) === cc);
+}
+
 function handleRequest_(e) {
   const params = (e && e.parameter) || {};
   const action = params.action;
@@ -246,7 +253,10 @@ function handleRequest_(e) {
       { errorKind: 'closed', evalId: '', pageUrl: pageUrl }
     );
   }
-  const access = checkStageAccess_(row, stage);
+  const staffPreviewRequested = String(params.preview || '').trim() === '1' && isTaEvalStaffViewer_();
+  const access = staffPreviewRequested
+    ? { ok: true, email: activeEmail_(), isStaffPreview: true }
+    : checkStageAccess_(row, stage);
   if (!access.ok) {
     const viewerNow = activeEmail_();
     logWarn_('WebApp.handleRequest', 'Access refused', { evaluationId: row.evaluationId, action: stage, user: viewerNow || 'ANONYMOUS' });
@@ -265,13 +275,18 @@ function handleRequest_(e) {
   }
 
   // Verified UW participant: auto-reopen legacy ESCALATED rows and auto-extend expired tokens (capped; no blocking flush in doGet).
-  const rec = ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email, { skipFlush: true });
-  if (rec && rec.expiredCapped) {
-    return renderError_(
-      'This evaluation link has expired and reached the automatic renewal limit. Contact the Graduate Program Coordinator for a fresh link.',
-      findOpenRowsForActiveUser_(getMasterRowsLazy()),
-      { errorKind: 'expired', evalId: '', pageUrl: pageUrl }
-    );
+  // In read-only staff preview, never mutate token expiry or row status.
+  if (staffPreviewRequested) {
+    try { logInfo_('STAFF_PREVIEW_AS', 'TA Evaluation staff read-only preview', { evaluationId: row.evaluationId, stage: stage, viewer: activeEmail_() }); } catch (_) {}
+  } else {
+    const rec = ensureRowAccessibleForVerifiedUser_(row, effectiveStatus, access.email, { skipFlush: true });
+    if (rec && rec.expiredCapped) {
+      return renderError_(
+        'This evaluation link has expired and reached the automatic renewal limit. Contact the Graduate Program Coordinator for a fresh link.',
+        findOpenRowsForActiveUser_(getMasterRowsLazy()),
+        { errorKind: 'expired', evalId: '', pageUrl: pageUrl }
+      );
+    }
   }
 
   const cfg = C_();
@@ -302,7 +317,9 @@ function handleRequest_(e) {
   html.dueDateFormatted = dueDateFormatted;
   html.isPastDue = isPastDue;
   html.evalMinutes = cfg.EVAL_MINUTES || 10;
-  html.signedInEmail = access.email || activeEmail_() || '';
+  html.signedInEmail = staffPreviewRequested ? (stage === 'ta_respond' ? row.taEmail : row.profEmail) : (access.email || activeEmail_() || '');
+  html.isStaffPreview = Boolean(staffPreviewRequested);
+  html.previewTargetName = stage === 'ta_respond' ? (row.taName || '') : (row.profName || '');
   html.coordinatorEmail = cfg.ADMIN_EMAIL || 'bmarwick@uw.edu';
   html.completionCcEmail = cfg.COMPLETION_CC_EMAIL || 'agp-advisor@uw.edu';
   // Wave AX Part 1: Embed sanitized stage draft directly in HTML so Index.html needs zero post-load loadDraftData RPC.

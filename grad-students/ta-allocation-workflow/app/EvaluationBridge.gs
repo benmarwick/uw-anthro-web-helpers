@@ -5017,17 +5017,30 @@ if (typeof module !== 'undefined' && module.exports) {
  * Academic_Progress_Actions (Policy 3.7), Assignment_Decision_Log, internal GPC_Notes,
  * ranking scores/rationales, or Graduate Review Confidential notes.
  */
-function getMyStudentProfile() {
+function getMyStudentProfile(previewAsEmail) {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
-    return buildMyStudentProfile_();
+    const caller = String(typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '').trim().toLowerCase();
+    const preview = (previewAsEmail && typeof resolveStaffPreviewAs_ === 'function')
+      ? resolveStaffPreviewAs_(previewAsEmail, caller, 'my-profile')
+      : { active: false, effectiveEmail: caller, previewBy: '' };
+    return buildMyStudentProfile_(preview.active ? preview.effectiveEmail : '', preview.active ? { previewBy: preview.previewBy } : null);
   } finally {
     if (typeof uwLoadReadsStop_ === 'function') uwLoadReadsStop_();
   }
 }
 
-function buildMyStudentProfile_() {
-  const emailLower = String(typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '').trim().toLowerCase();
+function buildMyStudentProfile_(overrideEmail, previewMeta) {
+  const activeCaller = String(typeof getActiveUserEmail_ === 'function' ? getActiveUserEmail_() : '').trim().toLowerCase();
+  const useOverride = Boolean(
+    overrideEmail &&
+    previewMeta &&
+    previewMeta.previewBy &&
+    typeof isAdminEmail_ === 'function' &&
+    isAdminEmail_(activeCaller) &&
+    /^[a-z0-9._%+-]+@uw\.edu$/i.test(String(overrideEmail).trim())
+  );
+  const emailLower = useOverride ? String(overrideEmail).trim().toLowerCase() : activeCaller;
   if (!emailLower || !/@uw\.edu$/i.test(emailLower)) {
     throw new Error('Please sign in with your @uw.edu account to view your profile.');
   }
@@ -5355,6 +5368,8 @@ function buildMyStudentProfile_() {
 
   return {
     studentSelfMode: true,
+    isStaffPreview: useOverride,
+    previewedBy: useOverride ? activeCaller : '',
     foundRecord: Boolean(grStudent || prefillRow || ownApps.length || ownAssignments.length || priorHistory.length || fundingLedger.length),
     studentEmail: emailLower,
     studentName: studentName,

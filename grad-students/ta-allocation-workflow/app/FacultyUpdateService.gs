@@ -90,10 +90,15 @@ function getActiveCycleRow_() {
   };
 }
 
-function getFacultyUpdateData() {
+function getFacultyUpdateData(previewAsEmail) {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
-    const email = assertUwUser_();
+    const callerEmail = assertUwUser_();
+    const callerIsAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(callerEmail) : false;
+    const preview = (previewAsEmail && callerIsAdmin && typeof resolveStaffPreviewAs_ === 'function')
+      ? resolveStaffPreviewAs_(previewAsEmail, callerEmail, 'faculty-update')
+      : { active: false, effectiveEmail: callerEmail, previewBy: '' };
+    const email = preview.active ? preview.effectiveEmail : callerEmail;
     if (typeof uwLoadReadsPreload_ === 'function') {
       uwLoadReadsPreload_(null, [
         CONFIG.TABS.CYCLES,
@@ -157,7 +162,9 @@ function getFacultyUpdateData() {
 
     return {
       viewerEmail: email,
-      isAdmin: isAdminEmail_(email),
+      isAdmin: preview.active ? false : callerIsAdmin,
+      isStaffPreview: preview.active,
+      previewedBy: preview.active ? callerEmail : '',
       cycle: cycle,
       facultyReviewDue: facultyReviewDue,
       facultyReviewDueLabel: facultyReviewDueLabel,
@@ -302,6 +309,9 @@ function resolveAuthorizedFacultyContext_(email) {
 }
 
 function submitFacultyCourseAction(payload) {
+  if (payload && payload.isStaffPreview) {
+    throw new Error('Read-only preview mode — changes cannot be submitted while previewing another user.');
+  }
   const email = assertUwUser_();
   const err = validateFacultyRequestPayload_(payload);
   if (err) throw new Error(err);

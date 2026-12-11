@@ -347,7 +347,7 @@ javascript:(function(){
 
 Three connected Google Apps Script web apps run the UW Department of Anthropology's graduate student review and TA workflows inside UW Google Workspace, with zero AI at runtime and strict [FERPA](https://registrar.washington.edu/staff-faculty/ferpa/) boundaries.
 
-Start with the **[Master Graduate Student Workflows Guide](grad-students/README.md)** for the shared system map, master quick links, 5-workflow visual and email identity table, bookmarklet origin approval, and `clasp` deployment reference. Each app's own folder contains its operational runbook and privacy notice:
+Start with the **[Master Graduate Student Workflows Guide](grad-students/README.md)** for the shared system map, master quick links, 5-workflow visual and email identity table, bookmarklet origin approval, and `clasp` deployment reference — or explore all 19 views safely with 100% synthetic data (no UW login required) in the **[Interactive Public Demo](https://benmarwick.github.io/uw-anthro-web-helpers/)**. Each app's own folder contains its operational runbook and privacy notice:
 
 ## TA Allocation and ASE Policy System Google Apps Script
 
@@ -361,29 +361,13 @@ Manages the full annual (`A1` to `A7`) and quarterly (`Q1` to `Q5`) Teaching Ass
 
 Digitizes the department's [Academic Student Employee (ASE) Evaluation Form](grad-students/ta-evaluation-workflow/examples/Academic%20Student%20Employee%20%28ASE%29%20Evaluation%20Form.pdf) as a 3-stage tokenized web workflow: the instructor rates 30 job duties and writes feedback, the TA adds a self-evaluation and uploads a time sheet, and the instructor reviews and signs off. A signed UW-branded PDF is archived in Drive and emailed to the instructor, the TA, and `agp-advisor@uw.edu`. Deadlines and settings live in the master spreadsheet's `Settings` tab and sync directly with task `Q5` on MyAnthGrad.
 
-- **Links:** [Web App](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec) · [Master Spreadsheet (5 tabs)](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit) · [grad-students/ta-evaluation-workflow/README.md](grad-students/ta-evaluation-workflow/README.md)
-
-Instructor sign-off view (sample data):
-
-![TA Evaluation System instructor sign-off form showing the evaluation, TA self-evaluation, time sheet download, and final signature](grad-students/ta-evaluation-workflow/screenshots/3-instructor-signoff.png)
+- **Links:** [Web App](https://script.google.com/a/macros/uw.edu/s/AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2/exec) · [Interactive Demo: Instructor Form](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-instructor.html) · [Interactive Demo: TA Form](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-student.html) · [Master Spreadsheet (5 tabs)](https://docs.google.com/spreadsheets/d/1hCvDujkSyjmbtH9ZOyntV6Va1c8ye7Hxt0RbSOFIxDc/edit) · [grad-students/ta-evaluation-workflow/README.md](grad-students/ta-evaluation-workflow/README.md)
 
 ## Graduate Review System Google Apps Script
 
 Runs quarterly **Graduate Student Course Feedback** (forest green), **Graduate Student Annual Reviews and Progress Check-Ins** (deep navy for PhD annual reviews; deep teal for MA quarterly and PhD interim check-ins) under Graduate School [Policy 3.7](https://grad.uw.edu/policies/3-7-academic-performance-and-progress/), and the native **Advising To-Dos** page (`?view=gpa-todos`). Stores all 16 main tabs (including separated academic advising tabs `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`) in the Graduate Review Master Spreadsheet, sharing `Students` and non-confidential review tabs with TA Allocation while isolating "Only for the GPC" notes in a separate owner-only `Confidential` spreadsheet.
 
-- **Links:** [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) · [Advising To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) · [Master Spreadsheet (16 main tabs)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) · [grad-students/grad-progress-review-workflow/README.md](grad-students/grad-progress-review-workflow/README.md)
-
-Course feedback instructor view (forest green; sample data):
-
-![Graduate Student Course Feedback instructor page in forest green](grad-students/grad-progress-review-workflow/screenshots/live-feedback-form.png)
-
-Advisor annual review view (deep navy; sample data):
-
-![Graduate Review System advisor annual review page in deep navy](grad-students/grad-progress-review-workflow/screenshots/advisor-annual.png)
-
-Advisor MA quarterly check-in view (deep teal; sample data):
-
-![Graduate Review System advisor MA quarterly check-in page in deep teal](grad-students/grad-progress-review-workflow/screenshots/advisor-checkin.png)
+- **Links:** [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) · [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) · [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) · [Advising To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) · [Interactive Demo: Course Feedback Form](https://benmarwick.github.io/uw-anthro-web-helpers/course-feedback-form.html) · [Interactive Demo: Student Annual Review](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-student.html) · [Master Spreadsheet (16 main tabs)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) · [grad-students/grad-progress-review-workflow/README.md](grad-students/grad-progress-review-workflow/README.md)
 
 ### License
 

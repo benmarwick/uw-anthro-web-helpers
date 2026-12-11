@@ -307,31 +307,18 @@ storage. On submit, instructors with additional open evaluations see
 direct **Next TA evaluation** handoff links, and `CompletedView.html`
 includes an in-page **Print / Save PDF** button (`@media print`).
 
-*(The four web screenshots below were generated November 22, 2026 from
-`Index.html` with invented sample data. `5-signed-pdf.png` comes from
-the November 16, 2026 test run and predates the PDF's Time Sheet
-section.)*
+> **Explore the interactive demo (no UW login required):** Try live synthetic-data versions of the [Instructor TA Evaluation Form](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-instructor.html) and [TA Self-Evaluation & Time Sheet Form](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-student.html), or browse all 19 pages in the [Full Interactive Demo Tour](https://benmarwick.github.io/uw-anthro-web-helpers/) *(auto-synced directly from `Index.html` with zero real student data)*.
 
 - **Stage 1, Instructor Evaluation (`prof_eval`):** Basis of evaluation,
   30-row duty matrix (`DUTY_LIST_`, with 1-step Undo on **Mark all
   Satisfactory** / **Clear all**), strengths, concerns (with inline
   `Insert "No concerns at this time."` helper), additional feedback
-  (min 10 chars), and digital signature.
-
-<details>
-
-<summary>Screenshot: instructor evaluation form</summary>
-
-![The instructor's evaluation form for a test TA, with the basis of
-evaluation, the 30-duty rating table, comments and signature filled
-in](screenshots/1-instructor-evaluation.png)
-
-</details>
+  (min 10 chars), and digital signature. ([Try Stage 1 in the interactive demo →](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-instructor.html))
 
 - **Stage 2, TA Response & Time Sheet (`ta_respond`):** Read-only
   instructor evaluation, three required responses (*Context*,
   *Self-evaluation*, *Looking ahead*), required time sheet upload, and
-  digital signature.
+  digital signature. ([Try Stage 2 in the interactive demo →](https://benmarwick.github.io/uw-anthro-web-helpers/ta-eval-student.html))
   - **Time sheet rules (`Timesheet.gs`):** `.pdf`, `.png`,
     `.jpg`/`.jpeg`, `.docx`, or `.xlsx` up to 5 MB, verified server-side
     by magic bytes; `.docx` and `.xlsx` ZIP archives are further checked
@@ -345,34 +332,10 @@ in](screenshots/1-instructor-evaluation.png)
     `getTimesheetForSignoff`, which verifies the file resides inside the
     `Time sheets` folder).
 
-<details>
-
-<summary>Screenshot: TA response form</summary>
-
-![The TA's response form, showing the instructor's evaluation read-only
-above the three self-evaluation answers, the time sheet upload with its
-note, and the signature](screenshots/2-ta-response.png)
-
-</details>
-
 - **Stage 3, Instructor Sign-Off (`prof_sign`):** Read-only evaluation
   and TA response, **Download time sheet** button, and final signature.
   Submitting moves the row to `PDF_GENERATING` and displays confirmation
-  immediately.
-
-<details>
-
-<summary>Screenshot: instructor sign-off form</summary>
-
-![The instructor's sign-off form, showing the evaluation and the TA's
-self-evaluation read-only, the TA's time sheet with a download button,
-and the final signature](screenshots/3-instructor-signoff.png)
-
-</details>
-
-![Confirmation page after the final sign-off: the evaluation is signed
-and the PDF will be emailed to the instructor and the TA within a few
-minutes](screenshots/4-signed.png)
+  immediately with a `"Print / Save Copy for Your Records"` button.
 
 ------------------------------------------------------------------------
 
@@ -397,10 +360,6 @@ minutes](screenshots/4-signed.png)
   longer reverting to `PROF_SIGN_PENDING`), alert `ADMIN_EMAIL`, and
   enqueue a `GENERATE_PDF` DLQ item. Only non-retryable or non-queued
   failures revert to `PROF_SIGN_PENDING`.
-
-![The three pages of the signed PDF for the test evaluation: details and
-duty table, comments, and the TA's self-evaluation with both signature
-blocks](screenshots/5-signed-pdf.png)
 
 ------------------------------------------------------------------------
 

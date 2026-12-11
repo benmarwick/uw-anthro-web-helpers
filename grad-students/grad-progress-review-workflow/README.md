@@ -241,25 +241,15 @@ The design follows Graduate School Policy 3.7, the [Provost and Graduate School 
 - **Written expectations, self-report, separation of development, follow-ups, calibration, and wellbeing.** Supported by [Ehrenberg et al. 2007](https://doi.org/10.3102/0162373707301707), [Main 2014](https://doi.org/10.1353/rhe.2014.0019), [Harkin et al. 2016](https://doi.org/10.1037/bul0000025), [Davis et al. 2006](https://doi.org/10.1001/jama.296.9.1094), [Jawahar & Williams 1997](https://doi.org/10.1111/j.1744-6570.1997.tb01487.x), [Boswell & Boudreau 2002](https://doi.org/10.1023/A:1012872907525), [Vanderford et al. 2018](https://doi.org/10.12688/f1000research.15610.1), [Manathunga 2005](https://doi.org/10.1080/1356251042000337963), [Lepp et al. 2016](https://doi.org/10.1177/2158244016659116), [Bettinger & Baker 2014](https://doi.org/10.3102/0162373713500523), [Oreopoulos & Petronijevic 2019](https://doi.org/10.3386/w26059), [Roch et al. 2012](https://doi.org/10.1111/j.2044-8325.2011.02045.x), [Cook et al. 2009](https://doi.org/10.1007/s11606-008-0842-3), [O'Connell et al. 2016](https://doi.org/10.1080/02602938.2015.1008398), [Satinsky et al. 2021](https://doi.org/10.1038/s41598-021-93687-7), [Hazell et al. 2020](https://doi.org/10.1186/s13643-020-01443-1), [Levecque et al. 2017](https://doi.org/10.1016/j.respol.2017.02.008), and [Mackie & Bates 2019](https://doi.org/10.1080/07294360.2018.1556620).
 - **Where the evidence is thin.** None of these specific doctoral-program features has been experimentally validated together; the design is informed by this evidence, not proven by it.
 
-## Screenshots
+## Explore the Interactive Demo (No Login Required)
 
-All eight screenshots below were rendered from the real `.html` files with invented sample data via [`app/tests/screenshots/build.js`](app/tests/screenshots/build.js) (captured November 23, 2026; note that `live-roster-preview.png` predates the Husky `#4B2E83`/`#85754D` Roster redesign, unified 5-column pre-launch table, and advisor auto-populate card). See the [Visual and Email Identity Matrix](../README.md#visual-and-email-identity-matrix) for the color coding separating these pages from TA workflows.
+Instead of static screenshots, explore live interactive versions of every Graduate Review page built directly from the real `.html` templates with 100% synthetic data (`@demo.example.edu` personas, zero real student records, no UW login required):
 
-![Roster page with a join preview and sample email](screenshots/live-roster-preview.png)
+- **[Full Interactive Demo Tour](https://benmarwick.github.io/uw-anthro-web-helpers/)** *(auto-synced on every push to `main`)*
+- **Staff Hubs:** [Roster](https://benmarwick.github.io/uw-anthro-web-helpers/roster.html) · [Course Feedback Release](https://benmarwick.github.io/uw-anthro-web-helpers/release.html) · [Annual Review Program](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-program.html) · [Advising To-Dos](https://benmarwick.github.io/uw-anthro-web-helpers/gpa-todos.html)
+- **Faculty & Student Views:** [Instructor Course Feedback Form](https://benmarwick.github.io/uw-anthro-web-helpers/course-feedback-form.html) · [Faculty Hub & Advisees](https://benmarwick.github.io/uw-anthro-web-helpers/faculty-hub.html) · [Student Annual Review](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-student.html) · [Student Course Feedback](https://benmarwick.github.io/uw-anthro-web-helpers/student-course-feedback.html)
 
-![Instructor course feedback page](screenshots/live-feedback-form.png)
-
-![Release page](screenshots/live-review-release.png)
-
-![Student annual report](screenshots/annual-report.png)
-
-![Advisor annual review page](screenshots/advisor-annual.png)
-
-![Advisor MA quarterly check-in page](screenshots/advisor-checkin.png)
-
-![Annual Review page](screenshots/program.png)
-
-![Student course feedback page](screenshots/student-feedback.png)
+See the [Visual and Email Identity Matrix](../README.md#visual-and-email-identity-matrix) for the color coding separating these pages from TA workflows.
 
 ## For Maintainers
 

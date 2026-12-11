@@ -1468,13 +1468,17 @@ function computeSubmissionLateInfo_(submittedAt, dueDate) {
   };
 }
 
-function getStudentApplicationData(requestedCycleId) {
+function getStudentApplicationData(requestedCycleId, previewAsEmail) {
   if (typeof uwLoadReadsStart_ === 'function') uwLoadReadsStart_();
   try {
     if (typeof uwTimingStart_ === 'function') uwTimingStart_();
     const markStep = typeof uwTimingMark_ === 'function' ? uwTimingMark_ : function () {};
-    const email = assertUwUser_();
-    const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
+    const callerEmail = assertUwUser_();
+    const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(callerEmail) : false;
+    const preview = (previewAsEmail && isAdmin && typeof resolveStaffPreviewAs_ === 'function')
+      ? resolveStaffPreviewAs_(previewAsEmail, callerEmail, 'apply')
+      : { active: false, effectiveEmail: callerEmail, previewBy: '' };
+    const email = preview.active ? preview.effectiveEmail : callerEmail;
     const settings = getSettings_();
     if (typeof uwLoadReadsPreload_ === 'function') {
       uwLoadReadsPreload_(null, [
@@ -1559,7 +1563,9 @@ function getStudentApplicationData(requestedCycleId) {
 
     return {
       viewerEmail: email,
-      isAdmin: isAdmin,
+      isAdmin: preview.active ? false : isAdmin,
+      isStaffPreview: preview.active,
+      previewedBy: preview.active ? callerEmail : '',
       appUrl: getAppUrl_(),
       cycle: cycle,
       activePortalCycleId: targetInfo.activePortalCycleId,
@@ -1898,6 +1904,9 @@ function checkStudentAppRateLimit_(email) {
 }
 
 function saveStudentApplication(rawPayload) {
+  if (rawPayload && rawPayload.isStaffPreview) {
+    throw new Error('Read-only preview mode — changes cannot be saved while previewing another user.');
+  }
   const email = assertUwUser_();
   const isAdmin = typeof isAdminEmail_ === 'function' ? isAdminEmail_(email) : false;
   if (!isAdmin) checkStudentAppRateLimit_(email);

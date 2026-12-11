@@ -72,6 +72,16 @@
     if (typeof uwRenderHeaderAccount === 'function') {
       uwRenderHeaderAccount('hdrAccount', DATA && DATA.viewerEmail, DATA && DATA.pageUrl);
     }
+    if (DATA && DATA.isStaffPreview && typeof uwRenderPreviewBanner === 'function') {
+      var exitHref = DATA.taAppUrl
+        ? (DATA.taAppUrl + (DATA.view === 'student' ? ('?view=student-profile&email=' + encodeURIComponent(DATA.previewAsEmail || '')) : '?view=launch'))
+        : '?view=release';
+      uwRenderPreviewBanner({
+        email: DATA.previewAsEmail || DATA.viewerEmail || '',
+        roleLabel: DATA.view === 'student' ? 'Student Course Feedback Home' : 'Faculty Hub & Advisees',
+        exitUrl: exitHref
+      });
+    }
   })();
 
   function academicYearForQuarter(label) {
@@ -96,7 +106,7 @@
   if (DATA.view === 'student') {
     document.body.className = 'theme-cf';
     document.title = 'Grad Student Course Feedback (Student View) · UW Anthropology';
-    call('myCourseFeedback').then(function (d) {
+    call('myCourseFeedback', DATA.previewAsEmail || '').then(function (d) {
       document.getElementById('sub').textContent = 'Constructive coursework notes to support your growth — released after the Graduate Program Coordinator (GPC) reads them for fairness and clarity; never part of your course grade or transcript.';
       var trustTpl = document.getElementById('uwGprStuTrustTpl');
       var supportTpl = document.getElementById('uwGprStuSupportTpl');
@@ -106,7 +116,8 @@
         '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes never appear on your transcript, are separate from course grades, separate from TA / Academic Student Employee (ASE) evaluations, and separate from your annual progress review form.</p></div></div></div>';
       var myProfileBase = String(DATA.taAppUrl || '').trim();
       if (/^https:\/\//i.test(myProfileBase)) {
-        var myProfileUrl = myProfileBase + (myProfileBase.indexOf('?') === -1 ? '?view=my-profile' : '&view=my-profile');
+        var myProfileUrl = myProfileBase + (myProfileBase.indexOf('?') === -1 ? '?view=my-profile' : '&view=my-profile') +
+          (DATA.isStaffPreview && DATA.previewAsEmail ? ('&as=' + encodeURIComponent(DATA.previewAsEmail)) : '');
         h += '<div class="card no-print" style="margin:12px 0;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-left:4px solid #4B2E83">' +
           '<div><strong style="color:#4B2E83">Looking for your degree milestones, TA teaching history, or funding?</strong>' +
           '<div class="muted" style="font-size:12.5px;margin-top:2px">See your MyGrad milestones, TA appointments, signed Job Descriptions, and guaranteed funding in one place.</div></div>' +
@@ -186,8 +197,8 @@
     }
 
     Promise.all([
-      call('adviseesCourseFeedback').catch(function () { return []; }),
-      call('myFacultyOpenItems').catch(function () { return { openItems: [] }; })
+      call('adviseesCourseFeedback', DATA.previewAsEmail || '').catch(function () { return []; }),
+      call('myFacultyOpenItems', DATA.previewAsEmail || '').catch(function () { return { openItems: [] }; })
     ]).then(function (res) {
       var list = Array.isArray(res[0]) ? res[0] : [];
       var hub = res[1] || { openItems: [] };
