@@ -202,6 +202,7 @@ function composeAssignmentEmail_(asg, opts) {
       )
     ],
     signInNote: 'Open portal links while signed in to Google with your @uw.edu account (' + String(asg.TA_Email || '').trim() + ' / ' + String(asg.Instructor_Email || '').trim() + '). If you see a sign-in prompt or "this link is for…", try a private browser window.',
+    includeStudentProfileLink: true,
     referenceId: asg.Assignment_ID || (asg.Course_Code + '-' + qShort)
   });
 
@@ -955,6 +956,7 @@ function composeOfferResponseReceiptEmail_(opts) {
     greeting: greeting,
     before: before,
     after: after,
+    includeStudentProfileLink: true,
     referenceId: String(o.referenceId || cycleId)
   });
 
@@ -1438,6 +1440,7 @@ function composeAnnualOfferEmail_(offerRow, opts) {
       epara_(et_('Please reply directly to this email if you have any questions about your TA appointment or funding schedule.'))
     ],
     signInNote: 'Open portal links while signed in to Google with your @uw.edu account (' + studentEmail + '). If you see a sign-in prompt, try a private browser window.',
+    includeStudentProfileLink: true,
     referenceId: String(row.Annual_Offer_ID || row.annualOfferId || ('ANNUAL-' + cycleId))
   });
 

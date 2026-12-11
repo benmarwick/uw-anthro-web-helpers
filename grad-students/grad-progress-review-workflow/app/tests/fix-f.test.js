@@ -103,7 +103,7 @@ test('suggestInstructorEmails reports a failed or changed page instead of throwi
 });
 
 test('the Roster page fills the boxes from the suggestions and keeps what was typed', () => {
-  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8');
+  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8').replace(/\r\n/g, '\n');
   const grab = name => html.match(new RegExp('function ' + name + '\\([\\s\\S]*?\\n  \\}\\n'))[0];
   const els = {};
   const ctx = {
@@ -132,7 +132,7 @@ test('the Roster page fills the boxes from the suggestions and keeps what was ty
 });
 
 test('a successful Save replaces an earlier error message', async () => {
-  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8');
+  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8').replace(/\r\n/g, '\n');
   const start = html.indexOf("document.getElementById('previewOut').addEventListener('click'");
   const end = html.indexOf('\n  });', start) + 6;
   let handler = null;
@@ -166,7 +166,7 @@ test('the Roster page links to the spreadsheet and its Students and Instructors 
     students: 'https://docs.google.com/spreadsheets/d/SHEET123/edit#gid=11',
     instructors: 'https://docs.google.com/spreadsheets/d/SHEET123/edit#gid=22'
   });
-  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8');
+  const html = fs.readFileSync(path.join(APP, 'RosterPage.html'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(html, /<p id="sheetLinks"/);
   assert.match(html, /link\(c\.sheetLinks\.instructors, 'Instructors'\)/);
 });

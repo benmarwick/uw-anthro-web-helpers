@@ -6,7 +6,7 @@ const vm = require('vm');
 const assert = require('assert');
 
 const APP_DIR = path.join(__dirname, '..');
-const readApp = (name) => fs.readFileSync(path.join(APP_DIR, name), 'utf8');
+const readApp = (name) => fs.readFileSync(path.join(APP_DIR, name), 'utf8').replace(/\r\n/g, '\n');
 
 let passed = 0;
 let failed = 0;

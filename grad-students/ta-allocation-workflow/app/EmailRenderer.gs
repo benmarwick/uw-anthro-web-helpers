@@ -303,6 +303,22 @@ function renderTaAllocEmail_(opts) {
     text.push(opts.signInNote, '');
   }
 
+  // Wave BB: Optional student self-service profile discovery link
+  var resolvedStudentProfileUrl = String(opts.studentProfileUrl || '').trim();
+  if (!resolvedStudentProfileUrl && opts.includeStudentProfileLink) {
+    var baseAppUrl = (typeof getAppUrl_ === 'function')
+      ? String(getAppUrl_() || '').trim()
+      : String(s.APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.APP_URL) || '').trim();
+    if (baseAppUrl) {
+      resolvedStudentProfileUrl = baseAppUrl + (baseAppUrl.indexOf('?') === -1 ? '?view=my-profile' : '&view=my-profile');
+    }
+  }
+  if (resolvedStudentProfileUrl) {
+    var profileLink = el_('My Graduate Profile', resolvedStudentProfileUrl);
+    html.push('<p style="font-size:13px;color:#4B5563;margin:8px 0 12px;">You can view your degree milestones, TA teaching history, and funding anytime on ' + profileLink.html + '.</p>');
+    text.push('You can view your degree milestones, TA teaching history, and funding anytime on ' + profileLink.text + '.', '');
+  }
+
   // Sign-off clearly naming Graduate Program Coordinator
   const defaultClosing = String(opts.closing || 'Warmly,').trim();
   const signoffLines = opts.signoff || [

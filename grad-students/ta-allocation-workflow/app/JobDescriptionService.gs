@@ -747,6 +747,7 @@ function submitTaJobDescriptionSignoff(token, taNotes, confirmedActingAsStaff) {
         epara_(et_('Instructor: ' + profName + ' (' + asg.Instructor_Email + '). Teaching Assistant: ' + asg.TA_Name + ' (' + asg.TA_Email + ').'))
       ],
       after: [epara_(et_('A copy has been delivered automatically to ' + settings.ADVISOR_EMAIL + '.'))],
+      includeStudentProfileLink: true,
       referenceId: jd.Job_Desc_ID
     });
     sendFormattedTaEmail_({

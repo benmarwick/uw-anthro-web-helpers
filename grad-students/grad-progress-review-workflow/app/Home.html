@@ -92,6 +92,15 @@
       var h = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
         '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes from your class instructors. Each note names one thing you did well and one suggestion for what to work on next.</p></div>' +
         '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA / Academic Student Employee (ASE) evaluations, and separate from your annual progress review form.</p></div></div></div>';
+      var myProfileBase = String(DATA.taAppUrl || '').trim();
+      if (/^https:\/\//i.test(myProfileBase)) {
+        var myProfileUrl = myProfileBase + (myProfileBase.indexOf('?') === -1 ? '?view=my-profile' : '&view=my-profile');
+        h += '<div class="card no-print" style="margin:12px 0;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-left:4px solid #4B2E83">' +
+          '<div><strong style="color:#4B2E83">Looking for your degree milestones, TA teaching history, or funding?</strong>' +
+          '<div class="muted" style="font-size:12.5px;margin-top:2px">See your MyGrad milestones, TA appointments, signed Job Descriptions, and guaranteed funding in one place.</div></div>' +
+          '<a class="top-link-btn" style="background:#4B2E83" href="' + esc(myProfileUrl) + '" target="_blank" rel="noopener noreferrer">Open My Graduate Profile →</a>' +
+          '</div>';
+      }
       var byYear = {};
       var yearOrder = [];
       function ensureYear(key) {

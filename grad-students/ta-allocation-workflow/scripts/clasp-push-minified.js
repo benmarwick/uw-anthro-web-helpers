@@ -546,10 +546,12 @@ function main() {
   }
 
   console.log('\nPushing minified staging build to Apps Script @HEAD...');
-  const claspBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  const isWin = process.platform === 'win32';
+  const claspBin = isWin ? 'npx.cmd' : 'npx';
   const res = spawnSync(claspBin, ['@google/clasp', 'push', '--force'], {
     cwd: report.buildDir,
-    stdio: 'inherit'
+    stdio: 'inherit',
+    shell: isWin
   });
   if (res.error) {
     console.error('clasp push failed to launch:', res.error.message);

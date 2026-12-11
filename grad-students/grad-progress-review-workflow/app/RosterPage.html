@@ -388,7 +388,7 @@
             <div><label for="dtRelease">Release date</label><input type="date" id="dtRelease"></div>
           </div>
           <div class="dates-actions">
-            <button type="button" id="saveDates" class="primary" data-tip="Saves custom course feedback schedule dates for this quarter and updates open request due dates." aria-label="Save custom course feedback dates">Save dates</button>
+            <button type="button" id="saveDates" class="primary btn-action" data-tip="Saves custom course feedback schedule dates for this quarter and updates open request due dates." aria-label="Save custom course feedback dates">Save dates</button>
             <button type="button" id="resetDates" data-tip="Restores standard UW calendar default dates for this quarter." aria-label="Reset dates to calendar defaults">Reset to calendar defaults</button>
             <span id="datesMsg" class="inline-status" role="status" aria-live="polite"></span>
           </div>
@@ -398,6 +398,12 @@
   </div>
 
   <h2>Course feedback roster</h2>
+  <div class="btn-legend-strip no-print" aria-label="Button style guide">
+    <span>Button key:</span>
+    <span><span class="btn-legend-chip" style="background:#fff;color:#4B2E83;border:1px solid #4B2E83">Open / Get</span> opens another tab (nothing saved yet)</span>
+    <span><span class="btn-legend-chip" style="background:#F5F2F9;color:#331F5C;border:1px solid #C9BBE0">Preview / Refresh</span> read-only check here</span>
+    <span><span class="btn-legend-chip" style="background:#4B2E83;color:#fff;border:1px solid #4B2E83">Save / Import / Launch</span> writes or emails</span>
+  </div>
   <div class="card">
     <details class="guide-acc">
       <summary>How to update Students &amp; import quarter registrations (bookmarklet steps)</summary>
@@ -415,8 +421,8 @@
         <span class="fresh-meta" id="freshMeta_students"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
-        <button type="button" id="getPre" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, UW grade average, and coursework (never overwrites manual fields)." data-tip-adv="Writes to the Students tab." aria-label="Update student roster from MyGrad">Update Students (MyGrad)</button>
-        <button type="button" id="btnPreviewAdvisorMatches" data-tip="Reads MyGrad advisor snapshots from TA Allocation and previews blank advisor and chair email matches without overwriting existing values." data-tip-adv="Fills blank Advisor_Emails and Chair_Email cells in the Students tab." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
+        <button type="button" id="getPre" class="btn-nav" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to sync active, on-leave, and inactive status, candidacy, UW grade average, and coursework (never overwrites manual fields)." data-tip-adv="Writes to the Students tab." aria-label="Update student roster from MyGrad">Update Students (MyGrad)</button>
+        <button type="button" id="btnPreviewAdvisorMatches" class="btn-preview" data-tip="Reads MyGrad advisor snapshots from TA Allocation and previews blank advisor and chair email matches without overwriting existing values." data-tip-adv="Fills blank Advisor_Emails and Chair_Email cells in the Students tab." aria-label="Preview advisor email matches from MyGrad">Preview Advisor Matches <span id="blankAdvisorCountBadge" class="btn-fresh"></span></button>
         <span id="preStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
         <span id="advisorMatchMsg" class="inline-status" role="status" aria-live="polite"></span>
       </div>
@@ -432,10 +438,10 @@
         <span class="fresh-meta" id="freshMeta_courses"></span>
       </div>
       <div class="action-bar" style="margin-top:4px">
-        <button type="button" id="getReg" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send this quarter's course registrations back here." aria-label="Get MyGrad Registrations">Get MyGrad Registrations</button>
-        <button type="button" id="getTs" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule Sections">Get Time Schedule Sections</button>
-        <button type="button" id="preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview Course Feedback Pages">Preview</button>
-        <button type="button" id="import" data-tip="Saves course enrollments and instructor pages for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." data-tip-adv="Writes to the Enrollments and Feedback_Requests tabs." aria-label="Import Course Feedback Roster">Import</button>
+        <button type="button" id="getReg" class="btn-nav" data-tip="Opens MyGrad in a new tab. Click the MyGrad Table Audit bookmarklet there to send this quarter's course registrations back here." aria-label="Get MyGrad Registrations">Get MyGrad Registrations</button>
+        <button type="button" id="getTs" class="btn-nav" data-tip="Opens the UW Time Schedule in a new tab. Click the Time Schedule Sections bookmarklet there to send sections back here." aria-label="Get Time Schedule Sections">Get Time Schedule Sections</button>
+        <button type="button" id="preview" class="btn-preview" data-tip="Runs the MyGrad and Time Schedule join without writing anything so you can inspect pages and missing instructor emails." aria-label="Preview Course Feedback Pages">Preview</button>
+        <button type="button" id="import" class="btn-action" data-tip="Saves course enrollments and instructor pages for this quarter. Nothing is emailed until Launch (except newly added co-instructors on already-sent pages)." data-tip-adv="Writes to the Enrollments and Feedback_Requests tabs." aria-label="Import Course Feedback Roster">Import</button>
         <span id="rosterActionsMsg" class="inline-status" role="status" aria-live="polite"></span>
       </div>
       <p id="bridgeTip" class="tip" role="status" aria-live="polite" hidden></p>
@@ -470,12 +476,12 @@
       </ol>
     </details>
     <div class="action-bar" style="margin-bottom:8px">
-      <button type="button" id="review" data-tip="Reloads the pre-launch review table showing exact recipient addresses, greetings, students, and sample email text." aria-label="Refresh pre-launch list">Refresh</button>
+      <button type="button" id="review" class="btn-preview" data-tip="Reloads the pre-launch review table showing exact recipient addresses, greetings, students, and sample email text." aria-label="Refresh pre-launch list">Refresh</button>
       <span id="reviewMsg" class="inline-status" role="status" aria-live="polite"></span>
     </div>
     <div id="reviewOut"></div>
     <div class="action-bar" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)">
-      <button type="button" id="launch" class="primary" disabled data-tip="Sends invitation emails to all unsent course pages once every instructor email is filled and the opening date has arrived." aria-label="Launch course feedback emails">Launch course feedback</button>
+      <button type="button" id="launch" class="primary btn-action" disabled data-tip="Sends invitation emails to all unsent course pages once every instructor email is filled and the opening date has arrived." aria-label="Launch course feedback emails">Launch course feedback</button>
       <span id="launchStatusMsg" class="inline-status" role="status" aria-live="polite"></span>
     </div>
     <p id="launchNote" class="muted" style="margin:6px 0 0"></p>

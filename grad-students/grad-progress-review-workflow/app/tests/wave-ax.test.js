@@ -20,7 +20,7 @@ const assert = require('assert');
 const APP_DIR = path.join(__dirname, '..');
 
 function readApp(name) {
-  return fs.readFileSync(path.join(APP_DIR, name), 'utf8');
+  return fs.readFileSync(path.join(APP_DIR, name), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function makeFakeCache() {

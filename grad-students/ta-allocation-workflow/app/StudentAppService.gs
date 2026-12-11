@@ -1860,6 +1860,7 @@ function buildStudentApplicationConfirmationEmail_(opts) {
         nextSteps: nextSteps,
         after: afterParas,
         signInNote: 'Sign in with your @uw.edu Google account when opening the application portal.',
+        includeStudentProfileLink: true,
         referenceId: appId || ('APP-' + cycleId)
       })
     : {

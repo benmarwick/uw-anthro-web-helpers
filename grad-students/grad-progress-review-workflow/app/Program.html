@@ -89,7 +89,7 @@
         <p class="muted" style="margin:0 0 8px;font-size:12.5px">Creates annual reviews for all active students not yet launched for the year and sends student invitations.</p>
         <label for="advLaunchCycleYear">Cycle year (4 digits, e.g. 2027)</label>
         <input type="text" id="advLaunchCycleYear" placeholder="2027" style="max-width:140px;margin-bottom:8px">
-        <div><button type="button" class="btn-danger" id="btnAdvLaunchCycle">Launch Annual Cycle</button></div>
+        <div><button type="button" class="btn-danger btn-action danger" id="btnAdvLaunchCycle">Launch Annual Cycle</button></div>
       </div>
 
       <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
@@ -97,7 +97,7 @@
         <p class="muted" style="margin:0 0 8px;font-size:12.5px">Starts quarterly MA check-ins for active MA students (also runs automatically on Monday of finals week).</p>
         <label for="advLaunchMaQuarter">Quarter code (e.g. WIN2027)</label>
         <input type="text" id="advLaunchMaQuarter" placeholder="WIN2027" style="max-width:140px;margin-bottom:8px">
-        <div><button type="button" class="primary" id="btnAdvLaunchMa">Launch MA Check-ins</button></div>
+        <div><button type="button" class="primary btn-action" id="btnAdvLaunchMa">Launch MA Check-ins</button></div>
       </div>
 
       <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
@@ -105,7 +105,7 @@
         <p class="muted" style="margin:0 0 8px;font-size:12.5px">Assembles draft four-quarter Course Feedback Records so you can add synthesis notes on Release.</p>
         <label for="advProgBuildRecYear">Spring year (4 digits, e.g. 2027)</label>
         <input type="text" id="advProgBuildRecYear" placeholder="2027" style="max-width:140px;margin-bottom:8px">
-        <div><button type="button" id="btnAdvProgBuildRec">Build Feedback Records</button></div>
+        <div><button type="button" class="btn-preview" id="btnAdvProgBuildRec">Build Feedback Records</button></div>
       </div>
 
       <div style="border:1px solid var(--border);border-radius:6px;padding:10px">
@@ -532,7 +532,7 @@
         '<textarea id="cn_' + id + '">' + esc(r.calibrationNotes || '') + '</textarea>' +
       '</details>' +
       '<div style="margin:8px 0">' +
-        '<button type="button" data-save="' + id + '">Save</button>' +
+        '<button type="button" class="btn-action" data-save="' + id + '">Save</button>' +
         '<button type="button"' + gpcBtnCls + ' data-gpconly="' + id + '">' + gpcBtnLabel + '</button>' +
       '</div>' +
       '<div id="g_' + id + '"></div>' +
@@ -540,7 +540,7 @@
         CHECKS.map(function (c) { return '<label class="radio"><input type="checkbox" data-chk="' + id + '"> ' + esc(c) + '</label>'; }).join('') +
       '</fieldset>' +
       '<div class="release-row">' +
-        '<button type="button" class="primary" id="relBtn_' + id + '" data-release="' + id + '" disabled>Release the letter</button>' +
+        '<button type="button" class="primary btn-action" id="relBtn_' + id + '" data-release="' + id + '" disabled>Release the letter</button>' +
         '<span class="chk-progress" id="chkCount_' + id + '">0 of 5 checks complete</span>' +
       '</div>' +
       '<details class="prog-disclosure"><summary>Return a passage to the advisor (5 days to revise)…</summary>' +

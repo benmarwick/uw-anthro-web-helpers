@@ -4918,10 +4918,19 @@
       const routineDatesEl = document.getElementById('routineCycleDatesStrip');
       if (routineDatesEl) {
         const cyc = d.cycle || {};
+        const fmtRoutineDate = raw => {
+          const s = String(raw == null ? '' : raw).trim();
+          if (!s) return '—';
+          const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+          if (!m) return s;
+          const mo = parseInt(m[2], 10), dy = parseInt(m[3], 10);
+          const abbr = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          return (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) ? (abbr[mo - 1] + ' ' + dy + ', ' + m[1]) : s;
+        };
         routineDatesEl.innerHTML =
-          '<span><strong>Faculty review:</strong> ' + esc(cyc.Faculty_Review_Open || '—') + ' → ' + esc(cyc.Faculty_Review_Due || '—') + '</span>' +
-          '<span><strong>Student apps:</strong> ' + esc(cyc.App_Open_Date || '—') + ' → ' + esc(cyc.App_Due_Date || '—') + '</span>' +
-          '<span><strong>Contracts:</strong> AU ' + esc(cyc.Contract_Start_AU || 'Sep 16') + ' · WI ' + esc(cyc.Contract_Start_WI || 'Dec 16') + ' · SP ' + esc(cyc.Contract_Start_SP || 'Mar 16') + '</span>' +
+          '<span><strong>Faculty review:</strong> ' + esc(fmtRoutineDate(cyc.Faculty_Review_Open)) + ' → ' + esc(fmtRoutineDate(cyc.Faculty_Review_Due)) + '</span>' +
+          '<span><strong>Student apps:</strong> ' + esc(fmtRoutineDate(cyc.App_Open_Date)) + ' → ' + esc(fmtRoutineDate(cyc.App_Due_Date)) + '</span>' +
+          '<span><strong>Contracts:</strong> AU ' + esc(fmtRoutineDate(cyc.Contract_Start_AU || 'Sep 16')) + ' · WI ' + esc(fmtRoutineDate(cyc.Contract_Start_WI || 'Dec 16')) + ' · SP ' + esc(fmtRoutineDate(cyc.Contract_Start_SP || 'Mar 16')) + '</span>' +
           '<button type="button" class="btn secondary" style="padding:2px 8px;font-size:11.5px;margin-left:auto" onclick="uwSetAdvancedMode(true)" data-tip="Turn on the Advanced view to edit the academic year dates or the coordinator details.">Edit Dates (Advanced)</button>';
       }
 

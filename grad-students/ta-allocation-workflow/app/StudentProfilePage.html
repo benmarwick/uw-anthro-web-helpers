@@ -1348,7 +1348,7 @@
         { x: 164, label: 'Advisor', sub: advConcise, done: hasAdvisorOrChair && !advisorFlagged, flagged: advisorFlagged, tip: advTip, href: mgUrl },
         { x: 280, label: 'UW MA', sub: hasMa ? 'Completed' : 'Pending', done: hasMa, flagged: false, tip: 'UW Degrees: ' + (uwDegClean || 'None recorded'), href: '' },
         { x: 396, label: 'Committee', sub: commParts.length ? commParts.join('/') : 'Pending', done: hasComm && !commFlagged, flagged: commFlagged, tip: 'Committees on file: ' + (commParts.length ? commParts.join(', ') : 'None recorded'), href: '' },
-        { x: 512, label: 'Candidacy', sub: hasCand ? String(g.candidacyDate).slice(0, 10) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? g.candidacyDate : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')), href: '' }
+        { x: 512, label: 'Candidacy', sub: hasCand ? (typeof fmtHumanDate === 'function' ? fmtHumanDate(g.candidacyDate, true) : String(g.candidacyDate).slice(0, 10)) : (candFlagged ? 'Overdue' : 'Pending'), done: hasCand, flagged: candFlagged, tip: 'General Exam / Candidacy: ' + (hasCand ? (typeof fmtHumanDate === 'function' ? fmtHumanDate(g.candidacyDate) : g.candidacyDate) : (candFlagged ? 'Overdue (PhD Yr ' + g.yearsInProgram + ')' : 'Not yet reached')), href: '' }
       ];
 
       let svg = '<svg id="milestoneSvg" width="100%" height="142" viewBox="0 0 560 142" role="img" aria-label="Degree Milestones (' + esc(entry) + ' through Candidacy) and ANTH 800 Dissertation Credits (' + credits + ' of 27)" style="display:block;max-width:580px">';
@@ -1875,11 +1875,11 @@
       const alertYes = String(el.academicAlert || '').toUpperCase().indexOf('YES') !== -1;
       const anth800KpiCls = excessAnth800 ? 'kpi kpi-flag-red' : 'kpi gold';
       const anth800SubText = excessAnth800
-        ? ('Exceeds 27-credit requirement (+' + (anth800Val - 27) + ')' + (g.candidacyDate ? (' · Candidate ' + String(g.candidacyDate).slice(0, 10)) : ''))
-        : (g.candidacyDate ? ('Candidate since ' + String(g.candidacyDate).slice(0, 10)) : 'Pre-candidacy');
+        ? ('Exceeds 27-credit requirement (+' + (anth800Val - 27) + ')' + (g.candidacyDate ? (' · Candidate ' + fmtHumanDate(g.candidacyDate, true)) : ''))
+        : (g.candidacyDate ? ('Candidate since ' + fmtHumanDate(g.candidacyDate)) : 'Pre-candidacy');
       const kpiHtml =
         '<div class="kpis">' +
-          '<div class="kpi"><div class="val">' + esc(g.gpa || '—') + '</div><div class="lbl">UW GPA</div><div class="sub">' + esc(g.updatedAt ? ('Synced ' + String(g.updatedAt).slice(0, 10)) : 'From Grad Review') + '</div></div>' +
+          '<div class="kpi"><div class="val">' + esc(g.gpa || '—') + '</div><div class="lbl">UW GPA</div><div class="sub">' + esc(g.updatedAt ? ('Synced ' + fmtHumanDate(g.updatedAt, true)) : 'From Grad Review') + '</div></div>' +
           '<div class="kpi"><div class="val">' + priorCount + ' / 5</div><div class="lbl">Prior TA Quarters</div><div class="sub">' + (priorCount <= 5 ? (aseLink('ASE C.3', 'C.3', appUrl) + ' Priority Band') : (aseLink('ASE C.5', 'C.5', appUrl) + ' 6+ Band')) + '</div></div>' +
           '<div class="kpi gold"><div class="val">' + esc(p.oeaMeanAcm !== '' && p.oeaMeanAcm !== null && p.oeaMeanAcm !== undefined ? p.oeaMeanAcm : '—') + '</div><div class="lbl">OEA Mean ACM</div><div class="sub">Scale 0.0 – 5.0 (' + aseLink('Section D.2', 'D.2', appUrl) + ')</div></div>' +
           '<div class="kpi"><div class="val">' + (p.offerStats ? (p.offerStats.accepted + ' / ' + p.offerStats.made) : '0 / 0') + '</div><div class="lbl">Offers Accepted / Made</div><div class="sub">' + (p.offerStats ? (p.offerStats.declined + ' declined · ' + p.offerStats.pending + ' pending') : '') + '</div></div>' +
@@ -4580,6 +4580,19 @@
       if (searchEl && typeof searchEl.focus === 'function') searchEl.focus();
     }
 
+    function fmtHumanDate(raw, shortMonth) {
+      const s = String(raw == null ? '' : raw).trim();
+      if (!s) return '';
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+      if (!m) return s;
+      const mo = parseInt(m[2], 10);
+      const dy = parseInt(m[3], 10);
+      if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return s;
+      const full = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const abbr = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return (shortMonth ? abbr[mo - 1] : full[mo - 1]) + ' ' + dy + ', ' + m[1];
+    }
+
     function renderStudentSelfProfile(p) {
       const mainEl = document.getElementById('main');
       if (!mainEl) return;
@@ -4645,14 +4658,14 @@
       const msCards = [
         { lbl: 'Anthropology MA', val: ms.hasAnthroMa ? '&#10003; Earned' : 'Not on UW record', done: !!ms.hasAnthroMa },
         { lbl: 'Supervisory Committee', val: ms.hasDocCommittee ? '&#10003; Active committee' : 'Not yet recorded', done: !!ms.hasDocCommittee },
-        { lbl: 'Candidacy', val: ms.candidacyGranted ? ('&#10003; Granted' + (ms.candidacyDate ? (' (' + esc(ms.candidacyDate) + ')') : '')) : 'In progress', done: !!ms.candidacyGranted },
+        { lbl: 'Candidacy', val: ms.candidacyGranted ? ('&#10003; Granted' + (ms.candidacyDate ? (' (<span data-tip="Recorded date: ' + esc(String(ms.candidacyDate).slice(0, 10)) + '">' + esc(fmtHumanDate(ms.candidacyDate)) + '</span>)') : '')) : 'In progress', done: !!ms.candidacyGranted },
         { lbl: 'ANTH 800 Credits', val: (anth800 >= 27 ? '&#10003; ' : '') + anth800 + ' / 27 credits', done: anth800 >= 27 },
         { lbl: 'Degree Status', val: ms.graduated ? '&#10003; Completed' : esc(p.status || 'Active'), done: !!ms.graduated }
       ];
       html += '<section class="card">' +
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">' +
           '<h3 style="margin:0;font-size:16px;color:#331F5C">Degree Milestones</h3>' +
-          '<span class="sp-self-visibility">' + (ms.mygradSyncedAt ? ('Updated from MyGrad ' + esc(ms.mygradSyncedAt)) : 'Synced from MyGrad') + '</span>' +
+          '<span class="sp-self-visibility"' + (ms.mygradSyncedAt ? (' data-tip="MyGrad sync date: ' + esc(String(ms.mygradSyncedAt).slice(0, 10)) + '"') : '') + '>' + (ms.mygradSyncedAt ? ('Updated from MyGrad ' + esc(fmtHumanDate(ms.mygradSyncedAt, true))) : 'Synced from MyGrad') + '</span>' +
         '</div>' +
         ((p.advisorNames || p.chairName)
           ? '<p class="muted" style="margin:6px 0 0;font-size:13px">' +

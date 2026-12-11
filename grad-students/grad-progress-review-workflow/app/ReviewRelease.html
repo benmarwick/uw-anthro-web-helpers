@@ -68,7 +68,7 @@
         <label for="qyear">Year</label>
         <input type="number" id="qyear" min="2020" max="2099" step="1" inputmode="numeric" placeholder="2026" style="width:7.5em">
       </div>
-      <div><button type="button" id="load" data-tip="Reloads comments, unsubmitted pages, follow-ups, and yearly records for the selected quarter.">Refresh</button></div>
+      <div><button type="button" id="load" class="btn-preview" data-tip="Reloads comments, unsubmitted pages, follow-ups, and yearly records for the selected quarter.">Refresh</button></div>
     </div>
   </div>
 
@@ -121,7 +121,7 @@
         <strong id="releaseBarTitle">Quarterly Release</strong>
         <p id="releaseNote" class="muted" style="margin:2px 0 0"></p>
       </div>
-      <button type="button" id="release" class="primary" disabled>Release this quarter's comments</button>
+      <button type="button" id="release" class="primary btn-action" disabled>Release this quarter's comments</button>
     </div>
   </section>
 
@@ -150,7 +150,7 @@
           <input type="text" id="advBuildRecYear" placeholder="2027" style="max-width:160px">
         </div>
         <div>
-          <button type="button" id="btnAdvBuildRecords" data-tip="Assembles draft yearly Course Feedback Records for this spring year without releasing or emailing students.">Build Feedback Records</button>
+          <button type="button" id="btnAdvBuildRecords" class="btn-preview" data-tip="Assembles draft yearly Course Feedback Records for this spring year without releasing or emailing students.">Build Feedback Records</button>
         </div>
       </div>
     </div>
@@ -502,13 +502,13 @@
       return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
         '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
         '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
-        '<button type="button" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
+        '<button type="button" class="btn-action" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
         pdfStatusHtml + '</div>';
     }).join('') +
       '<div class="card"><div class="yr-row"><div><label for="yr">Release the records for <span class="help">Four-quarter span<span class="uw-adv-only"> (format: SPR2026–WIN2027)</span></span></label>' +
       '<input type="text" id="yr" list="yrOptions" placeholder="SPR2026–WIN2027" value="' + esc(uniqueYears[0] || '') + '">' +
       '<datalist id="yrOptions">' + uniqueYears.map(function (y) { return '<option value="' + esc(y) + '">'; }).join('') + '</datalist></div>' +
-      '<div><button type="button" id="relRec" class="primary"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
+      '<div><button type="button" id="relRec" class="primary btn-action"' + (hasUnreleasedRecords ? '' : ' disabled') + '>Release records</button></div></div>' +
       (hasUnreleasedRecords ? '' : '<p class="muted" style="margin:6px 0 0">All listed records have already been released.</p>') + '</div>'
       : '<p class="muted">No yearly records have been assembled yet (assembled in spring week 2).<span class="uw-adv-only"> In the spreadsheet, run <strong>Graduate review → Build Feedback Records</strong>.</span></p>';
 
