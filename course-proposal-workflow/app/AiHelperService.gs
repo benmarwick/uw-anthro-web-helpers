@@ -402,6 +402,13 @@ function cpPromptSetGeminiApiKey() {
   }
 }
 
+function cpAuthorizeExternalRequests() {
+  // Run this once in the Apps Script Editor to approve the "Connect to an external service" scope.
+  var out = cpCallGeminiJson_('Return strict JSON only: {"status": "connected"}');
+  Logger.log('Gemini 2.5 Flash-Lite connected: ' + JSON.stringify(out));
+  return out;
+}
+
 function cpTestGeminiConnection() {
   var ui = SpreadsheetApp.getUi();
   if (!cpGetGeminiApiKey_()) {
@@ -412,6 +419,10 @@ function cpTestGeminiConnection() {
     var out = cpCallGeminiJson_('Return strict JSON only: {"status": "connected"}');
     ui.alert('Success! External request permission is authorized and Gemini 2.5 Flash-Lite replied: ' + JSON.stringify(out));
   } catch (err) {
+    if (/permission|external_request/i.test(String(err && err.message || ''))) {
+      ui.alert('Google requires approving the new "Connect to an external service" scope once inside the Apps Script Editor:\n\n1. In this Sheet, click Extensions -> Apps Script\n2. Open AiHelperService.gs\n3. Select "cpAuthorizeExternalRequests" in the top toolbar and click Run -> Review permissions -> Allow.');
+      return;
+    }
     ui.alert('Connection check failed: ' + err.message);
   }
 }
