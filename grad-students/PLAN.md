@@ -1304,10 +1304,34 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
 8.  **In-App "How to do this" Help Drawer (MyAnthGrad, Roster, Release):**
     - Add a lightweight, zero-extra-read **"How to do this ?"** button/drawer in MyAnthGrad (`LaunchPage.html`), Roster (`RosterPage.html`), and Release (`ReviewRelease.html`) containing the exact plain-English numbered steps from `grad-students/README.md` (`A1`–`A7`, `Q1`–`Q5`) so non-technical staff never have to leave the portal to look up a workflow.
 
-### Part 3 — Curriculum Forecast Sync & Authenticated Live Verification (Items 4a + 4b) — **DEPLOYED LIVE 2026-12-10 (`Curriculum Forecast @42` with `DOMAIN` access, `Sheets` v4, `CacheService` bootstrap & zero-CDN schedule renderer; live `@90`/`@72`/`@42` URLs opened in Chrome with `?timing=1`)**
+### Part 3 — Curriculum Forecast Sync & Authenticated Live Verification (Items 4a + 4b) — **COMPLETE (2026-12-10: Live Curriculum Forecast `@42` + Forecast Template script `12ykqEK...` both synced with `DOMAIN` access, `Sheets` v4, `CacheService` bootstrap & zero-CDN schedule renderer; live `@90`/`@72`/`@42` URLs opened in Chrome with `?timing=1`)**
 
 9.  **Sync `curriculum-forcast-public-page` to Apps Script:**
-    - Push/deploy the Wave AW/AX updates already committed in `curriculum-forcast-public-page/` (zero-CDN CSS Grid/SVG schedule dashboard, `CacheService` inline bootstrap, pinned `appsscript.json`, internal `_` helper hardening) and verify the live public page and schedule dashboard.
+    - Push/deploy the Wave AW/AX updates already committed in `curriculum-forcast-public-page/` (zero-CDN CSS Grid/SVG schedule dashboard, `CacheService` inline bootstrap, pinned `appsscript.json`, internal `_` helper hardening) to both the live forecast (`@42`) and forecast template Apps Script projects.
 10. **Authenticated live browser smoke test & `?timing=1` performance audit:**
     - Verify the live deployed URLs (`MyAnthGrad`, `Workbench`, `Students`, `?view=my-profile`, `Roster`, `Release`, `Annual Review`, `Home` faculty hub, and `TA Evaluation`) in Chrome with zero console JS errors, record warm `?timing=1` load times, and run one real end-to-end test of the **"Report an issue"** modal confirming email delivery to `bmarwick@uw.edu` and `ISSUE_REPORT` logging.
     - Add regression tests (`wave_bb.test.js` + Graduate Review tests), run all local suites + TA Allocation staging minifier, deploy live in-place, and commit/push.
+
+------------------------------------------------------------------------
+
+## Wave BC tasks (Planned, added 2026-12-10)
+
+1. **Simple Q3 Mid-Quarter TA Check-In results table on MyAnthGrad (one row per student, like Q5):**
+   - Reuse the `Mid_Quarter_CheckIns` rows already loaded in `LaunchService.gs`'s single `batchGet` (zero extra sheet reads) to render a compact, quarter-filtered results table right inside the `Q3` unfold on `LaunchPage.html` (above the invite editor).
+   - Columns: **TA** *(linked to their Student Profile)* · **Course** · **Quarter** · **Status** (`Reviewed` / `Submitted` / `Invited` / `Not sent`) · **Chat Requested** *(subtle alert badge if they requested a check-in with the Coordinator)* · **Summary / Open** *(1-line note preview + link to Workbench `#checkins`)*.
+2. **Every student name on MyAnthGrad must link to their Student Profile:**
+   - Audit and wire `studentProfileLink(...)` across every single place a student name appears on `LaunchPage.html`:
+     - **Every *"Who is outstanding"* table** (`buildTaskOutstandingHtml` covering `A1`, `A5`, `A6`, `A7`, `Q1`, `Q2`, `Q3`, `Q5`, carrying `studentEmail` from `LaunchService.gs` on student rows while leaving instructor-only rows unlinked).
+     - **Q5 TA Evaluations unfold table** (both live evals and Safe Mode evals).
+     - **A6 ASE Ranking Preview table**.
+     - **A7 Annual Review unfold table** (link the student's name to their Student Profile and keep a dedicated **`Open review ↗`** link right beside it in the Review column).
+     - **A1 Resolved Students list**.
+     - **New Q3 Check-In Results table** (and **Q2 Job Descriptions table** below).
+   - Add an automated guard in `wave_bc.test.js` asserting every student table renderer on `LaunchPage.html` links student names via `studentProfileLink(...)`.
+3. **Simple Q2 Job Descriptions unfold table on MyAnthGrad (matching Q1, Q3, Q4, Q5):**
+   - Add a compact one-row-per-TA table inside the `Q2` unfold on `LaunchPage.html` (zero extra sheet reads; filtered by quarter): **TA** *(profile link)* · **Course** · **Instructor** · **Status** (`Completed` / `Awaiting TA` / `Awaiting Instructor` / `Not sent`) · **Document** (`Signed PDF ↗` or Workbench link).
+4. **Extend "every student name links to their profile" to Workbench & Graduate Review:**
+   - Link remaining plain-text student names on **Workbench** (`WorkbenchPage.html`, e.g., TA Evaluations tab and Course Fill ranked pool) and on **Graduate Review** (`ReviewRelease.html` and `Program.html` student cards) directly to their TA Allocation Student Profile (`?view=student-profile&email=...`).
+5. **Weekly Monday Digest Email (quiet when empty) & Printable GPC/GPA Handoff Guide:**
+   - Add an optional Monday-morning scheduled digest helper (`sendWeeklyStaffDigest_()` with install/remove trigger menu item, respecting Safe Mode) emailing the GPC and Graduate Program Advisor a single calm plain-English summary **only when actionable items exist** (unverified funding letters, overdue Job Descriptions, open Advising To-Dos, upcoming quarter deadlines — completely silent when nothing is due).
+   - Add a clean, printable **GPC & GPA Handoff Checklist** (in-app drawer/section or dedicated guide in `grad-students/README.md`) covering identity settings, Drive folder ownership, and bookmarklet setup so a future coordinator or advisor can take over in 10 minutes.
