@@ -97,9 +97,17 @@
     .is-invalid { border-color: var(--uw-bad) !important; background: var(--uw-bad-bg) !important; }
     .inline-err { color: var(--uw-bad); font-size: 12.5px; font-weight: 600; margin-top: 4px; }
     .field-hint { font-size: 13px; color: var(--uw-muted); margin-bottom: 6px; line-height: 1.45; }
-    .char-counter { font-size: 12px; color: var(--uw-muted); margin-top: 3px; text-align: right; }
-    .char-counter.warn { color: var(--uw-warn); font-weight: 600; }
-    .char-counter.ok { color: var(--uw-ok); font-weight: 600; }
+    .char-counter { font-size: 11px; color: #7B818C; opacity: 0.65; font-weight: 400; margin-top: 3px; text-align: right; line-height: 1.3; font-variant-numeric: tabular-nums; transition: color .18s ease, opacity .18s ease; }
+    .char-counter.is-focus { opacity: 0.88; }
+    .char-counter.is-near, .char-counter.warn { color: var(--uw-warn); opacity: 1; font-weight: 600; font-size: 11.5px; }
+    .char-counter.is-low { opacity: 1; font-size: 12px; }
+    .char-counter.is-low span { display: inline-block; color: var(--uw-error); background: var(--uw-error-bg); border: 1px solid var(--uw-error-border); border-radius: 4px; padding: 1px 7px; font-weight: 700; }
+    .char-counter.ok { color: var(--uw-ok); opacity: 0.85; font-weight: 500; }
+    .uw-cal-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 3px; font-size: 11.5px; font-weight: 600; color: #F5F2F9; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3); text-decoration: none; white-space: nowrap; }
+    .uw-cal-chip:hover { background: rgba(255,255,255,0.24); color: #fff; text-decoration: none; }
+    #uwOfflineNotice { display: none; position: sticky; top: 0; z-index: 9990; padding: 7px 14px; font-size: 12.5px; font-weight: 600; text-align: center; background: #FAF6EB; color: #6E4B0A; border-bottom: 1px solid #E5D1A0; }
+    #uwOfflineNotice.is-online { background: #EDF6F0; color: #1B5E38; border-bottom-color: #C2DFCE; }
+    .uw-missing-pulse { box-shadow: 0 0 0 3px rgba(183,165,122,0.75) !important; transition: box-shadow .3s ease; }
     .softened { opacity: 0.72; }
 
     /* Husky Upload Card */
@@ -240,7 +248,7 @@
     .uw-stu-support-col ul { margin: 4px 0 0; padding-left: 16px; }
     .uw-stu-support a { color: #4B2E83; font-weight: 600; text-decoration: underline; }
     @media print {
-      .uw-stu-trust, .uw-stu-support, .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, footer, .header-meta { display: none !important; }
+      .uw-stu-trust, .uw-stu-support, .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, .uw-cal-chip, #uwOfflineNotice, footer, .header-meta { display: none !important; }
       .header { background: none !important; color: #000 !important; border-bottom: 2px solid var(--uw-purple); padding: 0 0 10px; }
       .header .eyebrow, .header .sub { color: #333 !important; }
       body { background: #fff; }
@@ -331,7 +339,7 @@
           </div>
           <div class="header-chips">
             <? if (typeof dueDateFormatted !== 'undefined' && dueDateFormatted) { ?>
-            <span class="hdr-chip <?= isPastDue ? 'due-warn' : '' ?>"><?= isPastDue ? 'Past due: ' : 'Due: ' ?><?= dueDateFormatted ?></span>
+            <span id="teDueChip" class="hdr-chip <?= isPastDue ? 'due-warn' : '' ?>"><?= isPastDue ? 'Past due: ' : 'Due: ' ?><?= dueDateFormatted ?></span>
             <? } ?>
             <span class="hdr-chip">~<?= typeof evalMinutes !== 'undefined' ? evalMinutes : 10 ?> min</span>
             <? if (action === 'prof_eval' || action === 'ta_respond') { ?>
@@ -485,7 +493,7 @@
       </div>
     </div>
 
-    <div class="print-footer">Confidential: ASE Personnel Record &middot; UW Department of Anthropology &middot; Printed <?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMM d, yyyy') ?></div>
+    <div class="print-footer">Confidential: ASE Personnel Record &middot; UW Department of Anthropology &middot; Printed <?= Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'MMM d, yyyy, h:mm a z') ?></div>
     <?!= renderTaEvalFooter_('TA Evaluation Form', typeof row !== 'undefined' && row ? row.evaluationId : '') ?>
   </main>
 
@@ -1329,6 +1337,7 @@
                 detail +
                 handoffHtml +
                 facHubFooterHtml +
+                '<div class="no-print" style="margin-top:12px;"><button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save Copy for Your Records</button></div>' +
                 '<p class="field-hint" style="margin-top:14px;">You may safely close this browser tab.</p>' +
                 '</div>';
               uwScrollTo({ top: 0 });
@@ -1528,32 +1537,121 @@
           el.insertAdjacentElement('afterend', counter);
           el._counterEl = counter;
           el.addEventListener('input', function() { updateOneCounter(el); });
+          el.addEventListener('focus', function() { updateOneCounter(el); });
+          el.addEventListener('blur', function() { updateOneCounter(el); });
         });
         updateCharCounters();
+      }
+      function autoGrowTa(el) {
+        if (!el || el.tagName !== 'TEXTAREA' || el.getAttribute('data-no-autogrow') === '1') return;
+        var maxH = 420;
+        el.style.height = 'auto';
+        var sh = el.scrollHeight || 0;
+        if (sh <= 0) return;
+        if (sh > maxH) { el.style.height = maxH + 'px'; el.style.overflowY = 'auto'; }
+        else { el.style.height = sh + 'px'; el.style.overflowY = 'hidden'; }
+      }
+      function enhanceTeDeadlineChip() {
+        var chip = document.getElementById('teDueChip');
+        if (!chip) return;
+        var raw = String(chip.textContent || '').trim();
+        var mon = { jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12' };
+        var m = raw.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(20\d{2})\b/i);
+        if (!m) return;
+        var mm = mon[m[1].slice(0,3).toLowerCase()];
+        if (!mm) return;
+        var iso = m[3] + '-' + mm + '-' + String(parseInt(m[2], 10)).padStart(2, '0');
+        var todayIso = '';
+        try { todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+        catch (e) { todayIso = new Date().toISOString().slice(0, 10); }
+        var p1 = todayIso.split('-').map(Number), p2 = iso.split('-').map(Number);
+        var diff = Math.round((Date.UTC(p2[0], p2[1] - 1, p2[2]) - Date.UTC(p1[0], p1[1] - 1, p1[2])) / 86400000);
+        if (Math.abs(diff) <= 180 && !/\b(today|tomorrow|yesterday|days? ago|in \d+ days?)\b/i.test(raw)) {
+          var rel = diff === 0 ? 'today' : (diff === 1 ? 'tomorrow' : (diff > 1 ? ('in ' + diff + ' days') : (diff === -1 ? 'yesterday' : ((-diff) + ' days ago'))));
+          chip.textContent = raw + ' \u00B7 ' + rel;
+        }
+        if (diff >= 0 && diff <= 180 && chip.parentNode && !chip.parentNode.querySelector('.uw-cal-chip')) {
+          var start = iso.replace(/-/g, '');
+          var nx = new Date(Date.UTC(p2[0], p2[1] - 1, p2[2] + 1));
+          var end = String(nx.getUTCFullYear()) + String(nx.getUTCMonth() + 1).padStart(2, '0') + String(nx.getUTCDate()).padStart(2, '0');
+          var calA = document.createElement('a');
+          calA.className = 'uw-cal-chip';
+          calA.target = '_blank';
+          calA.rel = 'noopener noreferrer';
+          calA.href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('TA Evaluation Due: ' + (EVAL_META.course || 'UW Anthropology')) + '&dates=' + start + '/' + end;
+          calA.textContent = '+ Calendar';
+          chip.parentNode.appendChild(calA);
+        }
+      }
+      function initTeOfflineBanner() {
+        if (window.__uwTeOfflineBound) return;
+        window.__uwTeOfflineBound = true;
+        function getBar() {
+          var b = document.getElementById('uwOfflineNotice');
+          if (!b && document.body) {
+            b = document.createElement('div');
+            b.id = 'uwOfflineNotice';
+            b.setAttribute('role', 'status');
+            b.setAttribute('aria-live', 'polite');
+            document.body.insertBefore(b, document.body.firstChild);
+          }
+          return b;
+        }
+        window.addEventListener('offline', function() {
+          var b = getBar(); if (!b) return;
+          b.className = '';
+          b.textContent = 'Connection paused \u2014 your writing is safe in this browser; reconnect to submit.';
+          b.style.display = 'block';
+        });
+        window.addEventListener('online', function() {
+          var b = getBar(); if (!b || b.style.display === 'none') return;
+          b.className = 'is-online';
+          b.textContent = '\u2713 Back online \u2014 ready to save or submit.';
+          setTimeout(function() { if (b) b.style.display = 'none'; }, 3200);
+        });
       }
       function updateOneCounter(el) {
         var counter = el._counterEl;
         if (!counter) return;
+        autoGrowTa(el);
         var max = parseInt(el.getAttribute('maxlength'), 10) || 5000;
-        var len = el.value.length;
+        var len = (el.value || '').length;
+        var rem = Math.max(0, max - len);
+        var lowT = Math.min(100, Math.max(20, Math.round(max * 0.05)));
+        var nearT = Math.min(400, Math.max(75, Math.round(max * 0.15)));
+        var state = rem <= lowT ? 'low' : (rem <= nearT ? 'near' : 'ok');
+        var prevState = counter.getAttribute('data-state') || '';
+        counter.setAttribute('data-state', state);
+        var isFocused = (typeof document !== 'undefined' && document.activeElement === el);
+        var remText = rem === 0 ? '0 characters left — limit reached' : (rem === 1 ? '1 character left' : (rem.toLocaleString() + ' characters left'));
+        if (state !== prevState && (state === 'near' || state === 'low')) counter.setAttribute('aria-live', 'polite');
+        else if (state === 'ok') counter.removeAttribute('aria-live');
+        var cls = 'char-counter';
+        var txt = remText;
         if (el.id === 'feedback') {
-          var trimmed = el.value.trim().length;
+          var trimmed = (el.value || '').trim().length;
           if (trimmed < 10) {
-            counter.className = 'char-counter' + (trimmed > 0 ? ' warn' : '');
-            counter.textContent = trimmed + ' / 10 min characters (' + len + ' / ' + max + ' max)';
-            return;
+            cls = 'char-counter' + (trimmed > 0 ? ' is-near' : (isFocused ? ' is-focus' : ''));
+            txt = 'Minimum 10 characters (' + trimmed + '/10) · ' + remText;
+          } else {
+            cls = 'char-counter' + (state === 'low' ? ' is-low' : (state === 'near' ? ' is-near' : (isFocused ? ' is-focus' : '')));
+            txt = '✓ ' + remText;
           }
-          counter.className = 'char-counter ' + (len > max * 0.85 ? 'warn' : 'ok');
-          counter.textContent = '✓ Minimum met · ' + len + ' / ' + max + ' characters';
-          return;
+        } else {
+          cls = 'char-counter' + (state === 'low' ? ' is-low' : (state === 'near' ? ' is-near' : (isFocused ? ' is-focus' : '')));
         }
-        counter.className = 'char-counter' + (len > max * 0.85 ? ' warn' : '');
-        counter.textContent = len + ' / ' + max + ' characters';
+        counter.className = cls;
+        counter.textContent = '';
+        var sp = document.createElement('span');
+        sp.textContent = txt;
+        counter.appendChild(sp);
       }
       function updateCharCounters() {
         form.querySelectorAll('textarea[maxlength]').forEach(updateOneCounter);
       }
       setupCharCounters();
+      enhanceTeDeadlineChip();
+      initTeOfflineBanner();
     })();
   </script>
 </body>

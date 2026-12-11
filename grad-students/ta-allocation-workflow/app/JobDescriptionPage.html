@@ -514,7 +514,7 @@
           '<p><strong>Assigned Duties:</strong></p><ul>' + savedDuties.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
           '<p><strong>Expectations for Satisfactory Performance:</strong><br>' + esc(ex.Expectations_Text) + '</p>' +
           '<p><strong>Written Feedback Plan:</strong><br>' + esc(ex.Feedback_Plan_Text) + '</p>' +
-          '<label class="fld" for="taNotes">Optional TA Notes or Clarifications</label><textarea id="taNotes" rows="3"></textarea>' +
+          '<label class="fld" for="taNotes">Optional TA Notes or Clarifications</label><textarea id="taNotes" rows="3" maxlength="2000"></textarea>' +
           '<div style="margin-top:14px"><button type="button" id="btnSubmitTa" class="btn ok" onclick="submitTa(this)">Countersign &amp; Send Signed PDF</button></div>';
         return;
       }
@@ -574,9 +574,9 @@
         '<label class="fld" for="meetingCadence">Weekly Instructor–TA Meeting Schedule <span class="req">*</span></label>' +
         '<input type="text" id="meetingCadence" required value="' + esc(initMeeting) + '" placeholder="e.g. Weekly 30-minute check-in on Mondays at 11am" oninput="saveJdLocalDraftDebounced()">' +
         '<label class="fld" for="expectations">Expectations for Satisfactory Performance <span class="req">*</span></label>' +
-        '<textarea id="expectations" rows="3" required placeholder="e.g. Lead weekly quiz sections, return graded assignments within 7 days using the shared rubric, hold 2 office hours/week, and flag workload concerns early." oninput="saveJdLocalDraftDebounced()">' + esc(initExp) + '</textarea>' +
+        '<textarea id="expectations" rows="3" maxlength="2500" required placeholder="e.g. Lead weekly quiz sections, return graded assignments within 7 days using the shared rubric, hold 2 office hours/week, and flag workload concerns early." oninput="saveJdLocalDraftDebounced()">' + esc(initExp) + '</textarea>' +
         '<label class="fld" for="feedbackPlan">How Written Feedback Will Be Provided <span class="req">*</span></label>' +
-        '<textarea id="feedbackPlan" rows="2" required placeholder="e.g. Brief written notes after a Week 4 section observation plus an end-of-quarter written evaluation discussed together." oninput="saveJdLocalDraftDebounced()">' + esc(initFb) + '</textarea>' +
+        '<textarea id="feedbackPlan" rows="2" maxlength="2000" required placeholder="e.g. Brief written notes after a Week 4 section observation plus an end-of-quarter written evaluation discussed together." oninput="saveJdLocalDraftDebounced()">' + esc(initFb) + '</textarea>' +
         '<div id="jdErr" class="jd-err" role="alert"></div>' +
         '<div style="margin-top:14px"><button type="button" id="btnSubmitInstr" class="btn" onclick="submitInstructor(this)">Sign Instructor Draft &amp; Send to TA</button></div>';
       updateJdDutyCount();

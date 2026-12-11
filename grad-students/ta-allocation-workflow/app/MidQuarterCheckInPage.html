@@ -581,10 +581,10 @@
       html +=
         '<form id="checkInForm" novalidate onsubmit="submitCheckInForm(event)">' +
           '<label class="fld" for="goingWell">1. What\'s going well in your TA work?<span class="req">*</span></label>' +
-          '<textarea id="goingWell" rows="4" required oninput="scheduleMqDraftSave()" placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
+          '<textarea id="goingWell" rows="4" maxlength="3000" required oninput="scheduleMqDraftSave()" placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
 
           '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <button type="button" class="uw-help-dot" aria-label="Confidentiality note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</button></label>' +
-          '<textarea id="couldBeImproved" rows="4" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
+          '<textarea id="couldBeImproved" rows="4" maxlength="3000" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
           '<label class="chk-line" style="margin:10px 0 6px;padding:8px 10px;background:#F8F6F0;border:1px solid #E6DEC8;border-radius:6px">' +
             '<input type="checkbox" id="wantsGpcCheckIn"' + (ci && String(ci.Wants_GPC_CheckIn || '').toUpperCase() === 'YES' ? ' checked' : '') + ' onchange="scheduleMqDraftSave()">' +
             '<span>I\'d like a brief, private supportive check-in from <strong>' + esc(DATA.gpcName || 'the Graduate Program Coordinator') + '</strong> about something I shared above (never shared with my instructor without my permission).</span>' +
@@ -685,10 +685,11 @@
       const useLinkedTimesheet = Boolean(linkedChk && linkedChk.checked);
 
       if (!goingWell) {
-        if (typeof uwShowFieldError === 'function') uwShowFieldError(document.getElementById('goingWell'), 'Please share what is going well in your TA work.');
-        showErr('Please answer "What\'s going well in your TA work?" before submitting.');
         const gwEl = document.getElementById('goingWell');
-        if (gwEl) gwEl.focus();
+        if (typeof uwShowFieldError === 'function') uwShowFieldError(gwEl, 'Please share what is going well in your TA work.');
+        showErr('Please answer "What\'s going well in your TA work?" before submitting.');
+        if (typeof uwFocusFirstMissing === 'function') uwFocusFirstMissing(gwEl, 1);
+        else if (gwEl) gwEl.focus();
         return;
       }
       if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(document.getElementById('checkInForm'));
@@ -743,7 +744,8 @@
             '<strong>Thank you! Your Mid-Quarter TA Check-In has been saved.</strong>' +
             ' Your confidential response is available only to the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
             (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--ok);font-weight:600">' + esc(gpcEmail) + '</a>)' : '') +
-            ', and the Graduate Program Advisor.' + followUpNote + tsNote;
+            ', and the Graduate Program Advisor.' + followUpNote + tsNote +
+            '<div class="no-print" style="margin-top:10px"><button type="button" class="btn btn-nav" style="font-size:12px;padding:6px 12px" onclick="uwPrintPage(\'Mid-Quarter TA Check-In\', \'Confidential: GPC &amp; Advisor Only\')">Print / Save Copy for Your Records</button></div>';
           confirmEl.style.display = 'block';
           uwScrollIntoView(confirmEl, { block: 'nearest' });
           notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });

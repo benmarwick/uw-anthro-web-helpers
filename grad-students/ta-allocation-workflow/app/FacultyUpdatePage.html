@@ -152,9 +152,9 @@
           <div><label for="ncQuarters">Quarters Usually Offered</label><input id="ncQuarters" placeholder="e.g. AU, WI"></div>
         </div>
         <label for="ncDesc">Description of Job Responsibilities</label>
-        <textarea id="ncDesc" rows="3" placeholder="Briefly describe TA duties (lectures, quiz sections, grading, lab prep, office hours)..."></textarea>
+        <textarea id="ncDesc" rows="3" maxlength="2500" placeholder="Briefly describe TA duties (lectures, quiz sections, grading, lab prep, office hours)..."></textarea>
         <label for="ncElig">Course Eligibility Criterion (required)</label>
-        <textarea id="ncElig" rows="2" placeholder="What prior coursework, skills, grades, or TA experience makes a student eligible to TA this course?"></textarea>
+        <textarea id="ncElig" rows="2" maxlength="1500" placeholder="What prior coursework, skills, grades, or TA experience makes a student eligible to TA this course?"></textarea>
         <label for="ncOther">Additional Selection Criteria / Notes (optional)</label>
         <input id="ncOther" placeholder="Optional preferred skills or notes">
         <div id="newCourseValErr" class="uw-val-err" role="alert"></div>
@@ -780,8 +780,8 @@
           '<div id="edit-' + idx + '" data-course="' + esc(c.courseCode) + '" class="edit-box' + (isOpen ? ' open' : '') + '">' +
             '<label for="editTitle_' + idx + '">Updated Title</label><input id="editTitle_' + idx + '" class="f-title" value="' + esc(draft.title !== undefined ? draft.title : c.title) + '">' +
             '<label for="editQ_' + idx + '">Quarters Usually Offered</label><input id="editQ_' + idx + '" class="f-q" value="' + esc(draft.quarters !== undefined ? draft.quarters : c.quartersOffered) + '">' +
-            '<label for="editElig_' + idx + '">Updated Course Eligibility</label><textarea id="editElig_' + idx + '" class="f-elig" rows="2">' + esc(draft.elig !== undefined ? draft.elig : c.rawCourseEligibility) + '</textarea>' +
-            '<label for="editDesc_' + idx + '">Updated Job Description</label><textarea id="editDesc_' + idx + '" class="f-desc" rows="4">' + esc(draft.desc !== undefined ? draft.desc : c.jobDescription) + '</textarea>' +
+            '<label for="editElig_' + idx + '">Updated Course Eligibility</label><textarea id="editElig_' + idx + '" class="f-elig" rows="2" maxlength="1500">' + esc(draft.elig !== undefined ? draft.elig : c.rawCourseEligibility) + '</textarea>' +
+            '<label for="editDesc_' + idx + '">Updated Job Description</label><textarea id="editDesc_' + idx + '" class="f-desc" rows="4" maxlength="2500">' + esc(draft.desc !== undefined ? draft.desc : c.jobDescription) + '</textarea>' +
             '<label for="editNote_' + idx + '">Brief Reason for Change (required)</label><input id="editNote_' + idx + '" class="f-note" value="' + esc(draft.note || '') + '" placeholder="e.g., Added prerequisite software or updated lab duties">' +
             '<div class="uw-val-err edit-val-err" role="alert"></div>' +
             '<div style="margin-top:10px"><button type="button" class="btn" data-fac-action="submit-edit" data-idx="' + idx + '" data-course="' + esc(c.courseCode) + '">Submit Proposed Edits</button></div>' +

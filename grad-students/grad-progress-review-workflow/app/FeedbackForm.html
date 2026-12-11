@@ -316,8 +316,19 @@
     };
     main.querySelectorAll('textarea[maxlength]').forEach(function (t) {
       var c = t.nextElementSibling && t.nextElementSibling.classList.contains('counter') ? t.nextElementSibling : null;
-      var upd = function () { if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength'); };
-      t.addEventListener('input', upd); upd();
+      var upd = function () {
+        if (!c) return;
+        if (typeof uwUpdateCharCounter === 'function') uwUpdateCharCounter(t, c);
+        else {
+          var max = parseInt(t.getAttribute('maxlength'), 10) || 500;
+          var rem = Math.max(0, max - (t.value || '').length);
+          c.textContent = rem === 0 ? '0 characters left — limit reached' : (rem === 1 ? '1 character left' : (rem.toLocaleString() + ' characters left'));
+        }
+      };
+      t.addEventListener('input', upd);
+      t.addEventListener('focus', upd);
+      t.addEventListener('blur', upd);
+      upd();
     });
     document.getElementById('save').onclick = function () { send(false); };
     document.getElementById('submit').onclick = function () { send(true); };

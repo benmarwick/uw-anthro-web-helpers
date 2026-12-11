@@ -1466,3 +1466,26 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 
 7. **Tests, Desktop + Mobile Chrome Inspection & Live Deploy:** — `DONE`
    - Added `wave_bg1.test.js`, `wave_bg3.test.js`, `wave_bg4.test.js`, and expanded `wave_bf.test.js` (all 92 local test suites passing: 68 TA Allocation, 20 Graduate Review, 4 TA Evaluation) + TA Allocation staging minifier verified (`38` files, `-21.5%`).
    - Deployed all 3 apps live in-place: **TA Allocation `@94`** (minified), **Graduate Review `@76`**, and **TA Evaluation `@36`**, and synced to `ux-improvements` & `main` (triggering GitHub Pages auto-publish of all 19 demo pages).
+
+
+------------------------------------------------------------------------
+
+## Wave BH tasks (DONE & DEPLOYED — Discreet Character Counters & Subtle Micro-UX Refinements, 2026-12-11)
+
+**Goal:** Add whisper-quiet, unobtrusive everyday polish across all 3 apps without adding clutter, extra sheet reads, or visual noise.
+
+1. **Discreet remaining-character countdown counters on all student & faculty textareas:**
+   - Added quiet right-aligned remaining-character counters (`opacity: 0.65` → `.is-focus` → warm amber `.is-near` at ≤15%/400 chars → soft red badge `.is-low` at ≤5%/100 chars; hidden on print) across TA Allocation (`StudentApplyPage`, `OfferConfirmPage`, `JobDescriptionPage`, `MidQuarterCheckInPage`, `FacultyUpdatePage`), Graduate Review (`Common.html` + `FeedbackForm.html`), and TA Evaluation (`Index.html`), verified by `char_counters.test.js` (3/3).
+2. **9 Subtle Micro-UX Refinements across all 3 apps:**
+   - **Auto-growing textareas** (gently expand as users type, capped at `420px`) wired inside counter updates across all 3 apps.
+   - **Relative deadline countdowns** (`· today` / `· tomorrow` / `· in N days`) and **1-click `+ Calendar` chips** (Google Calendar all-day reminder links) in participant headers across TA Allocation, Graduate Review, and TA Evaluation.
+   - **Quiet offline/online connection banner** (`Connection paused — your writing is safe in this browser; reconnect to submit.` → auto-dismissing `✓ Back online`) across all 3 apps.
+   - **Gentle scroll-and-pulse focus** (`uwFocusFirstMissing`) guiding users smoothly to the first missing required field without harsh alerts.
+   - **Post-submit `"Print / Save Copy for Your Records"` receipts** on `StudentApplyPage`, `OfferConfirmPage`, `MidQuarterCheckInPage`, Graduate Review, and TA Evaluation, plus **local Pacific timestamps (`PT`)** on print/PDF footers and the Departmental Summary modal.
+   - **Width-locked copy confirmation (`uwFlashCopiedBtn`)** preventing button jitter on `"✓ Copied"` in `LaunchPage` and `StudentProfilePage`.
+   - **`sessionStorage` state memory** preserving MyAnthGrad's active quarter filter (`uw_launch_q_v1`) and Students directory filter chip (`uw_students_filter_v1`) across refreshes.
+3. **Verification & Live Deployment:**
+   - Added `wave_bh_micro_ux.test.js` (4/4) and `char_counters.test.js` (3/3); all **94** local test suites pass (`70` TA Allocation, `20` Graduate Review, `4` TA Evaluation); rebuilt 19-page public demo; visually verified rendered pages in headless Chrome.
+   - Deployed all 3 apps live in-place: **TA Allocation `@95`** (minified), **Graduate Review `@77`**, and **TA Evaluation `@37`**, and synced to `ux-improvements` & `main`.
+   
+Wave Bi tasks

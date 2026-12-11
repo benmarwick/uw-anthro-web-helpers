@@ -307,7 +307,7 @@
       <div id="criteriaList"><span class="uw-spin" aria-hidden="true"></span>Loading standardized eligibility criteria...</div>
 
       <label for="additionalDetails" style="margin-top:14px">Additional Eligibility Details (course equivalents, instructor approvals, lab skills)</label>
-      <textarea id="additionalDetails" rows="3" placeholder="Add any supporting context for the criteria you checked above..."></textarea>
+      <textarea id="additionalDetails" rows="3" maxlength="3000" placeholder="Add any supporting context for the criteria you checked above..."></textarea>
 
       <div class="row" style="margin-top:18px">
         <button class="btn secondary" onclick="goStep(2)">← Back</button>
@@ -1316,7 +1316,8 @@
           '1. After the application deadline' + dueStr + ', the Graduate Program Coordinator verifies guaranteed funding and academic standing &rarr; ' +
           '2. Applicants are matched to courses using the department\'s published eligibility guidelines &rarr; ' +
           '3. Annual TA appointment offers are emailed ' + offersTiming + startAuTail + '.' +
-        '</div>';
+        '</div>' +
+        '<div class="no-print" style="margin-top:10px"><button type="button" class="btn secondary" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Graduate TA Application\',\'Confidential: FERPA\');else window.print()">Print / Save Copy for Your Records</button></div>';
       if (o.scroll) {
         if (typeof uwScrollIntoView === 'function') uwScrollIntoView(confirmCard, { block: 'nearest' });
         else if (typeof confirmCard.scrollIntoView === 'function') confirmCard.scrollIntoView({ behavior: 'auto', block: 'nearest' });

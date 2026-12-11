@@ -248,12 +248,57 @@
       '<a href="' + esc(switchUrl) + '" target="_top" rel="noopener">Switch account</a> · ' +
       '<a href="https://accounts.google.com/Logout" target="_top" rel="noopener">Sign out</a></span>';
   }
+  function uwParseDeadlineIso(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var mIso = s.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+    if (mIso) return mIso[1];
+    var mon = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+    var mMd = s.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(20\d{2})\b/i);
+    if (mMd) {
+      var mm = mon[mMd[1].slice(0, 3).toLowerCase()];
+      if (mm) return mMd[3] + '-' + mm + '-' + String(parseInt(mMd[2], 10)).padStart(2, '0');
+    }
+    return '';
+  }
+  function uwDeadlineCountdown(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+    var todayIso = '';
+    try { todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+    catch (e) { todayIso = new Date().toISOString().slice(0, 10); }
+    var p1 = todayIso.split('-').map(Number), p2 = isoDate.split('-').map(Number);
+    var diff = Math.round((Date.UTC(p2[0], p2[1] - 1, p2[2]) - Date.UTC(p1[0], p1[1] - 1, p1[2])) / 86400000);
+    var rel = diff === 0 ? 'today' : (diff === 1 ? 'tomorrow' : (diff > 1 ? ('in ' + diff + ' days') : (diff === -1 ? 'yesterday' : ((-diff) + ' days ago'))));
+    return { days: diff, text: rel, isPast: diff < 0 };
+  }
+  function uwBuildGcalDeadlineUrl(isoDate, titleText) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    var p = isoDate.split('-').map(Number);
+    var start = isoDate.replace(/-/g, '');
+    var nx = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1));
+    var end = String(nx.getUTCFullYear()) + String(nx.getUTCMonth() + 1).padStart(2, '0') + String(nx.getUTCDate()).padStart(2, '0');
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(String(titleText || document.title || 'UW Anthropology Deadline')) +
+      '&dates=' + start + '/' + end + '&details=' + encodeURIComponent('Deadline reminder for UW Department of Anthropology.');
+  }
   function uwSetHeaderChips(elOrId, info) {
     var box = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
     if (!box || !info) return;
     var chips = [];
     if (info.period) chips.push('<span class="uw-part-chip">' + esc(info.period) + '</span>');
-    if (info.deadline) chips.push('<span class="uw-part-chip is-due">' + esc(info.deadline) + '</span>');
+    if (info.deadline) {
+      var rawD = String(info.deadline).trim();
+      var isoD = uwParseDeadlineIso(info.deadlineIso || rawD);
+      var cd = isoD ? uwDeadlineCountdown(isoD) : null;
+      var dispD = rawD;
+      if (cd && !/\b(today|tomorrow|yesterday|days? ago|in \d+ days?)\b/i.test(rawD) && Math.abs(cd.days) <= 180) {
+        dispD = rawD + ' · ' + cd.text;
+      }
+      chips.push('<span class="uw-part-chip ' + (cd && cd.isPast ? 'is-late' : 'is-due') + '">' + esc(dispD) + '</span>');
+      if (isoD && cd && cd.days >= 0 && cd.days <= 180) {
+        var calHref = uwBuildGcalDeadlineUrl(isoD, info.calendarTitle || document.title || 'UW Anthropology Deadline');
+        chips.push('<a class="uw-cal-chip" target="_blank" rel="noopener noreferrer" href="' + esc(calHref) + '" data-tip="Save this deadline as an all-day reminder in Google Calendar.">+ Calendar</a>');
+      }
+    }
     box.innerHTML = chips.join('');
     box.style.display = chips.length ? 'flex' : 'none';
   }
@@ -394,9 +439,13 @@
     if (opts && opts.allowMailto && /^mailto:/i.test(s)) return s;
     return '';
   }
+  function uwPacificPrintStamp() {
+    try { return new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/Los_Angeles' }) + ' PT'; }
+    catch (e) { return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+  }
   function uwPrintPage(titleText, confLabel) {
     var mainEl = document.querySelector('main') || document.body;
-    var nowStr = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    var nowStr = uwPacificPrintStamp();
     var hdr = document.getElementById('uwPrintHeader');
     if (!hdr) {
       hdr = document.createElement('div');
@@ -421,9 +470,59 @@
     ftr.textContent = String(confLabel || 'Confidential: FERPA') + ' · UW Department of Anthropology · Printed ' + nowStr;
     window.print();
   }
+  function uwAutoGrowTextarea(el) {
+    if (!el || el.tagName !== 'TEXTAREA' || el.getAttribute('data-no-autogrow') === '1') return;
+    var maxH = 420;
+    el.style.height = 'auto';
+    var sh = el.scrollHeight || 0;
+    if (sh <= 0) return;
+    if (sh > maxH) { el.style.height = maxH + 'px'; el.style.overflowY = 'auto'; }
+    else { el.style.height = sh + 'px'; el.style.overflowY = 'hidden'; }
+  }
+  function uwFocusFirstMissing(el, count, summaryEl) {
+    if (summaryEl && count > 0) {
+      summaryEl.textContent = count === 1 ? '1 item still needs an answer above.' : (count + ' items still need an answer above.');
+    }
+    if (!el) return;
+    if (typeof uwScrollIntoView === 'function') uwScrollIntoView(el, { block: 'center' });
+    else if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'auto', block: 'center' });
+    el.classList.add('uw-missing-pulse');
+    setTimeout(function () { el.classList.remove('uw-missing-pulse'); }, 2200);
+    if (typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (_) {} } }
+  }
+  function uwInitOfflineBanner() {
+    if (typeof window === 'undefined' || window.__uwOfflineBound) return;
+    window.__uwOfflineBound = true;
+    function getBar() {
+      var b = document.getElementById('uwOfflineNotice');
+      if (!b && document.body) {
+        b = document.createElement('div');
+        b.id = 'uwOfflineNotice';
+        b.setAttribute('role', 'status');
+        b.setAttribute('aria-live', 'polite');
+        document.body.insertBefore(b, document.body.firstChild);
+      }
+      return b;
+    }
+    window.addEventListener('offline', function () {
+      var b = getBar();
+      if (!b) return;
+      b.className = '';
+      b.textContent = 'Connection paused — your writing is safe in this browser; reconnect to submit.';
+      b.style.display = 'block';
+    });
+    window.addEventListener('online', function () {
+      var b = getBar();
+      if (!b || b.style.display === 'none') return;
+      b.className = 'is-online';
+      b.textContent = '✓ Back online — ready to save or submit.';
+      setTimeout(function () { if (b) b.style.display = 'none'; }, 3200);
+    });
+  }
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', uwInitUi_);
-    else uwInitUi_();
+    var uwBootAll_ = function () { uwInitUi_(); uwInitOfflineBanner(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', uwBootAll_);
+    else uwBootAll_();
   }
 
   /* ---------- A small form builder used by the review pages ----------
@@ -476,16 +575,48 @@
       return '<td><input type="' + (c.type === 'date' ? 'date' : 'text') + '" data-col="' + c.key + '" value="' + esc(val) + '"' + lab + '></td>';
     }).join('') + '<td><button type="button" data-delrow aria-label="Remove this row">×</button></td></tr>';
   }
+  function uwUpdateCharCounter(t, c) {
+    if (!t || !c) return;
+    uwAutoGrowTextarea(t);
+    var max = parseInt(t.getAttribute('maxlength'), 10);
+    if (!max || max <= 0) return;
+    var len = (t.value || '').length;
+    var rem = Math.max(0, max - len);
+    var lowT = Math.min(100, Math.max(20, Math.round(max * 0.05)));
+    var nearT = Math.min(400, Math.max(75, Math.round(max * 0.15)));
+    var state = rem <= lowT ? 'low' : (rem <= nearT ? 'near' : 'ok');
+    var prevState = c.getAttribute('data-state') || '';
+    c.setAttribute('data-state', state);
+    var isFocused = (typeof document !== 'undefined' && document.activeElement === t);
+    c.className = 'counter' + (state === 'low' ? ' is-low' : (state === 'near' ? ' is-near' : (isFocused ? ' is-focus' : '')));
+    if (state !== prevState && (state === 'near' || state === 'low')) c.setAttribute('aria-live', 'polite');
+    else if (state === 'ok') c.removeAttribute('aria-live');
+    var txt = rem === 0 ? '0 characters left — limit reached' : (rem === 1 ? '1 character left' : (rem.toLocaleString() + ' characters left'));
+    c.textContent = '';
+    var sp = document.createElement('span');
+    sp.textContent = txt;
+    c.appendChild(sp);
+  }
   function bindForm(root, fields) {
     root.addEventListener('click', function (e) {
       var add = e.target.getAttribute && e.target.getAttribute('data-addrow');
       if (add) { var f = fields.filter(function (x) { return x.key === add; })[0]; root.querySelector('[data-rows="' + add + '"] tbody').insertAdjacentHTML('beforeend', rowHtml(f, {})); }
       if (e.target.hasAttribute && e.target.hasAttribute('data-delrow')) { var tr = e.target.closest('tr'); if (tr.parentNode.children.length > 1) tr.remove(); }
     });
-    root.querySelectorAll('textarea[maxlength]').forEach(function (t) {
-      var c = root.querySelector('.counter[data-for="' + t.id + '"]');
-      var upd = function () { if (c) c.textContent = t.value.length + ' / ' + t.getAttribute('maxlength'); };
-      t.addEventListener('input', upd); upd();
+    root.querySelectorAll('textarea').forEach(function (t) {
+      if (!t.getAttribute('maxlength')) t.setAttribute('maxlength', '3000');
+      var c = t.id ? root.querySelector('.counter[data-for="' + t.id + '"]') : null;
+      if (!c) {
+        c = document.createElement('div');
+        c.className = 'counter';
+        if (t.id) c.setAttribute('data-for', t.id);
+        t.insertAdjacentElement('afterend', c);
+      }
+      var upd = function () { uwUpdateCharCounter(t, c); };
+      t.addEventListener('input', upd);
+      t.addEventListener('focus', upd);
+      t.addEventListener('blur', upd);
+      upd();
     });
   }
   function collectForm(root) {

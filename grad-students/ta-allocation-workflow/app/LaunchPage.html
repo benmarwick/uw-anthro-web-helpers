@@ -1642,7 +1642,15 @@
     let INITIAL_AUTO_EXPANDED = false;
     let INITIAL_DEEP_LINK_HANDLED = false;
     let PENDING_JUMP_STEP = '';
-    let WORKFLOW_QUARTER_FILTER = 'ALL';
+    let WORKFLOW_QUARTER_FILTER = (function () {
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const saved = String(sessionStorage.getItem('uw_launch_q_v1') || '').trim();
+          if (saved) return saved;
+        }
+      } catch (e) {}
+      return 'ALL';
+    })();
     let isDatesDirty = false;
 
     // Wave AP6: what the person has typed or picked but not saved yet survives a refresh.
@@ -4531,11 +4539,17 @@
 
     function flashCopiedButton(btn) {
       if (!btn) return;
+      if (typeof uwFlashCopiedBtn === 'function') { uwFlashCopiedBtn(btn, '✓ Copied'); return; }
       if (!btn.dataset.origCopyLabel) btn.dataset.origCopyLabel = btn.textContent;
+      if (btn.offsetWidth && !btn.dataset.origMinW) {
+        btn.dataset.origMinW = btn.style.minWidth || '';
+        btn.style.minWidth = btn.offsetWidth + 'px';
+      }
       if (btn._copyResetTimer) clearTimeout(btn._copyResetTimer);
       btn.textContent = '✓ Copied';
       btn._copyResetTimer = setTimeout(() => {
         if (btn.dataset.origCopyLabel) btn.textContent = btn.dataset.origCopyLabel;
+        if ('origMinW' in btn.dataset) { btn.style.minWidth = btn.dataset.origMinW; delete btn.dataset.origMinW; }
         btn._copyResetTimer = null;
       }, 2000);
     }
@@ -4589,6 +4603,7 @@
       const cid = String(cycleId || '').trim();
       if (!cid) return;
       WORKFLOW_QUARTER_FILTER = 'ALL';
+      try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('uw_launch_q_v1'); } catch (e) {}
       UI_CACHE.evalReadinessHtml = '';
       loadDashboard(cid, btn);
     }
@@ -6115,7 +6130,8 @@
           '</table>' +
         '</div>' +
         '<div class="dept-summary-footer">' +
-          'Aggregate departmental summary only — contains no individual student names, grades, evaluations, or confidential advising notes. Generated directly from MyAnthGrad (no AI used).' +
+          'Aggregate departmental summary only — contains no individual student names, grades, evaluations, or confidential advising notes. Generated directly from MyAnthGrad (no AI used)' +
+          (typeof uwPacificPrintStamp === 'function' ? (' · ' + esc(uwPacificPrintStamp(now))) : '') + '.' +
         '</div>';
     }
 
@@ -6157,6 +6173,12 @@
 
     function setWorkflowQuarterFilter(q) {
       WORKFLOW_QUARTER_FILTER = String(q || 'ALL').trim() || 'ALL';
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          if (WORKFLOW_QUARTER_FILTER === 'ALL') sessionStorage.removeItem('uw_launch_q_v1');
+          else sessionStorage.setItem('uw_launch_q_v1', WORKFLOW_QUARTER_FILTER);
+        }
+      } catch (e) {}
       if (DASH) renderWorkflowStageTable(DASH);
     }
 
@@ -6250,11 +6272,7 @@
       const text = ta.value || '';
       const done = () => {
         if (typeof uwToast === 'function') uwToast('Thank-you note copied to clipboard.', { type: 'ok' });
-        if (btn) {
-          const orig = btn.textContent;
-          btn.textContent = '✓ Copied';
-          setTimeout(() => { btn.textContent = orig; }, 2000);
-        }
+        if (btn) flashCopiedButton(btn);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); } catch (_) {} done(); });

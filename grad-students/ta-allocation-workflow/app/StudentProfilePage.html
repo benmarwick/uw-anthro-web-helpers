@@ -1185,7 +1185,14 @@
     let ACTIVE_GPA_MUTATION_NOTE_ID = '';
     let DIRECTORY_DATA = null;
     let DIRECTORY_LOADING = false;
+    const VALID_DIR_FILTERS = ['all', 'active', 'on_leave', 'inactive', 'open_todos', 'missing_adv', 'pre_cand_phd', 'funded_active'];
     let DIR_FILTER = 'all';
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        const savedDirFilter = String(sessionStorage.getItem('uw_students_filter_v1') || '').trim();
+        if (VALID_DIR_FILTERS.indexOf(savedDirFilter) !== -1) DIR_FILTER = savedDirFilter;
+      }
+    } catch (e) {}
     let DIR_QUERY = '';
 
     const DEFAULT_P37_GUIDANCE = {
@@ -4432,6 +4439,12 @@
 
     function setDirectoryFilter(nextFilter) {
       DIR_FILTER = nextFilter || 'all';
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          if (DIR_FILTER === 'all') sessionStorage.removeItem('uw_students_filter_v1');
+          else sessionStorage.setItem('uw_students_filter_v1', DIR_FILTER);
+        }
+      } catch (e) {}
       renderDirectoryTable();
     }
 
@@ -4927,6 +4940,7 @@
           const text = String(window.__UW_SELF_PROFILE_CV_TEXT__ || '').trim();
           const msgEl = document.getElementById('copySelfCvMsg');
           function showCvCopied(ok) {
+            if (ok && typeof uwFlashCopiedBtn === 'function') uwFlashCopiedBtn(btn, '✓ Copied');
             if (msgEl) {
               msgEl.textContent = ok ? 'Copied TA teaching list to clipboard.' : 'Could not copy automatically — use Print/Save PDF instead.';
               msgEl.style.color = ok ? '#1B5E38' : '#9B1C1C';

@@ -138,7 +138,16 @@
   .status { position: sticky; bottom: 0; z-index: 20; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; margin: 16px -14px 0; box-shadow: 0 -2px 10px rgba(31,41,51,0.06); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   #msg { min-height: 1.4em; font-size: 13.5px; font-weight: 500; }
   .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
-  .counter { font-size: 12px; color: var(--muted); text-align: right; margin-top: 2px; }
+  .counter { font-size: 11px; color: #7b818c; opacity: 0.65; font-weight: 400; text-align: right; margin: 3px 0 6px; line-height: 1.3; font-variant-numeric: tabular-nums; transition: color .18s ease, opacity .18s ease; }
+  .counter.is-focus { opacity: 0.88; }
+  .counter.is-near { color: #8a5a00; opacity: 1; font-weight: 600; font-size: 11.5px; }
+  .counter.is-low { opacity: 1; font-size: 12px; }
+  .counter.is-low span { display: inline-block; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 4px; padding: 1px 7px; font-weight: 700; }
+  .uw-cal-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 600; color: #f5f2f9; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3); text-decoration: none; white-space: nowrap; }
+  .uw-cal-chip:hover { background: rgba(255,255,255,0.24); color: #fff; text-decoration: none; }
+  #uwOfflineNotice { display: none; position: sticky; top: 0; z-index: 9990; padding: 7px 14px; font-size: 12.5px; font-weight: 600; text-align: center; background: #faf6eb; color: #6e4b0a; border-bottom: 1px solid #e5d1a0; }
+  #uwOfflineNotice.is-online { background: #edf6f0; color: #1b5e38; border-bottom-color: #c2dfce; }
+  .uw-missing-pulse { box-shadow: 0 0 0 3px rgba(183,165,122,0.75) !important; transition: box-shadow .3s ease; }
   .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 3px; background: #f1eff6; color: var(--ink); border: 1px solid var(--line); font-size: 12px; font-weight: 600; margin-right: 6px; }
   .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
   .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
@@ -228,7 +237,7 @@
     body { background: #fff !important; color: #000 !important; }
     #uwStaffBack, #uwToastStack, #uwGlobalTooltip, #uwDialogBackdrop,
     .no-print, .uw-no-print, .status, .sec-jump-bar, .uw-tabs, .hdr-actions, .pf-modal-backdrop,
-    .filter-bar, .home-toolbar, .jump-chips, .print-btn, button { display: none !important; }
+    .filter-bar, .home-toolbar, .jump-chips, .print-btn, .counter, .uw-cal-chip, #uwOfflineNotice, button { display: none !important; }
     .uw-print-meta { display: flex !important; justify-content: space-between; align-items: baseline; font-size: 11px; color: #374151; border-bottom: 1px solid #9ca3af; padding: 0 0 6px; margin: 0 0 12px; }
     .uw-print-footer { display: block !important; font-size: 10.5px; color: #4b5563; border-top: 1px solid #9ca3af; padding: 8px 0 0; margin: 18px 0 0; text-align: center; }
     main { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }

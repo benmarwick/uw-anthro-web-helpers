@@ -623,13 +623,23 @@ function getTaUiStyles_() {
     '.uw-skel-row{display:grid;grid-template-columns:2fr 1.2fr 0.7fr 1.5fr;gap:12px;padding:10px 0;border-top:1px solid #F0EDF5}' +
     ':focus-visible{outline:3px solid #B7A57A !important;outline-offset:2px !important}' +
     '.uw-print-meta,.uw-print-footer{display:none}' +
+    '.uw-char-counter{font-size:11px;color:#7B818C;opacity:0.65;font-weight:400;text-align:right;margin:3px 0 6px;line-height:1.3;font-variant-numeric:tabular-nums;transition:color .18s ease,opacity .18s ease}' +
+    '.uw-char-counter.is-focus{opacity:0.88}' +
+    '.uw-char-counter.is-near{color:#8A5A00;opacity:1;font-weight:600;font-size:11.5px}' +
+    '.uw-char-counter.is-low{opacity:1;font-size:12px}' +
+    '.uw-char-counter.is-low span{display:inline-block;color:#991B1B;background:#FEF2F2;border:1px solid #FECACA;border-radius:4px;padding:1px 7px;font-weight:700}' +
+    '.uw-cal-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:600;color:#EAE3F5;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.28);text-decoration:none;white-space:nowrap}' +
+    '.uw-cal-chip:hover{background:rgba(255,255,255,0.22);color:#fff;text-decoration:none}' +
+    '#uwOfflineNotice{display:none;position:sticky;top:0;z-index:9990;padding:7px 14px;font-size:12.5px;font-weight:600;text-align:center;background:#FAF6EB;color:#6E4B0A;border-bottom:1px solid #E5D1A0}' +
+    '#uwOfflineNotice.is-online{background:#EDF6F0;color:#1B5E38;border-bottom-color:#C2DFCE}' +
+    '.uw-missing-pulse{box-shadow:0 0 0 3px rgba(183,165,122,0.75) !important;transition:box-shadow .3s ease}' +
     'fieldset{min-width:0;max-width:100%}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}.uw-skel-row{grid-template-columns:1fr 1fr}}' +
     '@media(max-width:680px){html,body{max-width:100%;overflow-x:clip}.btn,button.btn,a.btn,.pf-btn{min-height:40px}input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}.uw-stu-trust summary,.uw-stu-support summary{min-height:36px;display:flex;align-items:center;gap:4px}}' +
     '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto !important}.uw-spin{animation:none !important;border-style:dotted !important}.live-dot-pulse{animation:none !important}*,*::before,*::after{transition-duration:0.01ms !important}}' +
     '@media print{' +
       'body{background:#fff !important;color:#000 !important}' +
-      '.uw-cycle-warn-bar,#uwStaffBack,#uwToastStack,#uwGlobalTooltip,#uwDialogBackdrop,.no-print,.uw-no-print,.hdr-actions,.hdr-links,#hdrSwitcherBox,#profileJumpBar,#profileTabBar,#cycleSwitcherBar,.tab-strip,#uwDirtyBar,#wbNextStepCard,#wbMilestonesSlot,#safeModeBanner,.filter-bar,.pf-modal-backdrop,.modal-backdrop,button{display:none !important}' +
+      '.uw-cycle-warn-bar,#uwStaffBack,#uwToastStack,#uwGlobalTooltip,#uwDialogBackdrop,.no-print,.uw-no-print,.hdr-actions,.hdr-links,#hdrSwitcherBox,#profileJumpBar,#profileTabBar,#cycleSwitcherBar,.tab-strip,#uwDirtyBar,#wbNextStepCard,#wbMilestonesSlot,#safeModeBanner,.filter-bar,.pf-modal-backdrop,.modal-backdrop,.uw-char-counter,.uw-cal-chip,#uwOfflineNotice,button{display:none !important}' +
       '.uw-print-meta{display:flex !important;justify-content:space-between;align-items:baseline;font-size:11px;color:#374151;border-bottom:1px solid #9CA3AF;padding:0 0 6px;margin:0 0 12px}' +
       '.uw-print-footer{display:block !important;font-size:10.5px;color:#4B5563;border-top:1px solid #9CA3AF;padding:8px 0 0;margin:18px 0 0;text-align:center}' +
       'main{max-width:100% !important;margin:0 !important;padding:0 !important}' +
@@ -788,16 +798,56 @@ function getTaUiCommonScript_() {
       'window.uwMilestoneCardHtml=function(key,opts){var k=String(key||"").trim();if(!k||window.uwIsMilestoneDismissed(k))return "";var o=opts||{};var esc=function(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\'/g,"&#39;");};return "<div class=\\"uw-milestone-card\\" role=\\"status\\" data-milestone-key=\\""+esc(k)+"\\"><div class=\\"uw-milestone-body\\"><strong>&#10003; "+esc(o.title||"Milestone reached")+"</strong>"+(o.detail?("<div class=\\"uw-milestone-sub\\">"+esc(o.detail)+"</div>"):"")+"</div><button type=\\"button\\" class=\\"uw-milestone-dismiss\\" onclick=\\"uwDismissMilestone(this.closest(\'.uw-milestone-card\').dataset.milestoneKey,this)\\" aria-label=\\"Dismiss milestone\\">Dismiss</button></div>";};' +
       'window.uwPlainError=function(err,action){var raw=(err&&err.message)?String(err.message):String(err||"");var clean=raw.replace(/^Error:\\s*/i,"").trim();var act=String(action||"complete that step").trim();var plain="";if(/not authorized|permission|access denied|only staff|only the|sign in/i.test(clean)){plain="You do not have permission to "+act+". Switch to your UW staff account or ask the Graduate Program Coordinator.";}else if(/network|failed to fetch|deadline|timeout|timed out|unavailable|service error|server error|internal error|script function|too many simultaneous/i.test(clean)){plain="Could not "+act+" right now because Google did not respond in time. Please try again in a moment.";}else if(/lock|concurrent|another user|busy/i.test(clean)){plain="Could not "+act+" because another update is finishing. Please wait a few seconds and try again.";}else if(/too many|rate limit|quota/i.test(clean)){plain="Too many requests in a short time. Please wait a minute and try to "+act+" again.";}else if(clean&&clean.length<=220&&!/typeerror|referenceerror|syntaxerror|exception:|cannot read|cannot set|undefined|stack|spreadsheet|getrange|http\\s*5\\d\\d|json/i.test(clean)){plain=clean;}else{plain="Could not "+act+". Please try again, or refresh the page if it keeps happening.";}var advOn=!!(document.body&&document.body.classList.contains("uw-advanced-on"));if(advOn&&clean&&clean!==plain){return plain+" (Technical detail: "+clean.slice(0,180)+")";}return plain;};' +
       'window.uwPacificGreeting=function(rawName){var hr=12;try{hr=Number(new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"numeric",hour12:false}).format(new Date()));if(isNaN(hr))hr=new Date().getHours();}catch(e){hr=new Date().getHours();}var part=hr<12?"Good morning":(hr<17?"Good afternoon":"Good evening");var s=String(rawName||"").trim();var first="";if(s&&s.indexOf("@")===-1){if(s.indexOf(",")!==-1){s=s.split(",").slice(1).join(" ").trim();}s=s.replace(/^(?:prof(?:essor)?\\.?|dr\\.?|mr\\.?|mrs\\.?|ms\\.?|mx\\.?)\\s+/i,"").trim();first=(s.split(/\\s+/)[0]||"").replace(/^[,;:\\s]+|[,;:\\s]+$/g,"");}return first?(part+", "+first+"."):(part+".");};' +
+      'window.uwParseDeadlineIso=function(raw){' +
+        'var s=String(raw||"").trim();if(!s)return "";' +
+        'var mIso=s.match(/\\b(20\\d{2}-\\d{2}-\\d{2})\\b/);if(mIso)return mIso[1];' +
+        'var mon={jan:"01",feb:"02",mar:"03",apr:"04",may:"05",jun:"06",jul:"07",aug:"08",sep:"09",oct:"10",nov:"11",dec:"12"};' +
+        'var mMd=s.match(/\\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b/i);' +
+        'if(mMd){var mm=mon[mMd[1].slice(0,3).toLowerCase()];if(mm)return mMd[3]+"-"+mm+"-"+String(parseInt(mMd[2],10)).padStart(2,"0");}' +
+        'return "";' +
+      '};' +
+      'window.uwDeadlineCountdown=function(isoDate){' +
+        'if(!isoDate||!/^\\d{4}-\\d{2}-\\d{2}$/.test(isoDate))return null;' +
+        'var todayIso="";try{todayIso=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}catch(e){todayIso=new Date().toISOString().slice(0,10);}' +
+        'var p1=todayIso.split("-").map(Number),p2=isoDate.split("-").map(Number);' +
+        'var diff=Math.round((Date.UTC(p2[0],p2[1]-1,p2[2])-Date.UTC(p1[0],p1[1]-1,p1[2]))/86400000);' +
+        'var rel=diff===0?"today":(diff===1?"tomorrow":(diff>1?("in "+diff+" days"):(diff===-1?"yesterday":((-diff)+" days ago"))));' +
+        'return {days:diff,text:rel,isPast:diff<0};' +
+      '};' +
+      'window.uwBuildGcalDeadlineUrl=function(isoDate,titleText){' +
+        'if(!isoDate||!/^\\d{4}-\\d{2}-\\d{2}$/.test(isoDate))return "";' +
+        'var p=isoDate.split("-").map(Number);' +
+        'var start=isoDate.replace(/-/g,"");' +
+        'var nx=new Date(Date.UTC(p[0],p[1]-1,p[2]+1));' +
+        'var end=String(nx.getUTCFullYear())+String(nx.getUTCMonth()+1).padStart(2,"0")+String(nx.getUTCDate()).padStart(2,"0");' +
+        'return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(String(titleText||document.title||"UW Anthropology Deadline"))+"&dates="+start+"/"+end+"&details="+encodeURIComponent("Deadline reminder for UW Department of Anthropology.");' +
+      '};' +
       'window.uwSetParticipantHeader=function(info){' +
         'if(!info)return;' +
         'var pEl=document.getElementById("uwPartPeriod");' +
         'if(pEl&&info.period!==undefined){pEl.textContent=String(info.period||"");pEl.style.display=info.period?"":"none";}' +
         'var dEl=document.getElementById("uwPartDeadline");' +
         'if(dEl&&info.deadline!==undefined){' +
-          'dEl.textContent=String(info.deadline||"");' +
-          'dEl.style.display=info.deadline?"":"none";' +
-          'dEl.classList.toggle("is-late",!!info.isLate);' +
-          'dEl.classList.toggle("is-due",!info.isLate&&!!info.deadline);' +
+          'var rawD=String(info.deadline||"").trim();' +
+          'var isoD=window.uwParseDeadlineIso(info.deadlineIso||rawD);' +
+          'var cd=isoD?window.uwDeadlineCountdown(isoD):null;' +
+          'var dispD=rawD;' +
+          'if(rawD&&cd&&!/\\b(today|tomorrow|yesterday|days? ago|in \\d+ days?)\\b/i.test(rawD)&&Math.abs(cd.days)<=180){dispD=rawD+" · "+cd.text;}' +
+          'dEl.textContent=dispD;' +
+          'dEl.style.display=dispD?"":"none";' +
+          'var late=!!(info.isLate||(cd&&cd.isPast));' +
+          'dEl.classList.toggle("is-late",late);' +
+          'dEl.classList.toggle("is-due",!late&&!!dispD);' +
+          'var chipsBox=dEl.parentNode;' +
+          'if(chipsBox){' +
+            'var oldCal=chipsBox.querySelector(".uw-cal-chip");if(oldCal)oldCal.remove();' +
+            'if(isoD&&cd&&cd.days>=0&&cd.days<=180){' +
+              'var calA=document.createElement("a");calA.className="uw-cal-chip";calA.target="_blank";calA.rel="noopener noreferrer";' +
+              'calA.href=window.uwBuildGcalDeadlineUrl(isoD,info.calendarTitle||document.title||"UW Anthropology Deadline");' +
+              'calA.setAttribute("data-tip","Save this deadline as an all-day reminder in Google Calendar.");' +
+              'calA.textContent="+ Calendar";chipsBox.appendChild(calA);' +
+            '}' +
+          '}' +
         '}' +
         'var sEl=document.getElementById("uwPartSubtitle");' +
         'if(sEl&&info.subtitle!==undefined){sEl.textContent=String(info.subtitle||"");sEl.style.display=info.subtitle?"":"none";}' +
@@ -881,9 +931,13 @@ function getTaUiCommonScript_() {
         'if(opts&&opts.allowMailto&&/^mailto:/i.test(s))return s;' +
         'return "";' +
       '};' +
+      'window.uwPacificPrintStamp=function(){' +
+        'try{return new Date().toLocaleString("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit",hour12:true,timeZone:"America/Los_Angeles"})+" PT";}' +
+        'catch(e){return new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}' +
+      '};' +
       'window.uwPrintPage=function(titleText,confLabel){' +
         'var mainEl=document.querySelector("main")||document.body;' +
-        'var nowStr=new Date().toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});' +
+        'var nowStr=window.uwPacificPrintStamp();' +
         'var hdr=document.getElementById("uwPrintHeader");' +
         'if(!hdr){hdr=document.createElement("div");hdr.id="uwPrintHeader";hdr.className="uw-print-meta";mainEl.insertBefore(hdr,mainEl.firstChild);}' +
         'hdr.textContent="";var s1=document.createElement("strong");s1.textContent=String(titleText||document.title||"UW Anthropology");var s2=document.createElement("span");s2.textContent="Printed "+nowStr;hdr.appendChild(s1);hdr.appendChild(s2);' +
@@ -892,8 +946,83 @@ function getTaUiCommonScript_() {
         'ftr.textContent=String(confLabel||"Confidential: FERPA")+" · UW Department of Anthropology · Printed "+nowStr;' +
         'window.print();' +
       '};' +
+      'window.uwFlashCopiedBtn=function(btn,label){' +
+        'if(!btn)return;' +
+        'var orig=btn.getAttribute("data-uw-orig-lbl");' +
+        'if(!orig){orig=btn.textContent;btn.setAttribute("data-uw-orig-lbl",orig);}' +
+        'if(btn.offsetWidth>0)btn.style.minWidth=btn.offsetWidth+"px";' +
+        'btn.textContent=String(label||"✓ Copied");' +
+        'clearTimeout(btn._uwCopyTimer);' +
+        'btn._uwCopyTimer=setTimeout(function(){btn.textContent=btn.getAttribute("data-uw-orig-lbl")||orig;btn.style.minWidth="";},2000);' +
+      '};' +
+      'window.uwFocusFirstMissing=function(el,count,summaryEl){' +
+        'if(summaryEl&&count>0){summaryEl.textContent=(count===1?"1 item still needs an answer above.":(count+" items still need an answer above."));summaryEl.style.display="block";}' +
+        'if(!el)return;' +
+        'if(typeof window.uwScrollIntoView==="function")window.uwScrollIntoView(el,{block:"center"});' +
+        'else if(typeof el.scrollIntoView==="function")el.scrollIntoView({behavior:"auto",block:"center"});' +
+        'el.classList.add("uw-missing-pulse");' +
+        'setTimeout(function(){el.classList.remove("uw-missing-pulse");},2200);' +
+        'if(typeof el.focus==="function"){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(_){}}}' +
+      '};' +
+      'window.uwAutoGrowTextarea=function(el){' +
+        'if(!el||el.tagName!=="TEXTAREA"||el.getAttribute("data-no-autogrow")==="1")return;' +
+        'var maxH=420;el.style.height="auto";' +
+        'var sh=el.scrollHeight||0;if(sh<=0)return;' +
+        'if(sh>maxH){el.style.height=maxH+"px";el.style.overflowY="auto";}else{el.style.height=sh+"px";el.style.overflowY="hidden";}' +
+      '};' +
+      'window.uwInitOfflineBanner=function(){' +
+        'if(typeof window==="undefined"||window.__uwOfflineBound)return;' +
+        'window.__uwOfflineBound=true;' +
+        'function getBar(){var b=document.getElementById("uwOfflineNotice");if(!b&&document.body){b=document.createElement("div");b.id="uwOfflineNotice";b.setAttribute("role","status");b.setAttribute("aria-live","polite");document.body.insertBefore(b,document.body.firstChild);}return b;}' +
+        'window.addEventListener("offline",function(){var b=getBar();if(!b)return;b.className="";b.textContent="Connection paused — your writing is safe in this browser; reconnect to submit.";b.style.display="block";});' +
+        'window.addEventListener("online",function(){var b=getBar();if(!b||b.style.display==="none")return;b.className="is-online";b.textContent="✓ Back online — ready to save or submit.";setTimeout(function(){if(b)b.style.display="none";},3200);});' +
+      '};' +
+      'window.uwUpdateCharCounter=function(el){' +
+        'if(!el||!el._uwCounterEl)return;' +
+        'window.uwAutoGrowTextarea(el);' +
+        'var max=parseInt(el.getAttribute("maxlength"),10);' +
+        'if(!max||max<=0)return;' +
+        'var len=(el.value||"").length;' +
+        'var rem=Math.max(0,max-len);' +
+        'var lowT=Math.min(100,Math.max(20,Math.round(max*0.05)));' +
+        'var nearT=Math.min(400,Math.max(75,Math.round(max*0.15)));' +
+        'var state=rem<=lowT?"low":(rem<=nearT?"near":"ok");' +
+        'var c=el._uwCounterEl;' +
+        'var prevState=c.getAttribute("data-state")||"";' +
+        'c.setAttribute("data-state",state);' +
+        'var isFocused=document.activeElement===el;' +
+        'c.className="uw-char-counter"+(state==="low"?" is-low":(state==="near"?" is-near":(isFocused?" is-focus":"")));' +
+        'if(state!==prevState&&(state==="near"||state==="low"))c.setAttribute("aria-live","polite");' +
+        'else if(state==="ok")c.removeAttribute("aria-live");' +
+        'var txt=rem===0?"0 characters left — limit reached":(rem===1?"1 character left":(rem.toLocaleString()+" characters left"));' +
+        'c.textContent="";var sp=document.createElement("span");sp.textContent=txt;c.appendChild(sp);' +
+      '};' +
+      'window.uwInitCharCounters=function(root){' +
+        'var scope=root||document;' +
+        'if(!scope||!scope.querySelectorAll)return;' +
+        'scope.querySelectorAll("textarea[maxlength]").forEach(function(el){' +
+          'if(el.getAttribute("data-no-counter")==="1")return;' +
+          'if(!el._uwCounterEl){' +
+            'var c=document.createElement("div");' +
+            'c.className="uw-char-counter";' +
+            'el.insertAdjacentElement("afterend",c);' +
+            'el._uwCounterEl=c;' +
+            'el.addEventListener("input",function(){window.uwUpdateCharCounter(el);});' +
+            'el.addEventListener("focus",function(){window.uwUpdateCharCounter(el);});' +
+            'el.addEventListener("blur",function(){window.uwUpdateCharCounter(el);});' +
+          '}' +
+          'window.uwUpdateCharCounter(el);' +
+        '});' +
+      '};' +
       'function boot(){' +
         'initTooltips();' +
+        'window.uwInitOfflineBanner();' +
+        'window.uwInitCharCounters(document);' +
+        'if(typeof MutationObserver==="function"&&document.body){' +
+          'var ccTimer=null;' +
+          'var obs=new MutationObserver(function(){if(ccTimer)return;ccTimer=setTimeout(function(){ccTimer=null;window.uwInitCharCounters(document);},60);});' +
+          'obs.observe(document.body,{childList:true,subtree:true});' +
+        '}' +
         'var saved="0";try{saved=sessionStorage.getItem(ADV_KEY)||"0";}catch(e){}' +
         'window.uwSetAdvancedMode(saved==="1");' +
       '}' +

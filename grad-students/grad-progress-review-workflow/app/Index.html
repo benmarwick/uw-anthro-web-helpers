@@ -465,8 +465,11 @@
       }
     }
     if (missing.length) {
-      if (firstEl) uwScrollIntoView(firstEl, { block: 'center' });
-      if (firstEl && firstEl.focus) firstEl.focus();
+      if (typeof uwFocusFirstMissing === 'function') uwFocusFirstMissing(firstEl, missing.length);
+      else {
+        if (firstEl) uwScrollIntoView(firstEl, { block: 'center' });
+        if (firstEl && firstEl.focus) firstEl.focus();
+      }
       return { ok: false, missing: missing };
     }
     return { ok: true };

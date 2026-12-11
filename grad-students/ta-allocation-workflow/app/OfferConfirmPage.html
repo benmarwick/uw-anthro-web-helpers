@@ -310,6 +310,7 @@
                 '<p style="margin:6px 0 0">Your confirmation for <strong>' + esc(yearName(d.cycleId) || 'the academic year') + '</strong>' +
                 (qText ? ' (' + esc(qText) + ')' : '') + ' is recorded. ' +
                 'Specific quarterly course and instructor assignments will be emailed separately before each quarter begins.</p>' +
+                '<div class="no-print" style="margin-top:10px"><button type="button" class="btn secondary" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'Annual TA Offer Confirmation\',\'Confidential: FERPA\');else window.print()">Print / Save Copy for Your Records</button></div>' +
               '</div>';
           } else {
             const qFull = quarterDisplay(d.quarter);
@@ -342,6 +343,7 @@
                   '<li><strong>Review &amp; co-sign your TA Job Description:</strong> Your instructor' + (d.instructorName ? ' (' + esc(d.instructorName) + ')' : '') + ' will next send you the Start-of-Quarter Digital TA Job Description to review and co-sign before classes begin.</li>' +
                 '</ol>' +
                 actionsRow +
+                '<div class="no-print" style="margin-top:8px"><button type="button" class="btn secondary" onclick="if(typeof uwPrintPage===\'function\')uwPrintPage(\'TA Assignment Confirmation\',\'Confidential: FERPA\');else window.print()">Print / Save Copy for Your Records</button></div>' +
               '</div>';
           }
 
@@ -491,7 +493,7 @@
       document.getElementById('box').innerHTML =
         detailsHtml +
         '<label for="note" style="display:block;font-weight:600;margin:12px 0 4px">Optional note for the Graduate Program Coordinator (GPC) (when accepting)</label>' +
-        '<textarea id="note" rows="2" placeholder="Optional scheduling note or question..."></textarea>' +
+        '<textarea id="note" rows="2" maxlength="1000" placeholder="Optional scheduling note or question..."></textarea>' +
         '<div id="primaryActions" style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">' +
           '<button id="acceptBtn" class="btn ok" onclick="acceptOffer()">' + acceptLabel + '</button>' +
           '<button id="openDeclineBtn" class="btn decline-calm" onclick="openDeclinePanel()">' + declineLabel + '</button>' +
@@ -501,7 +503,7 @@
           '<p class="muted" style="margin:0 0 8px">Declining a TA offer for a fellowship, RA, fieldwork, leave, or personal circumstances is completely normal and never held against you. Sharing a brief reason simply helps us keep funding records accurate and offer the spot to a colleague.</p>' +
           radiosHtml +
           '<label id="declineDetailsLabel" for="declineDetails" style="display:block;font-weight:600;margin:10px 0 4px">Details</label>' +
-          '<textarea id="declineDetails" rows="3" placeholder="Please share brief details (e.g., fellowship/RA source and quarters covered) so we can update our TA records..."></textarea>' +
+          '<textarea id="declineDetails" rows="3" maxlength="1500" placeholder="Please share brief details (e.g., fellowship/RA source and quarters covered) so we can update our TA records..."></textarea>' +
           '<div id="declineErr" class="err-msg" role="alert"></div>' +
           '<div style="display:flex;gap:10px;margin-top:10px">' +
             '<button id="submitDeclineBtn" class="btn decline-calm" onclick="submitDecline()">Submit Decline</button>' +
