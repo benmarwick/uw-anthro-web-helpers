@@ -846,14 +846,14 @@ function releasePageData(quarter) {
     releaseSplit: releaseSplit_(comments.filter(function(c) { return !c.Released_At; }).map(function(c) { return c.Status; })),
     comments: comments.map(function(c) {
       const s = students[normEmail_(c.Student_Email)] || {};
-      return { id: c.Feedback_ID, student: s.Name || c.Student_Email, subfield: s.Subfield || '', course: c.Course, instructors: c.Instructor_Names,
+      return { id: c.Feedback_ID, student: s.Name || c.Student_Email, studentEmail: normEmail_(c.Student_Email), subfield: s.Subfield || '', course: c.Course, instructors: c.Instructor_Names,
         contact: c.Contact, written: c.Rating_Written, discussion: c.Rating_Discussion, literature: c.Rating_Literature, strength: c.Strength,
         nextStep: c.Next_Step, status: c.Status, returnedReason: c.Returned_Reason, returnUntil: c.Return_Until, released: !!c.Released_At };
     }),
     followups: followups.map(function(f) {
       const t = followupTiming_(String(f.Opened_At).slice(0, 10), today, f.Status, f.Reminder_Sent_At);
       const c = findOne_(S.COMMENTS, 'Feedback_ID', f.Feedback_ID) || {};
-      return { id: f.Followup_ID, student: (students[normEmail_(f.Student_Email)] || {}).Name || f.Student_Email, course: c.Course || '',
+      return { id: f.Followup_ID, student: (students[normEmail_(f.Student_Email)] || {}).Name || f.Student_Email, studentEmail: normEmail_(f.Student_Email), course: c.Course || '',
         note: c.Followup_Note || '', day: t.day, deadline: dateLong_(t.deadline), overdue: t.overdue };
     }),
     records: recordsForReviewer_(email),
@@ -1097,7 +1097,7 @@ function recordsForReviewer_(email) {
   return readTable_(S.RECORDS).filter(function(r) { return mine.indexOf(normEmail_(r.Student_Email)) !== -1; }).map(function(r) {
     const s = findOne_(S.STUDENTS, 'Email', normEmail_(r.Student_Email)) || {};
     const pdfId = String(r.PDF_File_ID || '').trim();
-    return { id: r.Record_ID, student: s.Name || r.Student_Email, subfield: s.Subfield || '', year: r.Feedback_Year, coverage: r.Coverage,
+    return { id: r.Record_ID, student: s.Name || r.Student_Email, studentEmail: normEmail_(r.Student_Email), subfield: s.Subfield || '', year: r.Feedback_Year, coverage: r.Coverage,
              synthesis: r.GPC_Synthesis || '', released: !!r.Released_At, releasedAt: String(r.Released_At || '').trim(),
              pdfFileId: pdfId, pdfUrl: pdfId ? ('https://drive.google.com/file/d/' + encodeURIComponent(pdfId) + '/view') : '',
              pdfError: String(r.PDF_Error || '').trim() };

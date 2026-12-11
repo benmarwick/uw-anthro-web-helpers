@@ -160,6 +160,15 @@
     return Array.isArray(DATA.hiddenLinkIds) && DATA.hiddenLinkIds.indexOf(id) !== -1;
   }
 
+  function studentProfileLinkHtml(name, email) {
+    var lbl = esc(name || email || '');
+    var em = String(email || '').trim().toLowerCase();
+    var taBase = String((DATA && DATA.taAppUrl) || '').trim().replace(/\/+$/, '');
+    if (!em || !/^https:\/\//i.test(taBase)) return lbl;
+    var href = taBase + '?view=student-profile&email=' + encodeURIComponent(em);
+    return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(75,46,131,.45)" data-tip="Open Student Profile for ' + lbl + '">' + lbl + '</a>';
+  }
+
   function programStatusLabel(code) {
     var k = String(code || '').trim();
     if (PROGRAM_STATUS_LOCAL[k]) return PROGRAM_STATUS_LOCAL[k];
@@ -426,7 +435,7 @@
       '<details data-acc-id="' + id + '"' + openAttr + '>' +
       '<summary>' +
         '<div class="prog-sum-left">' +
-          '<span class="prog-sum-title">' + esc(r.student) + '</span>' +
+          '<span class="prog-sum-title">' + (typeof studentProfileLinkHtml === 'function' ? studentProfileLinkHtml(r.student, r.studentEmail) : esc(r.student)) + '</span>' +
           '<span class="' + statusPillClass(r.status) + '">' + esc(stLabel) + '</span>' +
           '<span class="pill">' + esc(typeLabel) + '</span>' +
           gpcHeaderBadge + meetBadge + pdfHeaderBadge +

@@ -2159,9 +2159,12 @@
       const detailsId = 'outstanding_' + t.key;
       const openAttr = SUB_DETAILS_OPEN[detailsId] ? ' open' : '';
       const moreCount = quarterFilter ? 0 : Number(list.moreCount || 0);
-      const rowsHtml = rows.map(r =>
-        '<tr><td>' + esc(r.who) + '</td><td>' + esc(r.what) + '</td><td>' + esc(r.when || '') + '</td></tr>'
-      ).join('');
+      const rowsHtml = rows.map(r => {
+        const whoHtml = r.studentEmail
+          ? studentProfileLink(r.who || r.studentEmail, r.studentEmail, (d && d.appUrl) || '')
+          : esc(r.who);
+        return '<tr><td>' + whoHtml + '</td><td>' + esc(r.what) + '</td><td>' + esc(r.when || '') + '</td></tr>';
+      }).join('');
       return '<details class="sub-acc task-outstanding" id="' + esc(detailsId) + '"' + openAttr + ' ontoggle="SUB_DETAILS_OPEN[\'' + esc(detailsId) + '\']=this.open">' +
         '<summary>Who is outstanding: ' + esc(list.heading) + ' <span class="muted">(' + shownCount + (quarterFilter ? (' in ' + esc(quarterFilter)) : '') + ')</span></summary>' +
         '<table class="mini-table">' +
@@ -2271,6 +2274,44 @@
     }
 
     // Wave AS item 2 (Q2): how job descriptions work, and a reminder to instructors.
+    function buildJobDescriptionTableHtml(d) {
+      const appUrl = (d && d.appUrl) || '';
+      const cid = String((d && d.cycle && d.cycle.Cycle_ID) || '').trim();
+      const wbUrl = workbenchUrl(appUrl, cid) + '#jds';
+      const allRows = Array.isArray(d && d.jobDescriptionRows) ? d.jobDescriptionRows : [];
+      const qFilter = WORKFLOW_QUARTER_FILTER && WORKFLOW_QUARTER_FILTER !== 'ALL' ? String(WORKFLOW_QUARTER_FILTER).toUpperCase() : '';
+      const rows = qFilter ? allRows.filter(r => String(r.quarter || '').toUpperCase() === qFilter) : allRows;
+      const doneCnt = rows.filter(r => r.jdStatus === 'COMPLETED' || r.jdStatus === 'SIGNED').length;
+      const rowsHtml = rows.map(r => {
+        const st = String(r.jdStatus || 'NOT_SENT').toUpperCase();
+        const stCls = (st === 'COMPLETED' || st === 'SIGNED') ? 'tag ok' : (st === 'TA_REVIEW_PENDING' || st === 'INSTRUCTOR_PENDING' ? 'tag in-progress' : 'tag');
+        const taCell = r.taEmail ? studentProfileLink(r.taName || r.taEmail, r.taEmail, appUrl) : esc(r.taName || '—');
+        const safePdf = safeHref(r.pdfUrl);
+        const docCell = safePdf
+          ? '<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(safePdf) + '">Signed PDF ↗</a>'
+          : '<a target="_blank" rel="noopener" class="portal-link" href="' + esc(wbUrl) + '">Workbench ↗</a>';
+        return '<tr>' +
+          '<td>' + taCell + '</td>' +
+          '<td><strong>' + esc(r.courseCode || '—') + '</strong> <span class="muted">' + esc(r.quarter || '') + '</span></td>' +
+          '<td>' + esc(r.instructorName || '—') + '</td>' +
+          '<td><span class="' + stCls + '">' + esc(statusWords(st)) + '</span></td>' +
+          '<td>' + docCell + '</td>' +
+        '</tr>';
+      }).join('');
+      return '<div class="task-tool-card" id="subJobDescriptionsTable">' +
+        '<div class="task-tool-hdr">' +
+          '<span class="task-tool-title">TA Job Descriptions' + (qFilter ? (' — ' + esc(WORKFLOW_QUARTER_FILTER)) : '') + '</span>' +
+          '<span class="tag' + (rows.length > 0 && doneCnt >= rows.length ? ' ok' : '') + '">' + doneCnt + ' / ' + rows.length + ' completed</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto">' +
+          '<table class="mini-table" id="q2JobDescTable">' +
+            '<thead><tr><th>TA</th><th>Course</th><th>Instructor</th><th>Status</th><th>Document</th></tr></thead>' +
+            '<tbody>' + (rowsHtml || '<tr><td colspan="5" class="muted">No confirmed TA assignments for this quarter yet.</td></tr>') + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+    }
+
     function buildJobDescriptionToolsHtml(d) {
       const draftText = [
         'Subject: Please complete the TA job description for your course',
@@ -2284,15 +2325,18 @@
         'If you cannot find your link, reply to this email and I will send it again.',
         ''
       ].concat(launchSignatureLines(d)).join('\n');
-      return buildAnnouncementCardHtml({
-        cardId: 'subJobDescriptionReminder',
-        title: 'Remind Instructors About TA Job Descriptions',
-        help: 'When a TA accepts a course assignment, the instructor is emailed a personal link to the TA Job Description form. The instructor fills it in, the TA signs it, and both get a PDF. The list above shows who each one is waiting for. Send a link again from the Workbench, or send this reminder.',
-        draftId: 'jobDescriptionDraft',
-        msgId: 'jobDescriptionDraftMsg',
-        draftLabel: 'Copy-ready reminder to instructors',
-        draftText: draftText
-      });
+      return '<div class="task-tools-stack">' +
+        (typeof buildJobDescriptionTableHtml === 'function' ? buildJobDescriptionTableHtml(d) : '') +
+        buildAnnouncementCardHtml({
+          cardId: 'subJobDescriptionReminder',
+          title: 'Remind Instructors About TA Job Descriptions',
+          help: 'When a TA accepts a course assignment, the instructor is emailed a personal link to the TA Job Description form. The instructor fills it in, the TA signs it, and both get a PDF. The list above shows who each one is waiting for. Send a link again from the Workbench, or send this reminder.',
+          draftId: 'jobDescriptionDraft',
+          msgId: 'jobDescriptionDraftMsg',
+          draftLabel: 'Copy-ready reminder to instructors',
+          draftText: draftText
+        }) +
+      '</div>';
     }
 
     function buildStep3ToolsHtml(d) {
@@ -2623,7 +2667,7 @@
         ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--primary)">Preview proposed assignments (' + Number(sm.proposedSlotCount || res.previewSlots.length) + ' total; showing first ' + res.previewSlots.length + ')</summary>' +
             '<div style="overflow-x:auto;margin-top:6px"><table class="mini-table"><thead><tr><th>Quarter</th><th>Course</th><th>Slot</th><th>Proposed TA</th><th>Funding</th><th>Strength</th></tr></thead><tbody>' +
               res.previewSlots.map(p =>
-                '<tr><td>' + esc(p.quarter) + '</td><td><strong>' + esc(p.course) + '</strong></td><td>#' + esc(p.slotIndex) + '</td><td>' + esc(p.taName || p.taEmail) + '</td><td>' + esc(p.funded || 'No') + '</td><td>' + esc(p.strength || '—') + '</td></tr>'
+                '<tr><td>' + esc(p.quarter) + '</td><td><strong>' + esc(p.course) + '</strong></td><td>#' + esc(p.slotIndex) + '</td><td>' + (p.taEmail ? studentProfileLink(p.taName || p.taEmail, p.taEmail, (DASH && DASH.appUrl) || '') : esc(p.taName || '—')) + '</td><td>' + esc(p.funded || 'No') + '</td><td>' + esc(p.strength || '—') + '</td></tr>'
               ).join('') +
             '</tbody></table></div></details>'
         : '';
@@ -2984,7 +3028,7 @@
                       '<td><code>' + esc(eid) + '</code></td>' +
                       '<td><strong>' + esc(row.courseCode || row.Course_Code || '') + '</strong> <span class="muted">' + esc(row.term || row.Term || '') + '</span></td>' +
                       '<td>' + esc(row.profName || row.Prof_Name || '—') + '</td>' +
-                      '<td>' + esc(row.taName || row.TA_Name || '—') + '</td>' +
+                      '<td>' + ((row.taEmail || row.TA_Email) ? studentProfileLink(row.taName || row.TA_Name || row.taEmail || row.TA_Email, row.taEmail || row.TA_Email, (d && d.appUrl) || '') : esc(row.taName || row.TA_Name || '—')) + '</td>' +
                       '<td><span class="tag' + (st === 'COMPLETED' ? ' ok' : '') + '">' + esc(statusWords(st)) + '</span></td>' +
                       '<td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' + (actParts.length ? actParts.join(' ') : '<span class="muted">Ready to launch</span>') + '</td>' +
                     '</tr>';
@@ -3048,7 +3092,7 @@
                       '<td><code>' + esc(eid || 'Pending') + '</code></td>' +
                       '<td><strong>' + esc(row.courseCode || '') + '</strong> <span class="muted">' + esc(row.term || '') + '</span></td>' +
                       '<td>' + esc(row.profName || row.profEmail || '—') + '</td>' +
-                      '<td>' + esc(row.taName || row.taEmail || '—') + '</td>' +
+                      '<td>' + ((row.taEmail || row.TA_Email) ? studentProfileLink(row.taName || row.taEmail || row.TA_Email, row.taEmail || row.TA_Email, (d && d.appUrl) || '') : esc(row.taName || row.taEmail || '—')) + '</td>' +
                       '<td><span class="tag' + (st === 'COMPLETED' ? ' ok' : (canRemind ? ' in-progress' : '')) + '">' + esc(statusWords(st)) + '</span></td>' +
                       '<td class="muted">' + esc(tsLabel) + '</td>' +
                       '<td class="num">' + Number(row.reminderCount || 0) + '</td>' +
@@ -3134,17 +3178,61 @@
       return '▶ Send Mid-Quarter Check-In Invites (' + n + ' ' + taWord + ') <span class="fresh-meta">· ' + esc(freshnessLabel || 'never updated') + '</span>';
     }
 
+    function buildMidQuarterTableRowsHtml(d, qVal) {
+      const appUrl = (d && d.appUrl) || '';
+      const cid = String((d && d.cycle && d.cycle.Cycle_ID) || '').trim();
+      const wbUrl = workbenchUrl(appUrl, cid) + '#checkins';
+      const tbl = (d && d.midQuarterCheckInTable) || { allowed: true, rows: [] };
+      if (tbl.allowed === false) {
+        return { allowed: false, total: Number(tbl.totalActive || 0), done: 0, html: '' };
+      }
+      const allRows = Array.isArray(tbl.rows) ? tbl.rows : [];
+      const qSel = String(qVal || 'ALL').trim().toUpperCase();
+      const qBar = WORKFLOW_QUARTER_FILTER && WORKFLOW_QUARTER_FILTER !== 'ALL' ? String(WORKFLOW_QUARTER_FILTER).toUpperCase() : '';
+      const activeQ = (qSel && qSel !== 'ALL') ? qSel : qBar;
+      const rows = activeQ ? allRows.filter(r => String(r.quarter || '').toUpperCase() === activeQ) : allRows;
+      const done = rows.filter(r => r.status === 'SUBMITTED' || r.status === 'REVIEWED').length;
+      const stLabels = { REVIEWED: 'Reviewed', SUBMITTED: 'Submitted', INVITED: 'Invited', NOT_SENT: 'Not sent' };
+      const rowsHtml = rows.map(r => {
+        const st = String(r.status || 'NOT_SENT').toUpperCase();
+        const stCls = (st === 'REVIEWED' || st === 'SUBMITTED') ? 'tag ok' : (st === 'INVITED' ? 'tag in-progress' : 'tag');
+        const taCell = r.taEmail ? studentProfileLink(r.taName || r.taEmail, r.taEmail, appUrl) : esc(r.taName || '—');
+        const chatCell = r.wantsChat ? '<span class="tag alert">Requested</span>' : '<span class="muted">—</span>';
+        const tsCell = r.timesheetConfirmed ? '<span style="color:var(--ok);font-weight:600">Confirmed</span>' : '<span class="muted">—</span>';
+        return '<tr>' +
+          '<td>' + taCell + '</td>' +
+          '<td><strong>' + esc(r.courseCode || '—') + '</strong> <span class="muted">' + esc(r.quarter || '') + '</span></td>' +
+          '<td><span class="' + stCls + '">' + esc(stLabels[st] || statusWords(st)) + '</span></td>' +
+          '<td>' + chatCell + '</td>' +
+          '<td>' + tsCell + '</td>' +
+          '<td><a target="_blank" rel="noopener" class="portal-link" href="' + esc(wbUrl) + '">Workbench ↗</a></td>' +
+        '</tr>';
+      }).join('');
+      return { allowed: true, total: rows.length, done: done, html: rowsHtml };
+    }
+
     function onMqInviteQuarterChange(qVal) {
       const q = String(qVal || 'ALL').trim();
       UI_CACHE.mqSelectedQuarter = q;
       const btn = document.getElementById('sendMqInvitesBtn');
-      if (!btn || !DASH) return;
-      const tasks = (DASH.metrics && DASH.metrics.tasks) || [];
-      const tk = tasks.find(x => x && x.key === 'midQuarterCheckIn');
-      const cnt = getMidQuarterPendingCount(tk, q);
-      const fr = DASH.freshness || {};
-      btn.innerHTML = formatMqInviteBtnInner(cnt, fr.midQuarterCheckInLabel || 'never updated');
-      btn.disabled = cnt === 0;
+      if (btn && DASH) {
+        const tasks = (DASH.metrics && DASH.metrics.tasks) || [];
+        const tk = tasks.find(x => x && x.key === 'midQuarterCheckIn');
+        const cnt = getMidQuarterPendingCount(tk, q);
+        const fr = DASH.freshness || {};
+        btn.innerHTML = formatMqInviteBtnInner(cnt, fr.midQuarterCheckInLabel || 'never updated');
+        btn.disabled = cnt === 0;
+      }
+      const tb = document.getElementById('q3MidQuarterTableBody');
+      const badge = document.getElementById('q3MidQuarterBadge');
+      if (tb && DASH) {
+        const res = buildMidQuarterTableRowsHtml(DASH, q);
+        tb.innerHTML = res.html || '<tr><td colspan="6" class="muted">No active TA assignments in this quarter yet.</td></tr>';
+        if (badge) {
+          badge.className = 'tag' + (res.total > 0 && res.done >= res.total ? ' ok' : '');
+          badge.textContent = res.done + ' / ' + res.total + ' submitted';
+        }
+      }
     }
 
     function resetMidQuarterTemplate() {
@@ -3164,7 +3252,25 @@
       const tpl = getDefaultMidQuarterTemplate(d);
       const subjVal = UI_CACHE.mqCustomSubject !== null ? UI_CACHE.mqCustomSubject : (tpl.subjectTemplate || '');
       const bodyVal = UI_CACHE.mqCustomBody !== null ? UI_CACHE.mqCustomBody : (tpl.bodyTemplate || '');
+      const selQ = UI_CACHE.mqSelectedQuarter || 'ALL';
+      const q3Res = buildMidQuarterTableRowsHtml(d, selQ);
+      const q3CardHtml = q3Res.allowed === false
+        ? '<div class="task-tool-card" id="subMidQuarterResults"><div class="task-tool-hdr"><span class="task-tool-title">Mid-Quarter TA Check-In Results</span></div><p class="muted" style="margin:0">Individual TA check-in rows are visible only to the Graduate Program Coordinator and the Graduate Program Advisor.</p></div>'
+        : '<div class="task-tool-card" id="subMidQuarterResults">' +
+            '<div class="task-tool-hdr">' +
+              '<span class="task-tool-title">Mid-Quarter TA Check-In Results (' + esc(yearName(cid)) + ')</span>' +
+              '<span id="q3MidQuarterBadge" class="tag' + (q3Res.total > 0 && q3Res.done >= q3Res.total ? ' ok' : '') + '">' + q3Res.done + ' / ' + q3Res.total + ' submitted</span>' +
+            '</div>' +
+            '<p class="muted" style="margin:0 0 6px">One row per TA. Private written responses stay on the Workbench Mid-Quarter Check-Ins tab.</p>' +
+            '<div style="overflow-x:auto">' +
+              '<table class="mini-table" id="q3MidQuarterTable">' +
+                '<thead><tr><th>TA</th><th>Course</th><th>Status</th><th>Chat Requested</th><th>Timesheet</th><th>Action</th></tr></thead>' +
+                '<tbody id="q3MidQuarterTableBody">' + (q3Res.html || '<tr><td colspan="6" class="muted">No active TA assignments for this quarter yet.</td></tr>') + '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</div>';
       return '<div class="task-tools-stack">' +
+        q3CardHtml +
         '<div class="task-tool-card" id="subMidQuarterEmail">' +
           '<div class="task-tool-hdr">' +
             '<span class="task-tool-title">Editable Mid-Quarter TA Check-In Invitation Email (' + esc(yearName(cid)) + ')</span>' +
@@ -3241,12 +3347,9 @@
         const progSub = [r.program, r.subfield].filter(Boolean).join(' · ') || '—';
         const typeLbl = reviewTypeLabels[String(r.type || 'ANNUAL').toUpperCase()] || (r.type || 'Annual');
         const fullRevUrl = reviewHrefFor(r);
-        const stuNameCell = fullRevUrl
-          ? ('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(fullRevUrl) + '"' + tipAttrs('Open the full Annual Review page for ' + (r.studentName || r.studentEmail || 'this student') + '.') + '>' + esc(r.studentName || r.studentEmail || '—') + ' ↗</a>' +
-              (r.studentEmail ? ('<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>') : ''))
-          : (r.studentEmail
-              ? (studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>')
-              : esc(r.studentName || '—'));
+        const stuNameCell = r.studentEmail
+          ? (studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, appUrl) + '<div class="muted" style="font-size:11px">' + esc(r.studentEmail) + '</div>')
+          : esc(r.studentName || '—');
         const actionCell = fullRevUrl
           ? ('<a target="_blank" rel="noopener noreferrer" class="portal-link" href="' + esc(fullRevUrl) + '"' + tipAttrs('Open full review on the Annual Review page in a new tab.') + '>Open Review ↗</a>')
           : '<span class="muted">—</span>';
@@ -3472,7 +3575,7 @@
       const resolvedHtml = resolved.length
         ? '<div class="preview-box" id="advisorAuditResolvedBox" style="border-left-color:var(--ok);background:#EEF7F1;margin-top:8px">' +
             '<strong>Resolved in MyGrad since last audit (' + resolved.length + '):</strong> ' +
-            resolved.map(r => esc(r.name || r.email)).join(', ') +
+            resolved.map(r => r.email ? studentProfileLink(r.name || r.email, r.email, appUrl) : esc(r.name || '—')).join(', ') +
           '</div>'
         : '';
 

@@ -280,9 +280,9 @@ All three systems share the same UW data protection, user-experience, and perfor
 
 Install [Node.js](https://nodejs.org) and [clasp](https://developers.google.com/apps-script/guides/clasp) (`npm install -g @google/clasp`), sign in with `clasp login` under the owner's UW Google account, and enable the Apps Script API at <https://script.google.com/home/usersettings>.
 
-### Running All Local Tests (85 Suites)
+### Running All Local Tests (86 Suites)
 
-Run all 61 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
+Run all 62 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
 
 ``` bash
 for f in grad-students/ta-allocation-workflow/app/tests/*.test.js; do node "$f"; done
@@ -297,9 +297,9 @@ Always update the existing canonical deployment ID in-place so the `/exec` URL n
 
 | Workflow | Working Directory | Pushed Files | Live Version | Canonical Deployment ID (`-i`) | Command |
 |----|----|----|----|----|----|
-| **TA Allocation** | `grad-students/ta-allocation-workflow/app` *(push via staging minifier)* | 36 (`23 .gs`, `12 .html`, `appsscript.json`) | `@90` *(minified)* | `AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp` | `node grad-students/ta-allocation-workflow/scripts/clasp-push-minified.js --push` then (in `grad-students/ta-allocation-workflow/app`) `clasp deploy -i AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp --description "Release note"` |
+| **TA Allocation** | `grad-students/ta-allocation-workflow/app` *(push via staging minifier)* | 36 (`23 .gs`, `12 .html`, `appsscript.json`) | `@91` *(minified)* | `AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp` | `node grad-students/ta-allocation-workflow/scripts/clasp-push-minified.js --push` then (in `grad-students/ta-allocation-workflow/app`) `clasp deploy -i AKfycbwKZW48s8OqYh0rdrCTe8EoPtHNiaRSir3RiJhn5n0voSCDiatkVEqMrkg_gQyqUTJp --description "Release note"` |
 | **TA Evaluation** | `grad-students/ta-evaluation-workflow` | 16 (`12 .gs`, `3 .html`, `appsscript.json`) | `@33` | `AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2` | `clasp push --force && clasp deploy -i AKfycbxjtb3CKSgW2YnCkNa_Zk6EZVxs8Ddk38JWuTUu6puNs6BTcA6dnmD42dzKQYR4LXD2 --description "Release note"` |
-| **Graduate Review** | `grad-students/grad-progress-review-workflow/app` | 36 (`25 .gs`, `10 .html`, `appsscript.json`) | `@72` | `AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn` | `clasp push --force && clasp deploy -i AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn --description "Release note"` |
+| **Graduate Review** | `grad-students/grad-progress-review-workflow/app` | 36 (`25 .gs`, `10 .html`, `appsscript.json`) | `@73` | `AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn` | `clasp push --force && clasp deploy -i AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn --description "Release note"` |
 
 ### Cross-App Parity Rules (Tested Automatically)
 

@@ -3537,6 +3537,93 @@ function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
  * Course feedback (Q4) and the annual review (A7) are not listed here: Launch cannot apply
  * Graduate Review's recusal rule, so those two get a count and a link in attachLaunchOutstanding_.
  */
+/**
+ * Wave BC: Pure builder for the compact Q2 Job Descriptions unfold table on MyAnthGrad
+ * (one row per active/confirmed TA assignment; zero extra sheet reads).
+ */
+function buildLaunchJobDescriptionRows_(assignments, cycleId) {
+  const cid = String(cycleId || '').trim();
+  const activeStatuses = ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'];
+  return (assignments || [])
+    .filter(function (a) {
+      if (!a) return false;
+      if (cid && a.Cycle_ID && String(a.Cycle_ID).trim() !== cid) return false;
+      return activeStatuses.indexOf(String(a.Assignment_Status || '').toUpperCase().trim()) !== -1;
+    })
+    .map(function (a) {
+      const jdSt = String(a.Job_Desc_Status || '').toUpperCase().trim() || 'NOT_SENT';
+      return {
+        assignmentId: String(a.Assignment_ID || '').trim(),
+        taName: String(a.TA_Name || a.TA_Email || '').trim(),
+        taEmail: String(a.TA_Email || '').trim().toLowerCase(),
+        courseCode: String(a.Course_Code || '').trim(),
+        quarter: String(a.Quarter || '').trim(),
+        instructorName: String(a.Instructor_Name || a.Instructor_Email || '').trim(),
+        jdStatus: jdSt,
+        pdfUrl: String(a.Job_Desc_PDF_URL || '').trim()
+      };
+    })
+    .sort(function (a, b) {
+      return (a.quarter || '').localeCompare(b.quarter || '') ||
+        (a.taName || '').localeCompare(b.taName || '') ||
+        (a.courseCode || '').localeCompare(b.courseCode || '');
+    });
+}
+
+/**
+ * Wave BC: Pure builder for the compact Q3 Mid-Quarter TA Check-In results table on MyAnthGrad
+ * (one row per active TA; honors canSeeCheckInNames privacy boundary and never ships free-text prose).
+ */
+function buildLaunchMidQuarterRows_(assignments, checkIns, cycleId, canSeeCheckInNames) {
+  const cid = String(cycleId || '').trim();
+  const activeStatuses = ['OFFER_SENT', 'CHANGE_SENT', 'ACCEPTED', 'ACTIVE', 'COMPLETED'];
+  const activeAsgs = (assignments || []).filter(function (a) {
+    if (!a) return false;
+    if (cid && a.Cycle_ID && String(a.Cycle_ID).trim() !== cid) return false;
+    return activeStatuses.indexOf(String(a.Assignment_Status || '').toUpperCase().trim()) !== -1;
+  });
+  if (!canSeeCheckInNames) {
+    return { allowed: false, totalActive: activeAsgs.length, rows: [] };
+  }
+  const byAsg = {};
+  (checkIns || []).forEach(function (ci) {
+    if (!ci) return;
+    if (cid && ci.Cycle_ID && String(ci.Cycle_ID).trim() !== cid) return;
+    const aid = String(ci.Assignment_ID || '').trim();
+    if (aid) byAsg[aid] = ci;
+  });
+  const rows = activeAsgs.map(function (a) {
+    const aid = String(a.Assignment_ID || '').trim();
+    const ci = byAsg[aid] || null;
+    const rawSt = ci ? String(ci.Status || '').toUpperCase().trim() : '';
+    let st = 'NOT_SENT';
+    if (rawSt === 'REVIEWED') st = 'REVIEWED';
+    else if (rawSt === 'SUBMITTED' || (ci && String(ci.Submitted_At || '').trim())) st = 'SUBMITTED';
+    else if (rawSt === 'INVITED' || (ci && (String(ci.Invited_At || '').trim() || String(ci.Token || '').trim()))) st = 'INVITED';
+    const wantsRaw = ci ? String(ci.Wants_GPC_CheckIn || '').toUpperCase().trim() : '';
+    const wantsChat = wantsRaw === 'YES' || wantsRaw === 'TRUE' || wantsRaw === '1';
+    const tsConfirmed = Boolean(ci && (String(ci.Timesheet_Source || '').trim() || String(ci.Timesheet_File_ID || '').trim() || (st === 'SUBMITTED' || st === 'REVIEWED') && String(ci.Timesheet_URL || '').trim()));
+    return {
+      assignmentId: aid,
+      taName: String(a.TA_Name || a.TA_Email || '').trim(),
+      taEmail: String(a.TA_Email || '').trim().toLowerCase(),
+      courseCode: String(a.Course_Code || '').trim(),
+      quarter: String(a.Quarter || '').trim(),
+      instructorName: String(a.Instructor_Name || a.Instructor_Email || '').trim(),
+      status: st,
+      wantsChat: wantsChat,
+      timesheetConfirmed: tsConfirmed,
+      submittedAt: ci ? String(ci.Submitted_At || '').trim().slice(0, 10) : '',
+      invitedAt: ci ? String(ci.Invited_At || '').trim().slice(0, 10) : ''
+    };
+  }).sort(function (a, b) {
+    return (a.quarter || '').localeCompare(b.quarter || '') ||
+      (a.taName || '').localeCompare(b.taName || '') ||
+      (a.courseCode || '').localeCompare(b.courseCode || '');
+  });
+  return { allowed: true, totalActive: activeAsgs.length, rows: rows };
+}
+
 function buildLaunchOutstanding_(datasets, options) {
   const ds = datasets || {};
   const opts = options || {};
@@ -3607,6 +3694,7 @@ function buildLaunchOutstanding_(datasets, options) {
     if (upper(application.Status) !== 'DRAFT') return;
     applicationRows.push({
       who: applicantName(application),
+      studentEmail: String(application.Student_Email || '').trim().toLowerCase(),
       what: 'Application started but not submitted',
       when: onDate('last saved', application.Updated_At)
     });
@@ -3622,6 +3710,7 @@ function buildLaunchOutstanding_(datasets, options) {
     };
     applicationRows.push({
       who: applicantName(application),
+      studentEmail: String(application.Student_Email || '').trim().toLowerCase(),
       what: whatByStatus[fundingStatus],
       when: onDate('submitted', application.Submitted_At)
     });
@@ -3640,6 +3729,7 @@ function buildLaunchOutstanding_(datasets, options) {
     const isReady = status === 'READY_TO_NOTIFY' || status === 'CHANGE_PENDING';
     noticeRows.push({
       who: String(assignment.TA_Name || assignment.TA_Email || 'No TA chosen yet').trim(),
+      studentEmail: String(assignment.TA_Email || '').trim().toLowerCase(),
       what: courseOf(assignment) + ': ' + (isReady ? 'notice ready to send' : 'still a proposal'),
       when: '',
       quarter: String(assignment.Quarter || '').trim()
@@ -3660,6 +3750,7 @@ function buildLaunchOutstanding_(datasets, options) {
       : String(assignment.Instructor_Name || assignment.Instructor_Email || 'Instructor not recorded').trim();
     jobDescriptionRows.push({
       who: person,
+      studentEmail: waitingForTa ? String(assignment.TA_Email || '').trim().toLowerCase() : '',
       what: courseOf(assignment) + ': ' + (waitingForTa ? 'waiting for the TA to sign' : 'waiting for the instructor to fill it in'),
       when: onDate('last email', assignment.Last_Email_Sent_At),
       quarter: String(assignment.Quarter || '').trim()
@@ -3684,6 +3775,7 @@ function buildLaunchOutstanding_(datasets, options) {
     const wasInvited = Boolean(checkIn && (checkInStatus === 'INVITED' || String(checkIn.Invited_At || '').trim() || String(checkIn.Token || '').trim()));
     const row = {
       who: taName,
+      studentEmail: String(assignment.TA_Email || '').trim().toLowerCase(),
       what: courseOf(assignment) + ': ' + (wasInvited ? 'invited, no answer yet' : 'not invited yet'),
       when: wasInvited ? onDate('invited', checkIn.Invited_At) : '',
       quarter: String(assignment.Quarter || '').trim()
@@ -5667,6 +5759,8 @@ function buildLaunchDashboardData_(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     applicationsSummary: buildLaunchApplicationsSummary_(applications, normalizedCycle, fullCoverage, fundingLedger, incomingStudents),
+    jobDescriptionRows: buildLaunchJobDescriptionRows_(assignments, targetCycleId),
+    midQuarterCheckInTable: buildLaunchMidQuarterRows_(assignments, midQuarterCheckIns, targetCycleId, canSeeCheckInNames),
     metrics: payloadMetrics,
     annualOffers: payloadMetrics.annualOffers,
     advisorAudit: advisorAudit,
@@ -7010,6 +7104,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildGradReviewLaunchMetrics_,
     buildGradReviewLinks_,
     buildLaunchApplicationsSummary_,
+    buildLaunchJobDescriptionRows_,
+    buildLaunchMidQuarterRows_,
+    buildLaunchOutstanding_,
     buildLaunchAnnualOffersSummary_,
     buildLaunchStageMetrics_,
     computeAcademicQuarterStatus_,

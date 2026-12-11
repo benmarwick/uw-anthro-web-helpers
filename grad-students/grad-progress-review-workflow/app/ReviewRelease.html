@@ -468,10 +468,19 @@
 
   var REL_SECTION_RENDERED = {};
 
+  function studentProfileLinkHtml(name, email) {
+    var lbl = esc(name || email || '');
+    var em = String(email || '').trim().toLowerCase();
+    var taBase = String((DATA && DATA.taAppUrl) || '').trim().replace(/\/+$/, '');
+    if (!em || !/^https:\/\//i.test(taBase)) return lbl;
+    var href = taBase + '?view=student-profile&email=' + encodeURIComponent(em);
+    return '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-decoration-color:rgba(75,46,131,.45)" data-tip="Open Student Profile for ' + lbl + '">' + lbl + '</a>';
+  }
+
   function renderFollowupsSection(d) {
     if (!d) return;
     document.getElementById('followups').innerHTML = (d.followups || []).length ? d.followups.map(function (f) {
-      return '<div class="card"><h3 style="margin-top:0">' + esc(f.student) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
+      return '<div class="card"><h3 style="margin-top:0">' + studentProfileLinkHtml(f.student, f.studentEmail) + ' · ' + esc(f.course) + (f.overdue ? ' <span class="pill bad">Overdue</span>' : '') + '</h3><p>' + nl2br(f.note) + '</p><p class="muted">Day ' + esc(f.day) + ' · talk with the student by ' + esc(f.deadline) + '</p>' +
         '<div class="grid2"><div><label for="o_' + esc(f.id) + '">Outcome</label><select id="o_' + esc(f.id) + '" data-outcome="' + esc(f.id) + '"><option value="">Choose…</option><option>Discussed</option><option>Support arranged</option><option>Raised as an interim check-in</option></select></div>' +
         '<div><label for="d_' + esc(f.id) + '">Date of the conversation</label><input type="date" id="d_' + esc(f.id) + '"></div></div>' +
         '<label class="radio"><input type="checkbox" id="i_' + esc(f.id) + '" disabled> Create the interim check-in now <span class="uw-help-dot" tabindex="0" data-tip="Available only when Outcome is &quot;Raised as an interim check-in&quot;. Immediately creates an Interim Check-In review record and notifies the student/advisor.">?</span></label>' +
@@ -500,7 +509,7 @@
           '<label for="urr_' + esc(r.id) + '">Reason (required, min 5 characters)</label><input type="text" id="urr_' + esc(r.id) + '" placeholder="Explain why this record is being un-released">' +
           '<button type="button" class="btn-danger" data-unrelease-record="' + esc(r.id) + '">Un-release record</button></details>';
       }
-      return '<div class="card"><h3 style="margin-top:0">' + esc(r.student) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
+      return '<div class="card"><h3 style="margin-top:0">' + studentProfileLinkHtml(r.student, r.studentEmail) + ' · ' + esc(r.year) + (r.released ? (r.pdfFileId ? ' <span class="pill ok">Released</span>' : ' <span class="pill bad">Released · PDF missing</span>') : '') + '</h3><p>' + esc(r.coverage) + '</p>' +
         '<label for="s_' + esc(r.id) + '">Synthesis (optional, 2 to 4 sentences on patterns across courses; written by you, without AI drafting). Note any next steps from different instructors that conflict.</label>' +
         '<textarea id="s_' + esc(r.id) + '"' + dis + '>' + esc(r.synthesis) + '</textarea>' +
         '<button type="button" class="btn-action" data-syn="' + esc(r.id) + '"' + dis + '>Save</button>' +
@@ -679,7 +688,7 @@
         ? ' data-tip="This comment was returned to the instructor and remained unrevised on release day, so it was shared with the student only (not the advisor or PDF)."'
         : '';
       return '<div class="card" data-comment-id="' + esc(c.id) + '" data-comment-cat="' + esc(commentCategory(c)) + '">' +
-        '<h3 style="margin-top:0">' + esc(c.student) + ' · ' + esc(c.course) + ' <span class="' + pillCls + '"' + studentOnlyTip + '>' + esc(label) + '</span></h3>' +
+        '<h3 style="margin-top:0">' + studentProfileLinkHtml(c.student, c.studentEmail) + ' · ' + esc(c.course) + ' <span class="' + pillCls + '"' + studentOnlyTip + '>' + esc(label) + '</span></h3>' +
         '<p class="muted" style="margin:2px 0 8px">' + esc(c.instructors) + (c.subfield ? ' · ' + esc(c.subfield) : '') + '</p>' +
         (c.contact === 'enough'
           ? '<p style="margin:4px 0"><span class="pill">Written: ' + esc(c.written) + '</span><span class="pill">Discussion: ' + esc(c.discussion) + '</span><span class="pill">Literature: ' + esc(c.literature) + '</span></p><p><strong>Did well:</strong> ' + nl2br(c.strength) + '</p><p><strong>Next step:</strong> ' + nl2br(c.nextStep) + '</p>'

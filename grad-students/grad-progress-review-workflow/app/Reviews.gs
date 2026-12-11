@@ -687,7 +687,7 @@ function programViewData(subfield) {
         });
       }
       return {
-        reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, subfield: s.Subfield || '',
+        reviewId: r.Review_ID, type: r.Type, program: r.Program, student: s.Name || r.Student_Email, studentEmail: normEmail_(r.Student_Email), subfield: s.Subfield || '',
         year: yearInProgram_(s.Entry_Quarter, quarterForDate_(today)), status: r.Status, escalatedFrom: r.Escalated_From || '',
         due: r.Due_Date || '', stageStarted: r.Stage_Started || '', reminderCount: Number(r.Reminder_Count || 0),
         lastReminder: r.Last_Reminder || '', skippedStage: r.Skipped_Stage || '',

@@ -1314,7 +1314,7 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
 
 ------------------------------------------------------------------------
 
-## Wave BC tasks (Planned, added 2026-12-10)
+## Wave BC tasks (DEPLOYED LIVE 2026-12-10: TA Allocation `@91` minified, Graduate Review `@73`; 86/86 test suites passing + Chrome visual check complete)
 
 1. **Simple Q3 Mid-Quarter TA Check-In results table on MyAnthGrad (one row per student, like Q5):**
    - Reuse the `Mid_Quarter_CheckIns` rows already loaded in `LaunchService.gs`'s single `batchGet` (zero extra sheet reads) to render a compact, quarter-filtered results table right inside the `Q3` unfold on `LaunchPage.html` (above the invite editor).
@@ -1332,6 +1332,3 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
    - Add a compact one-row-per-TA table inside the `Q2` unfold on `LaunchPage.html` (zero extra sheet reads; filtered by quarter): **TA** *(profile link)* · **Course** · **Instructor** · **Status** (`Completed` / `Awaiting TA` / `Awaiting Instructor` / `Not sent`) · **Document** (`Signed PDF ↗` or Workbench link).
 4. **Extend "every student name links to their profile" to Workbench & Graduate Review:**
    - Link remaining plain-text student names on **Workbench** (`WorkbenchPage.html`, e.g., TA Evaluations tab and Course Fill ranked pool) and on **Graduate Review** (`ReviewRelease.html` and `Program.html` student cards) directly to their TA Allocation Student Profile (`?view=student-profile&email=...`).
-5. **Weekly Monday Digest Email (quiet when empty) & Printable GPC/GPA Handoff Guide:**
-   - Add an optional Monday-morning scheduled digest helper (`sendWeeklyStaffDigest_()` with install/remove trigger menu item, respecting Safe Mode) emailing the GPC and Graduate Program Advisor a single calm plain-English summary **only when actionable items exist** (unverified funding letters, overdue Job Descriptions, open Advising To-Dos, upcoming quarter deadlines — completely silent when nothing is due).
-   - Add a clean, printable **GPC & GPA Handoff Checklist** (in-app drawer/section or dedicated guide in `grad-students/README.md`) covering identity settings, Drive folder ownership, and bookmarklet setup so a future coordinator or advisor can take over in 10 minutes.

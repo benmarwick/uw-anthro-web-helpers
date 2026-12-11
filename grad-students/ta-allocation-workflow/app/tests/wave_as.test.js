@@ -501,20 +501,20 @@ test('AS2: the outstanding lists name who is waiting, on what, and since when', 
     { who: 'No lead instructor listed', what: 'ARCHY 205: not reviewed by an instructor yet', when: '' }
   ]);
   assert.deepStrictEqual(lists.applicationsAndFunding.rows, [
-    { who: 'Student Two', what: 'Application started but not submitted', when: 'last saved 2 December 2026' },
-    { who: 'Student Three', what: 'Funding letter needs checking', when: 'submitted 3 December 2026' }
+    { who: 'Student Two', studentEmail: 'two@uw.edu', what: 'Application started but not submitted', when: 'last saved 2 December 2026' },
+    { who: 'Student Three', studentEmail: 'three@uw.edu', what: 'Funding letter needs checking', when: 'submitted 3 December 2026' }
   ]);
   assert.deepStrictEqual(lists.quarterlyCourseNotices.rows, [
-    { who: 'Student Six', what: 'WIN27 ANTH 101: notice ready to send', when: '', quarter: 'WIN27' },
-    { who: 'No TA chosen yet', what: 'WIN27 BIO A 201: still a proposal', when: '', quarter: 'WIN27' }
+    { who: 'Student Six', studentEmail: '', what: 'WIN27 ANTH 101: notice ready to send', when: '', quarter: 'WIN27' },
+    { who: 'No TA chosen yet', studentEmail: '', what: 'WIN27 BIO A 201: still a proposal', when: '', quarter: 'WIN27' }
   ]);
   assert.deepStrictEqual(lists.jobDescriptions.rows, [
-    { who: 'Student One', what: 'AUT26 ANTH 101: waiting for the TA to sign', when: 'last email 20 September 2026', quarter: 'AUT26' },
-    { who: 'Prof B', what: 'AUT26 ARCHY 205: waiting for the instructor to fill it in', when: '', quarter: 'AUT26' }
+    { who: 'Student One', studentEmail: '', what: 'AUT26 ANTH 101: waiting for the TA to sign', when: 'last email 20 September 2026', quarter: 'AUT26' },
+    { who: 'Prof B', studentEmail: '', what: 'AUT26 ARCHY 205: waiting for the instructor to fill it in', when: '', quarter: 'AUT26' }
   ]);
   assert.deepStrictEqual(lists.midQuarterCheckIn.rows, [
-    { who: 'Student One', what: 'AUT26 ANTH 101: invited, no answer yet', when: 'invited 28 October 2026', quarter: 'AUT26' },
-    { who: 'Student Five', what: 'AUT26 ARCHY 205: not invited yet', when: '', quarter: 'AUT26' }
+    { who: 'Student One', studentEmail: '', what: 'AUT26 ANTH 101: invited, no answer yet', when: 'invited 28 October 2026', quarter: 'AUT26' },
+    { who: 'Student Five', studentEmail: '', what: 'AUT26 ARCHY 205: not invited yet', when: '', quarter: 'AUT26' }
   ]);
   assert.strictEqual(lists.midQuarterCheckIn.note, '');
 });

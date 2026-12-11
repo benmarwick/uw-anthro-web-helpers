@@ -2235,7 +2235,7 @@
           '<td><strong>' + esc(eid) + '</strong></td>' +
           '<td>' + esc(r.courseCode || '') + '<br><span class="muted">' + esc(r.term || '') + '</span></td>' +
           '<td>' + esc(r.profName || '—') + (r.profEmail ? ('<br><span class="muted">' + esc(r.profEmail) + '</span>') : '') + '</td>' +
-          '<td>' + esc(r.taName || '—') + (r.taEmail ? ('<br><span class="muted">' + esc(r.taEmail) + '</span>') : '') + '</td>' +
+          '<td>' + studentProfileLink(r.taName || r.taEmail || '—', r.taEmail, false) + (r.taEmail ? ('<br><span class="muted">' + esc(r.taEmail) + '</span>') : '') + '</td>' +
           '<td class="' + stClass + '">' + esc(formatEvalStatusLabel(st)) + (Number(r.reminderCount || 0) > 0 ? ('<div class="muted">' + esc(plural(Number(r.reminderCount), 'reminder', 'reminders')) + '</div>') : '') + '</td>' +
           '<td>' + (tsDone ? '<span class="tag ok">Confirmed</span>' : '<span class="muted">—</span>') + '</td>' +
           '<td style="white-space:nowrap">' + (actions.join(' ') || '<span class="muted">—</span>') + '</td>' +
@@ -2722,7 +2722,7 @@
           return '<tr data-batch-id="' + esc(a.Assignment_ID) + '">' +
             '<td><strong>' + esc(a.Course_Code) + '</strong></td>' +
             '<td>' + esc(a.Quarter) + '</td>' +
-            '<td>' + esc(a.TA_Name) + '<br><span class="muted">' + esc(a.TA_Email || '(missing)') + '</span></td>' +
+            '<td>' + studentProfileLink(a.TA_Name || a.TA_Email || '—', a.TA_Email, false) + '<br><span class="muted">' + esc(a.TA_Email || '(missing)') + '</span></td>' +
             '<td>' + esc(a.Instructor_Name || '—') + '<br><span class="muted">' + esc(a.Instructor_Email || '—') + '</span></td>' +
             '<td><select class="batch-type-sel" style="width:auto">' +
               '<option value="INITIAL"' + (!defaultChange ? ' selected' : '') + '>Initial notice</option>' +
@@ -2842,7 +2842,7 @@
           const gDisp = r.guaranteedQuarters.length ? r.guaranteedQuarters.map(formatAnnualQuarterLabel).join(', ') : 'None';
           return '<tr data-annual-email="' + esc(r.studentEmail) + '">' +
             '<td><input type="checkbox" class="annual-offer-chk" value="' + esc(r.studentEmail) + '"' + (isChecked ? ' checked' : '') + ' onchange="updateAnnualOffersModalCount()" aria-label="Include ' + esc(r.studentName) + '"></td>' +
-            '<td><strong>' + esc(r.studentName) + '</strong><br><span class="muted">' + esc(r.studentEmail) + '</span></td>' +
+            '<td>' + studentProfileLink(r.studentName || r.studentEmail, r.studentEmail, true) + '<br><span class="muted">' + esc(r.studentEmail) + '</span></td>' +
             '<td><strong>' + esc(qDisp) + '</strong></td>' +
             '<td class="muted">' + esc(gDisp) + '</td>' +
             '<td><span class="muted">' + esc(statusWords(r.offerStatus)) + '</span></td>' +
@@ -5315,7 +5315,7 @@
         const profileIcon = r.taEmail
           ? studentProfileLink('👤', r.taEmail, false, 'Open student record' + (r.taName ? (' for ' + r.taName) : ''), 'ta-icon-link')
           : '';
-        const taDisplay = '<strong>' + esc(r.taName || r.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
+        const taDisplay = studentProfileLink(r.taName || r.taEmail || '—', r.taEmail, true) + (profileIcon ? (' ' + profileIcon) : '') +
           (r.instructorName ? ('<div class="muted">Instructor: ' + esc(r.instructorName) + '</div>') : '');
 
         // Wave AP8: the server sends the TA's answers only to the Graduate Program Coordinator
@@ -5814,7 +5814,7 @@
         const profileIcon = ev.taEmail
           ? studentProfileLink('👤', ev.taEmail, false, 'Open student record' + (ev.taName ? (' for ' + ev.taName) : ''), 'ta-icon-link')
           : '';
-        const taDisplay = '<strong>' + esc(ev.taName || ev.taEmail || '—') + '</strong>' + (profileIcon ? (' ' + profileIcon) : '') +
+        const taDisplay = studentProfileLink(ev.taName || ev.taEmail || '—', ev.taEmail, true) + (profileIcon ? (' ' + profileIcon) : '') +
           (ev.profName ? ('<div class="muted">Instructor: ' + esc(ev.profName) + '</div>') : '');
 
         const ratingBadge = ev.overallRating
