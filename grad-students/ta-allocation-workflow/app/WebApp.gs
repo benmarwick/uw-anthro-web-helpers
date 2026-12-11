@@ -2268,7 +2268,11 @@ function renderTaStudentSupportHtml_(pageKey) {
  */
 function renderTaFooter_(viewName, cycleId, viewerEmail) {
   const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
-  const privacyUrl = String((settings && settings.PRIVACY_POLICY_URL) || (typeof CONFIG !== 'undefined' && CONFIG.PRIVACY_POLICY_URL) || 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/ta-allocation-workflow/README.md#privacy-policy').trim();
+  const canonicalPrivacyUrl = 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy';
+  const rawPrivacyUrl = String((settings && settings.PRIVACY_POLICY_URL) || (typeof CONFIG !== 'undefined' && CONFIG.PRIVACY_POLICY_URL) || canonicalPrivacyUrl).trim();
+  const privacyUrl = /uw-anthro-web-helpers\/blob\/main\/(?:grad-students\/)?(?:ta-allocation-workflow|grad-progress-review-workflow|ta-evaluation-workflow)\/README\.md#privacy-(?:policy|notice)/i.test(rawPrivacyUrl)
+    ? canonicalPrivacyUrl
+    : rawPrivacyUrl;
   const gpcEmail = (typeof parseUwEmailList_ === 'function' ? parseUwEmailList_(settings.GPC_EMAIL || (typeof CONFIG !== 'undefined' ? CONFIG.GPC_EMAIL : ''))[0] : '') ||
     String((settings && settings.GPC_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_EMAIL) || 'bmarwick@uw.edu').trim();
   const gpcName = String((settings && settings.GPC_NAME) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_NAME) || 'the Graduate Program Coordinator').trim();

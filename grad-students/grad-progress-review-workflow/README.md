@@ -289,28 +289,4 @@ node --test "grad-students/grad-progress-review-workflow/app/tests/*.test.js"
 
 ## Privacy Notice
 
-*Last reviewed: December 10, 2026. This notice covers the Anthropology Graduate Review System (annual review of graduate students, instructor course feedback, and Advising Meeting Notes and to-dos). See [Shared Privacy, Security, UX, and Performance Baseline](../README.md#shared-privacy-security-ux-and-performance-baseline) for UW Workspace controls.*
-
-**What the system keeps:**
-
-- *For each graduate student:* annual review reports and check-ins, advisor evaluations, program ratings, letters, status actions, acknowledgements, written responses, uploaded CVs, attributed instructor course feedback, and Advising Meeting Notes and to-dos (`GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`, separated from TA Allocation Academic Student Employee (ASE) employment records).
-- *From MyGrad:* UW email, name, program, entry quarter, UW grade average, leave dates, committee flags, UW degrees, candidacy date, ANTH 800 credits, and the year's courses with grades (used only to pre-fill the student's own annual report; course feedback collects no grades).
-- *For each instructor:* name, UW email, and CEC appointment type (faculty vs. graduate student).
-- *Logs:* `Audit_Log` and `Logs` entries for imports, launches, submissions, releases, advising edits, and sent emails.
-
-**Why and legal basis:** To conduct graduate progress reviews, course feedback, and academic advising under Graduate School Policy 3.7. Records are FERPA education records classified *Confidential* by UW; every non-sole-possession note (including follow-up flags, returned comments, and Advising Meeting Notes) is open to the student on request ([UW Registrar FERPA](https://registrar.washington.edu/staff-faculty/ferpa/)). Course feedback covers course work only, not TA/RA work (covered in [TA Evaluations](../ta-evaluation-workflow/README.md)).
-
-**Who sees what:**
-
-- **Students** see their own reports, check-ins, advisor evaluations, final ratings, letters, and released course feedback (with follow-up outcomes). Internal GPC notes (follow-up notes, return reasons, calibration notes, rating-difference reasons) are not displayed in the app but remain available on FERPA request.
-- **Advisors** see their advisees' reviews and released course feedback. **Committee chairs** receive the final review PDF.
-- **Instructors** see only their own course page (shared among co-instructors), with minimal student metadata (program, subfield, year, candidacy). Unsubmitted instructor drafts in `FeedbackForm.html` autosave server-side inside UW Google Workspace (never in browser `localStorage`; any legacy browser draft keys are cleared automatically on load).
-- **GPC (or alternate for recused students)** sees all comments, reviews, and advising logs. **Subfield coordinators** see calibration summaries without free text unless opened by the GPC.
-- **"Only for the GPC"** self-report notes stay in the separate owner-only `Confidential` spreadsheet and never appear to advisors or in PDFs.
-- **Fellow students** see nothing.
-
-**Storage and cross-app access:** Records live in UW Google Workspace under the GPC's UW account; review PDFs are shared by link only with the student, advisors, committee chair, and reviewer. The Graduate Program Advisor (`agp-advisor@uw.edu`) runs Roster, manages Advising To-Dos, and can view instructor pages. The companion [TA Allocation System](../ta-allocation-workflow/README.md) (restricted to the GPC, Graduate Program Advisor, and authorized department staff) reads non-confidential `Students`, `Reviews`, `Course_Feedback`, and `Feedback_Records` tabs and reads/writes `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions` for Students profiles; it **never** opens or reads the `Confidential` spreadsheet.
-
-**Your rights, email, retention, and no AI:** Under FERPA you may inspect records within 45 days ([WAC 478-140-022](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)) and request amendments ([WAC 478-140](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)). Emails never contain reviews, ratings, comments, or letters. System logs prune after 90 days; review records are retained until deleted by the department (likely UW Student Folders series, 6 years after degree or last activity). **No AI** runs anywhere in the system.
-
-**Questions:** Contact the Graduate Program Coordinator or the Graduate Program Advisor (`agp-advisor@uw.edu`) in the Department of Anthropology.
+The unified Privacy Policy for all UW Anthropology Graduate Student Workflows (including Graduate Student Annual Reviews, Course Feedback, separated Academic Advising logs, `"Only for the GPC"` confidential isolation, FERPA rights, and retention schedules) lives in **[grad-students/README.md#privacy-policy](../README.md#privacy-policy)**.

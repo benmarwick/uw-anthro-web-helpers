@@ -252,7 +252,10 @@ function renderTaAllocEmail_(opts) {
   const primary = s.THEME_PRIMARY || '#8A5A00';
   const gpcName = s.GPC_NAME || 'Ben Marwick';
   const gpcEmail = s.GPC_EMAIL || 'bmarwick@uw.edu';
-  const privacyUrl = s.PRIVACY_POLICY_URL || CONFIG.PRIVACY_POLICY_URL;
+  const rawPrivacyUrl = String(s.PRIVACY_POLICY_URL || CONFIG.PRIVACY_POLICY_URL || '').trim();
+  const privacyUrl = /uw-anthro-web-helpers\/blob\/main\/(?:grad-students\/)?(?:ta-allocation-workflow|grad-progress-review-workflow|ta-evaluation-workflow)\/README\.md#privacy-(?:policy|notice)/i.test(rawPrivacyUrl)
+    ? 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy'
+    : rawPrivacyUrl;
 
   const text = [];
   const html = [];

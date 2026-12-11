@@ -23,7 +23,7 @@ const DEMO_URLS = {
   taBase: DEMO_HOST + '/ta',
   grBase: DEMO_HOST + '/gr',
   evalBase: DEMO_HOST + '/ta-eval-student.html',
-  privacyUrl: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#shared-privacy-security-ux-and-performance-baseline'
+  privacyUrl: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy'
 };
 
 const DEMO_STAFF = {

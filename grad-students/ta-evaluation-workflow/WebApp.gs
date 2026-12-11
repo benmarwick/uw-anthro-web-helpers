@@ -1060,7 +1060,7 @@ function renderTaEvalFooter_(pageName, refLabel) {
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   };
   const privacyUrl = String((typeof POLICY_LINKS_ !== 'undefined' && POLICY_LINKS_.privacy) ||
-    'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/ta-evaluation-workflow/README.md#privacy-policy').trim();
+    'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy').trim();
   const gpcEmail = String(cfg.ADMIN_EMAIL || 'bmarwick@uw.edu').trim();
   const gpcName = String(cfg.GPC_NAME || 'the Graduate Program Coordinator').trim();
   const safePage = String(pageName || 'TA Evaluation').trim();

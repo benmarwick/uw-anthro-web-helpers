@@ -16,7 +16,7 @@ const CONFIG = {
   ALTERNATE_EMAIL: 'csaulter@uw.edu',  // alternate reviewer for the GPC's advisees (default: department chair)
   ALERT_EMAIL: 'bmarwick@uw.edu',   // who maintains the system: receives system alerts (failed emails, trigger health, quotas)
   SUBFIELD_COORDINATORS: {},        // { 'Archaeology': 'x@uw.edu', 'Sociocultural': ..., 'Biological': ..., 'MA': ... }
-  PRIVACY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/grad-progress-review-workflow/README.md#privacy-notice',
+  PRIVACY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy',
   SURVEY_URL: '',                   // the anonymous post-cycle survey
   DEPARTMENT_DIRECTORY_URL: 'https://anthropology.washington.edu/people', // public people page; the Roster page suggests instructor emails from it ('' turns this off)
 

@@ -6,4 +6,4 @@ See also the **[Master Graduate Student Workflows Guide](../grad-students/README
 
 ## Privacy Notice
 
-The Privacy Notice for the UW Anthropology Graduate Review System has moved to **[grad-students/grad-progress-review-workflow/README.md#privacy-notice](../grad-students/grad-progress-review-workflow/README.md#privacy-notice)**.
+The Privacy Policy for all UW Anthropology Graduate Student Workflows has moved to **[grad-students/README.md#privacy-policy](../grad-students/README.md#privacy-policy)**.

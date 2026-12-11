@@ -37,7 +37,7 @@ Drive and emails it to the instructor, the TA, and `agp-advisor@uw.edu`.
   (TA Evaluations)](../ta-allocation-workflow/README.md) (pushes
   assignments, launches/reminds rows, edits `Settings` deadlines, and
   syncs signed PDFs)
-- **Privacy policy:** [Privacy Policy](#privacy-policy)
+- **Privacy policy:** [Privacy Policy](../README.md#privacy-policy)
 
 ------------------------------------------------------------------------
 
@@ -425,7 +425,7 @@ and §4 access checks above. App-specific controls:
 - **Retention:** `Logs` and finished DLQ rows auto-prune after
   `LOG_RETENTION_DAYS`. Evaluation rows, `Audit_Log`, PDFs, and time
   sheets stay until deleted by the custodian after the 6-year ASE
-  retention period ([Privacy Policy](#privacy-policy)).
+  retention period ([Privacy Policy](../README.md#privacy-policy)).
 
 ------------------------------------------------------------------------
 
@@ -628,121 +628,6 @@ For a fresh spreadsheet installation:
 
 ------------------------------------------------------------------------
 
-## Privacy Policy {#privacy-policy}
+## Privacy Policy
 
-*Last updated: December 10, 2026*
-
-This policy explains how the University of Washington (UW) Department of
-Anthropology collects, uses, shares, keeps, and protects personal
-information in the TA Evaluation System. It supplements the [UW Online
-Privacy Statement](https://www.washington.edu/online/privacy/) and
-follows the [UW Privacy Office notice
-elements](https://it.uw.edu/guides/privacy/take-action/be-transparent/provide-privacy-notice/).
-
-### Who Is Responsible
-
-The Department of Anthropology's **Graduate Program Coordinator** is
-responsible for this system and is the custodian of ASE personnel files
-under [Article 22 of the UAW ASE
-contract](https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract):
-
-> Graduate Program Advisor, Department of Anthropology, University of
-> Washington: [agp-advisor\@uw.edu](mailto:agp-advisor@uw.edu)
-
-The system runs under one UW Google account (the *system account*, set
-as `ADMIN_EMAIL`), which owns the master spreadsheet and archive folder
-and sends automated emails.
-
-### What Information the System Collects
-
-| Information | Source | Required? |
-|----|----|----|
-| Course, quarter, instructor name and UW email, TA name and UW email | Graduate Program Coordinator or synced from the companion [TA Allocation System](../ta-allocation-workflow/README.md) | Yes |
-| Instructor evaluation: basis, 30 duty ratings, strengths, concerns, feedback | Instructor | Yes |
-| Class visitation date/description and other duties | Instructor | No |
-| TA response: context, self-evaluation, looking ahead | TA | Yes |
-| TA time sheet (hours worked up to submission day, or short explanation if none) | TA | Yes |
-| Typed signature and acknowledgment at each step | Participant | Yes |
-| Signer UW account, timestamps, status history (`Audit_Log`), tokens, logs (`Logs`) | Automatic | Automatic |
-
-The system does not collect IP addresses (`Client_IP` is left blank),
-student numbers, birth dates, or SSNs. It uses no analytics, tracking
-cookies, browser storage, or AI. Rate-limit counters store a 1-hour
-one-way hash of the UW account. Form pages use the device's system
-sans-serif typeface (`system-ui`) with zero external font requests.
-
-### Why the Department Collects It and Legal Protections
-
-- **Purpose:** Fulfill UW [Executive Order
-  28](https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/)
-  and Graduate School [Policy
-  5.1](https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/),
-  allow instructors to review hours worked at sign-off, place the signed
-  evaluation in the ASE personnel file (UAW ASE contract, Article 22),
-  and consider reappointment and promotion alongside other records.
-  Never used for marketing or sold.
-- **FERPA:** TA evaluations are education records under [34 CFR
-  99.3](https://www.ecfr.gov/current/title-34/subtitle-A/part-99/subpart-A/section-99.3)
-  and classified *Confidential* by UW ([UW Data
-  Classifications](https://it.uw.edu/guides/privacy/reference-materials/personal-data-data-classifications-and-structures/data-classifications/)).
-- **Personnel file & Public Records:** Confidential under UAW ASE
-  contract Article 22, Section 5, and exempt from disclosure where
-  protected by [RCW
-  42.56.230(3)](https://app.leg.wa.gov/RCW/default.aspx?cite=42.56.230)
-  and [RCW
-  42.56.070(1)](https://app.leg.wa.gov/RCW/default.aspx?cite=42.56.070)
-  (incorporating FERPA).
-
-### Who Can See the Information
-
-| Who | What they can see |
-|----|----|
-| Instructor | Their own evaluation; the TA's response and time sheet at sign-off; the signed PDF |
-| TA | The instructor's evaluation (read-only); their own response; the signed PDF naming their uploaded time sheet |
-| Graduate Program Coordinator, Graduate Program Advisor (`agp-advisor@uw.edu`), and system account | Master spreadsheet, `Settings` tab, archive folder, alerts/escalations, copies of each signed PDF email, and synced read/launch views inside the companion staff-only [TA Allocation System](../ta-allocation-workflow/README.md) (MyAnthGrad task Q5, Workbench **TA Evaluations** tab, and Students) |
-| Other UW faculty and staff | Only with a legitimate UW-related business need (such as reappointment review) |
-| Union (UAW 4121) | Only with the ASE's written consent (Article 22, Section 6) |
-| Google | Processes data as UW's service provider under [UW Google core services](https://uwconnect.uw.edu/it?id=kb_article_view&sysparm_article=KB0034358) |
-| Anyone else | Only with consent or as permitted/required by law (for example [34 CFR 99.31](https://www.ecfr.gov/current/title-34/subtitle-A/part-99/subpart-D/section-99.31) or court order) |
-
-### Storage, Security, and Retention
-
-All records live in UW Google Workspace (the master spreadsheet and
-archive folder), protected by UW sign-in checks, rotating 90-day
-personal links, per-stage field isolation, server-side drafts, private
-Drive sharing (`PRIVATE`/`NONE`), token-free dead-letter retries, and
-audit logs (§4 and §7).
-
-| Information | Retention |
-|----|----|
-| Evaluations (started or finished), signed PDFs, TA time sheets, and `Audit_Log` entries | At least 6 years after ASE employment with the department ends, per UW General Records Retention Schedule series [Personnel Records for Academic Student Employees (ASE)](https://finance.uw.edu/recmgt/recordseries/personnel-records-ase); deleted manually by the custodian |
-| `Logs` and finished `Dead_Letter_Queue` entries | 90 days (pruned automatically daily) |
-| Rate-limit counters | 1 hour (auto-expired) |
-| Copies in instructor/TA mailboxes | Up to each recipient |
-
-### Your Rights and Reporting Concerns
-
-- **TAs:** Right to inspect your personnel file within 3 working days
-  (UAW Article 22, Section 2) and education records within 45 days ([WAC
-  478-140-022](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)),
-  request corrections or attach a written response (Article 22, Section
-  3; [WAC
-  478-140-025](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)),
-  control disclosure ([WAC
-  478-140-024](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140)),
-  and file a FERPA complaint ([WAC
-  478-140-035](https://app.leg.wa.gov/WAC/default.aspx?cite=478-140);
-  [UW FERPA page](https://registrar.washington.edu/students/ferpa/)). EU
-  GDPR rights apply where applicable per the UW Online Privacy
-  Statement.
-- **Instructors:** Right to request a copy of information stored about
-  you and correct your name or email address.
-- **Requests & incidents:** Email
-  [agp-advisor\@uw.edu](mailto:agp-advisor@uw.edu) from your UW account
-  with the course, quarter, or `Evaluation_ID`. Report any suspected
-  misdirected email or data breach promptly under [APS
-  2.5](https://policy.uw.edu/directory/aps/section-00/aps-2-5-information-security-and-privacy-incident-reporting-and-management/)
-  via [Report an Incident or Data
-  Breach](https://it.uw.edu/guides/privacy/take-action/report-an-incident-or-data-breach/)
-  or contact the University Privacy Officer at
-  [uwprivacy\@uw.edu](mailto:uwprivacy@uw.edu).
+The unified Privacy Policy for all UW Anthropology Graduate Student Workflows (including TA Evaluation data collection, UAW Local 4121 Article 22 personnel file rules, FERPA rights, rotating 90-day personal links, 6-year retention, and UW Privacy Office incident reporting) lives in **[grad-students/README.md#privacy-policy](../README.md#privacy-policy)**.

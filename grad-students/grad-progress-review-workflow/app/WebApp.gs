@@ -1489,7 +1489,11 @@ function renderGprStudentSupportHtml_() {
 /* Wave BA: Subtle Privacy Notice + frictionless "Report an issue" footer for every Graduate Review page. */
 function renderGprFooter_(viewName, viewerEmail) {
   var cfg = C_();
-  var privacyUrl = String(cfg.PRIVACY_URL || 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/grad-progress-review-workflow/README.md#privacy-notice').trim();
+  var canonicalPrivacy = 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy';
+  var rawPrivacy = String(cfg.PRIVACY_URL || canonicalPrivacy).trim();
+  var privacyUrl = /uw-anthro-web-helpers\/blob\/main\/(?:grad-students\/)?(?:ta-allocation-workflow|grad-progress-review-workflow|ta-evaluation-workflow)\/README\.md#privacy-(?:policy|notice)/i.test(rawPrivacy)
+    ? canonicalPrivacy
+    : rawPrivacy;
   var gpcEmail = (typeof parseAdminEmailList_ === 'function' ? parseAdminEmailList_(cfg.GPC_EMAIL)[0] : '') || String(cfg.GPC_EMAIL || 'bmarwick@uw.edu').trim();
   var gpcName = String(cfg.GPC_NAME || 'the Graduate Program Coordinator').trim();
   var labels = {
@@ -1509,7 +1513,7 @@ function renderGprFooter_(viewName, viewerEmail) {
     appName: 'Graduate Review',
     pageName: labels[vKey] || vKey || 'Graduate Review',
     privacyUrl: privacyUrl,
-    privacyLabel: 'Privacy Notice',
+    privacyLabel: 'Privacy Policy',
     gpcEmail: gpcEmail,
     gpcName: gpcName,
     cycleLabel: cfg.CYCLE_YEAR ? String(cfg.CYCLE_YEAR) : '',

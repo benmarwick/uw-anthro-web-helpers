@@ -59,7 +59,7 @@ const CONFIG = {
   EMAIL_SENDER_NAME: 'Ben Marwick, Graduate Program Coordinator (UW Anthropology)',
   EMAIL_PREFIX_ALLOC: '[TA Allocation]',
   EMAIL_PREFIX_POLICY: '[ASE Policy]',
-  PRIVACY_POLICY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/ta-allocation-workflow/README.md#privacy-policy',
+  PRIVACY_POLICY_URL: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy',
 
   // Sheet Tab Names
   TABS: {

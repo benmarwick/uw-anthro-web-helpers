@@ -6,4 +6,4 @@ See also the **[Master Graduate Student Workflows Guide](../grad-students/README
 
 ## Privacy Policy
 
-The Privacy Policy for the UW Anthropology TA Evaluation System has moved to **[grad-students/ta-evaluation-workflow/README.md#privacy-policy](../grad-students/ta-evaluation-workflow/README.md#privacy-policy)**.
+The Privacy Policy for all UW Anthropology Graduate Student Workflows has moved to **[grad-students/README.md#privacy-policy](../grad-students/README.md#privacy-policy)**.

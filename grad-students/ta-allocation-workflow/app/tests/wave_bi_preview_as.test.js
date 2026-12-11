@@ -209,6 +209,26 @@ test('BI-5: Zero stale PNG screenshots under grad-students/ & all READMEs link t
   });
 });
 
+test('BI-6: Unified Privacy Policy lives in grad-students/README.md and every app/demo points there', () => {
+  const canonical = 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#privacy-policy';
+  const masterReadme = fs.readFileSync(path.join(gradRoot, 'README.md'), 'utf8');
+  assert.ok(/^## Privacy Policy$/m.test(masterReadme), 'grad-students/README.md must host canonical ## Privacy Policy');
+  assert.ok(masterReadme.includes('rotating 90-day personal links') && masterReadme.includes('WAC 478-140-022'), 'Consolidated Privacy Policy must retain UW FERPA & ASE details');
+
+  [
+    path.join(taApp, 'Config.gs'),
+    path.join(taApp, 'WebApp.gs'),
+    path.join(grApp, 'Config.gs'),
+    path.join(grApp, 'WebApp.gs'),
+    path.join(teDir, 'EmailEngine.gs'),
+    path.join(teDir, 'WebApp.gs'),
+    path.join(gradRoot, 'scripts', 'demo-fixtures.js')
+  ].forEach(p => {
+    const src = fs.readFileSync(p, 'utf8');
+    assert.ok(src.includes(canonical), path.basename(path.dirname(p)) + '/' + path.basename(p) + ' must link to canonical ' + canonical);
+  });
+});
+
 console.log('');
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
