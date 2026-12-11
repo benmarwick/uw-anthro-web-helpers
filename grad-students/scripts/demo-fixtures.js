@@ -3,16 +3,26 @@
 /**
  * 100% synthetic, zero-FERPA fixtures for the Wave BF Public Interactive Demo.
  *
+ * Uses exact live server payload shapes across TA Allocation, Graduate Review,
+ * and TA Evaluation so every widget, KPI, SVG progress bar, link, and button
+ * renders identically to production while remaining 100% disconnected from UW data.
+ *
  * HARD RULES (verified automatically by wave_bf.test.js):
  * - ZERO real student or faculty names.
  * - ZERO real UW emails (all demo personas use @demo.example.edu).
  * - ZERO real Google Spreadsheet IDs, Drive file IDs, or Apps Script deployment IDs.
  */
 
+const DEMO_HOST = 'https://demo.uw-anthro.local';
+const DEMO_SHEET_URL = 'https://docs.google.com/spreadsheets/d/DEMO_SHEET_ONLY/edit';
+const DEMO_DOC_URL = 'https://docs.google.com/document/d/DEMO_DOC_ONLY/edit';
+const DEMO_PDF_URL = 'https://drive.google.com/file/d/DEMO_PDF_ONLY/view';
+const DEMO_MYGRAD_URL = 'https://webappssecure.grad.uw.edu/DEMO_MYGRAD_ONLY';
+
 const DEMO_URLS = {
-  taBase: 'demo-ta.html',
-  grBase: 'demo-gr.html',
-  evalBase: 'ta-eval-student.html',
+  taBase: DEMO_HOST + '/ta',
+  grBase: DEMO_HOST + '/gr',
+  evalBase: DEMO_HOST + '/ta-eval-student.html',
   privacyUrl: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/README.md#shared-privacy-security-ux-and-performance-baseline'
 };
 
@@ -40,8 +50,8 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: false,
     preCandidacyPhd: false,
     guaranteedFundingActive: true,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   },
   {
     email: 'devon.brooks@demo.example.edu',
@@ -59,8 +69,8 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: true,
     preCandidacyPhd: true,
     guaranteedFundingActive: true,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   },
   {
     email: 'jordan.chen@demo.example.edu',
@@ -78,8 +88,8 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: true,
     preCandidacyPhd: true,
     guaranteedFundingActive: false,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   },
   {
     email: 'priya.nair@demo.example.edu',
@@ -97,8 +107,8 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: false,
     preCandidacyPhd: false,
     guaranteedFundingActive: true,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   },
   {
     email: 'tomas.herrera@demo.example.edu',
@@ -116,8 +126,8 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: false,
     preCandidacyPhd: false,
     guaranteedFundingActive: false,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   },
   {
     email: 'amina.okafor@demo.example.edu',
@@ -136,14 +146,47 @@ const DEMO_STUDENTS = [
     missingAdvisorOrComm: false,
     preCandidacyPhd: true,
     guaranteedFundingActive: false,
-    profileUrl: 'student-profile.html',
-    mygradStudentUrl: '#demo-mygrad'
+    profileUrl: DEMO_HOST + '/student-profile.html',
+    mygradStudentUrl: DEMO_MYGRAD_URL
   }
 ];
 
-function buildDemoFixtures() {
+function makeDemoBulletSvg(done, total, opts) {
+  const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+  const fill = (opts && opts.fill) || (pct >= 100 ? '#1B5E38' : '#4B2E83');
+  const barW = Math.round((pct / 100) * 140);
+  return '<svg class="metric-svg" width="144" height="12" viewBox="0 0 144 12" role="img" aria-label="' + pct + '% complete">' +
+    '<rect x="1" y="2" width="142" height="8" rx="3" fill="#ECEAF2" stroke="#D5D0E0" stroke-width="0.8"/>' +
+    (barW > 0 ? '<rect x="2" y="3" width="' + barW + '" height="6" rx="2" fill="' + fill + '"/>' : '') +
+    '</svg>';
+}
+
+function buildDemoFixtures(helpers) {
+  const h = helpers || {};
+  const bullet = typeof h.buildMetricBulletSvg_ === 'function'
+    ? (done, total) => h.buildMetricBulletSvg_(done, total, { label: done + ' / ' + total })
+    : (done, total) => makeDemoBulletSvg(done, total);
+
+  const launchTasks = [
+    { key: 'advisorCommitteeAudit', step: 1, cadenceCode: 'A1', label: 'Advisor & Committee Audit', cadence: 'annual', done: 36, total: 38, pct: 95, detail: '36 / 38 compliant', activityState: 'in_progress', view: 'launch', bulletSvg: bullet(36, 38) },
+    { key: 'prepareCycle', step: 2, cadenceCode: 'A2', label: 'Prepare Roster, Dates & Funding Ledger', cadence: 'annual', done: 4, total: 4, pct: 100, detail: 'Roster, dates & funding ledger ready', activityState: 'completed', completed: true, view: 'launch', bulletSvg: bullet(4, 4) },
+    { key: 'facultyReview', step: 3, cadenceCode: 'A3', label: 'Collect Faculty Course Updates', cadence: 'annual', done: 2, total: 3, pct: 67, detail: '2 of 3 courses updated', activityState: 'in_progress', view: 'curation', bulletSvg: bullet(2, 3) },
+    { key: 'forecastCoverage', step: 4, cadenceCode: 'A4', label: 'Publish ASE Document (Part II Courses)', cadence: 'annual', done: 18, total: 18, pct: 100, detail: 'v2.1 published (18 courses)', activityState: 'completed', completed: true, view: 'curation', bulletSvg: bullet(18, 18) },
+    { key: 'applicationsAndFunding', step: 5, cadenceCode: 'A5', label: 'Collect Student TA Applications & Verify Funding', cadence: 'annual', done: 24, total: 24, pct: 100, detail: '24 applications submitted · 14 verified funded', activityState: 'completed', completed: true, view: 'workbench', bulletSvg: bullet(24, 24) },
+    { key: 'rankAndSendOffers', step: 6, cadenceCode: 'A6', label: 'Rank Applicants & Send Annual TA Offers', cadence: 'annual', done: 3, total: 4, pct: 75, detail: '3 of 4 annual offers accepted', activityState: 'in_progress', view: 'workbench', bulletSvg: bullet(3, 4) },
+    { key: 'annualGradReview', step: 7, cadenceCode: 'A7', label: 'Annual Reviews', cadence: 'annual', done: 32, total: 38, pct: 84, detail: '32 / 38 finalized', activityState: 'in_progress', view: 'program', bulletSvg: bullet(32, 38) },
+    { key: 'quarterlyCourseNotices', step: 8, cadenceCode: 'Q1', label: 'Send Quarterly TA Course Assignments', cadence: 'quarterly', done: 19, total: 19, pct: 100, detail: '19 / 19 quarterly assignments sent', activityState: 'completed', completed: true, view: 'workbench', bulletSvg: bullet(19, 19) },
+    { key: 'jobDescriptions', step: 9, cadenceCode: 'Q2', label: 'Start-of-Quarter TA Job Descriptions', cadence: 'quarterly', done: 2, total: 3, pct: 67, detail: '2 of 3 signed', activityState: 'in_progress', view: 'workbench', bulletSvg: bullet(2, 3), outstanding: { heading: 'Job descriptions not signed', totalCount: 1, moreCount: 0, rows: [{ who: 'Devon Brooks', studentEmail: 'devon.brooks@demo.example.edu', what: 'AUT 2027 ANTH 101: waiting for the TA to sign', when: 'last email Oct 20', quarter: 'AUT 2027' }] } },
+    { key: 'midQuarterCheckIn', step: 10, cadenceCode: 'Q3', label: 'Mid-Quarter TA Check-In', cadence: 'quarterly', done: 2, total: 3, pct: 67, detail: '2 of 3 submitted', activityState: 'in_progress', view: 'workbench', bulletSvg: bullet(2, 3), breakdown: { pendingByQuarter: { ALL: 1, 'AUT 2027': 1 } }, outstanding: { heading: 'Mid-quarter check-ins not answered', totalCount: 1, moreCount: 0, rows: [{ who: 'Devon Brooks', studentEmail: 'devon.brooks@demo.example.edu', what: 'AUT 2027 ANTH 101: invited, no answer yet', when: 'invited Oct 28', quarter: 'AUT 2027' }] } },
+    { key: 'courseFeedback', step: 11, cadenceCode: 'Q4', label: 'Quarterly Course Feedback', cadence: 'quarterly', done: 51, total: 56, pct: 91, detail: '51 / 56 released', activityState: 'in_progress', view: 'release', bulletSvg: bullet(51, 56) },
+    { key: 'evaluationsAndTimesheets', step: 12, cadenceCode: 'Q5', label: 'End-of-Quarter TA Evaluations', cadence: 'quarterly', done: 16, total: 19, pct: 84, detail: '16 / 19 completed', activityState: 'in_progress', view: 'workbench', bulletSvg: bullet(16, 19) }
+  ];
+
   const launchDashboard = {
-    appUrl: 'launch.html',
+    appUrl: DEMO_URLS.taBase,
+    studentApplyUrl: DEMO_HOST + '/student-apply.html',
+    aseDocUrl: DEMO_DOC_URL,
+    myGradUrl: DEMO_MYGRAD_URL,
     cycle: {
       Cycle_ID: '2027-28',
       Status: 'PLANNING',
@@ -158,6 +201,14 @@ function buildDemoFixtures() {
       Contract_Start_AU: '2027-09-16',
       Contract_Start_WI: '2027-12-16',
       Contract_Start_SP: '2028-03-16'
+    },
+    cycleSwitcher: {
+      currentAcademicYear: { cycleId: '2026-27', label: '2026-27 (Current Academic Year)', quartersLabel: 'AU26–SP27' },
+      nextAcademicYear: { cycleId: '2027-28', label: '2027-28 (Next Academic Year)', quartersLabel: 'AU27–SP28' },
+      cycles: [
+        { cycleId: '2026-27', quartersLabel: 'AU26–SP27' },
+        { cycleId: '2027-28', quartersLabel: 'AU27–SP28' }
+      ]
     },
     activePortalCycleId: '2026-27',
     isDryRunCycle: false,
@@ -217,9 +268,9 @@ function buildDemoFixtures() {
       ]
     },
     jobDescriptionRows: [
-      { assignmentId: 'DEMO-A1', taName: 'Maya Lin', taEmail: 'maya.lin@demo.example.edu', courseCode: 'ARCHY 205', quarter: 'AUT 2027', instructorName: 'Prof. Elena Kim', jdStatus: 'COMPLETED', pdfUrl: '#demo-pdf' },
+      { assignmentId: 'DEMO-A1', taName: 'Maya Lin', taEmail: 'maya.lin@demo.example.edu', courseCode: 'ARCHY 205', quarter: 'AUT 2027', instructorName: 'Prof. Elena Kim', jdStatus: 'COMPLETED', pdfUrl: DEMO_PDF_URL },
       { assignmentId: 'DEMO-A2', taName: 'Devon Brooks', taEmail: 'devon.brooks@demo.example.edu', courseCode: 'ANTH 101', quarter: 'AUT 2027', instructorName: 'Prof. Samira Patel', jdStatus: 'TA_REVIEW_PENDING', pdfUrl: '' },
-      { assignmentId: 'DEMO-A3', taName: 'Jordan Chen', taEmail: 'jordan.chen@demo.example.edu', courseCode: 'BIO A 201', quarter: 'AUT 2027', instructorName: 'Prof. Marcus Lee', jdStatus: 'COMPLETED', pdfUrl: '#demo-pdf' }
+      { assignmentId: 'DEMO-A3', taName: 'Jordan Chen', taEmail: 'jordan.chen@demo.example.edu', courseCode: 'BIO A 201', quarter: 'AUT 2027', instructorName: 'Prof. Marcus Lee', jdStatus: 'COMPLETED', pdfUrl: DEMO_PDF_URL }
     ],
     midQuarterCheckInTable: {
       allowed: true,
@@ -238,17 +289,7 @@ function buildDemoFixtures() {
       totalApps: 24,
       totalSlots: 22,
       staffedSlots: 22,
-      tasks: [
-        { key: 'advisorCommitteeAudit', num: 'A1', label: 'Advisor & Committee Audit', cadence: 'annual', done: 36, total: 38, pct: 95, detail: '36 / 38 compliant', activityState: 'in_progress', view: 'launch' },
-        { key: 'facultyReview', num: 'A3', label: 'Collect Faculty Course Updates', cadence: 'annual', done: 2, total: 3, pct: 67, detail: '2 of 3 courses updated', activityState: 'in_progress', view: 'curation' },
-        { key: 'rankAndSendOffers', num: 'A6', label: 'Rank Applicants & Send Annual TA Offers', cadence: 'annual', done: 3, total: 4, pct: 75, detail: '3 of 4 annual offers accepted', activityState: 'in_progress', view: 'workbench' },
-        { key: 'guaranteedCoverage', num: 'A6b', label: 'Guaranteed TA Funding Coverage', cadence: 'annual', done: 14, total: 14, pct: 100, detail: '14 / 14 covered', activityState: 'completed', view: 'workbench' },
-        { key: 'jobDescriptions', num: 'Q2', label: 'Start-of-Quarter TA Job Descriptions', cadence: 'quarterly', done: 2, total: 3, pct: 67, detail: '2 of 3 signed', activityState: 'in_progress', view: 'workbench', outstanding: { heading: 'Job descriptions not signed', totalCount: 1, moreCount: 0, rows: [{ who: 'Devon Brooks', studentEmail: 'devon.brooks@demo.example.edu', what: 'AUT 2027 ANTH 101: waiting for the TA to sign', when: 'last email Oct 20', quarter: 'AUT 2027' }] } },
-        { key: 'midQuarterCheckIn', num: 'Q3', label: 'Mid-Quarter TA Check-In', cadence: 'quarterly', done: 2, total: 3, pct: 67, detail: '2 of 3 submitted', activityState: 'in_progress', view: 'workbench', breakdown: { pendingByQuarter: { ALL: 1, 'AUT 2027': 1 } }, outstanding: { heading: 'Mid-quarter check-ins not answered', totalCount: 1, moreCount: 0, rows: [{ who: 'Devon Brooks', studentEmail: 'devon.brooks@demo.example.edu', what: 'AUT 2027 ANTH 101: invited, no answer yet', when: 'invited Oct 28', quarter: 'AUT 2027' }] } },
-        { key: 'courseFeedback', num: 'Q4', label: 'Quarterly Course Feedback', cadence: 'quarterly', done: 51, total: 56, pct: 91, detail: '51 / 56 released', activityState: 'in_progress', view: 'release' },
-        { key: 'evaluationsAndTimesheets', num: 'Q5', label: 'End-of-Quarter TA Evaluations', cadence: 'quarterly', done: 16, total: 19, pct: 84, detail: '16 / 19 completed', activityState: 'in_progress', view: 'workbench' },
-        { key: 'annualGradReview', num: 'A7', label: 'Annual Reviews', cadence: 'annual', done: 32, total: 38, pct: 84, detail: '32 / 38 finalized', activityState: 'in_progress', view: 'program' }
-      ]
+      tasks: launchTasks
     },
     freshness: {
       dashboardLoadedAt: '2027-05-10T18:30:00Z',
@@ -256,22 +297,22 @@ function buildDemoFixtures() {
       midQuarterCheckInLabel: 'updated Nov 5, 2027'
     },
     gradReviewLinks: {
-      rosterUrl: 'roster.html',
-      releaseUrl: 'roster.html',
-      programUrl: 'annual-review-student.html'
+      rosterUrl: DEMO_HOST + '/roster.html',
+      releaseUrl: DEMO_HOST + '/roster.html',
+      programUrl: DEMO_HOST + '/annual-review-student.html'
     },
     resourceLinks: {
-      masterSpreadsheetUrl: '#demo-sheet',
-      part1DocUrl: '#demo-doc',
-      masterTimesheetUrl: '#demo-sheet',
-      forecastUrl: '#demo-sheet',
-      taEvalSheetUrl: '#demo-sheet',
-      taEvalWebAppUrl: 'ta-eval-student.html',
-      gradReviewSheetUrl: '#demo-sheet',
-      gradReviewRosterUrl: 'roster.html',
-      gpaTodosUrl: 'students.html',
+      masterSpreadsheetUrl: DEMO_SHEET_URL,
+      part1DocUrl: DEMO_DOC_URL,
+      masterTimesheetUrl: DEMO_SHEET_URL,
+      forecastUrl: DEMO_SHEET_URL,
+      taEvalSheetUrl: DEMO_SHEET_URL,
+      taEvalWebAppUrl: DEMO_HOST + '/ta-eval-student.html',
+      gradReviewSheetUrl: DEMO_SHEET_URL,
+      gradReviewRosterUrl: DEMO_HOST + '/roster.html',
+      gpaTodosUrl: DEMO_HOST + '/students.html',
       uawContractUrl: 'https://hr.uw.edu/labor/unions/uaw/contract',
-      workingTogetherUrl: '#demo-doc',
+      workingTogetherUrl: DEMO_DOC_URL,
       academicCalendarUrl: 'https://www.washington.edu/students/reg/begendcal.html'
     }
   };
@@ -289,9 +330,9 @@ function buildDemoFixtures() {
       preCandidacyPhd: DEMO_STUDENTS.filter((s) => s.preCandidacyPhd).length,
       guaranteedFundingActive: DEMO_STUDENTS.filter((s) => s.guaranteedFundingActive).length
     },
-    appUrl: 'launch.html',
-    gpaTodosUrl: 'students.html',
-    launchUrl: 'launch.html'
+    appUrl: DEMO_URLS.taBase,
+    gpaTodosUrl: DEMO_HOST + '/students.html',
+    launchUrl: DEMO_HOST + '/launch.html'
   };
 
   const myStudentProfile = {
@@ -317,21 +358,21 @@ function buildDemoFixtures() {
       mygradSyncedAt: '2027-05-09'
     },
     openActions: [
-      { label: 'Confirm Annual TA Funding Offer', detail: 'Autumn, Winter, Spring (2027-28)', href: 'offer-confirm.html' },
-      { label: 'Submit Mid-Quarter TA Check-In (ARCHY 205)', detail: 'Autumn 2027', href: 'mid-quarter-checkin.html' },
-      { label: 'Respond to your TA Evaluation (ARCHY 205)', detail: 'Autumn 2026', href: 'ta-eval-student.html' },
-      { label: 'Read your released Course Feedback', detail: '2 released entries', href: 'student-course-feedback.html' }
+      { label: 'Confirm Annual TA Funding Offer', detail: 'Autumn, Winter, Spring (2027-28)', href: DEMO_HOST + '/offer-confirm.html' },
+      { label: 'Submit Mid-Quarter TA Check-In (ARCHY 205)', detail: 'Autumn 2027', href: DEMO_HOST + '/mid-quarter-checkin.html' },
+      { label: 'Respond to your TA Evaluation (ARCHY 205)', detail: 'Autumn 2026', href: DEMO_HOST + '/ta-eval-student.html' },
+      { label: 'Read your released Course Feedback', detail: '2 released entries', href: DEMO_HOST + '/student-course-feedback.html' }
     ],
     taEvaluations: [
-      { evaluationId: 'DEMO-EVAL-101', quarter: 'Spring 2026', courseCode: 'ANTH 101', courseTitle: 'Exploring Sociocultural Diversity', instructorName: 'Prof. Samira Patel', status: 'COMPLETED', pdfUrl: '#demo-pdf' },
-      { evaluationId: 'DEMO-EVAL-098', quarter: 'Winter 2026', courseCode: 'ARCHY 205', courseTitle: 'Principles of Archaeology', instructorName: 'Prof. Elena Kim', status: 'COMPLETED', pdfUrl: '#demo-pdf' }
+      { evaluationId: 'DEMO-EVAL-101', quarter: 'Spring 2026', courseCode: 'ANTH 101', courseTitle: 'Exploring Sociocultural Diversity', instructorName: 'Prof. Samira Patel', status: 'COMPLETED', pdfUrl: DEMO_PDF_URL },
+      { evaluationId: 'DEMO-EVAL-098', quarter: 'Winter 2026', courseCode: 'ARCHY 205', courseTitle: 'Principles of Archaeology', instructorName: 'Prof. Elena Kim', status: 'COMPLETED', pdfUrl: DEMO_PDF_URL }
     ],
     fundingLedger: [
       { cycleId: '2026-27', quarters: 'Autumn, Winter, Spring', verified: true },
       { cycleId: '2027-28', quarters: 'Autumn, Winter, Spring', verified: true }
     ],
     assignments: [
-      { cycleId: '2027-28', quarter: 'Autumn 2027', courseCode: 'ARCHY 205', courseTitle: 'Principles of Archaeology', instructorName: 'Prof. Elena Kim', status: 'ACCEPTED', timesheetUrl: '#demo-sheet', jdStatus: 'COMPLETED', jdPdfUrl: '#demo-pdf' }
+      { cycleId: '2027-28', quarter: 'Autumn 2027', courseCode: 'ARCHY 205', courseTitle: 'Principles of Archaeology', instructorName: 'Prof. Elena Kim', status: 'ACCEPTED', timesheetUrl: DEMO_SHEET_URL, jdStatus: 'COMPLETED', jdPdfUrl: DEMO_PDF_URL }
     ],
     priorHistory: [
       { quarter: 'Spring 2026', courseCode: 'ANTH 101', courseTitle: 'Exploring Sociocultural Diversity', instructorName: 'Prof. Samira Patel' },
@@ -341,10 +382,10 @@ function buildDemoFixtures() {
       { quarter: 'Autumn 2026', courseCode: 'ARCHY 501', instructorName: 'Prof. Elena Kim', status: 'RELEASED', releasedAt: '2027-01-15' }
     ],
     annualReviews: [
-      { cycleYear: '2026', reviewType: 'ANNUAL', status: 'COMPLETED', completedAt: '2026-06-12', pdfUrl: '#demo-pdf' }
+      { cycleYear: '2026', reviewType: 'ANNUAL', status: 'COMPLETED', completedAt: '2026-06-12', pdfUrl: DEMO_PDF_URL }
     ],
-    appUrl: 'student-apply.html',
-    gradReviewBaseUrl: 'student-course-feedback.html',
+    appUrl: DEMO_URLS.taBase,
+    gradReviewBaseUrl: DEMO_URLS.grBase,
     advisorEmail: DEMO_STAFF.advisorEmail,
     gpcEmail: DEMO_STAFF.gpcEmail
   };
@@ -354,27 +395,56 @@ function buildDemoFixtures() {
     studentName: 'Maya Lin',
     preferredFirst: 'Maya',
     program: 'PhD',
-    subfield: 'Archaeology',
-    entryQuarter: 'AUT24',
-    status: 'ACTIVE',
-    advisorDisplay: 'Prof. Elena Kim',
-    chairDisplay: 'Prof. Elena Kim',
+    seniority: 'PhD Candidate',
+    oeaMeanAcm: '4.6',
+    offerStats: { made: 4, accepted: 4, declined: 0, pending: 0 },
+    mygradId: 'DEMO-9900101',
+    mygradDetailUrl: DEMO_MYGRAD_URL,
+    mygradTranscriptUrl: DEMO_MYGRAD_URL,
+    mygradCommitteeUrl: DEMO_MYGRAD_URL,
+    mygradRequestsUrl: DEMO_MYGRAD_URL,
     canSeeGpaAdvising: true,
     viewerEmail: DEMO_STAFF.gpcEmail,
-    appUrl: 'launch.html',
-    gradReviewBaseUrl: 'roster.html',
-    mygradStudentUrl: '#demo-mygrad',
-    milestones: {
-      hasAnthroMa: true,
-      uwDegrees: 'MA Anthropology (Spring 2026)',
+    appUrl: DEMO_URLS.taBase,
+    gradReviewBaseUrl: DEMO_URLS.grBase,
+    gradRecord: {
+      found: true,
+      status: 'ACTIVE',
+      program: 'PhD',
+      subfield: 'Archaeology',
+      entryQuarter: 'AUT24',
+      yearsInProgram: 3,
+      gpa: '3.92',
+      updatedAt: '2027-05-09',
+      currentCredits: 10,
+      aseCreditEligibility: 'Meets 10-cr ASE minimum',
+      advisorNames: ['Prof. Elena Kim'],
+      chairName: 'Prof. Elena Kim',
+      mygradAdvisorChair: 'Prof. Elena Kim',
+      hasAdvisor: 'YES',
       hasDocComm: 'YES',
-      hasDocCommittee: true,
+      hasMastersComm: 'YES',
+      hasReadingComm: 'YES',
+      uwDegrees: 'MA Anthropology (Spring 2026)',
       candidacyDate: '2026-06-05',
-      candidacyGranted: true,
       anth800Credits: 24,
-      cumulativeGpa: '3.92',
-      graduated: false,
-      mygradSyncedAt: '2027-05-09'
+      milestoneFlags: []
+    },
+    eligibility: {
+      academicAlert: 'NO',
+      teachingUwStatus: 'Completed',
+      cvUrl: DEMO_PDF_URL,
+      transcriptUrl: DEMO_PDF_URL,
+      oeaPdfUrl: DEMO_PDF_URL,
+      oeaSeries: [
+        { quarter: 'WIN 2026', course: 'ARCHY 205', acm: 4.5 },
+        { quarter: 'SPR 2026', course: 'ANTH 101', acm: 4.7 }
+      ]
+    },
+    fundingSummary: {
+      fileUrl: DEMO_PDF_URL,
+      guaranteedCount: 6,
+      verifiedCount: 6
     },
     advisorAuditContext: {
       currentlyFlagged: false,
@@ -388,24 +458,34 @@ function buildDemoFixtures() {
       history: []
     },
     fundingLedger: [
-      { Ledger_ID: 'DEMO-FL-1', Cycle_ID: '2027-28', Funded_AU: 'YES', Funded_WI: 'YES', Funded_SP: 'YES', Verification_Status: 'GPC_VERIFIED', Funding_Type: 'Admission Offer Guarantee' }
+      { Ledger_ID: 'DEMO-FL-1', Cycle_ID: '2026-27', Funded_AU: 'YES', Funded_WI: 'YES', Funded_SP: 'YES', Verification_Status: 'GPC_VERIFIED', Funding_Type: 'Admission Offer Guarantee' },
+      { Ledger_ID: 'DEMO-FL-2', Cycle_ID: '2027-28', Funded_AU: 'YES', Funded_WI: 'YES', Funded_SP: 'YES', Verification_Status: 'GPC_VERIFIED', Funding_Type: 'Admission Offer Guarantee' }
     ],
     assignments: [
-      { Assignment_ID: 'DEMO-A1', Cycle_ID: '2027-28', Quarter: 'AUT 2027', Course_Code: 'ARCHY 205', Instructor_Name: 'Prof. Elena Kim', Assignment_Status: 'ACCEPTED', Job_Desc_Status: 'COMPLETED', Eval_Status: 'NOT_STARTED', Timesheet_URL: '#demo-sheet', Job_Desc_PDF_URL: '#demo-pdf' }
+      { Assignment_ID: 'DEMO-A1', Cycle_ID: '2027-28', Quarter: 'AUT 2027', Course_Code: 'ARCHY 205', Instructor_Name: 'Prof. Elena Kim', Assignment_Status: 'ACCEPTED', Job_Desc_Status: 'COMPLETED', Eval_Status: 'NOT_STARTED', Timesheet_URL: DEMO_SHEET_URL, Job_Desc_PDF_URL: DEMO_PDF_URL }
     ],
     priorHistory: [
       { Quarter: 'SPR 2026', Course_Code: 'ANTH 101', Sections: 'AA, AB', Source: 'Verified History' },
       { Quarter: 'WIN 2026', Course_Code: 'ARCHY 205', Sections: 'AA', Source: 'Verified History' }
     ],
     taEvaluations: [
-      { Evaluation_ID: 'DEMO-EVAL-101', Term: 'Spring 2026', Course_Code: 'ANTH 101', Prof_Name: 'Prof. Samira Patel', Status: 'COMPLETED', PDF_URL: '#demo-pdf' }
+      { Evaluation_ID: 'DEMO-EVAL-101', Term: 'Spring 2026', Course_Code: 'ANTH 101', Prof_Name: 'Prof. Samira Patel', Status: 'COMPLETED', PDF_URL: DEMO_PDF_URL },
+      { Evaluation_ID: 'DEMO-EVAL-098', Term: 'Winter 2026', Course_Code: 'ARCHY 205', Prof_Name: 'Prof. Elena Kim', Status: 'COMPLETED', PDF_URL: DEMO_PDF_URL }
     ],
-    courseFeedback: [
-      { Quarter: 'Autumn 2026', Course: 'ARCHY 501', Instructor: 'Prof. Elena Kim', Status: 'RELEASED', Strength: 'Thoughtful seminar synthesis and clear comparative framing.', Growth: 'Continue expanding statistical visualizations for manuscript drafts.' }
-    ],
-    annualReviews: [
-      { Cycle_Year: '2026', Review_Type: 'ANNUAL', Status: 'COMPLETED', Final_Rating: 'Satisfactory', PDF_URL: '#demo-pdf' }
-    ],
+    annualReviews: {
+      summaryCounts: { total: 1, completed: 1, inProgress: 0, byRating: { Satisfactory: 1 } },
+      items: [
+        { cycleYear: '2026', reviewType: 'ANNUAL', status: 'COMPLETED', finalRating: 'Satisfactory', pdfUrl: DEMO_PDF_URL }
+      ]
+    },
+    quarterlyCourseReviews: {
+      items: [
+        { quarter: 'AUT 2026', course: 'ARCHY 501', instructor: 'Prof. Elena Kim', status: 'RELEASED', strength: 'Thoughtful seminar synthesis and clear comparative framing.', nextStep: 'Continue expanding statistical visualizations for manuscript drafts.' }
+      ],
+      feedbackRecordPdfs: [
+        { year: '2026–27', pdfUrl: DEMO_PDF_URL }
+      ]
+    },
     gpaMeetingLog: {
       notes: [
         {
@@ -437,19 +517,22 @@ function buildDemoFixtures() {
       Quarter_WI: 'WIN 2028',
       Quarter_SP: 'SPR 2028'
     },
+    activePortalCycleId: '2027-28',
     studentEmail: 'maya.lin@demo.example.edu',
     studentName: 'Maya Lin',
     preferredFirst: 'Maya',
-    program: 'Archaeology PhD',
-    seniority: 'PhD Candidate',
     verifiedFunding: {
+      anyFunded: true,
       hasVerified: true,
-      au: true,
-      wi: true,
-      sp: true,
+      fundedAU: true,
+      fundedWI: true,
+      fundedSP: true,
+      verifiedLabel: 'Autumn, Winter, Spring (2027-28)',
       note: 'Guaranteed 3-quarter TA funding verified on file for 2027-28.'
     },
     existingApp: {
+      Application_ID: 'DEMO-APP-1',
+      Cycle_ID: '2027-28',
       Status: 'DRAFT',
       First_Name: 'Maya',
       Last_Name: 'Lin',
@@ -463,35 +546,51 @@ function buildDemoFixtures() {
       Self_Funded_AU: 'YES',
       Self_Funded_WI: 'YES',
       Self_Funded_SP: 'YES',
+      Prior_TA_Courses_JSON: JSON.stringify([
+        { quarter: 'SPR 2026', courseCode: 'ANTH 101' },
+        { quarter: 'WIN 2026', courseCode: 'ARCHY 205' }
+      ]),
       Updated_At: '2027-04-02T19:15:00Z'
     },
-    priorTaHistory: [
-      { Quarter: 'Spring 2026', Course_Code: 'ANTH 101', Sections: 'AA, AB', Source: 'Verified' },
-      { Quarter: 'Winter 2026', Course_Code: 'ARCHY 205', Sections: 'AA', Source: 'Verified' }
-    ],
-    criteriaCatalog: [
-      { Criterion_ID: 'CRIT-ARCHY-1', Subfield: 'ARCHY', Label: 'Completed graduate archaeology core seminar (ARCHY 501 or equivalent)', Courses: ['ARCHY 205', 'ARCHY 270'], Prefill_Mode: 'TRANSCRIPT_MATCH', Evidence_Text: 'Matched from MyGrad: ARCHY 501 (Autumn 2024)' },
-      { Criterion_ID: 'CRIT-ARCHY-2', Subfield: 'ARCHY', Label: 'Prior experience teaching introductory archaeology lab or quiz sections', Courses: ['ARCHY 205'], Prefill_Mode: 'HISTORY_MATCH', Evidence_Text: 'TA for ARCHY 205 (Winter 2026)' },
-      { Criterion_ID: 'CRIT-ANTH-1', Subfield: 'ANTH', Label: 'Graduate seminar coursework in sociocultural anthropology', Courses: ['ANTH 101', 'ANTH 210'], Prefill_Mode: '', Evidence_Text: '' },
-      { Criterion_ID: 'CRIT-BIOA-1', Subfield: 'BIO A', Label: 'Background in human osteology or evolutionary anthropology', Courses: ['BIO A 201'], Prefill_Mode: '', Evidence_Text: '' }
-    ],
-    aseDocUrl: '#demo-doc',
-    appUrl: 'student-apply.html'
+    selectedCriteriaIds: ['CRIT-ARCHY-1', 'CRIT-ARCHY-2'],
+    provenanceById: {
+      'CRIT-ARCHY-1': { primarySource: 'TRANSCRIPT', sources: ['TRANSCRIPT'], evidenceText: 'Matched from MyGrad: ARCHY 501 (Autumn 2024)' },
+      'CRIT-ARCHY-2': { primarySource: 'PRIOR_TA', sources: ['PRIOR_TA'], evidenceText: 'TA for ARCHY 205 (Winter 2026)' }
+    },
+    transcriptConfirmItems: {},
+    criteriaBySubfield: {
+      ANTH: [
+        { criterionId: 'CRIT-ANTH-1', subfield: 'ANTH', renderedLabel: 'Graduate seminar coursework in sociocultural anthropology', courses: ['ANTH 101', 'ANTH 210'] },
+        { criterionId: 'CRIT-ANTH-2', subfield: 'ANTH', renderedLabel: 'Experience facilitating undergraduate seminar discussions', courses: ['ANTH 101'] }
+      ],
+      ARCHY: [
+        { criterionId: 'CRIT-ARCHY-1', subfield: 'ARCHY', renderedLabel: 'Completed graduate archaeology core seminar (ARCHY 501 or equivalent)', courses: ['ARCHY 205', 'ARCHY 270'] },
+        { criterionId: 'CRIT-ARCHY-2', subfield: 'ARCHY', renderedLabel: 'Prior experience teaching introductory archaeology lab or quiz sections', courses: ['ARCHY 205'] }
+      ],
+      'BIO A': [
+        { criterionId: 'CRIT-BIOA-1', subfield: 'BIO A', renderedLabel: 'Background in human osteology or evolutionary anthropology', courses: ['BIO A 201'] }
+      ]
+    },
+    appUrl: DEMO_URLS.taBase
   };
 
   const offerData = {
+    isAnnual: true,
+    offerKind: 'ANNUAL',
     offerType: 'ANNUAL',
     cycleId: '2027-28',
     studentName: 'Maya Lin',
     studentEmail: 'maya.lin@demo.example.edu',
     offeredQuarters: ['Autumn 2027', 'Winter 2028', 'Spring 2028'],
+    offeredQuartersDisplay: 'Autumn 2027, Winter 2028, Spring 2028',
     guaranteedQuarters: ['Autumn 2027', 'Winter 2028', 'Spring 2028'],
     status: 'OFFER_SENT',
     responseDeadline: 'May 18, 2027',
+    responseDeadlineLabel: 'May 18, 2027',
     isFirstTa: false,
     viewingAsStaff: false,
     teachingUwUrl: 'https://teaching.washington.edu/',
-    launchUrl: 'launch.html'
+    launchUrl: DEMO_HOST + '/launch.html'
   };
 
   const midQuarterData = {
@@ -509,36 +608,135 @@ function buildDemoFixtures() {
         Course_Code: 'ARCHY 205',
         Quarter: 'AUT 2027',
         Instructor_Name: 'Prof. Elena Kim',
-        Timesheet_URL: '#demo-sheet'
+        Timesheet_URL: DEMO_SHEET_URL
       }
     ],
     checkInsByAssignmentId: {}
   };
 
+  const rosterRequests = [
+    {
+      requestId: 'DEMO-CF-1',
+      offering: 'ARCHY 501',
+      course: 'ARCHY 501',
+      title: 'Seminar in Archaeological Theory',
+      instructors: 'Prof. Elena Kim',
+      emails: 'elena.kim@demo.example.edu',
+      recipients: [{ email: 'elena.kim@demo.example.edu', greeting: 'Elena' }],
+      missing: [],
+      students: [
+        { name: 'Maya Lin', email: 'maya.lin@demo.example.edu', program: 'PhD' },
+        { name: 'Tomas Herrera', email: 'tomas.herrera@demo.example.edu', program: 'MA' }
+      ],
+      status: 'SUBMITTED'
+    },
+    {
+      requestId: 'DEMO-CF-2',
+      offering: 'ANTH 520',
+      course: 'ANTH 520',
+      title: 'Qualitative Research Design',
+      instructors: 'Prof. Samira Patel',
+      emails: 'samira.patel@demo.example.edu',
+      recipients: [{ email: 'samira.patel@demo.example.edu', greeting: 'Samira' }],
+      missing: [],
+      students: [
+        { name: 'Devon Brooks', email: 'devon.brooks@demo.example.edu', program: 'PhD' },
+        { name: 'Priya Nair', email: 'priya.nair@demo.example.edu', program: 'PhD' }
+      ],
+      status: 'SENT'
+    },
+    {
+      requestId: 'DEMO-CF-3',
+      offering: 'BIO A 505',
+      course: 'BIO A 505',
+      title: 'Evolutionary Anthropological Methods',
+      instructors: 'Prof. Marcus Lee',
+      emails: 'marcus.lee@demo.example.edu',
+      recipients: [{ email: 'marcus.lee@demo.example.edu', greeting: 'Marcus' }],
+      missing: [],
+      students: [
+        { name: 'Jordan Chen', email: 'jordan.chen@demo.example.edu', program: 'PhD' }
+      ],
+      status: 'NOT_STARTED'
+    }
+  ];
+
   const rosterData = {
     quarter: 'AUT2026',
-    cycleYear: '2026',
-    activeCount: 38,
-    inactiveCount: 9,
-    students: DEMO_STUDENTS.map((s, idx) => ({
-      studentId: '9900' + (101 + idx),
-      name: s.name,
-      email: s.email,
-      program: s.program,
-      subfield: s.subfield,
-      advisorName: s.advisorDisplay || 'Not listed',
-      advisorEmail: s.advisorDisplay ? 'faculty@demo.example.edu' : '',
-      status: s.status === 'ON_LEAVE' ? 'On Leave' : 'Active',
-      candidacyGranted: !s.preCandidacyPhd && s.program === 'PhD',
-      hasDocCommittee: !s.missingAdvisorOrComm
-    })),
-    faculty: [
-      { name: 'Prof. Elena Kim', email: 'elena.kim@demo.example.edu' },
-      { name: 'Prof. Samira Patel', email: 'samira.patel@demo.example.edu' },
-      { name: 'Prof. Marcus Lee', email: 'marcus.lee@demo.example.edu' },
-      { name: 'Prof. David Osei', email: 'david.osei@demo.example.edu' }
+    quarterLabel: 'Autumn 2026',
+    studentCount: 38,
+    blankAdvisorCount: 1,
+    launchOpen: true,
+    opensLong: 'Monday 7 December 2026',
+    dueLong: 'Friday 18 December 2026',
+    window: {
+      opens: '2026-12-07',
+      due: '2026-12-18',
+      release: '2027-01-15',
+      opensLabel: 'Dec 7, 2026',
+      dueLabel: 'Dec 18, 2026',
+      releaseLabel: 'Jan 15, 2027',
+      isCustom: false
+    },
+    courseTitles: {
+      'ARCHY 501': 'Seminar in Archaeological Theory',
+      'ANTH 520': 'Qualitative Research Design',
+      'BIO A 505': 'Evolutionary Anthropological Methods'
+    },
+    requests: rosterRequests,
+    missingEmails: [],
+    launchReview: {
+      quarterLabel: 'Autumn 2026',
+      dueLong: 'Friday 18 December 2026',
+      courseTitles: {
+        'ARCHY 501': 'Seminar in Archaeological Theory',
+        'ANTH 520': 'Qualitative Research Design',
+        'BIO A 505': 'Evolutionary Anthropological Methods'
+      },
+      allPages: rosterRequests,
+      pages: rosterRequests.filter((r) => r.status === 'NOT_STARTED')
+    },
+    sheetLinks: {
+      spreadsheet: DEMO_SHEET_URL,
+      students: DEMO_SHEET_URL,
+      instructors: DEMO_SHEET_URL
+    },
+    taLaunchUrl: DEMO_HOST + '/launch.html',
+    freshness: {
+      studentsSyncLabel: 'synced May 9, 2027',
+      mygradLabel: 'synced Dec 8, 2026',
+      timeScheduleLabel: 'synced Dec 8, 2026',
+      importLabel: 'imported Dec 8, 2026',
+      launchLabel: 'launched Dec 9, 2026'
+    }
+  };
+
+  const feedbackRecordAut26 = {
+    coverage: '2 of 2 enrolled courses reported for Autumn 2026',
+    grid: [
+      { course: 'ARCHY 501', quarterLabel: 'Autumn 2026', written: 'Strong for stage', discussion: 'Strong for stage', literature: 'On track for stage' },
+      { course: 'ANTH 520', quarterLabel: 'Autumn 2026', written: 'Strong for stage', discussion: 'On track for stage', literature: 'Strong for stage' }
     ],
-    freshness: { syncedAtLabel: 'May 9, 2027' }
+    comments: [
+      {
+        course: 'ARCHY 501 · Seminar in Archaeological Theory',
+        quarterLabel: 'Autumn 2026',
+        instructors: 'Prof. Elena Kim',
+        strength: 'Strong analytical synthesis in weekly discussions and thoughtful, generous engagement with peers.',
+        nextStep: 'Expand comparative regional references in the final literature review to strengthen the dissertation prospectus.'
+      },
+      {
+        course: 'ANTH 520 · Qualitative Research Design',
+        quarterLabel: 'Autumn 2026',
+        instructors: 'Prof. Samira Patel',
+        strength: 'Clear, ethically grounded methods proposal with realistic fieldwork milestones.',
+        nextStep: 'Add a short contingency plan for archival access timing ahead of summer fieldwork.'
+      }
+    ],
+    nextSteps: [
+      { course: 'ARCHY 501', nextStep: 'Expand comparative regional references in the final literature review.' },
+      { course: 'ANTH 520', nextStep: 'Add a short contingency plan for archival access timing.' }
+    ]
   };
 
   const studentCourseFeedback = {
@@ -546,22 +744,7 @@ function buildDemoFixtures() {
     quarters: [
       {
         quarter: 'Autumn 2026',
-        record: {
-          courses: [
-            {
-              course: 'ARCHY 501 · Seminar in Archaeological Theory',
-              instructor: 'Prof. Elena Kim',
-              strength: 'Strong analytical synthesis in weekly discussions and thoughtful engagement with peers.',
-              growth: 'Expand comparative regional references in the final literature review.'
-            },
-            {
-              course: 'ANTH 520 · Qualitative Research Design',
-              instructor: 'Prof. Samira Patel',
-              strength: 'Clear, ethically grounded methods proposal with realistic fieldwork milestones.',
-              growth: 'Add a short contingency plan for archival access timing.'
-            }
-          ]
-        }
+        record: feedbackRecordAut26
       }
     ]
   };
@@ -569,10 +752,10 @@ function buildDemoFixtures() {
   const facultyHub = {
     viewerEmail: 'elena.kim@demo.example.edu',
     openItems: [
-      { system: 'Course Feedback', badge: 'cf', label: 'Submit Course Feedback for ARCHY 501', detail: 'AUT 2026 · Due Dec 18, 2026', href: 'roster.html' },
-      { system: 'TA Job Description', badge: 'ta', label: 'Complete TA Job Description for ARCHY 205 (Maya Lin)', detail: 'Autumn 2027', href: 'mid-quarter-checkin.html' },
-      { system: 'TA Evaluation', badge: 'ta', label: 'Complete TA Evaluation for ARCHY 205 (Maya Lin)', detail: 'Autumn 2026', href: 'ta-eval-instructor.html' },
-      { system: 'Annual Review', badge: 'annual', label: 'Complete Annual Review for Maya Lin', detail: 'Cycle 2027 · Due May 15, 2027', href: 'annual-review-student.html' }
+      { system: 'Course Feedback', badge: 'cf', label: 'Submit Course Feedback for ARCHY 501', detail: 'AUT 2026 · Due Dec 18, 2026', href: DEMO_HOST + '/roster.html' },
+      { system: 'TA Job Description', badge: 'ta', label: 'Complete TA Job Description for ARCHY 205 (Maya Lin)', detail: 'Autumn 2027', href: DEMO_HOST + '/mid-quarter-checkin.html' },
+      { system: 'TA Evaluation', badge: 'ta', label: 'Complete TA Evaluation for ARCHY 205 (Maya Lin)', detail: 'Autumn 2026', href: DEMO_HOST + '/ta-eval-instructor.html' },
+      { system: 'Annual Review', badge: 'annual', label: 'Complete Annual Review for Maya Lin', detail: 'Cycle 2027 · Due May 15, 2027', href: DEMO_HOST + '/annual-review-student.html' }
     ]
   };
 
@@ -612,7 +795,7 @@ function buildDemoFixtures() {
       ],
       actionItemsProgress: []
     },
-    courseFeedback: studentCourseFeedback.quarters[0].record,
+    courseFeedback: feedbackRecordAut26,
     draft: {
       status: 'MyGrad advisor, committee chair, and candidacy details look accurate. No leave planned next year.',
       research: 'Completed preliminary artifact analysis for Chapter 2 and drafted a methods manuscript for submission this summer.'
@@ -626,6 +809,7 @@ function buildDemoFixtures() {
     profName: 'Prof. Elena Kim',
     taName: 'Maya Lin',
     dataPayload: {
+      jobDescPdfUrl: DEMO_PDF_URL,
       evalBasis: 'class_visitation',
       visitationDate: '2026-11-10',
       visitationDescription: 'Observed quiz section AA and reviewed Canvas discussion prompts and grading feedback.',
@@ -633,7 +817,10 @@ function buildDemoFixtures() {
         task_attend_lectures: 'satisfactory',
         task_conduct_quiz_sections: 'satisfactory',
         task_hold_office_hours: 'satisfactory',
-        task_grade_exams_and_papers: 'satisfactory'
+        task_score_exams_or_papers: 'satisfactory',
+        task_maintain_grading_records: 'satisfactory',
+        task_facilitate_discussions: 'satisfactory',
+        task_prepare_review_materials: 'na'
       },
       strengths: 'Maya creates an inclusive, thoughtful seminar space and gives clear, constructive grading feedback.',
       feedback: 'Thank you for a wonderful quarter working together!'
@@ -641,6 +828,7 @@ function buildDemoFixtures() {
   };
 
   return {
+    DEMO_HOST,
     DEMO_URLS,
     DEMO_STAFF,
     DEMO_STUDENTS,

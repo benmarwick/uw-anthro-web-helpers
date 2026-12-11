@@ -149,6 +149,23 @@ function buildDemoRuntimeScript(rpcResponses) {
       'var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;' +
       'if(!a)return;' +
       'var h=a.getAttribute("href")||"";' +
+      'if(h.indexOf("https://demo.uw-anthro.local/")===0){' +
+        'ev.preventDefault();' +
+        'var p=h.slice("https://demo.uw-anthro.local/".length);' +
+        'var map={"ta?view=launch":"launch.html","ta?view=workbench":"launch.html","ta?view=curation":"launch.html","ta?view=student-profile":"students.html","ta?view=my-profile":"my-profile.html","ta?view=apply":"student-apply.html","ta?view=offer":"offer-confirm.html","ta?view=mid-quarter-checkin":"mid-quarter-checkin.html","gr?view=roster":"roster.html","gr?view=release":"roster.html","gr?view=program":"annual-review-student.html","gr?view=student":"student-course-feedback.html","gr?view=faculty":"faculty-hub.html","gr?view=gpa-todos":"students.html"};' +
+        'var dest=p.split("#")[0];' +
+        'if(dest.indexOf("ta?view=student-profile&email=")===0){dest="student-profile.html";}' +
+        'else if(map[dest]){dest=map[dest];}' +
+        'else if(dest.indexOf("ta?view=")===0){dest=map[dest.split("&")[0]]||"launch.html";}' +
+        'else if(dest.indexOf("gr?view=")===0){dest=map[dest.split("&")[0]]||"roster.html";}' +
+        'else if(!/\\.html$/i.test(dest)){dest="index.html";}' +
+        'window.location.href=dest;' +
+        'return;' +
+      '}' +
+      'if(h.indexOf("DEMO_SHEET_ONLY")!==-1){ev.preventDefault();window.uwDemoNotice("Demo mode: in live UW Workspace, this opens the private Google Sheet.");return;}' +
+      'if(h.indexOf("DEMO_DOC_ONLY")!==-1){ev.preventDefault();window.uwDemoNotice("Demo mode: in live UW Workspace, this opens the department Google Doc.");return;}' +
+      'if(h.indexOf("DEMO_PDF_ONLY")!==-1){ev.preventDefault();window.uwDemoNotice("Demo mode: in live UW Workspace, this opens the signed private PDF in Google Drive.");return;}' +
+      'if(h.indexOf("DEMO_MYGRAD_ONLY")!==-1){ev.preventDefault();window.uwDemoNotice("Demo mode: in live UW Workspace, this opens the student record in UW MyGrad.");return;}' +
       'if(h.indexOf("#demo-")===0){' +
         'ev.preventDefault();' +
         'var msgs={"#demo-sheet":"Demo mode: in live UW Workspace, this opens the private Google Sheet.","#demo-doc":"Demo mode: in live UW Workspace, this opens the department Google Doc.","#demo-pdf":"Demo mode: in live UW Workspace, this opens the signed private PDF in Google Drive.","#demo-mygrad":"Demo mode: in live UW Workspace, this opens the student record in UW MyGrad.","#demo-external":"Demo mode: external live link disabled for safe screen sharing."};' +
@@ -190,12 +207,14 @@ function sanitizeDemoHtml(html, fixtures) {
     .replace(/launch\.html\?view=mid-quarter-checkin/g, 'mid-quarter-checkin.html')
     .replace(/launch\.html\?view=[^"'\s<>]*/g, 'launch.html');
 
-  // Neutralize any live Apps Script deployment URLs or real spreadsheet/doc IDs
+  // Neutralize any live Apps Script deployment URLs or real spreadsheet/doc IDs (keeping safe DEMO_*_ONLY tokens intact)
   out = out
     .replace(/https:\/\/script\.google\.com\/a\/macros\/uw\.edu\/s\/AKfycb[A-Za-z0-9_-]+\/exec[^"'\s<>]*/g, '#demo-external')
-    .replace(/https:\/\/docs\.google\.com\/(?:spreadsheets|document|forms)\/d\/[A-Za-z0-9_-]+[^"'\s<>]*/g, '#demo-sheet')
-    .replace(/https:\/\/webappssecure\.grad\.uw\.edu\/[^"'\s<>]*/g, '#demo-mygrad')
+    .replace(/https:\/\/docs\.google\.com\/(?:spreadsheets|document|forms)\/d\/(?!DEMO_(?:SHEET|DOC)_ONLY\b)[A-Za-z0-9_-]+[^"'\s<>]*/g, 'https://docs.google.com/spreadsheets/d/DEMO_SHEET_ONLY/edit')
+    .replace(/https:\/\/webappssecure\.grad\.uw\.edu\/(?!DEMO_MYGRAD_ONLY\b)[^"'\s<>]*/g, 'https://webappssecure.grad.uw.edu/DEMO_MYGRAD_ONLY')
     .replace(/https:\/\/accounts\.google\.com\/(?:AccountChooser|Logout)[^"'\s<>]*/g, '#demo-external')
+    // Fix literal &#10003; escaped by <?= ... ?> in TA Evaluation stepper
+    .replace(/&amp;#10003;/g, '&#10003;')
     // Replace any real department staff emails with fictional demo addresses
     .replace(/bmarwick@uw\.edu/gi, fixtures.DEMO_STAFF.gpcEmail)
     .replace(/agp-advisor@uw\.edu/gi, fixtures.DEMO_STAFF.advisorEmail)
@@ -309,6 +328,14 @@ function buildPublicDemo(outDir) {
   const targetDir = path.resolve(outDir || DEFAULT_OUT);
   fs.mkdirSync(targetDir, { recursive: true });
   const fixtures = buildDemoFixtures();
+
+  // Load real 30-item DUTY_LIST_ from TA Evaluation Config.gs so Stage 1 & 2 duty tables match live 100%
+  const teCfgCtx = {};
+  vm.createContext(teCfgCtx);
+  vm.runInContext(fs.readFileSync(path.join(TE_DIR, 'Config.gs'), 'utf8') + '\nthis.__DUTY_LIST__ = typeof DUTY_LIST_ !== "undefined" ? DUTY_LIST_ : [];', teCfgCtx);
+  const realDutyList = Array.isArray(teCfgCtx.__DUTY_LIST__) && teCfgCtx.__DUTY_LIST__.length
+    ? teCfgCtx.__DUTY_LIST__
+    : ['Attend lectures', 'Conduct quiz sections', 'Hold office hours', 'Score exams or papers'];
 
   // 1. Load real TA Allocation WebApp.gs helpers with 100% synthetic CONFIG
   const taCtx = {
@@ -526,6 +553,7 @@ function buildPublicDemo(outDir) {
       pageUrl: 'mid-quarter-checkin.html'
     })),
     {
+      getMidQuarterCheckInPageData: fixtures.midQuarterData,
       getMidQuarterCheckInData: fixtures.midQuarterData
     }
   );
@@ -544,7 +572,7 @@ function buildPublicDemo(outDir) {
       isPastDue: false,
       evalMinutes: 10,
       pageUrl: 'ta-eval-student.html',
-      duties: ['Attend lectures', 'Conduct quiz sections', 'Hold office hours', 'Grade exams and papers'],
+      duties: realDutyList,
       row: fixtures.taEvalRow
     })),
     {}
@@ -626,7 +654,7 @@ function buildPublicDemo(outDir) {
       isPastDue: false,
       evalMinutes: 10,
       pageUrl: 'ta-eval-instructor.html',
-      duties: ['Attend lectures', 'Conduct quiz sections', 'Hold office hours', 'Grade exams and papers'],
+      duties: realDutyList,
       row: fixtures.taEvalRow
     })),
     {}
