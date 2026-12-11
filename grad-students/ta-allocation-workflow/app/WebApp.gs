@@ -623,7 +623,9 @@ function getTaUiStyles_() {
     '.uw-skel-row{display:grid;grid-template-columns:2fr 1.2fr 0.7fr 1.5fr;gap:12px;padding:10px 0;border-top:1px solid #F0EDF5}' +
     ':focus-visible{outline:3px solid #B7A57A !important;outline-offset:2px !important}' +
     '.uw-print-meta,.uw-print-footer{display:none}' +
+    'fieldset{min-width:0;max-width:100%}' +
     '@media(max-width:720px){.uw-stepper li{min-width:100%}.uw-part-hdr{padding:12px 14px}.uw-part-hdr h1{font-size:18px}.uw-part-acct{width:100%;justify-content:flex-start}.uw-err-actions a.uw-err-btn{width:100%;justify-content:center}button.uw-help-dot{width:28px;height:28px;min-width:28px;font-size:12px}.uw-skel-row{grid-template-columns:1fr 1fr}}' +
+    '@media(max-width:680px){html,body{max-width:100%;overflow-x:clip}.btn,button.btn,a.btn,.pf-btn{min-height:40px}input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}.uw-stu-trust summary,.uw-stu-support summary{min-height:36px;display:flex;align-items:center;gap:4px}}' +
     '@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto !important}.uw-spin{animation:none !important;border-style:dotted !important}.live-dot-pulse{animation:none !important}*,*::before,*::after{transition-duration:0.01ms !important}}' +
     '@media print{' +
       'body{background:#fff !important;color:#000 !important}' +

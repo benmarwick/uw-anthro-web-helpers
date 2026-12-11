@@ -94,7 +94,7 @@
   }
   input:focus, select:focus, textarea:focus { border-color: var(--theme); }
   textarea { min-height: 88px; resize: vertical; }
-  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; padding: 10px 14px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; padding: 10px 14px; min-width: 0; min-inline-size: 0; width: 100%; max-width: 100%; overflow-x: clip; }
   legend { font-weight: 700; padding: 0 6px; color: var(--ink); }
   .radio { display: block; font-weight: normal; margin: 5px 0; cursor: pointer; }
   button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 4px; border: 1px solid var(--theme); background: #fff; color: var(--theme); cursor: pointer; margin: 6px 8px 6px 0; transition: background 0.14s, color 0.14s; }
@@ -207,13 +207,19 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
   @media (max-width: 680px) {
     html, body { max-width: 100%; overflow-x: clip; }
+    .card, section.card { max-width: 100%; overflow-x: clip; }
     .grid2, .scope-grid { grid-template-columns: 1fr; }
     main { padding: 12px 14px 80px; max-width: 100%; }
     header.top { padding: 12px 14px; }
     header.top h1 { font-size: 18px; }
     header.top .top-meta { text-align: left; align-items: flex-start; width: 100%; }
     .uw-stepper li { min-width: 100%; }
-    .status { margin: 16px -14px 0; padding: 10px 12px; }
+    .status { margin: 16px -14px 0; padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+    .status button { flex: 1 1 140px; }
+    button, a.btn, input[type="submit"] { min-height: 40px; }
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+    .uw-table-scroll > table.rows { min-width: 460px; }
+    .uw-stu-trust summary, .uw-stu-support summary { min-height: 36px; display: flex; align-items: center; gap: 4px; }
     a.uw-err-btn { width: 100%; }
     button.uw-help-dot { width: 28px; height: 28px; min-width: 28px; font-size: 12px; }
   }

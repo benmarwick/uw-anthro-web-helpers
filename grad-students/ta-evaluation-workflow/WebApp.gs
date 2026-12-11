@@ -298,6 +298,7 @@ function handleRequest_(e) {
   html.nonce = nonce;
   html.duties = DUTY_LIST_;
   html.privacyUrl = POLICY_LINKS_.privacy;
+  html.facultyHubUrl = (typeof POLICY_LINKS_ !== 'undefined' && POLICY_LINKS_.facultyHub) || '';
   html.dueDateFormatted = dueDateFormatted;
   html.isPastDue = isPastDue;
   html.evalMinutes = cfg.EVAL_MINUTES || 10;

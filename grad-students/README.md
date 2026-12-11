@@ -280,9 +280,9 @@ All three systems share the same UW data protection, user-experience, and perfor
 
 Install [Node.js](https://nodejs.org) and [clasp](https://developers.google.com/apps-script/guides/clasp) (`npm install -g @google/clasp`), sign in with `clasp login` under the owner's UW Google account, and enable the Apps Script API at <https://script.google.com/home/usersettings>.
 
-### Running All Local Tests (89 Suites)
+### Running All Local Tests (92 Suites)
 
-Run all 65 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
+Run all 68 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
 
 ``` bash
 for f in grad-students/ta-allocation-workflow/app/tests/*.test.js; do node "$f"; done

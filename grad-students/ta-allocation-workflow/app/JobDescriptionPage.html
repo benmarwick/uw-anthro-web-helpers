@@ -473,12 +473,17 @@
         updateJdStepper(2, false);
         const instrSignedDate = formatJdDate(ex.Instructor_Signed_At);
         const dueTxt = (d.deadline && d.deadline.label) ? d.deadline.label.toLowerCase() : 'before the first day of class';
+        const facHubBase = String('<?= typeof gradReviewBaseUrl !== "undefined" ? gradReviewBaseUrl : "" ?>').trim();
+        const facHubLinkHtml = facHubBase
+          ? '<div style="margin-top:8px"><a class="btn secondary" style="text-decoration:none;display:inline-flex" target="_top" href="' + esc(facHubBase + '?view=faculty') + '">Open Your Faculty Hub →</a></div>'
+          : '';
         document.getElementById('content').innerHTML = meta + roleSwitcher +
           '<div class="jd-done-banner" role="status">Form completed on ' + esc(instrSignedDate) + ' (awaiting TA countersignature)' +
             '<span class="jd-done-sub">Your part is done — sent to ' + esc(a.taName || a.taEmail || 'the TA') + ' to review and co-sign.</span>' +
           '</div>' +
           '<div class="uw-next-card">' +
             '<strong>What happens next:</strong> ' + esc(a.taName || a.taEmail || 'Your TA') + ' has been emailed a link to review these duties and co-sign ' + esc(dueTxt) + '. Once signed, the finalized PDF will automatically be sent to both of you and <code>' + esc(ADVISOR_EMAIL) + '</code>.' +
+            facHubLinkHtml +
           '</div>' +
           '<div class="signed-summary">' +
             '<p style="margin-top:0"><strong>Weekly Hours:</strong> ' + esc(ex.Weekly_Hours) + ' hrs/wk · <strong>Meetings:</strong> ' + esc(ex.Meeting_Cadence || 'As scheduled') + '</p>' +
@@ -549,6 +554,9 @@
         ? '<button type="button" id="btnLoadPriorJd" class="btn secondary" onclick="loadPriorCourseJdDraft()">Load my previous ' + esc(a.courseCode || 'course') + ' draft</button>'
         : '';
       document.getElementById('content').innerHTML = meta + roleSwitcher +
+        '<div id="jdInstrQuickCue" style="background:#FAF8FD;border:1px solid #DDD6EC;border-left:4px solid #4B2E83;border-radius:5px;padding:9px 12px;margin:0 0 12px;font-size:13px;line-height:1.45;color:#1F2933">' +
+          '<strong>Takes ~3–5 minutes · Draft saves automatically in this browser.</strong> Check assigned duties and fill in the four short fields below. Once you sign, your TA receives an email link to review and co-sign before classes start.' +
+        '</div>' +
         '<div class="jd-toolbar">' +
           '<h3 style="margin:0">Select Assigned Duties (30-item UW Anthropology Checklist) <span class="req">*</span> <button type="button" class="uw-help-dot" aria-label="About UW-UAW ASE Job Description requirements" data-tip="Under the UW–UAW Local 4121 Academic Student Employee (ASE) contract, instructors provide a written job description detailing expected TA duties, hours, and feedback plans before classes start.">?</button></h3>' +
           '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +

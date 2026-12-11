@@ -119,7 +119,7 @@
     </ol>
 
     <div class="tip">
-      <strong>How to complete this task (takes 2–5 minutes):</strong>
+      <strong>How to complete this task (takes ~2–5 minutes · drafts stay in this browser while you edit):</strong>
       Find each course you teach below and read its current Academic Student Employee (ASE) Document Part II description and eligibility criteria.
       If everything is still accurate, click <strong>No Changes Needed</strong>. To change prerequisites, software, or duties, click <strong>Propose Edits</strong>.
       Teaching a brand-new course that needs a TA? Click <strong>+ Propose a New Course</strong>. All edits go to the Graduate Program Coordinator (GPC) for review before publishing.
@@ -645,6 +645,10 @@
           const doneHeading = myTotal > 0
             ? ('✓ All ' + myTotal + ' of your ' + (myTotal === 1 ? 'course' : 'courses') + ' for ' + esc(yearLbl) + ' ' + (myTotal === 1 ? 'is' : 'are') + ' reviewed. Thank you — you\'re all set.')
             : '✓ Thank you — your course responses are recorded';
+          const facHubBase = String('<?= typeof gradReviewBaseUrl !== "undefined" ? gradReviewBaseUrl : "" ?>').trim();
+          const facHubHtml = facHubBase
+            ? ('<div style="margin-top:8px"><a class="btn secondary" style="text-decoration:none;display:inline-flex" target="_top" href="' + esc(facHubBase + '?view=faculty') + '">Open Your Faculty Hub →</a></div>')
+            : '';
           nextCard.style.display = 'block';
           nextCard.innerHTML =
             '<div style="font-size:14.5px;font-weight:700;color:#1B5E38;margin-bottom:4px">' + doneHeading + '</div>' +
@@ -652,7 +656,8 @@
             'The Graduate Program Coordinator reviews all proposed edits' + (dueLbl ? (' after the ' + esc(dueLbl) + ' faculty review deadline') : '') +
             ' and publishes the updated Academic Student Employee (ASE) Document' +
             (appOpenLbl ? (' before graduate student TA applications open on ' + esc(appOpenLbl) + '.') : ' before graduate student TA applications open.') +
-            ' You can return to this page anytime if another change is needed.</div>';
+            ' You can return to this page anytime if another change is needed.</div>' +
+            facHubHtml;
         } else {
           nextCard.style.display = 'none';
           nextCard.innerHTML = '';

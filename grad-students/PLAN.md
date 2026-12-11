@@ -1428,3 +1428,41 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 
 3. **Automatic Sync via GitHub Actions & Zero-Leak Test Guard (`.github/workflows/deploy-demo.yml`, `wave_bf.test.js`):**
    - `wave_bf.test.js` rebuilds all 14 demo pages in a temp dir on every test run, verifies every inline `<script>` block compiles cleanly, and asserts **zero** live deployment IDs (`AKfycb...`), **zero** real spreadsheet IDs, and **zero** real UW emails/names.
    - `.github/workflows/deploy-demo.yml` automatically rebuilds, runs `wave_bf.test.js`, and deploys to GitHub Pages on every push to `main`.
+
+------------------------------------------------------------------------
+
+## Wave BG tasks (DONE & DEPLOYED — Launch Clarity, Live Stepper Fix, Complete 19-Page Demo, Mobile Student UX & Faculty Polish, 2026-12-11)
+
+**Goal:** Make every page effortless to understand at a glance — starting with a plain-English clarity pass across MyAnthGrad (`LaunchPage.html`) and every task unfold so the next step is always unmistakable, fixing the live TA Evaluation stepper checkmark bug, expanding the zero-leak public demo to every top-bar tab, polishing student mobile views (`390×844`), and reducing friction across faculty forms.
+
+### Part 1 — Plain-English MyAnthGrad & Task Unfold Clarity Pass (Obvious Next Step Everywhere) — `DONE & DEPLOYED` (`TA Allocation @94` minified)
+1. **Audit & simplify all text on MyAnthGrad (`LaunchPage.html` + `LaunchService.gs`):** — `DONE`
+   - Simplified Task Table headers (`Task (Click to Open)`, `Status`), subtitle, footer helper, Button key legend, and Pinned Links subtitle (`Direct links to every page and spreadsheet.`).
+   - Shortened all 12 task descriptions in `LaunchService.gs` (each under 220 characters) and tightened dense intro paragraphs in A1, A2, A6, Q3, and Q5 unfolds (tucking advanced-only details like inactive-student MyGrad filter steps and email placeholders inside `.uw-adv-only`, preserving all Wave AR plain-wording invariants).
+2. **Unmistakable "Next step" banner inside every task unfold (`A1`–`A7` & `Q1`–`Q5`):** — `DONE`
+   - Added state-aware **`Next step:`** callout strip (`buildTaskNextStepHtml(t, d)`) at the top of every expanded task unfold across all 12 tasks (`A1`–`A7` and `Q1`–`Q5`), computed from already-loaded counts (zero extra sheet reads), with calm green `✓ All done:` when complete and warm ochre `Moved on:` when later tasks have started.
+   - Tucked technical `Completion criterion:` & `Checkmark status:` rules into a 1-click collapsible `"How this step is marked done (✓)"` details toggle so Routine readers scan any unfold in 3 seconds.
+   - Verified with `wave_bg1.test.js` (4/4), full 90-suite regression pass, staging minifier dry-run (`38` files, `-21.5%`), rebuilt public demo (`14` pages), and headless Chrome screenshot inspection.
+
+### Part 2 — Live TA Evaluation Checkmark Bug Fix & Complete Zero-Leak Public Demo — `DONE & DEPLOYED` (`TA Evaluation @36`)
+3. **Fix live `&#10003;` stepper bug in TA Evaluation (`ta-evaluation-workflow/Index.html`):** — `DONE`
+   - Replaced `<?= stepNum > 1 ? '&#10003;' : '1' ?>` and `<?= stepNum > 2 ? '&#10003;' : '2' ?>` with literal Unicode `'\u2713'` so completed steps render a clean `✓` in both live Apps Script and the public demo (removed the demo-side `&amp;#10003;` workaround).
+4. **Expand Public Demo (`grad-students/scripts/build-public-demo.js` & `demo-fixtures.js`) with the remaining 5 interactive views:** — `DONE`
+   - Added **Workbench** (`workbench.html`), **Course Feedback Release** (`release.html`), **Annual Review Program** (`annual-review-program.html`), **TA Job Description Co-Sign** (`job-description.html`, with live dual-role Instructor/TA switcher), and **Instructor Course Feedback Form** (`course-feedback-form.html`).
+   - Wired top-bar nav links (`Workbench`, `Release`, `Annual Review`, `Job Desc`, `Feedback Form`) to their real demo pages, updated `index.html` and the Demo presenter bar, verified all 19 demo pages with zero PII leaks in `wave_bf.test.js` (5/5), and visually confirmed all 5 new pages + `ta-eval-student.html` in headless Chrome.
+
+### Part 3 — Student Mobile (`390×844`) & Accessibility Polish Across All 3 Apps — `DONE & DEPLOYED` (`@94` / `@76` / `@36`)
+5. **Phone-width visual audit & responsive fixes across all 8 student pages:** — `DONE`
+   - Audited all 8 student pages (`my-profile`, `student-apply`, `offer-confirm`, `job-description`, `mid-quarter-checkin`, `student-course-feedback`, `annual-review-student`, `ta-eval-student`) at true `390px` viewport width in headless Chrome.
+   - Fixed `<fieldset>` horizontal blowout on Graduate Review (`Styles.html`: `min-width: 0; min-inline-size: 0; width: 100%; max-width: 100%; overflow-x: clip;`), added `min-width: 0; max-width: 100%;` on `fieldset` across TA Allocation (`WebApp.gs`) and TA Evaluation (`Index.html`), kept wide course feedback tables swipeable inside `.uw-table-scroll`, stacked hero & action buttons full-width on `my-profile` and `offer-confirm`, enforced `min-height: 40px` tap targets and `font-size: 16px` mobile inputs (preventing iOS Safari auto-zoom), and kept trust disclosure arrows inline.
+   - Added `wave_bg3.test.js` (3/3 passing) and verified zero non-table horizontal overflow across all 8 pages at `390px`.
+
+### Part 4 — Faculty Low-Friction Polish Across All 3 Apps — `DONE & DEPLOYED` (`@94` / `@76` / `@36`)
+6. **Calm time estimates & "What happens next" clarity on faculty forms:** — `DONE`
+   - Added upfront time estimates (`~2–5 min`, `~3–5 min`, `~3–4 min/student`, `~5–10 min`), automatic draft-save reassurance, crisp *"What happens next"* cues, and quiet post-submit links back to **Open Your Faculty Hub (`?view=faculty`)** across `FacultyUpdatePage.html`, `JobDescriptionPage.html` (Stage 1), `grad-progress-review-workflow/app/FeedbackForm.html`, and `ta-evaluation-workflow/Index.html` + `WebApp.gs` (Stage 1/3).
+   - Verified with `wave_bg4.test.js` (4/4 passing).
+
+### Part 5 — Verification & Deployment — `DONE & DEPLOYED`
+7. **Tests, Desktop + Mobile Chrome Inspection & Live Deploy:** — `DONE`
+   - Added `wave_bg1.test.js`, `wave_bg3.test.js`, `wave_bg4.test.js`, and expanded `wave_bf.test.js` (all 92 local test suites passing: 68 TA Allocation, 20 Graduate Review, 4 TA Evaluation) + TA Allocation staging minifier verified (`38` files, `-21.5%`).
+   - Deployed all 3 apps live in-place: **TA Allocation `@94`** (minified), **Graduate Review `@76`**, and **TA Evaluation `@36`**, and synced to `ux-improvements` & `main` (triggering GitHub Pages auto-publish of all 19 demo pages).

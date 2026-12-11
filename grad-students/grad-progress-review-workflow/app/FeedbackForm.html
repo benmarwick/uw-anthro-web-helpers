@@ -277,7 +277,7 @@
       h += '<div class="note" id="submittedBanner" style="display:none"></div>';
     }
     h += '<div id="cfNextStepsBox"></div>';
-    h += scopeBox(hideNotMine) + '<p class="muted">About 30 seconds for a student you could not comment on, and 3 to 4 minutes for one you could.</p>';
+    h += scopeBox(hideNotMine) + '<p class="muted" id="cfQuickCue"><strong>Takes ~3–4 minutes per student (~30 seconds if not enough contact) · Drafts save automatically on the server as you type.</strong></p>';
     h += page.students.map(function (s, i) { return studentBlock(s, i, isReplaced); }).join('');
     var minOpts = [
       { value: 'under 5', label: 'under 5 minutes' },
@@ -461,12 +461,16 @@
         submitBtn.setAttribute('data-orig-label', submitBtnLabel());
         var nxt = document.getElementById('cfNextStepsBox');
         if (nxt) {
+          var hubHref = (DATA && DATA.appUrl) ? (DATA.appUrl + '?view=faculty') : '';
+          var hubLinkHtml = hubHref
+            ? '<p style="margin:8px 0 0"><a target="_top" href="' + esc(hubHref) + '" style="font-weight:700">Open Your Faculty Hub →</a></p>'
+            : '';
           nxt.innerHTML = '<div class="uw-next-card"><strong>Feedback ' + (isUpdate ? 'updated' : 'submitted') + ' — what happens next:</strong>' +
             '<ol style="margin:6px 0 0;padding-left:20px">' +
             '<li>The Graduate Program Coordinator (GPC) completes a brief 4-point check on each comment (and only contacts you if a wording clarification is needed).</li>' +
             '<li>On the quarter\'s release date, comments are released to each student and their faculty advisor.</li>' +
             (page.closed ? '' : '<li>You can still edit and press <strong>Update Previous Submission</strong> on this page until <strong>' + esc(page.due || 'the page closes') + '</strong>.</li>') +
-            '</ol></div>';
+            '</ol>' + hubLinkHtml + '</div>';
           uwScrollIntoView(nxt, { block: 'nearest' });
         }
         uwToast('Course feedback ' + (isUpdate ? 'updated' : 'submitted') + ' for ' + page.offering + '.', { type: 'ok' });

@@ -36,17 +36,22 @@ const FORBIDDEN_PATTERNS = [
 const EXPECTED_FILES = [
   'index.html',
   'launch.html',
+  'workbench.html',
   'students.html',
   'student-profile.html',
   'roster.html',
+  'release.html',
+  'annual-review-program.html',
   'my-profile.html',
   'student-apply.html',
   'offer-confirm.html',
+  'job-description.html',
   'mid-quarter-checkin.html',
   'ta-eval-student.html',
   'student-course-feedback.html',
   'annual-review-student.html',
   'faculty-hub.html',
+  'course-feedback-form.html',
   'ta-eval-instructor.html'
 ];
 
@@ -55,11 +60,21 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'uw-anthro-demo-test-'));
 try {
   const built = buildPublicDemo(tmpDir);
 
-  test('BF1: buildPublicDemo emits all 14 interactive pages across Staff, Student, and Faculty views', () => {
-    assert.strictEqual(built.files.length, EXPECTED_FILES.length, 'Expected 14 demo files');
+  test('BF1: buildPublicDemo emits all 19 interactive pages across Staff, Student, and Faculty views', () => {
+    assert.strictEqual(built.files.length, EXPECTED_FILES.length, 'Expected 19 demo files');
     EXPECTED_FILES.forEach((f) => {
       assert.ok(fs.existsSync(path.join(tmpDir, f)), 'Missing demo page: ' + f);
     });
+  });
+
+  test('BG2: TA Evaluation Index.html uses literal Unicode checkmark (no escaped &#10003; in live or demo)', () => {
+    const repoRoot = path.resolve(__dirname, '..', '..', '..', '..');
+    const teIdx = fs.readFileSync(path.join(repoRoot, 'grad-students', 'ta-evaluation-workflow', 'Index.html'), 'utf8');
+    assert.ok(!teIdx.includes("'&#10003;'"), 'ta-evaluation-workflow/Index.html must not pass HTML entity &#10003; inside <?= ... ?>');
+    assert.ok(teIdx.includes("'\\u2713'"), 'ta-evaluation-workflow/Index.html must use Unicode \\u2713 for stepper checkmarks');
+    const teStuDemo = fs.readFileSync(path.join(tmpDir, 'ta-eval-student.html'), 'utf8');
+    assert.ok(!teStuDemo.includes('&amp;#10003;'), 'Rendered ta-eval-student.html must never contain escaped &amp;#10003;');
+    assert.ok(teStuDemo.includes('<span class="st-num">\u2713</span>'), 'Rendered ta-eval-student.html must display ✓ in completed stepper badge');
   });
 
   test('BF2: Zero-PII & Zero-Secret Leak Guard across every generated demo file', () => {

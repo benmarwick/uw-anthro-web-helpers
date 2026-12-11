@@ -86,7 +86,7 @@
     label { display: block; font-weight: 600; margin-bottom: 5px; color: var(--uw-ink); font-size: 14px; }
     .required::after { content: ' *'; color: var(--uw-bad); }
     .opt-tag { font-weight: 500; font-size: 12px; color: var(--uw-muted); margin-left: 4px; }
-    fieldset { border: 0; margin: 0; padding: 0; }
+    fieldset { border: 0; margin: 0; padding: 0; min-width: 0; max-width: 100%; }
     legend { padding: 0; margin-bottom: 6px; font-weight: 600; color: var(--uw-ink); font-size: 14px; }
     input[type="text"], input[type="email"], input[type="number"], input[type="date"], textarea, select {
       width: 100%; padding: 9px 12px; border: 1px solid #B8B2C8; border-radius: 4px; font-family: inherit; font-size: 14px; color: var(--uw-ink); background: #fff; transition: border-color 0.15s;
@@ -217,6 +217,9 @@
       button.uw-help-dot { width: 28px; height: 28px; min-width: 28px; font-size: 12px; }
       .actions { flex-direction: column; align-items: stretch; }
       .actions .btn { width: 100%; }
+      .btn, button.btn, a.btn, .btn-mini { min-height: 40px; }
+      input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+      .uw-stu-trust summary, .uw-stu-support summary { min-height: 36px; display: flex; align-items: center; gap: 4px; }
     }
 
     .print-footer { display: none; }
@@ -225,7 +228,7 @@
     .uw-stu-trust-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
     .uw-stu-trust-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid #C6E3D3; font-size: 11.5px; font-weight: 600; color: #1B5E38; }
     .uw-stu-trust details { margin-top: 6px; }
-    .uw-stu-trust summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1B5E38; list-style: none; }
+    .uw-stu-trust summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1B5E38; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
     .uw-stu-trust summary::-webkit-details-marker { display: none; }
     .uw-stu-trust ul { margin: 6px 0 2px; padding-left: 18px; font-size: 12.5px; color: #2D3748; }
     .uw-stu-trust li { margin: 4px 0; }
@@ -341,11 +344,11 @@
       <nav class="stepper-nav" aria-label="Evaluation steps">
         <ol class="stepper">
           <li class="<?= stepNum > 1 ? 'is-done' : '' ?>" <?= stepNum === 1 ? 'aria-current="step"' : '' ?>>
-            <span class="st-num"><?= stepNum > 1 ? '&#10003;' : '1' ?></span>
+            <span class="st-num"><?= stepNum > 1 ? '\u2713' : '1' ?></span>
             <span>Instructor Evaluation</span>
           </li>
           <li class="<?= stepNum > 2 ? 'is-done' : '' ?>" <?= stepNum === 2 ? 'aria-current="step"' : '' ?>>
-            <span class="st-num"><?= stepNum > 2 ? '&#10003;' : '2' ?></span>
+            <span class="st-num"><?= stepNum > 2 ? '\u2713' : '2' ?></span>
             <span>TA Response &amp; Time Sheet</span>
           </li>
           <li <?= stepNum === 3 ? 'aria-current="step"' : '' ?>>
@@ -489,6 +492,10 @@
   <? function renderProfEvalForm(row) { ?>
   <form id="evalForm" data-action="prof_eval" data-token="<?= token ?>" novalidate>
     <div id="formAlertSlot"></div>
+    <p id="profEvalQuickCue" style="margin:0 0 12px;padding:9px 12px;background:#FAF8FD;border:1px solid #DDD6EC;border-left:4px solid var(--uw-purple);border-radius:4px;font-size:13px;line-height:1.45;color:var(--uw-ink);">
+      <strong>Takes ~5&ndash;10 minutes &middot; Drafts save automatically as you work.</strong>
+      After you submit, your TA receives a secure link to read your evaluation, add their response, and upload their time sheet before your final sign-off.
+    </p>
 
     <div class="section">
       <h2 class="section-title">1. Basis of Evaluation</h2>
@@ -863,7 +870,8 @@
         taName: '<?= row.taName ?>',
         taEmail: '<?= row.taEmail ?>',
         ccEmail: '<?= typeof completionCcEmail !== "undefined" ? completionCcEmail : "agp-advisor@uw.edu" ?>',
-        coordEmail: '<?= typeof coordinatorEmail !== "undefined" ? coordinatorEmail : "bmarwick@uw.edu" ?>'
+        coordEmail: '<?= typeof coordinatorEmail !== "undefined" ? coordinatorEmail : "bmarwick@uw.edu" ?>',
+        facultyHubUrl: '<?= typeof facultyHubUrl !== "undefined" ? facultyHubUrl : "" ?>'
       };
 
       function escHtml(s) {
@@ -1311,12 +1319,16 @@
                   'That&rsquo;s all of your TA evaluations for <strong>' + escHtml(termLabel) + '</strong> &mdash; thank you for wrapping up the quarter with your teaching team.' +
                   '</div>';
               }
+              var facHubFooterHtml = ((action === 'prof_eval' || action === 'prof_sign') && EVAL_META.facultyHubUrl)
+                ? '<p style="margin-top:12px;"><a href="' + escHtml(EVAL_META.facultyHubUrl) + '" target="_top" style="color:var(--uw-purple);font-weight:700;">Open Your Faculty Hub &rarr;</a></p>'
+                : '';
               body.innerHTML =
                 '<div style="text-align:center;padding:24px 12px;">' +
                 '<div style="width:48px;height:48px;margin:0 auto 14px;border-radius:4px;background:var(--uw-ok-bg);color:var(--uw-ok);border:1px solid var(--uw-ok-border);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;">&#10003;</div>' +
                 '<h2 style="color:var(--uw-purple);margin-bottom:10px;">' + heading + '</h2>' +
                 detail +
                 handoffHtml +
+                facHubFooterHtml +
                 '<p class="field-hint" style="margin-top:14px;">You may safely close this browser tab.</p>' +
                 '</div>';
               uwScrollTo({ top: 0 });

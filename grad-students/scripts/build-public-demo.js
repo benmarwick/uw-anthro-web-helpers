@@ -28,9 +28,12 @@ const DEMO_NAV_GROUPS = [
     group: 'Staff',
     items: [
       { file: 'launch.html', label: 'MyAnthGrad' },
+      { file: 'workbench.html', label: 'Workbench' },
       { file: 'students.html', label: 'Students' },
       { file: 'student-profile.html', label: 'Student Profile' },
-      { file: 'roster.html', label: 'Roster' }
+      { file: 'roster.html', label: 'Roster' },
+      { file: 'release.html', label: 'Release' },
+      { file: 'annual-review-program.html', label: 'Annual Review' }
     ]
   },
   {
@@ -39,6 +42,7 @@ const DEMO_NAV_GROUPS = [
       { file: 'my-profile.html', label: 'My Profile' },
       { file: 'student-apply.html', label: 'TA Apply' },
       { file: 'offer-confirm.html', label: 'TA Offer' },
+      { file: 'job-description.html', label: 'Job Desc' },
       { file: 'mid-quarter-checkin.html', label: 'Check-In' },
       { file: 'ta-eval-student.html', label: 'TA Eval' },
       { file: 'student-course-feedback.html', label: 'Course Feedback' },
@@ -49,6 +53,7 @@ const DEMO_NAV_GROUPS = [
     group: 'Faculty',
     items: [
       { file: 'faculty-hub.html', label: 'Faculty Hub' },
+      { file: 'course-feedback-form.html', label: 'Feedback Form' },
       { file: 'ta-eval-instructor.html', label: 'Eval Form' }
     ]
   }
@@ -92,7 +97,7 @@ function buildDemoPresenterBar(activeFile) {
   }).join('');
 
   return '<style>' +
-    '#uwDemoBar{position:sticky;top:0;z-index:9999;background:#2D2006;color:#FFF8EB;border-bottom:2px solid #D4A74F;padding:7px 14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;line-height:1.35;display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}' +
+    '#uwDemoBar{position:sticky;top:0;z-index:9999;box-sizing:border-box;max-width:100%;overflow-x:auto;background:#2D2006;color:#FFF8EB;border-bottom:2px solid #D4A74F;padding:7px 14px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;line-height:1.35;display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap}' +
     '.uw-demo-badge{display:inline-flex;align-items:center;gap:6px;background:#8A5A00;color:#fff;padding:2px 8px;border-radius:3px;font-weight:700;letter-spacing:0.02em;white-space:nowrap}' +
     '.uw-demo-nav{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}' +
     '.uw-demo-grp{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}' +
@@ -152,7 +157,7 @@ function buildDemoRuntimeScript(rpcResponses) {
       'if(h.indexOf("https://demo.uw-anthro.local/")===0){' +
         'ev.preventDefault();' +
         'var p=h.slice("https://demo.uw-anthro.local/".length);' +
-        'var map={"ta?view=launch":"launch.html","ta?view=workbench":"launch.html","ta?view=curation":"launch.html","ta?view=student-profile":"students.html","ta?view=my-profile":"my-profile.html","ta?view=apply":"student-apply.html","ta?view=offer":"offer-confirm.html","ta?view=mid-quarter-checkin":"mid-quarter-checkin.html","gr?view=roster":"roster.html","gr?view=release":"roster.html","gr?view=program":"annual-review-student.html","gr?view=student":"student-course-feedback.html","gr?view=faculty":"faculty-hub.html","gr?view=gpa-todos":"students.html"};' +
+        'var map={"ta?view=launch":"launch.html","ta?view=workbench":"workbench.html","ta?view=curation":"launch.html","ta?view=student-profile":"students.html","ta?view=my-profile":"my-profile.html","ta?view=apply":"student-apply.html","ta?view=offer":"offer-confirm.html","ta?view=job-description":"job-description.html","ta?view=mid-quarter-checkin":"mid-quarter-checkin.html","gr?view=roster":"roster.html","gr?view=release":"release.html","gr?view=program":"annual-review-program.html","gr?view=feedback":"course-feedback-form.html","gr?view=student":"student-course-feedback.html","gr?view=faculty":"faculty-hub.html","gr?view=gpa-todos":"students.html"};' +
         'var dest=p.split("#")[0];' +
         'if(dest.indexOf("ta?view=student-profile&email=")===0){dest="student-profile.html";}' +
         'else if(map[dest]){dest=map[dest];}' +
@@ -190,11 +195,16 @@ function sanitizeDemoHtml(html, fixtures) {
     .replace(/demo-ta\.html\?view=my-profile/g, 'my-profile.html')
     .replace(/demo-ta\.html\?view=apply/g, 'student-apply.html')
     .replace(/demo-ta\.html\?view=offer[^"'\s<>]*/g, 'offer-confirm.html')
+    .replace(/demo-ta\.html\?view=job-description[^"'\s<>]*/g, 'job-description.html')
     .replace(/demo-ta\.html\?view=mid-quarter-checkin[^"'\s<>]*/g, 'mid-quarter-checkin.html')
+    .replace(/demo-ta\.html\?view=workbench[^"'\s<>]*/g, 'workbench.html')
     .replace(/demo-ta\.html\?view=launch[^"'\s<>]*/g, 'launch.html')
     .replace(/demo-ta\.html\?view=[^"'\s<>]*/g, 'launch.html')
     .replace(/demo-gr\.html\?view=student/g, 'student-course-feedback.html')
     .replace(/demo-gr\.html\?view=faculty/g, 'faculty-hub.html')
+    .replace(/demo-gr\.html\?view=release[^"'\s<>]*/g, 'release.html')
+    .replace(/demo-gr\.html\?view=program[^"'\s<>]*/g, 'annual-review-program.html')
+    .replace(/demo-gr\.html\?view=feedback[^"'\s<>]*/g, 'course-feedback-form.html')
     .replace(/demo-gr\.html\?view=roster[^"'\s<>]*/g, 'roster.html')
     .replace(/demo-gr\.html\?view=[^"'\s<>]*/g, 'roster.html')
     .replace(/student-apply\.html\?view=apply/g, 'student-apply.html')
@@ -213,8 +223,6 @@ function sanitizeDemoHtml(html, fixtures) {
     .replace(/https:\/\/docs\.google\.com\/(?:spreadsheets|document|forms)\/d\/(?!DEMO_(?:SHEET|DOC)_ONLY\b)[A-Za-z0-9_-]+[^"'\s<>]*/g, 'https://docs.google.com/spreadsheets/d/DEMO_SHEET_ONLY/edit')
     .replace(/https:\/\/webappssecure\.grad\.uw\.edu\/(?!DEMO_MYGRAD_ONLY\b)[^"'\s<>]*/g, 'https://webappssecure.grad.uw.edu/DEMO_MYGRAD_ONLY')
     .replace(/https:\/\/accounts\.google\.com\/(?:AccountChooser|Logout)[^"'\s<>]*/g, '#demo-external')
-    // Fix literal &#10003; escaped by <?= ... ?> in TA Evaluation stepper
-    .replace(/&amp;#10003;/g, '&#10003;')
     // Replace any real department staff emails with fictional demo addresses
     .replace(/bmarwick@uw\.edu/gi, fixtures.DEMO_STAFF.gpcEmail)
     .replace(/agp-advisor@uw\.edu/gi, fixtures.DEMO_STAFF.advisorEmail)
@@ -238,6 +246,7 @@ function buildDemoIndexHtml(fixtures) {
         { file: 'my-profile.html', title: 'My Graduate Profile', detail: 'Self-service milestones, signed TA PDFs, guaranteed funding, and 1-click Copy TA Teaching List (CV).' },
         { file: 'student-apply.html', title: 'Graduate TA Application', detail: '4-step wizard with verified guaranteed funding, Policy 3.7 reassurance, and transparent criteria.' },
         { file: 'offer-confirm.html', title: 'Annual TA Offer Confirmation', detail: 'Accept or decline cleanly with non-punitive decline reassurance.' },
+        { file: 'job-description.html', title: 'TA Job Description Co-Sign', detail: '30-item UW Anthropology duty checklist with live Instructor / TA dual-role toggle.' },
         { file: 'mid-quarter-checkin.html', title: 'Confidential Mid-Quarter TA Check-In', detail: 'Workload-protection timesheet framing (UAW Local 4121 20-hr cap) and private GPC chat request.' },
         { file: 'ta-eval-student.html', title: 'TA Evaluation (Stage 2 TA Response)', detail: 'Clear rights notice (signing confirms reading, not agreement), duties summary, and UAW/Ombud links.' },
         { file: 'student-course-feedback.html', title: 'Course Feedback (Student View)', detail: 'Constructive strengths & next steps — never on transcript or course grades.' },
@@ -249,6 +258,7 @@ function buildDemoIndexHtml(fixtures) {
       desc: 'Show how busy instructors and advisors find all open items across Course Feedback, TA Job Descriptions, TA Evaluations, and Annual Reviews in one place.',
       links: [
         { file: 'faculty-hub.html', title: 'Your Faculty Hub', detail: 'Unified open items list across all 3 apps plus advisees\' released course feedback.' },
+        { file: 'course-feedback-form.html', title: 'Instructor Course Feedback Form', detail: 'Stage-relative coursework feedback with automatic draft saving and student completion tracker.' },
         { file: 'ta-eval-instructor.html', title: 'TA Evaluation (Stage 1 Instructor Form)', detail: 'Grouped 30-duty rubric with bulk helpers and automatic draft saving.' }
       ]
     },
@@ -256,10 +266,13 @@ function buildDemoIndexHtml(fixtures) {
       role: 'Staff & Coordinator Experience (Calm, Organized & Private)',
       desc: 'Show how the Graduate Program Coordinator and Graduate Program Advisor run annual and quarterly tasks with zero spreadsheets to wrangle manually.',
       links: [
-        { file: 'launch.html', title: 'MyAnthGrad Dashboard', detail: 'Annual & quarterly task table with expandable A3/A6/Q2/Q3 tables, Summary Report print modal, and How-To help drawer.' },
+        { file: 'launch.html', title: 'MyAnthGrad Dashboard', detail: 'Annual & quarterly task table with Next step banners, expandable A3/A6/Q2/Q3 tables, Summary Report modal, and How-To help drawer.' },
+        { file: 'workbench.html', title: 'TA Allocation Workbench', detail: 'Applications, assignments, guaranteed-funding guardrails, course fill, job descriptions, check-ins, and TA evaluations.' },
         { file: 'students.html', title: 'Students Directory', detail: 'Instant search plus advising quick-filter chips (Missing advisor/committee, Pre-candidacy PhD, Guaranteed funding).' },
         { file: 'student-profile.html', title: 'Student Profile (Staff View)', detail: 'Unified advising & TA record for fictional student Maya Lin.' },
-        { file: 'roster.html', title: 'Graduate Review Roster', detail: 'Quarterly student & faculty roster management with in-app plain-English How-To guide.' }
+        { file: 'roster.html', title: 'Graduate Review Roster', detail: 'Quarterly student & faculty roster management with in-app plain-English How-To guide.' },
+        { file: 'release.html', title: 'Course Feedback Release', detail: '4-point comment review queue, follow-ups, missing pages, and quarterly release bar.' },
+        { file: 'annual-review-program.html', title: 'Annual Review (Program Stage)', detail: 'Program decisions, confidential GPC-only badges, calibration filters, and PDF archiving.' }
       ]
     }
   ];
@@ -441,6 +454,22 @@ function buildPublicDemo(outDir) {
     }
   );
 
+  // Staff: TA Allocation Workbench
+  emitPage(
+    'workbench.html',
+    evalGasTemplate(fs.readFileSync(path.join(TA_APP, 'WorkbenchPage.html'), 'utf8'), Object.assign({}, taCtx, commonTaVars, {
+      viewName: 'workbench',
+      initialTab: 'assignments',
+      viewerEmail: fixtures.DEMO_STAFF.gpcEmail,
+      bootstrapJson: JSON.stringify(fixtures.workbenchData).replace(/</g, '\\u003c')
+    })),
+    {
+      getWorkbenchData: fixtures.workbenchData,
+      getWorkbenchDataFresh: fixtures.workbenchData,
+      getAnnualOfferSummary: fixtures.launchDashboard.annualOffers
+    }
+  );
+
   // Staff: Students Directory
   taCtx.TA_CURRENT_STUDENT_SELF_MODE_ = false;
   emitPage(
@@ -496,6 +525,50 @@ function buildPublicDemo(outDir) {
     }
   );
 
+  // Staff: Course Feedback Release
+  emitPage(
+    'release.html',
+    evalGasTemplate(fs.readFileSync(path.join(GR_APP, 'ReviewRelease.html'), 'utf8'), Object.assign({}, grCtx, {
+      viewerEmail: fixtures.DEMO_STAFF.gpcEmail,
+      showTiming: false,
+      requestStartedAt: Date.now(),
+      dataJson: JSON.stringify({
+        viewerEmail: fixtures.DEMO_STAFF.gpcEmail,
+        appUrl: fixtures.DEMO_URLS.grBase,
+        taAppUrl: fixtures.DEMO_URLS.taBase,
+        quarter: 'AUT2026',
+        viewerGreetingName: fixtures.DEMO_STAFF.gpcName,
+        hiddenLinkIds: [],
+        dismissedMilestones: []
+      }).replace(/</g, '\\u003c')
+    })),
+    {
+      releasePageData: fixtures.releasePageData
+    }
+  );
+
+  // Staff: Annual Review (Program Stage)
+  emitPage(
+    'annual-review-program.html',
+    evalGasTemplate(fs.readFileSync(path.join(GR_APP, 'Program.html'), 'utf8'), Object.assign({}, grCtx, {
+      viewerEmail: fixtures.DEMO_STAFF.gpcEmail,
+      showTiming: false,
+      requestStartedAt: Date.now(),
+      dataJson: JSON.stringify({
+        viewerEmail: fixtures.DEMO_STAFF.gpcEmail,
+        appUrl: fixtures.DEMO_URLS.grBase,
+        taAppUrl: fixtures.DEMO_URLS.taBase,
+        viewerGreetingName: fixtures.DEMO_STAFF.gpcName,
+        hiddenLinkIds: [],
+        dismissedMilestones: []
+      }).replace(/</g, '\\u003c')
+    })),
+    {
+      programViewData: fixtures.programViewData,
+      alertTracker: fixtures.programViewData.alerts
+    }
+  );
+
   // Student: My Graduate Profile (?view=my-profile)
   taCtx.TA_CURRENT_STUDENT_SELF_MODE_ = true;
   emitPage(
@@ -539,6 +612,21 @@ function buildPublicDemo(outDir) {
     })),
     {
       getOfferViewData: fixtures.offerData
+    }
+  );
+
+  // Student & Faculty Dual-Role: TA Job Description Co-Sign
+  emitPage(
+    'job-description.html',
+    evalGasTemplate(fs.readFileSync(path.join(TA_APP, 'JobDescriptionPage.html'), 'utf8'), Object.assign({}, taCtx, commonTaVars, {
+      viewName: 'job-description',
+      token: 'demo-jd-token',
+      viewerEmail: 'maya.lin@demo.example.edu',
+      isAdmin: false,
+      pageUrl: 'job-description.html'
+    })),
+    {
+      getJobDescriptionData: Object.assign({}, fixtures.jobDescriptionData, { dutyList: realDutyList })
     }
   );
 
@@ -640,6 +728,23 @@ function buildPublicDemo(outDir) {
     }
   );
 
+  // Faculty: Instructor Course Feedback Form
+  emitPage(
+    'course-feedback-form.html',
+    evalGasTemplate(fs.readFileSync(path.join(GR_APP, 'FeedbackForm.html'), 'utf8'), Object.assign({}, grCtx, {
+      viewerEmail: 'elena.kim@demo.example.edu',
+      dataJson: JSON.stringify({
+        token: 'demo-cf-token',
+        viewerEmail: 'elena.kim@demo.example.edu',
+        appUrl: fixtures.DEMO_URLS.grBase,
+        pageUrl: 'course-feedback-form.html'
+      }).replace(/</g, '\\u003c')
+    })),
+    {
+      loadFeedbackPage: fixtures.courseFeedbackFormData
+    }
+  );
+
   // Faculty: TA Evaluation Stage 1 Instructor Form
   emitPage(
     'ta-eval-instructor.html',
@@ -650,6 +755,7 @@ function buildPublicDemo(outDir) {
       signedInEmail: 'elena.kim@demo.example.edu',
       coordinatorEmail: fixtures.DEMO_STAFF.gpcEmail,
       completionCcEmail: fixtures.DEMO_STAFF.advisorEmail,
+      facultyHubUrl: fixtures.DEMO_URLS.grBase + '?view=faculty',
       dueDateFormatted: 'December 11, 2026',
       isPastDue: false,
       evalMinutes: 10,
