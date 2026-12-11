@@ -5,7 +5,7 @@
 
 var CP_CONFIG = {
   SPREADSHEET_ID: '1Zk0QcjZVRd75Htd4n_pUxq6XLCbQJlZJ6tQfVW3I5N8', // Container-bound Course Proposals Google Sheet
-  APP_URL: 'https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec',
+  APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec',
   ARCHIVE_FOLDER_ID: '', // Auto-created private Drive folder on first initialize/upload (or override in Settings tab)
 
   TABS: {
@@ -42,7 +42,7 @@ var CP_CONFIG = {
   },
 
   DEFAULT_SETTINGS: {
-    APP_URL: 'https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec',
+    APP_URL: 'https://script.google.com/a/macros/uw.edu/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec',
     ARCHIVE_FOLDER_ID: '',
     CHAIR_EMAIL: 'bmarwick@uw.edu',
     CHAIR_NAME: 'Ben Marwick',

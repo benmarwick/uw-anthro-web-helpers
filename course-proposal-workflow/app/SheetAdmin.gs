@@ -229,6 +229,9 @@ function cpGetSettings_() {
       if (svcUrl && /\/exec$/i.test(svcUrl)) out.APP_URL = svcUrl;
     } catch (_) {}
   }
+  if (out.APP_URL && /^https:\/\/script\.google\.com\/macros\/s\//i.test(out.APP_URL)) {
+    out.APP_URL = out.APP_URL.replace(/^https:\/\/script\.google\.com\/macros\/s\//i, 'https://script.google.com/a/macros/uw.edu/s/');
+  }
   if (!out.ARCHIVE_FOLDER_ID && CP_CONFIG.ARCHIVE_FOLDER_ID) out.ARCHIVE_FOLDER_ID = CP_CONFIG.ARCHIVE_FOLDER_ID;
   return out;
 }
