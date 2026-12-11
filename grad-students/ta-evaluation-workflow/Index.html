@@ -220,8 +220,24 @@
     }
 
     .print-footer { display: none; }
+    .uw-stu-trust { background: #F3FAF6; border: 1px solid #C6E3D3; border-left: 4px solid #1B5E38; border-radius: 6px; padding: 11px 14px; margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: #1F2933; }
+    .uw-stu-trust-head { font-weight: 700; color: #1B5E38; margin-bottom: 4px; }
+    .uw-stu-trust-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .uw-stu-trust-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid #C6E3D3; font-size: 11.5px; font-weight: 600; color: #1B5E38; }
+    .uw-stu-trust details { margin-top: 6px; }
+    .uw-stu-trust summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: #1B5E38; list-style: none; }
+    .uw-stu-trust summary::-webkit-details-marker { display: none; }
+    .uw-stu-trust ul { margin: 6px 0 2px; padding-left: 18px; font-size: 12.5px; color: #2D3748; }
+    .uw-stu-trust li { margin: 4px 0; }
+    .uw-stu-support { background: #FAF8FD; border: 1px solid #DDD6EC; border-left: 4px solid #4B2E83; border-radius: 6px; padding: 12px 15px; margin: 16px 0 4px; font-size: 13px; line-height: 1.55; color: #1F2933; }
+    .uw-stu-support summary { cursor: pointer; font-weight: 700; color: #331F5C; font-size: 13.5px; }
+    .uw-stu-support-body { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 16px; }
+    .uw-stu-support-col h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; color: #4B2E83; }
+    .uw-stu-support-col p, .uw-stu-support-col li { margin: 3px 0; font-size: 12.5px; color: #374151; }
+    .uw-stu-support-col ul { margin: 4px 0 0; padding-left: 16px; }
+    .uw-stu-support a { color: #4B2E83; font-weight: 600; text-decoration: underline; }
     @media print {
-      .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, footer, .header-meta { display: none !important; }
+      .uw-stu-trust, .uw-stu-support, .skip-link, .stepper-nav, .scope-strip, .policy-details, .duty-toolbar, .jd-ref-bar, .actions, .btn, .btn-mini, .next-callout, .char-counter, footer, .header-meta { display: none !important; }
       .header { background: none !important; color: #000 !important; border-bottom: 2px solid var(--uw-purple); padding: 0 0 10px; }
       .header .eyebrow, .header .sub { color: #333 !important; }
       body { background: #fff; }
@@ -632,8 +648,26 @@
       <a href="#taResponseSection" class="btn-mini accent">Jump to Your Self-Evaluation &darr;</a>
     </div>
 
+    <section class="uw-stu-trust" aria-label="Your rights and privacy on this TA evaluation">
+      <div class="uw-stu-trust-head">&#128274; Your voice, your rights &amp; how this evaluation works</div>
+      <p style="margin:0;font-size:12.5px;color:#2D3748"><strong>Take your time.</strong> Signing below confirms that you read your instructor's evaluation — it does <strong>not</strong> mean you have to agree with every word. Your written response stays permanently attached to the final PDF, and this teaching record is completely separate from your academic progress review.</p>
+      <div class="uw-stu-trust-pills">
+        <span class="uw-stu-trust-pill">&#10003; No AI scores or reads your writing</span>
+        <span class="uw-stu-trust-pill">&#10003; No activity or reading-time tracking</span>
+        <span class="uw-stu-trust-pill">&#10003; Saved drafts stay private until you submit</span>
+      </div>
+      <details>
+        <summary>See exactly who can &amp; cannot see this evaluation &#9662;</summary>
+        <ul>
+          <li><strong>Who can see this:</strong> Only you, your course instructor (<?= row.profName ?>), the Graduate Program Coordinator, and the Graduate Program Advisor (as custodian of ASE files under UAW Contract Article 22).</li>
+          <li><strong>Who cannot see this:</strong> Other students never see your evaluation, and it is never placed on your UW transcript or mixed into academic advising reviews.</li>
+          <li><strong>Useful for your future:</strong> Once finalized, the signed PDF is saved on your <em>My Graduate Profile</em> page so you can reference it for teaching CVs and fellowships.</li>
+        </ul>
+      </details>
+    </section>
+
     <div class="alert alert-info" style="margin-bottom:14px;">
-      This is your space to share context, reflect on what went well, and note any support that would help in future quarters.
+      This is your space to share context, reflect on what went well, respond to anything you'd like to clarify, and note any support that would help in future quarters.
     </div>
 
     <details class="ref-accordion" open>
@@ -674,6 +708,7 @@
       <div class="upload-card">
         <label for="timesheet" class="required" style="margin-bottom:4px;">Upload your time sheet (hours worked up to today)</label>
         <div id="timesheet-hint" class="field-hint">
+          <strong>Why we collect your time sheet:</strong> To document your work and protect your UAW Local 4121 workload boundary (20 hours/week average; 220 hours/quarter cap) — never to micromanage you.<br>
           Using your UW Anthropology Google Sheet time sheet? Choose <strong>File &rarr; Download &rarr; PDF</strong> (or Excel <code>.xlsx</code>). Only hours worked through today are needed. If you do not have a time sheet, upload a brief document explaining why.<br>
           Accepted formats: PDF, PNG, JPG, Word (.docx), or Excel (.xlsx), up to 5 MB.
         </div>
@@ -696,7 +731,7 @@
       </div>
       <div class="checkbox-group">
         <input type="checkbox" id="signatureAck" name="signatureAck" required>
-        <label for="signatureAck">I acknowledge that I have reviewed my instructor's evaluation and that this electronic signature has the same legal effect as a handwritten signature.</label>
+        <label for="signatureAck">I acknowledge that I have reviewed my instructor's evaluation and that this electronic signature has the same legal effect as a handwritten signature. <span style="font-weight:400;color:var(--uw-muted)">(Signing confirms you read the evaluation; it does not mean you agree with every statement.)</span></label>
       </div>
     </div>
 
@@ -708,6 +743,27 @@
       <button type="submit" id="submitBtn" class="btn btn-primary">Submit TA Self-Evaluation</button>
       <button type="button" class="btn btn-secondary" onclick="window.print()">Print / Save Copy</button>
     </div>
+
+    <details class="uw-stu-support">
+      <summary>Need support, extra time, or want to talk to a real person?</summary>
+      <div class="uw-stu-support-body">
+        <div class="uw-stu-support-col">
+          <h4>People in Anthropology who are here to help</h4>
+          <p>Questions about your evaluation, want to talk something through, or need a few extra days? Asking for time or a private conversation is always okay.</p>
+          <ul>
+            <li><strong>Graduate Program Advisor:</strong> <a href="mailto:agp-advisor@uw.edu">agp-advisor@uw.edu</a></li>
+            <li><strong>Graduate Program Coordinator:</strong> <a href="mailto:<?= typeof coordinatorEmail !== 'undefined' && coordinatorEmail ? coordinatorEmail : 'bmarwick@uw.edu' ?>"><?= typeof coordinatorEmail !== 'undefined' && coordinatorEmail ? coordinatorEmail : 'bmarwick@uw.edu' ?></a></li>
+          </ul>
+        </div>
+        <div class="uw-stu-support-col">
+          <h4>Independent &amp; confidential UW support</h4>
+          <ul>
+            <li><strong>UAW Local 4121 (ASE Union):</strong> <a href="https://www.uaw4121.org/" target="_blank" rel="noopener noreferrer">uaw4121.org &#8599;</a> &middot; <a href="https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract" target="_blank" rel="noopener noreferrer">UAW Contract Art. 22 &#8599;</a></li>
+            <li><strong>UW Office of the Ombud:</strong> <a href="https://www.washington.edu/ombud/" target="_blank" rel="noopener noreferrer">Confidential, neutral support &#8599;</a></li>
+          </ul>
+        </div>
+      </div>
+    </details>
   </form>
   <? } ?>
 

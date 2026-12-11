@@ -327,10 +327,12 @@
   }) ?>
 
   <main data-token="<?= token ?>" data-viewer="<?= viewerEmail ?>" data-cycle="<?= cycleId ?>">
+    <?!= typeof renderTaStudentTrustHtml_ === 'function' ? renderTaStudentTrustHtml_('mid-quarter-checkin') : '' ?>
     <div id="introCard" class="tip" style="display:none"></div>
     <div id="adminPreviewBanner" class="tip gold" style="display:none"></div>
     <div id="confirmBox" class="uw-next-card" style="display:none" role="status" aria-live="polite"></div>
     <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading your Mid-Quarter TA Check-In form...</div>
+    <?!= typeof renderTaStudentSupportHtml_ === 'function' ? renderTaStudentSupportHtml_('mid-quarter-checkin') : '' ?>
   </main>
 
   <?!= getTaUiCommonScript_() ?>
@@ -585,14 +587,15 @@
           '<textarea id="couldBeImproved" rows="4" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
           '<label class="chk-line" style="margin:10px 0 6px;padding:8px 10px;background:#F8F6F0;border:1px solid #E6DEC8;border-radius:6px">' +
             '<input type="checkbox" id="wantsGpcCheckIn"' + (ci && String(ci.Wants_GPC_CheckIn || '').toUpperCase() === 'YES' ? ' checked' : '') + ' onchange="scheduleMqDraftSave()">' +
-            '<span>I\'d appreciate a brief check-in from <strong>' + esc(DATA.gpcName || 'the Graduate Program Coordinator') + '</strong> about something I shared above.</span>' +
+            '<span>I\'d like a brief, private supportive check-in from <strong>' + esc(DATA.gpcName || 'the Graduate Program Coordinator') + '</strong> about something I shared above (never shared with my instructor without my permission).</span>' +
           '</label>' +
 
           '<div class="upload-card">' +
             '<div class="upload-head">' +
               '<label for="fileTimesheet">3. Please upload a timesheet showing the hours you\'ve worked each week</label>' +
               '<span class="pill">PDF, Excel, CSV, Word, or Linked Sheet</span>' +
-            '</div>';
+            '</div>' +
+            '<p class="muted" style="margin:0 0 10px;font-size:12.5px">Why we ask (for your workload protection): Tracking hours protects your <strong>UAW Local 4121 20-hour/week average (220 hours/quarter cap)</strong> so we can step in early if a class is asking too much of your time — never to micromanage you.</p>';
 
       if (hasLinkedTs) {
         html +=

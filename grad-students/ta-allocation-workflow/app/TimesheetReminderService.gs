@@ -684,12 +684,12 @@ function composeTimesheetReminderEmail_(asg, settings, opts) {
         eb_(courseCode + ' (' + qFull + ')'),
         et_(' in your '),
         timesheetUrl ? el_('private weekly TA timesheet', timesheetUrl) : et_('private weekly TA timesheet'),
-        et_('. Keeping it current each week helps you and ' + profName + ' keep workload balanced within your Academic Student Employee (ASE) appointment and makes end-of-quarter evaluation upload quick and easy.')
+        et_('. This quick 2-minute habit is for your protection within your Academic Student Employee (ASE) appointment under the UAW Local 4121 contract (20 hours/week average; 220 hours/quarter cap) — keeping it current helps you and ' + profName + ' spot and rebalance heavy weeks early, never to micromanage you, and makes end-of-quarter upload effortless.')
       )
     ],
     after: [
       epara_(
-        et_('Please bring your updated timesheet to your weekly check-in with ' + profName + '. If your hours are trending above your appointment limit or you have any questions about your TA workload, please reply directly to this email.')
+        et_('Please bring your updated timesheet to your weekly check-in with ' + profName + '. If your hours are ever trending above your appointment limit or you would like a private, supportive conversation about your TA workload, simply reply to this email anytime.')
       ),
       epara_(
         et_('These weekly reminders stop automatically as soon as end-of-quarter TA evaluations begin for your course.')

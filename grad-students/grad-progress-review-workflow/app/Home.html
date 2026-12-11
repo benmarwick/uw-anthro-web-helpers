@@ -97,10 +97,13 @@
     document.body.className = 'theme-cf';
     document.title = 'Grad Student Course Feedback (Student View) · UW Anthropology';
     call('myCourseFeedback').then(function (d) {
-      document.getElementById('sub').textContent = 'Read-only coursework notes from your instructors, released after the Graduate Program Coordinator (GPC) reads them.';
-      var h = '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
-        '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Released coursework notes from your class instructors. Each note names one thing you did well and one suggestion for what to work on next.</p></div>' +
-        '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes are separate from course grades, separate from TA / Academic Student Employee (ASE) evaluations, and separate from your annual progress review form.</p></div></div></div>';
+      document.getElementById('sub').textContent = 'Constructive coursework notes to support your growth — released after the Graduate Program Coordinator (GPC) reads them for fairness and clarity; never part of your course grade or transcript.';
+      var trustTpl = document.getElementById('uwGprStuTrustTpl');
+      var supportTpl = document.getElementById('uwGprStuSupportTpl');
+      var h = (trustTpl ? trustTpl.innerHTML : '') +
+        '<div class="scope-box" role="region" aria-label="Page purpose"><div class="scope-box-title">Graduate Student Course Feedback · Student View (Read-Only)</div>' +
+        '<div class="scope-grid"><div class="scope-col"><h3>What this page shows</h3><p>Constructive coursework notes from your class instructors celebrating what you did well and offering 1–2 concrete suggestions for what to build on next.</p></div>' +
+        '<div class="scope-col not-this"><h3>Separate systems</h3><p>These notes never appear on your transcript, are separate from course grades, separate from TA / Academic Student Employee (ASE) evaluations, and separate from your annual progress review form.</p></div></div></div>';
       var myProfileBase = String(DATA.taAppUrl || '').trim();
       if (/^https:\/\//i.test(myProfileBase)) {
         var myProfileUrl = myProfileBase + (myProfileBase.indexOf('?') === -1 ? '?view=my-profile' : '&view=my-profile');
@@ -145,6 +148,7 @@
           return inner + '</section>';
         }).join('');
       }
+      if (supportTpl) h += supportTpl.innerHTML;
       main.innerHTML = h;
     }).catch(fail);
   } else if (DATA.view === 'advisor' || DATA.view === 'faculty' || DATA.view === 'instructor') {
@@ -271,6 +275,8 @@
     }).catch(fail);
   }
 </script>
+  <template id="uwGprStuTrustTpl"><?!= typeof renderGprStudentTrustHtml_ === 'function' ? renderGprStudentTrustHtml_('student') : '' ?></template>
+  <template id="uwGprStuSupportTpl"><?!= typeof renderGprStudentSupportHtml_ === 'function' ? renderGprStudentSupportHtml_() : '' ?></template>
   <?!= typeof renderGprFooter_ === 'function' ? renderGprFooter_(typeof view !== 'undefined' ? view : 'student', typeof viewerEmail !== 'undefined' ? viewerEmail : '') : '' ?>
 </body>
 </html>

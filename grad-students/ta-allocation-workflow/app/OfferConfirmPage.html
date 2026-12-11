@@ -86,7 +86,9 @@
   }) ?>
   <main data-token="<?= token ?>">
     <div id="staffBanner" role="status" style="display:none;max-width:680px;margin:0 auto 12px;padding:10px 12px;border-radius:6px;background:#F8F6F0;border:1px solid #D4C7A3;border-left:4px solid #85754D;color:#5C4A22;font-size:13.5px"></div>
+    <div style="max-width:680px;margin:0 auto"><?!= typeof renderTaStudentTrustHtml_ === 'function' ? renderTaStudentTrustHtml_('offer') : '' ?></div>
     <div class="card" id="box"><span class="uw-spin" aria-hidden="true"></span>Loading assignment details...</div>
+    <div style="max-width:680px;margin:0 auto"><?!= typeof renderTaStudentSupportHtml_ === 'function' ? renderTaStudentSupportHtml_('offer') : '' ?></div>
   </main>
   <?!= getTaUiCommonScript_() ?>
   <script>
@@ -493,7 +495,7 @@
         '</div>' +
         '<div id="declinePanel" class="decline-panel" role="region" aria-label="Decline reason form">' +
           '<h3 style="margin:0 0 6px;color:#334155;font-size:16px">' + declineHeading + '</h3>' +
-          '<p class="muted" style="margin:0 0 8px">Sharing why you are declining helps the department update our TA records and plan ahead.</p>' +
+          '<p class="muted" style="margin:0 0 8px">Declining a TA offer for a fellowship, RA, fieldwork, leave, or personal circumstances is completely normal and never held against you. Sharing a brief reason simply helps us keep funding records accurate and offer the spot to a colleague.</p>' +
           radiosHtml +
           '<label id="declineDetailsLabel" for="declineDetails" style="display:block;font-weight:600;margin:10px 0 4px">Details</label>' +
           '<textarea id="declineDetails" rows="3" placeholder="Please share brief details (e.g., fellowship/RA source and quarters covered) so we can update our TA records..."></textarea>' +

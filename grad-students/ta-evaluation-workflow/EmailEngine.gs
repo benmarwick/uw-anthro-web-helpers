@@ -313,9 +313,9 @@ function whyInstructor_() {
 
 function whyTa_() {
   return para_(
-    t_('This step gives you a chance to add your own account of the quarter before the evaluation is finalized. UW '),
+    t_('This step gives you a chance to add your own voice and account of the quarter before the evaluation is finalized. Signing confirms that you read the evaluation; it does not mean you have to agree with every word. UW '),
     l_('Executive Order 28', POLICY_LINKS_.eo28),
-    t_(' specifies that departmental evaluations allow for student response. The signed evaluation and your response become part of your personnel file, which you may review, ask to have corrected, and respond to ('),
+    t_(' specifies that departmental evaluations allow for student response. The signed evaluation and your written response stay permanently attached in your personnel file, which you may review, ask to have corrected, and respond to ('),
     l_('UAW ASE contract, Article 22', POLICY_LINKS_.contract),
     t_(').')
   );
@@ -411,7 +411,7 @@ function sendTAResponseInvite_(params, opts) {
       para_(
         t_('Please submit your response by '),
         b_(formatDueLong_(due)),
-        t_('. ' + profLabel + ' will then review your response and add a final signature, after which you, ' + profLabel + ', and the Graduate Program Coordinator will receive the signed PDF.')
+        t_('. ' + profLabel + ' will then review your response and add a final signature, after which you, ' + profLabel + ', and the Graduate Program Coordinator will receive the signed PDF. If you need a few extra days or would like to talk anything through privately, simply reply to this email; asking for time is always okay.')
       )
     ]
   });

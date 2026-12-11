@@ -1916,6 +1916,113 @@ function getParticipantAccessErrorContext(view, token) {
 }
 
 /**
+ * Wave BE: Consistent, warm, anti-surveillance privacy & human-support components
+ * rendered on student-facing TA Allocation pages (zero extra spreadsheet reads).
+ */
+const TA_STUDENT_TRUST_SPECS_ = {
+  apply: {
+    whoCanSee: 'Only the Graduate Program Coordinator and the Graduate Program Advisor read your application to coordinate TA assignments.',
+    whoCannotSee: 'Other students never see your application, and course instructors do not see your uploaded funding letters, transcripts, or personal notes.',
+    purpose: 'TA placements are made transparently by people using the published ASE Document criteria — never by AI — with guaranteed funding prioritized first.'
+  },
+  offer: {
+    whoCanSee: 'Only the Graduate Program Coordinator and the Graduate Program Advisor see your response and any note you include.',
+    whoCannotSee: 'Other students never see your offer or your reason for declining. Declining for a fellowship, fieldwork, leave, or personal circumstances is completely normal and never held against you.',
+    purpose: 'This page confirms your TA appointment cleanly and links your contract dates and weekly timesheet so you can plan your year with confidence.'
+  },
+  'job-description': {
+    whoCanSee: 'Your course instructor, you, the Graduate Program Coordinator, and the Graduate Program Advisor see the signed Job Description PDF.',
+    whoCannotSee: 'Other students and outside faculty do not see your Job Description. This agreement is separate from your academic progress review.',
+    purpose: 'This shared agreement exists to protect your UAW Local 4121 workload boundary (20 hours/week average; 220 hours/quarter cap). If duties drift later, you can tell us privately anytime.'
+  },
+  'mid-quarter-checkin': {
+    whoCanSee: 'Only the Graduate Program Coordinator and the Graduate Program Advisor read your check-in responses.',
+    whoCannotSee: 'Your course instructor NEVER sees what you write here unless you explicitly ask us to follow up with them on your behalf.',
+    purpose: 'We check in at mid-quarter to support your teaching and protect your UAW Local 4121 20-hour/week cap — never to micromanage or grade you.'
+  },
+  'my-profile': {
+    whoCanSee: 'Only you, your faculty advisor (for academic milestones), and department graduate advising staff see your record.',
+    whoCannotSee: 'Other students never see your profile, and your personal advising notes are never shared with TA instructors.',
+    purpose: 'This page is built for you — to save you paperwork, keep your milestones and signed TA PDFs in one place, and celebrate what you have already accomplished.'
+  }
+};
+
+function renderTaStudentTrustHtml_(pageKey) {
+  const key = String(pageKey || '').toLowerCase().trim();
+  const spec = TA_STUDENT_TRUST_SPECS_[key];
+  if (!spec) return '';
+  return '<style>' +
+    '.uw-stu-trust{background:#F3FAF6;border:1px solid #C6E3D3;border-left:4px solid #1B5E38;border-radius:6px;padding:10px 14px;margin:0 0 14px;font-size:13px;line-height:1.5;color:#1F2933}' +
+    '.uw-stu-trust-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:700;color:#1B5E38}' +
+    '.uw-stu-trust-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
+    '.uw-stu-trust-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#fff;border:1px solid #C6E3D3;font-size:11.5px;font-weight:600;color:#1B5E38}' +
+    '.uw-stu-trust details{margin-top:6px}' +
+    '.uw-stu-trust summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#1B5E38;list-style:none}' +
+    '.uw-stu-trust summary::-webkit-details-marker{display:none}' +
+    '.uw-stu-trust ul{margin:6px 0 2px;padding-left:18px;font-size:12.5px;color:#2D3748}' +
+    '.uw-stu-trust li{margin:4px 0}' +
+    '.uw-stu-support{background:#FAF8FD;border:1px solid #DDD6EC;border-left:4px solid #4B2E83;border-radius:6px;padding:12px 15px;margin:16px 0 4px;font-size:13px;line-height:1.55;color:#1F2933}' +
+    '.uw-stu-support summary{cursor:pointer;font-weight:700;color:#331F5C;font-size:13.5px}' +
+    '.uw-stu-support-body{margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 16px}' +
+    '.uw-stu-support-col h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:0.03em;color:#4B2E83}' +
+    '.uw-stu-support-col p,.uw-stu-support-col li{margin:3px 0;font-size:12.5px;color:#374151}' +
+    '.uw-stu-support-col ul{margin:4px 0 0;padding-left:16px}' +
+    '.uw-stu-support a{color:#4B2E83;font-weight:600;text-decoration:underline}' +
+    '@media print{.uw-stu-trust,.uw-stu-support{display:none !important}}' +
+    '</style>' +
+    '<section class="uw-stu-trust uw-no-print" aria-label="Privacy and how this page works">' +
+      '<div class="uw-stu-trust-head"><span>&#128274; Your privacy &amp; how this page supports you</span></div>' +
+      '<p style="margin:4px 0 0;font-size:12.5px;color:#2D3748">' + uwShellEsc_(spec.purpose) + '</p>' +
+      '<div class="uw-stu-trust-pills">' +
+        '<span class="uw-stu-trust-pill">&#10003; No AI scores or reads your work</span>' +
+        '<span class="uw-stu-trust-pill">&#10003; No activity or reading-time tracking</span>' +
+        '<span class="uw-stu-trust-pill">&#10003; Saved drafts stay private until you submit</span>' +
+      '</div>' +
+      '<details>' +
+        '<summary>See exactly who can &amp; cannot see what you enter &#9662;</summary>' +
+        '<ul>' +
+          '<li><strong>Who can see this:</strong> ' + uwShellEsc_(spec.whoCanSee) + '</li>' +
+          '<li><strong>Who cannot see this:</strong> ' + uwShellEsc_(spec.whoCannotSee) + '</li>' +
+          '<li><strong>No hidden surveillance:</strong> We do not track mouse movement, time spent on pages, when you open emails, or unsubmitted drafts.</li>' +
+        '</ul>' +
+      '</details>' +
+    '</section>';
+}
+
+function renderTaStudentSupportHtml_(pageKey) {
+  const settings = typeof getSettings_ === 'function' ? getSettings_() : (typeof CONFIG !== 'undefined' ? CONFIG : {});
+  const gpcEmail = (typeof parseUwEmailList_ === 'function' ? parseUwEmailList_(settings.GPC_EMAIL || (typeof CONFIG !== 'undefined' ? CONFIG.GPC_EMAIL : ''))[0] : '') ||
+    String((settings && settings.GPC_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_EMAIL) || 'bmarwick@uw.edu').trim();
+  const gpcName = String((settings && settings.GPC_NAME) || (typeof CONFIG !== 'undefined' && CONFIG.GPC_NAME) || 'the Graduate Program Coordinator').trim();
+  const advisorEmail = (typeof parseUwEmailList_ === 'function' ? parseUwEmailList_(settings.ADVISOR_EMAIL || (typeof CONFIG !== 'undefined' ? CONFIG.ADVISOR_EMAIL : ''))[0] : '') ||
+    String((settings && settings.ADVISOR_EMAIL) || (typeof CONFIG !== 'undefined' && CONFIG.ADVISOR_EMAIL) || 'agp-advisor@uw.edu').trim();
+  const uawContractUrl = String((settings && settings.UAW_CONTRACT_URL) || (typeof CONFIG !== 'undefined' && CONFIG.UAW_CONTRACT_URL) || 'https://hr.uw.edu/labor/unions/uaw/contract').trim();
+  const key = String(pageKey || '').toLowerCase().trim();
+  const showWellness = key === 'my-profile' || key === 'mid-quarter-checkin';
+  return '<details class="uw-stu-support uw-no-print">' +
+    '<summary>Need support, extra time, or want to talk to a real person?</summary>' +
+    '<div class="uw-stu-support-body">' +
+      '<div class="uw-stu-support-col">' +
+        '<h4>People in Anthropology who are here to help</h4>' +
+        '<p>Questions, workload concerns, or need a few extra days? Asking for time or a private conversation is always okay.</p>' +
+        '<ul>' +
+          '<li><strong>Graduate Program Advisor:</strong> <a href="mailto:' + uwShellEsc_(advisorEmail) + '">' + uwShellEsc_(advisorEmail) + '</a></li>' +
+          '<li><strong>Graduate Program Coordinator (' + uwShellEsc_(gpcName) + '):</strong> <a href="mailto:' + uwShellEsc_(gpcEmail) + '">' + uwShellEsc_(gpcEmail) + '</a></li>' +
+        '</ul>' +
+      '</div>' +
+      '<div class="uw-stu-support-col">' +
+        '<h4>Independent &amp; confidential UW support</h4>' +
+        '<ul>' +
+          '<li><strong>UAW Local 4121 (ASE Union):</strong> <a href="https://www.uaw4121.org/" target="_blank" rel="noopener noreferrer">uaw4121.org &#8599;</a> &middot; <a href="' + uwShellEsc_(uawContractUrl) + '" target="_blank" rel="noopener noreferrer">UW/UAW Contract &#8599;</a></li>' +
+          '<li><strong>UW Office of the Ombud:</strong> <a href="https://www.washington.edu/ombud/" target="_blank" rel="noopener noreferrer">Confidential, neutral support &#8599;</a></li>' +
+          (showWellness ? '<li><strong>UW Counseling &amp; Wellness:</strong> <a href="https://wellbeing.uw.edu/" target="_blank" rel="noopener noreferrer">UW LiveWell &amp; Counseling &#8599;</a></li>' : '') +
+        '</ul>' +
+      '</div>' +
+    '</div>' +
+  '</details>';
+}
+
+/**
  * Wave BA: Subtle Privacy Policy + frictionless "Report an issue" footer for every TA Allocation page.
  * Zero extra spreadsheet reads on page load (uses cached getSettings_()).
  */

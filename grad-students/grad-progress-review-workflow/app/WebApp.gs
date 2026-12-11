@@ -1367,6 +1367,96 @@ function getGprAccessErrorContext(kind, token) {
   return buildGprAccessError_({ code: 'invalid_link', kind: k, token: tok });
 }
 
+/* Wave BE: Consistent, warm, anti-surveillance privacy & human-support components
+   for Graduate Review student pages (zero extra spreadsheet reads). */
+var GPR_STUDENT_TRUST_SPECS_ = {
+  student: {
+    whoCanSee: 'Only you, your faculty advisor, and department graduate advising staff (GPC / GPA) see your released Course Feedback.',
+    whoCannotSee: 'Other students never see your feedback. Course Feedback never appears on your UW transcript, never affects course grades, and is never shared with TA evaluators.',
+    purpose: 'Course Feedback exists to recognize what you are doing well and share 1–2 concrete suggestions to support your scholarly growth.'
+  },
+  annual: {
+    whoCanSee: 'Each section below shows an explicit visibility badge before you type — so you always know whether it goes to your advisor, stays off the PDF, or goes only to the GPC.',
+    whoCannotSee: 'Your advisor NEVER sees your "GPC only" note, and it is never printed in the PDF. Other students never see your review, and it is completely separate from TA employment evaluations.',
+    purpose: 'Graduate timelines shift for fieldwork, health, family, and funding — that is normal. This review helps your advisor and the department line up real support behind your goals.'
+  },
+  ma: {
+    whoCanSee: 'Your quarterly check-in goes to your advisor and the GPC; your "GPC only" note stays hidden from your advisor.',
+    whoCannotSee: 'Other students never see your check-in, and your advisor never sees your optional GPC-only note.',
+    purpose: 'This brief check-in is a supportive touchpoint to celebrate progress, talk through goals, and remove roadblocks early.'
+  }
+};
+
+function renderGprStudentTrustHtml_(pageKey) {
+  var key = String(pageKey || '').toLowerCase().trim();
+  var spec = GPR_STUDENT_TRUST_SPECS_[key];
+  if (!spec) return '';
+  return '<style>' +
+    '.uw-stu-trust{background:#F3FAF6;border:1px solid #C6E3D3;border-left:4px solid #1B5E38;border-radius:6px;padding:10px 14px;margin:10px 0 14px;font-size:13px;line-height:1.5;color:#1F2933}' +
+    '.uw-stu-trust-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:700;color:#1B5E38}' +
+    '.uw-stu-trust-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}' +
+    '.uw-stu-trust-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#fff;border:1px solid #C6E3D3;font-size:11.5px;font-weight:600;color:#1B5E38}' +
+    '.uw-stu-trust details{margin-top:6px}' +
+    '.uw-stu-trust summary{cursor:pointer;font-size:12.5px;font-weight:600;color:#1B5E38;list-style:none}' +
+    '.uw-stu-trust summary::-webkit-details-marker{display:none}' +
+    '.uw-stu-trust ul{margin:6px 0 2px;padding-left:18px;font-size:12.5px;color:#2D3748}' +
+    '.uw-stu-trust li{margin:4px 0}' +
+    '.uw-stu-support{background:#FAF8FD;border:1px solid #DDD6EC;border-left:4px solid #4B2E83;border-radius:6px;padding:12px 15px;margin:16px 0 4px;font-size:13px;line-height:1.55;color:#1F2933}' +
+    '.uw-stu-support summary{cursor:pointer;font-weight:700;color:#331F5C;font-size:13.5px}' +
+    '.uw-stu-support-body{margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 16px}' +
+    '.uw-stu-support-col h4{margin:0 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:0.03em;color:#4B2E83}' +
+    '.uw-stu-support-col p,.uw-stu-support-col li{margin:3px 0;font-size:12.5px;color:#374151}' +
+    '.uw-stu-support-col ul{margin:4px 0 0;padding-left:16px}' +
+    '.uw-stu-support a{color:#4B2E83;font-weight:600;text-decoration:underline}' +
+    '@media print{.uw-stu-trust,.uw-stu-support{display:none !important}}' +
+    '</style>' +
+    '<section class="uw-stu-trust no-print" aria-label="Privacy and how this page supports you">' +
+      '<div class="uw-stu-trust-head"><span>&#128274; Your privacy &amp; how this page supports you</span></div>' +
+      '<p style="margin:4px 0 0;font-size:12.5px;color:#2D3748">' + uwShellEsc_(spec.purpose) + '</p>' +
+      '<div class="uw-stu-trust-pills">' +
+        '<span class="uw-stu-trust-pill">&#10003; No AI scores or reads your writing</span>' +
+        '<span class="uw-stu-trust-pill">&#10003; No activity or reading-time tracking</span>' +
+        '<span class="uw-stu-trust-pill">&#10003; Saved drafts stay private until you submit</span>' +
+      '</div>' +
+      '<details>' +
+        '<summary>See exactly who can &amp; cannot see what you enter &#9662;</summary>' +
+        '<ul>' +
+          '<li><strong>Who can see this:</strong> ' + uwShellEsc_(spec.whoCanSee) + '</li>' +
+          '<li><strong>Who cannot see this:</strong> ' + uwShellEsc_(spec.whoCannotSee) + '</li>' +
+          '<li><strong>No hidden surveillance:</strong> We do not track mouse movement, time spent on pages, when you open emails, or unsubmitted drafts.</li>' +
+        '</ul>' +
+      '</details>' +
+    '</section>';
+}
+
+function renderGprStudentSupportHtml_() {
+  var cfg = C_();
+  var gpcEmail = (typeof parseAdminEmailList_ === 'function' ? parseAdminEmailList_(cfg.GPC_EMAIL)[0] : '') || String(cfg.GPC_EMAIL || 'bmarwick@uw.edu').trim();
+  var gpcName = String(cfg.GPC_NAME || 'the Graduate Program Coordinator').trim();
+  var advisorEmail = (typeof parseAdminEmailList_ === 'function' ? parseAdminEmailList_(cfg.ADMIN_EMAIL)[0] : '') || String(cfg.ADMIN_EMAIL || 'agp-advisor@uw.edu').trim();
+  return '<details class="uw-stu-support no-print">' +
+    '<summary>Need support, extra time, or want to talk to a real person?</summary>' +
+    '<div class="uw-stu-support-body">' +
+      '<div class="uw-stu-support-col">' +
+        '<h4>People in Anthropology who are here to help</h4>' +
+        '<p>Need a few extra days, have a question, or want to talk through your year? Asking for time or a private conversation is always okay.</p>' +
+        '<ul>' +
+          '<li><strong>Graduate Program Advisor:</strong> <a href="mailto:' + uwShellEsc_(advisorEmail) + '">' + uwShellEsc_(advisorEmail) + '</a></li>' +
+          '<li><strong>Graduate Program Coordinator (' + uwShellEsc_(gpcName) + '):</strong> <a href="mailto:' + uwShellEsc_(gpcEmail) + '">' + uwShellEsc_(gpcEmail) + '</a></li>' +
+        '</ul>' +
+      '</div>' +
+      '<div class="uw-stu-support-col">' +
+        '<h4>Independent &amp; confidential UW support</h4>' +
+        '<ul>' +
+          '<li><strong>UW Office of the Ombud:</strong> <a href="https://www.washington.edu/ombud/" target="_blank" rel="noopener noreferrer">Confidential, neutral support &#8599;</a></li>' +
+          '<li><strong>UW Counseling &amp; LiveWell:</strong> <a href="https://wellbeing.uw.edu/" target="_blank" rel="noopener noreferrer">Student Mental Health &amp; Well-Being &#8599;</a></li>' +
+          '<li><strong>UW Graduate School Student Affairs:</strong> <a href="https://grad.uw.edu/equity-inclusion-and-diversity/office-of-graduate-student-equity-excellence/" target="_blank" rel="noopener noreferrer">Graduate Student Support &#8599;</a></li>' +
+        '</ul>' +
+      '</div>' +
+    '</div>' +
+  '</details>';
+}
+
 /* Wave BA: Subtle Privacy Notice + frictionless "Report an issue" footer for every Graduate Review page. */
 function renderGprFooter_(viewName, viewerEmail) {
   var cfg = C_();

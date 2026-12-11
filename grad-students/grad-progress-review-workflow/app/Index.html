@@ -56,7 +56,7 @@
       type: 'textarea', required: true },
     { key: 'milestones', label: 'Milestones', help: PHD_MILESTONES_HELP, type: 'rows',
       columns: [{ key: 'milestone', label: 'Milestone' }, { key: 'doneOn', label: 'Done on', type: 'date' }, { key: 'plannedFor', label: 'Planned for' }] },
-    { key: 'behindSchedule', label: 'If a milestone is past its expected date: what happened, and your plan', viewLabel: 'Milestone delays and plan', type: 'textarea' },
+    { key: 'behindSchedule', label: 'If any timeline shifted this year: context and what support would help', viewLabel: 'Timeline shifts and support plan', help: 'Optional. Graduate timelines shift for fieldwork, health, family, or funding — sharing context helps us support you.', type: 'textarea' },
     { key: 'coursework', label: 'Courses this year', help: 'Filled in from your MyGrad transcript. Add courses planned and any incompletes.', type: 'rows',
       columns: [{ key: 'quarter', label: 'Quarter' }, { key: 'course', label: 'Course' }, { key: 'title', label: 'Title' }, { key: 'grade', label: 'Grade' }] },
     { key: 'courseFeedbackResponse', label: 'Which one or two next steps from your course feedback will you act on this year, and how?', viewLabel: 'Next steps from course feedback', help: 'Optional. Your Course Feedback Record is shown above.', type: 'textarea' },
@@ -155,10 +155,10 @@
   })();
 
   var FIELD_AUDIENCE = {
-    gpcOnly: { cls: 'gpc', text: '🔒 GPC Only', tip: 'Only the Graduate Program Coordinator (GPC) reads this; never shown to your advisor or included in the PDF.' },
-    careerCheckin: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
-    mentoringMap: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
-    careerSkillsComment: { cls: 'shared', text: '👥 Student & Advisor', tip: 'Seen by the student and advisor(s) only; not rated or printed in the PDF.' },
+    gpcOnly: { cls: 'gpc', text: '🔒 GPC Only · hidden from advisor · not in PDF', tip: 'Only the Graduate Program Coordinator (GPC) reads this; never shown to your advisor or included in the PDF.' },
+    careerCheckin: { cls: 'shared', text: '👥 You + Advisor only · not in PDF', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
+    mentoringMap: { cls: 'shared', text: '👥 You + Advisor only · not in PDF', tip: 'Seen by you and your advisor(s) only; not printed in the final PDF.' },
+    careerSkillsComment: { cls: 'shared', text: '👥 You + Advisor only · not in PDF', tip: 'Seen by the student and advisor(s) only; not rated or printed in the PDF.' },
     advisingChallenges: { cls: 'shared', text: '👥 Student & GPC', tip: 'Read by the Graduate Program Coordinator (GPC) and shown to the student with the final letter.' }
   };
 
@@ -168,7 +168,7 @@
     if (aud) {
       badges += '<span class="uw-aud ' + aud.cls + '" data-tip="' + esc(aud.tip) + '">' + aud.text + '</span>';
     } else if (f.key !== 'signatureName' && f.key !== 'acknowledged' && f.key !== 'meetGpc') {
-      badges += '<span class="uw-aud pdf" data-tip="Included in the official review record and final PDF">📄 In PDF</span>';
+      badges += '<span class="uw-aud pdf" data-tip="Included in the official review record and final PDF">📄 You + Advisor + GPC (in PDF)</span>';
     }
     if (!f.required && f.key !== 'signatureName' && f.type !== 'check') {
       badges += '<span class="uw-aud opt">Optional</span>';
@@ -190,10 +190,10 @@
   }
 
   var STUDENT_ANNUAL_SECTIONS = [
-    { id: 'sec-record', num: 1, title: 'Record & Courses', keys: ['status', 'milestones', 'behindSchedule', 'coursework', 'courseFeedbackResponse'] },
-    { id: 'sec-research', num: 2, title: 'Research & Outputs', keys: ['research', 'publications', 'presentations', 'grants', 'appointments', 'service'] },
-    { id: 'sec-plans', num: 3, title: 'Plans & Funding', keys: ['lastGoals', 'nextPlan', 'funding', 'actionItemsProgress', 'careerCheckin', 'mentoringMap'] },
-    { id: 'sec-advising', num: 4, title: 'Advising & Sign-Off', keys: ['challenges', 'actualMeetings', 'advising', 'asks', 'gpcOnly', 'signatureName'] }
+    { id: 'sec-record', num: 1, title: 'Record & Courses', audBadge: '<span class="uw-aud pdf">📄 You + Advisor + GPC (in PDF)</span>', keys: ['status', 'milestones', 'behindSchedule', 'coursework', 'courseFeedbackResponse'] },
+    { id: 'sec-research', num: 2, title: 'Research & Outputs', audBadge: '<span class="uw-aud pdf">📄 You + Advisor + GPC (in PDF)</span>', keys: ['research', 'publications', 'presentations', 'grants', 'appointments', 'service'] },
+    { id: 'sec-plans', num: 3, title: 'Plans & Funding', audBadge: '<span class="uw-aud shared">Includes Advisor-only fields (not in PDF)</span>', keys: ['lastGoals', 'nextPlan', 'funding', 'actionItemsProgress', 'careerCheckin', 'mentoringMap'] },
+    { id: 'sec-advising', num: 4, title: 'Advising & Sign-Off', audBadge: '<span class="uw-aud gpc">Includes GPC-only private note</span>', keys: ['challenges', 'actualMeetings', 'advising', 'asks', 'gpcOnly', 'signatureName'] }
   ];
 
   var ADVISOR_ANNUAL_SECTIONS = [
@@ -512,6 +512,10 @@
       uwSetHeaderChips('hdrChips', { period: m.cycle || '', deadline: R.due ? ('Due ' + R.due) : '' });
     }
     var h = renderStepperHtml(m) + scopeBox(m);
+    if (R.stage === 'student' || R.stage === 'ack' || R.stage === 'summary') {
+      var stuTrustTpl = document.getElementById(m.isAnnual ? 'uwGprAnnualTrustTpl' : 'uwGprMaTrustTpl');
+      if (stuTrustTpl) h += stuTrustTpl.innerHTML;
+    }
     if (R.returned) h += '<div class="warnbox"><strong>The Graduate Program Coordinator (GPC) asked you to look again at your annual review evaluation:</strong> ' + nl2br(R.returnNote) + '</div>';
     if (R.flags && R.flags.length && R.stage === 'advisor') h += '<div class="note"><strong>Flags</strong><ul>' + R.flags.map(function (f) { return '<li>' + esc(f.text) + '</li>'; }).join('') + '</ul></div>';
     var draft = R.draft || {};
@@ -579,7 +583,7 @@
           return '<a href="#' + s.id + '" data-sec-link="' + s.id + '">' + s.num + '. ' + esc(s.title) + '<span class="sec-done-mark" data-sec-mark="' + s.id + '" style="margin-left:4px;color:#1B5E38;font-weight:700" aria-hidden="true"></span></a>';
         }).join('') + '</nav>';
       formBodyHtml = STUDENT_ANNUAL_SECTIONS.map(function (sec) {
-        return '<section class="form-sec-card" id="' + sec.id + '"><h3 class="sec-hd"><span>' + sec.num + '. ' + esc(sec.title) + '</span></h3>' +
+        return '<section class="form-sec-card" id="' + sec.id + '"><h3 class="sec-hd"><span>' + sec.num + '. ' + esc(sec.title) + '</span>' + (sec.audBadge || '') + '</h3>' +
           sec.keys.map(function (k) { return fMap[k] ? renderFieldWithBadges(fMap[k], draft[k]) : ''; }).join('') +
           '</section>';
       }).join('');
@@ -620,6 +624,10 @@
         '<div class="cv-status-row"><button type="button" id="cvup">Upload CV</button><span id="cvPendingWarn" class="warn" style="display:none;font-size:12.5px;font-weight:600">File chosen — click Upload CV before submitting so it is attached.</span></div></form></div>';
     }
     h += '<div class="status"><button id="save">Save draft</button><button id="submit" class="primary">' + esc(m.submitLabel) + '</button><div id="msg" role="status" aria-live="polite"></div><span id="autosaveStamp" class="autosave-stamp" aria-live="polite"></span></div>';
+    if (R.stage === 'student' || R.stage === 'ack') {
+      var stuSupportTpl = document.getElementById('uwGprStuSupportTpl');
+      if (stuSupportTpl) h += stuSupportTpl.innerHTML;
+    }
     document.getElementById('main').innerHTML = h;
     bindForm(document.getElementById('form'), FIELDS);
 
@@ -842,6 +850,9 @@
     }
   });
 </script>
+  <template id="uwGprAnnualTrustTpl"><?!= typeof renderGprStudentTrustHtml_ === 'function' ? renderGprStudentTrustHtml_('annual') : '' ?></template>
+  <template id="uwGprMaTrustTpl"><?!= typeof renderGprStudentTrustHtml_ === 'function' ? renderGprStudentTrustHtml_('ma') : '' ?></template>
+  <template id="uwGprStuSupportTpl"><?!= typeof renderGprStudentSupportHtml_ === 'function' ? renderGprStudentSupportHtml_() : '' ?></template>
   <?!= typeof renderGprFooter_ === 'function' ? renderGprFooter_('review', typeof viewerEmail !== 'undefined' ? viewerEmail : '') : '' ?>
 </body>
 </html>

@@ -1356,3 +1356,61 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 
    - Added `#btnDeptSummary` (**Summary Report**) in the MyAnthGrad header, pure `buildDeptSummaryReportHtml()`, and `#deptSummaryModal` with `@media print` 1-page formatting (`LaunchPage.html`) aggregating strictly non-individual departmental counts (zero student names, grades, evaluations, or confidential advising notes).
 7. **Tests, Chrome check & live smoke test (`?view=selftest` + `?timing=1`):**
    - Added `wave_bd.test.js`, passed **87/87** local suites + minifier dry-run (saving 299.8 KB across 12 HTML templates), visually verified all 4 Wave BD views in headless Chrome, deployed live (`TA Allocation @92` minified, `Graduate Review @74`, `TA Evaluation @34`), and opened live `?view=selftest` + `?timing=1` tabs.
+
+------------------------------------------------------------------------
+
+## Wave BE tasks (DEPLOYED LIVE — 2026-12-10: TA Allocation `@93` minified, Graduate Review `@75`, TA Evaluation `@35`)
+
+**Goal:** Ensure every graduate student touchpoint across all three apps (TA Allocation, Graduate Review, and TA Evaluation) feels calm, transparent, protective, and genuinely supportive — removing surveillance anxiety and fear of being judged, while making it unmistakably clear who sees what, why each step exists to support them, and where to reach real humans for help.
+
+### Part 1 — Radical Transparency: "Who Sees This & No Surveillance" Strips on Every Student Page
+1. **Consistent plain-English Privacy & Audience Strip across all 7 student pages:**
+   - Extend the trust strip currently only on `?view=my-profile` (`StudentProfilePage.html`) to every student-facing page: `StudentApplyPage.html`, `OfferConfirmPage.html`, `JobDescriptionPage.html`, `MidQuarterCheckInPage.html`, `grad-progress-review-workflow/app/Home.html` (`?view=student`), `grad-progress-review-workflow/app/Index.html` (Annual Review / MA Check-In), and `ta-evaluation-workflow/Index.html` (Stage 2 TA Response).
+   - Each strip answers 3 exact questions in 2–3 calm lines (with an optional expandable *"How your privacy is protected"* drawer):
+     - **Who CAN see what you write here** (exact named roles for that specific page).
+     - **Who CANNOT see it** (explicit boundaries, e.g., *"Your course instructor never sees your Mid-Quarter Check-In"*, *"Your advisor never sees your GPC-only note"*, *"Course Feedback never appears on your transcript or affects course grades"*).
+     - **No hidden tracking & no AI:** *"No AI reads, scores, or summarizes your work. We do not track how long you spend on pages, when you open emails, or unsubmitted drafts."*
+2. **Per-section visibility badges on the Annual Review & MA Check-In form (`grad-progress-review-workflow/app/Index.html`):**
+   - Add a clear visual audience pill on the header of every single section card before the student types a word:
+     - `You + Advisor + GPC (in review PDF)`
+     - `You + Advisor only (not in PDF)` (`careerCheckin`, `mentoringMap`)
+     - `GPC only · hidden from advisor (not in PDF)` (`gpcOnly`)
+   - Eliminates guesswork and fear of accidentally sharing sensitive reflections with the wrong person.
+
+### Part 2 — Reframe Compliance Moments into Care, Protection & Agency
+3. **Weekly Timesheets & Mid-Quarter Check-In (`MidQuarterCheckInPage.html`, `JobDescriptionPage.html`, `TimesheetReminderService.gs`):**
+   - Explicitly frame weekly hours tracking and the Job Description as **workload protection under the UAW Local 4121 contract** (20 hours/week average, 220 hours/quarter cap) — *"We check hours at mid-quarter so we can step in early if a course is asking too much of your time — never to micromanage you."*
+   - On `MidQuarterCheckInPage.html`, strengthen the zero-judgment framing of requesting a private chat (*"Private, supportive conversation with the GPC/GPA — nothing is shared with your instructor without your permission"*) and show a warm receipt telling the TA who will read it and when they will follow up.
+4. **TA Application & Offer Pages (`StudentApplyPage.html`, `OfferConfirmPage.html`):**
+   - On `StudentApplyPage.html` Step 1, add a calm, clarifying note under the Academic Alert question so anxious students know immediately that **Academic Notification does not block TA eligibility**, why UW Policy 3.7 asks the question, and that they can message the GPC/GPA privately if unsure.
+   - Explain clearly how TA matching works (*"Matched transparently by people using the published ASE Document rules — never by AI — with guaranteed funding prioritized first"*).
+   - On `OfferConfirmPage.html` (both accept and decline panels), add explicit reassurance that **declining a TA offer due to fellowship, fieldwork, leave, or personal circumstances is completely normal and never held against them**.
+5. **TA Evaluation Stage 2 Response (`ta-evaluation-workflow/Index.html`, `CompletedView.html`):**
+   - Replace the cold HR-heavy header framing (`Employment Evaluation (Personnel File)`) with warm, clear context up front:
+     - Explain prominently that **signing confirms you read the evaluation — it does NOT require you to agree with every word**.
+     - Clarify that **your written response stays permanently attached** to the archived PDF, that TA evaluations are **completely separate from academic degree progress**, and that strong evaluations are saved on `My Graduate Profile` to help with CVs and fellowships.
+6. **Course Feedback & Annual Review Warmth (`grad-progress-review-workflow/app/Home.html`, `Index.html`):**
+   - On `?view=student` (Course Feedback), replace `"released after the GPC reads them"` (which can feel like screening) with *"Constructive coursework notes celebrating what you did well and 1–2 concrete suggestions for growth — reviewed by the GPC for fairness and clarity before release; never part of your grade or transcript."*
+   - On `Index.html` (Annual Review / MA Check-In), add a brief, warm **"Before you begin"** card emphasizing that graduate paths aren't identical, timelines naturally shift for fieldwork/health/life, and the form exists so the department can align real support behind their goals. Soften interrogative prompt labels (e.g., `"If a milestone is past its expected date: what happened, and your plan"` → `"If any timeline shifted this year: context and what support would help"` while keeping all underlying data keys unchanged).
+
+### Part 3 — Human Safety Net & Supportive Resources on Every Student Page
+7. **Calm "Need support or want to talk to a real person?" strip:**
+   - Add a consistent, low-visual-noise expandable support card on `StudentProfilePage.html` (`?view=my-profile`) and the high-stakes student pages (`MidQuarterCheckInPage.html`, `OfferConfirmPage.html`, `JobDescriptionPage.html`, `ta-evaluation-workflow/Index.html`, `grad-progress-review-workflow/app/Home.html`, `Index.html`):
+     - **Department humans:** Graduate Program Advisor (`agp-advisor@uw.edu`) and Graduate Program Coordinator (`bmarwick@uw.edu`) — *"Need a few extra days, have a question, or want to talk something through? Asking for time or help is always okay."*
+     - **Independent / confidential UW resources:**
+       - **UW Office of the Ombud** (confidential, neutral, independent — `https://www.washington.edu/ombud/`)
+       - **UAW Local 4121** (ASE union rights & workload support — shown on TA/ASE pages)
+       - **UW Counseling Center / LiveWell / Graduate School Student Affairs** (shown on Annual Review & `My Graduate Profile`)
+8. **Affirming tone on `?view=my-profile` (`StudentProfilePage.html`):**
+   - Add a quiet, encouraging note in the milestones card (*"Every scholar's timeline looks a little different — this view is here to save you paperwork and celebrate what you have already accomplished"*) and keep "All caught up" warm and stress-free.
+
+### Part 4 — Student Email Warmth & Anti-Anxiety Polish (Across All 3 Apps)
+9. **Audit & soften student-facing emails** (`TimesheetReminderService.gs`, `MidQuarterCheckInService.gs`, `JobDescriptionService.gs`, `AssignmentMailer.gs`, `CoreEmail.gs`, `ta-evaluation-workflow/EmailEngine.gs`):
+   - Reframe the weekly timesheet reminder around **protecting the TA's 20-hour/week limit** instead of sounding like time-clock policing.
+   - Ensure every student invite/reminder clearly states: (a) how long it takes (~2–5 min), (b) who sees their response, and (c) that replying for extra time or a private chat is always welcome.
+   - Preserve all hard email invariants (`AR-7` byte-for-byte parity regardless of rating; zero student names in Course Feedback emails).
+
+### Part 5 — Verification
+10. **Tests, Chrome visual inspection & live deploy:**
+    - Add `wave_be.test.js` verifying audience/privacy strips, Annual Review visibility pills, supportive framing, independent resource links, zero native `title=` attributes, and all email invariants across all 3 apps.
+    - Inspect rendered student pages in headless Chrome before deploying live.

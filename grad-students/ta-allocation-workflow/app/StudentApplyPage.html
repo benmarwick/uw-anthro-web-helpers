@@ -175,6 +175,7 @@
       <span id="hdrCycle" style="display:none"><?= uwShellYearName_(cycleId) ?></span>
       <span id="saveIndicator" class="uw-autosave-stamp"><span class="uw-spin" aria-hidden="true"></span>Loading application...</span>
     </div>
+    <?!= typeof renderTaStudentTrustHtml_ === 'function' ? renderTaStudentTrustHtml_('apply') : '' ?>
     <div id="localDraftBanner" class="tip warn" style="display:none"></div>
 
     <ol class="uw-stepper" aria-label="Application sections">
@@ -217,6 +218,7 @@
 
       <label for="academicAlert">Have you been informed in writing that you are on Academic Notification, Academic Alert, or Final Academic Alert?</label>
       <select id="academicAlert"><option value="NO">No</option><option value="YES">Yes</option></select>
+      <div class="muted" style="font-size:12px;margin-top:4px;line-height:1.45">Why we ask: UW Graduate School Policy 3.7 checks eligibility before TA appointments. <strong>Academic Notification does not block TA eligibility</strong> (only formal Academic Alert or Final Academic Alert does). If you are unsure, you are welcome to email the Graduate Program Advisor or GPC privately anytime.</div>
 
       <label for="teachingUw">Teaching@UW: Strategies for TAs (<a class="ase-lnk" data-sec="D.1" target="_blank" href="#">Section D.1</a>) <button type="button" class="uw-help-dot" aria-label="About Teaching at UW orientation" data-tip="UW Center for Teaching and Learning orientation workshop required before or at the start of your first UW TA appointment (ASE Part I, Section D.1).">?</button></label>
       <select id="teachingUw">
@@ -381,6 +383,7 @@
         </div>
       </div>
     </section>
+    <?!= typeof renderTaStudentSupportHtml_ === 'function' ? renderTaStudentSupportHtml_('apply') : '' ?>
   </main>
 
   <?!= getTaUiCommonScript_() ?>

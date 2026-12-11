@@ -65,12 +65,14 @@
     pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : ''
   }) ?>
   <main data-token="<?= token ?>" data-advisor-email="<?= advisorEmail ?>">
+    <?!= typeof renderTaStudentTrustHtml_ === 'function' ? renderTaStudentTrustHtml_('job-description') : '' ?>
     <ol class="uw-stepper" id="jdStepper" aria-label="Job Description signing workflow">
       <li id="jdStep1" aria-current="step"><span class="st-num">1</span><span>Instructor Selects Duties</span></li>
       <li id="jdStep2"><span class="st-num">2</span><span>TA Reviews &amp; Co-Signs</span></li>
       <li id="jdStep3"><span class="st-num">3</span><span>Signed PDF Archived</span></li>
     </ol>
     <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading Job Description form...</div>
+    <?!= typeof renderTaStudentSupportHtml_ === 'function' ? renderTaStudentSupportHtml_('job-description') : '' ?>
   </main>
   <?!= getTaUiCommonScript_() ?>
   <script>

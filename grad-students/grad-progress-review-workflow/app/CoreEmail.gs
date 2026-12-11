@@ -232,7 +232,7 @@ var EMAIL_TEMPLATES_ = {
       scope: p.quarter + ' · Released coursework notes',
       body: [
         'Your course instructors from ' + p.quarter + ' have shared Graduate Student Course Feedback notes on your coursework, and you can read them now.',
-        'Each note names one thing you did well and one suggestion for what to work on next. These coursework notes are separate from your grades and separate from TA/ASE (Academic Student Employee) evaluations, and are meant to help you plan.',
+        'Each note names one thing you did well and one concrete suggestion for what to build on next. These coursework notes never appear on your transcript, are separate from your course grades and TA/ASE (Academic Student Employee) evaluations, and are reviewed by the GPC for fairness and clarity before release.',
         'If anything is unclear, or you would like to talk it over, your advisor and I are always glad to.'
       ],
       cta: { label: 'Read Your Course Feedback', url: p.url },
@@ -276,7 +276,7 @@ var EMAIL_TEMPLATES_ = {
       body: [
         'It is time for your ' + p.year + ' PhD Annual Progress Review (UW Graduate School Policy 3.7): a chance to look back on what you have done this year, take stock, and plan the year ahead with your advisor. It starts with your self-report, due ' + p.dueLong + '.',
         'This annual academic progress review is separate from TA/ASE (Academic Student Employee) employment evaluations. Your form is already filled in with what we have from MyGrad and last year\'s goals, so most of the work is checking and adding to it. Your drafts save as you go.',
-        'Your advisor reads your report before you meet. The form tells you who reads each section, and one section goes only to me, if there is anything you would rather raise privately. If this year has been hard, you are welcome to say so there, or to talk with me or the Office of the Ombud.'
+        'Your advisor reads your report before you meet. Each section on the form displays a clear visibility badge before you type, and one private section goes only to me (never shown to your advisor or printed in the PDF). Graduate timelines naturally shift for fieldwork, health, family, or funding — if this year has been hard, or if you need a few extra days, reply to this email anytime, or talk with me or the Office of the Ombud.'
       ],
       cta: { label: 'Open Your ' + p.year + ' Annual Review Report', url: p.url },
       signoff: ['Warmly,', p.gpcName]

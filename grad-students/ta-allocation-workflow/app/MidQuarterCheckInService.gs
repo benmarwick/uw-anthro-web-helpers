@@ -242,13 +242,13 @@ function buildDefaultMidQuarterInviteTemplate_(settings) {
   return {
     subjectTemplate: prefix + ' Mid-Quarter TA Check-In — {{COURSE_CODE}} ({{QUARTER}})',
     bodyTemplate: [
-      'Now that we are midway through {{QUARTER}}, please take a few minutes to complete the Mid-Quarter TA Check-In form for {{COURSE_CODE}} ({{QUARTER}}): {{CHECKIN_URL}}',
+      'Now that we are midway through {{QUARTER}}, please take 3–5 minutes to complete the confidential Mid-Quarter TA Check-In form for {{COURSE_CODE}} ({{QUARTER}}): {{CHECKIN_URL}}',
       '',
-      'The check-in asks what is going well, what could be improved, and asks for your weekly hours timesheet so far this quarter.',
+      'The check-in asks what is going well, what could be improved, and asks for your weekly hours timesheet so far this quarter (to protect your UAW Local 4121 20-hour/week boundary and catch any workload pressure early — never to micromanage you).',
       '',
       'If your hours are up to date in your linked Google Sheet weekly TA timesheet ({{TIMESHEET_URL}}), you can check the confirmation box on the form instead of uploading a separate file.',
       '',
-      'Your responses are confidential. Only I (' + gpcContact + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them, so we can support you during the quarter.'
+      'Your responses are strictly confidential. Only I (' + gpcContact + '), as Graduate Program Coordinator, and the Graduate Program Advisor see them — your course instructor never sees what you write without your explicit permission. If you need a few extra days or want to talk privately anytime, just reply to this email.'
     ].join('\n')
   };
 }

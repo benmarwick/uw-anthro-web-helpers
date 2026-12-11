@@ -1019,6 +1019,12 @@
   <main id="main" data-email="<?= targetEmail ?>" data-student-self="<?= isSelfView ? '1' : '0' ?>" data-section="<?= typeof initialSection !== 'undefined' ? initialSection : '' ?>" data-tab="<?= typeof initialTab !== 'undefined' ? initialTab : '' ?>">
     <div class="card"><span class="uw-spin" aria-hidden="true"></span><?= isSelfView ? 'Loading your graduate profile...' : 'Loading the student profile...' ?></div>
   </main>
+  <? if (isSelfView) { ?>
+  <div style="max-width:980px;margin:0 auto;padding:0 16px 8px">
+    <?!= typeof renderTaStudentTrustHtml_ === 'function' ? renderTaStudentTrustHtml_('my-profile') : '' ?>
+    <?!= typeof renderTaStudentSupportHtml_ === 'function' ? renderTaStudentSupportHtml_('my-profile') : '' ?>
+  </div>
+  <? } ?>
   <div id="profileTooltip" role="tooltip"></div>
 
   <? if (!isSelfView) { ?>
@@ -4667,7 +4673,7 @@
       let html = '<section class="sp-self-welcome">' +
         '<h2>Welcome back, ' + esc(first) + '</h2>' +
         '<p class="sp-self-sub">' + esc(summaryBits.join(' · ') || 'UW Department of Anthropology graduate record') + '</p>' +
-        '<div class="sp-self-trust"><span>&#128274;</span><span>Private to you &middot; Only you, your advisor, and department advising staff see your academic record &middot; No AI used</span></div>' +
+        '<div class="sp-self-trust"><span>&#128274;</span><span>Private to you &middot; Only you, your advisor, and department advising staff see your academic record &middot; No AI used &middot; No activity tracking</span></div>' +
         '<div class="sp-self-toolbar uw-no-print">' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
             '<button type="button" class="pf-btn" id="btnPrintSelfProfile" data-sp-action="print-self-profile">Download / Print Teaching &amp; Milestone Summary</button>' +
@@ -4714,6 +4720,7 @@
           '<h3 style="margin:0;font-size:16px;color:#331F5C">Degree Milestones</h3>' +
           '<span class="sp-self-visibility"' + (ms.mygradSyncedAt ? (' data-tip="MyGrad sync date: ' + esc(String(ms.mygradSyncedAt).slice(0, 10)) + '"') : '') + '>' + (ms.mygradSyncedAt ? ('Updated from MyGrad ' + esc(fmtHumanDate(ms.mygradSyncedAt, true))) : 'Synced from MyGrad') + '</span>' +
         '</div>' +
+        '<p class="muted" style="margin:5px 0 0;font-size:12.5px">Every scholar\'s path looks a little different — this view is here to save you paperwork and celebrate what you have already accomplished.</p>' +
         ((p.advisorNames || p.chairName)
           ? '<p class="muted" style="margin:6px 0 0;font-size:13px">' +
               (p.advisorNames ? ('<strong>Advisor:</strong> ' + esc(p.advisorNames)) : '') +
