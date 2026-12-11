@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mid-Quarter TA Check-In — UW Anthropology</title>
+  <?!= getTaUiStyles_() ?>
+  <style>
+    :root {
+      --primary: #4B2E83;
+      --dark: #331F5C;
+      --accent: #85754D;
+      --gold-soft: #B7A57A;
+      --tint: #F5F2F9;
+      --gold-tint: #F8F6F0;
+      --border: #DCD8E6;
+      --text: #1F2933;
+      --muted: #5F6368;
+      --bg: #F8F8FA;
+      --ok: #21543A;
+      --ok-bg: #EDF6F0;
+      --ok-border: #C2DFCE;
+      --bad: #991B1B;
+      --bad-bg: #FDF0F0;
+      --bad-border: #F5C2C2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 18px 24px;
+      border-bottom: 4px solid var(--accent);
+    }
+    .hdr-inner {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      opacity: 0.9;
+    }
+    header h1 {
+      margin: 4px 0 0;
+      font-size: 21px;
+      line-height: 1.25;
+    }
+    .hdr-user {
+      text-align: right;
+      font-size: 13px;
+      opacity: 0.94;
+    }
+    main {
+      max-width: 860px;
+      margin: 20px auto 64px;
+      padding: 0 18px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .tip {
+      background: var(--tint);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 13.5px;
+    }
+    .tip.gold {
+      background: var(--gold-tint);
+      border-color: #DDD2B8;
+      border-left-color: var(--accent);
+      color: #4A3A18;
+    }
+    .tip.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      border-left-color: #2F6F4E;
+      color: var(--ok);
+    }
+    .ctx-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px 14px;
+      margin-top: 8px;
+    }
+    .ctx-item {
+      background: var(--bg);
+      border: 1px solid #ECEAF2;
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .ctx-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+    .ctx-val {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    label.fld {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--dark);
+      margin: 14px 0 6px;
+    }
+    label.fld:first-of-type { margin-top: 2px; }
+    .req {
+      color: var(--accent);
+      font-weight: 700;
+      margin-left: 3px;
+    }
+    select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #D1D5DB;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 14px;
+      color: var(--text);
+      background: #fff;
+    }
+    textarea:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(75, 46, 131, 0.14);
+    }
+    .upload-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-top: 16px;
+    }
+    .upload-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .upload-head label {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--dark);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #F1F0F5;
+      color: #374151;
+      border: 1px solid var(--border);
+    }
+    .pill.ok {
+      background: var(--ok-bg);
+      color: var(--ok);
+      border-color: var(--ok-border);
+    }
+    .pill.gold {
+      background: var(--gold-tint);
+      color: #5C4A22;
+      border-color: #DDD2B8;
+    }
+    .linked-ts-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 13.5px;
+    }
+    .linked-ts-link {
+      display: inline-block;
+      color: var(--primary);
+      font-weight: 600;
+      text-decoration: underline;
+      margin-bottom: 8px;
+    }
+    .chk-line {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      margin: 0;
+    }
+    .chk-line input {
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+    input[type="file"] {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      font: inherit;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    input[type="file"]::file-selector-button {
+      background: var(--tint);
+      color: var(--dark);
+      border: 1px solid var(--primary);
+      border-radius: 4px;
+      padding: 5px 11px;
+      margin-right: 10px;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    input[type="file"]::file-selector-button:hover {
+      background: #E8E0F4;
+    }
+    .help {
+      margin-top: 6px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover:not(:disabled) { background: var(--dark); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn.secondary {
+      background: #fff;
+      color: var(--dark);
+      border: 1px solid var(--primary);
+      padding: 8px 14px;
+      font-size: 13px;
+    }
+    .btn.secondary:hover:not(:disabled) { background: var(--tint); }
+    .err-box {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--bad-border);
+      border-left: 4px solid var(--bad);
+      background: var(--bad-bg);
+      color: var(--bad);
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .err-box.show { display: block; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .uw-spin {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(75, 46, 131, 0.25);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: uwSpin 0.7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+      flex-shrink: 0;
+    }
+    .btn:not(.secondary) .uw-spin {
+      border-color: rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+    }
+    @keyframes uwSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .uw-spin { animation: none; border-style: dotted; } }
+  </style>
+</head>
+<body>
+  <?!= renderTaParticipantHeader_({
+    title: 'Anthropology Department Mid-Quarter TA Check-In',
+    subtitle: 'UW ANTHROPOLOGY · MID-QUARTER TA CHECK-IN',
+    viewerEmail: viewerEmail,
+    isAdmin: isAdmin,
+    cycleId: cycleId,
+    pageUrl: typeof pageUrl !== 'undefined' ? pageUrl : ''
+  }) ?>
+
+  <main data-token="<?= token ?>" data-viewer="<?= viewerEmail ?>" data-cycle="<?= cycleId ?>">
+    <div id="introCard" class="tip" style="display:none"></div>
+    <div id="adminPreviewBanner" class="tip gold" style="display:none"></div>
+    <div id="confirmBox" class="uw-next-card" style="display:none" role="status" aria-live="polite"></div>
+    <div id="content" class="card"><span class="uw-spin" aria-hidden="true"></span>Loading your Mid-Quarter TA Check-In form...</div>
+  </main>
+
+  <?!= getTaUiCommonScript_() ?>
+  <script>
+    const TOKEN = (document.querySelector('main').dataset.token || '').trim();
+    const SPIN_HTML = '<span class="uw-spin" aria-hidden="true"></span>';
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
+    let DATA = null;
+    let SELECTED_ASSIGNMENT_ID = '';
+    let PENDING_FILE = null;
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function notifyToast(msg, opts) {
+      if (typeof uwToast === 'function') uwToast(msg, opts);
+    }
+
+    function humanStatus(code) {
+      if (typeof uwHumanStatus === 'function') return uwHumanStatus(code);
+      const u = String(code || '').trim().toUpperCase();
+      if (u === 'NOT_SENT') return 'Not submitted yet';
+      return String(code || '');
+    }
+
+    function setBtnBusy(btnOrId, busy, busyLabel) {
+      const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+      if (!btn) return;
+      if (busy) {
+        if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = SPIN_HTML + esc(busyLabel || 'Submitting...');
+      } else {
+        btn.disabled = false;
+        if (btn.dataset.origHtml) {
+          btn.innerHTML = btn.dataset.origHtml;
+          delete btn.dataset.origHtml;
+        }
+      }
+    }
+
+    function showErr(msg) {
+      const el = document.getElementById('formErr');
+      if (!el) return;
+      if (!msg) {
+        el.textContent = '';
+        el.classList.remove('show');
+        return;
+      }
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+
+    function getCurrentAssignment() {
+      if (!DATA) return null;
+      const list = Array.isArray(DATA.availableAssignments) ? DATA.availableAssignments : [];
+      if (SELECTED_ASSIGNMENT_ID) {
+        const hit = list.find(a => a && a.Assignment_ID === SELECTED_ASSIGNMENT_ID);
+        if (hit) return hit;
+      }
+      return DATA.activeAssignment || (list.length ? list[0] : null);
+    }
+
+    function getCurrentCheckIn(asg) {
+      if (!DATA) return null;
+      if (asg && DATA.existingCheckInsByAssignment && DATA.existingCheckInsByAssignment[asg.Assignment_ID]) {
+        return DATA.existingCheckInsByAssignment[asg.Assignment_ID];
+      }
+      if (DATA.existingCheckIn && (!asg || !DATA.existingCheckIn.Assignment_ID || DATA.existingCheckIn.Assignment_ID === asg.Assignment_ID)) {
+        return DATA.existingCheckIn;
+      }
+      return null;
+    }
+
+    function renderIntro() {
+      const introEl = document.getElementById('introCard');
+      const gpcName = DATA.gpcName || 'the Graduate Program Coordinator';
+      const gpcEmail = DATA.gpcEmail || '';
+      const mailLink = gpcEmail
+        ? '<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary);font-weight:600">' + esc(gpcEmail) + '</a>'
+        : '';
+      introEl.innerHTML =
+        '<strong>Confidential Mid-Quarter Check-In</strong> <span class="uw-help-dot" tabindex="0" role="note" data-tip="Privacy guarantee: Only the Graduate Program Coordinator and the Graduate Program Advisor see your check-in responses. They are never shared with your course instructor without your explicit permission.">?</span>: <strong>Takes ~3–5 minutes.</strong> Please share how your TA work is going so far this quarter and confirm or upload your weekly hours timesheet. ' +
+        'Your responses are confidential. Only the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
+        (mailLink ? ' (' + mailLink + ')' : '') + ', and the Graduate Program Advisor see them, to support your teaching experience.';
+      introEl.style.display = 'block';
+
+      const prevEl = document.getElementById('adminPreviewBanner');
+      if (DATA.isAdminPreview) {
+        prevEl.innerHTML =
+          '<strong>Staff Preview Mode:</strong> You opened this page without a personal TA check-in link. ' +
+          'You can preview the form layout and inspect any active assignment below. Submissions are disabled in preview mode unless opened via a TA link or your own assignment.';
+        prevEl.style.display = 'block';
+      } else if (DATA.viewingAsStaff) {
+        // Wave AP9: a staff member has opened a TA personal link.
+        const participantLabel = DATA.participantName || 'this TA';
+        const cannotReadNote = DATA.canReadResponses
+          ? ' Anything you save here is recorded as saved by you on their behalf.'
+          : ' Their answers are visible only to the Graduate Program Coordinator and the Graduate Program Advisor, so they are not shown to you and you cannot save this form.';
+        const backLink = DATA.launchUrl
+          ? ' <a target="_top" href="' + esc(DATA.launchUrl) + '" style="font-weight:700">Back to MyAnthGrad</a>'
+          : '';
+        prevEl.innerHTML =
+          '<strong>Viewing as staff, not as ' + esc(participantLabel) + '.</strong>' + cannotReadNote + backLink;
+        prevEl.style.display = 'block';
+      } else {
+        prevEl.style.display = 'none';
+      }
+    }
+
+    // True when a staff member is looking at a TA personal link and may not save it.
+    function staffCannotSave() {
+      return Boolean(DATA && DATA.viewingAsStaff && !DATA.isAdminPreview && !DATA.canReadResponses);
+    }
+
+    function onAssignmentChange(val) {
+      SELECTED_ASSIGNMENT_ID = String(val || '').trim();
+      PENDING_FILE = null;
+      document.getElementById('confirmBox').style.display = 'none';
+      renderForm();
+    }
+
+    function handleTimesheetFileChange(input) {
+      PENDING_FILE = null;
+      const statusEl = document.getElementById('selectedFileStatus');
+      const file = input && input.files && input.files[0];
+      if (!file) {
+        if (statusEl) statusEl.textContent = '';
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        showErr('Selected file "' + file.name + '" exceeds the 10 MB upload limit.');
+        input.value = '';
+        if (statusEl) statusEl.textContent = '';
+        return;
+      }
+      showErr('');
+      if (statusEl) statusEl.textContent = 'Reading "' + file.name + '"...';
+      const reader = new FileReader();
+      reader.onload = function () {
+        const res = String(reader.result || '');
+        const commaIdx = res.indexOf(',');
+        const b64 = commaIdx !== -1 ? res.slice(commaIdx + 1) : res;
+        PENDING_FILE = {
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          data: b64
+        };
+        const linkedChk = document.getElementById('useLinkedTimesheet');
+        if (linkedChk) linkedChk.checked = false;
+        if (statusEl) statusEl.textContent = 'Ready to upload: ' + file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)';
+      };
+      reader.onerror = function () {
+        PENDING_FILE = null;
+        showErr('Could not read the selected file. Please try again.');
+        if (statusEl) statusEl.textContent = '';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleUseLinkedTimesheetChange(chk) {
+      if (!chk || !chk.checked) return;
+      PENDING_FILE = null;
+      const fileInp = document.getElementById('fileTimesheet');
+      if (fileInp) fileInp.value = '';
+      const statusEl = document.getElementById('selectedFileStatus');
+      if (statusEl) statusEl.textContent = '';
+      showErr('');
+    }
+
+    function renderForm() {
+      const box = document.getElementById('content');
+      const asg = getCurrentAssignment();
+      const ci = getCurrentCheckIn(asg);
+      const avail = Array.isArray(DATA.availableAssignments) ? DATA.availableAssignments : [];
+      const gpcName = DATA.gpcName || 'the Graduate Program Coordinator';
+      const gpcEmail = DATA.gpcEmail || '';
+
+      if (!asg && !DATA.isAdminPreview) {
+        const yearLbl = typeof uwYearName === 'function' ? uwYearName(DATA.cycleId) : String(DATA.cycleId || '');
+        box.innerHTML =
+          '<h2 style="margin-top:0;color:var(--primary)">No Active TA Assignment Found</h2>' +
+          '<p>We could not find an active TA assignment for <strong>' + esc(DATA.viewerEmail) + '</strong> in academic year <strong>' + esc(yearLbl) + '</strong>.</p>' +
+          '<p class="muted">If you are currently serving as a TA and expect a check-in form, please contact ' +
+          esc(gpcName) + (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--primary)">' + esc(gpcEmail) + '</a>)' : '') + '.</p>';
+        return;
+      }
+
+      let html = '';
+
+      // Assignment selector when multiple assignments exist (or admin preview)
+      if (avail.length > 1) {
+        html +=
+          '<div style="margin-bottom:14px">' +
+            '<label class="fld" for="assignmentSelect">' + (DATA.isAdminPreview ? 'Preview Assignment' : 'Select TA Assignment') + '</label>' +
+            '<select id="assignmentSelect" onchange="onAssignmentChange(this.value)">' +
+              avail.map(a =>
+                '<option value="' + esc(a.Assignment_ID) + '"' + (asg && a.Assignment_ID === asg.Assignment_ID ? ' selected' : '') + '>' +
+                  esc((a.Quarter || '') + ' · ' + (a.Course_Code || '') + (DATA.isAdminPreview && a.TA_Name ? (' — ' + a.TA_Name) : '') + (a.Instructor_Name ? (' (' + a.Instructor_Name + ')') : '')) +
+                '</option>'
+              ).join('') +
+            '</select>' +
+          '</div>';
+      }
+
+      if (asg) {
+        const stCode = ci ? (ci.Status || 'NOT_SENT') : 'NOT_SENT';
+        const participantSt = { NOT_SENT: 'Not submitted yet', INVITED: 'Not submitted yet', DRAFT: 'Draft saved', SUBMITTED: 'Submitted', REVIEWED: 'Submitted & reviewed' };
+        const stLabel = participantSt[String(stCode || '').toUpperCase()] || humanStatus(stCode);
+        const stPillCls = (stCode === 'SUBMITTED' || stCode === 'REVIEWED') ? 'pill ok' : 'pill gold';
+        const dueLbl = (DATA && DATA.deadline && DATA.deadline.label) ? DATA.deadline.label : 'Mid-quarter (Weeks 5–6)';
+        html +=
+          '<div class="ctx-grid">' +
+            '<div class="ctx-item"><div class="ctx-lbl">Course</div><div class="ctx-val">' + esc(asg.Course_Code || '—') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Quarter</div><div class="ctx-val">' + esc(asg.Quarter || '—') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Instructor</div><div class="ctx-val">' + esc(asg.Instructor_Name || '—') + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Target Deadline</div><div class="ctx-val">' + esc(dueLbl) + '</div></div>' +
+            '<div class="ctx-item"><div class="ctx-lbl">Check-In Status</div><div class="ctx-val"><span class="' + stPillCls + '">' + esc(stLabel) + '</span></div></div>' +
+          '</div>';
+      }
+
+      if (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') && ci.Submitted_At) {
+        html +=
+          '<div class="uw-next-card" style="margin-top:14px;margin-bottom:12px" role="status">' +
+            '<strong>Submission recorded:</strong> Submitted on ' + esc(String(ci.Submitted_At).slice(0, 10)) + '.' +
+            '<br><strong>What happens next:</strong> Only the Graduate Program Coordinator (' + esc(gpcName) + ') and the Graduate Program Advisor read your response and follow up privately if you flagged workload or support needs. You may update your responses below if anything changes.' +
+          '</div>';
+      }
+
+      const goingWellVal = ci ? (ci.Going_Well || '') : '';
+      const improveVal = ci ? (ci.Could_Be_Improved || '') : '';
+      const hasLinkedTs = Boolean(asg && asg.Timesheet_URL);
+      const checkedLinked = Boolean(
+        hasLinkedTs && (!ci || !ci.Timesheet_Source || ci.Timesheet_Source === 'LINKED_GOOGLE_SHEET')
+      );
+      const savedDraftStamp = (ci && ci.Status === 'DRAFT' && ci.Updated_At)
+        ? ('Draft saved on server at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(ci.Updated_At) : String(ci.Updated_At).slice(11, 16)))
+        : '';
+
+      html +=
+        '<form id="checkInForm" novalidate onsubmit="submitCheckInForm(event)">' +
+          '<label class="fld" for="goingWell">1. What\'s going well in your TA work?<span class="req">*</span></label>' +
+          '<textarea id="goingWell" rows="4" required oninput="scheduleMqDraftSave()" placeholder="Share what has been working well with sections, grading, instructor communication, or pacing...">' + esc(goingWellVal) + '</textarea>' +
+
+          '<label class="fld" for="couldBeImproved">2. What could be improved about your TA experience? <button type="button" class="uw-help-dot" aria-label="Confidentiality note" data-tip="Strictly confidential: only the Graduate Program Coordinator and the Graduate Program Advisor read this response, and it is never shared with your instructor without your permission.">?</button></label>' +
+          '<textarea id="couldBeImproved" rows="4" oninput="scheduleMqDraftSave()" placeholder="Optional: note workload concerns, support needs, communication gaps, or anything the Graduate Program Coordinator can help with...">' + esc(improveVal) + '</textarea>' +
+          '<label class="chk-line" style="margin:10px 0 6px;padding:8px 10px;background:#F8F6F0;border:1px solid #E6DEC8;border-radius:6px">' +
+            '<input type="checkbox" id="wantsGpcCheckIn"' + (ci && String(ci.Wants_GPC_CheckIn || '').toUpperCase() === 'YES' ? ' checked' : '') + ' onchange="scheduleMqDraftSave()">' +
+            '<span>I\'d appreciate a brief check-in from <strong>' + esc(DATA.gpcName || 'the Graduate Program Coordinator') + '</strong> about something I shared above.</span>' +
+          '</label>' +
+
+          '<div class="upload-card">' +
+            '<div class="upload-head">' +
+              '<label for="fileTimesheet">3. Please upload a timesheet showing the hours you\'ve worked each week</label>' +
+              '<span class="pill">PDF, Excel, CSV, Word, or Linked Sheet</span>' +
+            '</div>';
+
+      if (hasLinkedTs) {
+        html +=
+          '<div class="linked-ts-box">' +
+            '<div><a class="linked-ts-link" target="_blank" rel="noopener" href="' + esc(asg.Timesheet_URL) + '">Open My Weekly TA Timesheet ↗</a></div>' +
+            '<label class="chk-line">' +
+              '<input type="checkbox" id="useLinkedTimesheet"' + (checkedLinked ? ' checked' : '') + ' onchange="handleUseLinkedTimesheetChange(this)">' +
+              '<span>Use my linked Google Sheet weekly TA timesheet above (hours are up to date)</span>' +
+            '</label>' +
+          '</div>';
+      }
+
+      html +=
+            '<input type="file" id="fileTimesheet" accept=".pdf,.xlsx,.xls,.csv,.docx" onchange="handleTimesheetFileChange(this)">' +
+            '<div id="selectedFileStatus" class="help"></div>';
+
+      if (ci && ci.Timesheet_URL) {
+        const srcTag = ci.Timesheet_Source === 'LINKED_GOOGLE_SHEET' ? 'Linked Weekly Sheet' : 'Uploaded File';
+        html +=
+          '<div class="help">Currently attached (' + esc(srcTag) + '): ' +
+            '<a target="_blank" rel="noopener" href="' + esc(ci.Timesheet_URL) + '" style="color:var(--primary);font-weight:600">Open Saved Timesheet ↗</a>' +
+          '</div>';
+      }
+
+      html +=
+            '<div class="help">Max file size 10 MB. Accepted formats: .pdf, .xlsx, .xls, .csv, .docx.</div>' +
+          '</div>' +
+
+          '<div id="formErr" class="err-box" role="alert"></div>' +
+          '<div class="actions">' +
+            '<button type="submit" id="btnSubmitCheckIn" class="btn"' + ((DATA.isAdminPreview || staffCannotSave()) ? ' disabled' : '') + '>' +
+              (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED') ? 'Update Mid-Quarter Check-In' : 'Submit Mid-Quarter Check-In') +
+            '</button>' +
+            '<span id="mqDraftStamp" class="uw-autosave-stamp' + (savedDraftStamp ? ' is-ok' : '') + '" role="status" aria-live="polite">' + esc(savedDraftStamp) + '</span>' +
+            (DATA.isAdminPreview ? '<span class="muted">Disabled in preview mode.</span>' : '') +
+          '</div>' +
+        '</form>';
+
+      box.innerHTML = html;
+    }
+
+    let MQ_DRAFT_TIMER = null;
+    let MQ_DRAFT_SAVING = false;
+    function scheduleMqDraftSave() {
+      if (!DATA || DATA.isAdminPreview || DATA.viewingAsStaff) return;
+      const ci = getCurrentCheckIn();
+      if (ci && (ci.Status === 'SUBMITTED' || ci.Status === 'REVIEWED')) return;
+      if (MQ_DRAFT_TIMER) clearTimeout(MQ_DRAFT_TIMER);
+      MQ_DRAFT_TIMER = setTimeout(() => {
+        if (MQ_DRAFT_SAVING) return;
+        const asg = getCurrentAssignment();
+        const gwEl = document.getElementById('goingWell');
+        const impEl = document.getElementById('couldBeImproved');
+        if (!asg || !gwEl) return;
+        MQ_DRAFT_SAVING = true;
+        const stamp = document.getElementById('mqDraftStamp');
+        if (stamp) { stamp.className = 'uw-autosave-stamp'; stamp.textContent = 'Saving draft...'; }
+        google.script.run
+          .withSuccessHandler(res => {
+            MQ_DRAFT_SAVING = false;
+            if (stamp && res && res.ok && res.savedAt) {
+              stamp.className = 'uw-autosave-stamp is-ok';
+              stamp.textContent = 'Draft saved at ' + (typeof uwFormatLocalTime === 'function' ? uwFormatLocalTime(res.savedAt) : String(res.savedAt).slice(11, 16));
+            }
+          })
+          .withFailureHandler(() => {
+            MQ_DRAFT_SAVING = false;
+            if (stamp) { stamp.className = 'uw-autosave-stamp is-warn'; stamp.textContent = 'Autosave paused — submit when ready.'; }
+          })
+          .saveMidQuarterCheckInDraft({
+            token: TOKEN,
+            assignmentId: asg.Assignment_ID,
+            goingWell: gwEl.value || '',
+            couldBeImproved: impEl ? (impEl.value || '') : '',
+            wantsGpcCheckIn: Boolean(document.getElementById('wantsGpcCheckIn') && document.getElementById('wantsGpcCheckIn').checked)
+          });
+      }, 1800);
+    }
+
+    async function submitCheckInForm(ev) {
+      ev.preventDefault();
+      if (!DATA || DATA.isAdminPreview || staffCannotSave()) return;
+      const asg = getCurrentAssignment();
+      const goingWell = (document.getElementById('goingWell').value || '').trim();
+      const couldBeImproved = (document.getElementById('couldBeImproved').value || '').trim();
+      const linkedChk = document.getElementById('useLinkedTimesheet');
+      const useLinkedTimesheet = Boolean(linkedChk && linkedChk.checked);
+
+      if (!goingWell) {
+        if (typeof uwShowFieldError === 'function') uwShowFieldError(document.getElementById('goingWell'), 'Please share what is going well in your TA work.');
+        showErr('Please answer "What\'s going well in your TA work?" before submitting.');
+        const gwEl = document.getElementById('goingWell');
+        if (gwEl) gwEl.focus();
+        return;
+      }
+      if (typeof uwClearFieldErrors === 'function') uwClearFieldErrors(document.getElementById('checkInForm'));
+      showErr('');
+
+      // Wave AP9: staff saving on behalf of a TA confirm it first, by name.
+      let confirmedActingAsStaff = false;
+      if (DATA.viewingAsStaff) {
+        const participantLabel = DATA.participantName || 'this TA';
+        confirmedActingAsStaff = await uwConfirm({
+          title: 'Save on behalf of ' + participantLabel + '?',
+          message: 'You are signed in as staff, not as ' + participantLabel + '. Saving replaces their check-in answers with what is on this page and is recorded as saved by you on their behalf.',
+          okText: 'Save on their behalf',
+          danger: true
+        });
+        if (!confirmedActingAsStaff) {
+          notifyToast('Nothing was saved.', { type: 'info' });
+          return;
+        }
+      }
+
+      const btn = document.getElementById('btnSubmitCheckIn');
+      setBtnBusy(btn, true, 'Submitting check-in...');
+
+      const wantsCheckInChk = document.getElementById('wantsGpcCheckIn');
+      const wantsGpcCheckIn = Boolean(wantsCheckInChk && wantsCheckInChk.checked);
+      const payload = {
+        token: TOKEN,
+        assignmentId: asg ? asg.Assignment_ID : '',
+        goingWell: goingWell,
+        couldBeImproved: couldBeImproved,
+        wantsGpcCheckIn: wantsGpcCheckIn,
+        useLinkedTimesheet: useLinkedTimesheet,
+        timesheetFile: PENDING_FILE,
+        confirmedActingAsStaff: confirmedActingAsStaff
+      };
+
+      google.script.run
+        .withSuccessHandler(function (res) {
+          setBtnBusy(btn, false);
+          PENDING_FILE = null;
+          const gpcName = (res && res.gpcName) || (DATA && DATA.gpcName) || 'the Graduate Program Coordinator';
+          const gpcEmail = (res && res.gpcEmail) || (DATA && DATA.gpcEmail) || '';
+          const tsNote = res && res.timesheetUrl
+            ? ' Timesheet recorded (<a target="_blank" rel="noopener" href="' + esc(res.timesheetUrl) + '" style="color:var(--ok);font-weight:600">view timesheet ↗</a>).'
+            : '';
+          const followUpNote = wantsGpcCheckIn
+            ? (' Because you requested a brief check-in, <strong>' + esc(gpcName) + '</strong> will follow up with you privately by email within a few business days.')
+            : (' <strong>' + esc(gpcName) + '</strong> reviews mid-quarter check-ins during Weeks 5–6 and will reach out privately by email if you flagged workload or support needs.');
+          const confirmEl = document.getElementById('confirmBox');
+          confirmEl.innerHTML =
+            '<strong>Thank you! Your Mid-Quarter TA Check-In has been saved.</strong>' +
+            ' Your confidential response is available only to the Graduate Program Coordinator, <strong>' + esc(gpcName) + '</strong>' +
+            (gpcEmail ? ' (<a href="mailto:' + esc(gpcEmail) + '" style="color:var(--ok);font-weight:600">' + esc(gpcEmail) + '</a>)' : '') +
+            ', and the Graduate Program Advisor.' + followUpNote + tsNote;
+          confirmEl.style.display = 'block';
+          uwScrollIntoView(confirmEl, { block: 'nearest' });
+          notifyToast('Mid-Quarter TA Check-In saved!', { type: 'ok' });
+          loadData(true);
+        })
+        .withFailureHandler(function (err) {
+          setBtnBusy(btn, false);
+          showErr(err && err.message ? err.message : 'Unable to submit check-in. Please try again.');
+        })
+        .submitMidQuarterCheckIn(payload);
+    }
+
+    function loadData(keepConfirm) {
+      if (!keepConfirm) {
+        document.getElementById('confirmBox').style.display = 'none';
+      }
+      google.script.run
+        .withSuccessHandler(function (d) {
+          DATA = d || {};
+          if (!SELECTED_ASSIGNMENT_ID && DATA.activeAssignment) {
+            SELECTED_ASSIGNMENT_ID = DATA.activeAssignment.Assignment_ID || '';
+          }
+          if (typeof uwSetParticipantHeader === 'function') {
+            const a = DATA.activeAssignment;
+            const periodTxt = a ? ([a.Quarter, a.Course_Code].filter(Boolean).join(' · ')) : ('Academic year ' + (typeof uwYearName === 'function' ? uwYearName(DATA.cycleId) : String(DATA.cycleId || '')));
+            const dueLbl = (DATA.deadline && DATA.deadline.label) ? ('Due: ' + DATA.deadline.label) : '';
+            uwSetParticipantHeader({ period: periodTxt, deadline: dueLbl });
+          }
+          renderIntro();
+          renderForm();
+        })
+        .withFailureHandler(function (err) {
+          const msg = err && err.message ? err.message : 'Unable to load Mid-Quarter TA Check-In form.';
+          google.script.run.withSuccessHandler(function (errObj) {
+            if (typeof uwRenderParticipantError === 'function') uwRenderParticipantError('content', errObj);
+            else document.getElementById('content').innerHTML = '<div class="err-box show" role="alert">' + esc(msg) + '</div>';
+          }).withFailureHandler(function () {
+            if (typeof uwRenderParticipantError === 'function') {
+              uwRenderParticipantError('content', { code: 'invalid_link', title: 'Cannot open Mid-Quarter Check-In', message: msg });
+            } else {
+              document.getElementById('content').innerHTML = '<div class="err-box show" role="alert">' + esc(msg) + '</div>';
+            }
+          }).getParticipantAccessErrorContext('mid-quarter-checkin', TOKEN);
+        })
+        .getMidQuarterCheckInPageData(TOKEN);
+    }
+
+    loadData(false);
+  </script>
+  <?!= renderTaFooter_(typeof viewName !== 'undefined' ? viewName : 'mid-quarter-checkin', typeof cycleId !== 'undefined' ? cycleId : '', typeof viewerEmail !== 'undefined' ? viewerEmail : '') ?>
+</body>
+</html>

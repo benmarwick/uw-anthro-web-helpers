@@ -4,12 +4,19 @@
 .DS_Store
 
 # FERPA-protected student rosters and scraped prior-TA matching files
+grad-students/ta-allocation-workflow/data/*Students*.csv
+grad-students/ta-allocation-workflow/data/seed_Student_TA_History.csv
+grad-students/ta-allocation-workflow/data/timeschd_*.csv
+grad-students/ta-allocation-workflow/data/timeschd_*.json
+grad-students/ta-allocation-workflow/timeschd_*.csv
+grad-students/ta-allocation-workflow/timeschd_*.json
 ta-allocation-workflow/data/*Students*.csv
 ta-allocation-workflow/data/seed_Student_TA_History.csv
 ta-allocation-workflow/data/timeschd_*.csv
 ta-allocation-workflow/data/timeschd_*.json
 ta-allocation-workflow/timeschd_*.csv
 ta-allocation-workflow/timeschd_*.json
+**/*Students*.csv
 
 # Staging directory for Wave AX Part 4 minified Apps Script builds
 **/.clasp-build/
