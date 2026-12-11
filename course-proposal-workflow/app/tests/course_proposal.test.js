@@ -278,6 +278,21 @@ test('CP-7: Zero-leak interactive demo builds all 5 pages cleanly with zero real
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+test('CP-8: Form shows reviewer name before submit, Settings edits coordinator names, and archive folder helper exists', () => {
+  const ctx = loadAppV8Context();
+  assert.strictEqual(typeof ctx.cpEnsureArchiveFolder_, 'function', 'cpEnsureArchiveFolder_ must be defined');
+
+  const applySrc = fs.readFileSync(path.join(appDir, 'ApplyPage.html'), 'utf8');
+  assert.ok(applySrc.includes('id="submitRoutingBox"'), 'ApplyPage must render pre-submit reviewer confirmation box');
+  assert.ok(applySrc.includes('Who will review your submission next:'), 'ApplyPage must clearly announce who will review the submission');
+  assert.ok(applySrc.includes("(isRevision ? 'Resubmit to ' : 'Submit to ') + reviewerName"), 'Submit button must display the reviewer name');
+
+  const queueSrc = fs.readFileSync(path.join(appDir, 'QueuePage.html'), 'utf8');
+  ['st_COORD_ARCHY_NAME', 'st_COORD_BIOA_NAME', 'st_COORD_ANTH_NAME'].forEach(id => {
+    assert.ok(queueSrc.includes(id), 'QueuePage Settings must include ' + id);
+  });
+});
+
 console.log('');
 console.log('Summary: ' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);

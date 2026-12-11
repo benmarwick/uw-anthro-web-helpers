@@ -38,28 +38,29 @@ flowchart LR
 
 ---
 
-## First-Time Live Setup (Phase 4)
+## Live Deployment & Resources (UW Google Workspace)
 
-1. **Create storage in your UW Google account:**
-   - Create a new Google Sheet (e.g., `UW Anthropology Course Proposals`) and copy its Spreadsheet ID.
-   - Create a private Google Drive folder (e.g., `Course_Proposals_Archive`) and copy its Folder ID.
-2. **Create & link the Apps Script project (`clasp`):**
-   ```bash
-   cd course-proposal-workflow/app
-   npx @google/clasp create --type standalone --title "UW Anthro Course Proposal Workflow"
-   ```
-   Set `SPREADSHEET_ID` and `ARCHIVE_FOLDER_ID` in `app/Config.gs` (or Script Properties).
-3. **Push & deploy as a UW-domain web app:**
-   ```bash
-   cd course-proposal-workflow/app
-   npx @google/clasp push --force
-   npx @google/clasp deploy --description "Initial deployment (Safe Mode ON)"
-   ```
-   Copy the resulting `/exec` URL into `Settings.APP_URL` (and `Config.gs`).
-4. **Initialize tabs & configure coordinators:**
-   - Open your Google Sheet and run **Anthro Curriculum → Initialize / Repair Tabs** (creates `Settings`, `Proposals`, `Revisions`, `Email_Log`, `Audit_Log`, `Logs`).
-   - Open `?view=queue` as Chair, expand **Curriculum Settings & Coordinator Routing**, enter the `ARCHY`, `BIO A`, and `ANTH` coordinator `@uw.edu` emails, and run an end-to-end test with **Safe Mode ON** (all emails redirect only to `CHAIR_EMAIL`).
-   - When verified, click **Turn Safe Mode OFF (Go Live)** and optionally run **Anthro Curriculum → Create Daily Reminder Trigger (9 AM)** in the sheet menu.
+| Resource | Link |
+|---|---|
+| **Instructor Application Form (`?view=apply`)** | https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec?view=apply |
+| **My Proposals Tracker (`?view=my-proposals`)** | https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec?view=my-proposals |
+| **Coordinator / Chair Review Queue (`?view=queue`)** | https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec?view=queue |
+| **Master Google Sheet (6 tabs)** | https://docs.google.com/spreadsheets/d/1Zk0QcjZVRd75Htd4n_pUxq6XLCbQJlZJ6tQfVW3I5N8/edit |
+| **Apps Script Project** | https://script.google.com/d/1Ng_FLWI0naQe0JJlRUxfvcaoPvlUbUDIa3M7ZbzAZvXagfNaPFRW_fNv/edit |
+
+### One-Time Activation & Coordinator Setup
+
+1. **Authorize & initialize tabs + Drive folder (once):** Open the [Master Google Sheet](https://docs.google.com/spreadsheets/d/1Zk0QcjZVRd75Htd4n_pUxq6XLCbQJlZJ6tQfVW3I5N8/edit) and click **Anthro Curriculum → Initialize / Repair Tabs** (or run `cpInitializeSpreadsheet` once in the Apps Script editor). This approves OAuth scopes, creates all 6 tabs (`Settings`, `Proposals`, `Revisions`, `Email_Log`, `Audit_Log`, `Logs`), removes empty `Sheet1`, and auto-creates a private Drive folder (`UW Anthro Course Proposal Syllabi (Private)`) saving its ID into `Settings`.
+2. **Add sub-discipline coordinator names & emails:** Open the [Review Queue (`?view=queue`)](https://script.google.com/macros/s/AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX/exec?view=queue) as Chair, expand **Curriculum Settings & Coordinator Routing**, and enter each coordinator's **Name** and `@uw.edu` **Email** for `ARCHY`, `BIO A`, and `ANTH`. The coordinator's name is immediately shown to instructors on the form before they submit.
+3. **Test in Safe Mode, then Go Live:** Safe Mode starts **ON** (all emails redirect only to `CHAIR_EMAIL`). Run a test submission, then click **Turn Safe Mode OFF (Go Live)** in Settings and optionally run **Anthro Curriculum → Create Daily Reminder Trigger (9 AM)** in the sheet menu.
+
+### Redeploying Code Updates
+
+```bash
+cd course-proposal-workflow/app
+npx @google/clasp push --force
+npx @google/clasp deploy -i AKfycbyMszlmslQgj391DdMk8IcxFLshbcJ9iCxKS-oTbnIywIqMeBahrqYMtptHpUiQDEqX -d "Update description"
+```
 
 ---
 

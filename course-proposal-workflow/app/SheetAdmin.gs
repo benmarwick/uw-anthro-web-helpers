@@ -119,7 +119,34 @@ function cpInitializeSpreadsheet() {
     }
   });
 
-  return { ok: true, tabs: Object.keys(CP_SCHEMAS) };
+  // Remove empty default Sheet1 if present
+  try {
+    var defSh = ss.getSheetByName('Sheet1');
+    if (defSh && defSh.getLastRow() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(defSh);
+    }
+  } catch (_) {}
+
+  // Ensure private syllabus archive folder exists in Drive
+  var folderId = '';
+  try {
+    folderId = cpEnsureArchiveFolder_(cpGetSettings_());
+  } catch (_) {}
+
+  return { ok: true, tabs: Object.keys(CP_SCHEMAS), archiveFolderId: folderId };
+}
+
+function cpEnsureArchiveFolder_(settings) {
+  var existingId = String((settings && settings.ARCHIVE_FOLDER_ID) || CP_CONFIG.ARCHIVE_FOLDER_ID || '').trim();
+  if (existingId) return existingId;
+  if (typeof DriveApp === 'undefined' || !DriveApp.getFoldersByName) return '';
+  var folderName = 'UW Anthro Course Proposal Syllabi (Private)';
+  var it = DriveApp.getFoldersByName(folderName);
+  var folder = it.hasNext() ? it.next() : DriveApp.createFolder(folderName);
+  try { folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (_) {}
+  var id = folder.getId();
+  try { cpUpsertSettings_({ ARCHIVE_FOLDER_ID: id }); } catch (_) {}
+  return id;
 }
 
 function cpGetTab_(tabName) {
@@ -196,6 +223,12 @@ function cpGetSettings_() {
     });
   } catch (_) {}
   if (!out.APP_URL && CP_CONFIG.APP_URL) out.APP_URL = CP_CONFIG.APP_URL;
+  if (!out.APP_URL && typeof ScriptApp !== 'undefined' && ScriptApp.getService) {
+    try {
+      var svcUrl = ScriptApp.getService().getUrl();
+      if (svcUrl && /\/exec$/i.test(svcUrl)) out.APP_URL = svcUrl;
+    } catch (_) {}
+  }
   if (!out.ARCHIVE_FOLDER_ID && CP_CONFIG.ARCHIVE_FOLDER_ID) out.ARCHIVE_FOLDER_ID = CP_CONFIG.ARCHIVE_FOLDER_ID;
   return out;
 }

@@ -49,15 +49,22 @@
 
     <details id="chairSettingsDrawer" class="card settings-drawer no-print" style="display:none">
       <summary>Curriculum Settings &amp; Coordinator Routing (Chair Only)</summary>
-      <p class="muted" style="font-size:12.5px;margin:8px 0 12px">Update sub-discipline coordinator emails, reminder intervals, or Safe Mode without editing code.</p>
+      <p class="muted" style="font-size:12.5px;margin:8px 0 12px">Update sub-discipline coordinator names and emails, reminder intervals, or Safe Mode without editing code. Coordinator names are shown to instructors on the application form before they submit.</p>
       <div class="grid2" style="margin-bottom:10px">
         <div><label for="st_CHAIR_NAME">Curriculum Chair Name</label><input type="text" id="st_CHAIR_NAME"></div>
         <div><label for="st_CHAIR_EMAIL">Curriculum Chair Email (@uw.edu)</label><input type="email" id="st_CHAIR_EMAIL"></div>
       </div>
-      <div class="grid3" style="margin-bottom:10px">
-        <div><label for="st_COORD_ARCHY_EMAIL">ARCHY Coordinator Email</label><input type="email" id="st_COORD_ARCHY_EMAIL"></div>
-        <div><label for="st_COORD_BIOA_EMAIL">BIO A Coordinator Email</label><input type="email" id="st_COORD_BIOA_EMAIL"></div>
-        <div><label for="st_COORD_ANTH_EMAIL">ANTH Coordinator Email</label><input type="email" id="st_COORD_ANTH_EMAIL"></div>
+      <div class="grid2" style="margin-bottom:10px">
+        <div><label for="st_COORD_ARCHY_NAME">ARCHY Coordinator Name</label><input type="text" id="st_COORD_ARCHY_NAME" placeholder="e.g. Prof. Jane Smith"></div>
+        <div><label for="st_COORD_ARCHY_EMAIL">ARCHY Coordinator Email (@uw.edu)</label><input type="email" id="st_COORD_ARCHY_EMAIL"></div>
+      </div>
+      <div class="grid2" style="margin-bottom:10px">
+        <div><label for="st_COORD_BIOA_NAME">BIO A Coordinator Name</label><input type="text" id="st_COORD_BIOA_NAME" placeholder="e.g. Prof. Alex Chen"></div>
+        <div><label for="st_COORD_BIOA_EMAIL">BIO A Coordinator Email (@uw.edu)</label><input type="email" id="st_COORD_BIOA_EMAIL"></div>
+      </div>
+      <div class="grid2" style="margin-bottom:10px">
+        <div><label for="st_COORD_ANTH_NAME">ANTH Coordinator Name</label><input type="text" id="st_COORD_ANTH_NAME" placeholder="e.g. Prof. Sam Rivera"></div>
+        <div><label for="st_COORD_ANTH_EMAIL">ANTH Coordinator Email (@uw.edu)</label><input type="email" id="st_COORD_ANTH_EMAIL"></div>
       </div>
       <div class="grid3" style="margin-bottom:10px">
         <div><label for="st_REMIND_COORD_DAYS">Coordinator Reminder (days)</label><input type="number" id="st_REMIND_COORD_DAYS" min="0" max="60"></div>
@@ -182,7 +189,10 @@
     }
 
     function saveSettings(btn) {
-      const keys = ['CHAIR_NAME', 'CHAIR_EMAIL', 'COORD_ARCHY_EMAIL', 'COORD_BIOA_EMAIL', 'COORD_ANTH_EMAIL',
+      const keys = ['CHAIR_NAME', 'CHAIR_EMAIL',
+        'COORD_ARCHY_NAME', 'COORD_ARCHY_EMAIL',
+        'COORD_BIOA_NAME', 'COORD_BIOA_EMAIL',
+        'COORD_ANTH_NAME', 'COORD_ANTH_EMAIL',
         'REMIND_COORD_DAYS', 'REMIND_INSTRUCTOR_DAYS', 'REMIND_CHAIR_DAYS', 'ADDITIONAL_ADMIN_EMAILS', 'SYLLABUS_TEMPLATE_URL'];
       const payload = {};
       keys.forEach(k => { const el = document.getElementById('st_' + k); if (el) payload[k] = el.value.trim(); });

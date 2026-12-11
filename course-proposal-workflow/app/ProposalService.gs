@@ -72,6 +72,9 @@ function cpArchiveSyllabus_(fileObj, proposalId, prefix, number, versionNum, set
   if (!check.ok) throw new Error(check.error);
   var archiveName = cpBuildSyllabusArchiveName_(prefix, number, versionNum, check.safeBaseName);
   var folderId = String((settings && settings.ARCHIVE_FOLDER_ID) || CP_CONFIG.ARCHIVE_FOLDER_ID || '').trim();
+  if (!folderId) {
+    try { folderId = cpEnsureArchiveFolder_(settings); } catch (_) {}
+  }
   var bytes = Utilities.base64Decode(check.base64);
   var blob = Utilities.newBlob(bytes, check.mimeType, archiveName);
   var file;

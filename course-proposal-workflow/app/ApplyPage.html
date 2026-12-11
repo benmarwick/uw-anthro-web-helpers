@@ -521,6 +521,10 @@
             <textarea id="f_revisionNote" rows="2" maxlength="1000" placeholder="Briefly summarize what you updated in response to reviewer feedback..."></textarea>
           </div>
 
+          <div id="submitRoutingBox" class="route-banner" style="margin-top:16px;margin-bottom:0" aria-live="polite">
+            <strong>Who will review your submission next:</strong> Select a course prefix (<code>ARCHY</code>, <code>BIO A</code>, or <code>ANTH</code>) in Step 1 to see the name of the curriculum coordinator who will review your proposal.
+          </div>
+
           <div class="step-footer">
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn secondary" onclick="goStep(4)">&larr; Back</button>
@@ -652,13 +656,39 @@
     function updateRoutingBanner() {
       const pre = (document.getElementById('f_coursePrefix') || {}).value || '';
       const bar = document.getElementById('routeBanner');
-      if (!bar || !FORM_META) return;
-      if (!pre) { bar.style.display = 'none'; return; }
+      const box = document.getElementById('submitRoutingBox');
+      const btn = document.getElementById('btnSubmitProposal');
+      const isRevision = Boolean(FORM_META && FORM_META.existingProposal && FORM_META.existingProposal.Status === 'REVISIONS_REQUESTED');
+      if (!FORM_META) return;
+      if (!pre) {
+        if (bar) bar.style.display = 'none';
+        if (box) {
+          box.innerHTML = '<strong>Who will review your submission next:</strong> Select a course prefix (<code>ARCHY</code>, <code>BIO A</code>, or <code>ANTH</code>) in Step 1 to see the name of the sub-discipline curriculum coordinator who will review your proposal.';
+        }
+        if (btn) btn.textContent = isRevision ? 'Resubmit Revised Proposal' : 'Submit to Sub-Discipline Coordinator';
+        return;
+      }
       const c = (FORM_META.coordinators && FORM_META.coordinators[pre]) || {};
-      bar.style.display = 'block';
-      bar.innerHTML = '<strong>Automatic Routing (' + cpEsc(pre) + '):</strong> When submitted, this proposal will go directly to <strong>' +
-        cpEsc(c.name || (pre + ' Coordinator')) + '</strong> (' + cpEsc(c.email || '') + ') for sub-discipline review, and then to <strong>' +
-        cpEsc(FORM_META.chairName || 'Curriculum Chair') + '</strong>.';
+      const reviewerName = c.name || (pre + ' Curriculum Coordinator');
+      const reviewerEmail = c.email || '';
+      const chairName = FORM_META.chairName || 'Curriculum Chair';
+      const chairEmail = FORM_META.chairEmail || '';
+      if (bar) {
+        bar.style.display = 'block';
+        bar.innerHTML = '<strong>Your Reviewer (' + cpEsc(pre) + '):</strong> When you submit, this proposal will be reviewed first by <strong>' +
+          cpEsc(reviewerName) + '</strong>' + (reviewerEmail ? (' (' + cpEsc(reviewerEmail) + ')') : '') +
+          ', ' + cpEsc(pre) + ' Curriculum Coordinator, before advancing to <strong>' + cpEsc(chairName) + '</strong> (Curriculum Committee Chair).';
+      }
+      if (box) {
+        box.innerHTML = '<strong>Who will review your submission next:</strong><br>' +
+          'When you click submit below, your <strong>' + cpEsc(pre) + '</strong> proposal and syllabus will be sent directly to <strong>' +
+          cpEsc(reviewerName) + '</strong>' + (reviewerEmail ? (' (' + cpEsc(reviewerEmail) + ')') : '') +
+          ', ' + cpEsc(pre) + ' Sub-Discipline Curriculum Coordinator. After sub-discipline approval, it advances to <strong>' +
+          cpEsc(chairName) + '</strong>' + (chairEmail ? (' (' + cpEsc(chairEmail) + ')') : '') + ' (Curriculum Committee Chair).';
+      }
+      if (btn) {
+        btn.textContent = (isRevision ? 'Resubmit to ' : 'Submit to ') + reviewerName;
+      }
     }
 
     function getCheckedValues(key) {
@@ -994,6 +1024,7 @@
           document.getElementById('saveStatus').textContent = 'Editing ' + ACTIVE_PROPOSAL_ID + ' (' + d.existingProposal.Status_Label + ')';
         }
         if (d.payload) hydrateForm(d.payload);
+        updateRoutingBanner();
       })
       .withFailureHandler(err => {
         document.getElementById('loadMsg').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
