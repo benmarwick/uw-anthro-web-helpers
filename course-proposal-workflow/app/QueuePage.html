@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Curriculum Review Queue — UW Anthropology</title>
+  <?!= getCpSharedStyles_() ?>
+  <style>
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: #fff; border: 1px solid var(--cp-border); border-radius: 6px; padding: 11px 13px; }
+    .kpi .num { font-size: 22px; font-weight: 800; color: var(--cp-teal); line-height: 1.2; }
+    .kpi .lbl { font-size: 11.5px; color: var(--cp-muted); margin-top: 2px; }
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .f-chip { padding: 5px 10px; border-radius: 4px; border: 1px solid var(--cp-border); background: #fff; font-size: 12.5px; font-weight: 600; color: var(--cp-ink); cursor: pointer; font-family: inherit; }
+    .f-chip.active { background: var(--cp-teal); border-color: var(--cp-teal); color: #fff; }
+    .q-table-wrap { overflow-x: auto; }
+    table.q-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.q-tbl th { text-align: left; padding: 8px 10px; background: #F2F6F8; border-bottom: 2px solid var(--cp-border); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--cp-muted); }
+    table.q-tbl td { padding: 10px; border-bottom: 1px solid #ECEFF2; vertical-align: top; }
+    table.q-tbl tr:hover td { background: #FAFCFD; }
+    .settings-drawer { margin-top: 16px; }
+    .settings-drawer summary { cursor: pointer; font-weight: 700; color: var(--cp-teal); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <?!= renderCpNavHtml_('queue', viewerEmail, isStaff, appBaseUrl) ?>
+  <div id="safeModeBar" class="cp-safe-bar" style="display:none">SAFE MODE ON — All emails redirect only to the Curriculum Committee Chair for testing.</div>
+
+  <header class="cp-hero">
+    <div class="cp-hero-inner">
+      <div>
+        <div class="eyebrow" id="qEyebrow">UW Anthropology · Curriculum Review Queue</div>
+        <h1 id="qTitle">Curriculum Review Queue</h1>
+        <p id="qSub">Review submitted course proposals, edit or return with feedback, and advance approved proposals.</p>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap" id="qHeroActions">
+        <button type="button" class="btn secondary sm" onclick="loadQueue()">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="kpiGrid" class="kpi-grid" style="display:none"></div>
+    <section class="card" id="queueCard">
+      <div class="filter-bar no-print" id="filterBar" style="display:none"></div>
+      <div class="q-table-wrap" id="tableRoot"><span class="muted">Loading queue...</span></div>
+    </section>
+
+    <details id="chairSettingsDrawer" class="card settings-drawer no-print" style="display:none">
+      <summary>Curriculum Settings &amp; Coordinator Routing (Chair Only)</summary>
+      <p class="muted" style="font-size:12.5px;margin:8px 0 12px">Update sub-discipline coordinator emails, reminder intervals, or Safe Mode without editing code.</p>
+      <div class="grid2" style="margin-bottom:10px">
+        <div><label for="st_CHAIR_NAME">Curriculum Chair Name</label><input type="text" id="st_CHAIR_NAME"></div>
+        <div><label for="st_CHAIR_EMAIL">Curriculum Chair Email (@uw.edu)</label><input type="email" id="st_CHAIR_EMAIL"></div>
+      </div>
+      <div class="grid3" style="margin-bottom:10px">
+        <div><label for="st_COORD_ARCHY_EMAIL">ARCHY Coordinator Email</label><input type="email" id="st_COORD_ARCHY_EMAIL"></div>
+        <div><label for="st_COORD_BIOA_EMAIL">BIO A Coordinator Email</label><input type="email" id="st_COORD_BIOA_EMAIL"></div>
+        <div><label for="st_COORD_ANTH_EMAIL">ANTH Coordinator Email</label><input type="email" id="st_COORD_ANTH_EMAIL"></div>
+      </div>
+      <div class="grid3" style="margin-bottom:10px">
+        <div><label for="st_REMIND_COORD_DAYS">Coordinator Reminder (days)</label><input type="number" id="st_REMIND_COORD_DAYS" min="0" max="60"></div>
+        <div><label for="st_REMIND_INSTRUCTOR_DAYS">Instructor Revision Reminder (days)</label><input type="number" id="st_REMIND_INSTRUCTOR_DAYS" min="0" max="60"></div>
+        <div><label for="st_REMIND_CHAIR_DAYS">Chair Reminder (days)</label><input type="number" id="st_REMIND_CHAIR_DAYS" min="0" max="60"></div>
+      </div>
+      <div class="grid2" style="margin-bottom:12px">
+        <div><label for="st_ADDITIONAL_ADMIN_EMAILS">Additional Admin Emails (comma-separated)</label><input type="text" id="st_ADDITIONAL_ADMIN_EMAILS"></div>
+        <div><label for="st_SYLLABUS_TEMPLATE_URL">Department Syllabus Template URL</label><input type="text" id="st_SYLLABUS_TEMPLATE_URL"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn" onclick="saveSettings(this)">Save Settings</button>
+        <button type="button" class="btn gold" id="btnToggleSafeMode" onclick="toggleSafeMode(this)">Toggle Safe Mode</button>
+      </div>
+    </details>
+  </main>
+
+  <?!= renderCpFooterHtml_('queue', viewerEmail, privacyUrl, chairEmail) ?>
+  <?!= getCpSharedScript_() ?>
+  <script>
+    let QUEUE_DATA = null;
+    let STATUS_FILTER = 'ALL';
+    let PREFIX_FILTER = 'ALL';
+    let SEARCH_Q = '';
+    try {
+      STATUS_FILTER = sessionStorage.getItem('cp_q_status_v1') || 'ALL';
+      PREFIX_FILTER = sessionStorage.getItem('cp_q_prefix_v1') || 'ALL';
+    } catch (_) {}
+
+    function setStatusFilter(st) {
+      STATUS_FILTER = st || 'ALL';
+      try { sessionStorage.setItem('cp_q_status_v1', STATUS_FILTER); } catch (_) {}
+      renderTable();
+    }
+    function setPrefixFilter(pre) {
+      PREFIX_FILTER = pre || 'ALL';
+      try { sessionStorage.setItem('cp_q_prefix_v1', PREFIX_FILTER); } catch (_) {}
+      renderTable();
+    }
+
+    function pillCls(st) {
+      if (st === 'REVISIONS_REQUESTED') return 'revisions';
+      if (st === 'APPROVED') return 'ok';
+      if (['CHAIR_REVIEW', 'FACULTY_VOTE', 'SUBMITTED_TO_UWCO'].indexOf(st) !== -1) return 'chair';
+      if (st === 'WITHDRAWN') return 'bad';
+      return 'review';
+    }
+
+    function sendReminder(pid, btn) {
+      const orig = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Sending...';
+      google.script.run
+        .withSuccessHandler(res => {
+          btn.disabled = false; btn.textContent = orig;
+          cpToast((res.safeMode ? '[SAFE MODE] ' : '') + 'Reminder sent to ' + res.recipient, 'ok');
+          loadQueue();
+        })
+        .withFailureHandler(err => {
+          btn.disabled = false; btn.textContent = orig;
+          cpToast(err && err.message ? err.message : 'Could not send reminder.', 'bad');
+        })
+        .sendManualProposalReminder(pid);
+    }
+
+    function renderTable() {
+      if (!QUEUE_DATA) return;
+      const isChair = Boolean(QUEUE_DATA.role && QUEUE_DATA.role.isChair);
+      const base = QUEUE_DATA.appUrl || '';
+      const fBar = document.getElementById('filterBar');
+      fBar.style.display = 'flex';
+      const stChips = [
+        { id: 'ALL', l: 'All (' + QUEUE_DATA.counts.total + ')' },
+        { id: 'SUBDISCIPLINE_REVIEW', l: 'Sub-Discipline (' + QUEUE_DATA.counts.subdisciplineReview + ')' },
+        { id: 'CHAIR_REVIEW', l: 'With Chair (' + QUEUE_DATA.counts.chairReview + ')' },
+        { id: 'REVISIONS_REQUESTED', l: 'Revisions (' + QUEUE_DATA.counts.revisionsRequested + ')' },
+        { id: 'FACULTY_VOTE', l: 'Faculty Vote (' + QUEUE_DATA.counts.facultyVote + ')' },
+        { id: 'SUBMITTED_TO_UWCO', l: 'At UWCO (' + QUEUE_DATA.counts.submittedUwco + ')' },
+        { id: 'APPROVED', l: 'Approved (' + QUEUE_DATA.counts.approved + ')' }
+      ];
+      const preHtml = isChair
+        ? '<select aria-label="Filter by prefix" onchange="setPrefixFilter(this.value)" style="width:auto;padding:5px 8px;font-size:12.5px">' +
+            ['ALL', 'ARCHY', 'BIO A', 'ANTH'].map(x => '<option value="' + x + '"' + (PREFIX_FILTER === x ? ' selected' : '') + '>' + (x === 'ALL' ? 'All Prefixes' : x) + '</option>').join('') +
+          '</select>'
+        : '';
+      fBar.innerHTML = stChips.map(c =>
+        '<button type="button" class="f-chip' + (STATUS_FILTER === c.id ? ' active' : '') + '" onclick="setStatusFilter(\'' + c.id + '\')">' + cpEsc(c.l) + '</button>'
+      ).join('') + preHtml +
+        '<input type="search" id="qSearchBox" value="' + cpEsc(SEARCH_Q) + '" placeholder="Search course, title, instructor..." oninput="SEARCH_Q=this.value.trim().toLowerCase();renderTable()" style="flex:1 1 180px;max-width:260px;padding:5px 9px;font-size:12.5px">';
+
+      const list = (QUEUE_DATA.proposals || []).filter(p => {
+        if (STATUS_FILTER !== 'ALL' && p.Status !== STATUS_FILTER) return false;
+        if (isChair && PREFIX_FILTER !== 'ALL' && p.Course_Prefix !== PREFIX_FILTER) return false;
+        if (!SEARCH_Q) return true;
+        return [p.Proposal_ID, p.Course_Prefix, p.Course_Number, p.Course_Title, p.Submitter_Name, p.Submitter_Email, p.Effective_Quarter].join(' ').toLowerCase().indexOf(SEARCH_Q) !== -1;
+      });
+
+      const root = document.getElementById('tableRoot');
+      if (!list.length) {
+        root.innerHTML = '<p class="muted" style="padding:12px 0">No course proposals match the current filter.</p>';
+        return;
+      }
+      root.innerHTML = '<div style="overflow-x:auto"><table class="q-tbl"><thead><tr><th>Course</th><th>Type &amp; Target</th><th>Instructor</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody>' +
+        list.map(p => {
+          const revUrl = base + '?view=review&id=' + encodeURIComponent(p.Proposal_ID);
+          const canRemind = ['SUBDISCIPLINE_REVIEW', 'REVISIONS_REQUESTED', 'CHAIR_REVIEW'].indexOf(p.Status) !== -1;
+          return '<tr>' +
+            '<td><strong>' + cpEsc(p.Course_Prefix + ' ' + p.Course_Number) + '</strong>: ' + cpEsc(p.Course_Title) +
+              '<div class="muted" style="font-size:11.5px">' + cpEsc(p.Proposal_ID) + ' &middot; v' + cpEsc(p.Current_Version) + '</div></td>' +
+            '<td>' + cpEsc(p.Application_Type) + '<div class="muted" style="font-size:11.5px">Effective: ' + cpEsc(p.Effective_Quarter || 'TBD') + '</div></td>' +
+            '<td>' + cpEsc(p.Submitter_Name) + '<div class="muted" style="font-size:11.5px">' + cpEsc(p.Submitter_Email) + '</div></td>' +
+            '<td><span class="pill ' + pillCls(p.Status) + '">' + cpEsc(p.Status_Label) + '</span>' +
+              (p.Last_Action_Note ? ('<div class="muted" style="font-size:11.5px;margin-top:3px;max-width:220px">' + cpEsc(p.Last_Action_Note.length > 90 ? (p.Last_Action_Note.slice(0, 88).trim() + '\u2026') : p.Last_Action_Note) + '</div>') : '') + '</td>' +
+            '<td style="white-space:nowrap">' + cpEsc(cpFormatDate(p.Updated_At)) + '</td>' +
+            '<td style="white-space:nowrap"><div style="display:flex;gap:5px;flex-wrap:wrap">' +
+              '<a class="btn sm" target="_top" href="' + cpEsc(revUrl) + '">Review &rarr;</a>' +
+              (p.Latest_Syllabus_Url ? ('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + cpEsc(p.Latest_Syllabus_Url) + '">Syllabus &#8599;</a>') : '') +
+              (canRemind ? ('<button type="button" class="btn gold sm" onclick="sendReminder(\'' + cpEsc(p.Proposal_ID) + '\',this)">Remind</button>') : '') +
+            '</div></td>' +
+          '</tr>';
+        }).join('') +
+      '</tbody></table></div>';
+    }
+
+    function saveSettings(btn) {
+      const keys = ['CHAIR_NAME', 'CHAIR_EMAIL', 'COORD_ARCHY_EMAIL', 'COORD_BIOA_EMAIL', 'COORD_ANTH_EMAIL',
+        'REMIND_COORD_DAYS', 'REMIND_INSTRUCTOR_DAYS', 'REMIND_CHAIR_DAYS', 'ADDITIONAL_ADMIN_EMAILS', 'SYLLABUS_TEMPLATE_URL'];
+      const payload = {};
+      keys.forEach(k => { const el = document.getElementById('st_' + k); if (el) payload[k] = el.value.trim(); });
+      btn.disabled = true; btn.textContent = 'Saving...';
+      google.script.run
+        .withSuccessHandler(() => { btn.disabled = false; btn.textContent = 'Save Settings'; cpToast('Settings saved.', 'ok'); loadQueue(); })
+        .withFailureHandler(err => { btn.disabled = false; btn.textContent = 'Save Settings'; cpToast(err && err.message ? err.message : 'Save failed.', 'bad'); })
+        .saveCourseProposalSettings(payload);
+    }
+
+    function toggleSafeMode(btn) {
+      const next = !(QUEUE_DATA && QUEUE_DATA.safeMode);
+      btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          btn.disabled = false;
+          cpToast('Safe Mode is now ' + (res.safeMode ? 'ON (test emails only)' : 'OFF (live emails enabled)'), 'ok');
+          loadQueue();
+        })
+        .withFailureHandler(err => { btn.disabled = false; cpToast(err && err.message ? err.message : 'Could not toggle Safe Mode.', 'bad'); })
+        .toggleCourseProposalSafeMode(next);
+    }
+
+    function loadQueue() {
+      google.script.run
+        .withSuccessHandler(d => {
+          QUEUE_DATA = d;
+          document.getElementById('safeModeBar').style.display = d.safeMode ? 'block' : 'none';
+          const isChair = Boolean(d.role && d.role.isChair);
+          document.getElementById('qTitle').textContent = isChair
+            ? 'Curriculum Committee Queue (All Sub-Disciplines)'
+            : ((d.role.coordPrefixes || []).join(' / ') + ' Sub-Discipline Review Queue');
+          document.getElementById('qSub').textContent = isChair
+            ? 'Review proposals across ARCHY, BIO A, and ANTH, advance to faculty vote / UWCO, and manage routing settings.'
+            : 'Review ' + (d.role.coordPrefixes || []).join(', ') + ' proposals, edit directly or return for revisions, and approve to forward to the Curriculum Chair.';
+
+          const c = d.counts || {};
+          const kpi = document.getElementById('kpiGrid');
+          kpi.style.display = 'grid';
+          kpi.innerHTML =
+            '<div class="kpi"><div class="num">' + (c.subdisciplineReview || 0) + '</div><div class="lbl">Sub-Discipline Review</div></div>' +
+            '<div class="kpi"><div class="num">' + (c.chairReview || 0) + '</div><div class="lbl">With Curriculum Chair</div></div>' +
+            '<div class="kpi"><div class="num">' + (c.revisionsRequested || 0) + '</div><div class="lbl">Waiting on Revisions</div></div>' +
+            '<div class="kpi"><div class="num">' + (c.facultyVote || 0) + '</div><div class="lbl">Faculty Vote</div></div>' +
+            '<div class="kpi"><div class="num">' + (c.submittedUwco || 0) + '</div><div class="lbl">At UW Curriculum Office</div></div>' +
+            '<div class="kpi"><div class="num">' + (c.approved || 0) + '</div><div class="lbl">Approved</div></div>';
+
+          if (isChair && d.settings) {
+            document.getElementById('chairSettingsDrawer').style.display = 'block';
+            Object.keys(d.settings).forEach(k => {
+              const el = document.getElementById('st_' + k);
+              if (el) el.value = d.settings[k];
+            });
+            const sb = document.getElementById('btnToggleSafeMode');
+            if (sb) sb.textContent = d.safeMode ? 'Turn Safe Mode OFF (Go Live)' : 'Turn Safe Mode ON (Testing)';
+          }
+          renderTable();
+        })
+        .withFailureHandler(err => {
+          document.getElementById('tableRoot').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
+            cpEsc(err && err.message ? err.message : 'Could not load queue.') + '</div>';
+        })
+        .getQueueData();
+    }
+    loadQueue();
+  </script>
+</body>
+</html>

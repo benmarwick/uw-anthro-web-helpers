@@ -15,6 +15,7 @@
 - [TA Allocation and ASE Policy System Google Apps Script](#ta-allocation-and-ase-policy-system-google-apps-script)
 - [TA Evaluation System Google Apps Script](#ta-evaluation-system-google-apps-script)
 - [Graduate Review System Google Apps Script](#graduate-review-system-google-apps-script)
+- [Course Proposal & Change Review Workflow Google Apps Script](#course-proposal--change-review-workflow-google-apps-script)
 - [License](#license)
 - [Acknowledgments](#acknowledgments)
 
@@ -368,6 +369,12 @@ Digitizes the department's [Academic Student Employee (ASE) Evaluation Form](gra
 Runs quarterly **Graduate Student Course Feedback** (forest green), **Graduate Student Annual Reviews and Progress Check-Ins** (deep navy for PhD annual reviews; deep teal for MA quarterly and PhD interim check-ins) under Graduate School [Policy 3.7](https://grad.uw.edu/policies/3-7-academic-performance-and-progress/), and the native **Advising To-Dos** page (`?view=gpa-todos`). Stores all 16 main tabs (including separated academic advising tabs `GPA_Meeting_Notes`, `GPA_Todo_Items`, and `Academic_Progress_Actions`) in the Graduate Review Master Spreadsheet, sharing `Students` and non-confidential review tabs with TA Allocation while isolating "Only for the GPC" notes in a separate owner-only `Confidential` spreadsheet.
 
 - **Links:** [Roster](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=roster) · [Release](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=release) · [Annual Review](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=program) · [Advising To-Dos](https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=gpa-todos) · [Interactive Demo: Course Feedback Form](https://benmarwick.github.io/uw-anthro-web-helpers/course-feedback-form.html) · [Interactive Demo: Student Annual Review](https://benmarwick.github.io/uw-anthro-web-helpers/annual-review-student.html) · [Master Spreadsheet (16 main tabs)](https://docs.google.com/spreadsheets/d/1mdkZo7d2e2WElWzjzGFgbQUUC0dxB_1hGmGRW_QDi1Q/edit) · [grad-students/grad-progress-review-workflow/README.md](grad-students/grad-progress-review-workflow/README.md)
+
+## Course Proposal & Change Review Workflow Google Apps Script
+
+Standalone UW Google Workspace web app for UW Anthropology **New Course**, **Course Change**, **Joint-List**, and **Summer Distance Learning** applications: a 5-step guided instructor form covering all 31 UW Kuali CM fields (with live character limits, `&`-in-title guard, `1 credit = 3 hrs/week` calculator, official UW policy guidance & syllabus template links, and versioned private Drive syllabus uploads), automatic routing to the `ARCHY` / `BIO A` / `ANTH` Sub-Discipline Curriculum Coordinator (return for revisions, direct edit with highlighted `Before → After` revision diffs, or approve to forward to the Curriculum Committee Chair), Chair Committee Queue through Faculty Vote and UW Curriculum Office submission, 1-click **Copy for UW Kuali CM**, Safe Mode testing, and an offline zero-leak interactive demo.
+
+- **Code, setup guide & architecture:** [course-proposal-workflow/README.md](course-proposal-workflow/README.md) · [course-proposal-workflow/PLAN.md](course-proposal-workflow/PLAN.md)
 
 ### License
 

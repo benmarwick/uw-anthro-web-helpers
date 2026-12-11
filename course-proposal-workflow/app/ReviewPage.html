@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review Course Proposal — UW Anthropology</title>
+  <?!= getCpSharedStyles_() ?>
+  <style>
+    .stage-track { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 16px; }
+    .stage-track li { flex: 1 1 120px; padding: 7px 10px; border-radius: 4px; border: 1px solid var(--cp-border); background: #fff; font-size: 12px; color: var(--cp-muted); text-align: center; font-weight: 600; }
+    .stage-track li.is-done { background: var(--cp-ok-bg); border-color: #B6DFC8; color: var(--cp-ok); }
+    .stage-track li.is-now { background: var(--cp-teal); border-color: var(--cp-teal); color: #fff; }
+    .stage-track li.is-warn { background: var(--cp-warn-bg); border-color: #F2D391; color: var(--cp-warn); }
+    .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; }
+    .kv-item { padding: 8px 10px; background: #F8FAFB; border: 1px solid #E5ECEF; border-radius: 4px; }
+    .kv-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--cp-muted); font-weight: 700; }
+    .kv-val { font-size: 13.5px; color: var(--cp-ink); margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+    .action-panel { border-left: 4px solid var(--cp-purple); background: #FAF8FD; }
+    .diff-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    .diff-tbl th, .diff-tbl td { text-align: left; padding: 6px 8px; border-top: 1px solid #E2E8EE; vertical-align: top; }
+    .diff-before { background: #FEF2F2; color: #7F1D1D; }
+    .diff-after { background: #F0FDF4; color: #14532D; }
+    .rev-entry { padding: 10px 0; border-top: 1px solid #E8EEF2; }
+    .rev-entry:first-child { border-top: 0; padding-top: 0; }
+    .edit-drawer { display: none; margin-top: 14px; padding-top: 14px; border-top: 2px dashed #C7D4DB; }
+    .edit-drawer.open { display: block; }
+  </style>
+</head>
+<body data-proposal-id="<?= typeof proposalId !== 'undefined' ? proposalId : '' ?>">
+  <?!= renderCpNavHtml_('review', viewerEmail, isStaff, appBaseUrl) ?>
+  <div id="safeModeBar" class="cp-safe-bar" style="display:none">SAFE MODE ON — Decisions save normally, and all emails redirect only to the Curriculum Committee Chair.</div>
+
+  <header class="cp-hero">
+    <div class="cp-hero-inner">
+      <div>
+        <div class="eyebrow" id="revEyebrow">UW Anthropology · Proposal Review</div>
+        <h1 id="revTitle">Loading proposal...</h1>
+        <p id="revSub"></p>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn gold sm" id="btnCopyKuali" onclick="copyKualiSummary(this)" style="display:none">Copy for UW Kuali CM</button>
+        <button type="button" class="btn secondary sm" onclick="cpPrintPage(document.getElementById('revTitle').textContent)">Print / Save PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="root"><div class="card"><span class="muted">Loading proposal details...</span></div></div>
+  </main>
+
+  <?!= renderCpFooterHtml_('review', viewerEmail, privacyUrl, chairEmail) ?>
+  <?!= getCpSharedScript_() ?>
+  <script>
+    const PROPOSAL_ID = (document.body.getAttribute('data-proposal-id') || '').trim();
+    let REV_DATA = null;
+
+    function statusPill(st, lbl) {
+      const cls = st === 'REVISIONS_REQUESTED' ? 'revisions'
+        : (st === 'APPROVED' ? 'ok'
+        : (['CHAIR_REVIEW', 'FACULTY_VOTE', 'SUBMITTED_TO_UWCO'].indexOf(st) !== -1 ? 'chair'
+        : (st === 'WITHDRAWN' ? 'bad' : 'review')));
+      return '<span class="pill ' + cls + '">' + cpEsc(lbl || st) + '</span>';
+    }
+
+    function renderStageTrack(status) {
+      const order = [
+        { k: 'SUBDISCIPLINE_REVIEW', l: '1. Sub-Discipline Review' },
+        { k: 'CHAIR_REVIEW', l: '2. Curriculum Chair' },
+        { k: 'FACULTY_VOTE', l: '3. Faculty Vote' },
+        { k: 'SUBMITTED_TO_UWCO', l: '4. UW Curriculum Office' },
+        { k: 'APPROVED', l: '5. Approved' }
+      ];
+      const idxMap = { SUBDISCIPLINE_REVIEW: 0, REVISIONS_REQUESTED: 0, CHAIR_REVIEW: 1, FACULTY_VOTE: 2, SUBMITTED_TO_UWCO: 3, APPROVED: 4 };
+      const cur = status in idxMap ? idxMap[status] : -1;
+      return '<ol class="stage-track" aria-label="Approval progress">' + order.map((s, i) => {
+        let cls = '';
+        if (status === 'REVISIONS_REQUESTED' && i === 0) cls = 'is-warn';
+        else if (cur > i || (status === 'APPROVED' && i === 4)) cls = 'is-done';
+        else if (cur === i) cls = 'is-now';
+        return '<li class="' + cls + '">' + cpEsc(s.l) + (status === 'REVISIONS_REQUESTED' && i === 0 ? ' (Revisions)' : '') + '</li>';
+      }).join('') + '</ol>';
+    }
+
+    function copyKualiSummary(btn) {
+      if (!REV_DATA || !REV_DATA.kualiSummary) return;
+      const txt = REV_DATA.kualiSummary;
+      const done = () => { cpFlashCopiedBtn(btn, '✓ Copied for Kuali'); cpToast('Copied UW Kuali CM summary to clipboard.', 'ok'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(() => { fallbackCopy(txt); done(); });
+      } else { fallbackCopy(txt); done(); }
+    }
+
+    function fallbackCopy(txt) {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    function toggleInlineEdit() {
+      const d = document.getElementById('inlineEditDrawer');
+      if (d) {
+        d.classList.toggle('open');
+        if (d.classList.contains('open') && typeof cpInitCounters === 'function') cpInitCounters(d);
+      }
+    }
+
+    function collectEditedPayload() {
+      const base = Object.assign({}, REV_DATA.payload || {});
+      ['coursePrefix', 'courseNumber', 'courseTitle', 'abbrevTitle', 'effectiveQuarter',
+        'catalogDescription', 'recommendedPrep', 'prerequisites', 'corequisites',
+        'justification', 'genEdJustification', 'curricularRelationships',
+        'creditNumber', 'creditComment', 'additionalHoursInfo', 'evaluationDetails', 'learningObjectives'
+      ].forEach(k => {
+        const el = document.getElementById('ed_' + k);
+        if (el) base[k] = k === 'abbrevTitle' ? el.value.toUpperCase() : el.value;
+      });
+      return base;
+    }
+
+    function runAction(action, useEdited, btn) {
+      const note = String((document.getElementById('reviewerNote') || {}).value || '').trim();
+      if (action === 'RETURN_FOR_REVISIONS' && !note) {
+        cpToast('Please write constructive feedback explaining what revisions are needed.', 'warn');
+        const el = document.getElementById('reviewerNote');
+        if (el && typeof cpFocusMissing === 'function') cpFocusMissing(el);
+        return;
+      }
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      const req = { proposalId: PROPOSAL_ID, action: action, note: note };
+      if (useEdited) req.editedPayload = collectEditedPayload();
+      google.script.run
+        .withSuccessHandler(res => {
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          if (!res.ok) {
+            const msg = (res.errors || []).map(e => e.message).join(' ');
+            cpToast(msg || 'Validation failed.', 'bad');
+            return;
+          }
+          cpToast('Updated: ' + (res.statusLabel || action) + (res.diffs && res.diffs.length ? (' (' + res.diffs.length + ' field(s) edited)') : ''), 'ok');
+          loadReview();
+        })
+        .withFailureHandler(err => {
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          cpToast(err && err.message ? err.message : 'Action failed.', 'bad');
+        })
+        .reviewProposalAction(req);
+    }
+
+    function renderReview(d) {
+      REV_DATA = d;
+      if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
+      const pr = d.proposal;
+      const p = d.payload || {};
+      const code = [pr.Course_Prefix, pr.Course_Number].filter(Boolean).join(' ');
+      document.getElementById('revEyebrow').textContent = 'UW Anthropology · ' + pr.Proposal_ID + ' · Version ' + pr.Current_Version + ' · Role: ' + d.effectiveRole;
+      document.getElementById('revTitle').textContent = code + ': ' + (pr.Course_Title || 'Course Proposal');
+      document.getElementById('revSub').textContent = 'Submitted by ' + pr.Submitter_Name + ' (' + pr.Submitter_Email + ') · Target: ' + (pr.Effective_Quarter || 'TBD') + ' · Sub-Discipline Coordinator: ' + (d.coordinator ? d.coordinator.email : '');
+      document.getElementById('btnCopyKuali').style.display = 'inline-flex';
+
+      const allowed = Array.isArray(d.allowedActions) ? d.allowedActions : [];
+      const canEditInline = allowed.indexOf('COORDINATOR_EDIT') !== -1 || allowed.indexOf('CHAIR_EDIT') !== -1;
+      const editActionName = allowed.indexOf('CHAIR_EDIT') !== -1 ? 'CHAIR_EDIT' : 'COORDINATOR_EDIT';
+
+      let actionsHtml = '';
+      if (allowed.length) {
+        const btns = [];
+        if (allowed.indexOf('EDIT_AND_RESUBMIT') !== -1) {
+          const editHref = (d.appUrl || '') + '?view=apply&id=' + encodeURIComponent(pr.Proposal_ID);
+          btns.push('<a class="btn" target="_top" href="' + cpEsc(editHref) + '">Open Application Form to Revise &amp; Resubmit &rarr;</a>');
+        }
+        if (canEditInline) {
+          btns.push('<button type="button" class="btn secondary" onclick="toggleInlineEdit()">Edit Proposal Fields Directly</button>');
+        }
+        if (allowed.indexOf('APPROVE_TO_CHAIR') !== -1) {
+          btns.push('<button type="button" class="btn ok" onclick="runAction(\'APPROVE_TO_CHAIR\', document.getElementById(\'inlineEditDrawer\') && document.getElementById(\'inlineEditDrawer\').classList.contains(\'open\'), this)">Approve &amp; Submit to Curriculum Chair</button>');
+        }
+        if (allowed.indexOf('RETURN_FOR_REVISIONS') !== -1) {
+          btns.push('<button type="button" class="btn gold" onclick="runAction(\'RETURN_FOR_REVISIONS\', false, this)">Return to Instructor for Changes</button>');
+        }
+        if (allowed.indexOf('ADVANCE_FACULTY_VOTE') !== -1) {
+          btns.push('<button type="button" class="btn" onclick="runAction(\'ADVANCE_FACULTY_VOTE\', false, this)">Advance to Department Faculty Vote</button>');
+        }
+        if (allowed.indexOf('MARK_SUBMITTED_UWCO') !== -1) {
+          btns.push('<button type="button" class="btn" onclick="runAction(\'MARK_SUBMITTED_UWCO\', false, this)">Mark Submitted to UW Curriculum Office</button>');
+        }
+        if (allowed.indexOf('MARK_APPROVED') !== -1) {
+          btns.push('<button type="button" class="btn ok" onclick="runAction(\'MARK_APPROVED\', false, this)">Mark Approved &amp; Archived</button>');
+        }
+        if (allowed.indexOf('MARK_WITHDRAWN') !== -1) {
+          btns.push('<button type="button" class="btn danger sm" onclick="runAction(\'MARK_WITHDRAWN\', false, this)">Withdraw</button>');
+        }
+
+        const editDrawerHtml = canEditInline ? (
+          '<div id="inlineEditDrawer" class="edit-drawer">' +
+            '<h3 style="margin-top:0;color:var(--cp-teal)">Direct Edit Mode (Revision Diff Saved Automatically &amp; Instructor Notified)</h3>' +
+            '<div class="grid3" style="margin-bottom:10px">' +
+              '<div><label for="ed_coursePrefix">Prefix</label><select id="ed_coursePrefix">' +
+                ['ARCHY', 'BIO A', 'ANTH'].map(x => '<option value="' + x + '"' + (p.coursePrefix === x ? ' selected' : '') + '>' + x + '</option>').join('') +
+              '</select></div>' +
+              '<div><label for="ed_courseNumber">Course Number</label><input type="text" id="ed_courseNumber" value="' + cpEsc(p.courseNumber) + '"></div>' +
+              '<div><label for="ed_effectiveQuarter">Effective Quarter</label><input type="text" id="ed_effectiveQuarter" value="' + cpEsc(p.effectiveQuarter) + '"></div>' +
+            '</div>' +
+            '<div class="grid2" style="margin-bottom:10px">' +
+              '<div><label for="ed_courseTitle">Course Title (max 120, no &amp;)</label><input type="text" id="ed_courseTitle" maxlength="120" data-counter="1" value="' + cpEsc(p.courseTitle) + '"></div>' +
+              '<div><label for="ed_abbrevTitle">Abbreviated Title (max 20 ALL CAPS)</label><input type="text" id="ed_abbrevTitle" maxlength="20" data-counter="1" value="' + cpEsc(p.abbrevTitle) + '" style="text-transform:uppercase"></div>' +
+            '</div>' +
+            '<div style="margin-bottom:10px"><label for="ed_catalogDescription">Catalog Description (max 450)</label><textarea id="ed_catalogDescription" rows="3" maxlength="450">' + cpEsc(p.catalogDescription) + '</textarea></div>' +
+            '<div class="grid3" style="margin-bottom:10px">' +
+              '<div><label for="ed_prerequisites">Prerequisites (max 300)</label><textarea id="ed_prerequisites" rows="2" maxlength="300">' + cpEsc(p.prerequisites) + '</textarea></div>' +
+              '<div><label for="ed_corequisites">Corequisites</label><textarea id="ed_corequisites" rows="2" maxlength="300">' + cpEsc(p.corequisites) + '</textarea></div>' +
+              '<div><label for="ed_recommendedPrep">Recommended Prep (max 250)</label><textarea id="ed_recommendedPrep" rows="2" maxlength="250">' + cpEsc(p.recommendedPrep) + '</textarea></div>' +
+            '</div>' +
+            '<div style="margin-bottom:10px"><label for="ed_justification">Justification</label><textarea id="ed_justification" rows="3" maxlength="4000">' + cpEsc(p.justification) + '</textarea></div>' +
+            '<div style="margin-bottom:10px"><label for="ed_genEdJustification">Gen Ed Justification</label><textarea id="ed_genEdJustification" rows="3" maxlength="4000">' + cpEsc(p.genEdJustification) + '</textarea></div>' +
+            '<div class="grid2" style="margin-bottom:10px">' +
+              '<div><label for="ed_creditNumber">Credit Number</label><input type="text" id="ed_creditNumber" value="' + cpEsc(p.creditNumber) + '"></div>' +
+              '<div><label for="ed_creditComment">Variable Credit Comment</label><input type="text" id="ed_creditComment" value="' + cpEsc(p.creditComment) + '"></div>' +
+            '</div>' +
+            '<div style="margin-bottom:10px"><label for="ed_evaluationDetails">Evaluation Details (max 1,000)</label><textarea id="ed_evaluationDetails" rows="3" maxlength="1000">' + cpEsc(p.evaluationDetails) + '</textarea></div>' +
+            '<div style="margin-bottom:10px"><label for="ed_learningObjectives">Learning Objectives (max 2,000)</label><textarea id="ed_learningObjectives" rows="4" maxlength="2000">' + cpEsc(p.learningObjectives) + '</textarea></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn" onclick="runAction(\'' + editActionName + '\', true, this)">Save Edits &amp; Notify Instructor</button>' +
+              (allowed.indexOf('APPROVE_TO_CHAIR') !== -1 ? '<button type="button" class="btn ok" onclick="runAction(\'APPROVE_TO_CHAIR\', true, this)">Save Edits &amp; Forward to Chair</button>' : '') +
+              '<button type="button" class="btn secondary" onclick="toggleInlineEdit()">Cancel Edits</button>' +
+            '</div>' +
+          '</div>'
+        ) : '';
+
+        actionsHtml = '<section class="card action-panel no-print">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+            '<h2 style="margin:0;color:var(--cp-purple)">Review Actions (' + cpEsc(d.effectiveRole) + ')</h2>' +
+            statusPill(pr.Status, pr.Status_Label) +
+          '</div>' +
+          (d.effectiveRole !== 'INSTRUCTOR' ? '<label for="reviewerNote">Feedback / Decision Note (required when returning for revisions; optional otherwise)</label><textarea id="reviewerNote" rows="3" maxlength="2000" placeholder="Add feedback for the instructor, or a summary note for the Curriculum Committee Chair..."></textarea>' : '') +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' + btns.join('') + '</div>' +
+          editDrawerHtml +
+        '</section>';
+      }
+
+      const hrs = d.hoursSummary || {};
+      const hoursText = (hrs.breakdown && hrs.breakdown.length ? hrs.breakdown.join(' · ') : 'None') +
+        ' — Total: ' + (hrs.total || 0) + ' hrs/week (' + (hrs.instructional || 0) + ' instructional + ' + (hrs.nonInstructional || 0) + ' non-instructional)' +
+        (hrs.note ? ('\n' + hrs.note) : '');
+
+      const kv = (lbl, val) => '<div class="kv-item"><div class="kv-lbl">' + cpEsc(lbl) + '</div><div class="kv-val">' + cpEsc(val || '—') + '</div></div>';
+      const sylLink = pr.Latest_Syllabus_Url
+        ? ('<a class="btn sm" target="_blank" rel="noopener noreferrer" href="' + cpEsc(pr.Latest_Syllabus_Url) + '">Open Syllabus: ' + cpEsc(pr.Latest_Syllabus_Name || 'File') + ' &#8599;</a>')
+        : '<span class="muted">No syllabus uploaded</span>';
+
+      const revsHtml = (d.revisions || []).map(rv => {
+        const diffTbl = (rv.diffs && rv.diffs.length)
+          ? '<table class="diff-tbl"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>' +
+            rv.diffs.map(df => '<tr><td><strong>' + cpEsc(df.label) + '</strong></td><td class="diff-before">' + cpEsc(df.before) + '</td><td class="diff-after">' + cpEsc(df.after) + '</td></tr>').join('') +
+            '</tbody></table>'
+          : '';
+        return '<div class="rev-entry">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div><strong>v' + cpEsc(rv.Version_Num) + ' · ' + cpEsc(rv.Action) + '</strong> by ' + cpEsc(rv.Actor_Email) + ' <span class="pill">' + cpEsc(rv.Actor_Role) + '</span></div>' +
+            '<span class="muted" style="font-size:12px">' + cpEsc(cpFormatDate(rv.Timestamp)) + '</span>' +
+          '</div>' +
+          (rv.Comment ? ('<div style="margin-top:4px;font-size:13px">' + cpEsc(rv.Comment) + '</div>') : '') +
+          (rv.Syllabus_Url ? ('<div style="margin-top:4px;font-size:12px"><a target="_blank" rel="noopener noreferrer" href="' + cpEsc(rv.Syllabus_Url) + '">Syllabus: ' + cpEsc(rv.Syllabus_Name) + ' &#8599;</a></div>') : '') +
+          diffTbl +
+        '</div>';
+      }).join('');
+
+      document.getElementById('root').innerHTML =
+        renderStageTrack(pr.Status) +
+        actionsHtml +
+        '<section class="card">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
+            '<h2 style="margin:0">Course Proposal Details</h2>' +
+            '<div>' + sylLink + '</div>' +
+          '</div>' +
+          '<div class="kv-grid">' +
+            kv('Application Type', p.applicationType) +
+            kv('Sub-Disciplinary Coordination', p.subdisciplineCoord) +
+            kv('Course Code', code) +
+            kv('Course Title', p.courseTitle) +
+            kv('Abbreviated Title (<=20)', p.abbrevTitle) +
+            kv('First Effective Quarter', p.effectiveQuarter) +
+            kv('Prerequisites', p.prerequisites) +
+            kv('Corequisites', p.corequisites) +
+            kv('Recommended Preparation', p.recommendedPrep) +
+            kv('General Education', (p.genEd || []).join(', ')) +
+            kv('Anthropology Options', (p.anthroOptions || []).join(', ')) +
+            kv('Anticipated Student Type', (p.studentTypes || []).join(', ')) +
+            kv('Anticipated Enrollment', p.anticipatedEnrollment) +
+            kv('Accompaniments', p.accompaniments) +
+            kv('Credits', [p.creditType, p.creditNumber, p.repeatable === 'Yes' ? '(Repeatable)' : '(Not repeatable)'].filter(Boolean).join(' · ')) +
+            kv('Delivery Mode', (p.deliveryMode || []).join(', ')) +
+            kv('Grading System', p.gradingSystem) +
+            kv('Religious Accommodations Confirmed', p.religiousAck ? 'Yes (RCW 28B.137.010)' : 'No') +
+          '</div>' +
+          '<h3>Catalog Description</h3><div class="kv-val">' + cpEsc(p.catalogDescription) + '</div>' +
+          '<h3>Justification for New Course or Course Change</h3><div class="kv-val">' + cpEsc(p.justification) + '</div>' +
+          (p.genEdJustification ? ('<h3>General Education Designation Justification</h3><div class="kv-val">' + cpEsc(p.genEdJustification) + '</div>') : '') +
+          (p.curricularRelationships ? ('<h3>Curricular Relationships</h3><div class="kv-val">' + cpEsc(p.curricularRelationships) + '</div>') : '') +
+          '<h3>Weekly Instructional &amp; Non-Instructional Hours</h3><div class="kv-val">' + cpEsc(hoursText) + '</div>' +
+          (p.creditComment ? ('<h3>Variable Credit Comment</h3><div class="kv-val">' + cpEsc(p.creditComment) + '</div>') : '') +
+          (p.additionalHoursInfo ? ('<h3>Additional Hours / Schedule Info</h3><div class="kv-val">' + cpEsc(p.additionalHoursInfo) + '</div>') : '') +
+          '<h3>Evaluation Details</h3><div class="kv-val">' + cpEsc(p.evaluationDetails) + '</div>' +
+          '<h3>Learning Objectives</h3><div class="kv-val">' + cpEsc(p.learningObjectives) + '</div>' +
+        '</section>' +
+        '<section class="card">' +
+          '<h2>Revision History &amp; Field Changes (' + (d.revisions || []).length + ')</h2>' +
+          (revsHtml || '<p class="muted">No revision entries yet.</p>') +
+        '</section>';
+    }
+
+    function loadReview() {
+      if (!PROPOSAL_ID) {
+        document.getElementById('root').innerHTML = '<div class="card">No proposal ID specified. Open a proposal from <a target="_top" href="?view=my-proposals">My Proposals</a> or the <a target="_top" href="?view=queue">Review Queue</a>.</div>';
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(renderReview)
+        .withFailureHandler(err => {
+          document.getElementById('root').innerHTML = '<div class="card"><div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
+            cpEsc(err && err.message ? err.message : 'Could not load proposal.') + '</div></div>';
+        })
+        .getReviewProposalData(PROPOSAL_ID);
+    }
+    loadReview();
+  </script>
+</body>
+</html>

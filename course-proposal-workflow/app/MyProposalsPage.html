@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Course Proposals — UW Anthropology</title>
+  <?!= getCpSharedStyles_() ?>
+  <style>
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .kpi { background: #fff; border: 1px solid var(--cp-border); border-radius: 6px; padding: 12px 14px; }
+    .kpi .num { font-size: 22px; font-weight: 800; color: var(--cp-teal); line-height: 1.2; }
+    .kpi .lbl { font-size: 12px; color: var(--cp-muted); margin-top: 2px; }
+    .prop-card { background: #fff; border: 1px solid var(--cp-border); border-left: 4px solid var(--cp-teal); border-radius: 6px; padding: 15px 18px; margin-bottom: 12px; }
+    .prop-card.is-rev { border-left-color: #C27803; }
+    .prop-card.is-ok { border-left-color: var(--cp-ok); }
+    .prop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .prop-title { font-size: 16px; font-weight: 700; color: var(--cp-ink); margin: 0; }
+    .prop-meta { font-size: 12.5px; color: var(--cp-muted); margin-top: 4px; }
+    .prop-note { margin-top: 10px; padding: 8px 11px; background: #F7FAFB; border-radius: 4px; font-size: 13px; border-left: 3px solid #9CBAC4; }
+    .prop-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <?!= renderCpNavHtml_('my-proposals', viewerEmail, isStaff, appBaseUrl) ?>
+  <div id="safeModeBar" class="cp-safe-bar" style="display:none">SAFE MODE ON — Test mode active.</div>
+
+  <header class="cp-hero">
+    <div class="cp-hero-inner">
+      <div>
+        <div class="eyebrow">UW Anthropology · Instructor Tracker</div>
+        <h1>My Course Proposals</h1>
+        <p>Track live review progress, resume saved drafts, respond to revision requests, and view any coordinator edits on your submissions.</p>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn gold sm" target="_top" href="<?= appBaseUrl ? (appBaseUrl + '?view=apply') : '?view=apply' ?>">+ New Course Proposal</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="kpiRow" class="kpi-grid" style="display:none"></div>
+    <div id="listRoot" class="card"><span class="muted">Loading your proposals...</span></div>
+  </main>
+
+  <?!= renderCpFooterHtml_('my-proposals', viewerEmail, privacyUrl, chairEmail) ?>
+  <?!= getCpSharedScript_() ?>
+  <script>
+    function pillClass(st) {
+      if (st === 'REVISIONS_REQUESTED') return 'pill revisions';
+      if (st === 'APPROVED') return 'pill ok';
+      if (st === 'CHAIR_REVIEW' || st === 'FACULTY_VOTE' || st === 'SUBMITTED_TO_UWCO') return 'pill chair';
+      if (st === 'WITHDRAWN') return 'pill bad';
+      return 'pill review';
+    }
+
+    google.script.run
+      .withSuccessHandler(d => {
+        if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
+        const items = Array.isArray(d.proposals) ? d.proposals : [];
+        const base = d.appUrl || '';
+        const drafts = items.filter(x => x.Status === 'DRAFT').length;
+        const rev = items.filter(x => x.Status === 'REVISIONS_REQUESTED').length;
+        const active = items.filter(x => ['SUBDISCIPLINE_REVIEW', 'CHAIR_REVIEW', 'FACULTY_VOTE', 'SUBMITTED_TO_UWCO'].indexOf(x.Status) !== -1).length;
+        const approved = items.filter(x => x.Status === 'APPROVED').length;
+
+        const kpi = document.getElementById('kpiRow');
+        kpi.style.display = 'grid';
+        kpi.innerHTML =
+          '<div class="kpi"><div class="num">' + drafts + '</div><div class="lbl">Saved Drafts</div></div>' +
+          '<div class="kpi"><div class="num">' + rev + '</div><div class="lbl">Needs Your Revision</div></div>' +
+          '<div class="kpi"><div class="num">' + active + '</div><div class="lbl">In Committee Review</div></div>' +
+          '<div class="kpi"><div class="num">' + approved + '</div><div class="lbl">Approved</div></div>';
+
+        const root = document.getElementById('listRoot');
+        if (!items.length) {
+          root.innerHTML = '<h2 style="margin-top:0">No proposals yet</h2>' +
+            '<p class="muted">You have not started or submitted a course proposal under <strong>' + cpEsc(d.viewerEmail) + '</strong>.</p>' +
+            '<a class="btn" target="_top" href="' + cpEsc(base + '?view=apply') + '">Start a Course Proposal &rarr;</a>';
+          return;
+        }
+        root.className = '';
+        root.innerHTML = items.map(p => {
+          const cardCls = p.Status === 'REVISIONS_REQUESTED' ? 'prop-card is-rev' : (p.Status === 'APPROVED' ? 'prop-card is-ok' : 'prop-card');
+          const code = [p.Course_Prefix, p.Course_Number].filter(Boolean).join(' ') || 'Untitled Course';
+          const editHref = base + '?view=apply&id=' + encodeURIComponent(p.Proposal_ID);
+          const revHref = base + '?view=review&id=' + encodeURIComponent(p.Proposal_ID);
+          return '<article class="' + cardCls + '">' +
+            '<div class="prop-head">' +
+              '<div>' +
+                '<h2 class="prop-title">' + cpEsc(code) + (p.Course_Title ? (': ' + cpEsc(p.Course_Title)) : '') + '</h2>' +
+                '<div class="prop-meta">' + cpEsc(p.Proposal_ID) + ' &middot; ' + cpEsc(p.Application_Type || 'Draft') +
+                  (p.Effective_Quarter ? (' &middot; Target: ' + cpEsc(p.Effective_Quarter)) : '') +
+                  ' &middot; v' + cpEsc(p.Current_Version) + ' &middot; Updated ' + cpEsc(cpFormatDate(p.Updated_At)) + '</div>' +
+              '</div>' +
+              '<span class="' + pillClass(p.Status) + '">' + cpEsc(p.Status_Label) + '</span>' +
+            '</div>' +
+            (p.Last_Action_Note ? ('<div class="prop-note"><strong>Latest update:</strong> ' + cpEsc(p.Last_Action_Note) + '</div>') : '') +
+            '<div class="prop-actions no-print">' +
+              (p.canEdit ? ('<a class="btn sm" target="_top" href="' + cpEsc(editHref) + '">' + (p.Status === 'REVISIONS_REQUESTED' ? 'Revise &amp; Resubmit &rarr;' : 'Resume Draft &rarr;') + '</a>') : '') +
+              (p.Status !== 'DRAFT' ? ('<a class="btn secondary sm" target="_top" href="' + cpEsc(revHref) + '">View Details &amp; History</a>') : '') +
+              (p.Latest_Syllabus_Url ? ('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + cpEsc(p.Latest_Syllabus_Url) + '">Syllabus &#8599;</a>') : '') +
+            '</div>' +
+          '</article>';
+        }).join('');
+      })
+      .withFailureHandler(err => {
+        document.getElementById('listRoot').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
+          cpEsc(err && err.message ? err.message : 'Could not load proposals.') + '</div>';
+      })
+      .getMyProposalsData();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New / Changed Course Application — UW Anthropology</title>
+  <?!= getCpSharedStyles_() ?>
+  <style>
+    .stepper { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 16px; }
+    .stepper li { flex: 1 1 150px; }
+    .step-btn { width: 100%; text-align: left; padding: 9px 11px; border-radius: 5px; border: 1px solid var(--cp-border); background: #fff; cursor: pointer; font-family: inherit; font-size: 12.5px; color: var(--cp-muted); display: flex; align-items: center; gap: 8px; }
+    .step-btn:hover { background: var(--cp-teal-soft); border-color: #9CBAC4; }
+    .step-btn.is-active { background: var(--cp-teal); border-color: var(--cp-teal); color: #fff; font-weight: 700; }
+    .step-btn.is-done { border-color: #9ED0B4; background: #F4FBF7; color: var(--cp-ok); font-weight: 600; }
+    .step-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 3px; background: rgba(0,0,0,0.08); font-weight: 700; font-size: 12px; flex-shrink: 0; }
+    .step-btn.is-active .step-num { background: rgba(255,255,255,0.22); color: #fff; }
+    .step-panel { display: none; }
+    .step-panel.is-active { display: block; }
+    .route-banner { background: var(--cp-teal-soft); border: 1px solid #B7D5DF; border-left: 4px solid var(--cp-teal); border-radius: 5px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+    .rev-banner { background: var(--cp-warn-bg); border: 1px solid #F2D391; border-left: 4px solid #C27803; border-radius: 5px; padding: 12px 14px; margin-bottom: 14px; font-size: 13.5px; }
+    .hours-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
+    .hours-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 1px solid #E2E8EE; border-radius: 4px; background: #fff; }
+    .hours-row label { margin: 0; font-weight: 500; font-size: 13px; }
+    .hours-row select { width: 72px; padding: 5px 6px; }
+    .step-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid #E2E8EE; }
+    .cond-highlight { border-left: 3px solid #B7A57A; padding-left: 12px; background: #FDFBF5; border-radius: 0 4px 4px 0; }
+    .checklist-box { margin-top: 10px; padding: 10px 14px; border: 1px solid #CFE0E6; border-radius: 5px; background: #F7FAFB; font-size: 12.5px; }
+    .checklist-box summary { cursor: pointer; font-weight: 700; color: var(--cp-teal); }
+    .checklist-box ul { margin: 8px 0 2px; padding-left: 18px; }
+    .checklist-box li { margin: 4px 0; }
+    .save-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; font-size: 12.5px; color: var(--cp-muted); }
+    .confirm-card { background: var(--cp-ok-bg); border: 1px solid #B6DFC8; border-left: 4px solid var(--cp-ok); border-radius: 6px; padding: 18px 20px; display: none; }
+    .confirm-card h2 { color: var(--cp-ok); margin: 0 0 8px; }
+  </style>
+</head>
+<body data-proposal-id="<?= typeof proposalId !== 'undefined' ? proposalId : '' ?>">
+  <?!= renderCpNavHtml_('apply', viewerEmail, isStaff, appBaseUrl) ?>
+  <div id="safeModeBar" class="cp-safe-bar" style="display:none">SAFE MODE ON — Submissions are saved for testing, and all emails redirect only to the Curriculum Committee Chair.</div>
+
+  <header class="cp-hero">
+    <div class="cp-hero-inner">
+      <div>
+        <div class="eyebrow">UW Anthropology · Curriculum Proposal Workflow</div>
+        <h1 id="pageTitle">New Course / Course Change / Joint-List Application</h1>
+        <p>Takes ~15–20 minutes when your draft syllabus is ready. Your draft saves to your UW account so you can pause and return anytime, and submitting automatically notifies your sub-discipline curriculum coordinator.</p>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn gold sm" target="_blank" rel="noopener noreferrer" href="<?= syllabusTemplateUrl ?>">Department Syllabus Template &#8599;</a>
+        <a class="btn secondary sm" target="_top" href="<?= appBaseUrl ? (appBaseUrl + '?view=my-proposals') : '?view=my-proposals' ?>">My Proposals</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="loadMsg" class="card"><span class="muted">Loading application form...</span></div>
+    <div id="revBanner" class="rev-banner" style="display:none"></div>
+    <div id="confirmCard" class="confirm-card" role="status" aria-live="polite"></div>
+
+    <div id="formWrap" style="display:none">
+      <div class="save-bar no-print">
+        <span id="saveStatus">Draft not yet saved · Use Save Draft anytime</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn secondary sm" id="btnSaveDraftTop" onclick="handleSaveDraft(this)">Save Draft</button>
+        </div>
+      </div>
+
+      <ol class="stepper no-print" aria-label="Application steps">
+        <li><button type="button" class="step-btn is-active" data-step="1" onclick="goStep(1)"><span class="step-num">1</span><span>Course Identity</span></button></li>
+        <li><button type="button" class="step-btn" data-step="2" onclick="goStep(2)"><span class="step-num">2</span><span>Catalog &amp; Options</span></button></li>
+        <li><button type="button" class="step-btn" data-step="3" onclick="goStep(3)"><span class="step-num">3</span><span>Rationale &amp; Fit</span></button></li>
+        <li><button type="button" class="step-btn" data-step="4" onclick="goStep(4)"><span class="step-num">4</span><span>Credits &amp; Grading</span></button></li>
+        <li><button type="button" class="step-btn" data-step="5" onclick="goStep(5)"><span class="step-num">5</span><span>Objectives &amp; Syllabus</span></button></li>
+      </ol>
+
+      <div id="routeBanner" class="route-banner" style="display:none"></div>
+      <div id="formErrorSummary" class="q-warn" style="display:none;background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)" role="alert"></div>
+
+      <form id="proposalForm" novalidate>
+        <!-- STEP 1: PROPOSAL TYPE & COURSE IDENTITY -->
+        <section class="card step-panel is-active" data-panel="1">
+          <h2>Step 1 of 5 — Proposal Type, Coordination &amp; Course Identity</h2>
+
+          <div class="q-block" data-field="applicationType">
+            <label>1. Is this an application for a new course, course change, joint list, or distance learning?<span class="req">*</span></label>
+            <div class="q-help">
+              Choose the action matching the exact Kuali CM workflow needed: brand-new courses typically follow teaching the class once as a special-topics course, while substantive edits to title, credits, prerequisites, or Gen Ed designations use <em>Course change</em>. If proposing a paired 400/500-level course taught together, submit a separate application for each number with distinct syllabi differentiating graduate rigor and workload for the 500-level version. Distance Learning (DL) approval is limited to summer-quarter offerings of existing courses.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/">UW Curriculum Office Guidance &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/approval-process/">Approval Process &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/400-500-parallel-courses/">Parallel 400–500 Courses &#8599;</a>
+              </div>
+            </div>
+            <div class="opt-list" id="opts_applicationType"></div>
+            <div class="q-err" id="err_applicationType"></div>
+          </div>
+
+          <div class="q-block" data-field="subdisciplineCoord">
+            <label>2. Sub-disciplinary coordination<span class="req">*</span></label>
+            <div class="q-help">
+              Before submitting a new course or substantive course change, share your draft syllabus with voting faculty in your sub-discipline (ARCHY, BIO A, or ANTH) to confirm curricular fit and avoid overlap. The departmental Curriculum Committee only advances submissions that have already been discussed with and supported by sub-discipline colleagues. Submitting this form automatically notifies your sub-discipline coordinator for formal review before it moves to the Committee Chair.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/undergraduate-programs">Anthro Programs &amp; Options &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/contact">Department Contacts &#8599;</a>
+              </div>
+            </div>
+            <div class="opt-list" id="opts_subdisciplineCoord"></div>
+            <div class="q-err" id="err_subdisciplineCoord"></div>
+          </div>
+
+          <div class="q-block grid2">
+            <div data-field="coursePrefix">
+              <label for="f_coursePrefix">3. Course prefix<span class="req">*</span></label>
+              <div class="q-help">
+                Select the official UW Anthropology prefix (ARCHY, BIO A, or ANTH). Your choice automatically routes this proposal to the matching sub-discipline curriculum coordinator. For joint-listed courses anchored elsewhere, pick the Anthropology prefix you are attaching and name the partner course in Step 3.
+                <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/crscat/">UW Course Catalog &#8599;</a></div>
+              </div>
+              <select id="f_coursePrefix" onchange="updateRoutingBanner()">
+                <option value="">Select prefix...</option>
+                <option value="ARCHY">ARCHY (Archaeology)</option>
+                <option value="BIO A">BIO A (Biological Anthropology)</option>
+                <option value="ANTH">ANTH (Sociocultural Anthropology)</option>
+              </select>
+              <div class="q-err" id="err_coursePrefix"></div>
+            </div>
+
+            <div data-field="courseNumber">
+              <label for="f_courseNumber">4. Course number (e.g., 201)<span class="req">*</span></label>
+              <div class="q-help">
+                Use a 3-digit number matching the intended level: 100–299 lower-division undergraduate, 300–499 upper-division undergraduate, 500+ graduate-only. Check the UW Course Catalog first to make sure the number is not active or recently retired in your prefix.
+                <div class="q-links">
+                  <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/crscat/">Check Course Catalog &#8599;</a>
+                  <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/400-500-parallel-courses/">400–500 Parallel Rules &#8599;</a>
+                </div>
+              </div>
+              <input type="text" id="f_courseNumber" placeholder="e.g., 201" maxlength="6">
+              <div class="q-err" id="err_courseNumber"></div>
+            </div>
+          </div>
+
+          <div class="q-block" data-field="courseTitle">
+            <label for="f_courseTitle">5. Course title (e.g., Principles of Biological Anthropology)<span class="req">*</span></label>
+            <div class="q-help">
+              Enter the exact full title that will appear in the UW Course Catalog and on your syllabus (maximum 120 characters). Spell out "and" instead of using "&amp;"—UW Curriculum Office rejects ampersands in titles—and avoid student-class labels like "Senior" unless substantively required.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/crscat/">UW Course Catalog Examples &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/">UWCO Guidance &#8599;</a>
+              </div>
+            </div>
+            <input type="text" id="f_courseTitle" maxlength="120" data-counter="1" placeholder="e.g., Principles of Biological Anthropology" oninput="checkTitleAmpersand()">
+            <div id="warn_titleAmp" class="q-warn" style="display:none">Spell out "and" instead of "&amp;" — UW Kuali CM rejects ampersands in course titles.</div>
+            <div class="q-err" id="err_courseTitle"></div>
+          </div>
+
+          <div class="q-block grid2">
+            <div data-field="abbrevTitle">
+              <label for="f_abbrevTitle">6. Abbreviated transcript title (ALL CAPS, max 20 chars)<span class="req">*</span></label>
+              <div class="q-help">
+                Prints directly on students' official UW transcripts (maximum 20 characters including spaces, e.g., <code>PRIN BIOLOGCL ANTH</code>). Include spaces between words, keep it understandable to outside institutions, and use only words or abbreviations already featured in your full title above.
+              </div>
+              <input type="text" id="f_abbrevTitle" maxlength="20" data-counter="1" placeholder="e.g., PRIN BIOLOGCL ANTH" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+              <div class="q-err" id="err_abbrevTitle"></div>
+            </div>
+
+            <div data-field="effectiveQuarter">
+              <label for="f_effectiveQuarter">7. First effective quarter/year (e.g., Autumn 2027)<span class="req">*</span></label>
+              <div class="q-help">
+                Full approval takes several months (sub-discipline review, monthly department committee, faculty vote, College committee, and UW Curriculum Office). Applications must reach the central UWCO node by that quarter's priority cutoff (typically 1–2 quarters ahead of registration).
+                <div class="q-links">
+                  <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/application-deadlines/">UWCO Application Deadlines &#8599;</a>
+                  <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/approval-process/">Approval Timeline &#8599;</a>
+                </div>
+              </div>
+              <input type="text" id="f_effectiveQuarter" placeholder="e.g., Autumn 2027" maxlength="40">
+              <div class="q-err" id="err_effectiveQuarter"></div>
+            </div>
+          </div>
+
+          <div class="step-footer">
+            <span class="muted" style="font-size:12.5px">Step 1 of 5</span>
+            <button type="button" class="btn" onclick="goStep(2)">Next: Catalog &amp; Options &rarr;</button>
+          </div>
+        </section>
+
+        <!-- STEP 2: CATALOG DESCRIPTION, REQUIREMENTS & OPTIONS -->
+        <section class="card step-panel" data-panel="2">
+          <h2>Step 2 of 5 — Catalog Description, Requirements &amp; Options</h2>
+
+          <div class="q-block" data-field="catalogDescription">
+            <label for="f_catalogDescription">8. Description for Course Catalog<span class="req">*</span></label>
+            <div class="q-help">
+              Write a concise, student-facing summary (maximum 450 characters for Kuali CM) describing core topics, methods, and scope in present tense. Focus on durable catalog content rather than quarter-specific logistics or temporary readings, and ensure this text matches the opening catalog description on your syllabus.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/crscat/">UW Course Catalog &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://teaching.washington.edu/course-design/creating-your-syllabus/">Creating Your Syllabus &#8599;</a>
+              </div>
+            </div>
+            <textarea id="f_catalogDescription" rows="4" maxlength="450" placeholder="Concise course catalog description..."></textarea>
+            <div class="q-err" id="err_catalogDescription"></div>
+          </div>
+
+          <div class="q-block" data-field="recommendedPrep">
+            <label for="f_recommendedPrep">9. Recommended Preparation (optional)</label>
+            <div class="q-help">
+              List helpful prior courses or background knowledge (maximum 250 characters) without creating a hard registration block. Leave blank if none; unlike prerequisites, recommended preparation is advisory only and matches the Recommended Preparation line on your syllabus.
+            </div>
+            <textarea id="f_recommendedPrep" rows="2" maxlength="250" placeholder="Optional recommended courses or background..."></textarea>
+            <div class="q-err" id="err_recommendedPrep"></div>
+          </div>
+
+          <div class="q-block grid2">
+            <div data-field="prerequisites">
+              <label for="f_prerequisites">10. Course Prerequisites<span class="req">*</span></label>
+              <div class="q-help">
+                List exact UW prefixes and course numbers required before enrollment, or write <code>None</code> (maximum 300 characters). Formal prerequisites are strictly enforced by UW's registration system, so avoid unnecessary barriers and verify exact match with your syllabus.
+              </div>
+              <textarea id="f_prerequisites" rows="2" maxlength="300" placeholder="e.g., BIO A 201, or None"></textarea>
+              <div class="q-err" id="err_prerequisites"></div>
+            </div>
+
+            <div data-field="corequisites">
+              <label for="f_corequisites">11. Corequisites<span class="req">*</span></label>
+              <div class="q-help">
+                List separate UW course codes (comma-separated) that students must register for in the <em>exact same quarter</em>, or write <code>None</code>. Do not list a lab or quiz section that is already part of this single course number.
+              </div>
+              <textarea id="f_corequisites" rows="2" maxlength="300" placeholder="Comma-separated course codes, or None"></textarea>
+              <div class="q-err" id="err_corequisites"></div>
+            </div>
+          </div>
+
+          <div class="q-block" data-field="genEd">
+            <label>12. General Education Requirements<span class="req">*</span></label>
+            <div class="q-help">
+              Choose requested General Education designations, or select <strong>None</strong> (especially for 500-level graduate courses). A course may receive <strong>at most two Areas of Inquiry</strong> (A&amp;H, SSc, NSc), and <strong>at least 50% of course content</strong> must directly engage each requested Area with explicit visibility on your syllabus and in at least one Learning Objective.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/uaa/advising/degree-overview/general-education/">UW Areas of Inquiry &amp; Gen Ed &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/faculty/general-education-course-guidelines/">UCGE Course Guidelines &#8599;</a>
+              </div>
+            </div>
+            <div class="opt-list" id="opts_genEd"></div>
+            <div id="warn_aoiMax" class="q-warn" style="display:none">A UW course can hold at most two Areas of Inquiry (A&amp;H, SSc, NSc).</div>
+            <div class="q-err" id="err_genEd"></div>
+          </div>
+
+          <div class="q-block" data-field="anthroOptions">
+            <label>13. Anthropology Options<span class="req">*</span></label>
+            <div class="q-help">
+              Select the UW Anthropology undergraduate option(s) this course counts toward (one is typical, two are welcome; select <em>Not relevant to any option</em> for graduate or general-only courses). Obtain approval from the relevant option coordinator before selecting an option so degree audits remain accurate, and list the same option(s) on your syllabus.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/undergraduate-programs">UW Anthropology Options &#8599;</a>
+              </div>
+            </div>
+            <div class="opt-list" id="opts_anthroOptions"></div>
+            <div class="q-err" id="err_anthroOptions"></div>
+          </div>
+
+          <div class="q-block grid2">
+            <div data-field="studentTypes">
+              <label>14. Anticipated Student Type<span class="req">*</span></label>
+              <div class="q-help">
+                Check all student populations expected to enroll. Make sure your selections align cleanly with your course number level, prerequisites, and requested General Education designations.
+              </div>
+              <div class="opt-list" id="opts_studentTypes"></div>
+              <div class="q-err" id="err_studentTypes"></div>
+            </div>
+
+            <div data-field="anticipatedEnrollment">
+              <label for="f_anticipatedEnrollment">15. Anticipated Enrollment<span class="req">*</span></label>
+              <div class="q-help">
+                Give a realistic per-offering enrollment estimate (e.g., 25, 45, or 120) informed by class format, TA support, and prior special-topics demand. This helps the committee assess room size and grading workload.
+                <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/curriculum-forecast">Anthro Curriculum Forecast &#8599;</a></div>
+              </div>
+              <input type="text" id="f_anticipatedEnrollment" placeholder="e.g., 35" maxlength="30">
+              <div class="q-err" id="err_anticipatedEnrollment"></div>
+            </div>
+          </div>
+
+          <div class="step-footer">
+            <button type="button" class="btn secondary" onclick="goStep(1)">&larr; Back</button>
+            <button type="button" class="btn" onclick="goStep(3)">Next: Rationale &amp; Fit &rarr;</button>
+          </div>
+        </section>
+
+        <!-- STEP 3: RATIONALE & CURRICULAR FIT -->
+        <section class="card step-panel" data-panel="3">
+          <h2>Step 3 of 5 — Rationale &amp; Curricular Fit</h2>
+
+          <div class="q-block" data-field="justification">
+            <label for="f_justification">16. Justification for New Course or Course Change<span class="req">*</span></label>
+            <div class="q-help">
+              Explain why this course is being proposed or changed, what gap it fills in the sub-discipline and department curriculum, and whether it supports a degree option or broader curricular initiative. For course changes, summarize the exact changes and why they improve learning; if previously taught as special topics, note enrollment and student reception. If accompanied by related proposals (Question 18), list their exact course codes here.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/approval-process/">UWCO Approval Process &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/curriculum-forecast">Anthro Curriculum Forecast &#8599;</a>
+              </div>
+            </div>
+            <textarea id="f_justification" rows="5" maxlength="4000" placeholder="Explain curricular rationale, fit, and any accompanying course codes..."></textarea>
+            <div class="q-err" id="err_justification"></div>
+          </div>
+
+          <div class="q-block" id="block_genEdJustification" data-field="genEdJustification">
+            <label for="f_genEdJustification">17. General Education Designation Justification <span id="req_genEdJust" class="req" style="display:none">*</span></label>
+            <div class="q-help">
+              Required whenever you selected any General Education designation other than <em>None</em> in Step 2 (leave blank if None). For each requested designation, write a substantive explanation showing how readings, assignments, and Learning Objectives meet UW's UCGE criteria—explicitly documenting ≥50% content alignment for Areas of Inquiry (A&amp;H, SSc, NSc). Generic justifications are the most frequent reason UCGE returns proposals.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/faculty/general-education-course-guidelines/">UCGE Course Guidelines &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/uaa/advising/degree-overview/general-education/">UW General Education Overview &#8599;</a>
+              </div>
+            </div>
+            <textarea id="f_genEdJustification" rows="4" maxlength="4000" placeholder="Substantive justification for each requested General Education designation (leave blank if None)..."></textarea>
+            <div class="q-err" id="err_genEdJustification"></div>
+          </div>
+
+          <div class="q-block" data-field="accompaniments">
+            <label>18. Accompaniments<span class="req">*</span></label>
+            <div class="q-help">
+              Select <strong>Yes</strong> if this proposal must be processed together with another course add, drop, change, or paired 400/500 application so UWCO routes them as a coordinated package. If Yes, make sure the accompanying course codes are named in Question 16 above and share the same effective quarter.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/400-500-parallel-courses/">Parallel 400–500 Courses &#8599;</a>
+              </div>
+            </div>
+            <div class="opt-list" id="opts_accompaniments"></div>
+            <div class="q-err" id="err_accompaniments"></div>
+          </div>
+
+          <div class="q-block" data-field="curricularRelationships">
+            <label for="f_curricularRelationships">19. Curricular Relationships (optional)</label>
+            <div class="q-help">
+              List any courses offered jointly or in parallel with this course (including 400/500 pairs), overlapping or equivalent UW courses in other departments, or potentially affected units. Proactively naming overlapping units—and noting any consultation completed—prevents delays during College and cross-campus UWCO review.
+              <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/crscat/">Search UW Course Catalog &#8599;</a></div>
+            </div>
+            <textarea id="f_curricularRelationships" rows="3" maxlength="2000" placeholder="Optional: joint/parallel courses, overlapping UW departments, or consultation notes..."></textarea>
+            <div class="q-err" id="err_curricularRelationships"></div>
+          </div>
+
+          <div class="step-footer">
+            <button type="button" class="btn secondary" onclick="goStep(2)">&larr; Back</button>
+            <button type="button" class="btn" onclick="goStep(4)">Next: Credits &amp; Grading &rarr;</button>
+          </div>
+        </section>
+
+        <!-- STEP 4: CREDITS, HOURS & EVALUATION -->
+        <section class="card step-panel" data-panel="4">
+          <h2>Step 4 of 5 — Credits, Weekly Hours, Delivery &amp; Evaluation</h2>
+
+          <div class="q-block grid2">
+            <div data-field="creditType">
+              <label>20. Credit Type<span class="req">*</span></label>
+              <div class="q-help">
+                Choose <strong>Fixed</strong> for a standard single credit count (e.g., 5), <strong>Range</strong> for variable credit spans (e.g., 2–8), or <strong>Multiple</strong> for discrete options (e.g., 3 or 5). Range and Multiple require a clear effort-scaling explanation in Question 22.
+                <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/reg/credit.html">UW Academic Credit Policy &#8599;</a></div>
+              </div>
+              <div class="opt-list" id="opts_creditType"></div>
+              <div class="q-err" id="err_creditType"></div>
+            </div>
+
+            <div data-field="creditNumber">
+              <label for="f_creditNumber">21. Credit Number (e.g., 3, 5, 3 or 5, 2-8)<span class="req">*</span></label>
+              <div class="q-help">
+                Under UW Academic Credit Policy, <strong>1 quarter credit equals 3 total hours of student work per week</strong> in a 10-week quarter (30 hours/quarter). Ensure this matches your syllabus and that your weekly hours below total 3 &times; credits.
+                <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/reg/credit.html">UW Academic Credit Policy &#8599;</a></div>
+              </div>
+              <input type="text" id="f_creditNumber" placeholder="e.g., 5" maxlength="20" oninput="updateHoursCalc()">
+              <div class="q-err" id="err_creditNumber"></div>
+
+              <div style="margin-top:14px" data-field="repeatable">
+                <label>23. Repeatable for Credit<span class="req">*</span></label>
+                <div class="q-help">
+                  Select <strong>No</strong> for standard courses with consistent content; select <strong>Yes</strong> only when topics, fieldwork, or projects vary meaningfully across offerings (note maximum repeatable credits in Additional Info if Yes).
+                </div>
+                <div class="opt-list" id="opts_repeatable"></div>
+                <div class="q-err" id="err_repeatable"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="q-block" id="block_creditComment" data-field="creditComment">
+            <label for="f_creditComment">22. Multiple, Range, or 0 Credit Comment <span id="req_creditComment" class="req" style="display:none">*</span></label>
+            <div class="q-help">
+              Leave blank for Fixed-credit courses. For Multiple, Range, or 0-credit courses, spell out the exact differences in readings, contact hours, and graded deliverables at each credit level (and mirror that breakdown on your syllabus).
+            </div>
+            <textarea id="f_creditComment" rows="3" maxlength="1500" placeholder="Leave blank for Fixed credit; otherwise describe how student effort scales per credit..."></textarea>
+            <div class="q-err" id="err_creditComment"></div>
+          </div>
+
+          <div class="q-block" data-field="hours">
+            <label>24. Instructional and Additional Hours (per week)<span class="req">*</span></label>
+            <div class="q-help">
+              Select 0 for activities that do not apply, ensuring numbers match your syllabus identically. Per UW Academic Credit Policy, total weekly hours should equal <strong>3 &times; credits</strong> in a 10-week quarter—typically 1 hr in-class + 2 hrs non-instructional per credit (e.g., 5 credits = 5 lecture/quiz + 10 non-instructional = 15 hrs/week), or for lab work, 2 lab hrs + 1 prep hr per credit.
+              <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/reg/credit.html">UW Academic Credit Policy &#8599;</a></div>
+            </div>
+            <div class="hours-grid" id="hoursGrid"></div>
+            <div id="hoursCalcBox" class="q-ok" style="display:none"></div>
+            <div class="q-err" id="err_hours"></div>
+          </div>
+
+          <div class="q-block" data-field="additionalHoursInfo">
+            <label for="f_additionalHoursInfo">25. Additional Information (Activities and Hours, optional)</label>
+            <div class="q-help">
+              Explain compressed schedules under 10 weeks (e.g., Summer A/B term where weekly hours scale up to maintain 30 total hours/credit), fieldwork, maximum repeatable credits, or any "Other" hours listed in Question 24.
+              <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/reg/examguide.html">UW Final Exam Guidelines &#8599;</a></div>
+            </div>
+            <textarea id="f_additionalHoursInfo" rows="2" maxlength="1500" placeholder="Optional: shorter-than-10-week schedule or explanation of 'Other' hours..."></textarea>
+            <div class="q-err" id="err_additionalHoursInfo"></div>
+          </div>
+
+          <div class="q-block" data-field="evaluationDetails">
+            <label for="f_evaluationDetails">26. Evaluation Details (must match syllabus &amp; sum to 100%)<span class="req">*</span></label>
+            <div class="q-help">
+              List every graded activity—assignment name, type, and exact percentage weight—summing to <strong>100%</strong> and matching your uploaded syllabus identically (max 1,000 characters). If Participation exceeds <strong>10%</strong> of the final grade, include an explicit grading rubric in your syllabus (an adaptable 4-level rubric is built into the Department Syllabus Template); remember peer grading cannot replace instructor grading, and any extra credit must be equally accessible to all students.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/staff-faculty/syllabus/">UW Registrar Syllabus Guidelines &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://teaching.washington.edu/course-design/creating-your-syllabus/">Creating Your Syllabus &#8599;</a>
+              </div>
+            </div>
+            <textarea id="f_evaluationDetails" rows="4" maxlength="1000" placeholder="e.g., Weekly reading responses (20%), Midterm exam (25%), Research paper (35%), Final exam (20%)" oninput="updateEvalSumCheck()"></textarea>
+            <div id="evalSumBox" style="display:none"></div>
+            <div class="q-err" id="err_evaluationDetails"></div>
+          </div>
+
+          <div class="q-block grid2">
+            <div data-field="deliveryMode">
+              <label>27. Delivery Mode<span class="req">*</span></label>
+              <div class="q-help">
+                Select <strong>In person</strong> for all academic-year (Autumn, Winter, Spring) courses; select <strong>Distance Learning (DL)</strong> only for 100% online Summer offerings (ensure syllabus notes Canvas/Zoom/Panopto engagement and FERPA recording notice).
+                <div class="q-links"><a target="_blank" rel="noopener noreferrer" href="https://privacy.uw.edu/policies/online-conferencing/">UW Online Conferencing Privacy &#8599;</a></div>
+              </div>
+              <div class="opt-list" id="opts_deliveryMode"></div>
+              <div class="q-err" id="err_deliveryMode"></div>
+            </div>
+
+            <div data-field="gradingSystem">
+              <label>28. Grading System<span class="req">*</span></label>
+              <div class="q-help">
+                Most courses use the <strong>Standard Grading System</strong> (4.0 down to 0.7 in 0.1 increments, plus 0.0)—verify that undergraduate grade tables on your syllabus extend down to <strong>0.7</strong> (never stop at 1.0). Choose Permanent CR/NC only for courses never numerically graded.
+                <div class="q-links">
+                  <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/students/gencat/front/Grading_Sys.html">UW Grading System &#8599;</a>
+                  <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/grades/incomplete-grade-policy/">Incomplete Grade Policy &#8599;</a>
+                </div>
+              </div>
+              <div class="opt-list" id="opts_gradingSystem"></div>
+              <div class="q-err" id="err_gradingSystem"></div>
+            </div>
+          </div>
+
+          <div class="step-footer">
+            <button type="button" class="btn secondary" onclick="goStep(3)">&larr; Back</button>
+            <button type="button" class="btn" onclick="goStep(5)">Next: Objectives &amp; Syllabus &rarr;</button>
+          </div>
+        </section>
+
+        <!-- STEP 5: LEARNING OBJECTIVES, POLICIES & SYLLABUS -->
+        <section class="card step-panel" data-panel="5">
+          <h2>Step 5 of 5 — Learning Objectives, Required Policies &amp; Syllabus</h2>
+
+          <div class="q-block" data-field="learningObjectives">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <label for="f_learningObjectives" style="margin:0">29. Learning Objectives (max 2,000 chars)<span class="req">*</span></label>
+              <button type="button" class="btn gold sm" onclick="insertLoPrefix()">Insert required opening line</button>
+            </div>
+            <div class="q-help">
+              Paste your learning objectives directly from your syllabus, starting verbatim with: <code>By the end of this course, students will demonstrate the ability to:</code>. Include 4–6 specific, measurable objectives using observable action verbs (<em>analyze, evaluate, design, compare, synthesize</em>), and explicitly tie at least one objective to any requested General Education Area of Inquiry.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://teaching.washington.edu/course-design/creating-your-syllabus/">Developing Effective Learning Outcomes &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/faculty/general-education-course-guidelines/">UCGE Guidelines &#8599;</a>
+              </div>
+            </div>
+            <textarea id="f_learningObjectives" rows="6" maxlength="2000" placeholder="By the end of this course, students will demonstrate the ability to:&#10;- ..."></textarea>
+            <div class="q-err" id="err_learningObjectives"></div>
+          </div>
+
+          <div class="q-block" data-field="religiousAck">
+            <label>30. Religious Accommodations Acknowledgement (Washington State Law)<span class="req">*</span></label>
+            <div class="q-help">
+              Washington state law (<code>RCW 28B.137.010</code>) and the UW Curriculum Office require every syllabus to contain UW's <strong>verbatim, unedited</strong> Religious Accommodations paragraph with links to the policy and 2-week student request form. This exact text is pre-loaded in the Department Syllabus Template—do not modify or delete any words, as changes delay approval.
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/staff-faculty/religious-accommodations-policy/">UW Religious Accommodations Policy &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/students/religious-accommodations-request/">Student Request Form &#8599;</a>
+              </div>
+            </div>
+            <label class="opt-item">
+              <input type="checkbox" id="f_religiousAck">
+              <span>I understand state law requires faculty to provide students with either the University's verbatim statement about religious accommodations or a direct link to the University's policy, whether in syllabi or elsewhere.</span>
+            </label>
+            <div class="q-err" id="err_religiousAck"></div>
+          </div>
+
+          <div class="q-block" data-field="syllabusFile">
+            <label for="f_syllabusFile">31. Upload New or Changed Course Syllabus (<code>.docx</code>, <code>.pdf</code>, or <code>.doc</code>, max 10 MB)<span class="req">*</span></label>
+            <div class="q-help">
+              Build your syllabus from the <strong>UW Anthropology Syllabus Template</strong>, delete the top instructions and all <code>[INSTRUCTOR: ...]</code> prompts, and verify ADA Title II accessibility (Heading 1/2/3 styles, descriptive link text, table headers—<code>.docx</code> is preferred over flat print-to-PDF). Confirm your syllabus includes the no-medical-notes policy (UW prohibits requiring or accepting medical documentation), explicit Generative AI policy, DRS and Civil Rights statements, 10-week + Finals schedule, and matching grading weights/hours. For <strong>course change applications</strong>, highlight newly added text in <strong>yellow</strong> (or include a brief list of removals).
+              <div class="q-links">
+                <a target="_blank" rel="noopener noreferrer" href="<?= syllabusTemplateUrl ?>">UW Anthro Syllabus Template &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/syllabus-guidelines/">UW Syllabus Guidelines &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://teaching.washington.edu/inclusive-accessible/making-course-materials-accessible/syllabus/">ADA Accessible Syllabus Guide &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/staff-faculty/syllabus/medical-notes-faqs/">Medical Notes Policy FAQs &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://teaching.washington.edu/course-design/ai/ai-course-policies/">UW AI Course Policies &#8599;</a>
+                <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/drs/">UW DRS &#8599;</a>
+              </div>
+            </div>
+
+            <div id="existingSyllabusBox" class="q-ok" style="display:none;margin-bottom:8px"></div>
+            <input type="file" id="f_syllabusFile" accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword">
+            <div class="muted" style="font-size:12px;margin-top:4px">Archived filename automatically includes your course prefix, number, and version (e.g., <code>BIOA_201_v1_syllabus.docx</code>).</div>
+            <div class="q-err" id="err_syllabusFile"></div>
+
+            <details class="checklist-box">
+              <summary>Pre-Submission Quality Checklist (click to verify before submitting)</summary>
+              <ul>
+                <li>Title &le; 120 chars with no <code>&amp;</code>; Abbreviated title &le; 20 chars ALL CAPS; Catalog description &le; 450 chars matching syllabus.</li>
+                <li>Weekly hours sum to <code>3 &times; credits</code> (e.g., 5 credits = 15 hrs/week) and match syllabus identically.</li>
+                <li>Evaluation percentages sum to 100%, match syllabus, scale goes down to <code>0.7</code>, and Participation &gt; 10% includes a rubric.</li>
+                <li>Verbatim Religious Accommodations text intact; no medical excuse notes required; explicit AI policy &amp; DRS statement included.</li>
+                <li>All <code>[INSTRUCTOR: ...]</code> prompts deleted; course changes highlighted in yellow.</li>
+              </ul>
+            </details>
+          </div>
+
+          <div class="q-block" id="revisionNoteBlock" style="display:none">
+            <label for="f_revisionNote">Summary of Your Revisions (optional note to reviewer)</label>
+            <textarea id="f_revisionNote" rows="2" maxlength="1000" placeholder="Briefly summarize what you updated in response to reviewer feedback..."></textarea>
+          </div>
+
+          <div class="step-footer">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn secondary" onclick="goStep(4)">&larr; Back</button>
+              <button type="button" class="btn secondary" id="btnSaveDraftBot" onclick="handleSaveDraft(this)">Save Draft</button>
+            </div>
+            <button type="button" class="btn ok" id="btnSubmitProposal" onclick="handleSubmit(this)">Submit to Sub-Discipline Coordinator</button>
+          </div>
+        </section>
+      </form>
+    </div>
+  </main>
+
+  <?!= renderCpFooterHtml_('apply', viewerEmail, privacyUrl, chairEmail) ?>
+  <?!= getCpSharedScript_() ?>
+  <script>
+    const INITIAL_PROPOSAL_ID = (document.body.getAttribute('data-proposal-id') || '').trim();
+    const HOURS_ROWS = [
+      { key: 'lecture', label: 'Lecture', instructional: true },
+      { key: 'quiz', label: 'Quiz section', instructional: true },
+      { key: 'seminar', label: 'Seminar', instructional: true },
+      { key: 'lab', label: 'Lab', instructional: true },
+      { key: 'studio', label: 'Studio', instructional: true },
+      { key: 'other', label: 'Other', instructional: true },
+      { key: 'nonInstructional', label: 'Non-instructional hours (homework/prep)', instructional: false }
+    ];
+    const OPTS = {
+      applicationType: [
+        'New course application',
+        'Course change application',
+        'Joint list with course in another program',
+        'Distance Learning for an existing course (summer quarter only)'
+      ],
+      subdisciplineCoord: ['Yes', 'This is not a new course or course change application'],
+      genEd: [
+        'Arts & Humanities (A&H)', 'Social Sciences (SSc)', 'Natural Sciences (NSc)',
+        'Writing (W)', 'Reasoning (RSN)', 'Diversity (DIV)', 'English Composition (C)', 'None'
+      ],
+      anthroOptions: [
+        'Medical Anthropology and Global Health (MAGH)', 'Human Evolutionary Biology (HEB)',
+        'Anthropology of Globalization (AG)', 'Archaeological Sciences (ASc)',
+        'Indigenous Archaeology (IA)', 'Not relevant to any option'
+      ],
+      studentTypes: [
+        'Undergraduate Majors/Minors', 'Undergraduate Non-Majors',
+        'Non-Matriculated Students', 'Graduate Students', 'Professional Students'
+      ],
+      accompaniments: ['Yes', 'No'],
+      creditType: ['Fixed', 'Range', 'Multiple'],
+      repeatable: ['No', 'Yes'],
+      deliveryMode: [
+        'In person (required for courses taught in the academic year)',
+        'Distance Learning (DL, available for summer only)'
+      ],
+      gradingSystem: [
+        'Standard Grading System',
+        'Permanent CR/NC grading only'
+      ]
+    };
+    const AOI_LIST = ['Arts & Humanities (A&H)', 'Social Sciences (SSc)', 'Natural Sciences (NSc)'];
+    const FIELD_STEP = {
+      applicationType: 1, subdisciplineCoord: 1, coursePrefix: 1, courseNumber: 1, courseTitle: 1, abbrevTitle: 1, effectiveQuarter: 1,
+      catalogDescription: 2, recommendedPrep: 2, prerequisites: 2, corequisites: 2, genEd: 2, anthroOptions: 2, studentTypes: 2, anticipatedEnrollment: 2,
+      justification: 3, genEdJustification: 3, accompaniments: 3, curricularRelationships: 3,
+      creditType: 4, creditNumber: 4, creditComment: 4, repeatable: 4, hours: 4, additionalHoursInfo: 4, evaluationDetails: 4, deliveryMode: 4, gradingSystem: 4,
+      learningObjectives: 5, religiousAck: 5, syllabusFile: 5
+    };
+
+    let FORM_META = null;
+    let ACTIVE_PROPOSAL_ID = INITIAL_PROPOSAL_ID;
+    let EXISTING_SYLLABUS = null;
+    let CURRENT_STEP = 1;
+
+    function buildChoiceList(key, type) {
+      const box = document.getElementById('opts_' + key);
+      if (!box) return;
+      box.innerHTML = (OPTS[key] || []).map((val, idx) => {
+        const id = 'opt_' + key + '_' + idx;
+        return '<label class="opt-item" for="' + id + '">' +
+          '<input type="' + type + '" id="' + id + '" name="f_' + key + '" value="' + cpEsc(val) + '">' +
+          '<span>' + cpEsc(val) + '</span></label>';
+      }).join('');
+      if (key === 'genEd') {
+        box.addEventListener('change', ev => {
+          const tgt = ev.target;
+          if (tgt && tgt.checked && tgt.value === 'None') {
+            box.querySelectorAll('input').forEach(i => { if (i !== tgt) i.checked = false; });
+          } else if (tgt && tgt.checked) {
+            const noneEl = Array.from(box.querySelectorAll('input')).find(i => i.value === 'None');
+            if (noneEl) noneEl.checked = false;
+          }
+          updateConditionalBlocks();
+        });
+      }
+      if (key === 'creditType') {
+        box.addEventListener('change', () => { updateConditionalBlocks(); updateHoursCalc(); });
+      }
+    }
+
+    function buildHoursGrid() {
+      const grid = document.getElementById('hoursGrid');
+      if (!grid) return;
+      const numOpts = Array.from({ length: 16 }, (_, i) => '<option value="' + i + '">' + i + '</option>').join('');
+      grid.innerHTML = HOURS_ROWS.map(r =>
+        '<div class="hours-row"><label for="hr_' + r.key + '">' + cpEsc(r.label) + '</label>' +
+        '<select id="hr_' + r.key + '" onchange="updateHoursCalc()">' + numOpts + '</select></div>'
+      ).join('');
+    }
+
+    function goStep(stepNum) {
+      CURRENT_STEP = Math.max(1, Math.min(5, Number(stepNum) || 1));
+      document.querySelectorAll('.step-panel').forEach(p => {
+        p.classList.toggle('is-active', Number(p.getAttribute('data-panel')) === CURRENT_STEP);
+      });
+      document.querySelectorAll('.step-btn').forEach(b => {
+        const n = Number(b.getAttribute('data-step'));
+        b.classList.toggle('is-active', n === CURRENT_STEP);
+        b.classList.toggle('is-done', n < CURRENT_STEP);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof cpInitCounters === 'function') cpInitCounters(document);
+    }
+
+    function checkTitleAmpersand() {
+      const val = (document.getElementById('f_courseTitle') || {}).value || '';
+      const w = document.getElementById('warn_titleAmp');
+      if (w) w.style.display = val.indexOf('&') !== -1 ? 'block' : 'none';
+    }
+
+    function updateRoutingBanner() {
+      const pre = (document.getElementById('f_coursePrefix') || {}).value || '';
+      const bar = document.getElementById('routeBanner');
+      if (!bar || !FORM_META) return;
+      if (!pre) { bar.style.display = 'none'; return; }
+      const c = (FORM_META.coordinators && FORM_META.coordinators[pre]) || {};
+      bar.style.display = 'block';
+      bar.innerHTML = '<strong>Automatic Routing (' + cpEsc(pre) + '):</strong> When submitted, this proposal will go directly to <strong>' +
+        cpEsc(c.name || (pre + ' Coordinator')) + '</strong> (' + cpEsc(c.email || '') + ') for sub-discipline review, and then to <strong>' +
+        cpEsc(FORM_META.chairName || 'Curriculum Chair') + '</strong>.';
+    }
+
+    function getCheckedValues(key) {
+      return Array.from(document.querySelectorAll('input[name="f_' + key + '"]:checked')).map(i => i.value);
+    }
+    function getRadioValue(key) {
+      const el = document.querySelector('input[name="f_' + key + '"]:checked');
+      return el ? el.value : '';
+    }
+
+    function updateConditionalBlocks() {
+      const ge = getCheckedValues('genEd');
+      const wantsGe = ge.some(v => v !== 'None');
+      const aoiCnt = ge.filter(v => AOI_LIST.indexOf(v) !== -1).length;
+      const aoiWarn = document.getElementById('warn_aoiMax');
+      if (aoiWarn) aoiWarn.style.display = aoiCnt > 2 ? 'block' : 'none';
+      const geBlock = document.getElementById('block_genEdJustification');
+      const geReq = document.getElementById('req_genEdJust');
+      if (geBlock) geBlock.classList.toggle('cond-highlight', wantsGe);
+      if (geReq) geReq.style.display = wantsGe ? 'inline' : 'none';
+
+      const ct = getRadioValue('creditType');
+      const varCred = ct === 'Range' || ct === 'Multiple';
+      const cBlock = document.getElementById('block_creditComment');
+      const cReq = document.getElementById('req_creditComment');
+      if (cBlock) cBlock.classList.toggle('cond-highlight', varCred);
+      if (cReq) cReq.style.display = varCred ? 'inline' : 'none';
+    }
+
+    function updateHoursCalc() {
+      let inst = 0, nonInst = 0;
+      HOURS_ROWS.forEach(r => {
+        const n = parseInt((document.getElementById('hr_' + r.key) || {}).value, 10) || 0;
+        if (r.instructional) inst += n; else nonInst += n;
+      });
+      const tot = inst + nonInst;
+      const box = document.getElementById('hoursCalcBox');
+      if (!box) return;
+      if (tot === 0) { box.style.display = 'none'; return; }
+      const rawCred = String((document.getElementById('f_creditNumber') || {}).value || '').trim();
+      const nums = (rawCred.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => !isNaN(n));
+      let msg = 'Total: ' + tot + ' hrs/week (' + inst + ' instructional + ' + nonInst + ' non-instructional)';
+      let ok = true;
+      if (nums.length) {
+        const mn = Math.min.apply(null, nums) * 3, mx = Math.max.apply(null, nums) * 3;
+        if (mn === mx) {
+          ok = tot === mn;
+          msg += ok ? (' · ✓ Matches ' + nums[0] + ' credits (' + mn + ' hrs/week)') : (' · Expected ' + mn + ' hrs/week for ' + nums[0] + ' credits (3 hrs/credit)');
+        } else {
+          ok = tot >= mn && tot <= mx;
+          msg += ok ? (' · ✓ Within UW range (' + mn + '–' + mx + ' hrs/week)') : (' · Expected ' + mn + '–' + mx + ' hrs/week');
+        }
+      }
+      box.className = ok ? 'q-ok' : 'q-warn';
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    function updateEvalSumCheck() {
+      const txt = String((document.getElementById('f_evaluationDetails') || {}).value || '');
+      const box = document.getElementById('evalSumBox');
+      if (!box) return;
+      const m = txt.match(/\b(\d{1,3}(?:\.\d+)?)\s*%/g);
+      if (!m || !m.length) { box.style.display = 'none'; return; }
+      const sum = Math.round(m.reduce((acc, s) => acc + parseFloat(s), 0) * 10) / 10;
+      const ok = Math.abs(sum - 100) <= 0.5;
+      box.className = ok ? 'q-ok' : 'q-warn';
+      box.textContent = ok
+        ? ('✓ Detected grade percentages sum to ' + sum + '%.')
+        : ('Detected grade percentages sum to ' + sum + '% — UW requires weights to sum to 100% and match your syllabus.');
+      box.style.display = 'block';
+    }
+
+    function insertLoPrefix() {
+      const el = document.getElementById('f_learningObjectives');
+      if (!el) return;
+      const pref = 'By the end of this course, students will demonstrate the ability to:';
+      if (el.value.trim().toLowerCase().indexOf(pref.toLowerCase()) !== 0) {
+        el.value = pref + '\n- ' + el.value.trim();
+        if (typeof cpUpdateCounter === 'function') cpUpdateCounter(el);
+      }
+      el.focus();
+    }
+
+    function collectPayload() {
+      const hours = {};
+      HOURS_ROWS.forEach(r => { hours[r.key] = parseInt((document.getElementById('hr_' + r.key) || {}).value, 10) || 0; });
+      return {
+        applicationType: getRadioValue('applicationType'),
+        subdisciplineCoord: getRadioValue('subdisciplineCoord'),
+        coursePrefix: (document.getElementById('f_coursePrefix') || {}).value || '',
+        courseNumber: (document.getElementById('f_courseNumber') || {}).value || '',
+        courseTitle: (document.getElementById('f_courseTitle') || {}).value || '',
+        abbrevTitle: ((document.getElementById('f_abbrevTitle') || {}).value || '').toUpperCase(),
+        effectiveQuarter: (document.getElementById('f_effectiveQuarter') || {}).value || '',
+        catalogDescription: (document.getElementById('f_catalogDescription') || {}).value || '',
+        recommendedPrep: (document.getElementById('f_recommendedPrep') || {}).value || '',
+        prerequisites: (document.getElementById('f_prerequisites') || {}).value || '',
+        corequisites: (document.getElementById('f_corequisites') || {}).value || '',
+        genEd: getCheckedValues('genEd'),
+        anthroOptions: getCheckedValues('anthroOptions'),
+        studentTypes: getCheckedValues('studentTypes'),
+        anticipatedEnrollment: (document.getElementById('f_anticipatedEnrollment') || {}).value || '',
+        justification: (document.getElementById('f_justification') || {}).value || '',
+        genEdJustification: (document.getElementById('f_genEdJustification') || {}).value || '',
+        accompaniments: getRadioValue('accompaniments'),
+        curricularRelationships: (document.getElementById('f_curricularRelationships') || {}).value || '',
+        creditType: getRadioValue('creditType'),
+        creditNumber: (document.getElementById('f_creditNumber') || {}).value || '',
+        creditComment: (document.getElementById('f_creditComment') || {}).value || '',
+        repeatable: getRadioValue('repeatable'),
+        hours: hours,
+        additionalHoursInfo: (document.getElementById('f_additionalHoursInfo') || {}).value || '',
+        evaluationDetails: (document.getElementById('f_evaluationDetails') || {}).value || '',
+        deliveryMode: getCheckedValues('deliveryMode'),
+        gradingSystem: getRadioValue('gradingSystem'),
+        learningObjectives: (document.getElementById('f_learningObjectives') || {}).value || '',
+        religiousAck: Boolean((document.getElementById('f_religiousAck') || {}).checked),
+        syllabusFileName: EXISTING_SYLLABUS ? (EXISTING_SYLLABUS.fileName || '') : ''
+      };
+    }
+
+    function hydrateForm(p) {
+      if (!p) return;
+      ['coursePrefix', 'courseNumber', 'courseTitle', 'abbrevTitle', 'effectiveQuarter',
+        'catalogDescription', 'recommendedPrep', 'prerequisites', 'corequisites',
+        'anticipatedEnrollment', 'justification', 'genEdJustification', 'curricularRelationships',
+        'creditNumber', 'creditComment', 'additionalHoursInfo', 'evaluationDetails', 'learningObjectives'
+      ].forEach(k => {
+        const el = document.getElementById('f_' + k);
+        if (el && p[k] != null) el.value = p[k];
+      });
+      ['applicationType', 'subdisciplineCoord', 'accompaniments', 'creditType', 'repeatable', 'gradingSystem'].forEach(k => {
+        if (!p[k]) return;
+        document.querySelectorAll('input[name="f_' + k + '"]').forEach(i => { i.checked = (i.value === p[k]); });
+      });
+      ['genEd', 'anthroOptions', 'studentTypes', 'deliveryMode'].forEach(k => {
+        const arr = Array.isArray(p[k]) ? p[k] : [];
+        document.querySelectorAll('input[name="f_' + k + '"]').forEach(i => { i.checked = arr.indexOf(i.value) !== -1; });
+      });
+      if (p.hours) {
+        HOURS_ROWS.forEach(r => {
+          const el = document.getElementById('hr_' + r.key);
+          if (el && p.hours[r.key] != null) el.value = String(p.hours[r.key]);
+        });
+      }
+      const ack = document.getElementById('f_religiousAck');
+      if (ack) ack.checked = Boolean(p.religiousAck);
+      checkTitleAmpersand();
+      updateRoutingBanner();
+      updateConditionalBlocks();
+      updateHoursCalc();
+      updateEvalSumCheck();
+      if (typeof cpInitCounters === 'function') cpInitCounters(document);
+    }
+
+    function readSyllabusUpload() {
+      return new Promise((resolve, reject) => {
+        const inp = document.getElementById('f_syllabusFile');
+        const file = inp && inp.files && inp.files[0];
+        if (!file) { resolve(null); return; }
+        const r = new FileReader();
+        r.onload = () => resolve({ name: file.name, mimeType: file.type || '', data: String(r.result || '').split(',')[1] || '' });
+        r.onerror = () => reject(new Error('Could not read the selected syllabus file.'));
+        r.readAsDataURL(file);
+      });
+    }
+
+    function clearErrors() {
+      document.querySelectorAll('.q-err').forEach(el => { el.classList.remove('show'); el.textContent = ''; });
+      const sum = document.getElementById('formErrorSummary');
+      if (sum) { sum.style.display = 'none'; sum.innerHTML = ''; }
+    }
+
+    function showValidationErrors(errors) {
+      clearErrors();
+      if (!errors || !errors.length) return;
+      let firstStep = 5;
+      let firstField = null;
+      errors.forEach(e => {
+        const step = FIELD_STEP[e.field] || 1;
+        if (step < firstStep) { firstStep = step; firstField = e.field; }
+        const errEl = document.getElementById('err_' + e.field);
+        if (errEl) { errEl.textContent = e.message; errEl.classList.add('show'); }
+      });
+      const sum = document.getElementById('formErrorSummary');
+      if (sum) {
+        sum.innerHTML = '<strong>Please address ' + errors.length + ' item' + (errors.length === 1 ? '' : 's') + ' before submitting:</strong><ul style="margin:6px 0 0;padding-left:18px">' +
+          errors.map(e => '<li>' + cpEsc(e.message) + '</li>').join('') + '</ul>';
+        sum.style.display = 'block';
+      }
+      goStep(firstStep);
+      const target = document.getElementById('f_' + firstField) || document.querySelector('[data-field="' + firstField + '"]');
+      if (target && typeof cpFocusMissing === 'function') cpFocusMissing(target);
+    }
+
+    async function handleSaveDraft(btn) {
+      clearErrors();
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      try {
+        const syl = await readSyllabusUpload();
+        google.script.run
+          .withSuccessHandler(res => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            ACTIVE_PROPOSAL_ID = res.proposalId || ACTIVE_PROPOSAL_ID;
+            if (res.syllabus && res.syllabus.fileName) {
+              EXISTING_SYLLABUS = res.syllabus;
+              renderExistingSyllabus();
+              const fi = document.getElementById('f_syllabusFile');
+              if (fi) fi.value = '';
+            }
+            const st = document.getElementById('saveStatus');
+            if (st) st.textContent = 'Draft ' + ACTIVE_PROPOSAL_ID + ' saved at ' + cpPacificStamp();
+            cpToast('Draft saved (' + ACTIVE_PROPOSAL_ID + ').', 'ok');
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            cpToast(err && err.message ? err.message : 'Could not save draft.', 'bad');
+          })
+          .saveProposalDraft({
+            proposalId: ACTIVE_PROPOSAL_ID,
+            submitterName: FORM_META ? FORM_META.viewerName : '',
+            payload: collectPayload(),
+            syllabusFile: syl
+          });
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        cpToast(e.message, 'bad');
+      }
+    }
+
+    async function handleSubmit(btn) {
+      clearErrors();
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
+      try {
+        const syl = await readSyllabusUpload();
+        google.script.run
+          .withSuccessHandler(res => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            if (!res.ok) {
+              showValidationErrors(res.errors || [{ field: 'courseTitle', message: 'Please review missing fields.' }]);
+              cpToast('Please complete the highlighted fields before submitting.', 'warn');
+              return;
+            }
+            document.getElementById('formWrap').style.display = 'none';
+            const card = document.getElementById('confirmCard');
+            const myUrl = (FORM_META && FORM_META.appUrl ? FORM_META.appUrl : '') + '?view=my-proposals';
+            const revUrl = res.reviewUrl || ('?view=review&id=' + encodeURIComponent(res.proposalId));
+            card.innerHTML =
+              '<h2>&#10003; Course Proposal Submitted (' + cpEsc(res.proposalId) + ')</h2>' +
+              '<p>Your proposal has been saved as <strong>Version ' + cpEsc(res.version) + '</strong> and automatically routed to <strong>' +
+                cpEsc(res.coordinatorName) + '</strong> (' + cpEsc(res.coordinatorEmail) + ') for sub-discipline review.</p>' +
+              '<p><strong>What happens next:</strong> Your sub-discipline coordinator will review your submission and syllabus. They may return it for revisions, refine fields directly (preserving a highlighted diff), or approve and forward it to the Curriculum Committee Chair (with you CC\'d).</p>' +
+              (res.warnings && res.warnings.length ? ('<div class="q-warn"><strong>Helpful notes:</strong> ' + res.warnings.map(w => cpEsc(w.message)).join(' ') + '</div>') : '') +
+              '<div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
+                '<a class="btn" target="_top" href="' + cpEsc(revUrl) + '">Open Proposal Status &rarr;</a>' +
+                '<a class="btn secondary" target="_top" href="' + cpEsc(myUrl) + '">View My Proposals</a>' +
+                '<button type="button" class="btn secondary" onclick="cpPrintPage(\'Course Proposal Receipt\')">Print / Save Copy for Your Records</button>' +
+              '</div>';
+            card.style.display = 'block';
+            cpToast('Proposal ' + res.proposalId + ' submitted!', 'ok');
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.textContent = orig; }
+            cpToast(err && err.message ? err.message : 'Submission failed.', 'bad');
+          })
+          .submitProposal({
+            proposalId: ACTIVE_PROPOSAL_ID,
+            submitterName: FORM_META ? FORM_META.viewerName : '',
+            revisionNote: (document.getElementById('f_revisionNote') || {}).value || '',
+            payload: collectPayload(),
+            syllabusFile: syl
+          });
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        cpToast(e.message, 'bad');
+      }
+    }
+
+    function renderExistingSyllabus() {
+      const box = document.getElementById('existingSyllabusBox');
+      if (!box) return;
+      if (EXISTING_SYLLABUS && EXISTING_SYLLABUS.fileName) {
+        const link = EXISTING_SYLLABUS.fileUrl
+          ? (' (<a target="_blank" rel="noopener noreferrer" href="' + cpEsc(EXISTING_SYLLABUS.fileUrl) + '">Open current syllabus &#8599;</a>)')
+          : '';
+        box.innerHTML = '<strong>Syllabus on file:</strong> ' + cpEsc(EXISTING_SYLLABUS.fileName) + link + '. Upload a new file below only if you want to replace it with a newer version.';
+        box.style.display = 'block';
+      } else {
+        box.style.display = 'none';
+      }
+    }
+
+    buildChoiceList('applicationType', 'radio');
+    buildChoiceList('subdisciplineCoord', 'radio');
+    buildChoiceList('genEd', 'checkbox');
+    buildChoiceList('anthroOptions', 'checkbox');
+    buildChoiceList('studentTypes', 'checkbox');
+    buildChoiceList('accompaniments', 'radio');
+    buildChoiceList('creditType', 'radio');
+    buildChoiceList('repeatable', 'radio');
+    buildChoiceList('deliveryMode', 'checkbox');
+    buildChoiceList('gradingSystem', 'radio');
+    buildHoursGrid();
+
+    google.script.run
+      .withSuccessHandler(d => {
+        FORM_META = d;
+        document.getElementById('loadMsg').style.display = 'none';
+        document.getElementById('formWrap').style.display = 'block';
+        if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
+        if (d.existingProposal) {
+          ACTIVE_PROPOSAL_ID = d.existingProposal.Proposal_ID;
+          if (d.existingProposal.Latest_Syllabus_Name) {
+            EXISTING_SYLLABUS = {
+              fileId: d.existingProposal.Latest_Syllabus_File_ID,
+              fileName: d.existingProposal.Latest_Syllabus_Name,
+              fileUrl: d.existingProposal.Latest_Syllabus_Url
+            };
+            renderExistingSyllabus();
+          }
+          if (d.existingProposal.Status === 'REVISIONS_REQUESTED') {
+            const rb = document.getElementById('revBanner');
+            rb.innerHTML = '<strong>Revisions Requested (' + cpEsc(ACTIVE_PROPOSAL_ID) + '):</strong> ' +
+              cpEsc(d.existingProposal.Last_Action_Note || 'Please review the feedback and resubmit.') +
+              '<div class="muted" style="font-size:12px;margin-top:4px">Returned by ' + cpEsc(d.existingProposal.Last_Action_By) + '</div>';
+            rb.style.display = 'block';
+            document.getElementById('revisionNoteBlock').style.display = 'block';
+            document.getElementById('btnSubmitProposal').textContent = 'Resubmit Revised Proposal';
+          }
+          document.getElementById('saveStatus').textContent = 'Editing ' + ACTIVE_PROPOSAL_ID + ' (' + d.existingProposal.Status_Label + ')';
+        }
+        if (d.payload) hydrateForm(d.payload);
+      })
+      .withFailureHandler(err => {
+        document.getElementById('loadMsg').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
+          cpEsc(err && err.message ? err.message : 'Could not load application form.') + '</div>';
+      })
+      .getProposalFormData(INITIAL_PROPOSAL_ID || null);
+  </script>
+</body>
+</html>
