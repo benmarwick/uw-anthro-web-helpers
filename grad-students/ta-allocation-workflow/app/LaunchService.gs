@@ -3538,6 +3538,61 @@ function readWorkflowStatusOverridesForLaunch_(settings, cycleId) {
  * Graduate Review's recusal rule, so those two get a count and a link in attachLaunchOutstanding_.
  */
 /**
+ * Wave BD: Pure builder for the compact A3 Faculty Course Updates table on MyAnthGrad
+ * (one row per active non-summer course; zero extra sheet reads).
+ */
+function buildLaunchFacultyCourseRows_(courses, facultyRequests, cycleId) {
+  const cid = String(cycleId || '').trim();
+  const reqByCode = {};
+  (facultyRequests || []).forEach(function (r) {
+    if (!r) return;
+    if (cid && r.Cycle_ID && String(r.Cycle_ID).trim() !== cid) return;
+    const code = String(r.Course_Code || '').toUpperCase().trim();
+    if (!code) return;
+    const prev = reqByCode[code];
+    const st = String(r.Review_Status || '').toUpperCase().trim();
+    const score = st === 'APPROVED' || st === 'CONFIRMED' ? 3 : (st === 'PENDING' ? 2 : 1);
+    const prevScore = prev ? (prev._score || 0) : 0;
+    if (!prev || score >= prevScore) {
+      reqByCode[code] = {
+        status: st || 'PENDING',
+        actionType: String(r.Action_Type || r.Request_Type || '').toUpperCase().trim(),
+        instructorName: String(r.Instructor_Name || r.Instructor_Email || '').trim(),
+        submittedAt: String(r.Submitted_At || r.Updated_At || '').trim().slice(0, 10),
+        _score: score
+      };
+    }
+  });
+  return (courses || [])
+    .filter(function (c) {
+      if (!c) return false;
+      const active = String(c.Active || '').toUpperCase().trim();
+      const summer = String(c.Summer_Only || '').toUpperCase().trim();
+      return active !== 'FALSE' && summer !== 'TRUE' && String(c.Course_Code || '').trim();
+    })
+    .map(function (c) {
+      const code = String(c.Course_Code || '').toUpperCase().trim();
+      const req = reqByCode[code] || null;
+      let status = 'NOT_RESPONDED';
+      if (req) {
+        if (req.status === 'CONFIRMED' || req.status === 'APPROVED') status = 'CONFIRMED';
+        else if (req.status === 'PENDING') status = 'EDITS_PROPOSED';
+        else status = req.status;
+      }
+      return {
+        courseCode: code,
+        courseTitle: String(c.Title || c.Course_Title || '').trim(),
+        leadInstructor: String((req && req.instructorName) || c.Lead_Instructors || '').trim(),
+        status: status,
+        updatedAt: req ? req.submittedAt : ''
+      };
+    })
+    .sort(function (a, b) {
+      return a.courseCode.localeCompare(b.courseCode);
+    });
+}
+
+/**
  * Wave BC: Pure builder for the compact Q2 Job Descriptions unfold table on MyAnthGrad
  * (one row per active/confirmed TA assignment; zero extra sheet reads).
  */
@@ -5759,6 +5814,7 @@ function buildLaunchDashboardData_(cycleId) {
     transcriptPrefill: transcriptPrefillSummary,
     roster: roster,
     applicationsSummary: buildLaunchApplicationsSummary_(applications, normalizedCycle, fullCoverage, fundingLedger, incomingStudents),
+    facultyCourseRows: buildLaunchFacultyCourseRows_(courses, facultyRequests, targetCycleId),
     jobDescriptionRows: buildLaunchJobDescriptionRows_(assignments, targetCycleId),
     midQuarterCheckInTable: buildLaunchMidQuarterRows_(assignments, midQuarterCheckIns, targetCycleId, canSeeCheckInNames),
     metrics: payloadMetrics,
@@ -7104,6 +7160,7 @@ if (typeof module !== 'undefined' && module.exports) {
     buildGradReviewLaunchMetrics_,
     buildGradReviewLinks_,
     buildLaunchApplicationsSummary_,
+    buildLaunchFacultyCourseRows_,
     buildLaunchJobDescriptionRows_,
     buildLaunchMidQuarterRows_,
     buildLaunchOutstanding_,

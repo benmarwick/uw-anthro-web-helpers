@@ -2655,7 +2655,7 @@ function resolvePostMaDoctoralStatusProgress_(program, degLevel, uwDegrees, entr
  * entry point at `?view=student-profile` (no email param) and the profile header quick-switcher.
  * Strictly reads non-confidential tables only (never touches Confidential).
  */
-function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinksByEmail, appUrl, gpaTodosUrl, noteRows, prefillRows) {
+function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinksByEmail, appUrl, gpaTodosUrl, noteRows, prefillRows, fundingLedgerRows, activeCycleId) {
   const baseUrl = String(appUrl || '').replace(/\/+$/, '');
   const mgMap = mygradLinksByEmail || {};
 
@@ -2699,6 +2699,46 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
     totalOpenTodos++;
   });
 
+  // Hoist MyGrad snapshot lookup so advising quick-filters (Wave BD) can inspect
+  // candidacy, active doctoral committee, and UW degrees without extra sheet reads.
+  const snapByEmail = {};
+  (prefillRows || []).forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const em = progressStr_(r.Student_Email).toLowerCase();
+    if (!em) return;
+    const cid = progressStr_(r.Criterion_ID);
+    const mode = progressStr_(r.Prefill_Mode).toUpperCase();
+    if (cid === '__MYGRAD_SNAPSHOT__' || mode === 'MYGRAD_SNAPSHOT') {
+      try {
+        const parsed = typeof r.Evidence_Text === 'string'
+          ? JSON.parse(r.Evidence_Text || '{}')
+          : (r.Evidence_Text && typeof r.Evidence_Text === 'object' ? r.Evidence_Text : {});
+        if (parsed && typeof parsed === 'object') {
+          snapByEmail[em] = Object.assign({}, snapByEmail[em] || {}, parsed);
+        }
+      } catch (_) {}
+    }
+  });
+
+  const targetCycle = progressStr_(activeCycleId);
+  const fundedActiveByEmail = {};
+  function isYesFlag(v) {
+    const s = String(v == null ? '' : v).trim().toUpperCase();
+    return s === 'YES' || s === 'TRUE' || s === 'Y' || s === '1';
+  }
+  (fundingLedgerRows || []).forEach(function (r) {
+    if (!r || typeof r !== 'object') return;
+    const em = progressStr_(r.Student_Email).toLowerCase();
+    if (!em) return;
+    const cyc = progressStr_(r.Cycle_ID);
+    if (targetCycle && cyc && cyc !== targetCycle) return;
+    const ver = progressStr_(r.Verification_Status).toUpperCase();
+    if (/REJECT|DENI|REVOK|INACTIVE|VOID/.test(ver)) return;
+    if (isYesFlag(r.Funded_AU) || isYesFlag(r.Funded_WI) || isYesFlag(r.Funded_SP)) {
+      fundedActiveByEmail[em] = true;
+    }
+  });
+
   function classifyStatus(statusRaw) {
     const st = progressStr_(statusRaw).toUpperCase();
     if (/INACTIVE|NOT\s+(?:ENROLLED|REGISTERED)|ENROLLED\s+LAST\s+QUARTER|DISCONTINUED|GRADUATED|LEFT|WITHDRAWN|ALUMNI|DROPPED/.test(st)) {
@@ -2709,9 +2749,22 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
     return { group: 'active', label: st || 'ACTIVE' };
   }
 
+  const advPlaceholderRe = /^(none|tbd|n\/?a|unassigned|null|-|—|not recorded)$/i;
+  const disbandedRe = /disband|dissolv|inactive|terminat|expired/i;
+
   const seenEmail = {};
   const students = [];
-  const counts = { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: totalOpenTodos };
+  const counts = {
+    total: 0,
+    active: 0,
+    onLeave: 0,
+    inactive: 0,
+    withOpenTodos: 0,
+    openTodos: totalOpenTodos,
+    missingAdvisorOrComm: 0,
+    preCandidacyPhd: 0,
+    guaranteedFundingActive: 0
+  };
 
   function pushStudent(rec) {
     const em = progressStr_(rec.email).toLowerCase();
@@ -2720,27 +2773,56 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
     const cls = classifyStatus(rec.status);
     const openCnt = openTodoByEmail[em] || 0;
     const mg = mgMap[em] || null;
+    const snap = snapByEmail[em] || {};
     const mygradStudentUrl = progressStr_(mg && (mg.studentUrl || mg.detailUrl));
     const profileUrl = (baseUrl ? baseUrl : '') + '?view=student-profile&email=' + encodeURIComponent(em);
+
+    const advisorDisplay = progressStr_(rec.advisorDisplay) || progressStr_(snap.advisorChair);
+    const progStr = progressStr_(rec.program);
+    const degStr = progressStr_(snap.degLevel || rec.program);
+    const entryQtr = progressStr_(rec.entryQuarter || snap.entryQuarter);
+    const uwDegrees = progressStr_(rec.uwDegrees || snap.uwDegrees);
+    const isActiveOrLeave = cls.group !== 'inactive';
+
+    const hasValidAdvisor = Boolean(advisorDisplay && !advPlaceholderRe.test(advisorDisplay));
+    const rawHasDoc = progressStr_(rec.hasDocComm !== undefined && rec.hasDocComm !== '' ? rec.hasDocComm : snap.hasDocComm);
+    const rawDocStatus = progressStr_(snap.docCommStatus || snap.activeDocCommStatus);
+    const hasDisbandedComm = disbandedRe.test(rawHasDoc) || disbandedRe.test(rawDocStatus);
+    const hasActiveDocComm = /^(y|yes|true|1|active)$/i.test(rawHasDoc) && !hasDisbandedComm;
+
+    const postMaInfo = resolvePostMaDoctoralStatusProgress_(progStr, degStr, uwDegrees, entryQtr, null);
+    const isPhd = Boolean(postMaInfo.isPhd);
+    const missingAdvisorOrComm = Boolean(isActiveOrLeave && (!hasValidAdvisor || (postMaInfo.isPostMa && !hasActiveDocComm)));
+
+    const candidacyDate = progressStr_(rec.candidacyDate || snap.candidacyDate);
+    const candidacyGranted = Boolean(candidacyDate) || /^(y|yes|true|1|granted|passed)$/i.test(progressStr_(rec.candidacyGranted));
+    const preCandidacyPhd = Boolean(isActiveOrLeave && isPhd && !candidacyGranted);
+    const guaranteedFundingActive = Boolean(isActiveOrLeave && fundedActiveByEmail[em]);
 
     counts.total++;
     if (cls.group === 'on_leave') counts.onLeave++;
     else if (cls.group === 'inactive') counts.inactive++;
     else counts.active++;
     if (openCnt > 0) counts.withOpenTodos++;
+    if (missingAdvisorOrComm) counts.missingAdvisorOrComm++;
+    if (preCandidacyPhd) counts.preCandidacyPhd++;
+    if (guaranteedFundingActive) counts.guaranteedFundingActive++;
 
     students.push({
       email: em,
       netId: em.replace(/@uw\.edu$/i, ''),
       name: progressStr_(rec.name) || todoNameByEmail[em] || em,
-      program: progressStr_(rec.program),
+      program: progStr,
       subfield: progressStr_(rec.subfield),
-      entryQuarter: progressStr_(rec.entryQuarter),
+      entryQuarter: entryQtr,
       status: cls.label,
       statusGroup: cls.group,
       leaveEnds: progressStr_(rec.leaveEnds),
-      advisorDisplay: progressStr_(rec.advisorDisplay),
+      advisorDisplay: advisorDisplay,
       openTodoCount: openCnt,
+      missingAdvisorOrComm: missingAdvisorOrComm,
+      preCandidacyPhd: preCandidacyPhd,
+      guaranteedFundingActive: guaranteedFundingActive,
       profileUrl: profileUrl,
       mygradStudentUrl: mygradStudentUrl
     });
@@ -2756,7 +2838,11 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
       entryQuarter: s.Entry_Quarter,
       status: s.Status,
       leaveEnds: s.Leave_Ends,
-      advisorDisplay: resolveAdvisorDisplay(s.Advisor_Emails, s.Chair_Email)
+      advisorDisplay: resolveAdvisorDisplay(s.Advisor_Emails, s.Chair_Email),
+      hasDocComm: s.Has_Doc_Comm !== undefined && s.Has_Doc_Comm !== '' ? s.Has_Doc_Comm : s.Has_Doctoral_Committee,
+      candidacyDate: s.Candidacy_Date,
+      candidacyGranted: s.Candidacy_Granted,
+      uwDegrees: s.UW_Degrees
     });
   });
 
@@ -2780,25 +2866,6 @@ function buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygr
       name: progressStr_(n.Student_Name) || em,
       status: 'INACTIVE'
     });
-  });
-
-  const snapByEmail = {};
-  (prefillRows || []).forEach(function (r) {
-    if (!r || typeof r !== 'object') return;
-    const em = progressStr_(r.Student_Email).toLowerCase();
-    if (!em) return;
-    const cid = progressStr_(r.Criterion_ID);
-    const mode = progressStr_(r.Prefill_Mode).toUpperCase();
-    if (cid === '__MYGRAD_SNAPSHOT__' || mode === 'MYGRAD_SNAPSHOT') {
-      try {
-        const parsed = typeof r.Evidence_Text === 'string'
-          ? JSON.parse(r.Evidence_Text || '{}')
-          : (r.Evidence_Text && typeof r.Evidence_Text === 'object' ? r.Evidence_Text : {});
-        if (parsed && typeof parsed === 'object') {
-          snapByEmail[em] = Object.assign({}, snapByEmail[em] || {}, parsed);
-        }
-      } catch (_) {}
-    }
   });
 
   (prefillRows || []).forEach(function (r) {
@@ -2840,12 +2907,13 @@ function getUnifiedStudentDirectory() {
     const actor = assertAdmin_();
     const settings = getSettings_();
     const appUrl = getAppUrl_();
+    const activeCycleId = (typeof getActiveCycleId_ === 'function') ? getActiveCycleId_() : String((settings && settings.ACTIVE_CYCLE_ID) || (typeof CONFIG !== 'undefined' && CONFIG.ACTIVE_CYCLE_ID) || '').trim();
     const canSeeGpaAdvising = typeof isGpaOrGpcEmail_ === 'function' ? Boolean(isGpaOrGpcEmail_(actor, settings)) : false;
     const gradId = String((settings && settings.GRAD_REVIEW_SPREADSHEET_ID) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_SPREADSHEET_ID) || ADVISING_GRAD_REVIEW_SS_ID_DEFAULT_).trim();
     const studentsTabName = (settings && settings.GRAD_REVIEW_STUDENTS_SHEET) || 'Students';
     let gradPreloadOk = false;
     if (typeof uwLoadReadsPreload_ === 'function') {
-      uwLoadReadsPreload_(null, [CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL, CONFIG.TABS.INCOMING_STUDENTS], { label: 'Master batchGet (Directory)' });
+      uwLoadReadsPreload_(null, [CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL, CONFIG.TABS.INCOMING_STUDENTS, CONFIG.TABS.STUDENT_FUNDING_LEDGER], { label: 'Master batchGet (Directory)' });
       if (gradId) {
         const dirGradTabs = [
           { tab: studentsTabName, range: 'A:T' },
@@ -2871,6 +2939,7 @@ function getUnifiedStudentDirectory() {
     let todoRows = [];
     let noteRows = [];
     let prefillRows = [];
+    let fundingLedgerRows = [];
     // Wave AS + Wave AW Part 2: the to-dos and meeting notes are kept in the Graduate Review
     // spreadsheet and restricted to GPA + GPC only (general ADMIN_EMAILS do not read them).
     let todosReadFailed = false;
@@ -2884,11 +2953,12 @@ function getUnifiedStudentDirectory() {
       try { noteRows = readAdvisingTabObjects_(CONFIG.TABS.GPA_MEETING_NOTES, settings); } catch (e) {}
     }
     try { prefillRows = readTabObjects_(CONFIG.TABS.STUDENT_TRANSCRIPT_PREFILL); } catch (e) {}
+    try { fundingLedgerRows = readTabObjects_(CONFIG.TABS.STUDENT_FUNDING_LEDGER); } catch (e) {}
     const mygradLinks = loadMyGradLinksForProgress_({ settings: settings, prefillRows: prefillRows, gradStudents: gradStudents });
     // Wave AP7: the setting is GRAD_REVIEW_WEB_APP_URL. The old spelling here never matched, so the link fell back to this app.
     const gradWebAppBase = progressStr_((settings && settings.GRAD_REVIEW_WEB_APP_URL) || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL)).replace(/\/+$/, '');
     const gpaTodosUrl = gradWebAppBase ? (gradWebAppBase + '?view=gpa-todos') : (appUrl + '?view=gpa-todos');
-    const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows);
+    const dir = buildUnifiedStudentDirectory_(gradStudents, instructors, todoRows, mygradLinks, appUrl, gpaTodosUrl, noteRows, prefillRows, fundingLedgerRows, activeCycleId);
     dir.viewerEmail = actor;
     dir.todosReadFailed = todosReadFailed;
     markStep('Build directory');

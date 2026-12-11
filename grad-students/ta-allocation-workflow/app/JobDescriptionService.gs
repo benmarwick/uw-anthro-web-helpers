@@ -145,6 +145,7 @@ function composeInstructorJobDescriptionInviteEmail_(asg, opts) {
     after: afterParas,
     closing: 'With thanks,',
     signInNote: 'Open this link while signed in to Google as ' + instrEmail + '. If you see a sign-in prompt or "this link is for…", try a private browser window.',
+    includeFacultyHubLink: true,
     referenceId: asg.Assignment_ID || (asg.Course_Code + '-' + qShort)
   });
 

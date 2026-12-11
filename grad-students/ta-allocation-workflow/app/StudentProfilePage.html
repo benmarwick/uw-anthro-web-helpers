@@ -4448,6 +4448,9 @@
         if (DIR_FILTER === 'on_leave' && s.statusGroup !== 'on_leave') return false;
         if (DIR_FILTER === 'inactive' && s.statusGroup !== 'inactive') return false;
         if (DIR_FILTER === 'open_todos' && !(s.openTodoCount > 0)) return false;
+        if (DIR_FILTER === 'missing_adv' && !s.missingAdvisorOrComm) return false;
+        if (DIR_FILTER === 'pre_cand_phd' && !s.preCandidacyPhd) return false;
+        if (DIR_FILTER === 'funded_active' && !s.guaranteedFundingActive) return false;
         if (!q) return true;
         const hay = [s.name, s.email, s.netId, s.program, s.subfield, s.entryQuarter, s.advisorDisplay, s.status].join(' ').toLowerCase();
         return hay.indexOf(q) !== -1;
@@ -4455,7 +4458,10 @@
     }
 
     function renderDirectoryTable() {
-      const counts = (DIRECTORY_DATA && DIRECTORY_DATA.counts) || { total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0 };
+      const counts = (DIRECTORY_DATA && DIRECTORY_DATA.counts) || {
+        total: 0, active: 0, onLeave: 0, inactive: 0, withOpenTodos: 0, openTodos: 0,
+        missingAdvisorOrComm: 0, preCandidacyPhd: 0, guaranteedFundingActive: 0
+      };
       const bar = document.getElementById('dirFilterBar');
       if (bar) {
         const btns = [
@@ -4463,7 +4469,10 @@
           { id: 'active', label: 'Active (' + counts.active + ')' },
           { id: 'on_leave', label: 'On Leave (' + counts.onLeave + ')' },
           { id: 'inactive', label: 'Inactive (' + counts.inactive + ')' },
-          { id: 'open_todos', label: 'Has open to-dos (' + counts.withOpenTodos + ')' }
+          { id: 'open_todos', label: 'Has open to-dos (' + counts.withOpenTodos + ')' },
+          { id: 'missing_adv', label: 'Missing advisor/committee (' + (counts.missingAdvisorOrComm || 0) + ')' },
+          { id: 'pre_cand_phd', label: 'Pre-candidacy PhD (' + (counts.preCandidacyPhd || 0) + ')' },
+          { id: 'funded_active', label: 'Guaranteed funding (' + (counts.guaranteedFundingActive || 0) + ')' }
         ];
         bar.innerHTML = btns.map(b =>
           '<button type="button" class="dir-filter-btn' + (DIR_FILTER === b.id ? ' active' : '') + '" onclick="setDirectoryFilter(\'' + b.id + '\')">' + esc(b.label) + '</button>'
@@ -4593,6 +4602,41 @@
       return (shortMonth ? abbr[mo - 1] : full[mo - 1]) + ' ' + dy + ', ' + m[1];
     }
 
+    function formatSelfProfileCvText(p) {
+      if (!p || typeof p !== 'object') return '';
+      const lines = [];
+      const seen = {};
+      const skipRe = /^(DRAFT|DECLINED|CANCELLED|CANCELED|WITHDRAWN|OFFER_DECLINED|UNASSIGNED)$/i;
+      function pushEntry(qtr, code, title, instructor) {
+        const q = String(qtr || '').trim();
+        const c = String(code || '').trim();
+        const t = String(title || '').trim();
+        const inst = String(instructor || '').trim();
+        if (!q && !c) return;
+        const key = (q + '|' + c).toUpperCase();
+        if (seen[key]) return;
+        seen[key] = true;
+        let line = 'Teaching Assistant';
+        if (c) line += ', ' + c + (t ? (': ' + t) : '');
+        if (q) line += ' — ' + q;
+        if (inst && !/^tba$/i.test(inst)) line += ' (Instructor: ' + inst + ')';
+        line += ', Department of Anthropology, University of Washington';
+        lines.push(line);
+      }
+      const asgs = Array.isArray(p.assignments) ? p.assignments : [];
+      asgs.forEach(a => {
+        if (!a || typeof a !== 'object') return;
+        if (skipRe.test(String(a.status || '').trim())) return;
+        pushEntry(a.quarter || a.quarterCode || a.cycleId, a.courseCode, a.courseTitle, a.instructorName);
+      });
+      const prior = Array.isArray(p.priorHistory) ? p.priorHistory : [];
+      prior.forEach(h => {
+        if (!h || typeof h !== 'object') return;
+        pushEntry(h.quarter || 'Prior quarter', h.courseCode, h.courseTitle, h.instructorName);
+      });
+      return lines.join('\n');
+    }
+
     function renderStudentSelfProfile(p) {
       const mainEl = document.getElementById('main');
       if (!mainEl) return;
@@ -4617,14 +4661,17 @@
         '&body=' + encodeURIComponent('Hi,\n\nI looked at my graduate profile in UW Anthropology (' + p.studentEmail + ') and noticed something that may need updating:\n\n');
 
       window.__UW_SELF_PROFILE_LABEL__ = String(p.studentName || p.studentEmail || 'Student');
+      const cvText = typeof formatSelfProfileCvText === 'function' ? formatSelfProfileCvText(p) : '';
+      window.__UW_SELF_PROFILE_CV_TEXT__ = cvText;
       // 1. Warm welcome & milestone banner
       let html = '<section class="sp-self-welcome">' +
         '<h2>Welcome back, ' + esc(first) + '</h2>' +
         '<p class="sp-self-sub">' + esc(summaryBits.join(' · ') || 'UW Department of Anthropology graduate record') + '</p>' +
         '<div class="sp-self-trust"><span>&#128274;</span><span>Private to you &middot; Only you, your advisor, and department advising staff see your academic record &middot; No AI used</span></div>' +
         '<div class="sp-self-toolbar uw-no-print">' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
             '<button type="button" class="pf-btn" id="btnPrintSelfProfile" data-sp-action="print-self-profile">Download / Print Teaching &amp; Milestone Summary</button>' +
+            (cvText ? '<button type="button" class="pf-btn secondary" id="btnCopySelfCv" data-sp-action="copy-self-cv" data-tip="Copy a clean plain-text list of your TA appointments ready to paste into a CV or fellowship application.">Copy TA Teaching List (CV)</button><span id="copySelfCvMsg" class="muted" style="font-size:12.5px" role="status" aria-live="polite"></span>' : '') +
             (safeHref(p.appUrl) ? '<a class="pf-btn secondary" href="' + esc(safeHref(p.appUrl) + '?view=apply') + '" target="_top">Open TA Application &rarr;</a>' : '') +
             (safeHref(p.gradReviewBaseUrl) ? '<a class="pf-btn secondary" href="' + esc(safeHref(p.gradReviewBaseUrl) + '?view=student') + '" target="_top">View My Course Feedback &rarr;</a>' : '') +
           '</div>' +
@@ -4864,6 +4911,44 @@
           const nm = String(window.__UW_SELF_PROFILE_LABEL__ || 'Student');
           if (typeof uwPrintPage === 'function') uwPrintPage('Graduate Teaching & Milestone Summary — ' + nm, 'Personal Copy — UW Anthropology');
           else window.print();
+        } else if (action === 'copy-self-cv') {
+          const text = String(window.__UW_SELF_PROFILE_CV_TEXT__ || '').trim();
+          const msgEl = document.getElementById('copySelfCvMsg');
+          function showCvCopied(ok) {
+            if (msgEl) {
+              msgEl.textContent = ok ? 'Copied TA teaching list to clipboard.' : 'Could not copy automatically — use Print/Save PDF instead.';
+              msgEl.style.color = ok ? '#1B5E38' : '#9B1C1C';
+            }
+          }
+          if (!text) {
+            showCvCopied(false);
+          } else if (navigator && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function() { showCvCopied(true); }, function() {
+              try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand && document.execCommand('copy');
+                document.body.removeChild(ta);
+                showCvCopied(Boolean(ok));
+              } catch (_) { showCvCopied(false); }
+            });
+          } else {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              const ok = document.execCommand && document.execCommand('copy');
+              document.body.removeChild(ta);
+              showCvCopied(Boolean(ok));
+            } catch (_) { showCvCopied(false); }
+          }
         } else if (action === 'restore-deleted') {
           submitRestoreDeletedGpaNote(btn.getAttribute('data-note-id') || '', btn.getAttribute('data-box-id') || '', btn);
         }

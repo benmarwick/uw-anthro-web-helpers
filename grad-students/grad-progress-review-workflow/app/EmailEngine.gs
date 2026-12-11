@@ -17,7 +17,9 @@ function rawSendEmail_(p) {
 function sendTemplate_(id, to, firstName, params, reference) {
   const out = renderEmailTemplate_(id, params, {
     firstName: firstName || '', gpcName: C_().GPC_NAME || 'The Graduate Program Coordinator',
-    privacyUrl: C_().PRIVACY_URL, reference: reference || id
+    privacyUrl: C_().PRIVACY_URL,
+    facultyHubUrl: C_().APP_URL ? (C_().APP_URL + '?view=faculty') : '',
+    reference: reference || id
   });
   const emailParams = { to: to, subject: out.subject, body: out.text, htmlBody: out.html, name: out.senderName };
   try {

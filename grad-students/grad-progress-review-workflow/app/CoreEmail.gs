@@ -592,6 +592,13 @@ function renderEmailTemplate_(id, params, common) {
     html.push('<p>' + t.signoff.map(escapeHtmlCore_).join('<br>') + '</p>');
   }
   var safePrivUrl = safeEmailUrlCore_(common.privacyUrl);
+  var safeFacHubUrl = (common.facultyHubUrl && /Faculty|Instructor|Advisor/i.test(String(t.role || '')))
+    ? String(common.facultyHubUrl).trim()
+    : '';
+  if (safeFacHubUrl && /^https:\/\//i.test(safeFacHubUrl)) {
+    text.push('You can view all your open UW Anthropology faculty items anytime on Your Faculty Hub <' + safeFacHubUrl + '>.', '');
+    html.push('<p style="font-size:13px;color:#4B5563;margin:8px 0 12px;">You can view all your open UW Anthropology faculty items anytime on <a href="' + escapeHtmlCore_(safeFacHubUrl) + '" style="color:' + sys.color + ';font-weight:600;text-decoration:underline;">Your Faculty Hub</a>.</p>');
+  }
   var footer = 'UW Department of Anthropology · ' + sys.name + (safePrivUrl ? (' · Privacy notice <' + safePrivUrl + '>') : '') + ' · Reference: ' + common.reference + '. Replies to this email go to ' + common.gpcName + '.';
   text.push('--', footer);
   html.push('<hr style="border:none;border-top:1px solid #ddd;"><p style="font-size:12px;color:#666;">UW Department of Anthropology · ' +

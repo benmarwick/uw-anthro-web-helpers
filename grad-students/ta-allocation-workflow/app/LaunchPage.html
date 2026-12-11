@@ -1212,6 +1212,135 @@
     }
     .q4-q-tab:hover { background: var(--tint); border-color: var(--primary); }
     .q4-q-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    /* Wave BD: One-click Department Graduate Program Summary print/PDF modal */
+    #deptSummaryModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 955;
+      background: rgba(25, 22, 36, 0.56);
+      align-items: flex-start;
+      justify-content: center;
+      padding: 20px 16px;
+      overflow-y: auto;
+    }
+    #deptSummaryModal.open { display: flex; }
+    .dept-summary-dialog {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 5px;
+      max-width: 820px;
+      width: 100%;
+      padding: 20px 24px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+      margin: auto 0;
+    }
+    .dept-summary-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 2px solid #E8E3F2;
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+    .dept-summary-bar h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #331F5C;
+      letter-spacing: -0.01em;
+    }
+    .dept-summary-sub {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .dept-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+      margin: 0 0 14px;
+    }
+    .dept-summary-kpi {
+      background: #FAF9FC;
+      border: 1px solid #E3DEF0;
+      border-radius: 4px;
+      padding: 10px 12px;
+    }
+    .dept-summary-kpi-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+    .dept-summary-kpi-val {
+      font-size: 20px;
+      font-weight: 700;
+      color: #331F5C;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .dept-summary-kpi-note {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .dept-summary-sec {
+      margin: 12px 0;
+    }
+    .dept-summary-sec h4 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #331F5C;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .dept-summary-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .dept-summary-tbl th, .dept-summary-tbl td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #ECE9F3;
+      text-align: left;
+      vertical-align: top;
+    }
+    .dept-summary-tbl th {
+      background: #F6F4FA;
+      color: #331F5C;
+      font-weight: 700;
+      font-size: 11.5px;
+    }
+    .dept-summary-footer {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid #E3DEF0;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    @media print {
+      body.dept-summary-printing > *:not(#deptSummaryModal) { display: none !important; }
+      body.dept-summary-printing #deptSummaryModal {
+        display: block !important;
+        position: static !important;
+        background: transparent !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      body.dept-summary-printing .dept-summary-dialog {
+        box-shadow: none !important;
+        border: none !important;
+        border-top: 3px solid #4B2E83 !important;
+        max-width: none !important;
+        padding: 0 !important;
+      }
+      body.dept-summary-printing .dept-summary-actions { display: none !important; }
+    }
   </style>
 </head>
 <body data-cycle="<?= cycleId ?>" data-viewer="<?= viewerEmail ?>" data-section="<?= initialSection ?>">
@@ -1226,6 +1355,7 @@
         </div>
       </div>
       <div class="uw-page-hdr-actions">
+        <button id="btnDeptSummary" type="button" class="uw-page-hdr-btn" onclick="openDeptSummaryModal()" data-tip="Open a clean 1-page print/PDF summary of aggregate graduate program metrics for Department Chair or faculty meetings." aria-label="Open Department Graduate Program Summary">Summary Report</button>
         <button id="btnHowToHelp" type="button" class="uw-page-hdr-btn" onclick="if(window.uwOpenHowToDrawer)window.uwOpenHowToDrawer('launch')" data-tip="Open plain-English step-by-step instructions for every annual and quarterly task." aria-label="Open plain-English how-to guide">How to do this ?</button>
         <button id="refreshStatusBtn" type="button" class="uw-page-hdr-btn is-primary" onclick="loadDashboard()" data-tip="Reloads the counts, roster dates and sync times on this page. Assignments also move on from accepted to active to completed when their dates pass." aria-label="Reload the counts and sync times on this page">Refresh <span id="refreshStatusAge" style="opacity:.75;font-weight:500"></span></button>
       </div>
@@ -1409,6 +1539,11 @@
         <button type="button" class="btn secondary" onclick="closeSetActiveCycleModal()">Cancel</button>
         <span id="setActiveCycleMsg" class="status-line" role="status" aria-live="polite"></span>
       </div>
+    </div>
+  </div>
+  <div id="deptSummaryModal" role="dialog" aria-modal="true" aria-labelledby="deptSummaryModalTitle" onclick="if(event.target===this) closeDeptSummaryModal();">
+    <div class="dept-summary-dialog">
+      <div id="deptSummaryBody"></div>
     </div>
   </div>
   <div id="launchTooltip" role="tooltip"></div>
@@ -2205,6 +2340,46 @@
       return [closing || 'With thanks,', gpcName, 'Graduate Program Coordinator, UW Department of Anthropology'];
     }
 
+    function buildFacultyCoursesTableHtml(d) {
+      const appUrl = (d && d.appUrl) || '';
+      const curUrl = appUrl ? (appUrl + '?view=curation') : '';
+      const rows = Array.isArray(d && d.facultyCourseRows) ? d.facultyCourseRows : [];
+      const doneCnt = rows.filter(r => r.status === 'CONFIRMED').length;
+      const fmtIso = raw => {
+        const s = String(raw == null ? '' : raw).trim();
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+        if (!m) return s || '—';
+        const abbr = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const mo = parseInt(m[2], 10), dy = parseInt(m[3], 10);
+        return (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) ? (abbr[mo - 1] + ' ' + dy + ', ' + m[1]) : s;
+      };
+      const stLabels = { CONFIRMED: 'Confirmed', EDITS_PROPOSED: 'Edits proposed', NOT_RESPONDED: 'Not yet responded' };
+      const rowsHtml = rows.map(r => {
+        const st = String(r.status || 'NOT_RESPONDED').toUpperCase();
+        const stCls = st === 'CONFIRMED' ? 'tag ok' : (st === 'EDITS_PROPOSED' ? 'tag in-progress' : 'tag');
+        const act = curUrl ? '<a target="_blank" rel="noopener" class="portal-link" href="' + esc(curUrl) + '">ASE Editor ↗</a>' : '<span class="muted">—</span>';
+        return '<tr>' +
+          '<td><strong>' + esc(r.courseCode || '—') + '</strong>' + (r.courseTitle ? ('<div class="muted" style="font-size:11px">' + esc(r.courseTitle) + '</div>') : '') + '</td>' +
+          '<td>' + esc(r.leadInstructor || '—') + '</td>' +
+          '<td><span class="' + stCls + '">' + esc(stLabels[st] || statusWords(st)) + '</span></td>' +
+          '<td class="muted">' + esc(fmtIso(r.updatedAt)) + '</td>' +
+          '<td>' + act + '</td>' +
+        '</tr>';
+      }).join('');
+      return '<div class="task-tool-card" id="subFacultyCoursesTable">' +
+        '<div class="task-tool-hdr">' +
+          '<span class="task-tool-title">Faculty Course Update Status</span>' +
+          '<span class="tag' + (rows.length > 0 && doneCnt >= rows.length ? ' ok' : '') + '">' + doneCnt + ' / ' + rows.length + ' confirmed</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto">' +
+          '<table class="mini-table" id="a3FacultyCoursesTable">' +
+            '<thead><tr><th>Course</th><th>Lead Instructor</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead>' +
+            '<tbody>' + (rowsHtml || '<tr><td colspan="5" class="muted">No active Part II courses loaded yet.</td></tr>') + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+    }
+
     // Wave AS item 2 (A3): how faculty course updates work, and an announcement to faculty.
     function buildFacultyReviewToolsHtml(d) {
       const cyc = d.cycle || {};
@@ -2228,15 +2403,18 @@
         'Questions? Reply directly to this email.',
         ''
       ].concat(launchSignatureLines(d)).join('\n');
-      return buildAnnouncementCardHtml({
-        cardId: 'subFacultyAnnouncement',
-        title: 'Ask Faculty to Review Their Courses (' + year + ')',
-        help: 'Save the faculty review dates in A2, then send this announcement to faculty. Instructors confirm their courses or propose changes on the Faculty Course Update page. Review what they send in the ASE Document Editor. The list above shows which courses are still open.',
-        draftId: 'facultyUpdateDraft',
-        msgId: 'facultyUpdateDraftMsg',
-        draftLabel: 'Copy-ready email announcement to faculty',
-        draftText: draftText
-      });
+      return '<div class="task-tools-stack">' +
+        (typeof buildFacultyCoursesTableHtml === 'function' ? buildFacultyCoursesTableHtml(d) : '') +
+        buildAnnouncementCardHtml({
+          cardId: 'subFacultyAnnouncement',
+          title: 'Ask Faculty to Review Their Courses (' + year + ')',
+          help: 'Save the faculty review dates in A2, then send this announcement to faculty. Instructors confirm their courses or propose changes on the Faculty Course Update page. Review what they send in the ASE Document Editor. The list above shows which courses are still open.',
+          draftId: 'facultyUpdateDraft',
+          msgId: 'facultyUpdateDraftMsg',
+          draftLabel: 'Copy-ready email announcement to faculty',
+          draftText: draftText
+        }) +
+      '</div>';
     }
 
     // Wave AS item 2 (A4): how publishing works, and an announcement that the ASE Document is published.
@@ -2564,18 +2742,24 @@
       const candRowsHtml = cands.length
         ? '<div style="margin-top:8px;overflow-x:auto">' +
             '<table class="mini-table" id="annualOffersLaunchTable">' +
-              '<thead><tr><th>Student</th><th>Offered Quarters</th><th>Guaranteed Funding</th><th>Annual Offer Status</th></tr></thead>' +
+              '<thead><tr><th>Student</th><th>Offered Quarters</th><th>Guaranteed Funding</th><th>Annual Offer Status</th><th>Date</th></tr></thead>' +
               '<tbody>' +
                 cands.map(c => {
                   const st = String(c.offerStatus || 'NOT_SENT').toUpperCase();
                   const stCls = st === 'ACCEPTED' ? 'tag ok' : (st === 'DECLINED' ? 'tag alert' : (st === 'OFFER_SENT' ? 'tag in-progress' : 'tag'));
                   const qList = Array.isArray(c.offeredQuarters) ? c.offeredQuarters.join(', ') : String(c.offeredQuarters || '—');
                   const gList = Array.isArray(c.guaranteedQuarters) && c.guaranteedQuarters.length ? c.guaranteedQuarters.join(', ') : 'None';
+                  const rawDt = String(c.respondedAt || c.sentAt || '').trim();
+                  const mDt = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDt);
+                  const abbrM = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                  const fmtDt = mDt ? (abbrM[parseInt(mDt[2], 10) - 1] + ' ' + parseInt(mDt[3], 10) + ', ' + mDt[1]) : (rawDt || '—');
+                  const dtLbl = c.respondedAt ? ('Replied ' + fmtDt) : (c.sentAt ? ('Sent ' + fmtDt) : '—');
                   return '<tr>' +
                     '<td>' + studentProfileLink(c.studentName || c.studentEmail, c.studentEmail, d && d.appUrl) + '<div class="muted" style="font-size:11px">' + esc(c.studentEmail) + '</div></td>' +
                     '<td><strong>' + esc(qList || '—') + '</strong></td>' +
                     '<td class="muted">' + esc(gList) + '</td>' +
                     '<td><span class="' + stCls + '">' + esc(st === 'NOT_SENT' ? 'Not sent' : statusWords(st)) + '</span></td>' +
+                    '<td class="muted">' + esc(dtLbl) + '</td>' +
                   '</tr>';
                 }).join('') +
               '</tbody>' +
@@ -5513,8 +5697,152 @@
       }).setActiveCycleId(targetCycle);
     }
 
+    function buildDeptSummaryReportHtml(d, nowDate) {
+      const data = d || {};
+      const cyc = data.cycle || {};
+      const cid = String(cyc.Cycle_ID || ACTIVE_CYCLE_ID || '').trim() || 'Current Year';
+      const yrLabel = typeof yearName === 'function' ? yearName(cid) : cid;
+      const now = (nowDate && typeof nowDate.getMonth === 'function' && !isNaN(nowDate.getTime())) ? nowDate : new Date();
+      const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const dateStr = months[now.getMonth()] + ' ' + now.getDate() + ', ' + now.getFullYear();
+
+      const tasks = (data.metrics && Array.isArray(data.metrics.tasks)) ? data.metrics.tasks : [];
+      function findTask(key) { return tasks.find(t => t && t.key === key) || null; }
+
+      const roster = data.roster || {};
+      const activeStudents = Number(roster.gradReviewActiveCount || 0);
+      const incomingPending = Number(roster.incomingPendingCount || 0);
+
+      const appsSum = data.applicationsSummary || {};
+      const appsSubmitted = Number(appsSum.submittedCount || 0);
+      const ao = data.annualOffers || {};
+      const aoTotal = Number(ao.total || 0);
+      const aoAccepted = Number(ao.accepted || 0);
+      const aoSent = Number(ao.sent || 0);
+
+      const facRows = Array.isArray(data.facultyCourseRows) ? data.facultyCourseRows : [];
+      const facResponded = facRows.filter(r => r && r.status && r.status !== 'NOT_RESPONDED').length;
+
+      const audit = data.advisorAudit || {};
+      const auditTotal = Number(audit.totalAudited || 0);
+      const auditFlagged = Number(audit.flaggedCount || 0);
+      const auditCompliant = audit.compliantCount !== undefined ? Number(audit.compliantCount || 0) : Math.max(0, auditTotal - auditFlagged);
+
+      const gr = data.gradReviewSummary || {};
+      const ar = (gr.annualReview && typeof gr.annualReview === 'object') ? gr.annualReview : {};
+      const arTotal = Number(ar.total || 0);
+      const arFinal = Number(ar.finalizedCount || ar.completedCount || 0);
+      const cf = (gr.courseFeedback && typeof gr.courseFeedback === 'object') ? gr.courseFeedback : {};
+      const cfTotal = Number(cf.total || cf.totalEntries || 0);
+      const cfReleased = Number(cf.releasedCount || cf.released || 0);
+
+      const tGuar = findTask('guaranteedCoverage');
+      const tOffer = findTask('offerYield');
+      const tJd = findTask('jobDescriptions');
+      const tMq = findTask('midQuarterCheckIn');
+      const tEval = findTask('evaluationsAndTimesheets');
+
+      function taskMetricText(t, fallback) {
+        if (!t) return fallback || '—';
+        if (t.metric && String(t.metric).trim()) return String(t.metric).trim();
+        if (t.detail && String(t.detail).trim()) return String(t.detail).trim();
+        if (t.statusDetail && String(t.statusDetail).trim()) return String(t.statusDetail).trim();
+        if (t.summary && String(t.summary).trim()) return String(t.summary).trim();
+        if (Number(t.total || 0) > 0) return Number(t.done || 0) + ' / ' + Number(t.total || 0);
+        return fallback || '—';
+      }
+      function statusLabel(t) {
+        if (!t) return '—';
+        const act = String(t.activityState || t.state || t.lifecycleState || '').toLowerCase().replace(/-/g, '_');
+        if (act === 'completed' || act === 'done' || t.completed === true || t.done === true) return 'Done';
+        if (act === 'moved_on') return 'Moved on';
+        if (act === 'in_progress' || act === 'active' || t.inProgress === true) return 'In progress';
+        if (act === 'not_started') return 'Pending';
+        const tot = Number(t.total || 0);
+        const dn = Number(t.done || 0);
+        if (tot > 0 && dn >= tot) return 'Done';
+        if (dn > 0) return 'In progress';
+        return 'Pending';
+      }
+
+      const kpis = [
+        { lbl: 'Active Graduate Students', val: String(activeStudents), note: incomingPending > 0 ? (incomingPending + ' incoming pending merge') : 'Continuing roster' },
+        { lbl: 'TA Applications Submitted', val: String(appsSubmitted), note: facRows.length ? (facResponded + ' / ' + facRows.length + ' courses confirmed') : 'Annual TA selection' },
+        { lbl: 'Annual TA Offers', val: aoTotal > 0 ? (aoAccepted + ' / ' + aoTotal) : '—', note: aoTotal > 0 ? ('Accepted (' + aoSent + ' sent)') : 'No offers issued yet' },
+        { lbl: 'Advisor & Committee Audit', val: auditTotal > 0 ? (auditCompliant + ' / ' + auditTotal) : '—', note: auditTotal > 0 ? (auditFlagged === 0 ? 'All compliant' : (auditFlagged + ' needing follow-up')) : 'Not yet synced' }
+      ];
+
+      const oversightRows = [
+        { area: 'Guaranteed TA Funding Coverage', metric: taskMetricText(tGuar, 'Not started'), status: statusLabel(tGuar) },
+        { area: 'TA Offer Acceptance Yield', metric: taskMetricText(tOffer, aoTotal > 0 ? (aoAccepted + ' / ' + aoTotal + ' accepted') : 'Not started'), status: statusLabel(tOffer) },
+        { area: 'Start-of-Quarter Job Descriptions (Q2)', metric: taskMetricText(tJd, 'Not started'), status: statusLabel(tJd) },
+        { area: 'Mid-Quarter TA Check-Ins (Q3)', metric: taskMetricText(tMq, 'Not started'), status: statusLabel(tMq) },
+        { area: 'Quarterly Course Feedback (Q4)', metric: cfTotal > 0 ? (cfReleased + ' / ' + cfTotal + ' released') : taskMetricText(findTask('courseFeedback'), 'Not started'), status: statusLabel(findTask('courseFeedback')) },
+        { area: 'End-of-Quarter TA Evaluations (Q5)', metric: taskMetricText(tEval, 'Not started'), status: statusLabel(tEval) },
+        { area: 'Annual Reviews (A7)', metric: arTotal > 0 ? (arFinal + ' / ' + arTotal + ' finalized') : taskMetricText(findTask('annualGradReview'), 'Not started'), status: statusLabel(findTask('annualGradReview')) }
+      ];
+
+      return '<div class="dept-summary-bar">' +
+          '<div>' +
+            '<h2 id="deptSummaryModalTitle">UW Anthropology — Graduate Program Summary</h2>' +
+            '<p class="dept-summary-sub">Academic Year ' + esc(yrLabel) + ' &middot; Prepared ' + esc(dateStr) + '</p>' +
+          '</div>' +
+          '<div class="dept-summary-actions" style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button type="button" class="btn btn-action" id="btnPrintDeptSummary" onclick="printDeptSummaryReport()">Print / Save PDF</button>' +
+            '<button type="button" class="btn btn-nav" onclick="closeDeptSummaryModal()">Close</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="dept-summary-grid">' +
+          kpis.map(k => '<div class="dept-summary-kpi"><div class="dept-summary-kpi-lbl">' + esc(k.lbl) + '</div><div class="dept-summary-kpi-val">' + esc(k.val) + '</div><div class="dept-summary-kpi-note">' + esc(k.note) + '</div></div>').join('') +
+        '</div>' +
+        '<div class="dept-summary-sec">' +
+          '<h4>Annual &amp; Quarterly Program Operations</h4>' +
+          '<table class="dept-summary-tbl">' +
+            '<thead><tr><th>Program Area</th><th>Aggregate Status</th><th>Stage</th></tr></thead>' +
+            '<tbody>' +
+              oversightRows.map(r => '<tr><td><strong>' + esc(r.area) + '</strong></td><td>' + esc(r.metric) + '</td><td>' + esc(r.status) + '</td></tr>').join('') +
+            '</tbody>' +
+          '</table>' +
+        '</div>' +
+        '<div class="dept-summary-footer">' +
+          'Aggregate departmental summary only — contains no individual student names, grades, evaluations, or confidential advising notes. Generated directly from MyAnthGrad (no AI used).' +
+        '</div>';
+    }
+
+    function openDeptSummaryModal() {
+      const modal = document.getElementById('deptSummaryModal');
+      const body = document.getElementById('deptSummaryBody');
+      if (!modal || !body) return;
+      if (!DASH) {
+        body.innerHTML = '<div class="dept-summary-bar"><h2 id="deptSummaryModalTitle">UW Anthropology — Graduate Program Summary</h2><div class="dept-summary-actions"><button type="button" class="btn btn-nav" onclick="closeDeptSummaryModal()">Close</button></div></div><p class="muted">Dashboard data is still loading. Please wait a moment and try again.</p>';
+      } else {
+        body.innerHTML = buildDeptSummaryReportHtml(DASH);
+      }
+      modal.classList.add('open');
+    }
+
+    function closeDeptSummaryModal() {
+      const modal = document.getElementById('deptSummaryModal');
+      if (modal) modal.classList.remove('open');
+      if (document.body) document.body.classList.remove('dept-summary-printing');
+    }
+
+    function printDeptSummaryReport() {
+      if (!document.body) { window.print(); return; }
+      document.body.classList.add('dept-summary-printing');
+      const cleanup = function () {
+        document.body.classList.remove('dept-summary-printing');
+      };
+      window.addEventListener('afterprint', cleanup, { once: true });
+      window.print();
+      setTimeout(cleanup, 1500);
+    }
+
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeSetActiveCycleModal();
+      if (e.key === 'Escape') {
+        closeSetActiveCycleModal();
+        closeDeptSummaryModal();
+      }
     });
 
     function setWorkflowQuarterFilter(q) {

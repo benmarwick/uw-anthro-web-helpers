@@ -319,6 +319,20 @@ function renderTaAllocEmail_(opts) {
     text.push('You can view your degree milestones, TA teaching history, and funding anytime on ' + profileLink.text + '.', '');
   }
 
+  // Wave BD: Optional faculty open-items hub discovery link
+  var resolvedFacultyHubUrl = String(opts.facultyHubUrl || '').trim();
+  if (!resolvedFacultyHubUrl && opts.includeFacultyHubLink) {
+    var grBaseUrl = String(s.GRAD_REVIEW_WEB_APP_URL || (typeof CONFIG !== 'undefined' && CONFIG.GRAD_REVIEW_WEB_APP_URL) || '').trim().replace(/\/+$/, '');
+    if (grBaseUrl) {
+      resolvedFacultyHubUrl = grBaseUrl + (grBaseUrl.indexOf('?') === -1 ? '?view=faculty' : '&view=faculty');
+    }
+  }
+  if (resolvedFacultyHubUrl) {
+    var facHubLink = el_('Your Faculty Hub', resolvedFacultyHubUrl);
+    html.push('<p style="font-size:13px;color:#4B5563;margin:8px 0 12px;">You can view all your open UW Anthropology faculty items anytime on ' + facHubLink.html + '.</p>');
+    text.push('You can view all your open UW Anthropology faculty items anytime on ' + facHubLink.text + '.', '');
+  }
+
   // Sign-off clearly naming Graduate Program Coordinator
   const defaultClosing = String(opts.closing || 'Warmly,').trim();
   const signoffLines = opts.signoff || [

@@ -4,7 +4,8 @@ const POLICY_LINKS_ = {
   eo28: 'https://policy.uw.edu/directory/po/executive-orders/eo-28-graduate-student-service-appointments/',
   gs51: 'https://grad.uw.edu/policies/5-1-departmental-responsibilities-regarding-instruction-by-tas/',
   contract: 'https://hr.uw.edu/labor/academic-and-student-unions/uaw-ase/ase-contract',
-  privacy: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/ta-evaluation-workflow/README.md#privacy-policy'
+  privacy: 'https://github.com/benmarwick/uw-anthro-web-helpers/blob/main/grad-students/ta-evaluation-workflow/README.md#privacy-policy',
+  facultyHub: 'https://script.google.com/a/macros/uw.edu/s/AKfycbz5Ux91ZrBe-V8gH3aCg6DZBIHYES4_CyhcJFtTvBGOXHAFA5tM0Iy_9kzPW-Twjwxn/exec?view=faculty'
 };
 
 const EMAIL_SURNAME_PARTICLES_ = {
@@ -264,6 +265,12 @@ function renderEmail_(o) {
     text.push(note, '');
   }
 
+  if (opts.includeFacultyHubLink && POLICY_LINKS_.facultyHub) {
+    const hubLink = l_('Your Faculty Hub', POLICY_LINKS_.facultyHub);
+    html.push('<p style="font-size:13px;color:#4B5563;margin:8px 0 12px;">You can view all your open UW Anthropology faculty items anytime on ' + hubLink.html + '.</p>');
+    text.push('You can view all your open UW Anthropology faculty items anytime on ' + hubLink.text + '.', '');
+  }
+
   const defaultClosing = String(opts.closing || 'Warmly,').trim();
   const signoffLines = opts.signoff || [
     defaultClosing,
@@ -343,6 +350,7 @@ function sendProfEvaluationInvite_(params, opts) {
     greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
+    includeFacultyHubLink: true,
     closing: 'With thanks,',
     before: [
       para_(
@@ -422,6 +430,7 @@ function sendProfSignInvite_(params, opts) {
     greetName: formatProfessorName_(profName, ''),
     evaluationId: evaluationId,
     signInEmail: profEmail,
+    includeFacultyHubLink: true,
     closing: 'With thanks,',
     before: [
       para_(

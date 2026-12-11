@@ -1332,3 +1332,27 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
    - Add a compact one-row-per-TA table inside the `Q2` unfold on `LaunchPage.html` (zero extra sheet reads; filtered by quarter): **TA** *(profile link)* · **Course** · **Instructor** · **Status** (`Completed` / `Awaiting TA` / `Awaiting Instructor` / `Not sent`) · **Document** (`Signed PDF ↗` or Workbench link).
 4. **Extend "every student name links to their profile" to Workbench & Graduate Review:**
    - Link remaining plain-text student names on **Workbench** (`WorkbenchPage.html`, e.g., TA Evaluations tab and Course Fill ranked pool) and on **Graduate Review** (`ReviewRelease.html` and `Program.html` student cards) directly to their TA Allocation Student Profile (`?view=student-profile&email=...`).
+
+------------------------------------------------------------------------
+
+## Wave BD tasks (DEPLOYED LIVE — 2026-12-10: TA Allocation `@92` minified, Graduate Review `@74`, TA Evaluation `@34`)
+
+Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 (live smoke test & `?timing=1` check)**, verified with **87/87** local test suites (63 TA Allocation including `wave_bd.test.js`, 20 Graduate Review, 4 TA Evaluation), TA Allocation staging minifier `--dry-run`, and headless Chrome visual checks.
+
+### Part 1 — Final MyAnthGrad Tables (`A3` & `A6`), Faculty Hub Email Links, Student CV Copy & Advising Quick-Filters (1-all + 2-all) — DONE
+1. **Simple `A3` Faculty Course Updates table on MyAnthGrad:**
+   - Built `buildLaunchFacultyCourseRows_()` in `LaunchService.gs` (zero extra sheet reads) and rendered `#a3FacultyCoursesTable` inside the `A3` unfold on `LaunchPage.html`: **Course** · **Lead Instructor** · **Status** (`Confirmed` / `Edits proposed` / `Not yet responded`) · **Last Updated** · **Action** (`ASE Editor ↗`).
+2. **Enhanced `A6` Annual TA Offers table on MyAnthGrad:**
+   - Enhanced `#annualOffersLaunchTable` inside the `A6` unfold on `LaunchPage.html` with a **Date** column (`Replied <date>` / `Sent <date>` / `—`) alongside clickable Student Profile links, offered quarters, guaranteed funding, and offer status.
+3. **Link `?view=faculty` in faculty emails across all three apps:**
+   - Added a calm *"You can view all your open UW Anthropology faculty items anytime on Your Faculty Hub."* link (`?view=faculty`) to faculty-facing emails in TA Allocation (`EmailRenderer.gs` + `JobDescriptionService.gs`), Graduate Review (`CoreEmail.gs` + `EmailEngine.gs` gated to `/Faculty|Instructor|Advisor/i`, leaving student emails and byte-identical `AR-7` untouched), and TA Evaluation (`EmailEngine.gs` Stage 1 & Stage 3 instructor invites).
+4. **One-click "Copy TA Teaching List (CV)" on `?view=my-profile`:**
+   - Added pure `formatSelfProfileCvText()` and `#btnCopySelfCv` beside Print on `StudentProfilePage.html` (self-service mode) copying deduplicated plain-text CV entries (skipping drafts/declined) with clipboard + textarea fallback and inline confirmation.
+5. **Advising quick-filter chips on `Students` (`?view=student-profile`):**
+   - Added `missingAdvisorOrComm`, `preCandidacyPhd`, and `guaranteedFundingActive` flags/counts in `StudentProgressService.gs` (reusing preloaded `Student_Transcript_Prefill` and adding `Student_Funding_Ledger` to the existing single Master `batchGet`) and 3 one-click filter chips on `StudentProfilePage.html`.
+
+### Part 2 — One-Click Department / Chair Summary Report & Live Smoke Test (3-all + 4-1) — DONE
+6. **One-click Department Graduate Program Summary (Print / Save PDF):**
+   - Added `#btnDeptSummary` (**Summary Report**) in the MyAnthGrad header, pure `buildDeptSummaryReportHtml()`, and `#deptSummaryModal` with `@media print` 1-page formatting (`LaunchPage.html`) aggregating strictly non-individual departmental counts (zero student names, grades, evaluations, or confidential advising notes).
+7. **Tests, Chrome check & live smoke test (`?view=selftest` + `?timing=1`):**
+   - Added `wave_bd.test.js`, passed **87/87** local suites + minifier dry-run (saving 299.8 KB across 12 HTML templates), visually verified all 4 Wave BD views in headless Chrome, deployed live (`TA Allocation @92` minified, `Graduate Review @74`, `TA Evaluation @34`), and opened live `?view=selftest` + `?timing=1` tabs.
