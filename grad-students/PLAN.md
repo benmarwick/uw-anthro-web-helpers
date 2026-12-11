@@ -1412,5 +1412,19 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (all) + Option 4-1 
 
 ### Part 5 — Verification
 10. **Tests, Chrome visual inspection & live deploy:**
-    - Add `wave_be.test.js` verifying audience/privacy strips, Annual Review visibility pills, supportive framing, independent resource links, zero native `title=` attributes, and all email invariants across all 3 apps.
-    - Inspect rendered student pages in headless Chrome before deploying live.
+    - Added `wave_be.test.js` (88/88 suites passing), verified rendered student pages in headless Chrome, and deployed live (`TA Allocation @93` minified, `Graduate Review @75`, `TA Evaluation @35`).
+
+------------------------------------------------------------------------
+
+## Wave BF tasks (DONE — Zero-Leak Static Interactive Public Demo, 2026-12-11)
+
+**Goal:** Enable live presentations, Zoom screen-shares, conference talks, and public tours of the entire UW Anthropology graduate workflow suite with **zero possibility of exposing any real student or faculty names, UW NetIDs, emails, spreadsheet IDs, or FERPA records** — and without risking accidental edits or emails.
+
+### Implemented Architecture (Option A — Clean Git + Auto-Synced GitHub Pages + Instant Local Offline Build)
+1. **Zero-Leak Synthetic Fixtures (`grad-students/scripts/demo-fixtures.js`):**
+   - 6 fictional graduate students (*Maya Lin*, *Devon Brooks*, *Jordan Chen*, *Priya Nair*, *Tomas Herrera*, *Amina Okafor* at `@demo.example.edu`), 4 fictional faculty (*Prof. Elena Kim*, *Prof. Samira Patel*, *Prof. Marcus Lee*, *Prof. David Osei*), fictional GPC/Advisor (*Dr. Alex Rivera* & *Sam Taylor*), and fictional courses (`ARCHY 205`, `ANTH 101`, `BIO A 201`, `ARCHY 501`).
+2. **Interactive Multi-Role Demo Generator (`grad-students/scripts/build-public-demo.js`):**
+   - Compiles 14 interactive pages directly from the real production `.html` templates and `WebApp.gs` helpers into `grad-students/demo-site/` (gitignored) or any `--out` directory, with a persistent **DEMO MODE** presenter bar (`Staff`, `Student`, `Faculty`), an in-browser `google.script.run` Proxy shim, and safe external link neutralization.
+3. **Automatic Sync via GitHub Actions & Zero-Leak Test Guard (`.github/workflows/deploy-demo.yml`, `wave_bf.test.js`):**
+   - `wave_bf.test.js` rebuilds all 14 demo pages in a temp dir on every test run, verifies every inline `<script>` block compiles cleanly, and asserts **zero** live deployment IDs (`AKfycb...`), **zero** real spreadsheet IDs, and **zero** real UW emails/names.
+   - `.github/workflows/deploy-demo.yml` automatically rebuilds, runs `wave_bf.test.js`, and deploys to GitHub Pages on every push to `main`.

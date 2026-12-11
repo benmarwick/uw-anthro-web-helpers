@@ -111,7 +111,7 @@ Defined in [Config.gs](app/Config.gs) (`SHEET_SCHEMAS_`) and created by **TA All
 
 - **Performance architecture:** Uses Sheets API v4 `batchGet` (`uwLoadReadsPreload_`) to collapse 15 to 23 Master tab reads into 1 call, `DATA_VERSION`-keyed write-through gzipped `CacheService` snapshots, inline `#uw-bootstrap` `doGet()` hydration (under 1 second warm hits with 0 RPCs and 0 sheet reads), lazy secondary Workbench tabs, `?timing=1` staff load-timing readouts, and an optional 5-minute M to F (7 AM to 7 PM Pacific) cache pre-warmer trigger installed from the **TA Allocation & ASE** spreadsheet menu.
 - **Minified staging deploy:** Run `node grad-students/ta-allocation-workflow/scripts/clasp-push-minified.js --push` to stage into gitignored `.clasp-build/`, safely minify all 12 HTML templates (saving ~282 KB while keeping repo source files untouched), verify every `<?...?>` scriptlet and `<script>` block with `vm.Script`, and push via `clasp`.
-- **Tests:** See the [Shared Maintainer, Testing, and Deployment Guide](../README.md#shared-maintainer-testing-and-deployment-guide) for `clasp` deployment IDs, cross-app parity rules, and the full 88-suite test runner, and [PLAN.md](../PLAN.md) for architecture history. Run all 64 TA Allocation test suites from repo root:
+- **Tests:** See the [Shared Maintainer, Testing, and Deployment Guide](../README.md#shared-maintainer-testing-and-deployment-guide) for `clasp` deployment IDs, cross-app parity rules, and the full 89-suite test runner, and [PLAN.md](../PLAN.md) for architecture history. Run all 65 TA Allocation test suites from repo root:
 
 ``` bash
 for f in grad-students/ta-allocation-workflow/app/tests/*.test.js; do node "$f"; done

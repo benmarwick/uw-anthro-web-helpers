@@ -280,9 +280,9 @@ All three systems share the same UW data protection, user-experience, and perfor
 
 Install [Node.js](https://nodejs.org) and [clasp](https://developers.google.com/apps-script/guides/clasp) (`npm install -g @google/clasp`), sign in with `clasp login` under the owner's UW Google account, and enable the Apps Script API at <https://script.google.com/home/usersettings>.
 
-### Running All Local Tests (88 Suites)
+### Running All Local Tests (89 Suites)
 
-Run all 64 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
+Run all 65 TA Allocation suites, all 20 Graduate Review suites (`run.js` + 19 `*.test.js` files), and all 4 TA Evaluation suites from the repository root before deploying:
 
 ``` bash
 for f in grad-students/ta-allocation-workflow/app/tests/*.test.js; do node "$f"; done
@@ -309,4 +309,14 @@ Always update the existing canonical deployment ID in-place so the `/exec` URL n
 - **22-column `Students` schema:** Shared between `grad-students/grad-progress-review-workflow/app/Config.gs` and `grad-students/ta-allocation-workflow/app/LaunchService.gs` (checked by `wave_i.test.js`).
 - **Shared academic advising schemas:** `GPA_Meeting_Notes` (16 columns), `GPA_Todo_Items` (11 columns), and `Academic_Progress_Actions` (22 columns) stay aligned between `grad-students/grad-progress-review-workflow/app/Config.gs` and `grad-students/ta-allocation-workflow/app/Config.gs` (checked by `wave_ah.test.js`).
 - **TA Evaluation `Settings` deadline keys:** Quarter end dates and `STEP_DAYS_BEFORE_END.*` keys written by task `Q5` of `ta-allocation-workflow` match `grad-students/ta-evaluation-workflow/Config.gs` (checked by `ta_eval_deadlines.test.js`).
-- **Never commit student data:** Keep exported student CSVs, scraped JSONs, PDFs, and `.clasp-build/` staging folders untracked in `.gitignore`.
+- **Never commit student data:** Keep exported student CSVs, scraped JSONs, PDFs, `.clasp-build/` staging folders, and generated `grad-students/demo-site/` bundles untracked in `.gitignore`.
+
+### Running a Safe Public Demo (Zero FERPA Leak Risk)
+
+Never screen-share live Google Sheets or production Apps Script views during public talks or workshops. Instead, use the Wave BF zero-leak interactive demo compiled directly from the real templates with 100% synthetic data (`@demo.example.edu` personas, fictional courses, neutralized sheet/MyGrad links, and a 1-click **Staff / Student / Faculty** perspective switcher):
+
+``` bash
+node grad-students/scripts/build-public-demo.js
+```
+
+Then open `grad-students/demo-site/index.html` in Chrome (works 100% offline with zero UW Google login). Pushing to `main` also triggers `.github/workflows/deploy-demo.yml`, which automatically runs the zero-leak check (`wave_bf.test.js`) and publishes the up-to-date demo to GitHub Pages (enable **Settings → Pages → Source: GitHub Actions** once on GitHub).

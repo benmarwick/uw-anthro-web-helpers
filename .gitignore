@@ -22,3 +22,7 @@ ta-allocation-workflow/timeschd_*.json
 **/.clasp-build/
 .clasp-build/
 
+# Generated Wave BF zero-leak public demo site (rebuilt automatically via build-public-demo.js & GitHub Actions)
+grad-students/demo-site/
+
+
