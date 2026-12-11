@@ -96,7 +96,7 @@ function renderCpFooterHtml_(viewName, viewerEmail, privacyUrl, chairEmail) {
   var priv = cpSafeHref_(privacyUrl || CP_CONFIG.DEFAULT_SETTINGS.PRIVACY_URL);
   var ch = cpHtmlEsc_(chairEmail || 'bmarwick@uw.edu');
   return '<footer class="cp-footer no-print">' +
-    '<span>UW Anthropology Curriculum Workflow &middot; Private to UW Google Workspace &middot; Zero AI used</span>' +
+    '<span>UW Anthropology Curriculum Workflow &middot; Private to UW Google Workspace &middot; Course catalog data only (optional AI drafting helper; zero student/FERPA data)</span>' +
     (priv ? (' &middot; <a href="' + cpHtmlEsc_(priv) + '" target="_blank" rel="noopener noreferrer">Privacy &amp; Access</a>') : '') +
     ' &middot; <button type="button" class="cp-issue-btn" onclick="cpOpenIssueModal(\'' + cpHtmlEsc_(viewName || '') + '\')">Something not working? Report an issue</button>' +
   '</footer>' +

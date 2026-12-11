@@ -41,7 +41,7 @@ function loadAppV8Context() {
     HtmlService: {}, ScriptApp: {}, PropertiesService: {}, Utilities: {}, CacheService: {}
   };
   vm.createContext(ctx);
-  const gsFiles = ['Config.gs', 'SheetAdmin.gs', 'ProposalCore.gs', 'EmailService.gs', 'ProposalService.gs', 'Automation.gs', 'WebApp.gs'];
+  const gsFiles = ['Config.gs', 'SheetAdmin.gs', 'ProposalCore.gs', 'EmailService.gs', 'ProposalService.gs', 'Automation.gs', 'AiHelperService.gs', 'WebApp.gs'];
   gsFiles.forEach(f => {
     const src = fs.readFileSync(path.join(appDir, f), 'utf8');
     vm.runInContext(src, ctx, { filename: f });
@@ -290,6 +290,40 @@ test('CP-8: Form shows reviewer name before submit, Settings edits coordinator n
   const queueSrc = fs.readFileSync(path.join(appDir, 'QueuePage.html'), 'utf8');
   ['st_COORD_ARCHY_NAME', 'st_COORD_BIOA_NAME', 'st_COORD_ANTH_NAME'].forEach(id => {
     assert.ok(queueSrc.includes(id), 'QueuePage Settings must include ' + id);
+  });
+});
+
+test('CP-9: Auto-save hooks and Option 1/2 suggestion engines (Q6, Q13, Q17) work cleanly', () => {
+  const ctx = loadAppV8Context();
+
+  // Q6: Abbreviated transcript title generator
+  const abbrevs = ctx.cpSuggestAbbrevTitles_('Computational Archaeology & Spatial Analysis');
+  assert.ok(abbrevs.length >= 1, 'Should suggest at least one abbreviated title');
+  abbrevs.forEach(c => {
+    assert.ok(c.length <= 20, 'Candidate must be <=20 chars: ' + c);
+    assert.strictEqual(c, c.toUpperCase(), 'Candidate must be ALL CAPS: ' + c);
+    assert.ok(!c.includes('&'), 'Candidate must never contain &: ' + c);
+  });
+
+  // Q13: Anthropology options matcher
+  const asc = ctx.cpSuggestAnthroOptions_('ARCHY', 'Computational Archaeology and Spatial Analysis', 'GIS mapping and artifact excavation');
+  assert.ok(asc.options.includes('Archaeological Sciences (ASc)'), 'Should match Archaeological Sciences (ASc)');
+  const heb = ctx.cpSuggestAnthroOptions_('BIO A', 'Human Evolutionary Immunology', 'Primate genetics, osteology, and evolutionary adaptation');
+  assert.ok(heb.options.includes('Human Evolutionary Biology (HEB)'), 'Should match Human Evolutionary Biology (HEB)');
+
+  // Q17: Gen Ed starter scaffold
+  const scaffold = ctx.cpBuildGenEdScaffold_({
+    coursePrefix: 'ARCHY', courseNumber: '312', courseTitle: 'Spatial Archaeology',
+    catalogDescription: 'Introduces GIS and statistical modeling.',
+    genEd: ['Social Sciences (SSc)', 'Reasoning (RSN)']
+  });
+  assert.ok(scaffold.includes('Social Sciences (SSc)') && scaffold.includes('Reasoning (RSN)'), 'Scaffold must name every selected Gen Ed');
+  assert.ok(scaffold.includes('50%'), 'Scaffold must cite UW 50% content requirement');
+
+  // Auto-save & AI UI markers in ApplyPage.html
+  const applySrc = fs.readFileSync(path.join(appDir, 'ApplyPage.html'), 'utf8');
+  ['scheduleAutoSave', 'triggerServerAutoSave', 'restoreLocalDraft', 'refreshInstantAbbrevChips', 'runInstantAnthroOptions', 'insertGenEdStarter', 'requestAiSuggestion'].forEach(sym => {
+    assert.ok(applySrc.includes(sym), 'ApplyPage.html must include ' + sym);
   });
 });
 

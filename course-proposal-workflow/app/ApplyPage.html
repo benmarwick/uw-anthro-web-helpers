@@ -30,6 +30,14 @@
     .checklist-box ul { margin: 8px 0 2px; padding-left: 18px; }
     .checklist-box li { margin: 4px 0; }
     .save-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; font-size: 12.5px; color: var(--cp-muted); }
+    .restore-banner { background: #F3EFFA; border: 1px solid #D4C5EE; border-left: 4px solid var(--cp-purple); border-radius: 5px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .assist-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+    .assist-lbl { font-size: 11.5px; color: var(--cp-muted); font-weight: 600; }
+    .assist-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; border: 1px solid #B7D5DF; background: #F2F8FA; color: var(--cp-teal); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .assist-chip:hover { background: var(--cp-teal); color: #fff; border-color: var(--cp-teal); }
+    .btn.ai { background: #F5F1FC; color: var(--cp-purple); border-color: #C9B7E8; }
+    .btn.ai:hover:not(:disabled) { background: #EAE1FA; color: #361E63; }
+    .assist-note { margin-top: 7px; padding: 8px 11px; border-radius: 4px; background: #F5F1FC; border: 1px solid #DCD0F2; font-size: 12.5px; color: #361E63; display: none; }
     .confirm-card { background: var(--cp-ok-bg); border: 1px solid #B6DFC8; border-left: 4px solid var(--cp-ok); border-radius: 6px; padding: 18px 20px; display: none; }
     .confirm-card h2 { color: var(--cp-ok); margin: 0 0 8px; }
   </style>
@@ -58,10 +66,11 @@
     <div id="confirmCard" class="confirm-card" role="status" aria-live="polite"></div>
 
     <div id="formWrap" style="display:none">
+      <div id="restoreBanner" class="restore-banner no-print"></div>
       <div class="save-bar no-print">
-        <span id="saveStatus">Draft not yet saved · Use Save Draft anytime</span>
+        <span id="saveStatus">Auto-save ready · saves automatically as you type</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn secondary sm" id="btnSaveDraftTop" onclick="handleSaveDraft(this)">Save Draft</button>
+          <button type="button" class="btn secondary sm" id="btnSaveDraftTop" onclick="handleSaveDraft(this)">Save Draft Now</button>
         </div>
       </div>
 
@@ -147,7 +156,7 @@
                 <a target="_blank" rel="noopener noreferrer" href="https://registrar.washington.edu/curriculum/">UWCO Guidance &#8599;</a>
               </div>
             </div>
-            <input type="text" id="f_courseTitle" maxlength="120" data-counter="1" placeholder="e.g., Principles of Biological Anthropology" oninput="checkTitleAmpersand()">
+            <input type="text" id="f_courseTitle" maxlength="120" data-counter="1" placeholder="e.g., Principles of Biological Anthropology" oninput="checkTitleAmpersand();refreshInstantAbbrevChips()">
             <div id="warn_titleAmp" class="q-warn" style="display:none">Spell out "and" instead of "&amp;" — UW Kuali CM rejects ampersands in course titles.</div>
             <div class="q-err" id="err_courseTitle"></div>
           </div>
@@ -159,6 +168,11 @@
                 Prints directly on students' official UW transcripts (maximum 20 characters including spaces, e.g., <code>PRIN BIOLOGCL ANTH</code>). Include spaces between words, keep it understandable to outside institutions, and use only words or abbreviations already featured in your full title above.
               </div>
               <input type="text" id="f_abbrevTitle" maxlength="20" data-counter="1" placeholder="e.g., PRIN BIOLOGCL ANTH" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+              <div class="assist-bar no-print" id="abbrevAssistBar">
+                <span class="assist-lbl" id="abbrevChipsLabel" style="display:none">Suggestions:</span>
+                <span id="abbrevChips" style="display:inline-flex;gap:5px;flex-wrap:wrap"></span>
+                <button type="button" class="btn ai sm cp-ai-btn" id="btnAiAbbrev" style="display:none" onclick="requestAiSuggestion('abbrevTitle', this)">Suggest with AI</button>
+              </div>
               <div class="q-err" id="err_abbrevTitle"></div>
             </div>
 
@@ -250,6 +264,11 @@
                 <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/undergraduate-programs">UW Anthropology Options &#8599;</a>
               </div>
             </div>
+            <div class="assist-bar no-print" style="margin-bottom:7px">
+              <button type="button" class="btn secondary sm" onclick="runInstantAnthroOptions()">Suggest Options from Title &amp; Description</button>
+              <button type="button" class="btn ai sm cp-ai-btn" id="btnAiOptions" style="display:none" onclick="requestAiSuggestion('anthroOptions', this)">Suggest with AI</button>
+            </div>
+            <div id="anthroOptionsAssistNote" class="assist-note no-print"></div>
             <div class="opt-list" id="opts_anthroOptions"></div>
             <div class="q-err" id="err_anthroOptions"></div>
           </div>
@@ -306,6 +325,10 @@
                 <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/faculty/general-education-course-guidelines/">UCGE Course Guidelines &#8599;</a>
                 <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/uaa/advising/degree-overview/general-education/">UW General Education Overview &#8599;</a>
               </div>
+            </div>
+            <div class="assist-bar no-print" style="margin-bottom:7px">
+              <button type="button" class="btn secondary sm" onclick="insertGenEdStarter()">Insert UW Starter Draft</button>
+              <button type="button" class="btn ai sm cp-ai-btn" id="btnAiGenEd" style="display:none" onclick="requestAiSuggestion('genEdJustification', this)">Draft with AI</button>
             </div>
             <textarea id="f_genEdJustification" rows="4" maxlength="4000" placeholder="Substantive justification for each requested General Education designation (leave blank if None)..."></textarea>
             <div class="q-err" id="err_genEdJustification"></div>
@@ -634,6 +657,7 @@
     }
 
     function goStep(stepNum) {
+      if (IS_DIRTY) triggerServerAutoSave('step');
       CURRENT_STEP = Math.max(1, Math.min(5, Number(stepNum) || 1));
       document.querySelectorAll('.step-panel').forEach(p => {
         p.classList.toggle('is-active', Number(p.getAttribute('data-panel')) === CURRENT_STEP);
@@ -889,12 +913,17 @@
       clearErrors();
       const orig = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      IS_SAVING = true;
+      if (SERVER_SAVE_TIMER) { clearTimeout(SERVER_SAVE_TIMER); SERVER_SAVE_TIMER = null; }
       try {
         const syl = await readSyllabusUpload();
         google.script.run
           .withSuccessHandler(res => {
+            IS_SAVING = false;
+            IS_DIRTY = false;
             if (btn) { btn.disabled = false; btn.textContent = orig; }
             ACTIVE_PROPOSAL_ID = res.proposalId || ACTIVE_PROPOSAL_ID;
+            writeLocalDraftBackup();
             if (res.syllabus && res.syllabus.fileName) {
               EXISTING_SYLLABUS = res.syllabus;
               renderExistingSyllabus();
@@ -906,6 +935,7 @@
             cpToast('Draft saved (' + ACTIVE_PROPOSAL_ID + ').', 'ok');
           })
           .withFailureHandler(err => {
+            IS_SAVING = false;
             if (btn) { btn.disabled = false; btn.textContent = orig; }
             cpToast(err && err.message ? err.message : 'Could not save draft.', 'bad');
           })
@@ -916,6 +946,7 @@
             syllabusFile: syl
           });
       } catch (e) {
+        IS_SAVING = false;
         if (btn) { btn.disabled = false; btn.textContent = orig; }
         cpToast(e.message, 'bad');
       }
@@ -925,16 +956,21 @@
       clearErrors();
       const orig = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = 'Submitting...'; }
+      IS_SUBMITTING = true;
+      if (SERVER_SAVE_TIMER) { clearTimeout(SERVER_SAVE_TIMER); SERVER_SAVE_TIMER = null; }
       try {
         const syl = await readSyllabusUpload();
         google.script.run
           .withSuccessHandler(res => {
+            IS_SUBMITTING = false;
             if (btn) { btn.disabled = false; btn.textContent = orig; }
             if (!res.ok) {
               showValidationErrors(res.errors || [{ field: 'courseTitle', message: 'Please review missing fields.' }]);
               cpToast('Please complete the highlighted fields before submitting.', 'warn');
               return;
             }
+            IS_DIRTY = false;
+            clearLocalDraftBackup();
             document.getElementById('formWrap').style.display = 'none';
             const card = document.getElementById('confirmCard');
             const myUrl = (FORM_META && FORM_META.appUrl ? FORM_META.appUrl : '') + '?view=my-proposals';
@@ -954,6 +990,7 @@
             cpToast('Proposal ' + res.proposalId + ' submitted!', 'ok');
           })
           .withFailureHandler(err => {
+            IS_SUBMITTING = false;
             if (btn) { btn.disabled = false; btn.textContent = orig; }
             cpToast(err && err.message ? err.message : 'Submission failed.', 'bad');
           })
@@ -965,9 +1002,369 @@
             syllabusFile: syl
           });
       } catch (e) {
+        IS_SUBMITTING = false;
         if (btn) { btn.disabled = false; btn.textContent = orig; }
         cpToast(e.message, 'bad');
       }
+    }
+
+    // === TWO-LAYER AUTO-SAVE (LOCAL BACKUP + QUIET SERVER AUTO-SAVE) ===
+    let IS_DIRTY = false;
+    let IS_SAVING = false;
+    let IS_SUBMITTING = false;
+    let LOCAL_SAVE_TIMER = null;
+    let SERVER_SAVE_TIMER = null;
+    let LAST_SUGGESTED_OPTIONS = [];
+
+    function localBackupKey() {
+      return 'cp_draft_v1_' + (ACTIVE_PROPOSAL_ID || 'new');
+    }
+
+    function hasSubstantiveDraftContent(p) {
+      if (!p) return false;
+      return (p.courseTitle && p.courseTitle.trim().length >= 3) ||
+        (p.courseNumber && p.courseNumber.trim().length >= 2) ||
+        (p.catalogDescription && p.catalogDescription.trim().length >= 10);
+    }
+
+    function writeLocalDraftBackup() {
+      try {
+        const p = collectPayload();
+        if (!hasSubstantiveDraftContent(p)) return;
+        localStorage.setItem(localBackupKey(), JSON.stringify({
+          savedAt: Date.now(),
+          proposalId: ACTIVE_PROPOSAL_ID || '',
+          payload: p
+        }));
+      } catch (_) {}
+    }
+
+    function clearLocalDraftBackup() {
+      try {
+        localStorage.removeItem(localBackupKey());
+        localStorage.removeItem('cp_draft_v1_new');
+      } catch (_) {}
+    }
+
+    function checkLocalDraftRestore() {
+      if (ACTIVE_PROPOSAL_ID) return;
+      try {
+        const raw = localStorage.getItem('cp_draft_v1_new');
+        if (!raw) return;
+        const obj = JSON.parse(raw);
+        if (!obj || !obj.payload || !hasSubstantiveDraftContent(obj.payload)) return;
+        if (Date.now() - Number(obj.savedAt || 0) > 7 * 86400000) return;
+        const when = new Date(obj.savedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const b = document.getElementById('restoreBanner');
+        if (!b) return;
+        b.innerHTML = '<span><strong>Unsaved browser draft found</strong> from ' + cpEsc(when) +
+          (obj.payload.courseTitle ? (' (' + cpEsc(obj.payload.courseTitle) + ')') : '') + '.</span>' +
+          '<div style="display:flex;gap:6px"><button type="button" class="btn sm" onclick="restoreLocalDraft()">Restore Draft</button>' +
+          '<button type="button" class="btn secondary sm" onclick="discardLocalDraft()">Discard</button></div>';
+        b.style.display = 'flex';
+      } catch (_) {}
+    }
+
+    function restoreLocalDraft() {
+      try {
+        const obj = JSON.parse(localStorage.getItem('cp_draft_v1_new') || 'null');
+        if (obj && obj.payload) {
+          hydrateForm(obj.payload);
+          refreshInstantAbbrevChips();
+          IS_DIRTY = true;
+          cpToast('Local draft restored.', 'ok');
+        }
+      } catch (_) {}
+      const b = document.getElementById('restoreBanner');
+      if (b) b.style.display = 'none';
+    }
+
+    function discardLocalDraft() {
+      clearLocalDraftBackup();
+      const b = document.getElementById('restoreBanner');
+      if (b) b.style.display = 'none';
+    }
+
+    function triggerServerAutoSave(reason) {
+      if (IS_SAVING || IS_SUBMITTING || !IS_DIRTY || !FORM_META) return;
+      if (FORM_META.existingProposal && FORM_META.existingProposal.Status === 'REVISIONS_REQUESTED') {
+        // Still safe to auto-save revision edits back into the existing proposal
+      }
+      const p = collectPayload();
+      if (!ACTIVE_PROPOSAL_ID && !hasSubstantiveDraftContent(p)) return;
+      IS_SAVING = true;
+      const st = document.getElementById('saveStatus');
+      if (st) st.textContent = 'Auto-saving draft...';
+      google.script.run
+        .withSuccessHandler(res => {
+          IS_SAVING = false;
+          IS_DIRTY = false;
+          if (res && res.proposalId) ACTIVE_PROPOSAL_ID = res.proposalId;
+          clearLocalDraftBackup();
+          writeLocalDraftBackup();
+          const st2 = document.getElementById('saveStatus');
+          if (st2) {
+            const hasPendingFile = Boolean((document.getElementById('f_syllabusFile') || {}).files && document.getElementById('f_syllabusFile').files.length);
+            st2.textContent = 'Auto-saved at ' + cpPacificStamp() + (ACTIVE_PROPOSAL_ID ? (' (' + ACTIVE_PROPOSAL_ID + ')') : '') +
+              (hasPendingFile ? ' · click Save Draft Now or Submit to upload selected syllabus file' : '');
+          }
+        })
+        .withFailureHandler(() => {
+          IS_SAVING = false;
+          const st2 = document.getElementById('saveStatus');
+          if (st2) st2.textContent = 'Saved locally in browser · click Save Draft Now when online';
+        })
+        .saveProposalDraft({
+          proposalId: ACTIVE_PROPOSAL_ID,
+          submitterName: FORM_META ? FORM_META.viewerName : '',
+          payload: p,
+          syllabusFile: null
+        });
+    }
+
+    function scheduleAutoSave() {
+      IS_DIRTY = true;
+      if (LOCAL_SAVE_TIMER) clearTimeout(LOCAL_SAVE_TIMER);
+      LOCAL_SAVE_TIMER = setTimeout(writeLocalDraftBackup, 400);
+      if (SERVER_SAVE_TIMER) clearTimeout(SERVER_SAVE_TIMER);
+      SERVER_SAVE_TIMER = setTimeout(() => triggerServerAutoSave('idle'), 5000);
+      const st = document.getElementById('saveStatus');
+      if (st && !IS_SAVING) {
+        st.textContent = hasSubstantiveDraftContent(collectPayload())
+          ? 'Unsaved edits · auto-saving shortly...'
+          : 'Auto-save ready · saves to your UW account once title or course number is entered';
+      }
+    }
+
+    window.addEventListener('beforeunload', ev => {
+      if (IS_DIRTY && !IS_SUBMITTING) {
+        writeLocalDraftBackup();
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
+    });
+
+    // === OPTION 1: INSTANT BUILT-IN SMART HELPERS (0 ms, ZERO DOWNLOAD) ===
+    const CP_ABBREV_STOP = { THE:1,OF:1,AND:1,IN:1,TO:1,FOR:1,A:1,AN:1,ON:1,WITH:1,BY:1,AS:1,FROM:1,AT:1,INTO:1,THROUGH:1 };
+    const CP_ABBREV_DICT = {
+      ANTHROPOLOGY:'ANTH',ANTHROPOLOGICAL:'ANTH',ARCHAEOLOGY:'ARCH',ARCHAEOLOGICAL:'ARCH',ARCHEOLOGY:'ARCH',
+      BIOLOGICAL:'BIO',BIOLOGY:'BIO',EVOLUTIONARY:'EVOL',EVOLUTION:'EVOL',INTRODUCTION:'INTRO',INTRODUCTORY:'INTRO',
+      COMPUTATIONAL:'COMP',CONTEMPORARY:'CONTEMP',ENVIRONMENTAL:'ENV',ENVIRONMENT:'ENV',QUANTITATIVE:'QUANT',
+      QUALITATIVE:'QUAL',ETHNOGRAPHY:'ETHNOG',ETHNOGRAPHIC:'ETHNOG',INDIGENOUS:'INDIG',MEDICAL:'MED',MEDICINE:'MED',
+      GLOBAL:'GLOB',GLOBALIZATION:'GLOBALIZ',HEALTH:'HLTH',SOCIOCULTURAL:'SOCIO',CULTURAL:'CULT',CULTURE:'CULT',
+      CULTURES:'CULT',HUMAN:'HUM',HUMANS:'HUM',DEVELOPMENT:'DEV',PERSPECTIVES:'PERSP',PERSPECTIVE:'PERSP',
+      HISTORY:'HIST',HISTORICAL:'HIST',METHODS:'METH',METHODOLOGY:'METH',RESEARCH:'RES',ANALYSIS:'ANAL',
+      ANALYTICAL:'ANAL',TECHNOLOGY:'TECH',TECHNOLOGIES:'TECH',SCIENCE:'SCI',SCIENCES:'SCI',SCIENTIFIC:'SCI',
+      STUDIES:'STDY',COMMUNITY:'COMM',COMMUNITIES:'COMM',POLITICAL:'POL',POLITICS:'POL',ECONOMIC:'ECON',
+      ECONOMY:'ECON',ECOLOGY:'ECOL',ECOLOGICAL:'ECOL',SOCIETY:'SOC',SOCIAL:'SOC',LABORATORY:'LAB',SEMINAR:'SEM',
+      MODERN:'MOD',ANCIENT:'ANC',PREHISTORIC:'PREH',PREHISTORY:'PREH',FORENSIC:'FOREN',GENETICS:'GENET',
+      GENOMICS:'GENOM',PRIMATE:'PRIM',PRIMATES:'PRIM',OSTEOLOGY:'OSTEO',MIGRATION:'MIGR',HERITAGE:'HERIT',
+      LANGUAGE:'LANG',LINGUISTIC:'LING',LINGUISTICS:'LING',CLIMATE:'CLIM',SYSTEMS:'SYS',DIGITAL:'DIG',
+      PUBLIC:'PUB',PACIFIC:'PAC',NORTHWEST:'NW',AMERICAN:'AMER',AMERICA:'AMER',AFRICA:'AFR',AFRICAN:'AFR',
+      LATIN:'LAT',EUROPEAN:'EUR',EUROPE:'EUR',IMMUNOLOGY:'IMMUN',NUTRITION:'NUTR',BEHAVIOR:'BEHAV',
+      BEHAVIORAL:'BEHAV',IDENTITY:'IDENT',RELIGION:'RELIG',INEQUALITY:'INEQ',JUSTICE:'JUST',URBAN:'URB',
+      MATERIAL:'MAT',LANDSCAPE:'LANDSC',LANDSCAPES:'LANDSC',PRACTICUM:'PRACT',FIELDWORK:'FIELD'
+    };
+
+    function cpClientSanitizeAbbrev(raw) {
+      const c = String(raw || '').toUpperCase().replace(/&/g, ' ').replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (c.length <= 20) return c;
+      let out = '';
+      c.split(' ').forEach(w => { const n = out ? (out + ' ' + w) : w; if (n.length <= 20) out = n; });
+      return out || c.slice(0, 20).trim();
+    }
+
+    function cpClientSuggestAbbrevTitles(courseTitle) {
+      const tokens = String(courseTitle || '').toUpperCase().replace(/&/g, ' ').replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      if (!tokens.length) return [];
+      const res = [];
+      const add = s => { const c = cpClientSanitizeAbbrev(s); if (c && c.length <= 20 && res.indexOf(c) === -1) res.push(c); };
+      if (tokens.join(' ').length <= 20) add(tokens.join(' '));
+      const kw = tokens.filter(w => !CP_ABBREV_STOP[w]);
+      const keys = kw.length ? kw : tokens;
+      const pack = arr => {
+        const out = []; let len = 0;
+        arr.forEach(w => {
+          const addLen = out.length ? (w.length + 1) : w.length;
+          if (len + addLen <= 20) { out.push(w); len += addLen; }
+          else if (!out.length) { out.push(w.slice(0, 20)); len = out[0].length; }
+        });
+        return out.join(' ');
+      };
+      add(pack(keys.map(w => CP_ABBREV_DICT[w] || w)));
+      add(pack(keys.map(w => CP_ABBREV_DICT[w] || (w.length > 6 ? w.slice(0, 5) : w))));
+      const plain = []; let plen = 0;
+      for (let i = 0; i < keys.length; i++) {
+        const al = plain.length ? (keys[i].length + 1) : keys[i].length;
+        if (plen + al <= 20) { plain.push(keys[i]); plen += al; } else break;
+      }
+      if (plain.length) add(plain.join(' '));
+      return res.slice(0, 3);
+    }
+
+    function renderAbbrevChips(list, labelText) {
+      const box = document.getElementById('abbrevChips');
+      const lbl = document.getElementById('abbrevChipsLabel');
+      if (!box) return;
+      if (!list || !list.length) {
+        box.innerHTML = '';
+        if (lbl) lbl.style.display = 'none';
+        return;
+      }
+      if (lbl) { lbl.textContent = labelText || 'Suggestions:'; lbl.style.display = 'inline'; }
+      box.innerHTML = list.map(c =>
+        '<button type="button" class="assist-chip" onclick="applyAbbrevChip(\'' + cpEsc(c) + '\')">' +
+          cpEsc(c) + ' <span style="opacity:.7;font-weight:500">(' + c.length + ')</span></button>'
+      ).join('');
+    }
+
+    function refreshInstantAbbrevChips() {
+      const title = (document.getElementById('f_courseTitle') || {}).value || '';
+      renderAbbrevChips(cpClientSuggestAbbrevTitles(title), 'Instant suggestions:');
+    }
+
+    function applyAbbrevChip(val) {
+      const el = document.getElementById('f_abbrevTitle');
+      if (!el) return;
+      el.value = String(val || '').toUpperCase().slice(0, 20);
+      if (typeof cpUpdateCounter === 'function') cpUpdateCounter(el);
+      scheduleAutoSave();
+      el.focus();
+    }
+
+    const CP_OPT_RULES = [
+      { label: 'Medical Anthropology and Global Health (MAGH)', boost: { 'BIO A': 1, ANTH: 1 }, kw: ['medical','health','global health','illness','disease','epidemiology','clinic','clinical','healing','medicine','biomedicine','immunology','nutrition','pandemic','public health','mental health','disability','reproductive','maternal','aging','mortality','bioethics','care','wellbeing'] },
+      { label: 'Human Evolutionary Biology (HEB)', boost: { 'BIO A': 2 }, kw: ['evolution','evolutionary','primate','primates','hominin','hominid','osteology','skeleton','skeletal','genetics','genomics','dna','fossil','paleoanthropology','morphology','anatomy','biology','biological','adaptation','reproduction','life history','behavior','behavioral ecology','bioarchaeology','forensic','physiology','immunology','biodemography','demography'] },
+      { label: 'Anthropology of Globalization (AG)', boost: { ANTH: 1 }, kw: ['global','globalization','transnational','migration','migrant','diaspora','capitalism','development','neoliberal','economy','economic','trade','border','borders','citizenship','state','urban','media','human rights','colonialism','postcolonial','empire','inequality','labor','food systems','climate','environment','sustainability','politics','political','social movement'] },
+      { label: 'Archaeological Sciences (ASc)', boost: { ARCHY: 2 }, kw: ['archaeology','archaeological','archeology','geoarchaeology','zooarchaeology','paleoethnobotany','archaeobotany','lithic','ceramic','pottery','artifact','excavation','stratigraphy','radiocarbon','dating','isotope','gis','spatial','remote sensing','computational','quantitative','material culture','museum','conservation','landscape','ancient','prehistoric','prehistory','field'] },
+      { label: 'Indigenous Archaeology (IA)', boost: { ARCHY: 1 }, kw: ['indigenous','native','tribal','tribe','tribes','first nations','pacific northwest','coast salish','nagpra','repatriation','sovereignty','decolonizing','decolonial','collaborative archaeology','community archaeology','heritage','stewardship','traditional ecological knowledge','ancestral','treaty','settler colonialism','museum'] }
+    ];
+
+    function renderAnthroOptionsSuggestion(options, rationale, tag) {
+      LAST_SUGGESTED_OPTIONS = Array.isArray(options) ? options : [];
+      const box = document.getElementById('anthroOptionsAssistNote');
+      if (!box) return;
+      box.innerHTML = '<strong>' + cpEsc(tag || 'Suggested Options') + ':</strong> ' +
+        cpEsc(LAST_SUGGESTED_OPTIONS.join(', ')) +
+        (rationale ? ('<div style="margin-top:3px;color:#4B5563">' + cpEsc(rationale) + '</div>') : '') +
+        (LAST_SUGGESTED_OPTIONS.length ? '<div style="margin-top:6px"><button type="button" class="btn sm" onclick="applySuggestedOptions()">Check Suggested Option(s)</button></div>' : '');
+      box.style.display = 'block';
+    }
+
+    function runInstantAnthroOptions() {
+      const p = collectPayload();
+      const pre = String(p.coursePrefix || '').toUpperCase();
+      const text = (' ' + p.courseTitle + ' ' + p.catalogDescription + ' ').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+      if (text.trim().length < 3) {
+        cpToast('Enter a Course Title (Step 1) and Catalog Description (Q8) first.', 'warn');
+        return;
+      }
+      const scored = CP_OPT_RULES.map(r => {
+        const matched = r.kw.filter(k => text.indexOf(' ' + k + ' ') !== -1 || (k.indexOf(' ') !== -1 && text.indexOf(k) !== -1));
+        const score = matched.length * 2 + (matched.length > 0 ? ((r.boost && r.boost[pre]) || 0) : 0);
+        return { label: r.label, matched: matched, score: score };
+      }).filter(x => x.matched.length > 0).sort((a, b) => b.score - a.score);
+
+      if (!scored.length) {
+        renderAnthroOptionsSuggestion(['Not relevant to any option'], 'No option-specific terms were detected yet; select manually or choose "Not relevant to any option".', 'Instant suggestion');
+        return;
+      }
+      const top = scored.slice(0, 2);
+      const rat = top.map(x => x.label.split(' (')[0] + ' (matched: ' + x.matched.slice(0, 3).join(', ') + ')').join('; ') + '.';
+      renderAnthroOptionsSuggestion(top.map(x => x.label), rat, 'Instant suggestion');
+    }
+
+    function applySuggestedOptions() {
+      if (!LAST_SUGGESTED_OPTIONS.length) return;
+      document.querySelectorAll('input[name="f_anthroOptions"]').forEach(i => {
+        i.checked = LAST_SUGGESTED_OPTIONS.indexOf(i.value) !== -1;
+      });
+      scheduleAutoSave();
+      cpToast('Applied suggested Anthropology Option(s).', 'ok');
+    }
+
+    function insertGenEdStarter() {
+      const p = collectPayload();
+      const ge = (p.genEd || []).filter(v => v && v !== 'None');
+      if (!ge.length) {
+        cpToast('Select one or more General Education designations in Step 2 (Q12) first.', 'warn');
+        return;
+      }
+      const el = document.getElementById('f_genEdJustification');
+      if (el && el.value.trim() && !confirm('Replace your current text in Question 17 with a starter draft?')) return;
+      const criteria = {
+        'Arts & Humanities (A&H)': 'interpreting cultural expression, aesthetic forms, history, ethics, and humanistic inquiry',
+        'Social Sciences (SSc)': 'analyzing human social institutions, cultural processes, and empirical social-scientific theories and methods',
+        'Natural Sciences (NSc)': 'applying scientific inquiry, empirical observation, biological/physical evidence, and quantitative or laboratory analysis',
+        'Writing (W)': 'completing at least 10–15 pages of graded, out-of-class writing with explicit instructor feedback and substantive revision',
+        'Reasoning (RSN)': 'practicing formal, statistical, computational, or quantitative reasoning on primary datasets and analytical problems',
+        'Diversity (DIV)': 'critically examining sociocultural, political, and economic diversity, structural inequality, and power relations in the United States and/or globally',
+        'English Composition (C)': 'developing foundational university-level expository writing through iterative drafting, revision, and peer/instructor critique'
+      };
+      const courseLbl = [p.coursePrefix, p.courseNumber].filter(Boolean).join(' ') || 'This course';
+      let out = courseLbl + (p.courseTitle ? (': ' + p.courseTitle) : '') + ' requests ' + ge.join(' and ') + ' General Education designation' + (ge.length > 1 ? 's' : '') + '. ';
+      if (p.catalogDescription) {
+        const cleanDesc = p.catalogDescription.trim().replace(/\.$/, '');
+        out += 'As reflected in the catalog description, the course focuses on ' + cleanDesc.charAt(0).toLowerCase() + cleanDesc.slice(1) + '. ';
+      }
+      out += ge.map(d => 'For ' + d + ', more than 50% of weekly readings, class sessions, and graded assessments center on ' +
+        (criteria[d] || 'meeting official UW General Education criteria') + ' — specifically through [name 2–3 key readings, labs, or graded assignments from your syllabus].').join(' ');
+      out += ' Both the attached syllabus schedule and the course Learning Objectives explicitly reflect these ' + ge.join(' / ') + ' competencies and how student mastery is evaluated.';
+      if (el) {
+        el.value = out;
+        if (typeof cpUpdateCounter === 'function') cpUpdateCounter(el);
+        scheduleAutoSave();
+        el.focus();
+      }
+    }
+
+    // === OPTION 2: SERVER-SIDE GEMINI 2.5 FLASH-LITE ASSISTANT ===
+    function requestAiSuggestion(target, btn) {
+      const p = collectPayload();
+      if (target === 'abbrevTitle' && !p.courseTitle.trim()) {
+        cpToast('Enter a Course Title (Q5) first.', 'warn'); return;
+      }
+      if (target === 'anthroOptions' && !p.courseTitle.trim() && !p.catalogDescription.trim()) {
+        cpToast('Enter a Course Title and Catalog Description first.', 'warn'); return;
+      }
+      if (target === 'genEdJustification') {
+        const ge = (p.genEd || []).filter(v => v && v !== 'None');
+        if (!ge.length) { cpToast('Select at least one General Education designation in Step 2 (Q12) first.', 'warn'); return; }
+        const el = document.getElementById('f_genEdJustification');
+        if (el && el.value.trim() && !confirm('Replace your current text in Question 17 with an AI-generated draft?')) return;
+      }
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Thinking...'; }
+      google.script.run
+        .withSuccessHandler(res => {
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          if (!res || !res.ok) {
+            cpToast((res && res.error) || 'AI suggestion unavailable right now.', 'warn');
+            return;
+          }
+          if (res.warning) cpToast(res.warning, 'warn');
+          const tag = res.source === 'gemini' ? 'AI suggestions (Gemini):' : 'Built-in suggestions:';
+          if (target === 'abbrevTitle') {
+            renderAbbrevChips(res.candidates || [], tag);
+            cpToast('Click any suggested title chip to insert it.', 'ok');
+          } else if (target === 'anthroOptions') {
+            renderAnthroOptionsSuggestion(res.options || [], res.rationale || '', res.source === 'gemini' ? 'AI suggestion (Gemini)' : 'Built-in suggestion');
+          } else if (target === 'genEdJustification' && res.draft) {
+            const el = document.getElementById('f_genEdJustification');
+            if (el) {
+              el.value = res.draft;
+              if (typeof cpUpdateCounter === 'function') cpUpdateCounter(el);
+              scheduleAutoSave();
+              el.focus();
+            }
+            cpToast('Draft inserted — review and personalize the bracketed details before submitting.', 'ok');
+          }
+        })
+        .withFailureHandler(err => {
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          cpToast(err && err.message ? err.message : 'AI helper failed; try the instant built-in suggestion.', 'bad');
+        })
+        .suggestCourseProposalField({ target: target, payload: p });
     }
 
     function renderExistingSyllabus() {
@@ -996,12 +1393,21 @@
     buildChoiceList('gradingSystem', 'radio');
     buildHoursGrid();
 
+    const propForm = document.getElementById('proposalForm');
+    if (propForm) {
+      propForm.addEventListener('input', ev => { if (ev.target && ev.target.type !== 'file') scheduleAutoSave(); });
+      propForm.addEventListener('change', ev => { if (ev.target && ev.target.type !== 'file') scheduleAutoSave(); });
+    }
+
     google.script.run
       .withSuccessHandler(d => {
         FORM_META = d;
         document.getElementById('loadMsg').style.display = 'none';
         document.getElementById('formWrap').style.display = 'block';
         if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
+        if (d.aiEnabled) {
+          document.querySelectorAll('.cp-ai-btn').forEach(b => { b.style.display = 'inline-flex'; });
+        }
         if (d.existingProposal) {
           ACTIVE_PROPOSAL_ID = d.existingProposal.Proposal_ID;
           if (d.existingProposal.Latest_Syllabus_Name) {
@@ -1021,9 +1427,12 @@
             document.getElementById('revisionNoteBlock').style.display = 'block';
             document.getElementById('btnSubmitProposal').textContent = 'Resubmit Revised Proposal';
           }
-          document.getElementById('saveStatus').textContent = 'Editing ' + ACTIVE_PROPOSAL_ID + ' (' + d.existingProposal.Status_Label + ')';
+          document.getElementById('saveStatus').textContent = 'Editing ' + ACTIVE_PROPOSAL_ID + ' (' + d.existingProposal.Status_Label + ') · auto-saves as you type';
+        } else {
+          checkLocalDraftRestore();
         }
         if (d.payload) hydrateForm(d.payload);
+        refreshInstantAbbrevChips();
         updateRoutingBanner();
       })
       .withFailureHandler(err => {

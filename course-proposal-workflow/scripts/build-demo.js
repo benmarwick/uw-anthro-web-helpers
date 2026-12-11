@@ -19,7 +19,7 @@ function evalGsHelpers() {
     HtmlService: {}, ScriptApp: {}, PropertiesService: {}, Utilities: {}, CacheService: {}
   };
   vm.createContext(ctx);
-  ['Config.gs', 'SheetAdmin.gs', 'ProposalCore.gs', 'EmailService.gs', 'ProposalService.gs', 'WebApp.gs'].forEach(f => {
+  ['Config.gs', 'SheetAdmin.gs', 'ProposalCore.gs', 'EmailService.gs', 'ProposalService.gs', 'AiHelperService.gs', 'WebApp.gs'].forEach(f => {
     vm.runInContext(fs.readFileSync(path.join(appDir, f), 'utf8'), ctx, { filename: f });
   });
   return ctx;
@@ -156,6 +156,7 @@ function buildSyntheticFixtures(ctx) {
       viewerName: 'Prof. Elena Kim',
       role: { email: 'elena.kim@demo.example.edu', isChair: false, isCoordinator: false, coordPrefixes: [], isStaff: false },
       safeMode: true,
+      aiEnabled: true,
       appUrl: '',
       syllabusTemplateUrl: 'https://docs.google.com/document/d/1ATOLepe42aqrdBXvVSd7aZia_hoi8vPBcM_3NuRtttU/edit?tab=t.0',
       chairName: 'Dr. Alex Rivera',
@@ -173,6 +174,7 @@ function buildSyntheticFixtures(ctx) {
       viewerEmail: 'elena.kim@demo.example.edu',
       role: { isChair: false, isStaff: false, coordPrefixes: [] },
       safeMode: true,
+      aiEnabled: true,
       appUrl: '',
       proposals: proposalsList.filter(p => p.Submitter_Email === 'elena.kim@demo.example.edu')
     },
@@ -182,6 +184,7 @@ function buildSyntheticFixtures(ctx) {
       effectiveRole: 'CHAIR',
       allowedActions: ['CHAIR_EDIT', 'RETURN_FOR_REVISIONS', 'ADVANCE_FACULTY_VOTE', 'MARK_SUBMITTED_UWCO', 'MARK_APPROVED', 'MARK_WITHDRAWN'],
       safeMode: true,
+      aiEnabled: true,
       appUrl: '',
       chairName: 'Dr. Alex Rivera',
       chairEmail: 'alex.rivera@demo.example.edu',
@@ -196,13 +199,16 @@ function buildSyntheticFixtures(ctx) {
       viewerEmail: 'alex.rivera@demo.example.edu',
       role: { isChair: true, isCoordinator: false, coordPrefixes: [], isStaff: true },
       safeMode: true,
+      aiEnabled: true,
       appUrl: '',
       counts: { total: 3, subdisciplineReview: 1, revisionsRequested: 1, chairReview: 1, facultyVote: 0, submittedUwco: 0, approved: 0 },
       proposals: proposalsList,
       settings: {
         CHAIR_NAME: 'Dr. Alex Rivera', CHAIR_EMAIL: 'alex.rivera@demo.example.edu',
-        COORD_ARCHY_EMAIL: 'marcus.lee@demo.example.edu', COORD_BIOA_EMAIL: 'david.osei@demo.example.edu',
-        COORD_ANTH_EMAIL: 'nadia.cho@demo.example.edu', REMIND_COORD_DAYS: '7',
+        COORD_ARCHY_NAME: 'Dr. Marcus Lee', COORD_ARCHY_EMAIL: 'marcus.lee@demo.example.edu',
+        COORD_BIOA_NAME: 'Dr. David Osei', COORD_BIOA_EMAIL: 'david.osei@demo.example.edu',
+        COORD_ANTH_NAME: 'Dr. Nadia Cho', COORD_ANTH_EMAIL: 'nadia.cho@demo.example.edu',
+        REMIND_COORD_DAYS: '7',
         REMIND_INSTRUCTOR_DAYS: '14', REMIND_CHAIR_DAYS: '14', ADDITIONAL_ADMIN_EMAILS: '',
         SYLLABUS_TEMPLATE_URL: 'https://docs.google.com/document/d/1ATOLepe42aqrdBXvVSd7aZia_hoi8vPBcM_3NuRtttU/edit?tab=t.0'
       }
@@ -243,6 +249,7 @@ function shimScript(fixtures) {
           'if(fn==="reviewProposalAction")return _ok({ok:true,proposalId:"CP-2027-001",status:(arg&&arg.action==="RETURN_FOR_REVISIONS"?"REVISIONS_REQUESTED":"FACULTY_VOTE"),statusLabel:"Demo Updated",version:3,diffs:[]});' +
           'if(fn==="sendManualProposalReminder")return _ok({ok:true,sent:true,safeMode:true,recipient:"demo@demo.example.edu"});' +
           'if(fn==="saveCourseProposalSettings"||fn==="toggleCourseProposalSafeMode")return _ok({ok:true,safeMode:true,settings:D.queueData.settings});' +
+          'if(fn==="suggestCourseProposalField"){var t=arg&&arg.target;if(t==="abbrevTitle")return _ok({ok:true,source:"gemini",candidates:["COMP ARCH SPATIAL","COMPUTAT ARCH","COMP ARCH ANAL"]});if(t==="anthroOptions")return _ok({ok:true,source:"gemini",options:["Archaeological Sciences (ASc)"],rationale:"Demo AI match: focuses on GIS, spatial analysis, and computational archaeological methods."});return _ok({ok:true,source:"gemini",draft:"ARCHY 312 requests Social Sciences (SSc) and Reasoning (RSN) designations. More than 50% of course readings, weekly labs, and graded projects apply statistical and GIS reasoning (RSN) to examine archaeological social landscapes and material culture (SSc), specifically through [name 2-3 syllabus assignments]."});}' +
           'if(fn==="submitCourseProposalIssueReport")return _ok({ok:true});' +
           '_ok({ok:true});' +
         '},40);};' +

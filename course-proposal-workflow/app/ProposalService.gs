@@ -148,6 +148,7 @@ function getProposalFormData(proposalId) {
     viewerName: cpGuessNameFromEmail_(email),
     role: role,
     safeMode: cpIsSafeMode_(settings),
+    aiEnabled: Boolean(typeof cpGetGeminiApiKey_ === 'function' && cpGetGeminiApiKey_()),
     appUrl: settings.APP_URL || '',
     syllabusTemplateUrl: settings.SYLLABUS_TEMPLATE_URL || CP_CONFIG.DEFAULT_SETTINGS.SYLLABUS_TEMPLATE_URL,
     chairName: settings.CHAIR_NAME || 'Curriculum Committee Chair',
@@ -448,6 +449,7 @@ function getMyProposalsData() {
     viewerEmail: email,
     role: role,
     safeMode: cpIsSafeMode_(settings),
+    aiEnabled: Boolean(typeof cpGetGeminiApiKey_ === 'function' && cpGetGeminiApiKey_()),
     appUrl: settings.APP_URL || '',
     proposals: items
   };
@@ -781,6 +783,7 @@ function getQueueData() {
     viewerEmail: email,
     role: role,
     safeMode: cpIsSafeMode_(settings),
+    aiEnabled: Boolean(typeof cpGetGeminiApiKey_ === 'function' && cpGetGeminiApiKey_()),
     appUrl: settings.APP_URL || '',
     counts: counts,
     proposals: items,
