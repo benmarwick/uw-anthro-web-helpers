@@ -1304,7 +1304,7 @@ Selected scope: **Option 1 (all) + Option 2 (all) + Option 3 (in-app help drawer
 8.  **In-App "How to do this" Help Drawer (MyAnthGrad, Roster, Release):**
     - Add a lightweight, zero-extra-read **"How to do this ?"** button/drawer in MyAnthGrad (`LaunchPage.html`), Roster (`RosterPage.html`), and Release (`ReviewRelease.html`) containing the exact plain-English numbered steps from `grad-students/README.md` (`A1`–`A7`, `Q1`–`Q5`) so non-technical staff never have to leave the portal to look up a workflow.
 
-### Part 3 — Curriculum Forecast Sync & Authenticated Live Verification (Items 4a + 4b)
+### Part 3 — Curriculum Forecast Sync & Authenticated Live Verification (Items 4a + 4b) — **DEPLOYED LIVE 2026-12-10 (`Curriculum Forecast @42` with `DOMAIN` access, `Sheets` v4, `CacheService` bootstrap & zero-CDN schedule renderer; live `@90`/`@72`/`@42` URLs opened in Chrome with `?timing=1`)**
 
 9.  **Sync `curriculum-forcast-public-page` to Apps Script:**
     - Push/deploy the Wave AW/AX updates already committed in `curriculum-forcast-public-page/` (zero-CDN CSS Grid/SVG schedule dashboard, `CacheService` inline bootstrap, pinned `appsscript.json`, internal `_` helper hardening) and verify the live public page and schedule dashboard.

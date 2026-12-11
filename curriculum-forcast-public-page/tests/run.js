@@ -733,7 +733,7 @@ console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');
   const manifest = JSON.parse(fs.readFileSync(path.join(DIR, 'appsscript.json'), 'utf8'));
   assert(Array.isArray(manifest.oauthScopes) && manifest.oauthScopes.includes('https://www.googleapis.com/auth/spreadsheets'), 'appsscript.json pins least-privilege scopes');
   assert(!manifest.oauthScopes.some(s => /drive|gmail|documents/i.test(s)), 'appsscript.json excludes unused Drive/Gmail/Docs scopes');
-  assert.strictEqual(manifest.webapp && manifest.webapp.access, 'ANYONE_ANONYMOUS');
+  assert.strictEqual(manifest.webapp && manifest.webapp.access, 'DOMAIN');
 
   // Internal helpers renamed with trailing _
   ['getGenEdMap_', 'getOptionsMap_', 'getMinutesFromMidnight_', 'daysOverlap_', 'timesOverlap_'].forEach(fn => {
