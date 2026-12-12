@@ -37,7 +37,7 @@ function cpComputeHoursSummary_(hoursObj, creditType, creditNumber) {
   (CP_CONFIG.HOURS_ROWS || []).forEach(function (row) {
     var n = parseInt(h[row.key], 10);
     if (isNaN(n) || n < 0) n = 0;
-    if (n > 15) n = 15;
+    if (n > 40) n = 40;
     if (row.instructional) instructional += n;
     else nonInstructional += n;
     if (n > 0) breakdown.push(row.label + ': ' + n + ' hr/wk');
@@ -92,7 +92,7 @@ function cpNormalizePayload_(raw) {
   var hours = {};
   (CP_CONFIG.HOURS_ROWS || []).forEach(function (row) {
     var n = parseInt(hoursIn[row.key], 10);
-    hours[row.key] = (isNaN(n) || n < 0) ? 0 : Math.min(15, n);
+    hours[row.key] = (isNaN(n) || n < 0) ? 0 : Math.min(40, n);
   });
   return {
     applicationType: cpStr_(p.applicationType),

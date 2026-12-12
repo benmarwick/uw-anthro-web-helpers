@@ -22,7 +22,7 @@
     .hours-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
     .hours-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border: 1px solid #E2E8EE; border-radius: 4px; background: #fff; }
     .hours-row label { margin: 0; font-weight: 500; font-size: 13px; }
-    .hours-row select { width: 72px; padding: 5px 6px; }
+    .hours-row input[type="number"] { width: 74px; padding: 5px 8px; text-align: center; }
     .step-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid #E2E8EE; }
     .cond-highlight { border-left: 3px solid #B7A57A; padding-left: 12px; background: #FDFBF5; border-radius: 0 4px 4px 0; }
     .checklist-box { margin-top: 10px; padding: 10px 14px; border: 1px solid #CFE0E6; border-radius: 5px; background: #F7FAFB; font-size: 12.5px; }
@@ -680,10 +680,9 @@
     function buildHoursGrid() {
       const grid = document.getElementById('hoursGrid');
       if (!grid) return;
-      const numOpts = Array.from({ length: 16 }, (_, i) => '<option value="' + i + '">' + i + '</option>').join('');
       grid.innerHTML = HOURS_ROWS.map(r =>
         '<div class="hours-row"><label for="hr_' + r.key + '">' + cpEsc(r.label) + '</label>' +
-        '<select id="hr_' + r.key + '" onchange="updateHoursCalc()">' + numOpts + '</select></div>'
+        '<input type="number" id="hr_' + r.key + '" min="0" max="40" step="1" inputmode="numeric" value="0" placeholder="0" oninput="updateHoursCalc()" onfocus="if(this.value===\'0\')this.select()" onblur="this.value=Math.max(0,Math.min(40,parseInt(this.value,10)||0));updateHoursCalc()"></div>'
       ).join('');
     }
 
