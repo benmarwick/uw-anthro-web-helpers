@@ -320,9 +320,15 @@ test('CP-9: Auto-save hooks and Option 1/2 suggestion engines (Q6, Q13, Q17) wor
   assert.ok(scaffold.includes('Social Sciences (SSc)') && scaffold.includes('Reasoning (RSN)'), 'Scaffold must name every selected Gen Ed');
   assert.ok(scaffold.includes('50%'), 'Scaffold must cite UW 50% content requirement');
 
+  // Q12: General Education matcher (grad -> None; undergrad -> <=2 AOIs)
+  const gradGe = ctx.cpSuggestGenEd_('ARCHY', '512', 'Seminar in Spatial Archaeology', 'Graduate seminar');
+  assert.deepStrictEqual(Array.from(gradGe.genEd), ['None'], '500-level course should suggest None');
+  const ugGe = ctx.cpSuggestGenEd_('ARCHY', '312', 'Archaeology of Food and Farming', 'Examines human cultural foodways, ecology, biotechnology, and food sovereignty');
+  assert.ok(ugGe.genEd.includes('Social Sciences (SSc)'), 'Should suggest SSc for food/farming archaeology');
+
   // Auto-save & AI UI markers in ApplyPage.html
   const applySrc = fs.readFileSync(path.join(appDir, 'ApplyPage.html'), 'utf8');
-  ['scheduleAutoSave', 'triggerServerAutoSave', 'restoreLocalDraft', 'refreshInstantAbbrevChips', 'runInstantAnthroOptions', 'insertGenEdStarter', 'requestAiSuggestion'].forEach(sym => {
+  ['scheduleAutoSave', 'triggerServerAutoSave', 'restoreLocalDraft', 'refreshInstantAbbrevChips', 'runInstantGenEd', 'runInstantAnthroOptions', 'insertGenEdStarter', 'requestAiSuggestion', 'cp-spin', 'ai-link', 'btnAiGenEdPick', 'data-counter-target="cnt_abbrevTitle"', 'data-counter-target="cnt_genEdJustification"'].forEach(sym => {
     assert.ok(applySrc.includes(sym), 'ApplyPage.html must include ' + sym);
   });
 });

@@ -31,13 +31,24 @@
     .checklist-box li { margin: 4px 0; }
     .save-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; font-size: 12.5px; color: var(--cp-muted); }
     .restore-banner { background: #F3EFFA; border: 1px solid #D4C5EE; border-left: 4px solid var(--cp-purple); border-radius: 5px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .assist-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
-    .assist-lbl { font-size: 11.5px; color: var(--cp-muted); font-weight: 600; }
-    .assist-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; border: 1px solid #B7D5DF; background: #F2F8FA; color: var(--cp-teal); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .assist-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+    .assist-lbl { font-size: 11px; color: var(--cp-muted); font-weight: 500; opacity: 0.8; }
+    .assist-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 99px; border: 1px solid #C9DCE3; background: #F5FAFC; color: var(--cp-teal); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; font-weight: 600; cursor: pointer; }
     .assist-chip:hover { background: var(--cp-teal); color: #fff; border-color: var(--cp-teal); }
-    .btn.ai { background: #F5F1FC; color: var(--cp-purple); border-color: #C9B7E8; }
-    .btn.ai:hover:not(:disabled) { background: #EAE1FA; color: #361E63; }
-    .assist-note { margin-top: 7px; padding: 8px 11px; border-radius: 4px; background: #F5F1FC; border: 1px solid #DCD0F2; font-size: 12.5px; color: #361E63; display: none; }
+    .field-meta-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 3px; }
+    .field-meta-row.right-only { justify-content: flex-end; }
+    .field-meta-row .uw-char-counter { margin-top: 0; }
+    .field-meta-links { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: #6B7280; opacity: 0.72; transition: opacity 0.15s ease; }
+    .field-meta-links:hover, .field-meta-links:focus-within { opacity: 1; }
+    .ai-link { background: none; border: 0; padding: 0; margin: 0; font-family: inherit; font-size: 11px; font-weight: 500; color: #6B7280; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; transition: color 0.15s ease; }
+    .ai-link:hover:not(:disabled) { color: var(--cp-teal); text-decoration: underline; }
+    .ai-link.is-ai { color: #6B5B8A; }
+    .ai-link.is-ai:hover:not(:disabled) { color: var(--cp-purple); text-decoration: underline; }
+    .ai-link:disabled { cursor: wait; opacity: 0.9; }
+    .ai-sep { color: #CBD5E1; user-select: none; }
+    @keyframes cpSpin { to { transform: rotate(360deg); } }
+    .cp-spin { display: inline-block; width: 10px; height: 10px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: cpSpin 0.65s linear infinite; vertical-align: -1px; flex-shrink: 0; }
+    .assist-note { margin-top: 6px; padding: 8px 11px; border-radius: 4px; background: #F7F5FC; border: 1px solid #E1D8F3; font-size: 12px; color: #361E63; display: none; }
     .confirm-card { background: var(--cp-ok-bg); border: 1px solid #B6DFC8; border-left: 4px solid var(--cp-ok); border-radius: 6px; padding: 18px 20px; display: none; }
     .confirm-card h2 { color: var(--cp-ok); margin: 0 0 8px; }
   </style>
@@ -167,11 +178,16 @@
               <div class="q-help">
                 Prints directly on students' official UW transcripts (maximum 20 characters including spaces, e.g., <code>PRIN BIOLOGCL ANTH</code>). Include spaces between words, keep it understandable to outside institutions, and use only words or abbreviations already featured in your full title above.
               </div>
-              <input type="text" id="f_abbrevTitle" maxlength="20" data-counter="1" placeholder="e.g., PRIN BIOLOGCL ANTH" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+              <input type="text" id="f_abbrevTitle" maxlength="20" data-counter="1" data-counter-target="cnt_abbrevTitle" placeholder="e.g., PRIN BIOLOGCL ANTH" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()">
+              <div class="field-meta-row no-print">
+                <span class="field-meta-links">
+                  <button type="button" class="ai-link is-ai cp-ai-btn" id="btnAiAbbrev" style="display:none" onclick="requestAiSuggestion('abbrevTitle', this)">Suggest with AI</button>
+                </span>
+                <span id="cnt_abbrevTitle"></span>
+              </div>
               <div class="assist-bar no-print" id="abbrevAssistBar">
                 <span class="assist-lbl" id="abbrevChipsLabel" style="display:none">Suggestions:</span>
                 <span id="abbrevChips" style="display:inline-flex;gap:5px;flex-wrap:wrap"></span>
-                <button type="button" class="btn ai sm cp-ai-btn" id="btnAiAbbrev" style="display:none" onclick="requestAiSuggestion('abbrevTitle', this)">Suggest with AI</button>
               </div>
               <div class="q-err" id="err_abbrevTitle"></div>
             </div>
@@ -252,6 +268,14 @@
               </div>
             </div>
             <div class="opt-list" id="opts_genEd"></div>
+            <div class="field-meta-row right-only no-print">
+              <span class="field-meta-links">
+                <button type="button" class="ai-link" onclick="runInstantGenEd()">Suggest from title &amp; description</button>
+                <span class="ai-sep cp-ai-sep" style="display:none">&middot;</span>
+                <button type="button" class="ai-link is-ai cp-ai-btn" id="btnAiGenEdPick" style="display:none" onclick="requestAiSuggestion('genEd', this)">Suggest with AI</button>
+              </span>
+            </div>
+            <div id="genEdAssistNote" class="assist-note no-print"></div>
             <div id="warn_aoiMax" class="q-warn" style="display:none">A UW course can hold at most two Areas of Inquiry (A&amp;H, SSc, NSc).</div>
             <div class="q-err" id="err_genEd"></div>
           </div>
@@ -264,12 +288,15 @@
                 <a target="_blank" rel="noopener noreferrer" href="https://anthropology.washington.edu/undergraduate-programs">UW Anthropology Options &#8599;</a>
               </div>
             </div>
-            <div class="assist-bar no-print" style="margin-bottom:7px">
-              <button type="button" class="btn secondary sm" onclick="runInstantAnthroOptions()">Suggest Options from Title &amp; Description</button>
-              <button type="button" class="btn ai sm cp-ai-btn" id="btnAiOptions" style="display:none" onclick="requestAiSuggestion('anthroOptions', this)">Suggest with AI</button>
+            <div class="opt-list" id="opts_anthroOptions"></div>
+            <div class="field-meta-row right-only no-print">
+              <span class="field-meta-links">
+                <button type="button" class="ai-link" onclick="runInstantAnthroOptions()">Suggest from title &amp; description</button>
+                <span class="ai-sep cp-ai-sep" style="display:none">&middot;</span>
+                <button type="button" class="ai-link is-ai cp-ai-btn" id="btnAiOptions" style="display:none" onclick="requestAiSuggestion('anthroOptions', this)">Suggest with AI</button>
+              </span>
             </div>
             <div id="anthroOptionsAssistNote" class="assist-note no-print"></div>
-            <div class="opt-list" id="opts_anthroOptions"></div>
             <div class="q-err" id="err_anthroOptions"></div>
           </div>
 
@@ -326,11 +353,15 @@
                 <a target="_blank" rel="noopener noreferrer" href="https://www.washington.edu/uaa/advising/degree-overview/general-education/">UW General Education Overview &#8599;</a>
               </div>
             </div>
-            <div class="assist-bar no-print" style="margin-bottom:7px">
-              <button type="button" class="btn secondary sm" onclick="insertGenEdStarter()">Insert UW Starter Draft</button>
-              <button type="button" class="btn ai sm cp-ai-btn" id="btnAiGenEd" style="display:none" onclick="requestAiSuggestion('genEdJustification', this)">Draft with AI</button>
+            <textarea id="f_genEdJustification" rows="4" maxlength="4000" data-counter-target="cnt_genEdJustification" placeholder="Substantive justification for each requested General Education designation (leave blank if None)..."></textarea>
+            <div class="field-meta-row no-print">
+              <span class="field-meta-links">
+                <button type="button" class="ai-link" onclick="insertGenEdStarter()">Insert starter draft</button>
+                <span class="ai-sep cp-ai-sep" style="display:none">&middot;</span>
+                <button type="button" class="ai-link is-ai cp-ai-btn" id="btnAiGenEd" style="display:none" onclick="requestAiSuggestion('genEdJustification', this)">Suggest with AI</button>
+              </span>
+              <span id="cnt_genEdJustification"></span>
             </div>
-            <textarea id="f_genEdJustification" rows="4" maxlength="4000" placeholder="Substantive justification for each requested General Education designation (leave blank if None)..."></textarea>
             <div class="q-err" id="err_genEdJustification"></div>
           </div>
 
@@ -1015,6 +1046,7 @@
     let LOCAL_SAVE_TIMER = null;
     let SERVER_SAVE_TIMER = null;
     let LAST_SUGGESTED_OPTIONS = [];
+    let LAST_SUGGESTED_GENED = [];
 
     function localBackupKey() {
       return 'cp_draft_v1_' + (ACTIVE_PROPOSAL_ID || 'new');
@@ -1283,6 +1315,54 @@
       cpToast('Applied suggested Anthropology Option(s).', 'ok');
     }
 
+    function renderGenEdSuggestion(list, rationale, tag) {
+      LAST_SUGGESTED_GENED = Array.isArray(list) ? list : [];
+      const box = document.getElementById('genEdAssistNote');
+      if (!box) return;
+      box.innerHTML = '<strong>' + cpEsc(tag || 'Suggested General Education') + ':</strong> ' +
+        cpEsc(LAST_SUGGESTED_GENED.join(', ')) +
+        (rationale ? ('<div style="margin-top:3px;color:#4B5563">' + cpEsc(rationale) + '</div>') : '') +
+        (LAST_SUGGESTED_GENED.length ? '<div style="margin-top:6px"><button type="button" class="btn sm" onclick="applySuggestedGenEd()">Check Suggested Requirement(s)</button></div>' : '');
+      box.style.display = 'block';
+    }
+
+    function runInstantGenEd() {
+      const p = collectPayload();
+      const numMatch = String(p.courseNumber || '').match(/\d+/);
+      const level = numMatch ? parseInt(numMatch[0], 10) : 0;
+      if (level >= 500) {
+        renderGenEdSuggestion(['None'], '500-level graduate courses normally select None for undergraduate General Education requirements.', 'Instant suggestion');
+        return;
+      }
+      const pre = String(p.coursePrefix || '').toUpperCase();
+      const text = (' ' + p.courseTitle + ' ' + p.catalogDescription + ' ').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+      if (text.trim().length < 3) {
+        cpToast('Enter a Course Title (Step 1) and Catalog Description (Q8) first.', 'warn');
+        return;
+      }
+      const aoiScores = [
+        { label: 'Social Sciences (SSc)', score: (pre === 'ANTH' || pre === 'ARCHY' ? 1 : 0) + ['social','society','culture','cultural','political','economic','economy','ethnography','archaeology','archaeological','community','global','globalization','migration','inequality','policy','institution','farming','food','sovereignty','anthropology','human','urban','state','history'].filter(k => text.indexOf(' ' + k + ' ') !== -1).length },
+        { label: 'Natural Sciences (NSc)', score: (pre === 'BIO A' ? 2 : 0) + ['biology','biological','evolution','evolutionary','genetics','genomics','gmo','biotechnology','ecology','ecological','climate','osteology','primate','primates','immunology','physiology','anatomy','laboratory','lab','isotope','geoarchaeology','zooarchaeology','paleoethnobotany','fossil','scientific','biomedical','nutrition','disease'].filter(k => text.indexOf(' ' + k + ' ') !== -1).length },
+        { label: 'Arts & Humanities (A&H)', score: ['art','arts','literature','visual','film','music','aesthetics','philosophy','ethics','religion','heritage','museum','narrative','performance','language','poetics','media'].filter(k => text.indexOf(' ' + k + ' ') !== -1).length }
+      ].filter(a => a.score >= 2).sort((a, b) => b.score - a.score);
+      const out = aoiScores.slice(0, 2).map(a => a.label);
+      if (['quantitative','statistics','statistical','gis','spatial','computational','modeling','data','python','programming','probability','demography','biodemography'].some(k => text.indexOf(' ' + k + ' ') !== -1)) out.push('Reasoning (RSN)');
+      if (['diversity','indigenous','race','racial','gender','colonialism','decolonizing','inequality','justice','sovereignty','marginalized','power','identity','tribe','tribal','diaspora'].some(k => text.indexOf(' ' + k + ' ') !== -1)) out.push('Diversity (DIV)');
+      if (['writing intensive','revision','drafting','essays','research paper'].some(k => text.indexOf(k) !== -1)) out.push('Writing (W)');
+      if (!out.length) out.push('Social Sciences (SSc)');
+      renderGenEdSuggestion(out, 'Based on your title and catalog description; verify each Area of Inquiry covers ≥50% of your syllabus.', 'Instant suggestion');
+    }
+
+    function applySuggestedGenEd() {
+      if (!LAST_SUGGESTED_GENED.length) return;
+      document.querySelectorAll('input[name="f_genEd"]').forEach(i => {
+        i.checked = LAST_SUGGESTED_GENED.indexOf(i.value) !== -1;
+      });
+      updateConditionalBlocks();
+      scheduleAutoSave();
+      cpToast('Applied suggested General Education requirement(s).', 'ok');
+    }
+
     function insertGenEdStarter() {
       const p = collectPayload();
       const ge = (p.genEd || []).filter(v => v && v !== 'None');
@@ -1324,7 +1404,7 @@
       if (target === 'abbrevTitle' && !p.courseTitle.trim()) {
         cpToast('Enter a Course Title (Q5) first.', 'warn'); return;
       }
-      if (target === 'anthroOptions' && !p.courseTitle.trim() && !p.catalogDescription.trim()) {
+      if ((target === 'anthroOptions' || target === 'genEd') && !p.courseTitle.trim() && !p.catalogDescription.trim()) {
         cpToast('Enter a Course Title and Catalog Description first.', 'warn'); return;
       }
       if (target === 'genEdJustification') {
@@ -1334,7 +1414,7 @@
         if (el && el.value.trim() && !confirm('Replace your current text in Question 17 with an AI-generated draft?')) return;
       }
       const orig = btn ? btn.textContent : '';
-      if (btn) { btn.disabled = true; btn.textContent = 'Thinking...'; }
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="cp-spin" aria-hidden="true"></span>Thinking...'; }
       google.script.run
         .withSuccessHandler(res => {
           if (btn) { btn.disabled = false; btn.textContent = orig; }
@@ -1347,6 +1427,8 @@
           if (target === 'abbrevTitle') {
             renderAbbrevChips(res.candidates || [], tag);
             cpToast('Click any suggested title chip to insert it.', 'ok');
+          } else if (target === 'genEd') {
+            renderGenEdSuggestion(res.genEd || [], res.rationale || '', res.source === 'gemini' ? 'AI suggestion (Gemini)' : 'Built-in suggestion');
           } else if (target === 'anthroOptions') {
             renderAnthroOptionsSuggestion(res.options || [], res.rationale || '', res.source === 'gemini' ? 'AI suggestion (Gemini)' : 'Built-in suggestion');
           } else if (target === 'genEdJustification' && res.draft) {
@@ -1407,6 +1489,7 @@
         if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
         if (d.aiEnabled) {
           document.querySelectorAll('.cp-ai-btn').forEach(b => { b.style.display = 'inline-flex'; });
+          document.querySelectorAll('.cp-ai-sep').forEach(s => { s.style.display = 'inline'; });
         }
         if (d.existingProposal) {
           ACTIVE_PROPOSAL_ID = d.existingProposal.Proposal_ID;

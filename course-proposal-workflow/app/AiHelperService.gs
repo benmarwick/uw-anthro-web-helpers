@@ -327,6 +327,70 @@ function cpSuggestAnthroOptions_(coursePrefix, courseTitle, catalogDescription) 
   };
 }
 
+function cpSuggestGenEd_(coursePrefix, courseNumber, courseTitle, catalogDescription) {
+  var pre = String(coursePrefix || '').trim().toUpperCase();
+  var numMatch = String(courseNumber || '').match(/\d+/);
+  var level = numMatch ? parseInt(numMatch[0], 10) : 0;
+  if (level >= 500) {
+    return {
+      genEd: ['None'],
+      rationale: '500-level graduate courses normally select None for undergraduate General Education requirements.'
+    };
+  }
+  var text = (' ' + String(courseTitle || '') + ' ' + String(catalogDescription || '') + ' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  var out = [];
+  var reasons = [];
+  var aoiScores = [
+    {
+      label: 'Social Sciences (SSc)',
+      score: (pre === 'ANTH' || pre === 'ARCHY' ? 1 : 0) +
+        ['social', 'society', 'culture', 'cultural', 'political', 'economic', 'economy', 'ethnography', 'archaeology', 'archaeological', 'community', 'global', 'globalization', 'migration', 'inequality', 'policy', 'institution', 'farming', 'food', 'sovereignty', 'anthropology', 'human', 'urban', 'state', 'history'].filter(function (k) { return text.indexOf(' ' + k + ' ') !== -1; }).length
+    },
+    {
+      label: 'Natural Sciences (NSc)',
+      score: (pre === 'BIO A' ? 2 : 0) +
+        ['biology', 'biological', 'evolution', 'evolutionary', 'genetics', 'genomics', 'gmo', 'biotechnology', 'ecology', 'ecological', 'climate', 'osteology', 'primate', 'primates', 'immunology', 'physiology', 'anatomy', 'laboratory', 'lab', 'isotope', 'geoarchaeology', 'zooarchaeology', 'paleoethnobotany', 'fossil', 'scientific', 'biomedical', 'nutrition', 'disease'].filter(function (k) { return text.indexOf(' ' + k + ' ') !== -1; }).length
+    },
+    {
+      label: 'Arts & Humanities (A&H)',
+      score: ['art', 'arts', 'literature', 'visual', 'film', 'music', 'aesthetics', 'philosophy', 'ethics', 'religion', 'heritage', 'museum', 'narrative', 'performance', 'language', 'poetics', 'media'].filter(function (k) { return text.indexOf(' ' + k + ' ') !== -1; }).length
+    }
+  ].filter(function (a) { return a.score >= 2; }).sort(function (a, b) { return b.score - a.score; });
+
+  aoiScores.slice(0, 2).forEach(function (a) {
+    out.push(a.label);
+    reasons.push(a.label);
+  });
+
+  if (['quantitative', 'statistics', 'statistical', 'gis', 'spatial', 'computational', 'modeling', 'data', 'python', 'programming', 'probability', 'demography', 'biodemography'].some(function (k) { return text.indexOf(' ' + k + ' ') !== -1; })) {
+    out.push('Reasoning (RSN)');
+    reasons.push('RSN (quantitative/computational focus)');
+  }
+  if (['diversity', 'indigenous', 'race', 'racial', 'gender', 'colonialism', 'decolonizing', 'inequality', 'justice', 'sovereignty', 'marginalized', 'power', 'identity', 'tribe', 'tribal', 'diaspora'].some(function (k) { return text.indexOf(' ' + k + ' ') !== -1; })) {
+    out.push('Diversity (DIV)');
+    reasons.push('DIV (sociocultural diversity/power focus)');
+  }
+  if (['writing intensive', 'revision', 'drafting', 'essays', 'research paper'].some(function (k) { return text.indexOf(k) !== -1; })) {
+    out.push('Writing (W)');
+    reasons.push('W (writing-intensive components)');
+  }
+
+  if (!out.length) {
+    return {
+      genEd: ['Social Sciences (SSc)'],
+      rationale: 'Default Anthropology undergraduate fit is Social Sciences (SSc); adjust based on which areas represent ≥50% of your syllabus.'
+    };
+  }
+  return {
+    genEd: out,
+    rationale: 'Suggested based on your title and catalog description: ' + reasons.join(', ') + '. Confirm each requested Area of Inquiry covers ≥50% of course content.'
+  };
+}
+
 function cpBuildGenEdScaffold_(payload) {
   var p = payload || {};
   var ge = Array.isArray(p.genEd) ? p.genEd.filter(function (v) { return v && v !== 'None'; }) : [];
@@ -608,6 +672,44 @@ function suggestCourseProposalField(req) {
       return { ok: true, source: 'gemini', candidates: cleanList.slice(0, 3) };
     }
 
+    if (target === 'genEd') {
+      if (!title && !desc) return { ok: false, error: 'Enter a Course Title or Catalog Description first.' };
+      var validGe = CP_CONFIG.OPTIONS.genEd;
+      var aoiSet = CP_CONFIG.OPTIONS.areasOfInquiry;
+      var promptGe = [
+        'You are advising a University of Washington Department of Anthropology instructor on Question 12 (General Education Requirements) under UW UCGE rules.',
+        'Allowed labels (return ONLY exact strings from this list):',
+        validGe.map(function (o) { return '- ' + o; }).join('\n'),
+        'Strict UW rules:',
+        '- If course number is 500 or higher (graduate), return ["None"].',
+        '- Select AT MOST TWO Areas of Inquiry (Arts & Humanities (A&H), Social Sciences (SSc), Natural Sciences (NSc)), and only when >=50% of course content fits.',
+        '- Only include Reasoning (RSN), Diversity (DIV), or Writing (W) if strongly supported by the title/description.',
+        '- "None" is mutually exclusive with all other selections.',
+        'Course prefix: ' + (prefix || '(not chosen)'),
+        'Course number: ' + (num || '(not chosen)'),
+        'Course title: ' + (title || '(blank)'),
+        'Catalog description: ' + (desc || '(blank)'),
+        'Give a concise 1-2 sentence rationale.',
+        'Return strict JSON only: {"genEd": ["..."], "rationale": "..."}'
+      ].join('\n');
+      var resGe = cpCallGeminiJson_(promptGe);
+      var rawGe = (Array.isArray(resGe.genEd) ? resGe.genEd : []).filter(function (v) { return validGe.indexOf(v) !== -1; });
+      if (rawGe.indexOf('None') !== -1 && rawGe.length > 1) rawGe = rawGe.filter(function (v) { return v !== 'None'; });
+      var aoiSeen = 0;
+      var cleanGe = [];
+      rawGe.forEach(function (v) {
+        if (cleanGe.indexOf(v) !== -1) return;
+        if (aoiSet.indexOf(v) !== -1) {
+          if (aoiSeen >= 2) return;
+          aoiSeen++;
+        }
+        cleanGe.push(v);
+      });
+      if (!cleanGe.length) cleanGe = cpSuggestGenEd_(prefix, num, title, desc).genEd;
+      cpAudit_(email, 'AI_SUGGEST', '', '', '', { target: 'genEd' });
+      return { ok: true, source: 'gemini', genEd: cleanGe, rationale: String(resGe.rationale || '').trim().slice(0, 420) };
+    }
+
     if (target === 'anthroOptions') {
       if (!title && !desc) return { ok: false, error: 'Enter a Course Title or Catalog Description first.' };
       var validOpts = CP_CONFIG.OPTIONS.anthroOptions;
@@ -659,6 +761,10 @@ function suggestCourseProposalField(req) {
     if (target === 'abbrevTitle') {
       return { ok: true, source: 'builtin_fallback', warning: err.message, candidates: cpSuggestAbbrevTitles_(title) };
     }
+    if (target === 'genEd') {
+      var fbGe = cpSuggestGenEd_(prefix, num, title, desc);
+      return { ok: true, source: 'builtin_fallback', warning: err.message, genEd: fbGe.genEd, rationale: fbGe.rationale };
+    }
     if (target === 'anthroOptions') {
       var fb = cpSuggestAnthroOptions_(prefix, title, desc);
       return { ok: true, source: 'builtin_fallback', warning: err.message, options: fb.options, rationale: fb.rationale };
@@ -674,6 +780,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     cpSanitizeAbbrevCandidate_: cpSanitizeAbbrevCandidate_,
     cpSuggestAbbrevTitles_: cpSuggestAbbrevTitles_,
+    cpSuggestGenEd_: cpSuggestGenEd_,
     cpSuggestAnthroOptions_: cpSuggestAnthroOptions_,
     cpBuildGenEdScaffold_: cpBuildGenEdScaffold_
   };

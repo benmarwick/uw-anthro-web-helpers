@@ -235,7 +235,10 @@ function getCpSharedScript_() {
       'window.cpInitCounters=function(root){' +
         '(root||document).querySelectorAll("textarea[maxlength],input[data-counter][maxlength]").forEach(function(el){' +
           'if(!el._cpCounter){' +
-            'var c=document.createElement("div");c.className="uw-char-counter";el.insertAdjacentElement("afterend",c);el._cpCounter=c;' +
+            'var c=document.createElement("div");c.className="uw-char-counter";' +
+            'var tgtId=el.getAttribute("data-counter-target");var tgt=tgtId?document.getElementById(tgtId):null;' +
+            'if(tgt){tgt.appendChild(c);}else{el.insertAdjacentElement("afterend",c);}' +
+            'el._cpCounter=c;' +
             'el.addEventListener("input",function(){window.cpUpdateCounter(el);});' +
             'el.addEventListener("focus",function(){window.cpUpdateCounter(el);});' +
             'el.addEventListener("blur",function(){window.cpUpdateCounter(el);});' +
