@@ -466,15 +466,23 @@ function cpCallGeminiJson_(promptText) {
   var cachedModel = '';
   try { if (cache) cachedModel = String(cache.get('CP_GEMINI_ACTIVE_MODEL') || '').trim(); } catch (_) {}
 
-  var body = {
-    contents: [{ role: 'user', parts: [{ text: String(promptText || '') }] }],
-    generationConfig: {
+  function buildPayload(disableThinking) {
+    var genCfg = {
       temperature: 0.3,
-      maxOutputTokens: 600,
+      maxOutputTokens: 1200,
       responseMimeType: 'application/json'
+    };
+    if (disableThinking) {
+      genCfg.thinkingConfig = { thinkingBudget: 0 };
     }
-  };
-  var payloadStr = JSON.stringify(body);
+    return JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: String(promptText || '') }] }],
+      generationConfig: genCfg
+    });
+  }
+
+  var fastPayloadStr = buildPayload(true);
+  var plainPayloadStr = buildPayload(false);
 
   function tryModel(modelName) {
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent';
@@ -482,10 +490,24 @@ function cpCallGeminiJson_(promptText) {
       method: 'post',
       contentType: 'application/json',
       headers: { 'x-goog-api-key': apiKey },
-      payload: payloadStr,
+      payload: fastPayloadStr,
       muteHttpExceptions: true
     });
-    return { code: resp.getResponseCode(), text: resp.getContentText() || '', model: modelName };
+    var code = resp.getResponseCode();
+    var text = resp.getContentText() || '';
+    // If this model doesn't support thinkingBudget: 0 (HTTP 400), retry without thinkingConfig
+    if (code === 400 && /thinking/i.test(text)) {
+      resp = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { 'x-goog-api-key': apiKey },
+        payload: plainPayloadStr,
+        muteHttpExceptions: true
+      });
+      code = resp.getResponseCode();
+      text = resp.getContentText() || '';
+    }
+    return { code: code, text: text, model: modelName };
   }
 
   var modelsToTry = [];
@@ -525,8 +547,9 @@ function cpCallGeminiJson_(promptText) {
   }
 
   var parsed = JSON.parse(lastRes.text);
-  var rawText = (((parsed.candidates || [])[0] || {}).content || {}).parts;
-  var outStr = (rawText && rawText[0] && rawText[0].text) ? String(rawText[0].text).trim() : '';
+  var parts = (((parsed.candidates || [])[0] || {}).content || {}).parts || [];
+  var answerParts = parts.filter(function (pt) { return pt && !pt.thought && pt.text; });
+  var outStr = answerParts.length ? answerParts.map(function (pt) { return String(pt.text); }).join('').trim() : '';
   if (!outStr) throw new Error('Empty AI response.');
   outStr = outStr.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
   return JSON.parse(outStr);
