@@ -245,6 +245,7 @@ function shimScript(fixtures) {
           'if(fn==="getReviewProposalData")return _ok(D.reviewData);' +
           'if(fn==="getQueueData")return _ok(D.queueData);' +
           'if(fn==="saveProposalDraft")return _ok({ok:true,proposalId:"CP-2027-001",status:"DRAFT",savedAt:new Date().toISOString(),syllabus:{fileName:"ARCHY_312_v2_syllabus.docx",fileUrl:"#demo-syllabus"}});' +
+          'if(fn==="deleteProposalDraft")return _ok({ok:true,proposalId:arg||"CP-2027-001"});' +
           'if(fn==="submitProposal")return _ok({ok:true,proposalId:"CP-2027-004",status:"SUBDISCIPLINE_REVIEW",statusLabel:"Sub-Discipline Review",version:1,coordinatorName:"Dr. Marcus Lee",coordinatorEmail:"marcus.lee@demo.example.edu",reviewUrl:"review.html",safeMode:true,emailSent:true,warnings:[]});' +
           'if(fn==="reviewProposalAction")return _ok({ok:true,proposalId:"CP-2027-001",status:(arg&&arg.action==="RETURN_FOR_REVISIONS"?"REVISIONS_REQUESTED":"FACULTY_VOTE"),statusLabel:"Demo Updated",version:3,diffs:[]});' +
           'if(fn==="sendManualProposalReminder")return _ok({ok:true,sent:true,safeMode:true,recipient:"demo@demo.example.edu"});' +

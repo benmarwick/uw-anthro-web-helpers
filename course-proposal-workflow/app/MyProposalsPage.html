@@ -54,61 +54,83 @@
       return 'pill review';
     }
 
-    google.script.run
-      .withSuccessHandler(d => {
-        if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
-        const items = Array.isArray(d.proposals) ? d.proposals : [];
-        const base = d.appUrl || '';
-        const drafts = items.filter(x => x.Status === 'DRAFT').length;
-        const rev = items.filter(x => x.Status === 'REVISIONS_REQUESTED').length;
-        const active = items.filter(x => ['SUBDISCIPLINE_REVIEW', 'CHAIR_REVIEW', 'FACULTY_VOTE', 'SUBMITTED_TO_UWCO'].indexOf(x.Status) !== -1).length;
-        const approved = items.filter(x => x.Status === 'APPROVED').length;
+    function deleteDraft(pid, label, btn) {
+      if (!confirm('Delete draft ' + pid + (label ? (' (' + label + ')') : '') + '? This permanently removes the unsubmitted draft.')) return;
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Deleting...'; }
+      google.script.run
+        .withSuccessHandler(() => {
+          try { localStorage.removeItem('cp_draft_v1_' + pid); } catch (_) {}
+          cpToast('Draft ' + pid + ' deleted.', 'ok');
+          loadMyProposals();
+        })
+        .withFailureHandler(err => {
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          cpToast(err && err.message ? err.message : 'Could not delete draft.', 'bad');
+        })
+        .deleteProposalDraft(pid);
+    }
 
-        const kpi = document.getElementById('kpiRow');
-        kpi.style.display = 'grid';
-        kpi.innerHTML =
-          '<div class="kpi"><div class="num">' + drafts + '</div><div class="lbl">Saved Drafts</div></div>' +
-          '<div class="kpi"><div class="num">' + rev + '</div><div class="lbl">Needs Your Revision</div></div>' +
-          '<div class="kpi"><div class="num">' + active + '</div><div class="lbl">In Committee Review</div></div>' +
-          '<div class="kpi"><div class="num">' + approved + '</div><div class="lbl">Approved</div></div>';
+    function loadMyProposals() {
+      google.script.run
+        .withSuccessHandler(d => {
+          if (d.safeMode) document.getElementById('safeModeBar').style.display = 'block';
+          const items = Array.isArray(d.proposals) ? d.proposals : [];
+          const base = d.appUrl || '';
+          const drafts = items.filter(x => x.Status === 'DRAFT').length;
+          const rev = items.filter(x => x.Status === 'REVISIONS_REQUESTED').length;
+          const active = items.filter(x => ['SUBDISCIPLINE_REVIEW', 'CHAIR_REVIEW', 'FACULTY_VOTE', 'SUBMITTED_TO_UWCO'].indexOf(x.Status) !== -1).length;
+          const approved = items.filter(x => x.Status === 'APPROVED').length;
 
-        const root = document.getElementById('listRoot');
-        if (!items.length) {
-          root.innerHTML = '<h2 style="margin-top:0">No proposals yet</h2>' +
-            '<p class="muted">You have not started or submitted a course proposal under <strong>' + cpEsc(d.viewerEmail) + '</strong>.</p>' +
-            '<a class="btn" target="_top" href="' + cpEsc(base + '?view=apply') + '">Start a Course Proposal &rarr;</a>';
-          return;
-        }
-        root.className = '';
-        root.innerHTML = items.map(p => {
-          const cardCls = p.Status === 'REVISIONS_REQUESTED' ? 'prop-card is-rev' : (p.Status === 'APPROVED' ? 'prop-card is-ok' : 'prop-card');
-          const code = [p.Course_Prefix, p.Course_Number].filter(Boolean).join(' ') || 'Untitled Course';
-          const editHref = base + '?view=apply&id=' + encodeURIComponent(p.Proposal_ID);
-          const revHref = base + '?view=review&id=' + encodeURIComponent(p.Proposal_ID);
-          return '<article class="' + cardCls + '">' +
-            '<div class="prop-head">' +
-              '<div>' +
-                '<h2 class="prop-title">' + cpEsc(code) + (p.Course_Title ? (': ' + cpEsc(p.Course_Title)) : '') + '</h2>' +
-                '<div class="prop-meta">' + cpEsc(p.Proposal_ID) + ' &middot; ' + cpEsc(p.Application_Type || 'Draft') +
-                  (p.Effective_Quarter ? (' &middot; Target: ' + cpEsc(p.Effective_Quarter)) : '') +
-                  ' &middot; v' + cpEsc(p.Current_Version) + ' &middot; Updated ' + cpEsc(cpFormatDate(p.Updated_At)) + '</div>' +
+          const kpi = document.getElementById('kpiRow');
+          kpi.style.display = 'grid';
+          kpi.innerHTML =
+            '<div class="kpi"><div class="num">' + drafts + '</div><div class="lbl">Saved Drafts</div></div>' +
+            '<div class="kpi"><div class="num">' + rev + '</div><div class="lbl">Needs Your Revision</div></div>' +
+            '<div class="kpi"><div class="num">' + active + '</div><div class="lbl">In Committee Review</div></div>' +
+            '<div class="kpi"><div class="num">' + approved + '</div><div class="lbl">Approved</div></div>';
+
+          const root = document.getElementById('listRoot');
+          if (!items.length) {
+            root.className = 'card';
+            root.innerHTML = '<h2 style="margin-top:0">No proposals yet</h2>' +
+              '<p class="muted">You have not started or submitted a course proposal under <strong>' + cpEsc(d.viewerEmail) + '</strong>.</p>' +
+              '<a class="btn" target="_top" href="' + cpEsc(base + '?view=apply') + '">Start a Course Proposal &rarr;</a>';
+            return;
+          }
+          root.className = '';
+          root.innerHTML = items.map(p => {
+            const cardCls = p.Status === 'REVISIONS_REQUESTED' ? 'prop-card is-rev' : (p.Status === 'APPROVED' ? 'prop-card is-ok' : 'prop-card');
+            const code = [p.Course_Prefix, p.Course_Number].filter(Boolean).join(' ') || 'Untitled Course';
+            const editHref = base + '?view=apply&id=' + encodeURIComponent(p.Proposal_ID);
+            const revHref = base + '?view=review&id=' + encodeURIComponent(p.Proposal_ID);
+            return '<article class="' + cardCls + '">' +
+              '<div class="prop-head">' +
+                '<div>' +
+                  '<h2 class="prop-title">' + cpEsc(code) + (p.Course_Title ? (': ' + cpEsc(p.Course_Title)) : '') + '</h2>' +
+                  '<div class="prop-meta">' + cpEsc(p.Proposal_ID) + ' &middot; ' + cpEsc(p.Application_Type || 'Draft') +
+                    (p.Effective_Quarter ? (' &middot; Target: ' + cpEsc(p.Effective_Quarter)) : '') +
+                    ' &middot; v' + cpEsc(p.Current_Version) + ' &middot; Updated ' + cpEsc(cpFormatDate(p.Updated_At)) + '</div>' +
+                '</div>' +
+                '<span class="' + pillClass(p.Status) + '">' + cpEsc(p.Status_Label) + '</span>' +
               '</div>' +
-              '<span class="' + pillClass(p.Status) + '">' + cpEsc(p.Status_Label) + '</span>' +
-            '</div>' +
-            (p.Last_Action_Note ? ('<div class="prop-note"><strong>Latest update:</strong> ' + cpEsc(p.Last_Action_Note) + '</div>') : '') +
-            '<div class="prop-actions no-print">' +
-              (p.canEdit ? ('<a class="btn sm" target="_top" href="' + cpEsc(editHref) + '">' + (p.Status === 'REVISIONS_REQUESTED' ? 'Revise &amp; Resubmit &rarr;' : 'Resume Draft &rarr;') + '</a>') : '') +
-              (p.Status !== 'DRAFT' ? ('<a class="btn secondary sm" target="_top" href="' + cpEsc(revHref) + '">View Details &amp; History</a>') : '') +
-              (p.Latest_Syllabus_Url ? ('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + cpEsc(p.Latest_Syllabus_Url) + '">Syllabus &#8599;</a>') : '') +
-            '</div>' +
-          '</article>';
-        }).join('');
-      })
-      .withFailureHandler(err => {
-        document.getElementById('listRoot').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
-          cpEsc(err && err.message ? err.message : 'Could not load proposals.') + '</div>';
-      })
-      .getMyProposalsData();
+              (p.Last_Action_Note ? ('<div class="prop-note"><strong>Latest update:</strong> ' + cpEsc(p.Last_Action_Note) + '</div>') : '') +
+              '<div class="prop-actions no-print">' +
+                (p.canEdit ? ('<a class="btn sm" target="_top" href="' + cpEsc(editHref) + '">' + (p.Status === 'REVISIONS_REQUESTED' ? 'Revise &amp; Resubmit &rarr;' : 'Resume Draft &rarr;') + '</a>') : '') +
+                (p.Status === 'DRAFT' ? ('<button type="button" class="btn danger sm" onclick="deleteDraft(\'' + cpEsc(p.Proposal_ID) + '\',\'' + cpEsc(p.Course_Title || code) + '\',this)">Delete Draft</button>') : '') +
+                (p.Status !== 'DRAFT' ? ('<a class="btn secondary sm" target="_top" href="' + cpEsc(revHref) + '">View Details &amp; History</a>') : '') +
+                (p.Latest_Syllabus_Url ? ('<a class="btn secondary sm" target="_blank" rel="noopener noreferrer" href="' + cpEsc(p.Latest_Syllabus_Url) + '">Syllabus &#8599;</a>') : '') +
+              '</div>' +
+            '</article>';
+          }).join('');
+        })
+        .withFailureHandler(err => {
+          document.getElementById('listRoot').innerHTML = '<div class="q-warn" style="background:var(--cp-bad-bg);border-color:#FECACA;color:var(--cp-bad)">' +
+            cpEsc(err && err.message ? err.message : 'Could not load proposals.') + '</div>';
+        })
+        .getMyProposalsData();
+    }
+    loadMyProposals();
   </script>
 </body>
 </html>

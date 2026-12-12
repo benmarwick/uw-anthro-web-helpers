@@ -96,9 +96,10 @@ function renderCpFooterHtml_(viewName, viewerEmail, privacyUrl, chairEmail) {
   var priv = cpSafeHref_(privacyUrl || CP_CONFIG.DEFAULT_SETTINGS.PRIVACY_URL);
   var ch = cpHtmlEsc_(chairEmail || 'bmarwick@uw.edu');
   return '<footer class="cp-footer no-print">' +
-    '<span>UW Anthropology Curriculum Workflow &middot; Private to UW Google Workspace &middot; Course catalog data only (optional AI drafting helper; zero student/FERPA data)</span>' +
+    '<div>UW Anthropology Curriculum Workflow &middot; Private to UW Google Workspace' +
     (priv ? (' &middot; <a href="' + cpHtmlEsc_(priv) + '" target="_blank" rel="noopener noreferrer">Privacy &amp; Access</a>') : '') +
-    ' &middot; <button type="button" class="cp-issue-btn" onclick="cpOpenIssueModal(\'' + cpHtmlEsc_(viewName || '') + '\')">Something not working? Report an issue</button>' +
+    ' &middot; <button type="button" class="cp-issue-btn" onclick="cpOpenIssueModal(\'' + cpHtmlEsc_(viewName || '') + '\')">Something not working? Report an issue</button></div>' +
+    '<div class="cp-footer-ai">Optional <strong>Suggest with AI</strong> links use Google Gemini (Flash) via a private department API key to draft suggestions for abbreviated titles, General Education requirements/justifications, and Anthropology options. Only the course title, prefix/number, catalog description, and Gen Ed checkboxes are sent when you click a link&mdash;never student/FERPA records or user emails. Always review AI suggestions before submitting.</div>' +
   '</footer>' +
   '<div id="cpIssueBackdrop" class="cp-modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="cpIssueTitle" onclick="if(event.target===this)cpCloseIssueModal()">' +
     '<div class="cp-modal">' +
@@ -189,6 +190,7 @@ function getCpSharedStyles_() {
     '.cp-toast{padding:10px 14px;border-radius:5px;background:#1F2933;color:#fff;font-size:13px;box-shadow:0 8px 22px rgba(15,23,42,.24);border-left:4px solid #B7A57A}' +
     '.cp-toast.ok{border-left-color:#34D399}.cp-toast.bad{border-left-color:#F87171}.cp-toast.warn{border-left-color:#FBBF24}' +
     '.cp-footer{max-width:1080px;margin:28px auto 18px;padding:12px 16px 0;border-top:1px solid #E2E8EE;text-align:center;font-size:12px;color:var(--cp-muted)}' +
+    '.cp-footer-ai{max-width:860px;margin:6px auto 0;font-size:11px;line-height:1.45;color:#6B7280;opacity:.9}' +
     '.cp-issue-btn{background:none;border:0;padding:0;color:var(--cp-teal);font-size:12px;cursor:pointer;text-decoration:underline;font-family:inherit}' +
     '.cp-modal-backdrop{display:none;position:fixed;inset:0;z-index:9980;background:rgba(15,23,42,.52);align-items:center;justify-content:center;padding:16px}' +
     '.cp-modal-backdrop.open{display:flex}' +

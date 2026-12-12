@@ -261,6 +261,41 @@ function saveProposalDraft(rawReq) {
   });
 }
 
+function deleteProposalDraft(proposalId) {
+  var email = cpAssertUwUser_();
+  var pid = String(proposalId || '').trim();
+  if (!pid) throw new Error('Missing Proposal ID.');
+  return cpWithLock_(function () {
+    var settings = cpGetSettings_();
+    var role = cpResolveUserRole_(email, settings);
+    var rows = cpReadTabObjects_(CP_CONFIG.TABS.PROPOSALS);
+    var row = rows.find(function (r) { return String(r.Proposal_ID || '').trim() === pid; });
+    if (!row) throw new Error('Draft "' + pid + '" was not found.');
+
+    var isOwner = String(row.Submitter_Email || '').trim().toLowerCase() === email;
+    if (!isOwner && !role.isChair) {
+      throw new Error('You can only delete your own drafts.');
+    }
+    if (String(row.Status || '') !== CP_CONFIG.STATUSES.DRAFT) {
+      throw new Error('Only unsubmitted drafts can be deleted. Submitted proposals can be withdrawn from the Review page.');
+    }
+
+    var fileId = String(row.Latest_Syllabus_File_ID || '').trim();
+    if (fileId && typeof DriveApp !== 'undefined' && DriveApp.getFileById) {
+      try { DriveApp.getFileById(fileId).setTrashed(true); } catch (_) {}
+    }
+
+    cpDeleteTabRowsByKey_(CP_CONFIG.TABS.PROPOSALS, 'Proposal_ID', pid);
+    cpDeleteTabRowsByKey_(CP_CONFIG.TABS.REVISIONS, 'Proposal_ID', pid);
+    cpAudit_(email, 'DRAFT_DELETED', pid, CP_CONFIG.STATUSES.DRAFT, 'DELETED', {
+      prefix: row.Course_Prefix || '',
+      number: row.Course_Number || '',
+      title: row.Course_Title || ''
+    });
+    return { ok: true, proposalId: pid };
+  });
+}
+
 function submitProposal(rawReq) {
   var email = cpAssertUwUser_();
   var req = rawReq || {};

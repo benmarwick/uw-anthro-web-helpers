@@ -328,9 +328,17 @@ test('CP-9: Auto-save hooks and Option 1/2 suggestion engines (Q6, Q13, Q17) wor
 
   // Auto-save & AI UI markers in ApplyPage.html
   const applySrc = fs.readFileSync(path.join(appDir, 'ApplyPage.html'), 'utf8');
-  ['scheduleAutoSave', 'triggerServerAutoSave', 'restoreLocalDraft', 'refreshInstantAbbrevChips', 'runInstantGenEd', 'runInstantAnthroOptions', 'insertGenEdStarter', 'requestAiSuggestion', 'cp-spin', 'ai-link', 'btnAiGenEdPick', 'data-counter-target="cnt_abbrevTitle"', 'data-counter-target="cnt_genEdJustification"'].forEach(sym => {
+  ['scheduleAutoSave', 'triggerServerAutoSave', 'restoreLocalDraft', 'refreshInstantAbbrevChips', 'runInstantGenEd', 'runInstantAnthroOptions', 'insertGenEdStarter', 'requestAiSuggestion', 'cp-spin', 'ai-link', 'btnAiGenEdPick', 'handleDeleteDraft', 'btnDeleteDraftTop', 'data-counter-target="cnt_abbrevTitle"', 'data-counter-target="cnt_genEdJustification"'].forEach(sym => {
     assert.ok(applySrc.includes(sym), 'ApplyPage.html must include ' + sym);
   });
+
+  // Draft deletion & detailed AI footer checks
+  assert.strictEqual(typeof ctx.deleteProposalDraft, 'function', 'deleteProposalDraft RPC must exist');
+  assert.strictEqual(typeof ctx.cpDeleteTabRowsByKey_, 'function', 'cpDeleteTabRowsByKey_ helper must exist');
+  const mySrc = fs.readFileSync(path.join(appDir, 'MyProposalsPage.html'), 'utf8');
+  assert.ok(mySrc.includes('deleteProposalDraft') && mySrc.includes('Delete Draft'), 'MyProposalsPage must expose Delete Draft button');
+  const footerHtml = ctx.renderCpFooterHtml_('apply', 'test@uw.edu', 'https://example.com', 'chair@uw.edu');
+  assert.ok(footerHtml.includes('Google Gemini') && footerHtml.includes('never student/FERPA records'), 'Footer must clearly explain Google Gemini AI usage and data scope');
 });
 
 console.log('');

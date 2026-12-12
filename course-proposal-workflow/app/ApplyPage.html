@@ -82,6 +82,7 @@
         <span id="saveStatus">Auto-save ready · saves automatically as you type</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn secondary sm" id="btnSaveDraftTop" onclick="handleSaveDraft(this)">Save Draft Now</button>
+          <button type="button" class="btn danger sm" id="btnDeleteDraftTop" style="display:none" onclick="handleDeleteDraft(this)">Delete Draft</button>
         </div>
       </div>
 
@@ -953,6 +954,7 @@
             IS_DIRTY = false;
             if (btn) { btn.disabled = false; btn.textContent = orig; }
             ACTIVE_PROPOSAL_ID = res.proposalId || ACTIVE_PROPOSAL_ID;
+            syncDeleteDraftVisibility();
             writeLocalDraftBackup();
             if (res.syllabus && res.syllabus.fileName) {
               EXISTING_SYLLABUS = res.syllabus;
@@ -1131,6 +1133,7 @@
           IS_SAVING = false;
           IS_DIRTY = false;
           if (res && res.proposalId) ACTIVE_PROPOSAL_ID = res.proposalId;
+          syncDeleteDraftVisibility();
           clearLocalDraftBackup();
           writeLocalDraftBackup();
           const st2 = document.getElementById('saveStatus');
@@ -1448,6 +1451,36 @@
         .suggestCourseProposalField({ target: target, payload: p });
     }
 
+    function syncDeleteDraftVisibility() {
+      const btn = document.getElementById('btnDeleteDraftTop');
+      if (!btn) return;
+      const isRevision = Boolean(FORM_META && FORM_META.existingProposal && FORM_META.existingProposal.Status === 'REVISIONS_REQUESTED');
+      btn.style.display = (ACTIVE_PROPOSAL_ID && !isRevision) ? 'inline-flex' : 'none';
+    }
+
+    function handleDeleteDraft(btn) {
+      if (!ACTIVE_PROPOSAL_ID) return;
+      if (!confirm('Delete draft ' + ACTIVE_PROPOSAL_ID + '? This permanently removes the unsubmitted draft.')) return;
+      const orig = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Deleting...'; }
+      if (SERVER_SAVE_TIMER) { clearTimeout(SERVER_SAVE_TIMER); SERVER_SAVE_TIMER = null; }
+      IS_SUBMITTING = true;
+      google.script.run
+        .withSuccessHandler(() => {
+          IS_DIRTY = false;
+          clearLocalDraftBackup();
+          cpToast('Draft ' + ACTIVE_PROPOSAL_ID + ' deleted.', 'ok');
+          const myUrl = (FORM_META && FORM_META.appUrl ? FORM_META.appUrl : '') + '?view=my-proposals';
+          try { window.top.location.href = myUrl; } catch (_) { window.location.href = myUrl; }
+        })
+        .withFailureHandler(err => {
+          IS_SUBMITTING = false;
+          if (btn) { btn.disabled = false; btn.textContent = orig; }
+          cpToast(err && err.message ? err.message : 'Could not delete draft.', 'bad');
+        })
+        .deleteProposalDraft(ACTIVE_PROPOSAL_ID);
+    }
+
     function renderExistingSyllabus() {
       const box = document.getElementById('existingSyllabusBox');
       if (!box) return;
@@ -1514,6 +1547,7 @@
           checkLocalDraftRestore();
         }
         if (d.payload) hydrateForm(d.payload);
+        syncDeleteDraftVisibility();
         refreshInstantAbbrevChips();
         updateRoutingBanner();
       })

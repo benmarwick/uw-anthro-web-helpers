@@ -215,6 +215,25 @@ function cpUpdateTabRowByKey_(tabName, keyCol, keyVal, updates) {
   return false;
 }
 
+function cpDeleteTabRowsByKey_(tabName, keyCol, keyVal) {
+  var sh = cpGetTab_(tabName);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  var vals = sh.getDataRange().getValues();
+  var hdr = vals[0].map(function (h) { return String(h || '').trim(); });
+  var keyIdx = hdr.indexOf(keyCol);
+  if (keyIdx === -1) return 0;
+  var target = String(keyVal || '').trim();
+  if (!target) return 0;
+  var deleted = 0;
+  for (var r = vals.length - 1; r >= 1; r--) {
+    if (String(vals[r][keyIdx] || '').trim() === target) {
+      sh.deleteRow(r + 1);
+      deleted++;
+    }
+  }
+  return deleted;
+}
+
 function cpGetSettings_() {
   var out = Object.assign({}, CP_CONFIG.DEFAULT_SETTINGS);
   try {
