@@ -93,7 +93,8 @@ function applyPlanningRules_(sheet, prefixes) {
 
   // E: course number.
   rng('E').setDataValidation(V().requireFormulaSatisfied('=OR(E2="",REGEXMATCH(TO_TEXT(E2),"^\\d{3}$"))')
-    .setAllowInvalid(false).setHelpText('Three digits, for example 203. Leave blank until the number is known; do not type 2xx.').build());
+    .setAllowInvalid(false).setHelpText('Three digits, for example 203. Leave blank until the number is known; do not type 2xx. ' +
+      'Blue: also planned the quarter before or after. Purple: also planned the academic year before or after. Both are reminders; leave them if the repeat is intended.').build());
 
   // G: credits (warning only, because ranges and CR/NC are allowed).
   rng('G').setDataValidation(V().requireFormulaSatisfied('=OR(G2="",REGEXMATCH(TO_TEXT(G2),"^(\\d+(\\.\\d)?(-\\d+)?|CR/NC)$"))')
@@ -147,7 +148,7 @@ function applyPlanningRules_(sheet, prefixes) {
     B: 'AU, WI or SP (choose from the dropdown). Summer is not supported.',
     C: 'The calendar year of the quarter: ' + y0 + ' for AU, ' + (y0 + 1) + ' for WI and SP. Choose the quarter first.',
     D: prefixes ? 'One of ' + prefixes.join(', ') + ' (choose from the dropdown).' : 'The prefix exactly as the UW catalog writes it, for example BIO A, with no extra spaces.',
-    E: 'Three digits, for example 203. Leave blank until the number is known (not 2xx).',
+    E: 'Three digits, for example 203. Leave blank until the number is known (not 2xx). A blue cell means the course is also planned the quarter before or after; purple means it is also planned in the academic year before or after. Both are reminders only: change nothing if the repeat is intended.',
     G: 'A number such as 5, a range such as 1-9, or CR/NC. Anything else is allowed but flagged.',
     J: 'The linked course with its prefix, for example LING 203 (not just 203). Anything else is allowed but flagged.',
     K: 'A whole number, for example 2. Readers go in a separate column, not here.',
@@ -167,7 +168,7 @@ function applyPlanningRules_(sheet, prefixes) {
   // Highlights: replace this file's rules, keep everyone else's. In these formulas and the checks above,
   // number tests sit inside IF(ISNUMBER(...)): Sheets evaluates every argument of AND and OR, and one
   // error (such as INT of "20/20") makes the whole rule fail even when another part is true.
-  const red = '#f4c7c3', yellow = '#fce8b2', orange = '#f9cb9c';
+  const red = '#f4c7c3', yellow = '#fce8b2', orange = '#f9cb9c', blue = '#c9daf8', purple = '#d9d2e9';
   const cf = function(range, formula, color) {
     return SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND(' + formula + ',' + RULE_MARK + ')')
       .setBackground(color).setRanges([sheet.getRange(range)]).build();
@@ -180,7 +181,11 @@ function applyPlanningRules_(sheet, prefixes) {
     cf('R2:S' + last, 'R2<>"",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
     cf('S2:S' + last, 'IF(AND(ISNUMBER($R2),ISNUMBER($S2)),MOD($S2,1)<=MOD($R2,1),FALSE)', red),
     cf('K2:K' + last, 'K2<>"",NOT(ISNUMBER(K2))', red),
-    cf('E2:F' + last, '$E2<>"",COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange)
+    cf('E2:F' + last, '$E2<>"",COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange),
+    // Reminders, not errors: the same course in the next or previous quarter (blue), or anywhere in the
+    // academic year before or after (purple). Listed after the duplicate rule, so orange wins on column E.
+    cf('E2:E' + last, repeatQuarterFormula_(y0), blue),
+    cf('E2:E' + last, repeatYearFormula_(y0), purple)
   ];
   const others = sheet.getConditionalFormatRules().filter(function(r) {
     const c = r.getBooleanCondition();
@@ -191,6 +196,37 @@ function applyPlanningRules_(sheet, prefixes) {
   SpreadsheetApp.flush();
 
   return { invalidNow: countInvalid_(sheet, y0, prefixes), daysUppercased: changed };
+}
+
+/* The name of the year tab before or after the one starting in y0: yearTabName_(2026, -1) is "2025-26". */
+function yearTabName_(y0, step) {
+  const a = y0 + step;
+  return a + '-' + String(a + 1).slice(-2);
+}
+
+/* Rows of the course in row 2 (same prefix and number) in another year tab of this file, in one quarter or any.
+   INDIRECT is the only way a highlight rule can read another tab; IFERROR gives 0 when the tab does not exist. */
+function otherTabCount_(tab, quarter) {
+  const col = function(c) { return 'INDIRECT("\'' + tab + '\'!' + c + '2:' + c + '")'; };
+  return 'IFERROR(COUNTIFS(' + (quarter ? col('B') + ',"' + quarter + '",' : '') + col('D') + ',$D2,' + col('E') + ',$E2),0)';
+}
+
+/**
+ * Highlight formula (for row 2) that is true when the course is also planned in the quarter just before
+ * or after: AU-WI and WI-SP within this tab, SP of the year before for AU, AU of the year after for SP.
+ */
+function repeatQuarterFormula_(y0) {
+  const here = function(q) { return 'COUNTIFS($B$2:$B,' + q + ',$D$2:$D,$D2,$E$2:$E,$E2)'; };
+  return '$E2<>"",' +
+    here('IF($B2="WI","AU",IF($B2="SP","WI","-"))') + '+' +
+    here('IF($B2="AU","WI",IF($B2="WI","SP","-"))') + '+' +
+    'IF($B2="AU",' + otherTabCount_(yearTabName_(y0, -1), 'SP') + ',0)+' +
+    'IF($B2="SP",' + otherTabCount_(yearTabName_(y0, 1), 'AU') + ',0)>0';
+}
+
+/* Highlight formula (for row 2) that is true when the course is planned in any quarter of the academic year before or after. */
+function repeatYearFormula_(y0) {
+  return '$E2<>"",' + otherTabCount_(yearTabName_(y0, -1)) + '+' + otherTabCount_(yearTabName_(y0, 1)) + '>0';
 }
 
 /* Cells in B to S that break a rule above, counted so the menu can say how much existing data needs fixing. */
