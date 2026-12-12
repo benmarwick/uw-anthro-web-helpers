@@ -305,14 +305,14 @@ Other lengths are not checked. The times are in lines 83 to 101 of `Conflict Rep
 
 Each checked column's header has a note saying what the column accepts, added below any existing note. If Sheets turns a split such as `10/10` into a date, format the cell as plain text (**Format \> Number \> Plain text**) and retype it; the cap of 2000 makes such a date show as invalid.
 
-Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or text in "# TAs"; yellow for a course number with no instructor; orange for a duplicate section. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
+Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or text in "# TAs"; yellow for a course number with no instructor; orange for a duplicate section. Two highlights on the course number are reminders, not errors: blue when the same course is also planned the quarter before or after (spring to the next autumn counts), and purple when it is planned in any quarter of the academic year before or after. They read the neighbouring year tabs of the same planning sheet, so they work for any year tab that has neighbours, on the Dashboard or not. Selecting a course number cell shows what the two colors mean, as does the note on the Course # heading. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
 
 ### Data Check
 
 **Run Data Check** reads the same planning tabs (it changes nothing in them) and writes one line per problem to the **Data Check** tab, with the counts by problem at the top and an **Open** link to each row.
 
 - **Fix** rows break a rule the forecast depends on: quarter, year, prefix or course number not in the expected form; a time typed as text, outside 7:00 AM to 10:00 PM, or ending before it starts; times with no days or days with no start time; text in "# TAs"; a day cell other than `X` or `Q`; the same quarter, course and section twice.
-- **Check** rows may be correct: no title, no instructor (expected for independent studies), credits not a number or range, enrollment not a number or a split such as `30/15` (or turned into a date), a joint or withered entry without a prefix, a course number not in the UW catalog (from **Ref_GenEd**), and a linked course (column J) that is not planned in the same quarter or starts at a different time.
+- **Check** rows may be correct: no title, no instructor (expected for independent studies), credits not a number or range, enrollment not a number or a split such as `30/15` (or turned into a date), a joint or withered entry without a prefix, a course number not in the UW catalog (from **Ref_GenEd**), a linked course (column J) that is not planned in the same quarter or starts at a different time, and a course planned two quarters in a row or two academic years in a row (one line per course per quarter; only the Dashboard's years are compared).
 
 ### Schedule View
 

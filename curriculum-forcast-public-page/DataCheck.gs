@@ -37,6 +37,7 @@ function runDataCheck() {
   let problems = [];
   all.forEach(function(t) { problems = problems.concat(checkPlanningRows_(t.rows, { y0: t.y0, prefixes: prefixes, catalog: catalog })); });
   problems = problems.concat(checkPartners_(all, prefixes));
+  problems = problems.concat(checkRepeats_(all));
   writeDataCheck_(ss, problems, notes);
 }
 
@@ -178,6 +179,43 @@ function checkPartners_(tabs, prefixes) {
         }
       }
     });
+  });
+  return out;
+}
+
+/**
+ * Repeats: a course (prefix and number) planned in two quarters in a row (SP to the next AU counts),
+ * or in two academic years in a row. Often intended, so these are 'Check' rows, one per course per
+ * quarter however many sections it has. Only the Dashboard's years are read, so a repeat in a year
+ * not on the Dashboard is not listed here (the purple highlight in the planning sheet still shows it).
+ */
+function checkRepeats_(tabs) {
+  const out = [];
+  const offered = {};   // course -> [{ ord, y0, q }]
+  const first = [];     // the first row of each course in each quarter of each tab
+  const seen = {};
+  const keyOf = function(v) {
+    const pre = String(v[3] || '').trim(), num = String(v[4] === null || v[4] === undefined ? '' : v[4]).replace(/\.0$/, '').trim();
+    return pre && /^\d{3}$/.test(num) ? pre + ' ' + num : '';
+  };
+  tabs.forEach(function(t) {
+    t.rows.forEach(function(r) {
+      const q = String(r.values[1] || '').trim(), k = keyOf(r.values);
+      if (!k || !(q in QUARTER_KEYS)) return;
+      const ord = t.y0 * 3 + QUARTER_KEYS[q] - 1;
+      (offered[k] = offered[k] || []).push({ ord: ord, y0: t.y0, q: q });
+      const once = k + '|' + ord;
+      if (!seen[once]) { seen[once] = true; first.push({ r: r, k: k, ord: ord, y0: t.y0 }); }
+    });
+  });
+  const label = function(o) { return o.q + ' ' + (o.q === 'AU' ? o.y0 : o.y0 + 1); };
+  const uniq = function(list) { return list.filter(function(x, i) { return list.indexOf(x) === i; }); };
+  first.forEach(function(f) {
+    const base = { level: 'Check', sheet: f.r.sheet || '', tab: f.r.tab || '', rowNum: f.r.rowNum, course: courseLabel_(f.r.values), url: f.r.url || '' };
+    const near = uniq(offered[f.k].filter(function(o) { return Math.abs(o.ord - f.ord) === 1; }).map(label));
+    if (near.length) out.push(Object.assign({ type: 'Also planned the quarter before or after', value: near.join(', ') }, base));
+    const years = uniq(offered[f.k].filter(function(o) { return Math.abs(o.y0 - f.y0) === 1; }).map(function(o) { return yearTabName_(o.y0, 0); }));
+    if (years.length) out.push(Object.assign({ type: 'Also planned the academic year before or after', value: years.join(', ') }, base));
   });
   return out;
 }

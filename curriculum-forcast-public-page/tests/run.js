@@ -63,7 +63,30 @@ const partners = plain(vm.runInContext('checkPartners_', ctx)([{ y0: 2026, rows:
   row(3, Object.assign({}, ok, { D: 'ARCHY', E: 560, J: 'ARCHY 459 A' })),
   row(4, Object.assign({}, ok, { E: 410, J: 'ANTH 999', R: t(9, 30), S: t(10, 20) }))] }], ['ANTH', 'ARCHY', 'BIO A']));
 assert.deepStrictEqual(partners.map(p => p.rowNum + ' ' + p.type), ['4 Linked course not planned in this quarter']);
-console.log('Data Check rules:', cases.length + 4, 'cases pass');
+const S0 = name => vm.runInContext(name, ctx);
+// Repeats: ANTH 203 in AU and WI 2026-27 (two sections in WI) and AU 2027-28; ANTH 210 in SP 2027 and AU 2027;
+// ANTH 300 in AU 2026 and SP 2027 only (not consecutive, same year); a row with no number is ignored.
+const rep = plain(vm.runInContext('checkRepeats_', ctx)([
+  { y0: 2026, rows: [row(2, Object.assign({}, ok)), row(3, Object.assign({}, ok, { B: 'WI', C: 2027 })), row(4, Object.assign({}, ok, { B: 'WI', C: 2027, F: 'B' })),
+                     row(5, Object.assign({}, ok, { B: 'SP', C: 2027, E: 210 })), row(6, Object.assign({}, ok, { E: 300 })), row(7, Object.assign({}, ok, { B: 'SP', C: 2027, E: 300 })),
+                     row(8, Object.assign({}, ok, { E: '' }))] },
+  { y0: 2027, rows: [row(2, Object.assign({}, ok, { C: 2027 })), row(3, Object.assign({}, ok, { C: 2027, E: 210 }))] }]));
+const repSeen = rep.map(p => p.tab + ' ' + p.rowNum + ' ' + p.type.split(' ').slice(-4).join(' ') + ': ' + p.value);
+assert.deepStrictEqual(repSeen, [
+  ' 2 quarter before or after: WI 2027', ' 2 year before or after: 2027-28',
+  ' 3 quarter before or after: AU 2026', ' 3 year before or after: 2027-28',
+  ' 5 quarter before or after: AU 2027', ' 5 year before or after: 2027-28',
+  ' 2 year before or after: 2026-27',
+  ' 3 quarter before or after: SP 2027', ' 3 year before or after: 2026-27'], 'repeats: ' + JSON.stringify(repSeen));
+assert(rep.every(p => p.level === 'Check'), 'repeats are reminders (Check), never Fix');
+// The highlight formulas name the neighbouring year tabs and read them through INDIRECT.
+assert.strictEqual(S0('yearTabName_')(2026, -1), '2025-26'); assert.strictEqual(S0('yearTabName_')(2026, 1), '2027-28'); assert.strictEqual(S0('yearTabName_')(2099, 1), '2100-01');
+const qf = S0('repeatQuarterFormula_')(2026), yf = S0('repeatYearFormula_')(2026);
+assert(qf.includes('INDIRECT("\'2025-26\'!B2:B"),"SP"') && qf.includes('INDIRECT("\'2027-28\'!B2:B"),"AU"'), 'quarter rule reads SP of the year before and AU of the year after');
+assert(yf.includes("'2025-26'!D2:D") && yf.includes("'2027-28'!E2:E") && !yf.includes('!B2:B'), 'year rule reads both neighbouring tabs, any quarter');
+assert.strictEqual((qf.match(/\(/g) || []).length, (qf.match(/\)/g) || []).length, 'quarter rule brackets balance');
+assert.strictEqual((yf.match(/\(/g) || []).length, (yf.match(/\)/g) || []).length, 'year rule brackets balance');
+console.log('Data Check rules:', cases.length + 4, 'cases pass; repeat reminders: 9 checks pass');
 
 // Settings: defaults, round trip through the tab layout, prefix helpers, and the patterns that replaced fixed ones.
 const S = name => vm.runInContext(name, ctx);
