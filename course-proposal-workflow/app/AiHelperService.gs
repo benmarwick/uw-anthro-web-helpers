@@ -427,10 +427,45 @@ function cpTestGeminiConnection() {
   }
 }
 
+function cpDiscoverGeminiModel_(apiKey) {
+  var resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+    method: 'get',
+    headers: { 'x-goog-api-key': apiKey },
+    muteHttpExceptions: true
+  });
+  if (resp.getResponseCode() < 200 || resp.getResponseCode() >= 300) return '';
+  var data = JSON.parse(resp.getContentText() || '{}');
+  var models = Array.isArray(data.models) ? data.models : [];
+  var candidates = models.filter(function (m) {
+    var name = String(m.name || '').toLowerCase();
+    var methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+    if (methods.indexOf('generateContent') === -1) return false;
+    if (name.indexOf('gemini') === -1) return false;
+    if (/embedding|image|imagen|veo|tts|audio|live|robotics|computer-use|aqa|bisect/.test(name)) return false;
+    return true;
+  }).map(function (m) {
+    var shortName = String(m.name || '').replace(/^models\//, '');
+    var score = 0;
+    if (/flash-lite/i.test(shortName)) score += 40;
+    else if (/flash/i.test(shortName)) score += 30;
+    if (/latest/i.test(shortName)) score += 10;
+    if (/preview|exp/i.test(shortName)) score -= 5;
+    var verMatch = shortName.match(/gemini-(\d+(?:\.\d+)?)/i);
+    if (verMatch) score += parseFloat(verMatch[1]) * 10;
+    return { name: shortName, score: score };
+  }).sort(function (a, b) { return b.score - a.score; });
+
+  return candidates.length ? candidates[0].name : '';
+}
+
 function cpCallGeminiJson_(promptText) {
   var apiKey = cpGetGeminiApiKey_();
   if (!apiKey) throw new Error('Gemini AI helper is not configured yet.');
-  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + CP_GEMINI_MODEL_ + ':generateContent';
+
+  var cache = (typeof CacheService !== 'undefined' && CacheService.getScriptCache) ? CacheService.getScriptCache() : null;
+  var cachedModel = '';
+  try { if (cache) cachedModel = String(cache.get('CP_GEMINI_ACTIVE_MODEL') || '').trim(); } catch (_) {}
+
   var body = {
     contents: [{ role: 'user', parts: [{ text: String(promptText || '') }] }],
     generationConfig: {
@@ -439,23 +474,60 @@ function cpCallGeminiJson_(promptText) {
       responseMimeType: 'application/json'
     }
   };
-  var resp = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'x-goog-api-key': apiKey },
-    payload: JSON.stringify(body),
-    muteHttpExceptions: true
-  });
-  var code = resp.getResponseCode();
-  var txt = resp.getContentText() || '';
-  if (code < 200 || code >= 300) {
-    throw new Error('Gemini API returned HTTP ' + code + '. Using built-in suggestion instead.');
+  var payloadStr = JSON.stringify(body);
+
+  function tryModel(modelName) {
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent';
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': apiKey },
+      payload: payloadStr,
+      muteHttpExceptions: true
+    });
+    return { code: resp.getResponseCode(), text: resp.getContentText() || '', model: modelName };
   }
-  var parsed = JSON.parse(txt);
+
+  var modelsToTry = [];
+  if (cachedModel) modelsToTry.push(cachedModel);
+  [CP_GEMINI_MODEL_, 'gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'].forEach(function (m) {
+    if (m && modelsToTry.indexOf(m) === -1) modelsToTry.push(m);
+  });
+
+  var lastRes = null;
+  for (var i = 0; i < modelsToTry.length; i++) {
+    lastRes = tryModel(modelsToTry[i]);
+    if (lastRes.code >= 200 && lastRes.code < 300) {
+      try { if (cache) cache.put('CP_GEMINI_ACTIVE_MODEL', lastRes.model, 21600); } catch (_) {}
+      break;
+    }
+    if (lastRes.code !== 404) break;
+  }
+
+  // If all hardcoded model names returned 404, auto-discover the best active model for this API key
+  if (lastRes && lastRes.code === 404) {
+    var discovered = cpDiscoverGeminiModel_(apiKey);
+    if (discovered && modelsToTry.indexOf(discovered) === -1) {
+      lastRes = tryModel(discovered);
+      if (lastRes.code >= 200 && lastRes.code < 300) {
+        try { if (cache) cache.put('CP_GEMINI_ACTIVE_MODEL', lastRes.model, 21600); } catch (_) {}
+      }
+    }
+  }
+
+  if (!lastRes || lastRes.code < 200 || lastRes.code >= 300) {
+    var detail = '';
+    try {
+      var errObj = JSON.parse((lastRes && lastRes.text) || '{}');
+      if (errObj && errObj.error && errObj.error.message) detail = ' (' + errObj.error.message.slice(0, 140) + ')';
+    } catch (_) {}
+    throw new Error('Gemini API returned HTTP ' + (lastRes ? lastRes.code : 'unknown') + detail + '. Using built-in suggestion instead.');
+  }
+
+  var parsed = JSON.parse(lastRes.text);
   var rawText = (((parsed.candidates || [])[0] || {}).content || {}).parts;
   var outStr = (rawText && rawText[0] && rawText[0].text) ? String(rawText[0].text).trim() : '';
   if (!outStr) throw new Error('Empty AI response.');
-  // Strip accidental markdown code fences if any
   outStr = outStr.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
   return JSON.parse(outStr);
 }
