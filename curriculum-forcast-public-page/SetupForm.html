@@ -63,6 +63,8 @@
     <summary>Advanced</summary>
     <label for="genEd">Gen Ed codes, comma separated</label>
     <input type="text" id="genEd">
+    <label for="exemptRooms">Rooms that are not general-assignment classrooms (your own rooms, and others such as a museum's), comma separated. Classes in them are exempt from the Learning Spaces Policy checks. A building code alone, such as BRK, covers the whole building.</label>
+    <input type="text" id="exemptRooms" placeholder="DEN 313, DEN 403, DEN 410">
     <label for="core">Headings that start an option's core list (one per line)</label>
     <textarea id="core"></textarea>
     <label for="reqd">Phrases that start a required list</label>
@@ -129,7 +131,7 @@
   }
   function gather() {
     return { department: $('department').value, subtitle: $('subtitle').value, contactEmail: $('contactEmail').value,
-      prefixes: rows('prefixRows'), options: rows('optionRows'), genEd: $('genEd').value,
+      prefixes: rows('prefixRows'), options: rows('optionRows'), genEd: $('genEd').value, exemptRooms: $('exemptRooms').value,
       core: $('core').value, reqd: $('reqd').value, aprvd: $('aprvd').value, planningTemplateId: $('planningTemplateId').value, webAppUrl: $('webAppUrl').value,
       removeOld: !!($('removeOld') && $('removeOld').checked) };
   }
@@ -211,6 +213,7 @@
     (s.prefixes.length ? s.prefixes : [{ prefix: '', mode: 'make' }]).forEach(prefixRow);
     s.options.forEach(optionRow);
     $('genEd').value = s.genEd.join(', ');
+    $('exemptRooms').value = (s.exemptRooms || []).join(', ');
     $('core').value = s.phrases.core.join('\n'); $('reqd').value = s.phrases.reqd.join('\n'); $('aprvd').value = s.phrases.aprvd.join('\n');
     $('planningTemplateId').value = s.planningTemplateId || '';
     $('webAppUrl').value = s.webAppUrl || '';

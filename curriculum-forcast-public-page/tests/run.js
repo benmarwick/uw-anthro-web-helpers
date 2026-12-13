@@ -196,6 +196,12 @@ const fs1 = plain(S('settingsFromForm_')({ department: ' Geography ', prefixes: 
 assert.deepStrictEqual(fs1.prefixes.map(p => [p.prefix, p.mode, p.sheetId.length]), [['GEOG', 'make', 0], ['JSIS A', 'use', 40]], 'form prefixes: upper case, single spaces, blanks dropped');
 assert.strictEqual(fs1.department, 'Geography'); assert.deepStrictEqual(fs1.options, []); assert.deepStrictEqual(fs1.genEd, ['NSc', 'DIV']);
 assert.deepStrictEqual(fs1.phrases, defaults.phrases, 'empty phrase boxes keep the defaults');
+assert.deepStrictEqual(defaults.exemptRooms, ['DEN 313', 'DEN 403', 'DEN 410'], "Anthropology's own rooms are the default exempt rooms");
+assert.deepStrictEqual(fs1.exemptRooms, defaults.exemptRooms, 'a form without the rooms box keeps the defaults');
+assert.deepStrictEqual(plain(S('settingsFromForm_')({ exemptRooms: 'brk, den  403' })).exemptRooms, ['BRK', 'DEN 403'], 'form rooms: upper case, single spaces');
+assert.deepStrictEqual(plain(S('settingsFromForm_')({ exemptRooms: '' })).exemptRooms, [], 'an emptied rooms box means no exempt rooms');
+const customRooms = Object.assign(JSON.parse(JSON.stringify(defaults)), { exemptRooms: ['BRK', 'DEN 403'] });
+assert.deepStrictEqual(plain(S('parseSettingsRows_')(S('settingsRows_')(customRooms))).exemptRooms, ['BRK', 'DEN 403'], 'exempt rooms round trip');
 console.log('Setup form helpers: 11 checks pass');
 
 // Scraper (Scraper.gs): Gen Ed codes from catalog headers, which write A&H as A&amp;H. Lines copied from the live ANTH page, 19 Nov 2026.
@@ -559,6 +565,38 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(/7 of 21 weekly hours; the limit is 6/.test(plain(hd(seven))[0].detail), 'passing time makes each meeting a full hour');
   assert.deepStrictEqual(plain(hd(seven.slice(0, 6))), [], 'six is within the limit');
   assert.deepStrictEqual(plain(hd(seven.slice(0, 6).concat([mk(560, 'ANTH 306')]))), [], 'a withered partner meeting together counts once');
+
+  // Non-general-assignment rooms are exempt from blocks, day patterns and the hour limit.
+  const ex = (t, l) => S('isExemptRoom_')(t, l || ['DEN 313', 'DEN 403', 'DEN 410']);
+  for (const yes of ['DEN 403', 'Denny 403', 'DEN403', 'den  410', 'DEN 313']) assert(ex(yes), yes + ' is exempt');
+  for (const no of ['DEN 303', '', 'GA assign', 'room in Denny', 'DEN 403/SMI 102', 'Burke classroom secured', 'BRK 007']) assert(!ex(no), JSON.stringify(no) + ' is not exempt');
+  assert(ex('BRK 7', ['BRK 007']) && ex('Burke 007', ['BRK 007']), 'Burke rooms with and without leading zeros');
+  assert(ex('Burke classroom secured', ['BRK']) && ex('BRK 007/BRK 008', ['BRK']), 'a bare building code covers the building');
+  assert(!ex('DEN 403', []), 'an empty list exempts nothing');
+  // Rooms are read from the planning sheets: the assigned-room column, else the room-request column.
+  const planHead = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', 'Enrollment',
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End', 'Assigned Room', 'Room Request', 'DEN403'];
+  const planRow = (q, y, n, sec, room, req) => ['', q, y, 'ANTH', n, sec, '5', 'T', 'I', '', '', '', '', '', '', '', '', '', '', room, req, ''];
+  const planVals = [planHead, planRow('AU', '2026', '330', 'A', '', 'DEN 403'), planRow('WI', '2027', '331', 'A', 'SMI 102', 'DEN 403'), planRow('SP', '2027', '332', 'B', '', '')];
+  const savedApp = ctx.SpreadsheetApp;
+  ctx.SpreadsheetApp = {
+    getActiveSpreadsheet: () => savedApp.getActiveSpreadsheet(),
+    openById: () => ({ getSheetByName: n => n === '2026-27' ? { getLastRow: () => planVals.length, getLastColumn: () => planHead.length,
+      getRange: () => ({ getDisplayValues: () => planVals }) } : null })
+  };
+  const fakeSs = { getSheetByName: n => n === 'Dashboard' ? { getRange: a => ({ getDisplayValue: () => a === 'B4' ? '2026-27' : '' }) } : null };
+  vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{ prefix: "ANTH", sheetId: "' + 'x'.repeat(40) + '", catalogUrl: "" }];', ctx);
+  const roomsRead = plain(S('planningRooms_')(fakeSs));
+  vm.runInContext('settingsCache_ = null', ctx);
+  assert.deepStrictEqual(roomsRead, { 'AU|2026|ANTH|330|A': 'DEN 403', 'WI|2027|ANTH|331|A': 'SMI 102' }, 'assigned room first, then the request; blank rows left out: ' + JSON.stringify(roomsRead));
+  ctx.SpreadsheetApp = savedApp;
+  // End to end: ANTH 330 (M/Th, a day-pattern violation in a general classroom) is exempt in DEN 403.
+  vm.runInContext('var planningRoomsSaved_ = planningRooms_; planningRooms_ = function() { return { "AU|2026|ANTH|330|A": "DEN 403" }; };', ctx);
+  vm.runInContext('settingsCache_ = null', ctx);
+  S('runScheduleChecks')();
+  vm.runInContext('planningRooms_ = planningRoomsSaved_;', ctx);
+  assert(!conflictOut.some(r => r[2] === 'ANTH 330' && /Day Pattern|Block/.test(r[0])), 'a class in DEN 403 is exempt from day patterns and blocks');
+  assert(conflictOut.some(r => r[0] === '200-Level Conflict'), 'overlap checks still run');
 }
 
 // MUSTFIX #6: Joint-listing prefixes, meetTogether_ boundaries/spaces, checkPartners_ multi-section, missing end time, Data Check Value text format.

@@ -11,6 +11,11 @@ function runScheduleChecks() {
   
   let allCourses =[];
   let report = [["Type of Issue", "Quarter & Year", "Courses Involved", "Details"]];
+
+  // Rooms come from the planning sheets (the forAdmin tabs stop at column S); see planningRooms_.
+  let rooms = {};
+  try { rooms = planningRooms_(ss); } catch (e) { Logger.log("Rooms not read: " + e.message); }
+  const exemptRooms = settings_().exemptRooms || [];
   
   // ==========================================
   // 1. EXTRACT AND STANDARDIZE DATA FROM TABS
@@ -43,7 +48,8 @@ function runScheduleChecks() {
       start: headers.findIndex(h => h.includes("time start")),
       end: headers.findIndex(h => h.includes("time end")),
       joint: headers.findIndex(h => h.includes("joint")),
-      enrollment: headers.findIndex(h => h.includes("enroll"))
+      enrollment: headers.findIndex(h => h.includes("enroll")),
+      section: headers.findIndex(h => h === "section")
     };
 
     for (let i = 1; i < data.length; i++) {
@@ -66,8 +72,11 @@ function runScheduleChecks() {
         endTime: getMinutesFromMidnight_(row[colIdx.end]),
         fullName: `${prefix} ${courseNum}`,
         joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : "",
-        seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null
+        seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null,
+        room: rooms[roomKey_(quarter, year, prefix, courseNum, colIdx.section > -1 ? row[colIdx.section] : "")] || ""
       });
+      const added = allCourses[allCourses.length - 1];
+      added.exempt = isExemptRoom_(added.room, exemptRooms);
     }
   });
 
@@ -75,6 +84,8 @@ function runScheduleChecks() {
   // 2. RUN UW BLOCK SCHEDULING CHECKS
   // ==========================================
   allCourses.forEach(c => {
+    // Sections in non-general-assignment rooms are exempt from the block schedule and day patterns.
+    if (c.exempt) return;
     if (c.startTime !== null && c.endTime !== null) {
       let duration = c.endTime - c.startTime;
       
@@ -160,7 +171,7 @@ function runScheduleChecks() {
   // 3b. RUN THE 12% PER-HOUR DISTRIBUTION CHECK
   // ==========================================
   for (let quarter in coursesByQuarter) {
-    hourDistributionProblems_(coursesByQuarter[quarter]).forEach(function(p) {
+    hourDistributionProblems_(coursesByQuarter[quarter].filter(function(c) { return !c.exempt; })).forEach(function(p) {
       report.push(["Hour Distribution Over Cap", quarter, p.courses, p.detail]);
     });
   }
@@ -214,6 +225,76 @@ function formatMinutes_(mins) {
   return h + ":" + String(m).padStart(2, "0");
 }
 
+/* Key for matching a forAdmin row to its planning-sheet row: quarter|year|prefix|number|section. */
+function roomKey_(quarter, year, prefix, num, section) {
+  const n = parseInt(num, 10);
+  if (isNaN(n)) return "";
+  return [String(quarter == null ? "" : quarter).trim().toUpperCase(), String(year == null ? "" : year).trim().replace(/\.0$/, ""),
+          String(prefix == null ? "" : prefix).replace(/\s+/g, " ").trim().toUpperCase(), n,
+          String(section == null ? "" : section).trim().toUpperCase()].join("|");
+}
+
+/**
+ * Rooms by roomKey_, read from each planning sheet's tab for each Dashboard year: the first column from T on whose
+ * heading mentions "room" (such as "Assigned Room" or "Room Assigned", but not a request, attribute or final-exam
+ * column), or, when that cell is blank, the first column whose heading mentions both "room" and "request" (so a
+ * requested DEN 403 counts before the room is assigned). Rows without a room are left out.
+ */
+function planningRooms_(ss) {
+  const src = planningSources_(ss);
+  const map = {};
+  src.sheets.forEach(function(s) {
+    let file;
+    try { file = SpreadsheetApp.openById(s.id); } catch (e) { return; }
+    src.years.forEach(function(year) {
+      const tab = file.getSheetByName(year);
+      if (!tab || tab.getLastRow() < 2) return;
+      const vals = tab.getRange(1, 1, Math.min(tab.getLastRow(), 200), Math.max(20, tab.getLastColumn())).getDisplayValues();
+      const head = vals[0].map(function(h) { return String(h).toLowerCase(); });
+      const assigned = head.findIndex(function(h, i) { return i >= 19 && /room/.test(h) && !/request|attribute|final/.test(h); });
+      const req = head.findIndex(function(h) { return /room/.test(h) && /request/.test(h); });
+      for (let i = 1; i < vals.length; i++) {
+        const v = vals[i];
+        const key = roomKey_(v[1], v[2], v[3], v[4], v[5]);
+        const room = (assigned > -1 ? String(v[assigned] || "").trim() : "") || (req > -1 ? String(v[req] || "").trim() : "");
+        if (key && room) map[key] = room;
+      }
+    });
+  });
+  return map;
+}
+
+/* A room cell as [{ building, room }]: "Denny 403" -> DEN 403, "BRK 7" -> BRK 7 (leading zeros dropped), "SWS 032/LOW 201" -> two rooms. */
+function parseRooms_(text) {
+  const t = String(text == null ? "" : text).toUpperCase().replace(/\bDENNY\b/g, "DEN").replace(/\bBURKE\b/g, "BRK");
+  const out = [];
+  const re = /\b([A-Z]{2,5})\s*(M?\d{1,4}[A-Z]?)\b/g;
+  let m;
+  while ((m = re.exec(t)) !== null) out.push({ building: m[1], room: m[2].replace(/^(M?)0+(?=\d)/, "$1") });
+  return out;
+}
+
+/**
+ * True when every room named in the cell is on the exempt list (Settings: non-general-assignment rooms).
+ * A list entry with a building code alone covers the whole building, and also a cell that names the building
+ * without a room number ("Burke classroom"). Blank or unrecognised cells are not exempt.
+ */
+function isExemptRoom_(text, list) {
+  if (!text || !list || !list.length) return false;
+  const rooms = {}, buildings = {};
+  list.forEach(function(e) {
+    const p = parseRooms_(e);
+    if (p.length) p.forEach(function(r) { rooms[r.building + " " + r.room] = true; });
+    else { const b = String(e).trim().toUpperCase().replace(/^BURKE$/, "BRK").replace(/^DENNY$/, "DEN"); if (/^[A-Z]{2,5}$/.test(b)) buildings[b] = true; }
+  });
+  const found = parseRooms_(text);
+  if (!found.length) {
+    const words = String(text).toUpperCase().replace(/\bBURKE\b/g, "BRK").replace(/\bDENNY\b/g, "DEN").split(/[^A-Z]+/);
+    return words.some(function(w) { return buildings[w]; });
+  }
+  return found.every(function(r) { return rooms[r.building + " " + r.room] || buildings[r.building]; });
+}
+
 /* Seats in an Enrollment cell: 40 -> 40, "30/15" -> 45, anything else -> null. */
 function seatCount_(v) {
   if (typeof v === "number") return v;
@@ -245,8 +326,8 @@ function dayPatternProblem_(days, seats) {
  * hour of the week (8:30-9:30 and so on, each weekday separately), with at least 50 hours assumed and the limit
  * rounded up. The 10-minute passing time counts toward the meeting before it. Sections that meet together
  * (sections of one course, joint or withered partners) count once. Only X days count.
- * Returns [{ courses, detail }] for each hour over the limit. Rooms are not known here, so sections in the
- * department's own rooms (exempt under the policy) are counted too.
+ * Returns [{ courses, detail }] for each hour over the limit. The caller leaves out sections in
+ * non-general-assignment rooms, which the policy exempts.
  */
 function hourDistributionProblems_(courses) {
   const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -286,7 +367,7 @@ function hourDistributionProblems_(courses) {
     if (hours > cap + 1e-9) {
       out.push({ courses: slots[key].names.join(", "),
         detail: key + " hour: " + Math.round(hours * 10) / 10 + " of " + Math.round(totalHours * 10) / 10 +
-          " weekly hours; the limit is " + cap + " (12%, at least 50 hours assumed). Sections in the department's own rooms are exempt but counted here." });
+          " weekly hours; the limit is " + cap + " (12%, at least 50 hours assumed). Classes in non-general-assignment rooms are not counted." });
     }
   });
   return out;
