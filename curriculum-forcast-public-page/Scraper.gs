@@ -24,7 +24,7 @@ function updateReferenceTabs_(allowShrink) {
   const genEd = scrapeMasterGenEd_();
   console.log("Found " + genEd.rows.length + " course blocks.");
   const genEdSheet = getOrCreateSheet_(ss, "Ref_GenEd");
-  const genEdProblem = updateReferenceTab_(genEdSheet, ["Course ID", "Gen Ed", "W", "Description"], genEd.rows, genEd.failures, allowShrink);
+  const genEdProblem = updateReferenceTab_(genEdSheet, ["Course ID", "Gen Ed", "W", "Description", "Title"], genEd.rows, genEd.failures, allowShrink);
   if (genEdProblem) problems.push(genEdProblem);
 
   const hasOptionUrls = settings_().options.some(function(o) { return String(o.url || '').trim(); });
@@ -50,7 +50,8 @@ function decodeEntities_(text) {
     .replace(/&amp;/gi, '&');
 }
 
-/* One catalog page's HTML as rows: [Course ID, Gen Ed, W, Description]. */
+/* One catalog page's HTML as rows: [Course ID, Gen Ed, W, Description, Title]. The forecast reads the first four
+   columns by position; the course planner reads the title (S5 leaves out Honors courses, as Time Schedule Viz does). */
 function parseCatalogPage_(html, prefixes, genEdList) {
   const results = [];
   // Split by <b> tag to isolate course entries
@@ -71,6 +72,8 @@ function parseCatalogPage_(html, prefixes, genEdList) {
     let prefix = canonicalPrefix_(headMatch[1].trim(), prefixes); // puts the space back, e.g. BIOA -> BIO A
     let courseNum = headMatch[2];
     let courseID = `${prefix} ${courseNum}`;
+    // The title: the header after the number, without the credits and Gen Ed codes ("(5) SSc", "([1-9]-, max. 18) NSc").
+    let title = headerText.slice(headMatch.index + headMatch[0].length).replace(/\s*\((?:\*|\[|-?\d)[^()]*\)[^()]*$/, '').trim();
 
     // 2. Extract Gen Ed from Header
     let genEdCodes = [];
@@ -92,7 +95,7 @@ function parseCatalogPage_(html, prefixes, genEdList) {
     // Clean "W" out of the description text if found at end
     let cleanDesc = bodyText.replace(/[;.]\s*W\s*$/i, '.').trim();
 
-    results.push([courseID, genEdCodes.join(", "), isW, cleanDesc]);
+    results.push([courseID, genEdCodes.join(", "), isW, cleanDesc, title]);
   });
   return results;
 }

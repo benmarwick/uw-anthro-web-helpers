@@ -1185,3 +1185,117 @@ console.log('Rule engine: Conflict Report and Data Check rows match the pre-engi
   assert.deepStrictEqual(Object.keys(plain(S('CONFLICT_REPORT_TYPES_'))).sort(), ['O1', 'O2', 'P1', 'P2', 'P3'], 'Conflict Report rule types');
 }
 console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
+
+// ---------- Sequence rules S1, S4 and S5 (course-planner/PLAN.md, step 3) ----------
+// tests/fixtures/sequence-golden.json contains what Time Schedule Viz's own code (bookmarklet-time-schedule-viz-generic.js)
+// says about the 80 prerequisites in the public catalog and about generated offering histories; the engine must agree.
+// tests/make-sequence-golden.js made it from tests/fixtures/catalog-2026-12-13.json, the public catalog pages for ANTH,
+// ARCHY and BIO A as Scraper.gs reads them (descriptions cut to their "Prerequisite:" text).
+{
+  const E = R();
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'sequence-golden.json'), 'utf8'));
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog-2026-12-13.json'), 'utf8'));
+  const ours = ['ANTH', 'ARCHY', 'BIO A'];
+  const spaced = k => k.replace(/^BIOA /, 'BIO A ');   // the engine writes prefixes without spaces
+  const tsq = term => ({ AU: 'AUT', WI: 'WIN', SP: 'SPR' })[term.slice(0, 2)] + term.slice(3);
+
+  // The catalog's titles, as Scraper.gs now saves them in a fifth column.
+  const honors = plain(S('parseCatalogPage_')('<p><b>ANTH 466 Anthropology Honors Thesis ([1-9]-, max. 18) SSc</b><br/>Thesis. Prerequisite: ANTH 213.<br/><a href="x">View course details in MyPlan: ANTH 466</a></p>', [{ prefix: 'ANTH' }], ['SSc']));
+  assert.deepStrictEqual(honors, [['ANTH 466', 'SSc', 'FALSE', 'Thesis. Prerequisite: ANTH 213.', 'Anthropology Honors Thesis']], 'catalog row with its title');
+  assert(catalog.length === 310 && catalog.every(r => r.length === 5 && r[4] && !/\(/.test(r[4])), 'every catalog fixture row has a title without credits');
+
+  // Prerequisites: the same parts as Time Schedule Viz for all 80 catalog texts.
+  assert.strictEqual(golden.prerequisites.length, 80, '80 catalog prerequisites');
+  golden.prerequisites.forEach(p => {
+    assert.strictEqual(E.prerequisiteText(catalog.find(r => r[0] === p.id)[3]), p.text, 'prerequisite text of ' + p.id);
+    assert.deepStrictEqual(plain(E.prerequisiteParts(p.text, ours)).map(part => part.map(spaced)), p.parts, 'prerequisite parts of ' + p.id + ': ' + p.text);
+  });
+  assert.strictEqual(golden.prerequisites.filter(p => p.parts.length).length, 24, 'S1 checks 24 of the 80');
+  // In the catalog, "permission" comes with "instructor"; a part that names only permission is left out too.
+  assert.deepStrictEqual(plain(E.prerequisiteParts('ARCHY 205 or permission of the department', ours)), [], 'a part with another way in is left out');
+  assert.deepStrictEqual(plain(E.prerequisiteParts('ARCHY 205 or BIO A 201', ours)), [['ARCHY 205', 'BIOA 201']], 'alternatives, with BIO A written BIOA');
+
+  // The rotation calendar (S4) and Not offered (S5), case by case.
+  const decode = c => ({
+    planned: c.planned.map(s => { const [quarter, year, prefix, number] = s.split('|'); return { quarter, year: Number(year), prefix, number, joint: '' }; }),
+    settings: { prefixes: ours, planYears: c.planYears, planY0: c.planY0, genEdRows: catalog,
+      history: { rows: c.rows.map(s => { const [q, k, e] = s.split('|'); return [q, k, 1, Number(e), 60]; }), reads: c.reads.map(s => s.split('|').concat(['2026-12-13'])) } }
+  });
+  let compared = 0, over = 0, notOffered = 0;
+  golden.cases.forEach((gc, i) => {
+    const { planned, settings } = decode(gc.input);
+    const cal = plain(E.rotationCalendar(planned, settings, gc.input.planY0));
+    assert.strictEqual(Object.values(cal.ready).every(Boolean), gc.expected.ready, 'case ' + i + ': every quarter read');
+    const results = plain(E.sequenceChecks(planned, settings));
+    if (!gc.expected.ready) {
+      assert(results.some(r => r.key === 'S4|2027-28|not checked') && results.some(r => r.key === 'S5|2027-28|not checked'), 'case ' + i + ': S4 and S5 say they were not checked');
+      return;
+    }
+    compared++;
+    // Time Schedule Viz's "next" (due the year after the plan) is "later" here; its "due" cannot occur, because the
+    // plan year counts as complete.
+    const mine = {}, theirs = {};
+    Object.keys(cal.courses).forEach(k => { const c = cal.courses[k]; mine[spaced(k)] = [c.years.join(','), c.max, c.status, c.status === 'over' ? c.exp : null]; });
+    Object.keys(gc.expected.rotation).forEach(k => { const r = gc.expected.rotation[k]; theirs[k] = [r[0], r[1], r[2] === 'next' ? 'later' : r[2], r[3]]; });
+    assert.deepStrictEqual(mine, theirs, 'case ' + i + ': rotation calendar');
+    const s4 = results.filter(r => r.rule === 'S4').map(r => r.subject).sort();
+    assert.deepStrictEqual(s4, Object.keys(theirs).filter(k => theirs[k][2] === 'over').sort(), 'case ' + i + ': S4 for every overdue course');
+    const s5 = {};
+    results.filter(r => r.rule === 'S5').forEach(r => { s5[r.subject] = r.value ? tsq(r.value) : null; });
+    assert.deepStrictEqual(s5, gc.expected.notOffered, 'case ' + i + ': S5 matches Not offered');
+    over += s4.length; notOffered += Object.keys(s5).length;
+  });
+  assert(compared >= 6 && over > 50 && notOffered > 100, 'the cases exercise S4 and S5: ' + compared + ' cases, ' + over + ' overdue, ' + notOffered + ' not offered');
+
+  // S1 by hand. The plan has tabs for 2026-27 and 2027-28.
+  const row = (id, quarter, year, name, joint) => ({ id, quarter, year, prefix: name.replace(/ \d{3}$/, ''), number: name.slice(-3), joint: joint || '' });
+  const s1 = (planned, extra) => plain(E.sequenceChecks(planned, Object.assign({ prefixes: ours, planYears: [2026, 2027], genEdRows: catalog, history: { rows: [], reads: [] } }, extra || {}))).filter(r => r.rule === 'S1');
+  let res = s1([row(1, 'WI', 2028, 'ARCHY 299'), row(2, 'WI', 2028, 'ARCHY 299')]);
+  assert.deepStrictEqual(res.map(r => [r.key, r.level, r.value, r.sections]), [['S1|WI 2028|ARCHY 299', 'think', 'ARCHY 105 or ARCHY 205', [1, 2]]], 'S1: ARCHY 299 without ARCHY 105 or 205');
+  assert.strictEqual(res[0].message, 'ARCHY 299 in WI 2028: no course offered in WI 2027, SP 2027 or AU 2027 meets its prerequisite ARCHY 105 or ARCHY 205.', 'S1 message');
+  assert.deepStrictEqual(s1([row(1, 'WI', 2028, 'ARCHY 299'), row(2, 'AU', 2027, 'ARCHY 205')]), [], 'S1: ARCHY 205 in AU 2027 is enough');
+  assert.deepStrictEqual(s1([row(1, 'WI', 2028, 'ARCHY 299'), row(2, 'WI', 2028, 'ARCHY 205')]), s1([row(1, 'WI', 2028, 'ARCHY 299')]).map(r => Object.assign(r, { sections: [1] })), 'S1: the same quarter does not count');
+  assert.deepStrictEqual(s1([row(1, 'SP', 2028, 'BIO A 420')]).map(r => r.value), ['ANTH 215'], 'S1: BIO A 420 needs ANTH 215');
+  assert.deepStrictEqual(s1([row(1, 'SP', 2028, 'BIO A 420'), row(2, 'AU', 2027, 'BIO A 215', 'jointly with ANTH 215')]), [], 'S1: a joint listing in the plan offers ANTH 215');
+  assert.deepStrictEqual(s1([row(1, 'AU', 2027, 'ARCHY 304')]), [], 'S1: "one 200-level ARCHY course" is not checked');
+  assert.deepStrictEqual(s1([row(1, 'AU', 2027, 'ANTH 566')]).map(r => r.value), ['ANTH 565'], 'S1 checks 500-level courses too');
+  // Before the plan years, the history decides; a quarter neither covers makes S1 say it was not checked.
+  const early = [row(1, 'AU', 2026, 'ARCHY 299')];
+  res = s1(early);
+  assert.deepStrictEqual(res.map(r => r.key), ['S1|AU 2026|ARCHY 299|not checked'], 'S1 not checked without history');
+  assert.strictEqual(res[0].message, 'The prerequisite of ARCHY 299 in AU 2026 was not checked, because AU 2025, WI 2026 and SP 2026 are in no planning tab and have not been read from the Time Schedule.', 'S1 not-checked message');
+  const reads = ['AUT2025', 'WIN2026', 'SPR2026'].map(q => [q, 'ARCHY', '2026-12-13', 3]);
+  assert.deepStrictEqual(s1(early, { history: { rows: [['WIN2026', 'ARCHY 205', 1, 41, 50]], reads } }), [], 'S1: ARCHY 205 in the WIN 2026 history');
+  assert.deepStrictEqual(s1(early, { history: { rows: [['WIN2026', 'ARCHY 205', 1, 0, 50]], reads } }).map(r => r.key), ['S1|AU 2026|ARCHY 299'], 'S1: a section with no students was not offered');
+
+  // S4 and S5 by hand, for the 2027-28 plan: ANTH 469 every other year until SP 2025; ANTH 371 last in WI 2025 and
+  // ANTH 373 last in SP 2025 (the cut-off is Winter three years before SP 2028); ANTH 101 in the plan.
+  const allReads = [];
+  for (let a = 2021; a <= 2026; a++) ['AUT' + (a - 1), 'WIN' + a, 'SPR' + a].forEach(q => ours.forEach(p => allReads.push([q, p, '2026-12-13', 1])));
+  const hist = [['SPR2021', 'ANTH 469', 1, 30, 40], ['SPR2023', 'ANTH 469', 1, 28, 40], ['SPR2025', 'ANTH 469', 1, 31, 40],
+    ['WIN2025', 'ANTH 371', 1, 20, 40], ['SPR2025', 'ANTH 373', 1, 20, 40]];
+  const seq = (reads, planned) => plain(E.sequenceChecks(planned || [row(1, 'AU', 2027, 'ANTH 101')], { prefixes: ours, planYears: [2026, 2027], genEdRows: catalog.filter(r => /^ANTH (101|371|373|469)$/.test(r[0])), history: { rows: hist, reads } }));
+  res = seq(allReads).filter(r => r.rule !== 'S1');
+  assert.deepStrictEqual(res.map(r => r.key), ['S5|2027-28|ANTH 371', 'S4|2027-28|ANTH 469'], 'S4 for ANTH 469; S5 for ANTH 371 but not ANTH 373');
+  assert.strictEqual(res[1].message, 'ANTH 469 was offered in 2020-21, 2022-23 and 2024-25 (every 2 years) and was expected by 2026-27, but it is not in the 2027-28 plan.', 'S4 message');
+  assert.strictEqual(res[0].message, 'ANTH 371 is in the catalog but was last offered in WI 2025, and it is not in the 2027-28 plan.', 'S5 message');
+  assert.deepStrictEqual(seq(allReads, [row(1, 'AU', 2027, 'ANTH 101'), row(2, 'SP', 2028, 'ANTH 469')]).filter(r => r.rule === 'S4'), [], 'S4: ANTH 469 in the plan year');
+  hist[2][0] = 'WIN2025';   // last offered in Winter: overdue and not offered for three years, as Time Schedule Viz flags it twice
+  assert.deepStrictEqual(seq(allReads).filter(r => r.subject === 'ANTH 469').map(r => r.rule), ['S4', 'S5'], 'S4 and S5 for ANTH 469 last offered WI 2025');
+  hist[2][0] = 'SPR2025';
+  res = seq(allReads.filter(r => !(r[0] === 'WIN2024' && r[1] === 'BIO A')));
+  assert.deepStrictEqual(res.map(r => r.key), ['S4|2027-28|not checked', 'S5|2027-28|not checked', 'S5|2027-28|ANTH 371', 'S4|2027-28|ANTH 469'], 'S4 and S5: BIO A not checked, ANTH still checked');
+  assert(/could not be checked for BIO A, because/.test(res[0].message), 'not-checked message names BIO A: ' + res[0].message);
+
+  // Every S result: think-about-it, a plain sentence, a distinct key; and the engine gives the same in a fresh context.
+  const { planned, settings } = decode(golden.cases[0].input);
+  const all = plain(E.sequenceChecks(planned, settings)).concat(s1([row(1, 'WI', 2028, 'ARCHY 299'), row(2, 'SP', 2028, 'BIO A 389')]));
+  for (const r of all) {
+    assert.strictEqual(r.level, 'think', r.key + ' is think-about-it');
+    assert(/^[A-Z].*\.$/.test(r.message) && !/undefined|null|NaN/.test(r.message), 'a plain sentence: ' + r.message);
+  }
+  assert.strictEqual(new Set(all.map(r => r.key)).size, all.length, 'S1, S4 and S5 keys are distinct');
+  const engine = vm.runInContext('(' + S('planRules_').toString() + ')()', vm.createContext({}));
+  assert.deepStrictEqual(plain(engine.sequenceChecks(JSON.parse(JSON.stringify(planned)), JSON.parse(JSON.stringify(settings)))), plain(E.sequenceChecks(planned, settings)), 'sequenceChecks: same results in a fresh context');
+}
+console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Schedule Viz; hand cases: all checks pass');

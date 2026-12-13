@@ -268,7 +268,7 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 2.  Choose **Admin Tools \> Run Schedule Validation** and settle each line of the **Conflict Report** with the coordinator, in comments on the planning sheet.
 3.  Check **TA needs**, **Reader needs** and **Summaries** against your TA budget and your balance of course levels.
 
-**Automatic.** On the 1st of each month, `runFullUpdate` refreshes **Ref_GenEd** and **Ref_Options**. If a catalog or option page cannot be read, has no courses, or the new list is under half the old one, the tab is left as it was and the run ends with an error, so Google emails the trigger's owner. If the drop is real (say, an option was removed), clear the tab and run `runFullUpdate` from the script editor.
+**Automatic.** On the 1st of each month, `runFullUpdate` refreshes **Ref_GenEd** (Course ID, Gen Ed, W, Description and Title) and **Ref_Options**. If a catalog or option page cannot be read, has no courses, or the new list is under half the old one, the tab is left as it was and the run ends with an error, so Google emails the trigger's owner. If the drop is real (say, an option was removed), clear the tab and run `runFullUpdate` from the script editor.
 
 ## How the Checks Work
 

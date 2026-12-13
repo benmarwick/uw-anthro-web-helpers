@@ -133,9 +133,41 @@ Done when the tests pass, the live output matches at the switch-over, and the di
 The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The rest needs a NetID session and refreshes whenever Ben runs the bookmarklets, so the rules that use it are only as current as his last run; the planner shows the date of that run.
 
 - **Enrollment and offering history** (every section offered, enrolled and limit, for at least eight years) comes from the UW Time Schedule pages, as Time Schedule Viz reads them. Those pages need a NetID, so a bookmarklet passes the data to the Apps Script project, as `bookmarklet-time-schedule-sections.js` already does with `postMessage`.
-- **Prerequisites** (for S1 and the card details) are parsed from the "Prerequisite:" text in the catalog descriptions that `Scraper.gs` saves in the Description column of `Ref_GenEd`. Step 3 starts by checking a sample of that column for the text.
+- **Prerequisites** (for S1 and the card details) are parsed from the "Prerequisite:" text in the catalog descriptions that `Scraper.gs` saves in the Description column of `Ref_GenEd`.
 - **Co-enrollment** for student-clash shading comes from DawgPath, passed in the same way.
 - **New rules** that need this data: S1 (prerequisite offered before) takes the prerequisites from the store and the earlier quarters from the plan itself, as the rulebook says. S4 (rotation overdue) and S5 (not offered for three years) read offering history from the store.
+
+**What was checked on 13 December 2026.** `parseCatalogPage_` from `Scraper.gs` was run on the public catalog pages for ANTH, ARCHY and BIO A. It found 310 courses, 80 of them with "Prerequisite:" text in the Description column. The live `Ref_GenEd` tab was not read; the monthly update fills it with the same code from the same pages. Time Schedule Viz's way of reading a prerequisite checks 24 of the 80 (19 below the 500 level). It skips a part of a prerequisite that names a level ("one 200-level ARCHY course", in 30 of the 80 texts), a course of another department ("LING 203", in 20) or another way in ("permission of instructor", in 14); some texts do more than one of these.
+
+**Three pull requests**, each stacked on the one before:
+
+1.  **Rules and prerequisites.** `Rules.gs` gets the prerequisite reader and S1, S4 and S5, which read offering history in the shape below, and `Scraper.gs` saves each course's title. No NetID data is needed: the tests use the 80 catalog texts and generated histories, and check the prerequisite reader, S4 and S5 against Time Schedule Viz's own code.
+2.  **Time Schedule history.** The sections bookmarklet learns to read a list of quarters. A dialog opened from the forecast spreadsheet's menu opens a Time Schedule tab, waits for the bookmarklet, and saves what it sends to the store. The dialog runs as the person who opened it, inside the spreadsheet, so `requireDirectRun_` lets only the owner save; nothing on the web app writes or returns the store. Ben runs it once on the live spreadsheet, and the counts for one quarter are compared with the Time Schedule page.
+3.  **DawgPath co-enrollment**, read the same way from DawgPath's course pages (`/api/v1/courses/details/`, field `concurrent_courses`, kept from 1%, as Time Schedule Viz reads it).
+
+**The store**, two tabs in the forecast spreadsheet:
+
+-   **Course history**: Quarter (such as `AUT2025`), Course ID, Lecture sections, Enrolled, Limit. One row for each course in each Autumn, Winter and Spring quarter in which it had a lecture section (a one-letter section ID, as Time Schedule Viz counts them). Summer is left out, as in Time Schedule Viz. No instructor names are kept: the card details in the brief do not show them.
+-   **History reads**: Quarter, Prefix, Read on, Courses. One row for each quarter and prefix read, so the rules can tell a course that was not offered from a quarter that was never read.
+-   A **Co-enrollment** tab follows in the third pull request. DawgPath data is for UW NetID holders only, so no page-safe function returns it until the planner's editor check exists (step 5).
+
+**What counts as offered.** For a year with a planning tab (Dashboard B4, B5 or B8), the plan: a row with one of our prefixes and a three-digit number (`330/3xx` does not count), its joint keys included, as C1 counts them. For an earlier year, the history: a course is offered in a quarter when its lecture sections had students enrolled, as in Time Schedule Viz. A quarter covered by neither is unknown.
+
+**The rules**, with Time Schedule Viz's definitions where the rulebook sentence is shorter. All three are think-about-it.
+
+-   **S1.** For each planned course, in every year with a planning tab, that has a catalog prerequisite: the prerequisite is split into parts at ";" and "and", and the courses within a part are alternatives. A part is checked only when every course in it has one of our prefixes and it names no other way in, by Time Schedule Viz's word list ("permission of instructor", "one 200-level ARCHY course", "graduate standing" and others). A part fails when none of its courses is offered in the three Autumn, Winter or Spring quarters before the course. When any of those quarters is unknown, S1 says "not checked" for that course.
+-   **S4.** Time Schedule Viz's rotation calendar, with the plan's Spring quarter in place of its selected quarter: the eight academic years ending with the plan year, and the courses below the 500 level other than numbers ending in 99 and Honors courses (by their catalog titles). A course has a cycle when it was offered in at least three of those years and the gaps between them differ by at most one year; it is expected in the last year offered plus the longest gap. It is overdue when that year is the plan year or earlier and it is not in the plan year.
+-   **S5.** Time Schedule Viz's "Not offered" flag, with the same Spring quarter and courses: a course of the rotation calendar that is in the catalog (a Course ID in `Ref_GenEd`), whose last Autumn, Winter or Spring offering was in Winter three years before that Spring or earlier, or that was not offered in the eight years. For the 2027-28 plan, that is Winter 2025 or earlier. A course can get both S4 and S5, as in Time Schedule Viz.
+-   **Titles.** `Ref_GenEd` had no title column, so the first pull request adds a Title column after Description; the forecast reads columns A to D by position, so the extra column changes nothing it shows. The planner's cards can show the title too.
+-   S4 and S5 say "not checked" while any Autumn, Winter or Spring quarter of the eight years is unknown.
+
+**Questions for Ben.** The first pull request does not wait for the answers.
+
+1.  Should S1 check a part such as "one 200-level ARCHY course" (any 200-level ARCHY course offered in the three quarters before), or skip it as Time Schedule Viz does?
+2.  When a part offers a course of another department as an alternative ("either BIO A 201 or BIOL 180"), should S1 count the part as met when our course is offered, or skip the part as Time Schedule Viz does?
+3.  S1 has no level limit in the rulebook, so it also checks 500-level courses (ANTH 566 needs ANTH 565). Keep that?
+
+Done when the tests pass, Ben's first history read matches the Time Schedule for one quarter, and no page-safe function returns the store.
 
 ### Step 4: Clickable Prototype
 
