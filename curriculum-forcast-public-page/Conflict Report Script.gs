@@ -235,7 +235,7 @@ function roomKey_(quarter, year, prefix, num, section) {
 }
 
 /**
- * Rooms by roomKey_, read from each planning sheet's tab for each Dashboard year: the first column from T on whose
+ * Rooms by roomKey_, read from each planning sheet's tab for each Dashboard year: the first column from U on whose
  * heading mentions "room" (such as "Assigned Room" or "Room Assigned", but not a request, attribute or final-exam
  * column), or, when that cell is blank, the first column whose heading mentions both "room" and "request" (so a
  * requested DEN 403 counts before the room is assigned). Rows without a room are left out.
@@ -249,9 +249,10 @@ function planningRooms_(ss) {
     src.years.forEach(function(year) {
       const tab = file.getSheetByName(year);
       if (!tab || tab.getLastRow() < 2) return;
-      const vals = tab.getRange(1, 1, Math.min(tab.getLastRow(), 200), Math.max(20, tab.getLastColumn())).getDisplayValues();
+      const vals = tab.getRange(1, 1, Math.min(tab.getLastRow(), 200), Math.max(PLAN_WIDTH_ + 1, tab.getLastColumn())).getDisplayValues();
+      if (!hasReadersColumn_(vals[0])) { Logger.log(noReadersColumnMessage_(s.label, year) + ' Rooms not read.'); return; }
       const head = vals[0].map(function(h) { return String(h).toLowerCase(); });
-      const assigned = head.findIndex(function(h, i) { return i >= 19 && /room/.test(h) && !/request|attribute|final/.test(h); });
+      const assigned = head.findIndex(function(h, i) { return i >= PLAN_WIDTH_ && /room/.test(h) && !/request|attribute|final/.test(h); });
       const req = head.findIndex(function(h) { return /room/.test(h) && /request/.test(h); });
       for (let i = 1; i < vals.length; i++) {
         const v = vals[i];
@@ -402,6 +403,9 @@ function onOpen() {
     .addItem('Run Schedule Validation', 'runScheduleChecks')
     .addItem('Run Data Check', 'runDataCheck')
     .addItem('Apply entry rules to planning sheets', 'applyPlanningRulesFromMenu')
+    .addSeparator()
+    .addItem('Add # Readers column', 'addReadersColumnFromMenu')
+    .addItem('Add # Readers column to the planning template', 'addReadersColumnToTemplateFromMenu')
     .addToUi();
   SpreadsheetApp.getUi()
     .createMenu('Forecast setup')

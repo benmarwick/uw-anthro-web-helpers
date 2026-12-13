@@ -6,9 +6,9 @@
  * against the live forecast's formulas. applySettings() writes their output.
  */
 
-// forAdmin row 1, columns B to T: the planning sheet's columns A to S. The scripts find columns by these names.
+// forAdmin row 1, columns B to U: the planning sheet's columns A to T (PLAN_COLS_). The scripts find columns by these names.
 const ADMIN_HEADINGS_ = ['Sort', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor',
-  'Joint/Withered', '# TAs', 'Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time start', 'Time end'];
+  'Joint/Withered', '# TAs', '# Readers', 'Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time start', 'Time end'];
 
 /* A sheet name as a formula reference: quoted only when it contains anything other than letters, digits and _. */
 function sheetRef_(name) { return /^[A-Za-z0-9_]+$/.test(name) ? name : "'" + name.replace(/'/g, "''") + "'"; }
@@ -22,23 +22,36 @@ function combineFormula_(prefixes, rangeName, quartersName, extraWhere) {
     '    "SELECT * WHERE (" & ' + quartersName + ' & ")' + (extraWhere || '') + '",\n    0\n  ),\n  1,\n  TRUE\n)';
 }
 
-/*
- * TA needs R4: the rows whose # TAs names readers ("1 reader"), from the same planning range and quarters as TA needs A2 (the next academic year).
- * Each import is turned into text first, because QUERY blanks text in a column that is mostly numbers (which is why
- * A2 leaves reader rows out). The list starts below row 1 so the TA allocation app, which reads row 1 as headings, is unaffected.
- */
-const READERS_CELL_ = 'R4';
 // TA needs reads the next academic year (Dashboard B5), the year TAs are being allocated for: the Dashboard's
 // "Student Next AY" range with columns to K (C19) and its quarters (B23). The TA allocation app filters TA needs to its
 // cycle (2027-28 in December 2026), so the current year would leave it with no rows.
 const TA_RANGE_ = 'Dashboard!C19', TA_QUARTERS_ = 'Dashboard!B23';
-const READERS_HEADINGS_ = ['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Title', 'Readers'];
-function readersFormula_(prefixes, rangeName, quartersName) {
+// Until December 2026 TA needs listed readers in R2 to X (columns 18 to 24); Set up clears that area, now that readers have their own tab.
+const OLD_READERS_COLS_ = { first: 18, last: 24 };
+
+/*
+ * Reader needs: the rows with # Readers above 0, from the same year and quarters as TA needs (the next academic year,
+ * Dashboard B5 and B23). Dashboard C19 stops at column K, so the range is built from the year: A to L, where L is
+ * # Readers (Col12). The totals beside it (J to S) read A to H of this tab.
+ */
+const READER_NEEDS_TAB_ = 'Reader needs';
+const READER_RANGE_ = 'Dashboard!B5 & "!A1:L200"';
+const READER_HEADINGS_ = ['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Title', 'Instructor', '# Readers'];
+function readerNeedsFormula_(prefixes, rangeExpr, quartersName) {
   const lines = prefixes.map(function(p) {
-    return '      ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", ' + rangeName + ')))';
+    return '      QUERY(IMPORTRANGE("' + p.sheetId + '", ' + rangeExpr + '), "select * offset 1", 0)';
   });
   return '=IFNA(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
-    '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col11 WHERE (" & ' + quartersName + ' & ") AND lower(Col11) contains \'reader\'",\n    0\n  ),\n  "None"\n)';
+    '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col9, Col12 WHERE (" & ' + quartersName + ' & ") AND Col12 > 0 ORDER BY Col1, Col4, Col5, Col6",\n    0\n  ),\n  "None"\n)';
+}
+/* Reader needs totals: { a1: text or formula }, a title in row 1 and a QUERY in row 2 for each table. */
+function readerTotals_() {
+  const q = function(sel) { return '=IFNA(QUERY($A$2:$H, "' + sel + '", 0), "None")'; };
+  return {
+    J1: 'Readers by quarter', J2: q("SELECT A, SUM(H) WHERE H > 0 GROUP BY A LABEL A 'Quarter', SUM(H) '# Readers'"),
+    M1: 'Readers by prefix', M2: q("SELECT C, SUM(H) WHERE H > 0 GROUP BY C LABEL C 'Prefix', SUM(H) '# Readers'"),
+    P1: 'Readers by prefix and quarter', P2: q("SELECT C, SUM(H) WHERE H > 0 GROUP BY C PIVOT A LABEL C 'Prefix'")
+  };
 }
 
 /* forAdmin B2: one prefix's planning tab for the Admin year (Dashboard B25 range, B26 quarters). */
@@ -117,13 +130,19 @@ function applySettings(removeOld) {
   st.getRange('A6').setFormula(combineFormula_(s.prefixes, 'AY1_sheetrange', 'AY1_quarters'));
   st.getRange('K6').setFormula(combineFormula_(s.prefixes, 'AY2_sheetrange', 'AY2_quarters'));
   ta.getRange('A2').setFormula(combineFormula_(s.prefixes, TA_RANGE_, TA_QUARTERS_, ' AND Col11 is not null'));
-  // Readers list, right of the TA totals in M to P: title R2, headings R3, formula R4.
-  const rc = ta.getRange(READERS_CELL_).getColumn(), rw = READERS_HEADINGS_.length;
-  if (ta.getMaxColumns() < rc + rw - 1) ta.insertColumnsAfter(ta.getMaxColumns(), rc + rw - 1 - ta.getMaxColumns());
-  ta.getRange(2, rc, ta.getMaxRows() - 1, rw).clearContent();
-  ta.getRange(2, rc).setValue('Readers (typed in # TAs, such as 1 reader)');
-  ta.getRange(3, rc, 1, rw).setValues([READERS_HEADINGS_]);
-  ta.getRange(READERS_CELL_).setFormula(readersFormula_(s.prefixes, TA_RANGE_, TA_QUARTERS_));
+  const oc = OLD_READERS_COLS_;
+  if (ta.getMaxColumns() >= oc.first) ta.getRange(2, oc.first, ta.getMaxRows() - 1, Math.min(oc.last, ta.getMaxColumns()) - oc.first + 1).clearContent();
+  // Reader needs: made beside TA needs if missing; headings and formulas rewritten on every run.
+  let rn = ss.getSheetByName(READER_NEEDS_TAB_);
+  if (!rn) { rn = ss.insertSheet(READER_NEEDS_TAB_, ta.getIndex()); log.push('Created ' + READER_NEEDS_TAB_ + '.'); }
+  if (rn.getMaxColumns() < 19) rn.insertColumnsAfter(rn.getMaxColumns(), 19 - rn.getMaxColumns());
+  rn.getRange(1, 1, rn.getMaxRows(), 19).clearContent();
+  rn.getRange(1, 1, 1, READER_HEADINGS_.length).setValues([READER_HEADINGS_]).setFontWeight('bold');
+  rn.getRange('A2').setFormula(readerNeedsFormula_(s.prefixes, READER_RANGE_, TA_QUARTERS_));
+  const totals = readerTotals_();
+  Object.keys(totals).forEach(function(a1) {
+    if (totals[a1].charAt(0) === '=') rn.getRange(a1).setFormula(totals[a1]); else rn.getRange(a1).setValue(totals[a1]).setFontWeight('bold');
+  });
 
   // Summaries: clear the blocks, copy the first block's formatting to each new block position, write each block.
   const su = ss.getSheetByName('Summaries');
@@ -141,7 +160,7 @@ function applySettings(removeOld) {
   });
   SpreadsheetApp.flush();
   if (typeof clearForecastCache_ === 'function') clearForecastCache_();
-  log.push('Rebuilt the student tab (A6, K6), TA needs (A2 and the readers list at R2) and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
+  log.push('Rebuilt the student tab (A6, K6), TA needs (A2), Reader needs and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
   Logger.log(log.join('\n'));
   return log;
 }
@@ -151,7 +170,13 @@ function applySettings(removeOld) {
    calls getSetupState, checkSetup and runSetup through google.script.run.
    ====================================================================== */
 
-const PLANNING_HEADING_WORDS_ = { 1: 'quarter', 2: 'year', 3: 'prefix', 4: 'course', 12: 'mon', 13: 'tue', 14: 'wed', 15: 'thu', 16: 'fri', 17: 'start', 18: 'end' };
+// Key words for row 1 of a planning tab, by 0-based column (PLAN_COLS_): wording may vary, the word must be there.
+const PLANNING_HEADING_WORDS_ = (function() {
+  const words = { quarter: 'quarter', year: 'year', prefix: 'prefix', course: 'course', readers: 'reader', mon: 'mon', tue: 'tue', wed: 'wed', thu: 'thu', fri: 'fri', start: 'start', end: 'end' };
+  const out = {};
+  Object.keys(words).forEach(function(k) { out[PLAN_COLS_[k]] = words[k]; });
+  return out;
+})();
 
 function openSetupForm() {
   const html = HtmlService.createHtmlOutputFromFile('SetupForm').setWidth(980).setHeight(720);
@@ -178,7 +203,7 @@ function catalogIndex_(html) {
   return map;
 }
 
-/* Problems with a planning tab's row 1 (columns A to S), checked by key words so wording may vary. */
+/* Problems with a planning tab's row 1 (columns A to T), checked by key words so wording may vary. */
 function planningHeadingProblems_(row) {
   const out = [];
   Object.keys(PLANNING_HEADING_WORDS_).forEach(function(i) {
@@ -266,8 +291,13 @@ function checkSetup(form) {
     catalog[p.prefix] = found;
     add(found ? 'ok' : 'warn', p.prefix + ': ' + (found ? 'catalog page ' + found : 'not in the Seattle catalog index; type its catalog page, or Gen Ed codes will be missing.'));
     if (p.mode === 'make') {
-      try { SpreadsheetApp.openById(s.planningTemplateId); add('ok', p.prefix + ': a planning sheet will be made from the template, with tabs ' + years.join(', ') + '.'); }
-      catch (e) { add('error', p.prefix + ': cannot open the planning template (' + s.planningTemplateId + '); paste an existing planning sheet instead.'); }
+      let tpl;
+      try { tpl = SpreadsheetApp.openById(s.planningTemplateId); }
+      catch (e) { add('error', p.prefix + ': cannot open the planning template (' + s.planningTemplateId + '); paste an existing planning sheet instead.'); return; }
+      const yearTab = tpl.getSheets().filter(function(t) { return /^\d{4}-\d{2}$/.test(t.getName()); })[0];
+      if (!yearTab) add('error', p.prefix + ': the planning template has no tab named like 2027-28.');
+      else if (!hasReadersColumn_(yearTab.getRange(1, 1, 1, PLAN_WIDTH_).getDisplayValues()[0])) add('error', p.prefix + ': the planning template\'s ' + yearTab.getName() + ' tab has no # Readers column in L. Run Admin Tools > Add # Readers column to the planning template first.');
+      else add('ok', p.prefix + ': a planning sheet will be made from the template, with tabs ' + years.join(', ') + '.');
       return;
     }
     if (!p.sheetId) { add('error', p.prefix + ': paste the planning sheet\'s address, or choose "make one for me".'); return; }
@@ -276,8 +306,10 @@ function checkSetup(form) {
     years.forEach(function(y) {
       const t = f.getSheetByName(y);
       if (!t) { add('error', p.prefix + ': "' + f.getName() + '" has no tab named ' + y + '.'); return; }
-      const probs = planningHeadingProblems_(t.getRange(1, 1, 1, 19).getDisplayValues()[0]);
-      add(probs.length ? 'error' : 'ok', p.prefix + ' ' + y + ': ' + (probs.length ? probs.join('; ') : 'columns A to S are in order.'));
+      const head = t.getRange(1, 1, 1, PLAN_WIDTH_).getDisplayValues()[0];
+      if (!hasReadersColumn_(head)) { add('error', noReadersColumnMessage_(p.prefix, y)); return; }
+      const probs = planningHeadingProblems_(head);
+      add(probs.length ? 'error' : 'ok', p.prefix + ' ' + y + ': ' + (probs.length ? probs.join('; ') : 'columns A to T are in order.'));
     });
   });
   const pat = prefixCoursePattern_(s.prefixes);

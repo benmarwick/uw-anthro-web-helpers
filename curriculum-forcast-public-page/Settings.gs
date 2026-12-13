@@ -135,6 +135,24 @@ function canonicalPrefix_(raw, prefixes) {
   const t = String(raw || '').trim();
   return prefixMap_(prefixes)[t.replace(/\s+/g, '').toUpperCase()] || t;
 }
+/*
+ * Planning-tab columns (0-based), from 2026-27 on: A Sort, B Quarter, C Year, D Prefix, E Course #, F Section, G Credits,
+ * H Title, I Instructor, J Joint/Withered, K # TAs, L # Readers, M Enrollment, N to R Mon to Fri, S Time start, T Time end.
+ * Rooms and other staff columns follow from U. Older tabs have no # Readers column (Enrollment in L, times in R and S).
+ */
+const PLAN_COLS_ = { sort: 0, quarter: 1, year: 2, prefix: 3, course: 4, section: 5, credits: 6, title: 7, instructor: 8, joint: 9,
+  tas: 10, readers: 11, enroll: 12, mon: 13, tue: 14, wed: 15, thu: 16, fri: 17, start: 18, end: 19 };
+const PLAN_WIDTH_ = 20;   // A to T
+const READERS_FROM_YEAR_ = 2026;   // tabs from 2026-27 on have the # Readers column
+
+/* True when a planning tab's row 1 (an array of headings) has # Readers in column L. */
+function hasReadersColumn_(headings) { return /reader/i.test(String((headings || [])[PLAN_COLS_.readers] || '')); }
+
+/* The message for a tab without the # Readers column. */
+function noReadersColumnMessage_(label, tab) {
+  return label + ' ' + tab + ': column L is not # Readers. Run Admin Tools > Add # Readers column first.';
+}
+
 /* forAdmin tab name for a prefix: forAdmin plus the prefix without spaces. */
 function adminTabName_(prefix) { return 'forAdmin' + String(prefix).replace(/\s+/g, ''); }
 /* A pattern matching any configured prefix followed by a course number, allowing optional spaces inside a prefix. */

@@ -1,5 +1,5 @@
 /**
- * Entry rules for the planning sheets (columns A to S of each year tab):
+ * Entry rules for the planning sheets (columns A to T of each year tab from 2026-27; see PLAN_COLS_ in Settings.gs):
  * dropdowns and checks that refuse or flag a bad entry, a sort key that fills
  * itself from the quarter, and highlights for missing or inconsistent values.
  *
@@ -32,6 +32,7 @@ function applyPlanningRulesFromMenu() {
     src.years.forEach(function(year) {
       const tab = file.getSheetByName(year);
       if (!tab) { out.push(s.label + ' ' + year + ': no tab with that name, skipped'); return; }
+      if (!hasReadersColumn_(tab.getRange(1, 1, 1, PLAN_WIDTH_).getDisplayValues()[0])) { out.push(noReadersColumnMessage_(s.label, year) + ' Rules not applied.'); return; }
       const r = applyPlanningRules_(tab, planningPrefixes_());
       out.push(s.label + ' ' + year + ': rules applied (' + r.invalidNow + ' cells currently break a rule; Admin Tools > Run Data Check lists them)');
     });
@@ -64,6 +65,13 @@ function planningSources_(ss) {
 function applyPlanningRules_(sheet, prefixes) {
   const y0 = Number(String(sheet.getName()).slice(0, 4));
   if (!(y0 > 2000)) throw new Error('Tab "' + sheet.getName() + '" is not named like 2027-28.');
+  // The rules below are for the layout with # Readers in L; on an older layout they would land on the wrong columns.
+  if (!hasReadersColumn_(sheet.getRange(1, 1, 1, PLAN_WIDTH_).getDisplayValues()[0])) {
+    throw new Error('Tab "' + sheet.getName() + '": column L is not # Readers. Run Admin Tools > Add # Readers column first.');
+  }
+  // Column letters from PLAN_COLS_, written into the formulas below as {tas}, {readers}, {enroll}, {mon}, {fri}, {start}, {end}.
+  const col = function(k) { return colLetter_(PLAN_COLS_[k] + 1); };
+  const F = function(t) { return t.replace(/\{([a-z]+)\}/g, function(m, k) { if (!(k in PLAN_COLS_)) throw new Error('No column ' + k); return col(k); }); };
   const last = sheet.getMaxRows();
   const rng = function(col) { return sheet.getRange(col + '2:' + col + last); };
   const V = function() { return SpreadsheetApp.newDataValidation(); };
@@ -106,20 +114,23 @@ function applyPlanningRules_(sheet, prefixes) {
   rng('J').setDataValidation(V().requireFormulaSatisfied('=OR(J2="",REGEXMATCH(TO_TEXT(J2),"(?:[A-Za-z][A-Za-z&]+|[A-Za-z] [A-Za-z&]+)(?: [A-Za-z&]+)?\\s*\\d{3}"))')
     .setAllowInvalid(true).setHelpText('Name the linked course with its prefix, for example LING 203, not just 203.').build());
 
-  // K: number of TAs.
-  rng('K').setDataValidation(V().requireFormulaSatisfied('=OR(K2="",IF(ISNUMBER(K2),AND(K2>=0,K2=INT(K2)),REGEXMATCH(TRIM(TO_TEXT(K2)),"(?i)^\\d+ ?readers?$")))')
-    .setAllowInvalid(false).setHelpText('A whole number of TAs, for example 2, or readers typed like 1 reader. Readers are listed separately on the TA needs tab.').build());
+  // K: number of TAs; L: number of readers. Whole numbers only.
+  const wholeRule = function(c) { return '=OR(' + c + '2="",IF(ISNUMBER(' + c + '2),AND(' + c + '2>=0,' + c + '2=INT(' + c + '2)),FALSE))'; };
+  rng(col('tas')).setDataValidation(V().requireFormulaSatisfied(wholeRule(col('tas')))
+    .setAllowInvalid(false).setHelpText('A whole number of TAs, for example 2. Readers go in # Readers, the next column.').build());
+  rng(col('readers')).setDataValidation(V().requireFormulaSatisfied(wholeRule(col('readers')))
+    .setAllowInvalid(false).setHelpText('A whole number of readers, for example 1. The forecast lists them on its Reader needs tab.').build());
 
-  // L: enrollment limit (warning only).
+  // Enrollment limit (warning only).
   // A whole number (stored as a number or as text, which looks the same) or a split such as 30/15.
   // The 2000 cap catches an N/N that Sheets turned into a date (10/10 becomes 10 October, stored as about 46000).
-  rng('L').setDataValidation(V().requireFormulaSatisfied('=OR(L2="",IF(ISNUMBER(L2),AND(L2>=0,L2<=2000,L2=INT(L2)),REGEXMATCH(TRIM(TO_TEXT(L2)),"^\\d+$|^\\d+ ?/ ?\\d+$")))')
+  rng(col('enroll')).setDataValidation(V().requireFormulaSatisfied(F('=OR({enroll}2="",IF(ISNUMBER({enroll}2),AND({enroll}2>=0,{enroll}2<=2000,{enroll}2=INT({enroll}2)),REGEXMATCH(TRIM(TO_TEXT({enroll}2)),"^\\d+$|^\\d+ ?/ ?\\d+$")))'))
     .setAllowInvalid(true).setHelpText('A whole number such as 40, or a split such as 30/15. If Sheets turns 10/10 into a date, format the cell as plain text and retype it.').build());
 
-  // M to Q: meeting days.
+  // Meeting days, Mon to Fri.
   // Google's list check is case-sensitive, so lowercase x and q are changed to X and Q first
   // (the scripts treat both cases the same), then the dropdown offers X and Q only.
-  const days = sheet.getRange('M2:Q' + last);
+  const days = sheet.getRange(F('{mon}2:{fri}') + last);
   const dayVals = days.getValues(), dayForms = days.getFormulas();
   let changed = 0;
   const up = dayVals.map(function(row, i) {
@@ -137,10 +148,10 @@ function applyPlanningRules_(sheet, prefixes) {
   days.setDataValidation(V().requireValueInList(['X', 'Q'], true).setAllowInvalid(false)
     .setHelpText('X on each day the class meets; Q for a quiz-section day. Leave other days blank.').build());
 
-  // R and S: start and end times.
-  rng('R').setDataValidation(V().requireFormulaSatisfied('=OR(R2="",UPPER(TRIM(TO_TEXT(R2)))="TBD",IF(ISNUMBER(R2),AND(MOD(R2,1)>=TIME(7,0,0),MOD(R2,1)<=TIME(22,0,0)),FALSE))')
+  // Start and end times.
+  rng(col('start')).setDataValidation(V().requireFormulaSatisfied(F('=OR({start}2="",UPPER(TRIM(TO_TEXT({start}2)))="TBD",IF(ISNUMBER({start}2),AND(MOD({start}2,1)>=TIME(7,0,0),MOD({start}2,1)<=TIME(22,0,0)),FALSE))'))
     .setAllowInvalid(false).setHelpText('A time between 7:00 AM and 10:00 PM, for example 10:30 AM, or TBD if the time is not known yet.').build());
-  rng('S').setDataValidation(V().requireFormulaSatisfied('=OR(S2="",AND(UPPER(TRIM(TO_TEXT(S2)))="TBD",UPPER(TRIM(TO_TEXT(R2)))="TBD"),IF(ISNUMBER(S2),AND(MOD(S2,1)>=TIME(7,0,0),MOD(S2,1)<=TIME(22,0,0),IF(ISNUMBER(R2),MOD(S2,1)>MOD(R2,1),TRUE)),FALSE))')
+  rng(col('end')).setDataValidation(V().requireFormulaSatisfied(F('=OR({end}2="",AND(UPPER(TRIM(TO_TEXT({end}2)))="TBD",UPPER(TRIM(TO_TEXT({start}2)))="TBD"),IF(ISNUMBER({end}2),AND(MOD({end}2,1)>=TIME(7,0,0),MOD({end}2,1)<=TIME(22,0,0),IF(ISNUMBER({start}2),MOD({end}2,1)>MOD({start}2,1),TRUE)),FALSE))'))
     .setAllowInvalid(false).setHelpText('A time after the start time, for example 12:20 PM. Check AM and PM.').build());
 
   // Header notes: what each checked column accepts, so a red corner or an "Invalid" message is
@@ -153,12 +164,13 @@ function applyPlanningRules_(sheet, prefixes) {
     E: 'Three digits, for example 203. For a new course without a number yet, type its level, such as 2xx; Data Check lists these. A blue cell means the course is also planned the quarter before or after; purple means it is also planned in the academic year before or after. Both are reminders only: change nothing if the repeat is intended.',
     G: 'A number such as 5, a range such as 1-9, or CR/NC. Anything else is allowed but flagged.',
     J: 'The linked course with its prefix, for example LING 203 (not just 203). Anything else is allowed but flagged.',
-    K: 'A whole number of TAs, for example 2, or readers typed like 1 reader or 2 readers. Readers are listed separately on the TA needs tab.',
-    L: 'A whole number such as 40, or a split such as 30/15. If Sheets turns a split into a date (10/10 becomes 10 Oct), choose Format > Number > Plain text and retype it. Anything else is allowed but flagged.',
-    R: 'A time between 7:00 AM and 10:00 PM, typed like 10:30 AM, or TBD if not known yet (then leave the end time and days blank).',
-    S: 'A time after the start time, typed like 12:20 PM. Check AM and PM. Leave blank (or TBD) when the start time is TBD.'
   };
-  ['M', 'N', 'O', 'P', 'Q'].forEach(function(c) { guide[c] = 'X if the class meets this day, Q for a quiz-section day, otherwise blank (choose from the dropdown).'; });
+  guide[col('tas')] = 'A whole number of TAs, for example 2. Readers go in # Readers, the next column.';
+  guide[col('readers')] = 'A whole number of readers, for example 1. The forecast lists them on its Reader needs tab.';
+  guide[col('enroll')] = 'A whole number such as 40, or a split such as 30/15. If Sheets turns a split into a date (10/10 becomes 10 Oct), choose Format > Number > Plain text and retype it. Anything else is allowed but flagged.';
+  guide[col('start')] = 'A time between 7:00 AM and 10:00 PM, typed like 10:30 AM, or TBD if not known yet (then leave the end time and days blank).';
+  guide[col('end')] = 'A time after the start time, typed like 12:20 PM. Check AM and PM. Leave blank (or TBD) when the start time is TBD.';
+  ['mon', 'tue', 'wed', 'thu', 'fri'].map(col).forEach(function(c) { guide[c] = 'X if the class meets this day, Q for a quiz-section day, otherwise blank (choose from the dropdown).'; });
   Object.keys(guide).forEach(function(col) {
     const cell = sheet.getRange(col + '1');
     const old = String(cell.getNote() || '');
@@ -178,11 +190,11 @@ function applyPlanningRules_(sheet, prefixes) {
   const mine = [
     cf('H2:H' + last, '$E2<>"",$H2=""', red),
     cf('I2:I' + last, '$E2<>"",$I2=""', yellow),
-    cf('M2:Q' + last, 'COUNTIF($M2:$Q2,"?*")=0,OR($R2<>"",$S2<>""),UPPER(TRIM(TO_TEXT($R2)))<>"TBD"', red),
-    cf('R2:R' + last, 'COUNTIF($M2:$Q2,"x")>0,$R2=""', red),
-    cf('R2:S' + last, 'R2<>"",UPPER(TRIM(TO_TEXT($R2)))<>"TBD",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
-    cf('S2:S' + last, 'IF(AND(ISNUMBER($R2),ISNUMBER($S2)),MOD($S2,1)<=MOD($R2,1),FALSE)', red),
-    cf('K2:K' + last, 'K2<>"",NOT(ISNUMBER(K2)),NOT(REGEXMATCH(TRIM(TO_TEXT(K2)),"(?i)^\\d+ ?readers?$"))', red),
+    cf(F('{mon}2:{fri}') + last, F('COUNTIF(${mon}2:${fri}2,"?*")=0,OR(${start}2<>"",${end}2<>""),UPPER(TRIM(TO_TEXT(${start}2)))<>"TBD"'), red),
+    cf(F('{start}2:{start}') + last, F('COUNTIF(${mon}2:${fri}2,"x")>0,${start}2=""'), red),
+    cf(F('{start}2:{end}') + last, F('{start}2<>"",UPPER(TRIM(TO_TEXT(${start}2)))<>"TBD",IF(ISNUMBER({start}2),OR(MOD({start}2,1)<TIME(7,0,0),MOD({start}2,1)>TIME(22,0,0)),TRUE)'), red),
+    cf(F('{end}2:{end}') + last, F('IF(AND(ISNUMBER(${start}2),ISNUMBER(${end}2)),MOD(${end}2,1)<=MOD(${start}2,1),FALSE)'), red),
+    cf(F('{tas}2:{readers}') + last, F('{tas}2<>"",NOT(ISNUMBER({tas}2))'), red),
     cf('E2:F' + last, '$E2<>"",NOT(REGEXMATCH(TO_TEXT($E2),"[xX]")),COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange),
     // Reminders, not errors: the same course in the next or previous quarter (blue), or anywhere in the
     // academic year before or after (purple). Listed after the duplicate rule, so orange wins on column E.
@@ -234,10 +246,10 @@ function repeatYearFormula_(y0) {
   return '$E2<>"",' + NOT_PLACEHOLDER_ + otherTabCount_(yearTabName_(y0, -1)) + '+' + otherTabCount_(yearTabName_(y0, 1)) + '>0';
 }
 
-/* Cells in B to S that break a rule above, counted so the menu can say how much existing data needs fixing. */
+/* Cells in B to T that break a rule above, counted so the menu can say how much existing data needs fixing. */
 function countInvalid_(sheet, y0, prefixes) {
   const last = Math.max(2, sheet.getLastRow());
-  const rows = sheet.getRange(2, 1, last - 1, 19).getValues();
+  const rows = sheet.getRange(2, 1, last - 1, PLAN_WIDTH_).getValues();
   const probs = checkPlanningRows_(rows.map(function(v, i) { return { values: v, rowNum: i + 2 }; }),
     { y0: y0, prefixes: prefixes, catalog: null });
   return probs.filter(function(p) { return p.level === 'Fix'; }).length;

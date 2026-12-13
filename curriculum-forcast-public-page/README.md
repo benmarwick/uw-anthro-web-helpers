@@ -49,7 +49,7 @@ flowchart LR
   P2["ARCHY course planning"] -->|IMPORTRANGE| F
   P3["BIO A course planning"] -->|IMPORTRANGE| F
   C["UW course catalog pages<br/>and major option pages"] -->|Scraper.gs, monthly| F
-  F["Forecast spreadsheet<br/>Settings, Dashboard, student tab,<br/>admin tabs, TA needs,<br/>Summaries, Conflict Report, Data Check"] -->|Code.gs + Index.html| W["Forecast web page"]
+  F["Forecast spreadsheet<br/>Settings, Dashboard, student tab,<br/>admin tabs, TA needs, Reader needs,<br/>Summaries, Conflict Report, Data Check"] -->|Code.gs + Index.html| W["Forecast web page"]
   F -->|Code.gs + ScheduleDashboard.html| S["Schedule view (?page=schedule)"]
   W --> D["Link on the department website"]
 ```
@@ -58,7 +58,7 @@ People type into the planning sheets, the setup form (which writes the **Setting
 
 ## Files in This Folder
 
-All ten files (seven scripts and three HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template already contains them.
+All eleven files (eight scripts and three HTML pages) belong in one Apps Script project, the one you open from the forecast spreadsheet with **Extensions \> Apps Script**. The forecast template already contains them.
 
 | File | What it does |
 |------------------------|------------------------------------------------|
@@ -70,7 +70,8 @@ All ten files (seven scripts and three HTML pages) belong in one Apps Script pro
 | `ScheduleDashboard.html` | A weekly timetable chart of one quarter, with a "pathway checker" that plots any set of courses together. |
 | `Scraper.gs` | `runFullUpdate` reads the UW course catalog pages and the major option pages, and rewrites the `Ref_GenEd` and `Ref_Options` tabs. |
 | `Conflict Report Script.gs` | Adds the **Admin Tools** and **Forecast setup** menus. **Run Schedule Validation** checks start times against the UW block schedule and lists overlapping classes in the `Conflict Report` tab. |
-| `PlanningRules.gs` | **Admin Tools \> Apply entry rules to planning sheets**: dropdowns, checks and highlights on columns A to S of each planning sheet (see [Entry Rules](#entry-rules)). Setup applies them too. |
+| `PlanningRules.gs` | **Admin Tools \> Apply entry rules to planning sheets**: dropdowns, checks and highlights on columns A to T of each planning sheet (see [Entry Rules](#entry-rules)). Setup applies them too. |
+| `ReadersColumn.gs` | **Admin Tools \> Add # Readers column**: the one-time change of December 2026 that put **# Readers** in column L (see "Adding the # Readers Column" in [Notes for Maintainers](#notes-for-maintainers)). |
 | `DataCheck.gs` | **Admin Tools \> Run Data Check**: lists every planning-sheet row that breaks a column rule, with a link to the cell, in the `Data Check` tab (see [Data Check](#data-check)). |
 
 `tests/run.js` is not part of the project. Run it with Node (`node tests/run.js`) after changing a script: it loads all the `.gs` files together, so a syntax error or a name defined in two files shows up before it reaches the live menus. It tests the Data Check rules, the Settings tab layout, the formula builders (against our live formulas in `tests/fixtures/`) and the setup form's helpers.
@@ -102,13 +103,13 @@ The web page and the monthly update both stop working if the owner loses access 
 There is one planning spreadsheet for each course prefix, with one tab per academic year named exactly like `2027-28`.
 
 - **New planning sheets:** in the setup form, choose **Make one for me** for the prefix. Setup copies the [planning sheet template](https://docs.google.com/spreadsheets/d/1Fx3asQB6QjXnjsz0nxGQvF_23SsN_EM66icjySsCxDA/copy) with a tab for each Dashboard year, names it "<prefix> course planning" and puts it in the owner's Drive.
-- **Existing planning sheets:** choose **Use this sheet** and paste its address. **Check** confirms it has a tab for each Dashboard year and that columns A to S are in order.
+- **Existing planning sheets:** choose **Use this sheet** and paste its address. **Check** confirms it has a tab for each Dashboard year and that columns A to T are in order, with **# Readers** in L.
 
 Then share each planning sheet: **Editor** access for the curriculum coordinator and the scheduling staff, and **Commenter** or **Editor** access for other faculty. Setup does not share anything.
 
 ### Column Rules
 
-Row 1 has the headings, and each later row is one course section. Columns A to S must appear in this order in every planning spreadsheet and every year tab, because the formulas and scripts pick columns by position.
+Row 1 has the headings, and each later row is one course section. Columns A to T must appear in this order in every year tab from 2026-27 on, because the formulas and scripts pick columns by position. Older tabs have no **# Readers** column (Enrollment in L, times in R and S); the scripts do not read them.
 
 | Column | Heading | What to type | Example |
 |------------------|------------------|------------------|------------------|
@@ -122,17 +123,18 @@ Row 1 has the headings, and each later row is one course section. Columns A to S
 | H | Title | Students see this. | `Intro Anth Linguistics` |
 | I | Instructor | Last name. Students see this. | `Rivera` |
 | J | Joint/Withered | The linked course (see below). | `LING 203` |
-| K | \# TAs | A number. | `2` |
-| L | Enrollment | Enrollment limit, or a split such as `30/15`. | `150` |
-| M to Q | Mon to Fri | `X` on each meeting day, `Q` for a quiz-section day. | `X` |
-| R | Time Start | A time value. | `10:30 AM` |
-| S | Time End | A time value. | `12:20 PM` |
-| T onward | Your choice | Anything your staff need, such as rooms, restrictions or fees. | |
+| K | \# TAs | A whole number. | `2` |
+| L | \# Readers | A whole number. | `1` |
+| M | Enrollment | Enrollment limit, or a split such as `30/15`. | `150` |
+| N to R | Mon to Fri | `X` on each meeting day, `Q` for a quiz-section day. | `X` |
+| S | Time Start | A time value. | `10:30 AM` |
+| T | Time End | A time value. | `12:20 PM` |
+| U onward | Your choice | Anything your staff need, such as rooms, restrictions or fees. | |
 
 Rules that prevent most errors:
 
 - Type times as `10:30 AM` or `10:30`. If the time is not known yet, type `TBD` in the start time and leave the end time and days blank; Data Check lists these rows. Any other text in a time cell makes the conflict checker skip that course.
-- Add new columns only after column S. A column inserted anywhere in A to S shifts every later column.
+- Add new columns only after column T. A column inserted anywhere in A to T shifts every later column.
 - Check column C when you copy rows from another quarter.
 - Keep each year tab under 200 rows. The forecast reads rows 1 to 200.
 
@@ -143,9 +145,9 @@ In column J, a **joint** course is a formal catalog listing of courses always of
 ### Helpful Features in the Template
 
 - **Notes on headings.** Hover over a heading with a small black triangle to read what the column means and, for each checked column, what it accepts. Use notes only for column definitions: unlike comments, they notify no one.
-- **Entry rules** on columns A to S: dropdowns for the quarter, prefix and days, checks on the year, course number, number of TAs, enrollment and times, and highlights for missing or inconsistent values (see [Entry Rules](#entry-rules)). Selecting a checked cell also shows what it accepts.
+- **Entry rules** on columns A to T: dropdowns for the quarter, prefix and days, checks on the year, course number, numbers of TAs and readers, enrollment and times, and highlights for missing or inconsistent values (see [Entry Rules](#entry-rules)). Selecting a checked cell also shows what it accepts.
 - **Dropdown menus** for registration restrictions and room attributes. Edit the options under **Data \> Data validation**.
-- **# Readers** and **Enrollment notes** columns at the far right, for values that do not belong in "# TAs" or "Enrollment" (for example "150 (108 ANTH / 42 LING)"). Readers can also be typed in "# TAs" as `1 reader` or `2 readers`; only readers typed there appear in the readers list on the **TA needs** tab.
+- An **Enrollment notes** column at the far right, for values that do not belong in "Enrollment" (for example "150 (108 ANTH / 42 LING)"). Readers go in **# Readers** (column L); the forecast lists them on its **Reader needs** tab.
 - **Course time overlap checker tab.** Choose a year in B1 and a quarter in D1 to see each class meeting on a half-hour grid, colored by course level. **Set up** adds the Dashboard years to its B1 dropdown. On a year tab with no courses it shows `#VALUE!`.
 
 Our ARCHY sheet also has two tabs that count, per quarter, how many courses from each archaeology major option's lists are offered. Add similar tabs if your options need them; the web page does not use them.
@@ -208,7 +210,7 @@ Every planning sheet needs a tab named for each of these years. Setup makes them
 5.  Click **Set up** and confirm. It runs the same checks first and stops, before changing anything, if any fails. Then, in about one to three minutes, it:
     - makes the planning sheets you asked for;
     - writes the **Settings** tab;
-    - builds one forAdmin tab per prefix and the combining formulas (student tab, TA needs) and **Summaries** for your prefixes;
+    - builds one forAdmin tab per prefix and the combining formulas (student tab, TA needs, Reader needs) and **Summaries** for your prefixes;
     - applies the [entry rules](#entry-rules) to each planning sheet's year tabs and adds the years to each overlap checker;
     - puts your contact address in the notice to students (replacing the template's placeholder);
     - creates the monthly catalog update, if there is none;
@@ -263,7 +265,7 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 
 1.  In the forecast spreadsheet, choose **Admin Tools \> Run Data Check** and fix the "Fix" rows. Times typed as text or with AM and PM swapped are invisible to the next step.
 2.  Choose **Admin Tools \> Run Schedule Validation** and settle each line of the **Conflict Report** with the coordinator, in comments on the planning sheet.
-3.  Check **TA needs** and **Summaries** against your TA budget and your balance of course levels.
+3.  Check **TA needs**, **Reader needs** and **Summaries** against your TA budget and your balance of course levels.
 
 **Automatic.** On the 1st of each month, `runFullUpdate` refreshes **Ref_GenEd** and **Ref_Options**. If a catalog or option page cannot be read, has no courses, or the new list is under half the old one, the tab is left as it was and the run ends with an error, so Google emails the trigger's owner. If the drop is real (say, an option was removed), clear the tab and run `runFullUpdate` from the script editor.
 
@@ -292,7 +294,7 @@ Other lengths are not checked. The times are in `Conflict Report Script.gs`; che
 
 ### Entry Rules
 
-**Set up** and **Admin Tools \> Apply entry rules to planning sheets** read the planning sheets from the Settings tab and the years from Dashboard B4, B5 and B8, and set these rules on each planning sheet's tab for each year. Re-running it replaces its own rules and leaves other rules, such as the restriction and room dropdowns, alone.
+**Set up** and **Admin Tools \> Apply entry rules to planning sheets** read the planning sheets from the Settings tab and the years from Dashboard B4, B5 and B8, and set these rules on each planning sheet's tab for each year. They refuse a tab whose L1 is not **# Readers** (see "Adding the # Readers Column" in [Notes for Maintainers](#notes-for-maintainers)). Re-running it replaces its own rules and leaves other rules, such as the restriction and room dropdowns, alone.
 
 | Column | Rule | If broken |
 |--------|------|-----------|
@@ -303,20 +305,21 @@ Other lengths are not checked. The times are in `Conflict Report Script.gs`; che
 | E | Three digits, a placeholder for a new course such as `2xx` or `569/5xx`, or blank | refused |
 | G | A number, a range such as `1-9`, or `CR/NC` | warning |
 | J | Names a course with its prefix, such as `LING 203` | warning |
-| K | A whole number of TAs, readers typed as `1 reader` or `2 readers`, or blank | refused |
-| L | A whole number up to 2000, or a split such as `30/15` | warning |
-| M to Q | `X`, `Q` or blank, from a dropdown. Applying the rules first changes any lowercase `x` or `q` to capitals. | refused |
-| R, S | A time between 7:00 AM and 10:00 PM, the end after the start; or `TBD` in R (and in S only when R is `TBD`) | refused |
+| K | A whole number of TAs, or blank | refused |
+| L | A whole number of readers, or blank | refused |
+| M | A whole number up to 2000, or a split such as `30/15` | warning |
+| N to R | `X`, `Q` or blank, from a dropdown. Applying the rules first changes any lowercase `x` or `q` to capitals. | refused |
+| S, T | A time between 7:00 AM and 10:00 PM, the end after the start; or `TBD` in S (and in T only when S is `TBD`) | refused |
 
 Each checked column's header has a note saying what the column accepts, added below any existing note. If Sheets turns a split such as `10/10` into a date, format the cell as plain text (**Format \> Number \> Plain text**) and retype it; the cap of 2000 makes such a date show as invalid.
 
-Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or text in "# TAs" other than readers (`1 reader`); yellow for a course number with no instructor; orange for a duplicate section. Two highlights on the course number are reminders, not errors: blue when the same course is also planned the quarter before or after (spring to the next autumn counts), and purple when it is planned in any quarter of the academic year before or after. Placeholders such as `2xx` get neither, and no duplicate highlight. They read the neighbouring year tabs of the same planning sheet, so they work for any year tab that has neighbours, on the Dashboard or not. Selecting a course number cell shows what the two colors mean, as does the note on the Course # heading. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
+Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or anything other than a number in "# TAs" or "# Readers"; yellow for a course number with no instructor; orange for a duplicate section. Two highlights on the course number are reminders, not errors: blue when the same course is also planned the quarter before or after (spring to the next autumn counts), and purple when it is planned in any quarter of the academic year before or after. Placeholders such as `2xx` get neither, and no duplicate highlight. They read the neighbouring year tabs of the same planning sheet, so they work for any year tab that has neighbours, on the Dashboard or not. Selecting a course number cell shows what the two colors mean, as does the note on the Course # heading. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
 
 ### Data Check
 
 **Run Data Check** reads the same planning tabs (it changes nothing in them) and writes one line per problem to the **Data Check** tab, with the counts by problem at the top and an **Open** link to each row.
 
-- **Fix** rows break a rule the forecast depends on: quarter, year, prefix or course number not in the expected form; a time typed as text other than `TBD`, outside 7:00 AM to 10:00 PM, or ending before it starts; times with no days or days with no start time; text in "# TAs" other than readers (`1 reader`); a day cell other than `X` or `Q`; the same quarter, course and section twice.
+- **Fix** rows break a rule the forecast depends on: quarter, year, prefix or course number not in the expected form; a time typed as text other than `TBD`, outside 7:00 AM to 10:00 PM, or ending before it starts; times with no days or days with no start time; "# TAs" or "# Readers" not a whole number (readers typed in "# TAs", such as `1 reader`, belong in "# Readers"); a day cell other than `X` or `Q`; the same quarter, course and section twice.
 - **Check** rows may be correct: a start time of `TBD` (one row, no Fix rows for the missing end time or days), a placeholder course number such as `2xx` (not compared with the catalog, other rows or other years), no title, no instructor (expected for independent studies), credits not a number or range, enrollment not a number or a split such as `30/15` (or turned into a date), a joint or withered entry without a prefix, a course number not in the UW catalog (from **Ref_GenEd**), a linked course (column J) that is not planned in the same quarter or starts at a different time, and a course planned two quarters in a row or two academic years in a row (one line per course per quarter; only the Dashboard's years are compared).
 
 ### Schedule View
@@ -353,14 +356,24 @@ Highlights: red for a course number with no title, times with no days, days with
 | Set up rewrites on every run | Set up never touches |
 |------------------------------|---------------------|
 | The Settings tab (from the form) | The Dashboard's years and `x` marks |
-| One forAdmin tab per prefix: row 1, columns B to T, and B2 | The notice text, apart from the template's contact placeholder |
-| Student tab A6 and K6; TA needs A2, and the readers list in R2 to X (title, headings, and the formula in R4). TA needs reads the next academic year (Dashboard B5, through C19 and B23), the year the TA allocation app works on | Planning tabs not named for a Dashboard year |
+| One forAdmin tab per prefix: row 1, columns B to U, and B2 | The notice text, apart from the template's contact placeholder |
+| Student tab A6 and K6; TA needs A2 (and it clears R2 to X, where a readers list was until December 2026); the **Reader needs** tab (made if missing): headings, A2, and totals by quarter, by prefix, and by prefix and quarter in J to S. TA needs and Reader needs read the next academic year (Dashboard B5, through C19 and B23), the year the TA allocation app works on | Planning tabs not named for a Dashboard year |
 | The Summaries blocks | Ref_GenEd and Ref_Options (the monthly update owns them) |
 | The entry rules on each planning tab for each Dashboard year (only its own rules) | Values typed in planning sheets, except lowercase `x` and `q` in the day columns, which become capitals |
 | The Data Check tab; the overlap checker's year list (adds years, removes none) | The Conflict Report, sharing and calculation settings |
 | The monthly trigger, if there is none | Planning sheets of removed prefixes (only their forAdmin tab goes, after a tick in the form) |
 
 The combining formulas write each planning sheet's ID as text, in the order of the Settings tab's prefix rows; the course list's order within a quarter follows that order. `tests/fixtures/live-formulas-2026-11-19.json` contains our live formulas from before the change, which the tests use to check the formula builders.
+
+**Adding the # Readers Column.** Until December 2026 the planning tabs had no column for readers, so staff typed them in "# TAs" (`1 reader`). **Admin Tools \> Add # Readers column** (owner only) puts **# Readers** in column L of every tab from 2026-27 on, in each planning sheet on the Settings tab; **Add # Readers column to the planning template** does the same to the template, moving its far-right # Readers column (AF) to L. Each run:
+
+1. shows a dry run (each tab, each `N reader` value it will move, each value it will leave) and changes nothing unless you click **Yes**;
+2. makes a backup spreadsheet per planning sheet in your Drive, with copies of the tabs it changes and of the overlap checker;
+3. adds the column, moves each `# TAs` cell that reads exactly `1 reader` or `2 readers` (any number) to # Readers as a number, and leaves anything else for you;
+4. changes the overlap checker's A5 formula to find each column by its heading (Quarter, Prefix, Course, Title, Instructor, Mon to Fri, Time start, Time end), so it reads old and new tabs;
+5. rebuilds forAdmin row 1, TA needs, Reader needs and the entry rules, and writes every change and the backups' addresses to the **Readers migration log** tab.
+
+A tab whose L1 already mentions readers is skipped, so a second run moves nothing; it offers to run the rebuild again, which finishes a run that stopped partway. Data Check, the entry rules, Set up's **Check** and the Conflict Report's room lookup refuse or skip a tab without # Readers in L, so a planning sheet cannot be half-changed without someone seeing a message. To undo it: delete column L on each changed tab (version history also has the earlier state), put the logged `N reader` values back in "# TAs", and push the code from before the change.
 
 **Google Sheets behaviour the rules depend on** (seen while building them):
 - A dropdown rule is case-sensitive: a list of `X, Q` marks a typed `x` invalid, which is why applying the rules capitalises existing day marks.

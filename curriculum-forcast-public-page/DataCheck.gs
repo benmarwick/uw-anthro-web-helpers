@@ -28,7 +28,8 @@ function runDataCheck() {
       const last = tab.getLastRow();
       if (last < 2) return;
       if (last > 200) notes.push(s.label + ' ' + year + ': ' + (last - 1) + ' rows. All are checked here, but the forecast reads only rows 1 to 200, so later rows are not on the web page.');
-      const rows = tab.getRange(2, 1, last - 1, 19).getValues().map(function(v, i) {
+      if (!hasReadersColumn_(tab.getRange(1, 1, 1, PLAN_WIDTH_).getDisplayValues()[0])) { notes.push(noReadersColumnMessage_(s.label, year)); return; }
+      const rows = tab.getRange(2, 1, last - 1, PLAN_WIDTH_).getValues().map(function(v, i) {
         return { values: v, rowNum: i + 2, sheet: s.label, tab: year, url: file.getUrl().replace(/\/edit.*$/, '') + '/edit#gid=' + tab.getSheetId() + '&range=A' + (i + 2) };
       });
       all.push({ y0: Number(year.slice(0, 4)), rows: rows });
@@ -65,7 +66,7 @@ function isPlaceholderNumber_(num) {
   return /^(\d{3}|\d[xX]{2})(\/(\d{3}|\d[xX]{2}))*$/.test(t) && /[xX]/.test(t);
 }
 
-/* Readers typed in # TAs ("1 reader", "2 readers"): the number of readers, or null. The TA needs tab lists them apart from TAs. */
+/* Readers typed as text ("1 reader", "2 readers"): the number of readers, or null. Such text in # TAs belongs in # Readers. */
 function readerCount_(v) {
   const m = String(v == null ? '' : v).trim().match(/^(\d+)\s*readers?$/i);
   return m ? Number(m[1]) : null;
@@ -80,7 +81,7 @@ function courseLabel_(v) {
 }
 
 /**
- * Checks rows of one year tab. Each row is { values: [A..S], rowNum, sheet, tab, url }.
+ * Checks rows of one year tab. Each row is { values: [A..T], rowNum, sheet, tab, url }; columns as in PLAN_COLS_.
  * ctx: { y0 (first calendar year of the tab), prefixes (array or null), catalog (set or null) }.
  * Returns [{ level: 'Fix'|'Check', type, sheet, tab, rowNum, course, value, url }].
  */
@@ -117,14 +118,18 @@ function checkPlanningRows_(rows, ctx) {
     if (cr && !/^(\d+(\.\d)?(-\d+)?|CR\/NC)$/.test(cr)) add('Check', 'Credits are not a number, a range or CR/NC', cr);
     const jt = txt(9).trim();
     if (jt && !/(?:[A-Za-z][A-Za-z&]+|[A-Za-z] [A-Za-z&]+)(?: [A-Za-z&]+)?\s*\d{3}/.test(jt)) add('Check', 'Joint/withered does not name a course with its prefix', jt);
-    if (!blank(10) && !(typeof v[10] === 'number' && v[10] >= 0 && v[10] === Math.floor(v[10])) && readerCount_(v[10]) === null) {
-      add('Fix', '# TAs is not a whole number or readers (such as 1 reader)', txt(10));
+    const C = PLAN_COLS_;
+    const whole = function(x) { return typeof x === 'number' && x >= 0 && x === Math.floor(x); };
+    if (!blank(C.tas) && !whole(v[C.tas])) {
+      if (readerCount_(v[C.tas]) !== null) add('Fix', 'Readers typed in # TAs (they go in # Readers, column L)', txt(C.tas));
+      else add('Fix', '# TAs is not a whole number', txt(C.tas));
     }
-    if (!blank(11) && !(typeof v[11] === 'number' && v[11] >= 0 && v[11] <= 2000 && v[11] === Math.floor(v[11]))) {
-      if (v[11] && typeof v[11].getFullYear === 'function') add('Check', 'Enrollment became a date (format the cell as plain text and retype the split)', monthDay_(v[11]));
-      else if (!/^\s*\d+\s*(\/\s*\d+\s*)?$/.test(txt(11))) add('Check', 'Enrollment is not a whole number or a split such as 30/15', txt(11));
+    if (!blank(C.readers) && !whole(v[C.readers])) add('Fix', '# Readers is not a whole number', txt(C.readers));
+    if (!blank(C.enroll) && !(typeof v[C.enroll] === 'number' && v[C.enroll] >= 0 && v[C.enroll] <= 2000 && v[C.enroll] === Math.floor(v[C.enroll]))) {
+      if (v[C.enroll] && typeof v[C.enroll].getFullYear === 'function') add('Check', 'Enrollment became a date (format the cell as plain text and retype the split)', monthDay_(v[C.enroll]));
+      else if (!/^\s*\d+\s*(\/\s*\d+\s*)?$/.test(txt(C.enroll))) add('Check', 'Enrollment is not a whole number or a split such as 30/15', txt(C.enroll));
     }
-    const days = [12, 13, 14, 15, 16].map(txt);
+    const days = [C.mon, C.tue, C.wed, C.thu, C.fri].map(txt);
     const badDay = days.filter(function(d) { return d !== '' && ['X', 'Q'].indexOf(d.trim().toUpperCase()) === -1; });
     if (badDay.length) add('Fix', 'Day cell is not X or Q', JSON.stringify(badDay[0]));
     else {
@@ -133,20 +138,21 @@ function checkPlanningRows_(rows, ctx) {
     }
     const meets = days.some(function(d) { return d.trim().toUpperCase() === 'X'; });
     const anyDay = days.some(function(d) { return d.trim() !== ''; });
-    const s = cellMinutes_(v[17]), e = cellMinutes_(v[18]);
+    const S = C.start, E = C.end;
+    const s = cellMinutes_(v[S]), e = cellMinutes_(v[E]);
     // TBD in the start time (and blank or TBD in the end time) is a time not known yet: one Check row, no Fix rows that follow from it.
-    const tbd = isTbd_(v[17]);
-    const endTbd = isTbd_(v[18]);
-    if (tbd) add('Check', 'Time is TBD', endTbd || blank(18) ? 'TBD' : 'TBD to ' + txt(18));
-    if (!blank(17) && s === null && !tbd) add('Fix', 'Start time is text, not a time', txt(17));
-    if (!blank(18) && e === null && !(tbd && endTbd)) add('Fix', 'End time is text, not a time', txt(18));
+    const tbd = isTbd_(v[S]);
+    const endTbd = isTbd_(v[E]);
+    if (tbd) add('Check', 'Time is TBD', endTbd || blank(E) ? 'TBD' : 'TBD to ' + txt(E));
+    if (!blank(S) && s === null && !tbd) add('Fix', 'Start time is text, not a time', txt(S));
+    if (!blank(E) && e === null && !(tbd && endTbd)) add('Fix', 'End time is text, not a time', txt(E));
     const hhmm = function(m) { return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); };
     if (s !== null && (s < 7 * 60 || s > 22 * 60)) add('Fix', 'Start time is outside 7:00 to 22:00 (AM/PM?)', hhmm(s));
     if (e !== null && (e < 7 * 60 || e > 22 * 60)) add('Fix', 'End time is outside 7:00 to 22:00 (AM/PM?)', hhmm(e));
     if (s !== null && e !== null && e <= s) add('Fix', 'End time is not after the start time', hhmm(s) + ' to ' + hhmm(e));
-    if (!tbd && (s !== null || !blank(17) || !blank(18)) && !anyDay) add('Fix', 'Times but no days marked', '');
-    if (meets && blank(17)) add('Fix', 'Days marked but no start time', '');
-    if (!tbd && (meets || !blank(17)) && blank(18)) add('Fix', 'Missing end time', '');
+    if (!tbd && (s !== null || !blank(S) || !blank(E)) && !anyDay) add('Fix', 'Times but no days marked', '');
+    if (meets && blank(S)) add('Fix', 'Days marked but no start time', '');
+    if (!tbd && (meets || !blank(S)) && blank(E)) add('Fix', 'Missing end time', '');
     if (num && q) {
       const key = q + '|' + pre.trim() + '|' + num + '|' + txt(5).trim();
       if (seen[key] && !placeholder) add('Fix', 'Same quarter, course and section as another row', 'row ' + seen[key]);
@@ -192,9 +198,9 @@ function checkPartners_(tabs, prefixes) {
         const base = { sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, course: courseLabel_(v), url: r.url || '' };
         if (!hits) out.push(Object.assign({ level: 'Check', type: 'Linked course not planned in this quarter', value: partner }, base));
         else {
-          const s = cellMinutes_(v[17]);
+          const s = cellMinutes_(v[PLAN_COLS_.start]);
           if (s !== null) {
-            const partnerStarts = hits.map(function(h) { return cellMinutes_(h.values[17]); }).filter(function(m) { return m !== null; });
+            const partnerStarts = hits.map(function(h) { return cellMinutes_(h.values[PLAN_COLS_.start]); }).filter(function(m) { return m !== null; });
             if (partnerStarts.length && partnerStarts.indexOf(s) === -1) {
               out.push(Object.assign({ level: 'Check', type: 'Linked course starts at a different time', value: partner }, base));
             }

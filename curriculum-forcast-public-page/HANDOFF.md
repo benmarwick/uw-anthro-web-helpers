@@ -28,6 +28,19 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 - [ ] Then push to the template (`12ykqEKiXTk1nImURrisDVhwfTGQwRdUOcNSEnw8MKUsO7aUaCTeHKCtJ`). See "Notes for Maintainers" in the README; scripts are `.js` in a clasp clone.
 - [ ] Ask the Time Schedule Office (times@uw.edu) to confirm the policy details below, which date from 2017 (not done; Ben did not ask for a draft).
 
+### The # Readers column (third session, 12 December 2026)
+
+Ben asked for a **# Readers** column right after **# TAs** wherever it is relevant, with the reader counts moved out of "# TAs", and for readers to be listed on a new **Reader needs** tab instead of TA needs. His answers: the counts are text in "# TAs" (`1 reader`); the column goes on every tab from 2026-27 on in all three planning sheets and the planning template; Reader needs follows the next academic year, like TA needs, with totals; each planning sheet is backed up first. The plan is `readers-column-plan.md`; the code is on branch `readers-column`. Nothing live has changed.
+
+Read from the live sheets (xlsx exports through Ben's browser, 12 December 2026), the dry run should move three values: ANTH 2026-27 rows 5 and 19 and ANTH 2027-28 row 22, each `1 reader`. No in-scope tab has a # Readers column of its own; BIO A 2026-27 K51 holds a single space, which counts as blank. No formula in the forecast or the planning sheets reads columns L to T by letter apart from each overlap checker's A5, which is identical in all three sheets and the template and which the migration rewrites. ARCHY's options tally reads only B and E.
+
+- [ ] Ben reviews and merges the `readers-column` PR.
+- [ ] Rehearse on copies: make a copy of the forecast and of one planning sheet, point the copy's Settings tab at the copied planning sheet, push the branch to the copy's script, run **Add # Readers column**, and check: the dry run text, the backup's contents (notes, rules and highlights copied?), the moved values, the overlap checker grid for 2026-27, 2027-28 and one older tab, and the Reader needs tab and its totals.
+- [ ] Before the live run, save the Conflict Report (164 Upper-Level Overlap, 11 Block, 6 200-Level), Data Check (7 Fix, 433 Check) and TA needs A to P.
+- [ ] `clasp push` to the live project, run **Admin Tools → Add # Readers column**, then **Run Schedule Validation** and **Run Data Check**. Expected: the same Conflict Report rows and TA needs A to P; Data Check with the same Fix rows; Reader needs listing ANTH 483 (AU 2027, 1).
+- [ ] Push to the template project and run **Add # Readers column to the planning template** in the same sitting, because "Make one for me" copies the template.
+- [ ] Delete `readers-column-plan.md` when this is done.
+
 ### Findings from the second session
 
 - **The Conflict Report checks only the Admin year** (Dashboard B25, now 2026-27), because it reads the forAdmin tabs. ANTH 203 in Winter 2028 is therefore not in it. Ben chose to keep it that way: switch B25 to check another year.
