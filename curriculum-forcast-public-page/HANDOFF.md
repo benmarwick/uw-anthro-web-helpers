@@ -1,6 +1,6 @@
 # Handoff: curriculum forecast checks and the course planner
 
-Written at the end of a Claude session on 12 December 2026 so the work can continue in Claude Code on another machine. Read this file first, then this folder's `README.md`. Delete this file once its checklist is done and the planner has its own folder and plan.
+Written at the end of a Claude session on 12 December 2026 so the work can continue in Claude Code on another machine, and updated by a second session the same evening. Read this file first, then this folder's `README.md`. Delete this file once its checklist is done and the planner has its own folder and plan.
 
 Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently, on a two-year cycle.
 
@@ -8,20 +8,41 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 
 | What | State |
 | --- | --- |
-| Repeat reminders (blue and purple highlights on column E; Data Check "Also planned…" rows) | Merged to `main` in PR #10 |
-| Conflict Report and the Learning Spaces Policy (110-minute classes at 1:30, Day Pattern Violation, Hour Distribution Over Cap) | Merged to `main` in PR #11 |
-| Classes in non-general-assignment rooms exempt from those checks | On branch `planner-handoff`, with this file, in a new PR |
-| Live forecast and template Apps Script projects | Not known to be pushed. This session could not run `clasp` or reach Google |
+| Repeat reminders (blue and purple highlights on column E; Data Check "Also planned…" rows) | Merged to `main` in PR #10; live |
+| Conflict Report and the Learning Spaces Policy (110-minute classes at 1:30, Day Pattern Violation, Hour Distribution Over Cap) | Merged to `main` in PR #11; live |
+| Classes in non-general-assignment rooms exempt from those checks | Merged to `main` in PR #12; live |
+| Data Check, entry rules and TA needs accept `TBD`, readers and placeholder course numbers | Branch `data-check-tbd-readers-placeholders`, in a new PR |
+| Live forecast Apps Script project | Pushed from `main` at 5792836 on 12 December 2026, checked by cloning again. No new web-page deployment was needed: `Code.gs` and the HTML pages did not change |
+| Template Apps Script project | Still at 05f3b8d. Push after the new PR is live and checked (Ben's choice) |
 
 ### Checklist
 
-- [ ] Merge the `planner-handoff` PR.
-- [ ] `clasp push` this folder to the live forecast project (script ID `17bpseHvSyMrxPUXpaum4eUBS2DK6Z24e2bc7DIS-vPEK2Q3NqcdQTHvb`) and the template (`12ykqEKiXTk1nImURrisDVhwfTGQwRdUOcNSEnw8MKUsO7aUaCTeHKCtJ`). See "Notes for Maintainers" in the README; scripts are `.js` in a clasp clone.
-- [ ] In the live forecast: **Admin Tools → Apply entry rules to planning sheets** (adds the highlights), then **Run Schedule Validation** and **Run Data Check**.
-- [ ] Fix or confirm **ANTH 203, Winter 2028**: planned M/W with 300 seats. Two-day classes with 250+ seats must meet T/Th unless the room is not general-assignment.
-- [ ] Decide on an exemption list for the repeat reminders. Purple marks every course taught in consecutive years, which includes most core courses.
-- [ ] Decide whether other non-general-assignment rooms belong on the exempt list (setup form → Advanced): Burke Museum classrooms (`BRK`), LSB 401, RAI 230.
-- [ ] Ask the Time Schedule Office (times@uw.edu) to confirm the policy details below, which date from 2017.
+- [x] Merge the `planner-handoff` PR (PR #12).
+- [x] `clasp push` to the live forecast project (script ID `17bpseHvSyMrxPUXpaum4eUBS2DK6Z24e2bc7DIS-vPEK2Q3NqcdQTHvb`).
+- [x] In the live forecast: **Run Schedule Validation** and **Run Data Check** (Ben, 12 December 2026; Data Check at 18:53: 33 Fix rows, 426 Check rows). Whether **Apply entry rules** was run is not confirmed; it runs again in the next item.
+- [x] ANTH 203, Winter 2028 (M/W, 300 seats): **keep as planned** (Ben).
+- [x] Repeat reminders: **keep purple on every consecutive-year repeat**, no exemption list (Ben).
+- [x] Other rooms (Burke `BRK`, LSB 401, RAI 230): first **not added**, then, after seeing that four block flags are in them, **added** (Ben). Enter `DEN 313, DEN 403, DEN 410, BRK, RAI 230, LSB 401` in the setup form's Advanced section when running Set up below; 17 sections of 2026-27 are then exempt instead of 12, and the Conflict Report should show 11 Block Policy Violations instead of 15. UW's classroom directory had no room page for any of them: DEN 313 and LSB 401 returned empty pages, RAI 230 and BRK 101 returned server errors, while a general-assignment room such as DEN 256 has a full page. That suggests, but does not prove, that they are not general-assignment. Four of the 15 Block Policy Violations below are in these rooms (see Findings).
+- [ ] Merge the `data-check-tbd-readers-placeholders` PR, `clasp push` it to the live project, then in the live forecast run **Forecast setup → Set up** (writes the TA needs readers list), **Apply entry rules** and **Run Data Check**. Expected Data Check: 7 Fix rows (ANTH 458 AU 2026 and ANTH 213 SP 2028 times, the `"ANTH "` prefix on ANTH 303, ANTH 369 and ANTH 307 days), 433 Check rows, and ANTH 483 (AU 2027, 1 reader) in the readers list at TA needs R4, unless the sheets change first.
+- [ ] Then push to the template (`12ykqEKiXTk1nImURrisDVhwfTGQwRdUOcNSEnw8MKUsO7aUaCTeHKCtJ`). See "Notes for Maintainers" in the README; scripts are `.js` in a clasp clone.
+- [ ] Ask the Time Schedule Office (times@uw.edu) to confirm the policy details below, which date from 2017 (not done; Ben did not ask for a draft).
+
+### Findings from the second session
+
+- **The Conflict Report checks only the Admin year** (Dashboard B25, now 2026-27), because it reads the forAdmin tabs. ANTH 203 in Winter 2028 is therefore not in it. Ben chose to keep it that way: switch B25 to check another year.
+- **The Admin year's Conflict Report** (read in full from the tab, 185 rows) has 164 Upper-Level Overlap, 15 Block Policy Violation and 6 200-Level Conflict rows, and no Day Pattern or Hour Distribution rows. Ben said none of the 15 block rows is in DEN 313, 403 or 410. Four are in rooms Ben did not exempt: ANTH 417 AU 2026 (assigned "burke 007"), BIO A 455 AU 2026 (requested RAI 230), BIO A 459 and BIO A 559 SP 2027 (requested LSB 401). The other eleven have no room recorded.
+- **The room exemption matches real rows.** Simulating `roomKey_` and `isExemptRoom_` on the live 2026-27 forAdmin tabs and planning sheets (read through Ben's browser session): 119 timed sections, 57 with a room found, 12 exempt (7 ARCHY in DEN 403, 5 BIO A in DEN 410, including the spelling `DEN403`). Every one of the other 62 has a matching planning row with no room recorded yet.
+- **TA needs shows 2027-28** (all 28 rows are AU 2027, WI 2028 or SP 2028), although Dashboard B4 says 2026-27. The definition of the named range `AY1_sheetrange_more`, which A2 reads, was not checked. Columns A to K are the course list, M to P the TA totals.
+- **The TA allocation app** (`grad-students/ta-allocation-workflow`) reads the whole TA needs tab with `getDataRange()`, takes row 1 as headings and keeps rows with a course number and more than 0 TAs. Anything added to the tab must leave row 1 and columns A to K alone and must not repeat a row 1 heading.
+- **The live planning sheets have no "# Readers" column** (only the planning template has one), so readers were typed in "# TAs".
+
+### Decisions on data entry (second session)
+
+| Value | Before | Now |
+| --- | --- | --- |
+| `TBD` start time (seven BIO A 590 and 525 sections) | Refused when typed; three Fix rows each | Allowed; one Check row, "Time is TBD"; no red highlight |
+| `1 reader` in "# TAs" (ANTH 228, ANTH 483) | Refused; Fix | Allowed; listed on TA needs from R2 (title R2, headings R3, formula R4), apart from TAs |
+| Placeholder course numbers such as `2xx`, `569/5xx` (ARCHY) | Refused; Fix | Allowed; one Check row; not compared with the catalog, other rows or other years |
 
 ## What changed in the code
 
@@ -32,6 +53,7 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 | `Conflict Report Script.gs` | 110-minute classes may start at 1:30. `dayPatternProblem_`, `hourDistributionProblems_`, `seatCount_`. Room exemption: `roomKey_`, `planningRooms_` (reads rooms from the planning sheets), `parseRooms_`, `isExemptRoom_` |
 | `Settings.gs`, `Setup.gs`, `SetupForm.html` | `exemptRooms`: Settings block `[Non-general-assignment rooms]`, default `DEN 313, DEN 403, DEN 410`. A Settings tab without the block gets the default |
 | `tests/run.js`, `README.md` | Tests and documentation for all of the above |
+| `DataCheck.gs`, `PlanningRules.gs`, `Setup.gs` (second session) | `TBD`, readers and placeholders, as in the table above. Helpers: `isPlaceholderNumber_`, `readerCount_`, `isTbd_`, `readersFormula_`, `READERS_CELL_`, `NOT_PLACEHOLDER_` |
 
 Run the tests with `node curriculum-forcast-public-page/tests/run.js`.
 
@@ -80,7 +102,7 @@ Background research (scheduling tools, user reviews, interactive-scheduling rese
 
 ### Suggested build order
 
-1. **Rulebook:** list every scheduling rule Ben uses, with its level and reason. Known so far: lower-division prerequisites offered before the upper-division courses that need them; upper-division courses not overlapping; 200-level courses across sub-disciplines not overlapping; the two-year rotation; the Learning Spaces Policy rules; repeats.
+1. **Rulebook:** list every scheduling rule Ben uses, with its level and reason. Known so far: lower-division prerequisites offered before the upper-division courses that need them; upper-division courses not overlapping; 200-level courses across sub-disciplines not overlapping; the two-year rotation; the Learning Spaces Policy rules; repeats. A draft with proposed levels and questions for Ben is in `course-planner/RULEBOOK.md` (second session).
 2. **Rule engine:** one module of pure functions, each taking the whole plan and returning `{ level, rule, message, fixes }`, shared by the forecast checks and the planner. Port the existing rules into it with their tests.
 3. **Course facts store,** refreshed monthly: the data each card shows.
 4. **Clickable prototype** with the 2027-28 ARCHY plan, tried with Ben for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake.

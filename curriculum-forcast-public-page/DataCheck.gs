@@ -59,6 +59,21 @@ function cellMinutes_(v) {
   return null;
 }
 
+/* A placeholder for a course without a number yet: 2xx, or parts joined by / such as 569/5xx (at least one Nxx). */
+function isPlaceholderNumber_(num) {
+  const t = String(num == null ? '' : num).trim();
+  return /^(\d{3}|\d[xX]{2})(\/(\d{3}|\d[xX]{2}))*$/.test(t) && /[xX]/.test(t);
+}
+
+/* Readers typed in # TAs ("1 reader", "2 readers"): the number of readers, or null. The TA needs tab lists them apart from TAs. */
+function readerCount_(v) {
+  const m = String(v == null ? '' : v).trim().match(/^(\d+)\s*readers?$/i);
+  return m ? Number(m[1]) : null;
+}
+
+/* A time cell holding TBD: the time is not known yet. */
+function isTbd_(v) { return String(v == null ? '' : v).trim().toUpperCase() === 'TBD'; }
+
 function courseLabel_(v) {
   const num = String(v[4] === null || v[4] === undefined ? '' : v[4]).replace(/\.0$/, '');
   return [String(v[1] || '').trim(), String(v[3] || '').trim(), num, String(v[5] || '').trim()].filter(String).join(' ');
@@ -93,14 +108,18 @@ function checkPlanningRows_(rows, ctx) {
     else if (pre !== pre.trim() || /\s{2,}/.test(pre)) add('Fix', 'Prefix has extra spaces', JSON.stringify(pre));
     else if (ctx.prefixes && ctx.prefixes.indexOf(pre) === -1) add('Fix', 'Prefix is not one of ' + ctx.prefixes.join(', '), pre);
     const num = txt(4).trim().replace(/\.0$/, '');
-    if (num && !/^\d{3}$/.test(num)) add('Fix', 'Course number is not three digits', num);
+    const placeholder = isPlaceholderNumber_(num);
+    if (placeholder) add('Check', 'Course number is a placeholder (new course?)', num);
+    else if (num && !/^\d{3}$/.test(num)) add('Fix', 'Course number is not three digits', num);
     if (blank(7)) add('Check', 'No title', '');
     if (blank(8)) add('Check', 'No instructor (fine for an independent study; otherwise type TBA)', '');
     const cr = txt(6).trim();
     if (cr && !/^(\d+(\.\d)?(-\d+)?|CR\/NC)$/.test(cr)) add('Check', 'Credits are not a number, a range or CR/NC', cr);
     const jt = txt(9).trim();
     if (jt && !/(?:[A-Za-z][A-Za-z&]+|[A-Za-z] [A-Za-z&]+)(?: [A-Za-z&]+)?\s*\d{3}/.test(jt)) add('Check', 'Joint/withered does not name a course with its prefix', jt);
-    if (!blank(10) && !(typeof v[10] === 'number' && v[10] >= 0 && v[10] === Math.floor(v[10]))) add('Fix', '# TAs is not a whole number', txt(10));
+    if (!blank(10) && !(typeof v[10] === 'number' && v[10] >= 0 && v[10] === Math.floor(v[10])) && readerCount_(v[10]) === null) {
+      add('Fix', '# TAs is not a whole number or readers (such as 1 reader)', txt(10));
+    }
     if (!blank(11) && !(typeof v[11] === 'number' && v[11] >= 0 && v[11] <= 2000 && v[11] === Math.floor(v[11]))) {
       if (v[11] && typeof v[11].getFullYear === 'function') add('Check', 'Enrollment became a date (format the cell as plain text and retype the split)', monthDay_(v[11]));
       else if (!/^\s*\d+\s*(\/\s*\d+\s*)?$/.test(txt(11))) add('Check', 'Enrollment is not a whole number or a split such as 30/15', txt(11));
@@ -115,20 +134,24 @@ function checkPlanningRows_(rows, ctx) {
     const meets = days.some(function(d) { return d.trim().toUpperCase() === 'X'; });
     const anyDay = days.some(function(d) { return d.trim() !== ''; });
     const s = cellMinutes_(v[17]), e = cellMinutes_(v[18]);
-    if (!blank(17) && s === null) add('Fix', 'Start time is text, not a time', txt(17));
-    if (!blank(18) && e === null) add('Fix', 'End time is text, not a time', txt(18));
+    // TBD in the start time (and blank or TBD in the end time) is a time not known yet: one Check row, no Fix rows that follow from it.
+    const tbd = isTbd_(v[17]);
+    const endTbd = isTbd_(v[18]);
+    if (tbd) add('Check', 'Time is TBD', endTbd || blank(18) ? 'TBD' : 'TBD to ' + txt(18));
+    if (!blank(17) && s === null && !tbd) add('Fix', 'Start time is text, not a time', txt(17));
+    if (!blank(18) && e === null && !(tbd && endTbd)) add('Fix', 'End time is text, not a time', txt(18));
     const hhmm = function(m) { return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); };
     if (s !== null && (s < 7 * 60 || s > 22 * 60)) add('Fix', 'Start time is outside 7:00 to 22:00 (AM/PM?)', hhmm(s));
     if (e !== null && (e < 7 * 60 || e > 22 * 60)) add('Fix', 'End time is outside 7:00 to 22:00 (AM/PM?)', hhmm(e));
     if (s !== null && e !== null && e <= s) add('Fix', 'End time is not after the start time', hhmm(s) + ' to ' + hhmm(e));
-    if ((s !== null || !blank(17) || !blank(18)) && !anyDay) add('Fix', 'Times but no days marked', '');
+    if (!tbd && (s !== null || !blank(17) || !blank(18)) && !anyDay) add('Fix', 'Times but no days marked', '');
     if (meets && blank(17)) add('Fix', 'Days marked but no start time', '');
-    if ((meets || !blank(17)) && blank(18)) add('Fix', 'Missing end time', '');
+    if (!tbd && (meets || !blank(17)) && blank(18)) add('Fix', 'Missing end time', '');
     if (num && q) {
       const key = q + '|' + pre.trim() + '|' + num + '|' + txt(5).trim();
-      if (seen[key]) add('Fix', 'Same quarter, course and section as another row', 'row ' + seen[key]);
+      if (seen[key] && !placeholder) add('Fix', 'Same quarter, course and section as another row', 'row ' + seen[key]);
       else seen[key] = r.rowNum;
-      if (ctx.catalog && pre.trim() && !ctx.catalog[pre.trim() + ' ' + num]) add('Check', 'Not in the UW catalog (new number or typo?)', pre.trim() + ' ' + num);
+      if (ctx.catalog && pre.trim() && !placeholder && !ctx.catalog[pre.trim() + ' ' + num]) add('Check', 'Not in the UW catalog (new number or typo?)', pre.trim() + ' ' + num);
     }
   });
   return out;

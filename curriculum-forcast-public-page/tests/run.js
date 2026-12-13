@@ -33,18 +33,23 @@ const cases = [
   [{ C: 2027 }, 'Year does not match the quarter'],
   [{ D: 'ANTH ' }, 'Prefix has extra spaces'],
   [{ D: 'GEOG' }, 'Prefix is not one of ANTH, ARCHY, BIO A'],
-  [{ E: '2xx' }, 'Course number is not three digits'],
+  [{ E: '2xx' }, 'Course number is a placeholder (new course?)'],
+  [{ E: '569/5xx' }, 'Course number is a placeholder (new course?)'],
+  [{ E: '2x' }, 'Course number is not three digits'],
+  [{ E: '203/204' }, 'Course number is not three digits'],
   [{ I: '' }, 'No instructor (fine for an independent study; otherwise type TBA)'],
   [{ G: '1-9' }, null],
   [{ G: 'five' }, 'Credits are not a number, a range or CR/NC'],
   [{ J: '524' }, 'Joint/withered does not name a course with its prefix'],
-  [{ K: '1 reader' }, '# TAs is not a whole number'],
+  [{ K: '1 reader' }, null],
+  [{ K: '2 Readers' }, null],
+  [{ K: 'one reader' }, '# TAs is not a whole number or readers (such as 1 reader)'],
   [{ L: '30/15' }, null],
   [{ L: '75 (54 + 21)' }, 'Enrollment is not a whole number or a split such as 30/15'],
   [{ L: new Date(2026, 9, 10) }, 'Enrollment became a date (format the cell as plain text and retype the split)'],
   [{ L: '25' }, null],
   [{ N: ' ' }, 'Day cell is not X or Q'],
-  [{ R: 'TBD' }, 'Start time is text, not a time'],
+  [{ R: 'soon' }, 'Start time is text, not a time'],
   [{ S: t(1, 20) }, 'End time is outside 7:00 to 22:00 (AM/PM?)'],
   [{ R: t(11, 30), S: t(10, 50) }, 'End time is not after the start time'],
   [{ M: '', O: '' }, 'Times but no days marked'],
@@ -86,6 +91,17 @@ assert(qf.includes('INDIRECT("\'2025-26\'!B2:B"),"SP"') && qf.includes('INDIRECT
 assert(yf.includes("'2025-26'!D2:D") && yf.includes("'2027-28'!E2:E") && !yf.includes('!B2:B'), 'year rule reads both neighbouring tabs, any quarter');
 assert.strictEqual((qf.match(/\(/g) || []).length, (qf.match(/\)/g) || []).length, 'quarter rule brackets balance');
 assert.strictEqual((yf.match(/\(/g) || []).length, (yf.match(/\)/g) || []).length, 'year rule brackets balance');
+// TBD: one Check row and no Fix rows, with or without days marked; text other than TBD is still a Fix.
+const only = (change, want, msg) => assert.deepStrictEqual(types(run([row(2, Object.assign({}, ok, change))])), want, msg);
+only({ R: 'TBD', S: '', M: '', O: '' }, ['Time is TBD'], 'TBD start, no end, no days (the BIO A 590 rows)');
+only({ R: 'tbd', S: '' }, ['Time is TBD'], 'TBD start with days marked');
+only({ R: 'TBD', S: 'TBD', M: '', O: '' }, ['Time is TBD'], 'TBD start and end');
+assert(types(run([row(2, Object.assign({}, ok, { S: 'TBD' }))])).includes('End time is text, not a time'), 'TBD end beside a real start is a Fix');
+// Placeholders: no catalog Check, no duplicate-row Fix, no repeat reminder.
+only({ E: '2xx' }, ['Course number is a placeholder (new course?)'], 'placeholder alone');
+assert.deepStrictEqual(types(run([row(2, Object.assign({}, ok, { E: '2xx' })), row(3, Object.assign({}, ok, { E: '2xx', H: 'Other' }))], { catalog: { 'ANTH 101': true } })),
+  ['Course number is a placeholder (new course?)', 'Course number is a placeholder (new course?)'], 'two placeholders in one quarter: no duplicate Fix, no catalog Check');
+assert.deepStrictEqual(plain(vm.runInContext('checkRepeats_', ctx)([{ y0: 2026, rows: [row(2, Object.assign({}, ok, { E: '2xx' })), row(3, Object.assign({}, ok, { B: 'WI', C: 2027, E: '2xx' }))] }])), [], 'placeholders are not repeats');
 console.log('Data Check rules:', cases.length + 4, 'cases pass; repeat reminders: 9 checks pass');
 
 // Settings: defaults, round trip through the tab layout, prefix helpers, and the patterns that replaced fixed ones.
@@ -153,6 +169,32 @@ const liveOrder = ['ANTH', 'BIO A', 'ARCHY'].map(p => ({ prefix: p, sheetId: ID[
 assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange', 'AY1_quarters'), asText(live.student_A6), 'student tab A6');
 assert.strictEqual(S('combineFormula_')(liveOrder, 'AY2_sheetrange', 'AY2_quarters'), asText(live.student_K6), 'student tab K6');
 assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters', ' AND Col11 is not null'), asText(live.ta_A2), 'TA needs A2');
+// TA needs readers list (R4): every planning sheet once, turned into text before QUERY so "1 reader" survives; A2 unchanged above.
+{
+  const rf = S('readersFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters');
+  for (const p of liveOrder) assert(rf.includes('ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", AY1_sheetrange_more)))'), 'readers list imports ' + p.prefix + ' as text');
+  assert(rf.startsWith('=IFNA(') && !rf.includes('IFERROR'), 'only an empty result shows None; other errors stay visible');
+  assert(rf.includes('" & AY1_quarters & "') && rf.includes("lower(Col11) contains 'reader'") && !/QUERY\(IMPORTRANGE/.test(rf), 'readers list filters quarters and readers, with no inner QUERY');
+  assert.strictEqual((rf.match(/\(/g) || []).length, (rf.match(/\)/g) || []).length, 'readers formula brackets balance');
+  assert.strictEqual(S('READERS_CELL_'), 'R4', 'readers list starts in R4, right of the TA totals in M to P, below row 1 (the TA allocation app reads row 1 as headings)');
+  assert.strictEqual(plain(S('READERS_HEADINGS_')).length, (rf.match(/Col\d+(?=[ ,])/g) || []).filter((x, i, a) => i < 7).length, 'one heading per selected column');
+}
+// Entry rules accept readers, TBD and placeholders (the patterns as Sheets sees them, tried with JavaScript's RegExp).
+{
+  const rulesSrc = fs.readFileSync(path.join(DIR, 'PlanningRules.gs'), 'utf8');
+  const pat = (re) => { const m = rulesSrc.match(re); assert(m, 'pattern found: ' + re); const t = m[1].replace(/\\\\/g, '\\'); return t.startsWith('(?i)') ? new RegExp(t.slice(4), 'i') : new RegExp(t); };
+  const reader = pat(/rng\('K'\)[^\n]*REGEXMATCH\(TRIM\(TO_TEXT\(K2\)\),"([^"]+)"/);
+  for (const x of ['1 reader', '2 readers', '1 Reader', '3readers']) assert(reader.test(x), 'K accepts ' + x);
+  for (const x of ['reader', 'one reader', '1 TA']) assert(!reader.test(x), 'K refuses ' + x);
+  const ph = pat(/rng\('E'\)[\s\S]*?AND\(REGEXMATCH\(TO_TEXT\(E2\),"([^"]+)"/);
+  for (const x of ['2xx', '569/5xx', '5XX']) assert(ph.test(x) && /[xX]/.test(x), 'E accepts ' + x);
+  for (const x of ['2x', '2xxx', 'abc']) assert(!ph.test(x), 'E refuses ' + x);
+  assert(/rng\('R'\)[^\n]*UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"/.test(rulesSrc) && /rng\('S'\)[^\n]*AND\(UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD",UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"\)/.test(rulesSrc), 'R and S accept TBD');
+  assert(/cf\('K2:K'[^\n]*readers\?/.test(rulesSrc), 'readers are not highlighted red');
+  assert(/cf\('M2:Q'[^\n]*"TBD"/.test(rulesSrc) && /cf\('R2:S'[^\n]*"TBD"/.test(rulesSrc), 'TBD is not highlighted red');
+  assert(/cf\('E2:F'[^\n]*\[xX\]/.test(rulesSrc) && S0('repeatQuarterFormula_')(2026).includes('[xX]') && S0('repeatYearFormula_')(2026).includes('[xX]'), 'placeholders get no duplicate or repeat highlight');
+}
+console.log('Readers list, TBD, placeholders: entry rules, highlights and TA needs formula checks pass');
 for (const p of ['ANTH', 'ARCHY', 'BIO A']) {
   assert.strictEqual(S('forAdminFormula_')({ prefix: p, sheetId: ID[p] }), asText(live.forAdmin_B2[S('adminTabName_')(p)]), 'forAdmin B2 for ' + p);
 }

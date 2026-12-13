@@ -92,8 +92,10 @@ function applyPlanningRules_(sheet, prefixes) {
   rng('D').setDataValidation(prefixRule.setAllowInvalid(false).build());
 
   // E: course number.
-  rng('E').setDataValidation(V().requireFormulaSatisfied('=OR(E2="",REGEXMATCH(TO_TEXT(E2),"^\\d{3}$"))')
-    .setAllowInvalid(false).setHelpText('Three digits, for example 203. Leave blank until the number is known; do not type 2xx. ' +
+  // A placeholder such as 2xx, or 569/5xx, is allowed for a course without a number yet (Data Check lists it as a Check).
+  rng('E').setDataValidation(V().requireFormulaSatisfied('=OR(E2="",REGEXMATCH(TO_TEXT(E2),"^\\d{3}$"),' +
+      'AND(REGEXMATCH(TO_TEXT(E2),"^(\\d{3}|\\d[xX]{2})(/(\\d{3}|\\d[xX]{2}))*$"),REGEXMATCH(TO_TEXT(E2),"[xX]")))')
+    .setAllowInvalid(false).setHelpText('Three digits, for example 203. For a new course without a number yet, type its level, such as 2xx. ' +
       'Blue: also planned the quarter before or after. Purple: also planned the academic year before or after. Both are reminders; leave them if the repeat is intended.').build());
 
   // G: credits (warning only, because ranges and CR/NC are allowed).
@@ -105,8 +107,8 @@ function applyPlanningRules_(sheet, prefixes) {
     .setAllowInvalid(true).setHelpText('Name the linked course with its prefix, for example LING 203, not just 203.').build());
 
   // K: number of TAs.
-  rng('K').setDataValidation(V().requireFormulaSatisfied('=OR(K2="",IF(ISNUMBER(K2),AND(K2>=0,K2=INT(K2)),FALSE))')
-    .setAllowInvalid(false).setHelpText('A whole number, for example 2. Put readers in a separate column, not here.').build());
+  rng('K').setDataValidation(V().requireFormulaSatisfied('=OR(K2="",IF(ISNUMBER(K2),AND(K2>=0,K2=INT(K2)),REGEXMATCH(TRIM(TO_TEXT(K2)),"(?i)^\\d+ ?readers?$")))')
+    .setAllowInvalid(false).setHelpText('A whole number of TAs, for example 2, or readers typed like 1 reader. Readers are listed separately on the TA needs tab.').build());
 
   // L: enrollment limit (warning only).
   // A whole number (stored as a number or as text, which looks the same) or a split such as 30/15.
@@ -136,9 +138,9 @@ function applyPlanningRules_(sheet, prefixes) {
     .setHelpText('X on each day the class meets; Q for a quiz-section day. Leave other days blank.').build());
 
   // R and S: start and end times.
-  rng('R').setDataValidation(V().requireFormulaSatisfied('=OR(R2="",IF(ISNUMBER(R2),AND(MOD(R2,1)>=TIME(7,0,0),MOD(R2,1)<=TIME(22,0,0)),FALSE))')
-    .setAllowInvalid(false).setHelpText('A time between 7:00 AM and 10:00 PM, for example 10:30 AM. Leave blank if not yet known (do not type TBD).').build());
-  rng('S').setDataValidation(V().requireFormulaSatisfied('=OR(S2="",IF(ISNUMBER(S2),AND(MOD(S2,1)>=TIME(7,0,0),MOD(S2,1)<=TIME(22,0,0),IF(ISNUMBER(R2),MOD(S2,1)>MOD(R2,1),TRUE)),FALSE))')
+  rng('R').setDataValidation(V().requireFormulaSatisfied('=OR(R2="",UPPER(TRIM(TO_TEXT(R2)))="TBD",IF(ISNUMBER(R2),AND(MOD(R2,1)>=TIME(7,0,0),MOD(R2,1)<=TIME(22,0,0)),FALSE))')
+    .setAllowInvalid(false).setHelpText('A time between 7:00 AM and 10:00 PM, for example 10:30 AM, or TBD if the time is not known yet.').build());
+  rng('S').setDataValidation(V().requireFormulaSatisfied('=OR(S2="",AND(UPPER(TRIM(TO_TEXT(S2)))="TBD",UPPER(TRIM(TO_TEXT(R2)))="TBD"),IF(ISNUMBER(S2),AND(MOD(S2,1)>=TIME(7,0,0),MOD(S2,1)<=TIME(22,0,0),IF(ISNUMBER(R2),MOD(S2,1)>MOD(R2,1),TRUE)),FALSE))')
     .setAllowInvalid(false).setHelpText('A time after the start time, for example 12:20 PM. Check AM and PM.').build());
 
   // Header notes: what each checked column accepts, so a red corner or an "Invalid" message is
@@ -148,13 +150,13 @@ function applyPlanningRules_(sheet, prefixes) {
     B: 'AU, WI or SP (choose from the dropdown). Summer is not supported.',
     C: 'The calendar year of the quarter: ' + y0 + ' for AU, ' + (y0 + 1) + ' for WI and SP. Choose the quarter first.',
     D: prefixes ? 'One of ' + prefixes.join(', ') + ' (choose from the dropdown).' : 'The prefix exactly as the UW catalog writes it, for example BIO A, with no extra spaces.',
-    E: 'Three digits, for example 203. Leave blank until the number is known (not 2xx). A blue cell means the course is also planned the quarter before or after; purple means it is also planned in the academic year before or after. Both are reminders only: change nothing if the repeat is intended.',
+    E: 'Three digits, for example 203. For a new course without a number yet, type its level, such as 2xx; Data Check lists these. A blue cell means the course is also planned the quarter before or after; purple means it is also planned in the academic year before or after. Both are reminders only: change nothing if the repeat is intended.',
     G: 'A number such as 5, a range such as 1-9, or CR/NC. Anything else is allowed but flagged.',
     J: 'The linked course with its prefix, for example LING 203 (not just 203). Anything else is allowed but flagged.',
-    K: 'A whole number, for example 2. Readers go in a separate column, not here.',
+    K: 'A whole number of TAs, for example 2, or readers typed like 1 reader or 2 readers. Readers are listed separately on the TA needs tab.',
     L: 'A whole number such as 40, or a split such as 30/15. If Sheets turns a split into a date (10/10 becomes 10 Oct), choose Format > Number > Plain text and retype it. Anything else is allowed but flagged.',
-    R: 'A time between 7:00 AM and 10:00 PM, typed like 10:30 AM. Leave blank if not known yet (not TBD).',
-    S: 'A time after the start time, typed like 12:20 PM. Check AM and PM.'
+    R: 'A time between 7:00 AM and 10:00 PM, typed like 10:30 AM, or TBD if not known yet (then leave the end time and days blank).',
+    S: 'A time after the start time, typed like 12:20 PM. Check AM and PM. Leave blank (or TBD) when the start time is TBD.'
   };
   ['M', 'N', 'O', 'P', 'Q'].forEach(function(c) { guide[c] = 'X if the class meets this day, Q for a quiz-section day, otherwise blank (choose from the dropdown).'; });
   Object.keys(guide).forEach(function(col) {
@@ -176,12 +178,12 @@ function applyPlanningRules_(sheet, prefixes) {
   const mine = [
     cf('H2:H' + last, '$E2<>"",$H2=""', red),
     cf('I2:I' + last, '$E2<>"",$I2=""', yellow),
-    cf('M2:Q' + last, 'COUNTIF($M2:$Q2,"?*")=0,OR($R2<>"",$S2<>"")', red),
+    cf('M2:Q' + last, 'COUNTIF($M2:$Q2,"?*")=0,OR($R2<>"",$S2<>""),UPPER(TRIM(TO_TEXT($R2)))<>"TBD"', red),
     cf('R2:R' + last, 'COUNTIF($M2:$Q2,"x")>0,$R2=""', red),
-    cf('R2:S' + last, 'R2<>"",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
+    cf('R2:S' + last, 'R2<>"",UPPER(TRIM(TO_TEXT($R2)))<>"TBD",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
     cf('S2:S' + last, 'IF(AND(ISNUMBER($R2),ISNUMBER($S2)),MOD($S2,1)<=MOD($R2,1),FALSE)', red),
-    cf('K2:K' + last, 'K2<>"",NOT(ISNUMBER(K2))', red),
-    cf('E2:F' + last, '$E2<>"",COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange),
+    cf('K2:K' + last, 'K2<>"",NOT(ISNUMBER(K2)),NOT(REGEXMATCH(TRIM(TO_TEXT(K2)),"(?i)^\\d+ ?readers?$"))', red),
+    cf('E2:F' + last, '$E2<>"",NOT(REGEXMATCH(TO_TEXT($E2),"[xX]")),COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange),
     // Reminders, not errors: the same course in the next or previous quarter (blue), or anywhere in the
     // academic year before or after (purple). Listed after the duplicate rule, so orange wins on column E.
     cf('E2:E' + last, repeatQuarterFormula_(y0), blue),
@@ -204,6 +206,9 @@ function yearTabName_(y0, step) {
   return a + '-' + String(a + 1).slice(-2);
 }
 
+/* Highlight-formula condition: the course number in row 2 is not a placeholder such as 2xx (placeholders are not repeats). */
+const NOT_PLACEHOLDER_ = 'NOT(REGEXMATCH(TO_TEXT($E2),"[xX]")),';
+
 /* Rows of the course in row 2 (same prefix and number) in another year tab of this file, in one quarter or any.
    INDIRECT is the only way a highlight rule can read another tab; IFERROR gives 0 when the tab does not exist. */
 function otherTabCount_(tab, quarter) {
@@ -217,7 +222,7 @@ function otherTabCount_(tab, quarter) {
  */
 function repeatQuarterFormula_(y0) {
   const here = function(q) { return 'COUNTIFS($B$2:$B,' + q + ',$D$2:$D,$D2,$E$2:$E,$E2)'; };
-  return '$E2<>"",' +
+  return '$E2<>"",' + NOT_PLACEHOLDER_ +
     here('IF($B2="WI","AU",IF($B2="SP","WI","-"))') + '+' +
     here('IF($B2="AU","WI",IF($B2="WI","SP","-"))') + '+' +
     'IF($B2="AU",' + otherTabCount_(yearTabName_(y0, -1), 'SP') + ',0)+' +
@@ -226,7 +231,7 @@ function repeatQuarterFormula_(y0) {
 
 /* Highlight formula (for row 2) that is true when the course is planned in any quarter of the academic year before or after. */
 function repeatYearFormula_(y0) {
-  return '$E2<>"",' + otherTabCount_(yearTabName_(y0, -1)) + '+' + otherTabCount_(yearTabName_(y0, 1)) + '>0';
+  return '$E2<>"",' + NOT_PLACEHOLDER_ + otherTabCount_(yearTabName_(y0, -1)) + '+' + otherTabCount_(yearTabName_(y0, 1)) + '>0';
 }
 
 /* Cells in B to S that break a rule above, counted so the menu can say how much existing data needs fixing. */
