@@ -33,7 +33,7 @@ function readersFormula_(prefixes, rangeName, quartersName) {
   const lines = prefixes.map(function(p) {
     return '      ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", ' + rangeName + ')))';
   });
-  return '=IFERROR(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
+  return '=IFNA(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
     '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col11 WHERE (" & ' + quartersName + ' & ") AND lower(Col11) contains \'reader\'",\n    0\n  ),\n  "None"\n)';
 }
 

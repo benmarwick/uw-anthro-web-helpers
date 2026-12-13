@@ -306,7 +306,7 @@ Other lengths are not checked. The times are in `Conflict Report Script.gs`; che
 | K | A whole number of TAs, readers typed as `1 reader` or `2 readers`, or blank | refused |
 | L | A whole number up to 2000, or a split such as `30/15` | warning |
 | M to Q | `X`, `Q` or blank, from a dropdown. Applying the rules first changes any lowercase `x` or `q` to capitals. | refused |
-| R, S | A time between 7:00 AM and 10:00 PM, the end after the start; or `TBD` | refused |
+| R, S | A time between 7:00 AM and 10:00 PM, the end after the start; or `TBD` in R (and in S only when R is `TBD`) | refused |
 
 Each checked column's header has a note saying what the column accepts, added below any existing note. If Sheets turns a split such as `10/10` into a date, format the cell as plain text (**Format \> Number \> Plain text**) and retype it; the cap of 2000 makes such a date show as invalid.
 

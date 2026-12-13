@@ -96,6 +96,7 @@ const only = (change, want, msg) => assert.deepStrictEqual(types(run([row(2, Obj
 only({ R: 'TBD', S: '', M: '', O: '' }, ['Time is TBD'], 'TBD start, no end, no days (the BIO A 590 rows)');
 only({ R: 'tbd', S: '' }, ['Time is TBD'], 'TBD start with days marked');
 only({ R: 'TBD', S: 'TBD', M: '', O: '' }, ['Time is TBD'], 'TBD start and end');
+assert(types(run([row(2, Object.assign({}, ok, { S: 'TBD' }))])).includes('End time is text, not a time'), 'TBD end beside a real start is a Fix');
 // Placeholders: no catalog Check, no duplicate-row Fix, no repeat reminder.
 only({ E: '2xx' }, ['Course number is a placeholder (new course?)'], 'placeholder alone');
 assert.deepStrictEqual(types(run([row(2, Object.assign({}, ok, { E: '2xx' })), row(3, Object.assign({}, ok, { E: '2xx', H: 'Other' }))], { catalog: { 'ANTH 101': true } })),
@@ -172,6 +173,7 @@ assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_q
 {
   const rf = S('readersFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters');
   for (const p of liveOrder) assert(rf.includes('ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", AY1_sheetrange_more)))'), 'readers list imports ' + p.prefix + ' as text');
+  assert(rf.startsWith('=IFNA(') && !rf.includes('IFERROR'), 'only an empty result shows None; other errors stay visible');
   assert(rf.includes('" & AY1_quarters & "') && rf.includes("lower(Col11) contains 'reader'") && !/QUERY\(IMPORTRANGE/.test(rf), 'readers list filters quarters and readers, with no inner QUERY');
   assert.strictEqual((rf.match(/\(/g) || []).length, (rf.match(/\)/g) || []).length, 'readers formula brackets balance');
   assert.strictEqual(S('READERS_CELL_'), 'R4', 'readers list starts in R4, right of the TA totals in M to P, below row 1 (the TA allocation app reads row 1 as headings)');
@@ -187,7 +189,7 @@ assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_q
   const ph = pat(/rng\('E'\)[\s\S]*?AND\(REGEXMATCH\(TO_TEXT\(E2\),"([^"]+)"/);
   for (const x of ['2xx', '569/5xx', '5XX']) assert(ph.test(x) && /[xX]/.test(x), 'E accepts ' + x);
   for (const x of ['2x', '2xxx', 'abc']) assert(!ph.test(x), 'E refuses ' + x);
-  assert(/rng\('R'\)[^\n]*UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"/.test(rulesSrc) && /rng\('S'\)[^\n]*UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD"/.test(rulesSrc), 'R and S accept TBD');
+  assert(/rng\('R'\)[^\n]*UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"/.test(rulesSrc) && /rng\('S'\)[^\n]*AND\(UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD",UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"\)/.test(rulesSrc), 'R and S accept TBD');
   assert(/cf\('K2:K'[^\n]*readers\?/.test(rulesSrc), 'readers are not highlighted red');
   assert(/cf\('M2:Q'[^\n]*"TBD"/.test(rulesSrc) && /cf\('R2:S'[^\n]*"TBD"/.test(rulesSrc), 'TBD is not highlighted red');
   assert(/cf\('E2:F'[^\n]*\[xX\]/.test(rulesSrc) && S0('repeatQuarterFormula_')(2026).includes('[xX]') && S0('repeatYearFormula_')(2026).includes('[xX]'), 'placeholders get no duplicate or repeat highlight');

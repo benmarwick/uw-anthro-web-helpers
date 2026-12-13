@@ -140,7 +140,7 @@ function applyPlanningRules_(sheet, prefixes) {
   // R and S: start and end times.
   rng('R').setDataValidation(V().requireFormulaSatisfied('=OR(R2="",UPPER(TRIM(TO_TEXT(R2)))="TBD",IF(ISNUMBER(R2),AND(MOD(R2,1)>=TIME(7,0,0),MOD(R2,1)<=TIME(22,0,0)),FALSE))')
     .setAllowInvalid(false).setHelpText('A time between 7:00 AM and 10:00 PM, for example 10:30 AM, or TBD if the time is not known yet.').build());
-  rng('S').setDataValidation(V().requireFormulaSatisfied('=OR(S2="",UPPER(TRIM(TO_TEXT(S2)))="TBD",IF(ISNUMBER(S2),AND(MOD(S2,1)>=TIME(7,0,0),MOD(S2,1)<=TIME(22,0,0),IF(ISNUMBER(R2),MOD(S2,1)>MOD(R2,1),TRUE)),FALSE))')
+  rng('S').setDataValidation(V().requireFormulaSatisfied('=OR(S2="",AND(UPPER(TRIM(TO_TEXT(S2)))="TBD",UPPER(TRIM(TO_TEXT(R2)))="TBD"),IF(ISNUMBER(S2),AND(MOD(S2,1)>=TIME(7,0,0),MOD(S2,1)<=TIME(22,0,0),IF(ISNUMBER(R2),MOD(S2,1)>MOD(R2,1),TRUE)),FALSE))')
     .setAllowInvalid(false).setHelpText('A time after the start time, for example 12:20 PM. Check AM and PM.').build());
 
   // Header notes: what each checked column accepts, so a red corner or an "Invalid" message is
@@ -180,7 +180,7 @@ function applyPlanningRules_(sheet, prefixes) {
     cf('I2:I' + last, '$E2<>"",$I2=""', yellow),
     cf('M2:Q' + last, 'COUNTIF($M2:$Q2,"?*")=0,OR($R2<>"",$S2<>""),UPPER(TRIM(TO_TEXT($R2)))<>"TBD"', red),
     cf('R2:R' + last, 'COUNTIF($M2:$Q2,"x")>0,$R2=""', red),
-    cf('R2:S' + last, 'R2<>"",UPPER(TRIM(TO_TEXT(R2)))<>"TBD",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
+    cf('R2:S' + last, 'R2<>"",UPPER(TRIM(TO_TEXT($R2)))<>"TBD",IF(ISNUMBER(R2),OR(MOD(R2,1)<TIME(7,0,0),MOD(R2,1)>TIME(22,0,0)),TRUE)', red),
     cf('S2:S' + last, 'IF(AND(ISNUMBER($R2),ISNUMBER($S2)),MOD($S2,1)<=MOD($R2,1),FALSE)', red),
     cf('K2:K' + last, 'K2<>"",NOT(ISNUMBER(K2)),NOT(REGEXMATCH(TRIM(TO_TEXT(K2)),"(?i)^\\d+ ?readers?$"))', red),
     cf('E2:F' + last, '$E2<>"",NOT(REGEXMATCH(TO_TEXT($E2),"[xX]")),COUNTIFS($B$2:$B,$B2,$D$2:$D,$D2,$E$2:$E,$E2,$F$2:$F,$F2)>1', orange),

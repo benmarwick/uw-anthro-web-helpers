@@ -20,7 +20,7 @@ Source: the [Learning Spaces Policy](https://registrar.washington.edu/classrooms
 | P2 | Day patterns | Three meetings: M/W/F. Two meetings: M/W, M/F, W/F or T/Th; with 250 or more seats, T/Th only. One or four meetings: any days. Seats come from the Enrollment column (a split such as 30/15 is added). | CR "Day Pattern Violation" | Must-fix | |
 | P3 | Hour distribution | No hour of the week holds more than 12% of the unit's weekly instructional hours (at least 50 hours assumed, rounded up). Passing time counts with the meeting before it; sections that meet together count once. | CR "Hour Distribution Over Cap" | Think-about-it (it depends on every other course, so no single card can be blamed) | |
 
-The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 report of 12 December 2026 had 15 P1 rows, which Ben confirmed are real, and no P2 or P3 rows.
+The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 report of 12 December 2026 had 15 P1 rows and no P2 or P3 rows. Four of the 15 are in rooms not on the exempt list but possibly not general-assignment (Burke 007, RAI 230, LSB 401); see question 7.
 
 ## Overlaps Within a Quarter
 
@@ -76,3 +76,4 @@ In the planner most of these cannot happen, because cards come from the catalog 
 4. Is O5 (instructor double-booked) wanted? The planning sheets record instructors by surname, so the check would compare names.
 5. Should readers become their own field in the planner, as the planning template's "# Readers" column already is?
 6. Which rules are missing? Candidates not found in the code: a faculty member's teaching load per quarter, courses a major option requires in the same year, and Gen Ed coverage each quarter.
+7. Answered 12 December 2026: Burke classrooms (`BRK`), RAI 230 and LSB 401 join the exempt-room list, which removes four 2026-27 block flags (ANTH 417, BIO A 455, BIO A 459, BIO A 559).
