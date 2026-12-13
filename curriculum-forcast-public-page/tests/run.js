@@ -183,7 +183,8 @@ assert.strictEqual(S('TA_QUARTERS_'), 'Dashboard!B23', 'TA needs uses the Studen
 // Reader needs (Setup.gs): every planning sheet once, columns A to L of the next year's tab, rows with # Readers above 0.
 {
   const rf = S('readerNeedsFormula_')(liveOrder, S('READER_RANGE_'), S('TA_QUARTERS_'));
-  for (const p of liveOrder) assert(rf.includes('QUERY(IMPORTRANGE("' + p.sheetId + '", Dashboard!B5 & "!A1:L200"), "select * offset 1", 0)'), 'Reader needs imports ' + p.prefix + ' A to L of the Dashboard B5 tab');
+  for (const p of liveOrder) assert(rf.includes('      IMPORTRANGE("' + p.sheetId + '", Dashboard!B5 & "!A2:L200")'), 'Reader needs imports ' + p.prefix + ' A2 to L200 of the Dashboard B5 tab');
+  assert(!rf.includes('offset') && (rf.match(/QUERY/g) || []).length === 1, 'no heading row enters the QUERY, so # Readers stays numeric');
   assert.strictEqual((rf.match(/IMPORTRANGE/g) || []).length, 3, 'one import per planning sheet');
   assert(rf.startsWith('=IFNA(') && !rf.includes('IFERROR'), 'only an empty result shows None; other errors stay visible');
   assert(rf.includes('WHERE (" & Dashboard!B23 & ") AND Col12 > 0'), 'Reader needs filters the TA needs quarters and # Readers (L, Col12) above 0');
@@ -1016,8 +1017,9 @@ console.log('Wave AW Part 4 (Manifest, Trigger Handler & Links): all checks pass
   const oc = S('overlapCheckerFormula_')(A5);
   assert.strictEqual(oc.status, 'change');
   assert(!/INDIRECT\(sheet & "[A-Z]+:[A-Z]+"\)/.test(oc.formula), 'no fixed column left');
-  assert(oc.formula.includes('qtr, colOf("^quarter"),') && oc.formula.includes('course, ARRAYFORMULA(colOf("^prefix") & " " & colOf("^course")),') &&
-    oc.formula.includes('startT, colOf("^(time )?start"),') && oc.formula.includes('mon, colOf("^mon"),'), 'each name reads its heading');
+  assert(oc.formula.includes('qtr, colOf("^(quarter|qtr)", 2),') && oc.formula.includes('course, ARRAYFORMULA(colOf("^prefix", 4) & " " & colOf("^course", 5)),') &&
+    oc.formula.includes('startT, colOf("^(time )?start", 18),') && oc.formula.includes('mon, colOf("^mon", 13),'), 'each name reads its heading, with the old column as fallback');
+  assert(oc.formula.includes('IFNA(MATCH(TRUE, ARRAYFORMULA(REGEXMATCH(hdr, re)), 0), n)'), 'no matching heading falls back to the old column');
   assert.strictEqual(oc.formula.slice(oc.formula.indexOf('vMon,')), A5.slice(A5.indexOf('vMon,')), 'the grid part is unchanged');
   assert.strictEqual((oc.formula.match(/\(/g) || []).length, (oc.formula.match(/\)/g) || []).length, 'brackets balance');
   assert.strictEqual(S('overlapCheckerFormula_')(oc.formula).status, 'done', 'a second run leaves it alone');

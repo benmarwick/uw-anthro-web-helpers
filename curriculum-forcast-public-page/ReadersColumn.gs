@@ -63,10 +63,11 @@ function readersMoves_(tas, readers) {
 
 /*
  * The overlap checker's A5 formula with each fixed column (INDIRECT(sheet & "M:M")) replaced by a lookup of the column
- * by its heading in the chosen tab. Returns { status: 'change'|'done'|'unknown', formula }.
+ * by its heading in the chosen tab, or by the old letter when no heading matches (a blank heading on some old tabs).
+ * Returns { status: 'change'|'done'|'unknown', formula }.
  * 'done': already finds columns by heading. 'unknown': not the expected formula; left alone and reported.
  */
-const OVERLAP_HEADING_RE_ = { B: '^quarter', D: '^prefix', E: '^course', H: '^title', I: '^instructor',
+const OVERLAP_HEADING_RE_ = { B: '^(quarter|qtr)', D: '^prefix', E: '^course', H: '^title', I: '^instructor',
   M: '^mon', N: '^tue', O: '^wed', P: '^thu', Q: '^fri', R: '^(time )?start', S: '^(time )?end' };
 function overlapCheckerFormula_(formula) {
   const f = String(formula || '');
@@ -75,9 +76,10 @@ function overlapCheckerFormula_(formula) {
   const fixed = /INDIRECT\(\s*sheet\s*&\s*"([A-Z]+):\1"\s*\)/g;
   const letters = (f.match(fixed) || []).map(function(m) { return m.replace(fixed, '$1'); });
   if (!head.test(f) || !letters.length || letters.some(function(c) { return !OVERLAP_HEADING_RE_[c]; })) return { status: 'unknown', formula: f };
-  const out = f.replace(fixed, function(m, c) { return 'colOf("' + OVERLAP_HEADING_RE_[c] + '")'; })
+  const num = function(c) { let n = 0; for (let i = 0; i < c.length; i++) n = n * 26 + c.charCodeAt(i) - 64; return n; };
+  const out = f.replace(fixed, function(m, c) { return 'colOf("' + OVERLAP_HEADING_RE_[c] + '", ' + num(c) + ')'; })
     .replace(head, '$1\n  hdr, ARRAYFORMULA(LOWER(TRIM(INDIRECT(sheet & "1:1")))),' +
-      '\n  colOf, LAMBDA(re, LET(c, SUBSTITUTE(ADDRESS(1, MATCH(TRUE, ARRAYFORMULA(REGEXMATCH(hdr, re)), 0), 4), "1", ""), INDIRECT(sheet & c & ":" & c))),');
+      '\n  colOf, LAMBDA(re, n, LET(c, SUBSTITUTE(ADDRESS(1, IFNA(MATCH(TRUE, ARRAYFORMULA(REGEXMATCH(hdr, re)), 0), n), 4), "1", ""), INDIRECT(sheet & c & ":" & c))),');
   return { status: 'change', formula: out };
 }
 

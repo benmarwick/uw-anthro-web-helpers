@@ -32,14 +32,16 @@ const OLD_READERS_COLS_ = { first: 18, last: 24 };
 /*
  * Reader needs: the rows with # Readers above 0, from the same year and quarters as TA needs (the next academic year,
  * Dashboard B5 and B23). Dashboard C19 stops at column K, so the range is built from the year: A to L, where L is
- * # Readers (Col12). The totals beside it (J to S) read A to H of this tab.
+ * # Readers (Col12). The imports start at row 2 and are stacked directly, so the "# Readers" heading never makes QUERY
+ * read the column as text (a column with one reader would otherwise be one number against one heading). The totals
+ * beside it (J to S) read A to H of this tab.
  */
 const READER_NEEDS_TAB_ = 'Reader needs';
-const READER_RANGE_ = 'Dashboard!B5 & "!A1:L200"';
+const READER_RANGE_ = 'Dashboard!B5 & "!A2:L200"';
 const READER_HEADINGS_ = ['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Title', 'Instructor', '# Readers'];
 function readerNeedsFormula_(prefixes, rangeExpr, quartersName) {
   const lines = prefixes.map(function(p) {
-    return '      QUERY(IMPORTRANGE("' + p.sheetId + '", ' + rangeExpr + '), "select * offset 1", 0)';
+    return '      IMPORTRANGE("' + p.sheetId + '", ' + rangeExpr + ')';
   });
   return '=IFNA(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
     '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col9, Col12 WHERE (" & ' + quartersName + ' & ") AND Col12 > 0 ORDER BY Col1, Col4, Col5, Col6",\n    0\n  ),\n  "None"\n)';
