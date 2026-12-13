@@ -372,7 +372,7 @@ The combining formulas write each planning sheet's ID as text, in the order of t
 2. makes a backup spreadsheet per planning sheet in your Drive, with copies of the tabs it changes and of the overlap checker;
 3. adds the column, moves each `# TAs` cell that reads exactly `1 reader` or `2 readers` (any number) to # Readers as a number, and leaves anything else for you;
 4. changes the overlap checker's A5 formula to find each column by its heading (Quarter, Prefix, Course, Title, Instructor, Mon to Fri, Time start, Time end), so it reads old and new tabs;
-5. rebuilds forAdmin row 1, TA needs, Reader needs and the entry rules, and writes every change and the backups' addresses to the **Readers migration log** tab.
+5. adds a column after # TAs on each forAdmin tab (so each column's cell formats, such as the time format on Time start and Time end, stay with its data), rebuilds forAdmin row 1, TA needs, Reader needs and the entry rules, and writes every change and the backups' addresses to the **Readers migration log** tab.
 
 A tab whose L1 already mentions readers is skipped, so a second run moves nothing; it offers to run the rebuild again, which finishes a run that stopped partway. Data Check, the entry rules, Set up's **Check** and the Conflict Report's room lookup refuse or skip a tab without # Readers in L, so a planning sheet cannot be half-changed without someone seeing a message. To undo it: delete column L on each changed tab (version history also has the earlier state), put the logged `N reader` values back in "# TAs", and push the code from before the change.
 

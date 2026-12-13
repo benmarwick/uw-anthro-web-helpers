@@ -196,8 +196,24 @@ assert.strictEqual(S('TA_QUARTERS_'), 'Dashboard!B23', 'TA needs uses the Studen
   const tot = plain(S('readerTotals_')());
   assert.deepStrictEqual(Object.keys(tot), ['J1', 'J2', 'M1', 'M2', 'P1', 'P2'], 'three totals tables, title above formula');
   assert(/GROUP BY A /.test(tot.J2) && /GROUP BY C /.test(tot.M2) && /GROUP BY C PIVOT A/.test(tot.P2), 'totals by quarter, by prefix, by prefix and quarter');
-  for (const a of ['J2', 'M2', 'P2']) assert(tot[a].startsWith('=IFNA(QUERY($A$2:$H, "') && tot[a].includes('SUM(H)'), a + ' sums # Readers from A2:H');
+  for (const a of ['J2', 'M2', 'P2']) {
+    assert(tot[a].startsWith('=IF(SUM($H$2:$H) = 0, "None", IFNA(QUERY($A$2:$H, "') && tot[a].includes('SUM(H)'), a + ' sums # Readers from A2:H');
+    assert.strictEqual((tot[a].match(/\(/g) || []).length, (tot[a].match(/\)/g) || []).length, a + ' brackets balance');
+  }
   assert.deepStrictEqual(plain(S('OLD_READERS_COLS_')), { first: 18, last: 24 }, 'the old readers list area R to X is cleared');
+  // forAdmin tabs: only the layout before # Readers (Enrollment in M) gets a new column, so a second run adds none.
+  const adm = plain(S('ADMIN_HEADINGS_'));
+  assert.strictEqual(adm[11], '# Readers', 'ADMIN_HEADINGS_ puts # Readers in M (written from B)');
+  const oldRow1 = [''].concat(adm.filter(h => h !== '# Readers'));
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')(oldRow1), true, 'old forAdmin layout: Enrollment in M');
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')([''].concat(adm)), false, 'new forAdmin layout: # Readers in M');
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')([]), false, 'a blank new tab gets no column');
+  // Times read as Dates where the cell is formatted as a time, as day fractions where it is not.
+  const mins = S('getMinutesFromMidnight_');
+  assert.strictEqual(mins(0.5625), 810, '0.5625 of a day is 1:30 PM');
+  assert.strictEqual(mins(0.6388888888905058), 920, '0.63888... is 3:20 PM, rounded to the minute');
+  assert.strictEqual(mins({ getHours: () => 13, getMinutes: () => 30 }), 810, 'a Date still reads by hours and minutes');
+  for (const v of [0, 1, 830, '', 'X', null]) assert.strictEqual(mins(v), null, JSON.stringify(v) + ' is not a time');
 }
 // Entry rules (PlanningRules.gs), run on a fake tab: every rule lands on the column PLAN_COLS_ names.
 {

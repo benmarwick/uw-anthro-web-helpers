@@ -46,9 +46,13 @@ function readerNeedsFormula_(prefixes, rangeExpr, quartersName) {
   return '=IFNA(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
     '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col9, Col12 WHERE (" & ' + quartersName + ' & ") AND Col12 > 0 ORDER BY Col1, Col4, Col5, Col6",\n    0\n  ),\n  "None"\n)';
 }
-/* Reader needs totals: { a1: text or formula }, a title in row 1 and a QUERY in row 2 for each table. */
+/*
+ * Reader needs totals: { a1: text or formula }, a title in row 1 and a QUERY in row 2 for each table.
+ * With no readers, column H holds no numbers and QUERY rejects SUM(H) (AVG_SUM_ONLY_NUMERIC), an error
+ * IFNA does not catch; the SUM test shows None first.
+ */
 function readerTotals_() {
-  const q = function(sel) { return '=IFNA(QUERY($A$2:$H, "' + sel + '", 0), "None")'; };
+  const q = function(sel) { return '=IF(SUM($H$2:$H) = 0, "None", IFNA(QUERY($A$2:$H, "' + sel + '", 0), "None"))'; };
   return {
     J1: 'Readers by quarter', J2: q("SELECT A, SUM(H) WHERE H > 0 GROUP BY A LABEL A 'Quarter', SUM(H) '# Readers'"),
     M1: 'Readers by prefix', M2: q("SELECT C, SUM(H) WHERE H > 0 GROUP BY C LABEL C 'Prefix', SUM(H) '# Readers'"),
@@ -59,6 +63,14 @@ function readerTotals_() {
 /* forAdmin B2: one prefix's planning tab for the Admin year (Dashboard B25 range, B26 quarters). */
 function forAdminFormula_(prefix) {
   return '=SORT(ArrayFormula(QUERY(IMPORTRANGE("' + prefix.sheetId + '", ""&Dashboard!B25&""), "SELECT * WHERE ("&Dashboard!B26&")")), 1, TRUE)';
+}
+
+/*
+ * True for a forAdmin tab still in the layout before # Readers: Enrollment in M, right after # TAs in L.
+ * Its cell formats sit by position, so without a new column the times would land in a column formatted as 0.
+ */
+function forAdminNeedsReadersColumn_(row1) {
+  return String((row1 || [])[12] || '').trim().toLowerCase() === 'enrollment';
 }
 
 /* Column letters for a 1-based column number. */
@@ -117,6 +129,11 @@ function applySettings(removeOld) {
       sh = model ? model.copyTo(ss).setName(name) : ss.insertSheet(name);
       sh.getRange(2, 1, Math.max(1, sh.getMaxRows() - 1), sh.getMaxColumns()).clearContent();
       log.push('Created ' + name + '.');
+    }
+    // A tab from before # Readers: a new column after # TAs moves each column's formats (times in T:U) with its data.
+    if (forAdminNeedsReadersColumn_(sh.getRange(1, 1, 1, Math.max(13, sh.getLastColumn())).getDisplayValues()[0])) {
+      sh.insertColumnAfter(12);
+      log.push(name + ': added the # Readers column after # TAs.');
     }
     sh.getRange(1, 2, 1, ADMIN_HEADINGS_.length).setValues([ADMIN_HEADINGS_]);
     sh.getRange('B2').setFormula(forAdminFormula_(p));

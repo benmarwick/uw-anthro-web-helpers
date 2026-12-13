@@ -131,6 +131,8 @@ function getMinutesFromMidnight_(dateObj) {
   if (!dateObj) return null;
   // If it's a string, attempt basic parsing (fallback)
   if (typeof dateObj === 'string') return null; 
+  // A time in a cell not formatted as a time reads as a fraction of a day (0.5625 is 1:30 PM).
+  if (typeof dateObj === 'number') return dateObj > 0 && dateObj < 1 ? Math.round(dateObj * 1440) : null;
   if (typeof dateObj.getHours !== 'function') return null;
   
   return (dateObj.getHours() * 60) + dateObj.getMinutes();
