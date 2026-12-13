@@ -1,0 +1,145 @@
+# Course Planner: Design Brief and Build Plan
+
+Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is in Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ) (private to Ben). Ben made the decisions here on 12 December 2026. Step 2 can start once the readers column is merged.
+
+## Design Brief
+
+### Purpose
+
+Ben is the department's only scheduler. ANTH, ARCHY and BIO A each plan their own courses on a two-year cycle, in three planning sheets. The planner replaces typing rows into those sheets with placing course cards on a week grid. Every move is checked at once against the rulebook. The planning sheets stay the record: the planner writes to them, so the curriculum forecast and the public page keep working unchanged.
+
+### Principles
+
+From the research review:
+
+1.  **The plan is the picture.** Courses are cards on a week grid; there is no separate data-entry screen.
+2.  **Show where a card can go before it lands.** While a card is held, the allowed start times light up and the rest dim. A dim slot says why in one line.
+3.  **Feedback within a second, in plain words,** for example "ANTH 203 has 300 seats, so a two-day class must meet Tue/Thu."
+4.  **Undo instead of "Are you sure?"** Every move can be undone, through the whole session, and saving is automatic.
+5.  **Must-fix and think-about-it look different.** Must-fix is red and blocks only "Ready to submit"; a draft always saves. Think-about-it is amber and can be dismissed with a reason the planner remembers.
+6.  **Suggest fixes.** Each problem offers one to three nearby fixes that change as little as possible, such as "Move to Tue/Thu 10:30".
+7.  **Never require dragging** (WCAG 2.2 success criterion 2.5.7). Tap a card and then a slot, choose from a "Move to" menu of allowed times, or type a time such as "TTh 10:30".
+8.  **Large targets, stable layout, nothing hidden.** No modal dialogs, flyout menus, hidden gestures or layout that rearranges itself. Every action is a labelled button.
+9.  **Calm.** A quiet status line gives the count of problems. Nothing pops up unless asked.
+10. **The work going well is the reward.** When every section is placed and no must-fix rule is broken, the status line turns green and says so.
+
+### Screen
+
+One screen per quarter: a week grid, a tray of courses waiting to be placed, and a rules panel. A year view shows all three quarters.
+
+- **Cards** show course, title, instructor and seats in type of at least 16 points, coloured by course level, with a badge counting that card's problems.
+- **Card details** open only on request: enrollment history, when the course was last offered and its usual cycle, prerequisites in both directions, Gen Ed and major options, and change-tracker notes.
+- **Other sub-disciplines.** Each sub-discipline moves only its own cards. The other sub-disciplines' 200-level courses show as read-only outlines labelled by prefix. While a 200-level card is held, slots that would overlap one show a small marker (rule O1).
+- **Two years back as a drafting guide.** The plan from two years earlier shows as faint ghost cards in their old slots. "Use this" copies one, editable before it lands; "Use all" copies them all in one step that can be undone. A switch shows last year's plan instead. Nothing is copied automatically. Across 2023-24 to 2027-28, 12 to 21% of each year's courses were planned two years earlier but not the year before (handoff, "Two-year cycle").
+
+### Core Loop
+
+1.  Pick up a card by dragging it or tapping it once.
+2.  The allowed start times light up; the rest dim.
+3.  Drop or tap a slot. The card snaps into place and the planning sheet saves.
+4.  The status line updates within a second, for example "2 things to look at".
+5.  Each problem reads as one sentence with one to three fix buttons.
+6.  Undo is always on screen.
+
+### AI
+
+Both uses are in the first version. AI explains a rule result in plain words when asked, and turns a typed request such as "move ANTH 301 to mornings" into a preview to accept. The rule engine is deterministic and tested; AI never checks a rule or changes the plan by itself.
+
+The planner sends no instructor names to the AI service. Instructors go out as "Instructor A", "Instructor B" and so on, and the planner puts the names back in the reply. Course numbers, titles, times, rooms, seats and rule results may be sent. The service is chosen at the start of step 9.
+
+### What to Avoid
+
+From user reviews of other scheduling tools: slowness, interfaces that need training, many clicks and tabs, small or hidden controls, errors that block saving, copying a whole term forward, edits that must happen elsewhere, manual refresh, and rigid permissions.
+
+### Student-Clash Shading
+
+An optional layer shades each hour by how many students would likely face a clash if the held card were placed there. A clash is counted from DawgPath co-enrollment: the students who took both courses in the same quarter, as Time Schedule Viz shows with DawgPath connected. DawgPath needs a NetID session, so a bookmarklet passes the data in (step 3). It is in the first version.
+
+### Later
+
+**"Try ideas" mode**, experiments on a copy of the plan that touch the sheet only when accepted, waits until after the first version.
+
+## Architecture
+
+Ben chose on 12 December 2026 to build the engine and the planner in the forecast's Apps Script project (`curriculum-forcast-public-page/`), where the `Ref_GenEd` and `Ref_Options` tabs already are.
+
+### Files
+
+| File | Contents |
+|----|----|
+| `Rules.gs` | The rule engine: one pure function per rule, no Apps Script calls |
+| `PlanModel.gs` | Builds the plan the engine reads, from the planning sheets, `Ref_Options`, `Ref_GenEd` and the Settings tab |
+| `Planner.gs` | The functions the planner page calls: read the plan, write a move, dismiss a note, mark a year ready |
+| `Planner.html` | The planner page, served by `doGet` in `Code.gs` at `?page=planner`, as `?page=schedule` serves the schedule page now |
+| `tests/run.js` | Tests for every rule, the plan model and the write-back |
+
+`tests/run.js` already loads every `.gs` file into one Node sandbox and refuses a function defined twice, so `Rules.gs` is tested the same way as the current scripts.
+
+### Where the Rules Run
+
+In both places. The page runs the rules on every move, so feedback needs no round trip to the server. The server runs them again before every save, and for the Conflict Report and Data Check. One copy of the code serves both: `doGet` writes the source of each `Rules.gs` function into the page (`Function.prototype.toString`, which the V8 runtime supports). `toString` sends functions only, so tables such as the allowed start times are returned by functions in `Rules.gs` instead of being top-level constants. `Rules.gs` uses no Apps Script service, and a test fails if it names one (`SpreadsheetApp`, `Session` and so on). Step 4 confirms that this way of sending the code works in a deployed page.
+
+### The Plan the Engine Reads
+
+One object for a year, built on the server and sent to the page: every section of every prefix in the three quarters, plus the years before and after for the sequence rules (S1 to S5) and the ghost cards. A section has quarter, year, prefix, number, section letter, title, instructor, credits, TAs, readers, enrollment and limit, days, start and end times, room, linked courses, and its sheet and row. Option and Gen Ed lists come from `Ref_Options` and `Ref_GenEd`. Columns are found through the column map from the readers-column work.
+
+### Rule Results
+
+Each rule is a function `(plan, settings) → results`. A result is `{ key, level, rule, message, sections, fixes }`. `key` identifies the result across runs, so a dismissal can find it again: the rule number plus what the result is about, such as the sections for O2, the option and course for C1, the quarter and Gen Ed code for C2, or the hour for P3. `level` is `must` or `think`, `rule` the rulebook number (P1, O4 and so on), `message` one plain sentence, `sections` the cards it concerns (possibly none), and `fixes` up to three proposed moves, each a change the planner can preview and apply.
+
+### Who Can Change the Plan
+
+The forecast web app runs as its owner and is open to anyone with a UW NetID (`appsscript.json`: `executeAs` `USER_DEPLOYING`, `access` `DOMAIN`). Any visitor can call a public server function from the browser console. `requireDirectRun_` in `Settings.gs` therefore refuses every change made from a web page. The planner must change sheets from a web page, so its write functions need their own check.
+
+Only editors and owners of the planning sheets may open the planner. Every planner function, reading or writing, refuses anyone else, and the page shows them a short "no access" message. An editor of one planning sheet may change only that sheet's courses and sees the others read-only. Every planner function reads the signed-in email (`Session.getActiveUser().getEmail()`, as `requireDirectRun_` does) and refuses unless that email is among the sheet's editors (`Spreadsheet.getEditors()` and `getOwner()`). The check runs on the server for every call, whatever the page shows. Step 4, the first deployed planner page, confirms that the signed-in email reaches the script for a visitor other than the owner, and that these calls work under the project's current permissions. If they need the Drive permission, Ben approves the script again.
+
+### Writing to the Planning Sheets
+
+Each move writes one row in one planning sheet under `LockService`. Before writing, the planner checks that the row still has the values it read. If someone has edited the sheet directly in the meantime, the planner reloads that row and says so; it does not overwrite.
+
+### Dismissals and "Ready to Submit"
+
+Both are kept on a **Planner notes** tab in the forecast spreadsheet, which Set up creates if it is missing.
+
+- **A dismissed think-about-it note** is one row: rule, the sections it concerns, the reason, who and when. The note stays dismissed while those sections keep the days, times and rooms they had; a move that changes them brings it back. A note about no section (C1, C2, P3) stays dismissed until its plan year ends.
+- **"Ready to submit"** works only when no must-fix rule is broken. It records the prefix, year, who and when, and the planner and forecast show the year as ready. Nothing is sent to anyone. A change after that keeps the record and shows "changed since marked ready", with who made the change.
+
+## Build Plan
+
+The steps follow the handoff's build order, with AI added as step 9. Step 1, the rulebook, is done. The readers column (`curriculum-forcast-public-page/readers-column-plan.md`) is merged before step 2, so the rules are ported once, onto the new column positions.
+
+### Step 2: Rule Engine
+
+1.  **Check the option data.** O2 and C1 depend on the Core and Reqd columns of the live `Ref_Options` tab, which `Scraper.gs` fills by finding heading phrases on each option page; a course under no recognised heading counts as Aprvd. Read the tab and have Ben confirm each option's Core and Reqd lists before building on them. When the tab is empty or an option has no Core courses, the engine reports that instead of returning no results.
+2.  **Plan model.** `PlanModel.gs` builds the plan from the forAdmin tabs and planning sheets that the Conflict Report and Data Check read now, plus `Ref_Options`, `Ref_GenEd` and the Settings tab.
+3.  **Extract.** Move each check out of its current place into `Rules.gs` unchanged. `runScheduleChecks` in `Conflict Report Script.gs` checks P1, P2, O1, O2 and P3 inline; its helpers (`dayPatternProblem_`, `hourDistributionProblems_`, `daysOverlap_`, `timesOverlap_`, `meetTogether_`, `isExemptRoom_`) move with them. L1, L2, S2 and S3 come from `checkPartners_` and `checkRepeats_` in `DataCheck.gs`.
+4.  **Switch over.** Save the Conflict Report and Data Check output on the live sheet just before the switch, after the readers migration. The handoff's last counts (Conflict Report 11 Block Policy Violation, 164 Upper-Level Overlap and 6 200-Level Conflict rows; Data Check 7 to fix and 433 to check) date from before it. The Conflict Report and Data Check then call the engine and must write the same rows as that saved output.
+5.  **New definitions.** Apply the rulebook's decided definitions where they differ from the current code. O2 counts only Core and Reqd courses of the same major option, in the planner and the Conflict Report alike, so the Conflict Report's 164 Upper-Level Overlap rows will fall. The pull request lists the rows that remain.
+6.  **New rules:** O3 (100 seats or more), O4, O5, C1 and C2. S1, S4 and S5 need offering history and prerequisites, so they are added in step 3.
+7.  **Tests** for every rule: one passing and one failing plan each, and the edge cases in the rulebook (exempt rooms, sections that meet together, TBA instructors, split enrollments such as 30/15).
+
+Done when the tests pass, the live output matches at the switch-over (item 4), and the diff shows no change to `Code.gs` or the HTML pages.
+
+### Step 3: Course Facts Store
+
+The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The rest needs a NetID session and refreshes whenever Ben runs the bookmarklets, so the rules that use it are only as current as his last run; the planner shows the date of that run.
+
+- **Enrollment and offering history** (every section offered, enrolled and limit, for at least eight years) comes from the UW Time Schedule pages, as Time Schedule Viz reads them. Those pages need a NetID, so a bookmarklet passes the data to the Apps Script project, as `bookmarklet-time-schedule-sections.js` already does with `postMessage`.
+- **Prerequisites** (for S1 and the card details) are parsed from the "Prerequisite:" text in the catalog descriptions that `Scraper.gs` saves in the Description column of `Ref_GenEd`. Step 3 starts by checking a sample of that column for the text.
+- **Co-enrollment** for student-clash shading comes from DawgPath, passed in the same way.
+- **New rules** that need this data: S1 (prerequisite offered before) takes the prerequisites from the store and the earlier quarters from the plan itself, as the rulebook says. S4 (rotation overdue) and S5 (not offered for three years) read offering history from the store.
+
+### Step 4: Clickable Prototype
+
+`Planner.html` on the step 2 engine, with the real 2027-28 ARCHY plan. Moves are kept in the browser only; nothing is written to the sheet. Ben tries it for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake. Findings go into this file before step 5, and step 5 builds on the same page.
+
+### Steps 5 to 10
+
+5.  Read-only grid and rules panel on real data, with the editor check.
+6.  Editing (drag, tap-tap, "Move to", typed times), undo, autosave to the sheet, dismissals and "Ready to submit".
+7.  Ghost cards, the other sub-disciplines' 200-level outlines and student-clash shading.
+8.  Card details, including the notes on each planning sheet's "course change tracker" tab.
+9.  AI explanations and typed requests, after the AI service is chosen.
+10. Retire the column E highlights and Data Check once the planner covers what they check.
+
+Each step gets its own detailed section here before it starts.
