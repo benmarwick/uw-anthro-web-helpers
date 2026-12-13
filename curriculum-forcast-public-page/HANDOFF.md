@@ -12,8 +12,8 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 | Conflict Report and the Learning Spaces Policy (110-minute classes at 1:30, Day Pattern Violation, Hour Distribution Over Cap) | Merged to `main` in PR #11; live |
 | Classes in non-general-assignment rooms exempt from those checks | Merged to `main` in PR #12; live |
 | Data Check, entry rules and TA needs accept `TBD`, readers and placeholder course numbers; TA needs reads the next academic year | Merged in PRs #13 and #14; live |
-| Live forecast Apps Script project | Pushed from `main` at 170167f (readers column, rehearsal fixes and rule engine) on 13 December 2026, checked by cloning again. The web page still ran version 42, whose student page had stopped loading (see "The student page" below) |
-| Template Apps Script project | Pushed from `main` at 170167f on 13 December 2026, after the live checks below passed; checked by cloning again |
+| Live forecast Apps Script project | Pushed from `main` at b7e6d06 (PR #20, rule engine O2 by major option) at 14:52 on 13 December 2026, checked by pulling again. The web page is deployment version 43, made from `main` at 3987942 (see "The student page" below); PR #20 did not change `Code.gs` or the HTML pages |
+| Template Apps Script project | Pushed from `main` at b7e6d06 at 14:54 on 13 December 2026, after the live checks below passed; checked by pulling into an empty folder |
 
 ### Checklist
 
@@ -31,7 +31,7 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 
 ### The # Readers column (third session, 12 December 2026)
 
-Ben asked for a **# Readers** column right after **# TAs** wherever it is relevant, with the reader counts moved out of "# TAs", and for readers to be listed on a new **Reader needs** tab instead of TA needs. His answers: the counts are text in "# TAs" (`1 reader`); the column goes on every tab from 2026-27 on in all three planning sheets and the planning template; Reader needs follows the next academic year, like TA needs, with totals; each planning sheet is backed up first. The plan is `readers-column-plan.md`; the code was merged in PRs #17 and #21 and ran on the live sheets on 13 December 2026.
+Ben asked for a **# Readers** column right after **# TAs** wherever it is relevant, with the reader counts moved out of "# TAs", and for readers to be listed on a new **Reader needs** tab instead of TA needs. His answers: the counts are text in "# TAs" (`1 reader`); the column goes on every tab from 2026-27 on in all three planning sheets and the planning template; Reader needs follows the next academic year, like TA needs, with totals; each planning sheet is backed up first. The plan was `readers-column-plan.md`, deleted once the migration was done; the code was merged in PRs #17 and #21 and ran on the live sheets on 13 December 2026.
 
 Read from the live sheets (xlsx exports through Ben's browser, 12 December 2026), the dry run should move three values: ANTH 2026-27 rows 5 and 19 and ANTH 2027-28 row 22, each `1 reader`. No in-scope tab has a # Readers column of its own; BIO A 2026-27 K51 holds a single space, which counts as blank. No cell formula, highlight rule, validation rule or named range in the forecast or the planning sheets reads columns L to T by letter apart from each overlap checker's A5, which is identical in all three sheets and the template and which the migration rewrites. ARCHY's options tally reads only B and E. The rewritten A5 finds columns by heading: on every tab from 2013-14 to 2027-28 except ANTH 2015-16 to 2023-24, BIO A 2015-16 to 2023-24 and ARCHY 2014-15 to 2023-24 it picks the same columns as the old letters; on those older tabs the old letters read the wrong columns (Enrollment as Mon, for example) and the heading lookup reads the right ones. A heading it cannot find falls back to the old letter.
 
@@ -45,8 +45,9 @@ Read from the live sheets (xlsx exports through Ben's browser, 12 December 2026)
   - Backups made by the first run, at 13:43, in Ben's Drive: ANTH `1h0v3JPDQSZDIGJYIeiLIB0EyfjzkL36aZ7iBtM1RpCg`, BIO A `11TVgQPAQ7OoDsa1AU0PPlnFKFkIN7ISl2fjQmxW4Dd8`, ARCHY `13pvrb7swXi19FlxjrktgHHh8U9WjFaXE7b7WjOqtAl0`.
   - Results: the Conflict Report CSV is byte-identical to the saved one (164, 11, 6); Data Check differs only in its timestamp (7 Fix, 433 Check); TA needs A to Q are identical (36 TAs) and the old readers list in R to X is gone; Reader needs lists ANTH 483, AU 2027, 1 reader, with totals of 1. The forAdmin tabs have the new layout and their times still read as times.
 - [x] Push to the template project and run **Add # Readers column to the planning template** in the same sitting, because "Make one for me" copies the template. Done on 13 December 2026: the column moved from AF to L (Enrollment in M, Enrollment notes in AG) and A5 was rewritten; backup `12veQK15oSWo2Ib78cPRh_62OaxKJXfhcKmzK8TuR7C4`. The template project runs `main` at 170167f.
-- [ ] Delete `readers-column-plan.md` when this is done.
+- [x] Delete `readers-column-plan.md` when this is done.
 - [x] **Rule engine switch-over** (`course-planner/PLAN.md`, step 2), only after the readers migration above: save the live Conflict Report and Data Check output, merge the `rule-engine` pull request, `clasp push` from `main`, run **Run Schedule Validation** and **Run Data Check** again, and check that every row is the same. Done on 13 December 2026: the output after the readers push (17aa51a) was saved, `main` at 170167f (PR #19 merged) was pushed, and both checks ran again. The engine was the only change between the two runs. The Conflict Report CSVs are byte-identical (164, 11, 6) and the Data Check CSVs differ only in the timestamp (7 Fix, 433 Check); the session working on the rule engine compared them independently and agreed.
+- [x] **PR #20** (O2 by major option; O3, O4, O5, C1 and C2 in the engine only), pushed to the live project at 14:52 on 13 December 2026 by the session working on the rule engine, with Ben's go-ahead. Ben had first put the new phrases in Settings B29 to B31 and run `runFullUpdate`; the live `Ref_Options` tab then matched the expected one row by row (242 rows; 5 Core, 38 Reqd and 207 Aprvd flags). A run on the old code at 14:51 matched the 14:02 run. After the push the Conflict Report has 7 Upper-Level Overlap rows instead of 164, all SP 2027 and all ASCI, each one of the old rows; its 11 Block Policy Violation and 6 200-Level Conflict rows are unchanged and in the same order, and Data Check is unchanged (7 Fix, 433 Check).
 
 ### The student page (13 December 2026)
 
@@ -57,8 +58,9 @@ While checking the web page after the migration, the student page (the course li
 
 With both fixes pushed to the test copy's script, its `/dev` page drew all 318 courses with whole MyPlan links.
 
-- [ ] Ben merges the `myplan-fix` pull request.
-- [ ] `clasp push` `main` to the live project, make version 43 of the existing web-app deployment (same address; version 42 is the fallback), and check that the student page draws the course list and the schedule page still works.
+- [x] Ben merges the `myplan-fix` pull request (#23).
+- [x] `clasp push` `main` to the live project, make version 43 of the existing web-app deployment (same address; version 42 is the fallback), and check that the student page draws the course list and the schedule page still works. Done at 14:32 on 13 December 2026 from `main` at 3987942, checked by cloning again: the student page lists 318 courses with whole MyPlan links, and the schedule page loads.
+- [x] The test copies of the forecast, the three planning sheets and the template, and the rehearsal's backups of them (12 December), were moved to the Drive trash on 13 December 2026. The live backups listed above are kept.
 
 ### Findings from the second session
 
