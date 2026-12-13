@@ -535,6 +535,30 @@ console.log('Schedule dashboard: 8 checks pass');
   const blockRow = conflictOut.find(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 203');
   assert(blockRow && /starts at 8:05\./.test(blockRow[3]) && /Expected: 8:30, 10:00, 11:30, 13:00$/.test(blockRow[3]), 'block report formats 8:05 and clean expectedStarts');
   assert(!conflictOut.some(r => r[2] === 'ANTH 210'), '80-minute class at 10:00 has no block violation');
+
+  // Learning Spaces Policy additions: 110 minutes at 1:30, day patterns, the 12% per-hour limit.
+  anthRows.push([1, 'AU', '2026', 'ANTH', 330, 'A', 5, 'T4', 'I4', '', 0, 40, 'X', '', '', 'X', '', t(13, 30), t(15, 20)]);
+  vm.runInContext('settingsCache_ = null', ctx);
+  S('runScheduleChecks')();
+  assert(!conflictOut.some(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 330'), '110-minute class at 1:30 is allowed');
+  assert(conflictOut.some(r => r[0] === 'Day Pattern Violation' && r[2] === 'ANTH 330' && /Meets M\/Th/.test(r[3])), 'M/Th is not an allowed two-day pattern');
+  const dp = S('dayPatternProblem_');
+  assert.strictEqual(dp(['X', '', 'X', '', 'X'], 40), '', 'M/W/F');
+  assert(/must be M\/W\/F/.test(dp(['X', 'X', '', 'X', ''], 40)), 'M/T/Th');
+  for (const two of [['X', '', 'X', '', ''], ['X', '', '', '', 'X'], ['', '', 'X', '', 'X'], ['', 'X', '', 'X', '']]) assert.strictEqual(dp(two, 40), '', 'allowed pair ' + two.join(''));
+  assert(/250 or more seats must be T\/Th/.test(dp(['X', '', 'X', '', ''], 300)), 'big class on M/W');
+  assert.strictEqual(dp(['', 'X', '', 'X', ''], 300), '', 'big class on T/Th');
+  assert.strictEqual(dp(['X', 'Q', 'X', '', 'X'], 40), '', 'quiz days are not meetings');
+  assert.strictEqual(dp(['X', 'X', 'X', 'X', ''], 40) + dp(['', '', '', 'X', ''], 40) + dp(['X', 'X', 'X', 'X', 'X'], 40), '', 'one, four and five meetings are not flagged');
+  assert.strictEqual(S('seatCount_')('30/15'), 45); assert.strictEqual(S('seatCount_')(40), 40); assert.strictEqual(S('seatCount_')(''), null);
+  // 12%: with under 50 hours the limit is 6 per hour. Seven M/W/F 9:30 classes put 7 hours in each of Mon, Wed and Fri 9:30.
+  const mk = (n, joint, days) => ({ fullName: 'ANTH ' + n, joint: joint || '', days: days || ['X', '', 'X', '', 'X'], startTime: 570, endTime: 620 });
+  const hd = S('hourDistributionProblems_');
+  const seven = [301, 302, 303, 304, 305, 306, 307].map(n => mk(n));
+  assert.deepStrictEqual(plain(hd(seven)).map(p => p.detail.split(':')[0] + ':' + p.detail.split(':')[1].slice(0, 2)), ['Mon 9:30', 'Wed 9:30', 'Fri 9:30'], 'seven classes in one hour exceed a limit of 6');
+  assert(/7 of 21 weekly hours; the limit is 6/.test(plain(hd(seven))[0].detail), 'passing time makes each meeting a full hour');
+  assert.deepStrictEqual(plain(hd(seven.slice(0, 6))), [], 'six is within the limit');
+  assert.deepStrictEqual(plain(hd(seven.slice(0, 6).concat([mk(560, 'ANTH 306')]))), [], 'a withered partner meeting together counts once');
 }
 
 // MUSTFIX #6: Joint-listing prefixes, meetTogether_ boundaries/spaces, checkPartners_ multi-section, missing end time, Data Check Value text format.

@@ -278,10 +278,14 @@ Use the address saved in the form (or **Deploy \> Manage deployments**) so that 
 |--------------------|---------------------------------------|
 | 45 to 55 minutes   | 8:30, 9:30, 10:30, 11:30, 12:30, 1:30 |
 | 75 to 85 minutes   | 8:30, 10:00, 11:30, 1:00              |
-| 105 to 115 minutes | 8:30, 10:30, 12:30                    |
+| 105 to 115 minutes | 8:30, 10:30, 12:30, 1:30              |
 | 165 to 175 minutes | 8:30, 11:30                           |
 
-Other lengths are not checked. The times are in lines 83 to 101 of `Conflict Report Script.gs`; check them against the current UW classroom scheduling policy.
+Other lengths are not checked. The times are in `Conflict Report Script.gs`; check them against the current [UW Learning Spaces Policy](https://registrar.washington.edu/classrooms/learning-spaces-policy/).
+
+**Day patterns.** For the same classes (starting before 2:30 PM) it checks the meeting days, counting only `X` days: three meetings must be M/W/F; two must be M/W, M/F, W/F or T/Th, and T/Th only when the enrollment limit is 250 or more (a split such as `30/15` counts as 45). One, four and five meetings are not checked.
+
+**Hour distribution.** For each quarter it adds up the department's weekly instructional hours across all prefixes and reports any hour of the week (Monday 9:30 to 10:30 and so on) holding more than 12% of them, with at least 50 hours assumed and the limit rounded up (so at least 6). The 10-minute passing time counts with the meeting before it, so a 9:30-10:20 class fills the hour. Sections that meet together (sections of one course, joint or withered partners) count once. The policy exempts sections in a department's own rooms, but the forecast does not read rooms, so those sections are counted.
 
 **Overlaps.** Within each quarter, it reports two classes that share a day and overlap in time when both are 200-level with different prefixes ("200-Level Conflict"), or both are 300- or 400-level of any prefix ("Upper-Level Overlap"). It counts a day only when the cell contains `X`, and skips courses whose start time is stored as text. It does not report two sections of the same course, or two courses where one names the other in column J (joint/withered), because those meet together on purpose. The rules are in lines 128 to 147 (and `meetTogether_` at the end of the file).
 
