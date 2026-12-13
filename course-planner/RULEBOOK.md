@@ -8,7 +8,7 @@ Levels, as the handoff defines them:
 - **Think-about-it** (amber): shown with a reason; dismissable, and the dismissal and its reason are remembered.
 - **Entry** (no colour): a value the planner's inputs cannot produce, such as a start time of 25:00. In the planner these become constraints on the controls (dropdowns, time pickers) instead of messages. They are listed last because the planner mostly removes them.
 
-"Where now" names the code that checks the rule today: **CR** is the Conflict Report (`curriculum-forcast-public-page/Conflict Report Script.gs`), **DC** is Data Check (`DataCheck.gs`), **ER** is the entry rules and highlights on the planning sheets (`PlanningRules.gs`), and **TSV** is the Planning Flags view of the Time Schedule Viz bookmarklet (`bookmarklet-time-schedule-viz-generic.js`, documented in the repository `readme.md`).
+"Where now" names the code that checks the rule today: **CR** is the Conflict Report (`curriculum-forcast-public-page/Conflict Report Script.gs`), **DC** is Data Check (`DataCheck.gs`), **ER** is the entry rules and highlights on the planning sheets (`PlanningRules.gs`), and **TSV** is the Planning Flags view of the Time Schedule Viz bookmarklet (`bookmarklet-time-schedule-viz-generic.js`, documented in the repository `readme.md`). Since step 2 of the build plan, CR and DC run their checks through the rule engine, **RE** (`curriculum-forcast-public-page/Rules.gs`), which the planner will also use. "RE only" marks a rule the engine checks but no report lists yet.
 
 ## UW Learning Spaces Policy
 
@@ -27,10 +27,10 @@ The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 repo
 | \# | Rule | Definition as implemented | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
 | O1 | 200-level courses across sub-disciplines | Two 200-level courses with different prefixes meet on a shared day at overlapping times. Sections of one course and joint or withered partners are not compared. | CR "200-Level Conflict" | Think-about-it | Think-about-it |
-| O2 | Upper-division courses at the same time | CR: any two 300- or 400-level courses overlap. TSV: a course overlaps at least two others. The thresholds differ (see question 2). | CR "Upper-Level Overlap"; TSV | Think-about-it | Think-about-it, for any two 300- or 400-level courses that overlap and are both Core or Reqd courses of the same major option (questions 2 and 10) |
-| O3 | Large courses at the same time | Two courses whose size (larger of enrolled and limit) reaches a set size meet at overlapping times. | TSV only (from the Time Schedule, not the plan) | Think-about-it | Think-about-it, at 100 seats or more (question 11) |
-| O4 | Room double-booked | Two sections in the same room at overlapping times. | Nothing yet. The handoff lists it as must-fix. | Must-fix | Must-fix |
-| O5 | Instructor double-booked | One instructor in two sections at overlapping times. | Nothing yet; not in the handoff (see question 4) | Must-fix | Must-fix, comparing surnames; overlapping sections whose instructor is TBA or blank are think-about-it (questions 4 and 12) |
+| O2 | Upper-division courses at the same time | CR: any two 300- or 400-level courses overlap. TSV: a course overlaps at least two others. The thresholds differ (see question 2). | CR "Upper-Level Overlap" (same-option definition, from step 2); TSV (old definition) | Think-about-it | Think-about-it, for any two 300- or 400-level courses that overlap and are both Core or Reqd courses of the same major option (questions 2 and 10) |
+| O3 | Large courses at the same time | Two courses whose size (larger of enrolled and limit) reaches a set size meet at overlapping times. | RE only; TSV (from the Time Schedule, not the plan) | Think-about-it | Think-about-it, at 100 seats or more (question 11) |
+| O4 | Room double-booked | Two sections in the same room at overlapping times. | RE only (the assigned room, else the requested room). The handoff lists it as must-fix. | Must-fix | Must-fix when both rooms are assigned; think-about-it when either section has only requested the room (question 15) |
+| O5 | Instructor double-booked | One instructor in two sections at overlapping times. | RE only; not in the handoff (see question 4) | Must-fix | Must-fix, comparing surnames; overlapping sections whose instructor is TBA or blank give no result (questions 4 and 12) |
 
 ## Sequence and Rotation Across Quarters and Years
 
@@ -56,8 +56,8 @@ Ben added these two rules on 12 December 2026 (question 6). Nothing in the repos
 
 | \# | Rule | Definition | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
-| C1 | Option requirements offered | Every Core course of a major option is planned at least once in the academic year. The list is the Core column of the forecast's `Ref_Options` tab, which `Scraper.gs` reads from the option pages published by UW; "choose one" (Reqd) and elective (Aprvd) courses do not count (question 9). | Nothing yet | Think-about-it | Think-about-it |
-| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that appears on any of the department's courses has at least one planned course in every Autumn, Winter and Spring quarter. | Nothing yet | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
+| C1 | Option requirements offered | Every Core course of a major option is planned at least once in the academic year. The list is the Core column of the forecast's `Ref_Options` tab, which `Scraper.gs` reads from the option pages published by UW; "choose one" (Reqd) and elective (Aprvd) courses do not count (question 9). | RE only | Think-about-it | Think-about-it |
+| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that appears on any of the department's courses has at least one planned course in every Autumn, Winter and Spring quarter. | RE only | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
 
 ## Data Entry
 
@@ -89,9 +89,11 @@ Ben answered every question on 12 December 2026.
 6.  Which rules are missing? Candidates not found in the code: a faculty member's teaching load per quarter, courses a major option requires in the same year, and Gen Ed coverage each quarter. **Answer:** add option requirements (C1) and Gen Ed coverage (C2); leave teaching load out.
 7.  Answered 12 December 2026: Burke classrooms (`BRK`), RAI 230 and LSB 401 join the exempt-room list, which removes four 2026-27 block flags (ANTH 417, BIO A 455, BIO A 459, BIO A 559).
 8.  Where should C2 read each course's Gen Ed designations? **Answer:** from each course's UW catalog entry.
-9.  Which courses count as required for C1? **Answer:** Core courses only. The scraper sorts each option's courses into Core, Reqd ("Choose one", "Select from") and Aprvd (approved electives).
+9.  Which courses count as required for C1? **Answer:** Core courses only. The scraper sorts each option's courses into Core, Reqd ("Choose one", "Select from") and Aprvd (approved electives). Ben confirmed the lists on 13 December 2026: a list students choose from (the ASc and IA core lists, MAGH's ANTH 215 or ANTH 302) counts as Reqd, so each option's only Core course is BIO A 201.
 10. Which courses count as being in a major option for O2? **Answer:** Core and Reqd.
 11. At what size does O3 flag two overlapping courses? **Answer:** 100 seats or more, the larger of enrolled and limit.
-12. How does O5 treat a TBA or blank instructor? **Answer:** overlapping sections without a named instructor get an amber (think-about-it) note; named clashes stay red.
+12. How does O5 treat a TBA or blank instructor? **Answer:** overlapping sections without a named instructor get an amber (think-about-it) note; named clashes stay red. **Changed 13 December 2026:** no result when neither section names an instructor, so only a named person teaching two overlapping sections is flagged.
 13. Does Writing (W) count as a Gen Ed area for C2? **Answer:** no; only the codes on the Settings tab.
 14. Should the Time Schedule Office confirm the Learning Spaces details, which date from 2017? **Answer:** no; the registrar's page is enough.
+15. Answered 13 December 2026: O4 is must-fix when both rooms are assigned, and think-about-it when either section has only requested the room (no room assigned yet).
+16. Answered 13 December 2026: O3, O4, O5, C1 and C2 appear in the course planner only, when it is built; the Conflict Report changes only through O2's new definition.

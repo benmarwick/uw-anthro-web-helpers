@@ -23,12 +23,15 @@ const DEFAULT_SETTINGS_ = {
   // (for example BRK) covers every room in that building.
   exemptRooms: ['DEN 313', 'DEN 403', 'DEN 410'],
   phrases: {
-    core: ['Core Coursework', 'Core Requirements', 'Required Coursework', 'Required Core', 'ASc core list'],
+    // A list students choose from counts as Reqd (Ben, 13 December 2026): the ASc and IA core lists, and MAGH's
+    // "ANTH 215 OR ANTH 302", which sits under the heading "Medical Anthropology & Global Health Option Courses".
+    core: ['Core Coursework', 'Core Requirements', 'Required Coursework', 'Required Core'],
     reqd: ['Specific Courses Required', 'Choose one', 'Select from', 'one of the following', 'Choose from',
-           'Students are required to take two of the courses'],
+           'Students are required to take two of the courses', 'ASc core list', 'credits from approved IA core list',
+           'Global Health Option Courses'],
     aprvd: ['Approved Electives', 'Elective Courses', 'approved elective list', 'department-approved list',
             '15 credits from the department approved elective list', '15 credits from the following',
-            'credits from approved IA core list', 'credits from the department approved list']
+            'credits from the department approved list']
   },
   planningTemplateId: '1Fx3asQB6QjXnjsz0nxGQvF_23SsN_EM66icjySsCxDA',
   webAppUrl: ''
