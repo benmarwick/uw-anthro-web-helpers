@@ -8,7 +8,7 @@ Levels, as the handoff defines them:
 - **Think-about-it** (amber): shown with a reason; dismissable, and the dismissal and its reason are remembered.
 - **Entry** (no colour): a value the planner's inputs cannot produce, such as a start time of 25:00. In the planner these become constraints on the controls (dropdowns, time pickers) instead of messages. They are listed last because the planner mostly removes them.
 
-"Where now" names the code that checks the rule today: **CR** is the Conflict Report (`curriculum-forcast-public-page/Conflict Report Script.gs`), **DC** is Data Check (`DataCheck.gs`), **ER** is the entry rules and highlights on the planning sheets (`PlanningRules.gs`), and **TSV** is the Planning Flags view of the Time Schedule Viz bookmarklet (`bookmarklet-time-schedule-viz-generic.js`, documented in the repository `readme.md`).
+"Where now" names the code that checks the rule today: **CR** is the Conflict Report (`curriculum-forcast-public-page/Conflict Report Script.gs`), **DC** is Data Check (`DataCheck.gs`), **ER** is the entry rules and highlights on the planning sheets (`PlanningRules.gs`), and **TSV** is the Planning Flags view of the Time Schedule Viz bookmarklet (`bookmarklet-time-schedule-viz-generic.js`, documented in the repository `readme.md`). Since step 2 of the build plan, CR and DC run their checks through the rule engine, **RE** (`curriculum-forcast-public-page/Rules.gs`), which the planner will also use. "RE only" marks a rule the engine checks but no report lists yet.
 
 ## UW Learning Spaces Policy
 
@@ -27,10 +27,10 @@ The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 repo
 | \# | Rule | Definition as implemented | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
 | O1 | 200-level courses across sub-disciplines | Two 200-level courses with different prefixes meet on a shared day at overlapping times. Sections of one course and joint or withered partners are not compared. | CR "200-Level Conflict" | Think-about-it | Think-about-it |
-| O2 | Upper-division courses at the same time | CR: any two 300- or 400-level courses overlap. TSV: a course overlaps at least two others. The thresholds differ (see question 2). | CR "Upper-Level Overlap"; TSV | Think-about-it | Think-about-it, for any two 300- or 400-level courses that overlap and are both Core or Reqd courses of the same major option (questions 2 and 10) |
-| O3 | Large courses at the same time | Two courses whose size (larger of enrolled and limit) reaches a set size meet at overlapping times. | TSV only (from the Time Schedule, not the plan) | Think-about-it | Think-about-it, at 100 seats or more (question 11) |
-| O4 | Room double-booked | Two sections in the same room at overlapping times. | Nothing yet. The handoff lists it as must-fix. | Must-fix | Must-fix |
-| O5 | Instructor double-booked | One instructor in two sections at overlapping times. | Nothing yet; not in the handoff (see question 4) | Must-fix | Must-fix, comparing surnames; overlapping sections whose instructor is TBA or blank are think-about-it (questions 4 and 12) |
+| O2 | Upper-division courses at the same time | CR: any two 300- or 400-level courses overlap. TSV: a course overlaps at least two others. The thresholds differ (see question 2). | CR "Upper-Level Overlap" (same-option definition, from step 2); TSV (old definition) | Think-about-it | Think-about-it, for any two 300- or 400-level courses that overlap and are both Core or Reqd courses of the same major option (questions 2 and 10) |
+| O3 | Large courses at the same time | Two courses whose size (larger of enrolled and limit) reaches a set size meet at overlapping times. | RE only; TSV (from the Time Schedule, not the plan) | Think-about-it | Think-about-it, at 100 seats or more (question 11) |
+| O4 | Room double-booked | Two sections in the same room at overlapping times. | RE only (the assigned room, else the requested room). The handoff lists it as must-fix. | Must-fix | Must-fix |
+| O5 | Instructor double-booked | One instructor in two sections at overlapping times. | RE only; not in the handoff (see question 4) | Must-fix | Must-fix, comparing surnames; overlapping sections whose instructor is TBA or blank are think-about-it (questions 4 and 12) |
 
 ## Sequence and Rotation Across Quarters and Years
 
@@ -56,8 +56,8 @@ Ben added these two rules on 12 December 2026 (question 6). Nothing in the repos
 
 | \# | Rule | Definition | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
-| C1 | Option requirements offered | Every Core course of a major option is planned at least once in the academic year. The list is the Core column of the forecast's `Ref_Options` tab, which `Scraper.gs` reads from the option pages published by UW; "choose one" (Reqd) and elective (Aprvd) courses do not count (question 9). | Nothing yet | Think-about-it | Think-about-it |
-| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that appears on any of the department's courses has at least one planned course in every Autumn, Winter and Spring quarter. | Nothing yet | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
+| C1 | Option requirements offered | Every Core course of a major option is planned at least once in the academic year. The list is the Core column of the forecast's `Ref_Options` tab, which `Scraper.gs` reads from the option pages published by UW; "choose one" (Reqd) and elective (Aprvd) courses do not count (question 9). | RE only | Think-about-it | Think-about-it |
+| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that appears on any of the department's courses has at least one planned course in every Autumn, Winter and Spring quarter. | RE only | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
 
 ## Data Entry
 

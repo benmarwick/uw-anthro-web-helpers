@@ -49,7 +49,8 @@ function runScheduleChecks() {
       end: headers.findIndex(h => h.includes("time end")),
       joint: headers.findIndex(h => h.includes("joint")),
       enrollment: headers.findIndex(h => h.includes("enroll")),
-      section: headers.findIndex(h => h === "section")
+      section: headers.findIndex(h => h === "section"),
+      instructor: headers.findIndex(h => h.includes("instructor"))
     };
 
     for (let i = 1; i < data.length; i++) {
@@ -76,6 +77,8 @@ function runScheduleChecks() {
         joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : "",
         seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null,
         room: room,
+        rooms: parseRooms_(room).map(function(r) { return r.building + " " + r.room; }),
+        instructor: colIdx.instructor > -1 ? String(row[colIdx.instructor] == null ? "" : row[colIdx.instructor]) : "",
         exempt: isExemptRoom_(room, exemptRooms),
         ref: { tab: sheetName, rowNum: i + 1 }
       });
@@ -83,10 +86,11 @@ function runScheduleChecks() {
   });
 
   // ==========================================
-  // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3)
+  // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3).
+  // The engine also checks O3 to O5, which this report does not list (yet); see CONFLICT_REPORT_TYPES_.
   // ==========================================
-  rules_().scheduleChecks(sections).forEach(function(r) {
-    report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
+  rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options") }).forEach(function(r) {
+    if (CONFLICT_REPORT_TYPES_[r.rule]) report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
   });
 
   // ==========================================
@@ -115,7 +119,13 @@ function runScheduleChecks() {
   }
 }
 
-/* The Conflict Report's name for each rule's rows. */
+/* The rows of a reference tab (Ref_Options, Ref_GenEd) below its headings; [] when the tab is missing. */
+function refTabRows_(ss, name) {
+  const sh = ss.getSheetByName(name);
+  return sh ? sh.getDataRange().getValues().slice(1) : [];
+}
+
+/* The Conflict Report's name for each rule's rows. Rules not named here are not listed in the report. */
 const CONFLICT_REPORT_TYPES_ = { P1: "Block Policy Violation", P2: "Day Pattern Violation", O1: "200-Level Conflict",
   O2: "Upper-Level Overlap", P3: "Hour Distribution Over Cap" };
 

@@ -9,7 +9,8 @@
  * The rules read sections, which the callers build from their sheets. A section is plain JSON, with times in minutes
  * after midnight (or null). Each caller fills the fields its rules read:
  *   scheduleChecks (Conflict Report): id, quarter, year, prefix, number, fullName, days [Mon..Fri cells], start, end,
- *     joint, seats, exempt
+ *     joint, seats, exempt, rooms (["DEN 403"]), instructor (the cell's text)
+ *   coverageChecks: quarter, year or y0, prefix, number, joint (every planned row, with or without a time)
  *   linkedCourses and repeats (Data Check): id, quarter, y0 (first calendar year of the academic year), prefix,
  *     number (text), joint, start, label
  * Ids are row positions for now, so they change when rows are added; the planner needs ids that last (PLAN.md, step 6).
@@ -215,18 +216,63 @@ function planRules_() {
     return order.map(function(term) { return { term: term, sections: map[term] }; });
   }
 
+  // ---------- Major options and instructors ----------
+
+  /* TRUE in a Ref_Options cell: a real true, or the text TRUE. */
+  function truthy(v) { return v === true || String(v == null ? '' : v).trim().toUpperCase() === 'TRUE'; }
+
   /**
-   * The Conflict Report's checks, in its order: for each section P1 then P2; then for each term, every pair that
-   * meets at the same time, O1 then O2; then P3 for each term.
+   * Ref_Options rows ([Course ID, Option, Core, Reqd, Aprvd]) as { course key: { option: 'Core' | 'Reqd' } }, keeping
+   * only Core and Reqd courses; null when there are none, so a rule can say it was not checked.
    */
-  function scheduleChecks(sections) {
+  function optionIndex(rows) {
+    const index = {};
+    let any = false;
+    (rows || []).forEach(function(r) {
+      const course = courseKey(r[0]), option = String(r[1] == null ? '' : r[1]).trim();
+      const core = truthy(r[2]), reqd = truthy(r[3]);
+      if (!r[0] || !option || !(core || reqd)) return;
+      any = true;
+      (index[course] = index[course] || {})[option] = core ? 'Core' : 'Reqd';
+    });
+    return any ? index : null;
+  }
+
+  /* The options two courses share as Core or Reqd courses, in alphabetical order. */
+  function sharedOptions(index, c1, c2) {
+    const a = index[courseKey(c1.fullName)] || {}, b = index[courseKey(c2.fullName)] || {};
+    return Object.keys(a).filter(function(o) { return b.hasOwnProperty(o); }).sort();
+  }
+
+  /* Instructors named in a cell, lower case: "Smith/Jones" -> ["smith", "jones"]. TBA, TBD, Staff and blank name no one. */
+  function instructorNames(cell) {
+    const unnamed = ['tba', 'tbd', 'tbn', 'staff', 'to be announced', 'none'];
+    return String(cell == null ? '' : cell).split(/[\/,;&+]|\band\b/i)
+      .map(function(n) { return n.replace(/\./g, '').replace(/\s+/g, ' ').trim().toLowerCase(); })
+      .filter(function(n, i, all) { return n && unnamed.indexOf(n) === -1 && all.indexOf(n) === i; });
+  }
+
+  /**
+   * The Conflict Report's checks, and the planner's checks on one term at a time, in this order: for each section P1
+   * then P2; then for each term, every pair that meets at the same time, O1 to O5; then P3 for each term.
+   * settings: { options: Ref_Options rows }. Sections that meet together (sections of one course, joint or withered
+   * partners) are never compared with each other. Rooms are sections' `rooms` (["DEN 403"]); instructors their
+   * `instructor` cell.
+   */
+  function scheduleChecks(sections, settings) {
     const out = [];
+    const options = optionIndex(settings && settings.options);
     sections.forEach(function(c) {
       const p1 = blockSchedule(c), p2 = dayPattern(c);
       if (p1) out.push(p1);
       if (p2) out.push(p2);
     });
     const terms = byTerm(sections);
+    if (!options && sections.length) {
+      out.push({ key: 'O2|not checked', rule: 'O2', level: 'think', quarter: '', subject: '',
+        message: 'Upper-division overlaps were not checked, because the Ref_Options tab lists no Core or Reqd courses.',
+        detail: 'Not checked: the Ref_Options tab lists no Core or Reqd courses.', value: '', sections: [], fixes: [] });
+    }
     terms.forEach(function(t) {
       const q = t.sections;
       for (let i = 0; i < q.length; i++) {
@@ -236,13 +282,42 @@ function planRules_() {
           if (!(daysOverlap(c1.days, c2.days) && timesOverlap(c1.start, c1.end, c2.start, c2.end))) continue;
           const l1 = levelOf(c1.number), l2 = levelOf(c2.number);
           const pair = c1.fullName + ' & ' + c2.fullName;
+          const both = c1.fullName + ' and ' + c2.fullName;
+          // O1: 200-level courses in different sub-disciplines.
           if (l1 === 200 && l2 === 200 && c1.prefix !== c2.prefix) {
-            out.push(result('O1', 'think', t.term, pair, c1.fullName + ' and ' + c2.fullName + ' meet at the same time, and both are 200-level courses in different sub-disciplines.',
+            out.push(result('O1', 'think', t.term, pair, both + ' meet at the same time, and both are 200-level courses in different sub-disciplines.',
               'Scheduled at the same time/days', '', [c1, c2], ''));
           }
-          if ((l1 === 300 || l1 === 400) && (l2 === 300 || l2 === 400)) {
-            out.push(result('O2', 'think', t.term, pair, c1.fullName + ' and ' + c2.fullName + ' meet at the same time, and both are upper-division courses.',
-              'Potential student schedule conflict', '', [c1, c2], ''));
+          // O2: upper-division courses that are both Core or Reqd courses of one major option.
+          if (options && (l1 === 300 || l1 === 400) && (l2 === 300 || l2 === 400)) {
+            const shared = sharedOptions(options, c1, c2);
+            if (shared.length) {
+              const named = shared.join(', ') + (shared.length > 1 ? ' options' : ' option');
+              out.push(result('O2', 'think', t.term, pair, both + ' meet at the same time, and both are required in the ' + named + '.',
+                'Potential student schedule conflict: both are Core or Reqd in the ' + named, shared.join(', '), [c1, c2], ''));
+            }
+          }
+          // O3: large courses (100 seats or more each).
+          if (c1.seats != null && c2.seats != null && c1.seats >= 100 && c2.seats >= 100) {
+            out.push(result('O3', 'think', t.term, pair, both + ' meet at the same time, and each has 100 or more seats.',
+              'Both have 100 or more seats (' + c1.seats + ' and ' + c2.seats + ')', '', [c1, c2], ''));
+          }
+          // O4: the same room.
+          const rooms = (c1.rooms || []).filter(function(r) { return (c2.rooms || []).indexOf(r) !== -1; });
+          if (rooms.length) {
+            out.push(result('O4', 'must', t.term, pair, both + ' are both in ' + rooms.join(' and ') + ' at the same time.',
+              'Same room: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+          }
+          // O5: the same instructor; amber when neither section names an instructor yet.
+          const n1 = instructorNames(c1.instructor), n2 = instructorNames(c2.instructor);
+          const people = n1.filter(function(n) { return n2.indexOf(n) !== -1; });
+          if (people.length) {
+            const who = people.map(function(n) { return n.replace(/\b\w/g, function(ch) { return ch.toUpperCase(); }); }).join(' and ');
+            out.push(result('O5', 'must', t.term, pair, both + ' have the same instructor, ' + who + ', at the same time.',
+              'Same instructor: ' + who, who, [c1, c2], ''));
+          } else if (!n1.length && !n2.length) {
+            out.push(result('O5', 'think', t.term, pair, both + ' meet at the same time and neither has an instructor named yet; check they will not go to one person.',
+              'No instructor named for either', '', [c1, c2], ''));
           }
         }
       }
@@ -252,6 +327,98 @@ function planRules_() {
         out.push({ key: 'P3|' + t.term + '|' + p.slot, rule: 'P3', level: 'think', quarter: t.term, subject: p.courses,
           message: 'The ' + p.slot + ' hour has ' + Math.round(p.hours * 10) / 10 + ' of ' + Math.round(p.totalHours * 10) / 10 + ' weekly class hours; the limit is ' + p.cap + '.',
           detail: p.detail, value: '', sections: p.ids, fixes: [] });
+      });
+    });
+    return out;
+  }
+
+  // ---------- Curriculum coverage (C1, C2) ----------
+
+  /* First calendar year of the academic year a section belongs to: AU 2026 -> 2026, WI 2027 -> 2026. */
+  function academicY0(c) {
+    if (c.y0 != null) return Number(c.y0);
+    const y = parseInt(c.year, 10);
+    return c.quarter === 'AU' ? y : y - 1;
+  }
+
+  /**
+   * C1: every Core course of a major option, in one of our prefixes, is planned at least once in the academic year.
+   * C2: every Gen Ed code in settings.genEd that appears on one of our courses needs a planned course in every AU, WI and
+   * SP quarter. planned: every course row of the year, with or without a time (quarter, year or y0, prefix, number,
+   * joint). A course named in a planned row's Joint/Withered cell counts as planned. settings: { prefixes, options:
+   * Ref_Options rows, genEd: codes, genEdRows: Ref_GenEd rows ([Course ID, codes]) }. Results name no section.
+   */
+  function coverageChecks(planned, settings) {
+    const out = [];
+    const ours = {};
+    (settings.prefixes || []).forEach(function(p) { ours[String(p.prefix || p).replace(/\s+/g, '').toUpperCase()] = true; });
+    const isOurs = function(key) { return ours[key.split(' ')[0]] === true; };
+    const yearName = function(y0) { return y0 + '-' + String(y0 + 1).slice(-2); };
+    const years = {}, order = [];
+    planned.forEach(function(c) {
+      const number = String(c.number == null ? '' : c.number).trim();
+      if (!/^\d{3}$/.test(number) || ['AU', 'WI', 'SP'].indexOf(c.quarter) === -1) return;
+      const y0 = academicY0(c);
+      if (!years[y0]) { years[y0] = { all: {}, AU: {}, WI: {}, SP: {} }; order.push(y0); }
+      const keys = [courseKey(c.prefix + ' ' + number)].concat(Object.keys(jointCourseKeys(c.joint)));
+      keys.forEach(function(k) { years[y0].all[k] = true; years[y0][c.quarter][k] = true; });
+    });
+    const coverage = function(rule, key, message, detail, value, quarter) {
+      return { key: key, rule: rule, level: 'think', quarter: quarter, subject: value, message: message, detail: detail, value: value, sections: [], fixes: [] };
+    };
+    // C1
+    const core = {}, coreOrder = [];
+    (settings.options || []).forEach(function(r) {
+      const option = String(r[1] == null ? '' : r[1]).trim();
+      if (!r[0] || !option) return;
+      if (!core[option]) { core[option] = []; coreOrder.push(option); }
+      const k = courseKey(r[0]);
+      if (truthy(r[2]) && isOurs(k) && core[option].indexOf(k) === -1) core[option].push(k);
+    });
+    if (!coreOrder.length) {
+      out.push(coverage('C1', 'C1|not checked', 'Major-option requirements were not checked, because the Ref_Options tab is empty.',
+        'Not checked: the Ref_Options tab is empty.', '', ''));
+    }
+    coreOrder.forEach(function(option) {
+      if (!core[option].length) {
+        out.push(coverage('C1', 'C1|' + option + '|no core', 'The ' + option + ' option has no Core courses in the Ref_Options tab, so its requirements were not checked.',
+          'Not checked: no Core courses listed', option, ''));
+        return;
+      }
+      order.forEach(function(y0) {
+        core[option].forEach(function(k) {
+          if (!years[y0].all[k]) {
+            out.push(coverage('C1', 'C1|' + yearName(y0) + '|' + option + '|' + k, k + ', a Core course of the ' + option + ' option, is not planned in ' + yearName(y0) + '.',
+              'Core course of the ' + option + ' option not planned this year', k, yearName(y0)));
+          }
+        });
+      });
+    });
+    // C2
+    const codesOf = {};
+    let anyGenEd = false;
+    (settings.genEdRows || []).forEach(function(r) {
+      if (!r[0]) return;
+      anyGenEd = true;
+      codesOf[courseKey(r[0])] = String(r[1] == null ? '' : r[1]).split(',').map(function(x) { return x.trim(); }).filter(String);
+    });
+    if (!anyGenEd) {
+      out.push(coverage('C2', 'C2|not checked', 'Gen Ed coverage was not checked, because the Ref_GenEd tab is empty.', 'Not checked: the Ref_GenEd tab is empty.', '', ''));
+      return out;
+    }
+    const codes = (settings.genEd || []).filter(function(code) {
+      return Object.keys(codesOf).some(function(k) { return isOurs(k) && codesOf[k].indexOf(code) !== -1; });
+    });
+    order.forEach(function(y0) {
+      ['AU', 'WI', 'SP'].forEach(function(q) {
+        const term = q + ' ' + (q === 'AU' ? y0 : y0 + 1);
+        codes.forEach(function(code) {
+          const covered = Object.keys(years[y0][q]).some(function(k) { return (codesOf[k] || []).indexOf(code) !== -1; });
+          if (!covered) {
+            out.push(coverage('C2', 'C2|' + term + '|' + code, 'No planned course in ' + term + ' has the ' + code + ' Gen Ed designation.',
+              'No ' + code + ' course this quarter', code, term));
+          }
+        });
       });
     });
     return out;
@@ -351,7 +518,8 @@ function planRules_() {
   }
 
   return {
-    scheduleChecks: scheduleChecks, linkedCourses: linkedCourses, repeats: repeats,
+    scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
+    optionIndex: optionIndex, instructorNames: instructorNames,
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: jointCourseKeys, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
     formatMinutes: formatMinutes, clock: clock, levelOf: levelOf

@@ -123,7 +123,7 @@ Step 2 is two pull requests. The first moves the existing checks into `Rules.gs`
 
 1.  **Check the option data.** O2 and C1 depend on the Core and Reqd columns of the live `Ref_Options` tab, which `Scraper.gs` fills by finding heading phrases on each option page; a course under no recognised heading counts as Aprvd. Read the tab and have Ben confirm each option's Core and Reqd lists before building on them. When the tab is empty or an option has no Core courses, the engine reports that instead of returning no results.
 2.  **New definitions.** Apply the rulebook's decided definitions where they differ from the current code. O2 counts only Core and Reqd courses of the same major option, in the planner and the Conflict Report alike, so the Conflict Report's 164 Upper-Level Overlap rows will fall. The pull request lists the rows that remain.
-3.  **New rules:** O3 (100 seats or more), O4, O5, C1 and C2. S1, S4 and S5 need offering history and prerequisites, so they are added in step 3.
+3.  **New rules:** O3 (100 seats or more), O4, O5, C1 and C2. The Conflict Report lists only O2's new definition; the other new rules are in the engine and its tests until Ben decides whether the report lists them before the planner does. S1, S4 and S5 need offering history and prerequisites, so they are added in step 3.
 4.  **Tests** for every rule: one passing and one failing plan each, and the edge cases in the rulebook (exempt rooms, sections that meet together, TBA instructors, split enrollments such as 30/15).
 
 Done when the tests pass, the live output matches at the switch-over, and the diff shows no change to `Code.gs` or the HTML pages.

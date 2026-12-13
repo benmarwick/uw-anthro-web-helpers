@@ -1041,6 +1041,8 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
 // tests/fixtures/rule-engine-golden.json contains generated plans and what the Conflict Report, checkPartners_ and
 // checkRepeats_ produced from them at commit 9a510df, before the engine. Moving the checks into Rules.gs must not
 // change a single row: same rows, same order, same text. tests/make-rule-engine-golden.js made the fixture.
+// The one intended change: O2 (Upper-Level Overlap) now counts only courses that are both Core or Reqd in one major
+// option, so the new O2 rows must be some of the old ones and every other row must be unchanged.
 {
   const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rule-engine-golden.json'), 'utf8'));
   const g = golden.input;
@@ -1049,24 +1051,40 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   let out = null;
   const heads = plain(S('ADMIN_HEADINGS_'));
   const report = { clear() {}, getRange: () => ({ setValues: v => { out = v; }, setValue: v => { out = [[v]]; }, setFontWeight: () => ({ setBackground: () => {} }) }), autoResizeColumns() {} };
+  // Hand-written Ref_Options rows (Course ID, Option, Core, Reqd, Aprvd) for courses in the fixture.
+  const optionRows = [['ARCHY 304', 'Archaeology', true, false, false], ['ARCHY 369', 'Archaeology', 'TRUE', 'FALSE', 'FALSE'], ['ANTH 469', 'Archaeology', false, true, false],
+    ['ARCHY 460', 'Archaeology', false, false, true], ['BIO A 370', 'Biocultural', true, false, false], ['BIOA 482', 'Biocultural', false, true, false],
+    ['ANTH 469', 'Biocultural', true, false, false], ['ANTH 330', 'Medical', true, false, false], ['ANTH 358', 'Medical', false, true, false],
+    ['BIO A 482', 'Medical', true, false, false], ['ANTH 417', 'Medical', false, false, true]];
   const savedApp = ctx.SpreadsheetApp;
   asUser('owner@uw.edu', 'owner@uw.edu');
   ctx.Logger = { log() {} };
   ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: n => {
     const p = g.prefixes.find(x => 'forAdmin' + x.replace(/\s+/g, '') === n);
     if (p) return { getDataRange: () => ({ getValues: () => [heads].concat(revive(g.admin[p])) }) };
+    if (n === 'Ref_Options') return { getDataRange: () => ({ getValues: () => [['Course ID', 'Option', 'Core', 'Reqd', 'Aprvd']].concat(optionRows) }) };
     return n === 'Conflict Report' ? report : null;
   } }) };
   ctx.__rooms = g.rooms; ctx.__exempt = g.exemptRooms; ctx.__captured = null;
   vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{prefix:"ANTH"},{prefix:"ARCHY"},{prefix:"BIO A"}];' +
     'settingsCache_.exemptRooms = __exempt; var planningRoomsKept_ = planningRooms_; planningRooms_ = function() { return __rooms; };' +
     // Keep the sections the Conflict Report hands the engine, to run them again in a fresh context below.
-    'var rulesKept_ = rules_; rules_ = function() { var r = rulesKept_(); return Object.assign({}, r, { scheduleChecks: function(s) { __captured = JSON.parse(JSON.stringify(s)); return r.scheduleChecks(s); } }); };', ctx);
+    'var rulesKept_ = rules_; rules_ = function() { var r = rulesKept_(); return Object.assign({}, r, { scheduleChecks: function(s, st) { __captured = JSON.parse(JSON.stringify(s)); __capturedSettings = JSON.parse(JSON.stringify(st)); return r.scheduleChecks(s, st); } }); };', ctx);
   S('runScheduleChecks')();
   vm.runInContext('planningRooms_ = planningRoomsKept_; rules_ = rulesKept_; settingsCache_ = null;', ctx);
   ctx.SpreadsheetApp = savedApp;
-  assert.strictEqual(out.length, golden.expected.conflictReport.length, 'Conflict Report: same number of rows');
-  out.forEach((r, i) => assert.deepStrictEqual(plain(r), golden.expected.conflictReport[i], 'Conflict Report row ' + i));
+  const isO2 = r => r[0] === 'Upper-Level Overlap';
+  const oldRows = golden.expected.conflictReport, newRows = plain(out);
+  assert.deepStrictEqual(newRows.filter(r => !isO2(r)), oldRows.filter(r => !isO2(r)), 'Conflict Report: every row but O2 unchanged, in the same order');
+  const oldO2 = oldRows.filter(isO2).map(r => r.slice(0, 3).join('|')), newO2 = newRows.filter(isO2);
+  assert(newO2.length > 0 && newO2.length < oldO2.length / 4, 'O2 keeps only same-option pairs: ' + newO2.length + ' of ' + oldO2.length);
+  newO2.forEach(r => {
+    const i = oldO2.indexOf(r.slice(0, 3).join('|'));
+    assert(i !== -1, 'a new O2 row was an old O2 row: ' + r.join(' | '));
+    oldO2.splice(i, 1);
+    assert(/^Potential student schedule conflict: both are Core or Reqd in the (Archaeology|Biocultural|Medical)/.test(r[3]), 'O2 detail names the option: ' + r[3]);
+  });
+  assert(newO2.some(r => /BIO A 482/.test(r[2]) && /BIO A 370/.test(r[2])), 'BIOA 482 in Ref_Options matches BIO A 482 in the plan');
   const tabs = revive(g.tabs);
   assert.deepStrictEqual(plain(S('checkPartners_')(tabs, g.prefixes)), golden.expected.partners, 'linked courses (L1, L2): same Data Check rows');
   assert.deepStrictEqual(plain(S('checkRepeats_')(tabs)), golden.expected.repeats, 'repeats (S2, S3): same Data Check rows');
@@ -1080,19 +1098,23 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   }
   const page = vm.createContext({});
   const engine = vm.runInContext('(' + src + ')()', page);
-  const server = plain(R().scheduleChecks(ctx.__captured));
-  assert.deepStrictEqual(plain(engine.scheduleChecks(JSON.parse(JSON.stringify(ctx.__captured)))), server, 'scheduleChecks: same results in a fresh context');
+  const server = plain(R().scheduleChecks(ctx.__captured, ctx.__capturedSettings));
+  assert.deepStrictEqual(plain(engine.scheduleChecks(JSON.parse(JSON.stringify(ctx.__captured)), JSON.parse(JSON.stringify(ctx.__capturedSettings)))), server, 'scheduleChecks: same results in a fresh context');
+  // With an empty Ref_Options tab, O2 says it was not checked instead of finding nothing.
+  const unchecked = plain(R().scheduleChecks(ctx.__captured, { options: [] })).filter(r => r.rule === 'O2');
+  assert.deepStrictEqual(unchecked.map(r => r.detail), ['Not checked: the Ref_Options tab lists no Core or Reqd courses.'], 'O2 not checked without option data');
   const dcSections = plain(S('dataCheckSections_')(tabs));
   assert.deepStrictEqual(plain(engine.linkedCourses(dcSections, g.prefixes)), plain(R().linkedCourses(dcSections, g.prefixes)), 'linkedCourses: same results in a fresh context');
   assert.deepStrictEqual(plain(engine.repeats(dcSections)), plain(R().repeats(dcSections)), 'repeats: same results in a fresh context');
 
   // Results: levels from the rulebook, one plain sentence each, and a key that names each Conflict Report result once.
-  const levels = { P1: 'must', P2: 'must', P3: 'think', O1: 'think', O2: 'think', L1: 'think', L2: 'must', S2: 'think', S3: 'think' };
+  const levels = { P1: 'must', P2: 'must', P3: 'think', O1: 'think', O2: 'think', O3: 'think', O4: 'must', L1: 'think', L2: 'must', S2: 'think', S3: 'think' };
   const all = server.concat(plain(R().linkedCourses(dcSections, g.prefixes)), plain(R().repeats(dcSections)));
   for (const r of all) {
-    assert.strictEqual(r.level, levels[r.rule], r.rule + ' is ' + levels[r.rule]);
+    if (r.rule === 'O5') assert(r.level === (/^Same instructor/.test(r.detail) ? 'must' : 'think'), 'O5 is must-fix for a named instructor, think-about-it for none');
+    else assert.strictEqual(r.level, levels[r.rule], r.rule + ' is ' + levels[r.rule]);
     assert(/^[A-Z].*\.$/.test(r.message) && !/undefined|null|NaN/.test(r.message), 'a plain sentence: ' + r.message);
-    assert(r.sections.length >= 1 && Array.isArray(r.fixes), r.key + ' names its sections');
+    assert(Array.isArray(r.fixes) && (r.sections.length >= 1 || /not checked/.test(r.key)), r.key + ' names its sections');
   }
   assert.deepStrictEqual(['P1', 'P2', 'P3', 'O1', 'O2', 'L1', 'L2', 'S2', 'S3'].filter(k => !all.some(r => r.rule === k)), [], 'the fixture produces every ported rule');
   assert(!all.some(r => /\ba 80-minute/.test(r.message)) && all.some(r => /\ban 80-minute/.test(r.message)), 'an 80-minute class');
@@ -1100,6 +1122,66 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   assert.strictEqual(new Set(keys).size, keys.length, 'Conflict Report results have distinct keys');
   const p1 = server.find(r => r.rule === 'P1' && / 8:05;/.test(r.message));
   assert(p1 && /must start at 8:30, /.test(p1.message), 'P1 message: ' + (p1 && p1.message));
-  assert(server.some(r => r.rule === 'O2' && /^[A-Z ]+ \d{3} and [A-Z ]+ \d{3} meet at the same time, and both are upper-division courses\.$/.test(r.message)), 'O2 message names both courses');
+  assert(server.some(r => r.rule === 'O2' && /^[A-Z ]+ \d{3} and [A-Z ]+ \d{3} meet at the same time, and both are required in the [A-Za-z, ]+ options?\.$/.test(r.message)), 'O2 message names both courses and the option');
 }
 console.log('Rule engine: Conflict Report and Data Check rows match the pre-engine output; Rules.gs runs alone; levels and messages: all checks pass');
+
+// ---------- New rules in the engine: O2 by major option, O3, O4, O5, C1, C2 (course-planner/RULEBOOK.md) ----------
+{
+  const E = R();
+  const sec = (id, name, o) => Object.assign({ id, quarter: 'AU', year: '2026', prefix: name.replace(/ \d{3}$/, ''), number: Number(name.slice(-3)), fullName: name,
+    days: ['X', '', 'X', '', 'X'], start: 570, end: 620, joint: '', seats: 40, rooms: [], instructor: 'Rivera', exempt: false }, o || {});
+  const run = (secs, options) => plain(E.scheduleChecks(secs, { options: options || [['ANTH 999', 'Any', true, false]] }));
+  const only = (res, rule) => res.filter(r => r.rule === rule);
+  const opts = [['ARCHY 304', 'Archaeology', true, false, false], ['ARCHY 369', 'Archaeology', false, 'TRUE', false], ['ANTH 417', 'Archaeology', false, false, true],
+    ['ARCHY 369', 'Biocultural', true, false, false], ['ARCHY 304', 'Biocultural', false, true, false]];
+  // O2: upper-division pairs only when both are Core or Reqd in one option; Aprvd does not count.
+  let res = only(run([sec(1, 'ARCHY 304'), sec(2, 'ARCHY 369', { instructor: 'Lee' })], opts), 'O2');
+  assert.deepStrictEqual(res.map(r => [r.level, r.value, r.message]), [['think', 'Archaeology, Biocultural',
+    'ARCHY 304 and ARCHY 369 meet at the same time, and both are required in the Archaeology, Biocultural options.']], 'O2 names both shared options');
+  assert.deepStrictEqual(only(run([sec(1, 'ARCHY 304'), sec(2, 'ANTH 417', { instructor: 'Lee' })], opts), 'O2'), [], 'O2: an approved elective is not required');
+  assert.deepStrictEqual(only(run([sec(1, 'ARCHY 304'), sec(2, 'ARCHY 369', { start: 630, end: 680, instructor: 'Lee' })], opts), 'O2'), [], 'O2: no overlap, no result');
+  // O3: both 100 seats or more; unknown seats are not large.
+  assert.strictEqual(only(run([sec(1, 'ANTH 101', { seats: 100 }), sec(2, 'BIO A 201', { seats: 300, instructor: 'Lee' })]), 'O3').length, 1, 'O3 at 100 and 300 seats');
+  assert.strictEqual(only(run([sec(1, 'ANTH 101', { seats: 99 }), sec(2, 'BIO A 201', { seats: 300, instructor: 'Lee' })]), 'O3').length, 0, 'O3 not at 99 seats');
+  assert.strictEqual(only(run([sec(1, 'ANTH 101', { seats: null }), sec(2, 'BIO A 201', { seats: 300, instructor: 'Lee' })]), 'O3').length, 0, 'O3 not with unknown seats');
+  assert.strictEqual(only(run([sec(1, 'ANTH 101', { seats: 150 }), sec(2, 'ANTH 101', { seats: 150, instructor: 'Lee' })]), 'O3').length, 0, 'O3: two sections of one course meet together');
+  // O4: a shared room is must-fix; unknown rooms never match; joint partners meeting together share a room on purpose.
+  res = only(run([sec(1, 'ANTH 301', { rooms: ['DEN 403'] }), sec(2, 'ARCHY 304', { rooms: ['SMI 102', 'DEN 403'], instructor: 'Lee' })]), 'O4');
+  assert.deepStrictEqual(res.map(r => [r.level, r.value]), [['must', 'DEN 403']], 'O4 in DEN 403');
+  assert.strictEqual(only(run([sec(1, 'ANTH 301'), sec(2, 'ARCHY 304', { instructor: 'Lee' })]), 'O4').length, 0, 'O4: no rooms known');
+  assert.strictEqual(only(run([sec(1, 'ANTH 469', { rooms: ['DEN 403'], joint: 'jointly with ARCHY 469' }), sec(2, 'ARCHY 469', { rooms: ['DEN 403'] })]), 'O4').length, 0, 'O4: joint partners');
+  assert.deepStrictEqual(plain(S('parseRooms_')('GA assign')), [], 'an unrecognised room cell names no room');
+  // O5: the same named instructor is must-fix; neither named is think-about-it; one named and one TBA is nothing.
+  assert.deepStrictEqual(plain(E.instructorNames('Smith / J. Jones and TBA')), ['smith', 'j jones'], 'instructor names split, TBA dropped');
+  res = only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 303', { instructor: 'smith/Jones' })]), 'O5');
+  assert.deepStrictEqual(res.map(r => [r.level, r.value]), [['must', 'Smith']], 'O5: Smith teaches both');
+  res = only(run([sec(1, 'ANTH 301', { instructor: 'TBA' }), sec(2, 'ANTH 303', { instructor: '' })]), 'O5');
+  assert.deepStrictEqual(res.map(r => r.level), ['think'], 'O5: neither named');
+  assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 303', { instructor: 'Staff' })]), 'O5').length, 0, 'O5: one named, one not');
+  assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 301', { instructor: 'Smith' })]), 'O5').length, 0, 'O5: two sections of one course');
+
+  // C1: Core courses of each option planned once in the year; a joint listing counts; other departments' courses are left out.
+  const settings = { prefixes: ['ANTH', 'ARCHY', 'BIO A'], genEd: ['NSc', 'SSc', 'A&H', 'DIV'],
+    options: [['ARCHY 304', 'Archaeology', true, false], ['ARCHY 469', 'Archaeology', 'TRUE', false], ['STAT 311', 'Archaeology', true, false], ['ANTH 330', 'Medical', false, true]],
+    genEdRows: [['ANTH 101', 'SSc, DIV'], ['ANTH 203', 'SSc'], ['BIO A 201', 'NSc'], ['STAT 311', 'NSc, A&H']] };
+  const plan = [{ quarter: 'AU', year: '2026', prefix: 'ANTH', number: 101, joint: '' }, { quarter: 'AU', year: '2026', prefix: 'BIO A', number: 201, joint: '' },
+    { quarter: 'WI', year: '2027', prefix: 'ANTH', number: 469, joint: 'jointly with ARCHY 469' }, { quarter: 'WI', year: '2027', prefix: 'ANTH', number: 203, joint: '' },
+    { quarter: 'SP', year: '2027', prefix: 'ANTH', number: '2xx', joint: '' }];
+  res = plain(E.coverageChecks(plan, settings));
+  assert.deepStrictEqual(only(res, 'C1').map(r => r.message), ['ARCHY 304, a Core course of the Archaeology option, is not planned in 2026-27.',
+    'The Medical option has no Core courses in the Ref_Options tab, so its requirements were not checked.'], 'C1');
+  // C2: a code on any of our courses needs a course every quarter; only STAT 311 has A&H, so A&H is not checked; 2xx does not count.
+  assert.deepStrictEqual(only(res, 'C2').map(r => r.quarter + ' ' + r.value), ['WI 2027 NSc', 'WI 2027 DIV', 'SP 2027 NSc', 'SP 2027 SSc', 'SP 2027 DIV'], 'C2');
+  assert(res.every(r => r.level === 'think' && r.sections.length === 0 && /\.$/.test(r.message)), 'C1 and C2 are think-about-it and name no section');
+  assert.strictEqual(new Set(res.map(r => r.key)).size, res.length, 'C1 and C2 keys are distinct');
+  // A placeholder such as 330/3xx is not yet a course, so it does not plan ANTH 330.
+  const withPlaceholder = plan.concat([{ quarter: 'SP', year: '2027', prefix: 'ANTH', number: '330/3xx', joint: '' }]);
+  const medical = [['ANTH 330', 'Medical', true, false]];
+  assert.deepStrictEqual(only(plain(E.coverageChecks(withPlaceholder, Object.assign({}, settings, { options: medical }))), 'C1').map(r => r.value), ['ANTH 330'], 'C1: 330/3xx does not plan ANTH 330');
+  res = plain(E.coverageChecks(plan, { prefixes: settings.prefixes, genEd: settings.genEd, options: [], genEdRows: [] }));
+  assert.deepStrictEqual(res.map(r => r.key), ['C1|not checked', 'C2|not checked'], 'C1 and C2 say when their tab is empty');
+  // The Conflict Report lists P1, P2, P3, O1 and O2 only; the other rules wait for the planner.
+  assert.deepStrictEqual(Object.keys(plain(S('CONFLICT_REPORT_TYPES_'))).sort(), ['O1', 'O2', 'P1', 'P2', 'P3'], 'Conflict Report rule types');
+}
+console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
