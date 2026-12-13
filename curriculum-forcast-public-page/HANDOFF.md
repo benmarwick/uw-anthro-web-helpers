@@ -41,6 +41,7 @@ Read from the live sheets (xlsx exports through Ben's browser, 12 December 2026)
 - [ ] In one sitting (after the push, Set up refuses to run, Data Check skips the tabs and the Conflict Report loses its room exemptions until the migration has run): `clasp push` to the live project, run **Admin Tools → Add # Readers column**, then **Run Schedule Validation** and **Run Data Check**. Expected: the same Conflict Report rows and TA needs A to P; Data Check with the same Fix rows; Reader needs listing ANTH 483 (AU 2027, 1).
 - [ ] Push to the template project and run **Add # Readers column to the planning template** in the same sitting, because "Make one for me" copies the template.
 - [ ] Delete `readers-column-plan.md` when this is done.
+- [ ] **Rule engine switch-over** (`course-planner/PLAN.md`, step 2), only after the readers migration above: save the live Conflict Report and Data Check output, merge the `rule-engine` pull request, `clasp push` from `main`, run **Run Schedule Validation** and **Run Data Check** again, and check that every row is the same.
 
 ### Findings from the second session
 

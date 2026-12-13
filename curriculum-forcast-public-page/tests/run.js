@@ -400,7 +400,9 @@ console.log('Set up on a Shared Drive: 4 checks pass');
 assert(!/Math\.min\(last, 200\)/.test(fs.readFileSync(path.join(DIR, 'DataCheck.gs'), 'utf8')), 'Data Check has no 200-row cap');
 
 // 10. Conflict report: sections of one course and joint/withered partners meet together on purpose.
-const together = (a, b) => S('meetTogether_')(a, b);
+// The rule engine (Rules.gs): its helpers are reached through rules_().
+const R = () => S('rules_')();
+const together = (a, b) => R().meetTogether(a, b);
 assert(together({ fullName: 'ANTH 469', joint: '' }, { fullName: 'ANTH 469', joint: '' }), 'two sections of one course');
 assert(together({ fullName: 'ANTH 469', joint: 'ARCHY 469' }, { fullName: 'ARCHY 469', joint: '' }), 'partner named on the first row');
 assert(together({ fullName: 'ARCHY 469', joint: '' }, { fullName: 'ANTH 469', joint: 'archy  469' }), 'partner named on the second row, any case and spacing');
@@ -600,9 +602,9 @@ console.log('Schedule dashboard: 8 checks pass');
   const spaceDayProbs = run([row(2, Object.assign({}, ok, { N: 'X ' }))]);
   assert(spaceDayProbs.some(p => p.level === 'Fix' && p.type === 'Day cell has extra spaces'), 'trailing space on day cell is Fix');
 
-  assert(S('daysOverlap_')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap_ trims whitespace');
-  assert.strictEqual(S('formatMinutes_')(8 * 60 + 5), '8:05', 'single-digit minutes are zero-padded');
-  assert.strictEqual(S('formatMinutes_')(10 * 60), '10:00', 'zero minutes are zero-padded');
+  assert(R().daysOverlap(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap trims whitespace');
+  assert.strictEqual(R().formatMinutes(8 * 60 + 5), '8:05', 'single-digit minutes are zero-padded');
+  assert.strictEqual(R().formatMinutes(10 * 60), '10:00', 'zero minutes are zero-padded');
 
   // End-to-end runScheduleChecks with trailing spaces and 8:05 start time.
   asUser('owner@uw.edu', 'owner@uw.edu');
@@ -648,7 +650,7 @@ console.log('Schedule dashboard: 8 checks pass');
   S('runScheduleChecks')();
   assert(!conflictOut.some(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 330'), '110-minute class at 1:30 is allowed');
   assert(conflictOut.some(r => r[0] === 'Day Pattern Violation' && r[2] === 'ANTH 330' && /Meets M\/Th/.test(r[3])), 'M/Th is not an allowed two-day pattern');
-  const dp = S('dayPatternProblem_');
+  const dp = R().dayPatternProblem;
   assert.strictEqual(dp(['X', '', 'X', '', 'X'], 40), '', 'M/W/F');
   assert(/must be M\/W\/F/.test(dp(['X', 'X', '', 'X', ''], 40)), 'M/T/Th');
   for (const two of [['X', '', 'X', '', ''], ['X', '', '', '', 'X'], ['', '', 'X', '', 'X'], ['', 'X', '', 'X', '']]) assert.strictEqual(dp(two, 40), '', 'allowed pair ' + two.join(''));
@@ -658,8 +660,8 @@ console.log('Schedule dashboard: 8 checks pass');
   assert.strictEqual(dp(['X', 'X', 'X', 'X', ''], 40) + dp(['', '', '', 'X', ''], 40) + dp(['X', 'X', 'X', 'X', 'X'], 40), '', 'one, four and five meetings are not flagged');
   assert.strictEqual(S('seatCount_')('30/15'), 45); assert.strictEqual(S('seatCount_')(40), 40); assert.strictEqual(S('seatCount_')(''), null);
   // 12%: with under 50 hours the limit is 6 per hour. Seven M/W/F 9:30 classes put 7 hours in each of Mon, Wed and Fri 9:30.
-  const mk = (n, joint, days) => ({ fullName: 'ANTH ' + n, joint: joint || '', days: days || ['X', '', 'X', '', 'X'], startTime: 570, endTime: 620 });
-  const hd = S('hourDistributionProblems_');
+  const mk = (n, joint, days) => ({ fullName: 'ANTH ' + n, joint: joint || '', days: days || ['X', '', 'X', '', 'X'], start: 570, end: 620 });
+  const hd = R().hourDistribution;
   const seven = [301, 302, 303, 304, 305, 306, 307].map(n => mk(n));
   assert.deepStrictEqual(plain(hd(seven)).map(p => p.detail.split(':')[0] + ':' + p.detail.split(':')[1].slice(0, 2)), ['Mon 9:30', 'Wed 9:30', 'Fri 9:30'], 'seven classes in one hour exceed a limit of 6');
   assert(/7 of 21 weekly hours; the limit is 6/.test(plain(hd(seven))[0].detail), 'passing time makes each meeting a full hour');
@@ -933,7 +935,7 @@ console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');
   assert.strictEqual(manifest.webapp && manifest.webapp.access, 'DOMAIN');
 
   // Internal helpers renamed with trailing _
-  ['getGenEdMap_', 'getOptionsMap_', 'getMinutesFromMidnight_', 'daysOverlap_', 'timesOverlap_'].forEach(fn => {
+  ['getGenEdMap_', 'getOptionsMap_', 'getMinutesFromMidnight_', 'planRules_', 'rules_'].forEach(fn => {
     assert(fnNames[fn], fn + ' must be defined with trailing underscore');
     assert(!fnNames[fn.slice(0, -1)], fn.slice(0, -1) + ' must not be exposed without trailing underscore');
   });
@@ -1034,3 +1036,70 @@ console.log('Wave AW Part 4 (Manifest, Trigger Handler & Links): all checks pass
   });
 }
 console.log('# Readers migration: helpers, template and live tabs, overlap checker: all checks pass');
+
+// ---------- Rule engine (Rules.gs), course-planner/PLAN.md step 2 ----------
+// tests/fixtures/rule-engine-golden.json contains generated plans and what the Conflict Report, checkPartners_ and
+// checkRepeats_ produced from them at commit 9a510df, before the engine. Moving the checks into Rules.gs must not
+// change a single row: same rows, same order, same text. tests/make-rule-engine-golden.js made the fixture.
+{
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rule-engine-golden.json'), 'utf8'));
+  const g = golden.input;
+  const revive = x => Array.isArray(x) ? x.map(revive) : x && x.$t ? t(x.$t[0], x.$t[1])
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, revive(v)])) : x;
+  let out = null;
+  const heads = plain(S('ADMIN_HEADINGS_'));
+  const report = { clear() {}, getRange: () => ({ setValues: v => { out = v; }, setValue: v => { out = [[v]]; }, setFontWeight: () => ({ setBackground: () => {} }) }), autoResizeColumns() {} };
+  const savedApp = ctx.SpreadsheetApp;
+  asUser('owner@uw.edu', 'owner@uw.edu');
+  ctx.Logger = { log() {} };
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: n => {
+    const p = g.prefixes.find(x => 'forAdmin' + x.replace(/\s+/g, '') === n);
+    if (p) return { getDataRange: () => ({ getValues: () => [heads].concat(revive(g.admin[p])) }) };
+    return n === 'Conflict Report' ? report : null;
+  } }) };
+  ctx.__rooms = g.rooms; ctx.__exempt = g.exemptRooms; ctx.__captured = null;
+  vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{prefix:"ANTH"},{prefix:"ARCHY"},{prefix:"BIO A"}];' +
+    'settingsCache_.exemptRooms = __exempt; var planningRoomsKept_ = planningRooms_; planningRooms_ = function() { return __rooms; };' +
+    // Keep the sections the Conflict Report hands the engine, to run them again in a fresh context below.
+    'var rulesKept_ = rules_; rules_ = function() { var r = rulesKept_(); return Object.assign({}, r, { scheduleChecks: function(s) { __captured = JSON.parse(JSON.stringify(s)); return r.scheduleChecks(s); } }); };', ctx);
+  S('runScheduleChecks')();
+  vm.runInContext('planningRooms_ = planningRoomsKept_; rules_ = rulesKept_; settingsCache_ = null;', ctx);
+  ctx.SpreadsheetApp = savedApp;
+  assert.strictEqual(out.length, golden.expected.conflictReport.length, 'Conflict Report: same number of rows');
+  out.forEach((r, i) => assert.deepStrictEqual(plain(r), golden.expected.conflictReport[i], 'Conflict Report row ' + i));
+  const tabs = revive(g.tabs);
+  assert.deepStrictEqual(plain(S('checkPartners_')(tabs, g.prefixes)), golden.expected.partners, 'linked courses (L1, L2): same Data Check rows');
+  assert.deepStrictEqual(plain(S('checkRepeats_')(tabs)), golden.expected.repeats, 'repeats (S2, S3): same Data Check rows');
+
+  // The engine runs alone, as it will in the planner page: its source, evaluated in an empty context, gives the same
+  // results from the same JSON sections. It names no Apps Script service and nothing from another file.
+  const src = S('planRules_').toString();
+  for (const name of ['SpreadsheetApp', 'Session', 'Logger', 'Utilities', 'ScriptApp', 'PropertiesService', 'CacheService', 'LockService',
+    'UrlFetchApp', 'HtmlService', 'DriveApp', 'PLAN_COLS_', 'settings_', 'QUARTER_KEYS', 'yearTabName_', 'prefixMap_']) {
+    assert(!new RegExp('\\b' + name + '\\b').test(src), 'Rules.gs does not use ' + name);
+  }
+  const page = vm.createContext({});
+  const engine = vm.runInContext('(' + src + ')()', page);
+  const server = plain(R().scheduleChecks(ctx.__captured));
+  assert.deepStrictEqual(plain(engine.scheduleChecks(JSON.parse(JSON.stringify(ctx.__captured)))), server, 'scheduleChecks: same results in a fresh context');
+  const dcSections = plain(S('dataCheckSections_')(tabs));
+  assert.deepStrictEqual(plain(engine.linkedCourses(dcSections, g.prefixes)), plain(R().linkedCourses(dcSections, g.prefixes)), 'linkedCourses: same results in a fresh context');
+  assert.deepStrictEqual(plain(engine.repeats(dcSections)), plain(R().repeats(dcSections)), 'repeats: same results in a fresh context');
+
+  // Results: levels from the rulebook, one plain sentence each, and a key that names each Conflict Report result once.
+  const levels = { P1: 'must', P2: 'must', P3: 'think', O1: 'think', O2: 'think', L1: 'think', L2: 'must', S2: 'think', S3: 'think' };
+  const all = server.concat(plain(R().linkedCourses(dcSections, g.prefixes)), plain(R().repeats(dcSections)));
+  for (const r of all) {
+    assert.strictEqual(r.level, levels[r.rule], r.rule + ' is ' + levels[r.rule]);
+    assert(/^[A-Z].*\.$/.test(r.message) && !/undefined|null|NaN/.test(r.message), 'a plain sentence: ' + r.message);
+    assert(r.sections.length >= 1 && Array.isArray(r.fixes), r.key + ' names its sections');
+  }
+  assert.deepStrictEqual(['P1', 'P2', 'P3', 'O1', 'O2', 'L1', 'L2', 'S2', 'S3'].filter(k => !all.some(r => r.rule === k)), [], 'the fixture produces every ported rule');
+  assert(!all.some(r => /\ba 80-minute/.test(r.message)) && all.some(r => /\ban 80-minute/.test(r.message)), 'an 80-minute class');
+  const keys = server.map(r => r.key);
+  assert.strictEqual(new Set(keys).size, keys.length, 'Conflict Report results have distinct keys');
+  const p1 = server.find(r => r.rule === 'P1' && / 8:05;/.test(r.message));
+  assert(p1 && /must start at 8:30, /.test(p1.message), 'P1 message: ' + (p1 && p1.message));
+  assert(server.some(r => r.rule === 'O2' && /^[A-Z ]+ \d{3} and [A-Z ]+ \d{3} meet at the same time, and both are upper-division courses\.$/.test(r.message)), 'O2 message names both courses');
+}
+console.log('Rule engine: Conflict Report and Data Check rows match the pre-engine output; Rules.gs runs alone; levels and messages: all checks pass');

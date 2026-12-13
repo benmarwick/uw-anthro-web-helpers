@@ -67,8 +67,8 @@ Ben chose on 12 December 2026 to build the engine and the planner in the forecas
 
 | File | Contents |
 |----|----|
-| `Rules.gs` | The rule engine: one pure function per rule, no Apps Script calls |
-| `PlanModel.gs` | Builds the plan the engine reads, from the planning sheets, `Ref_Options`, `Ref_GenEd` and the Settings tab |
+| `Rules.gs` | The rule engine: every rule inside one function, `planRules_`, with no Apps Script calls |
+| `PlanModel.gs` | Builds the plan the planner page reads, from the planning sheets, `Ref_Options`, `Ref_GenEd` and the Settings tab (step 4) |
 | `Planner.gs` | The functions the planner page calls: read the plan, write a move, dismiss a note, mark a year ready |
 | `Planner.html` | The planner page, served by `doGet` in `Code.gs` at `?page=planner`, as `?page=schedule` serves the schedule page now |
 | `tests/run.js` | Tests for every rule, the plan model and the write-back |
@@ -77,15 +77,15 @@ Ben chose on 12 December 2026 to build the engine and the planner in the forecas
 
 ### Where the Rules Run
 
-In both places. The page runs the rules on every move, so feedback needs no round trip to the server. The server runs them again before every save, and for the Conflict Report and Data Check. One copy of the code serves both: `doGet` writes the source of each `Rules.gs` function into the page (`Function.prototype.toString`, which the V8 runtime supports). `toString` sends functions only, so tables such as the allowed start times are returned by functions in `Rules.gs` instead of being top-level constants. `Rules.gs` uses no Apps Script service, and a test fails if it names one (`SpreadsheetApp`, `Session` and so on). Step 4 confirms that this way of sending the code works in a deployed page.
+In both places. The page runs the rules on every move, so feedback needs no round trip to the server. The server runs them again before every save, and for the Conflict Report and Data Check. One copy of the code serves both: every rule and helper is inside one function, `planRules_`, and `doGet` writes its source into the page (`Function.prototype.toString`, which the V8 runtime supports). Tables such as the allowed start times are therefore written inside `planRules_` instead of as top-level constants. `Rules.gs` uses no Apps Script service and nothing from another file. A test evaluates the source of `planRules_` in an empty context and checks that it gives the same results as on the server. Step 4 confirms that this way of sending the code works in a deployed page.
 
 ### The Plan the Engine Reads
 
-One object for a year, built on the server and sent to the page: every section of every prefix in the three quarters, plus the years before and after for the sequence rules (S1 to S5) and the ghost cards. A section has quarter, year, prefix, number, section letter, title, instructor, credits, TAs, readers, enrollment and limit, days, start and end times, room, linked courses, and its sheet and row. Option and Gen Ed lists come from `Ref_Options` and `Ref_GenEd`. Columns are found through `PLAN_COLS_` in `Settings.gs`, the column map the readers-column work added.
+One object for a year, built on the server and sent to the page: every section of every prefix in the three quarters, plus the years before and after for the sequence rules (S1 to S5) and the ghost cards. A section is plain JSON, so it can travel to the page: quarter, year, prefix, number, section letter, title, instructor, credits, TAs, readers, enrollment and limit, days, start and end times in minutes after midnight, room, linked courses, and its sheet and row. Until the planner exists, the Conflict Report and Data Check each build sections from the sheets they already read (the forAdmin tabs for the Admin year, and the planning sheets for every Dashboard year), so their output does not change; `PlanModel.gs` brings these together for the planner. Option and Gen Ed lists come from `Ref_Options` and `Ref_GenEd`. Columns are found through `PLAN_COLS_` in `Settings.gs`, the column map the readers-column work added.
 
 ### Rule Results
 
-Each rule is a function `(plan, settings) → results`. A result is `{ key, level, rule, message, sections, fixes }`. `key` identifies the result across runs, so a dismissal can find it again: the rule number plus what the result is about, such as the sections for O2, the option and course for C1, the quarter and Gen Ed code for C2, or the hour for P3. `level` is `must` or `think`, `rule` the rulebook number (P1, O4 and so on), `message` one plain sentence, `sections` the cards it concerns (possibly none), and `fixes` up to three proposed moves, each a change the planner can preview and apply.
+Each rule takes sections (and settings where it needs them) and returns results. A result is `{ key, level, rule, quarter, subject, message, detail, value, sections, fixes }`; `subject`, `detail` and `value` are the text the Conflict Report and Data Check have always shown, so their rows stay the same. The Data Check writes every result as a Check row whatever its level, so L2, a must-fix rule in the planner, stays a Check row there. `key` identifies the result across runs, so a dismissal can find it again: the rule number plus what the result is about, such as the sections for O2, the option and course for C1, the quarter and Gen Ed code for C2, or the hour for P3. `level` is `must` or `think`, `rule` the rulebook number (P1, O4 and so on), `message` one plain sentence, `sections` the cards it concerns (possibly none), and `fixes` up to three proposed moves, each a change the planner can preview and apply.
 
 ### Who Can Change the Plan
 
@@ -110,15 +110,23 @@ The steps follow the handoff's build order, with AI added as step 9. Step 1, the
 
 ### Step 2: Rule Engine
 
-1.  **Check the option data.** O2 and C1 depend on the Core and Reqd columns of the live `Ref_Options` tab, which `Scraper.gs` fills by finding heading phrases on each option page; a course under no recognised heading counts as Aprvd. Read the tab and have Ben confirm each option's Core and Reqd lists before building on them. When the tab is empty or an option has no Core courses, the engine reports that instead of returning no results.
-2.  **Plan model.** `PlanModel.gs` builds the plan from the forAdmin tabs and planning sheets that the Conflict Report and Data Check read now, plus `Ref_Options`, `Ref_GenEd` and the Settings tab.
-3.  **Extract.** Move each check out of its current place into `Rules.gs` unchanged. `runScheduleChecks` in `Conflict Report Script.gs` checks P1, P2, O1, O2 and P3 inline; its helpers (`dayPatternProblem_`, `hourDistributionProblems_`, `daysOverlap_`, `timesOverlap_`, `meetTogether_`, `isExemptRoom_`) move with them. L1, L2, S2 and S3 come from `checkPartners_` and `checkRepeats_` in `DataCheck.gs`.
-4.  **Switch over.** Save the Conflict Report and Data Check output on the live sheet just before the switch, after the readers migration. The handoff's last counts (Conflict Report 11 Block Policy Violation, 164 Upper-Level Overlap and 6 200-Level Conflict rows; Data Check 7 to fix and 433 to check) date from before it. The Conflict Report and Data Check then call the engine and must write the same rows as that saved output.
-5.  **New definitions.** Apply the rulebook's decided definitions where they differ from the current code. O2 counts only Core and Reqd courses of the same major option, in the planner and the Conflict Report alike, so the Conflict Report's 164 Upper-Level Overlap rows will fall. The pull request lists the rows that remain.
-6.  **New rules:** O3 (100 seats or more), O4, O5, C1 and C2. S1, S4 and S5 need offering history and prerequisites, so they are added in step 3.
-7.  **Tests** for every rule: one passing and one failing plan each, and the edge cases in the rulebook (exempt rooms, sections that meet together, TBA instructors, split enrollments such as 30/15).
+Step 2 is two pull requests. The first moves the existing checks into `Rules.gs` without changing any output; the second applies the new definitions and adds the new rules.
 
-Done when the tests pass, the live output matches at the switch-over (item 4), and the diff shows no change to `Code.gs` or the HTML pages.
+**First pull request (no change in output):**
+
+-   **Extract.** P1, P2, O1, O2 and P3 come out of `runScheduleChecks` in `Conflict Report Script.gs`, with their helpers. L1, L2, S2 and S3 come from `checkPartners_` and `checkRepeats_` in `DataCheck.gs`. Both files keep reading their sheets as before and pass sections to the engine.
+-   **Prove it.** `tests/fixtures/rule-engine-golden.json` contains generated plans and the rows the old code made from them; the tests check that the new code makes the same rows in the same order. The live switch-over below repeats the comparison on real data.
+
+**Switch-over on the live sheets**, after the readers migration: save the Conflict Report and Data Check output, push the first pull request's code, run both again and check that the rows are the same. The handoff's last counts (Conflict Report 11 Block Policy Violation, 164 Upper-Level Overlap and 6 200-Level Conflict rows; Data Check 7 to fix and 433 to check) date from before the migration.
+
+**Second pull request:**
+
+1.  **Check the option data.** O2 and C1 depend on the Core and Reqd columns of the live `Ref_Options` tab, which `Scraper.gs` fills by finding heading phrases on each option page; a course under no recognised heading counts as Aprvd. Read the tab and have Ben confirm each option's Core and Reqd lists before building on them. When the tab is empty or an option has no Core courses, the engine reports that instead of returning no results.
+2.  **New definitions.** Apply the rulebook's decided definitions where they differ from the current code. O2 counts only Core and Reqd courses of the same major option, in the planner and the Conflict Report alike, so the Conflict Report's 164 Upper-Level Overlap rows will fall. The pull request lists the rows that remain.
+3.  **New rules:** O3 (100 seats or more), O4, O5, C1 and C2. S1, S4 and S5 need offering history and prerequisites, so they are added in step 3.
+4.  **Tests** for every rule: one passing and one failing plan each, and the edge cases in the rulebook (exempt rooms, sections that meet together, TBA instructors, split enrollments such as 30/15).
+
+Done when the tests pass, the live output matches at the switch-over, and the diff shows no change to `Code.gs` or the HTML pages.
 
 ### Step 3: Course Facts Store
 
@@ -136,7 +144,7 @@ The data each card shows, and the data some rules need: enrollment history, offe
 ### Steps 5 to 10
 
 5.  Read-only grid and rules panel on real data, with the editor check.
-6.  Editing (drag, tap-tap, "Move to", typed times), undo, autosave to the sheet, dismissals and "Ready to submit".
+6.  Editing (drag, tap-tap, "Move to", typed times), undo, autosave to the sheet, dismissals and "Ready to submit". Section ids are row positions until now; dismissals need ids that survive added and moved rows.
 7.  Ghost cards, the other sub-disciplines' 200-level outlines and student-clash shading.
 8.  Card details, including the notes on each planning sheet's "course change tracker" tab.
 9.  AI explanations and typed requests, after the AI service is chosen.
