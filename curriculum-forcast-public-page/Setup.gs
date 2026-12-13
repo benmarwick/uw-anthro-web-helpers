@@ -22,6 +22,21 @@ function combineFormula_(prefixes, rangeName, quartersName, extraWhere) {
     '    "SELECT * WHERE (" & ' + quartersName + ' & ")' + (extraWhere || '') + '",\n    0\n  ),\n  1,\n  TRUE\n)';
 }
 
+/*
+ * TA needs R4: the rows whose # TAs names readers ("1 reader"), from the same planning range and quarters as TA needs A2.
+ * Each import is turned into text first, because QUERY blanks text in a column that is mostly numbers (which is why
+ * A2 leaves reader rows out). The list starts below row 1 so the TA allocation app, which reads row 1 as headings, is unaffected.
+ */
+const READERS_CELL_ = 'R4';
+const READERS_HEADINGS_ = ['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Title', 'Readers'];
+function readersFormula_(prefixes, rangeName, quartersName) {
+  const lines = prefixes.map(function(p) {
+    return '      ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", ' + rangeName + ')))';
+  });
+  return '=IFERROR(\n  QUERY(\n    {\n' + lines.join(';\n') + '\n    },\n' +
+    '    "SELECT Col2, Col3, Col4, Col5, Col6, Col8, Col11 WHERE (" & ' + quartersName + ' & ") AND lower(Col11) contains \'reader\'",\n    0\n  ),\n  "None"\n)';
+}
+
 /* forAdmin B2: one prefix's planning tab for the Admin year (Dashboard B25 range, B26 quarters). */
 function forAdminFormula_(prefix) {
   return '=SORT(ArrayFormula(QUERY(IMPORTRANGE("' + prefix.sheetId + '", ""&Dashboard!B25&""), "SELECT * WHERE ("&Dashboard!B26&")")), 1, TRUE)';
@@ -98,6 +113,13 @@ function applySettings(removeOld) {
   st.getRange('A6').setFormula(combineFormula_(s.prefixes, 'AY1_sheetrange', 'AY1_quarters'));
   st.getRange('K6').setFormula(combineFormula_(s.prefixes, 'AY2_sheetrange', 'AY2_quarters'));
   ta.getRange('A2').setFormula(combineFormula_(s.prefixes, 'AY1_sheetrange_more', 'AY1_quarters', ' AND Col11 is not null'));
+  // Readers list, right of the TA totals in M to P: title R2, headings R3, formula R4.
+  const rc = ta.getRange(READERS_CELL_).getColumn(), rw = READERS_HEADINGS_.length;
+  if (ta.getMaxColumns() < rc + rw - 1) ta.insertColumnsAfter(ta.getMaxColumns(), rc + rw - 1 - ta.getMaxColumns());
+  ta.getRange(2, rc, ta.getMaxRows() - 1, rw).clearContent();
+  ta.getRange(2, rc).setValue('Readers (typed in # TAs, such as 1 reader)');
+  ta.getRange(3, rc, 1, rw).setValues([READERS_HEADINGS_]);
+  ta.getRange(READERS_CELL_).setFormula(readersFormula_(s.prefixes, 'AY1_sheetrange_more', 'AY1_quarters'));
 
   // Summaries: clear the blocks, copy the first block's formatting to each new block position, write each block.
   const su = ss.getSheetByName('Summaries');
@@ -115,7 +137,7 @@ function applySettings(removeOld) {
   });
   SpreadsheetApp.flush();
   if (typeof clearForecastCache_ === 'function') clearForecastCache_();
-  log.push('Rebuilt the student tab (A6, K6), TA needs (A2) and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
+  log.push('Rebuilt the student tab (A6, K6), TA needs (A2 and the readers list at R2) and Summaries for ' + s.prefixes.map(function(p) { return p.prefix; }).join(', ') + '.');
   Logger.log(log.join('\n'));
   return log;
 }

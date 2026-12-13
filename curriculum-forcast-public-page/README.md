@@ -11,6 +11,7 @@ Ours:
 
 - Department page: <https://anthropology.washington.edu/curriculum-forecast>
 - Forecast web app (UW sign-in required): <https://script.google.com/a/macros/uw.edu/s/AKfycbzspfkHnvjuRCKQEc3F-Z7PUe4zXAx_cPdBMZFvOxdD5TiEDoDcT6N8SDPb4ON80ETQ/exec>
+- Forecast spreadsheet (UW sign-in required): <https://docs.google.com/spreadsheets/d/1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0/edit?gid=1433634229#gid=1433634229>
 
 The web page reads the forecast spreadsheet each time someone opens it, so edits to the planning sheets reach students without anyone republishing the page. The imports can lag, so the notice on our student tab asks students to check back in an hour if cells look empty.
 
@@ -130,7 +131,7 @@ Row 1 has the headings, and each later row is one course section. Columns A to S
 
 Rules that prevent most errors:
 
-- Type times as `10:30 AM` or `10:30`, and leave the cell blank if the time is not known yet (not `TBD`). Text in a time cell makes the conflict checker skip that course.
+- Type times as `10:30 AM` or `10:30`. If the time is not known yet, type `TBD` in the start time and leave the end time and days blank; Data Check lists these rows. Any other text in a time cell makes the conflict checker skip that course.
 - Add new columns only after column S. A column inserted anywhere in A to S shifts every later column.
 - Check column C when you copy rows from another quarter.
 - Keep each year tab under 200 rows. The forecast reads rows 1 to 200.
@@ -144,7 +145,7 @@ In column J, a **joint** course is a formal catalog listing of courses always of
 - **Notes on headings.** Hover over a heading with a small black triangle to read what the column means and, for each checked column, what it accepts. Use notes only for column definitions: unlike comments, they notify no one.
 - **Entry rules** on columns A to S: dropdowns for the quarter, prefix and days, checks on the year, course number, number of TAs, enrollment and times, and highlights for missing or inconsistent values (see [Entry Rules](#entry-rules)). Selecting a checked cell also shows what it accepts.
 - **Dropdown menus** for registration restrictions and room attributes. Edit the options under **Data \> Data validation**.
-- **# Readers** and **Enrollment notes** columns at the far right, for values that do not belong in "# TAs" or "Enrollment" (for example "1 reader" or "150 (108 ANTH / 42 LING)").
+- **# Readers** and **Enrollment notes** columns at the far right, for values that do not belong in "# TAs" or "Enrollment" (for example "150 (108 ANTH / 42 LING)"). Readers can also be typed in "# TAs" as `1 reader` or `2 readers`; only readers typed there appear in the readers list on the **TA needs** tab.
 - **Course time overlap checker tab.** Choose a year in B1 and a quarter in D1 to see each class meeting on a half-hour grid, colored by course level. **Set up** adds the Dashboard years to its B1 dropdown. On a year tab with no courses it shows `#VALUE!`.
 
 Our ARCHY sheet also has two tabs that count, per quarter, how many courses from each archaeology major option's lists are offered. Add similar tabs if your options need them; the web page does not use them.
@@ -299,24 +300,24 @@ Other lengths are not checked. The times are in `Conflict Report Script.gs`; che
 | B | AU, WI or SP | refused |
 | C | The tab's first year for AU, its second year for WI and SP | refused |
 | D | One of the prefixes on the Settings tab (before setup: capitals, no stray spaces) | refused |
-| E | Three digits, or blank | refused |
+| E | Three digits, a placeholder for a new course such as `2xx` or `569/5xx`, or blank | refused |
 | G | A number, a range such as `1-9`, or `CR/NC` | warning |
 | J | Names a course with its prefix, such as `LING 203` | warning |
-| K | A whole number | refused |
+| K | A whole number of TAs, readers typed as `1 reader` or `2 readers`, or blank | refused |
 | L | A whole number up to 2000, or a split such as `30/15` | warning |
 | M to Q | `X`, `Q` or blank, from a dropdown. Applying the rules first changes any lowercase `x` or `q` to capitals. | refused |
-| R, S | A time between 7:00 AM and 10:00 PM; the end after the start | refused |
+| R, S | A time between 7:00 AM and 10:00 PM, the end after the start; or `TBD` | refused |
 
 Each checked column's header has a note saying what the column accepts, added below any existing note. If Sheets turns a split such as `10/10` into a date, format the cell as plain text (**Format \> Number \> Plain text**) and retype it; the cap of 2000 makes such a date show as invalid.
 
-Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or text in "# TAs"; yellow for a course number with no instructor; orange for a duplicate section. Two highlights on the course number are reminders, not errors: blue when the same course is also planned the quarter before or after (spring to the next autumn counts), and purple when it is planned in any quarter of the academic year before or after. They read the neighbouring year tabs of the same planning sheet, so they work for any year tab that has neighbours, on the Dashboard or not. Selecting a course number cell shows what the two colors mean, as does the note on the Course # heading. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
+Highlights: red for a course number with no title, times with no days, days with no start time, an end not after the start, a time outside 7:00 AM to 10:00 PM, or text in "# TAs" other than readers (`1 reader`); yellow for a course number with no instructor; orange for a duplicate section. Two highlights on the course number are reminders, not errors: blue when the same course is also planned the quarter before or after (spring to the next autumn counts), and purple when it is planned in any quarter of the academic year before or after. Placeholders such as `2xx` get neither, and no duplicate highlight. They read the neighbouring year tabs of the same planning sheet, so they work for any year tab that has neighbours, on the Dashboard or not. Selecting a course number cell shows what the two colors mean, as does the note on the Course # heading. A "refused" rule stops a typed entry; a pasted value that breaks it is kept and marked with a red corner.
 
 ### Data Check
 
 **Run Data Check** reads the same planning tabs (it changes nothing in them) and writes one line per problem to the **Data Check** tab, with the counts by problem at the top and an **Open** link to each row.
 
-- **Fix** rows break a rule the forecast depends on: quarter, year, prefix or course number not in the expected form; a time typed as text, outside 7:00 AM to 10:00 PM, or ending before it starts; times with no days or days with no start time; text in "# TAs"; a day cell other than `X` or `Q`; the same quarter, course and section twice.
-- **Check** rows may be correct: no title, no instructor (expected for independent studies), credits not a number or range, enrollment not a number or a split such as `30/15` (or turned into a date), a joint or withered entry without a prefix, a course number not in the UW catalog (from **Ref_GenEd**), a linked course (column J) that is not planned in the same quarter or starts at a different time, and a course planned two quarters in a row or two academic years in a row (one line per course per quarter; only the Dashboard's years are compared).
+- **Fix** rows break a rule the forecast depends on: quarter, year, prefix or course number not in the expected form; a time typed as text other than `TBD`, outside 7:00 AM to 10:00 PM, or ending before it starts; times with no days or days with no start time; text in "# TAs" other than readers (`1 reader`); a day cell other than `X` or `Q`; the same quarter, course and section twice.
+- **Check** rows may be correct: a start time of `TBD` (one row, no Fix rows for the missing end time or days), a placeholder course number such as `2xx` (not compared with the catalog, other rows or other years), no title, no instructor (expected for independent studies), credits not a number or range, enrollment not a number or a split such as `30/15` (or turned into a date), a joint or withered entry without a prefix, a course number not in the UW catalog (from **Ref_GenEd**), a linked course (column J) that is not planned in the same quarter or starts at a different time, and a course planned two quarters in a row or two academic years in a row (one line per course per quarter; only the Dashboard's years are compared).
 
 ### Schedule View
 
@@ -353,7 +354,7 @@ Highlights: red for a course number with no title, times with no days, days with
 |------------------------------|---------------------|
 | The Settings tab (from the form) | The Dashboard's years and `x` marks |
 | One forAdmin tab per prefix: row 1, columns B to T, and B2 | The notice text, apart from the template's contact placeholder |
-| Student tab A6 and K6, TA needs A2 | Planning tabs not named for a Dashboard year |
+| Student tab A6 and K6; TA needs A2, and the readers list in R2 to X (title, headings, and the formula in R4) | Planning tabs not named for a Dashboard year |
 | The Summaries blocks | Ref_GenEd and Ref_Options (the monthly update owns them) |
 | The entry rules on each planning tab for each Dashboard year (only its own rules) | Values typed in planning sheets, except lowercase `x` and `q` in the day columns, which become capitals |
 | The Data Check tab; the overlap checker's year list (adds years, removes none) | The Conflict Report, sharing and calculation settings |
