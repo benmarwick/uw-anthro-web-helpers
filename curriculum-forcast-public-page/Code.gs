@@ -329,12 +329,14 @@ function getCourseData_(ss, batch) {
 
     for (let j = headerRowIdx + 1; j < data.length; j++) {
       const row = data[j];
-      if (!row[idxPre] && !row[idxNum]) continue;
+      // The Sheets API leaves out empty cells at the end of a row, so a cell can be missing: read it as empty text.
+      const cell = i => (i > -1 && row[i] != null) ? String(row[i]) : '';
+      if (!cell(idxPre) && !cell(idxNum)) continue;
 
-      let prefix = row[idxPre].trim();
-      let num = row[idxNum].trim();
+      let prefix = cell(idxPre).trim();
+      let num = cell(idxNum).trim();
       // Skip placeholder rows (prefix only, no course number or title yet)
-      if (!num && !(idxTit > -1 && row[idxTit].trim())) continue;
+      if (!num && !cell(idxTit).trim()) continue;
       let courseID = `${prefix} ${num}`;
 
       let ref = genEdMap[courseID] || { codes: "", w: "FALSE", desc: "Description not found in catalog index." };
@@ -342,11 +344,11 @@ function getCourseData_(ss, batch) {
 
       courses.push({
         quarter: row[idxQtr],
-        year: idxYr > -1 ? row[idxYr] : "",
+        year: cell(idxYr),
         prefix: prefix,
         courseNum: num,
-        title: idxTit > -1 ? row[idxTit] : "",
-        instructor: idxInst > -1 ? row[idxInst] : "",
+        title: cell(idxTit),
+        instructor: cell(idxInst),
         genEd: ref.codes,
         description: ref.desc,
         options: optData
