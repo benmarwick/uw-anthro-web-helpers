@@ -1203,6 +1203,10 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   const honors = plain(S('parseCatalogPage_')('<p><b>ANTH 466 Anthropology Honors Thesis ([1-9]-, max. 18) SSc</b><br/>Thesis. Prerequisite: ANTH 213.<br/><a href="x">View course details in MyPlan: ANTH 466</a></p>', [{ prefix: 'ANTH' }], ['SSc']));
   assert.deepStrictEqual(honors, [['ANTH 466', 'SSc', 'FALSE', 'Thesis. Prerequisite: ANTH 213.', 'Anthropology Honors Thesis']], 'catalog row with its title');
   assert(catalog.length === 310 && catalog.every(r => r.length === 5 && r[4] && !/\(/.test(r[4])), 'every catalog fixture row has a title without credits');
+  // The forecast page reads Ref_GenEd's first four columns by position, so the Title column changes nothing it shows.
+  const four = [['Course ID', 'Gen Ed', 'W', 'Description']].concat(catalog.map(r => r.slice(0, 4)));
+  const five = [['Course ID', 'Gen Ed', 'W', 'Description', 'Title']].concat(catalog);
+  assert.deepStrictEqual(plain(S('getGenEdMap_')(null, { Ref_GenEd: five })), plain(S('getGenEdMap_')(null, { Ref_GenEd: four })), 'the forecast Gen Ed map is the same with the Title column');
 
   // Prerequisites: the same parts as Time Schedule Viz for all 80 catalog texts.
   assert.strictEqual(golden.prerequisites.length, 80, '80 catalog prerequisites');
@@ -1286,6 +1290,17 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   res = seq(allReads.filter(r => !(r[0] === 'WIN2024' && r[1] === 'BIO A')));
   assert.deepStrictEqual(res.map(r => r.key), ['S4|2027-28|not checked', 'S5|2027-28|not checked', 'S5|2027-28|ANTH 371', 'S4|2027-28|ANTH 469'], 'S4 and S5: BIO A not checked, ANTH still checked');
   assert(/could not be checked for BIO A, because/.test(res[0].message), 'not-checked message names BIO A: ' + res[0].message);
+
+  // A prefix whose 2026-27 tab was not read (missing, or skipped by Data Check) is unknown for that year, not empty.
+  const partTabs = { planYears: { ANTH: [2026, 2027], ARCHY: [2026, 2027], 'BIO A': [2027] } };
+  res = s1([row(1, 'AU', 2027, 'BIO A 389'), row(2, 'AU', 2027, 'BIO A 420')], partTabs);
+  assert.deepStrictEqual(res.map(r => r.key), ['S1|AU 2027|BIO A 389|not checked', 'S1|AU 2027|BIO A 420'], 'S1: BIO A 388 unknown in 2026-27; ANTH 215 known and not offered');
+  assert.deepStrictEqual(s1([row(1, 'AU', 2027, 'BIO A 389')], { planYears: [2026, 2027] }).map(r => r.key), ['S1|AU 2027|BIO A 389'], 'S1: with every tab read, BIO A 388 is not offered');
+  // Without planYears, each prefix's years come from its own rows: ANTH rows in 2026-27 say nothing about BIO A.
+  assert.deepStrictEqual(s1([row(1, 'AU', 2026, 'ANTH 101'), row(2, 'AU', 2027, 'BIO A 389')], { planYears: undefined }).map(r => r.key), ['S1|AU 2027|BIO A 389|not checked'], 'S1: tabs by prefix when planYears is not given');
+  res = plain(E.sequenceChecks([row(1, 'AU', 2027, 'ANTH 101')], Object.assign({ prefixes: ours, genEdRows: catalog.filter(r => /^(ANTH (101|371|373|469)|BIO A 201)$/.test(r[0])), history: { rows: hist, reads: allReads.filter(r => Number(r[0].slice(3)) < 2026 || r[0] === 'WIN2026' || r[0] === 'SPR2026') } }, partTabs)));
+  assert.deepStrictEqual(res.map(r => r.key), ['S4|2027-28|not checked', 'S5|2027-28|not checked', 'S5|2027-28|ANTH 371', 'S4|2027-28|ANTH 469'], 'S4 and S5: BIO A not checked when its 2026-27 tab is missing; ANTH checked');
+  assert(/for BIO A,/.test(res[0].message), 'names BIO A: ' + res[0].message);
 
   // Every S result: think-about-it, a plain sentence, a distinct key; and the engine gives the same in a fresh context.
   const { planned, settings } = decode(golden.cases[0].input);

@@ -581,23 +581,41 @@ function planRules_() {
   }
 
   /**
-   * Which courses were offered in which Autumn, Winter and Spring quarters. A year with a planning tab (settings.planYears,
-   * first calendar years; by default the years of the planned rows) is read from the plan: a row with a three-digit
-   * number counts, and so do the courses its Joint/Withered cell names. An earlier year is read from the Time Schedule
-   * history: a course is offered in a quarter when its lecture sections had students enrolled, as in Time Schedule Viz.
-   * settings.history: { rows: Course history rows [Quarter, Course ID, Lecture sections, Enrolled, Limit], reads:
-   * History reads rows [Quarter, Prefix, Read on, Courses] }. A quarter is known for a prefix when the plan covers its
-   * year or the history read it. Course keys and prefixes are written without spaces ("BIOA 201").
+   * The planning tabs that were read. settings.planYears is a list of first calendar years (every prefix's sheet has
+   * those tabs) or { prefix: [years] } (a sheet can lack a tab, and Data Check skips a tab it cannot read); without it,
+   * the years of each prefix's planned rows. covers(prefix, y0) takes a prefix written without spaces ("BIOA");
+   * years lists every year with a tab, in order.
+   */
+  function planTabs(planned, settings) {
+    const tabs = {}, years = {};
+    const add = function(p, y) { const k = String(p).replace(/\s+/g, '').toUpperCase(); (tabs[k] = tabs[k] || {})[Number(y)] = true; years[Number(y)] = true; };
+    const given = settings.planYears;
+    if (Array.isArray(given)) Object.keys(prefixMap(settings.prefixes || [])).forEach(function(p) { given.forEach(function(y) { add(p, y); }); });
+    else if (given && typeof given === 'object') Object.keys(given).forEach(function(p) { (given[p] || []).forEach(function(y) { add(p, y); }); });
+    else planned.forEach(function(c) { if (c.prefix) add(c.prefix, academicY0(c)); });
+    return {
+      covers: function(p, y0) { return !!(tabs[p] && tabs[p][y0]); },
+      years: Object.keys(years).map(Number).sort(function(a, b) { return a - b; })
+    };
+  }
+
+  /**
+   * Which courses were offered in which Autumn, Winter and Spring quarters. A year with a planning tab for the course's
+   * prefix (planTabs) is read from the plan: a row with a three-digit number counts, and so do the courses its
+   * Joint/Withered cell names. An earlier year is read from the Time Schedule history: a course is offered in a quarter
+   * when its lecture sections had students enrolled, as in Time Schedule Viz. settings.history: { rows: Course history
+   * rows [Quarter, Course ID, Lecture sections, Enrolled, Limit], reads: History reads rows [Quarter, Prefix, Read on,
+   * Courses] }. A quarter is known for a prefix when its planning tab was read or the history read it. Course keys and
+   * prefixes are written without spaces ("BIOA 201").
    */
   function offerings(planned, settings) {
-    const planYears = {};
-    (settings.planYears || planned.map(academicY0)).forEach(function(y) { planYears[Number(y)] = true; });
+    const tabs = planTabs(planned, settings);
     const plan = {}, hist = {}, read = {}, keys = {};
     planned.forEach(function(c) {
       const number = String(c.number == null ? '' : c.number).trim();
       if (!/^\d{3}$/.test(number) || ['AU', 'WI', 'SP'].indexOf(c.quarter) === -1) return;
       const y0 = academicY0(c);
-      if (!planYears[y0]) return;
+      if (!tabs.covers(String(c.prefix).replace(/\s+/g, '').toUpperCase(), y0)) return;
       const qid = tsQuarter(c.quarter, c.quarter === 'AU' ? y0 : y0 + 1);
       [courseKey(c.prefix + ' ' + number)].concat(Object.keys(jointCourseKeys(c.joint))).forEach(function(k) {
         (plan[qid] = plan[qid] || {})[k] = true;
@@ -616,10 +634,10 @@ function planRules_() {
       (hist[q] = hist[q] || {})[k] = true;
       keys[k] = true;
     });
-    const planCovers = function(qid) { return planYears[springYear(qid) - 1] === true; };
+    const planCovers = function(prefix, qid) { return tabs.covers(prefix, springYear(qid) - 1); };
     return {
-      known: function(prefix, qid) { return planCovers(qid) || read[qid + '|' + prefix] === true; },
-      offered: function(key, qid) { const src = planCovers(qid) ? plan : hist; return !!(src[qid] && src[qid][key]); },
+      known: function(prefix, qid) { return planCovers(prefix, qid) || read[qid + '|' + prefix] === true; },
+      offered: function(key, qid) { const src = planCovers(key.split(' ')[0], qid) ? plan : hist; return !!(src[qid] && src[qid][key]); },
       keys: function() { return Object.keys(keys); }
     };
   }
@@ -630,14 +648,13 @@ function planRules_() {
     const ours = prefixMap(settings.prefixes || []);
     const text = {};
     (settings.genEdRows || []).forEach(function(r) { if (r[0]) text[courseKey(r[0])] = prerequisiteText(r[3]); });
-    const planYears = {};
-    (settings.planYears || planned.map(academicY0)).forEach(function(y) { planYears[Number(y)] = true; });
+    const tabs = planTabs(planned, settings);
     const groups = [], index = {};
     planned.forEach(function(c) {
       const number = String(c.number == null ? '' : c.number).trim();
       if (!/^\d{3}$/.test(number) || ['AU', 'WI', 'SP'].indexOf(c.quarter) === -1) return;
       const y0 = academicY0(c), k = courseKey(c.prefix + ' ' + number);
-      if (!planYears[y0] || !ours.hasOwnProperty(k.split(' ')[0])) return;
+      if (!ours.hasOwnProperty(k.split(' ')[0]) || !tabs.covers(k.split(' ')[0], y0)) return;
       const qid = tsQuarter(c.quarter, c.quarter === 'AU' ? y0 : y0 + 1);
       const g = index[qid + '|' + k] || (index[qid + '|' + k] = groups[groups.push({ qid: qid, key: k, ids: [] }) - 1]);
       if (c.id !== undefined) g.ids.push(c.id);
@@ -745,7 +762,7 @@ function planRules_() {
 
   /**
    * S1, S4 and S5. planned: every course row of the years with planning tabs (id, quarter, year or y0, prefix, number,
-   * joint). settings: { prefixes, planYears (first calendar years with a planning tab), planY0 (the year S4 and S5 look
+   * joint). settings: { prefixes, planYears (as planTabs reads it), planY0 (the year S4 and S5 look
    * from; the latest plan year by default), genEdRows (Ref_GenEd rows [Course ID, Gen Ed, W, Description, Title]),
    * history ({ rows, reads }, as offerings reads them) }.
    */
@@ -754,8 +771,8 @@ function planRules_() {
     const names = prefixMap(settings.prefixes || []);
     /* "BIOA 201" -> "BIO A 201", and "BIOA" -> "BIO A". */
     const show = function(k) { const parts = k.split(' '); return (names[parts[0]] || parts[0]) + (parts[1] ? ' ' + parts[1] : ''); };
-    const years = (settings.planYears || planned.map(academicY0)).map(Number);
-    const planY0 = settings.planY0 != null ? Number(settings.planY0) : Math.max.apply(null, years.length ? years : [NaN]);
+    const years = planTabs(planned, settings).years;
+    const planY0 = settings.planY0 != null ? Number(settings.planY0) : years.length ? years[years.length - 1] : NaN;
     let out = prerequisiteChecks(planned, settings, offer, show);
     if (!isNaN(planY0)) out = out.concat(rotationChecks(rotation(offer, settings, planY0), settings, show));
     return out;
