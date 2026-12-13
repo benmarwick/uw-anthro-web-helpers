@@ -203,6 +203,7 @@ function settingsFromForm_(form) {
     }),
     options: (form.options || []).filter(function(o) { return String(o.code || '').trim(); }).map(function(o) { return { code: String(o.code).trim(), url: String(o.url || '').trim() }; }),
     genEd: String(form.genEd || base.genEd.join(', ')).split(',').map(function(x) { return x.trim(); }).filter(String),
+    exemptRooms: (form.exemptRooms === undefined ? base.exemptRooms.join(', ') : String(form.exemptRooms)).split(',').map(function(x) { return x.trim().toUpperCase().replace(/\s+/g, ' '); }).filter(String),
     phrases: { core: lines(form.core).length ? lines(form.core) : base.phrases.core,
                reqd: lines(form.reqd).length ? lines(form.reqd) : base.phrases.reqd,
                aprvd: lines(form.aprvd).length ? lines(form.aprvd) : base.phrases.aprvd },

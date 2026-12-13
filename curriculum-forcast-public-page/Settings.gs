@@ -18,6 +18,10 @@ const DEFAULT_SETTINGS_ = {
   prefixes: [],
   options: [],
   genEd: ['NSc', 'SSc', 'A&H', 'DIV'],
+  // Rooms that are not general-assignment classrooms (UW Anthropology's own: confirmed December 2026). Sections in them are
+  // exempt from the Learning Spaces Policy's block schedule, day patterns and hour distribution. A bare building code
+  // (for example BRK) covers every room in that building.
+  exemptRooms: ['DEN 313', 'DEN 403', 'DEN 410'],
   phrases: {
     core: ['Core Coursework', 'Core Requirements', 'Required Coursework', 'Required Core', 'ASc core list'],
     reqd: ['Specific Courses Required', 'Choose one', 'Select from', 'one of the following', 'Choose from',
@@ -43,7 +47,7 @@ function settings_() {
 /* Reads the Settings tab's rows (display values) into a settings object. Missing values fall back to the defaults. */
 function parseSettingsRows_(rows) {
   const d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_));
-  const out = { department: '', subtitle: '', contactEmail: '', prefixes: [], options: [], genEd: d.genEd, phrases: d.phrases,
+  const out = { department: '', subtitle: '', contactEmail: '', prefixes: [], options: [], genEd: d.genEd, exemptRooms: d.exemptRooms, phrases: d.phrases,
                 planningTemplateId: d.planningTemplateId, webAppUrl: '' };
   let section = '', headingSkipped = false;
   const lines = function(t) { return String(t || '').split(/\r?\n/).map(function(x) { return x.trim(); }).filter(String); };
@@ -65,6 +69,8 @@ function parseSettingsRows_(rows) {
       else if (key === 'contact email') out.contactEmail = b;
     } else if (section === 'gen ed codes' && key === 'codes') {
       out.genEd = b.split(',').map(function(x) { return x.trim(); }).filter(String);
+    } else if (section === 'non-general-assignment rooms' && key === 'rooms') {
+      out.exemptRooms = b.split(',').map(function(x) { return x.trim().toUpperCase().replace(/\s+/g, ' '); }).filter(String);
     } else if (section === 'option-page phrases') {
       const list = lines(r[1]);
       if (key === 'core' && list.length) out.phrases.core = list;
@@ -96,6 +102,7 @@ function settingsRows_(s) {
   rows.push(['', '', ''], ['[Major options]', '', ''], ['Code', 'Page', '']);
   s.options.forEach(function(o) { rows.push([o.code, o.url, '']); });
   rows.push(['', '', ''], ['[Gen Ed codes]', '', ''], ['Codes', s.genEd.join(', '), '']);
+  rows.push(['', '', ''], ['[Non-general-assignment rooms]', '', ''], ['Rooms', (s.exemptRooms || []).join(', '), '']);
   rows.push(['', '', ''], ['[Option-page phrases]', '', ''],
             ['Core', s.phrases.core.join('\n'), ''], ['Required', s.phrases.reqd.join('\n'), ''], ['Approved', s.phrases.aprvd.join('\n'), '']);
   rows.push(['', '', ''], ['[Planning template]', '', ''], ['File ID', s.planningTemplateId, '']);
