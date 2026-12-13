@@ -104,8 +104,8 @@ Background research (scheduling tools, user reviews, interactive-scheduling rese
 
 ### Suggested build order
 
-1. **Rulebook:** list every scheduling rule Ben uses, with its level and reason. Known so far: lower-division prerequisites offered before the upper-division courses that need them; upper-division courses not overlapping; 200-level courses across sub-disciplines not overlapping; the two-year rotation; the Learning Spaces Policy rules; repeats. A draft with proposed levels and questions for Ben is in `course-planner/RULEBOOK.md` (second session).
-2. **Rule engine:** one module of pure functions, each taking the whole plan and returning `{ level, rule, message, fixes }`, shared by the forecast checks and the planner. Port the existing rules into it with their tests.
+1. **Rulebook:** list every scheduling rule Ben uses, with its level and reason. Known so far: lower-division prerequisites offered before the upper-division courses that need them; upper-division courses not overlapping; 200-level courses across sub-disciplines not overlapping; the two-year rotation; the Learning Spaces Policy rules; repeats. Done: `course-planner/RULEBOOK.md` lists each rule with the level Ben decided on 12 December 2026, and adds two rules, major-option requirements (C1) and Gen Ed coverage (C2).
+2. **Rule engine:** one module of pure functions, each taking the whole plan and returning `{ level, rule, message, fixes }`, shared by the forecast checks and the planner. Port the existing rules into it with their tests. Ben chose on 12 December 2026 to build the engine and the planner in the forecast's Apps Script project, where the `Ref_GenEd` and `Ref_Options` tabs already are; the planner becomes another page of the forecast web app. Ben also decided that the Time Schedule Office need not confirm the Learning Spaces details (rulebook question 14).
 3. **Course facts store,** refreshed monthly: the data each card shows.
 4. **Clickable prototype** with the 2027-28 ARCHY plan, tried with Ben for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake.
 5. Read-only grid and rules panel on real data.
