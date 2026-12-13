@@ -9,7 +9,7 @@ function runScheduleChecks() {
   // The forAdmin tabs: one per prefix on the Settings tab.
   const sheetNames = settings_().prefixes.map(function(p) { return adminTabName_(p.prefix); });
   
-  let allCourses =[];
+  const sections = [];
   let report = [["Type of Issue", "Quarter & Year", "Courses Involved", "Details"]];
 
   // Rooms come from the planning sheets (the forAdmin tabs stop at column S); see planningRooms_.
@@ -62,122 +62,35 @@ function runScheduleChecks() {
       // Skip empty rows or rows without a valid course number/start time
       if (!prefix || isNaN(courseNum) || !row[colIdx.start]) continue; 
 
-      allCourses.push({
-        department: prefix,
-        courseNum: courseNum,
-        level: Math.floor(courseNum / 100) * 100, // e.g., 203 becomes 200
-        quarterYear: quarter + " " + year,
-        days: [row[colIdx.mon], row[colIdx.tue], row[colIdx.wed], row[colIdx.thu], row[colIdx.fri]],
-        startTime: getMinutesFromMidnight_(row[colIdx.start]),
-        endTime: getMinutesFromMidnight_(row[colIdx.end]),
+      const room = rooms[roomKey_(quarter, year, prefix, courseNum, colIdx.section > -1 ? row[colIdx.section] : "")] || "";
+      sections.push({
+        id: sheetName + "!" + (i + 1),
+        quarter: quarter,
+        year: year,
+        prefix: prefix,
+        number: courseNum,
         fullName: `${prefix} ${courseNum}`,
+        days: [row[colIdx.mon], row[colIdx.tue], row[colIdx.wed], row[colIdx.thu], row[colIdx.fri]].map(function(d) { return d == null ? "" : String(d); }),
+        start: getMinutesFromMidnight_(row[colIdx.start]),
+        end: getMinutesFromMidnight_(row[colIdx.end]),
         joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : "",
         seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null,
-        room: rooms[roomKey_(quarter, year, prefix, courseNum, colIdx.section > -1 ? row[colIdx.section] : "")] || ""
+        room: room,
+        exempt: isExemptRoom_(room, exemptRooms),
+        ref: { tab: sheetName, rowNum: i + 1 }
       });
-      const added = allCourses[allCourses.length - 1];
-      added.exempt = isExemptRoom_(added.room, exemptRooms);
     }
   });
 
   // ==========================================
-  // 2. RUN UW BLOCK SCHEDULING CHECKS
+  // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3)
   // ==========================================
-  allCourses.forEach(c => {
-    // Sections in non-general-assignment rooms are exempt from the block schedule and day patterns.
-    if (c.exempt) return;
-    if (c.startTime !== null && c.endTime !== null) {
-      let duration = c.endTime - c.startTime;
-      
-      // Policy applies to classes starting BEFORE 2:30 PM (870 minutes from midnight)
-      if (c.startTime < 870) {
-        let timeStr = formatMinutes_(c.startTime);
-
-        let isValid = true;
-        let expectedStarts =[];
-
-        // 50-minute class rules
-        if (duration >= 45 && duration <= 55) {
-          expectedStarts =["8:30", "9:30", "10:30", "11:30", "12:30", "13:30"];
-          if (!expectedStarts.includes(timeStr)) isValid = false;
-        } 
-        // 80-minute class rules (T/Th usually)
-        else if (duration >= 75 && duration <= 85) {
-          expectedStarts =["8:30", "10:00", "11:30", "13:00"];
-          if (!expectedStarts.includes(timeStr)) isValid = false;
-        }
-        // 110-minute class rules
-        else if (duration >= 105 && duration <= 115) {
-          expectedStarts = ["8:30", "10:30", "12:30", "13:30"];
-          if (!expectedStarts.includes(timeStr)) isValid = false;
-        }
-        // 170-minute class rules
-        else if (duration >= 165 && duration <= 175) {
-          expectedStarts = ["8:30", "11:30"];
-          if (!expectedStarts.includes(timeStr)) isValid = false;
-        }
-
-        if (!isValid) {
-          report.push(["Block Policy Violation", c.quarterYear, c.fullName, `Duration: ${duration}m starts at ${timeStr}. Expected: ${expectedStarts.join(", ")}`]);
-        }
-
-        const pattern = dayPatternProblem_(c.days, c.seats);
-        if (pattern) report.push(["Day Pattern Violation", c.quarterYear, c.fullName, pattern]);
-      }
-    }
+  rules_().scheduleChecks(sections).forEach(function(r) {
+    report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
   });
 
   // ==========================================
-  // 3. RUN OVERLAP CHECKS (200-level & 300/400-level)
-  // ==========================================
-  
-  // Group courses by Quarter/Year to avoid checking AU against SP
-  let coursesByQuarter = {};
-  allCourses.forEach(c => {
-    if (!coursesByQuarter[c.quarterYear]) coursesByQuarter[c.quarterYear] = [];
-    coursesByQuarter[c.quarterYear].push(c);
-  });
-
-  for (let quarter in coursesByQuarter) {
-    let qCourses = coursesByQuarter[quarter];
-
-    // Compare every course against every other course in the same quarter
-    for (let i = 0; i < qCourses.length; i++) {
-      for (let j = i + 1; j < qCourses.length; j++) {
-        let c1 = qCourses[i];
-        let c2 = qCourses[j];
-
-        // Sections of one course, and joint/withered partners, meet together on purpose
-        if (meetTogether_(c1, c2)) continue;
-
-        // Check if they overlap in days AND times
-        if (daysOverlap_(c1.days, c2.days) && timesOverlap_(c1.startTime, c1.endTime, c2.startTime, c2.endTime)) {
-          
-          // Overlap Rule 1: 200-level across ANY department
-          if (c1.level === 200 && c2.level === 200 && c1.department !== c2.department) {
-             report.push(["200-Level Conflict", quarter, `${c1.fullName} & ${c2.fullName}`, "Scheduled at the same time/days"]);
-          }
-
-          // Overlap Rule 2: 300 & 400 level classes
-          if ((c1.level === 300 || c1.level === 400) && (c2.level === 300 || c2.level === 400)) {
-             report.push(["Upper-Level Overlap", quarter, `${c1.fullName} & ${c2.fullName}`, "Potential student schedule conflict"]);
-          }
-        }
-      }
-    }
-  }
-
-  // ==========================================
-  // 3b. RUN THE 12% PER-HOUR DISTRIBUTION CHECK
-  // ==========================================
-  for (let quarter in coursesByQuarter) {
-    hourDistributionProblems_(coursesByQuarter[quarter].filter(function(c) { return !c.exempt; })).forEach(function(p) {
-      report.push(["Hour Distribution Over Cap", quarter, p.courses, p.detail]);
-    });
-  }
-
-  // ==========================================
-  // 4. PRINT REPORT TO SPREADSHEET
+  // 3. PRINT REPORT TO SPREADSHEET
   // ==========================================
   let reportSheet = ss.getSheetByName("Conflict Report");
   
@@ -202,6 +115,10 @@ function runScheduleChecks() {
   }
 }
 
+/* The Conflict Report's name for each rule's rows. */
+const CONFLICT_REPORT_TYPES_ = { P1: "Block Policy Violation", P2: "Day Pattern Violation", O1: "200-Level Conflict",
+  O2: "Upper-Level Overlap", P3: "Hour Distribution Over Cap" };
+
 // ==========================================
 // HELPER FUNCTIONS
 // ==========================================
@@ -219,11 +136,6 @@ function getMinutesFromMidnight_(dateObj) {
   return (dateObj.getHours() * 60) + dateObj.getMinutes();
 }
 
-function formatMinutes_(mins) {
-  let h = Math.floor(mins / 60);
-  let m = mins % 60;
-  return h + ":" + String(m).padStart(2, "0");
-}
 
 /* Key for matching a forAdmin row to its planning-sheet row: quarter|year|prefix|number|section. */
 function roomKey_(quarter, year, prefix, num, section) {
@@ -303,96 +215,9 @@ function seatCount_(v) {
   return nums ? nums.reduce(function(a, n) { return a + Number(n); }, 0) : null;
 }
 
-/**
- * UW Learning Spaces Policy day patterns, for meetings starting before 2:30 PM. Counts only X days.
- * Three meetings: Mon/Wed/Fri. Two meetings: Mon/Wed, Mon/Fri, Wed/Fri or Tue/Thu, and Tue/Thu only with
- * 250 or more seats. One or four meetings: any days. Five meetings is not named by the policy and is not flagged.
- * Returns a sentence describing the problem, or "" when the pattern is allowed.
- */
-function dayPatternProblem_(days, seats) {
-  const names = ["M", "T", "W", "Th", "F"];
-  const on = [0, 1, 2, 3, 4].filter(function(i) { return String(days[i] == null ? "" : days[i]).trim().toUpperCase() === "X"; });
-  const label = on.map(function(i) { return names[i]; }).join("/");
-  const is = function(want) { return on.join(",") === want.join(","); };
-  if (on.length === 3 && !is([0, 2, 4])) return "Meets " + label + ". Three meetings a week must be M/W/F.";
-  if (on.length === 2) {
-    if (seats !== null && seats >= 250 && !is([1, 3])) return "Meets " + label + " with " + seats + " seats. Two meetings a week with 250 or more seats must be T/Th.";
-    if (!is([0, 2]) && !is([0, 4]) && !is([2, 4]) && !is([1, 3])) return "Meets " + label + ". Two meetings a week must be M/W, M/F, W/F or T/Th.";
-  }
-  return "";
-}
 
-/**
- * UW Learning Spaces Policy distribution: no more than 12% of a unit's weekly instructional hours in any one
- * hour of the week (8:30-9:30 and so on, each weekday separately), with at least 50 hours assumed and the limit
- * rounded up. The 10-minute passing time counts toward the meeting before it. Sections that meet together
- * (sections of one course, joint or withered partners) count once. Only X days count.
- * Returns [{ courses, detail }] for each hour over the limit. The caller leaves out sections in
- * non-general-assignment rooms, which the policy exempts.
- */
-function hourDistributionProblems_(courses) {
-  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-  const groups = [];
-  courses.forEach(function(c) {
-    if (c.startTime === null || c.endTime === null || c.endTime <= c.startTime) return;
-    const g = groups.find(function(g) {
-      return g.startTime === c.startTime && g.endTime === c.endTime && g.days.join() === c.days.join() &&
-        g.members.some(function(m) { return meetTogether_(m, c); });
-    });
-    if (g) g.members.push(c);
-    else groups.push({ startTime: c.startTime, endTime: c.endTime, days: c.days.map(function(d) { return String(d == null ? "" : d).trim().toUpperCase(); }), members: [c] });
-  });
-  const slots = {};   // "Mon 10:30" -> { minutes, names }
-  let total = 0;
-  groups.forEach(function(g) {
-    const end = g.endTime + 10;
-    g.days.forEach(function(d, i) {
-      if (d !== "X") return;
-      total += end - g.startTime;
-      for (let s = 8 * 60 + 30; s < 18 * 60 + 30; s += 60) {
-        const overlap = Math.min(end, s + 60) - Math.max(g.startTime, s);
-        if (overlap <= 0) continue;
-        const key = dayNames[i] + " " + formatMinutes_(s);
-        const slot = slots[key] = slots[key] || { minutes: 0, names: [] };
-        slot.minutes += overlap;
-        const name = g.members.map(function(m) { return m.fullName; }).filter(function(n, k, a) { return a.indexOf(n) === k; }).join("/");
-        if (slot.names.indexOf(name) === -1) slot.names.push(name);
-      }
-    });
-  });
-  const totalHours = total / 60;
-  const cap = Math.ceil(Math.max(totalHours, 50) * 0.12);
-  const out = [];
-  Object.keys(slots).forEach(function(key) {
-    const hours = slots[key].minutes / 60;
-    if (hours > cap + 1e-9) {
-      out.push({ courses: slots[key].names.join(", "),
-        detail: key + " hour: " + Math.round(hours * 10) / 10 + " of " + Math.round(totalHours * 10) / 10 +
-          " weekly hours; the limit is " + cap + " (12%, at least 50 hours assumed). Classes in non-general-assignment rooms are not counted." });
-    }
-  });
-  return out;
-}
 
-/**
- * Checks if two courses share at least one day (looks for "X" or "x").
- */
-function daysOverlap_(days1, days2) {
-  for (let i = 0; i < 5; i++) {
-    let d1 = String(days1[i] == null ? "" : days1[i]).trim().toUpperCase();
-    let d2 = String(days2[i] == null ? "" : days2[i]).trim().toUpperCase();
-    if (d1 === "X" && d2 === "X") return true;
-  }
-  return false;
-}
 
-/**
- * Checks if two time windows overlap.
- */
-function timesOverlap_(start1, end1, start2, end2) {
-  if (start1 === null || end1 === null || start2 === null || end2 === null) return false;
-  return (start1 < end2) && (end1 > start2);
-}
 
 /**
  * Adds a custom menu to Google Sheets when you open the file.
@@ -417,37 +242,5 @@ function onOpen() {
     .addToUi();
 }
 
-/* Canonical course key with prefix spaces removed so "BIO A 482" and "BIOA 482" match. */
-function courseKey_(s) {
-  const m = String(s || "").toUpperCase().trim().match(/^([A-Z][A-Z&\s]*?)\s*(\d{3})(?!\d)/);
-  return m ? m[1].replace(/\s+/g, "") + " " + m[2] : String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
-}
 
-/* Course keys mentioned in a Joint/Withered cell, matched on whole prefixes (so "A 301" does not match inside "BIO A 301"). */
-function jointCourseKeys_(joint) {
-  const keys = {};
-  const parts = String(joint || "").toUpperCase()
-    .split(/\b(?:JOINTLY|JOINT|WITHERED|CROSS-?LISTED|LISTED|OFFERED|WITH|AND|OR|ALSO|SEE|SAME|AS|MEETS|SECTION|SEC)\b|\bW\/|[,;\/():+]|\s&\s/);
-  const re = /([A-Z][A-Z& ]*?)\s*(\d{3})(?!\d)/g;
-  parts.forEach(function(part) {
-    let m;
-    re.lastIndex = 0;
-    while ((m = re.exec(part)) !== null) {
-      const pre = m[1].replace(/\s+/g, "");
-      if (pre) keys[pre + " " + m[2]] = true;
-    }
-  });
-  return keys;
-}
 
-/* True when two rows are meant to meet at the same time: two sections of the same course
-   (ANTH 203 A and ANTH 203 B), or a joint/withered pair where either row names the other in
-   its Joint/Withered column (for example ANTH 203 with LING 203). */
-function meetTogether_(c1, c2) {
-  const key1 = courseKey_(c1.fullName);
-  const key2 = courseKey_(c2.fullName);
-  if (key1 === key2) return true;
-  if (c1.joint && jointCourseKeys_(c1.joint)[key2]) return true;
-  if (c2.joint && jointCourseKeys_(c2.joint)[key1]) return true;
-  return false;
-}

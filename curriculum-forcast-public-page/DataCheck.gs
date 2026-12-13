@@ -164,89 +164,58 @@ function checkPlanningRows_(rows, ctx) {
 }
 
 /**
- * Joint and withered partners: when column J names a course with one of our
- * prefixes, that course should be planned in the same quarter of the same year,
- * at the same start time. Returns 'Check' rows.
+ * Sections for the rules in Rules.gs, from Data Check's tabs: [{ y0, rows: [{ values, rowNum, sheet, tab, url }] }].
+ * Columns as in PLAN_COLS_; times become minutes after midnight.
  */
-function checkPartners_(tabs, prefixes) {
+function dataCheckSections_(tabs) {
   const out = [];
-  if (!prefixes || !prefixes.length) return out;
-  const pat = new RegExp('\\b(' + prefixes.map(function(p) {
-    return String(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
-  }).join('|') + ')\\s*(\\d{3})(?!\\d)\\b', 'gi');
-  const compact = prefixMap_(prefixes);
-  // One index per academic year, across every planning sheet, so a partner in another prefix's sheet is found.
-  const byYear = {};
-  tabs.forEach(function(t) {
-    const index = byYear[t.y0] = byYear[t.y0] || {};
+  tabs.forEach(function(t, ti) {
     t.rows.forEach(function(r) {
-      const v = r.values, num = String(v[4] === null ? '' : v[4]).replace(/\.0$/, '').trim();
-      const k = String(v[1]).trim() + '|' + String(v[3]).trim() + ' ' + num;
-      if (num) (index[k] = index[k] || []).push(r);
-    });
-  });
-  tabs.forEach(function(t) {
-    const index = byYear[t.y0];
-    t.rows.forEach(function(r) {
-      const v = r.values, q = String(v[1] || '').trim(), self = String(v[3] || '').trim() + ' ' + String(v[4] === null ? '' : v[4]).replace(/\.0$/, '').trim();
-      const jt = String(v[9] || ''); let m;
-      pat.lastIndex = 0;
-      while ((m = pat.exec(jt)) !== null) {
-        const partner = compact[m[1].replace(/\s+/g, '').toUpperCase()] + ' ' + m[2];
-        if (partner === self) continue;
-        const hits = index[q + '|' + partner];
-        const base = { sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, course: courseLabel_(v), url: r.url || '' };
-        if (!hits) out.push(Object.assign({ level: 'Check', type: 'Linked course not planned in this quarter', value: partner }, base));
-        else {
-          const s = cellMinutes_(v[PLAN_COLS_.start]);
-          if (s !== null) {
-            const partnerStarts = hits.map(function(h) { return cellMinutes_(h.values[PLAN_COLS_.start]); }).filter(function(m) { return m !== null; });
-            if (partnerStarts.length && partnerStarts.indexOf(s) === -1) {
-              out.push(Object.assign({ level: 'Check', type: 'Linked course starts at a different time', value: partner }, base));
-            }
-          }
-        }
-      }
+      const v = r.values;
+      out.push({
+        id: ti + ':' + (r.sheet || '') + '|' + (r.tab || '') + '!' + r.rowNum,
+        quarter: String(v[1] == null ? '' : v[1]).trim(),
+        y0: t.y0,
+        prefix: String(v[3] == null ? '' : v[3]).trim(),
+        number: String(v[4] == null ? '' : v[4]).replace(/\.0$/, '').trim(),
+        joint: String(v[9] || ''),
+        start: cellMinutes_(v[PLAN_COLS_.start]),
+        label: courseLabel_(v),
+        ref: { sheet: r.sheet || '', tab: r.tab || '', rowNum: r.rowNum, url: r.url || '' }
+      });
     });
   });
   return out;
 }
 
+/* Engine results as Data Check rows. Every rule here is a 'Check' row, whatever its level in the planner. */
+function dataCheckRows_(results, sections) {
+  const byId = {};
+  sections.forEach(function(c) { byId[c.id] = c; });
+  return results.map(function(res) {
+    const c = byId[res.sections[0]];
+    return { level: 'Check', type: res.detail, value: res.value, sheet: c.ref.sheet, tab: c.ref.tab, rowNum: c.ref.rowNum, course: c.label, url: c.ref.url };
+  });
+}
+
 /**
- * Repeats: a course (prefix and number) planned in two quarters in a row (SP to the next AU counts),
- * or in two academic years in a row. Often intended, so these are 'Check' rows, one per course per
- * quarter however many sections it has. Only the Dashboard's years are read, so a repeat in a year
- * not on the Dashboard is not listed here (the purple highlight in the planning sheet still shows it).
+ * Joint and withered partners (rules L1 and L2): when column J names a course with one of our prefixes, that
+ * course should be planned in the same quarter of the same year, at the same start time. Returns 'Check' rows.
+ */
+function checkPartners_(tabs, prefixes) {
+  const sections = dataCheckSections_(tabs);
+  return dataCheckRows_(rules_().linkedCourses(sections, prefixes), sections);
+}
+
+/**
+ * Repeats (rules S2 and S3): a course (prefix and number) planned in two quarters in a row (SP to the next AU
+ * counts), or in two academic years in a row. Often intended, so these are 'Check' rows, one per course per
+ * quarter however many sections it has. Only the Dashboard's years are read, so a repeat in a year not on the
+ * Dashboard is not listed here (the purple highlight in the planning sheet still shows it).
  */
 function checkRepeats_(tabs) {
-  const out = [];
-  const offered = {};   // course -> [{ ord, y0, q }]
-  const first = [];     // the first row of each course in each quarter of each tab
-  const seen = {};
-  const keyOf = function(v) {
-    const pre = String(v[3] || '').trim(), num = String(v[4] === null || v[4] === undefined ? '' : v[4]).replace(/\.0$/, '').trim();
-    return pre && /^\d{3}$/.test(num) ? pre + ' ' + num : '';
-  };
-  tabs.forEach(function(t) {
-    t.rows.forEach(function(r) {
-      const q = String(r.values[1] || '').trim(), k = keyOf(r.values);
-      if (!k || !(q in QUARTER_KEYS)) return;
-      const ord = t.y0 * 3 + QUARTER_KEYS[q] - 1;
-      (offered[k] = offered[k] || []).push({ ord: ord, y0: t.y0, q: q });
-      const once = k + '|' + ord;
-      if (!seen[once]) { seen[once] = true; first.push({ r: r, k: k, ord: ord, y0: t.y0 }); }
-    });
-  });
-  const label = function(o) { return o.q + ' ' + (o.q === 'AU' ? o.y0 : o.y0 + 1); };
-  const uniq = function(list) { return list.filter(function(x, i) { return list.indexOf(x) === i; }); };
-  first.forEach(function(f) {
-    const base = { level: 'Check', sheet: f.r.sheet || '', tab: f.r.tab || '', rowNum: f.r.rowNum, course: courseLabel_(f.r.values), url: f.r.url || '' };
-    const near = uniq(offered[f.k].filter(function(o) { return Math.abs(o.ord - f.ord) === 1; }).map(label));
-    if (near.length) out.push(Object.assign({ type: 'Also planned the quarter before or after', value: near.join(', ') }, base));
-    const years = uniq(offered[f.k].filter(function(o) { return Math.abs(o.y0 - f.y0) === 1; }).map(function(o) { return yearTabName_(o.y0, 0); }));
-    if (years.length) out.push(Object.assign({ type: 'Also planned the academic year before or after', value: years.join(', ') }, base));
-  });
-  return out;
+  const sections = dataCheckSections_(tabs);
+  return dataCheckRows_(rules_().repeats(sections), sections);
 }
 
 function writeDataCheck_(ss, problems, notes) {
