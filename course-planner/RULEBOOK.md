@@ -18,7 +18,7 @@ Source: the [Learning Spaces Policy](https://registrar.washington.edu/classrooms
 |----|----|----|----|----|----|
 | P1 | Standard start times | 50 min: 8:30, 9:30, 10:30, 11:30, 12:30, 1:30. 80 min: 8:30, 10:00, 11:30, 1:00. 110 min: 8:30, 10:30, 12:30, 1:30. 170 min: 8:30, 11:30. Lengths within 5 minutes count; other lengths are not checked. | CR "Block Policy Violation" | Must-fix | Must-fix |
 | P2 | Day patterns | Three meetings: M/W/F. Two meetings: M/W, M/F, W/F or T/Th; with 250 or more seats, T/Th only. One or four meetings: any days. Seats come from the Enrollment column (a split such as 30/15 is added). | CR "Day Pattern Violation" | Must-fix | Must-fix |
-| P3 | Hour distribution | No hour of the week holds more than 12% of the unit's weekly instructional hours (at least 50 hours assumed, rounded up). Passing time counts with the meeting before it; sections that meet together count once. | CR "Hour Distribution Over Cap" | Think-about-it (it depends on every other course, so no single card can be blamed) | Think-about-it, counted for the whole department (question 3) |
+| P3 | Hour distribution | No hour of the week has more than 12% of the unit's weekly instructional hours (at least 50 hours assumed, rounded up). Passing time counts with the meeting before it; sections that meet together count once. | CR "Hour Distribution Over Cap" | Think-about-it (it depends on every other course, so no single card can be blamed) | Think-about-it, counted for the whole department (question 3) |
 
 The Conflict Report checks only the Admin year (Dashboard B25). The 2026-27 report of 12 December 2026 had 15 P1 rows and no P2 or P3 rows. Four of the 15 are in rooms not on the exempt list but possibly not general-assignment (Burke 007, RAI 230, LSB 401); see question 7.
 
@@ -57,7 +57,7 @@ Ben added these two rules on 12 December 2026 (question 6). Nothing in the repos
 | \# | Rule | Definition | Where now | Proposed level | Ben's decision |
 |----|----|----|----|----|----|
 | C1 | Option requirements offered | Every Core course of a major option is planned at least once in the academic year. The list is the Core column of the forecast's `Ref_Options` tab, which `Scraper.gs` reads from the option pages published by UW; "choose one" (Reqd) and elective (Aprvd) courses do not count (question 9). | Nothing yet | Think-about-it | Think-about-it |
-| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that the department's courses carry has at least one planned course in every Autumn, Winter and Spring quarter. | Nothing yet | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
+| C2 | Gen Ed coverage | Every Gen Ed code on the Settings tab (now NSc, SSc, A&H and DIV) that appears on any of the department's courses has at least one planned course in every Autumn, Winter and Spring quarter. | Nothing yet | Think-about-it | Think-about-it; designations read from each course's UW catalog entry, as `Ref_GenEd` records it; Writing (W) does not count (questions 8 and 13) |
 
 ## Data Entry
 
@@ -81,7 +81,7 @@ In the planner most of these cannot happen, because cards come from the catalog 
 
 Ben answered every question on 12 December 2026.
 
-1.  Are the proposed levels right? P1, P2, O4, O5 and L2 are proposed as must-fix; the rest are think-about-it. **Answer:** yes, every proposed level stands.
+1.  Are the proposed levels right? P1, P2, O4, O5 and L2 are proposed as must-fix; the rest are think-about-it. **Answer:** yes, every proposed level is kept.
 2.  Which threshold should O2 use: any two upper-division courses (Conflict Report) or a course that overlaps at least two others (Time Schedule Viz)? Should it count only courses in the same major option? **Answer:** any two 300- or 400-level courses that overlap, counted only when both are in the same major option. The course-to-option list comes from the department's major requirements published by UW; neither the Conflict Report nor Time Schedule Viz uses major options today.
 3.  Should P3 be checked per sub-discipline (prefix) or for the department as a whole? The code now counts all prefixes on the Settings tab together. **Answer:** the department as a whole, as the code does now.
 4.  Is O5 (instructor double-booked) wanted? The planning sheets record instructors by surname, so the check would compare names. **Answer:** yes, as must-fix, comparing surnames.
