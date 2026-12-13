@@ -42,7 +42,8 @@ function runScheduleChecks() {
       fri: headers.findIndex(h => h === "fri"),
       start: headers.findIndex(h => h.includes("time start")),
       end: headers.findIndex(h => h.includes("time end")),
-      joint: headers.findIndex(h => h.includes("joint"))
+      joint: headers.findIndex(h => h.includes("joint")),
+      enrollment: headers.findIndex(h => h.includes("enroll"))
     };
 
     for (let i = 1; i < data.length; i++) {
@@ -64,7 +65,8 @@ function runScheduleChecks() {
         startTime: getMinutesFromMidnight_(row[colIdx.start]),
         endTime: getMinutesFromMidnight_(row[colIdx.end]),
         fullName: `${prefix} ${courseNum}`,
-        joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : ""
+        joint: colIdx.joint > -1 ? String(row[colIdx.joint] || "") : "",
+        seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null
       });
     }
   });
@@ -95,7 +97,7 @@ function runScheduleChecks() {
         }
         // 110-minute class rules
         else if (duration >= 105 && duration <= 115) {
-          expectedStarts = ["8:30", "10:30", "12:30"];
+          expectedStarts = ["8:30", "10:30", "12:30", "13:30"];
           if (!expectedStarts.includes(timeStr)) isValid = false;
         }
         // 170-minute class rules
@@ -107,6 +109,9 @@ function runScheduleChecks() {
         if (!isValid) {
           report.push(["Block Policy Violation", c.quarterYear, c.fullName, `Duration: ${duration}m starts at ${timeStr}. Expected: ${expectedStarts.join(", ")}`]);
         }
+
+        const pattern = dayPatternProblem_(c.days, c.seats);
+        if (pattern) report.push(["Day Pattern Violation", c.quarterYear, c.fullName, pattern]);
       }
     }
   });
@@ -149,6 +154,15 @@ function runScheduleChecks() {
         }
       }
     }
+  }
+
+  // ==========================================
+  // 3b. RUN THE 12% PER-HOUR DISTRIBUTION CHECK
+  // ==========================================
+  for (let quarter in coursesByQuarter) {
+    hourDistributionProblems_(coursesByQuarter[quarter]).forEach(function(p) {
+      report.push(["Hour Distribution Over Cap", quarter, p.courses, p.detail]);
+    });
   }
 
   // ==========================================
@@ -198,6 +212,84 @@ function formatMinutes_(mins) {
   let h = Math.floor(mins / 60);
   let m = mins % 60;
   return h + ":" + String(m).padStart(2, "0");
+}
+
+/* Seats in an Enrollment cell: 40 -> 40, "30/15" -> 45, anything else -> null. */
+function seatCount_(v) {
+  if (typeof v === "number") return v;
+  const nums = String(v == null ? "" : v).match(/\d+/g);
+  return nums ? nums.reduce(function(a, n) { return a + Number(n); }, 0) : null;
+}
+
+/**
+ * UW Learning Spaces Policy day patterns, for meetings starting before 2:30 PM. Counts only X days.
+ * Three meetings: Mon/Wed/Fri. Two meetings: Mon/Wed, Mon/Fri, Wed/Fri or Tue/Thu, and Tue/Thu only with
+ * 250 or more seats. One or four meetings: any days. Five meetings is not named by the policy and is not flagged.
+ * Returns a sentence describing the problem, or "" when the pattern is allowed.
+ */
+function dayPatternProblem_(days, seats) {
+  const names = ["M", "T", "W", "Th", "F"];
+  const on = [0, 1, 2, 3, 4].filter(function(i) { return String(days[i] == null ? "" : days[i]).trim().toUpperCase() === "X"; });
+  const label = on.map(function(i) { return names[i]; }).join("/");
+  const is = function(want) { return on.join(",") === want.join(","); };
+  if (on.length === 3 && !is([0, 2, 4])) return "Meets " + label + ". Three meetings a week must be M/W/F.";
+  if (on.length === 2) {
+    if (seats !== null && seats >= 250 && !is([1, 3])) return "Meets " + label + " with " + seats + " seats. Two meetings a week with 250 or more seats must be T/Th.";
+    if (!is([0, 2]) && !is([0, 4]) && !is([2, 4]) && !is([1, 3])) return "Meets " + label + ". Two meetings a week must be M/W, M/F, W/F or T/Th.";
+  }
+  return "";
+}
+
+/**
+ * UW Learning Spaces Policy distribution: no more than 12% of a unit's weekly instructional hours in any one
+ * hour of the week (8:30-9:30 and so on, each weekday separately), with at least 50 hours assumed and the limit
+ * rounded up. The 10-minute passing time counts toward the meeting before it. Sections that meet together
+ * (sections of one course, joint or withered partners) count once. Only X days count.
+ * Returns [{ courses, detail }] for each hour over the limit. Rooms are not known here, so sections in the
+ * department's own rooms (exempt under the policy) are counted too.
+ */
+function hourDistributionProblems_(courses) {
+  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+  const groups = [];
+  courses.forEach(function(c) {
+    if (c.startTime === null || c.endTime === null || c.endTime <= c.startTime) return;
+    const g = groups.find(function(g) {
+      return g.startTime === c.startTime && g.endTime === c.endTime && g.days.join() === c.days.join() &&
+        g.members.some(function(m) { return meetTogether_(m, c); });
+    });
+    if (g) g.members.push(c);
+    else groups.push({ startTime: c.startTime, endTime: c.endTime, days: c.days.map(function(d) { return String(d == null ? "" : d).trim().toUpperCase(); }), members: [c] });
+  });
+  const slots = {};   // "Mon 10:30" -> { minutes, names }
+  let total = 0;
+  groups.forEach(function(g) {
+    const end = g.endTime + 10;
+    g.days.forEach(function(d, i) {
+      if (d !== "X") return;
+      total += end - g.startTime;
+      for (let s = 8 * 60 + 30; s < 18 * 60 + 30; s += 60) {
+        const overlap = Math.min(end, s + 60) - Math.max(g.startTime, s);
+        if (overlap <= 0) continue;
+        const key = dayNames[i] + " " + formatMinutes_(s);
+        const slot = slots[key] = slots[key] || { minutes: 0, names: [] };
+        slot.minutes += overlap;
+        const name = g.members.map(function(m) { return m.fullName; }).filter(function(n, k, a) { return a.indexOf(n) === k; }).join("/");
+        if (slot.names.indexOf(name) === -1) slot.names.push(name);
+      }
+    });
+  });
+  const totalHours = total / 60;
+  const cap = Math.ceil(Math.max(totalHours, 50) * 0.12);
+  const out = [];
+  Object.keys(slots).forEach(function(key) {
+    const hours = slots[key].minutes / 60;
+    if (hours > cap + 1e-9) {
+      out.push({ courses: slots[key].names.join(", "),
+        detail: key + " hour: " + Math.round(hours * 10) / 10 + " of " + Math.round(totalHours * 10) / 10 +
+          " weekly hours; the limit is " + cap + " (12%, at least 50 hours assumed). Sections in the department's own rooms are exempt but counted here." });
+    }
+  });
+  return out;
 }
 
 /**
