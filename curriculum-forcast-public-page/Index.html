@@ -244,7 +244,8 @@
         noResults.style.display = "none";
 
         tbody.innerHTML = courses.map((c, i) => {
-          const myPlan = `https://myplan.uw.edu/course/#/courses/${encodeURIComponent(c.prefix.replace(/\s/g,''))}${encodeURIComponent(c.courseNum)}`;
+          // A quoted string: Google strips "//" to the end of the line inside a template literal when it serves the page.
+          const myPlan = 'https://myplan.uw.edu/course/#/courses/' + encodeURIComponent(c.prefix.replace(/\s/g,'')) + encodeURIComponent(c.courseNum);
           const genEdDisplay = esc(c.genEd);
 
           // Generate clickable Option tags

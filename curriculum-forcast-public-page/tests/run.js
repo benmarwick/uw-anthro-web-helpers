@@ -1119,3 +1119,33 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   assert(server.some(r => r.rule === 'O2' && /^[A-Z ]+ \d{3} and [A-Z ]+ \d{3} meet at the same time, and both are upper-division courses\.$/.test(r.message)), 'O2 message names both courses');
 }
 console.log('Rule engine: Conflict Report and Data Check rows match the pre-engine output; Rules.gs runs alone; levels and messages: all checks pass');
+
+// Google removes // comments from a page's scripts when it serves them. It skips quoted strings but not template literals,
+// so a // inside a template literal cuts the line and the script no longer runs (the student page stopped at "Syncing").
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html']) {
+  const src = pageScript(f).replace(/^\s*\/\/.*$/gm, '');
+  const ticks = (src.match(/`/g) || []).length;
+  assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
+  for (const t of src.match(/`[^`]*`/g) || []) assert(!t.includes('//'), f + ': no // inside a template literal: ' + t.slice(0, 80));
+}
+console.log('Page scripts survive comment stripping: all checks pass');
+
+// The Sheets API leaves out empty cells at the end of a row. A row with only a prefix, or a block whose last rows are short,
+// must not stop the student page's course list (the TEST copy failed with "reading 'trim'").
+{
+  const getCourseData = vm.runInContext('getCourseData_', ctx);
+  const batch = {
+    'Current and Next Academic Year': [
+      ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Title', 'Instructor', '', '', '', '', 'Quarter', 'Year', 'Prefix', 'Course #', 'Title', 'Instructor'],
+      ['', 'AU', '2026', 'ANTH', '203', 'Intro', 'Rivera', '', '', '', '', 'AU', '2027', 'ANTH'],
+      ['', 'WI', '2027', 'ANTH'],
+      ['', 'SP', '2027', 'ARCHY', '205'],
+      [''],
+    ],
+    'Ref_GenEd': [['Course']], 'Ref_Options': [['Course']],
+  };
+  const courses = plain(getCourseData({}, batch));
+  assert.deepStrictEqual(courses.map(c => [c.quarter, c.year, c.prefix, c.courseNum, c.title, c.instructor]),
+    [['AU', '2026', 'ANTH', '203', 'Intro', 'Rivera'], ['SP', '2027', 'ARCHY', '205', '', '']], 'short rows: placeholders skipped, missing cells empty');
+}
+console.log('Student course list reads short rows: all checks pass');
