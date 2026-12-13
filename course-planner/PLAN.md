@@ -1,6 +1,6 @@
 # Course Planner: Design Brief and Build Plan
 
-Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is in Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ) (private to Ben). Ben made the decisions here on 12 December 2026. Step 2 can start once the readers column is merged.
+Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is in Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ) (private to Ben). Ben made the decisions here on 12 December 2026. Step 2 can start now; its switch-over waits for the readers-column migration on the live sheets.
 
 ## Design Brief
 
@@ -81,7 +81,7 @@ In both places. The page runs the rules on every move, so feedback needs no roun
 
 ### The Plan the Engine Reads
 
-One object for a year, built on the server and sent to the page: every section of every prefix in the three quarters, plus the years before and after for the sequence rules (S1 to S5) and the ghost cards. A section has quarter, year, prefix, number, section letter, title, instructor, credits, TAs, readers, enrollment and limit, days, start and end times, room, linked courses, and its sheet and row. Option and Gen Ed lists come from `Ref_Options` and `Ref_GenEd`. Columns are found through the column map from the readers-column work.
+One object for a year, built on the server and sent to the page: every section of every prefix in the three quarters, plus the years before and after for the sequence rules (S1 to S5) and the ghost cards. A section has quarter, year, prefix, number, section letter, title, instructor, credits, TAs, readers, enrollment and limit, days, start and end times, room, linked courses, and its sheet and row. Option and Gen Ed lists come from `Ref_Options` and `Ref_GenEd`. Columns are found through `PLAN_COLS_` in `Settings.gs`, the column map the readers-column work added.
 
 ### Rule Results
 
@@ -106,7 +106,7 @@ Both are kept on a **Planner notes** tab in the forecast spreadsheet, which Set 
 
 ## Build Plan
 
-The steps follow the handoff's build order, with AI added as step 9. Step 1, the rulebook, is done. The readers column (`curriculum-forcast-public-page/readers-column-plan.md`) is merged before step 2, so the rules are ported once, onto the new column positions.
+The steps follow the handoff's build order, with AI added as step 9. Step 1, the rulebook, is done. The readers-column code is merged (PR #17), so the rules are ported once, onto the new column positions. Its migration on the live sheets (the handoff's checklist) must run before step 2's switch-over, because the switch-over compares live output.
 
 ### Step 2: Rule Engine
 
