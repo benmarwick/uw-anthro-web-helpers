@@ -19,8 +19,8 @@ for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8'
 console.log('loaded', files.length, 'files,', Object.keys(fnNames).length, 'functions, no duplicates');
 
 const t = (h, m) => ({ getHours: () => h, getMinutes: () => m });
-const row = (n, o) => { const v = Array(19).fill(''); Object.keys(o).forEach(k => { v['ABCDEFGHIJKLMNOPQRS'.indexOf(k)] = o[k]; }); return { values: v, rowNum: n }; };
-const ok = { B: 'AU', C: 2026, D: 'ANTH', E: 203, F: 'A', G: 5, H: 'Intro', I: 'Rivera', K: 2, L: 150, M: 'X', O: 'X', R: t(10, 30), S: t(12, 20) };
+const row = (n, o) => { const v = Array(20).fill(''); Object.keys(o).forEach(k => { v['ABCDEFGHIJKLMNOPQRST'.indexOf(k)] = o[k]; }); return { values: v, rowNum: n }; };
+const ok = { B: 'AU', C: 2026, D: 'ANTH', E: 203, F: 'A', G: 5, H: 'Intro', I: 'Rivera', K: 2, M: 150, N: 'X', P: 'X', S: t(10, 30), T: t(12, 20) };
 // Results cross from the sandbox through JSON, because arrays from another context are not deepStrictEqual to local ones.
 const plain = x => JSON.parse(JSON.stringify(x));
 const run = (rows, extra) => plain(vm.runInContext('checkPlanningRows_', ctx)(rows, Object.assign({ y0: 2026, prefixes: ['ANTH', 'ARCHY', 'BIO A'], catalog: null }, extra)));
@@ -41,19 +41,22 @@ const cases = [
   [{ G: '1-9' }, null],
   [{ G: 'five' }, 'Credits are not a number, a range or CR/NC'],
   [{ J: '524' }, 'Joint/withered does not name a course with its prefix'],
-  [{ K: '1 reader' }, null],
-  [{ K: '2 Readers' }, null],
-  [{ K: 'one reader' }, '# TAs is not a whole number or readers (such as 1 reader)'],
-  [{ L: '30/15' }, null],
-  [{ L: '75 (54 + 21)' }, 'Enrollment is not a whole number or a split such as 30/15'],
-  [{ L: new Date(2026, 9, 10) }, 'Enrollment became a date (format the cell as plain text and retype the split)'],
-  [{ L: '25' }, null],
-  [{ N: ' ' }, 'Day cell is not X or Q'],
-  [{ R: 'soon' }, 'Start time is text, not a time'],
-  [{ S: t(1, 20) }, 'End time is outside 7:00 to 22:00 (AM/PM?)'],
-  [{ R: t(11, 30), S: t(10, 50) }, 'End time is not after the start time'],
-  [{ M: '', O: '' }, 'Times but no days marked'],
-  [{ R: '', S: '' }, 'Days marked but no start time']
+  [{ K: '1 reader' }, 'Readers typed in # TAs (they go in # Readers, column L)'],
+  [{ K: '2 Readers' }, 'Readers typed in # TAs (they go in # Readers, column L)'],
+  [{ K: 'one reader' }, '# TAs is not a whole number'],
+  [{ K: 1.5 }, '# TAs is not a whole number'],
+  [{ L: 1 }, null],
+  [{ L: '1 reader' }, '# Readers is not a whole number'],
+  [{ M: '30/15' }, null],
+  [{ M: '75 (54 + 21)' }, 'Enrollment is not a whole number or a split such as 30/15'],
+  [{ M: new Date(2026, 9, 10) }, 'Enrollment became a date (format the cell as plain text and retype the split)'],
+  [{ M: '25' }, null],
+  [{ O: ' ' }, 'Day cell is not X or Q'],
+  [{ S: 'soon' }, 'Start time is text, not a time'],
+  [{ T: t(1, 20) }, 'End time is outside 7:00 to 22:00 (AM/PM?)'],
+  [{ S: t(11, 30), T: t(10, 50) }, 'End time is not after the start time'],
+  [{ N: '', P: '' }, 'Times but no days marked'],
+  [{ S: '', T: '' }, 'Days marked but no start time']
 ];
 for (const [change, want] of cases) {
   const got = types(run([row(2, Object.assign({}, ok, change))]));
@@ -66,7 +69,7 @@ assert(types(run([row(2, ok)], { catalog: { 'ANTH 101': true } })).includes('Not
 const partners = plain(vm.runInContext('checkPartners_', ctx)([{ y0: 2026, rows: [
   row(2, Object.assign({}, ok, { D: 'ARCHY', E: 459, J: 'ARCHY 560 A' })),
   row(3, Object.assign({}, ok, { D: 'ARCHY', E: 560, J: 'ARCHY 459 A' })),
-  row(4, Object.assign({}, ok, { E: 410, J: 'ANTH 999', R: t(9, 30), S: t(10, 20) }))] }], ['ANTH', 'ARCHY', 'BIO A']));
+  row(4, Object.assign({}, ok, { E: 410, J: 'ANTH 999', S: t(9, 30), T: t(10, 20) }))] }], ['ANTH', 'ARCHY', 'BIO A']));
 assert.deepStrictEqual(partners.map(p => p.rowNum + ' ' + p.type), ['4 Linked course not planned in this quarter']);
 const S0 = name => vm.runInContext(name, ctx);
 // Repeats: ANTH 203 in AU and WI 2026-27 (two sections in WI) and AU 2027-28; ANTH 210 in SP 2027 and AU 2027;
@@ -93,10 +96,10 @@ assert.strictEqual((qf.match(/\(/g) || []).length, (qf.match(/\)/g) || []).lengt
 assert.strictEqual((yf.match(/\(/g) || []).length, (yf.match(/\)/g) || []).length, 'year rule brackets balance');
 // TBD: one Check row and no Fix rows, with or without days marked; text other than TBD is still a Fix.
 const only = (change, want, msg) => assert.deepStrictEqual(types(run([row(2, Object.assign({}, ok, change))])), want, msg);
-only({ R: 'TBD', S: '', M: '', O: '' }, ['Time is TBD'], 'TBD start, no end, no days (the BIO A 590 rows)');
-only({ R: 'tbd', S: '' }, ['Time is TBD'], 'TBD start with days marked');
-only({ R: 'TBD', S: 'TBD', M: '', O: '' }, ['Time is TBD'], 'TBD start and end');
-assert(types(run([row(2, Object.assign({}, ok, { S: 'TBD' }))])).includes('End time is text, not a time'), 'TBD end beside a real start is a Fix');
+only({ S: 'TBD', T: '', N: '', P: '' }, ['Time is TBD'], 'TBD start, no end, no days (the BIO A 590 rows)');
+only({ S: 'tbd', T: '' }, ['Time is TBD'], 'TBD start with days marked');
+only({ S: 'TBD', T: 'TBD', N: '', P: '' }, ['Time is TBD'], 'TBD start and end');
+assert(types(run([row(2, Object.assign({}, ok, { T: 'TBD' }))])).includes('End time is text, not a time'), 'TBD end beside a real start is a Fix');
 // Placeholders: no catalog Check, no duplicate-row Fix, no repeat reminder.
 only({ E: '2xx' }, ['Course number is a placeholder (new course?)'], 'placeholder alone');
 assert.deepStrictEqual(types(run([row(2, Object.assign({}, ok, { E: '2xx' })), row(3, Object.assign({}, ok, { E: '2xx', H: 'Other' }))], { catalog: { 'ANTH 101': true } })),
@@ -174,39 +177,85 @@ assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_q
 assert.strictEqual(S('TA_RANGE_'), 'Dashboard!C19', 'TA needs reads the Student Next AY range with columns to K');
 assert.strictEqual(S('TA_QUARTERS_'), 'Dashboard!B23', 'TA needs uses the Student Next AY quarters');
 { const setupSrc = fs.readFileSync(path.join(DIR, 'Setup.gs'), 'utf8');
-  assert(/getRange\('A2'\)\.setFormula\(combineFormula_\(s\.prefixes, TA_RANGE_, TA_QUARTERS_/.test(setupSrc) && /readersFormula_\(s\.prefixes, TA_RANGE_, TA_QUARTERS_\)/.test(setupSrc), 'Set up writes A2 and R4 for the next year');
+  assert(/getRange\('A2'\)\.setFormula\(combineFormula_\(s\.prefixes, TA_RANGE_, TA_QUARTERS_/.test(setupSrc) && /readerNeedsFormula_\(s\.prefixes, READER_RANGE_, TA_QUARTERS_\)/.test(setupSrc), 'Set up writes TA needs A2 and Reader needs A2 for the next year');
+  assert(!/readersFormula_|READERS_CELL_/.test(setupSrc), 'the readers list on TA needs is gone');
   assert(S('combineFormula_')(liveOrder, S('TA_RANGE_'), S('TA_QUARTERS_'), '').includes('IMPORTRANGE("ID_ANTH", Dashboard!C19)'), 'IMPORTRANGE takes the Dashboard cell'); }
-// TA needs readers list (R4): every planning sheet once, turned into text before QUERY so "1 reader" survives; A2 unchanged above.
+// Reader needs (Setup.gs): every planning sheet once, columns A to L of the next year's tab, rows with # Readers above 0.
 {
-  const rf = S('readersFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters');
-  for (const p of liveOrder) assert(rf.includes('ARRAYFORMULA(TO_TEXT(IMPORTRANGE("' + p.sheetId + '", AY1_sheetrange_more)))'), 'readers list imports ' + p.prefix + ' as text');
+  const rf = S('readerNeedsFormula_')(liveOrder, S('READER_RANGE_'), S('TA_QUARTERS_'));
+  for (const p of liveOrder) assert(rf.includes('      IMPORTRANGE("' + p.sheetId + '", Dashboard!B5 & "!A2:L200")'), 'Reader needs imports ' + p.prefix + ' A2 to L200 of the Dashboard B5 tab');
+  assert(!rf.includes('offset') && (rf.match(/QUERY/g) || []).length === 1, 'no heading row enters the QUERY, so # Readers stays numeric');
+  assert.strictEqual((rf.match(/IMPORTRANGE/g) || []).length, 3, 'one import per planning sheet');
   assert(rf.startsWith('=IFNA(') && !rf.includes('IFERROR'), 'only an empty result shows None; other errors stay visible');
-  assert(rf.includes('" & AY1_quarters & "') && rf.includes("lower(Col11) contains 'reader'") && !/QUERY\(IMPORTRANGE/.test(rf), 'readers list filters quarters and readers, with no inner QUERY');
-  assert.strictEqual((rf.match(/\(/g) || []).length, (rf.match(/\)/g) || []).length, 'readers formula brackets balance');
-  assert.strictEqual(S('READERS_CELL_'), 'R4', 'readers list starts in R4, right of the TA totals in M to P, below row 1 (the TA allocation app reads row 1 as headings)');
-  assert.strictEqual(plain(S('READERS_HEADINGS_')).length, (rf.match(/Col\d+(?=[ ,])/g) || []).filter((x, i, a) => i < 7).length, 'one heading per selected column');
+  assert(rf.includes('WHERE (" & Dashboard!B23 & ") AND Col12 > 0'), 'Reader needs filters the TA needs quarters and # Readers (L, Col12) above 0');
+  const sel = rf.match(/SELECT ([^W]+) WHERE/)[1].split(',').map(x => x.trim());
+  assert.deepStrictEqual(sel, ['Col2', 'Col3', 'Col4', 'Col5', 'Col6', 'Col8', 'Col9', 'Col12'], 'Quarter, Year, Prefix, Course #, Section, Title, Instructor, # Readers');
+  assert.strictEqual(plain(S('READER_HEADINGS_')).length, sel.length, 'one heading per selected column');
+  assert.strictEqual(plain(S('READER_HEADINGS_'))[7], '# Readers');
+  assert.strictEqual((rf.match(/\(/g) || []).length, (rf.match(/\)/g) || []).length, 'Reader needs formula brackets balance');
+  const tot = plain(S('readerTotals_')());
+  assert.deepStrictEqual(Object.keys(tot), ['J1', 'J2', 'M1', 'M2', 'P1', 'P2'], 'three totals tables, title above formula');
+  assert(/GROUP BY A /.test(tot.J2) && /GROUP BY C /.test(tot.M2) && /GROUP BY C PIVOT A/.test(tot.P2), 'totals by quarter, by prefix, by prefix and quarter');
+  for (const a of ['J2', 'M2', 'P2']) assert(tot[a].startsWith('=IFNA(QUERY($A$2:$H, "') && tot[a].includes('SUM(H)'), a + ' sums # Readers from A2:H');
+  assert.deepStrictEqual(plain(S('OLD_READERS_COLS_')), { first: 18, last: 24 }, 'the old readers list area R to X is cleared');
 }
-// Entry rules accept readers, TBD and placeholders (the patterns as Sheets sees them, tried with JavaScript's RegExp).
+// Entry rules (PlanningRules.gs), run on a fake tab: every rule lands on the column PLAN_COLS_ names.
 {
-  const rulesSrc = fs.readFileSync(path.join(DIR, 'PlanningRules.gs'), 'utf8');
-  const pat = (re) => { const m = rulesSrc.match(re); assert(m, 'pattern found: ' + re); const t = m[1].replace(/\\\\/g, '\\'); return t.startsWith('(?i)') ? new RegExp(t.slice(4), 'i') : new RegExp(t); };
-  const reader = pat(/rng\('K'\)[^\n]*REGEXMATCH\(TRIM\(TO_TEXT\(K2\)\),"([^"]+)"/);
-  for (const x of ['1 reader', '2 readers', '1 Reader', '3readers']) assert(reader.test(x), 'K accepts ' + x);
-  for (const x of ['reader', 'one reader', '1 TA']) assert(!reader.test(x), 'K refuses ' + x);
-  const ph = pat(/rng\('E'\)[\s\S]*?AND\(REGEXMATCH\(TO_TEXT\(E2\),"([^"]+)"/);
+  const fakeRules = (head) => {
+    const rec = { valid: {}, cf: [], notes: {}, formulas: {} };
+    const rangeObj = (a1) => ({
+      getDisplayValues: () => [head], getValues: () => [Array(20).fill('')], getFormulas: () => [Array(5).fill('')],
+      clearContent() {}, setFormula(f) { rec.formulas[a1] = f; }, protect: () => ({ setDescription: () => ({ setWarningOnly() {} }) }),
+      setDataValidation(v) { rec.valid[a1] = v; }, getNote: () => '', setNote(n) { rec.notes[a1] = n; }, setValues() {}, getCell: () => ({ setValue() {} }), getA1: () => a1
+    });
+    const sheet = { getName: () => '2027-28', getMaxRows: () => 3, getLastRow: () => 2, getProtections: () => [],
+      getRange: (a, c, nr, nc) => rangeObj(typeof a === 'string' ? a : S('colLetter_')(c) + a + ':' + S('colLetter_')(c + (nc || 1) - 1) + (a + (nr || 1) - 1)),
+      getConditionalFormatRules: () => [], setConditionalFormatRules(r) { rec.cf = r; } };
+    const builder = () => { const b = { f: null, list: null, allow: null }; const o = {
+      requireValueInList(l) { b.list = l; return o; }, requireFormulaSatisfied(f) { b.f = f; return o; }, setAllowInvalid(x) { b.allow = x; return o; },
+      setHelpText() { return o; }, build: () => b }; return o; };
+    const cfb = () => { const b = {}; const o = { whenFormulaSatisfied(f) { b.f = f; return o; }, setBackground() { return o; }, setRanges(r) { b.range = r[0].getA1(); return o; }, build: () => b }; return o; };
+    const saved = ctx.SpreadsheetApp;
+    ctx.SpreadsheetApp = { newDataValidation: builder, newConditionalFormatRule: cfb, ProtectionType: { RANGE: 'RANGE' }, flush() {} };
+    try { S('applyPlanningRules_')(sheet, ['ANTH', 'ARCHY', 'BIO A']); } finally { ctx.SpreadsheetApp = saved; }
+    return rec;
+  };
+  const newHead = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', '# Readers', 'Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End'];
+  const oldHead = newHead.slice(0, 11).concat(newHead.slice(12), ['Assigned Room']);
+  assert.throws(() => fakeRules(oldHead), /column L is not # Readers/, 'entry rules refuse a tab without # Readers in L');
+  const r = fakeRules(newHead);
+  const v = a1 => { assert(r.valid[a1], 'a rule on ' + a1 + ' (have ' + Object.keys(r.valid).join(' ') + ')'); return r.valid[a1]; };
+  assert(v('K2:K3').f === '=OR(K2="",IF(ISNUMBER(K2),AND(K2>=0,K2=INT(K2)),FALSE))' && v('K2:K3').allow === false, 'K: # TAs, whole numbers only, refused otherwise');
+  assert(v('L2:L3').f === '=OR(L2="",IF(ISNUMBER(L2),AND(L2>=0,L2=INT(L2)),FALSE))' && v('L2:L3').allow === false, 'L: # Readers, whole numbers only, refused otherwise');
+  assert(/^=OR\(M2="",IF\(ISNUMBER\(M2\)/.test(v('M2:M3').f) && v('M2:M3').allow === true, 'M: enrollment, warning only');
+  assert.deepStrictEqual(plain(v('N2:R3').list), ['X', 'Q'], 'N to R: days');
+  assert(/UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD"/.test(v('S2:S3').f) && !/[LMR]2/.test(v('S2:S3').f), 'S: start time, TBD allowed');
+  assert(/AND\(UPPER\(TRIM\(TO_TEXT\(T2\)\)\)="TBD",UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD"\)/.test(v('T2:T3').f) && /MOD\(T2,1\)>MOD\(S2,1\)/.test(v('T2:T3').f), 'T: end time after S; TBD only beside a TBD start');
+  const enroll = new RegExp(v('M2:M3').f.match(/REGEXMATCH\(TRIM\(TO_TEXT\(M2\)\),"([^"]+)"/)[1].replace(/\\\\/g, '\\'));
+  for (const x of ['40', '30/15', '30 / 15']) assert(enroll.test(x), 'M accepts ' + x);
+  assert(!/\{[a-z]+\}/.test(JSON.stringify(r.valid) + JSON.stringify(r.cf)), 'every {column} token was replaced');
+  const cfAt = range => r.cf.filter(c => c.range === range).map(c => c.f);
+  assert(cfAt('K2:L3').some(f => f.includes('K2<>"",NOT(ISNUMBER(K2))')), 'K and L are red when not a number');
+  assert(cfAt('N2:R3').some(f => f.includes('COUNTIF($N2:$R2,"?*")=0,OR($S2<>"",$T2<>"")') && f.includes('"TBD"')), 'days red when times but no days; TBD not red');
+  assert(cfAt('S2:S3').some(f => f.includes('COUNTIF($N2:$R2,"x")>0,$S2=""')), 'start time red when days but no start');
+  assert(cfAt('S2:T3').some(f => f.includes('"TBD"')) && cfAt('T2:T3').some(f => f.includes('MOD($T2,1)<=MOD($S2,1)')), 'time range and order highlights on S and T');
+  assert(cfAt('E2:F3').some(f => f.includes('[xX]')) && S0('repeatQuarterFormula_')(2026).includes('[xX]') && S0('repeatYearFormula_')(2026).includes('[xX]'), 'placeholders get no duplicate or repeat highlight');
+  for (const c of ['K', 'L', 'M', 'N', 'R', 'S', 'T']) assert(r.notes[c + '1'], 'heading note on ' + c);
+  assert(/# Readers/.test(r.notes.K1) && /Reader needs/.test(r.notes.L1) && /split/.test(r.notes.M1) && /quiz/.test(r.notes.N1) && /TBD/.test(r.notes.S1), 'each note describes its own column');
+  // The placeholder pattern on E, tried with JavaScript's RegExp.
+  const ph = new RegExp(v('E2:E3').f.match(/AND\(REGEXMATCH\(TO_TEXT\(E2\),"([^"]+)"/)[1].replace(/\\\\/g, '\\'));
   for (const x of ['2xx', '569/5xx', '5XX']) assert(ph.test(x) && /[xX]/.test(x), 'E accepts ' + x);
   for (const x of ['2x', '2xxx', 'abc']) assert(!ph.test(x), 'E refuses ' + x);
-  assert(/rng\('R'\)[^\n]*UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"/.test(rulesSrc) && /rng\('S'\)[^\n]*AND\(UPPER\(TRIM\(TO_TEXT\(S2\)\)\)="TBD",UPPER\(TRIM\(TO_TEXT\(R2\)\)\)="TBD"\)/.test(rulesSrc), 'R and S accept TBD');
-  assert(/cf\('K2:K'[^\n]*readers\?/.test(rulesSrc), 'readers are not highlighted red');
-  assert(/cf\('M2:Q'[^\n]*"TBD"/.test(rulesSrc) && /cf\('R2:S'[^\n]*"TBD"/.test(rulesSrc), 'TBD is not highlighted red');
-  assert(/cf\('E2:F'[^\n]*\[xX\]/.test(rulesSrc) && S0('repeatQuarterFormula_')(2026).includes('[xX]') && S0('repeatYearFormula_')(2026).includes('[xX]'), 'placeholders get no duplicate or repeat highlight');
 }
-console.log('Readers list, TBD, placeholders: entry rules, highlights and TA needs formula checks pass');
+console.log('Reader needs, entry rules on the A to T layout, TBD, placeholders: all checks pass');
 for (const p of ['ANTH', 'ARCHY', 'BIO A']) {
   assert.strictEqual(S('forAdminFormula_')({ prefix: p, sheetId: ID[p] }), asText(live.forAdmin_B2[S('adminTabName_')(p)]), 'forAdmin B2 for ' + p);
 }
 const headings = plain(S('ADMIN_HEADINGS_'));
-headings.forEach((h, i) => assert.strictEqual(h, live.forAdmin_row1[S('colLetter_')(2 + i) + '1'], 'forAdmin heading ' + (2 + i)));
+// The 19 Nov 2026 forAdmin headings, with # Readers added after # TAs (December 2026).
+assert.strictEqual(headings[S('PLAN_COLS_').readers], '# Readers', 'forAdmin has # Readers where the planning tab has it');
+headings.filter(h => h !== '# Readers').forEach((h, i) => assert.strictEqual(h, live.forAdmin_row1[S('colLetter_')(2 + i) + '1'], 'forAdmin heading ' + (2 + i)));
+assert.strictEqual(headings.length, S('PLAN_WIDTH_'), 'one forAdmin heading per planning column, A to T');
 // Summaries: intended differences from the 19 Nov 2026 live snapshot: R7 (reads $C2, not $C3),
 // P3 (BIO A, not BIOA), and row 10 percentage cells (wrapped in IFERROR(...,0) against #DIV/0!).
 const expected = Object.assign({}, live.summaries, { R7: live.summaries.R7.replace('$C3:$F', '$C2:$F'), P3: 'BIO A' });
@@ -236,10 +285,13 @@ const idx = plain(S('catalogIndex_')('<li><a href="anthro.html">Anthropology (AN
   '<li><a href="jsisa.html">International Studies (Area Studies) (JSIS A)</a></li><li>China Studies -- See <a href="#JSIS">Jackson School</a></li>'));
 assert.deepStrictEqual(idx, { ANTH: 'https://www.washington.edu/students/crscat/anthro.html', 'BIO A': 'https://www.washington.edu/students/crscat/bioanth.html',
   'JSIS A': 'https://www.washington.edu/students/crscat/jsisa.html' }, 'catalog index: last bracketed group, &nbsp; as a space, cross-references ignored');
-const goodRow = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', 'Total Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End'];
+const goodRow = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', '# Readers', 'Total Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End'];
 assert.deepStrictEqual(plain(S('planningHeadingProblems_')(goodRow)), [], 'the ANTH headings (with "Total Enrollment" and "Time Start") pass');
-const oldRow = goodRow.slice(0, 12).concat(['W Course?', 'Add Code Permission', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
-assert(plain(S('planningHeadingProblems_')(oldRow)).length >= 5, 'the old layout (W Course? at M) is caught');
+const oldRow = goodRow.slice(0, 13).concat(['W Course?', 'Add Code Permission', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+assert(plain(S('planningHeadingProblems_')(oldRow)).length >= 5, 'an older layout (W Course? at N) is caught');
+const noReaders = goodRow.slice(0, 11).concat(goodRow.slice(12));
+assert(plain(S('planningHeadingProblems_')(noReaders)).some(x => /^L should be the reader column/.test(x)), 'the layout before # Readers is caught at L');
+assert(!S('hasReadersColumn_')(noReaders) && S('hasReadersColumn_')(goodRow) && !S('hasReadersColumn_')([]), 'hasReadersColumn_ reads L1');
 const fs1 = plain(S('settingsFromForm_')({ department: ' Geography ', prefixes: [{ prefix: 'geog', mode: 'make' }, { prefix: 'jsis  a', mode: 'use', sheet: 'https://docs.google.com/spreadsheets/d/' + 'x'.repeat(40) + '/edit' }, { prefix: '' }],
   options: [{ code: '', url: 'x' }], genEd: 'NSc, DIV', core: '', reqd: '', aprvd: '' }));
 assert.deepStrictEqual(fs1.prefixes.map(p => [p.prefix, p.mode, p.sheetId.length]), [['GEOG', 'make', 0], ['JSIS A', 'use', 40]], 'form prefixes: upper case, single spaces, blanks dropped');
@@ -304,7 +356,7 @@ asUser('', 'owner@uw.edu'); assert(!allowed(), 'a visitor whose address is hidde
 asUser('', 'owner@uw.edu', ['123']); assert(allowed({ triggerUid: '123' }), 'the monthly trigger');
 asUser('student@uw.edu', 'owner@uw.edu', ['123']); assert(!allowed({ triggerUid: '999' }), 'a made-up trigger ID');
 asUser('student@uw.edu', 'owner@uw.edu');
-for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger']) {
+for (const f of ['applySettings', 'getSetupState', 'checkSetup', 'runSetup', 'saveWebAppUrl', 'runFullUpdate', 'runDataCheck', 'runScheduleChecks', 'applyPlanningRulesFromMenu', 'addReadersColumnFromMenu', 'addReadersColumnToTemplateFromMenu', 'clearForecastCache', 'installForecastPrewarmTrigger', 'removeForecastPrewarmTrigger']) {
   assert.throws(() => S(f)({}), /only be run from the forecast spreadsheet/, f + ' refuses a web page visitor');
 }
 // Every function a page can call (no trailing _) either is meant for the pages, needs objects a page cannot send, or checks access.
@@ -313,7 +365,7 @@ for (const f of files) for (const m of fs.readFileSync(path.join(DIR, f), 'utf8'
   if (m[1].endsWith('_') || pageSafe.includes(m[1])) continue;
   assert(/requireDirectRun_\(/.test(m[3]), m[1] + ' (' + f + ') can be called from the web page but does not call requireDirectRun_ first');
 }
-console.log('Access: 15 checks pass, every other callable function checks access');
+console.log('Access: 17 checks pass, every other callable function checks access');
 ctx.SpreadsheetApp = { flush: () => {} };
 sh = fakeSheet(170);
 assert.strictEqual(update(sh, ['A'], rowsOf(30), [], true), '', 'Set up may shorten the list (a prefix or option removed)');
@@ -545,7 +597,7 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(blankPreProbs.some(p => p.level === 'Fix' && p.type === 'No prefix'), 'blank prefix on populated row is Fix');
   const spaceQProbs = run([row(2, Object.assign({}, ok, { B: 'AU ' }))]);
   assert(spaceQProbs.some(p => p.level === 'Fix' && p.type === 'Quarter has extra spaces'), 'trailing space on quarter is Fix');
-  const spaceDayProbs = run([row(2, Object.assign({}, ok, { M: 'X ' }))]);
+  const spaceDayProbs = run([row(2, Object.assign({}, ok, { N: 'X ' }))]);
   assert(spaceDayProbs.some(p => p.level === 'Fix' && p.type === 'Day cell has extra spaces'), 'trailing space on day cell is Fix');
 
   assert(S('daysOverlap_')(['X ', '', '', '', ''], ['x', '', '', '', '']), 'daysOverlap_ trims whitespace');
@@ -555,16 +607,15 @@ console.log('Schedule dashboard: 8 checks pass');
   // End-to-end runScheduleChecks with trailing spaces and 8:05 start time.
   asUser('owner@uw.edu', 'owner@uw.edu');
   let conflictOut = null;
-  const adminHeaders = ['Sort', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor',
-    'Joint/Withered', '# TAs', 'Enrollment', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time start', 'Time end'];
+  const adminHeaders = plain(S('ADMIN_HEADINGS_'));
   const anthRows = [
     adminHeaders,
-    [1, 'AU ', '2026 ', 'ANTH ', 203, 'A', 5, 'T1', 'I1', '', 1, 50, 'X ', '', 'X', '', '', t(8, 5), t(9, 25)],
-    [1, 'AU', '2026', 'ANTH', 210, 'A', 5, 'T2', 'I2', '', 1, 50, '', 'X', '', 'X', '', t(10, 0), t(11, 20)]
+    [1, 'AU ', '2026 ', 'ANTH ', 203, 'A', 5, 'T1', 'I1', '', 1, '', 50, 'X ', '', 'X', '', '', t(8, 5), t(9, 25)],
+    [1, 'AU', '2026', 'ANTH', 210, 'A', 5, 'T2', 'I2', '', 1, 1, 50, '', 'X', '', 'X', '', t(10, 0), t(11, 20)]
   ];
   const archyRows = [
     adminHeaders,
-    [1, 'AU', '2026', 'ARCHY', 205, 'A', 5, 'T3', 'I3', '', 1, 50, 'X', '', 'X', '', '', t(8, 5), t(9, 25)]
+    [1, 'AU', '2026', 'ARCHY', 205, 'A', 5, 'T3', 'I3', '', 1, '', 50, 'X', '', 'X', '', '', t(8, 5), t(9, 25)]
   ];
   const reportSh = {
     clear() {},
@@ -592,7 +643,7 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(!conflictOut.some(r => r[2] === 'ANTH 210'), '80-minute class at 10:00 has no block violation');
 
   // Learning Spaces Policy additions: 110 minutes at 1:30, day patterns, the 12% per-hour limit.
-  anthRows.push([1, 'AU', '2026', 'ANTH', 330, 'A', 5, 'T4', 'I4', '', 0, 40, 'X', '', '', 'X', '', t(13, 30), t(15, 20)]);
+  anthRows.push([1, 'AU', '2026', 'ANTH', 330, 'A', 5, 'T4', 'I4', '', 0, '', 40, 'X', '', '', 'X', '', t(13, 30), t(15, 20)]);
   vm.runInContext('settingsCache_ = null', ctx);
   S('runScheduleChecks')();
   assert(!conflictOut.some(r => r[0] === 'Block Policy Violation' && r[2] === 'ANTH 330'), '110-minute class at 1:30 is allowed');
@@ -623,9 +674,9 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(ex('Burke classroom secured', ['BRK']) && ex('BRK 007/BRK 008', ['BRK']), 'a bare building code covers the building');
   assert(!ex('DEN 403', []), 'an empty list exempts nothing');
   // Rooms are read from the planning sheets: the assigned-room column, else the room-request column.
-  const planHead = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', 'Enrollment',
+  const planHead = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', '# Readers', 'Enrollment',
     'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End', 'Assigned Room', 'Room Request', 'DEN403'];
-  const planRow = (q, y, n, sec, room, req) => ['', q, y, 'ANTH', n, sec, '5', 'T', 'I', '', '', '', '', '', '', '', '', '', '', room, req, ''];
+  const planRow = (q, y, n, sec, room, req) => ['', q, y, 'ANTH', n, sec, '5', 'T', 'I', '', '', '', '', '', '', '', '', '', '', '', room, req, ''];
   const planVals = [planHead, planRow('AU', '2026', '330', 'A', '', 'DEN 403'), planRow('WI', '2027', '331', 'A', 'SMI 102', 'DEN 403'), planRow('SP', '2027', '332', 'B', '', '')];
   const savedApp = ctx.SpreadsheetApp;
   ctx.SpreadsheetApp = {
@@ -638,6 +689,12 @@ console.log('Schedule dashboard: 8 checks pass');
   const roomsRead = plain(S('planningRooms_')(fakeSs));
   vm.runInContext('settingsCache_ = null', ctx);
   assert.deepStrictEqual(roomsRead, { 'AU|2026|ANTH|330|A': 'DEN 403', 'WI|2027|ANTH|331|A': 'SMI 102' }, 'assigned room first, then the request; blank rows left out: ' + JSON.stringify(roomsRead));
+  // A tab without # Readers in L: rooms are not read (the room columns would be one place off).
+  planVals[0] = planHead.slice(0, 11).concat(planHead.slice(12));
+  vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{ prefix: "ANTH", sheetId: "' + 'x'.repeat(40) + '", catalogUrl: "" }];', ctx);
+  assert.deepStrictEqual(plain(S('planningRooms_')(fakeSs)), {}, 'no rooms from a tab without # Readers');
+  vm.runInContext('settingsCache_ = null', ctx);
+  planVals[0] = planHead;
   ctx.SpreadsheetApp = savedApp;
   // End to end: ANTH 330 (M/Th, a day-pattern violation in a general classroom) is exempt in DEN 403.
   vm.runInContext('var planningRoomsSaved_ = planningRooms_; planningRooms_ = function() { return { "AU|2026|ANTH|330|A": "DEN 403" }; };', ctx);
@@ -669,14 +726,14 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(together({ fullName: 'ANTH 523', joint: 'Joint with CS&SS 523' }, { fullName: 'CS&SS 523', joint: '' }), 'CS&SS joint listing matches');
 
   const multiSec = plain(S('checkPartners_')([{ y0: 2026, rows: [
-    row(2, Object.assign({}, ok, { D: 'ANTH', E: 203, J: 'ARCHY 203', R: t(10, 30), S: t(11, 20) })),
-    row(3, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'A', J: '', R: t(9, 30), S: t(10, 20) })),
-    row(4, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'B', J: '', R: t(10, 30), S: t(11, 20) })),
-    row(5, Object.assign({}, ok, { D: 'ANTH', E: 204, J: 'ARCHY 203', R: t(13, 30), S: t(14, 20) }))
+    row(2, Object.assign({}, ok, { D: 'ANTH', E: 203, J: 'ARCHY 203', S: t(10, 30), T: t(11, 20) })),
+    row(3, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'A', J: '', S: t(9, 30), T: t(10, 20) })),
+    row(4, Object.assign({}, ok, { D: 'ARCHY', E: 203, F: 'B', J: '', S: t(10, 30), T: t(11, 20) })),
+    row(5, Object.assign({}, ok, { D: 'ANTH', E: 204, J: 'ARCHY 203', S: t(13, 30), T: t(14, 20) }))
   ] }], ['ANTH', 'ARCHY', 'BIO A']));
   assert.deepStrictEqual(multiSec.map(p => p.rowNum + ' ' + p.type), ['5 Linked course starts at a different time'], 'checkPartners_ checks all partner sections, not only hits[0]');
 
-  const noEndProbs = run([row(2, Object.assign({}, ok, { S: '' }))]);
+  const noEndProbs = run([row(2, Object.assign({}, ok, { T: '' }))]);
   assert(noEndProbs.some(p => p.level === 'Fix' && p.type === 'Missing end time'), 'missing end time is flagged as Fix');
 
   // writeDataCheck_ sets plain-text @ format on column 7 before writing values and neutralizes formula-like values.
@@ -716,13 +773,14 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(!S('needsAllowAccess_')('1'), 'loaded data does not need Allow access');
 
   asUser('owner@uw.edu', 'owner@uw.edu');
+  var tplHead = goodRow;
   const fakeDash = { getRange: a => ({ getDisplayValue: () => a === 'B4' ? '2026-27' : '' }) };
   ctx.SpreadsheetApp = {
     getActiveSpreadsheet: () => ({
       getOwner: () => ({ getEmail: () => 'owner@uw.edu' }),
       getSheetByName: n => n === 'Dashboard' ? fakeDash : null
     }),
-    openById: () => ({ getName: () => 'Tpl' })
+    openById: () => ({ getName: () => 'Tpl', getSheets: () => [{ getName: () => '2027-28', getRange: () => ({ getDisplayValues: () => [tplHead] }) }] })
   };
   ctx.UrlFetchApp = {
     fetch: url => {
@@ -744,6 +802,11 @@ console.log('Schedule dashboard: 8 checks pass');
   assert(checkRes.items.some(i => i.level === 'error' && /Option BAD.*HTTP 404/.test(i.text)), '404 option page is reported as error');
   assert(checkRes.items.some(i => i.level === 'warn' && /Option MENU.*no course numbers/.test(i.text)), 'checkSetup ignores nav and href attributes');
   assert(checkRes.items.some(i => i.level === 'ok' && /Option GOOD.*1 course numbers/.test(i.text)), 'valid option page reports ok');
+  assert(checkRes.items.some(i => i.level === 'ok' && /ANTH: a planning sheet will be made from the template/.test(i.text)), 'a template with # Readers in L passes');
+  tplHead = noReaders;
+  const oldTpl = plain(S('checkSetup')({ department: 'Anthropology', prefixes: [{ prefix: 'ANTH', mode: 'make' }], options: [] }));
+  assert(oldTpl.items.some(i => i.level === 'error' && /planning template's 2027-28 tab has no # Readers column in L/.test(i.text)), 'a template without # Readers is refused');
+  tplHead = goodRow;
 }
 
 // MUSTFIX #8: ScheduleDashboard overlapping same-level lanes, swapped AM/PM rejection, post-11 PM axis cap.
@@ -892,3 +955,82 @@ console.log('Wave AW Part 3 (SSRF & SEC-18): all checks pass');
   });
 }
 console.log('Wave AW Part 4 (Manifest, Trigger Handler & Links): all checks pass');
+
+// ---------- # Readers migration (ReadersColumn.gs), December 2026 ----------
+{
+  assert.deepStrictEqual(plain(S('readersTabsInScope_')(['2025-26', '2026-27', '2027-28', 'course time overlap checker', '2030-31 copy'])), ['2026-27', '2027-28'], 'tabs from 2026-27 on');
+  const mv = plain(S('readersMoves_')([2, '1 reader', '2 Readers', 'one reader', '', 1.5, '1 reader', 0, ' '], ['', '', '', '', 'x', '', 3, '', '']));
+  assert.deepStrictEqual(mv.moves, [{ row: 3, tas: '1 reader', readers: 1 }, { row: 4, tas: '2 Readers', readers: 2 }], 'exact "N reader(s)" values move');
+  assert.deepStrictEqual(mv.left.map(l => [l.row, l.column, l.value, l.why]), [
+    [5, '# TAs', 'one reader', 'not a whole number'], [6, '# Readers', 'x', 'not a whole number'],
+    [7, '# TAs', '1.5', 'not a whole number'], [8, '# TAs', '1 reader', '# Readers already has 3']], 'everything else is left and listed');
+  // The template's 2027-28 row 1 (export of 12 Dec 2026): # Readers at AF, Enrollment notes at AG.
+  const tplRow1 = ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Credits', 'Title', 'Instructor', 'Joint/Withered', '# TAs', 'Enrollment',
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Time Start', 'Time End', 'Assigned Room', 'Room Request', 'Room 2', 'Quiz Section Scheduling', 'Restrictions 1',
+    'Restrictions 2', 'Room Attributes 1', 'Room Attributes 2', 'Enroll Requirements', 'Major option Y/N', 'Course fee?', 'Course Notes', '# Readers', 'Enrollment notes'];
+  assert.strictEqual(S('oldReadersColumn_')(tplRow1), 31, 'the template has # Readers at AF');
+  assert.strictEqual(S('oldReadersColumn_')(tplRow1.slice(0, 31)), -1, 'a live tab without one');
+
+  // A tab as a grid, with insertColumnAfter and moveColumns as Apps Script documents them.
+  const fakeTab = (name, grid) => {
+    const g = grid.map(r => r.slice()), fmt = {};
+    const width = () => Math.max(...g.map(r => r.length));
+    g.forEach(r => { while (r.length < width()) r.push(''); });
+    const range = (r, c, nr, nc) => ({ col: c,
+      getValues: () => g.slice(r - 1, r - 1 + (nr || 1)).map(x => x.slice(c - 1, c - 1 + (nc || 1))),
+      getDisplayValues: () => g.slice(r - 1, r - 1 + (nr || 1)).map(x => x.slice(c - 1, c - 1 + (nc || 1)).map(String)),
+      setValue(v) { g[r - 1][c - 1] = v; return this; }, setNumberFormat(f) { fmt[c] = f; return this; } });
+    return { g, fmt, getName: () => name, getMaxRows: () => g.length, getLastRow: () => g.length, getLastColumn: () => width(),
+      insertColumnAfter(c) { g.forEach(r => r.splice(c, 0, '')); },
+      moveColumns(spec, dest) { assert(dest < spec.col, 'moves left only'); g.forEach(r => { const v = r.splice(spec.col - 1, 1)[0]; r.splice(dest - 1, 0, v); }); },
+      getRange: range };
+  };
+  const A5 = fs.readFileSync(path.join(__dirname, 'fixtures', 'overlap-checker-A5-template.txt'), 'utf8').trim();
+  const fakeFile = tabs => ({ getSheets: () => tabs, getSheetByName: n => n === 'course time overlap checker' ? { getRange: () => ({ getFormula: () => A5 }) } : tabs.find(t => t.getName() === n) || null });
+  // Template: its own # Readers column moves to L; "1 reader" in # TAs moves only where L is blank.
+  const tplRow = (n, tas, rd) => { const r = Array(33).fill(''); r[1] = 'AU'; r[2] = 2027; r[3] = 'ANTH'; r[4] = n; r[10] = tas; r[11] = 40; r[12] = 'X'; r[31] = rd; r[32] = 'note ' + n; return r; };
+  const tpl = fakeTab('2027-28', [tplRow1, tplRow(203, 2, ''), tplRow(483, '1 reader', ''), tplRow(484, '1 reader', 2)]);
+  const old = fakeTab('2025-26', [tplRow1.slice(0, 31)]);
+  const plan = plain(S('planReadersMigration_')(fakeFile([old, tpl])));
+  assert.deepStrictEqual(plan.tabs.map(t => [t.name, t.done, t.oldCol, t.moves.length, t.left.length]), [['2027-28', false, 31, 1, 1]], 'dry run: one tab in scope, one move, one left');
+  assert.strictEqual(plan.checker.status, 'change', 'the template overlap checker formula is recognised');
+  const rep = plain(S('readersReport_')([{ label: 'Planning template', plan }]));
+  assert(rep[0] === 'Planning template 2027-28: move its # Readers column (AF) to L; move 1 reader count out of # TAs; 1 value left for you.', rep[0]);
+  assert(rep.includes('   row 3: # TAs "1 reader" becomes # Readers 1') && rep.includes('   row 4: # TAs "1 reader" left as is (# Readers already has 2)'), rep.join('\n'));
+  const logRows = plain(S('migrateReadersTab_')(tpl, plan.tabs[0]));
+  assert.deepStrictEqual(logRows[0], ['Moved the # Readers column from AF to L', '', '', '', '']);
+  const h = tpl.g[0];
+  assert.deepStrictEqual([h[10], h[11], h[12], h[13], h[18], h[19], h[20], h[31], h[32]], ['# TAs', '# Readers', 'Enrollment', 'Mon', 'Time Start', 'Time End', 'Assigned Room', 'Course Notes', 'Enrollment notes'], 'template layout after: A to T, rooms from U, notes in place');
+  assert.deepStrictEqual(plain(S('planningHeadingProblems_')(h)), [], 'the moved template passes the Set up heading check');
+  assert.deepStrictEqual(tpl.g.slice(1).map(r => [r[4], r[10], r[11], r[12], r[32]]), [[203, 2, '', 40, 'note 203'], [483, '', 1, 40, 'note 483'], [484, '1 reader', 2, 40, 'note 484']], 'values moved with their rows');
+  assert.strictEqual(tpl.g[1][13], 'X', 'Mon moved from M to N');
+  assert(plain(S('planReadersMigration_')(fakeFile([tpl]))).tabs[0].done, 'a second run skips the tab');
+  // A live tab without its own column: a new L, numbers formatted as whole numbers.
+  const liveRow1 = tplRow1.slice(0, 31);
+  const live1 = fakeTab('2026-27', [liveRow1, ['', 'AU', 2026, 'ANTH', 228, 'A', 5, 'T', 'I', '', '1 reader', 50, 'X', '', 'X']]);
+  const p2 = plain(S('planReadersMigration_')(fakeFile([live1]))).tabs[0];
+  S('migrateReadersTab_')(live1, p2);
+  assert.deepStrictEqual(live1.g[1].slice(10, 14), ['', 1, 50, 'X'], '# TAs emptied, # Readers 1, enrollment and days one column right');
+  assert.strictEqual(live1.g[0][11], '# Readers'); assert.strictEqual(live1.fmt[12], '0', 'L formatted as whole numbers');
+
+  // Overlap checker: fixed letters become heading lookups; everything after the column definitions is unchanged.
+  const oc = S('overlapCheckerFormula_')(A5);
+  assert.strictEqual(oc.status, 'change');
+  assert(!/INDIRECT\(sheet & "[A-Z]+:[A-Z]+"\)/.test(oc.formula), 'no fixed column left');
+  assert(oc.formula.includes('qtr, colOf("^(quarter|qtr)", 2),') && oc.formula.includes('course, ARRAYFORMULA(colOf("^prefix", 4) & " " & colOf("^course", 5)),') &&
+    oc.formula.includes('startT, colOf("^(time )?start", 18),') && oc.formula.includes('mon, colOf("^mon", 13),'), 'each name reads its heading, with the old column as fallback');
+  assert(oc.formula.includes('IFNA(MATCH(TRUE, ARRAYFORMULA(REGEXMATCH(hdr, re)), 0), n)'), 'no matching heading falls back to the old column');
+  assert.strictEqual(oc.formula.slice(oc.formula.indexOf('vMon,')), A5.slice(A5.indexOf('vMon,')), 'the grid part is unchanged');
+  assert.strictEqual((oc.formula.match(/\(/g) || []).length, (oc.formula.match(/\)/g) || []).length, 'brackets balance');
+  assert.strictEqual(S('overlapCheckerFormula_')(oc.formula).status, 'done', 'a second run leaves it alone');
+  assert.strictEqual(S('overlapCheckerFormula_')('=LET(sheet, "x", qtr, INDIRECT(sheet & "Z:Z"), qtr)').status, 'unknown', 'an unexpected formula is left alone');
+  // The heading patterns pick the same columns as the old letters on the old layout, and the new columns on the new one
+  // (MATCH returns the first heading that matches, as findIndex does).
+  const re = plain(S('OVERLAP_HEADING_RE_'));
+  const pick = (row, r) => row.map(x => String(x).trim().toLowerCase()).findIndex(x => new RegExp(r).test(x));
+  Object.keys(re).forEach(letter => {
+    assert.strictEqual(S('colLetter_')(pick(tplRow1, re[letter]) + 1), letter, re[letter] + ' finds ' + letter + ' on the old layout');
+    assert.strictEqual(pick(h, re[letter]), pick(tplRow1, re[letter]) + (letter > 'K' ? 1 : 0), re[letter] + ' finds the moved column on the new layout');
+  });
+}
+console.log('# Readers migration: helpers, template and live tabs, overlap checker: all checks pass');

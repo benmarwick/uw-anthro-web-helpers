@@ -1,0 +1,38 @@
+=LET(
+  sheet, "'" & $B$1 & "'!",
+  qtr, INDIRECT(sheet & "B:B"),
+  course, ARRAYFORMULA(INDIRECT(sheet & "D:D") & " " & INDIRECT(sheet & "E:E")),
+  title, INDIRECT(sheet & "H:H"),
+  inst, INDIRECT(sheet & "I:I"),
+  startT, INDIRECT(sheet & "R:R"),
+  endT, INDIRECT(sheet & "S:S"),
+  mon, INDIRECT(sheet & "M:M"),
+  tue, INDIRECT(sheet & "N:N"),
+  wed, INDIRECT(sheet & "O:O"),
+  thu, INDIRECT(sheet & "P:P"),
+  fri, INDIRECT(sheet & "Q:Q"),
+  
+  vMon, ARRAYFORMULA(IF(ROW(qtr), 1)),
+  vTue, ARRAYFORMULA(IF(ROW(qtr), 2)),
+  vWed, ARRAYFORMULA(IF(ROW(qtr), 3)),
+  vThu, ARRAYFORMULA(IF(ROW(qtr), 4)),
+  vFri, ARRAYFORMULA(IF(ROW(qtr), 5)),
+  
+  txtMon, ARRAYFORMULA(IF(ROW(qtr), "MON")),
+  txtTue, ARRAYFORMULA(IF(ROW(qtr), "TUE")),
+  txtWed, ARRAYFORMULA(IF(ROW(qtr), "WED")),
+  txtThu, ARRAYFORMULA(IF(ROW(qtr), "THU")),
+  txtFri, ARRAYFORMULA(IF(ROW(qtr), "FRI")),
+  
+  fMon, IFERROR(FILTER({vMon, txtMon, course, title, inst, startT, endT}, TRIM(qtr)=TRIM($D$1), mon<>""), {"","","","","","",""}),
+  fTue, IFERROR(FILTER({vTue, txtTue, course, title, inst, startT, endT}, TRIM(qtr)=TRIM($D$1), tue<>""), {"","","","","","",""}),
+  fWed, IFERROR(FILTER({vWed, txtWed, course, title, inst, startT, endT}, TRIM(qtr)=TRIM($D$1), wed<>""), {"","","","","","",""}),
+  fThu, IFERROR(FILTER({vThu, txtThu, course, title, inst, startT, endT}, TRIM(qtr)=TRIM($D$1), thu<>""), {"","","","","","",""}),
+  fFri, IFERROR(FILTER({vFri, txtFri, course, title, inst, startT, endT}, TRIM(qtr)=TRIM($D$1), fri<>""), {"","","","","","",""}),
+  
+  allDays, {fMon; fTue; fWed; fThu; fFri},
+  cleanDays, FILTER(allDays, INDEX(allDays, 0, 3) <> ""),
+  sortedDays, SORT(cleanDays, 1, TRUE, 6, TRUE),
+  
+  CHOOSECOLS(sortedDays, 2, 3, 4, 5, 6, 7)
+)
