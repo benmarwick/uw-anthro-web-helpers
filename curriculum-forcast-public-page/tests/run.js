@@ -133,9 +133,9 @@ assert.strictEqual(S('canonicalPrefix_')('LING', anthro.prefixes), 'LING', 'a pr
 assert.strictEqual(S('adminTabName_')('BIO A'), 'forAdminBIOA');
 // The generated patterns match the configured prefixes with word boundaries and exact 3-digit numbers.
 assert.strictEqual(S('prefixCoursePattern_')(anthro.prefixes).source, /\b(ANTH|ARCHY|BIO\s?A)\s*(\d{3})(?!\d)\b/gi.source);
-assert.strictEqual(S('phrasePattern_')(defaults.phrases.core).source, /Core Coursework|Core Requirements|Required Coursework|Required Core|ASc core list/i.source);
-assert.strictEqual(S('phrasePattern_')(defaults.phrases.reqd).source, /Specific Courses Required|Choose one|Select from|one of the following|Choose from|Students are required to take two of the courses/i.source);
-assert.strictEqual(S('phrasePattern_')(defaults.phrases.aprvd).source, /Approved Electives|Elective Courses|approved elective list|department-approved list|15 credits from the department approved elective list|15 credits from the following|credits from approved IA core list|credits from the department approved list/i.source);
+assert.strictEqual(S('phrasePattern_')(defaults.phrases.core).source, /Core Coursework|Core Requirements|Required Coursework|Required Core/i.source);
+assert.strictEqual(S('phrasePattern_')(defaults.phrases.reqd).source, /Specific Courses Required|Choose one|Select from|one of the following|Choose from|Students are required to take two of the courses|ASc core list|credits from approved IA core list|Global Health Option Courses/i.source);
+assert.strictEqual(S('phrasePattern_')(defaults.phrases.aprvd).source, /Approved Electives|Elective Courses|approved elective list|department-approved list|15 credits from the department approved elective list|15 credits from the following|credits from the department approved list/i.source);
 const tabRows = S('settingsRows_')(anthro);
 ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: n => n === 'Settings' ? { getDataRange: () => ({ getDisplayValues: () => tabRows }) } : null }) };
 vm.runInContext('settingsCache_ = null', ctx);

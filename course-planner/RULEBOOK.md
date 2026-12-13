@@ -89,7 +89,7 @@ Ben answered every question on 12 December 2026.
 6.  Which rules are missing? Candidates not found in the code: a faculty member's teaching load per quarter, courses a major option requires in the same year, and Gen Ed coverage each quarter. **Answer:** add option requirements (C1) and Gen Ed coverage (C2); leave teaching load out.
 7.  Answered 12 December 2026: Burke classrooms (`BRK`), RAI 230 and LSB 401 join the exempt-room list, which removes four 2026-27 block flags (ANTH 417, BIO A 455, BIO A 459, BIO A 559).
 8.  Where should C2 read each course's Gen Ed designations? **Answer:** from each course's UW catalog entry.
-9.  Which courses count as required for C1? **Answer:** Core courses only. The scraper sorts each option's courses into Core, Reqd ("Choose one", "Select from") and Aprvd (approved electives).
+9.  Which courses count as required for C1? **Answer:** Core courses only. The scraper sorts each option's courses into Core, Reqd ("Choose one", "Select from") and Aprvd (approved electives). Ben confirmed the lists on 13 December 2026: a list students choose from (the ASc and IA core lists, MAGH's ANTH 215 or ANTH 302) counts as Reqd, so each option's only Core course is BIO A 201.
 10. Which courses count as being in a major option for O2? **Answer:** Core and Reqd.
 11. At what size does O3 flag two overlapping courses? **Answer:** 100 seats or more, the larger of enrolled and limit.
 12. How does O5 treat a TBA or blank instructor? **Answer:** overlapping sections without a named instructor get an amber (think-about-it) note; named clashes stay red.
