@@ -9,7 +9,8 @@
  * The rules read sections, which the callers build from their sheets. A section is plain JSON, with times in minutes
  * after midnight (or null). Each caller fills the fields its rules read:
  *   scheduleChecks (Conflict Report): id, quarter, year, prefix, number, fullName, days [Mon..Fri cells], start, end,
- *     joint, seats, exempt, rooms (["DEN 403"]), instructor (the cell's text)
+ *     joint, seats, exempt, rooms (["DEN 403"]), roomRequested (true when the room is only requested, not assigned),
+ *     instructor (the cell's text)
  *   coverageChecks: quarter, year or y0, prefix, number, joint (every planned row, with or without a time)
  *   linkedCourses and repeats (Data Check): id, quarter, y0 (first calendar year of the academic year), prefix,
  *     number (text), joint, start, label
@@ -302,22 +303,28 @@ function planRules_() {
             out.push(result('O3', 'think', t.term, pair, both + ' meet at the same time, and each has 100 or more seats.',
               'Both have 100 or more seats (' + c1.seats + ' and ' + c2.seats + ')', '', [c1, c2], ''));
           }
-          // O4: the same room.
+          // O4: the same room. Must-fix when both rooms are assigned; think-about-it when either is only requested.
           const rooms = (c1.rooms || []).filter(function(r) { return (c2.rooms || []).indexOf(r) !== -1; });
           if (rooms.length) {
-            out.push(result('O4', 'must', t.term, pair, both + ' are both in ' + rooms.join(' and ') + ' at the same time.',
-              'Same room: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+            const asked = [c1, c2].filter(function(c) { return c.roomRequested; });
+            const where = rooms.join(' and ');
+            if (!asked.length) {
+              out.push(result('O4', 'must', t.term, pair, both + ' are both in ' + where + ' at the same time.',
+                'Same room: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+            } else {
+              out.push(result('O4', 'think', t.term, pair, asked.length === 2
+                ? both + ' have both requested ' + where + ' at the same time, and neither has a room assigned yet.'
+                : both + ' are both in ' + where + ' at the same time, but ' + asked[0].fullName + ' has only requested it.',
+                'Same room, requested: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+            }
           }
-          // O5: the same instructor; amber when neither section names an instructor yet.
+          // O5: the same named instructor. TBA, TBD, Staff and blank name no one, so they give nothing.
           const n1 = instructorNames(c1.instructor), n2 = instructorNames(c2.instructor);
           const people = n1.filter(function(n) { return n2.indexOf(n) !== -1; });
           if (people.length) {
             const who = people.map(function(n) { return n.replace(/\b\w/g, function(ch) { return ch.toUpperCase(); }); }).join(' and ');
             out.push(result('O5', 'must', t.term, pair, both + ' have the same instructor, ' + who + ', at the same time.',
               'Same instructor: ' + who, who, [c1, c2], ''));
-          } else if (!n1.length && !n2.length) {
-            out.push(result('O5', 'think', t.term, pair, both + ' meet at the same time and neither has an instructor named yet; check they will not go to one person.',
-              'No instructor named for either', '', [c1, c2], ''));
           }
         }
       }
