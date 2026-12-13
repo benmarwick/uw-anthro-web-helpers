@@ -354,7 +354,7 @@ Highlights: red for a course number with no title, times with no days, days with
 |------------------------------|---------------------|
 | The Settings tab (from the form) | The Dashboard's years and `x` marks |
 | One forAdmin tab per prefix: row 1, columns B to T, and B2 | The notice text, apart from the template's contact placeholder |
-| Student tab A6 and K6; TA needs A2, and the readers list in R2 to X (title, headings, and the formula in R4) | Planning tabs not named for a Dashboard year |
+| Student tab A6 and K6; TA needs A2, and the readers list in R2 to X (title, headings, and the formula in R4). TA needs reads the next academic year (Dashboard B5, through C19 and B23), the year the TA allocation app works on | Planning tabs not named for a Dashboard year |
 | The Summaries blocks | Ref_GenEd and Ref_Options (the monthly update owns them) |
 | The entry rules on each planning tab for each Dashboard year (only its own rules) | Values typed in planning sheets, except lowercase `x` and `q` in the day columns, which become capitals |
 | The Data Check tab; the overlap checker's year list (adds years, removes none) | The Conflict Report, sharing and calculation settings |

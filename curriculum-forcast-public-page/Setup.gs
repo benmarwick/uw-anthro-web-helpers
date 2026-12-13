@@ -23,11 +23,15 @@ function combineFormula_(prefixes, rangeName, quartersName, extraWhere) {
 }
 
 /*
- * TA needs R4: the rows whose # TAs names readers ("1 reader"), from the same planning range and quarters as TA needs A2.
+ * TA needs R4: the rows whose # TAs names readers ("1 reader"), from the same planning range and quarters as TA needs A2 (the next academic year).
  * Each import is turned into text first, because QUERY blanks text in a column that is mostly numbers (which is why
  * A2 leaves reader rows out). The list starts below row 1 so the TA allocation app, which reads row 1 as headings, is unaffected.
  */
 const READERS_CELL_ = 'R4';
+// TA needs reads the next academic year (Dashboard B5), the year TAs are being allocated for: the Dashboard's
+// "Student Next AY" range with columns to K (C19) and its quarters (B23). The TA allocation app filters TA needs to its
+// cycle (2027-28 in December 2026), so the current year would leave it with no rows.
+const TA_RANGE_ = 'Dashboard!C19', TA_QUARTERS_ = 'Dashboard!B23';
 const READERS_HEADINGS_ = ['Quarter', 'Year', 'Prefix', 'Course #', 'Section', 'Title', 'Readers'];
 function readersFormula_(prefixes, rangeName, quartersName) {
   const lines = prefixes.map(function(p) {
@@ -112,14 +116,14 @@ function applySettings(removeOld) {
   const st = ss.getSheetByName('Current and Next Academic Year'), ta = ss.getSheetByName('TA needs');
   st.getRange('A6').setFormula(combineFormula_(s.prefixes, 'AY1_sheetrange', 'AY1_quarters'));
   st.getRange('K6').setFormula(combineFormula_(s.prefixes, 'AY2_sheetrange', 'AY2_quarters'));
-  ta.getRange('A2').setFormula(combineFormula_(s.prefixes, 'AY1_sheetrange_more', 'AY1_quarters', ' AND Col11 is not null'));
+  ta.getRange('A2').setFormula(combineFormula_(s.prefixes, TA_RANGE_, TA_QUARTERS_, ' AND Col11 is not null'));
   // Readers list, right of the TA totals in M to P: title R2, headings R3, formula R4.
   const rc = ta.getRange(READERS_CELL_).getColumn(), rw = READERS_HEADINGS_.length;
   if (ta.getMaxColumns() < rc + rw - 1) ta.insertColumnsAfter(ta.getMaxColumns(), rc + rw - 1 - ta.getMaxColumns());
   ta.getRange(2, rc, ta.getMaxRows() - 1, rw).clearContent();
   ta.getRange(2, rc).setValue('Readers (typed in # TAs, such as 1 reader)');
   ta.getRange(3, rc, 1, rw).setValues([READERS_HEADINGS_]);
-  ta.getRange(READERS_CELL_).setFormula(readersFormula_(s.prefixes, 'AY1_sheetrange_more', 'AY1_quarters'));
+  ta.getRange(READERS_CELL_).setFormula(readersFormula_(s.prefixes, TA_RANGE_, TA_QUARTERS_));
 
   // Summaries: clear the blocks, copy the first block's formatting to each new block position, write each block.
   const su = ss.getSheetByName('Summaries');

@@ -168,7 +168,14 @@ const asText = f => Object.keys(KEY).reduce((x, p) => x.split('""&' + KEY[p] + '
 const liveOrder = ['ANTH', 'BIO A', 'ARCHY'].map(p => ({ prefix: p, sheetId: ID[p] }));
 assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange', 'AY1_quarters'), asText(live.student_A6), 'student tab A6');
 assert.strictEqual(S('combineFormula_')(liveOrder, 'AY2_sheetrange', 'AY2_quarters'), asText(live.student_K6), 'student tab K6');
-assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters', ' AND Col11 is not null'), asText(live.ta_A2), 'TA needs A2');
+// TA needs A2 read the current year (AY1_sheetrange_more) on 19 Nov 2026; it now reads the next year (Dashboard C19, B23), the
+// TA allocation app's cycle. The same builder makes both, so the 19 Nov formula still checks the builder.
+assert.strictEqual(S('combineFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters', ' AND Col11 is not null'), asText(live.ta_A2), 'TA needs A2 builder');
+assert.strictEqual(S('TA_RANGE_'), 'Dashboard!C19', 'TA needs reads the Student Next AY range with columns to K');
+assert.strictEqual(S('TA_QUARTERS_'), 'Dashboard!B23', 'TA needs uses the Student Next AY quarters');
+{ const setupSrc = fs.readFileSync(path.join(DIR, 'Setup.gs'), 'utf8');
+  assert(/getRange\('A2'\)\.setFormula\(combineFormula_\(s\.prefixes, TA_RANGE_, TA_QUARTERS_/.test(setupSrc) && /readersFormula_\(s\.prefixes, TA_RANGE_, TA_QUARTERS_\)/.test(setupSrc), 'Set up writes A2 and R4 for the next year');
+  assert(S('combineFormula_')(liveOrder, S('TA_RANGE_'), S('TA_QUARTERS_'), '').includes('IMPORTRANGE("ID_ANTH", Dashboard!C19)'), 'IMPORTRANGE takes the Dashboard cell'); }
 // TA needs readers list (R4): every planning sheet once, turned into text before QUERY so "1 reader" survives; A2 unchanged above.
 {
   const rf = S('readersFormula_')(liveOrder, 'AY1_sheetrange_more', 'AY1_quarters');
