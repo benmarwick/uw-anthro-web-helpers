@@ -14,6 +14,8 @@
  *   coverageChecks: quarter, year or y0, prefix, number, joint (every planned row, with or without a time)
  *   linkedCourses and repeats (Data Check): id, quarter, y0 (first calendar year of the academic year), prefix,
  *     number (text), joint, start, label
+ *   sequenceChecks (S1, S4, S5; the planner, step 3): id, quarter, year or y0, prefix, number, joint, for every row of
+ *     the years with planning tabs; the Time Schedule history and Ref_GenEd rows come in its settings
  * Ids are row positions for now, so they change when rows are added; the planner needs ids that last (PLAN.md, step 6).
  * A rule result is:
  *   { key, rule, level: 'must' | 'think', quarter, subject, message, detail, value, sections: [ids], fixes: [] }
@@ -524,8 +526,294 @@ function planRules_() {
     return out;
   }
 
+  // ---------- Sequence across years (S1, S4, S5) ----------
+
+  /* Time Schedule quarter ids: AU and calendar year 2026 -> AUT2026; planTerm turns AUT2026 back into "AU 2026". */
+  function tsQuarter(q, year) { return { AU: 'AUT', WI: 'WIN', SP: 'SPR' }[q] + year; }
+  function planTerm(qid) { return { AUT: 'AU', WIN: 'WI', SPR: 'SP' }[qid.slice(0, 3)] + ' ' + qid.slice(3); }
+
+  /* Time Schedule Viz's order of quarters (flTime): WIN 2026 = 2026, SPR = 2026.25, AUT = 2026.75. */
+  function quarterTime(qid) { return parseInt(qid.slice(3), 10) + { WIN: 0, SPR: 0.25, SUM: 0.5, AUT: 0.75 }[qid.slice(0, 3)]; }
+
+  /* The academic year of a quarter, named by the calendar year of its Spring (Time Schedule Viz's rotAY): AUT2026 -> 2027. */
+  function springYear(qid) { const y = parseInt(qid.slice(3), 10); return qid.slice(0, 3) === 'AUT' ? y + 1 : y; }
+
+  /* 2027 -> "2026-27". */
+  function yearLabel(a) { return (a - 1) + '-' + String(a).slice(2); }
+
+  /* The Autumn, Winter and Spring quarters of the academic years first to last (Spring years), in order. */
+  function awsQuarters(first, last) {
+    const out = [];
+    for (let a = first; a <= last; a++) out.push('AUT' + (a - 1), 'WIN' + a, 'SPR' + a);
+    return out;
+  }
+
+  /* The n Autumn, Winter or Spring quarters before qid, earliest first. */
+  function awsBefore(qid, n) {
+    const a = springYear(qid);
+    return awsQuarters(a - Math.ceil(n / 3) - 1, a).filter(function(q) { return quarterTime(q) < quarterTime(qid); }).slice(-n);
+  }
+
+  /* "AU 2026, WI 2027 or SP 2027". */
+  function listTerms(qids, last) {
+    const t = qids.map(planTerm);
+    return t.length > 1 ? t.slice(0, -1).join(', ') + ' ' + last + ' ' + t[t.length - 1] : t.join('');
+  }
+
+  /* The text after "Prerequisite:" in a catalog description, up to "Offered:"; "" when there is none. */
+  function prerequisiteText(description) {
+    const m = String(description == null ? '' : description).match(/Prerequisite:\s*(.*?)\s*(?:Offered:|$)/i);
+    return m ? m[1].replace(/\.$/, '') : '';
+  }
+
+  /**
+   * The parts of a catalog prerequisite that S1 checks, each a list of alternatives (course keys, "BIOA 201"): "LING 200;
+   * either LING 201 or ANTH 203" has two parts. As Time Schedule Viz reads them: parts are split at ";" and "and"; a
+   * part is left out when it names another way in ("permission of instructor", "graduate standing" and others in the
+   * word list below) or a course without one of our prefixes ("either BIO A 201 or BIOL 180": the other department may
+   * offer its course, so S1 never flags the part). One addition (Ben, 13 December 2026): "one 200-level ARCHY course"
+   * or "any 200 level ARCHY course" is the alternative "ARCHY 2xx", met by any 200-level ARCHY course.
+   */
+  function prerequisiteParts(text, prefixes) {
+    const ours = prefixMap(prefixes || []);
+    return String(text || '').split(/;|\band\b/).map(function(part) {
+      const found = [];
+      // Level phrases first, blanked out so that the word list below does not see "level" and "course" in them.
+      part = part.replace(/\b(?:[Oo]ne|[Aa]ny|[Aa])\s+([1-5])00[- ]level\s+([A-Z][A-Z&]*(?: [A-Z]{1,2})?)\s+course\b/g, function(all, digit, prefix, at) {
+        found.push({ at: at, key: prefix.replace(/\s+/g, '').toUpperCase() + ' ' + digit + 'xx' });
+        return all.replace(/./g, ' ');
+      });
+      if (/permission|level|standing|equivalent|placement|score|major|consent|minimum|grade|concurrent|instructor|course(?!s?\s+[A-Z])/i.test(part)) return null;
+      const re = /([A-Z][A-Z&]*(?: [A-Z]{1,2})?(?:\/[A-Z][A-Z&]*(?: [A-Z]{1,2})?)*)\s+(\d{3})\b/g;
+      let m;
+      while ((m = re.exec(part)) !== null) {
+        const number = m[2], at = m.index;
+        m[1].split('/').forEach(function(p) { found.push({ at: at, key: p.replace(/\s+/g, '').toUpperCase() + ' ' + number }); });
+      }
+      const keys = found.sort(function(a, b) { return a.at - b.at; }).map(function(f) { return f.key; });
+      if (!keys.length || keys.some(function(k) { return !ours.hasOwnProperty(k.split(' ')[0]); })) return null;
+      return keys.filter(function(k, i) { return keys.indexOf(k) === i; });
+    }).filter(Boolean);
+  }
+
+  /* Whether a prerequisite alternative was offered in a quarter: a course key, or "ARCHY 2xx" for any 200-level ARCHY course. */
+  function alternativeOffered(offer, key, qid) {
+    const level = key.match(/^(\S+) (\d)xx$/);
+    if (!level) return offer.offered(key, qid);
+    return offer.keys().some(function(k) {
+      const p = k.split(' ');
+      return p[0] === level[1] && /^\d{3}$/.test(p[1]) && p[1].charAt(0) === level[2] && offer.offered(k, qid);
+    });
+  }
+
+  /**
+   * The planning tabs that were read. settings.planYears is a list of first calendar years (every prefix's sheet has
+   * those tabs) or { prefix: [years] } (a sheet can lack a tab, and Data Check skips a tab it cannot read); without it,
+   * the years of each prefix's planned rows. covers(prefix, y0) takes a prefix written without spaces ("BIOA");
+   * years lists every year with a tab, in order.
+   */
+  function planTabs(planned, settings) {
+    const tabs = {}, years = {};
+    const add = function(p, y) { const k = String(p).replace(/\s+/g, '').toUpperCase(); (tabs[k] = tabs[k] || {})[Number(y)] = true; years[Number(y)] = true; };
+    const given = settings.planYears;
+    if (Array.isArray(given)) Object.keys(prefixMap(settings.prefixes || [])).forEach(function(p) { given.forEach(function(y) { add(p, y); }); });
+    else if (given && typeof given === 'object') Object.keys(given).forEach(function(p) { (given[p] || []).forEach(function(y) { add(p, y); }); });
+    else planned.forEach(function(c) { if (c.prefix) add(c.prefix, academicY0(c)); });
+    return {
+      covers: function(p, y0) { return !!(tabs[p] && tabs[p][y0]); },
+      years: Object.keys(years).map(Number).sort(function(a, b) { return a - b; })
+    };
+  }
+
+  /**
+   * Which courses were offered in which Autumn, Winter and Spring quarters. A year with a planning tab for the course's
+   * prefix (planTabs) is read from the plan: a row with a three-digit number counts, and so do the courses its
+   * Joint/Withered cell names. An earlier year is read from the Time Schedule history: a course is offered in a quarter
+   * when its lecture sections had students enrolled, as in Time Schedule Viz. settings.history: { rows: Course history
+   * rows [Quarter, Course ID, Lecture sections, Enrolled, Limit], reads: History reads rows [Quarter, Prefix, Read on,
+   * Courses] }. A quarter is known for a prefix when its planning tab was read or the history read it. Course keys and
+   * prefixes are written without spaces ("BIOA 201").
+   */
+  function offerings(planned, settings) {
+    const tabs = planTabs(planned, settings);
+    const plan = {}, hist = {}, read = {}, keys = {};
+    planned.forEach(function(c) {
+      const number = String(c.number == null ? '' : c.number).trim();
+      if (!/^\d{3}$/.test(number) || ['AU', 'WI', 'SP'].indexOf(c.quarter) === -1) return;
+      const y0 = academicY0(c);
+      if (!tabs.covers(String(c.prefix).replace(/\s+/g, '').toUpperCase(), y0)) return;
+      const qid = tsQuarter(c.quarter, c.quarter === 'AU' ? y0 : y0 + 1);
+      [courseKey(c.prefix + ' ' + number)].concat(Object.keys(jointCourseKeys(c.joint))).forEach(function(k) {
+        (plan[qid] = plan[qid] || {})[k] = true;
+        keys[k] = true;
+      });
+    });
+    const history = settings.history || {};
+    const qidOf = function(v) { const q = String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase(); return /^(AUT|WIN|SPR)\d{4}$/.test(q) ? q : ''; };
+    (history.reads || []).forEach(function(r) {
+      const q = qidOf(r[0]), p = String(r[1] == null ? '' : r[1]).replace(/\s+/g, '').toUpperCase();
+      if (q && p) read[q + '|' + p] = true;
+    });
+    (history.rows || []).forEach(function(r) {
+      const q = qidOf(r[0]), k = courseKey(r[1]);
+      if (!q || !/^\S+ \d{3}$/.test(k) || !(Number(r[3]) > 0)) return;
+      (hist[q] = hist[q] || {})[k] = true;
+      keys[k] = true;
+    });
+    const planCovers = function(prefix, qid) { return tabs.covers(prefix, springYear(qid) - 1); };
+    return {
+      known: function(prefix, qid) { return planCovers(prefix, qid) || read[qid + '|' + prefix] === true; },
+      offered: function(key, qid) { const src = planCovers(key.split(' ')[0], qid) ? plan : hist; return !!(src[qid] && src[qid][key]); },
+      keys: function() { return Object.keys(keys); }
+    };
+  }
+
+  /* S1, for every planned course of our prefixes in a year with a planning tab. */
+  function prerequisiteChecks(planned, settings, offer, show) {
+    const out = [];
+    const ours = prefixMap(settings.prefixes || []);
+    const text = {};
+    (settings.genEdRows || []).forEach(function(r) { if (r[0]) text[courseKey(r[0])] = prerequisiteText(r[3]); });
+    const tabs = planTabs(planned, settings);
+    const groups = [], index = {};
+    planned.forEach(function(c) {
+      const number = String(c.number == null ? '' : c.number).trim();
+      if (!/^\d{3}$/.test(number) || ['AU', 'WI', 'SP'].indexOf(c.quarter) === -1) return;
+      const y0 = academicY0(c), k = courseKey(c.prefix + ' ' + number);
+      if (!ours.hasOwnProperty(k.split(' ')[0]) || !tabs.covers(k.split(' ')[0], y0)) return;
+      const qid = tsQuarter(c.quarter, c.quarter === 'AU' ? y0 : y0 + 1);
+      const g = index[qid + '|' + k] || (index[qid + '|' + k] = groups[groups.push({ qid: qid, key: k, ids: [] }) - 1]);
+      if (c.id !== undefined) g.ids.push(c.id);
+    });
+    groups.forEach(function(g) {
+      const parts = prerequisiteParts(text[g.key], settings.prefixes);
+      if (!parts.length) return;
+      const before = awsBefore(g.qid, 3), term = planTerm(g.qid), name = show(g.key);
+      const unknown = {}, gaps = [];
+      parts.forEach(function(part) {
+        if (part.some(function(k) { return before.some(function(q) { return offer.known(k.split(' ')[0], q) && alternativeOffered(offer, k, q); }); })) return;
+        const missing = before.filter(function(q) { return part.some(function(k) { return !offer.known(k.split(' ')[0], q); }); });
+        if (missing.length) missing.forEach(function(q) { unknown[q] = true; });
+        else gaps.push(part.map(show).join(' or '));
+      });
+      if (gaps.length) {
+        out.push({ key: 'S1|' + term + '|' + name, rule: 'S1', level: 'think', quarter: term, subject: name,
+          message: name + ' in ' + term + ': no course offered in ' + listTerms(before, 'or') + ' meets ' + (gaps.length > 1 ? 'its prerequisites ' + gaps.join('; ') : 'its prerequisite ' + gaps[0]) + '.',
+          detail: 'Prerequisite not offered in the three quarters before', value: gaps.join('; '), sections: g.ids, fixes: [] });
+      } else if (Object.keys(unknown).length) {
+        const qs = before.filter(function(q) { return unknown[q]; });
+        out.push({ key: 'S1|' + term + '|' + name + '|not checked', rule: 'S1', level: 'think', quarter: term, subject: name,
+          message: 'The prerequisite of ' + name + ' in ' + term + ' was not checked, because ' + listTerms(qs, 'and') + (qs.length > 1 ? ' are in no planning tab and have' : ' is in no planning tab and has') + ' not been read from the Time Schedule.',
+          detail: 'Not checked: no plan or Time Schedule history for ' + listTerms(qs, 'and'), value: '', sections: g.ids, fixes: [] });
+      }
+    });
+    return out;
+  }
+
+  /**
+   * The rotation calendar of Time Schedule Viz (rotBuild), with the plan's Spring quarter in place of its selected
+   * quarter: the eight academic years ending with the plan year (planY0, a first calendar year). Courses: the catalog
+   * courses of our prefixes and every course offered in those years, below the 500 level, without numbers ending in 99
+   * or "Honors" in the catalog title. Returns { a0, quarters, ready: { prefix: true|false }, courses: { key: { years,
+   * quarters, max, cycle, exp, status } } }; status is 'now' (offered in the plan year), 'over' (expected by the plan
+   * year or earlier, and not offered), 'later', or 'none' (no regular cycle).
+   */
+  function rotation(offer, settings, planY0) {
+    const a0 = planY0 + 1, quarters = awsQuarters(a0 - 7, a0);
+    const ours = prefixMap(settings.prefixes || []);
+    const ready = {};
+    Object.keys(ours).forEach(function(p) { ready[p] = quarters.every(function(q) { return offer.known(p, q); }); });
+    const title = {}, keys = {};
+    (settings.genEdRows || []).forEach(function(r) { if (r[0]) { const k = courseKey(r[0]); title[k] = String(r[4] == null ? '' : r[4]); keys[k] = true; } });
+    offer.keys().forEach(function(k) { if (quarters.some(function(q) { return offer.offered(k, q); })) keys[k] = true; });
+    const courses = {};
+    Object.keys(keys).sort().forEach(function(k) {
+      const p = k.split(' ')[0], n = k.split(' ')[1];
+      if (!ours.hasOwnProperty(p) || !(Number(n) < 500) || /99$/.test(n) || /HONORS/i.test(title[k] || '')) return;
+      const qs = quarters.filter(function(q) { return offer.offered(k, q); });
+      const years = qs.map(springYear).filter(function(y, i, a) { return a.indexOf(y) === i; });
+      const gaps = years.slice(1).map(function(y, i) { return y - years[i]; });
+      let max = null, cycle;
+      if (years.length >= 3) {
+        const mx = Math.max.apply(null, gaps), mn = Math.min.apply(null, gaps);
+        if (mx === 1) { max = 1; cycle = 'Every year'; }
+        else if (mx - mn <= 1) { max = mx; cycle = 'Every ' + (mn === mx ? mx : mn + ' to ' + mx) + ' years'; }
+        else cycle = 'Irregular';
+      } else cycle = years.length === 2 ? 'Two years only' : years.length === 1 ? 'One year only' : 'Not offered in these years';
+      const last = years[years.length - 1];
+      let status = 'none', exp = null;
+      if (max) {
+        exp = last + max;
+        status = last === a0 ? 'now' : exp <= a0 ? 'over' : 'later';
+      }
+      courses[k] = { years: years, quarters: qs, max: max, cycle: cycle, exp: exp, status: status };
+    });
+    return { a0: a0, quarters: quarters, ready: ready, courses: courses };
+  }
+
+  /* S4 and S5 for the plan year, from the rotation calendar. */
+  function rotationChecks(rot, settings, show) {
+    const out = [];
+    const plan = yearLabel(rot.a0);
+    const catalog = {};
+    (settings.genEdRows || []).forEach(function(r) { if (r[0]) catalog[courseKey(r[0])] = true; });
+    const notReady = Object.keys(rot.ready).filter(function(p) { return !rot.ready[p]; });
+    if (notReady.length) {
+      const names = notReady.map(show);
+      const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+      [['S4', 'Rotation'], ['S5', 'Courses not offered for three years']].forEach(function(x) {
+        out.push({ key: x[0] + '|' + plan + '|not checked', rule: x[0], level: 'think', quarter: plan, subject: who,
+          message: x[1] + ' could not be checked for ' + who + ', because some Autumn, Winter or Spring quarters from ' + planTerm(rot.quarters[0]) + ' are in no planning tab and have not been read from the Time Schedule.',
+          detail: 'Not checked: Time Schedule history incomplete for ' + who, value: '', sections: [], fixes: [] });
+      });
+    }
+    Object.keys(rot.courses).forEach(function(k) {
+      const c = rot.courses[k], name = show(k);
+      if (!rot.ready[k.split(' ')[0]]) return;
+      if (c.status === 'over') {
+        out.push({ key: 'S4|' + plan + '|' + name, rule: 'S4', level: 'think', quarter: plan, subject: name,
+          message: name + ' was offered in ' + c.years.map(yearLabel).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (' + c.cycle.toLowerCase() + ') and was expected by ' + yearLabel(c.exp) + ', but it is not in the ' + plan + ' plan.',
+          detail: 'Rotation overdue: expected by ' + yearLabel(c.exp), value: c.cycle, sections: [], fixes: [] });
+      }
+      // S5: Time Schedule Viz's "Not offered", with the plan's Spring as the selected quarter.
+      if (!catalog[k]) return;
+      const last = c.quarters[c.quarters.length - 1];
+      if (last && quarterTime(last) > rot.a0 - 3 + 0.2) return;
+      out.push({ key: 'S5|' + plan + '|' + name, rule: 'S5', level: 'think', quarter: plan, subject: name,
+        message: name + ' is in the catalog but ' + (last ? 'was last offered in ' + planTerm(last) : 'has not been offered since at least ' + planTerm(rot.quarters[0])) + ', and it is not in the ' + plan + ' plan.',
+        detail: 'Not offered for three years', value: last ? planTerm(last) : '', sections: [], fixes: [] });
+    });
+    return out;
+  }
+
+  /**
+   * S1, S4 and S5. planned: every course row of the years with planning tabs (id, quarter, year or y0, prefix, number,
+   * joint). settings: { prefixes, planYears (as planTabs reads it), planY0 (the year S4 and S5 look
+   * from; the latest plan year by default), genEdRows (Ref_GenEd rows [Course ID, Gen Ed, W, Description, Title]),
+   * history ({ rows, reads }, as offerings reads them) }.
+   */
+  function sequenceChecks(planned, settings) {
+    const offer = offerings(planned, settings);
+    const names = prefixMap(settings.prefixes || []);
+    /* "BIOA 201" -> "BIO A 201", "BIOA" -> "BIO A", and "ARCHY 2xx" -> "any 200-level ARCHY course". */
+    const show = function(k) {
+      const parts = k.split(' '), prefix = names[parts[0]] || parts[0];
+      if (/^\dxx$/.test(parts[1] || '')) return 'any ' + parts[1].charAt(0) + '00-level ' + prefix + ' course';
+      return prefix + (parts[1] ? ' ' + parts[1] : '');
+    };
+    const years = planTabs(planned, settings).years;
+    const planY0 = settings.planY0 != null ? Number(settings.planY0) : years.length ? years[years.length - 1] : NaN;
+    let out = prerequisiteChecks(planned, settings, offer, show);
+    if (!isNaN(planY0)) out = out.concat(rotationChecks(rotation(offer, settings, planY0), settings, show));
+    return out;
+  }
+
+  /* The rotation calendar for the tests and the planner's card details. */
+  function rotationCalendar(planned, settings, planY0) { return rotation(offerings(planned, settings), settings, planY0); }
+
   return {
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
+    sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
     optionIndex: optionIndex, instructorNames: instructorNames,
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: jointCourseKeys, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
