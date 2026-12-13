@@ -196,8 +196,24 @@ assert.strictEqual(S('TA_QUARTERS_'), 'Dashboard!B23', 'TA needs uses the Studen
   const tot = plain(S('readerTotals_')());
   assert.deepStrictEqual(Object.keys(tot), ['J1', 'J2', 'M1', 'M2', 'P1', 'P2'], 'three totals tables, title above formula');
   assert(/GROUP BY A /.test(tot.J2) && /GROUP BY C /.test(tot.M2) && /GROUP BY C PIVOT A/.test(tot.P2), 'totals by quarter, by prefix, by prefix and quarter');
-  for (const a of ['J2', 'M2', 'P2']) assert(tot[a].startsWith('=IFNA(QUERY($A$2:$H, "') && tot[a].includes('SUM(H)'), a + ' sums # Readers from A2:H');
+  for (const a of ['J2', 'M2', 'P2']) {
+    assert(tot[a].startsWith('=IF(SUM($H$2:$H) = 0, "None", IFNA(QUERY($A$2:$H, "') && tot[a].includes('SUM(H)'), a + ' sums # Readers from A2:H');
+    assert.strictEqual((tot[a].match(/\(/g) || []).length, (tot[a].match(/\)/g) || []).length, a + ' brackets balance');
+  }
   assert.deepStrictEqual(plain(S('OLD_READERS_COLS_')), { first: 18, last: 24 }, 'the old readers list area R to X is cleared');
+  // forAdmin tabs: only the layout before # Readers (Enrollment in M) gets a new column, so a second run adds none.
+  const adm = plain(S('ADMIN_HEADINGS_'));
+  assert.strictEqual(adm[11], '# Readers', 'ADMIN_HEADINGS_ puts # Readers in M (written from B)');
+  const oldRow1 = [''].concat(adm.filter(h => h !== '# Readers'));
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')(oldRow1), true, 'old forAdmin layout: Enrollment in M');
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')([''].concat(adm)), false, 'new forAdmin layout: # Readers in M');
+  assert.strictEqual(S('forAdminNeedsReadersColumn_')([]), false, 'a blank new tab gets no column');
+  // Times read as Dates where the cell is formatted as a time, as day fractions where it is not.
+  const mins = S('getMinutesFromMidnight_');
+  assert.strictEqual(mins(0.5625), 810, '0.5625 of a day is 1:30 PM');
+  assert.strictEqual(mins(0.6388888888905058), 920, '0.63888... is 3:20 PM, rounded to the minute');
+  assert.strictEqual(mins({ getHours: () => 13, getMinutes: () => 30 }), 810, 'a Date still reads by hours and minutes');
+  for (const v of [0, 1, 830, '', 'X', null]) assert.strictEqual(mins(v), null, JSON.stringify(v) + ' is not a time');
 }
 // Entry rules (PlanningRules.gs), run on a fake tab: every rule lands on the column PLAN_COLS_ names.
 {
@@ -690,7 +706,8 @@ console.log('Schedule dashboard: 8 checks pass');
   vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{ prefix: "ANTH", sheetId: "' + 'x'.repeat(40) + '", catalogUrl: "" }];', ctx);
   const roomsRead = plain(S('planningRooms_')(fakeSs));
   vm.runInContext('settingsCache_ = null', ctx);
-  assert.deepStrictEqual(roomsRead, { 'AU|2026|ANTH|330|A': 'DEN 403', 'WI|2027|ANTH|331|A': 'SMI 102' }, 'assigned room first, then the request; blank rows left out: ' + JSON.stringify(roomsRead));
+  assert.deepStrictEqual(roomsRead, { 'AU|2026|ANTH|330|A': { room: 'DEN 403', requested: true }, 'WI|2027|ANTH|331|A': { room: 'SMI 102', requested: false } },
+    'assigned room first, then the request (marked requested); blank rows left out: ' + JSON.stringify(roomsRead));
   // A tab without # Readers in L: rooms are not read (the room columns would be one place off).
   planVals[0] = planHead.slice(0, 11).concat(planHead.slice(12));
   vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{ prefix: "ANTH", sheetId: "' + 'x'.repeat(40) + '", catalogUrl: "" }];', ctx);
@@ -699,7 +716,7 @@ console.log('Schedule dashboard: 8 checks pass');
   planVals[0] = planHead;
   ctx.SpreadsheetApp = savedApp;
   // End to end: ANTH 330 (M/Th, a day-pattern violation in a general classroom) is exempt in DEN 403.
-  vm.runInContext('var planningRoomsSaved_ = planningRooms_; planningRooms_ = function() { return { "AU|2026|ANTH|330|A": "DEN 403" }; };', ctx);
+  vm.runInContext('var planningRoomsSaved_ = planningRooms_; planningRooms_ = function() { return { "AU|2026|ANTH|330|A": { room: "DEN 403", requested: false } }; };', ctx);
   vm.runInContext('settingsCache_ = null', ctx);
   S('runScheduleChecks')();
   vm.runInContext('planningRooms_ = planningRoomsSaved_;', ctx);
@@ -1065,7 +1082,10 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
     if (n === 'Ref_Options') return { getDataRange: () => ({ getValues: () => [['Course ID', 'Option', 'Core', 'Reqd', 'Aprvd']].concat(optionRows) }) };
     return n === 'Conflict Report' ? report : null;
   } }) };
-  ctx.__rooms = g.rooms; ctx.__exempt = g.exemptRooms; ctx.__captured = null;
+  // The fixture's rooms predate requested rooms: they count as assigned, except one marked requested to check it reaches the engine.
+  const roomKeys = Object.keys(g.rooms), askedKey = roomKeys[0];
+  ctx.__rooms = Object.fromEntries(roomKeys.map(k => [k, { room: g.rooms[k], requested: k === askedKey }]));
+  ctx.__exempt = g.exemptRooms; ctx.__captured = null;
   vm.runInContext('settingsCache_ = JSON.parse(JSON.stringify(DEFAULT_SETTINGS_)); settingsCache_.prefixes = [{prefix:"ANTH"},{prefix:"ARCHY"},{prefix:"BIO A"}];' +
     'settingsCache_.exemptRooms = __exempt; var planningRoomsKept_ = planningRooms_; planningRooms_ = function() { return __rooms; };' +
     // Keep the sections the Conflict Report hands the engine, to run them again in a fresh context below.
@@ -1073,6 +1093,12 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   S('runScheduleChecks')();
   vm.runInContext('planningRooms_ = planningRoomsKept_; rules_ = rulesKept_; settingsCache_ = null;', ctx);
   ctx.SpreadsheetApp = savedApp;
+  // The Conflict Report passes a requested room to the engine as roomRequested.
+  const askedParts = askedKey.split('|').slice(0, 4).join('|');
+  const askedSecs = ctx.__captured.filter(c => c.roomRequested === true);
+  assert(askedSecs.length >= 1 && askedSecs.every(c => [c.quarter, c.year, c.prefix, c.number].join('|') === askedParts && c.room === g.rooms[askedKey]),
+    'roomRequested marks the requested room only: ' + askedSecs.map(c => c.id).join(', '));
+  assert(ctx.__captured.some(c => c.room && c.roomRequested === false), 'assigned rooms have roomRequested false');
   const isO2 = r => r[0] === 'Upper-Level Overlap';
   const oldRows = golden.expected.conflictReport, newRows = plain(out);
   assert.deepStrictEqual(newRows.filter(r => !isO2(r)), oldRows.filter(r => !isO2(r)), 'Conflict Report: every row but O2 unchanged, in the same order');
@@ -1108,10 +1134,10 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   assert.deepStrictEqual(plain(engine.repeats(dcSections)), plain(R().repeats(dcSections)), 'repeats: same results in a fresh context');
 
   // Results: levels from the rulebook, one plain sentence each, and a key that names each Conflict Report result once.
-  const levels = { P1: 'must', P2: 'must', P3: 'think', O1: 'think', O2: 'think', O3: 'think', O4: 'must', L1: 'think', L2: 'must', S2: 'think', S3: 'think' };
+  const levels = { P1: 'must', P2: 'must', P3: 'think', O1: 'think', O2: 'think', O3: 'think', O5: 'must', L1: 'think', L2: 'must', S2: 'think', S3: 'think' };
   const all = server.concat(plain(R().linkedCourses(dcSections, g.prefixes)), plain(R().repeats(dcSections)));
   for (const r of all) {
-    if (r.rule === 'O5') assert(r.level === (/^Same instructor/.test(r.detail) ? 'must' : 'think'), 'O5 is must-fix for a named instructor, think-about-it for none');
+    if (r.rule === 'O4') assert(r.level === (/requested/.test(r.detail) ? 'think' : 'must'), 'O4 is must-fix for assigned rooms, think-about-it for a requested one');
     else assert.strictEqual(r.level, levels[r.rule], r.rule + ' is ' + levels[r.rule]);
     assert(/^[A-Z].*\.$/.test(r.message) && !/undefined|null|NaN/.test(r.message), 'a plain sentence: ' + r.message);
     assert(Array.isArray(r.fixes) && (r.sections.length >= 1 || /not checked/.test(r.key)), r.key + ' names its sections');
@@ -1125,6 +1151,36 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   assert(server.some(r => r.rule === 'O2' && /^[A-Z ]+ \d{3} and [A-Z ]+ \d{3} meet at the same time, and both are required in the [A-Za-z, ]+ options?\.$/.test(r.message)), 'O2 message names both courses and the option');
 }
 console.log('Rule engine: Conflict Report and Data Check rows match the pre-engine output; Rules.gs runs alone; levels and messages: all checks pass');
+
+// Google removes // comments from a page's scripts when it serves them. It skips quoted strings but not template literals,
+// so a // inside a template literal cuts the line and the script no longer runs (the student page stopped at "Syncing").
+for (const f of ['Index.html', 'ScheduleDashboard.html', 'SetupForm.html']) {
+  const src = pageScript(f).replace(/^\s*\/\/.*$/gm, '');
+  const ticks = (src.match(/`/g) || []).length;
+  assert.strictEqual(ticks % 2, 0, f + ': template literals are balanced');
+  for (const t of src.match(/`[^`]*`/g) || []) assert(!t.includes('//'), f + ': no // inside a template literal: ' + t.slice(0, 80));
+}
+console.log('Page scripts survive comment stripping: all checks pass');
+
+// The Sheets API leaves out empty cells at the end of a row. A row with only a prefix, or a block whose last rows are short,
+// must not stop the student page's course list (the TEST copy failed with "reading 'trim'").
+{
+  const getCourseData = vm.runInContext('getCourseData_', ctx);
+  const batch = {
+    'Current and Next Academic Year': [
+      ['', 'Quarter', 'Year', 'Prefix', 'Course #', 'Title', 'Instructor', '', '', '', '', 'Quarter', 'Year', 'Prefix', 'Course #', 'Title', 'Instructor'],
+      ['', 'AU', '2026', 'ANTH', '203', 'Intro', 'Rivera', '', '', '', '', 'AU', '2027', 'ANTH'],
+      ['', 'WI', '2027', 'ANTH'],
+      ['', 'SP', '2027', 'ARCHY', '205'],
+      [''],
+    ],
+    'Ref_GenEd': [['Course']], 'Ref_Options': [['Course']],
+  };
+  const courses = plain(getCourseData({}, batch));
+  assert.deepStrictEqual(courses.map(c => [c.quarter, c.year, c.prefix, c.courseNum, c.title, c.instructor]),
+    [['AU', '2026', 'ANTH', '203', 'Intro', 'Rivera'], ['SP', '2027', 'ARCHY', '205', '', '']], 'short rows: placeholders skipped, missing cells empty');
+}
+console.log('Student course list reads short rows: all checks pass');
 
 // ---------- New rules in the engine: O2 by major option, O3, O4, O5, C1, C2 (course-planner/RULEBOOK.md) ----------
 {
@@ -1149,15 +1205,24 @@ console.log('Rule engine: Conflict Report and Data Check rows match the pre-engi
   // O4: a shared room is must-fix; unknown rooms never match; joint partners meeting together share a room on purpose.
   res = only(run([sec(1, 'ANTH 301', { rooms: ['DEN 403'] }), sec(2, 'ARCHY 304', { rooms: ['SMI 102', 'DEN 403'], instructor: 'Lee' })]), 'O4');
   assert.deepStrictEqual(res.map(r => [r.level, r.value]), [['must', 'DEN 403']], 'O4 in DEN 403');
+  // O4 with a requested room (none assigned yet) is think-about-it, whether one or both sections only requested it.
+  res = only(run([sec(1, 'ANTH 301', { rooms: ['DEN 403'] }), sec(2, 'ARCHY 304', { rooms: ['DEN 403'], roomRequested: true, instructor: 'Lee' })]), 'O4');
+  assert.deepStrictEqual(res.map(r => [r.level, r.value, r.detail, r.message]), [['think', 'DEN 403', 'Same room, requested: DEN 403',
+    'ANTH 301 and ARCHY 304 are both in DEN 403 at the same time, but ARCHY 304 has only requested it.']], 'O4: one room requested');
+  res = only(run([sec(1, 'ANTH 301', { rooms: ['DEN 403'], roomRequested: true }), sec(2, 'ARCHY 304', { rooms: ['DEN 403'], roomRequested: true, instructor: 'Lee' })]), 'O4');
+  assert.deepStrictEqual(res.map(r => [r.level, r.message]), [['think',
+    'ANTH 301 and ARCHY 304 have both requested DEN 403 at the same time, and neither has a room assigned yet.']], 'O4: both rooms requested');
+  res = only(run([sec(1, 'ANTH 301', { rooms: ['DEN 403'], roomRequested: false }), sec(2, 'ARCHY 304', { rooms: ['DEN 403'], instructor: 'Lee' })]), 'O4');
+  assert.deepStrictEqual(res.map(r => r.level), ['must'], 'O4: roomRequested false or missing counts as assigned');
   assert.strictEqual(only(run([sec(1, 'ANTH 301'), sec(2, 'ARCHY 304', { instructor: 'Lee' })]), 'O4').length, 0, 'O4: no rooms known');
   assert.strictEqual(only(run([sec(1, 'ANTH 469', { rooms: ['DEN 403'], joint: 'jointly with ARCHY 469' }), sec(2, 'ARCHY 469', { rooms: ['DEN 403'] })]), 'O4').length, 0, 'O4: joint partners');
   assert.deepStrictEqual(plain(S('parseRooms_')('GA assign')), [], 'an unrecognised room cell names no room');
-  // O5: the same named instructor is must-fix; neither named is think-about-it; one named and one TBA is nothing.
+  // O5: the same named instructor is must-fix; neither named, or one named and one TBA, is nothing.
   assert.deepStrictEqual(plain(E.instructorNames('Smith / J. Jones and TBA')), ['smith', 'j jones'], 'instructor names split, TBA dropped');
   res = only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 303', { instructor: 'smith/Jones' })]), 'O5');
   assert.deepStrictEqual(res.map(r => [r.level, r.value]), [['must', 'Smith']], 'O5: Smith teaches both');
-  res = only(run([sec(1, 'ANTH 301', { instructor: 'TBA' }), sec(2, 'ANTH 303', { instructor: '' })]), 'O5');
-  assert.deepStrictEqual(res.map(r => r.level), ['think'], 'O5: neither named');
+  assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'TBA' }), sec(2, 'ANTH 303', { instructor: '' })]), 'O5').length, 0, 'O5: neither named');
+  assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Staff' }), sec(2, 'ANTH 303', { instructor: 'TBD' })]), 'O5').length, 0, 'O5: Staff and TBD');
   assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 303', { instructor: 'Staff' })]), 'O5').length, 0, 'O5: one named, one not');
   assert.strictEqual(only(run([sec(1, 'ANTH 301', { instructor: 'Smith' }), sec(2, 'ANTH 301', { instructor: 'Smith' })]), 'O5').length, 0, 'O5: two sections of one course');
 

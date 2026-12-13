@@ -63,7 +63,8 @@ function runScheduleChecks() {
       // Skip empty rows or rows without a valid course number/start time
       if (!prefix || isNaN(courseNum) || !row[colIdx.start]) continue; 
 
-      const room = rooms[roomKey_(quarter, year, prefix, courseNum, colIdx.section > -1 ? row[colIdx.section] : "")] || "";
+      const found = rooms[roomKey_(quarter, year, prefix, courseNum, colIdx.section > -1 ? row[colIdx.section] : "")] || { room: "", requested: false };
+      const room = found.room;
       sections.push({
         id: sheetName + "!" + (i + 1),
         quarter: quarter,
@@ -78,6 +79,7 @@ function runScheduleChecks() {
         seats: colIdx.enrollment > -1 ? seatCount_(row[colIdx.enrollment]) : null,
         room: room,
         rooms: parseRooms_(room).map(function(r) { return r.building + " " + r.room; }),
+        roomRequested: found.requested,
         instructor: colIdx.instructor > -1 ? String(row[colIdx.instructor] == null ? "" : row[colIdx.instructor]) : "",
         exempt: isExemptRoom_(room, exemptRooms),
         ref: { tab: sheetName, rowNum: i + 1 }
@@ -87,7 +89,7 @@ function runScheduleChecks() {
 
   // ==========================================
   // 2. RUN THE CHECKS (Rules.gs): block schedule and day patterns (P1, P2), overlaps (O1, O2), the 12% hour limit (P3).
-  // The engine also checks O3 to O5, which this report does not list (yet); see CONFLICT_REPORT_TYPES_.
+  // The engine also checks O3 to O5, which only the course planner will show (Ben, 13 December 2026); see CONFLICT_REPORT_TYPES_.
   // ==========================================
   rules_().scheduleChecks(sections, { options: refTabRows_(ss, "Ref_Options") }).forEach(function(r) {
     if (CONFLICT_REPORT_TYPES_[r.rule]) report.push([CONFLICT_REPORT_TYPES_[r.rule], r.quarter, r.subject, r.detail]);
@@ -141,6 +143,8 @@ function getMinutesFromMidnight_(dateObj) {
   if (!dateObj) return null;
   // If it's a string, attempt basic parsing (fallback)
   if (typeof dateObj === 'string') return null; 
+  // A time in a cell not formatted as a time reads as a fraction of a day (0.5625 is 1:30 PM).
+  if (typeof dateObj === 'number') return dateObj > 0 && dateObj < 1 ? Math.round(dateObj * 1440) : null;
   if (typeof dateObj.getHours !== 'function') return null;
   
   return (dateObj.getHours() * 60) + dateObj.getMinutes();
@@ -160,7 +164,8 @@ function roomKey_(quarter, year, prefix, num, section) {
  * Rooms by roomKey_, read from each planning sheet's tab for each Dashboard year: the first column from U on whose
  * heading mentions "room" (such as "Assigned Room" or "Room Assigned", but not a request, attribute or final-exam
  * column), or, when that cell is blank, the first column whose heading mentions both "room" and "request" (so a
- * requested DEN 403 counts before the room is assigned). Rows without a room are left out.
+ * requested DEN 403 counts before the room is assigned). Each value is { room, requested }; requested is true when the
+ * room comes from the request column. Rows without a room are left out.
  */
 function planningRooms_(ss) {
   const src = planningSources_(ss);
@@ -179,8 +184,9 @@ function planningRooms_(ss) {
       for (let i = 1; i < vals.length; i++) {
         const v = vals[i];
         const key = roomKey_(v[1], v[2], v[3], v[4], v[5]);
-        const room = (assigned > -1 ? String(v[assigned] || "").trim() : "") || (req > -1 ? String(v[req] || "").trim() : "");
-        if (key && room) map[key] = room;
+        const given = assigned > -1 ? String(v[assigned] || "").trim() : "";
+        const asked = req > -1 ? String(v[req] || "").trim() : "";
+        if (key && (given || asked)) map[key] = { room: given || asked, requested: !given };
       }
     });
   });
