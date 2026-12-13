@@ -1273,13 +1273,28 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   const five = [['Course ID', 'Gen Ed', 'W', 'Description', 'Title']].concat(catalog);
   assert.deepStrictEqual(plain(S('getGenEdMap_')(null, { Ref_GenEd: five })), plain(S('getGenEdMap_')(null, { Ref_GenEd: four })), 'the forecast Gen Ed map is the same with the Title column');
 
-  // Prerequisites: the same parts as Time Schedule Viz for all 80 catalog texts.
+  // Prerequisites: the same parts as Time Schedule Viz for all 80 catalog texts, apart from the parts that name a level
+  // ("one 200-level ARCHY course"), which S1 checks and Time Schedule Viz leaves out (Ben, 13 December 2026).
   assert.strictEqual(golden.prerequisites.length, 80, '80 catalog prerequisites');
+  const isLevel = k => /^\S+ \dxx$/.test(k), withLevel = [];
   golden.prerequisites.forEach(p => {
     assert.strictEqual(E.prerequisiteText(catalog.find(r => r[0] === p.id)[3]), p.text, 'prerequisite text of ' + p.id);
-    assert.deepStrictEqual(plain(E.prerequisiteParts(p.text, ours)).map(part => part.map(spaced)), p.parts, 'prerequisite parts of ' + p.id + ': ' + p.text);
+    const parts = plain(E.prerequisiteParts(p.text, ours));
+    assert.deepStrictEqual(parts.filter(part => !part.some(isLevel)).map(part => part.map(spaced)), p.parts, 'prerequisite parts of ' + p.id + ': ' + p.text);
+    if (parts.some(part => part.some(isLevel))) withLevel.push(p.id);
+    if (p.parts.length || parts.length) assert(parts.length, 'S1 checks ' + p.id);
   });
-  assert.strictEqual(golden.prerequisites.filter(p => p.parts.length).length, 24, 'S1 checks 24 of the 80');
+  assert.strictEqual(golden.prerequisites.filter(p => p.parts.length).length, 24, 'Time Schedule Viz checks 24 of the 80');
+  assert.deepStrictEqual(withLevel, ['ANTH 361', 'ANTH 371', 'ANTH 373', 'ANTH 412', 'ANTH 423', 'ANTH 437', 'ANTH 442', 'ANTH 458', 'ARCHY 304', 'ARCHY 319',
+    'ARCHY 325', 'ARCHY 372', 'ARCHY 373', 'ARCHY 377', 'ARCHY 403', 'ARCHY 450', 'ARCHY 459', 'ARCHY 465', 'ARCHY 469', 'ARCHY 472', 'ARCHY 473', 'ARCHY 480',
+    'ARCHY 484', 'ARCHY 510'], 'the 24 prerequisites with a level part');
+  assert.strictEqual(golden.prerequisites.filter(p => E.prerequisiteParts(p.text, ours).length).length, 48, 'S1 checks 48 of the 80');
+  assert.deepStrictEqual(plain(E.prerequisiteParts('either BIO A 201, ARCHY 205, or one 200-level ANTH course', ours)), [['BIOA 201', 'ARCHY 205', 'ANTH 2xx']], 'ANTH 458: a level among alternatives, in order');
+  assert.deepStrictEqual(plain(E.prerequisiteParts('any 200 level ARCHY course', ours)), [['ARCHY 2xx']], '"any 200 level", without the hyphen');
+  for (const t of ['either one 200-level ANTH course or LING 203', 'either one 200-level ANTH course or one AAS/AES course', 'one 200-level CHEM course', 'upper-level graduate standing'])
+    assert.deepStrictEqual(plain(E.prerequisiteParts(t, ours)), [], 'left out: ' + t);
+  // Another department's course as an alternative: S1 never flags the part, since that department may offer it (Ben, 13 December 2026).
+  assert.deepStrictEqual(plain(E.prerequisiteParts('either BIO A 201 or BIOL 180', ours)), [], 'a part with BIOL 180 is left out');
   // In the catalog, "permission" comes with "instructor"; a part that names only permission is left out too.
   assert.deepStrictEqual(plain(E.prerequisiteParts('ARCHY 205 or permission of the department', ours)), [], 'a part with another way in is left out');
   assert.deepStrictEqual(plain(E.prerequisiteParts('ARCHY 205 or BIO A 201', ours)), [['ARCHY 205', 'BIOA 201']], 'alternatives, with BIO A written BIOA');
@@ -1326,7 +1341,19 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   assert.deepStrictEqual(s1([row(1, 'WI', 2028, 'ARCHY 299'), row(2, 'WI', 2028, 'ARCHY 205')]), s1([row(1, 'WI', 2028, 'ARCHY 299')]).map(r => Object.assign(r, { sections: [1] })), 'S1: the same quarter does not count');
   assert.deepStrictEqual(s1([row(1, 'SP', 2028, 'BIO A 420')]).map(r => r.value), ['ANTH 215'], 'S1: BIO A 420 needs ANTH 215');
   assert.deepStrictEqual(s1([row(1, 'SP', 2028, 'BIO A 420'), row(2, 'AU', 2027, 'BIO A 215', 'jointly with ANTH 215')]), [], 'S1: a joint listing in the plan offers ANTH 215');
-  assert.deepStrictEqual(s1([row(1, 'AU', 2027, 'ARCHY 304')]), [], 'S1: "one 200-level ARCHY course" is not checked');
+  // "one 200-level ARCHY course": any 200-level ARCHY course in the three quarters before. Other courses in these plans have
+  // prerequisites of their own, so the checks below look at the course under test only.
+  const s1of = (name, planned) => s1(planned).filter(r => r.subject === name);
+  res = s1of('ARCHY 304', [row(1, 'AU', 2027, 'ARCHY 304')]);
+  assert.deepStrictEqual(res.map(r => [r.key, r.value]), [['S1|AU 2027|ARCHY 304', 'any 200-level ARCHY course']], 'S1: ARCHY 304 without a 200-level ARCHY course');
+  assert.strictEqual(res[0].message, 'ARCHY 304 in AU 2027: no course offered in AU 2026, WI 2027 or SP 2027 meets its prerequisite any 200-level ARCHY course.', 'S1 level message');
+  assert.deepStrictEqual(s1of('ARCHY 304', [row(1, 'AU', 2027, 'ARCHY 304'), row(2, 'WI', 2027, 'ARCHY 299')]), [], 'S1: ARCHY 299 in WI 2027 is a 200-level ARCHY course');
+  for (const [q, y, other] of [['AU', 2027, 'ARCHY 205'], ['WI', 2027, 'ARCHY 305'], ['WI', 2027, 'ANTH 205'], ['WI', 2027, 'ARCHY 105']])
+    assert.deepStrictEqual(s1of('ARCHY 304', [row(1, 'AU', 2027, 'ARCHY 304'), row(2, q, y, other)]).map(r => r.key), ['S1|AU 2027|ARCHY 304'], 'S1: ' + other + ' in ' + q + ' ' + y + ' does not meet it');
+  assert.deepStrictEqual(s1of('ANTH 458', [row(1, 'AU', 2027, 'ANTH 458'), row(2, 'SP', 2027, 'ANTH 210')]), [], 'S1: ANTH 458 met by a 200-level ANTH course');
+  assert.deepStrictEqual(s1of('ANTH 458', [row(1, 'AU', 2027, 'ANTH 458')]).map(r => r.value), ['BIO A 201 or ARCHY 205 or any 200-level ANTH course'], 'S1: ANTH 458 names all three');
+  assert.deepStrictEqual(s1of('ARCHY 304', [row(1, 'AU', 2027, 'ARCHY 304'), row(2, 'SP', 2027, 'ANTH 299', 'jointly with ARCHY 299')]), [], 'S1: a joint listing counts for the level');
+  assert.deepStrictEqual(s1([row(1, 'SP', 2028, 'BIO A 355')]), [], 'S1: BIO A 355 ("either BIO A 201 or BIOL 180") is never flagged');
   assert.deepStrictEqual(s1([row(1, 'AU', 2027, 'ANTH 566')]).map(r => r.value), ['ANTH 565'], 'S1 checks 500-level courses too');
   // Before the plan years, the history decides; a quarter neither covers makes S1 say it was not checked.
   const early = [row(1, 'AU', 2026, 'ARCHY 299')];
@@ -1336,6 +1363,9 @@ console.log('New rules O2 (by option), O3, O4, O5, C1, C2: all checks pass');
   const reads = ['AUT2025', 'WIN2026', 'SPR2026'].map(q => [q, 'ARCHY', '2026-12-13', 3]);
   assert.deepStrictEqual(s1(early, { history: { rows: [['WIN2026', 'ARCHY 205', 1, 41, 50]], reads } }), [], 'S1: ARCHY 205 in the WIN 2026 history');
   assert.deepStrictEqual(s1(early, { history: { rows: [['WIN2026', 'ARCHY 205', 1, 0, 50]], reads } }).map(r => r.key), ['S1|AU 2026|ARCHY 299'], 'S1: a section with no students was not offered');
+  const early304 = [row(1, 'AU', 2026, 'ARCHY 304')];
+  assert.deepStrictEqual(s1(early304, { history: { rows: [['WIN2026', 'ARCHY 270', 1, 12, 20]], reads } }), [], 'S1: a 200-level ARCHY course in the history');
+  assert.deepStrictEqual(s1(early304, { history: { rows: [['WIN2026', 'ARCHY 370', 1, 12, 20]], reads } }).map(r => r.key), ['S1|AU 2026|ARCHY 304'], 'S1: a 300-level course in the history does not count');
 
   // S4 and S5 by hand, for the 2027-28 plan: ANTH 469 every other year until SP 2025; ANTH 371 last in WI 2025 and
   // ANTH 373 last in SP 2025 (the cut-off is Winter three years before SP 2028); ANTH 101 in the plan.

@@ -569,22 +569,41 @@ function planRules_() {
   /**
    * The parts of a catalog prerequisite that S1 checks, each a list of alternatives (course keys, "BIOA 201"): "LING 200;
    * either LING 201 or ANTH 203" has two parts. As Time Schedule Viz reads them: parts are split at ";" and "and"; a
-   * part is left out when it names another way in ("permission of instructor", "one 200-level ARCHY course", "graduate
-   * standing" and others in the word list below) or a course without one of our prefixes.
+   * part is left out when it names another way in ("permission of instructor", "graduate standing" and others in the
+   * word list below) or a course without one of our prefixes ("either BIO A 201 or BIOL 180": the other department may
+   * offer its course, so S1 never flags the part). One addition (Ben, 13 December 2026): "one 200-level ARCHY course"
+   * or "any 200 level ARCHY course" is the alternative "ARCHY 2xx", met by any 200-level ARCHY course.
    */
   function prerequisiteParts(text, prefixes) {
     const ours = prefixMap(prefixes || []);
     return String(text || '').split(/;|\band\b/).map(function(part) {
+      const found = [];
+      // Level phrases first, blanked out so that the word list below does not see "level" and "course" in them.
+      part = part.replace(/\b(?:[Oo]ne|[Aa]ny|[Aa])\s+([1-5])00[- ]level\s+([A-Z][A-Z&]*(?: [A-Z]{1,2})?)\s+course\b/g, function(all, digit, prefix, at) {
+        found.push({ at: at, key: prefix.replace(/\s+/g, '').toUpperCase() + ' ' + digit + 'xx' });
+        return all.replace(/./g, ' ');
+      });
       if (/permission|level|standing|equivalent|placement|score|major|consent|minimum|grade|concurrent|instructor|course(?!s?\s+[A-Z])/i.test(part)) return null;
-      const keys = [], re = /([A-Z][A-Z&]*(?: [A-Z]{1,2})?(?:\/[A-Z][A-Z&]*(?: [A-Z]{1,2})?)*)\s+(\d{3})\b/g;
+      const re = /([A-Z][A-Z&]*(?: [A-Z]{1,2})?(?:\/[A-Z][A-Z&]*(?: [A-Z]{1,2})?)*)\s+(\d{3})\b/g;
       let m;
       while ((m = re.exec(part)) !== null) {
-        const number = m[2];
-        m[1].split('/').forEach(function(p) { keys.push(p.replace(/\s+/g, '').toUpperCase() + ' ' + number); });
+        const number = m[2], at = m.index;
+        m[1].split('/').forEach(function(p) { found.push({ at: at, key: p.replace(/\s+/g, '').toUpperCase() + ' ' + number }); });
       }
+      const keys = found.sort(function(a, b) { return a.at - b.at; }).map(function(f) { return f.key; });
       if (!keys.length || keys.some(function(k) { return !ours.hasOwnProperty(k.split(' ')[0]); })) return null;
       return keys.filter(function(k, i) { return keys.indexOf(k) === i; });
     }).filter(Boolean);
+  }
+
+  /* Whether a prerequisite alternative was offered in a quarter: a course key, or "ARCHY 2xx" for any 200-level ARCHY course. */
+  function alternativeOffered(offer, key, qid) {
+    const level = key.match(/^(\S+) (\d)xx$/);
+    if (!level) return offer.offered(key, qid);
+    return offer.keys().some(function(k) {
+      const p = k.split(' ');
+      return p[0] === level[1] && /^\d{3}$/.test(p[1]) && p[1].charAt(0) === level[2] && offer.offered(k, qid);
+    });
   }
 
   /**
@@ -672,7 +691,7 @@ function planRules_() {
       const before = awsBefore(g.qid, 3), term = planTerm(g.qid), name = show(g.key);
       const unknown = {}, gaps = [];
       parts.forEach(function(part) {
-        if (part.some(function(k) { return before.some(function(q) { return offer.known(k.split(' ')[0], q) && offer.offered(k, q); }); })) return;
+        if (part.some(function(k) { return before.some(function(q) { return offer.known(k.split(' ')[0], q) && alternativeOffered(offer, k, q); }); })) return;
         const missing = before.filter(function(q) { return part.some(function(k) { return !offer.known(k.split(' ')[0], q); }); });
         if (missing.length) missing.forEach(function(q) { unknown[q] = true; });
         else gaps.push(part.map(show).join(' or '));
@@ -776,8 +795,12 @@ function planRules_() {
   function sequenceChecks(planned, settings) {
     const offer = offerings(planned, settings);
     const names = prefixMap(settings.prefixes || []);
-    /* "BIOA 201" -> "BIO A 201", and "BIOA" -> "BIO A". */
-    const show = function(k) { const parts = k.split(' '); return (names[parts[0]] || parts[0]) + (parts[1] ? ' ' + parts[1] : ''); };
+    /* "BIOA 201" -> "BIO A 201", "BIOA" -> "BIO A", and "ARCHY 2xx" -> "any 200-level ARCHY course". */
+    const show = function(k) {
+      const parts = k.split(' '), prefix = names[parts[0]] || parts[0];
+      if (/^\dxx$/.test(parts[1] || '')) return 'any ' + parts[1].charAt(0) + '00-level ' + prefix + ' course';
+      return prefix + (parts[1] ? ' ' + parts[1] : '');
+    };
     const years = planTabs(planned, settings).years;
     const planY0 = settings.planY0 != null ? Number(settings.planY0) : years.length ? years[years.length - 1] : NaN;
     let out = prerequisiteChecks(planned, settings, offer, show);
