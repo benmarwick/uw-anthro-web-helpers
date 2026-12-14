@@ -9,6 +9,7 @@
  *   id ("ARCHY|2027-28!5": sheet, tab and row; rows move when rows are added, see Rules.gs), sheet, tab, row, quarter,
  *   year, y0, prefix, number (text), section, fullName, label, title, instructor, credits, tas, readers, enrollment
  *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
+ *   tbd (whether the start and end cells have TBD, so a save that empties them can put TBD back: savePlannerMoves),
  *   joint, room, rooms, roomRequested, exempt; and, for the focus sheet's plan-year rows only, sheetRow (the row's filled
  *   cells with their headings, but not the sort key, the course, the days or the times: planSheetRow_).
  * The fields the rules read follow the Conflict Report (runScheduleChecks) and Data Check (dataCheckSections_). Where
@@ -81,7 +82,7 @@ function planTabSections_(label, tab, values, shown, exemptRooms, withRow) {
       readers: String(d[C.readers] == null ? '' : d[C.readers]), enrollment: String(d[C.enroll] == null ? '' : d[C.enroll]),
       seats: typeof seats === 'number' && isFinite(seats) ? seats : null,
       days: [C.mon, C.tue, C.wed, C.thu, C.fri].map(text),
-      start: minutes(C.start), end: minutes(C.end),
+      start: minutes(C.start), end: minutes(C.end), tbd: [isTbd_(v[C.start]), isTbd_(v[C.end])],
       joint: v[C.joint] ? text(C.joint) : '',
       room: found.room, rooms: parseRooms_(found.room).map(function(r) { return r.building + ' ' + r.room; }),
       roomRequested: found.requested, exempt: isExemptRoom_(found.room, exemptRooms)

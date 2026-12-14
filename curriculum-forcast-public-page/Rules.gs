@@ -1006,17 +1006,43 @@ function planRules_() {
    * The group moved: the card (the group's first) to days, start and end, and each partner to the same start. A partner
    * keeps its own length, and takes the new days when it met on the card's days or had none; otherwise it keeps its
    * own days (L2 compares start times only, so a 110-minute partner of an 80-minute card, or one on other days, can
-   * exist). Returns { id: moved section }.
+   * exist). A Q in a day cell stays (movedDays). Returns { id: moved section }.
    */
   function moveGroup(m, days, start, end) {
     const moved = {}, own = meetingDays(m.group[0].days).join();
     m.group.forEach(function(g, i) {
-      if (i === 0) { moved[g.id] = Object.assign({}, g, { days: days.slice(), start: start, end: end }); return; }
+      if (i === 0) { moved[g.id] = Object.assign({}, g, { days: movedDays(g.days, days), start: start, end: end }); return; }
       const length = g.start != null && g.end != null && g.end > g.start ? g.end - g.start : end - start;
       const mine = meetingDays(g.days).join();
-      moved[g.id] = Object.assign({}, g, { days: !mine || mine === own ? days.slice() : g.days.slice(), start: start, end: start + length });
+      moved[g.id] = Object.assign({}, g, { days: !mine || mine === own ? movedDays(g.days, days) : g.days.slice(), start: start, end: start + length });
     });
     return moved;
+  }
+
+  /* A section's day cells after a move to days: X on each of those days, and on every other day the section's own
+     cell, emptied if it was X. A Q stays where it is: it marks a quiz-section day, 50 minutes, usually taught by a TA
+     and not at the row's times (Ben, 14 December 2026), so moving the class does not move it. */
+  function movedDays(own, days) {
+    return [0, 1, 2, 3, 4].map(function(i) {
+      if (String(days[i] == null ? '' : days[i]).trim().toUpperCase() === 'X') return 'X';
+      const was = String((own || [])[i] == null ? '' : own[i]).trim();
+      return was.toUpperCase() === 'X' ? '' : was;
+    });
+  }
+
+  /* A result when moving g to days would have it meet on a day whose cell has another mark, such as Q: a planning
+     sheet has one cell for each day, so the planner cannot save such a move. Null otherwise. */
+  function markedDay(g, days) {
+    const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const marks = [0, 1, 2, 3, 4].map(function(i) { return String((g.days || [])[i] == null ? '' : g.days[i]).trim(); });
+    const hit = [0, 1, 2, 3, 4].filter(function(i) {
+      return marks[i] !== '' && marks[i].toUpperCase() !== 'X' && String(days[i] == null ? '' : days[i]).trim().toUpperCase() === 'X';
+    });
+    if (!hit.length) return null;
+    const what = hit.map(function(i) { return marks[i].toUpperCase() === 'Q' ? 'its quiz section (Q) on ' + names[i] : '"' + marks[i] + '" in its ' + names[i] + ' cell'; });
+    const label = g.fullName + (g.section ? ' ' + g.section : '');
+    return result('Q', 'must', g.quarter + ' ' + g.year, g.fullName,
+      label + ' has ' + what.join(' and ') + ' on the planning sheet, so its class cannot meet then too.', '', '', [g], '');
   }
 
   /* True for a row that never meets: no days, no times, and a title marked (IS) or (PR), such as "Honors Thesis (IS)"
@@ -1055,9 +1081,10 @@ function planRules_() {
   /**
    * Every day pattern and start time section c could take in its term, keeping its meeting length and number of
    * meetings: every set of that many weekdays for one to three meetings, and its own days for four or five. Starts are
-   * every 30 minutes from 8:00 while the class ends by 10:00 PM. P1 and P2 alone dim a placement; a lit placement
-   * that would break O1, O2, O4, O5 or L2 gets a marker for each (settings.markers === false leaves markers out; O2
-   * needs settings.options, the Ref_Options rows).
+   * every 30 minutes from 8:00 while the class ends by 10:00 PM. P1 and P2 alone dim a placement, with one more reason
+   * that is not a rule: a member of the group would meet on a day its row marks with Q or other text (markedDay), and
+   * a planning sheet has one cell for each day. A lit placement that would break O1, O2, O4, O5 or L2 gets a marker
+   * for each (settings.markers === false leaves markers out; O2 needs settings.options, the Ref_Options rows).
    * c's partners that the person may change (settings.movable) move with it. plan: { sections } or the sections.
    * Returns [{ days, label, start, end, lit, reason, blocked: [result], markers: [result], moves: [{ id, days, start,
    * end }] }] (moves: the card and the partners that move with it, as suggestFixes gives them), or [] when c's length
@@ -1073,6 +1100,11 @@ function planRules_() {
     const keep = { O1: true, O2: true, O4: true, O5: true, L2: true };
     const marking = !(settings && settings.markers === false);
     const options = marking ? optionIndex(settings && settings.options) : null;
+    // Members with a Q or other mark in a day cell, found once: most have none, and markedDay is then never called.
+    const marked = {};
+    m.group.forEach(function(g) {
+      marked[g.id] = (g.days || []).some(function(d) { const t = String(d == null ? '' : d).trim(); return t !== '' && t.toUpperCase() !== 'X'; });
+    });
     const out = [];
     patterns.forEach(function(list) {
       const days = dayCells(list);
@@ -1081,9 +1113,10 @@ function planRules_() {
         const moved = moveGroup(m, days, start, end);
         const blocked = [];
         m.group.forEach(function(g) {
-          const p1 = blockSchedule(moved[g.id]), p2 = dayPattern(moved[g.id]);
+          const p1 = blockSchedule(moved[g.id]), p2 = dayPattern(moved[g.id]), q = marked[g.id] ? markedDay(g, moved[g.id].days) : null;
           if (p1) blocked.push(p1);
           if (p2) blocked.push(p2);
+          if (q) blocked.push(q);
         });
         const lit = blocked.length === 0;
         const markers = lit && marking
