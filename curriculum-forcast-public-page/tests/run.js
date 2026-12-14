@@ -1597,3 +1597,167 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   vm.runInContext('settingsCache_ = null', ctx);
 }
 console.log('Course planner page check (step 4): engine in the page both ways, page script, access: all checks pass');
+
+// ---------- Course planner, step 4: placements and fixes (Rules.gs) ----------
+{
+  const E = R();
+  const MWF = ['X', '', 'X', '', 'X'], MW = ['X', '', 'X', '', ''], TTH = ['', 'X', '', 'X', ''];
+  let n = 0;
+  const sec = (prefix, number, days, start, end, more) => Object.assign({ id: 't' + (++n), quarter: 'AU', year: '2027', y0: 2027,
+    prefix, number: String(number), fullName: prefix + ' ' + number, label: 'AU ' + prefix + ' ' + number + ' A', days: days.slice(), start, end, joint: '',
+    seats: 40, exempt: false, rooms: [], roomRequested: false, instructor: 'TBA' }, more || {});
+  const settings = { prefixes: ['ANTH', 'ARCHY', 'BIO A'] };
+  const at = (list, label, start) => list.find(p => p.label === label && p.start === start);
+  const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+
+  // A 50-minute M/W/F card in a general-assignment room: before 2:30 only the six standard starts light, on M/W/F only.
+  const c50 = sec('ARCHY', 205, MWF, 540, 590);
+  let ps = plain(E.placements(c50, [c50], settings));
+  assert.strictEqual(ps.length, 10 * 27, 'ten 3-day patterns, starts 8:00 to 9:00 PM every 30 minutes (a 50-minute class ends by 10 PM)');
+  assert.deepStrictEqual(ps.filter(p => p.lit && p.start < 870).map(p => p.label + ' ' + hm(p.start)),
+    ['M/W/F 8:30', 'M/W/F 9:30', 'M/W/F 10:30', 'M/W/F 11:30', 'M/W/F 12:30', 'M/W/F 13:30'], 'before 2:30: the six standard starts, M/W/F only');
+  assert(ps.filter(p => p.start >= 870).every(p => p.lit), 'from 2:30 every pattern and start lights');
+  assert.strictEqual(at(ps, 'M/W/F', 540).reason, 'ARCHY 205 starts at 9:00; a 50-minute class before 2:30 must start at 8:30, 9:30, 10:30, 11:30, 12:30, 1:30.', 'a dim slot gives P1\'s sentence');
+  assert(/^ARCHY 205: Meets M\/T\/W\. Three meetings a week must be M\/W\/F\.$/.test(at(ps, 'M/T/W', 510).reason), 'a dim day pattern gives P2\'s sentence: ' + at(ps, 'M/T/W', 510).reason);
+  assert(ps.every(p => p.end - p.start === 50 && p.end <= 22 * 60 && p.start >= 8 * 60 && p.start % 30 === 0), 'the length is kept; starts every 30 minutes from 8:00; ends by 10 PM');
+
+  // 300 seats on two meetings: before 2:30 only T/Th lights, at the 80-minute starts.
+  const big = sec('ARCHY', 269, MW, 600, 680, { seats: 300 });
+  ps = plain(E.placements(big, [big], settings));
+  assert.deepStrictEqual([...new Set(ps.filter(p => p.lit && p.start < 870).map(p => p.label))], ['T/Th'], 'a 300-seat two-meeting card lights only T/Th before 2:30');
+  assert.deepStrictEqual(ps.filter(p => p.lit && p.start < 870).map(p => hm(p.start)), ['8:30', '10:00', '11:30', '13:00'], 'at the 80-minute starts');
+  assert.strictEqual(new Set(ps.filter(p => p.start >= 870 && p.lit).map(p => p.label)).size, 10, 'from 2:30 all ten two-day patterns light');
+
+  // An exempt room lights every start; four meetings keep their days; an unplaced card needs a length and a number of meetings.
+  const den = sec('ARCHY', 482, MWF, 540, 590, { exempt: true, rooms: ['DEN 403'] });
+  assert(E.placements(den, [den], settings).every(p => p.lit), 'a card in DEN 403 lights every start');
+  const four = sec('ARCHY', 101, ['X', 'X', '', 'X', 'X'], 600, 650);
+  assert.deepStrictEqual([...new Set(plain(E.placements(four, [four], settings)).map(p => p.label))], ['M/T/Th/F'], 'four meetings keep their days and move only in time');
+  const tray = sec('ARCHY', 300, ['', '', '', '', ''], null, null);
+  assert.deepStrictEqual(plain(E.placements(tray, [tray], settings)), [], 'no times and no shape: no placements');
+  assert.strictEqual(plain(E.placements(Object.assign({}, tray, { length: 80, meetings: 2 }), [tray], settings)).filter(p => p.lit && p.start < 870).length, 4 * 4,
+    'an unplaced card with a chosen shape (80 minutes, twice) lights the four 80-minute starts on M/W, M/F, W/F and T/Th');
+
+  // Markers on lit slots: O1 (200-level, other prefix), O4 (same room), O5 (same instructor), L2 (a partner that stays).
+  const a = sec('ARCHY', 205, MWF, 570, 620, { rooms: ['DEN 256'], instructor: 'Instructor A' });
+  const b = sec('ANTH', 215, MWF, 630, 680, { rooms: ['DEN 256'] });
+  const d = sec('ARCHY', 469, TTH, 600, 680, { instructor: 'Instructor A' });
+  ps = plain(E.placements(a, [a, b, d], settings));
+  const markersAt = (label, start) => at(ps, label, start).markers.map(r => r.rule).sort();
+  assert.deepStrictEqual(markersAt('M/W/F', 630), ['O1', 'O4'], 'ARCHY 205 at ANTH 215\'s time: O1 and O4');
+  assert.deepStrictEqual(markersAt('M/W/F', 570), [], 'its own slot clashes with nothing');
+  ps = plain(E.placements(Object.assign({}, a, { days: TTH, start: 600, end: 680 }), [a, b, d], settings));
+  assert.deepStrictEqual(markersAt('T/Th', 600), ['O5'], 'at ARCHY 469\'s time: O5');
+  assert.strictEqual(at(ps, 'T/Th', 600).markers[0].level, 'must');
+  const j1 = sec('ARCHY', 482, TTH, 600, 680, { joint: 'withered with ANTH 482' });
+  const j2 = sec('ANTH', 482, TTH, 600, 680);
+  assert.deepStrictEqual(plain(E.partners(j1, [j1, j2, d])).map(x => x.id), [j2.id], 'partners: the course named in Joint/Withered');
+  assert.deepStrictEqual(plain(E.partners(j2, [j1, j2, d])).map(x => x.id), [j1.id], 'and the course that names it');
+  ps = plain(E.placements(j1, [j1, j2], Object.assign({ movable: ['ARCHY'] }, settings)));
+  assert.deepStrictEqual(at(ps, 'T/Th', 870).markers.map(r => r.rule), ['L2'], 'a partner on a sheet the person may not change stays put: L2');
+  ps = plain(E.placements(j1, [j1, j2], settings));
+  assert.deepStrictEqual(at(ps, 'T/Th', 870).markers, [], 'a partner the person may change moves too: no L2');
+  assert.strictEqual(plain(E.placements(a, [a, b, d], Object.assign({ markers: false }, settings))).every(p => !p.markers.length), true, 'markers: false leaves them out');
+
+  // Fixes: the smallest change first; each clears its result and adds no must-fix result.
+  const p1 = plain(E.scheduleChecks([c50], {})).find(r => r.rule === 'P1');
+  let fx = plain(E.suggestFixes(p1, [c50], settings));
+  assert.deepStrictEqual(fx.map(f => f.label + ' ' + hm(f.start)), ['M/W/F 8:30', 'M/W/F 9:30', 'M/W/F 10:30'], 'P1 at 9:00: 8:30, 9:30, then 10:30, keeping M/W/F');
+  assert.strictEqual(fx[0].message, 'Move ARCHY 205 to M/W/F at 8:30.');
+  assert.deepStrictEqual(fx[0].moves, [{ id: c50.id, days: MWF, start: 510, end: 560 }]);
+  const o4 = plain(E.scheduleChecks([Object.assign({}, a, { start: 630, end: 680 }), b], {})).find(r => r.rule === 'O4');
+  const aAt = Object.assign({}, a, { start: 630, end: 680 });
+  fx = plain(E.suggestFixes(o4, [aAt, b], settings));
+  assert(fx.length === 3 && fx.every(f => f.label === 'M/W/F'), 'O4: three moves that keep M/W/F');
+  assert.deepStrictEqual(plain(E.suggestFixes(o4, [aAt, b], Object.assign({ movable: ['ARCHY'] }, settings))).map(f => f.section), [aAt.id, aAt.id, aAt.id], 'only cards the person may change move');
+  assert.deepStrictEqual(plain(E.suggestFixes(plain(E.scheduleChecks([a, b], {})).find(r => r.rule === 'O1') || { level: 'think', sections: [a.id] }, [a, b], settings)), [], 'no fixes for a think-about-it result');
+  const jl = sec('ARCHY', 483, TTH, 600, 680, { joint: 'jointly with ANTH 483' });
+  const jr = sec('ANTH', 483, TTH, 690, 770);
+  const l2 = plain(E.linkedCourses([jl, jr], settings.prefixes)).find(r => r.rule === 'L2' && r.sections[0] === jl.id);
+  fx = plain(E.suggestFixes(l2, [jl, jr], Object.assign({ movable: ['ARCHY'] }, settings)));
+  assert.strictEqual(fx[0].label + ' ' + hm(fx[0].start), 'T/Th 11:30', 'L2 with a partner that stays: first, the partner\'s start on the same days');
+  assert(fx.every(f => f.start === 690), 'L2 compares start times only, so every fix starts at 11:30: ' + fx.map(f => f.label).join(', '));
+  const jr2 = Object.assign({}, jr, { start: 630, end: 710 });
+  const l2b = plain(E.linkedCourses([jl, jr2], settings.prefixes)).find(r => r.rule === 'L2');
+  assert.deepStrictEqual(plain(E.suggestFixes(l2b, [jl, jr2], Object.assign({ movable: ['ARCHY'] }, settings))), [], 'none when the partner\'s start (10:30) is not a lit slot for an 80-minute class');
+
+  // Two partners that each name a third course, but not each other, move with it, so they can clash with each other:
+  // in one room, ARCHY 101 and BIO A 101 meet at different times now and at the same time after any move.
+  const hub = sec('ANTH', 101, TTH, 540, 620);
+  const spokeA = sec('ARCHY', 101, TTH, 600, 680, { joint: 'with ANTH 101', rooms: ['DEN 201'] });
+  const spokeB = sec('BIO A', 101, TTH, 690, 770, { joint: 'with ANTH 101', rooms: ['DEN 201'] });
+  const hubP1 = plain(E.scheduleChecks([hub], {})).find(r => r.rule === 'P1');
+  assert.deepStrictEqual(plain(E.suggestFixes(hubP1, [hub, spokeA, spokeB], settings)), [], 'no move of ANTH 101 that puts its two partners in one room at one time');
+  assert(plain(E.placements(hub, [hub, spokeA, spokeB], settings)).filter(p => p.lit)
+    .every(p => p.markers.some(r => r.rule === 'O4' && r.sections.slice().sort().join() === [spokeA.id, spokeB.id].sort().join())), 'and every lit slot is marked O4 for the two partners');
+  assert.strictEqual(plain(E.suggestFixes(hubP1, [hub, spokeA, Object.assign({}, spokeB, { rooms: ['DEN 202'] })], settings)).length, 3, 'in two rooms, three moves');
+
+  // Every fix, on random plans, checked against the rules run again on the whole term.
+  let seed = 7;
+  // mulberry32: the low bits of a plain LCG repeat, which made nearly every section exempt, 25 seats and TBA.
+  const rnd = k => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % k;
+  };
+  const patterns = [MWF, MW, TTH, ['X', '', '', '', 'X'], ['', 'X', '', '', ''], ['X', 'X', '', '', '']];
+  const randomPlan = size => {
+    const out = [];
+    for (let i = 0; i < size; i++) {
+      const prefix = ['ANTH', 'ARCHY', 'BIO A'][rnd(3)], number = [101, 205, 215, 269, 304, 369, 469, 482][rnd(8)];
+      const len = [50, 80, 110, 170][rnd(4)], start = 480 + 30 * rnd(14);
+      out.push(sec(prefix, number + i % 2, patterns[rnd(patterns.length)], start, start + len, {
+        seats: [25, 40, 120, 300][rnd(4)], rooms: rnd(3) ? ['DEN ' + (200 + rnd(4))] : [], exempt: rnd(8) === 0,
+        instructor: ['TBA', 'Instructor A', 'Instructor B', 'Instructor C'][rnd(4)],
+        joint: rnd(10) === 0 ? 'withered with ' + ['ANTH', 'ARCHY'][rnd(2)] + ' ' + (number + i % 2) : '' }));
+    }
+    return out;
+  };
+  const allMust = (plan) => plain(E.scheduleChecks(plan, {})).concat(plain(E.linkedCourses(plan, settings.prefixes))).filter(r => r.level === 'must');
+  let checked = 0;
+  for (let round = 0; round < 6; round++) {
+    const plan = randomPlan(24);
+    allMust(plan).forEach(res => {
+      const before = new Set(allMust(plan).map(r => r.key));
+      plain(E.suggestFixes(res, plan, settings)).forEach(f => {
+        const moved = plan.map(s => { const m = f.moves.find(x => x.id === s.id); return m ? Object.assign({}, s, { days: m.days, start: m.start, end: m.end }) : s; });
+        const after = allMust(moved).map(r => r.key);
+        assert(!after.includes(res.key), 'a fix clears its result: ' + res.key + ' with ' + f.message);
+        assert(after.every(k => before.has(k)), 'a fix adds no must-fix result: ' + after.filter(k => !before.has(k)) + ' after ' + f.message);
+        checked++;
+      });
+    });
+  }
+  assert(checked > 50, 'enough fixes were checked: ' + checked);
+
+  // The same results from the engine source in an empty context, and the time a move takes on a plan the size of a year.
+  const fresh = vm.runInContext('(' + S('planRules_').toString() + ')()', vm.createContext({}));
+  const plan = randomPlan(24);
+  const res0 = allMust(plan)[0];
+  assert.deepStrictEqual(plain(fresh.placements(plan[0], plan, settings)), plain(E.placements(plan[0], plan, settings)), 'placements: same in a fresh context');
+  assert.deepStrictEqual(plain(fresh.suggestFixes(res0, plan, settings)), plain(E.suggestFixes(res0, plan, settings)), 'suggestFixes: same in a fresh context');
+  seed = 11;
+  const year = [];
+  ['AU', 'WI', 'SP'].forEach(q => randomPlan(120).forEach(s => year.push(Object.assign(s, { quarter: q, year: q === 'AU' ? '2027' : '2028' }))));
+  // A move: the placements of one card and the fixes for one result. The slow case is every room exempt, so every
+  // placement lights and gets markers, with a fix about two cards that clash in a room or over an instructor.
+  const moveTimes = (sections) => {
+    const au = sections.filter(s => s.quarter === 'AU');
+    const must = allMust(au).filter(r => r.sections.length === 2);
+    assert(must.length >= 5, 'enough must-fix results about two cards to time: ' + must.length);
+    const times = [];
+    for (let k = 0; k < 5; k++) {
+      const t0 = process.hrtime.bigint();
+      E.placements(au[k * 7], sections, settings);
+      E.suggestFixes(must[k], sections, settings);
+      times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    }
+    return times.sort((x, y) => x - y);
+  };
+  const times = moveTimes(year), worst = moveTimes(year.map(s => Object.assign({}, s, { exempt: true })));
+  assert(times[2] < 100, 'a move (placements and fixes) on 360 sections takes under 100 ms here: ' + times.map(t => t.toFixed(1)).join(', '));
+  assert(worst[2] < 100, 'and with every room exempt: ' + worst.map(t => t.toFixed(1)).join(', '));
+  console.log('Planner engine: placements, markers, fixes (' + checked + ' fixes checked against the whole term), ' + times[2].toFixed(1) +
+    ' ms a move, ' + worst[2].toFixed(1) + ' ms with every room exempt: all checks pass');
+}

@@ -37,14 +37,28 @@ function planRules_() {
     return h + ':' + String(mins % 60).padStart(2, '0');
   }
 
+  /* Results of the text readers below, by their input: the planner calls them for every slot it tries. Callers only
+     read the results, never change them. */
+  const memo = { key: {}, joint: {}, names: {} };
+
   /* Canonical course key with prefix spaces removed so "BIO A 482" and "BIOA 482" match. */
   function courseKey(s) {
+    const t = 'k' + String(s == null ? '' : s);
+    if (memo.key.hasOwnProperty(t)) return memo.key[t];
+    return (memo.key[t] = readCourseKey(s));
+  }
+  function readCourseKey(s) {
     const m = String(s || '').toUpperCase().trim().match(/^([A-Z][A-Z&\s]*?)\s*(\d{3})(?!\d)/);
     return m ? m[1].replace(/\s+/g, '') + ' ' + m[2] : String(s || '').toUpperCase().replace(/\s+/g, ' ').trim();
   }
 
   /* Course keys mentioned in a Joint/Withered cell, matched on whole prefixes (so "A 301" does not match inside "BIO A 301"). */
   function jointCourseKeys(joint) {
+    const t = 'k' + String(joint == null ? '' : joint);
+    if (memo.joint.hasOwnProperty(t)) return memo.joint[t];
+    return (memo.joint[t] = readJointCourseKeys(joint));
+  }
+  function readJointCourseKeys(joint) {
     const keys = {};
     const parts = String(joint || '').toUpperCase()
       .split(/\b(?:JOINTLY|JOINT|WITHERED|CROSS-?LISTED|LISTED|OFFERED|WITH|AND|OR|ALSO|SEE|SAME|AS|MEETS|SECTION|SEC)\b|\bW\/|[,;\/():+]|\s&\s/);
@@ -249,10 +263,71 @@ function planRules_() {
 
   /* Instructors named in a cell, lower case: "Smith/Jones" -> ["smith", "jones"]. TBA, TBD, Staff and blank name no one. */
   function instructorNames(cell) {
+    const t = 'k' + String(cell == null ? '' : cell);
+    if (memo.names.hasOwnProperty(t)) return memo.names[t];
+    return (memo.names[t] = readInstructorNames(cell));
+  }
+  function readInstructorNames(cell) {
     const unnamed = ['tba', 'tbd', 'tbn', 'staff', 'to be announced', 'none'];
     return String(cell == null ? '' : cell).split(/[\/,;&+]|\band\b/i)
       .map(function(n) { return n.replace(/\./g, '').replace(/\s+/g, ' ').trim().toLowerCase(); })
       .filter(function(n, i, all) { return n && unnamed.indexOf(n) === -1 && all.indexOf(n) === i; });
+  }
+
+  /**
+   * O1 to O5 for two sections of one term, in that order. [] when they meet together (sections of one course, joint or
+   * withered partners) or do not overlap. options: optionIndex(...) or null, which leaves out O2.
+   */
+  function pairChecks(c1, c2, term, options) {
+    const out = [];
+    if (!(timesOverlap(c1.start, c1.end, c2.start, c2.end) && daysOverlap(c1.days, c2.days))) return out;
+    if (meetTogether(c1, c2)) return out;
+    const l1 = levelOf(c1.number), l2 = levelOf(c2.number);
+    const pair = c1.fullName + ' & ' + c2.fullName;
+    const both = c1.fullName + ' and ' + c2.fullName;
+    // O1: 200-level courses in different sub-disciplines.
+    if (l1 === 200 && l2 === 200 && c1.prefix !== c2.prefix) {
+      out.push(result('O1', 'think', term, pair, both + ' meet at the same time, and both are 200-level courses in different sub-disciplines.',
+        'Scheduled at the same time/days', '', [c1, c2], ''));
+    }
+    // O2: upper-division courses that are both Core or Reqd courses of one major option.
+    if (options && (l1 === 300 || l1 === 400) && (l2 === 300 || l2 === 400)) {
+      const shared = sharedOptions(options, c1, c2);
+      if (shared.length) {
+        const named = shared.join(', ') + (shared.length > 1 ? ' options' : ' option');
+        out.push(result('O2', 'think', term, pair, both + ' meet at the same time, and both are required in the ' + named + '.',
+          'Potential student schedule conflict: both are Core or Reqd in the ' + named, shared.join(', '), [c1, c2], ''));
+      }
+    }
+    // O3: large courses (100 seats or more each).
+    if (c1.seats != null && c2.seats != null && c1.seats >= 100 && c2.seats >= 100) {
+      out.push(result('O3', 'think', term, pair, both + ' meet at the same time, and each has 100 or more seats.',
+        'Both have 100 or more seats (' + c1.seats + ' and ' + c2.seats + ')', '', [c1, c2], ''));
+    }
+    // O4: the same room. Must-fix when both rooms are assigned; think-about-it when either is only requested.
+    const rooms = (c1.rooms || []).filter(function(r) { return (c2.rooms || []).indexOf(r) !== -1; });
+    if (rooms.length) {
+      const asked = [c1, c2].filter(function(c) { return c.roomRequested; });
+      const where = rooms.join(' and ');
+      if (!asked.length) {
+        out.push(result('O4', 'must', term, pair, both + ' are both in ' + where + ' at the same time.',
+          'Same room: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+      } else {
+        out.push(result('O4', 'think', term, pair, asked.length === 2
+          ? both + ' have both requested ' + where + ' at the same time, and neither has a room assigned yet.'
+          : both + ' are both in ' + where + ' at the same time, but ' + asked[0].fullName + ' has only requested it.',
+          'Same room, requested: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
+      }
+    }
+    // O5: the same named instructor. TBA, TBD, Staff and blank name no one, so they give nothing.
+    const n1 = instructorNames(c1.instructor), n2 = instructorNames(c2.instructor);
+    const people = n1.filter(function(n) { return n2.indexOf(n) !== -1; });
+    if (people.length) {
+      const who = people.map(function(n) { return n.replace(/\b\w/g, function(ch) { return ch.toUpperCase(); }); }).join(' and ');
+      out.push(result('O5', 'must', term, pair, both + ' have the same instructor, ' + who + ', at the same time.',
+        'Same instructor: ' + who, who, [c1, c2], ''));
+    }
+    return out;
   }
 
   /**
@@ -280,54 +355,7 @@ function planRules_() {
       const q = t.sections;
       for (let i = 0; i < q.length; i++) {
         for (let j = i + 1; j < q.length; j++) {
-          const c1 = q[i], c2 = q[j];
-          if (meetTogether(c1, c2)) continue;
-          if (!(daysOverlap(c1.days, c2.days) && timesOverlap(c1.start, c1.end, c2.start, c2.end))) continue;
-          const l1 = levelOf(c1.number), l2 = levelOf(c2.number);
-          const pair = c1.fullName + ' & ' + c2.fullName;
-          const both = c1.fullName + ' and ' + c2.fullName;
-          // O1: 200-level courses in different sub-disciplines.
-          if (l1 === 200 && l2 === 200 && c1.prefix !== c2.prefix) {
-            out.push(result('O1', 'think', t.term, pair, both + ' meet at the same time, and both are 200-level courses in different sub-disciplines.',
-              'Scheduled at the same time/days', '', [c1, c2], ''));
-          }
-          // O2: upper-division courses that are both Core or Reqd courses of one major option.
-          if (options && (l1 === 300 || l1 === 400) && (l2 === 300 || l2 === 400)) {
-            const shared = sharedOptions(options, c1, c2);
-            if (shared.length) {
-              const named = shared.join(', ') + (shared.length > 1 ? ' options' : ' option');
-              out.push(result('O2', 'think', t.term, pair, both + ' meet at the same time, and both are required in the ' + named + '.',
-                'Potential student schedule conflict: both are Core or Reqd in the ' + named, shared.join(', '), [c1, c2], ''));
-            }
-          }
-          // O3: large courses (100 seats or more each).
-          if (c1.seats != null && c2.seats != null && c1.seats >= 100 && c2.seats >= 100) {
-            out.push(result('O3', 'think', t.term, pair, both + ' meet at the same time, and each has 100 or more seats.',
-              'Both have 100 or more seats (' + c1.seats + ' and ' + c2.seats + ')', '', [c1, c2], ''));
-          }
-          // O4: the same room. Must-fix when both rooms are assigned; think-about-it when either is only requested.
-          const rooms = (c1.rooms || []).filter(function(r) { return (c2.rooms || []).indexOf(r) !== -1; });
-          if (rooms.length) {
-            const asked = [c1, c2].filter(function(c) { return c.roomRequested; });
-            const where = rooms.join(' and ');
-            if (!asked.length) {
-              out.push(result('O4', 'must', t.term, pair, both + ' are both in ' + where + ' at the same time.',
-                'Same room: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
-            } else {
-              out.push(result('O4', 'think', t.term, pair, asked.length === 2
-                ? both + ' have both requested ' + where + ' at the same time, and neither has a room assigned yet.'
-                : both + ' are both in ' + where + ' at the same time, but ' + asked[0].fullName + ' has only requested it.',
-                'Same room, requested: ' + rooms.join(', '), rooms.join(', '), [c1, c2], ''));
-            }
-          }
-          // O5: the same named instructor. TBA, TBD, Staff and blank name no one, so they give nothing.
-          const n1 = instructorNames(c1.instructor), n2 = instructorNames(c2.instructor);
-          const people = n1.filter(function(n) { return n2.indexOf(n) !== -1; });
-          if (people.length) {
-            const who = people.map(function(n) { return n.replace(/\b\w/g, function(ch) { return ch.toUpperCase(); }); }).join(' and ');
-            out.push(result('O5', 'must', t.term, pair, both + ' have the same instructor, ' + who + ', at the same time.',
-              'Same instructor: ' + who, who, [c1, c2], ''));
-          }
+          pairChecks(q[i], q[j], t.term, options).forEach(function(r) { out.push(r); });
         }
       }
     });
@@ -811,13 +839,218 @@ function planRules_() {
   /* The rotation calendar for the tests and the planner's card details. */
   function rotationCalendar(planned, settings, planY0) { return rotation(offerings(planned, settings), settings, planY0); }
 
+  // ---------- Placements and fixes (the planner, PLAN.md step 4) ----------
+
+  /* The days marked X, as 0 (Mon) to 4 (Fri). */
+  function meetingDays(days) {
+    return [0, 1, 2, 3, 4].filter(function(i) { return String((days || [])[i] == null ? '' : days[i]).trim().toUpperCase() === 'X'; });
+  }
+
+  /* The days marked X as bits (Mon 1, Tue 2 ... Fri 16): two sections share a day when their masks share a bit, the same
+     test as daysOverlap. */
+  function dayMask(days) {
+    return meetingDays(days).reduce(function(mask, i) { return mask | (1 << i); }, 0);
+  }
+
+  /* Day cells for a list of weekdays: [0, 2, 4] -> ['X', '', 'X', '', 'X']; and its name, M/W/F. */
+  function dayCells(list) { return [0, 1, 2, 3, 4].map(function(i) { return list.indexOf(i) !== -1 ? 'X' : ''; }); }
+  function dayName(list) { const names = ['M', 'T', 'W', 'Th', 'F']; return list.map(function(i) { return names[i]; }).join('/'); }
+
+  /* Every set of k weekdays, in order: k = 2 gives [0, 1], [0, 2] ... [3, 4]. */
+  function daySets(k) {
+    const out = [];
+    (function pick(from, chosen) {
+      if (chosen.length === k) { out.push(chosen); return; }
+      for (let i = from; i < 5; i++) pick(i + 1, chosen.concat([i]));
+    })(0, []);
+    return out;
+  }
+
+  /* A section's meeting length and number of meetings: from its times and days, or else from its length and meetings
+     fields (an unplaced card, or a shape chosen on the page). Null when either is unknown. */
+  function shapeOf(c) {
+    const length = c.start != null && c.end != null && c.end > c.start ? c.end - c.start : (c.length > 0 ? c.length : null);
+    const on = meetingDays(c.days);
+    const meetings = on.length || (c.meetings >= 1 && c.meetings <= 5 ? c.meetings : null);
+    return length && meetings ? { length: length, meetings: meetings, days: on } : null;
+  }
+
+  /* The sections of c's term (quarter and year). */
+  function termOf(c, sections) {
+    return sections.filter(function(o) { return o.quarter === c.quarter && String(o.year) === String(c.year); });
+  }
+
+  /* Joint and withered partners of c: other courses in its term that it names, or that name it, in Joint/Withered. */
+  function partners(c, sections) {
+    const key = courseKey(c.fullName), mine = c.joint ? jointCourseKeys(c.joint) : {};
+    return termOf(c, sections).filter(function(o) {
+      if (o.id === c.id) return false;
+      const k = courseKey(o.fullName);
+      if (k === key) return false;
+      return mine[k] === true || (!!o.joint && jointCourseKeys(o.joint)[key] === true);
+    });
+  }
+
+  /* True when the person may change a section: settings.movable lists the prefixes they may change (all when absent). */
+  function canMove(c, settings) {
+    const m = settings && settings.movable;
+    return !m || m.indexOf(c.prefix) !== -1;
+  }
+
+  /* The sections that move with c: c, and its partners the person may change. */
+  function movingGroup(c, sections, settings) {
+    return [c].concat(partners(c, sections).filter(function(p) { return canMove(p, settings); }));
+  }
+
+  /* L2 for some sections, with the fields linkedCourses reads. */
+  function termLinks(list, settings) {
+    const prefixes = (settings && settings.prefixes) || [];
+    if (!prefixes.length) return [];
+    return linkedCourses(list.map(function(o) {
+      return o.y0 != null && o.label != null ? o : Object.assign({}, o, { y0: o.y0 != null ? o.y0 : academicY0(o), label: o.label != null ? o.label : o.fullName });
+    }), prefixes.map(function(p) { return String(p.prefix || p); }));
+  }
+
+  /*
+   * What moving c involves, worked out once: its term, the group that moves (c and the partners the person may change),
+   * the term's other sections, and the sections whose L2 a move can change (the group and its partners, which include
+   * every section of each course a member names).
+   */
+  function moveContext(c, sections, settings) {
+    const term = termOf(c, sections);
+    if (!term.some(function(o) { return o.id === c.id; })) term.push(c);
+    const group = movingGroup(c, term, settings);
+    const inGroup = {}, isNear = {};
+    group.forEach(function(g) { inGroup[g.id] = true; isNear[g.id] = true; partners(g, term).forEach(function(p) { isNear[p.id] = true; }); });
+    const others = term.filter(function(o) { return !inGroup[o.id]; });
+    return { term: term, group: group, others: others, masks: others.map(function(o) { return dayMask(o.days); }),
+      near: term.filter(function(o) { return isNear[o.id]; }) };
+  }
+
+  /* The group moved to days, start and end: { id: moved section }. */
+  function moveGroup(m, days, start, end) {
+    const moved = {};
+    m.group.forEach(function(g) { moved[g.id] = Object.assign({}, g, { days: days.slice(), start: start, end: end }); });
+    return moved;
+  }
+
+  /*
+   * The results that involve the group, with the group where moved puts it ({} for where it is): P1 and P2 for each
+   * member, O1 to O5 between a member and every other section of the term and between two members (O2 only when
+   * options is given), and L2 for the group and its partners. Two members can clash: ARCHY 101 and BIO A 101 that each
+   * name ANTH 101, but not each other, move with ANTH 101 and are not partners of each other.
+   */
+  function groupResults(m, moved, settings, options) {
+    const out = [];
+    const group = m.group.map(function(g) { return moved[g.id] || g; });
+    group.forEach(function(g, gi) {
+      const term = g.quarter + ' ' + g.year;
+      const p1 = blockSchedule(g), p2 = dayPattern(g);
+      if (p1) out.push(p1);
+      if (p2) out.push(p2);
+      const mask = dayMask(g.days);
+      m.others.forEach(function(o, i) {
+        // The overlap pairChecks starts with, from the day masks worked out once: most pairs stop here.
+        if (!(mask & m.masks[i]) || !timesOverlap(g.start, g.end, o.start, o.end)) return;
+        pairChecks(g, o, term, options).forEach(function(r) { out.push(r); });
+      });
+      group.slice(gi + 1).forEach(function(o) { pairChecks(g, o, term, options).forEach(function(r) { out.push(r); }); });
+    });
+    termLinks(m.near.map(function(o) { return moved[o.id] || o; }), settings).forEach(function(r) { if (r.rule === 'L2') out.push(r); });
+    return out;
+  }
+
+  /**
+   * Every day pattern and start time section c could take in its term, keeping its meeting length and number of
+   * meetings: every set of that many weekdays for one to three meetings, and its own days for four or five. Starts are
+   * every 30 minutes from 8:00 while the class ends by 10:00 PM. P1 and P2 alone dim a placement; a lit placement
+   * that would break O1, O4, O5 or L2 gets a marker for each (settings.markers === false leaves markers out).
+   * c's partners that the person may change (settings.movable) move with it. plan: { sections } or the sections.
+   * Returns [{ days, label, start, end, lit, reason, blocked: [result], markers: [result] }], or [] when c's length or
+   * number of meetings is unknown.
+   */
+  function placements(c, plan, settings) {
+    const sections = (plan && plan.sections) || plan || [];
+    const shape = shapeOf(c);
+    if (!shape) return [];
+    const patterns = shape.meetings <= 3 ? daySets(shape.meetings)
+      : [shape.days.length === shape.meetings ? shape.days : [0, 1, 2, 3, 4].slice(0, shape.meetings)];
+    const m = moveContext(c, sections, settings);
+    const keep = { O1: true, O4: true, O5: true, L2: true };
+    const out = [];
+    patterns.forEach(function(list) {
+      const days = dayCells(list);
+      for (let start = 8 * 60; start + shape.length <= 22 * 60; start += 30) {
+        const end = start + shape.length;
+        const moved = moveGroup(m, days, start, end);
+        const blocked = [];
+        m.group.forEach(function(g) {
+          const p1 = blockSchedule(moved[g.id]), p2 = dayPattern(moved[g.id]);
+          if (p1) blocked.push(p1);
+          if (p2) blocked.push(p2);
+        });
+        const lit = blocked.length === 0;
+        const markers = lit && !(settings && settings.markers === false)
+          ? groupResults(m, moved, settings, null).filter(function(r) { return keep[r.rule]; }) : [];
+        out.push({ days: days, label: dayName(list), start: start, end: end, lit: lit,
+          reason: blocked.map(function(r) { return r.message; }).join(' '), blocked: blocked, markers: markers });
+      }
+    });
+    return out;
+  }
+
+  /**
+   * Up to three moves that fix a must-fix result about one or two sections. Each card the person may change is tried
+   * at each lit placement (with its partners); a move counts when the result is gone afterwards and no must-fix result
+   * that was not there before has appeared. Moves that keep the card's days come first, then the nearest start.
+   * Returns [{ section, label, days, start, end, message, moves: [{ id, days, start, end }] }].
+   */
+  function suggestFixes(res, plan, settings) {
+    const sections = (plan && plan.sections) || plan || [];
+    if (!res || res.level !== 'must' || !res.sections || !res.sections.length || res.sections.length > 2) return [];
+    const byId = {};
+    sections.forEach(function(o) { byId[o.id] = o; });
+    const cards = res.sections.map(function(id) { return byId[id]; }).filter(function(c) { return c && canMove(c, settings); });
+    const options = optionIndex(settings && settings.options);
+    const mustKeys = function(list) {
+      const k = {};
+      list.forEach(function(r) { if (r.level === 'must') k[r.key] = true; });
+      return k;
+    };
+    const found = [];
+    cards.forEach(function(card, cardIndex) {
+      const m = moveContext(card, sections, settings);
+      const before = mustKeys(groupResults(m, {}, settings, options));
+      const own = meetingDays(card.days).join(',');
+      placements(card, m.term, Object.assign({}, settings, { markers: false })).forEach(function(p) {
+        if (!p.lit || (p.start === card.start && p.days.join() === card.days.join())) return;
+        const moved = moveGroup(m, p.days, p.start, p.end);
+        const after = mustKeys(groupResults(m, moved, settings, options));
+        if (after[res.key]) return;
+        if (Object.keys(after).some(function(k) { return !before[k]; })) return;
+        found.push({ card: card, cardIndex: cardIndex, p: p, group: m.group.map(function(g) { return moved[g.id]; }),
+          rank: [meetingDays(p.days).join(',') === own ? 0 : 1, Math.abs(p.start - (card.start == null ? p.start : card.start)), p.start, cardIndex] });
+      });
+    });
+    found.sort(function(a, b) {
+      for (let i = 0; i < a.rank.length; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i];
+      return 0;
+    });
+    return found.slice(0, 3).map(function(f) {
+      return { section: f.card.id, label: f.p.label, days: f.p.days, start: f.p.start, end: f.p.end,
+        message: 'Move ' + f.card.fullName + ' to ' + f.p.label + ' at ' + clock(f.p.start) + '.',
+        moves: f.group.map(function(g) { return { id: g.id, days: g.days, start: g.start, end: g.end }; }) };
+    });
+  }
+
   return {
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
     sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
     optionIndex: optionIndex, instructorNames: instructorNames,
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
     meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: jointCourseKeys, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
-    formatMinutes: formatMinutes, clock: clock, levelOf: levelOf
+    formatMinutes: formatMinutes, clock: clock, levelOf: levelOf,
+    partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks
   };
 }
 
