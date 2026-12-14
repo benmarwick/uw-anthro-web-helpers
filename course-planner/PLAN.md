@@ -4,7 +4,7 @@ Started on 12 December 2026. This file is the planner's design brief and build p
 
 **Links** (UW sign-in required):
 
-- Planner page, which runs the newest pushed code and opens only for people who can edit the script: <https://script.google.com/a/macros/uw.edu/s/AKfycbzJsAToVYwdXRDXThLgRHwBAdOKhmoe0WDd76H-Ne8/dev?page=planner&prefix=ARCHY>. Change `prefix=ARCHY` to `ANTH` or `BIO A`, or add `&year=2026-27`, for another sheet or year.
+- Planner page, which runs the newest pushed code and opens only for people who can edit the script: <https://script.google.com/a/macros/uw.edu/s/AKfycbzJsAToVYwdXRDXThLgRHwBAdOKhmoe0WDd76H-Ne8/dev?page=planner&prefix=ARCHY>. Change `prefix=ARCHY` to `ANTH` or `BIOA` (BIO A), or add `&year=2026-27`, for another sheet or year.
 - Live forecast Apps Script project: <https://script.google.com/d/17bpseHvSyMrxPUXpaum4eUBS2DK6Z24e2bc7DIS-vPEK2Q3NqcdQTHvb/edit>
 - Forecast spreadsheet: <https://docs.google.com/spreadsheets/d/1KTLT-PZzRjaZYCOdWGMEfAcZwEjby1mhXWoJMnUF8E0/edit>
 
