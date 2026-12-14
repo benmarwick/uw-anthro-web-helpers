@@ -58,8 +58,8 @@ function plannerSample_() {
 
 /*
  * Who is asking: the email the script sees, and the planning sheets that email can edit or owns. A blank email (the
- * visitor's address hidden) can edit nothing. Editors are read from each sheet's sharing list, so someone who can
- * edit only through a Google group or a link shared with all of UW is not found.
+ * visitor's address hidden) can edit nothing. Editors come from getEditors(), whose reference does not say whether it
+ * lists people who edit only through a Google group or a link shared with all of UW; the deployed check finds out.
  */
 function plannerAccess_() {
   const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();

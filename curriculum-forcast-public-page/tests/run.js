@@ -1472,17 +1472,26 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   // sending the engine must give the server's results, before and after the stripping model.
   const html = fs.readFileSync(path.join(DIR, 'Planner.html'), 'utf8')
     .replace(/<\?!=\s*(\w+)\s*\?>/g, (m, k) => { assert(typeof made[k] === 'string', 'the template sets ' + k); return made[k]; });
-  const runPage = (strip, reply) => {
+  // Scripts run in page order; each script's text is what the page sees as served (stripped, when strip is true).
+  // serve(id, text) may replace a script's text, to stand in for a change Google might make.
+  const scripts = [...html.matchAll(/<script(?: id="([\w-]+)")?( type="application\/json")?>([\s\S]*?)<\/script>/g)];
+  assert.deepStrictEqual(scripts.map(m => m[1] || '-'), ['pl-sample', 'pl-expected', 'pl-engine', '-', 'pl-inline', '-'], 'the page has its six scripts in order');
+  const runPage = (strip, reply, serve) => {
     const els = {};
     const el = id => els[id] || (els[id] = { id, textContent: '', className: '', children: [], appendChild(c) { this.children.push(c); } });
-    for (const m of html.matchAll(/<script id="([\w-]+)" type="application\/json">([\s\S]*?)<\/script>/g)) el(m[1]).textContent = m[2];
     const calls = [];
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
       getPlannerData() { calls.push('getPlannerData'); reply(this); } };
-    const page = vm.createContext({ JSON, String, Error, document: { getElementById: el, createElement: () => ({ textContent: '', className: '' }) } });
+    const page = vm.createContext({ JSON, String, Error, Math, document: { getElementById: el, createElement: () => ({ textContent: '', className: '' }) } });
     page.window = page;
     page.google = { script: { run: runner } };
-    for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(strip ? stripLineComments(m[1]) : m[1], page);
+    for (const [, id, isJson, text] of scripts) {
+      let served = isJson || !strip ? text : stripLineComments(text);
+      if (serve) served = serve(id, served);
+      if (id) el(id).textContent = served;
+      if (isJson) continue;
+      try { vm.runInContext(served, page); } catch (e) { assert.strictEqual(id, 'pl-inline', 'only the engine script may fail: ' + e.message); }
+    }
     return { el, calls };
   };
   const visitor = { access: { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 12 };
@@ -1498,7 +1507,30 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     assert.strictEqual(p.el('whoEmail').textContent, 'The script sees you as student@uw.edu; it runs as its owner.');
     assert(/would not open for you/.test(p.el('whoSheets').textContent), 'a visitor who edits no sheet is told the planner would not open');
   }
-  const owner = runPage(false, r => r.ok({ access: { email: 'ben@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, plan: null, ms: 900 }));
+  // Which way to keep: the page says so for each outcome, using the length of the engine as served.
+  const plain0 = runPage(false, r => r.ok(visitor));
+  assert(/Google served it unchanged\.$/.test(plain0.el('engServed').textContent), 'unstripped: ' + plain0.el('engServed').textContent);
+  assert.strictEqual(plain0.el('engKeep').textContent, 'Keep the engine written into the page: both ways work, and Google served it unchanged.');
+  assert.strictEqual(plain0.el('engKeep').className, 'verdict ok');
+  const cut = runPage(true, r => r.ok(visitor));
+  assert(new RegExp('Google changed it \\(' + (inline.length - stripped.length) + ' characters fewer\\)\\.$').test(cut.el('engServed').textContent),
+    'stripped: the page counts the characters Google removed: ' + cut.el('engServed').textContent);
+  assert(/^Keep the engine sent as text: both ways work, but Google changed/.test(cut.el('engKeep').textContent), 'stripped: keep the text copy');
+  const crlf = runPage(false, r => r.ok(visitor), (id, t) => id === 'pl-inline' ? t.replace(/\n/g, '\r\n') : t);
+  assert(/served it unchanged/.test(crlf.el('engKeep').textContent), 'a change of line endings alone is not a change');
+  const broken = runPage(false, r => r.ok(visitor), (id, t) => id === 'pl-inline' ? t.replace('function', 'functio n') : t);
+  assert.strictEqual(broken.el('engInline').className, 'verdict bad', 'an engine script that does not parse is shown in red');
+  assert.strictEqual(broken.el('engKeep').textContent, 'Keep the engine sent as text: the written one did not work.');
+  assert.strictEqual(broken.el('engResults').children.length, server.length, 'the text copy\'s results are listed instead');
+  const noText = runPage(false, r => r.ok(visitor), (id, t) => id === 'pl-engine' ? '' : t);
+  assert.strictEqual(noText.el('engKeep').textContent, 'Keep the engine written into the page: the text copy did not work.');
+  assert(/nothing to compare it with/.test(noText.el('engServed').textContent), 'no text copy, no comparison');
+  const neither = runPage(false, r => r.ok(visitor), (id, t) => id === 'pl-engine' ? '' : id === 'pl-inline' ? 'x(' : t);
+  assert.strictEqual(neither.el('engKeep').className, 'verdict bad', 'neither way works: red');
+  assert(/must run on the server/.test(neither.el('engKeep').textContent));
+  assert.deepStrictEqual(neither.calls, ['getPlannerData'], 'the email check still runs when the engine fails');
+
+  const owner = runPage(false, r => r.ok({ access: { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, plan: null, ms: 900 }));
   assert.strictEqual(owner.el('whoSheets').textContent, 'You can edit the planning sheets for ANTH, ARCHY, BIO A, so the planner would open for you.');
   const hidden = runPage(false, r => r.ok({ access: { email: '', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 3 }));
   assert.strictEqual(hidden.el('whoEmail').className, 'verdict bad', 'a hidden address is shown in red');
@@ -1508,8 +1540,8 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   // Who may use the planner: the email the script sees must be on a planning sheet's sharing list, or be its owner.
   const ids = { ANTH: 'a'.repeat(40), ARCHY: 'b'.repeat(40), 'BIO A': 'c'.repeat(40) };
   const sharing = {
-    [ids.ANTH]: { editors: ['ben@uw.edu', 'anth.faculty@uw.edu'], owner: 'ben@uw.edu' },
-    [ids.ARCHY]: { editors: ['Ed.Archy@uw.edu'], owner: 'ben@uw.edu' },
+    [ids.ANTH]: { editors: ['owner@uw.edu', 'anth.faculty@uw.edu'], owner: 'owner@uw.edu' },
+    [ids.ARCHY]: { editors: ['Ed.Archy@uw.edu'], owner: 'owner@uw.edu' },
     [ids['BIO A']]: { editors: [], owner: null }
   };
   const opened = [];
@@ -1529,23 +1561,23 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     ctx.Session = { getActiveUser: () => ({ getEmail: () => active }), getEffectiveUser: () => ({ getEmail: () => runsAs }) };
     return plain(S('getPlannerData')());
   };
-  let d = as('ben@uw.edu', 'ben@uw.edu');
-  assert.deepStrictEqual(d.access, { email: 'ben@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY'], editor: true }, 'the owner of two sheets');
+  let d = as('owner@uw.edu', 'owner@uw.edu');
+  assert.deepStrictEqual(d.access, { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY'], editor: true }, 'the owner of two sheets');
   assert.strictEqual(d.plan, null, 'no plan yet in this first part');
   assert(typeof d.ms === 'number', 'the time taken');
-  d = as('ed.archy@uw.edu', 'ben@uw.edu');
+  d = as('ed.archy@uw.edu', 'owner@uw.edu');
   assert.deepStrictEqual(d.access.sheets, ['ARCHY'], 'an editor listed with capitals is found');
   assert.strictEqual(d.access.isScriptUser, false);
-  d = as('Student@uw.edu', 'ben@uw.edu');
+  d = as('Student@uw.edu', 'owner@uw.edu');
   assert.deepStrictEqual(d.access, { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, 'a visitor who edits nothing');
   assert(!Object.values(ids).some(id => JSON.stringify(d).includes(id)), 'no sheet ID goes to the page');
   assert(!/anth\.faculty|ed\.archy/.test(JSON.stringify(d)), 'no other person\'s address goes to the page');
   opened.length = 0;
-  d = as('', 'ben@uw.edu');
+  d = as('', 'owner@uw.edu');
   assert.deepStrictEqual(d.access, { email: '', isScriptUser: false, sheets: [], editor: false }, 'a hidden address edits nothing');
   assert.strictEqual(opened.length, 0, 'and no sheet is opened for it');
   ctx.__plSources.sheets.push({ label: 'GONE', id: 'z'.repeat(40) });
-  assert.deepStrictEqual(as('ben@uw.edu', 'ben@uw.edu').access.sheets, ['ANTH', 'ARCHY'], 'a sheet that cannot be opened is skipped');
+  assert.deepStrictEqual(as('owner@uw.edu', 'owner@uw.edu').access.sheets, ['ANTH', 'ARCHY'], 'a sheet that cannot be opened is skipped');
   ctx.planningSources_ = keptSources;
   vm.runInContext('settingsCache_ = null', ctx);
 }
