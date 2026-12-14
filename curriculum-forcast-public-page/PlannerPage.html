@@ -167,7 +167,8 @@
         byId('planCounts').textContent = 'Start times outside the block schedule (P1): ' + s.P1 + '. Day patterns the policy does not allow (P2): ' +
           s.P2 + '. Cards that light every slot: ' + s.everySlotLit + '. Cards with no length or days yet: ' + s.shapeUnknown + '.';
         byId('planOther').textContent = 'Read from the tabs ' + p.tabs.join(', ') + ' of ' + p.sheets.join(', ') +
-          '. Another sheet or year: add &prefix=' + (p.sheets[1] || p.focus) + ' or &year=' + p.years[0] + ' to the address.';
+          '. Another sheet or year: add &prefix=' + (p.sheets.filter(function(x) { return x !== p.focus; })[0] || p.focus) +
+          ' or &year=' + (p.years.filter(function(y) { return y !== p.year; })[0] || p.year) + ' to the address.';
         p.notes.forEach(function(n) {
           var li = document.createElement('li');
           li.textContent = n;
@@ -175,25 +176,33 @@
         });
         if (!kept) { byId('planRules').textContent = 'The rules could not run in this page, so they did not check the plan.'; return; }
         try {
-          var mine = {}, first = null;
+          var mine = {}, placed = [];
           p.sections.forEach(function(c) {
             if (c.sheet !== p.focus || c.tab !== p.year) return;
             mine[c.id] = true;
-            if (!first && c.start !== null) first = c;
+            if (c.start !== null) placed.push(c);
           });
-          var t0 = Date.now();
+          var now = window.performance && performance.now ? function() { return performance.now(); } : function() { return Date.now(); };
+          var t0 = now();
           var found = kept.scheduleChecks(p.sections, p.settings).concat(kept.linkedCourses(p.sections, p.settings.prefixes))
             .filter(function(r) { return r.sections.some(function(id) { return mine[id]; }); });
-          var t1 = Date.now();
+          var t1 = now();
           var must = found.filter(function(r) { return r.level === 'must'; });
           var text = 'The rules in this page found ' + count(must.length, 'must-fix result', 'must-fix results') + ' and ' +
             count(found.length - must.length, 'think-about-it result', 'think-about-it results') + ' for ' + p.focus + ' in ' + p.year +
-            ', in ' + (t1 - t0) + ' ms.';
-          if (first) {
-            kept.placements(first, p.sections, p.settings);
-            if (must.length) kept.suggestFixes(must[0], p.sections, p.settings);
-            text += ' One move (the slots for ' + first.fullName + (must.length ? ' and the fixes for one result' : '') + ') took ' + (Date.now() - t1) + ' ms.';
-          }
+            ', in ' + Math.round(t1 - t0) + ' ms.';
+          // The time a move takes, as for someone who may change every sheet: the slots for every placed card, and the
+          // fixes for every must-fix result about one or two cards.
+          var all = Object.assign({}, p.settings, { movable: null });
+          var timed = function(list, f) {
+            var ms = list.map(function(x) { var a = now(); f(x); return now() - a; }).sort(function(a, b) { return a - b; });
+            return ms.length ? 'median ' + Math.round(ms[Math.floor((ms.length - 1) / 2)]) + ' ms, slowest ' + Math.round(ms[ms.length - 1]) + ' ms' : '';
+          };
+          var slots = timed(placed, function(c) { kept.placements(c, p.sections, all); });
+          var fixable = must.filter(function(r) { return r.sections.length <= 2; });
+          var fixes = timed(fixable, function(r) { kept.suggestFixes(r, p.sections, all); });
+          if (slots) text += ' The slots for one card took ' + slots + ' (' + count(placed.length, 'card', 'cards') + ').';
+          if (fixes) text += ' The fixes for one result took ' + fixes + ' (' + count(fixable.length, 'result', 'results') + ').';
           byId('planRules').textContent = text;
         } catch (e) { byId('planRules').textContent = 'The rules failed on the plan: ' + ((e && e.message) || e); }
       }

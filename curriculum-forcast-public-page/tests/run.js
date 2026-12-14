@@ -1570,10 +1570,13 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     assert.strictEqual(pl.el('planCounts').textContent, 'Start times outside the block schedule (P1): 1. Day patterns the policy does not allow (P2): 1. ' +
       'Cards that light every slot: 1. Cards with no length or days yet: 1.');
     const mustHere = plain(R().scheduleChecks(sampleSecs, planReply.plan.settings)).filter(x => x.level === 'must' && x.sections.some(id => sampleSecs.find(c => c.id === id && c.sheet === 'ARCHY')));
+    const placedHere = sampleSecs.filter(c => c.sheet === 'ARCHY' && c.start !== null).length;
     assert(new RegExp('^The rules in this page found ' + mustHere.length + ' must-fix results and \\d+ think-about-it results? for ARCHY in 2027-28, in \\d+ ms\\. ' +
-      'One move \\(the slots for ARCHY 205 and the fixes for one result\\) took \\d+ ms\\.$').test(pl.el('planRules').textContent), 'the rules ran on the plan' + (strip ? ' (after stripping)' : '') + ': ' + pl.el('planRules').textContent);
+      'The slots for one card took median \\d+ ms, slowest \\d+ ms \\(' + placedHere + ' cards\\)\\. ' +
+      'The fixes for one result took median \\d+ ms, slowest \\d+ ms \\(\\d+ results?\\)\\.$').test(pl.el('planRules').textContent), 'the rules ran on the plan' + (strip ? ' (after stripping)' : '') + ': ' + pl.el('planRules').textContent);
     assert.strictEqual(pl.el('planNotes').children.length, 1);
-    assert(/^Read from the tabs 2026-27, 2027-28 of ANTH, ARCHY, BIO A\. Another sheet or year: add &prefix=ARCHY or &year=2026-27/.test(pl.el('planOther').textContent));
+    assert.strictEqual(pl.el('planOther').textContent, 'Read from the tabs 2026-27, 2027-28 of ANTH, ARCHY, BIO A. Another sheet or year: add &prefix=ANTH or &year=2026-27 to the address.',
+      'the hint names a sheet and a year other than the ones shown');
   }
   assert.deepStrictEqual(runPage(false, r => r.ok(planReply)).runner.request, {}, 'without google.script.url the page asks for the default');
   const noEngine = runPage(false, r => r.ok(planReply), (id, t) => id === 'pl-engine' ? '' : id === 'pl-inline' ? 'x(' : t);
@@ -1704,6 +1707,10 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   fx = plain(E.suggestFixes(o4, [aAt, b], settings));
   assert(fx.length === 3 && fx.every(f => f.label === 'M/W/F'), 'O4: three moves that keep M/W/F');
   assert.deepStrictEqual(plain(E.suggestFixes(o4, [aAt, b], Object.assign({ movable: ['ARCHY'] }, settings))).map(f => f.section), [aAt.id, aAt.id, aAt.id], 'only cards the person may change move');
+  // Permission is by sheet: a row on the ARCHY sheet whose Prefix cell says ANTH moves for an ARCHY editor, and an ANTH row on the ANTH sheet does not.
+  const onArchy = Object.assign({}, b, { sheet: 'ARCHY' }), onAnth = Object.assign({}, aAt, { sheet: 'ANTH' });
+  assert.deepStrictEqual(plain(E.suggestFixes(o4, [onAnth, onArchy], Object.assign({ movable: ['ARCHY'] }, settings))).map(f => f.section), [b.id, b.id, b.id],
+    'the sheet decides, not the Prefix cell');
   assert.deepStrictEqual(plain(E.suggestFixes(plain(E.scheduleChecks([a, b], {})).find(r => r.rule === 'O1') || { level: 'think', sections: [a.id] }, [a, b], settings)), [], 'no fixes for a think-about-it result');
   assert.deepStrictEqual(plain(E.suggestFixes(Object.assign({}, p1, { key: 'P1|' + c50.id + '|old' }), [c50], settings)), [], 'no fixes for a result the plan does not give now');
   assert.deepStrictEqual(plain(E.suggestFixes({ key: 'L1|' + c50.id, rule: 'L1', level: 'must', sections: [c50.id] }, [c50], settings)), [], 'nor for a rule a move is not checked against');

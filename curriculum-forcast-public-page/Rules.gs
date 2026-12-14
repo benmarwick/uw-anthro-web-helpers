@@ -891,10 +891,11 @@ function planRules_() {
     });
   }
 
-  /* True when the person may change a section: settings.movable lists the prefixes they may change (all when absent). */
+  /* True when the person may change a section: settings.movable lists the planning sheets they may change (all when
+     absent). A section names its sheet (the planner's sections do), or else its prefix stands for it. */
   function canMove(c, settings) {
     const m = settings && settings.movable;
-    return !m || m.indexOf(c.prefix) !== -1;
+    return !m || m.indexOf(c.sheet != null ? c.sheet : c.prefix) !== -1;
   }
 
   /* The sections that move with c: c, and its partners the person may change. */
