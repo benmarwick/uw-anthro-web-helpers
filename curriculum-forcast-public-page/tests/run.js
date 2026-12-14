@@ -1828,6 +1828,23 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(['P1', 'P2', 'O4', 'O5', 'L2'].every(r => fixedRules[r] > 0), 'fixes checked for P1, P2, O4, O5 and L2: ' + JSON.stringify(fixedRules));
   assert(groupMoves.fixes > 0, 'fixes that move a card with its partners: ' + groupMoves.fixes);
 
+  // O2 markers (Ben, 13 December 2026: option feedback on the grid): a lit slot where the card would meet with another
+  // Core or Reqd course of one of its options gets an O2 marker naming the options; none without Ref_Options rows or
+  // with markers off, and none for an Aprvd course.
+  {
+    const optRows = [['ARCHY 469', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 481', 'ASCI', 'FALSE', 'TRUE', 'FALSE'],
+      ['ARCHY 481', 'IA', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 469', 'IA', 'FALSE', 'FALSE', 'TRUE'], ['ARCHY 345', 'ASCI', 'FALSE', 'FALSE', 'TRUE']];
+    const o469 = sec('ARCHY', 469, MW, 750, 860), o481 = sec('ARCHY', 481, MW, 690, 800), o345 = sec('ARCHY', 345, MW, 870, 980);
+    const withOpt = Object.assign({}, settings, { options: optRows });
+    const slot = (s, label, start) => plain(at(E.placements(o469, [o469, o481, o345], s), label, start));
+    const o2At = (s, label, start) => { const p = slot(s, label, start); assert(p.lit, 'a lit slot'); return p.markers.filter(r => r.rule === 'O2'); };
+    assert.deepStrictEqual(o2At(withOpt, 'M/W', 630).map(r => [r.value, r.sections.slice().sort()]), [['ASCI', [o469.id, o481.id].sort()]],
+      'M/W 10:30 meets ARCHY 481, Reqd in ASCI as ARCHY 469 is: one O2 marker naming ASCI (469 is only Aprvd in IA)');
+    assert.deepStrictEqual(o2At(withOpt, 'M/W', 870), [], 'M/W 2:30 meets ARCHY 345, only Aprvd: no O2 marker');
+    assert.deepStrictEqual([o2At(settings, 'M/W', 630).length, slot(Object.assign({}, withOpt, { markers: false }), 'M/W', 630).markers.length], [0, 0],
+      'no O2 marker without Ref_Options rows, and no marker at all with markers off');
+  }
+
   // The same results from the engine source in an empty context, and the time a move takes on a plan the size of a year.
   const fresh = vm.runInContext('(' + S('planRules_').toString() + ')()', vm.createContext({}));
   const plan = randomPlan(24);
@@ -1839,24 +1856,30 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   ['AU', 'WI', 'SP'].forEach(q => randomPlan(120).forEach(s => year.push(Object.assign(s, { quarter: q, year: q === 'AU' ? '2027' : '2028' }))));
   // A move: the placements of one card and the fixes for one result. The slow case is every room exempt, so every
   // placement lights and gets markers, with a fix about two cards that clash in a room or over an instructor.
-  const moveTimes = (sections) => {
-    const au = sections.filter(s => s.quarter === 'AU');
+  const moveTimes = (sections, s) => {
+    const au = sections.filter(x => x.quarter === 'AU');
     const must = allMust(au).filter(r => r.sections.length === 2);
     assert(must.length >= 5, 'enough must-fix results about two cards to time: ' + must.length);
     const times = [];
     for (let k = 0; k < 5; k++) {
       const t0 = process.hrtime.bigint();
-      E.placements(au[k * 7], sections, settings);
-      E.suggestFixes(must[k], sections, settings);
+      E.placements(au[k * 7], sections, s || settings);
+      E.suggestFixes(must[k], sections, s || settings);
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
     }
     return times.sort((x, y) => x - y);
   };
+  // With option data: every 300- and 400-level course of the year Reqd in one option and Aprvd in another, so every
+  // upper-division pair that meets together gets an O2 marker (the live Ref_Options tab had 242 rows on 13 December 2026).
+  const upper = [...new Set(year.filter(x => /^[34]\d\d$/.test(x.number)).map(x => x.fullName))];
+  const optionSettings = Object.assign({}, settings, { options: upper.map(k => [k, 'OPT1', 'FALSE', 'TRUE', 'FALSE']).concat(upper.map(k => [k, 'OPT2', 'FALSE', 'FALSE', 'TRUE'])) });
   const times = moveTimes(year), worst = moveTimes(year.map(s => Object.assign({}, s, { exempt: true })));
+  const withOptions = moveTimes(year.map(s => Object.assign({}, s, { exempt: true })), optionSettings);
   assert(times[2] < 100, 'a move (placements and fixes) on 360 sections takes under 100 ms here: ' + times.map(t => t.toFixed(1)).join(', '));
   assert(worst[2] < 100, 'and with every room exempt: ' + worst.map(t => t.toFixed(1)).join(', '));
+  assert(withOptions[2] < 100, 'and with option data too: ' + withOptions.map(t => t.toFixed(1)).join(', '));
   console.log('Planner engine: placements, markers, fixes (' + checked + ' fixes checked against the whole term, ' + JSON.stringify(fixedRules) + ', ' + groupMoves.fixes + ' moving partners), ' + times[2].toFixed(1) +
-    ' ms a move, ' + worst[2].toFixed(1) + ' ms with every room exempt: all checks pass');
+    ' ms a move, ' + worst[2].toFixed(1) + ' ms with every room exempt, ' + withOptions[2].toFixed(1) + ' ms with option data for ' + upper.length + ' upper-division courses too: all checks pass');
 }
 
 // ---------- Course planner, step 4: the plan (PlanModel.gs) ----------
@@ -2035,6 +2058,16 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([by[7].start, by[7].end], [810, 890], 'times typed as fractions of a day');
   assert.deepStrictEqual([by[9].number, by[9].fullName, by[9].instructor], ['3xx', 'ARCHY 3xx', ''], 'a placeholder number is kept');
   assert.deepStrictEqual([by[4].year, by[4].y0, by[2].year], ['2028', 2027, '2027'], 'year from the tab and quarter');
+  // The card details (hover): every filled cell of the row as the sheet shows it, with its heading, for the focus
+  // sheet's plan-year rows only.
+  assert.deepStrictEqual(by[2].sheetRow, [['Quarter', 'AU'], ['Year', '2027'], ['Prefix', 'ARCHY'], ['Course #', '205'], ['Section', 'A'], ['Credits', '5'],
+    ['Title', 'Title'], ['Instructor', 'TBA'], ['Enrollment', '40'], ['Mon', 'X'], ['Wed', 'X'], ['Fri', 'X'], ['Time start', '9:00'], ['Time end', '9:50'], ['Assigned Room', 'DEN 201']],
+    'ARCHY 205 A: its filled cells, as shown, with their headings');
+  assert.deepStrictEqual(by[5].sheetRow.find(x => x[0] === 'Enrollment'), ['Enrollment', '3/15/2026'], 'a date shown as the sheet shows it');
+  assert(a27.every(c => Array.isArray(c.sheetRow)) && p.sections.filter(c => !(c.sheet === 'ARCHY' && c.tab === '2027-28')).every(c => !('sheetRow' in c)),
+    'only the focus sheet\'s plan-year rows carry their sheet row');
+  assert.deepStrictEqual(plain(S('planSheetRow_')(['Quarter', ' ', 'Long\n heading', 'Title'], ['AU', 'x', ' y ', '  '])), [['Quarter', 'AU'], ['Column B', 'x'], ['Long heading', 'y']],
+    'a blank heading is named by its column; blank cells are left out');
   assert.deepStrictEqual(Object.keys(p.ms), ['sheets', 'refs', 'summary'], 'where the server\'s time went');
   assert(Object.values(p.ms).every(x => typeof x === 'number' && x >= 0));
   assert.deepStrictEqual(p.summary, { sections: 8, placed: 4, unplaced: 3, noMeeting: 1, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
@@ -2229,6 +2262,57 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(V.sortCards(plan, secs.concat([c317]), 'AU').tray.some(c => c.id === c317.id), 'a new card waits in the tray');
   assert(Array.isArray(E.scheduleChecks(secs.concat([c317]), plan.settings)) && Array.isArray(E.linkedCourses(secs.concat([c317]), plan.settings.prefixes)), 'the rules run with a new card');
 
+  // Major options (Ben, 13 December 2026): roles on each card, the quarter's summary and C1 for the year.
+  const optRows = [['ARCHY 300', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 482', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 482', 'IA', 'TRUE', 'FALSE', 'FALSE'],
+    ['ARCHY 300', 'IA', 'FALSE', 'FALSE', 'TRUE'], ['ANTH 486', 'IA', 'FALSE', 'TRUE', 'FALSE'], ['BIO A 201', 'ASCI', 'TRUE', 'TRUE', 'FALSE'], ['ARCHY 205', 'IA', 'FALSE', 'FALSE', '']];
+  const a3Row = [['Quarter', 'AU'], ['Course #', '300'], ['Instructor', 'Instructor C'], ['Course Notes', 'Lab fee\nwaived']];
+  const optSecs = secs.map(c => c.id === a3.id ? Object.assign({}, c, { sheetRow: a3Row }) : c);
+  const optPlan = Object.assign({}, plan, { sections: optSecs, settings: Object.assign({}, plan.settings, { options: optRows }) });
+  assert.deepStrictEqual(plain(V.cardOptions(optPlan, a3)), [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], 'ARCHY 300: Reqd in ASCI, Aprvd in IA');
+  assert.deepStrictEqual([a3, a4, a5, a1].map(c => V.optionTag(optPlan, c)), ['Reqd ASCI', 'Core IA · Reqd ASCI', 'Reqd IA', ''],
+    'tags: Core and Reqd only; ARCHY 486 through its joint ANTH 486; ARCHY 205 has no flag set');
+  assert.deepStrictEqual(V.optionTag(optPlan, { fullName: 'BIO A 201', joint: '' }), 'Core ASCI', 'Core and Reqd both set: Core');
+  assert.deepStrictEqual(V.optionTag(plan, a3), '', 'no Ref_Options rows, no tag');
+  const dupPlan = Object.assign({}, optPlan, { settings: Object.assign({}, optPlan.settings, { options: [['ARCHY 300', 'ASCI', 'FALSE', 'FALSE', 'TRUE'],
+    ['ARCHY 300', 'ASCI', 'FALSE', 'TRUE', 'FALSE'], ['ARCHY 300', 'ASCI', 'FALSE', 'FALSE', 'TRUE']] }) });
+  assert.deepStrictEqual(plain(V.cardOptions(dupPlan, a3)), [{ option: 'ASCI', role: 'Reqd' }], 'several rows for one course and option: the strongest flag');
+  const bio = mk('BIO A', '2027-28', 'AU', 201, NONE, null, null);
+  assert.deepStrictEqual(plain(V.optionSummary(optPlan, secs.concat([bio]), AU)),
+    [{ option: 'ASCI', required: ['ARCHY 300', 'ARCHY 482', 'BIO A 201'], approved: 0 }, { option: 'IA', required: ['ANTH 486', 'ARCHY 482'], approved: 1 }],
+    'Autumn on every sheet: each course once, by name, BIO A with its space; a course with no time counts');
+  assert.deepStrictEqual(plain(V.optionSummary(optPlan, secs, V.terms(plan)[1])), [{ option: 'ASCI', required: [], approved: 0 }, { option: 'IA', required: [], approved: 0 }], 'Winter has none');
+  assert.deepStrictEqual(plain(V.optionSummary(plan, secs, AU)), [], 'no Ref_Options rows, no summary');
+  assert.deepStrictEqual(plain(V.coreCoverage(optPlan, secs)), ['BIO A 201, a Core course of the ASCI option, is not planned in 2027-28.'], 'C1: BIO A 201 is not planned');
+  assert.deepStrictEqual(plain(V.coreCoverage(optPlan, secs.filter(c => c.id !== a4.id))).length, 2, 'without ARCHY 482, two Core courses are missing');
+  assert.strictEqual(V.markerText({ markers: [{ rule: 'O4' }, { rule: 'O2', value: 'ASCI' }, { rule: 'O2', value: 'ASCI, IA' }] }), 'room in use, another required course in ASCI, IA', 'an O2 marker names its options');
+
+  // Card details: where the planner and the sheet have the card, its options, and the sheet row.
+  const optA3 = optSecs.find(c => c.id === a3.id);
+  assert.deepStrictEqual(plain(V.details(optPlan, optA3, optA3)), { name: 'ARCHY 300 A', title: 'Course 300', now: 'M/W 10:00 AM to 11:20 AM', sheet: '',
+    options: [{ option: 'ASCI', role: 'Reqd' }, { option: 'IA', role: 'Aprvd' }], source: 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet', rows: a3Row, history: null });
+  assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { start: 630, end: 710 }), optA3)).sheet, 'M/W 10:00 AM to 11:20 AM', 'moved in the planner: what the sheet still has');
+  assert.deepStrictEqual(plain(V.details(optPlan, Object.assign({}, optA3, { days: NONE, start: null, end: null }), optA3)).now, 'no days or times yet', 'sent to the tray');
+  const newDetails = plain(V.details(optPlan, c317, null));
+  assert.deepStrictEqual([newDetails.source, newDetails.rows, newDetails.sheet], ['Added in the planner; not on the planning sheet', [], ''], 'a new card');
+
+  // Remove and Back to the tray: Undo gives back the same sections; removedCards lists what is gone.
+  const rm = V.removeStep(secs, a3.id, 'remove ARCHY 300 A from the plan');
+  const gone = V.applyStep(secs, rm, 'after');
+  assert.deepStrictEqual([gone.length, gone.some(c => c.id === a3.id), V.removeStep(secs, 'nope', 'x')], [secs.length - 1, false, null], 'a remove step');
+  let hr = V.record({ past: [], future: [] }, rm);
+  assert.deepStrictEqual(plain(V.removedCards(hr, gone)).map(c => c.id), [a3.id], 'listed as removed');
+  const ur = V.undo(hr, gone);
+  assert.deepStrictEqual([plain(ur.sections), V.removedCards(ur.history, ur.sections).length], [plain(secs), 0], 'Undo puts it back in its place');
+  const back = V.applyStep(gone, V.addStep(rm.removed, 'put back'), 'after');
+  hr = V.record(hr, V.addStep(rm.removed, 'put back'));
+  assert.deepStrictEqual([back.some(c => c.id === a3.id), V.removedCards(hr, back).length], [true, 0], 'put back: no longer listed');
+  const ts = V.trayStep(a3, 'send ARCHY 300 A back to the tray');
+  const trayed = V.applyStep(secs, ts, 'after').find(c => c.id === a3.id);
+  assert.deepStrictEqual(plain([trayed.days, trayed.start, trayed.end, E.shapeOf(trayed)]), [NONE, null, null, { length: 80, meetings: 2, days: [] }], 'back in the tray with its length and meetings');
+  assert(V.sortCards(plan, V.applyStep(secs, ts, 'after'), 'AU').tray.some(c => c.id === a3.id), 'it waits in the tray');
+  const untrayed = V.applyStep(V.applyStep(secs, ts, 'after'), ts, 'before').find(c => c.id === a3.id);
+  assert.deepStrictEqual(plain([untrayed.days, untrayed.start, untrayed.end]), [MW, 600, 680], 'Undo puts it back on the grid');
+
   // The view sent to the page: JSON text with no /, <, > or &, the same results in an empty context.
   const viewJson = S('plannerViewJson_')();
   assert(!/[\/<>&]/.test(viewJson), 'the view JSON has no /, <, > or &');
@@ -2270,9 +2354,17 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       set textContent(v) { this.children = String(v) === '' ? [] : [{ textContent: String(v), all: () => [] }]; }
       appendChild(c) { this.children.push(c); return c; }
       setAttribute(k, v) { this.attrs[k] = String(v); }
+      removeAttribute(k) { delete this.attrs[k]; }
       getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
       addEventListener(type, f) { (this.listeners[type] = this.listeners[type] || []).push(f); }
-      focus() { doc.activeElement = this; }
+      // As in a browser, focus() blurs the element that had the focus and fires focus listeners at once.
+      focus() {
+        const was = doc.activeElement;
+        if (was === this) return;
+        doc.activeElement = this;
+        if (was && was.listeners) (was.listeners.blur || []).forEach(f => f.call(was, { type: 'blur' }));
+        (this.listeners.focus || []).forEach(f => f.call(this, { type: 'focus' }));
+      }
       click() { assert(!this.disabled, 'a click on a disabled button'); (this.listeners.click || []).forEach(f => f.call(this, { type: 'click' })); }
       all() { return [this].concat(...this.children.map(c => c.all())); }
     }
@@ -2282,8 +2374,14 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     doc.createElement = tag => new El(tag);
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
       getPlannerData(request) { this.request = plain(request); reply(this); } };
-    const page = vm.createContext({ document: doc, google: { script: { run: runner, url: { getLocation: cb => cb({ parameter: { prefix: 'ARCHY' } }) } } } });
+    // Timers wait in a queue until the test runs them (flush), so a delay can be checked step by step.
+    const timers = new Map();
+    let timerId = 0;
+    const page = vm.createContext({ document: doc, google: { script: { run: runner, url: { getLocation: cb => cb({ parameter: { prefix: 'ARCHY' } }) } } },
+      setTimeout: (f, ms) => { timers.set(++timerId, f); return timerId; }, clearTimeout: id => { timers.delete(id); } });
     page.window = page;
+    const winListeners = {};
+    page.addEventListener = (type, f) => { (winListeners[type] = winListeners[type] || []).push(f); };
     for (const [, id, isJson, text] of scripts) {
       let served = isJson || !strip ? text : stripComments(text);
       if (serve) served = serve(id, served);
@@ -2298,11 +2396,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
       cells: () => find(el('grid'), e => /^cell /.test(e.className)),
       buttons: (id, re) => find(el(id), e => e.tagName === 'button' && re.test(e.textContent)),
       key: k => (doc.listeners.keydown || []).forEach(f => f({ key: k, preventDefault() {} })),
+      fire: (e, type) => (e.listeners[type] || []).forEach(f => f.call(e, { type })),
+      mouse: () => (doc.listeners.mousedown || []).forEach(f => f({ type: 'mousedown' })),
+      scroll: target => (winListeners.scroll || []).forEach(f => f({ type: 'scroll', target })),
+      flush: () => { const due = [...timers.values()]; timers.clear(); due.forEach(f => f()); },
       type: (id, v) => { el(id).value = v; (el(id).listeners.input || []).forEach(f => f({})); }
     };
   };
   const owner = { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true };
-  const replyFor = access => dropNulls({ access, error: '', ms: 100, plan: Object.assign({}, plan, { settings: Object.assign({}, plan.settings, { movable: access.sheets }) }) });
+  const replyFor = (access, p) => dropNulls({ access, error: '', ms: 100, plan: Object.assign({}, p || plan, { settings: Object.assign({}, (p || plan).settings, { movable: access.sheets }) }) });
   for (const strip of [false, true]) {
     const tag = strip ? ' (after comment stripping)' : '';
     const g = runGrid(strip, r => r.ok(replyFor(owner)));
@@ -2418,17 +2520,171 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.deepStrictEqual([g.boxes(a9.id).length, g.boxes(a1.id).length, g.el('panelHead').textContent, g.doc.activeElement === g.el('quarters').children[1]], [3, 0, 'Rules for ARCHY, Winter 2028', true]);
   }
 
+  // Trial feedback (Ben, 13 December 2026): option tags and the options block, card details on hover or keyboard
+  // focus, and Remove, Put back and Back to the tray.
+  for (const strip of [false, true]) {
+    const tag = strip ? ' (after comment stripping)' : '';
+    const g = runGrid(strip, r => r.ok(replyFor(owner, optPlan)));
+    const texts = id => g.el(id).all().filter(e => e.tagName === 'p').map(e => e.textContent);
+    const box = id => g.boxes(id)[0];
+    // Tags, the O2 result they explain, and the options block.
+    assert.strictEqual(box(a3.id).textContent, 'ARCHY 300 A1Reqd ASCICourse 300Instructor C40 seats', 'a card shows its option roles' + tag);
+    assert(/, Reqd ASCI, M\/W 10:00 AM/.test(box(a3.id).getAttribute('aria-label')), 'and its label says them');
+    assert(texts('panelBody').some(t => /^ARCHY (300|482) and ARCHY (300|482) meet at the same time, and both are required in the ASCI option\.$/.test(t)), 'O2 in the panel');
+    const optionLines = ['ASCI: 2 Core or Reqd (ARCHY 300, ARCHY 482); 0 Aprvd.', 'IA: 2 Core or Reqd (ANTH 486, ARCHY 482); 1 Aprvd.',
+      'BIO A 201, a Core course of the ASCI option, is not planned in 2027-28.'];
+    assert.deepStrictEqual(texts('panelBody').slice(-3), optionLines, 'the options block: each option this quarter on every sheet, then C1' + tag);
+    assert(g.el('panelBody').all().some(e => e.tagName === 'h3' && e.textContent === 'Major options, Autumn 2027'));
+
+    // Hover: the details open after a short rest on a card, and close once the pointer has left the card and the box.
+    g.fire(box(a3.id), 'mouseenter');
+    assert.strictEqual(g.el('tip').hidden, true, 'not at once' + tag);
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, false, 'after a rest on a card, its details' + tag);
+    assert.deepStrictEqual(g.el('tip').children.map(c => c.textContent), ['ARCHY 300 A · Course 300', 'In the planner: M/W 10:00 AM to 11:20 AM.',
+      'Major options: Reqd in ASCI, Aprvd in IA.', 'Enrollment history: not read yet.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
+      'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray or remove it from the plan.'], 'the details' + tag);
+    assert.deepStrictEqual(g.el('tip').all().filter(e => e.tagName === 'dt').map(e => e.textContent), ['Quarter', 'Course #', 'Instructor', 'Course Notes'], 'one heading for each filled cell');
+    assert.strictEqual(box(a3.id).getAttribute('aria-describedby'), 'tip');
+    g.scroll(g.el('tip'));
+    assert.strictEqual(g.el('tip').hidden, false, 'scrolling inside the details keeps them open');
+    g.scroll(g.el('panelBody'));
+    assert.strictEqual(g.el('tip').hidden, true, 'scrolling anything else closes them');
+    g.fire(box(a3.id), 'mouseenter');
+    g.flush();
+    g.fire(box(a3.id), 'mouseleave');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'leaving the card closes the box');
+    g.fire(box(a3.id), 'mouseenter');
+    g.flush();
+    g.fire(box(a3.id), 'mouseleave');
+    assert.strictEqual(g.el('tip').hidden, false, 'after a moment, so the pointer can move into it');
+    g.fire(g.el('tip'), 'mouseenter');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, false, 'and stays while the pointer is on it');
+    g.fire(g.el('tip'), 'mouseleave');
+    g.flush();
+    assert.deepStrictEqual([g.el('tip').hidden, box(a3.id).getAttribute('aria-describedby')], [true, null], 'leaving the box closes it');
+    g.fire(box(a3.id), 'mouseenter');
+    g.fire(box(a3.id), 'mouseleave');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'a pointer passing over a card opens nothing');
+    g.fire(box(a3.id), 'mouseenter');
+    g.mouse();
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'nor does pressing on it');
+    const t361 = g.buttons('trayList', /ARCHY 361/)[0];
+    g.fire(t361, 'mouseenter');
+    g.flush();
+    assert(g.el('tip').children.map(c => c.textContent).includes('In the planner: no days or times yet.'), 'a tray card has details too');
+    assert(g.el('tip').children.map(c => c.textContent).includes('Major options: none.'), 'none, when no option names it');
+    g.fire(t361, 'mouseleave');
+    g.flush();
+    // Keyboard: a focus that a key moved opens the details at once; Escape closes them; a focus after a tap opens nothing.
+    g.key('Tab');
+    box(a4.id).focus();
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('tip').children[0].textContent], [false, 'ARCHY 482 A · Course 482'], 'keyboard focus opens the details' + tag);
+    g.key('Escape');
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('grid').className], [true, 'grid'], 'Escape closes them');
+    // The pointer rests on ARCHY 269 while the focus is on ARCHY 482; a key moves the focus to ARCHY 300.
+    g.fire(box(a2.id), 'mouseenter');
+    g.flush();
+    g.key('Tab');
+    box(a3.id).focus();
+    assert.deepStrictEqual([g.el('tip').children[0].textContent, box(a2.id).getAttribute('aria-describedby'), box(a3.id).getAttribute('aria-describedby')],
+      ['ARCHY 300 A · Course 300', null, 'tip'], 'only the card whose details are open is described by them');
+    g.key('Escape');
+    g.mouse();
+    box(a4.id).focus();
+    assert.strictEqual(g.el('tip').hidden, true, 'a focus after a tap opens nothing');
+    // A focus the page sets after a key opens nothing: Enter to pick up, Escape to put down, Enter on a slot, Undo.
+    g.key('Enter');
+    box(a2.id).click();
+    assert.strictEqual(g.el('tip').hidden, true, 'picking up by key opens nothing' + tag);
+    g.key('Escape');
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === box(a2.id), g.el('grid').className], [true, true, 'grid'], 'Escape puts it down, focused, with no details' + tag);
+    g.key('Enter');
+    box(a1.id).click();
+    g.key('Enter');
+    g.cell(2, 630).click();
+    assert.deepStrictEqual([g.el('tip').hidden, g.doc.activeElement === box(a1.id)], [true, true], 'a move by key opens nothing');
+    g.key('Enter');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.el('tip').hidden, box(a1.id).style.top], [true, '120px'], 'nor does Undo');
+    // Picking a card up closes the details, and none open while a card is held.
+    g.mouse();
+    g.fire(box(a3.id), 'mouseenter');
+    g.flush();
+    box(a3.id).click();
+    assert.deepStrictEqual([g.el('tip').hidden, g.el('grid').className], [true, 'grid holding'], 'picking up closes the details');
+    g.fire(box(a4.id), 'mouseenter');
+    g.flush();
+    assert.strictEqual(g.el('tip').hidden, true, 'none while a card is held');
+
+    // Remove from the plan: no question asked; Undo, Redo and Put back.
+    assert.strictEqual(g.el('note').textContent, 'Picked up ARCHY 300 A. Tap a lit slot on the grid or a time in the panel; the panel can also remove it from the plan. Tap the card again or press Escape to put it down.');
+    assert.deepStrictEqual(g.buttons('panelBody', /^(Put down|Back to the tray|Remove from the plan)$/).map(b => b.textContent), ['Put down', 'Back to the tray', 'Remove from the plan'], 'the held card\'s actions' + tag);
+    g.buttons('panelBody', /^Remove from the plan$/)[0].click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, g.el('grid').className], [0, 'grid'], 'removed from the grid' + tag);
+    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 300 A from the plan. Undo or Put back returns it. The planning sheet is unchanged: this trial saves nothing.');
+    assert.strictEqual(g.el('removedBox').textContent, 'Removed from the plan (1)ARCHY 300 A, AU 2027 Put back');
+    assert.deepStrictEqual([g.doc.activeElement === g.el('undo'), g.el('undo').getAttribute('aria-label')], [true, 'Undo: remove ARCHY 300 A from the plan'], 'the focus goes to Undo');
+    assert.deepStrictEqual(texts('panelBody').slice(-3, -1), ['ASCI: 1 Core or Reqd (ARCHY 482); 0 Aprvd.', 'IA: 2 Core or Reqd (ANTH 486, ARCHY 482); 0 Aprvd.'], 'the options block follows');
+    assert.strictEqual(box(a4.id).textContent, 'ARCHY 482 ACore IA · Reqd ASCICourse 482Instructor D40 seats', 'and the O2 badge on ARCHY 482 goes');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, g.el('removedBox').textContent, g.doc.activeElement === box(a3.id)], [2, '', true], 'Undo puts it back, with the focus on it' + tag);
+    g.el('redo').click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, g.doc.activeElement === g.el('undo'), g.el('removedBox').textContent.slice(0, 26)], [0, true, 'Removed from the plan (1)A'], 'Redo removes it again');
+    g.buttons('removedBox', /^Put back$/)[0].click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, g.el('note').textContent, g.el('removedBox').textContent, g.doc.activeElement === box(a3.id)], [2, 'Put back ARCHY 300 A.', '', true], 'Put back' + tag);
+    assert.strictEqual(g.el('undo').getAttribute('aria-label'), 'Undo: put back ARCHY 300 A');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, /^Removed from the plan \(1\)/.test(g.el('removedBox').textContent)], [0, true], 'undoing Put back removes it again');
+    g.el('undo').click();
+    assert.deepStrictEqual([g.boxes(a3.id).length, g.el('removedBox').textContent], [2, ''], 'and undoing the remove puts it back');
+
+    // Back to the tray: the card waits there with its length, and can be placed again.
+    box(a4.id).click();
+    g.buttons('panelBody', /^Back to the tray$/)[0].click();
+    assert.deepStrictEqual([g.boxes(a4.id).length, g.el('trayHead').textContent], [0, 'Waiting for a time (2)'], 'back in the tray' + tag);
+    assert.strictEqual(g.el('note').textContent, 'Sent ARCHY 482 A back to the tray. It keeps its length: 80 minutes, twice a week.');
+    const trayCard = () => g.el('trayList').all().filter(e => e.getAttribute && e.getAttribute('data-id') === a4.id)[0];
+    assert(/^ARCHY 482 A.*No days or times yet\.$/.test(trayCard().textContent) && g.doc.activeElement === trayCard(), 'with its length (no "No length or days"), and the focus on it');
+    trayCard().click();
+    assert.deepStrictEqual(g.buttons('panelBody', /^(Put down|Back to the tray|Remove from the plan)$/).map(b => b.textContent), ['Put down', 'Remove from the plan'], 'a tray card cannot go back to the tray');
+    assert.strictEqual(g.cell(0, 600).className, 'cell lit', 'it lights its starts again');
+    g.cell(0, 600).click();
+    assert.strictEqual(g.boxes(a4.id).length, 2, 'placed again');
+    // A tray card with no shape can be removed too; the list keeps every quarter, and Put back returns to its quarter.
+    g.buttons('trayList', /ARCHY 361/)[0].click();
+    g.buttons('panelBody', /^Remove from the plan$/)[0].click();
+    assert.deepStrictEqual([g.el('trayHead').textContent, g.el('removedBox').textContent], ['Waiting for a time (0)', 'Removed from the plan (1)ARCHY 361 A, AU 2027 Put back']);
+    g.el('quarters').children[1].click();
+    assert.strictEqual(g.el('removedBox').textContent, 'Removed from the plan (1)ARCHY 361 A, AU 2027 Put back', 'listed in every quarter');
+    g.buttons('removedBox', /^Put back$/)[0].click();
+    assert.deepStrictEqual([g.el('quarters').children[0].getAttribute('aria-pressed'), g.el('trayHead').textContent], ['true', 'Waiting for a time (1)'], 'Put back shows its quarter' + tag);
+    // Removing a card whose partner is on another sheet says the partner stays.
+    box(a5.id).click();
+    g.buttons('panelBody', /^Remove from the plan$/)[0].click();
+    assert.strictEqual(g.el('note').textContent, 'Removed ARCHY 486 A from the plan. Undo or Put back returns it. The planning sheet is unchanged: this trial saves nothing. Its partner ANTH 486 A (ANTH sheet) stays in the plan.', 'a partner left in the plan is named' + tag);
+    g.el('undo').click();
+    assert.strictEqual(g.boxes(a5.id).length, 2);
+  }
+
   // A viewer: the plan is drawn, nothing moves, and no fix is offered.
   const viewer = runGrid(false, r => r.ok(replyFor({ email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false })));
   viewer.boxes(a1.id)[0].click();
   assert(/^You can view this plan but not change it\./.test(viewer.el('note').textContent) && viewer.el('grid').className === 'grid', 'a viewer cannot pick up a card');
   assert.strictEqual(viewer.buttons('panelBody', /^Move /).length, 0, 'and gets no fix buttons');
   assert.deepStrictEqual([viewer.el('newCourse').hidden, viewer.el('newBox').hidden], [true, true], 'and no New course button');
+  viewer.fire(viewer.boxes(a1.id)[0], 'mouseenter');
+  viewer.flush();
+  assert(!viewer.el('tip').hidden && !/Tap the card/.test(viewer.el('tip').textContent), 'a viewer sees the details, without the hint about moving or removing');
   // Failures are said in the status line.
   assert(/^The planner could not start in this page: /.test(runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t).el('status').textContent));
   assert.strictEqual(runGrid(false, r => r.fail(new Error('Authorization is required.'))).el('status').textContent, 'The server refused or failed: Authorization is required.');
   assert.strictEqual(runGrid(false, r => r.ok({ access: owner, plan: null, error: 'The plan could not be read.', ms: 1 })).el('status').textContent, 'The plan could not be read.');
-  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, viewer: all checks pass');
+  console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, Remove, Put back, Back to the tray, viewer: all checks pass');
 }
 
 // Course level colours (PLAN.md, "Look and Feel"): CIEDE2000 differences between the five level colours, and between
