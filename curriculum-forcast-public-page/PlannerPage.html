@@ -27,6 +27,12 @@
     .hdr-btn[aria-pressed="true"] { background: #fff; color: var(--primary); font-weight: 700; }
     .statusbar { background: #fff; border-bottom: 1px solid var(--border); padding: 8px 20px; }
     .status { margin: 0; font-weight: 600; }
+    /* A turning ring while the server reads the plan (Ben, 14 December 2026); still when the person asks for less motion. */
+    .status-line { display: flex; align-items: center; gap: 10px; }
+    .spinner { flex: none; width: 20px; height: 20px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%;
+      animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
     .status.good { color: var(--ok); }
     .note { margin: 2px 0 0; color: var(--muted); min-height: 1.4em; }
     .layout { display: grid; grid-template-columns: 250px minmax(660px, 1fr) 330px; gap: 16px; padding: 16px 20px 40px; align-items: start; }
@@ -126,7 +132,10 @@
     </div>
   </header>
   <div class="statusbar">
-    <p id="status" class="status" role="status">Loading the plan&hellip;</p>
+    <div class="status-line">
+      <span id="spinner" class="spinner" aria-hidden="true"></span>
+      <p id="status" class="status" role="status">Loading the plan&hellip;</p>
+    </div>
     <p id="note" class="note" aria-live="polite"></p>
   </div>
   <div class="layout">
@@ -264,11 +273,9 @@
         var box = byId('tip');
         box.textContent = '';
         box.appendChild(make('h3', null, d.name + ' · ' + d.title));
-        box.appendChild(make('p', null, 'In the planner: ' + d.now + '.'));
         if (d.sheet) box.appendChild(make('p', null, 'The planning sheet still has ' + d.sheet + '.'));
         box.appendChild(make('p', null, 'Major options: ' + (d.options.length
           ? d.options.map(function(x) { return x.role + ' in ' + x.option; }).join(', ') : 'none') + '.'));
-        box.appendChild(make('p', 'muted', 'Enrollment history: not read yet.'));
         box.appendChild(make('p', 'muted', d.source + (d.rows.length ? ':' : '.')));
         if (d.rows.length) {
           var dl = make('dl');
@@ -749,7 +756,10 @@
       // Scrolling the page, the grid or the panel closes the details; scrolling inside a long details box does not.
       if (window.addEventListener) window.addEventListener('scroll', function(e) { if (!e || e.target !== byId('tip')) hideTip(); }, true);
 
+      // The spinner turns until the server answers or the page gives up.
+      function stopSpinner() { byId('spinner').hidden = true; }
       function show(d) {
+        stopSpinner();
         var p = d && d.plan;
         if (!p) { byId('status').textContent = (d && d.error) || 'No plan came back from the server.'; return; }
         restoreNulls(p);
@@ -762,12 +772,13 @@
         render();
       }
       if (!E || !V) {
+        stopSpinner();
         byId('status').textContent = 'The planner could not start in this page: ' + (loadError || 'the engine did not load') + '.';
       } else if (window.google && google.script && google.script.run) {
         var ask = function(request) {
           google.script.run
             .withSuccessHandler(show)
-            .withFailureHandler(function(err) { byId('status').textContent = 'The server refused or failed: ' + ((err && err.message) || err); })
+            .withFailureHandler(function(err) { stopSpinner(); byId('status').textContent = 'The server refused or failed: ' + ((err && err.message) || err); })
             .getPlannerData(request);
         };
         // The sheet and year come from the address (&prefix=ARCHY&year=2027-28); the server checks both.
@@ -778,6 +789,7 @@
           });
         } else ask({});
       } else {
+        stopSpinner();
         byId('status').textContent = 'This page is not running inside Apps Script, so it cannot ask the server for the plan.';
       }
     })();

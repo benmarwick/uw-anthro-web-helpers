@@ -1089,6 +1089,7 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
     ['ARCHY 460', 'Archaeology', false, false, true], ['BIO A 370', 'Biocultural', true, false, false], ['BIOA 482', 'Biocultural', false, true, false],
     ['ANTH 469', 'Biocultural', true, false, false], ['ANTH 330', 'Medical', true, false, false], ['ANTH 358', 'Medical', false, true, false],
     ['BIO A 482', 'Medical', true, false, false], ['ANTH 417', 'Medical', false, false, true]];
+  const catalogRows = [['ANTH 998', 'SSc', 'FALSE', 'Made up.', 'Made-Up Pair'], ['ANTH 999', '', 'FALSE', 'Made up.', 'Made-Up Pair']];
   const savedApp = ctx.SpreadsheetApp;
   asUser('owner@uw.edu', 'owner@uw.edu');
   ctx.Logger = { log() {} };
@@ -1096,6 +1097,7 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
     const p = g.prefixes.find(x => 'forAdmin' + x.replace(/\s+/g, '') === n);
     if (p) return { getDataRange: () => ({ getValues: () => [heads].concat(revive(g.admin[p])) }) };
     if (n === 'Ref_Options') return { getDataRange: () => ({ getValues: () => [['Course ID', 'Option', 'Core', 'Reqd', 'Aprvd']].concat(optionRows) }) };
+    if (n === 'Ref_GenEd') return { getDataRange: () => ({ getValues: () => [['Course ID', 'Gen Ed', 'W', 'Description', 'Title']].concat(catalogRows) }) };
     return n === 'Conflict Report' ? report : null;
   } }) };
   // The fixture's rooms predate requested rooms: they count as assigned, except one marked requested to check it reaches the engine.
@@ -1109,6 +1111,8 @@ console.log('# Readers migration: helpers, template and live tabs, overlap check
   S('runScheduleChecks')();
   vm.runInContext('planningRooms_ = planningRoomsKept_; rules_ = rulesKept_; settingsCache_ = null;', ctx);
   ctx.SpreadsheetApp = savedApp;
+  // The Conflict Report passes the Ref_GenEd rows, whose titles pair courses (made-up courses here, so the golden rows stay the same).
+  assert.deepStrictEqual(plain(ctx.__capturedSettings.genEdRows), catalogRows, 'the Conflict Report passes Ref_GenEd to the engine');
   // The Conflict Report passes a requested room to the engine as roomRequested.
   const askedParts = askedKey.split('|').slice(0, 4).join('|');
   const askedSecs = ctx.__captured.filter(c => c.roomRequested === true);
@@ -1261,6 +1265,39 @@ console.log('Student course list reads short rows: all checks pass');
   assert.deepStrictEqual(plain(E.linkedCourses([linked(1, 469, nw, 750)], ['ARCHY'])).map(r => r.rule + ' ' + r.value), ['L1 ARCHY 481'], 'No wither: L1 still applies when the other course is not planned');
   assert.deepStrictEqual(plain(E.linkedCourses([linked(1, 469, 'jointly with ARCHY 481', 750), linked(2, 481, '', 690)], ['ARCHY'])).map(r => r.rule), ['L2'],
     'a joint cell without the note still gives L2');
+
+  // Catalog pairs (Ben, 14 December 2026): one prefix, one catalog title, one number below 500 and one at 500 or above.
+  const cat = [['ARCHY 450', 'SSc', 'FALSE', 'Laws and cases.', 'Cultural Resource Management in Practice'],
+    ['ARCHY 550', '', 'FALSE', 'Laws and cases, for graduate students.', 'cultural resource  management in practice'],
+    ['BIO A 388', 'NSc', 'FALSE', 'Part one.', 'Human Fossils and Evolution'], ['BIO A 389', 'NSc', 'FALSE', 'Part two.', 'Human Fossils and Evolution'],
+    ['ANTH 236', 'SSc', 'FALSE', 'Objects.', 'Material Worlds'], ['ARCHY 536', '', 'FALSE', 'Objects.', 'Material Worlds'],
+    ['ANTH 306', 'SSc', 'FALSE', 'Health.', 'Health and Place'], ['ANTH 506', '', 'FALSE', 'Health.', 'Health and Place']];
+  const runCat = (secs, rows) => plain(E.scheduleChecks(secs, { options: both, genEdRows: rows }));
+  const rulesOf = res => res.map(r => r.rule).sort();
+  const crm = [sec(1, 'ARCHY 450', { rooms: ['DEN 403'] }), sec(2, 'ARCHY 550', { rooms: ['DEN 403'] })];
+  assert.deepStrictEqual(rulesOf(runCat(crm, [])), ['O4', 'O5'], 'without catalog rows, ARCHY 450 and ARCHY 550 clash');
+  assert.deepStrictEqual(runCat(crm, cat), [], 'one catalog title, one undergraduate and one graduate number: they meet together');
+  assert.deepStrictEqual(rulesOf(runCat(crm, cat.map(r => r.slice(0, 4)))), ['O4', 'O5'], 'rows without the Title column pair nothing');
+  assert.deepStrictEqual(rulesOf(runCat([sec(1, 'BIO A 388', { rooms: ['DEN 403'] }), sec(2, 'BIO A 389', { rooms: ['DEN 403'] })], cat)), ['O4', 'O5'],
+    'one title at one level (a sequence) is still compared');
+  assert.deepStrictEqual(rulesOf(runCat([sec(1, 'ANTH 236', { rooms: ['DEN 403'] }), sec(2, 'ARCHY 536', { rooms: ['DEN 403'] })], cat)), ['O4', 'O5'],
+    'one title under two prefixes is still compared');
+  assert.deepStrictEqual(rulesOf(runCat([sec(1, 'ARCHY 450', { rooms: ['DEN 403'] }), sec(2, 'ANTH 506', { rooms: ['DEN 403'] })], cat)), ['O4', 'O5'],
+    'different titles are still compared');
+  assert.deepStrictEqual(plain(E.partners(crm[0], crm)), [], 'a catalog pair does not move together');
+  // P3 counts a catalog pair once: seven sections in one hour exceed a limit of 6, but ANTH 306 and ANTH 506 are one meeting.
+  const hour = [301, 302, 303, 304, 305, 306, 506].map((n, i) => sec(10 + i, 'ANTH ' + n, { instructor: 'I' + i }));
+  assert.strictEqual(only(runCat(hour, []), 'P3').length, 3, 'without catalog rows, seven sections exceed the hour limit on M, W and F');
+  assert.strictEqual(only(runCat(hour, cat), 'P3').length, 0, 'the catalog pair counts once');
+  // The planner's markers: ARCHY 450 held over ARCHY 550's slot gets no O4 or O5 marker once the catalog pairs them.
+  const slot = rows => plain(E.placements(crm[0], crm, { genEdRows: rows })).find(p => p.start === 570 && p.label === 'M/W/F');
+  assert.deepStrictEqual(slot([]).markers.map(r => r.rule).sort(), ['O4', 'O5'], 'markers without catalog rows');
+  assert.deepStrictEqual(slot(cat).markers, [], 'no markers for a catalog pair');
+  // ARCHY 450 and ARCHY 550 both name ANTH 450, so both move with it and are compared with each other.
+  const hub = sec(30, 'ANTH 450'), spokes = [sec(31, 'ARCHY 450', { joint: 'with ANTH 450', rooms: ['DEN 403'] }), sec(32, 'ARCHY 550', { joint: 'with ANTH 450', rooms: ['DEN 403'] })];
+  const hubSlot = rows => plain(E.placements(hub, [hub].concat(spokes), { genEdRows: rows })).find(p => p.start === 570 && p.label === 'M/W/F');
+  assert.deepStrictEqual(hubSlot([]).markers.map(r => r.rule).sort(), ['O4', 'O5'], 'two partners that move together clash without catalog rows');
+  assert.deepStrictEqual(hubSlot(cat).markers, [], 'two partners that are a catalog pair do not');
 
   // C1: Core courses of each option planned once in the year; a joint listing counts; other departments' courses are left out.
   const settings = { prefixes: ['ANTH', 'ARCHY', 'BIO A'], genEd: ['NSc', 'SSc', 'A&H', 'DIV'],
@@ -2078,16 +2115,18 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([by[7].start, by[7].end], [810, 890], 'times typed as fractions of a day');
   assert.deepStrictEqual([by[9].number, by[9].fullName, by[9].instructor], ['3xx', 'ARCHY 3xx', ''], 'a placeholder number is kept');
   assert.deepStrictEqual([by[4].year, by[4].y0, by[2].year], ['2028', 2027, '2027'], 'year from the tab and quarter');
-  // The card details (hover): every filled cell of the row as the sheet shows it, with its heading, for the focus
-  // sheet's plan-year rows only.
-  assert.deepStrictEqual(by[2].sheetRow, [['Quarter', 'AU'], ['Year', '2027'], ['Prefix', 'ARCHY'], ['Course #', '205'], ['Section', 'A'], ['Credits', '5'],
-    ['Title', 'Title'], ['Instructor', 'TBA'], ['Enrollment', '40'], ['Mon', 'X'], ['Wed', 'X'], ['Fri', 'X'], ['Time start', '9:00'], ['Time end', '9:50'], ['Assigned Room', 'DEN 201']],
-    'ARCHY 205 A: its filled cells, as shown, with their headings');
+  // The card details (hover): the filled cells of the row as the sheet shows them, with their headings, for the focus
+  // sheet's plan-year rows only; not the sort key, the course, the days or the times, which the details and grid show.
+  assert.deepStrictEqual(by[2].sheetRow, [['Credits', '5'], ['Instructor', 'TBA'], ['Enrollment', '40'], ['Assigned Room', 'DEN 201']],
+    'ARCHY 205 A: its other filled cells, as shown, with their headings');
   assert.deepStrictEqual(by[5].sheetRow.find(x => x[0] === 'Enrollment'), ['Enrollment', '3/15/2026'], 'a date shown as the sheet shows it');
   assert(a27.every(c => Array.isArray(c.sheetRow)) && p.sections.filter(c => !(c.sheet === 'ARCHY' && c.tab === '2027-28')).every(c => !('sheetRow' in c)),
     'only the focus sheet\'s plan-year rows carry their sheet row');
-  assert.deepStrictEqual(plain(S('planSheetRow_')(['Quarter', ' ', 'Long\n heading', 'Title'], ['AU', 'x', ' y ', '  '])), [['Quarter', 'AU'], ['Column B', 'x'], ['Long heading', 'y']],
-    'a blank heading is named by its column; blank cells are left out');
+  const heads22 = Array(22).fill('Heading'), cells22 = Array(22).fill('v');
+  Object.assign(heads22, { 6: ' ', 8: 'Long\n heading', 21: 'Notes' });
+  Object.assign(cells22, { 8: ' y ', 21: '  ' });
+  assert.deepStrictEqual(plain(S('planSheetRow_')(heads22, cells22)), [['Column G', 'v'], ['Long heading', 'y']].concat(Array(5).fill(['Heading', 'v'])),
+    'a blank heading is named by its column; blank cells, the sort key (A), the course (B to F, H), the days and the times (N to T) are left out');
   assert.deepStrictEqual(Object.keys(p.ms), ['sheets', 'refs', 'summary'], 'where the server\'s time went');
   assert(Object.values(p.ms).every(x => typeof x === 'number' && x >= 0));
   assert.deepStrictEqual(p.summary, { sections: 8, placed: 4, unplaced: 3, noMeeting: 1, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
@@ -2561,8 +2600,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     assert.strictEqual(g.el('tip').hidden, true, 'not at once' + tag);
     g.flush();
     assert.strictEqual(g.el('tip').hidden, false, 'after a rest on a card, its details' + tag);
-    assert.deepStrictEqual(g.el('tip').children.map(c => c.textContent), ['ARCHY 300 A · Course 300', 'In the planner: M/W 10:00 AM to 11:20 AM.',
-      'Major options: Reqd in ASCI, Aprvd in IA.', 'Enrollment history: not read yet.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
+    assert.deepStrictEqual(g.el('tip').children.map(c => c.textContent), ['ARCHY 300 A · Course 300',
+      'Major options: Reqd in ASCI, Aprvd in IA.', 'Row ' + a3.row + ' of the 2027-28 tab, ARCHY planning sheet:',
       'QuarterAUCourse #300InstructorInstructor CCourse NotesLab fee\nwaived', 'Tap the card to move it, send it back to the tray or remove it from the plan.'], 'the details' + tag);
     assert.deepStrictEqual(g.el('tip').all().filter(e => e.tagName === 'dt').map(e => e.textContent), ['Quarter', 'Course #', 'Instructor', 'Course Notes'], 'one heading for each filled cell');
     assert.strictEqual(box(a3.id).getAttribute('aria-describedby'), 'tip');
@@ -2596,7 +2635,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
     const t361 = g.buttons('trayList', /ARCHY 361/)[0];
     g.fire(t361, 'mouseenter');
     g.flush();
-    assert(g.el('tip').children.map(c => c.textContent).includes('In the planner: no days or times yet.'), 'a tray card has details too');
+    assert(g.el('tip').children.map(c => c.textContent).some(t => /^ARCHY 361 /.test(t)), 'a tray card has details too');
     assert(g.el('tip').children.map(c => c.textContent).includes('Major options: none.'), 'none, when no option names it');
     g.fire(t361, 'mouseleave');
     g.flush();
@@ -2700,10 +2739,20 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   viewer.fire(viewer.boxes(a1.id)[0], 'mouseenter');
   viewer.flush();
   assert(!viewer.el('tip').hidden && !/Tap the card/.test(viewer.el('tip').textContent), 'a viewer sees the details, without the hint about moving or removing');
-  // Failures are said in the status line.
-  assert(/^The planner could not start in this page: /.test(runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t).el('status').textContent));
-  assert.strictEqual(runGrid(false, r => r.fail(new Error('Authorization is required.'))).el('status').textContent, 'The server refused or failed: Authorization is required.');
-  assert.strictEqual(runGrid(false, r => r.ok({ access: owner, plan: null, error: 'The plan could not be read.', ms: 1 })).el('status').textContent, 'The plan could not be read.');
+  // Failures are said in the status line, and the spinner stops whatever the outcome.
+  const noStart = runGrid(false, r => r.ok(replyFor(owner)), (id, t) => id === 'pl-engine' ? '' : t);
+  assert(/^The planner could not start in this page: /.test(noStart.el('status').textContent));
+  const refused = runGrid(false, r => r.fail(new Error('Authorization is required.')));
+  assert.strictEqual(refused.el('status').textContent, 'The server refused or failed: Authorization is required.');
+  const noPlan = runGrid(false, r => r.ok({ access: owner, plan: null, error: 'The plan could not be read.', ms: 1 }));
+  assert.strictEqual(noPlan.el('status').textContent, 'The plan could not be read.');
+  const waiting = runGrid(false, () => {});
+  assert.strictEqual(waiting.el('spinner').hidden, false, 'the spinner turns while the server reads the plan');
+  assert([noStart, refused, noPlan, runGrid(false, r => r.ok(replyFor(owner)))].every(x => x.el('spinner').hidden === true), 'the spinner stops on every answer');
+  const pageHtml = fs.readFileSync(path.join(DIR, 'PlannerPage.html'), 'utf8');
+  assert(/<span id="spinner" class="spinner" aria-hidden="true"><\/span>\s*<p id="status" class="status" role="status">Loading the plan&hellip;<\/p>/.test(pageHtml),
+    'the spinner sits before the status line, hidden from screen readers, which read the status text');
+  assert(/@media \(prefers-reduced-motion: reduce\) \{ \.spinner \{ animation: none; \} \}/.test(pageHtml), 'no turning for people who ask for less motion');
   console.log('Planner grid (PlannerView.gs, PlannerPage.html): ' + cellsChecked + ' cells checked; taps, Undo, Redo, fixes, partners, shapes, New course, option tags and summary, details on hover, Remove, Put back, Back to the tray, viewer: all checks pass');
 }
 
