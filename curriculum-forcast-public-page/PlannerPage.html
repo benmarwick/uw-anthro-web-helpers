@@ -146,14 +146,28 @@
         list.appendChild(li);
       });
 
+      // google.script.run drops object fields whose value is null: in the live check of 13 December 2026, 105 sections
+      // arrived with no start. The rules treat a missing time differently from a null one, so put the nulls back.
+      function restoreNulls(p) {
+        (p.sections || []).forEach(function(c) {
+          ['start', 'end', 'seats'].forEach(function(k) { if (c[k] === undefined) c[k] = null; });
+        });
+        if (p.y0 === undefined) p.y0 = null;
+        if (p.settings && p.settings.planY0 === undefined) p.settings.planY0 = null;
+      }
+
       function showAccess(d) {
         var a = (d && d.access) || {};
+        if (d && d.plan) restoreNulls(d.plan);
         if (a.email) say('whoEmail', 'The script sees you as ' + a.email + (a.isScriptUser ? ', the account it runs as.' : '; it runs as its owner.'), true);
         else say('whoEmail', 'The script sees no email address for you.', false);
         byId('whoSheets').textContent = a.editor
           ? 'You can view the planner and change courses on the planning sheets for ' + a.sheets.join(', ') + '.'
           : 'You can view the planner but not change it. To change courses, your email must be on the Planner editors list on the forecast spreadsheet’s Settings tab.';
-        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check who you are and read the plan.';
+        var parts = d.plan && d.plan.ms;
+        byId('whoTime').textContent = 'The server took ' + d.ms + ' ms to check who you are and read the plan' + (parts
+          ? ': ' + parts.sheets + ' ms for the planning sheets, ' + parts.refs + ' ms for Ref_Options and Ref_GenEd, ' + parts.summary + ' ms for the counts.'
+          : '.');
         showPlan(d);
       }
 
@@ -180,7 +194,7 @@
           p.sections.forEach(function(c) {
             if (c.sheet !== p.focus || c.tab !== p.year) return;
             mine[c.id] = true;
-            if (c.start !== null) placed.push(c);
+            if (c.start !== null && c.days.some(function(x) { return String(x).trim().toUpperCase() === 'X'; })) placed.push(c);
           });
           var now = window.performance && performance.now ? function() { return performance.now(); } : function() { return Date.now(); };
           var t0 = now();

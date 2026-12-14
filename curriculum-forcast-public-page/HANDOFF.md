@@ -12,8 +12,8 @@ Ben is the department's only scheduler. ANTH, ARCHY and BIO A plan independently
 | Conflict Report and the Learning Spaces Policy (110-minute classes at 1:30, Day Pattern Violation, Hour Distribution Over Cap) | Merged to `main` in PR #11; live |
 | Classes in non-general-assignment rooms exempt from those checks | Merged to `main` in PR #12; live |
 | Data Check, entry rules and TA needs accept `TBD`, readers and placeholder course numbers; TA needs reads the next academic year | Merged in PRs #13 and #14; live |
-| Live forecast Apps Script project | Pushed from `main` at 99ab766 (PR #27; with PRs #22 and #26, the course facts and the planner page check) at 19:38 on 13 December 2026, checked by pulling again. The web page is still deployment version 43, made from `main` at 3987942 (see "The student page" below); the planner is seen only at the `/dev` address |
-| Template Apps Script project | Pushed from `main` at b7e6d06 at 14:54 on 13 December 2026, after the live checks below passed; checked by pulling into an empty folder. Not pushed since: PRs #22, #26 and #27 are on the live project only |
+| Live forecast Apps Script project | Pushed from `main` at 3640422 (PRs #28 and #29, the planner's plan; before that 99ab766 at 19:38, with PRs #22, #26 and #27) at 20:25 on 13 December 2026, checked by pulling again. The web page is still deployment version 43, made from `main` at 3987942 (see "The student page" below); the planner is seen only at the `/dev` address |
+| Template Apps Script project | Pushed from `main` at b7e6d06 at 14:54 on 13 December 2026, after the live checks below passed; checked by pulling into an empty folder. Not pushed since: PRs #22, #26, #27 and #29 are on the live project only |
 
 ### Checklist
 
@@ -50,6 +50,7 @@ Read from the live sheets (xlsx exports through Ben's browser, 12 December 2026)
 - [x] **PR #20** (O2 by major option; O3, O4, O5, C1 and C2 in the engine only), pushed to the live project at 14:52 on 13 December 2026 by the session working on the rule engine, with Ben's go-ahead. Ben had first put the new phrases in Settings B29 to B31 and run `runFullUpdate`; the live `Ref_Options` tab then matched the expected one row by row (242 rows; 5 Core, 38 Reqd and 207 Aprvd flags). A run on the old code at 14:51 matched the 14:02 run. After the push the Conflict Report has 7 Upper-Level Overlap rows instead of 164, all SP 2027 and all ASCI, each one of the old rows; its 11 Block Policy Violation and 6 200-Level Conflict rows are unchanged and in the same order, and Data Check is unchanged (7 Fix, 433 Check).
 
 - [x] **Planner page check** (`course-planner/PLAN.md`, step 4, PRs #26 and #27), pushed to the live project at 19:38 on 13 December 2026 with Ben's go-ahead. The first push was refused ("A file with this name already exists in the current project: Planner") and changed nothing, as a fresh clone showed. Schedule Validation and Data Check on the old code (19:33) and the new code (19:39) gave the same rows; the Data Check CSVs differ only in the timestamp. `/dev?page=planner`, opened as Ben, passed both engine checks and named his address; the results are in the plan. The colleague test (second deployment) was skipped for now.
+- [x] **Planner, second part** (`placements`, `suggestFixes`, `PlanModel.gs`; PR #29), pushed to the live project at 20:25 on 13 December 2026 with Ben's go-ahead. The Conflict Report and Data Check gave the same rows before (20:25) and after (20:26). `/dev?page=planner&prefix=ARCHY` read the real plan; the counts and times are in the plan ("Results of the second push"). It found that `google.script.run` drops null fields; the fix is in the next pull request.
 
 ### The student page (13 December 2026)
 
