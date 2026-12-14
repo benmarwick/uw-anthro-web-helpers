@@ -1,6 +1,6 @@
 # Course Planner: Design Brief and Build Plan
 
-Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is in Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ) (private to Ben). Ben made the decisions here on 12 December 2026. Step 2 can start now; its switch-over waits for the readers-column migration on the live sheets.
+Started on 12 December 2026. This file is the planner's design brief and build plan. The rules themselves, with their levels, are in [`RULEBOOK.md`](RULEBOOK.md). The research behind the design is Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ), copied whole into [Research Review](#research-review) at the end of this file on 13 December 2026. Ben made the decisions in the brief on 12 and 13 December 2026; where the brief and the review differ, the brief records the later decision. Steps 1 and 2 are done and step 3 has one of its three pull requests merged. Ben answered step 4's questions on 13 December 2026, so step 4 can start.
 
 ## Design Brief
 
@@ -27,9 +27,10 @@ From the research review:
 
 One screen per quarter: a week grid, a tray of courses waiting to be placed, and a rules panel. A year view shows all three quarters.
 
-- **Cards** show course, title, instructor and seats in type of at least 16 points, coloured by course level, with a badge counting that card's problems.
+- **Cards** show course, title, instructor and seats, all in type of at least 16 px (Ben, 13 December 2026), coloured by course level, with a badge counting that card's problems.
 - **Card details** open only on request: enrollment history, when the course was last offered and its usual cycle, prerequisites in both directions, Gen Ed and major options, and change-tracker notes.
 - **Other sub-disciplines.** Each sub-discipline moves only its own cards. The other sub-disciplines' 200-level courses show as read-only outlines labelled by prefix. While a 200-level card is held, slots that would overlap one show a small marker (rule O1).
+- **Joint and withered partners move together.** When a partner is on another sub-discipline's sheet, it moves too if the person can edit both sheets; otherwise L2 (must-fix) shows on both cards until the partner's editor moves it (Ben, 13 December 2026).
 - **Two years back as a drafting guide.** The plan from two years earlier shows as faint ghost cards in their old slots. "Use this" copies one, editable before it lands; "Use all" copies them all in one step that can be undone. A switch shows last year's plan instead. Nothing is copied automatically. Across 2023-24 to 2027-28, 12 to 21% of each year's courses were planned two years earlier but not the year before (handoff, "Two-year cycle").
 
 ### Core Loop
@@ -57,7 +58,30 @@ An optional layer shades each hour by how many students would likely face a clas
 
 ### Later
 
-**"Try ideas" mode**, experiments on a copy of the plan that touch the sheet only when accepted, waits until after the first version.
+**"Try ideas" mode**, experiments on a copy of the plan that touch the sheet only when accepted, waits until after the first version. So does an AI summary of the year's changes for the chair or the Time Schedule Office (Ben, 13 December 2026).
+
+### Look and Feel
+
+Ben chose the staff apps' style on 13 December 2026 (step 4, question 1). The values below are the build's proposal for that style, to be checked in the step 4 trial. The planner takes the colours and header of the department's staff apps (MyAnthGrad, Workbench, TA evaluation and the Graduate Review staff pages) and the sizes in this brief. Apps Script projects cannot share files, so the values are copied into `Planner.html`.
+
+- **Colours**, as `grad-students/ta-allocation-workflow/app/LaunchPage.html` defines them: purple `#4B2E83`, dark purple `#331F5C`, gold `#85754D`, soft gold `#B7A57A`, tint `#F5F2F9`, page `#F8F8FA`, border `#DCD8E6`, text `#1F2933` and muted text `#5F6368`.
+- **Header**: the staff apps' purple bar with a gold line under it (`.uw-page-hdr` in `grad-students/ta-allocation-workflow/app/WebApp.gs`, from line 1214). It shows the planner's name, the prefix and year, and the quarter buttons.
+- **Problem colours**, used for nothing else: must-fix red `#991B1B`; think-about-it amber, text `#7C5200` on `#FFF8EB` with a `#E6D3A3` border; all-clear green `#1B5E38`. The staff apps use the same values.
+- **Course levels** colour each card's left edge and light fill with the department's other theme colours, so that no level looks like a problem: 100 gold `#85754D`, 200 purple `#4B2E83`, 300 navy `#1B365D`, 400 teal `#14535B`, 500 grey `#5F6368`. The forecast's schedule page uses orange `#d95f02` for 200 and pink `#e7298a` for 400, which are too close to amber and red. The build checks these five with a colour-difference validator: 100-level gold sits near amber `#7C5200`, and purple, navy and teal are three dark neighbours, so some may change.
+- **Type**: the system font, as in the staff apps. All four card fields and every button are at least 16 px (question 6). The staff apps' 13.5 px text and 12 px buttons are smaller than the brief allows.
+- **Components**: labelled buttons and fixed panels. The staff apps' pop-up dialogs (course proposals), hover tooltips and rows of tabs (Workbench) are left out: principle 8 and "What to Avoid" rule them out.
+
+### Promises from the Review
+
+The review's two feature tables promised five things that no build step covered. Ben placed them on 13 December 2026 (step 4, questions 4 and 8).
+
+| Promise in the review | Where it goes |
+|----|----|
+| Joint and withered partners move together | Step 4 in the browser, step 6 in the sheets; see "Other sub-disciplines" above for a partner on another sheet |
+| Everything in the planning sheet is editable in the planner: instructor, seats, TAs, readers, room request, and adding or removing a section | Step 6 |
+| An hour-load meter: each hour's share of the weekly class hours (rule P3) on the edge of the grid | Step 7, beside student-clash shading |
+| Forgiving typed times: "10:30", "10.30" and "1030" alike | Step 6, with typed times |
+| An AI summary of the year's changes for the chair or the Time Schedule Office | After the first version ("Later") |
 
 ## Architecture
 
@@ -106,9 +130,11 @@ Both are kept on a **Planner notes** tab in the forecast spreadsheet, which Set 
 
 ## Build Plan
 
-The steps follow the handoff's build order, with AI added as step 9. Step 1, the rulebook, is done. The readers-column code is merged (PR #17), so the rules are ported once, onto the new column positions. Its migration on the live sheets (the handoff's checklist) must run before step 2's switch-over, because the switch-over compares live output.
+The steps follow the handoff's build order, with AI added as step 9. Step 1, the rulebook, is done. Step 2 is done: the readers migration ran on the live sheets before its switch-over, as planned. Step 3 has its first pull request merged.
 
 ### Step 2: Rule Engine
+
+Done on 13 December 2026. PR #19 was pushed to the live project and the switch-over found the Conflict Report and Data Check rows unchanged; PR #20 went live the same day (handoff checklist).
 
 Step 2 is two pull requests. The first moves the existing checks into `Rules.gs` without changing any output; the second applies the new definitions and adds the new rules.
 
@@ -129,6 +155,8 @@ Step 2 is two pull requests. The first moves the existing checks into `Rules.gs`
 Done when the tests pass, the live output matches at the switch-over, and the diff shows no change to `Code.gs` or the HTML pages.
 
 ### Step 3: Course Facts Store
+
+The first pull request below is merged (PR #22, 13 December 2026). The second (Time Schedule history) and third (DawgPath co-enrollment) are not started; Ben chose on 13 December 2026 to build step 4 first.
 
 The data each card shows, and the data some rules need: enrollment history, offering history (last offered and usual cycle), prerequisites, Gen Ed, options and DawgPath co-enrollment. Gen Ed, options and prerequisites refresh monthly with the forecast's existing trigger. The recent Time Schedule quarters and DawgPath need a NetID session and refresh whenever Ben runs the bookmarklets, so the rules that use them are only as current as his last run; the planner shows the date of that run.
 
@@ -151,7 +179,7 @@ The Time Schedule department pages were fetched on the same day from Ben's compu
 
 -   **Course history**: Quarter (such as `AUT2025`), Course ID, Lecture sections, Enrolled, Limit. One row for each course in each Autumn, Winter and Spring quarter in which it had a lecture section (a one-letter section ID, as Time Schedule Viz counts them). Summer is left out, as in Time Schedule Viz. No instructor names are kept: the card details in the brief do not show them.
 -   **History reads**: Quarter, Prefix, Read on, Courses. One row for each quarter and prefix read, so the rules can tell a course that was not offered from a quarter that was never read.
--   A **Co-enrollment** tab follows in the third pull request. DawgPath data is for UW NetID holders only, so no page-safe function returns it until the planner's editor check exists (step 5).
+-   A **Co-enrollment** tab follows in the third pull request. DawgPath data is for UW NetID holders only, so no page-safe function returns it until the planner's editor check exists (step 4).
 
 **What counts as offered.** For a year whose planning tab for the course's prefix was read (Dashboard B4, B5 or B8), the plan: a row with one of our prefixes and a three-digit number (`330/3xx` does not count), its joint keys included, as C1 counts them. For an earlier year, the history: a course is offered in a quarter when its lecture sections had students enrolled, as in Time Schedule Viz. A quarter covered by neither is unknown.
 
@@ -176,13 +204,286 @@ Done when the tests pass, Ben's first history read matches the Time Schedule for
 
 `Planner.html` on the step 2 engine, with the real 2027-28 ARCHY plan. Moves are kept in the browser only; nothing is written to the sheet. Ben tries it for 20 minutes on three tasks: place a new course, fix a block-schedule problem, undo a mistake. Findings go into this file before step 5, and step 5 builds on the same page.
 
+Ben answered the questions at the end of this section on 13 December 2026, and the section follows his answers. The rest is the build design, open to change after the trial.
+
+**Where it runs.** The live forecast project, opened only at its `/dev` address, which runs the newest pushed code; the published deployment stays at version 43. Pushes come from `main` after each pull request is merged, as before. The spreadsheet's menus also run the newest pushed code, so after each push the Conflict Report and Data Check run again and their rows are compared with the saved ones, as at the step 2 switch-over. If the editor check needs a new permission in `appsscript.json`, the monthly trigger fails with "Authorization is required" until Ben runs a function from the script editor once ([authorization guide](https://developers.google.com/apps-script/guides/services/authorization), [scopes guide](https://developers.google.com/apps-script/concepts/scopes)); he does that in the same sitting as the push.
+
+**First, a check on a deployed page.** Before any grid is drawn, a bare `Planner.html` tests the two things the architecture leaves to step 4.
+
+1.  **The engine reaches the page.** `doGet` serves `?page=planner`, writes the source of `planRules_` into the page, and the page runs `scheduleChecks` on a few made-up sections and shows the results. Google removes `//` comments from a page's scripts when it serves them and does not skip template literals (handoff, "The student page"), so the comment-stripping test in `tests/run.js` is extended to `Planner.html` and to the engine source as the page receives it.
+2.  **The signed-in email reaches the script.** The `/dev` address cannot test this. Google opens it only for people who can edit the script, and does not say whether it runs as the owner, as the published page does ([web apps guide](https://developers.google.com/apps-script/guides/web)). The test therefore runs on a second web-app deployment of the same project, at its own address, running as Ben with UW access like the published one (question 9). Ben shares that address only with a colleague who cannot edit the script, and archives the deployment after the test; the published deployment stays at version 43. The page shows the email the script sees (`Session.getActiveUser().getEmail()`) and whether it is among the planning sheets' editors (`getEditors()` and `getOwner()`). Google's [Session reference](https://developers.google.com/apps-script/reference/base/session) says the email is "generally" available when the owner and the visitor are in the same Workspace domain, which UW is. `requireDirectRun_` in `Settings.gs` cannot settle it: it refuses a blank email and a different one alike.
+
+**Who can open it.** The page reads real rooms, seats and TA counts. `getPlannerData`, the one server function step 4 adds to `Planner.gs`, refuses anyone who is not an editor or owner of a planning sheet, with the check proved above. That brings the editor check forward from step 5.
+
+**What the page loads.** `PlanModel.gs` builds the plan described in "The Plan the Engine Reads", from the sheets and years `planningSources_` already finds (Dashboard B4, B5 and B8), with columns through `PLAN_COLS_` and rooms read as `planningRooms_` reads them:
+
+-   2027-28 for all three prefixes. Only ARCHY cards move. The ANTH and BIO A sections are loaded for the rules and not drawn: O1 compares 200-level courses across prefixes, O4 and O5 compare rooms and instructors across the department, and P3 counts the whole department. Their outlines arrive in step 7.
+-   The Dashboard years before and after 2027-28, where tabs exist, for S2 and S3 (repeats).
+-   `Ref_Options` and `Ref_GenEd`, for O2, C1, C2 and the cards' titles. S1, S4 and S5 say "not checked" until step 3's history exists.
+
+**Two new engine functions**, inside `planRules_` so that the page and the server share them:
+
+-   **`placements(section, plan, settings)`** lists every day pattern and start time the section could take in its quarter. Each is marked lit or dim. P1 and P2 alone dim a placement, and a dim one gives the one-line reason from the rule that blocks it. A lit placement that would break O1, O4, O5 or L2 gets a small marker naming the clash (question 5). The card keeps its meeting length and number of meetings. Start times are every 30 minutes from 8:00 AM while the class ends by 10:00 PM, the latest time the planning sheets accept. Before 2:30 PM in a general-assignment room, P1 narrows the starts for the four lengths it covers (50, 80, 110 and 170 minutes), and the day patterns are P2's for that number of meetings. From 2:30 PM, or in an exempt room, any days are allowed and the card keeps its own unless a day-pattern button changes it. When `PlanModel.gs` first runs, it counts the 2027-28 ARCHY sections that P1 and P2 do not cover, so the trial knows how many cards light every slot.
+-   **`suggestFixes(result, plan, settings)`** offers up to three moves for a must-fix result about one or two cards. It tries each card's placements, keeps those that clear the result and add no must-fix result, and orders them by the smallest change: same days and nearest start first, then other day patterns. The review counts about 120 sections a year, few enough to try every placement. A test times both functions on a plan the size of 2027-28; the target is 100 ms a move, inside the brief's one second.
+
+**The screen.**
+
+-   **Header**: "Course planner · ARCHY · 2027-28", the three quarter buttons, and Undo and Redo, which step back and forward through every move of the session.
+-   **Status line** under the header: for example "3 to fix, 5 to look at", or in green "Every ARCHY section fits the rules" once every section is placed and no must-fix rule is broken (principle 10). Tapping a dim slot puts that slot's reason here.
+-   **Tray** on the left: the quarter's ARCHY sections with no days or times, and a "New course" button.
+-   **Week grid** in the middle: Monday to Friday, with 30-minute rows from 8:00 AM to 6:00 PM and later rows when a section meets later. Cards fill their meeting times; two sections at the same time sit side by side.
+-   **Panel** on the right: with no card picked up, the quarter's rule results, must-fix first, each one sentence with its fix buttons; with a card picked up, its "Move to" list of lit placements as buttons and a row of day-pattern buttons. The "Move to" list is part of the panel, so the page has no flyout menu (principle 8).
+-   Card details, ghost cards, outlines and dismissals wait for steps 6 to 8. The brief's year view is proposed for step 5.
+
+**What a tap does.**
+
+-   Tapping a card picks it up: it gets a heavy outline, its lit slots show on the grid, and the panel lists them. Tapping it again, or pressing Escape, puts it down.
+-   Tapping a lit slot moves the card there. A two-meeting card tapped on Monday or Wednesday goes to M/W, on Tuesday or Thursday to T/Th, and on Friday to W/F; the panel's day-pattern buttons give M/F and the rest. A three-meeting card goes to M/W/F, and a one-meeting card to the day tapped. A card that meets four or five times keeps its days and moves only in time.
+-   Tapping a dim slot does not move the card; the status line says why.
+-   A lit slot with a marker can be tapped; the card moves and the clash appears in the panel as that rule's result.
+-   A card with a joint or withered partner moves with it, in the browser like every other move, by the rule in "Other sub-disciplines" (question 4). Ben can edit all three sheets, so his partners always move.
+-   A fix button applies its move. Every move, fix and new card is one step for Undo.
+-   "New course" lists ARCHY's catalog courses from `Ref_GenEd` in the tray, searchable by number or title. Choosing one makes an unplaced card with instructor TBA, and the length and days of the last planning tab that had the course. A course never planned offers buttons for 50 minutes three times a week, 80 minutes twice, 110 minutes twice and 170 minutes once.
+-   Dragging and typed times come in step 6, as planned.
+
+**The three tasks.** The Conflict Report checks only the Admin year (2026-27), so nobody has counted P1 results in 2027-28 ARCHY. The page counts them first. If there are none, the prototype opens with one ARCHY section moved to a start outside the block schedule, chosen with Ben.
+
+**Tests**, in `tests/run.js`, on made-up plans, since the repository keeps instructor names out (handoff, "Notes for the next session"):
+
+-   A 50-minute card in a general-assignment room lights only the six standard starts before 2:30 PM; a 300-seat two-meeting card lights only T/Th; a card in DEN 403 lights every start.
+-   Every fix offered clears its result and adds no must-fix result.
+-   `placements` and `suggestFixes` give the same results from the engine source in an empty context, and meet the time target.
+-   `PlanModel.gs` builds, from fixture rows, the same sections the Conflict Report and Data Check build from the same rows.
+-   The comment-stripping test covers `Planner.html`.
+
+Done when the tests pass, the deployed-page check passes, Ben has done the three tasks, and his findings are in this file.
+
+**Questions for Ben.** Ben answered all nine on 13 December 2026: (1) the staff apps' purple and gold; (2) step 4 now, and step 3's other two pull requests after it; (3) the live project at its `/dev` address; (4) a partner on another sheet moves when the person can edit both sheets, and otherwise L2 shows on both cards; (5) P1 and P2 dim a slot, with markers for O1, O4, O5 and L2; (6) all four card fields at 16 px or more; (7) the tray lists unplaced sections and "New course"; (8) editing every field and forgiving typed times go in step 6 and the hour-load meter in step 7, while the AI summary of changes waits until after the first version; (9) a second web-app deployment for the non-owner email check. In each question below, the first option was the proposed one.
+
+1.  **Look and feel**: the staff apps' purple and gold ("Look and Feel" above), the forecast student page's style (Encode Sans and Open Sans on white), or the course-proposal app's teal?
+2.  **Order**: build step 4 now and step 3's history and DawgPath pull requests after it, or finish step 3 first? Step 4 needs only the engine.
+3.  **Where the prototype runs**: the live forecast project, opened only at its `/dev` address, which runs the newest pushed code while the published page (version 43) stays as it is; or a new copy of the forecast and the three planning sheets? The test copies of 12 December are in the Drive trash.
+4.  **A joint or withered partner in another sub-discipline's sheet**: moving the card moves the partner when the person can edit both sheets, and otherwise L2 shows on both cards until the partner's editor moves it; or partners in another sheet never move?
+5.  **What dims a slot**: P1 and P2, as the review's core loop says, with small markers on lit slots for O1, O4, O5 and L2; or every must-fix rule (P1, P2, O4, O5, L2)?
+6.  **Card size**: course, title, instructor and seats all at 16 px or more, so a 50-minute card is four lines tall and the grid scrolls; or course and instructor at 16 px with title and seats smaller? The brief says "16 points", which is about 21 px in CSS.
+7.  **The tray**: sections with no days or times, plus "New course" for the catalog; or also every catalog course not planned this year?
+8.  **The review's other promises** ("Promises from the Review"): which belong in the first version, and in which step?
+9.  **Where the non-owner email check runs.** Ben chose the first option on 13 December 2026. A second web-app deployment of the same project at its own address, running as Ben with UW access like the published one, shared only with a colleague who cannot edit the script and archived after the test; the published deployment stays at version 43 ([deployments guide](https://developers.google.com/apps-script/concepts/deployments): "You can have multiple active versioned deployments at once"). Or a colleague added as a script editor and tested at `/dev`, which shows only what `/dev` does. Or the check deferred to step 5, with the editor check tried only on Ben's own account until then.
+
 ### Steps 5 to 10
 
-5.  Read-only grid and rules panel on real data, with the editor check.
-6.  Editing (drag, tap-tap, "Move to", typed times), undo, autosave to the sheet, dismissals and "Ready to submit". Section ids are row positions until now; dismissals need ids that survive added and moved rows.
-7.  Ghost cards, the other sub-disciplines' 200-level outlines and student-clash shading.
+5.  Read-only grid and rules panel on real data; the editor check arrives in step 4. The brief's year view is proposed for this step.
+6.  Editing (drag, tap-tap, "Move to", forgiving typed times), every planning-sheet field (instructor, seats, TAs, readers, room request; adding and removing a section), partners moving together, undo, autosave to the sheet, dismissals and "Ready to submit". Section ids are row positions until now; dismissals need ids that survive added and moved rows.
+7.  Ghost cards, the other sub-disciplines' 200-level outlines, the hour-load meter and student-clash shading.
 8.  Card details, including the notes on each planning sheet's "course change tracker" tab.
 9.  AI explanations and typed requests, after the AI service is chosen.
 10. Retire the column E highlights and Data Check once the planner covers what they check.
 
 Each step gets its own detailed section here before it starts.
+
+## Research Review
+
+Copied on 13 December 2026 from Ben's Claude doc [Designing a joyful course planner: research review](https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ), dated 12 December 2026 and prepared for Ben for UW Anthropology curriculum planning, at the doc's revision 13. The text is unchanged apart from three things: its title and date line are left out, its headings are one level lower, and they are in title case. Where the Design Brief above differs, the brief records Ben's later decision: a dim slot explains itself without hovering, student-clash shading comes from DawgPath co-enrollment, and "Try ideas" mode waits until after the first version.
+
+### The Short Version
+
+Build the planner around direct manipulation: the weekly grid is the plan, every move is checked instantly by a fixed rule engine, every move can be undone, and every warning explains itself in one plain sentence with a suggested fix. Use AI only to explain and suggest, never to check the rules or to decide the plan.
+
+Ten principles follow from the research below:
+
+1. **The plan is the picture.** Courses are cards on a week grid. There is no separate data-entry screen to keep in sync.
+2. **Show where a card can go before it lands.** While a card is held, the allowed start times light up and the rest dim.
+3. **Feedback within a second, in plain words.** For example: "ANTH 203 has 300 seats, so a two-day class must meet Tue/Thu."
+4. **Undo instead of "Are you sure?"** Every move is reversible, with a long history, and saving is automatic.
+5. **Must-fix and think-about-it look different.** Hard rules are few, red and named. Soft rules are amber and can be dismissed with a reason.
+6. **Suggest, don't just scold.** Each problem offers one to three nearby fixes that change as little as possible.
+7. **Never require dragging.** Tap a card, then tap a slot, or choose from a "Move to" menu. This is also a WCAG 2.2 requirement.
+8. **Large targets, stable layout, nothing hidden.** No flyout menus, no gestures to discover, no layout that rearranges itself.
+9. **Calm, not noisy.** A quiet status line carries the count of problems. Nothing pops up unless the user asks.
+10. **Joy comes from the work going well.** The best moment is "All 41 sections fit the rules". Animation and flourish come after that is solid.
+
+### What Exists Today
+
+The best commercial and open-source tools already check rules live and suggest better times, but all are built for registrar offices, and none is available to a single UW department. UW Seattle departments enter their schedule in [Time Schedule Construction](https://www.washington.edu/students/reg/depttools/tsconstr), a form-based system of record with no planning help.
+
+| Tool | Built for | What it does well | Why it doesn't fit us |
+|---|---|---|---|
+| [Coursedog](https://coursedog.com/products/academic-course-scheduling-software) | Registrars at 400+ campuses | Validates rules as sections are edited; a ["Show Best Times for Students"](https://coursedog.freshdesk.com/support/solutions/articles/48001265031-leveraging-course-demand-projections-in-academic-scheduling) heatmap shades times by how likely they are to clash for students | Campus-wide purchase tied to the student system |
+| CourseLeaf Section Scheduler | Registrar teams | Rule-based checks for instructor, room and time clashes; keeps linked and cross-listed sections together ([review](https://gitnux.org/best/academic-scheduling-software/)) | Campus-wide purchase; built on CourseLeaf's own catalog data |
+| [UniTime](https://help.unitime.org/course-timetabling) | Central timetabling offices (Purdue and others) | Open source; an interactive solver suggests alternatives that move at most two other classes | Expert interface with many screens and tables; needs a server and a central data model |
+| Time Schedule Construction | Every UW department | The official record | Forms only: no grid, no rules, no history |
+
+The lesson to copy is the behaviour, not the product: live rule checks, student-clash shading on the grid, and small suggested fixes.
+
+### What Users of the Leading Tools Praise and Complain About
+
+Users praise live rule checks, a visual grid, seeing several terms at once and having everything in one place. They complain about slowness, learning curves that need formal training, too many clicks and screens, small or hidden controls, and "term roll" copying that brings forward the wrong year and leaves clutter to delete. Published reviews are few (Coursedog has 4 on G2, Series25 about 12), so university training guides and FAQs fill in the picture.
+
+**Best features, and where they are in our plan:**
+
+| Feature | Seen in | In our plan |
+|---|---|---|
+| Rules checked instantly, with the conflict named | [Coursedog](https://coursedog.com/products/academic-course-scheduling-software) ("instantly validating our rules, and showing the conflicts"); a rule-violation banner in its section builder ([Providence College guide](https://registrar.providence.edu/wp-content/uploads/sites/100/2024/09/Coursedog-Training-Guide.pdf)) | Live rules panel and status line |
+| Drag sections onto a time grid | CourseLeaf's Snapper ([UC Davis](https://registrar.ucdavis.edu/node/4401)) | The core loop |
+| Several terms side by side | CourseLeaf's Framer shows three terms or a full year ([University of Nebraska Omaha](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)) | Year view of all three quarters, plus the two-years-ago guide |
+| Copy a past section and edit it before it is saved | CourseLeaf's Framer export arrow ([UNO](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)) | "Use this" on a ghost card |
+| A heat map of how busy each hour is | CourseLeaf's Visualize ([UNO](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)); Coursedog's student-clash map | Hour-load meter and student-clash shading |
+| Seeing in real time what is scheduled; all the information in one place | Ad Astra reviews ([Capterra](https://www.capterra.com/p/126017/Astra-Scheduling/reviews/)); Coursedog's linked modules ([G2](https://g2.com/products/coursedog/reviews)) | One screen; card details on demand |
+| Cross-listed sections handled as one | [CourseLeaf](https://www.courseleaf.com/articles/essential-academic-scheduling-software-features/) | Joint and withered partners move together |
+| A vendor that listens | 25Live and Coursedog reviews | Changes go straight into this repository |
+
+**Worst features, and how our plan avoids them:**
+
+| Complaint | Seen in | How we avoid it |
+|---|---|---|
+| Slow: "up to 5 minutes" to schedule one event; slow to load | Ad Astra ([Capterra](https://www.capterra.com/p/126017/Astra-Scheduling/reviews/)); Series25 ([G2 summary](https://www.g2.com/products/series25/reviews)) | Rules run in the browser; every move answers within a second |
+| Learning curve; training required before access | 25Live ([Capterra](https://www.capterra.ca/software/126015/series25)); 90-minute mandatory CourseLeaf training ([Utah](https://registrar.utah.edu/_pdf/clss-town-hall-presentation.pdf)); training before access ([Miami](https://registrar.miami.edu/_assets/pdf/clss-user-guide.pdf)) | No training: one screen, three tasks, tested with you first |
+| Too many clicks, tabs and sites | Workday: five clicks to reach course listings, 13 steps to plan ([Student Life](https://www.studlife.com/forum/2025/03/25/workday-is-bland-basic-and-unappealing)); 25Live: "a lot of tabs", switching between sites | Everything on one screen; any move in one or two actions |
+| Intimidating; a button "small and easy to miss" | Ad Astra ([Capterra](https://www.capterra.com/p/126017/Astra-Scheduling/reviews/)) | Large labelled buttons; nothing hidden |
+| Hidden information: available rooms not shown after picking a time | Ad Astra ([Capterra](https://www.capterra.com/p/126017/Astra-Scheduling/reviews/)) | Allowed slots light up while a card is held |
+| Errors that block saving; checks saved for a Validate step | CourseLeaf ([UNO](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)) | Drafts always save; must-fix rules only stop "Ready to submit" |
+| Term roll copies last year's like term, leaving sections to delete and some fields lost | [Samford](https://www.samford.edu/departments/files/Registrar/Schedule-Rolling-Process.pdf); [Colorado](https://www.colorado.edu/registrar/media/1864); Coursedog rollover can't preview all section data first ([help](https://coursedog.freshdesk.com/support/solutions/articles/48001202634-rollover-basics)) | Nothing is copied automatically; the two-years-ago plan is a ghost to accept card by card |
+| Some edits must be made in another system | CourseLeaf: "features that cannot be edited in this interface" ([UNO](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)) | Everything in the planning sheet is editable in the planner |
+| Screens that need a manual refresh | UniTime's Assigned Classes list ([UniTime](https://sites.google.com/unitime.org/help48/assigned-classes)) | Live updates everywhere |
+| Rigid permissions | 25Live allows one security group per person ([Capterra](https://www.capterra.ca/software/126015/series25)) | Each sub-discipline edits its own courses and sees the others read-only |
+
+### What Research Says About Interactive Scheduling
+
+Twenty years of timetabling research agrees on one pattern: a person makes the decisions, and the software keeps every rule visible, proposes small fixes, and explains its reasons in terms of named rules.
+
+- **Small changes beat new solutions.** Purdue has used UniTime university-wide since January 2007, for about 9,000 classes in 570 rooms ([Müller, Murray and Schluttenhofer](https://icaps07-satellite.icaps-conference.org/demos/1/mms.pdf)). Its "minimal perturbation" approach finds a new timetable that stays as close as possible to the old one ([Müller, Rudová and Barták 2005](https://www.academia.edu/92114614/Minimal_Perturbation_Problem_in_Course_Timetabling)). When a class must move, it suggests options that disturb at most two other classes ([UniTime docs](https://help.unitime.org/course-timetabling)), and keeps a history of changes that can be undone ([system demonstration](https://www.academia.edu/110318693/System_Demonstration_of_Interactive_Course_Timetabling)).
+- **Help should be invited, not imposed.** The classic principles of mixed-initiative interfaces say an assistant should weigh the cost of interrupting, ask when unsure, and be easy to call up and dismiss ([Horvitz, CHI 1999](https://dl.acm.org/doi/pdf/10.1145/302979.303030)).
+- **Keep must-fix rules few and explain each one by name.** In a 2026 study of 18 people, experts leaned on hard rules such as regulations, budgets and deadlines. They valued a quick list of broken hard rules as a sanity check and ignored star ratings. A broken hard rule hurt satisfaction more than a missed preference ([U-Define](https://arxiv.org/pdf/2605.02765)). The authors advise using hard rules sparingly and explaining violations rule by rule.
+- **People ask "why not?"** The question users actually pose is contrastive: why this time rather than that one ([Lerouge et al. 2024](https://onlinelibrary.wiley.com/doi/10.1111/itor.13594)). Trustworthy answers come from the rule checker itself, such as the smallest set of rules that blocks a choice, rather than from free-written text ([Why Not? certificates](https://arxiv.org/pdf/2603.00469)). Production solvers now expose this: [Timefold](https://timefold.ai/blog/timefold-solver-1-4-brings-explainable-score) breaks a schedule's score into each rule and the items that break it, for display in a user interface.
+- **Students pay for clashes.** Courses stacked into the same hours force students to postpone required classes. Utah found most classes fall between 9 a.m. and 2 p.m., especially on Tuesdays and Thursdays ([University of Utah](https://academic-affairs.utah.edu/?p=20257)).
+
+### Designing for People Who Don't Like Computers
+
+Reluctant users fail less when every action is visible, immediate and reversible, and when the software takes the blame for problems instead of leaving them feeling it is their fault. The best-measured group is older adults, and the findings carry over to anyone anxious about software.
+
+**What goes wrong.** In Nielsen Norman Group's testing, users 65 and over succeeded on 55% of tasks against 75% for younger users, and were 43% slower. 45% were uncomfortable exploring, they blamed themselves 90% of the time, and they were almost twice as likely to give up ([NN/g](https://www.nngroup.com/articles/usability-seniors-improvements/)).
+
+**What helps:**
+
+- **Direct manipulation.** Show the objects themselves and change them with rapid, small, reversible actions whose effect is visible at once ([Shneiderman 1997](https://www.cs.umd.edu/~ben/papers/Shneiderman1997Direct.pdf)). Because mistakes are easy to reverse, users feel less anxious.
+- **Undo, not warnings.** People learn to click past warnings by habit, so the reliable protection is undo ([Raskin](https://alistapart.com/article/neveruseawarning)). It must be deep, covering many steps, or people stop trusting it ([Designed for Use](https://www.oreilly.com/library/view/designed-for-use/9781680501902/f_0180.xhtml)).
+- **Large, still targets.** Use big buttons with space between them, avoid pull-down and flyout menus, and never rearrange the layout. Many reluctant users keep written step lists that break when a screen changes ([NN/g](https://www.nngroup.com/articles/usability-seniors-improvements/)).
+- **Forgiving input and plain errors.** Accept "10:30", "10.30" and "1030" alike. State the problem simply and make the fix one click.
+- **Calm.** Ask for the least attention possible, inform without alarming, and keep routine status at the edge of the screen ([Calm Technology principles](https://calmtech.com/test)).
+- **Earned delight.** Animation and witty copy give only surface delight. Deep delight comes when the tool is useful, reliable and easy, and only then are flourishes worth adding ([NN/g, theory of user delight](https://www.nngroup.com/articles/theory-user-delight/)).
+
+### Drag and Drop Done Well
+
+Dragging is the most natural way to move a course on a grid, but it must never be the only way: WCAG 2.2 success criterion 2.5.7 (level AA) requires a simple one-click alternative for every drag ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/dragging.html)). GitHub's accessibility team calls drag and drop a "high-risk pattern" for this reason ([GitHub](https://github.blog/engineering/user-experience/exploring-the-challenges-in-creating-an-accessible-sortable-list-drag-and-drop/)).
+
+**Feedback while dragging.** People need two signals: that the item is picked up, and a preview of what happens if they let go. Drop targets can pull the card in like a magnet, so it need not be placed precisely ([NN/g](https://www.nngroup.com/articles/drag-drop/)). Each target should show whether it is valid or invalid as the card passes over it ([Palantir design guidelines](https://www.palantir.com/docs/foundry/cross-app-interactivity/design-guidelines/)).
+
+**Alternatives that also suit reluctant users:**
+
+- **Tap, then tap.** Tap a card to pick it up, then tap a highlighted slot. W3C cites a task board that does this with a pop-up menu ([W3C](https://www.w3.org/WAI/WCAG22/Understanding/dragging.html)).
+- **A "Move to" menu on every card.** Atlassian puts an action menu on each draggable item listing every possible move ([Atlassian](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines/)). For us, it would list only the start times the rules allow.
+- **Type it.** W3C accepts a text box as an alternative to dragging, for example "TTh 10:30".
+
+### Where AI Helps and Where It Doesn't
+
+Current research treats language models as assistants that explain and suggest inside a system where a solver or rule checker guarantees correctness, not as solvers themselves. A 2025 evaluation of LLMs on a standard university timetabling benchmark concluded they work best as assistants in a human-in-the-loop system ([IAJIT manuscript](https://www.ejmanager.com/mnstemps/259/259-1756264260-REV.pdf)). Work on other scheduling problems frames them the same way, as explainable co-pilots for hybrid human and solver systems ([Sharma and Kunkel 2025](https://arxiv.org/pdf/2511.11612)).
+
+The pattern that works splits the job. In [TRACE-cs](https://arxiv.org/abs/2409.03671v2), a course-scheduling system, logic encodes the rules and produces explanations that are provably correct. The language model only reads the user's question and rewrites the logical answer in plain English.
+
+| Good uses for us | Uses to avoid |
+|---|---|
+| Turn a rule violation into one friendly sentence | Deciding whether a rule is broken |
+| Answer "why can't ARCHY 469 go on Friday?" from the rule engine's result | Moving cards without the user seeing and accepting it |
+| Read a request like "move 203 to Tue/Thu mornings" and show it as a preview to accept or reject | Generating the whole year's plan unseen |
+| Summarise the year's changes for the chair or the Time Schedule Office | Anything that must be exactly right, such as room exemptions or block times |
+
+For "find me a slot" suggestions, a real solver is the right tool. Google's CP-SAT solver has repeatedly won gold medals in the MiniZinc constraint programming challenge ([Wikipedia](https://en.wikipedia.org/wiki/OR-Tools)), and it can now run inside a web browser ([or-tools-wasm](https://feedbagel.com/post/show-hn-solving-complex-optimization-problems-with-google-or-tools-in-browser)). A department-sized problem of about 120 sections a year is small enough for simple search inside the rule engine, so a solver can wait.
+
+### What This Means for Our Planner
+
+The planner should be one screen: a week grid for the chosen quarter, a tray of courses waiting to be placed, and a quiet rules panel, with the planning sheet saved automatically behind it.
+
+**The core loop, for every move:**
+
+1. Pick up a card by dragging it, or by tapping it once.
+2. The start times allowed by the block schedule and day patterns light up; the rest dim. Hovering a dim slot says why, in one line.
+3. Drop or tap the slot. The card snaps into place and the planning sheet saves.
+4. Within a second the status line updates, for example "2 things to look at".
+5. Each item reads as one sentence with one to three fix buttons, such as "Move to Tue/Thu 10:30".
+6. Undo is always on screen and steps back through the whole session.
+
+**Design decisions:**
+
+- **Cards** show course, title, instructor and seats in at least 16-point type, coloured by course level. A small badge shows the count of problems on that card.
+- **Two levels only.** Must-fix rules, such as the block schedule, day patterns and room double-booking, are red and named. Everything else, such as repeats, upper-division overlaps and prerequisite order, is amber and can be marked "OK, intended" with a short reason the app remembers.
+- **Student-clash shading.** As in Coursedog, an optional layer shades each hour by how many likely student clashes it would cause, from the department's own overlap rules.
+- **Details on demand.** Opening a card shows the enrollment history chart, when it was last offered and its usual cycle, prerequisites in both directions, and its change-tracker notes. Nothing opens by itself.
+- **No modal dialogs, no hidden gestures, no moving layout.** Every action is a labelled button large enough to hit easily.
+- **A practice copy.** A "Try ideas" mode works on a copy of the plan, so experiments never touch the real sheet until accepted.
+- **Celebrate completion, quietly.** When every section is placed and no must-fix rule is broken, the status line turns green and says so. That is the moment worth a small animation.
+
+**Across sub-disciplines and years:**
+
+- **Each sub-discipline plans its own courses.** ANTH, ARCHY and BIO A each move only their own cards.
+- **The other sub-disciplines' 200-level courses show on the same grid** as read-only outlines labelled by prefix, because they are required for the major. In the 2027-28 plans there are 21 such offerings (ANTH 10, ARCHY 6, BIO A 5), about seven a quarter, so the overlay stays light. While a 200-level card is held, slots that would overlap another sub-discipline's 200-level course carry a small marker, and placing it there raises an amber "major requirement overlap" note, the same rule as the Conflict Report's 200-level check.
+- **The plan from two years ago is a drafting guide.** When drafting a new year, the plan from two years earlier (2025-26 when drafting 2027-28) shows as faint ghost cards in their old slots. "Use this" copies one into the draft, editable before it lands; "Use all" copies them all in one step that can be undone. Nothing is copied automatically.
+- **Why two years back, with last year one switch away.** Across the five plans from 2023-24 to 2027-28, about 62% of each year's courses had also been planned two years earlier, and about 61% the year before. About one course in five (12 to 21%) appeared two years earlier but not the year before. Those are the courses that a usual "copy last year" would miss. A switch shows last year's plan as the ghost instead.
+
+**To test with you before building far:** a clickable prototype with the 2027-28 ARCHY plan, tried for 20 minutes on three real tasks: place a new course, fix a block-schedule problem, and undo a mistake.
+
+### Sources
+
+Scheduling tools and timetabling research
+
+- [Coursedog: academic scheduling](https://coursedog.com/products/academic-course-scheduling-software) and [help article on student-clash heatmaps](https://coursedog.freshdesk.com/support/solutions/articles/48001265031-leveraging-course-demand-projections-in-academic-scheduling)
+- [CourseLeaf Section Scheduler, third-party review](https://gitnux.org/best/academic-scheduling-software/)
+- [UniTime: course timetabling](https://help.unitime.org/course-timetabling) and [suggestions screen](https://help.unitime.org/suggestions)
+- [Müller, Murray and Schluttenhofer: University course timetabling and student sectioning system (ICAPS 2007)](https://icaps07-satellite.icaps-conference.org/demos/1/mms.pdf)
+- [Müller, Rudová and Barták: Minimal perturbation problem in course timetabling (2005)](https://www.academia.edu/92114614/Minimal_Perturbation_Problem_in_Course_Timetabling)
+- [System demonstration of interactive course timetabling](https://www.academia.edu/110318693/System_Demonstration_of_Interactive_Course_Timetabling)
+- [UW Time Schedule Construction](https://www.washington.edu/students/reg/depttools/tsconstr)
+- [University of Utah: hidden costs of a stacked schedule](https://academic-affairs.utah.edu/?p=20257)
+
+Interaction design and accessibility
+
+- [Horvitz: Principles of mixed-initiative user interfaces (CHI 1999)](https://dl.acm.org/doi/pdf/10.1145/302979.303030)
+- [Shneiderman: Direct manipulation for comprehensible, predictable and controllable user interfaces (1997)](https://www.cs.umd.edu/~ben/papers/Shneiderman1997Direct.pdf)
+- [NN/g: usability for seniors](https://www.nngroup.com/articles/usability-seniors-improvements/)
+- [NN/g: drag and drop](https://www.nngroup.com/articles/drag-drop/)
+- [NN/g: a theory of user delight](https://www.nngroup.com/articles/theory-user-delight/)
+- [Raskin: Never use a warning when you mean undo](https://alistapart.com/article/neveruseawarning)
+- [Designed for Use: let users undo their actions](https://www.oreilly.com/library/view/designed-for-use/9781680501902/f_0180.xhtml)
+- [Calm Technology principles](https://calmtech.com/test)
+- [W3C: Understanding SC 2.5.7 Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging.html)
+- [Atlassian: accessible alternatives to drag and drop](https://atlassian.design/components/pragmatic-drag-and-drop/accessibility-guidelines/)
+- [GitHub: challenges in an accessible sortable list](https://github.blog/engineering/user-experience/exploring-the-challenges-in-creating-an-accessible-sortable-list-drag-and-drop/)
+- [Palantir: drag and drop design guidelines](https://www.palantir.com/docs/foundry/cross-app-interactivity/design-guidelines/)
+
+AI, solvers and explanations
+
+- [U-Define: user workflows for hard and soft constraints in LLM-based planning (2026)](https://arxiv.org/pdf/2605.02765)
+- [Evaluating the efficacy of LLMs as autonomous solvers for university course timetabling (IAJIT manuscript, 2025)](https://www.ejmanager.com/mnstemps/259/259-1756264260-REV.pdf)
+- [Sharma and Kunkel: LLMs for workload mapping and scheduling (2025)](https://arxiv.org/pdf/2511.11612)
+- [TRACE-cs: explainable course scheduling using LLMs and logic](https://arxiv.org/abs/2409.03671v2)
+- [Lerouge et al.: user-centred contrastive explanations for workforce scheduling](https://onlinelibrary.wiley.com/doi/10.1111/itor.13594)
+- [Why Not? Solver-grounded certificates for explainable mission planning](https://arxiv.org/pdf/2603.00469)
+- [Timefold Solver: explainable score](https://timefold.ai/blog/timefold-solver-1-4-brings-explainable-score)
+- [OR-Tools (Wikipedia)](https://en.wikipedia.org/wiki/OR-Tools) and [or-tools-wasm](https://feedbagel.com/post/show-hn-solving-complex-optimization-problems-with-google-or-tools-in-browser)
+
+User reviews and university guides
+
+- [Capterra: Ad Astra reviews](https://www.capterra.com/p/126017/Astra-Scheduling/reviews/)
+- [Capterra Canada: Series25 reviews](https://www.capterra.ca/software/126015/series25) and [G2: Series25 reviews](https://www.g2.com/products/series25/reviews)
+- [G2: Coursedog reviews](https://g2.com/products/coursedog/reviews)
+- [Providence College: Coursedog training guide](https://registrar.providence.edu/wp-content/uploads/sites/100/2024/09/Coursedog-Training-Guide.pdf)
+- [Coursedog help: rollover basics](https://coursedog.freshdesk.com/support/solutions/articles/48001202634-rollover-basics)
+- [CourseLeaf: five essential features most scheduling systems get wrong](https://www.courseleaf.com/articles/essential-academic-scheduling-software-features/)
+- [UC Davis: CLSS](https://registrar.ucdavis.edu/node/4401)
+- [University of Nebraska Omaha: CLSS FAQ](https://unomaha.edu/registrar/faculty-and-staff/clss/clss-faq.php)
+- [University of Utah: CLSS town hall](https://registrar.utah.edu/_pdf/clss-town-hall-presentation.pdf)
+- [University of Miami: CLSS user guide](https://registrar.miami.edu/_assets/pdf/clss-user-guide.pdf)
+- [University of Colorado: new term class roll notes](https://www.colorado.edu/registrar/media/1864)
+- [Samford University: schedule rolling process](https://www.samford.edu/departments/files/Registrar/Schedule-Rolling-Process.pdf)
+- [Student Life (WashU): Workday is bland, basic, and unappealing](https://www.studlife.com/forum/2025/03/25/workday-is-bland-basic-and-unappealing)
+- [UniTime: Assigned Classes](https://sites.google.com/unitime.org/help48/assigned-classes)
+- Planning sheets for ANTH, ARCHY and BIO A, 2023-24 to 2027-28 (two-year cycle figures)

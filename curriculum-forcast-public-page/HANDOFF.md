@@ -117,7 +117,7 @@ Run the tests with `node curriculum-forcast-public-page/tests/run.js`.
 
 ## The course planner: decisions so far
 
-Background research (scheduling tools, user reviews, interactive-scheduling research, accessibility, design for reluctant users) is in Ben's Claude doc "Designing a joyful course planner: research review" (https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ, private to Ben).
+Background research (scheduling tools, user reviews, interactive-scheduling research, accessibility, design for reluctant users) is in Ben's Claude doc "Designing a joyful course planner: research review" (https://claude.ai/artifact/PXBdNMZZAbSbveVftZvynJ), copied into `course-planner/PLAN.md` ("Research Review") on 13 December 2026.
 
 - **Platform:** an Apps Script web app with UW sign-in, like the other apps in this repo. The planning sheets stay the record: the planner writes to them, so the forecast and public page keep working.
 - **Screen:** a week grid for one quarter, a tray of courses waiting to be placed, a quiet rules panel. A year view shows all three quarters.
