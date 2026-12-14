@@ -269,12 +269,13 @@ function planView_(E) {
     return index === -1 ? null : { label: label, removed: copy(sections[index]), index: index };
   }
 
-  /* A step that sends a placed card back to the tray: no days or times, keeping its length and number of meetings so
-     it can be placed again. */
+  /* A step that sends a placed card back to the tray: no meeting days or times, keeping its length and number of
+     meetings so it can be placed again. A Q (quiz-section day) stays, as in a move. */
   function trayStep(c, label) {
-    const shape = E.shapeOf(c);
+    const shape = E.shapeOf(c), on = E.meetingDays(c.days);
     return { label: label, changes: [{ id: c.id, before: pick(c, ['days', 'start', 'end', 'length', 'meetings']),
-      after: { days: ['', '', '', '', ''], start: null, end: null, length: shape ? shape.length : null, meetings: shape ? shape.meetings : null } }] };
+      after: { days: [0, 1, 2, 3, 4].map(function(i) { return on.indexOf(i) !== -1 ? '' : String((c.days || [])[i] == null ? '' : c.days[i]).trim(); }),
+        start: null, end: null, length: shape ? shape.length : null, meetings: shape ? shape.meetings : null } }] };
   }
 
   /* The cards removed in this session and not put back, from the history: each card as it was when last removed, in
