@@ -274,8 +274,20 @@ Ben answered the questions at the end of this section on 13 December 2026, and t
 -   2027-28 ARCHY has 52 sections: 31 with days and times, and 21 without (seven course numbers in each quarter, among them 299, 499, 600 and 710). P1: 7. P2: 0. Cards that light every slot: 8. The rules in the page found 14 must-fix and 7 think-about-it results for ARCHY in 2027-28, in 4 ms.
 -   The plan has 323 sections (ANTH, ARCHY and BIO A, 2026-27 and 2027-28; no sheet has 2028-29 rows yet) and is about 250 KB as JSON.
 -   In the browser, the slots for one of the 31 placed cards took a median of 1.5 ms (slowest 6.8 ms), and the fixes for one of the 14 must-fix results a median of 1.6 ms (slowest 3.6 ms). The target is 100 ms.
--   **The server is slow:** 6.9 s and 8.0 s for two calls. The next push makes the reply say how much of that is the planning sheets, the reference tabs and the counts.
+-   **The server is slow:** 6.9 s and 8.0 s for two calls. After the next push (below), the reply says where the time goes.
 -   **`google.script.run` drops fields whose value is null.** 105 sections arrived without a `start`, and 11 without `seats`. On this plan the rules gave the same results either way, but a row with days and no start time would make P3 differ between the page and the server. The page now puts the nulls back, with a test that fails without the repair. The page's move times now count only the cards that meet (the first run counted all 52).
+
+**Third push, 13 December 2026.** `main` at 50fa755 (PR #30) was pushed at 20:31 and checked by cloning again (16 files, none different). The Conflict Report CSV is byte-identical to the 20:26 one, and the Data Check CSV differs only in its timestamp. The page showed the same counts and results as before, and timed only the 31 cards that meet: slots a median of 2 ms (slowest 6 ms), fixes a median of 2 ms (slowest 4 ms). Three calls to `getPlannerData` took 6,424, 6,182 and 4,788 ms:
+
+| Part | Call 1 | Call 2 | Call 3 |
+| --- | --- | --- | --- |
+| Planning sheets (3 files, 2026-27 to 2028-29 tabs) | 4,189 | 4,249 | 3,797 |
+| `Ref_Options` and `Ref_GenEd` | 952 | 1,096 | 490 |
+| Counts (`planSummary_`, with `placements` for 52 cards) | 57 | 81 | 95 |
+| The rest (the editor check, the Dashboard and Settings tabs) | 1,226 | 756 | 406 |
+
+Reading the planning sheets takes most of the time. Each file is opened, each of three tab names looked up, and each tab found read twice (values and shown values). The Sheets API advanced service is already enabled (`cfBatchReadTabs_` in `Code.gs` uses it), so one `batchGet` per file, for shown values and one for unformatted values, could replace those calls without a new permission. That is untried; the API leaves out empty cells at the end of a row (handoff, "The student page"), so rows would need padding.
+
 
 
 Done when the tests pass, the deployed-page check passes, Ben has done the three tasks, and his findings are in this file.
