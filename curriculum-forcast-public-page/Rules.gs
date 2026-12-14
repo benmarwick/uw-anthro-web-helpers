@@ -1021,6 +1021,8 @@ function planRules_() {
     cards.forEach(function(card, cardIndex) {
       const m = moveContext(card, sections, settings);
       const before = mustKeys(groupResults(m, {}, settings, options));
+      // A result the move checks cannot give (L1, P3, or one from an older plan) would count as cleared by every move.
+      if (!before[res.key]) return;
       const own = meetingDays(card.days).join(',');
       placements(card, m.term, Object.assign({}, settings, { markers: false })).forEach(function(p) {
         if (!p.lit || (p.start === card.start && p.days.join() === card.days.join())) return;
@@ -1046,9 +1048,10 @@ function planRules_() {
   return {
     scheduleChecks: scheduleChecks, coverageChecks: coverageChecks, linkedCourses: linkedCourses, repeats: repeats,
     sequenceChecks: sequenceChecks, rotationCalendar: rotationCalendar, prerequisiteParts: prerequisiteParts, prerequisiteText: prerequisiteText,
-    optionIndex: optionIndex, instructorNames: instructorNames,
+    // Copies, so a caller cannot change the remembered results.
+    optionIndex: optionIndex, instructorNames: function(cell) { return instructorNames(cell).slice(); },
     blockSchedule: blockSchedule, dayPattern: dayPattern, dayPatternProblem: dayPatternProblem, hourDistribution: hourDistribution,
-    meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: jointCourseKeys, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
+    meetTogether: meetTogether, courseKey: courseKey, jointCourseKeys: function(joint) { return Object.assign({}, jointCourseKeys(joint)); }, daysOverlap: daysOverlap, timesOverlap: timesOverlap,
     formatMinutes: formatMinutes, clock: clock, levelOf: levelOf,
     partners: partners, placements: placements, suggestFixes: suggestFixes, pairChecks: pairChecks
   };

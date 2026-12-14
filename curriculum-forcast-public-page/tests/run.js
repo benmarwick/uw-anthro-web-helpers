@@ -1491,15 +1491,16 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   // serve(id, text) may replace a script's text, to stand in for a change Google might make.
   const scripts = [...html.matchAll(/<script(?: id="([\w-]+)")?( type="application\/json")?>([\s\S]*?)<\/script>/g)];
   assert.deepStrictEqual(scripts.map(m => m[1] || '-'), ['pl-sample', 'pl-expected', 'pl-engine', '-', 'pl-inline', '-'], 'the page has its six scripts in order');
-  const runPage = (strip, reply, serve) => {
+  const runPage = (strip, reply, serve, location) => {
     const els = {};
     const el = id => els[id] || (els[id] = { id, textContent: '', className: '', children: [], appendChild(c) { this.children.push(c); } });
     const calls = [];
     const runner = { withSuccessHandler(f) { this.ok = f; return this; }, withFailureHandler(f) { this.fail = f; return this; },
-      getPlannerData() { calls.push('getPlannerData'); reply(this); } };
+      getPlannerData(request) { calls.push('getPlannerData'); this.request = plain(request); reply(this); } };
     const page = vm.createContext({ JSON, String, Error, Math, document: { getElementById: el, createElement: () => ({ textContent: '', className: '' }) } });
     page.window = page;
     page.google = { script: { run: runner } };
+    if (location) page.google.script.url = { getLocation: cb => cb(location) };
     for (const [, id, isJson, text] of scripts) {
       let served = isJson || !strip ? text : stripLineComments(text);
       if (serve) served = serve(id, served);
@@ -1507,7 +1508,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
       if (isJson) continue;
       try { vm.runInContext(served, page); } catch (e) { assert.strictEqual(id, 'pl-inline', 'only the engine script may fail: ' + e.message); }
     }
-    return { el, calls };
+    return { el, calls, runner };
   };
   const visitor = { access: { email: 'student@uw.edu', isScriptUser: false, sheets: [], editor: false }, plan: null, ms: 12 };
   for (const strip of [false, true]) {
@@ -1552,6 +1553,34 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   assert.strictEqual(hidden.el('whoEmail').className, 'verdict bad', 'a hidden address is shown in red');
   const failed = runPage(false, r => r.fail(new Error('Authorization is required to perform that action.')));
   assert(/refused or failed: Authorization is required/.test(failed.el('whoEmail').textContent), 'a server error is shown');
+  assert.strictEqual(failed.el('planWhat').textContent, 'No plan: the server refused or failed.');
+
+  // The plan card: the server's counts, the rules run in the page on the plan, and notes. Made-up sections.
+  const sampleSecs = plain(S('plannerSample_')()).sections.map(c => Object.assign(c, { sheet: c.prefix, tab: '2027-28', y0: 2027, label: 'AU ' + c.fullName }));
+  sampleSecs.push(Object.assign({}, sampleSecs[0], { id: 's6', days: ['', '', '', '', ''], start: null, end: null }));
+  const planReply = { access: visitor.access, error: '', ms: 1500, plan: { year: '2027-28', y0: 2027, years: ['2026-27', '2027-28'], focus: 'ARCHY',
+    sheets: ['ANTH', 'ARCHY', 'BIO A'], tabs: ['2026-27', '2027-28'], sections: sampleSecs, notes: ['BIO A: no tab named 2027-28.'],
+    settings: { prefixes: ['ANTH', 'ARCHY', 'BIO A'], options: [], genEd: [], genEdRows: [], planYears: { ARCHY: [2027] }, planY0: 2027, movable: [] },
+    summary: { sections: 5, placed: 4, unplaced: 1, P1: 1, P2: 1, everySlotLit: 1, shapeUnknown: 1 } } };
+  for (const strip of [false, true]) {
+    const pl = runPage(strip, r => r.ok(planReply), null, { parameter: { prefix: 'ARCHY', year: '2027-28' } });
+    assert.deepStrictEqual(pl.runner.request, { prefix: 'ARCHY', year: '2027-28' }, 'the page sends the address\'s prefix and year');
+    assert.strictEqual(pl.el('planWhat').textContent, '2027-28 ARCHY: 5 sections, 4 with days and times and 1 without.');
+    assert.strictEqual(pl.el('planWhat').className, 'verdict ok');
+    assert.strictEqual(pl.el('planCounts').textContent, 'Start times outside the block schedule (P1): 1. Day patterns the policy does not allow (P2): 1. ' +
+      'Cards that light every slot: 1. Cards with no length or days yet: 1.');
+    const mustHere = plain(R().scheduleChecks(sampleSecs, planReply.plan.settings)).filter(x => x.level === 'must' && x.sections.some(id => sampleSecs.find(c => c.id === id && c.sheet === 'ARCHY')));
+    assert(new RegExp('^The rules in this page found ' + mustHere.length + ' must-fix results and \\d+ think-about-it results? for ARCHY in 2027-28, in \\d+ ms\\. ' +
+      'One move \\(the slots for ARCHY 205 and the fixes for one result\\) took \\d+ ms\\.$').test(pl.el('planRules').textContent), 'the rules ran on the plan' + (strip ? ' (after stripping)' : '') + ': ' + pl.el('planRules').textContent);
+    assert.strictEqual(pl.el('planNotes').children.length, 1);
+    assert(/^Read from the tabs 2026-27, 2027-28 of ANTH, ARCHY, BIO A\. Another sheet or year: add &prefix=ARCHY or &year=2026-27/.test(pl.el('planOther').textContent));
+  }
+  assert.deepStrictEqual(runPage(false, r => r.ok(planReply)).runner.request, {}, 'without google.script.url the page asks for the default');
+  const noEngine = runPage(false, r => r.ok(planReply), (id, t) => id === 'pl-engine' ? '' : id === 'pl-inline' ? 'x(' : t);
+  assert.strictEqual(noEngine.el('planRules').textContent, 'The rules could not run in this page, so they did not check the plan.');
+  const planError = runPage(false, r => r.ok(Object.assign({}, planReply, { plan: null, error: 'The plan could not be read. The script owner can see why in the script’s executions log.' })));
+  assert.strictEqual(planError.el('planWhat').className, 'verdict bad', 'an unread plan is shown in red');
+  assert(/^The plan could not be read/.test(planError.el('planWhat').textContent));
 
   // Who may change courses (Ben, 13 December 2026): the account the script runs as, and the people on the Settings tab's
   // [Planner editors] list, each on the sheets listed for them; anyone else at UW may only view.
@@ -1560,7 +1589,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   const keptSources = S('planningSources_');
   vm.runInContext('planningSources_ = function() { return __plSources; }', ctx);
   const opened = [];
-  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({}), openById: id => { opened.push(id); throw new Error('the access check opens no sheet'); } };
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: () => null }), openById: id => { opened.push(id); throw new Error('Exception: no access to ' + id); } };
   const listRows = [['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['ARCHY', ids.ARCHY], ['BIO A', ids['BIO A']],
     ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'],
     [' Ed.Archy@uw.edu ', 'archy'], ['bio.lead@uw.edu', 'BIOA, GEOG'], ['chair@uw.edu', 'All'], ['coord@uw.edu', ''], ['twice@uw.edu', 'ANTH'], ['twice@uw.edu', 'ANTH, ARCHY'],
@@ -1576,7 +1605,9 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   };
   let d = as('owner@uw.edu', 'owner@uw.edu');
   assert.deepStrictEqual(d.access, { email: 'owner@uw.edu', isScriptUser: true, sheets: ['ANTH', 'ARCHY', 'BIO A'], editor: true }, 'the account the script runs as may change every sheet');
-  assert.strictEqual(d.plan, null, 'no plan yet in this first part');
+  assert.deepStrictEqual(plain(d.plan.notes), ['ANTH: the planning sheet could not be opened.', 'ARCHY: the planning sheet could not be opened.', 'BIO A: the planning sheet could not be opened.'],
+    'a sheet that cannot be opened is named, without its ID or Google\'s error text');
+  assert.strictEqual(d.error, '', 'and the rest of the plan still comes back');
   assert(typeof d.ms === 'number', 'the time taken');
   d = as('ed.archy@uw.edu', 'owner@uw.edu');
   assert.deepStrictEqual(d.access, { email: 'ed.archy@uw.edu', isScriptUser: false, sheets: ['ARCHY'], editor: true }, 'an editor written with capitals and spaces, for one sheet');
@@ -1591,7 +1622,10 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
   assert(!/ed\.archy|bio\.lead/.test(JSON.stringify(plain(as('chair@uw.edu', 'owner@uw.edu')))), 'nor to an editor\'s page');
   d = as('', 'owner@uw.edu');
   assert.deepStrictEqual(d.access, { email: '', isScriptUser: false, sheets: [], editor: false }, 'a hidden address may change nothing');
-  assert.strictEqual(opened.length, 0, 'the check opens no planning sheet');
+  opened.length = 0;
+  S('plannerAccess_')();
+  assert.strictEqual(opened.length, 0, 'the access check opens no planning sheet');
+  assert(d.plan && d.plan.sections.length === 0, 'a visitor who may change nothing still gets the plan');
   assert(!/plannerEditors/.test(JSON.stringify(plain(S('getPageSettings')()))), 'the public pages\' settings do not include the list');
   ctx.planningSources_ = keptSources;
   vm.runInContext('settingsCache_ = null', ctx);
@@ -1671,6 +1705,11 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert(fx.length === 3 && fx.every(f => f.label === 'M/W/F'), 'O4: three moves that keep M/W/F');
   assert.deepStrictEqual(plain(E.suggestFixes(o4, [aAt, b], Object.assign({ movable: ['ARCHY'] }, settings))).map(f => f.section), [aAt.id, aAt.id, aAt.id], 'only cards the person may change move');
   assert.deepStrictEqual(plain(E.suggestFixes(plain(E.scheduleChecks([a, b], {})).find(r => r.rule === 'O1') || { level: 'think', sections: [a.id] }, [a, b], settings)), [], 'no fixes for a think-about-it result');
+  assert.deepStrictEqual(plain(E.suggestFixes(Object.assign({}, p1, { key: 'P1|' + c50.id + '|old' }), [c50], settings)), [], 'no fixes for a result the plan does not give now');
+  assert.deepStrictEqual(plain(E.suggestFixes({ key: 'L1|' + c50.id, rule: 'L1', level: 'must', sections: [c50.id] }, [c50], settings)), [], 'nor for a rule a move is not checked against');
+  const names = E.instructorNames('Instructor A');
+  names.push('changed');
+  assert.deepStrictEqual(plain(E.instructorNames('Instructor A')), ['instructor a'], 'a caller cannot change the remembered names');
   const jl = sec('ARCHY', 483, TTH, 600, 680, { joint: 'jointly with ANTH 483' });
   const jr = sec('ANTH', 483, TTH, 690, 770);
   const l2 = plain(E.linkedCourses([jl, jr], settings.prefixes)).find(r => r.rule === 'L2' && r.sections[0] === jl.id);
@@ -1716,6 +1755,7 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   };
   const allMust = (plan) => plain(E.scheduleChecks(plan, {})).concat(plain(E.linkedCourses(plan, settings.prefixes))).filter(r => r.level === 'must');
   let checked = 0;
+  const fixedRules = {}, groupMoves = { fixes: 0 };
   for (let round = 0; round < 6; round++) {
     const plan = randomPlan(24);
     allMust(plan).forEach(res => {
@@ -1726,10 +1766,15 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
         assert(!after.includes(res.key), 'a fix clears its result: ' + res.key + ' with ' + f.message);
         assert(after.every(k => before.has(k)), 'a fix adds no must-fix result: ' + after.filter(k => !before.has(k)) + ' after ' + f.message);
         checked++;
+        fixedRules[res.rule] = (fixedRules[res.rule] || 0) + 1;
+        if (f.moves.length > 1) groupMoves.fixes++;
       });
     });
   }
   assert(checked > 50, 'enough fixes were checked: ' + checked);
+  // The random plans must reach every rule a fix clears, and moves of a card with its partners.
+  assert(['P1', 'P2', 'O4', 'O5', 'L2'].every(r => fixedRules[r] > 0), 'fixes checked for P1, P2, O4, O5 and L2: ' + JSON.stringify(fixedRules));
+  assert(groupMoves.fixes > 0, 'fixes that move a card with its partners: ' + groupMoves.fixes);
 
   // The same results from the engine source in an empty context, and the time a move takes on a plan the size of a year.
   const fresh = vm.runInContext('(' + S('planRules_').toString() + ')()', vm.createContext({}));
@@ -1758,6 +1803,214 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   const times = moveTimes(year), worst = moveTimes(year.map(s => Object.assign({}, s, { exempt: true })));
   assert(times[2] < 100, 'a move (placements and fixes) on 360 sections takes under 100 ms here: ' + times.map(t => t.toFixed(1)).join(', '));
   assert(worst[2] < 100, 'and with every room exempt: ' + worst.map(t => t.toFixed(1)).join(', '));
-  console.log('Planner engine: placements, markers, fixes (' + checked + ' fixes checked against the whole term), ' + times[2].toFixed(1) +
+  console.log('Planner engine: placements, markers, fixes (' + checked + ' fixes checked against the whole term, ' + JSON.stringify(fixedRules) + ', ' + groupMoves.fixes + ' moving partners), ' + times[2].toFixed(1) +
     ' ms a move, ' + worst[2].toFixed(1) + ' ms with every room exempt: all checks pass');
+}
+
+// ---------- Course planner, step 4: the plan (PlanModel.gs) ----------
+// The planner reads the planning sheets itself. From the same rows it must build the sections the Conflict Report and
+// Data Check build, field by field, with the differences PlanModel.gs lists at its top.
+{
+  const E = R();
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rule-engine-golden.json'), 'utf8'));
+  const g = golden.input;
+  const revive = x => Array.isArray(x) ? x.map(revive) : x && x.$t ? t(x.$t[0], x.$t[1])
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, revive(v)])) : x;
+  const planHeads = plain(S('ADMIN_HEADINGS_')).concat(['Assigned Room', 'Room Request']);
+  // A cell as Sheets shows it: times as h:mm, dates as m/d/yyyy.
+  const shownOf = x => x == null ? '' : typeof x.getTime === 'function' ? (x.getMonth() + 1) + '/' + x.getDate() + '/' + x.getFullYear()
+    : typeof x.getHours === 'function' ? x.getHours() + ':' + String(x.getMinutes()).padStart(2, '0') : String(x);
+  const build = (label, tab, values) => plain(S('planTabSections_')(label, tab, values, values.map(r => r.map(shownOf)), g.exemptRooms));
+  const keyOf = (r, map) => r.rule + '|' + r.sections.map(id => map ? map[id] : id).sort().join(',');
+
+  // The Conflict Report's rows (the forAdmin tabs of the golden fixture) as 2026-27 planning tabs, with each row's room
+  // in column U (assigned) or V (requested), as the golden test hands rooms to the Conflict Report.
+  const cr = plain(ctx.__captured);
+  assert(cr && cr.length > 100, 'the golden test kept the Conflict Report\'s sections');
+  const roomKey = S('roomKey_'), askedKey = Object.keys(g.rooms)[0];
+  const mine = [];
+  g.prefixes.forEach(p => {
+    const rows = revive(g.admin[p]).map(r => {
+      const k = roomKey(r[1], r[2], r[3], r[4], r[5]), room = g.rooms[k] || '';
+      return r.concat(k === askedKey ? ['', room] : [room, '']);
+    });
+    build(p, '2026-27', [planHeads].concat(rows)).forEach(c => mine.push(c));
+  });
+  const byRow = Object.fromEntries(mine.map(c => [c.sheet + '!' + c.row, c]));
+  const crMap = {};
+  let exact = 0, keyed = 0;
+  cr.forEach(c => {
+    const label = g.prefixes.find(p => 'forAdmin' + p.replace(/\s+/g, '') === c.ref.tab);
+    const m = byRow[label + '!' + c.ref.rowNum];
+    assert(m, 'the planner has the Conflict Report\'s row ' + c.id);
+    crMap[c.id] = m.id;
+    for (const f of ['quarter', 'year', 'prefix', 'days', 'start', 'end', 'joint', 'seats', 'room', 'rooms', 'roomRequested', 'instructor', 'exempt']) {
+      assert.deepStrictEqual(m[f], c[f], f + ' of ' + c.id + ': ' + JSON.stringify(m[f]) + ' and ' + JSON.stringify(c[f]));
+    }
+    if (/^\d{3}$/.test(m.number)) {
+      assert.strictEqual(m.number, String(c.number));
+      assert.strictEqual(m.fullName, c.fullName);
+      exact++;
+    } else {
+      // The Conflict Report reads 2xx as 2 and 569/5xx as 569 (parseInt); the planner keeps the text. The level is the same.
+      assert.strictEqual(E.levelOf(m.number), E.levelOf(c.number), 'level of ' + m.fullName + ' and ' + c.fullName);
+      keyed++;
+    }
+  });
+  assert(exact > 100 && keyed > 3, 'rows compared: ' + exact + ' with three-digit numbers, ' + keyed + ' such as 2xx and 569/5xx');
+  // The rules treat two rows as one course when their names give the same key: the same pairs must match both ways.
+  const ck = c => E.courseKey(c.fullName), mineOf = c => byId0[crMap[c.id]];
+  const byId0 = Object.fromEntries(mine.map(c => [c.id, c]));
+  let pairs = 0;
+  cr.forEach((c1, i) => cr.slice(i + 1).forEach(c2 => {
+    assert.strictEqual(ck(mineOf(c1)) === ck(mineOf(c2)), ck(c1) === ck(c2), 'same course or not: ' + c1.fullName + ' and ' + c2.fullName + ' (' + mineOf(c1).fullName + ', ' + mineOf(c2).fullName + ')');
+    if (ck(c1) === ck(c2)) pairs++;
+  }));
+  assert(pairs > 10, 'pairs of rows of one course: ' + pairs);
+  const inReport = new Set(Object.values(crMap));
+  const extra = mine.filter(c => !inReport.has(c.id));
+  assert(extra.length > 0 && extra.every(c => !c.prefix || isNaN(parseInt(c.number, 10)) || c.start === null),
+    'the planner also has the rows the Conflict Report skips (no number or no start), and only those: ' + extra.length);
+  assert.deepStrictEqual(plain(E.scheduleChecks(mine.filter(c => inReport.has(c.id)), ctx.__capturedSettings)).map(r => keyOf(r)).sort(),
+    plain(E.scheduleChecks(cr, ctx.__capturedSettings)).map(r => keyOf(r, crMap)).sort(), 'the same rule results on the same rows');
+
+  // Data Check's rows (every Dashboard tab of the golden fixture).
+  const tabs = revive(g.tabs);
+  const dc = plain(S('dataCheckSections_')(tabs));
+  const mine2 = [], rawRow = {};
+  tabs.forEach(tb => {
+    const label = tb.rows[0].sheet, tab = tb.rows[0].tab;
+    const values = [planHeads];
+    tb.rows.forEach(r => { values[r.rowNum - 1] = r.values.concat(['', '']); rawRow[label + '|' + tab + '!' + r.rowNum] = r.values; });
+    for (let i = 0; i < values.length; i++) if (!values[i]) values[i] = planHeads.map(() => '');
+    build(label, tab, values).forEach(c => mine2.push(c));
+  });
+  const byId2 = Object.fromEntries(mine2.map(c => [c.id, c]));
+  const dcMap = {};
+  let compared = 0, skipped = 0;
+  dc.forEach(d => {
+    const id = d.id.replace(/^\d+:/, ''), m = byId2[id];
+    if (!m) {
+      const v = rawRow[id];
+      assert(![3, 4, 7].some(k => String(v[k] == null ? '' : v[k]).trim()), 'only rows with no prefix, number or title are left out: ' + id);
+      skipped++;
+      return;
+    }
+    dcMap[d.id] = m.id;
+    assert.strictEqual(m.quarter, d.quarter.toUpperCase(), 'quarter of ' + id);
+    assert.strictEqual(m.prefix, d.prefix.replace(/\s+/g, ' '), 'prefix of ' + id);
+    for (const f of ['y0', 'number', 'joint', 'start', 'label']) assert.deepStrictEqual(m[f], d[f], f + ' of ' + id);
+    compared++;
+  });
+  assert(compared > 200, 'Data Check rows compared: ' + compared + ' (' + skipped + ' rows that are not courses)');
+  const linkKeys = (fn, secs, map) => plain(fn(secs)).map(r => keyOf(r, map)).sort();
+  const links = secs => E.linkedCourses(secs, g.prefixes);
+  assert.deepStrictEqual(linkKeys(links, mine2), linkKeys(links, dc, dcMap), 'the same L1 and L2 results');
+  assert.deepStrictEqual(linkKeys(E.repeats, mine2), linkKeys(E.repeats, dc, dcMap), 'the same S2 and S3 results');
+  assert(linkKeys(links, mine2).length > 5 && linkKeys(E.repeats, mine2).length > 5, 'with results to compare');
+
+  // buildPlan_ and getPlannerData on a made-up forecast: three planning sheets, Dashboard years 2026-27 and 2027-28.
+  const ids = { ANTH: 'a'.repeat(40), ARCHY: 'b'.repeat(40), 'BIO A': 'c'.repeat(40) };
+  const blank = () => planHeads.map(() => '');
+  const r = o => { const v = blank(); Object.keys(o).forEach(k => { v['ABCDEFGHIJKLMNOPQRSTUV'.indexOf(k)] = o[k]; }); return v; };
+  const course = (q, y, p, n, more) => r(Object.assign({ B: q, C: y, D: p, E: n, F: 'A', G: 5, H: 'Title', I: 'TBA', M: 40 }, more));
+  const MWF9 = { N: 'X', P: 'X', R: 'X', S: t(9, 0), T: t(9, 50) };
+  const tabOf = rows => ({ getLastRow: () => rows.length, getLastColumn: () => rows[0].length, getRange: (row, col, nr, nc) => {
+    const cut = rows.slice(row - 1, row - 1 + nr).map(x => { const y = x.slice(col - 1, col - 1 + nc); while (y.length < nc) y.push(''); return y; });
+    return { getValues: () => cut, getDisplayValues: () => cut.map(x => x.map(shownOf)) };
+  } });
+  const enrollDate = new Date(2026, 2, 15);
+  const archy = [planHeads,
+    course('AU', 2027, 'ARCHY', 205, Object.assign({ U: 'DEN 201' }, MWF9)),                                       // P1: 9:00
+    course('AU', 2027, 'ARCHY', 269, { M: 300, N: 'X', P: 'X', S: t(10, 0), T: t(11, 20) }),                      // P2: 300 seats on M/W
+    course('WI', 2028, 'ARCHY', 482, { O: 'X', Q: 'X', S: '9:30', T: '10:50' }),                                  // times typed as text
+    course('SP', 2028, 'ARCHY', 300, { M: enrollDate }),                                                          // no days or times; a date in Enrollment
+    course('AU', 2027, 'ARCHY', 469, Object.assign({ U: 'DEN 403' }, MWF9)),                                      // exempt: every slot lights
+    course('AU', 2027, 'ARCHY', 205, { F: 'B', O: 'X', Q: 'X', S: 0.5625, T: 1250 / 1440 - 0.25 }),              // 13:30 to 14:50, typed as fractions
+    blank(),
+    course('AU', 2027, 'ARCHY', '3xx', { H: 'New course', I: '' })];
+  const oldLayout = [planHeads.slice(0, 11).concat(planHeads.slice(12)), blank()];
+  const files = {
+    [ids.ANTH]: { '2026-27': [planHeads, course('AU', 2026, 'ANTH', 101, MWF9)], '2027-28': [planHeads, course('AU', 2027, 'ANTH', 215, MWF9)] },
+    [ids.ARCHY]: { '2026-27': [planHeads, course('AU', 2026, 'ARCHY', 205, MWF9)], '2027-28': archy, '2028-29': oldLayout },
+    [ids['BIO A']]: { '2026-27': [planHeads, course('AU', 2026, 'BIO A', 201, MWF9)] }
+  };
+  const dash = { B4: '2026-27', B5: '2027-28', B8: '2026-27' };
+  let refThrows = false;
+  const ss = { getSheetByName: n => {
+    if (n === 'Dashboard') return { getRange: a => ({ getDisplayValue: () => dash[a] || '' }) };
+    if (refThrows && n === 'Ref_Options') throw new Error('Exception: secret-detail ' + ids.ANTH);
+    if (n === 'Ref_Options') return tabOf([['Course ID', 'Option', 'Core', 'Reqd', 'Aprvd'], ['ARCHY 469', 'Archaeology', 'TRUE', 'FALSE', 'FALSE']]);
+    if (n === 'Ref_GenEd') return tabOf([['Course ID', 'Gen Ed', 'W', 'Description', 'Title'], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']]);
+    return null;
+  } };
+  const savedApp = ctx.SpreadsheetApp, logged = [];
+  ctx.SpreadsheetApp = { getActiveSpreadsheet: () => ss, openById: id => ({ getSheetByName: n => files[id][n] ? tabOf(files[id][n]) : null }) };
+  ctx.Logger = { log: m => logged.push(String(m)) };
+  ctx.__plSettings = S('parseSettingsRows_')([['[Prefixes]'], ['Prefix', 'Planning sheet ID', 'Catalog page'], ['ANTH', ids.ANTH], ['ARCHY', ids.ARCHY], ['BIO A', ids['BIO A']],
+    ['[Exempt rooms]'], ['Room'], ['DEN 403'], ['[Planner editors]'], ['Email', 'Sheets they may change (prefixes, or All)'], ['ed.archy@uw.edu', 'ARCHY']]);
+  vm.runInContext('settingsCache_ = __plSettings', ctx);
+  const ask = (who, request) => { asUser(who, 'owner@uw.edu'); return S('getPlannerData')(request); };
+
+  // Nothing in the reply that google.script.run cannot send: no Date, undefined, NaN, Infinity or function.
+  const walk = (x, at) => {
+    if (x === null || typeof x === 'string' || typeof x === 'boolean') return;
+    if (typeof x === 'number') { assert(isFinite(x), 'a number that is not finite at ' + at); return; }
+    assert(typeof x === 'object' && typeof x.getTime !== 'function', 'a ' + (typeof x === 'object' ? 'Date' : typeof x) + ' at ' + at);
+    Object.keys(x).forEach(k => { assert(x[k] !== undefined, 'undefined at ' + at + '.' + k); walk(x[k], at + '.' + k); });
+  };
+  let d = ask('owner@uw.edu', { prefix: 'archy' });
+  walk(d, 'reply');
+  d = plain(d);
+  assert.strictEqual(d.error, '');
+  const p = d.plan;
+  assert.deepStrictEqual([p.year, p.y0, p.years, p.focus, p.sheets, p.tabs], ['2027-28', 2027, ['2026-27', '2027-28'], 'ARCHY', ['ANTH', 'ARCHY', 'BIO A'], ['2026-27', '2027-28']],
+    'the latest Dashboard year, the prefix asked for, and the tabs read');
+  assert.deepStrictEqual(p.notes, ['ARCHY 2028-29: column L is not # Readers. Run Admin Tools > Add # Readers column first. The tab was not read.', 'BIO A: no tab named 2027-28.'],
+    'a tab on the old layout and a missing plan-year tab are named; a missing year after is not');
+  assert.deepStrictEqual(p.settings.planYears, { ANTH: [2026, 2027], ARCHY: [2026, 2027], 'BIO A': [2026] }, 'the tabs read, by sheet, for the sequence rules');
+  assert.deepStrictEqual(p.settings.options, [['ARCHY 469', 'Archaeology', 'TRUE', 'FALSE', 'FALSE']]);
+  assert.deepStrictEqual(p.settings.genEdRows[0], ['ARCHY 205', 'SSc', '', 'Prerequisite: none.', 'Introduction to Archaeology']);
+  assert.deepStrictEqual(p.settings.movable, ['ANTH', 'ARCHY', 'BIO A'], 'the owner may move every sheet\'s cards');
+  const a27 = p.sections.filter(c => c.sheet === 'ARCHY' && c.tab === '2027-28');
+  assert.deepStrictEqual(a27.map(c => c.id), ['ARCHY|2027-28!2', 'ARCHY|2027-28!3', 'ARCHY|2027-28!4', 'ARCHY|2027-28!5', 'ARCHY|2027-28!6', 'ARCHY|2027-28!7', 'ARCHY|2027-28!9'],
+    'every course row, the blank row left out');
+  const by = Object.fromEntries(a27.map(c => [c.row, c]));
+  assert.deepStrictEqual([by[2].room, by[2].rooms, by[2].roomRequested, by[2].exempt, by[6].exempt], ['DEN 201', ['DEN 201'], false, false, true], 'rooms and exempt rooms');
+  assert.deepStrictEqual([by[3].seats, by[5].seats, by[5].enrollment], [300, null, '3/15/2026'], 'a date in Enrollment counts no seats and is shown as the sheet shows it');
+  assert.deepStrictEqual([by[4].start, by[4].end, by[4].days], [null, null, ['', 'X', '', 'X', '']], 'times typed as text are not times');
+  assert.deepStrictEqual([by[7].start, by[7].end], [810, 890], 'times typed as fractions of a day');
+  assert.deepStrictEqual([by[9].number, by[9].fullName, by[9].instructor], ['3xx', 'ARCHY 3xx', ''], 'a placeholder number is kept');
+  assert.deepStrictEqual([by[4].year, by[4].y0, by[2].year], ['2028', 2027, '2027'], 'year from the tab and quarter');
+  assert.deepStrictEqual(p.summary, { sections: 7, placed: 4, unplaced: 3, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
+    'counts for ARCHY in 2027-28 only: P1 in ANTH 2027-28 and ARCHY 2026-27 are not counted');
+  const json = JSON.stringify(d);
+  assert(!Object.values(ids).some(id => json.includes(id)), 'no sheet ID in the reply');
+  // The engine runs on the plan as it arrives.
+  assert(E.scheduleChecks(p.sections, p.settings).some(x => x.rule === 'P1' && x.sections[0] === 'ARCHY|2027-28!2'), 'scheduleChecks on the plan');
+  assert(Array.isArray(E.coverageChecks(p.sections.filter(c => c.tab === p.year), p.settings)) && Array.isArray(E.sequenceChecks(p.sections, p.settings)), 'coverage and sequence rules run on it');
+  assert(E.placements(by[2], p.sections, p.settings).some(x => x.lit), 'placements on it');
+
+  // The request is checked: a year not on the Dashboard and a prefix with no sheet fall back.
+  const focusOf = (who, request) => { const x = plain(ask(who, request)).plan; return [x.year, x.focus]; };
+  assert.deepStrictEqual(focusOf('owner@uw.edu', { year: '2026-27', prefix: 'BIOA' }), ['2026-27', 'BIO A'], 'a Dashboard year and a prefix written without its space');
+  assert.deepStrictEqual(focusOf('owner@uw.edu', { year: '2030-31', prefix: 'GEOG' }), ['2027-28', 'ANTH'], 'otherwise the latest year and the visitor\'s first sheet');
+  assert.deepStrictEqual(focusOf('ed.archy@uw.edu', {}), ['2027-28', 'ARCHY'], 'an editor of ARCHY starts on ARCHY');
+  assert.deepStrictEqual(focusOf('student@uw.edu', null), ['2027-28', 'ANTH'], 'a viewer starts on the first sheet');
+  const viewer = plain(ask('student@uw.edu', { prefix: 'ARCHY' }));
+  assert(viewer.plan.sections.length === p.sections.length && viewer.plan.settings.movable.length === 0, 'a viewer gets the whole plan and may move nothing');
+  assert.strictEqual(plain(ask('student@uw.edu', { prefix: { toString: null }, year: 2026 })).plan.focus, 'ANTH', 'a request field that is not text counts as not given');
+
+  // A failure: the page gets a plain sentence; Google's text, which could name a sheet, goes only to the log.
+  refThrows = true;
+  d = plain(ask('student@uw.edu', {}));
+  refThrows = false;
+  assert.strictEqual(d.plan, null);
+  assert.strictEqual(d.error, 'The plan could not be read. The script owner can see why in the script’s executions log.');
+  assert(!JSON.stringify(d).includes('secret-detail') && logged.some(m => /secret-detail/.test(m)), 'the reason is logged, not sent');
+  assert.strictEqual(d.access.email, 'student@uw.edu', 'who the script sees still comes back');
+
+  ctx.SpreadsheetApp = savedApp;
+  vm.runInContext('settingsCache_ = null', ctx);
+  console.log('Planner plan (PlanModel.gs): ' + exact + ' + ' + keyed + ' Conflict Report rows and ' + compared + ' Data Check rows built alike; buildPlan_, request checks, summary, safe reply: all checks pass');
 }

@@ -218,7 +218,7 @@ Ben answered the questions at the end of this section on 13 December 2026, and t
 **What the page loads.** `PlanModel.gs` builds the plan described in "The Plan the Engine Reads", from the sheets and years `planningSources_` already finds (Dashboard B4, B5 and B8), with columns through `PLAN_COLS_` and rooms read as `planningRooms_` reads them:
 
 -   2027-28 for all three prefixes. Only ARCHY cards move. The ANTH and BIO A sections are loaded for the rules and not drawn: O1 compares 200-level courses across prefixes, O4 and O5 compare rooms and instructors across the department, and P3 counts the whole department. Their outlines arrive in step 7.
--   The Dashboard years before and after 2027-28, where tabs exist, for S2 and S3 (repeats).
+-   The tabs for the years before and after 2027-28 (2026-27 and 2028-29), where they exist with # Readers in column L, for S2 and S3 (repeats). The plan year is the latest Dashboard year unless the address asks for another Dashboard year.
 -   `Ref_Options` and `Ref_GenEd`, for O2, C1, C2 and the cards' titles. S1, S4 and S5 say "not checked" until step 3's history exists.
 
 **Two new engine functions**, inside `planRules_` so that the page and the server share them:
@@ -255,6 +255,13 @@ Ben answered the questions at the end of this section on 13 December 2026, and t
 -   `placements` and `suggestFixes` give the same results from the engine source in an empty context, and meet the time target.
 -   `PlanModel.gs` builds, from fixture rows, the same sections the Conflict Report and Data Check build from the same rows.
 -   The comment-stripping test covers `PlannerPage.html`.
+
+**Second part, built 13 December 2026, not yet pushed.** `placements` and `suggestFixes` are in `Rules.gs`, and `PlanModel.gs` builds the plan, which `getPlannerData` now returns to every visitor with the sheet and year asked for in the address (`&prefix=ARCHY`, `&year=2027-28`). The page check gained a card with the plan's counts for one sheet (sections placed and not, P1, P2, cards that light every slot) and the rules run on the whole plan in the page, with the time they took. Nothing is drawn yet.
+
+-   **Speed.** On a made-up year of 360 sections, one move (a card's placements and the fixes for one result) takes about 20 ms in Node on Ben's Mac, and about 26 ms with every room exempt, so every slot lights and is checked. The target is 100 ms; the page reports the time on the real plan in the browser.
+-   **The same sections.** On the golden fixture, `PlanModel.gs` builds the Conflict Report's 198 sections and Data Check's 270 with the same fields, and the rules give the same results from both. Where the two readers differ, the planner reads quarters and prefixes as the Conflict Report does, keeps course numbers as text as Data Check does (ARCHY 2xx, where the Conflict Report has ARCHY 2), takes the year from the tab, keeps rows without a time or a number for the tray, and reads each row's own room. The list is at the top of `PlanModel.gs`.
+-   **A Conflict Report fix on the way.** An Enrollment cell that Sheets turned into a date used to count as more than 2,000 seats (the digits of the date's text, year included), which could give a false P2 row for 250 or more seats. It now counts no seats. The live Data Check of 13 December listed no such cell, so the live report should not change.
+-   **Random test plans.** The first random-plan test made nearly every section exempt, with 25 seats and TBA as instructor (the low bits of the random-number formula repeat). With a better generator it checks 687 fixes against the rules run again on the whole term. The first test did find one bug, two partners that clash with each other after a move; the better generator rarely makes that case, so a hand-written test now covers it.
 
 Done when the tests pass, the deployed-page check passes, Ben has done the three tasks, and his findings are in this file.
 

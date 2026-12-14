@@ -7,7 +7,7 @@
  * account the script runs as, and the people on the Settings tab's [Planner editors] list, may change courses, each on
  * the sheets listed for them. The planning sheets themselves are shared by a link open to all of UW, so their sharing
  * list cannot say who should edit through the planner.
- * doGet in Code.gs serves the page at ?page=planner. Nothing here reads or writes a plan yet.
+ * doGet in Code.gs serves the page at ?page=planner. getPlannerData returns the plan (PlanModel.gs); nothing writes one yet.
  */
 
 /* The page, with the engine and a few made-up sections written into it. */
@@ -85,12 +85,21 @@ function plannerAccess_() {
 }
 
 /*
- * Called by the planner page. Returns who the script sees, the sheets they may change, and how long the check took.
- * It never returns sheet IDs or anyone else's address. In this first part it returns no plan to anyone; from the next
- * part it returns the plan to every visitor, and every function that changes a sheet refuses anyone not allowed to.
+ * Called by the planner page, with { prefix, year } from its address (both optional; buildPlan_ checks them). Returns
+ * who the script sees and the sheets they may change, the plan (PlanModel.gs) for every visitor, and how long it took.
+ * It never returns sheet IDs or anyone else's address. When the plan cannot be read, the reply says so in plain words
+ * and the reason goes to the script's executions log, for the owner.
  */
-function getPlannerData() {
+function getPlannerData(request) {
   const started = Date.now();
   const access = plannerAccess_();
-  return { access: access, plan: null, ms: Date.now() - started };
+  const out = { access: access, plan: null, error: '', ms: 0 };
+  try {
+    out.plan = buildPlan_(SpreadsheetApp.getActiveSpreadsheet(), request && typeof request === 'object' ? request : {}, access);
+  } catch (e) {
+    Logger.log('Planner: the plan was not read: ' + (e && e.stack ? e.stack : e));
+    out.error = 'The plan could not be read. The script owner can see why in the script\u2019s executions log.';
+  }
+  out.ms = Date.now() - started;
+  return out;
 }
