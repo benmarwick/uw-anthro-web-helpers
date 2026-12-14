@@ -1570,7 +1570,7 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
     assert.strictEqual(pl.el('planCounts').textContent, 'Start times outside the block schedule (P1): 1. Day patterns the policy does not allow (P2): 1. ' +
       'Cards that light every slot: 1. Cards with no length or days yet: 1.');
     const mustHere = plain(R().scheduleChecks(sampleSecs, planReply.plan.settings)).filter(x => x.level === 'must' && x.sections.some(id => sampleSecs.find(c => c.id === id && c.sheet === 'ARCHY')));
-    const placedHere = sampleSecs.filter(c => c.sheet === 'ARCHY' && c.start !== null).length;
+    const placedHere = sampleSecs.filter(c => c.sheet === 'ARCHY' && c.start !== null && c.days.includes('X')).length;
     assert(new RegExp('^The rules in this page found ' + mustHere.length + ' must-fix results and \\d+ think-about-it results? for ARCHY in 2027-28, in \\d+ ms\\. ' +
       'The slots for one card took median \\d+ ms, slowest \\d+ ms \\(' + placedHere + ' cards\\)\\. ' +
       'The fixes for one result took median \\d+ ms, slowest \\d+ ms \\(\\d+ results?\\)\\.$').test(pl.el('planRules').textContent), 'the rules ran on the plan' + (strip ? ' (after stripping)' : '') + ': ' + pl.el('planRules').textContent);
@@ -1579,6 +1579,29 @@ console.log('Sequence rules S1, S4, S5: prerequisites and rotation match Time Sc
       'the hint names a sheet and a year other than the ones shown');
   }
   assert.deepStrictEqual(runPage(false, r => r.ok(planReply)).runner.request, {}, 'without google.script.url the page asks for the default');
+
+  // google.script.run drops object fields whose value is null (live check, 13 December 2026), and the page puts them
+  // back. Eight ARCHY classes at 10:30 on M/W/F fill that hour past the 12% limit (P3, three think-about-it results);
+  // a row with days and no time is skipped by P3 when its start is null, but makes the totals NaN when it is missing.
+  const dropNulls = x => Array.isArray(x) ? x.map(dropNulls) : x && typeof x === 'object'
+    ? Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null).map(([k, v]) => [k, dropNulls(v)])) : x;
+  const busy = [301, 302, 303, 304, 305, 306, 307, 308].map(n => ({ id: 'b' + n, sheet: 'ARCHY', tab: '2027-28', quarter: 'AU', year: '2027', y0: 2027,
+    prefix: 'ARCHY', number: String(n), fullName: 'ARCHY ' + n, label: 'AU ARCHY ' + n, days: ['X', '', 'X', '', 'X'], start: 630, end: 680, joint: '',
+    seats: 30, exempt: false, rooms: [], roomRequested: false, instructor: 'TBA' }));
+  busy.push(Object.assign({}, busy[0], { id: 'b399', number: '399', fullName: 'ARCHY 399', label: 'AU ARCHY 399', start: null, end: null, seats: null }));
+  const busySettings = { prefixes: ['ANTH', 'ARCHY', 'BIO A'], options: [], genEd: [], genEdRows: [], planYears: { ARCHY: [2027] }, planY0: 2027, movable: [] };
+  const serverThink = plain(R().scheduleChecks(busy, busySettings)).concat(plain(R().linkedCourses(busy, busySettings.prefixes))).filter(x => x.level === 'think' && x.sections.length > 0);
+  assert.strictEqual(serverThink.filter(x => x.rule === 'P3').length, 3, 'P3 on the server, with the null start');
+  assert.strictEqual(plain(R().scheduleChecks(dropNulls(busy), busySettings)).filter(x => x.rule === 'P3').length, 0, 'and none when the start is missing: the case the page must repair');
+  const busyReply = dropNulls({ access: visitor.access, error: '', ms: 7000, plan: Object.assign({}, planReply.plan, { sections: busy, settings: busySettings,
+    summary: { sections: 9, placed: 8, unplaced: 1, P1: 0, P2: 0, everySlotLit: 0, shapeUnknown: 1 }, ms: { sheets: 5000, refs: 600, summary: 900 } }) });
+  assert(!('start' in busyReply.plan.sections[8]), 'the reply as the page receives it has no start for ARCHY 399');
+  const busyPage = runPage(false, r => r.ok(busyReply));
+  const thinkShown = Number((busyPage.el('planRules').textContent.match(/and (\d+) think-about-it/) || [])[1]);
+  assert.strictEqual(thinkShown, serverThink.length, 'the page finds the server\'s ' + serverThink.length + ' think-about-it results: ' + busyPage.el('planRules').textContent);
+  assert(/\(8 cards\)/.test(busyPage.el('planRules').textContent), 'the move times count only the cards that meet');
+  assert.strictEqual(busyPage.el('whoTime').textContent, 'The server took 7000 ms to check who you are and read the plan: 5000 ms for the planning sheets, ' +
+    '600 ms for Ref_Options and Ref_GenEd, 900 ms for the counts.');
   const noEngine = runPage(false, r => r.ok(planReply), (id, t) => id === 'pl-engine' ? '' : id === 'pl-inline' ? 'x(' : t);
   assert.strictEqual(noEngine.el('planRules').textContent, 'The rules could not run in this page, so they did not check the plan.');
   const planError = runPage(false, r => r.ok(Object.assign({}, planReply, { plan: null, error: 'The plan could not be read. The script owner can see why in the script’s executions log.' })));
@@ -1989,6 +2012,8 @@ console.log('Course planner page check (step 4): engine in the page both ways, p
   assert.deepStrictEqual([by[7].start, by[7].end], [810, 890], 'times typed as fractions of a day');
   assert.deepStrictEqual([by[9].number, by[9].fullName, by[9].instructor], ['3xx', 'ARCHY 3xx', ''], 'a placeholder number is kept');
   assert.deepStrictEqual([by[4].year, by[4].y0, by[2].year], ['2028', 2027, '2027'], 'year from the tab and quarter');
+  assert.deepStrictEqual(Object.keys(p.ms), ['sheets', 'refs', 'summary'], 'where the server\'s time went');
+  assert(Object.values(p.ms).every(x => typeof x === 'number' && x >= 0));
   assert.deepStrictEqual(p.summary, { sections: 7, placed: 4, unplaced: 3, P1: 2, P2: 1, everySlotLit: 1, shapeUnknown: 3 },
     'counts for ARCHY in 2027-28 only: P1 in ANTH 2027-28 and ARCHY 2026-27 are not counted');
   const json = JSON.stringify(d);

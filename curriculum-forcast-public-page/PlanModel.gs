@@ -4,7 +4,8 @@
  * and Ref_GenEd for the rules. Nothing here changes a sheet.
  *
  * A section is built field by field, because google.script.run fails on a Date anywhere in its reply
- * (https://developers.google.com/apps-script/guides/html/communication). Its fields:
+ * (https://developers.google.com/apps-script/guides/html/communication). It also drops fields whose value is null (the
+ * live check of 13 December 2026: 105 sections reached the page without a start), so the page puts them back. Fields:
  *   id ("ARCHY|2027-28!5": sheet, tab and row; rows move when rows are added, see Rules.gs), sheet, tab, row, quarter,
  *   year, y0, prefix, number (text), section, fullName, label, title, instructor, credits, tas, readers, enrollment
  *   (these four as the cells show them), seats, days (Mon to Fri cells), start, end (minutes after midnight, or null),
@@ -95,6 +96,7 @@ function buildPlan_(ss, request, access, src) {
   const y0 = year ? Number(year.slice(0, 4)) : NaN;
   const tabs = year ? [yearTabName_(y0, -1), year, yearTabName_(y0, 1)] : [];
   const sections = [], planYears = {};
+  const started = Date.now();
   src.sheets.forEach(function(sh) {
     let file;
     try { file = SpreadsheetApp.openById(sh.id); } catch (e) { notes.push(sh.label + ': the planning sheet could not be opened.'); return; }
@@ -110,6 +112,7 @@ function buildPlan_(ss, request, access, src) {
       (planYears[sh.label] = planYears[sh.label] || []).push(Number(name.slice(0, 4)));
     });
   });
+  const sheetsRead = Date.now();
   const engineSettings = {
     prefixes: s.prefixes.map(function(p) { return p.prefix; }),
     options: planRefRows_(ss, 'Ref_Options'),
@@ -119,11 +122,14 @@ function buildPlan_(ss, request, access, src) {
     planY0: isNaN(y0) ? null : y0,
     movable: (access && access.sheets) || []
   };
+  const refsRead = Date.now();
+  const summary = planSummary_(sections, focus, year, engineSettings);
   return {
     year: year, y0: isNaN(y0) ? null : y0, years: years, focus: focus, sheets: labels,
     tabs: tabs.filter(function(name) { return Object.keys(planYears).some(function(p) { return planYears[p].indexOf(Number(name.slice(0, 4))) > -1; }); }),
-    sections: sections, settings: engineSettings, notes: notes,
-    summary: planSummary_(sections, focus, year, engineSettings)
+    sections: sections, settings: engineSettings, notes: notes, summary: summary,
+    // Where the server's time went, in milliseconds.
+    ms: { sheets: sheetsRead - started, refs: refsRead - sheetsRead, summary: Date.now() - refsRead }
   };
 }
 
